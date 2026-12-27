@@ -746,6 +746,14 @@ const MUST_GUARD = [
     "src/app/api/admin/flags/open/route.ts",
     "draws the Flags page, recording in the caller's name an opening of every record it shows before it answers",
   ],
+  [
+    "src/app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts",
+    "draws the Flag column of an intake's All applications, recording in the caller's name an opening of everybody it names before it answers",
+  ],
+  [
+    "src/app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts",
+    "draws the Flag column of an intake's People tab, recording in the caller's name an opening of everybody it names before it answers",
+  ],
   // Reading a conduct flag is an opening, recorded in the caller's name
   // before the flag is read (privacy v17), as opening sealed predictions is.
   [

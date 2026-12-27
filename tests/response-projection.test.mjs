@@ -151,6 +151,14 @@ const PROJECTIONS = {
       "kind, what it is about in words, who set it and when, its day and whether it is due. Withholds the reason, " +
       "who wrote the words, the last change and every id inside what a flag is about",
   },
+  projectFlagMarksForAdmin: {
+    from: "@/lib/firestore/memberConductFlags",
+    serves: "admins, after the opening of the list it is drawn beside, naming everybody it answers, is recorded",
+    why:
+      "one mark a flagged person on an admin's own list of a course: their account id, each kind they hold once, and " +
+      "on All applications what the newest flag is about in words. Withholds the reason, who set or wrote any flag, " +
+      "every day, how many flags there are and every id inside what a flag is about",
+  },
   projectFormForApplicant: {
     from: "@/lib/applications/applicant/project",
     serves: "the applicant",

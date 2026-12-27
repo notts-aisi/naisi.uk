@@ -30,7 +30,9 @@ const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default ({ href, className, children }) => globalThis.__stageH('a', { href, className }, children);"],
-    ...["./intakeReview.module.css", "./decide.module.css", "./stageEmail.module.css", "./AnswerText.module.css", "./AnswerLink.module.css", "./Select.module.css", "./Button.module.css", "./MemberText.module.css", "./parts.module.css", "./ReviewScreen.module.css", "./AccessRequirementsBlock.module.css", "./kit.module.css", "@/features/applications/kit/kit.module.css"].map((path) => [
+    // The last five: an admin's flag column on All applications, which the screen imports (its own, and the kit's
+    // lock, pill, notice and filter pills).
+    ...["./intakeReview.module.css", "./decide.module.css", "./stageEmail.module.css", "./AnswerText.module.css", "./AnswerLink.module.css", "./Select.module.css", "./Button.module.css", "./MemberText.module.css", "./parts.module.css", "./ReviewScreen.module.css", "./AccessRequirementsBlock.module.css", "./kit.module.css", "@/features/applications/kit/kit.module.css", "./CourseFlags.module.css", "./adminList.module.css", "./AdminsOnly.module.css", "./Chip.module.css", "./Notice.module.css"].map((path) => [
       path,
       "export default new Proxy({}, { get: (_, name) => String(name) });",
     ]),

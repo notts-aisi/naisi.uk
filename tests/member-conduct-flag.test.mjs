@@ -566,12 +566,18 @@ const FLAG_READERS = new Map([
         "taking somebody off an intake's course sets an admin's flag about that course in the take-off's own transaction; a flag from anybody else is refused before the person is read, a full record records an opening before its refusal, and the answer is the take-off's own, never anything of a flag",
     },
   ],
+  // An admin's flag column beside a course's lists: the kinds, never a reason, each drawing an opening of everybody on it.
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts", { does: "opens", why: "the Flag column of an intake's All applications: the kinds of the people on the admin's own list, worked out on the server, recorded as one opening naming exactly those answered before it answers" }],
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts", { does: "opens", why: "the Flag column of an intake's People tab: the kinds of the people on the admin's own tab, worked out on the server, recorded as one opening naming exactly those answered before it answers" }],
+  ["features/admin/flags/CourseFlags.tsx", { does: "screen", why: "an admin's flag column, its two filters and the strip beside a course's lists, asked only when a screen is handed the course, which a page hands an admin alone" }],
+  ["features/applications/intakeReview/AllApplications.tsx", { does: "screen", why: "an intake's All applications, which draws the admins' Flag column, its two filters and the strip only when handed the intake, which the page hands an admin alone" }],
+  ["features/applications/people/ProgrammePeople.tsx", { does: "screen", why: "a course's People tab, which draws the admins' Flag column only when handed `flags`, which the page hands an admin alone and only on an intake" }],
 ]);
 /** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";
 const COLLECTION_NAME = /["'`]memberConductFlags["'`]/;
 const NAMES_A_FLAG =
-  /\bprojectFlag(?:Record|List)ForAdmin\b|\bFlagsCard\b|\bFlagsList\b|\/conduct-flag\b|\/api\/admin\/flags\b|\bopenConductFlagRecorded\b|\brecordConductFlagsListOpened\b|\bconductFlagOpeningsOf\b|\bconductFlagMarker\b|\bneedsAnAdminFirst\b|\bwaitsForAnAdmin\b|\brefuseForAnAdmin\b|\bWAITS_FOR_AN_ADMIN\b|\bshowMarker\b|\brecordConductFlagMarkerShown\b|\bmarkerOnApplication\b|\bmarkersOnReadyToSend\b|\badminFirstMarkers\b|\buseAdminFirst\b|\bloadAdminFirst\b|\bloadReadyAdminFirst\b/;
+  /\bprojectFlag(?:Record|List)ForAdmin\b|\bFlagsCard\b|\bFlagsList\b|\/conduct-flag\b|\/api\/admin\/flags\b|\bopenConductFlagRecorded\b|\brecordConductFlagsListOpened\b|\bconductFlagOpeningsOf\b|\bconductFlagMarker\b|\bneedsAnAdminFirst\b|\bwaitsForAnAdmin\b|\brefuseForAnAdmin\b|\bWAITS_FOR_AN_ADMIN\b|\bshowMarker\b|\brecordConductFlagMarkerShown\b|\bmarkerOnApplication\b|\bmarkersOnReadyToSend\b|\badminFirstMarkers\b|\buseAdminFirst\b|\bloadAdminFirst\b|\bloadReadyAdminFirst\b|\bprojectFlagMarksForAdmin\b|\bopenCourseMarks\b|\buseApplicationsFlags\b|\busePeopleFlags\b|\bCourseFlags\b/;
 /** Where a flag may be reached: the admin area, the account deletion and the two modules of its own. */
 const ADMIN_AREA = ["app/api/admin/", "features/admin/", "app/(app)/admin/(admin-only)/"];
 const OWN_MODULES = ["lib/firestore/accountDeletion.ts", "lib/firestore/recordOpenings.ts"];
@@ -611,6 +617,13 @@ const WRITERS_OUTSIDE_THE_ADMIN_AREA = new Map([
 /** The take-off route, whose answers are its own (`{ ok, emails, said }`, the question, or an error), held by their own scan. */
 const TAKE_OFF_ROUTE = "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts";
 
+/**
+ * An admin's flag column is drawn on two screens that leads see too, so they sit outside the admin area: each at
+ * exactly one of these paths, never a folder, and only as a screen. Each draws the column only when its page hands it
+ * the course, which a page does for an admin alone (held below, page and screen).
+ */
+const COLUMN_PLACES = ["features/applications/intakeReview/AllApplications.tsx", "features/applications/people/ProgrammePeople.tsx"];
+
 /** The trees whose mutating handlers are every one a flag's: each is a write or an opening. */
 const FLAG_ROUTE_TREES = ["app/api/admin/flags", "app/api/admin/members/[uid]/conduct-flag"];
 /**
@@ -625,6 +638,8 @@ const FLAG_HANDLERS = new Map([
   ["app/api/admin/members/[uid]/conduct-flag/open/route.ts#POST", "opens"],
   ["app/api/admin/flags/open/route.ts#POST", "opens"],
   ["app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts#POST", "writes"],
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts#POST", "opens"],
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts#POST", "opens"],
 ]);
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -700,16 +715,23 @@ test("TREE: every file that reaches a flag is listed with its reason, both ways"
   assert.deepEqual([...FLAG_READERS.keys()].filter((path) => !found.includes(path)), [], "a listed file no longer reaches a flag");
   for (const [path, { does, why }] of FLAG_READERS) {
     assert.ok(why.length >= 40, `${path}: a reason is missing or too short to be one`);
+    // CHANGED ON PURPOSE: an admin's flag column on two screens leads see too admits those two exact paths, as screens.
     assert.ok(
-      ADMIN_AREA.some((prefix) => path.startsWith(prefix)) || OWN_MODULES.includes(path) || MARKER_PLACES.includes(path) || WRITERS_OUTSIDE_THE_ADMIN_AREA.has(path),
+      ADMIN_AREA.some((prefix) => path.startsWith(prefix)) ||
+        OWN_MODULES.includes(path) ||
+        MARKER_PLACES.includes(path) ||
+        WRITERS_OUTSIDE_THE_ADMIN_AREA.has(path) ||
+        COLUMN_PLACES.includes(path),
       `${path} is outside the admin area`,
     );
+    if (COLUMN_PLACES.includes(path)) assert.equal(does, "screen", `${path} is at a column's place and listed as ${does}`);
     assert.ok(["opens", "writes", "deletes", "log", "screen", "other", ...MARKER_KINDS].includes(does), `${path}: ${does} is not a kind of reader`);
     // A marker kind lives only at a marker place, and a marker place holds only the marker's kinds or a screen.
     if (MARKER_KINDS.includes(does)) assert.ok(MARKER_PLACES.includes(path), `${path} is a ${does} away from the marker's places`);
     if (MARKER_PLACES.includes(path)) assert.ok([...MARKER_KINDS, "screen"].includes(does), `${path} is at a marker place and listed as ${does}`);
   }
   assert.deepEqual(MARKER_PLACES.filter((path) => !FLAG_READERS.has(path)), [], "a marker place is not listed");
+  assert.deepEqual(COLUMN_PLACES.filter((path) => !FLAG_READERS.has(path)), [], "a column's place is not listed");
 });
 
 test("TREE: whatever reaches the collection is an opening, a write or the account deletion, and nothing else reaches it", () => {
@@ -868,6 +890,75 @@ test("MARKER: the combined form's review and decisions never ask it, and no othe
     "lib/applications/intakes/decide/store.ts",
     "lib/firestore/conductFlagMarker.ts",
   ]);
+});
+
+// ===========================================================================
+// An admin's flag column beside a course's lists: one opening naming those answered, recorded before the answer
+// ===========================================================================
+
+test("COLUMN: each list route works its list out on the server, reads those people's flags, records them, then answers", () => {
+  const routes = [
+    ["applications", "await applicationsFlagList(db, actor, roundId, programmeId)", 'where: "applications"', "projectFlagMarksForAdmin(people, true)"],
+    ["people", "await peopleFlagList(db, actor, roundId, programmeId)", 'where: "people"', "projectFlagMarksForAdmin(people, false)"],
+  ];
+  for (const [list, read, where, project] of routes) {
+    const path = `app/api/admin/flags/courses/[roundId]/[programmeId]/${list}/route.ts`;
+    const code = TREE.get(path).code;
+    const steps = [
+      "assertNotImpersonating()",
+      "await getCurrentUser()",
+      'actor.role !== "admin"',
+      "isAddressableId(roundId)",
+      "throttleStaffRead(actor.uid)",
+      "getAdminDb()",
+      read,
+      "db.collection(COLLECTION).doc(",
+      "db.getAll(",
+      project,
+      "await recordConductFlagsListOpened(db, {",
+      "if (!recorded) return NextResponse.json({ error: NOT_RECORDED }, { status: 500 });",
+      "{ marks",
+    ].map((step) => [step, code.indexOf(step)]);
+    for (const [step, at] of steps) assert.ok(at > -1, `${list}: the route no longer does ${step}`);
+    for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i - 1][1] < steps[i][1], `${list}: the route does ${steps[i][0]} before ${steps[i - 1][0]}`);
+    assert.ok(code.includes(where), `${list}: the opening is recorded as somewhere else`);
+    // The people named are exactly those answered a kind, and the request's own body is never read.
+    assert.match(code, /subjectUids: marks\.map\(\(mark\) => mark\.uid\),/);
+    assert.doesNotMatch(code, /req\.(?:json|text|formData)\(/, `${list}: the route reads ids from the request`);
+    assert.doesNotMatch(code, /export (async )?function GET/);
+  }
+  const answers = (list) => [...TREE.get(`app/api/admin/flags/courses/[roundId]/[programmeId]/${list}/route.ts`).code.matchAll(/NextResponse\.json\(\s*(\{[^}]*\})/g)].map((m) => m[1].replace(/\s+/g, " "));
+  assert.deepEqual(answers("applications").filter((answer) => !answer.includes("error")), ["{ marks, notOffered: notOfferedAmong(list.rows, prioritised) }"]);
+  assert.deepEqual(answers("people").filter((answer) => !answer.includes("error")), ["{ marks }"]);
+});
+
+test("COLUMN: a screen leads see draws the column only when its page hands it the course, which a page does for an admin alone", () => {
+  const code = (path) => TREE.get(path).code;
+  // The hooks ask nothing without the course.
+  const hooks = code("features/admin/flags/CourseFlags.tsx");
+  assert.match(hooks, /if \(!roundId \|\| !programmeId\) return;\s*try \{\s*const answer = await openCourseMarks\(roundId, programmeId, list\);/);
+  assert.match(hooks, /if \(drawn\.current \|\| !roundId \|\| !programmeId\) return;/);
+  // All applications: handed `flags` by its screen for an admin alone, from the page for an admin alone.
+  const all = code("features/applications/intakeReview/AllApplications.tsx");
+  assert.match(all, /const adminFlags = useApplicationsFlags\(flags \?\? null\);/);
+  for (const drawn of ["<NotOfferedStrip", "<FlagFilters", "<FlagsProblem", "<FlagColumnHeading", "<FlagMarkCell", "{FLAG_LIST_FOOT}"]) {
+    const at = all.indexOf(drawn);
+    assert.ok(at > -1, `All applications no longer draws ${drawn}`);
+    assert.match(all.slice(Math.max(0, at - 160), at), /\bflags\b(?: &&| \?|\s*\?)/, `All applications draws ${drawn} without asking whether it was handed the intake`);
+  }
+  assert.match(code("features/applications/intakeReview/IntakeReviewScreen.tsx"), /flags=\{role === "admin" \? flags : undefined\}/);
+  const reviewPage = readFileSync(join(SRC, "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "review", "page.tsx"), "utf8");
+  assert.match(reviewPage, /const adminFlags = role === "admin" \? \{ flags: \{ roundId, programmeId \} \} : \{\};/);
+  // People: handed `flags` by the page for an admin alone, and only where the column is drawn.
+  const people = code("features/applications/people/ProgrammePeople.tsx");
+  assert.match(people, /const adminFlags = usePeopleFlags\(flags \? \{ roundId: view\.roundId, programmeId: view\.programmeId \} : null\);/);
+  for (const drawn of ["<FlagsProblem", "<FlagColumnHeading", "<FlagMarkCell"]) {
+    const at = people.indexOf(drawn);
+    assert.ok(at > -1, `People no longer draws ${drawn}`);
+    assert.match(people.slice(Math.max(0, at - 400), at), /\{flags (?:&&|\?)/, `People draws ${drawn} without asking whether it was handed the column`);
+  }
+  const peoplePage = readFileSync(join(SRC, "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "people", "page.tsx"), "utf8");
+  assert.match(peoplePage, /const adminFlags = view\.viewer === "admin" && \(await peopleFlagColumn\(db, user, roundId, programmeId\)\) \? \{ flags: true as const \} : \{\};/);
 });
 
 /** The mutating handlers a route file exports, in every form Next accepts, and the forms the scan cannot read. */

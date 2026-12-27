@@ -1,0 +1,531 @@
+/**
+ * AN ADMIN'S FLAG COLUMNS BESIDE A COURSE'S LISTS (run via `npm test`).
+ *
+ * On an intake's All applications and on its People tab, an admin is shown
+ * the kinds each listed person's flags are (Prioritise, Deprioritise, For the
+ * record), and on All applications what the newest is about, two filters and
+ * a strip naming the prioritised people still waiting for a decision to go
+ * out. Never a reason, who set a flag, a day or how many. Held here, against
+ * the real routes on a small in-memory Firestore (`tests/lib/handoverWorld.mjs`):
+ *
+ *  1. As an admin, All applications: each flagged person on the admin's own
+ *     list is answered their kinds and the newest one's subject, in the list's
+ *     order, with where the prioritised ones stand; one opening is recorded
+ *     naming exactly those people, before the answer.
+ *  2. Nobody flagged: an empty answer and nothing recorded. The record of
+ *     openings failing: nothing answered. A flag on somebody who is not on the
+ *     list (no application here, one on the other intake only, one kept back
+ *     for a check, the admin's own): never answered, never recorded.
+ *  3. Every other caller, on both routes: refused, nothing recorded, nothing
+ *     of a flag in the answer.
+ *  4. A flag changes nothing in the list: the stage tiles, the averages, the
+ *     order and every row are the same with and without flags, for an admin
+ *     and for the lead.
+ *  5. The People tab of an intake, as an admin: the kinds alone of each
+ *     flagged person on the tab, recorded first. A programme of a combined
+ *     form draws no column: "Not found", and nothing recorded.
+ *  6. The words, exactly, and their variants.
+ *  7. The screens: for the lead, no column, no filter, no strip and no line;
+ *     for an admin, the column, the filters (each count the rows it shows)
+ *     and the strip, drawn from the answer.
+ *
+ * Every person, reason and day here is made up for this file.
+ */
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as ReactModule from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { AGI, CAST, ROUND, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+
+const made = makeWorld("__adminFlagColumns");
+const { world, reset, call, formRoute, lib, loadTs, sessionOf } = made;
+
+const COURSE_ROUTES = join("app", "api", "admin", "flags", "courses", "[roundId]", "[programmeId]");
+const applicationsRoute = await loadTs(join(COURSE_ROUTES, "applications", "route.ts"));
+const peopleRoute = await loadTs(join(COURSE_ROUTES, "people", "route.ts"));
+const listRoute = await formRoute("programmes", "[programmeId]", "review");
+const decideRoute = await formRoute("programmes", "[programmeId]", "decide", "applications", "[uid]");
+const sendRoute = await formRoute("programmes", "[programmeId]", "decide", "send");
+const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
+const columns = await lib("applications", "flagColumns.ts");
+const hub = await lib("applications", "people", "hubLoad.ts");
+const words = await loadTs(join("features", "admin", "flags", "courseFlagWords.ts"));
+
+// The people. Tess leads the intake and Lloyd reviews it; Nadia leads the term's other intake; Yusuf is SU-recognised
+// committee named on nothing; Cole is committee the SU does not recognise; Fola facilitates a group; Rowan is a second
+// admin; one member holds each permission alone. Bea and the others applied.
+const PERMISSION_KEYS = ["draftNewsletter", "approveNewsletter", "draftEvent", "approveEvent", "draftCourse", "approveCourse", "manageMembership", "circulateWorksheet"];
+for (const [uid, name] of [["cora", "Cora Hale"], ["dina", "Dina Ward"], ["eli", "Eli Moss"], ["fola", "Fola Adeyemi"]]) CAST[uid] = session(uid, "member", false, name);
+CAST.cole = session("cole", "committee", false, "Cole Brennan");
+CAST.rowan = session("rowan", "admin", false, "Rowan Hale");
+for (const key of PERMISSION_KEYS) {
+  const uid = `holds${key.toLowerCase()}`;
+  CAST[uid] = { ...session(uid, "member", false, `Holder of ${key}`), permissions: { ...session(uid, "member", false, "").permissions, [key]: true } };
+}
+const HOLDERS = PERMISSION_KEYS.map((key) => `holds${key.toLowerCase()}`);
+
+const P = { roundId: TERM, programmeId: INTAKE };
+const NAMES = { bea: "Bea Lindqvist", ines: "Ines Carvalho", cora: "Cora Hale", dina: "Dina Ward", eli: "Eli Moss", tariq: "Tariq Mensah" };
+const DAY = 24 * 60 * 60 * 1000;
+const t = (days) => new Date(Date.UTC(2027, 0, 12) + days * DAY);
+/** When each sent: Ines first, so Ines is the first of the prioritised still waiting. */
+const SENT_DAY = { ines: 1, cora: 2, bea: 3, dina: 4, eli: 5, tariq: 6 };
+const sentApp = (uid, intakeId = INTAKE) => ({
+  termId: TERM, intakeId, uid, courseId: null, email: `${uid}-zq@example.com`, displayName: NAMES[uid] ?? CAST[uid]?.displayName ?? uid, via: "form",
+  stage: "sent", answers: { [OWN_A]: { explain: `zq-${uid}-explain` } }, sharedSnapshot: null, sentAt: t(SENT_DAY[uid] ?? 7),
+  afterDeadline: false, createdAt: t(0), updatedAt: t(SENT_DAY[uid] ?? 7),
+});
+const KINDS = ["accept", "lets-talk", "interview", "another-course", "invitation", "waiting-list", "not-this-time", "reversal", "second-place"];
+const tested = () => ({
+  termId: TERM, intakeId: INTAKE, reviewMode: "everyone", reviewsNeeded: 1, batches: [], questionsLockedAt: null, outcomeWording: {},
+  emailTests: Object.fromEntries(KINDS.map((kind) => [kind, { byUid: "zach", at: t(0), wording: testLib.outcomeWordingFingerprint(kind, { outcomeWording: {} }) }])),
+});
+
+// What a flag holds, planted so that any of it reaching an answer is found.
+const PLANTED_REASON = "Planted words zq5521: missed three sessions in a row.";
+const PLANTED_SETTER = "Quill Marsh";
+const PLANTED_DAY = "2099-03-17";
+const OLDER_ABOUT = "Planted course zq1100, an older term";
+const NEWER_ABOUT = "Planted course zq2200, a newer term";
+const entry = (id, kind, { about = OLDER_ABOUT, at = new Date("2026-06-01T10:00:00Z") } = {}) => ({
+  id, kind, about: { kind: "other", label: about }, reason: PLANTED_REASON,
+  setByUid: "quill", setByName: PLANTED_SETTER, setAt: at,
+  reasonByUid: "quill", reasonByName: PLANTED_SETTER, reasonAt: at,
+  changedByUid: null, changedByName: null, changedAt: null, lookAgainOn: PLANTED_DAY,
+});
+const NEWER = new Date("2026-11-20T10:00:00Z");
+const record = (uid, ...entries) => ({ uid, entries, updatedAt: NEWER });
+/** Each person's flags. Bea's newest is the second; Dina holds two kinds; Omar, Nell, Wen and Zach are on no row of the list. */
+const FLAGS = {
+  ines: record("ines", entry("plant0000001", "deprioritise"), entry("plant0000002", "prioritise", { about: NEWER_ABOUT, at: NEWER })),
+  cora: record("cora", entry("plant0000003", "prioritise")),
+  bea: record("bea", entry("plant0000004", "prioritise", { about: NEWER_ABOUT, at: NEWER }), entry("plant0000005", "record")),
+  dina: record("dina", entry("plant0000006", "record"), entry("plant0000007", "prioritise")),
+  eli: record("eli", entry("plant0000008", "deprioritise")),
+  tariq: record("tariq", entry("plant0000009", "prioritise")),
+  omar: record("omar", entry("plant0000010", "prioritise")),
+  nobody: record("nobody", entry("plant0000011", "deprioritise")),
+  wen: record("wen", entry("plant0000012", "prioritise")),
+  zach: record("zach", entry("plant0000013", "deprioritise")),
+};
+const flagPath = (uid) => `memberConductFlags/${uid}`;
+
+/** A seat on the intake's run, as the run alone places somebody. */
+const seat = (uid) => ({
+  runId: RUN.agiSpring, courseId: "agi-strategy-fellowship__c0urse01", uid, groupId: null, status: "active", role: "learner", selfEnrolled: false,
+  applicationId: null, joinedWeekNumber: 1, allocatedEmailAt: null, attendance: {}, createdAt: t(20), updatedAt: t(20),
+});
+
+/** Spring with its people: every applicant sent, Omar to the other intake only, Wen kept back for a check, Zach (an admin) applied too. */
+function seed({ flags = true } = {}) {
+  const base = applySeed();
+  for (const uid of Object.keys(NAMES)) base[appPath(uid)] = sentApp(uid);
+  base[appPath("omar", INTAKE_TWO)] = sentApp("omar", INTAKE_TWO);
+  base[appPath("wen")] = { ...sentApp("wen"), keptBack: { reason: "unconfirmed-email", email: "unconfirmed", at: t(1) } };
+  base[appPath("zach")] = sentApp("zach");
+  base[settingsPath(INTAKE)] = tested();
+  for (const uid of ["cora", "dina", "eli", "fola", "rowan", "cole", ...HOLDERS]) base[`users/${uid}`] = userDoc(CAST[uid]);
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
+  base["courseGroups/afc-group-one"] = { runId: RUN.agiSpring, facilitatorUids: ["fola"], name: "Group one" };
+  // On the People tab: those the run places (the admin among them).
+  for (const uid of ["bea", "ines", "cora", "zach"]) base[`courseEnrolments/${RUN.agiSpring}__${uid}`] = seat(uid);
+  if (flags) for (const [uid, doc] of Object.entries(FLAGS)) base[flagPath(uid)] = doc;
+  return base;
+}
+
+/** Where each prioritised applicant stands, made through the real deciding routes as an admin. */
+async function decideAll() {
+  const ok = async (press) => { const answer = await press; assert.equal(answer.status, 200, JSON.stringify(answer.body)); };
+  await ok(call("zach", decideRoute.PUT, { ...P, uid: "ines" }, { body: { kind: "hold", reason: "Waiting for the reading", lookAgainOn: "2027-02-02" } }));
+  await ok(call("zach", decideRoute.PUT, { ...P, uid: "cora" }, { body: { kind: "decide", outcome: "accept" } }));
+  await ok(call("zach", decideRoute.PUT, { ...P, uid: "dina" }, { body: { kind: "decide", outcome: "not-this-time" } }));
+  await ok(call("zach", decideRoute.PUT, { ...P, uid: "tariq" }, { body: { kind: "decide", outcome: "accept" } }));
+  await ok(call("zach", sendRoute.POST, P, { body: { uid: "tariq", message: "" } }));
+}
+
+const openings = () =>
+  world.db
+    .paths()
+    .filter((path) => path.startsWith("recordOpenings/"))
+    .map((path) => world.db.read(path));
+const listOpenings = () =>
+  openings()
+    .filter((row) => row.kind === "conduct-flags-list")
+    .map((row) => ({ actorUid: row.actorUid, actorName: row.actorName, subjectUids: row.subjectUids, where: row.where }));
+
+/** The record of openings refuses every write, as a database that will not take them would. */
+function logFails() {
+  world.db.batch = () => ({ create: () => {}, set: () => {}, update: () => {}, delete: () => {}, commit: async () => { throw new Error("the record of openings refused the write"); } });
+}
+
+/** Nothing of a flag: no reason, setter, day, subject, kind's name or count. */
+const NOTHING_OF_A_FLAG = /zq5521|missed three|Quill|quill|2099|zq1100|zq2200|plant0000|prioriti|Prioriti|For the record|"record"|entries|setBy|lookAgain/;
+
+const applications = (who, extra = {}) => call(who, applicationsRoute.POST, P, extra);
+const people = (who, params = P, extra = {}) => call(who, peopleRoute.POST, params, extra);
+
+// ---------------------------------------------------------------------------
+describe("1. as an admin, an intake's All applications", () => {
+  test("each flagged person on the admin's own list: their kinds, the newest's subject, in the list's order; recorded first", async () => {
+    reset(seed());
+    await decideAll();
+    const before = openings().length;
+    const answer = await applications("zach");
+    assert.equal(answer.status, 200);
+    assert.deepEqual(answer.body.marks, [
+      { uid: "ines", kinds: ["prioritise", "deprioritise"], about: NEWER_ABOUT },
+      { uid: "cora", kinds: ["prioritise"], about: OLDER_ABOUT },
+      { uid: "bea", kinds: ["prioritise", "record"], about: NEWER_ABOUT },
+      { uid: "dina", kinds: ["prioritise", "record"], about: OLDER_ABOUT },
+      { uid: "eli", kinds: ["deprioritise"], about: OLDER_ABOUT },
+      { uid: "tariq", kinds: ["prioritise"], about: OLDER_ABOUT },
+    ]);
+    // Where the prioritised stand: Bea to decide, Ines on hold, Cora's offer and Dina's decision waiting; Tariq told.
+    assert.deepEqual(answer.body.notOffered, { toDecide: 1, onHold: 1, offersReady: 1, othersReady: 1, first: "ines" });
+    assert.deepEqual(Object.keys(answer.body).sort(), ["marks", "notOffered"]);
+    // One opening, naming exactly the people answered a kind, the admin and where.
+    assert.equal(openings().length, before + 1);
+    assert.deepEqual(listOpenings(), [{ actorUid: "zach", actorName: "Zach Levin", subjectUids: ["ines", "cora", "bea", "dina", "eli", "tariq"], where: "applications" }]);
+    // Never a reason, a setter, a day or a count.
+    assert.doesNotMatch(JSON.stringify(answer.body), /zq5521|missed three|Quill|quill|2099|plant0000|entries|setBy|lookAgain|reason/);
+  });
+
+  test("drawn again, it is another opening", async () => {
+    reset(seed());
+    await applications("zach");
+    await applications("rowan");
+    assert.deepEqual(listOpenings().map((row) => row.actorUid), ["zach", "rowan"]);
+  });
+
+  test("the offer the strip counts is the Decision pill the list draws for an accepted place not yet sent", async () => {
+    reset(seed());
+    await call("zach", decideRoute.PUT, { ...P, uid: "cora" }, { body: { kind: "decide", outcome: "accept" } });
+    const list = await call("zach", listRoute.GET, P, { query: "?view=all" });
+    assert.equal(list.body.view.rows.find((row) => row.uid === "cora").decision.label, columns.OFFER_READY_PILL);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("2. nobody flagged, the record failing, and people not on the list", () => {
+  test("nobody flagged: an empty answer, and nothing recorded", async () => {
+    reset(seed({ flags: false }));
+    const answer = await applications("zach");
+    assert.deepEqual([answer.status, answer.body], [200, { marks: [], notOffered: null }]);
+    assert.deepEqual(openings(), []);
+  });
+
+  test("when the opening cannot be recorded, nothing of the list is answered", async () => {
+    reset(seed());
+    logFails();
+    const answer = await applications("zach");
+    assert.deepEqual([answer.status, answer.body], [500, { error: "We couldn’t record that you opened the list, so it stays closed. Try again." }]);
+    assert.deepEqual(openings(), []);
+  });
+
+  test("a flag on somebody the list does not show is never answered and never recorded", async () => {
+    reset(seed());
+    const answer = await applications("zach");
+    const named = answer.body.marks.map((mark) => mark.uid);
+    // Omar applied to the other intake only, Nell to nothing, Wen is kept back for a check, Zach is the admin asking.
+    for (const uid of ["omar", "nobody", "wen", "zach"]) {
+      assert.ok(!named.includes(uid), `${uid} is answered`);
+      assert.ok(!listOpenings().some((row) => row.subjectUids.includes(uid)), `${uid} is recorded`);
+    }
+    // The same answer whether or not those four hold a flag.
+    const withThem = JSON.stringify(answer.body);
+    const seeded = seed();
+    for (const uid of ["omar", "nobody", "wen", "zach"]) delete seeded[flagPath(uid)];
+    reset(seeded);
+    const without = await applications("zach");
+    assert.equal(JSON.stringify(without.body), withThem);
+  });
+
+  test("an intake or a term that is not there is \"Not found\", and nothing is read or recorded", async () => {
+    reset(seed());
+    for (const params of [{ roundId: TERM, programmeId: "no-such-intake" }, { roundId: "no-such-term__t3rm9999", programmeId: INTAKE }, { roundId: ROUND, programmeId: AGI }]) {
+      const answer = await call("zach", applicationsRoute.POST, params);
+      assert.deepEqual([answer.status, answer.body], [404, { error: "Not found" }], JSON.stringify(params));
+    }
+    assert.deepEqual(openings(), []);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("3. every other caller", () => {
+  const REFUSED = { error: "Only an admin can read or change flags." };
+  const callers = [
+    ["signed out", null, 401, { error: "Not signed in" }],
+    ["a member", "nobody", 403, REFUSED],
+    ["an applicant", "bea", 403, REFUSED],
+    ["the intake's reviewer", "lloyd", 403, REFUSED],
+    ["the intake's lead", "tess", 403, REFUSED],
+    ["the other intake's lead", "nadia", 403, REFUSED],
+    ["a facilitator", "fola", 403, REFUSED],
+    ["SU-recognised committee", "yusuf", 403, REFUSED],
+    ["committee the SU does not recognise", "cole", 403, REFUSED],
+    ...HOLDERS.map((uid) => [`a member holding ${uid.slice(5)} alone`, uid, 403, REFUSED]),
+  ];
+
+  test("both routes refuse each of them, record nothing, and say nothing of a flag", async () => {
+    reset(seed());
+    await decideAll();
+    for (const [what, who, status, body] of callers) {
+      for (const [route, ask] of [["applications", () => applications(who)], ["people", () => people(who)]]) {
+        const answer = await ask();
+        assert.deepEqual([answer.status, answer.body], [status, body], `${what}, ${route}`);
+        assert.doesNotMatch(JSON.stringify(answer.body), NOTHING_OF_A_FLAG, `${what}, ${route}`);
+      }
+    }
+    assert.deepEqual(listOpenings(), []);
+  });
+
+  test("a view-as session is refused before anything, an admin's included", async () => {
+    reset(seed());
+    for (const who of ["zach", "tess"]) {
+      assert.equal((await applications(who, { viewAs: true })).status, 403);
+      assert.equal((await people(who, P, { viewAs: true })).status, 403);
+    }
+    assert.deepEqual(openings(), []);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("4. a flag changes nothing in the list", () => {
+  test("the tiles, the averages, the order and every row are the same with and without flags, for an admin and the lead", async () => {
+    const lists = {};
+    for (const flags of [false, true]) {
+      reset(seed({ flags }));
+      await decideAll();
+      for (const who of ["zach", "tess"]) {
+        const list = await call(who, listRoute.GET, P, { query: "?view=all" });
+        assert.equal(list.status, 200);
+        lists[`${who} ${flags}`] = JSON.stringify(list.body);
+      }
+    }
+    assert.equal(lists["zach true"], lists["zach false"]);
+    assert.equal(lists["tess true"], lists["tess false"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("5. an intake's People tab", () => {
+  test("as an admin: the kinds alone of each flagged person on the tab, never the admin's own, recorded first", async () => {
+    reset(seed());
+    const answer = await people("zach");
+    assert.equal(answer.status, 200);
+    assert.deepEqual(Object.keys(answer.body), ["marks"]);
+    // The run places Bea, Ines, Cora and Zach; Zach is the admin asking. In the tab's own order, whatever it is.
+    const order = (await hub.loadHubProgrammePeople(world.db, sessionOf("zach"), TERM, INTAKE)).view.rows.map((row) => row.uid);
+    const kinds = { bea: ["prioritise", "record"], ines: ["prioritise", "deprioritise"], cora: ["prioritise"] };
+    assert.deepEqual(answer.body.marks, order.filter((uid) => uid in kinds).map((uid) => ({ uid, kinds: kinds[uid] })));
+    assert.deepEqual(listOpenings().map((row) => ({ ...row, subjectUids: [...row.subjectUids].sort() })), [
+      { actorUid: "zach", actorName: "Zach Levin", subjectUids: ["bea", "cora", "ines"], where: "people" },
+    ]);
+    assert.doesNotMatch(JSON.stringify(answer.body), /zq5521|Quill|2099|zq1100|zq2200|plant0000|about/);
+  });
+
+  test("the tab's own rows decide who is named: the marks follow the tab, never the flags", async () => {
+    reset(seed());
+    const tab = await hub.loadHubProgrammePeople(world.db, sessionOf("zach"), TERM, INTAKE);
+    const listed = (await columns.peopleFlagList(world.db, sessionOf("zach"), TERM, INTAKE)).uids;
+    assert.deepEqual(listed, tab.view.rows.map((row) => row.uid).filter((uid) => uid !== "zach"));
+  });
+
+  test("nobody flagged records nothing; the record failing answers nothing", async () => {
+    reset(seed({ flags: false }));
+    assert.deepEqual(await people("zach"), { status: 200, body: { marks: [] } });
+    assert.deepEqual(openings(), []);
+    reset(seed());
+    logFails();
+    assert.deepEqual(await people("zach"), { status: 500, body: { error: "We couldn’t record that you opened the list, so it stays closed. Try again." } });
+  });
+
+  test("a programme of a combined form draws no column: \"Not found\", and nothing is read or recorded", async () => {
+    reset(seed());
+    assert.deepEqual(await people("zach", { roundId: ROUND, programmeId: AGI }), { status: 404, body: { error: "Not found" } });
+    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("zach"), ROUND, AGI), false);
+    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE), true);
+    // Nobody but an admin is handed the column, the intake's lead included.
+    for (const who of ["tess", "lloyd", "yusuf", "nadia"]) assert.equal(await columns.peopleFlagColumn(world.db, sessionOf(who), TERM, INTAKE), false, who);
+    assert.deepEqual(openings(), []);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("6. the words", () => {
+  test("the column, the filters and the line under the list, exactly", () => {
+    assert.equal(words.FLAG_COLUMN, "Flag");
+    assert.equal(words.PRIORITISED, "Prioritised");
+    assert.equal(words.DEPRIORITISED, "Deprioritised");
+    assert.equal(words.OPEN_THE_FIRST, "Open the first");
+    assert.equal(words.FLAG_LIST_FOOT, "A flag doesn’t change an average or the order. Only admins see the Flag column and these two filters. To read a reason, open the person’s record.");
+  });
+
+  test("the strip says how many and where they stand, for one and for several", () => {
+    const counts = (toDecide, onHold, offersReady, othersReady) => ({ toDecide, onHold, offersReady, othersReady });
+    assert.equal(words.notOfferedHead(counts(1, 1, 1, 0)), "3 prioritised applicants haven’t been offered a place yet.");
+    assert.equal(words.notOfferedLine(counts(1, 1, 1, 0)), "One is to decide, one is on hold, and one offer is ready to send.");
+    assert.equal(words.notOfferedLine(counts(1, 1, 1, 1)), "One is to decide, one is on hold, one offer is ready to send, and one other decision is ready to send.");
+    assert.equal(words.notOfferedLine(counts(2, 0, 3, 0)), "Two are to decide and three offers are ready to send.");
+    assert.equal(words.notOfferedLine(counts(4, 0, 0, 0)), "Four are to decide.");
+    assert.equal(words.notOfferedLine(counts(0, 2, 0, 2)), "Two are on hold and two other decisions are ready to send.");
+    assert.equal(words.notOfferedLine(counts(15, 0, 0, 0)), "15 are to decide.");
+    assert.equal(words.notOfferedHead(counts(0, 1, 0, 0)), "1 prioritised applicant hasn’t been offered a place yet.");
+    assert.equal(words.notOfferedLine(counts(1, 0, 0, 0)), "Their application is to decide.");
+    assert.equal(words.notOfferedLine(counts(0, 1, 0, 0)), "Their application is on hold.");
+    assert.equal(words.notOfferedLine(counts(0, 0, 1, 0)), "Their offer is ready to send.");
+    assert.equal(words.notOfferedLine(counts(0, 0, 0, 1)), "Their decision is ready to send.");
+  });
+
+  test("the new files carry no dash, no gendered pronoun and no word for a kind of wrongdoing", () => {
+    const files = [
+      "features/admin/flags/courseFlagWords.ts",
+      "features/admin/flags/CourseFlags.tsx",
+      "lib/applications/flagColumns.ts",
+      "app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts",
+      "app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts",
+    ];
+    for (const file of files) {
+      const source = readFileSync(join(SRC, ...file.split("/")), "utf8");
+      assert.doesNotMatch(source, /[–—]/, `${file} carries a dash`);
+      assert.doesNotMatch(source, /\b(?:he|she|him|her|his|hers)\b/i, `${file} carries a gendered pronoun`);
+      assert.doesNotMatch(source, /\bcollate\b/i, file);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("7. on the screens", () => {
+  /** Every stylesheet under `src`, by the specifier it is imported by, as its own class names. */
+  const sheets = new Set();
+  for (const file of walkSource(SRC)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) sheets.add(specifier);
+  /**
+   * React itself, with one door: `useState` hands back the value a test sets for the Nth call of one render
+   * (`globalThis.__flagColumnsPreset`), so a client screen is drawn on the server as it stands once its own request
+   * has answered. Every other export is React's own.
+   */
+  const REAL_REACT = ReactModule.default ?? ReactModule;
+  globalThis.__flagColumnsReact = REAL_REACT;
+  const REACT_NAMES = Object.keys(REAL_REACT).filter((name) => /^[A-Za-z_$][\w$]*$/.test(name) && name !== "useState" && name !== "default");
+  const REACT_STUB = [
+    "const R = globalThis.__flagColumnsReact;",
+    "export default R;",
+    `export const { ${REACT_NAMES.join(", ")} } = R;`,
+    "export function useState(init) {",
+    "  const real = R.useState(init);",
+    "  const preset = globalThis.__flagColumnsPreset;",
+    "  if (!preset) return real;",
+    "  const at = preset.calls++;",
+    "  return Object.prototype.hasOwnProperty.call(preset.values, at) ? [preset.values[at], real[1]] : real;",
+    "}",
+  ].join("\n");
+  const { loadTs: loadScreen } = createLoader({
+    stubs: new Map([
+      ["server-only", "export {};"],
+      ["react", REACT_STUB],
+      ["next/link", "export default ({ href, className, children }) => globalThis.__flagColumnsH('a', { href, className }, children);"],
+      ...[...sheets].map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    ]),
+  });
+  globalThis.__flagColumnsH = ReactModule.createElement;
+  const { createElement } = ReactModule;
+
+  function drawWith(values, element) {
+    globalThis.__flagColumnsPreset = { calls: 0, values };
+    try {
+      return renderToStaticMarkup(element);
+    } finally {
+      globalThis.__flagColumnsPreset = null;
+    }
+  }
+  const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+  const PATHS = { api: `/api/admissions/forms/${TERM}/programmes/${INTAKE}/review`, page: `/admin/admissions/forms/${TERM}/programmes/${INTAKE}/review` };
+  /** The list's filters, none chosen, as the screen holds them. */
+  const NO_FILTER = { stage: "", batch: "", lean: "", score: "", late: "", ranked: "", flagged: false, q: "" };
+  const NEW_WORDS = /Admins only|Prioritised|Deprioritised|Open the first|A flag doesn’t change|haven’t been offered|>Flag</;
+
+  /** All applications' state once its requests have answered: [view, error, access markers, marks, notOffered, problem, only]. */
+  const ALL_STATE = { marks: 3, notOffered: 4, only: 6 };
+
+  async function screens() {
+    reset(seed());
+    await decideAll();
+    const all = (await call("zach", listRoute.GET, P, { query: "?view=all" })).body.view;
+    const lead = (await call("tess", listRoute.GET, P, { query: "?view=all" })).body.view;
+    const marks = (await applications("zach")).body;
+    const AllApplications = (await loadScreen("features/applications/intakeReview/AllApplications.tsx")).default;
+    return { all, lead, marks, AllApplications };
+  }
+
+  test("the lead's All applications draws nothing of a flag, whatever is preset", async () => {
+    const { lead, marks, AllApplications } = await screens();
+    const props = { paths: PATHS, initial: lead, filters: NO_FILTER, onFilters: () => {} };
+    const plain = renderToStaticMarkup(createElement(AllApplications, props));
+    // Even with an answer preset where an admin's would be, no flag is drawn: the lead is handed no intake.
+    const preset = drawWith({ [ALL_STATE.marks]: new Map(marks.marks.map((mark) => [mark.uid, mark])), [ALL_STATE.notOffered]: marks.notOffered }, createElement(AllApplications, props));
+    for (const html of [plain, preset]) {
+      assert.doesNotMatch(html, NEW_WORDS);
+      assert.equal((html.match(/<th>/g) ?? []).length, 8, "the lead's table has a column more or fewer");
+      assert.ok(html.includes('colSpan="8"') || !html.includes("colSpan"), "the empty row spans other than eight");
+    }
+    assert.equal(preset, plain);
+  });
+
+  test("an admin's All applications: the Flag column, the filters each counting the rows they show, the strip and the line", async () => {
+    const { all, marks, AllApplications } = await screens();
+    const props = { paths: PATHS, initial: all, admin: true, flags: { roundId: TERM, programmeId: INTAKE }, filters: NO_FILTER, onFilters: () => {} };
+    const byUid = new Map(marks.marks.map((mark) => [mark.uid, mark]));
+    // Before the column's answer: the heading, the filters at nought and the line; no pill, no strip.
+    const asking = renderToStaticMarkup(createElement(AllApplications, props));
+    assert.match(text(asking), /Flag Admins only/);
+    assert.match(text(asking), /Prioritised 0 Deprioritised 0 Admins only/);
+    assert.ok(asking.includes(words.FLAG_LIST_FOOT));
+    assert.ok(!asking.includes("haven’t been offered"));
+    // Answered: each row its pills and subject; the strip with the first to open.
+    const answered = drawWith({ [ALL_STATE.marks]: byUid, [ALL_STATE.notOffered]: marks.notOffered }, createElement(AllApplications, props));
+    const plain = text(answered);
+    assert.match(plain, /4 prioritised applicants haven’t been offered a place yet\. One is to decide, one is on hold, one offer is ready to send, and one other decision is ready to send\. Admins only Open the first/);
+    assert.ok(answered.includes(`href="${PATHS.page}/applications/ines"`), "Open the first does not open the oldest");
+    const rows = all.rows.map((row) => row.uid);
+    const prioritised = rows.filter((uid) => byUid.get(uid)?.kinds.includes("prioritise"));
+    const deprioritised = rows.filter((uid) => byUid.get(uid)?.kinds.includes("deprioritise"));
+    assert.match(plain, new RegExp(`Prioritised ${prioritised.length} Deprioritised ${deprioritised.length} Admins only`));
+    assert.match(plain, new RegExp(`Prioritise Deprioritise ${NEWER_ABOUT.replace(/[,]/g, "\\$&")}`), "Ines's pills and subject");
+    assert.equal((answered.match(/<th>/g) ?? []).length, 9);
+    // Prioritised on: exactly the rows it counted, and nobody else.
+    const only = drawWith({ [ALL_STATE.marks]: byUid, [ALL_STATE.notOffered]: marks.notOffered, [ALL_STATE.only]: "prioritise" }, createElement(AllApplications, props));
+    const drawnRows = [...only.matchAll(/href="[^"]*\/applications\/([^"]+)"[^>]*class="applicant"/g)].map((m) => m[1]);
+    assert.deepEqual(drawnRows, prioritised);
+    const deOnly = drawWith({ [ALL_STATE.marks]: byUid, [ALL_STATE.only]: "deprioritise" }, createElement(AllApplications, props));
+    assert.deepEqual([...deOnly.matchAll(/href="[^"]*\/applications\/([^"]+)"[^>]*class="applicant"/g)].map((m) => m[1]), deprioritised);
+    // The reviewers' own flags are where they were, under their own heading, apart from the admins'.
+    assert.match(plain, /Applicant Stage Reviews Score Leans Flags Notes Decision Flag Admins only/);
+    assert.ok(plain.includes("Flagged · "));
+  });
+
+  test("the People tab: no column for the lead; for an admin the kinds alone, drawn from the answer", async () => {
+    reset(seed());
+    const tab = await hub.loadHubProgrammePeople(world.db, sessionOf("zach"), TERM, INTAKE);
+    const answer = (await people("zach")).body;
+    const ProgrammePeople = (await loadScreen("features/applications/people/ProgrammePeople.tsx")).default;
+    const plain = renderToStaticMarkup(createElement(ProgrammePeople, { view: tab.view }));
+    // Even with an answer preset where an admin's would be, nothing is drawn for somebody not handed the column.
+    const preset = drawWith({ 0: new Map(answer.marks.map((mark) => [mark.uid, mark])) }, createElement(ProgrammePeople, { view: tab.view }));
+    assert.doesNotMatch(plain, NEW_WORDS);
+    assert.equal(preset, plain);
+    const admin = drawWith({ 0: new Map(answer.marks.map((mark) => [mark.uid, mark])) }, createElement(ProgrammePeople, { view: tab.view, flags: true }));
+    assert.match(text(admin), /Flag Admins only/);
+    for (const mark of answer.marks) for (const kind of mark.kinds) assert.ok(admin.includes({ prioritise: "Prioritise", deprioritise: "Deprioritise", record: "For the record" }[kind]));
+    assert.doesNotMatch(admin, /zq1100|zq2200|Open the first|Prioritised/, "the People column says more than the kinds");
+    assert.equal((admin.match(/<th /g) ?? []).length, (plain.match(/<th /g) ?? []).length + 1);
+  });
+});

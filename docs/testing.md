@@ -606,7 +606,14 @@ The same shape, older:
   the routes as the lead, a reviewer, an admin and everybody else, and holds
   that an account with no sent application of the intake answers exactly as
   one with no flag. `tests/get-handlers-readonly.test.mjs` names every writer
-  of the record of openings, so a GET that called one fails.
+  of the record of openings, so a GET that called one fails. An admin's flag
+  column beside a course's lists (an intake's All applications and People)
+  admits the two screens leads see too at the exact paths in `COLUMN_PLACES`,
+  as screens only; each list route is held in order to working its list out
+  on the server, reading those people's flags, recording one opening naming
+  exactly those answered, then answering. `tests/admin-flag-columns.test.mjs`
+  runs both routes as every kind of caller and draws the two screens for a
+  lead and for an admin.
 - `tests/full-name-readers.test.mjs` holds who reads a full name: every file
   under `src` that names the `fullName` field, a staff name or a function
   that returns one is listed with who reads it (the rule itself, a shape, the
