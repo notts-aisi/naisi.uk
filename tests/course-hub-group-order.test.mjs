@@ -366,6 +366,13 @@ const READS_WITHOUT_A_LIST = new Map([
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */
 const FETCHES_IT_CANNOT_READ = new Map([
+  // ADDED (December 2026), with When people are free on an intake's Groups tab.
+  [
+    "src/features/applications/groups/WhenPeopleFree.tsx",
+    "When people are free's two presses, Send a test to me and Ask N people, each a POST to the ask route addressed by the " +
+      "term's id and the intake's id through one helper (post(path, body)). Neither lists a run's groups: the view's groups " +
+      "come from the server, ordered there.",
+  ],
   // ADDED (December 2026), with an intake's Settings tab and the guided page that starts it.
   [
     "src/features/courses/intakeMutations.ts",
