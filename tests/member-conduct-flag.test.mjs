@@ -118,6 +118,7 @@ const {
   changeFlagEntry,
   cleanReason,
   defaultLookAgainOn,
+  flagOthersSee,
   isFlagDue,
   mintFlagEntryId,
   normalizeMemberConductFlag,
@@ -345,8 +346,25 @@ test("SENT: the Flags page carries whose, which kind, what about, who set it and
   assert.doesNotMatch(JSON.stringify(rows), /week three session|week four work/);
 });
 
-test("WORDS: what each kind does says only admins see it, and nothing of a marker for anybody else", () => {
-  for (const words of Object.values(FLAG_KIND_MEANS)) assert.match(words, /Only admins see it\.$/);
+// CHANGED ON PURPOSE: this said every kind ends "Only admins see it." and that the flag screens say nothing of a
+// marker. With the marker built, a Deprioritise flag shows leads and reviewers "Talk to an admin first" on the
+// person's applications, so the form and the record now say so for that kind alone, in the words the admin screens
+// were drawn with, and the other two kinds keep theirs.
+test("WORDS: Prioritise and For the record say only admins see them; Deprioritise says leads and reviewers see only the marker, never the reason", () => {
+  assert.equal(FLAG_KIND_MEANS.prioritise, "Consider first for places, facilitating and the incubators. Only admins see it.");
+  assert.equal(FLAG_KIND_MEANS.record, "No effect. A fact worth keeping. Only admins see it.");
+  assert.equal(FLAG_KIND_MEANS.deprioritise, "Consider after others. On their applications, leads and reviewers see only “Talk to an admin first”.");
+  // On a person's record, the row that says what others see: on a Deprioritise flag alone, and never the reason.
+  assert.equal(flagOthersSee("deprioritise", "Amara"), "Leads and reviewers see “Talk to an admin first” on Amara’s applications. Never the reason.");
+  assert.equal(flagOthersSee("prioritise", "Amara"), null);
+  assert.equal(flagOthersSee("record", "Amara"), null);
+  const card0 = readFileSync(join(SRC, "features", "admin", "flags", "FlagsCard.tsx"), "utf8").replace(/\s+/g, " ");
+  assert.ok(
+    card0.includes("{flagOthersSee(entry.kind, firstName) && ( <> <dt>Others see</dt> <dd>{flagOthersSee(entry.kind, firstName)}</dd> </> )}"),
+    "the record no longer says what others see on a Deprioritise flag",
+  );
+  // The marker's words come from the marker's own file, never a copy.
+  assert.match(readFileSync(join(SRC, "lib", "firestore", "memberConductFlags.ts"), "utf8"), /import \{ TALK_TO_AN_ADMIN_FIRST \} from "@\/lib\/applications\/intakes\/decide\/adminFirstWords";/);
   const everywhere = ["lib/firestore/memberConductFlags.ts", "features/admin/flags/FlagForm.tsx", "features/admin/flags/FlagsCard.tsx", "features/admin/flags/FlagsList.tsx"]
     .map((path) => readFileSync(join(SRC, path), "utf8"))
     .join("\n");
@@ -523,10 +541,10 @@ const FLAG_READERS = new Map([
   // The marker, where a lead or a reviewer decides on somebody's application.
   ["lib/firestore/conductFlagMarker.ts", { does: "marker", why: "the marker function: one record read by id through the reader it is handed, and one boolean out, true only for a Deprioritise flag; it records nothing, so only a file that records a showing calls it" }],
   ["lib/applications/intakes/decide/adminFirst.ts", { does: "shows", why: "asks the marker inside a deciding transaction for anybody who is not an admin, and builds the refusal that carries it only after recording the showing, throwing when it cannot be recorded" }],
-  ["lib/applications/intakes/decide/adminFirstMarkers.ts", { does: "shows", why: "the marker on one application and on a lead's Ready to send, asked only of what the caller may already read, answered only after the showing is recorded naming each person and the caller" }],
-  ["lib/applications/intakes/decide/store.ts", { does: "decides", why: "choosing, holding, clearing and Met on an intake's application: asks whether an admin decides it after canDecide, inside its transaction, and refuses through the recorded refusal" }],
-  ["lib/applications/intakes/decide/sendOne.ts", { does: "decides", why: "sending one decision, and Offer and send now: asks whether an admin decides it after canDecide, inside its transaction, and refuses through the recorded refusal" }],
-  ["lib/applications/intakes/decide/interview.ts", { does: "decides", why: "inviting to interview or changing one: asks whether an admin decides it after canDecide, inside its transaction, and refuses through the recorded refusal" }],
+  ["lib/applications/intakes/decide/adminFirstMarkers.ts", { does: "shows", why: "the marker on one sent application and on a lead's Ready to send and Interviews rows, asked only of what the caller may already read, answered only after the showing is recorded naming each person and the caller" }],
+  ["lib/applications/intakes/decide/store.ts", { does: "decides", why: "choosing, holding, clearing and Met on an intake's application: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
+  ["lib/applications/intakes/decide/sendOne.ts", { does: "decides", why: "sending one decision, and Offer and send now: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
+  ["lib/applications/intakes/decide/interview.ts", { does: "decides", why: "inviting to interview or changing one: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
   ["app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker/route.ts", { does: "shows-route", why: "the POST that answers the marker on one application, view-as refused first, through markerOnApplication and nothing beside it" }],
   ["app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker/route.ts", { does: "shows-route", why: "the POST that answers which of a lead's own Ready to send rows show the marker, view-as refused first, through markersOnReadyToSend and nothing beside it" }],
   ["features/applications/intakeReview/reviewClient.ts", { does: "screen", why: "the review screens' calls: asks the marker's POST for one application and hands back null or the admins to ask" }],
@@ -535,7 +553,7 @@ const FLAG_READERS = new Map([
   ["features/applications/intakeReview/OneApplication.tsx", { does: "screen", why: "draws the marker's pill and line on an application for its lead or a reviewer, from the POST's answer alone" }],
   ["features/applications/intakeReview/DecidePanel.tsx", { does: "screen", why: "draws nothing that decides until the marker's answer has come, and the marker in place of every control that decides" }],
   ["features/applications/intakeReview/DecidePanelSlot.tsx", { does: "screen", why: "the decide panel's place, and for an admin alone the Flags card beside the decision, closed until Open, on every application" }],
-  ["features/applications/intakeReview/ReadyToSendScreen.tsx", { does: "screen", why: "a lead's Ready to send: the rows the marker's POST names show the pill and have no tick and no send" }],
+  ["features/applications/intakeReview/ReadyToSendScreen.tsx", { does: "screen", why: "a lead's Ready to send: nothing that sends or ticks Met until the marker's POST answers, then the rows it names show the pill and have no tick, no send and no Met" }],
 ]);
 /** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";
@@ -747,32 +765,48 @@ test("MARKER: every answer that carries it is given only after the showing is re
   const refuse = between(first, "export async function refuseForAnAdmin", "export async function showMarker");
   assert.ok(refuse.indexOf('await showMarker(db, actor, [uid], "refused")') > -1, "the refusal records no showing");
   assert.ok(refuse.indexOf('await showMarker(db, actor, [uid], "refused")') < refuse.indexOf("adminFirstRefusal("), "the refusal is worded before its showing is recorded");
-  assert.match(refuse, /if \(!shown\) throw new Error\(/);
+  // CHANGED ON PURPOSE: the failure is its own kind of error, so "Send n now" can skip that one row and go on.
+  assert.match(refuse, /if \(!shown\) throw new ShowingNotRecorded\(\);/);
+  // A refused press is throttled by account BEFORE anything is recorded: a throttled one records nothing.
+  const throttled = refuse.indexOf("if (!hit.ok) return { ok: false, status: 429, error: TOO_MANY_ATTEMPTS };");
+  assert.ok(refuse.indexOf("rateLimit(`intake-admin-first-refused:${actor.uid}`") > -1 && throttled > -1, "a refused press is not throttled");
+  assert.ok(throttled < refuse.indexOf("await showMarker("), "a refused press records its showing before it is throttled");
+  // The refusal carries the marker, so the screen turns to it.
+  assert.match(refuse, /return \{ ok: false, status: 403, error: adminFirstRefusal\(shown\.admins\), marker: \{ admins: shown\.admins \} \};/);
   const show = between(first, "export async function showMarker", "async function adminsNamedFor");
   assert.ok(show.indexOf("await recordConductFlagMarkerShown(") > -1 && show.indexOf("await recordConductFlagMarkerShown(") < show.indexOf("adminsNamedFor("));
   assert.match(show, /if \(!recorded\) return null;/);
   // On a screen: what the caller may read first, never an admin, then the marker, then the showing, then the answer.
   const markers = code("lib/applications/intakes/decide/adminFirstMarkers.ts");
-  for (const [name, read, where] of [
-    ["markerOnApplication", "await readIntakeApplication(db, user, termId, intakeId, uid)", '"application"'],
-    ["markersOnReadyToSend", "await readReadyToSend(db, user, termId, intakeId)", '"ready-to-send"'],
+  for (const [name, read, where, sent] of [
+    // One application: only a SENT one carries it (a draft the lead may open answers as for nobody flagged).
+    ["markerOnApplication", "await readIntakeApplication(db, user, termId, intakeId, uid)", '"application"', "if (read.value.application.sent !== true) return { ok: true, value: { marker: null } };"],
+    // The page's own rows, which `readReadyToSend` lists only for sent applications the caller may decide.
+    ["markersOnReadyToSend", "await readReadyToSend(db, user, termId, intakeId)", '"ready-to-send"', "[...view.value.ready, ...view.value.interviews]"],
   ]) {
     const fn = between(markers, `export async function ${name}(`);
-    const steps = [read, '.role === "admin") return { ok: true, value: { marker: null } };', "needsAnAdminFirst(db, ", `await showMarker(db, user, `, "if (!shown) return NOT_SHOWN;", "marker: { "].map((step) => [step, fn.indexOf(step)]);
+    const steps = [read, '.role === "admin") return { ok: true, value: { marker: null } };', sent, "needsAnAdminFirst(db, ", `await showMarker(db, user, `, "if (!shown) return NOT_SHOWN;", "marker: { "].map((step) => [step, fn.indexOf(step)]);
     for (const [step, at] of steps) assert.ok(at > -1, `${name} no longer does ${step}`);
     for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i - 1][1] < steps[i][1], `${name} does ${steps[i][0]} before ${steps[i - 1][0]}`);
     assert.ok(fn.includes(where), `${name} records the wrong place`);
   }
   assert.equal(markers.split("marker: { ").length - 1, 2, "an answer carries the marker outside the two recorded ones");
-  // A deciding writer asks inside its transaction, after who may and before any write, and answers through the refusal.
+  // A deciding writer asks inside its transaction, after who may, after the term's own refusal and after the
+  // application is found to be there and sent, before any write, and answers through the refusal. So an id with no
+  // sent application of this intake (none, another intake's, a draft, one kept back) answers as for nobody flagged.
   for (const [path, { does }] of FLAG_READERS) {
     if (does !== "decides") continue;
     const writer = code(path);
     const tx = writer.indexOf("runTransaction(");
     const may = writer.indexOf("if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);");
+    const closed = writer.indexOf("if (closed) return refuse(409, closed);");
+    const sent = writer.search(/if \(!(?:facts\.)?app \|\| !isReviewable\((?:facts\.)?app\)\) return refuse\(409, NOT_SENT_APPLICATION\);/);
     const asks = writer.indexOf("if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;");
     const answers = writer.indexOf("if (result === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);");
     assert.ok(tx > -1 && may > tx && asks > may && answers > asks, `${path}: the marker is not asked inside the transaction after who may, or not answered through the refusal`);
+    assert.ok(closed > may && sent > closed && asks > sent, `${path}: the marker is asked before the application is known to be there and sent`);
+    assert.doesNotMatch(writer.slice(0, sent), /\bwaitsForAnAdmin\(|\bneedsAnAdminFirst\(/, `${path} asks the marker before the application is known to be sent`);
+    assert.equal(writer.split("waitsForAnAdmin(").length - 1, 1, `${path} asks the marker in more than one place`);
     assert.doesNotMatch(writer.slice(tx, asks), /\btx\.(?:set|update|create|delete)\(/, `${path} writes before it asks whether an admin decides it`);
     assert.equal(writer.split("WAITS_FOR_AN_ADMIN").length - 1, 3, `${path} returns or answers the waiting refusal somewhere else`);
     assert.doesNotMatch(writer, /adminFirstWords|adminFirstRefusal\(|needsAnAdminFirst\(|recordConductFlagMarkerShown\(/, `${path} words or records the marker itself`);

@@ -14,6 +14,7 @@ import {
   flagAboutWords,
   flagClockWords,
   flagDayWords,
+  flagOthersSee,
   flagWhenWords,
   type FlagEntryView,
   type FlagOpeningView,
@@ -60,8 +61,9 @@ const at = (iso: string | null) => (iso ? new Date(iso) : null);
  * Open, it shows every flag with its pill, what it is about, its reason, who
  * set it and when, who wrote the words when that was somebody else or later,
  * the last change, the day to look again (and "Keep it" once that day has
- * come), and the openings of the record by admin and day, which outlast a
- * removed flag. A flag is added from here whether the card is open or not;
+ * come), on a Deprioritise flag what others see of it (the marker on the
+ * person's applications, never the reason), and the openings of the record
+ * by admin and day, which outlast a removed flag. A flag is added from here whether the card is open or not;
  * every write answers nothing of a flag, so an open card reads the record back
  * through another opening, and a closed one stays closed.
  *
@@ -225,6 +227,12 @@ export default function FlagsCard({ uid, name, firstName, from = "record", recor
                         </Chip>
                       )}
                     </dd>
+                    {flagOthersSee(entry.kind, firstName) && (
+                      <>
+                        <dt>Others see</dt>
+                        <dd>{flagOthersSee(entry.kind, firstName)}</dd>
+                      </>
+                    )}
                   </dl>
                 </li>
               ))}

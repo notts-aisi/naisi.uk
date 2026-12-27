@@ -38,9 +38,9 @@ import { OUTCOME_KIND_LABEL } from "./words";
  * waits in Ready to send.
  *
  * ONE TRANSACTION, everything asked inside it from what it read: who may
- * (`canDecide`, "Not found" for anybody else), whether the decision waits for
- * an admin (`./adminFirst.ts`, refused to anybody else), whether the term takes writes,
- * that the application was sent, that nothing final has been sent on it (an
+ * (`canDecide`, "Not found" for anybody else), whether the term takes writes,
+ * that the application was sent, then whether the decision waits for an admin
+ * (`./adminFirst.ts`, refused to anybody else), that nothing final has been sent on it (an
  * application on the waiting list may be invited), that the decision has room
  * for another send, that the day and time are still to come, and that the
  * Interview email has been tested for THIS intake as it is worded now, as
@@ -108,13 +108,14 @@ export async function inviteToInterview(
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
     // WHO MAY, from the entry this transaction read: a decider of this intake, never on their own application.
     if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);
-    // Then whether an admin decides this one (`./adminFirst.ts`): nothing is written.
-    if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
     if (!app || !isReviewable(app)) return refuse(409, NOT_SENT_APPLICATION);
+    // Only now, on a sent application of this intake the caller may decide: whether an admin decides this one
+    // (`./adminFirst.ts`). Nothing is written.
+    if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;
     if (decision?.unreadable) return refuse(409, DECIDED_OFFLINE);
     if (finalWasSent(decision)) return refuse(409, ALREADY_SENT_NO_CHANGE);
     const sentBefore = decision ? decision.sent.length : 0;

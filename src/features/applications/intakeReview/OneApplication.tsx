@@ -74,7 +74,7 @@ function mean(values: number[]): string | null {
 
 export default function OneApplication({ application, api, back, admin = false }: Props) {
   const markers = useAccessMarkers(api, admin);
-  const { adminFirst, retry } = useAdminFirst(api, application.uid, admin);
+  const { adminFirst, retry, marked } = useAdminFirst(api, application.uid, admin);
   const marker = own(markers, application.uid) ?? null;
   const [scores, setScores] = useState<Record<string, number>>(() =>
     Object.fromEntries(application.sections.flatMap((s) => s.questions.filter((q) => q.myScore !== null).map((q) => [q.key, q.myScore as number]))),
@@ -329,7 +329,7 @@ export default function OneApplication({ application, api, back, admin = false }
                   </details>
                 ))}
               </section>
-              <DecidePanelSlot application={application} api={api} admin={admin} adminFirst={adminFirst} retryAdminFirst={retry} />
+              <DecidePanelSlot application={application} api={api} admin={admin} adminFirst={adminFirst} retryAdminFirst={retry} onAdminFirst={marked} />
             </>
           ) : null}
         </aside>

@@ -65,7 +65,10 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  * its notes, Invite to interview, Offer and send now, Add to Ready to send),
  * and what was already sent stays readable. When the answer could not be had
  * it draws the read's failure and Try again, and nothing that decides. The
- * server refuses each of those presses anyway (`decide/adminFirst.ts`).
+ * server refuses each of those presses anyway (`decide/adminFirst.ts`), and
+ * a refusal carries the marker: a press refused because the flag was set
+ * after the page was drawn turns the panel to the marker at once
+ * (`onAdminFirst`), never an error drawn above controls that still decide.
  */
 
 const FIRST_FOUR: DecideOutcome[] = ["accept", "waiting-list", "suggest", "not-this-time"];
@@ -77,12 +80,15 @@ export default function DecidePanel({
   uid,
   adminFirst,
   retryAdminFirst,
+  onAdminFirst,
 }: {
   api: string;
   uid: string;
   /** Whether an admin decides this one, for a lead; "clear" for an admin. Until it has come, nothing that decides is drawn. */
   adminFirst?: AdminFirst;
   retryAdminFirst?: () => void;
+  /** Told the admins to ask when a press is refused because an admin decides it: the page turns to the marker. */
+  onAdminFirst?: (admins: string[]) => void;
 }) {
   const [panel, setPanel] = useState<PanelView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +147,18 @@ export default function DecidePanel({
     };
   }, [api, uid, show]);
 
+  /**
+   * A refusal that carries the marker (an admin decides this one, set since the page was drawn): the panel turns to
+   * the marker in place of its controls, with nothing picked and no error. True when it did.
+   */
+  function turnedToMarker(err: unknown): boolean {
+    if (!(err instanceof DecideError) || !err.adminFirst || !onAdminFirst) return false;
+    setPicked(null);
+    setConfirming(false);
+    onAdminFirst(err.adminFirst.admins);
+    return true;
+  }
+
   async function act(run: () => Promise<string | void>, done: string) {
     setBusy(true);
     setError(null);
@@ -150,7 +168,7 @@ export default function DecidePanel({
       setSaid(told || done);
       await refresh();
     } catch (err) {
-      setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
+      if (!turnedToMarker(err)) setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
     } finally {
       setBusy(false);
     }
@@ -168,7 +186,7 @@ export default function DecidePanel({
       await refresh();
     } catch (err) {
       if (err instanceof DecideError && err.overPlaces) setAsking(err.overPlaces);
-      else setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
+      else if (!turnedToMarker(err)) setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
     } finally {
       setBusy(false);
     }
@@ -512,6 +530,15 @@ export default function DecidePanel({
             setSaid(told);
             void refresh();
           }}
+          onAdminFirst={
+            onAdminFirst
+              ? (admins) => {
+                  // The dialog has closed itself; the panel turns to the marker.
+                  setPicked(null);
+                  onAdminFirst(admins);
+                }
+              : undefined
+          }
         />
       ) : null}
       {panel.offer && decides ? (

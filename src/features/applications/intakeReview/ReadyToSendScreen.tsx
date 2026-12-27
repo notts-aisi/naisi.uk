@@ -51,11 +51,16 @@ import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
  *    caller does not lead says so on its row and has no Send.
  *  - FOR A LEAD, the rows an admin decides alone are asked of the server once
  *    the list is drawn, and again each time it is read again, through a POST
- *    that records the showing (`loadReadyAdminFirst`). Such a row shows "Talk
- *    to an admin first" and whom to ask, and has no tick and no send; "Send n
- *    now" counts only rows it can send. When that answer cannot be had, the
- *    list offers no send at all until "Try again" has it. The server refuses
- *    such a send whatever the screen draws.
+ *    that records the showing (`loadReadyAdminFirst`). UNTIL THAT ANSWER HAS
+ *    COME the page draws no control that sends or decides: no tick, no Send,
+ *    no "Send n now" and no count, and on Interviews no Met and no Save
+ *    notes, as the decide panel waits. A row an admin decides alone then
+ *    shows "Talk to an admin first" and whom to ask, and has no tick and no
+ *    send (on Interviews, no Met and no notes); "Send n now" counts only rows
+ *    it can send. When the answer cannot be had, the page offers none of
+ *    them until "Try again" has it. The server refuses such a press whatever
+ *    the screen draws, and its refusal carries the marker, so the row turns
+ *    to it at once.
  *  - A SENT decision whose email did not go (held, suppressed or refused) is
  *    listed with "Send the email again". Nothing says an email went that did
  *    not.
@@ -178,16 +183,22 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   // A list read again keeps the rows last marked until its own answer comes; a failure is only ever this list's own.
   const adminFirst: { state: "asking" | "clear" } | ReadyAdminFirst =
     !lead ? { state: "clear" } : marks && ((marks.view === view && marks.asks === asks) || marks.state === "marked") ? marks : { state: "asking" };
-  /** The row waits for an admin: its pill, and no tick and no send. */
-  const waitsForAdmin = (row: ReadyRow) => adminFirst.state === "marked" && adminFirst.uids.includes(row.uid);
-  /** A row this press can send: as `canSend`, not waiting for an admin, and nothing sent while the marker's answer failed. */
-  const sendable = (row: ReadyRow) => canSend(row) && !waitsForAdmin(row) && adminFirst.state !== "failed";
+  /** The marker's answer has come: until then (and while it failed) nothing that sends or decides is drawn or counted. */
+  const answered = adminFirst.state === "clear" || adminFirst.state === "marked";
+  /** The row waits for an admin: its pill, and no tick, no send and no Met. */
+  const waitsForAdmin = (row: { uid: string }) => adminFirst.state === "marked" && adminFirst.uids.includes(row.uid);
+  /** A row this press can send: as `canSend`, once the marker's answer has come, and not waiting for an admin. */
+  const sendable = (row: ReadyRow) => answered && canSend(row) && !waitsForAdmin(row);
+  /** A press refused because an admin decides that row (set since the list was drawn): the row turns to the marker. */
+  const markRow = (uid: string, admins: string[]) =>
+    setMarks((was) => ({ view, asks, state: "marked", uids: [...new Set([...(was?.state === "marked" ? was.uids : []), uid])], admins }));
 
   /**
    * `onOver` is handed the two numbers when the server asks before going past the places: nothing went. `then` is
-   * handed the list as it is after the press, once it has been read again.
+   * handed the list as it is after the press, once it has been read again. `about` is the row a press is about: a
+   * refusal that carries the marker turns that row to it, with no error.
    */
-  async function act(run: () => Promise<string | void>, onOver?: (over: OverPlaces) => void, then?: (fresh: ReadyView) => void) {
+  async function act(run: () => Promise<string | void>, onOver?: (over: OverPlaces) => void, then?: (fresh: ReadyView) => void, about?: string) {
     setBusy(true);
     setError(null);
     setSaid(null);
@@ -199,6 +210,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
       then?.(fresh);
     } catch (err) {
       if (onOver && err instanceof DecideError && err.overPlaces) onOver(err.overPlaces);
+      else if (about && err instanceof DecideError && err.adminFirst) markRow(about, err.adminFirst.admins);
       else setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
     } finally {
       setBusy(false);
@@ -305,13 +317,15 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
           <div className={styles.stack}>
             {view.ready.map((row) => (
               <div key={row.uid} className={styles.row}>
-                <input
-                  type="checkbox"
-                  aria-label={`Send ${row.name} now`}
-                  checked={sendable(row) && !off.includes(row.uid)}
-                  disabled={busy || !sendable(row)}
-                  onChange={() => setOff(off.includes(row.uid) ? off.filter((uid) => uid !== row.uid) : [...off, row.uid])}
-                />
+                {answered && !waitsForAdmin(row) ? (
+                  <input
+                    type="checkbox"
+                    aria-label={`Send ${row.name} now`}
+                    checked={sendable(row) && !off.includes(row.uid)}
+                    disabled={busy || !sendable(row)}
+                    onChange={() => setOff(off.includes(row.uid) ? off.filter((uid) => uid !== row.uid) : [...off, row.uid])}
+                  />
+                ) : null}
                 <span className={styles.rowName}>{row.name}</span>
                 <span className={`${review.pill} ${row.outcome === "accept" ? review.pillAccent : ""}`}>{row.pill}</span>
                 {waitsForAdmin(row) ? <Chip tone="warning">{TALK_TO_AN_ADMIN_FIRST}</Chip> : null}
@@ -344,22 +358,24 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                   ) : (
                     <span className={styles.rowSub}>A second place this term: an admin sends this one.</span>
                   )
-                ) : (
+                ) : answered ? (
                   <HydratedButton
                     type="button"
                     className={styles.outcome}
                     aria-label={`Send ${row.name}’s decision`}
-                    disabled={busy || !row.tested || row.blocked !== null || adminFirst.state === "failed"}
+                    disabled={busy || !row.tested || row.blocked !== null}
                     onClick={() =>
                       void act(
                         async () => toldOf(await sendOne(paths.api, row.uid), "Sent", row.name),
                         (over) => setAsking({ kind: "one", uid: row.uid, name: row.name, message: "", over }),
+                        undefined,
+                        row.uid,
                       )
                     }
                   >
                     Send
                   </HydratedButton>
-                )}
+                ) : null}
               </div>
             ))}
           </div>
@@ -411,15 +427,20 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
               </HydratedButton>
             ))}
             {/* With nothing ticked that can go, the kit's own button that cannot be pressed, in the quiet look, and no "0":
-                its words tell an empty page from rows that have all been unticked. */}
-            <HydratedUiButton
-              type="button"
-              variant={ticked.length === 0 ? "secondary" : "primary"}
-              disabled={busy || ticked.length === 0}
-              onClick={() => sendTicked(ticked.map((row) => row.uid), ticked.filter((row) => row.kind !== null).length)}
-            >
-              {sendNowWords(ticked.length, view.ready.filter(sendable).length)}
-            </HydratedUiButton>
+                its words tell an empty page from rows that have all been unticked. Not drawn, nor counted, until the
+                marker's answer has come. */}
+            {answered ? (
+              <HydratedUiButton
+                type="button"
+                variant={ticked.length === 0 ? "secondary" : "primary"}
+                disabled={busy || ticked.length === 0}
+                onClick={() => sendTicked(ticked.map((row) => row.uid), ticked.filter((row) => row.kind !== null).length)}
+              >
+                {sendNowWords(ticked.length, view.ready.filter(sendable).length)}
+              </HydratedUiButton>
+            ) : adminFirst.state === "asking" ? (
+              <span className={review.note}>Loading.</span>
+            ) : null}
           </div>
           {adminFirst.state === "failed" ? (
             <div className={review.buttons}>
@@ -518,31 +539,50 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
             {view.interviews.map((row) => (
               <div key={row.uid} className={styles.row}>
                 <strong className={styles.rowName}>{row.name}</strong>
+                {waitsForAdmin(row) ? <Chip tone="warning">{TALK_TO_AN_ADMIN_FIRST}</Chip> : null}
                 <span className={`${styles.rowSub} ${styles.mono}`}>Invited {row.invitedOn ?? ""}</span>
                 {row.when ? <span className={styles.rowSub}>{row.when}</span> : null}
-                <label className={review.radio}>
-                  <input
-                    type="checkbox"
-                    aria-label={`${row.name} met`}
-                    checked={row.metOn !== null}
-                    disabled={busy || row.metOn !== null}
-                    onChange={() => void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: own(notes, row.uid) ?? "" }); })}
-                  />
-                  Met
-                </label>
-                <input
-                  className={`${review.input} ${styles.fill}`}
-                  aria-label={`Interview notes for ${row.name}`}
-                  placeholder="Interview notes"
-                  value={own(notes, row.uid) ?? ""}
-                  maxLength={DECIDE_LIMITS.interviewNotes}
-                  onChange={(event) => setNotes({ ...notes, [row.uid]: event.target.value })}
-                />
-                {row.metOn !== null ? (
-                  <HydratedButton type="button" className={styles.outcome} aria-label={`Save ${row.name}’s notes`} disabled={busy} onClick={() => void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: own(notes, row.uid) ?? "" }); return "Notes saved."; })}>
-                    Save notes
-                  </HydratedButton>
-                ) : null}
+                {adminFirst.state === "marked" && waitsForAdmin(row) ? (
+                  <span className={styles.rowSub}>{adminFirstRefusal(adminFirst.admins)}</span>
+                ) : (
+                  <>
+                    {answered ? (
+                      <label className={review.radio}>
+                        <input
+                          type="checkbox"
+                          aria-label={`${row.name} met`}
+                          checked={row.metOn !== null}
+                          disabled={busy || row.metOn !== null}
+                          onChange={() =>
+                            void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: own(notes, row.uid) ?? "" }); }, undefined, undefined, row.uid)
+                          }
+                        />
+                        Met
+                      </label>
+                    ) : null}
+                    <input
+                      className={`${review.input} ${styles.fill}`}
+                      aria-label={`Interview notes for ${row.name}`}
+                      placeholder="Interview notes"
+                      value={own(notes, row.uid) ?? ""}
+                      maxLength={DECIDE_LIMITS.interviewNotes}
+                      onChange={(event) => setNotes({ ...notes, [row.uid]: event.target.value })}
+                    />
+                    {answered && row.metOn !== null ? (
+                      <HydratedButton
+                        type="button"
+                        className={styles.outcome}
+                        aria-label={`Save ${row.name}’s notes`}
+                        disabled={busy}
+                        onClick={() =>
+                          void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: own(notes, row.uid) ?? "" }); return "Notes saved."; }, undefined, undefined, row.uid)
+                        }
+                      >
+                        Save notes
+                      </HydratedButton>
+                    ) : null}
+                  </>
+                )}
                 <Link href={decideHref(row.uid)} aria-label={`${row.finalChosen ? "Open" : "Decide"} ${row.name}’s application`}>
                   {row.finalChosen ? "Waiting in Ready to send" : "Decide"}
                 </Link>

@@ -45,7 +45,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   if (!db) return notConfigured();
   try {
     const done = await inviteToInterview(db, user, roundId, programmeId, parsed.value);
-    if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status, headers: NOT_KEPT });
+    // A press refused because an admin decides it carries the marker, so the screen turns to it at once.
+    if (!done.ok) return NextResponse.json({ error: done.error, ...(done.marker ? { marker: done.marker } : {}) }, { status: done.status, headers: NOT_KEPT });
     const delivery = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, done.value);
     return NextResponse.json({ ok: true, emailed: delivery.emailed, why: delivery.why }, { headers: NOT_KEPT });
   } catch (err) {

@@ -17,11 +17,14 @@ import { readReadyToSend } from "./read";
  *  - ONE APPLICATION (`markerOnApplication`): who may read it is asked exactly
  *    as the application's own GET asks it (`readIntakeApplication`), so
  *    anybody it refuses is refused here with the same "Not found". The
- *    intake's lead and its reviewers then get the marker when the person
- *    holds a Deprioritise flag.
+ *    intake's lead and its reviewers then get the marker when the
+ *    application is SENT and the person holds a Deprioritise flag. A draft,
+ *    which the lead may open, answers as for nobody flagged.
  *  - THE LEAD'S READY TO SEND (`markersOnReadyToSend`): which of the caller's
- *    own Ready to send rows carry it, worked out from that list as its own GET
- *    builds it for them (`readReadyToSend`), never from ids a browser sends.
+ *    own rows on that page carry it (Ready to send, and the Interviews list
+ *    below it, where Met is ticked), worked out from the page as its own GET
+ *    builds it for them (`readReadyToSend`, which lists only sent
+ *    applications the caller may decide), never from ids a browser sends.
  *
  * An admin is never shown it (an admin reads the flags beside the decision
  * instead), and the answer for an admin, for a person with no flag, and for
@@ -37,7 +40,7 @@ type Refused = { ok: false; status: 403 | 404 | 500; error: string };
 /** What one application's marker answers: nothing, or the admins to ask. Never why. */
 export type ApplicationMarker = { marker: null | { admins: string[] } };
 
-/** Which of the caller's own Ready to send rows wait for an admin, and the admins to ask. Never why. */
+/** Which of the caller's own Ready to send and Interviews rows wait for an admin, and the admins to ask. Never why. */
 export type ReadyMarkers = { marker: null | { uids: string[]; admins: string[] } };
 
 const NOT_SHOWN: Refused = { ok: false, status: 500, error: MARKER_NOT_LOADED };
@@ -53,6 +56,8 @@ export async function markerOnApplication(
   const read = await readIntakeApplication(db, user, termId, intakeId, uid);
   if (!read.ok) return read;
   if (read.value.role === "admin") return { ok: true, value: { marker: null } };
+  // Only a sent application: a draft the lead may open answers as for nobody flagged, and records nothing.
+  if (read.value.application.sent !== true) return { ok: true, value: { marker: null } };
   if (!(await needsAnAdminFirst(db, uid))) return { ok: true, value: { marker: null } };
   const shown = await showMarker(db, user, [uid], "application");
   if (!shown) return NOT_SHOWN;
@@ -69,7 +74,8 @@ export async function markersOnReadyToSend(
   const view = await readReadyToSend(db, user, termId, intakeId);
   if (!view.ok) return view;
   if (view.value.role === "admin") return { ok: true, value: { marker: null } };
-  const uids = [...new Set(view.value.ready.map((row) => row.uid))];
+  // The rows the page draws a send or a Met on: Ready to send, and the Interviews list below it.
+  const uids = [...new Set([...view.value.ready, ...view.value.interviews].map((row) => row.uid))];
   const waits = await Promise.all(uids.map((each) => needsAnAdminFirst(db, each)));
   const marked = uids.filter((_, at) => waits[at]);
   if (marked.length === 0) return { ok: true, value: { marker: null } };

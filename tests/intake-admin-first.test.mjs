@@ -33,16 +33,27 @@
  *  8. The averages, the ranks and the order of the list are the same with
  *     and without flags.
  *  9. On the page: an admin's Flags card beside every decision, closed, the
- *     same for everybody; none for a lead or a reviewer.
+ *     same for everybody; none for a lead or a reviewer. The decide panel,
+ *     loaded, draws no control that decides until the marker's answer has
+ *     come, and the marker in their place; a lead's Ready to send draws no
+ *     tick, no send, no "Send n now" and no Met until then, and none on a
+ *     marked row.
+ * 10. An account with no sent application of this intake (none at all, one
+ *     on the term's other intake only, a draft, one kept back) and the
+ *     caller's own: every press and both marker POSTs answer exactly as for
+ *     the same account with no flag, as the lead and as a reviewer, and
+ *     nothing is recorded.
+ * 11. A refused press is throttled by account: past the limit, the limiter's
+ *     own refusal, and nothing recorded.
  *
  * Every person, reason and day here is made up for this file.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { createElement } from "react";
+import * as ReactModule from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GROUPS_OUT, INTAKE, OWN_A, TERM, appPath, applySeed, rankingPath, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, rankingPath, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
@@ -121,6 +132,9 @@ function seed(record = "deprioritise") {
 
 const ADMINS = ["Rowan Hale", "Zach Levin"];
 const REFUSAL = "An admin decides this one. To talk about it, ask Rowan Hale or Zach Levin.";
+/** A press refused because an admin decides it: the marker's words, and the marker itself, so the screen turns to it. */
+const REFUSED = { error: REFUSAL, marker: { admins: ADMINS } };
+const { createElement } = ReactModule;
 
 const showings = () =>
   world.db
@@ -179,7 +193,7 @@ describe("1. as the intake's lead, on an application an admin decides alone", ()
     ];
     for (const [what, press] of presses) {
       const refused = await press();
-      assert.deepEqual([refused.status, refused.body], [403, { error: REFUSAL }], what);
+      assert.deepEqual([refused.status, refused.body], [403, REFUSED], what);
     }
     assert.equal(allButOpenings(), before, "a refused press wrote something");
     assert.equal(world.mail.length, 0);
@@ -207,6 +221,24 @@ describe("1. as the intake's lead, on an application an admin decides alone", ()
     assert.deepEqual(showings().map((each) => each.where), ["ready-to-send", "refused"]);
   });
 
+  test("the Ready to send marker names a marked person on the Interviews list too, and Met there is refused with the marker", async () => {
+    reset(seed());
+    // An admin invited Bea to interview: she is on the lead's Interviews list, and on nothing else of the page.
+    assert.equal((await call("zach", interviewRoute.POST, P(), { body: meeting("bea") })).status, 200);
+    const list = await call("tess", readyRoute.GET, P());
+    assert.deepEqual([list.body.ready.map((row) => row.uid), list.body.interviews.map((row) => row.uid)], [[], ["bea"]]);
+    const marks = await readyMarker("tess");
+    assert.deepEqual([marks.status, marks.body], [200, { marker: { uids: ["bea"], admins: ADMINS } }]);
+    assert.deepEqual(showings(), [{ actorUid: "tess", actorName: "Tess Okoro", subjectUids: ["bea"], where: "ready-to-send" }]);
+    const before = allButOpenings();
+    for (const notes of ["", "Met them."]) {
+      const met = await decide("tess", "bea", { kind: "met", notes });
+      assert.deepEqual([met.status, met.body], [403, REFUSED]);
+    }
+    assert.equal(allButOpenings(), before);
+    assert.deepEqual(showings().map((each) => each.where), ["ready-to-send", "refused", "refused"]);
+  });
+
   test("with the record of showings failing: no marker, the usual failure, and nothing decided or sent", async () => {
     reset(seed());
     assert.equal((await decide("zach", "bea", accept)).status, 200);
@@ -226,6 +258,23 @@ describe("1. as the intake's lead, on an application an admin decides alone", ()
     assert.equal(world.mail.length, 0);
     // Nobody flagged is untouched by a record that cannot be written: nothing is recorded for them.
     assert.deepEqual([(await marker("tess", "eli")).status, (await marker("tess", "eli")).body], [200, { marker: null }]);
+  });
+
+  test("Send n now with the record failing: the marked row alone is skipped, said as a send that failed, and the rest are sent", async () => {
+    reset(seed());
+    assert.equal((await decide("zach", "bea", accept)).status, 200);
+    assert.equal((await decide("tess", "eli", accept)).status, 200);
+    assert.equal((await decide("tess", "ines", { kind: "decide", outcome: "not-this-time" })).status, 200);
+    logFails();
+    // Bea is first, so the rows after her are what a press thrown away would have lost.
+    const all = await call("tess", sendAllRoute.POST, P(), { body: { uids: ["bea", "eli", "ines"] } });
+    assert.equal(all.status, 200);
+    assert.deepEqual([all.body.sent, all.body.skipped, all.body.firstRefusal], [2, 1, "We could not send that. Try again in a moment."]);
+    assert.equal(world.db.read(appPath("bea")).result, undefined, "the row that waits for an admin was sent");
+    assert.equal(world.db.read(appPath("eli")).result.outcome, "accept");
+    assert.deepEqual(world.mail.map((mail) => mail.to).sort(), ["eli-zq@example.com", "ines-zq@example.com"]);
+    assert.deepEqual(openingRows(), [], "a showing was recorded");
+    assert.ok(!JSON.stringify(all.body).includes(REFUSAL), "the marker was answered with its showing unrecorded");
   });
 });
 
@@ -339,7 +388,7 @@ describe("5. a flag set after the page was drawn", () => {
     assert.equal((await call("tess", decideRoute.GET, P({ uid: "bea" }))).status, 200);
     assert.deepEqual((await marker("tess", "bea")).body, { marker: null });
     world.db.seed(flagPath("bea"), RECORDS.deprioritise("bea"));
-    assert.deepEqual([(await decide("tess", "bea", accept)).status, (await decide("tess", "bea", accept)).body], [403, { error: REFUSAL }]);
+    assert.deepEqual([(await decide("tess", "bea", accept)).status, (await decide("tess", "bea", accept)).body], [403, REFUSED]);
   });
 
   test("while the press runs, the transaction reads it again and refuses", async () => {
@@ -347,7 +396,7 @@ describe("5. a flag set after the page was drawn", () => {
     // The flag lands after the transaction has read the record and before it commits: it runs again, and meets it.
     world.db.beforeCommit = () => world.db.seed(flagPath("bea"), RECORDS.deprioritise("bea"));
     const refused = await decide("tess", "bea", accept);
-    assert.deepEqual([refused.status, refused.body], [403, { error: REFUSAL }]);
+    assert.deepEqual([refused.status, refused.body], [403, REFUSED]);
     assert.equal(world.db.read(`intakeDecisions/${TERM}__${INTAKE}__bea`), undefined);
   });
 });
@@ -434,15 +483,51 @@ describe("9. on the page", () => {
     "./Notice.module.css", "./AdminsOnly.module.css", "./ConfirmDialog.module.css", "./Dropdown.module.css", "./EmptyState.module.css",
     "./FlagForm.module.css", "./FlagsCard.module.css", "./Input.module.css", "./MayReadLine.module.css", "./ResponsiveSelect.module.css",
   ];
+  /**
+   * React itself, with one door: `useState` hands back the value a test sets for the Nth call of one render
+   * (`globalThis.__adminFirstPreset`), so a client screen is drawn on the server as it stands once its own request
+   * has answered. Every other export is React's own, and with no preset `useState` is React's too.
+   */
+  const REAL_REACT = ReactModule.default ?? ReactModule;
+  globalThis.__adminFirstReact = REAL_REACT;
+  const REACT_NAMES = Object.keys(REAL_REACT).filter((name) => /^[A-Za-z_$][\w$]*$/.test(name) && name !== "useState" && name !== "default");
+  const REACT_STUB = [
+    "const R = globalThis.__adminFirstReact;",
+    "export default R;",
+    `export const { ${REACT_NAMES.join(", ")} } = R;`,
+    "export function useState(init) {",
+    "  const real = R.useState(init);",
+    "  const preset = globalThis.__adminFirstPreset;",
+    "  if (!preset) return real;",
+    "  const at = preset.calls++;",
+    "  return Object.prototype.hasOwnProperty.call(preset.values, at) ? [preset.values[at], real[1]] : real;",
+    "}",
+  ].join("\n");
   const { loadTs: loadScreen } = createLoader({
     stubs: new Map([
       ["server-only", "export {};"],
+      ["react", REACT_STUB],
       ["next/link", "export default ({ href, className, children }) => globalThis.__adminFirstH('a', { href, className }, children);"],
       ...STYLES.map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
     ]),
   });
   globalThis.__adminFirstH = createElement;
   const view = (uid, name) => ({ uid, name });
+
+  /** `element` drawn on the server with the Nth `useState` of the render handed `values[N]`. */
+  function drawWith(values, element) {
+    globalThis.__adminFirstPreset = { calls: 0, values };
+    try {
+      return renderToStaticMarkup(element);
+    } finally {
+      globalThis.__adminFirstPreset = null;
+    }
+  }
+  /** Everything in some markup a person can press, tick or type into: each as its tag and its words or its label. */
+  const controlsIn = (html) =>
+    [...html.matchAll(/<(button)\b[^>]*>([\s\S]*?)<\/button>|<(input|select|textarea)\b([^>]*)>/g)].map((m) =>
+      m[1] ? `button: ${m[2].replace(/<[^>]*>/g, "").trim()}` : `${m[3]}: ${(/aria-label="([^"]*)"/.exec(m[4]) ?? [])[1] ?? /type="([^"]*)"/.exec(m[4])?.[1] ?? ""}`,
+    );
 
   test("an admin's Flags card is beside every decision, closed, and the same whether a flag exists or not", async () => {
     const Slot = (await loadScreen("features/applications/intakeReview/DecidePanelSlot.tsx")).default;
@@ -455,14 +540,79 @@ describe("9. on the page", () => {
     assert.equal(draw("eli", "Eli Moss").replaceAll("eli", "X").replaceAll("Eli Moss", "Y").replaceAll("Eli", "Z"), html.replaceAll("bea", "X").replaceAll("Bea Lindqvist", "Y").replaceAll("Bea", "Z"));
   });
 
-  test("a lead's and a reviewer's page draws no Flags card, and the first paint is the same for everybody", async () => {
+  // CHANGED ON PURPOSE: this was "the first paint is the same for everybody", which held only because a panel drawn
+  // on the server has not loaded, whatever the marker's answer. What it held of the Flags card stays here; the
+  // waiting itself is held by the next test, which draws the panel loaded.
+  test("a lead's and a reviewer's page draws no Flags card, whatever the marker's answer", async () => {
     const Slot = (await loadScreen("features/applications/intakeReview/DecidePanelSlot.tsx")).default;
-    for (const adminFirst of [{ state: "asking" }, { state: "marked", admins: ADMINS }, { state: "clear" }]) {
+    for (const adminFirst of [{ state: "asking" }, { state: "marked", admins: ADMINS }, { state: "clear" }, { state: "failed", error: words.MARKER_NOT_LOADED }]) {
       const html = renderToStaticMarkup(createElement(Slot, { application: view("bea", "Bea Lindqvist"), api: "/api/x/review", admin: false, adminFirst }));
       assert.ok(!/Flags|Admins only|Add a flag|members\/bea/.test(html), JSON.stringify(adminFirst));
-      // Drawn on the server the panel has not loaded: nothing decides until it has, and its marker's answer.
-      assert.ok(html.includes("Loading."));
+      assert.ok(html.includes("Loading."), "drawn before its own request, the panel says it is loading");
     }
+  });
+
+  test("the panel, loaded, draws no control that decides until the marker's answer has come, and with the marker draws it in their place", async () => {
+    // Three panels as the lead is sent them: nothing decided, a place waiting in Ready to send, an interview open.
+    reset(seed("none"));
+    assert.equal((await decide("zach", "bea", accept)).status, 200);
+    assert.equal((await call("zach", interviewRoute.POST, P(), { body: meeting("cora") })).status, 200);
+    const panels = {};
+    for (const uid of ["ines", "bea", "cora"]) panels[uid] = (await call("tess", decideRoute.GET, P({ uid }))).body.panel;
+    assert.deepEqual([panels.ines.state, panels.bea.waiting, panels.cora.state], ["open", true, "interview-sent"]);
+    const Panel = (await loadScreen("features/applications/intakeReview/DecidePanel.tsx")).default;
+    // The panel's first state is what its own request loaded.
+    const draw = (panel, adminFirst) => drawWith({ 0: panel }, createElement(Panel, { api: "/api/x/review", uid: panel.name, adminFirst, retryAdminFirst: () => {} }));
+    for (const [uid, panel] of Object.entries(panels)) {
+      // Answered, nothing waits for an admin: the panel decides (the control that shows the test can fail).
+      const clear = controlsIn(draw(panel, { state: "clear" }));
+      assert.ok(clear.length >= 2, `${uid}: the panel draws nothing that decides when nothing waits for an admin`);
+      if (uid === "cora") assert.ok(clear.includes("input: checkbox"), "Met is not drawn on an open interview");
+      // Not answered yet, or never asked: nothing at all to press.
+      for (const adminFirst of [{ state: "asking" }, undefined]) {
+        const html = draw(panel, adminFirst);
+        assert.deepEqual(controlsIn(html), [], `${uid}, ${JSON.stringify(adminFirst)}: a control was drawn before the marker's answer`);
+        assert.ok(html.includes("Loading."));
+      }
+      // The answer failed: its failure and Try again, and nothing else.
+      const failed = draw(panel, { state: "failed", error: words.MARKER_NOT_LOADED });
+      assert.deepEqual(controlsIn(failed), ["button: Try again"], `${uid}: something but Try again was drawn when the answer failed`);
+      assert.ok(failed.includes(words.MARKER_NOT_LOADED));
+      // The marker: drawn in place of every control that decides, and nothing to press.
+      const marked = draw(panel, { state: "marked", admins: ADMINS });
+      assert.deepEqual(controlsIn(marked), [], `${uid}: a control that decides was drawn beside the marker`);
+      assert.ok(marked.includes(words.AN_ADMIN_DECIDES) && marked.includes("To talk about it, ask Rowan Hale or Zach Levin."));
+    }
+  });
+
+  test("a lead's Ready to send draws nothing that sends or ticks Met until the marker's answer, and none on a marked row", async () => {
+    reset(seed("none"));
+    assert.equal((await decide("zach", "bea", accept)).status, 200);
+    assert.equal((await decide("tess", "eli", accept)).status, 200);
+    assert.equal((await call("zach", interviewRoute.POST, P(), { body: meeting("cora") })).status, 200);
+    const ready = (await call("tess", readyRoute.GET, P())).body;
+    assert.deepEqual([ready.ready.map((row) => row.uid).sort(), ready.interviews.map((row) => row.uid)], [["bea", "eli"], ["cora"]]);
+    const Screen = (await loadScreen("features/applications/intakeReview/ReadyToSendScreen.tsx")).default;
+    const paths = { api: "/api/x/review", page: "/admin/x/ready" };
+    const SENDS = /^button: (Send( \d+ now)?|Nothing to send|Nobody is ticked|Save notes)$|^input: (Send .* now|.* met)$/;
+    // An admin's, as it always was: the ticks, the sends, "Send 2 now" and Met (the control that shows the test can fail).
+    const admin = controlsIn(renderToStaticMarkup(createElement(Screen, { paths, initial: { ...ready, role: "admin" } })));
+    for (const control of ["input: Send Bea Lindqvist now", "input: Send Eli Moss now", "button: Send", "button: Send 2 now", "input: Cora Hale met"]) {
+      assert.ok(admin.includes(control), `an admin's page lacks ${control}`);
+    }
+    // The lead's, before the marker's answer: nothing that sends, no count, no Met.
+    const asking = renderToStaticMarkup(createElement(Screen, { paths, initial: ready }));
+    assert.deepEqual(controlsIn(asking).filter((control) => SENDS.test(control)), [], "a control that sends was drawn before the marker's answer");
+    assert.ok(!/Send \d+ now|Nothing to send|Nobody is ticked/.test(asking), "a count was drawn before the marker's answer");
+    assert.ok(asking.includes("Loading."));
+    // The lead's, with Bea's row and Cora's interview marked (the screen's twelfth state is the marker's answer).
+    const marked = drawWith({ 11: { view: ready, asks: 0, state: "marked", uids: ["bea", "cora"], admins: ADMINS } }, createElement(Screen, { paths, initial: ready }));
+    const controls = controlsIn(marked);
+    for (const gone of ["input: Send Bea Lindqvist now", "input: Cora Hale met", "input: Interview notes for Cora Hale"]) assert.ok(!controls.includes(gone), `${gone} is drawn on a marked row`);
+    assert.ok(!marked.includes("Send Bea Lindqvist’s decision") && !marked.includes("Save Cora Hale’s notes"));
+    for (const there of ["input: Send Eli Moss now", "button: Send 1 now"]) assert.ok(controls.includes(there), `${there} is missing for the row that can go`);
+    assert.equal(marked.split(words.TALK_TO_AN_ADMIN_FIRST).length - 1, 2, "the pill is not on each marked row");
+    assert.equal(marked.split(REFUSAL).length - 1, 2, "the line is not on each marked row");
   });
 
   test("the panel waits for the marker's answer and draws it in place of every control that decides", async () => {
@@ -478,5 +628,129 @@ describe("9. on the page", () => {
       assert.ok(gated.includes(control), `${control} is drawn outside the controls the marker takes the place of`);
     }
     assert.match(source, /\{panel\.state === "interview-sent" && decides \? \(/, "Met and its notes are drawn with the marker");
+  });
+
+  test("a press refused with the marker turns the panel and the Ready to send row to it, with no error drawn above controls", async () => {
+    const { readFileSync } = await import("node:fs");
+    const read = (name) => readFileSync(join(process.cwd(), "src", "features", "applications", "intakeReview", name), "utf8").replace(/\s+/g, " ");
+    const panel = read("DecidePanel.tsx");
+    // The panel: the refusal's marker goes to the page (which turns the panel to it), nothing is picked, and no error.
+    assert.match(panel, /function turnedToMarker\(err: unknown\): boolean \{ if \(!\(err instanceof DecideError\) \|\| !err\.adminFirst \|\| !onAdminFirst\) return false; setPicked\(null\); setConfirming\(false\); onAdminFirst\(err\.adminFirst\.admins\); return true; \}/);
+    assert.equal(panel.split("if (!turnedToMarker(err)) setError(").length - 1, 2, "a press of the panel refused with the marker draws an error");
+    assert.match(panel, /onAdminFirst=\{ onAdminFirst \? \(admins\) => \{/, "the interview's dialog cannot turn the panel");
+    // The page: what the panel is told turns the whole page, the pill and the line included.
+    assert.match(read("OneApplication.tsx"), /const \{ adminFirst, retry, marked \} = useAdminFirst\(api, application\.uid, admin\);/);
+    assert.match(read("OneApplication.tsx"), /onAdminFirst=\{marked\}/);
+    assert.match(read("useAdminFirst.ts"), /if \(!admin\) setAdminFirst\(\{ state: "marked", admins \}\);/);
+    // Ready to send: a refused Send, Met or Save notes turns that row, and no error is drawn.
+    const ready = read("ReadyToSendScreen.tsx");
+    assert.match(ready, /else if \(about && err instanceof DecideError && err\.adminFirst\) markRow\(about, err\.adminFirst\.admins\);/);
+    assert.equal(ready.split(", undefined, row.uid)").length - 1, 2, "Met or Save notes does not say which row it is about");
+    assert.match(ready, /\(over\) => setAsking\(\{ kind: "one", uid: row\.uid, name: row\.name, message: "", over \}\), undefined, row\.uid, \)/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("10. an account with no sent application of this intake, and the caller's own", () => {
+  /** Who each case is, in Spring: Nell has no application, Omar applied to the term's other intake only. */
+  const SUBJECTS = [["no application", "nobody"], ["the other intake only", "omar"], ["a draft", "dina"], ["kept back", "eli"]];
+
+  /** Spring with those four as they are, and the caller's own sent application; all flagged with Deprioritise, or none. */
+  function seedSubjects(caller, flagged) {
+    const base = seed("none");
+    base["users/omar"] = userDoc(CAST.omar);
+    base[appPath("omar", INTAKE_TWO)] = { ...sentApp("omar"), intakeId: INTAKE_TWO, displayName: CAST.omar.displayName };
+    base[appPath("dina")] = { ...base[appPath("dina")], stage: "started", sentAt: null };
+    base[appPath("eli")] = { ...base[appPath("eli")], keptBack: { reason: "unconfirmed-email", email: "unconfirmed", at: t(1) } };
+    base[appPath(caller)] = { ...sentApp(caller), displayName: CAST[caller].displayName };
+    if (flagged) for (const uid of [...SUBJECTS.map(([, each]) => each), caller]) base[flagPath(uid)] = RECORDS.deprioritise(uid);
+    return base;
+  }
+
+  /** Every press about `uid` and both marker POSTs, as `who`: whole bodies. */
+  async function everyAnswer(who, uid) {
+    const answers = [
+      ["marker", await marker(who, uid)],
+      ["an outcome", await decide(who, uid, accept)],
+      ["on hold", await decide(who, uid, { kind: "hold", reason: "Waiting for the reading", lookAgainOn: "2027-02-02" })],
+      ["clear", await decide(who, uid, { kind: "clear" })],
+      ["met", await decide(who, uid, { kind: "met", notes: "Met them." })],
+      ["decline", await decide(who, uid, { kind: "decide", outcome: "decline" })],
+      ["the interview", await call(who, interviewRoute.POST, P(), { body: meeting(uid) })],
+      ["a send", await call(who, sendRoute.POST, P(), { body: { uid, message: "" } })],
+      ["Offer and send now", await call(who, sendRoute.POST, P(), { body: { uid, message: "", offerNow: true } })],
+      ["Send n now", await call(who, sendAllRoute.POST, P(), { body: { uids: [uid] } })],
+      ["the Ready to send marker", await readyMarker(who)],
+    ];
+    return answers.map(([what, response]) => [what, response.status, response.body]);
+  }
+
+  test("as the lead and as a reviewer, every press and both marker POSTs answer exactly as for the account with no flag, and nothing is recorded", async () => {
+    const seen = {};
+    for (const who of ["tess", "lloyd"]) {
+      for (const [kind, uid] of [...SUBJECTS, ["the caller's own", who]]) {
+        reset(seedSubjects(who, false));
+        const plain = await everyAnswer(who, uid);
+        reset(seedSubjects(who, true));
+        assert.deepEqual(await everyAnswer(who, uid), plain, `${who} on ${kind}`);
+        assert.deepEqual(openingRows(), [], `${who} on ${kind}: something was recorded`);
+        assert.equal(world.mail.length, 0, `${who} on ${kind}: somebody was emailed`);
+        seen[`${who} ${kind}`] = Object.fromEntries(plain.map(([what, status, body]) => [what, [status, body.error ?? body.marker ?? null]]));
+      }
+    }
+    // What they are, so the sameness is not two refusals of something else: the lead reaches each application's own
+    // answer (not sent; a draft opens with no marker; Not found for one kept back and for their own).
+    const NOT_SENT = "That application has not been sent, so it cannot be decided.";
+    for (const kind of ["no application", "the other intake only", "a draft", "kept back"]) {
+      for (const what of ["an outcome", "on hold", "clear", "met", "decline", "the interview", "a send", "Offer and send now"]) {
+        assert.deepEqual(seen[`tess ${kind}`][what], [409, NOT_SENT], `tess on ${kind}: ${what}`);
+      }
+    }
+    assert.deepEqual(seen["tess a draft"].marker, [200, null]);
+    for (const kind of ["no application", "the other intake only", "kept back", "the caller's own"]) assert.deepEqual(seen[`tess ${kind}`].marker, [404, "Not found"], kind);
+    for (const what of ["an outcome", "a send", "the interview"]) assert.deepEqual(seen["tess the caller's own"][what], [404, "Not found"], what);
+    // A reviewer decides nothing, whoever it is about.
+    for (const kind of ["no application", "the other intake only", "a draft", "kept back", "the caller's own"]) {
+      assert.deepEqual(seen[`lloyd ${kind}`]["an outcome"], [404, "Not found"], kind);
+      assert.deepEqual(seen[`lloyd ${kind}`].marker, [404, "Not found"], kind);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// LAST IN THIS FILE: the limiter counts in memory for the whole process, and this fills the lead's window.
+describe("11. a refused press is throttled", () => {
+  test("past the limit, the limiter's own refusal and nothing recorded; an admin's press still goes", async () => {
+    reset(seed());
+    assert.equal((await decide("zach", "bea", accept)).status, 200);
+    const realNow = Date.now;
+    // A window of its own, an hour on: the refused presses made above were counted in an earlier one.
+    Date.now = () => realNow() + 60 * 60 * 1000;
+    try {
+      const LIMIT = 30; // refused presses an account makes in ten minutes (`decide/adminFirst.ts`)
+      for (let at = 0; at < LIMIT; at += 1) {
+        const refused = await decide("tess", "bea", { kind: "clear" });
+        assert.deepEqual([refused.status, refused.body], [403, REFUSED], `press ${at + 1}`);
+      }
+      assert.equal(showings().length, LIMIT);
+      const before = allButOpenings();
+      const TOO_MANY = { error: "Too many attempts. Please wait a few minutes and try again." };
+      for (const press of [
+        () => decide("tess", "bea", accept),
+        () => call("tess", sendRoute.POST, P(), { body: { uid: "bea", message: "" } }),
+        () => call("tess", interviewRoute.POST, P(), { body: meeting("bea") }),
+      ]) {
+        const throttled = await press();
+        assert.deepEqual([throttled.status, throttled.body], [429, TOO_MANY]);
+      }
+      assert.equal(showings().length, LIMIT, "a throttled press recorded a showing");
+      assert.equal(allButOpenings(), before);
+      assert.equal(world.mail.length, 0);
+      // Somebody with no flag is not throttled by it, and an admin is never refused.
+      assert.equal((await decide("tess", "eli", accept)).status, 200);
+      assert.equal((await call("zach", sendRoute.POST, P(), { body: { uid: "bea", message: "" } })).status, 200);
+    } finally {
+      Date.now = realNow;
+    }
   });
 });

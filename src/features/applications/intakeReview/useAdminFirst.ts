@@ -17,10 +17,18 @@ import { loadAdminFirst, ReviewError } from "./reviewClient";
  *  - "failed": the answer could not be had (the showing could not be recorded,
  *    or the request failed). The decide panel draws nothing that decides and
  *    offers to try again.
+ *
+ * A press refused because an admin decides it (the flag was set after the
+ * page was drawn) carries the marker, its showing recorded by the refusal:
+ * `marked` turns the page to it at once, asking nothing again.
  */
 export type AdminFirst = { state: "asking" } | { state: "clear" } | { state: "marked"; admins: string[] } | { state: "failed"; error: string };
 
-export function useAdminFirst(api: string, uid: string, admin: boolean): { adminFirst: AdminFirst; retry: () => void } {
+export function useAdminFirst(
+  api: string,
+  uid: string,
+  admin: boolean,
+): { adminFirst: AdminFirst; retry: () => void; marked: (admins: string[]) => void } {
   const [adminFirst, setAdminFirst] = useState<AdminFirst>(admin ? { state: "clear" } : { state: "asking" });
   const [asked, setAsked] = useState(0);
   useEffect(() => {
@@ -42,5 +50,12 @@ export function useAdminFirst(api: string, uid: string, admin: boolean): { admin
     setAdminFirst({ state: "asking" });
     setAsked((n) => n + 1);
   }, []);
-  return { adminFirst: admin ? { state: "clear" } : adminFirst, retry };
+  // A refusal that carried the marker: the page turns to it. Never for an admin, whom nothing refuses.
+  const marked = useCallback(
+    (admins: string[]) => {
+      if (!admin) setAdminFirst({ state: "marked", admins });
+    },
+    [admin],
+  );
+  return { adminFirst: admin ? { state: "clear" } : adminFirst, retry, marked };
 }

@@ -61,9 +61,11 @@ import type { Done, Refusal } from "./store";
  *
  *  - the caller is not a decider of this intake, or it is their own
  *    application (`canDecide`): "Not found", whatever the reason;
- *  - the decision waits for an admin and the caller is not one
- *    (`./adminFirst.ts`): 403 with the marker's words, the showing recorded;
  *  - the term takes no writes;
+ *  - the application is not there, or not sent;
+ *  - then, and only then, the decision waits for an admin and the caller is
+ *    not one (`./adminFirst.ts`): 403 with the marker's words and the marker,
+ *    the showing recorded;
  *  - nothing is waiting to be sent, because nothing was decided, it is on
  *    hold, or what is decided was sent already;
  *  - the decision has had twelve things sent already (an interview and the
@@ -210,13 +212,14 @@ export async function sendDecision(
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
     // WHO MAY, from the entry this transaction read: a decider of this intake, never on their own application.
     if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);
-    // Then whether an admin decides this one (`./adminFirst.ts`), for a send and "Offer and send now" alike: nothing is written.
-    if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
     if (!app || !isReviewable(app)) return refuse(409, NOT_SENT_APPLICATION);
+    // Only now, on a sent application of this intake the caller may decide: whether an admin decides this one
+    // (`./adminFirst.ts`), for a send and "Offer and send now" alike. Nothing is written.
+    if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;
     // OFFER AND SEND NOW decides a place and sends it in this one transaction, where choosing a place could be made:
     // never after something final went, and after an interview only once they have met. Whatever was decided and
     // waiting, or on hold, is replaced by the place. Every check below is a send's, asked exactly as for any send.

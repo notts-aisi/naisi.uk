@@ -128,6 +128,28 @@ const MUTATION_HELPERS = {
   // nobody has looked at, and show nothing in its body.
   markFirstRead: "keeps on people's week records the day each answer named was first read by somebody on the team",
   startKeepingReadTimes: "makes the one document saying when the site began keeping read times, which every answer read is held against",
+  // The record of openings of a conduct record, and of each showing of the
+  // marker "Talk to an admin first". An opening and a showing are writes,
+  // made in `src/lib/firestore/recordOpenings.ts` and recorded before the
+  // answer they are for: a GET (which a prefetch or a link preview fetches)
+  // that called one would record an opening nobody made, and show nothing in
+  // its body. That is why the marker reaches a screen only through a POST.
+  openConductFlagRecorded: "records an admin's opening of one person's conduct record before reading it",
+  recordConductFlagsListOpened: "records an opening of every conduct record a list of flags shows",
+  recordConductFlagMarkerShown: "records that the marker was shown to a lead or a reviewer about named people",
+  showMarker: "records a showing of the marker, then reads the admins it names",
+  refuseForAnAdmin: "records a showing of the marker as a refused press, then words the refusal",
+  markerOnApplication: "records a showing of the marker on one application before answering it",
+  markersOnReadyToSend: "records a showing of the marker naming a lead's Ready to send rows before answering it",
+  // The deciding writers on an intake's application. Each writes the decision
+  // (and a send the person's own document) in its transaction, and a press
+  // refused because an admin decides it records a showing: the decide route
+  // holds a GET beside the PUT that calls `changeDecision`, so a GET that
+  // called one would show nothing in its body.
+  changeDecision: "decides, holds, clears or ticks Met on an intake's application, or records a refused press's showing",
+  sendDecision: "sends one decision on an intake's application to the person, or records a refused press's showing",
+  inviteToInterview: "invites to interview and emails the person, or records a refused press's showing",
+  sendAllReady: "sends every ticked decision on an intake's Ready to send, recording a showing for each refused row",
 };
 
 /**
@@ -221,6 +243,10 @@ test("the detector sees a Firestore write and ignores an in-memory Map/Set", () 
     "export async function GET() { await subscribe(db, { email }); }",
     "export async function GET() { await db.runTransaction(async (tx) => { tx.update(ref, {}); }); }",
     "export async function GET() { await sendEmail({ to, subject }); }",
+    // A showing of the marker is a write: a GET that answered it would record one on a prefetch.
+    'export async function GET() { const found = await markerOnApplication(db, user, roundId, programmeId, uid); }',
+    'export async function GET() { await recordConductFlagMarkerShown(db, { actorUid, actorName, subjectUids, where: "application" }); }',
+    "export async function GET() { const done = await changeDecision(db, user, roundId, programmeId, uid, change); }",
   ];
   for (const src of writes) {
     assert.ok(mutationsIn(getBody(src)).length > 0, `should flag a write: ${src}`);

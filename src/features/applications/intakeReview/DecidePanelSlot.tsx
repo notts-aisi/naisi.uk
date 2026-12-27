@@ -12,7 +12,8 @@ import review from "./intakeReview.module.css";
  *
  * For the lead it hands the panel the marker's answer too (`adminFirst`): the
  * panel draws nothing that decides until it has come, and with the marker
- * draws it in place of every control that decides.
+ * draws it in place of every control that decides. A press refused with the
+ * marker turns the page to it (`onAdminFirst`).
  *
  * For an admin alone, below the panel: the person's Flags card, closed until
  * Open, on every application whether a flag exists or not, so drawing it
@@ -25,16 +26,24 @@ export default function DecidePanelSlot({
   admin = false,
   adminFirst,
   retryAdminFirst,
+  onAdminFirst,
 }: {
   application: DeciderApplicationView;
   api: string;
   admin?: boolean;
   adminFirst: AdminFirst;
   retryAdminFirst?: () => void;
+  onAdminFirst?: (admins: string[]) => void;
 }) {
   return (
     <>
-      <DecidePanel api={api} uid={application.uid} adminFirst={admin ? { state: "clear" } : adminFirst} retryAdminFirst={retryAdminFirst} />
+      <DecidePanel
+        api={api}
+        uid={application.uid}
+        adminFirst={admin ? { state: "clear" } : adminFirst}
+        retryAdminFirst={retryAdminFirst}
+        onAdminFirst={admin ? undefined : onAdminFirst}
+      />
       {admin ? (
         <section className={review.card} aria-label="Flags">
           <FlagsCard

@@ -4,6 +4,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { needsAnAdminFirst } from "@/lib/firestore/conductFlagMarker";
 import { recordConductFlagMarkerShown, type ConductFlagMarkerWhere } from "@/lib/firestore/recordOpenings";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
+import { rateLimit } from "@/lib/rateLimit";
 import { roleOnIntake, type IntakeAccess } from "../access";
 import { adminFirstRefusal } from "./adminFirstWords";
 
@@ -16,35 +17,68 @@ import { adminFirstRefusal } from "./adminFirstWords";
  * flag (`src/lib/firestore/conductFlagMarker.ts`). An admin is never refused,
  * whatever the flag.
  *
+ * ONLY ON AN APPLICATION THE CALLER MAY ALREADY READ AND DECIDE: one of THAT
+ * intake, sent and not kept back, which is somebody else's. For any other id
+ * (an account with no application, or one only on another intake, a draft,
+ * an application kept back, the caller's own) the press answers exactly what
+ * it answers for an account with no flag, and nothing is recorded.
+ *
  * THE ORDER, inside each deciding transaction (`./store.ts`, `./sendOne.ts`,
  * `./interview.ts`): who may decide at all is asked FIRST (`canDecide`), so a
  * reviewer, the lead of another intake and anybody else are still told "Not
- * found" and learn nothing; then `waitsForAnAdmin`, which reads the flags by
- * id through the transaction's own `get`, so a flag set while the page was
- * open holds for a press made from it. The transaction then returns
+ * found"; then whether the term takes writes, which says nothing of a person;
+ * then that the application is there and sent ("That application has not
+ * been sent" otherwise); and only then `waitsForAnAdmin`, which reads the
+ * flags by id through the transaction's own `get`, so a flag set while the
+ * page was open holds for a press made from it. The transaction then returns
  * `WAITS_FOR_AN_ADMIN` and writes nothing; once it has finished, the caller
  * answers `refuseForAnAdmin`, which records the showing first and only then
- * builds the refusal, whose words are the marker's.
+ * builds the refusal, whose words are the marker's and which carries the
+ * marker itself (`marker: { admins }`), so the screen turns to it at once.
  *
  * NOTHING IS WRITTEN, NOBODY IS EMAILED AND NOTHING IS AUDITED by a refused
  * press, except the record of the showing (`recordOpenings`, kind
  * `conduct-flag-marker`, `where: "refused"`). When that cannot be recorded the
- * refusal is not given: `refuseForAnAdmin` throws, and the route answers its
- * own failure ("We could not save that. Try again in a moment.").
+ * refusal is not given: `refuseForAnAdmin` throws `ShowingNotRecorded`, and
+ * the route answers its own failure ("We could not save that. Try again in a
+ * moment."); "Send n now" counts that one row as skipped and goes on.
+ *
+ * A REFUSED PRESS IS THROTTLED, by the caller's account, with the limiter the
+ * other staff write routes use: past the limit the press answers the
+ * limiter's own refusal and records nothing, so repeated presses cannot grow
+ * the record without bound.
  *
  * The marker on a screen is `./adminFirstMarkers.ts`, through a POST that
  * records the showing in the same way.
  */
 
-type Refused = { ok: false; status: 403; error: string };
+type Waits = { ok: false; status: 403; error: string };
 
 /** What a deciding transaction returns when the decision waits for an admin. Never answered as it is. */
-export const WAITS_FOR_AN_ADMIN: Readonly<Refused> = Object.freeze({ ok: false, status: 403, error: "" });
+export const WAITS_FOR_AN_ADMIN: Readonly<Waits> = Object.freeze({ ok: false, status: 403, error: "" });
+
+/** A press refused because an admin decides it: the marker's words and the marker; or the limiter's own refusal. */
+export type RefusedForAnAdmin = { ok: false; status: 403; error: string; marker: { admins: string[] } } | { ok: false; status: 429; error: string };
+
+/** Thrown when the showing of a refusal could not be recorded: nothing of the marker is answered. */
+export class ShowingNotRecorded extends Error {
+  constructor() {
+    super("the showing of the marker could not be recorded, so the refusal was not given");
+    this.name = "ShowingNotRecorded";
+  }
+}
+
+/** How many refused presses one account makes in a window before the limiter refuses the next. */
+const REFUSED_PRESSES = 30;
+const REFUSED_WINDOW_MS = 10 * 60 * 1000;
+/** The limiter's refusal, worded as every staff route in this tree words it. */
+const TOO_MANY_ATTEMPTS = "Too many attempts. Please wait a few minutes and try again.";
 
 /**
  * Whether this caller's decision on `uid`'s application waits for an admin:
  * never for an admin, and for anybody else when the person holds a
- * Deprioritise flag, read by id through `tx`. Asked only after `canDecide`.
+ * Deprioritise flag, read by id through `tx`. Asked only after `canDecide`
+ * and after the application is found to be there and sent.
  */
 export async function waitsForAnAdmin(db: Firestore, tx: Transaction, actor: SessionUser, access: IntakeAccess, uid: string): Promise<boolean> {
   if (roleOnIntake(actor, access) === "admin") return false;
@@ -52,14 +86,18 @@ export async function waitsForAnAdmin(db: Firestore, tx: Transaction, actor: Ses
 }
 
 /**
- * The refusal of a press that waits for an admin, 403 with the marker's words.
- * The showing is recorded FIRST, naming the person and the caller; when it
- * cannot be, this throws and nothing of the marker is answered.
+ * The refusal of a press that waits for an admin, 403 with the marker's words
+ * and the marker. Throttled first, by account: past the limit, the limiter's
+ * own refusal, with nothing recorded. Then the showing is recorded, naming
+ * the person and the caller; when it cannot be, this throws and nothing of
+ * the marker is answered.
  */
-export async function refuseForAnAdmin(db: Firestore, actor: SessionUser, uid: string): Promise<Refused> {
+export async function refuseForAnAdmin(db: Firestore, actor: SessionUser, uid: string): Promise<RefusedForAnAdmin> {
+  const hit = rateLimit(`intake-admin-first-refused:${actor.uid}`, REFUSED_PRESSES, REFUSED_WINDOW_MS);
+  if (!hit.ok) return { ok: false, status: 429, error: TOO_MANY_ATTEMPTS };
   const shown = await showMarker(db, actor, [uid], "refused");
-  if (!shown) throw new Error("the showing of the marker could not be recorded, so the refusal was not given");
-  return { ok: false, status: 403, error: adminFirstRefusal(shown.admins) };
+  if (!shown) throw new ShowingNotRecorded();
+  return { ok: false, status: 403, error: adminFirstRefusal(shown.admins), marker: { admins: shown.admins } };
 }
 
 /**

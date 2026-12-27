@@ -1,5 +1,6 @@
 import { shortDate } from "@/features/events/eventWhen";
 import { isAddressableId } from "@/lib/addressableId";
+import { TALK_TO_AN_ADMIN_FIRST } from "@/lib/applications/intakes/decide/adminFirstWords";
 import { formatSiteDate, siteDayKey } from "@/lib/datetime/siteTime";
 
 /**
@@ -77,12 +78,27 @@ export const FLAG_KIND_WORDS: Record<FlagKind, string> = {
   record: "For the record",
 };
 
-/** What each kind does, as the form says it beside the choice. */
+/**
+ * What each kind does, as the form says it beside the choice. Prioritise and
+ * For the record are seen by admins alone; a Deprioritise flag shows leads
+ * and reviewers the marker on the person's applications, and nothing else.
+ */
 export const FLAG_KIND_MEANS: Record<FlagKind, string> = {
   prioritise: "Consider first for places, facilitating and the incubators. Only admins see it.",
-  deprioritise: "Consider after others. Only admins see it.",
+  deprioritise: `Consider after others. On their applications, leads and reviewers see only “${TALK_TO_AN_ADMIN_FIRST}”.`,
   record: "No effect. A fact worth keeping. Only admins see it.",
 };
+
+/**
+ * What others see of one flag, as a person's record says it on that flag:
+ * for Deprioritise, the marker on their applications and never the reason;
+ * null for the other two kinds, which nobody but an admin sees.
+ */
+export function flagOthersSee(kind: FlagKind, firstName: string): string | null {
+  if (kind !== "deprioritise") return null;
+  const whose = firstName.trim() ? `${firstName.trim()}’s` : "their";
+  return `Leads and reviewers see “${TALK_TO_AN_ADMIN_FIRST}” on ${whose} applications. Never the reason.`;
+}
 
 /** The id a flag set before there were several reads with, before and after it moves into the list. */
 export const EARLIER_FLAG_ID = "earlierflag0";
