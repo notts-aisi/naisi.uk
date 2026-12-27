@@ -73,6 +73,21 @@ export function openCourseMarks(roundId: string, programmeId: string, list: Cour
   return ask<CourseMarks>(`${coursePath(roundId, programmeId)}/${list}`, { method: "POST" }, "Could not open the flags.");
 }
 
+export type SeveralBody = { uids: string[]; kind: FlagKind; reason: string; lookAgainOn: string };
+
+/**
+ * Flag several people of a finished course at once, each about it. Answers
+ * how many were flagged and how many not, and nothing of any flag; the column
+ * is read back through its own recorded opening.
+ */
+export function flagSeveral(roundId: string, programmeId: string, body: SeveralBody): Promise<{ ok: true; added: number; notAdded: number }> {
+  return ask<{ ok: true; added: number; notAdded: number }>(
+    `${coursePath(roundId, programmeId)}/several`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    "Could not save the flags.",
+  );
+}
+
 /** What a flag may be about, and the day a new one is looked at again unless changed. */
 export function readChoices(): Promise<FlagChoices> {
   return ask<FlagChoices>("/api/admin/flags/choices", { method: "GET" }, "Could not read the courses and events.");

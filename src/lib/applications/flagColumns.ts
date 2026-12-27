@@ -8,6 +8,7 @@ import { readIntakeList } from "./intakes/review/read";
 import { own } from "./keys";
 import { isId } from "./normalise";
 import { loadHubProgrammePeople } from "./people/hubLoad";
+import { readProgrammeIsOver } from "./programmes/list";
 import { loadTermForHub } from "./repo";
 
 /**
@@ -16,9 +17,13 @@ import { loadTermForHub } from "./repo";
  *
  *  - an intake's All applications: the rows the admin's own list holds
  *    (`readIntakeList`, every row, with no filter), with the stage of each;
- *  - an intake's People tab: the rows the admin's own tab holds
- *    (`loadHubProgrammePeople`). A programme of a combined form draws no
- *    column, so its tab is exactly as it was.
+ *  - a course's People tab: the rows the admin's own tab holds
+ *    (`loadHubProgrammePeople`), for an intake whatever its stage, and for a
+ *    programme of a combined form only once its course is over (the run's own
+ *    record, `readProgrammeIsOver`: never a date in code). Once over, the
+ *    column is "For next time", and several people can be flagged at once.
+ *    A combined form's course still running draws no column, so its tab is
+ *    exactly as it was.
  *
  * READS NO FLAG and answers nothing of one: the routes that draw a column read
  * the flags of the people these name, and only those. The caller's own row is
@@ -26,26 +31,56 @@ import { loadTermForHub } from "./repo";
  * anybody who is not an admin, each answers as for a course that is not there.
  */
 
-/** Whether the course is an intake of a per-course term, the one kind whose People tab draws the column; null when there is no such course. */
-async function isIntake(db: Firestore, roundId: string, programmeId: string): Promise<boolean | null> {
+/** How an admin's People tab draws its flag column: headed "For next time", with a tick on each row, once the course is over. */
+export type PeopleFlagColumn = { forNextTime: boolean };
+
+/** The course a flag set from its People tab is about, as a new flag keeps it and the form's choices word it. */
+export type FlagCourse = { termId: string; intakeId: string; courseId: string | null; runId: string | null; label: string };
+
+/** The most characters a flag keeps of what it is about. */
+const LABEL_MOST = 120;
+
+/** The course's column, if its People tab draws one for an admin, and what a flag about it keeps; null when there is no such course. */
+async function courseOf(db: Firestore, roundId: string, programmeId: string, now: Date): Promise<{ column: PeopleFlagColumn | null; course: FlagCourse } | null> {
   if (!isId(roundId) || !isId(programmeId)) return null;
   const term = await loadTermForHub(db, roundId);
-  if (!term || !own(term.programmes, programmeId)) return null;
-  return isPerCourseReading(term);
+  if (!term) return null;
+  const programme = own(term.programmes, programmeId);
+  if (!programme) return null;
+  const over = await readProgrammeIsOver(db, programme, now);
+  // An intake's tab draws the column from the start; a combined form's, only once its course is over.
+  const column = isPerCourseReading(term) ? { forNextTime: over } : over ? { forNextTime: true } : null;
+  return {
+    column,
+    course: {
+      termId: term.round.id,
+      intakeId: programme.id,
+      courseId: programme.courseId ?? null,
+      runId: programme.runId ?? null,
+      // As the form's choices word a course.
+      label: `${programme.name}, ${term.round.label}`.slice(0, LABEL_MOST),
+    },
+  };
 }
 
 /**
- * Whether an admin's People tab of this course draws the flag column: false for
- * anybody who is not an admin, for no such course, and for a programme of a
- * combined form, whose tab is exactly as it was.
+ * Whether an admin's People tab of this course draws the flag column, and how:
+ * null for anybody who is not an admin, for no such course, and for a
+ * combined form's course still running, whose tab is exactly as it was.
  */
-export async function peopleFlagColumn(db: Firestore, user: SessionUser, roundId: string, programmeId: string): Promise<boolean> {
-  if (user.role !== "admin") return false;
-  return (await isIntake(db, roundId, programmeId)) === true;
+export async function peopleFlagColumn(
+  db: Firestore,
+  user: SessionUser,
+  roundId: string,
+  programmeId: string,
+  now: Date = new Date(),
+): Promise<PeopleFlagColumn | null> {
+  if (user.role !== "admin") return null;
+  return (await courseOf(db, roundId, programmeId, now))?.column ?? null;
 }
 
-/** The people an admin's People tab of this course lists, by account id. */
-export type PeopleFlagList = { uids: string[] };
+/** The people an admin's People tab of this course lists, with how its flag column is drawn and the course. */
+export type PeopleFlagList = { column: PeopleFlagColumn; course: FlagCourse; uids: string[] };
 
 /**
  * THE PEOPLE AN ADMIN'S PEOPLE TAB LISTS, by account id, the caller's own
@@ -60,10 +95,13 @@ export async function peopleFlagList(
   programmeId: string,
   now: Date = new Date(),
 ): Promise<PeopleFlagList | null> {
-  if (!(await peopleFlagColumn(db, user, roundId, programmeId))) return null;
+  if (user.role !== "admin") return null;
+  const read = await courseOf(db, roundId, programmeId, now);
+  if (!read || !read.column) return null;
   const outcome = await loadHubProgrammePeople(db, user, roundId, programmeId, now);
   if (outcome.status !== "ok" || outcome.view.viewer !== "admin") return null;
-  return { uids: [...new Set(outcome.view.rows.map((row) => row.uid))].filter((uid) => uid !== user.uid) };
+  const uids = [...new Set(outcome.view.rows.map((row) => row.uid))].filter((uid) => uid !== user.uid);
+  return { column: read.column, course: read.course, uids };
 }
 
 /** One row of an admin's All applications, as its flag column needs it. */

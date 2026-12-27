@@ -2392,6 +2392,23 @@ lead's and a reviewer's screens are as they were, and a programme of a
 combined form draws no column. `src/lib/applications/flagColumns.ts`;
 `tests/admin-flag-columns.test.mjs`.
 
+**"For next time" on a course that is over.** Once a course is over by its
+run's own record (`readProgrammeIsOver`: closed, its run gone, marked
+completed, cancelled or archived, or past its last session; never a date in
+code), an admin's People tab heads the column "For next time" and gives each
+row but the admin's own a tick; ticking anybody brings a bar at the foot of
+the window that flags them all at once with one kind, one reason and one day,
+each flag about this course, and nobody is emailed. This holds for a
+programme of a combined form too, whose People tab draws nothing of a flag
+until then. The press goes to `POST /api/admin/flags/courses/[roundId]/
+[programmeId]/several`: an admin alone, the course and its tab worked out on
+the server before the body is read (a course still running is "Not found"),
+one to fifty people, never the admin's own account, only people the tab lists
+and whose account is there, one transaction each on their own record; a
+record already holding twenty is recorded as an opening of it before it is
+counted. It answers `{ ok, added, notAdded }` and nothing else, and the column
+is read again after it.
+
 **A term being destroyed takes no writes.** Every writer of a term, an
 intake or one of its collections asks `termRefusesWrites`
 (`intakes/writable.ts`) inside the transaction that writes, of the term that

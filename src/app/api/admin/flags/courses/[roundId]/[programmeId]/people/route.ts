@@ -9,15 +9,18 @@ import { flagActorName, flagToday, normalizeMemberConductFlag, projectFlagMarksF
 import { recordConductFlagsListOpened } from "@/lib/firestore/recordOpenings";
 
 /**
- * THE FLAG COLUMN OF AN INTAKE'S PEOPLE TAB, FOR AN ADMIN: `POST
+ * THE FLAG COLUMN OF A COURSE'S PEOPLE TAB, FOR AN ADMIN: `POST
  * /api/admin/flags/courses/[roundId]/[programmeId]/people`. For each person
  * on the admin's own tab who holds at least one flag, the kinds they hold
  * (each once, Prioritise, then Deprioritise, then For the record), and
  * nothing else: never what one is about, a reason, who set it, a day or how
- * many.
+ * many. Once the course is over the column is "For next time", and read
+ * again after several people are flagged at once.
  *
- * WHERE THERE IS ONE: an intake's People tab (`peopleFlagList`). A programme
- * of a combined form is "Not found" here, as its tab draws no column.
+ * WHERE THERE IS ONE: an intake's People tab, whatever its stage, and a
+ * combined form's only once its course is over (`peopleFlagList`, which asks
+ * the run's own record, never a date in code). A combined form's course still
+ * running is "Not found" here, as its tab draws no column.
  *
  * THE LIST IS THE ADMIN'S OWN, worked out here from the tab's own loader,
  * never from ids the browser sends; the admin's own row is never on it. The

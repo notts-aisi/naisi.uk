@@ -23,6 +23,44 @@ export const FLAG_LIST_FOOT =
 /** The strip's way to the first prioritised person still waiting for a decision to go out. */
 export const OPEN_THE_FIRST = "Open the first";
 
+/** The People tab's column, once its course is over. */
+export const FOR_NEXT_TIME = "For next time";
+
+/** Under the bar's button. */
+export const BAR_FOOT = "Nobody is emailed. Each flag is about this course.";
+
+/** By the reason box, for several people: the form's line about personal data, for more than one. */
+export const PERSONAL_DATA_LINE_SEVERAL =
+  "This is personal data about named people, and they can ask to see it. Leave out health information and allegations of crimes.";
+
+/** What a row's tick is called, for a screen reader: "Choose Bea Lindqvist". */
+export const chooseWords = (name: string) => `Choose ${name}`;
+
+/** "3 people chosen". */
+export const chosenWords = (n: number) => (n === 1 ? "1 person chosen" : `${n} people chosen`);
+
+/** The first names of the people chosen, at most four, then how many more: "Carys, Meera and Fatou". */
+export function chosenNames(firstNames: readonly string[]): string {
+  const named = firstNames.filter((name) => name.trim() !== "");
+  const shown = named.slice(0, 4);
+  const more = firstNames.length - shown.length;
+  const parts = more > 0 ? [...shown, more === 1 ? "1 other" : `${more} others`] : shown;
+  return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/** The reason box's label: "One reason for all three", or "Reason" for one person. */
+export const reasonLabel = (n: number) => (n === 1 ? "Reason" : `One reason for all ${numberWords(n)}`);
+
+/** The bar's button: "Flag 3 people". */
+export const flagButton = (n: number) => (n === 1 ? "Flag 1 person" : `Flag ${n} people`);
+
+/** What the press did: "Flagged 3 people.", or "Flagged 2 of 3 people." when some could not be. */
+export function flaggedWords(added: number, notAdded: number): string {
+  const total = added + notAdded;
+  if (notAdded === 0) return total === 1 ? "Flagged 1 person." : `Flagged ${total} people.`;
+  return `Flagged ${added} of ${total} ${total === 1 ? "person" : "people"}.`;
+}
+
 /** Where people prioritised on All applications stand while nobody has told them yet. */
 export type NotOfferedCounts = { toDecide: number; onHold: number; offersReady: number; othersReady: number };
 

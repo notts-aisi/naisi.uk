@@ -297,6 +297,19 @@ async function readRuns(db: Firestore, runIds: readonly string[], now: Date): Pr
 }
 
 /**
+ * IS THIS ONE PROGRAMME OVER, read now: the run it names (one document, and
+ * its groups unless its own record says it is over), asked as the list asks
+ * it (`programmeIsOver`). Never a date in code: closed, a run that is gone,
+ * marked over, or past its last session.
+ */
+export async function readProgrammeIsOver(db: Firestore, programme: Pick<ProgrammeSettings, "closed" | "runId">, now: Date): Promise<boolean> {
+  if (programme.closed) return true;
+  if (!programme.runId) return false;
+  const runs = await readRuns(db, [programme.runId], now);
+  return programmeIsOver(programme, runs.get(programme.runId));
+}
+
+/**
  * What one programme is doing, in the Programmes page's words, for a reader
  * who has only the programme's own run document (or none): search's chip
  * beside a programme. From the form until decision day ("Not open yet",

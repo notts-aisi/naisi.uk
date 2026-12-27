@@ -65,8 +65,10 @@ export default async function ProgrammePeoplePage({
   }
   // One person's row, among the rows the tab has loaded: nothing more is read or sent.
   const person = typeof personParam === "string" && view.rows.some((row) => row.uid === personParam) ? personParam : null;
-  // An admin's flag column on an intake, read by its own POST, which records each drawing: only an admin's page
-  // carries the key, and a programme of a combined form draws none.
-  const adminFlags = view.viewer === "admin" && (await peopleFlagColumn(db, user, roundId, programmeId)) ? { flags: true as const } : {};
+  // An admin's flag column, read by its own POST, which records each drawing: only an admin's page carries the key.
+  // An intake draws it from the start; a programme of a combined form only once its course is over, as "For next
+  // time" with a tick on each row, which an intake's becomes then too.
+  const column = view.viewer === "admin" ? await peopleFlagColumn(db, user, roundId, programmeId) : null;
+  const adminFlags = column ? { flags: { forNextTime: column.forNextTime, self: user.uid } } : {};
   return <ProgrammePeople key={person ?? ""} view={view} person={person} {...adminFlags} />;
 }

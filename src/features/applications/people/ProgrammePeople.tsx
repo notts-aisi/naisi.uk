@@ -4,7 +4,8 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import InitialsChip from "@/components/ui/InitialsChip";
 import { FlagColumnHeading, FlagMarkCell, FlagsProblem, usePeopleFlags } from "@/features/admin/flags/CourseFlags";
-import { FLAG_COLUMN } from "@/features/admin/flags/courseFlagWords";
+import { FLAG_COLUMN, FOR_NEXT_TIME, chooseWords, flaggedWords } from "@/features/admin/flags/courseFlagWords";
+import ForNextTimeBar from "@/features/admin/flags/ForNextTime";
 import { useHydrated } from "@/hooks/useHydrated";
 import { openedOn, rowMatches, rowMatchesSearch } from "@/lib/applications/people/filters";
 import { rowMenuOf } from "@/lib/applications/people/rowMenu";
@@ -65,6 +66,13 @@ import styles from "./ProgrammePeople.module.css";
  * read by its own POST once the table is drawn
  * (`@/features/admin/flags/CourseFlags`). For anybody else it is neither
  * drawn nor asked for.
+ *
+ * ONCE THE COURSE IS OVER (`flags.forNextTime`, by the run's own record, on
+ * an intake and on a programme of a combined form alike): the column is "For
+ * next time", each row but the admin's own gains a tick, and ticking anybody
+ * brings the bar that flags them all at once (`ForNextTime.tsx`); the column
+ * is read again after it. A combined form's course still running is handed
+ * nothing, so its tab is exactly as it was.
  */
 
 function SearchIcon() {
@@ -135,11 +143,20 @@ export default function ProgrammePeople({
 }: {
   view: PeopleView;
   person?: string | null;
-  /** Handed by the page to an admin alone, on an intake: the admins' flag column is drawn. */
-  flags?: true;
+  /**
+   * Handed by the page to an admin alone, where the tab draws the admins' flag column: whether the course is over
+   * ("For next time", with ticks and the bar), and the admin's own uid, whose row takes no tick.
+   */
+  flags?: { forNextTime: boolean; self: string };
 }) {
   const live = useHydrated();
   const adminFlags = usePeopleFlags(flags ? { roundId: view.roundId, programmeId: view.programmeId } : null);
+  const forNextTime = flags?.forNextTime === true;
+  /** The people ticked for "For next time", and what the last press did. */
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [flagged, setFlagged] = useState<string | null>(null);
+  const chosenRows = view.rows.filter((row) => chosen.includes(row.uid)).map((row) => ({ uid: row.uid, firstName: row.firstName }));
+  const toggle = (uid: string) => setChosen((was) => (was.includes(uid) ? was.filter((each) => each !== uid) : [...was, uid]));
   // Opened on one person's row (`?person=`, from search): the filter, the search and the pages set so it is drawn.
   const [opened] = useState(() => openedOn(view.rows, person, PAGE_SIZE));
   const [filter, setFilter] = useState<PeopleFilter>(opened?.filter ?? "everyone");
@@ -183,7 +200,7 @@ export default function ProgrammePeople({
   // An intake's week is not read for staff: no column and no filter for it.
   const asksFree = view.perCourse !== true;
   const filters = asksFree ? PEOPLE_FILTERS : PEOPLE_FILTERS.filter((each) => each !== "not-said-free");
-  const columns = (asksFree ? 6 : 5) + (flags ? 1 : 0);
+  const columns = (asksFree ? 6 : 5) + (flags ? 1 : 0) + (forNextTime ? 1 : 0);
   const searchLabel = asksFree ? SEARCH_LABEL : SEARCH_NAMES_LABEL;
   const matching = view.rows.filter((row) => rowMatches(row, filter) && rowMatchesSearch(row, search));
   // "Gave their place back or left" once somebody under it left the run, as the sentence says them apart.
@@ -257,6 +274,11 @@ export default function ProgrammePeople({
             <caption className={styles.srOnly}>{TABLE_CAPTION}</caption>
             <thead className={styles.thead}>
               <tr>
+                {forNextTime ? (
+                  <th scope="col" className={`${styles.th} ${styles.colTick}`}>
+                    <span className={styles.srOnly}>Choose</span>
+                  </th>
+                ) : null}
                 <th scope="col" className={`${styles.th} ${styles.colName}`}>
                   {COLUMNS.name}
                 </th>
@@ -276,7 +298,7 @@ export default function ProgrammePeople({
                 </th>
                 {flags ? (
                   <th scope="col" className={`${styles.th} ${styles.colFlag}`}>
-                    <FlagColumnHeading />
+                    <FlagColumnHeading words={forNextTime ? FOR_NEXT_TIME : FLAG_COLUMN} />
                   </th>
                 ) : null}
                 <th scope="col" className={`${styles.th} ${styles.colMore}`}>
@@ -292,6 +314,21 @@ export default function ProgrammePeople({
                 return (
                   <Fragment key={row.uid}>
                     <tr className={`${styles.row} ${open ? styles.rowOpen : ""}`}>
+                      {flags && forNextTime ? (
+                        <td className={`${styles.td} ${styles.cellTick}`}>
+                          {row.uid !== flags.self ? (
+                            <label className={styles.tickBox}>
+                              <input
+                                type="checkbox"
+                                checked={chosen.includes(row.uid)}
+                                disabled={!live}
+                                onChange={() => toggle(row.uid)}
+                                aria-label={chooseWords(row.name)}
+                              />
+                            </label>
+                          ) : null}
+                        </td>
+                      ) : null}
                       <td className={`${styles.td} ${styles.cellPerson}`}>
                         <div className={styles.person}>
                           <span className={styles.avatar}>
@@ -354,7 +391,7 @@ export default function ProgrammePeople({
                         <td className={`${styles.td} ${styles.cellFlag}`}>
                           {adminFlags.marks?.has(row.uid) ? (
                             <span className={styles.cellWord} aria-hidden="true">
-                              {FLAG_COLUMN}
+                              {forNextTime ? FOR_NEXT_TIME : FLAG_COLUMN}
                             </span>
                           ) : null}
                           <FlagMarkCell mark={adminFlags.marks?.get(row.uid)} />
@@ -413,6 +450,25 @@ export default function ProgrammePeople({
           )}
         </div>
       </section>
+      {flags && forNextTime && flagged ? (
+        <p className={styles.sentence} role="status">
+          {flagged}
+        </p>
+      ) : null}
+      {flags && forNextTime && chosenRows.length > 0 ? (
+        <ForNextTimeBar
+          roundId={view.roundId}
+          programmeId={view.programmeId}
+          chosen={chosenRows}
+          onClear={() => setChosen([])}
+          onFlagged={(added, notAdded) => {
+            setChosen([]);
+            setFlagged(flaggedWords(added, notAdded));
+            // The column again, with the new flags: another recorded opening.
+            void adminFlags.draw();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
