@@ -16,13 +16,12 @@ import { DEFAULT_REVIEW_CONFIG, type ReviewConfig } from "@/lib/firestore/circul
 import { slugId } from "@/lib/firestore/slugId";
 import {
   WORKSHEET_LIMITS,
-  bodyBlocksOf,
   newItemId,
   sanitizeItems,
   type WorksheetDoc,
   type WorksheetItem,
 } from "@/lib/firestore/worksheets";
-import { richTextSaveRefusal } from "@/lib/html/richTextSave";
+import { worksheetBodiesRefusal } from "@/lib/worksheets/bodiesRefusal";
 
 /**
  * The library's client-direct writes: worksheets and the folders they sit in.
@@ -142,7 +141,7 @@ export async function updateWorksheet(id: string, patch: WorksheetPatch): Promis
     const items = sanitizeItems(patch.items, { clampLimits: false });
     // A part of a body longer than the page draws is refused before anything
     // is written; the autosave says so where it reports a change not stored.
-    const refused = richTextSaveRefusal(bodyBlocksOf(items), "web");
+    const refused = worksheetBodiesRefusal(items);
     if (refused) throw new Error(refused);
     fields.items = items;
   }
@@ -246,7 +245,7 @@ export async function duplicateWorksheet(worksheet: WorksheetDoc): Promise<strin
   const title = capped(`Copy of ${worksheet.title || "Untitled worksheet"}`, WORKSHEET_LIMITS.title);
   const items = sanitizeItems(copyItems(worksheet.items), { clampLimits: false });
   // A copy holding a part longer than the page draws is not made.
-  const refused = richTextSaveRefusal(bodyBlocksOf(items), "web");
+  const refused = worksheetBodiesRefusal(items);
   if (refused) throw new Error(refused);
   const id = slugId(title);
   await setDoc(doc(db, "worksheets", id), {

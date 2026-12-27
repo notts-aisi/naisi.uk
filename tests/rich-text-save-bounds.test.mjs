@@ -13,14 +13,14 @@
  *     too deep and with too many images, on each list and on both; the three
  *     lines, word for word; the place of the part in its list.
  *  2. THE WRITERS IN THE BROWSER, with the browser SDK recorded: an event's
- *     description, a newsletter, a course's Introduction, a week's guide, a
- *     worksheet and a copy of one.
+ *     description, a newsletter, a course's Introduction, a run's start-here
+ *     blocks, a week's guide, a worksheet and a copy of one.
+ *  2b. THE EMAIL DESIGNS SEEDED FROM THE CODE, asked as an email draws them.
  *  3. THE ROUTES, against a store: a published event's description; on the
- *     term's world (`tests/lib/weeksTabWorld.mjs`, AGI Strategy's run on Tue
- *     17 Nov 2026), a course page's pitch, a group's own week, a group's copy
- *     made by a fork and by a paste, a run's weeks copied from another run,
- *     saved as a template, and copied back from one, both into the run's
- *     empty weeks and over all of them.
+ *     term's world (`tests/lib/weeksTabWorld.mjs`), a course page's pitch, a
+ *     group's own week, a group's copy made by a fork and by a paste, a run's
+ *     weeks copied from another run, saved as a template, and copied back
+ *     from one, both into the run's empty weeks and over all of them.
  *
  * For each: a part one character over is refused with the line (its number
  * pinned) and nothing is written; a part exactly at the cap is saved; a part
@@ -31,11 +31,14 @@
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { makeDb } from "./lib/applicationsStore.mjs";
-import { B, COURSE, NOW, RUN, makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+import { B, COURSE, NOW, PERSONAS, RUN, makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const H = "globalThis.__richTextSave";
 globalThis.__richTextSave = { writes: [], db: null, actor: null };
 
@@ -206,7 +209,10 @@ async function browserSave(run) {
   }
 }
 
-/** Each client-direct writer of rich text, with how a list of blocks is handed to it and where it lands. */
+/**
+ * Each client-direct writer of rich text, with how a list of blocks is handed
+ * to it, where it lands, and how it names the `k`th rich text block in it.
+ */
 const BROWSER_WRITERS = [
   {
     name: "an event's description (updateEvent)",
@@ -224,6 +230,11 @@ const BROWSER_WRITERS = [
     stored: (write) => write.data.summaryBlocks,
   },
   {
+    name: "a run's start-here blocks (updateRun)",
+    save: (blocks) => courses.updateRun("run1", { startHereBlocks: blocks }),
+    stored: (write) => write.data.startHereBlocks,
+  },
+  {
     name: "a week's guide (saveWeek)",
     save: (blocks) => courses.saveWeek("run1", "w01", { guideBlocks: blocks }),
     stored: (write) => write.data.guideBlocks,
@@ -232,6 +243,7 @@ const BROWSER_WRITERS = [
     name: "a worksheet's question (updateWorksheet)",
     save: (blocks) => worksheets.updateWorksheet("ws1", { items: [{ kind: "question", id: "q1", type: "longText", title: "Why", body: blocks, required: false }] }),
     stored: (write) => write.data.items[0].body,
+    part: (k) => `Text block ${k} of Why`,
   },
   {
     name: "a copy of a worksheet (duplicateWorksheet)",
@@ -247,14 +259,18 @@ const BROWSER_WRITERS = [
         defaultReviewConfig: null,
       }),
     stored: (write) => write.data.items[0].body,
+    part: (k) => `Text block ${k} of Before you start`,
   },
 ];
+
+/** How a writer names the `k`th rich text block it is handed. */
+const partOf = (writer, k) => (writer.part ? writer.part(k) : `Text block ${k}`);
 
 describe("2. a save from the browser with a part longer than the site draws is refused, and nothing is written", () => {
   for (const writer of BROWSER_WRITERS) {
     test(`${writer.name}: one character over is refused with the line, and nothing is written`, async () => {
       const { refused, writes } = await browserSave(() => writer.save([text("a", "<p>Fine.</p>"), heading("h"), text("b", ofLength(CAP + 1))]));
-      assert.equal(refused, tooLongBy("Text block 2", 1));
+      assert.equal(refused, tooLongBy(partOf(writer, 2), 1));
       assert.deepEqual(writes, []);
     });
 
@@ -267,7 +283,7 @@ describe("2. a save from the browser with a part longer than the site draws is r
 
     test(`${writer.name}: a part nested one too deep is refused, and nothing is written`, async () => {
       const { refused, writes } = await browserSave(() => writer.save([text("a", nested(OPEN + 1))]));
-      assert.equal(refused, tooDeep("Text block 1"));
+      assert.equal(refused, tooDeep(partOf(writer, 1)));
       assert.deepEqual(writes, []);
     });
 
@@ -280,15 +296,26 @@ describe("2. a save from the browser with a part longer than the site draws is r
     });
   }
 
-  test("a worksheet counts its rich text blocks from the top, across its questions and sections", async () => {
+  test("a worksheet names the part by its item, as the editor's row does, counting the blocks within that item", async () => {
     const items = [
       { kind: "section", id: "s1", heading: "Before you start", body: [text("a", "<p>One.</p>")] },
       { kind: "pageBreak", id: "p1" },
-      { kind: "question", id: "q1", type: "longText", title: "Why", body: [text("b", "<p>Two.</p>"), text("c", nested(OPEN + 1))], required: false },
+      { kind: "question", id: "q1", type: "longText", title: "  Why  ", body: [heading("h"), text("b", "<p>Two.</p>"), text("c", nested(OPEN + 1))], required: false },
     ];
     const { refused, writes } = await browserSave(() => worksheets.updateWorksheet("ws1", { items }));
-    assert.equal(refused, tooDeep("Text block 3"));
+    assert.equal(refused, tooDeep("Text block 2 of Why"));
     assert.deepEqual(writes, []);
+  });
+
+  test("a question with no title and a section with no heading are named as the editor's row names them", async () => {
+    const untitledQuestion = [{ kind: "question", id: "q1", type: "longText", title: " ", body: [text("a", ofLength(CAP + 3))], required: false }];
+    const untitledSection = [{ kind: "section", id: "s1", heading: "", body: [text("a", "<p>One.</p>"), text("b", nested(OPEN + 1))] }];
+    assert.equal((await browserSave(() => worksheets.updateWorksheet("ws1", { items: untitledQuestion }))).refused, tooLongBy("Text block 1 of Untitled question", 3));
+    assert.equal((await browserSave(() => worksheets.updateWorksheet("ws1", { items: untitledSection }))).refused, tooDeep("Text block 2 of Untitled section"));
+    // The words are the editor's own.
+    const editor = readFileSync(join(REPO_ROOT, "src", "features", "worksheets", "editor", "WorksheetEditor.tsx"), "utf8");
+    assert.match(editor, /\? "Untitled question"\s*:/);
+    assert.match(editor, /\? "Untitled section"\s*:/);
   });
 
   test("a newsletter is asked as an email draws it: a style kept in an email counts", async () => {
@@ -307,6 +334,73 @@ describe("2. a save from the browser with a part longer than the site draws is r
     const { refused, writes } = await browserSave(() => events.updateEvent("ev1", { title: "Reading group" }));
     assert.equal(refused, null);
     assert.equal(writes.length, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2b. The email designs seeded from the code
+// ---------------------------------------------------------------------------
+
+const applicationEmails = await loadTs(join("lib", "firestore", "applicationEmails.ts"));
+const courseEmails = await loadTs(join("lib", "firestore", "courseEmails.ts"));
+
+/** The seeder, with the designs in the code set by each test. */
+const { loadTs: loadSeeder } = createLoader({
+  stubs: new Map([
+    ["server-only", "export {};"],
+    ["firebase-admin/firestore", "export const FieldValue = { serverTimestamp: () => 'serverTimestamp()' };"],
+    [
+      "@/lib/firestore/applicationEmails",
+      'export const TEMPLATE_IDS = ["first", "second"];\n' +
+        'export const TEMPLATE_TRIGGER = { first: "submitted", second: "approved" };\n' +
+        `export const templateDefaults = new Proxy({}, { get: (_, id) => ${H}.designs[id] });`,
+    ],
+  ]),
+});
+const { ensureTemplatesSeeded } = await loadSeeder(join("features", "admin", "emailDesigns", "seedTemplates.ts"));
+
+/** A store holding no designs yet, whose batch keeps what it would write until it is committed. */
+function emptyDesignStore() {
+  const pending = [];
+  const written = [];
+  return {
+    written,
+    collection: () => ({ get: async () => ({ docs: [] }), doc: (id) => ({ id }) }),
+    batch: () => ({
+      set: (ref, data) => pending.push({ id: ref.id, blocks: data.blocks }),
+      commit: async () => written.push(...pending),
+    }),
+  };
+}
+
+/** Two designs, the second holding `blocks`. */
+const designs = (blocks) => ({
+  first: { label: "First design", subject: "A subject", blocks: [text("a", "<p>Fine.</p>")], recipients: "both" },
+  second: { label: "Second design", subject: "A subject", blocks, recipients: "both" },
+});
+
+describe("2b. an email design seeded from the code is asked as an email draws it", () => {
+  test("every design in the code, for application and course emails, is drawn in full", () => {
+    const all = [...Object.values(applicationEmails.templateDefaults), ...Object.values(courseEmails.courseTemplateDefaults)];
+    assert.ok(all.length > 5);
+    for (const design of all) assert.equal(save.richTextSaveRefusal(design.blocks, "email"), null, design.label);
+  });
+
+  test("a design with a part one character over is not seeded, nor is any other, and the line names it", async () => {
+    globalThis.__richTextSave.designs = designs([text("a", "<p>Fine.</p>"), text("b", ofLength(CAP + 1))]);
+    const store = emptyDesignStore();
+    await assert.rejects(ensureTemplatesSeeded(store), { message: `Second design: ${tooLongBy("Text block 2", 1)}` });
+    assert.deepEqual(store.written, []);
+  });
+
+  test("designs inside the bounds are seeded as written", async () => {
+    globalThis.__richTextSave.designs = designs([text("b", ofLength(CAP))]);
+    const store = emptyDesignStore();
+    await ensureTemplatesSeeded(store);
+    assert.deepEqual(store.written.map(({ id, blocks }) => [id, blocks.at(-1).html]), [
+      ["first", "<p>Fine.</p>"],
+      ["second", ofLength(CAP)],
+    ]);
   });
 });
 
@@ -358,7 +452,10 @@ const cloneRoute = await courseRoute("runs", "[runId]", "clone-weeks");
 const templatesRoute = await courseRoute("[courseId]", "templates");
 const applyRoute = await courseRoute("runs", "[runId]", "apply-template");
 
-const TEMPLATE = "agi-strategy-six-weeks__tpl00009";
+const TEMPLATE = "a-reading-course-six-weeks__tpl00009";
+/** Who calls the routes: the world's admin, and the lead of the programme that names the run. */
+const [ADMIN] = PERSONAS.find(([, who]) => who === "an admin");
+const [LEAD] = PERSONAS.find(([, who]) => who === "the lead of the programme that names the run");
 const runWeek = (runId, n) => `courseRuns/${runId}/weeks/w0${n}`;
 const groupWeek = (n) => `courseGroups/${B}/weeks/w0${n}`;
 const everything = () => JSON.stringify(world.db.paths().sort().map((path) => [path, world.db.read(path)]));
@@ -383,13 +480,13 @@ const weekWithGuide = (n, guideBlocks) => ({
 function seedTemplate(guideBlocks) {
   world.db.seed(`courseTemplates/${TEMPLATE}`, {
     courseId: COURSE.agi,
-    courseTitle: "AGI Strategy Fellowship",
-    label: "AGI Strategy, six weeks",
+    courseTitle: "A reading course",
+    label: "A reading course, six weeks",
     sourceRunId: RUN.agiSpring,
     sourceGroupId: null,
     savedAt: new Date("2026-10-19T10:00:00Z"),
-    savedByUid: "zach",
-    savedByName: "Zach",
+    savedByUid: "template-saver",
+    savedByName: "Template saver",
     weekCount: 1,
     retrospective: null,
   });
@@ -408,8 +505,8 @@ const WEEK_ROUTES = [
     // The group's copy is there before the change, with an empty guide.
     before: [],
     async ask(guide) {
-      world.db.seed(groupWeek(3), { ...weekWithGuide(3, []), forkedAt: NOW, forkedByUid: "zach" });
-      return call("zach", groupWeekRoute.PATCH, { groupId: B, weekId: "w03" }, { body: { guideBlocks: guide }, course: true });
+      world.db.seed(groupWeek(3), { ...weekWithGuide(3, []), forkedAt: NOW, forkedByUid: ADMIN });
+      return call(ADMIN, groupWeekRoute.PATCH, { groupId: B, weekId: "w03" }, { body: { guideBlocks: guide }, course: true });
     },
     stored: () => world.db.read(groupWeek(3))?.guideBlocks,
   },
@@ -418,7 +515,7 @@ const WEEK_ROUTES = [
     part: (k) => inWeek(`Text block ${k}`, 3),
     async ask(guide) {
       world.db.poke(runWeek(RUN.agi, 3), { guideBlocks: guide });
-      return call("zach", forkRoute.POST, { groupId: B, weekId: "w03" }, { course: true });
+      return call(ADMIN, forkRoute.POST, { groupId: B, weekId: "w03" }, { course: true });
     },
     stored: () => world.db.read(groupWeek(3))?.guideBlocks,
   },
@@ -427,9 +524,9 @@ const WEEK_ROUTES = [
     part: (k) => inWeek(`Text block ${k}`, 3),
     async ask(guide) {
       world.db.poke(runWeek(RUN.agi, 3), { guideBlocks: guide });
-      const copied = await call("claudia", groupBlocksRoute.GET, { groupId: B, weekId: "w03" }, { course: true });
+      const copied = await call(LEAD, groupBlocksRoute.GET, { groupId: B, weekId: "w03" }, { course: true });
       assert.equal(copied.status, 200, JSON.stringify(copied.body));
-      return call("claudia", groupBlocksRoute.PUT, { groupId: B, weekId: "w03" }, { body: { markdown: copied.body.markdown }, course: true });
+      return call(LEAD, groupBlocksRoute.PUT, { groupId: B, weekId: "w03" }, { body: { markdown: copied.body.markdown }, course: true });
     },
     stored: () => world.db.read(groupWeek(3))?.guideBlocks,
   },
@@ -438,7 +535,7 @@ const WEEK_ROUTES = [
     part: (k) => inWeek(`Text block ${k}`, 2),
     async ask(guide) {
       world.db.poke(runWeek(RUN.agi, 2), { guideBlocks: guide });
-      return call("zach", cloneRoute.POST, { runId: RUN.agiSpring }, { body: { fromRunId: RUN.agi }, course: true });
+      return call(ADMIN, cloneRoute.POST, { runId: RUN.agiSpring }, { body: { fromRunId: RUN.agi }, course: true });
     },
     stored: () => world.db.read(runWeek(RUN.agiSpring, 2))?.guideBlocks,
   },
@@ -447,7 +544,7 @@ const WEEK_ROUTES = [
     part: (k) => inWeek(`Text block ${k}`, 2),
     async ask(guide) {
       world.db.poke(runWeek(RUN.agi, 2), { guideBlocks: guide });
-      return call("zach", templatesRoute.POST, { courseId: COURSE.agi }, { body: { sourceRunId: RUN.agi, label: "Autumn, as taught" }, course: true });
+      return call(ADMIN, templatesRoute.POST, { courseId: COURSE.agi }, { body: { sourceRunId: RUN.agi, label: "Autumn, as taught" }, course: true });
     },
     stored: (answer) => (answer.body?.templateId ? world.db.read(`courseTemplates/${answer.body.templateId}/weeks/w02`)?.guideBlocks : undefined),
   },
@@ -456,7 +553,7 @@ const WEEK_ROUTES = [
     part: (k) => inWeek(`Text block ${k}`, 6),
     async ask(guide) {
       seedTemplate(guide);
-      return call("zach", applyRoute.POST, { runId: RUN.agiSpring }, { body: { templateId: TEMPLATE }, course: true });
+      return call(ADMIN, applyRoute.POST, { runId: RUN.agiSpring }, { body: { templateId: TEMPLATE }, course: true });
     },
     stored: () => world.db.read(runWeek(RUN.agiSpring, 6))?.guideBlocks,
   },
@@ -466,7 +563,7 @@ const WEEK_ROUTES = [
     async ask(guide) {
       seedTemplate(guide);
       await world.db.collection(`courseRuns/${RUN.agi}/weeks`).doc("w06").delete();
-      return call("claudia", applyRoute.POST, { runId: RUN.agi }, { body: { templateId: TEMPLATE, fill: true }, course: true });
+      return call(LEAD, applyRoute.POST, { runId: RUN.agi }, { body: { templateId: TEMPLATE, fill: true }, course: true });
     },
     stored: () => world.db.read(runWeek(RUN.agi, 6))?.guideBlocks,
   },
@@ -509,7 +606,7 @@ describe("3b. a week's guide, through every route that writes one or copies one"
   test("a refused copy writes nothing anywhere", async () => {
     world.db.poke(runWeek(RUN.agi, 2), { guideBlocks: [text("a", ofLength(CAP + 1))] });
     const before = everything();
-    const answer = await call("zach", cloneRoute.POST, { runId: RUN.agiSpring }, { body: { fromRunId: RUN.agi }, course: true });
+    const answer = await call(ADMIN, cloneRoute.POST, { runId: RUN.agiSpring }, { body: { fromRunId: RUN.agi }, course: true });
     assert.equal(answer.status, 400);
     assert.equal(everything(), before);
   });
@@ -520,7 +617,7 @@ describe("3c. a course page's pitch, through its route", () => {
     mock.timers.setTime(NOW.getTime());
     w.reset();
   });
-  const put = (pitchBlocks) => call("zach", pageRoute.PUT, { courseId: COURSE.agi }, { body: { pitchBlocks }, course: true });
+  const put = (pitchBlocks) => call(ADMIN, pageRoute.PUT, { courseId: COURSE.agi }, { body: { pitchBlocks }, course: true });
   const stored = () => world.db.read(`coursePages/${COURSE.agi}`);
 
   test("one character over is refused with 400 and the line, and nothing is written", async () => {

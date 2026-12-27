@@ -19,13 +19,12 @@ import {
 import { slugId } from "@/lib/firestore/slugId";
 import { validateSlots, type ReminderSlot } from "@/lib/reminders/slots";
 import {
-  bodyBlocksOf,
   normalizeWorksheet,
   sanitizeItems,
   WORKSHEET_LIMITS,
   WORKSHEETS_COLLECTION,
 } from "@/lib/firestore/worksheets";
-import { richTextSaveRefusal } from "@/lib/html/richTextSave";
+import { worksheetBodiesRefusal } from "@/lib/worksheets/bodiesRefusal";
 import {
   canCirculate,
   isAddressableId,
@@ -295,7 +294,7 @@ export async function POST(req: Request) {
   const items = sanitizeItems(worksheet.items);
   // A worksheet holding a part longer than the page draws is not sent: its
   // author shortens or splits that part first.
-  const tooLong = richTextSaveRefusal(bodyBlocksOf(items), "web");
+  const tooLong = worksheetBodiesRefusal(items);
   if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
   const staffUids = circulationStaffUids({
     senderUid: actor.uid,

@@ -11,7 +11,6 @@ import { getClientDb } from "@/lib/firebase/client";
 import type { CirculationDoc } from "@/lib/firestore/circulations";
 import {
   answerIsEmpty,
-  bodyBlocksOf,
   questionsOf,
   sanitizeItems,
   validateWorksheetItems,
@@ -19,7 +18,7 @@ import {
   type WorksheetQuestion,
 } from "@/lib/firestore/worksheets";
 import { own } from "@/lib/applications/keys";
-import { richTextSaveRefusal } from "@/lib/html/richTextSave";
+import { worksheetBodiesRefusal } from "@/lib/worksheets/bodiesRefusal";
 import WorksheetEditor from "../editor/WorksheetEditor";
 import { useCirculationResponses } from "../hooks/useCirculationResponses";
 import styles from "./CopyEditor.module.css";
@@ -112,7 +111,7 @@ export default function CopyEditor({ circulation }: Props) {
       const items = sanitizeItems(next, { clampLimits: false });
       // A part of a body longer than the page draws is refused before anything
       // is written; the autosave says so where it reports a change not stored.
-      const refused = richTextSaveRefusal(bodyBlocksOf(items), "web");
+      const refused = worksheetBodiesRefusal(items);
       if (refused) throw new Error(refused);
       await updateDoc(doc(getClientDb(), "circulations", circulation.id), {
         items,

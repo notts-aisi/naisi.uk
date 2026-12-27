@@ -370,10 +370,15 @@ export async function updateRun(runId: string, patch: CourseRunPatch): Promise<v
     }
   }
   if (patch.startHereBlocks !== undefined) {
-    out.startHereBlocks = patch.startHereBlocks.slice(
+    const startHereBlocks = patch.startHereBlocks.slice(
       0,
       COURSE_FIELD_LIMITS.maxStartHereBlocks,
     );
+    // A part longer than a page draws is refused before anything is written,
+    // with the line that says which and by how much, as for the Introduction.
+    const refused = richTextSaveRefusal(startHereBlocks, "web");
+    if (refused) throw new Error(refused);
+    out.startHereBlocks = startHereBlocks;
   }
   if (patch.pitchSettings !== undefined) {
     const error = pitchSettingsError(patch.pitchSettings);

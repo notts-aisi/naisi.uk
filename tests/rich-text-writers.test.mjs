@@ -21,7 +21,8 @@
  *     asks or as one that writes no rich text, with what it writes.
  *  2. A WRITER THAT ASKS ASKS FIRST. In each function named as asking, a
  *     question (`richTextSaveRefusal`, `firstRichTextProblem`,
- *     `richTextProblem`, or `weekGuidesRefusal`, which asks the first) is
+ *     `richTextProblem`, or `weekGuidesRefusal` or `worksheetBodiesRefusal`,
+ *     which ask the first) is
  *     called, imported from its own module, before the function's first
  *     write.
  *  3. EVERY EDITOR SAVES THROUGH A WRITER THAT ASKS. Every file that draws
@@ -60,7 +61,7 @@ const codeOf = (file) => stripSource(readFileSync(join(REPO_ROOT, file), "utf8")
 
 /** What carries rich text blocks: the blocks module, a rich text block, and the fields and helpers that hold or copy them. */
 const CARRIES =
-  /\b(?:guideBlocks|summaryBlocks|pitchBlocks|sanitizeBlocks|sanitizeItems|sanitizeSurveyItems|copyItems|templateWeekFields|sanitizeCoursePageBlocks|bodyBlocksOf)\b|["']richText["']|newsletterBlocks["']/;
+  /\b(?:guideBlocks|summaryBlocks|pitchBlocks|sanitizeBlocks|sanitizeItems|sanitizeSurveyItems|copyItems|templateWeekFields|sanitizeCoursePageBlocks|startHereBlocks)\b|["']richText["']|newsletterBlocks["']/;
 
 /** A store write, from the browser or the server. */
 const WRITES = new RegExp(
@@ -80,6 +81,7 @@ const QUESTIONS = new Map([
   ["firstRichTextProblem", join(SRC, "lib", "html", "richTextSave.ts")],
   ["richTextProblem", join(SRC, "lib", "html", "cleanRichText.ts")],
   ["weekGuidesRefusal", join(SRC, "lib", "courses", "weekGuideRefusal.ts")],
+  ["worksheetBodiesRefusal", join(SRC, "lib", "worksheets", "bodiesRefusal.ts")],
 ]);
 const ASKS = new RegExp(String.raw`(?<![A-Za-z0-9_$.])(?:${[...QUESTIONS.keys()].join("|")})\s*\(`);
 
@@ -143,12 +145,12 @@ const WRITERS = {
   "src/features/courses/courseMutations.ts": {
     asks: {
       updateCourse: "a course's Introduction (drawn on the public course page)",
+      updateRun: "a run's settings, and its start-here blocks, asked as a page draws them",
       saveWeek: "a run's week guide (drawn on the week pages)",
     },
     writesNone: {
       createCourse: "a new course, its Introduction an empty list",
       createRun: "a new run's settings",
-      updateRun: "a run's settings",
       createGroup: "a new group's settings",
       updateGroup: "a group's settings",
       ensureWeekDoc: "a week's empty page, its guide an empty list",
@@ -354,12 +356,12 @@ const EDITORS = {
   "src/features/worksheets/editor/QuestionEditor.tsx": {
     through: ["src/features/worksheets/worksheetMutations.ts#updateWorksheet", "src/features/worksheets/circulation/CopyEditor.tsx#CopyEditor"],
     shows: "the autosave's own line, \"That change is not stored: ...\"",
-    part: "Text block k, counted across the worksheet",
+    part: "Text block k of the item's title (or \"Untitled question\" or \"Untitled section\", as its row shows), k counted within that item",
   },
   "src/features/worksheets/editor/SectionEditor.tsx": {
     through: ["src/features/worksheets/worksheetMutations.ts#updateWorksheet", "src/features/worksheets/circulation/CopyEditor.tsx#CopyEditor"],
     shows: "the autosave's own line, \"That change is not stored: ...\"",
-    part: "Text block k, counted across the worksheet",
+    part: "Text block k of the item's title (or \"Untitled question\" or \"Untitled section\", as its row shows), k counted within that item",
   },
 };
 

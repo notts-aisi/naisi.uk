@@ -1208,7 +1208,7 @@ test("a worksheet with a part one character longer than the page draws is not se
   const res = await circulate(jsonRequest({ worksheetId: "ws1", recipientUids: ["recip1"] }));
   assert.deepEqual(
     [res.status, res.body],
-    [400, { error: "Text block 2 is too long by 1 character. Shorten it, or split it into two parts." }],
+    [400, { error: "Text block 2 of Why is too long by 1 character. Shorten it, or split it into two parts." }],
   );
   assert.deepEqual(pathsUnder(db, "circulations/"), []);
   assert.deepEqual(pathsUnder(db, "tasks/"), []);
@@ -1222,7 +1222,7 @@ test("a worksheet with a part nested one too deep is not sent; one with a part e
   const refused = await circulate(jsonRequest({ worksheetId: "ws1", recipientUids: ["recip1"] }));
   assert.deepEqual(
     [refused.status, refused.body],
-    [400, { error: "Text block 2 has lists or quotes nested too deeply to save. Flatten it." }],
+    [400, { error: "Text block 2 of Why has lists or quotes nested too deeply to save. Flatten it." }],
   );
   assert.deepEqual(pathsUnder(deep, "circulations/"), []);
 
