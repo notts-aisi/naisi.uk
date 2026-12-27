@@ -25,8 +25,10 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
  * (400); a throttle; then a transaction that asks again who may (an admin or
  * the intake's lead, never on their own application: "Not found" for anybody
  * else), whether the term takes writes, whether the offer still waits for
- * their answer, the reason and the message, a day to reply by, the email's
- * test, and a seat in a group.
+ * their answer, then whether an admin decides this one alone (403 with the
+ * marker's words and the marker, its showing recorded, for anybody who is not
+ * an admin: `decide/adminFirst.ts`), the reason and the message, a day to
+ * reply by, the email's test, and a seat in a group.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ roundId: string; programmeId: string }> }) {
   const blocked = await assertNotImpersonating();
@@ -44,7 +46,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   try {
     const { uid, reason, message } = parsed.value;
     const done = await withdrawOffer(db, user, roundId, programmeId, uid, { reason, message });
-    if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status, headers: NOT_KEPT });
+    // A press refused because an admin decides it carries the marker, so the dialog turns to it at once.
+    if (!done.ok) return NextResponse.json({ error: done.error, ...(done.marker ? { marker: done.marker } : {}) }, { status: done.status, headers: NOT_KEPT });
     return NextResponse.json({ ok: true, emailed: done.value.emailed, why: done.value.why, placeGivenBack: done.value.placeGivenBack }, { headers: NOT_KEPT });
   } catch (err) {
     console.error("[intake-chase] a withdrawal failed", roundId, programmeId, err);

@@ -361,6 +361,7 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
   const chase = await offersChaseOf(db, {
     waiting,
     names: chaseNames,
+    admin: role === "admin",
     course: entry.name,
     settings: world.settings,
     // A place withdrawn goes back to those left: said as a count only while one is left to count from.

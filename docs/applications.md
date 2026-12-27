@@ -2359,10 +2359,11 @@ send draw nothing that decides or sends for an application until the POST
 has answered for it (a Ready to send read again keeps the rows already
 answered for). A
 decision by anybody who is not an admin (an outcome, on hold, clear, met, an
-interview, a send, Offer and send now) is refused inside its own
-transaction, after who may decide, the term's own refusal and the check that
-the application is there and sent, by reading the flags through that
-transaction, with the marker's words and the marker itself, so the screen
+interview, a send, Offer and send now, and withdrawing an offer nobody has
+answered) is refused inside its own transaction, after who may decide, the
+term's own refusal and the check that the application is there and sent (for
+a withdrawal, once `readChaseFacts` has also found the offer still waiting
+for an answer), by reading the flags through that transaction, with the marker's words and the marker itself, so the screen
 turns to it at once; the refusal records its showing first and writes
 nothing else. Refused presses are throttled for one caller and one person
 at a time (the limiter's own 429, nothing recorded), so a press about
@@ -3143,7 +3144,13 @@ the press's own transaction (`readChaseFacts`).
   row. It is not the reversal, which is an admin's alone, empties `sent` and deletes the row. The email goes after the
   commit behind the decision's own marker; one that did not go is on Ready to send's "the email did not go" row and goes
   again with the message as it was sent. After it, Decision stays "Accepted", Place reads red "Withdrawn" with who and
-  when, and the person's page says the email's first two sentences and offers nothing to press.
+  when, and the person's page says the email's first two sentences and offers nothing to press. A withdrawal changes
+  a decision that was sent, so where an admin decides the application alone it is refused for anybody else as every
+  other deciding press is (see "Some applications an admin decides alone"), asked in its own transaction once the
+  chase's own checks have answered, its showing recorded first, nothing written and nobody emailed. For the lead, each
+  person's dialog asks the same recorded POST their application's page asks as it opens, draws no choice until it has
+  answered, and with the marker draws it in place of Withdraw. Remind, Give more time and Remind everyone decide
+  nothing and never ask it.
 - **Remind everyone who hasn't answered** reaches everybody waiting to answer, the reader's own left out, less anybody
   last emailed within the 24, 48 or 72 hours chosen (48 first), less anybody with three reminders for this offer, less
   anybody whose promised day for the group has passed; the dialog says how many are left out and why, and each person

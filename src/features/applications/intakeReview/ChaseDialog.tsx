@@ -5,7 +5,9 @@ import ChoiceCards from "@/components/ui/ChoiceCards";
 import { Input } from "@/components/ui/Input";
 import MayReadLine from "@/components/ui/MayReadLine";
 import Modal from "@/components/ui/Modal";
+import Notice from "@/components/ui/Notice";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
+import { AN_ADMIN_DECIDES, askAbout } from "@/lib/applications/intakes/decide/adminFirstWords";
 import type { SentEmailView } from "@/lib/applications/intakes/decide/read";
 import type { ChaseDialogView } from "@/lib/applications/intakes/decide/offersChase";
 import {
@@ -21,6 +23,7 @@ import {
 import { DECIDE_LIMITS } from "@/lib/applications/intakes/decide/model";
 import { DecideError, loadSentOffer, sendTest } from "./decideClient";
 import { pressMoreTime, pressRemind, pressWithdraw } from "./chaseClient";
+import type { AdminFirst } from "./useAdminFirst";
 import styles from "./decide.module.css";
 import chase from "./chase.module.css";
 
@@ -40,6 +43,19 @@ import chase from "./chase.module.css";
  *
  * Everything is asked again on the server, which decides; this draws what the
  * Offers view's loader handed it, and nothing here reads the email log.
+ *
+ * AN ADMIN DECIDES SOME APPLICATIONS ALONE, and a withdrawal changes a
+ * decision that was sent. For the intake's lead the dialog waits for the
+ * marker's answer (`adminFirst`, asked through the recorded POST that the
+ * person's application page asks) before it draws a choice or the main
+ * button: "Loading." until then, the read's failure and Try again when it
+ * could not be had. With the marker it draws "An admin decides this one."
+ * and the admins to ask IN PLACE OF Withdraw; Remind and Give more time,
+ * which decide nothing, stay. An admin is answered at once and never shown
+ * it. The server refuses such a withdrawal anyway (`decide/withdraw.ts`), and
+ * the refusal carries the marker: a press refused because the flag was set
+ * after the dialog was drawn turns the dialog to the marker at once
+ * (`onAdminFirst`), with nothing picked and no error.
  */
 
 type Props = {
@@ -54,10 +70,15 @@ type Props = {
   today: string;
   /** Told what happened, once a press went. */
   onDone: (told: string) => void;
+  /** Whether an admin decides this one, for the lead; "clear" for an admin. Until it has come, no choice is drawn. */
+  adminFirst?: AdminFirst;
+  retryAdminFirst?: () => void;
+  /** Told the admins to ask when a withdrawal is refused because an admin decides it: the dialog turns to the marker. */
+  onAdminFirst?: (admins: string[]) => void;
 };
 
-export default function ChaseDialog({ open, onClose, api, dialog, first, untested, today, onDone }: Props) {
-  const [choice, setChoice] = useState<ChaseChoice>(first);
+export default function ChaseDialog({ open, onClose, api, dialog, first, untested, today, onDone, adminFirst, retryAdminFirst, onAdminFirst }: Props) {
+  const [choice, setChoice] = useState<ChaseChoice | null>(first);
   const [day, setDay] = useState("");
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState(dialog.withdraw?.message ?? "");
@@ -67,17 +88,22 @@ export default function ChaseDialog({ open, onClose, api, dialog, first, unteste
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Nothing is chosen until the marker's answer has come; with the marker, Withdraw is not offered.
+  const answered = adminFirst?.state === "clear" || adminFirst?.state === "marked";
+  const decides = adminFirst?.state === "clear";
   const options = [
     ...(dialog.remind ? [{ value: "remind" as const, label: W.remind, note: dialog.remind.line }] : []),
     { value: "more-time" as const, label: W.moreTime, note: MORE_TIME_CARD_LINE },
-    ...(dialog.withdraw ? [{ value: "withdraw" as const, label: W.withdraw, note: dialog.withdraw.line }] : []),
+    ...(dialog.withdraw && decides ? [{ value: "withdraw" as const, label: W.withdraw, note: dialog.withdraw.line }] : []),
   ];
-  const untestedNow = choice === "withdraw" ? (withdrawTested ? null : untested.withdrawn) : untested.accept;
+  // The choice, only while it is one of the cards drawn: opened on Withdraw for somebody an admin decides, none is.
+  const picked = answered && choice !== null && options.some((option) => option.value === choice) ? choice : null;
+  const untestedNow = picked === "withdraw" ? (withdrawTested ? null : untested.withdrawn) : untested.accept;
   const ready =
     untestedNow === null &&
-    (choice === "remind" ||
-      (choice === "more-time" && day !== "" && day >= today) ||
-      (choice === "withdraw" && reason.trim() !== "" && message.trim() !== ""));
+    (picked === "remind" ||
+      (picked === "more-time" && day !== "" && day >= today) ||
+      (picked === "withdraw" && reason.trim() !== "" && message.trim() !== ""));
 
   async function run(job: () => Promise<void>) {
     setBusy(true);
@@ -85,19 +111,26 @@ export default function ChaseDialog({ open, onClose, api, dialog, first, unteste
     try {
       await job();
     } catch (err) {
-      setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
+      // A withdrawal refused because an admin decides it: the dialog turns to the marker, with nothing picked and no error.
+      if (err instanceof DecideError && err.adminFirst && onAdminFirst) {
+        setChoice(null);
+        onAdminFirst(err.adminFirst.admins);
+      } else {
+        setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
+      }
     } finally {
       setBusy(false);
     }
   }
 
   async function press(dismiss: () => void) {
+    if (picked === null) return;
     await run(async () => {
-      if (choice === "remind") {
+      if (picked === "remind") {
         const done = await pressRemind(api, dialog.uid);
         dismiss();
         onDone(remindedTold(dialog.firstName, done.emailed, done.why));
-      } else if (choice === "more-time") {
+      } else if (picked === "more-time") {
         const done = await pressMoreTime(api, dialog.uid, day);
         dismiss();
         onDone(moreTimeTold(dialog.firstName, done.replyBy, done.emailed, done.why));
@@ -186,69 +219,92 @@ export default function ChaseDialog({ open, onClose, api, dialog, first, unteste
               )}
             </div>
           ) : null}
-          <ChoiceCards
-            name={`chase-${dialog.uid}`}
-            legend={<span className="visually-hidden">{dialog.title}</span>}
-            options={options}
-            value={choice}
-            onChange={setChoice}
-            disabled={busy}
-          />
-          {choice === "more-time" ? (
-            <label className={chase.field}>
-              <span className={chase.label}>{W.newDate}</span>
-              <Input type="date" min={today} value={day} disabled={busy} onChange={(event) => setDay(event.target.value)} />
-            </label>
-          ) : null}
-          {choice === "withdraw" && dialog.withdraw ? (
-            <div className={styles.stack}>
-              <label className={chase.field}>
-                <span className={chase.label}>{W.reasonLabel}</span>
-                <textarea
-                  className={chase.textarea}
-                  rows={3}
-                  value={reason}
-                  maxLength={DECIDE_LIMITS.withdrawalReason}
-                  aria-describedby={`${reasonId}-quiet ${reasonId}-hint`}
-                  disabled={busy}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              </label>
-              <MayReadLine id={`${reasonId}-quiet`} />
-              <p id={`${reasonId}-hint`} className={styles.note}>
-                {W.reasonHint}
-              </p>
-              <p className={styles.eyebrow}>{W.emailTitle}</p>
-              <p className={chase.subject}>
-                <span className={chase.label}>{W.subject}</span> {dialog.withdraw.subject}
-              </p>
-              <label className={chase.field}>
-                <span className={chase.label}>{W.message}</span>
-                <textarea className={chase.textarea} rows={6} value={message} maxLength={DECIDE_LIMITS.message} disabled={busy} onChange={(event) => setMessage(event.target.value)} />
-              </label>
-              {!withdrawTested ? (
+          {answered ? (
+            <>
+              <ChoiceCards
+                name={`chase-${dialog.uid}`}
+                legend={<span className="visually-hidden">{dialog.title}</span>}
+                options={options}
+                value={picked}
+                onChange={setChoice}
+                disabled={busy}
+              />
+              {picked === "more-time" ? (
+                <label className={chase.field}>
+                  <span className={chase.label}>{W.newDate}</span>
+                  <Input type="date" min={today} value={day} disabled={busy} onChange={(event) => setDay(event.target.value)} />
+                </label>
+              ) : null}
+              {picked === "withdraw" && dialog.withdraw ? (
                 <div className={styles.stack}>
-                  <p className={styles.note}>{untested.withdrawn}</p>
-                  <HydratedUiButton
-                    type="button"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        const went = await sendTest(api, "withdrawn", "me");
-                        setWithdrawTested(true);
-                        setSaid(withdrawnTestSent(went.sentTo));
-                      })
-                    }
-                  >
-                    {W.testFirstButton}
-                  </HydratedUiButton>
+                  <label className={chase.field}>
+                    <span className={chase.label}>{W.reasonLabel}</span>
+                    <textarea
+                      className={chase.textarea}
+                      rows={3}
+                      value={reason}
+                      maxLength={DECIDE_LIMITS.withdrawalReason}
+                      aria-describedby={`${reasonId}-quiet ${reasonId}-hint`}
+                      disabled={busy}
+                      onChange={(event) => setReason(event.target.value)}
+                    />
+                  </label>
+                  <MayReadLine id={`${reasonId}-quiet`} />
+                  <p id={`${reasonId}-hint`} className={styles.note}>
+                    {W.reasonHint}
+                  </p>
+                  <p className={styles.eyebrow}>{W.emailTitle}</p>
+                  <p className={chase.subject}>
+                    <span className={chase.label}>{W.subject}</span> {dialog.withdraw.subject}
+                  </p>
+                  <label className={chase.field}>
+                    <span className={chase.label}>{W.message}</span>
+                    <textarea className={chase.textarea} rows={6} value={message} maxLength={DECIDE_LIMITS.message} disabled={busy} onChange={(event) => setMessage(event.target.value)} />
+                  </label>
+                  {!withdrawTested ? (
+                    <div className={styles.stack}>
+                      <p className={styles.note}>{untested.withdrawn}</p>
+                      <HydratedUiButton
+                        type="button"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            const went = await sendTest(api, "withdrawn", "me");
+                            setWithdrawTested(true);
+                            setSaid(withdrawnTestSent(went.sentTo));
+                          })
+                        }
+                      >
+                        {W.testFirstButton}
+                      </HydratedUiButton>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
+              {picked !== null && picked !== "withdraw" && untested.accept ? <p className={styles.note}>{untested.accept}</p> : null}
+              {adminFirst?.state === "marked" ? (
+                <Notice tone="warning" title={AN_ADMIN_DECIDES}>
+                  {askAbout(adminFirst.admins)}
+                </Notice>
+              ) : !dialog.withdraw && dialog.withdrawRefusal ? (
+                <p className={styles.note}>{dialog.withdrawRefusal}</p>
+              ) : null}
+            </>
+          ) : adminFirst?.state === "failed" ? (
+            <div className={styles.stack}>
+              <p className={chase.error} role="alert">
+                {adminFirst.error}
+              </p>
+              {retryAdminFirst ? (
+                <HydratedUiButton type="button" variant="secondary" onClick={retryAdminFirst}>
+                  Try again
+                </HydratedUiButton>
+              ) : null}
             </div>
-          ) : null}
-          {choice !== "withdraw" && untested.accept ? <p className={styles.note}>{untested.accept}</p> : null}
-          {!dialog.withdraw && dialog.withdrawRefusal ? <p className={styles.note}>{dialog.withdrawRefusal}</p> : null}
+          ) : (
+            <p className={styles.note}>Loading.</p>
+          )}
           <p className={styles.note}>{W.stands}</p>
           {said ? (
             <p className={styles.note} role="status">
@@ -264,9 +320,11 @@ export default function ChaseDialog({ open, onClose, api, dialog, first, unteste
             <HydratedUiButton type="button" variant="secondary" onClick={dismiss}>
               {W.leave}
             </HydratedUiButton>
-            <HydratedUiButton type="button" variant={choice === "withdraw" ? "danger" : "primary"} disabled={busy || !ready} onClick={() => void press(dismiss)}>
-              {chaseButton(choice, dialog.firstName)}
-            </HydratedUiButton>
+            {picked !== null ? (
+              <HydratedUiButton type="button" variant={picked === "withdraw" ? "danger" : "primary"} disabled={busy || !ready} onClick={() => void press(dismiss)}>
+                {chaseButton(picked, dialog.firstName)}
+              </HydratedUiButton>
+            ) : null}
           </div>
         </div>
       )}

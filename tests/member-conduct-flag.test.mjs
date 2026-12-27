@@ -575,6 +575,10 @@ const FLAG_READERS = new Map([
   // "For next time": several people of a finished course flagged at once, each about it.
   ["app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts", { does: "writes", why: "flags several people a finished course's People tab lists at once, one transaction each on their own record; admin-only, answers counts alone, and records an opening before counting a record that is full" }],
   ["features/admin/flags/ForNextTime.tsx", { does: "screen", why: "the bar that flags several people of a finished course at once, drawn on the People tab for an admin alone while anybody is ticked; it writes through the several-people route and reads nothing back" }],
+  // ADDED (December 2026), with Withdraw the offer on an intake's Offers view.
+  ["lib/applications/intakes/decide/withdraw.ts", { does: "decides", why: "withdrawing an offer nobody has answered: asks whether an admin decides it inside its transaction once readChaseFacts has asked who may, the term and that the application is sent, and refuses through the recorded refusal" }],
+  ["features/applications/intakeReview/OffersNeedsYou.tsx", { does: "screen", why: "Needs you on the Offers view: each person's dialog asks the marker's POST for one application as it opens, for the lead and never for an admin, and hands the dialog the answer" }],
+  ["features/applications/intakeReview/ChaseDialog.tsx", { does: "screen", why: "one person's dialog on the Offers view: no choice until the marker's answer has come, and the marker in place of Withdraw; Remind and Give more time stay" }],
 ]);
 /** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";
@@ -606,6 +610,9 @@ const MARKER_PLACES = [
   "features/applications/intakeReview/DecidePanel.tsx",
   "features/applications/intakeReview/DecidePanelSlot.tsx",
   "features/applications/intakeReview/ReadyToSendScreen.tsx",
+  "lib/applications/intakes/decide/withdraw.ts",
+  "features/applications/intakeReview/OffersNeedsYou.tsx",
+  "features/applications/intakeReview/ChaseDialog.tsx",
 ];
 /**
  * A write outside the admin area, each with why: a route others may call, whose flag is an admin's alone and which
@@ -858,18 +865,39 @@ test("MARKER: every answer that carries it is given only after the showing is re
   // A deciding writer asks inside its transaction, after who may, after the term's own refusal and after the
   // application is found to be there and sent, before any write, and answers through the refusal. So an id with no
   // sent application of this intake (none, another intake's, a draft, one kept back) answers as for nobody flagged.
+  // ADDED (December 2026): a writer whose transaction begins with a shared reader asks those three there, in that
+  // order, and asks the marker only once that reader has answered; the reader itself never asks it and writes nothing.
+  const ASKED_FIRST_IN = new Map([
+    [
+      "lib/applications/intakes/decide/withdraw.ts",
+      { file: "lib/applications/intakes/decide/chaseFacts.ts", reads: "const read = await readChaseFacts(db, tx, actor, termId, intakeId, uid);", answered: "if (!read.ok) return read;" },
+    ],
+  ]);
   for (const [path, { does }] of FLAG_READERS) {
     if (does !== "decides") continue;
     const writer = code(path);
+    const shared = ASKED_FIRST_IN.get(path);
+    const checks = shared ? code(shared.file) : writer;
     const tx = writer.indexOf("runTransaction(");
-    const may = writer.indexOf("if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);");
-    const closed = writer.indexOf("if (closed) return refuse(409, closed);");
-    const sent = writer.search(/if \(!(?:facts\.)?app \|\| !isReviewable\((?:facts\.)?app\)\) return refuse\(409, NOT_SENT_APPLICATION\);/);
+    const may = checks.indexOf("if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);");
+    const closed = checks.indexOf("if (closed) return refuse(409, closed);");
+    const sent = checks.search(/if \(!(?:facts\.)?app \|\| !isReviewable\((?:facts\.)?app\)\) return refuse\(409, NOT_SENT_APPLICATION\);/);
     const asks = writer.indexOf("if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;");
     const answers = writer.indexOf("if (result === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);");
-    assert.ok(tx > -1 && may > tx && asks > may && answers > asks, `${path}: the marker is not asked inside the transaction after who may, or not answered through the refusal`);
-    assert.ok(closed > may && sent > closed && asks > sent, `${path}: the marker is asked before the application is known to be there and sent`);
-    assert.doesNotMatch(writer.slice(0, sent), /\bwaitsForAnAdmin\(|\bneedsAnAdminFirst\(/, `${path} asks the marker before the application is known to be sent`);
+    if (shared) {
+      // Who may, the term's own refusal and the sent check, in that order, in the shared reader; the writer reads it
+      // inside its transaction and asks the marker only after it has answered.
+      const reads = writer.indexOf(shared.reads);
+      const answered = writer.indexOf(shared.answered);
+      assert.ok(tx > -1 && reads > tx && answered > reads && asks > answered && answers > asks, `${path}: the marker is not asked inside the transaction after ${shared.file} has answered, or not answered through the refusal`);
+      assert.ok(may > -1 && closed > may && sent > closed, `${shared.file}: who may, the term's own refusal and the sent check are not asked in that order`);
+      assert.doesNotMatch(checks, /\bwaitsForAnAdmin\(|\bneedsAnAdminFirst\(|\btx\.(?:set|update|create|delete)\(/, `${shared.file} asks the marker or writes`);
+      assert.doesNotMatch(writer.slice(0, answered), /\bwaitsForAnAdmin\(|\bneedsAnAdminFirst\(/, `${path} asks the marker before the application is known to be sent`);
+    } else {
+      assert.ok(tx > -1 && may > tx && asks > may && answers > asks, `${path}: the marker is not asked inside the transaction after who may, or not answered through the refusal`);
+      assert.ok(closed > may && sent > closed && asks > sent, `${path}: the marker is asked before the application is known to be there and sent`);
+      assert.doesNotMatch(writer.slice(0, sent), /\bwaitsForAnAdmin\(|\bneedsAnAdminFirst\(/, `${path} asks the marker before the application is known to be sent`);
+    }
     assert.equal(writer.split("waitsForAnAdmin(").length - 1, 1, `${path} asks the marker in more than one place`);
     assert.doesNotMatch(writer.slice(tx, asks), /\btx\.(?:set|update|create|delete)\(/, `${path} writes before it asks whether an admin decides it`);
     assert.equal(writer.split("WAITS_FOR_AN_ADMIN").length - 1, 3, `${path} returns or answers the waiting refusal somewhere else`);
@@ -901,6 +929,7 @@ test("MARKER: the combined form's review and decisions never ask it, and no othe
     "lib/applications/intakes/decide/interview.ts",
     "lib/applications/intakes/decide/sendOne.ts",
     "lib/applications/intakes/decide/store.ts",
+    "lib/applications/intakes/decide/withdraw.ts",
     "lib/firestore/conductFlagMarker.ts",
   ]);
 });

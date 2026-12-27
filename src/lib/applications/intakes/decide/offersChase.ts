@@ -92,6 +92,12 @@ export type RemindWindowView = {
 };
 
 export type OffersChaseView = {
+  /**
+   * Whether the reader is an admin, whom no withdrawal waits for. For the intake's lead, each person's dialog asks
+   * "Talk to an admin first" through the recorded POST its application's page asks, before it offers a withdrawal.
+   * The reader's own role: the same for every person on the page.
+   */
+  admin: boolean;
   /** "{n} things. Nothing moves or lapses by itself.", or null with nothing to say. */
   head: string | null;
   lines: NeedsYouLineView[];
@@ -112,6 +118,8 @@ export async function offersChaseOf(
   input: {
     waiting: readonly Waiting[];
     names: ReadonlyMap<string, string>;
+    /** The reader is an admin (not the intake's lead). */
+    admin: boolean;
     course: string;
     settings: Pick<IntakeSettingsDoc, "emailTests" | "outcomeWording"> | null;
     /** The places left now, counting those waiting in Ready to send, or null with no number of places set. */
@@ -204,6 +212,7 @@ export async function offersChaseOf(
   }
 
   return {
+    admin: input.admin,
     head: lines.length > 0 ? needsYouCount(lines.length) : null,
     lines,
     dialogs,

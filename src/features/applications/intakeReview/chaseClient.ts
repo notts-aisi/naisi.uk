@@ -1,11 +1,12 @@
 "use client";
 
-import { DecideError, decideApiOf } from "./decideClient";
+import { DecideError, adminFirstOf, decideApiOf } from "./decideClient";
 
 /**
  * The Offers view's one door to the routes that chase an offer nobody has answered: Remind, Give more time, Withdraw
  * the offer and Remind everyone who hasn't answered. A refusal is thrown carrying the server's own sentence
- * (`DecideError`), as the deciding screens' own door does.
+ * (`DecideError`), as the deciding screens' own door does, and, when a withdrawal was refused because an admin decides
+ * it, the marker it carries, so the dialog turns to it at once.
  */
 
 async function post<T>(url: string, body: unknown): Promise<T> {
@@ -16,11 +17,16 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   } catch {
     /* an empty body, or a proxy's error page */
   }
-  if (!res.ok) throw new DecideError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`);
+  if (!res.ok) {
+    throw new DecideError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`, null, adminFirstOf(payload.marker));
+  }
   return payload as T;
 }
 
 export type Chased = { ok: true; emailed: boolean; why: string | null };
+
+/** `.../programmes/<intake>/review`, from the intake's deciding routes: where one application's marker is asked. */
+export const reviewApiOf = (api: string) => api.replace(/\/(review|decide)$/, "") + "/review";
 
 export const pressRemind = (api: string, uid: string) => post<Chased & { reminders: number }>(`${decideApiOf(api)}/remind`, { uid });
 export const pressMoreTime = (api: string, uid: string, replyBy: string) => post<Chased & { replyBy: string }>(`${decideApiOf(api)}/more-time`, { uid, replyBy });

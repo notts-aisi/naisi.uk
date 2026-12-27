@@ -29,6 +29,13 @@
  *    the count that changed, and only counts from the email log.
  * 7. THE RECORD GOES with the person's account and with the run.
  * 8. THE PEOPLE LIST: a withdrawn place holds nothing and is in no filter.
+ * 12. A PERSON WHOSE DECISIONS AN ADMIN MAKES ALONE: Withdraw is refused for
+ *    the lead with the marker's words, its showing recorded first, nothing
+ *    written and nobody emailed; an admin withdraws; Remind, Give more time
+ *    and Remind everyone go; an id with no sent application, or no offer
+ *    waiting, answers exactly as for nobody flagged and records nothing; the
+ *    Offers view is the same; the dialog waits for the marker's answer and
+ *    draws it in place of Withdraw.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -130,6 +137,11 @@ const seatPath = (uid, runId = RUN.agiSpring) => `courseEnrolments/${runId}__${u
 const rowPath = (uid, runId = RUN.agiSpring) => `courseApplications/${runId}__${uid}`;
 const chasePath = (uid, send = "s0_0") => `courseNudges/${recordLib.offerReminderId(RUN.agiSpring, uid, send)}`;
 const as = (uid) => CAST[uid];
+/**
+ * The marker's answer as a person's dialog is handed it once asked: nothing waits for an admin (an admin's is always
+ * this). Until an answer has come the dialog draws no choice (section 12).
+ */
+const CLEAR = { state: "clear" };
 
 const sentApp = (uid, intakeId = INTAKE, extra = {}) => ({
   termId: TERM, intakeId, uid, courseId: null, email: `${uid}-zq@example.com`, displayName: NAMES[uid], via: "form",
@@ -879,7 +891,7 @@ describe("10. Needs you and its dialogs, drawn", () => {
           "export function HydratedButton({ children, ...rest }) { globalThis.__chaseScreens.buttons.push({ words: words(children), disabled: rest.disabled === true, press: rest.onClick }); return globalThis.__chaseH('button', { type: 'button', disabled: rest.disabled }, children); }\n" +
           "export function HydratedUiButton({ children, trailing, variant, size, ...rest }) { globalThis.__chaseScreens.buttons.push({ words: words(children), disabled: rest.disabled === true, press: rest.onClick, variant }); return globalThis.__chaseH('button', { type: 'button', disabled: rest.disabled }, children, trailing); }",
       ],
-      ...["./decide.module.css", "./chase.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css"].map((path) => [path, CLASS_NAMES]),
+      ...["./decide.module.css", "./chase.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css", "./Notice.module.css"].map((path) => [path, CLASS_NAMES]),
     ]),
   });
   const textOf = (html) => html.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "’").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -915,7 +927,7 @@ describe("10. Needs you and its dialogs, drawn", () => {
     const draw = (first) => {
       pressed.buttons = [];
       const html = renderToStaticMarkup(
-        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first, untested: view.chase.untested, today: view.chase.today, onDone() {} }),
+        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first, untested: view.chase.untested, today: view.chase.today, onDone() {}, adminFirst: CLEAR }),
       );
       return { html, plain: textOf(html) };
     };
@@ -962,11 +974,53 @@ describe("10. Needs you and its dialogs, drawn", () => {
     pressed.buttons = [];
     const plain = textOf(
       renderToStaticMarkup(
-        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "withdraw", untested: view.chase.untested, today: view.chase.today, onDone() {} }),
+        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "withdraw", untested: view.chase.untested, today: view.chase.today, onDone() {}, adminFirst: CLEAR }),
       ),
     );
     assert.ok(plain.includes("Send yourself the Offer withdrawn test first. Each kind of email needs one test to yourself per intake."));
     assert.ok(pressed.buttons.some((each) => each.words === "Send me the Offer withdrawn test"));
+  });
+
+  test("for the lead the dialog draws no choice until the marker's answer, and with the marker draws it in place of Withdraw", async () => {
+    const view = await chaseView();
+    const { MARKER_NOT_LOADED } = await lib("applications", "intakes", "decide", "adminFirstWords.ts");
+    const Dialog = (await loadScreen("features/applications/intakeReview/ChaseDialog.tsx")).default;
+    const draw = (adminFirst, first = "withdraw") => {
+      pressed.buttons = [];
+      const html = renderToStaticMarkup(
+        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first, untested: view.chase.untested, today: view.chase.today, onDone() {}, adminFirst, retryAdminFirst() {} }),
+      );
+      return { html, plain: textOf(html), buttons: pressed.buttons.map((each) => each.words) };
+    };
+    const BOX = ["Bea Lindqvist hasn’t answered", "Sun 17 Jan, an offer with the group to follow", "Fri 22 Jan", "3 days ago", "None yet", "Until you choose, the offer stands."];
+    // Not answered yet, or never asked: the box, "Loading." and nothing to choose; only Read the email and Leave it for now.
+    for (const adminFirst of [{ state: "asking" }, undefined]) {
+      const asking = draw(adminFirst);
+      for (const words of [...BOX, "Loading."]) assert.ok(asking.plain.includes(words), `${JSON.stringify(adminFirst)}: the dialog lacks ${words}`);
+      assert.doesNotMatch(asking.html, /type="radio"|<textarea|type="date"/, `${JSON.stringify(adminFirst)}: a choice was drawn before the marker's answer`);
+      assert.deepEqual(asking.buttons, ["Read the email", "Leave it for now"]);
+    }
+    // The answer failed: its failure and Try again, and still nothing to choose.
+    const failed = draw({ state: "failed", error: MARKER_NOT_LOADED });
+    assert.ok(failed.plain.includes(MARKER_NOT_LOADED));
+    assert.doesNotMatch(failed.html, /type="radio"|<textarea/);
+    assert.deepEqual(failed.buttons, ["Read the email", "Try again", "Leave it for now"]);
+    // The marker, opened on Withdraw: Remind and Give more time stay, Withdraw is not drawn, the marker is in its place,
+    // and nothing is picked, so there is no main button.
+    const marked = draw({ state: "marked", admins: ["Zach Levin"] });
+    for (const words of [...BOX, "An admin decides this one.", "To talk about it, ask Zach Levin.", "Sends the offer again. The date stays Fri 22 Jan.", "Sends the offer again with the new date."]) {
+      assert.ok(marked.plain.includes(words), `with the marker, the dialog lacks ${words}`);
+    }
+    assert.ok(!marked.plain.includes("Tells Bea, and the place goes back") && !marked.plain.includes("Why, for the team"), "Withdraw is drawn beside the marker");
+    assert.equal((marked.html.match(/type="radio"/g) ?? []).length, 2);
+    assert.doesNotMatch(marked.html, /checked=""|<textarea/);
+    assert.deepEqual(marked.buttons, ["Read the email", "Leave it for now"]);
+    // Opened on Remind, with the marker: Remind is picked and goes.
+    assert.ok(draw({ state: "marked", admins: ["Zach Levin"] }, "remind").buttons.includes("Remind and email Bea"));
+    // Nothing waits for an admin: Withdraw is there, and no marker.
+    const clear = draw(CLEAR);
+    assert.ok(clear.buttons.includes("Withdraw the offer and email Bea") && clear.plain.includes("Tells Bea, and the place goes back"));
+    assert.ok(!clear.plain.includes("An admin decides this one."));
   });
 
   test("Remind everyone, drawn: the three windows with their counts, 48 chosen, the table, who is left out and why, and the button's count", async () => {
@@ -1016,7 +1070,7 @@ describe("10b. the dialogs' presses", () => {
           "export function HydratedButton({ children, ...rest }) { globalThis.__chasePress.buttons.push({ words: words(children), press: rest.onClick }); return globalThis.__chasePressH('button', { type: 'button' }, children); }\n" +
           "export function HydratedUiButton({ children, trailing, variant, size, ...rest }) { globalThis.__chasePress.buttons.push({ words: words(children), disabled: rest.disabled === true, press: rest.onClick }); return globalThis.__chasePressH('button', { type: 'button' }, children, trailing); }",
       ],
-      ...["./decide.module.css", "./chase.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css"].map((path) => [path, CLASS_NAMES]),
+      ...["./decide.module.css", "./chase.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css", "./Notice.module.css"].map((path) => [path, CLASS_NAMES]),
     ]),
   });
   const API = `/api/admissions/forms/${TERM}/programmes/${INTAKE}/decide`;
@@ -1047,13 +1101,40 @@ describe("10b. the dialogs' presses", () => {
     pressed.buttons = [];
     pressed.dismissed = 0;
     renderToStaticMarkup(
-      createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "remind", untested: view.chase.untested, today: view.chase.today, onDone: (words) => told.push(words) }),
+      createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "remind", untested: view.chase.untested, today: view.chase.today, onDone: (words) => told.push(words), adminFirst: CLEAR }),
     );
     const button = pressed.buttons.find((each) => each.words === "Remind and email Bea");
     const calls = await press(button, { status: 200, body: { ok: true, emailed: true, why: null, reminders: 1 } });
     assert.deepEqual(calls, [{ url: `${API}/remind`, method: "POST", body: { uid: "bea" } }]);
     assert.deepEqual(told, ["Bea was reminded by email."]);
     assert.equal(pressed.dismissed, 1);
+  });
+
+  test("a withdrawal refused because an admin decides it turns the dialog to the marker: nothing told, nothing closed", async () => {
+    fresh();
+    await offer("bea");
+    const view = (await offers("tess")).view;
+    const Dialog = (await loadScreen("features/applications/intakeReview/ChaseDialog.tsx")).default;
+    for (const [answer, turnedTo] of [
+      [{ status: 403, body: { error: "An admin decides this one. To talk about it, ask Zach Levin.", marker: { admins: ["Zach Levin"] } } }, [["Zach Levin"]]],
+      [{ status: 409, body: { error: "This place is no longer an offer waiting for their answer." } }, []],
+    ]) {
+      const told = [];
+      const turned = [];
+      pressed.buttons = [];
+      pressed.dismissed = 0;
+      renderToStaticMarkup(
+        createElement(Dialog, {
+          open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "withdraw", untested: view.chase.untested, today: view.chase.today,
+          onDone: (words) => told.push(words), adminFirst: CLEAR, onAdminFirst: (admins) => turned.push(admins),
+        }),
+      );
+      const button = pressed.buttons.find((each) => each.words === "Withdraw the offer and email Bea");
+      const calls = await press(button, answer);
+      assert.deepEqual(calls.map((each) => each.url), [`${API}/withdraw`]);
+      assert.deepEqual(turned, turnedTo, `a ${answer.status}`);
+      assert.deepEqual([told, pressed.dismissed], [[], 0]);
+    }
   });
 
   test("Remind everyone presses its route with the hours and the count it showed, and says how many were reminded", async () => {
@@ -1134,6 +1215,153 @@ describe("11. the home's Needs you lines about offers", () => {
       assert.ok(line, `${who}: ${JSON.stringify(answer.home.needsYou.map((each) => each.key))}`);
       assert.equal(line.title, "Bea Lindqvist hasn’t answered, 3 days past the date");
       assert.equal(line.action.href, `/admin/admissions/forms/${TERM}/programmes/${INTAKE}/offers`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 12. A person whose decisions an admin makes alone
+// ---------------------------------------------------------------------------
+
+describe("12. a person whose decisions an admin makes alone", () => {
+  const FLAG_AT = new Date("2026-11-20T10:00:00Z");
+  /** A Deprioritise flag on each of `uids`: the kind that means an admin decides their applications alone. Made up. */
+  const flag = (...uids) => {
+    for (const uid of uids) {
+      world.db.seed(`memberConductFlags/${uid}`, {
+        uid,
+        entries: [
+          {
+            id: "chaseflag001", kind: "deprioritise", about: { kind: "other", label: "Made up for this file" }, reason: "Made-up words zq5521.",
+            setByUid: "zach", setByName: "Zach Levin", setAt: FLAG_AT, reasonByUid: "zach", reasonByName: "Zach Levin", reasonAt: FLAG_AT,
+            changedByUid: null, changedByName: null, changedAt: null, lookAgainOn: "2099-03-17",
+          },
+        ],
+        updatedAt: FLAG_AT,
+      });
+    }
+  };
+  const openings = () => world.db.paths().filter((path) => path.startsWith("recordOpenings/"));
+  const showings = () =>
+    openings()
+      .map((path) => world.db.read(path))
+      .filter((row) => row.kind === "conduct-flag-marker")
+      .map((row) => ({ actorUid: row.actorUid, subjectUids: row.subjectUids, where: row.where }));
+  /** Everything but the record of openings: what a refused press may not change. */
+  const allButOpenings = () => JSON.stringify(world.db.paths().filter((path) => !path.startsWith("recordOpenings/")).sort().map((path) => [path, world.db.read(path)]));
+  const ADMINS = ["Zach Levin"];
+  const BODY = { uid: "bea", reason: "No answer after the day.", message: "Hi Bea, we withdrew it." };
+
+  test("Withdraw is refused for the lead with the marker's words, its showing recorded first; nothing written, nobody emailed; an admin withdraws", async () => {
+    const words = await lib("applications", "intakes", "decide", "adminFirstWords.ts");
+    fresh();
+    await offer("bea");
+    // Flagged after the offer went: the lead's withdrawal is a change to a decision that was sent.
+    flag("bea");
+    world.mail.length = 0;
+    const before = allButOpenings();
+    const refused = await call("tess", withdrawRoute.POST, P(), { body: BODY });
+    assert.deepEqual([refused.status, refused.body], [403, { error: words.adminFirstRefusal(ADMINS), marker: { admins: ADMINS } }]);
+    assert.deepEqual(showings(), [{ actorUid: "tess", subjectUids: ["bea"], where: "refused" }]);
+    assert.equal(allButOpenings(), before, "a refused withdrawal wrote something");
+    assert.equal(world.mail.length, 0);
+    assert.equal(world.db.read(appPath("bea")).result.outcome, "accept", "the offer still stands");
+    // The function itself answers the same, and records the showing again.
+    const again = await withdraw("tess", "bea", BODY);
+    assert.deepEqual([again.ok, again.status, again.error, again.marker], [false, 403, words.adminFirstRefusal(ADMINS), { admins: ADMINS }]);
+    assert.equal(showings().length, 2);
+    // A reviewer is told "Not found", as always, and nothing is recorded for it.
+    const reviewer = await call("lloyd", withdrawRoute.POST, P(), { body: BODY });
+    assert.deepEqual([reviewer.status, reviewer.body.error], [404, "Not found"]);
+    assert.equal(showings().length, 2);
+    // An admin is never refused and never shown it: the offer is withdrawn and the person emailed.
+    const admin = await call("zach", withdrawRoute.POST, P(), { body: BODY });
+    assert.equal(admin.status, 200, JSON.stringify(admin.body));
+    assert.deepEqual(world.mail.map((each) => each.kind), ["offer-withdrawn"]);
+    assert.equal(world.db.read(appPath("bea")).result.outcome, "withdrawn");
+    assert.equal(showings().length, 2);
+  });
+
+  test("Remind and Give more time go for them as the lead, and Remind everyone reaches them; nothing is recorded", async () => {
+    fresh();
+    await offer("bea");
+    flag("bea");
+    world.mail.length = 0;
+    assert.equal((await call("tess", remindRoute.POST, P(), { body: { uid: "bea" } })).status, 200);
+    assert.equal((await call("tess", moreTimeRoute.POST, P(), { body: { uid: "bea", replyBy: LATER } })).status, 200);
+    assert.deepEqual(world.mail.map((each) => [each.to, each.kind]), [["bea-zq@example.com", "offer-reminder"], ["bea-zq@example.com", "offer-more-time"]]);
+    assert.deepEqual(openings(), []);
+    fresh({ replyBy: LATER });
+    await offer("bea");
+    await offer("ines");
+    flag("bea");
+    world.mail.length = 0;
+    const everyone = await remindLib.remindEveryone(world.db, as("tess"), TERM, INTAKE, { hours: 48, emails: 2 }, PAST);
+    assert.deepEqual(everyone.value, { emailed: 2, failed: 0, skipped: 0 });
+    assert.deepEqual(world.mail.map((each) => each.to).sort(), ["bea-zq@example.com", "ines-zq@example.com"]);
+    assert.deepEqual(openings(), []);
+  });
+
+  test("an id with no sent application, or with no offer waiting: the withdrawal answers exactly as for nobody flagged, and nothing is recorded", async () => {
+    /** Who each case is: nobody applied; Wen applied to the term's other intake only; Dina's is a draft; Cora's is kept back; Ines's is sent with nothing offered. */
+    const SUBJECTS = [["no application", "nobody"], ["the other intake only", "wen"], ["a draft", "dina"], ["kept back", "cora"], ["nothing offered", "ines"]];
+    const seedSubjects = (caller, flagged) => {
+      fresh();
+      world.db.seed(appPath("wen", INTAKE_TWO), sentApp("wen", INTAKE_TWO));
+      world.db.seed(appPath("dina"), sentApp("dina", INTAKE, { stage: "started", sentAt: null }));
+      world.db.seed(appPath("cora"), sentApp("cora", INTAKE, { keptBack: { reason: "unconfirmed-email", email: "unconfirmed", at: t(1) } }));
+      world.db.seed(appPath(caller), { ...sentApp("bea"), uid: caller, displayName: CAST[caller].displayName, email: `${caller}-zq@example.com` });
+      if (flagged) flag(...SUBJECTS.map(([, uid]) => uid), caller);
+    };
+    const seen = {};
+    for (const who of ["tess", "lloyd", "zach"]) {
+      for (const [kind, uid] of [...SUBJECTS, ["the caller's own", who]]) {
+        seedSubjects(who, false);
+        const plain = await call(who, withdrawRoute.POST, P(), { body: { ...BODY, uid } });
+        seedSubjects(who, true);
+        world.mail.length = 0;
+        const flagged = await call(who, withdrawRoute.POST, P(), { body: { ...BODY, uid } });
+        assert.deepEqual([flagged.status, flagged.body], [plain.status, plain.body], `${who} on ${kind}`);
+        assert.deepEqual(openings(), [], `${who} on ${kind}: something was recorded`);
+        assert.equal(world.mail.length, 0, `${who} on ${kind}: somebody was emailed`);
+        seen[`${who} ${kind}`] = [plain.status, plain.body.error];
+      }
+    }
+    // What they are, so the sameness is not two refusals of something else.
+    const NOT_SENT = "That application has not been sent, so it cannot be decided.";
+    for (const who of ["tess", "zach"]) {
+      for (const kind of ["no application", "the other intake only", "a draft", "kept back"]) assert.deepEqual(seen[`${who} ${kind}`], [409, NOT_SENT], `${who} on ${kind}`);
+      assert.deepEqual(seen[`${who} nothing offered`], [409, chaseWords.NOT_WAITING_FOR_AN_ANSWER], `${who}: nothing offered`);
+      assert.deepEqual(seen[`${who} the caller's own`], [404, "Not found"], `${who}: their own`);
+    }
+    for (const kind of [...SUBJECTS.map(([each]) => each), "the caller's own"]) assert.deepEqual(seen[`lloyd ${kind}`], [404, "Not found"], `a reviewer on ${kind}`);
+  });
+
+  test("the Offers view is the same for them, records nothing, and says only whether the reader is an admin", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      await offer("bea", { by: "zach" });
+      const plain = await offers(who);
+      fresh();
+      await offer("bea", { by: "zach" });
+      flag("bea");
+      const flagged = await offers(who);
+      assert.equal(JSON.stringify(flagged), JSON.stringify(plain), `${who}: the Offers view differs for a flagged person`);
+      assert.deepEqual(openings(), [], `${who}: loading the Offers view recorded something`);
+      assert.equal(flagged.view.chase.admin, who === "zach");
+      assert.deepEqual(flagged.view.chase.lines.find((each) => each.kind === "person").choices, ["remind", "more-time", "withdraw"]);
+    }
+  });
+
+  test("the guard's order holds in the source: the marker after readChaseFacts, answered through the recorded refusal", () => {
+    const source = stripSource(readFileSync(join(ROOT, "src", "lib", "applications", "intakes", "decide", "withdraw.ts"), "utf8"));
+    const reads = source.indexOf("if (!read.ok) return read;");
+    const asks = source.indexOf("if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;");
+    const firstCheck = source.indexOf("if (!app?.result || !decision) return refuse(409, NOT_WAITING_FOR_AN_ANSWER);");
+    assert.ok(reads > -1 && asks > reads && firstCheck > asks, "the marker is asked before the chase's own checks have answered, or after the withdrawal's");
+    for (const name of ["remind.ts", "moreTime.ts", "chaseFacts.ts"]) {
+      const other = stripSource(readFileSync(join(ROOT, "src", "lib", "applications", "intakes", "decide", name), "utf8"));
+      assert.doesNotMatch(other, /waitsForAnAdmin|needsAnAdminFirst|refuseForAnAdmin/, `${name} asks the marker`);
     }
   });
 });

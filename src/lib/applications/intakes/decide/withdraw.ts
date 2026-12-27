@@ -6,6 +6,7 @@ import { courseEnrolmentId } from "@/lib/firestore/courseEnrolments";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { outcomeCopy } from "@/lib/email/intakeOutcome";
 import { RUN_APPLICATIONS_COLLECTION, runRef } from "../../handover/run";
+import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFirst";
 import { readChaseFacts } from "./chaseFacts";
 import {
   NOT_WAITING_FOR_AN_ANSWER,
@@ -51,6 +52,18 @@ import { OUTCOME_KIND_LABEL } from "./words";
  *    never deleted, and only a row that is still an accepted place from this
  *    intake.
  *
+ * AN ADMIN DECIDES SOME APPLICATIONS ALONE (`./adminFirst.ts`): a withdrawal
+ * changes a decision that was sent, so for anybody who is not an admin, on an
+ * application whose person holds a Deprioritise flag, it is refused as every
+ * other deciding press is. Asked inside this transaction once `readChaseFacts`
+ * has asked who may, whether the term takes writes, that the application is
+ * a sent one of this intake and that its offer still waits for an answer, and
+ * before anything else of the withdrawal is read or written: so an id with no
+ * sent application answers as it always did, and records nothing. A refused
+ * press writes nothing, emails nobody and records the showing before it is
+ * answered (`refuseForAnAdmin`). An admin is never refused. Remind and Give
+ * more time decide nothing and never ask it.
+ *
  * NOT FINAL: the same person can be decided again by any decider, with no
  * reversal (`NOT_FINAL_OUTCOMES`, `./state.ts`); a new place reopens their
  * row (`./handOver.ts`). WHY NOT THE REVERSAL: it is an admin's alone, it
@@ -77,10 +90,13 @@ export async function withdrawOffer(
 ): Promise<Done<Withdrawn> | Refusal> {
   const reason = input.reason.trim();
   const message = input.message.trim();
-  const planned = await db.runTransaction(async (tx): Promise<Done<SentDecision & { placeGivenBack: boolean }> | Refusal> => {
+  const result = await db.runTransaction(async (tx): Promise<Done<SentDecision & { placeGivenBack: boolean }> | Refusal> => {
     const read = await readChaseFacts(db, tx, actor, termId, intakeId, uid);
     if (!read.ok) return read;
     const { facts, offer, runId } = read.value;
+    // Only now, on a sent application of this intake whose offer waits for an answer, and that the caller may decide:
+    // whether an admin decides this one (`./adminFirst.ts`). Nothing is written.
+    if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;
     const { app, decision, entry, settings } = facts;
     if (!app?.result || !decision) return refuse(409, NOT_WAITING_FOR_AN_ANSWER);
     if (!reason) return refuse(400, WITHDRAW_NEEDS_REASON);
@@ -168,7 +184,9 @@ export async function withdrawOffer(
       },
     };
   });
-  if (!planned.ok) return planned;
-  const delivery = await deliverSentDecision(db, actor, termId, intakeId, uid, planned.value);
-  return { ok: true, value: { ...delivery, placeGivenBack: planned.value.placeGivenBack } };
+  // The showing is recorded before the refusal that carries the marker is answered.
+  if (result === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);
+  if (!result.ok) return result;
+  const delivery = await deliverSentDecision(db, actor, termId, intakeId, uid, result.value);
+  return { ok: true, value: { ...delivery, placeGivenBack: result.value.placeGivenBack } };
 }

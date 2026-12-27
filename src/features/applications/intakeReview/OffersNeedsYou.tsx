@@ -9,6 +9,8 @@ import type { OffersChaseView } from "@/lib/applications/intakes/decide/offersCh
 import { CHASE_WORDS as W, type ChaseChoice } from "@/lib/applications/intakes/decide/chaseWords";
 import ChaseDialog from "./ChaseDialog";
 import RemindEveryoneDialog from "./RemindEveryoneDialog";
+import { reviewApiOf } from "./chaseClient";
+import { useAdminFirst } from "./useAdminFirst";
 import chase from "./chase.module.css";
 
 /**
@@ -21,9 +23,24 @@ import chase from "./chase.module.css";
  * button opens its dialog, the person's with that choice picked. After a
  * press the page is drawn again from the server. With nothing to say, nothing
  * is drawn.
+ *
+ * A WITHDRAWAL WAITS FOR THE MARKER. Each time a person's dialog opens for the
+ * intake's lead, it asks "Talk to an admin first" for that person through the
+ * POST their application's page asks (`useAdminFirst`), which records the
+ * showing before it answers; an admin asks nothing. The lines and their
+ * buttons are the same for everybody: only the dialog, once answered, draws
+ * the marker in place of Withdraw (`ChaseDialog`).
  */
 
 const LABEL: Record<ChaseChoice, string> = { remind: W.remind, "more-time": W.moreTime, withdraw: W.withdraw };
+
+type PersonChaseProps = Omit<Parameters<typeof ChaseDialog>[0], "adminFirst" | "retryAdminFirst" | "onAdminFirst"> & { admin: boolean };
+
+/** One person's dialog, with the marker asked as their application's page asks it: once each time it opens. */
+function PersonChase({ admin, ...props }: PersonChaseProps) {
+  const { adminFirst, retry, marked } = useAdminFirst(reviewApiOf(props.api), props.dialog.uid, admin);
+  return <ChaseDialog {...props} adminFirst={adminFirst} retryAdminFirst={retry} onAdminFirst={marked} />;
+}
 
 export default function OffersNeedsYou({ chase: view, api }: { chase: OffersChaseView; api: string }) {
   const router = useRouter();
@@ -76,8 +93,9 @@ export default function OffersNeedsYou({ chase: view, api }: { chase: OffersChas
         ))}
       </ul>
       {dialog && opened ? (
-        <ChaseDialog
+        <PersonChase
           key={`${opened.uid}-${opened.choice}`}
+          admin={view.admin}
           open
           onClose={() => setOpened(null)}
           api={api}
