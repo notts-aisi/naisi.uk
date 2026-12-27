@@ -73,8 +73,9 @@ export function academicYearAt(at) {
 
 /**
  * Every date of the seeded per-course term, from one `now`, in a real term's
- * order: opening < apply-by < results day < week 1 = run start < term's last
- * day, with the term's first day a fortnight before week 1.
+ * order: opening < apply-by < results day < the day groups go out < week 1 =
+ * run start < term's last day, with the term's first day a fortnight before
+ * week 1.
  */
 export function termDates(now = new Date()) {
   const opened = new Date(now.getTime() - DAY);
@@ -85,6 +86,8 @@ export function termDates(now = new Date()) {
     opened,
     applyBy,
     resultsBy: addDays(applyByDay, 6),
+    // The day the groups go out, between the results and week 1: a place's email promises it, and none is sent without it.
+    groupsGoOut: addDays(applyByDay, 7),
     week1,
     startsOn: addDays(week1, -14),
     endsOn: addDays(week1, 46),
@@ -342,7 +345,12 @@ export function termDocuments(now = new Date()) {
   ];
   for (const [intakeId, courseId, runId, title, kind, colour, status] of meta) {
     docs[`courses/${courseId}`] = { title, status: "published", kind, colour };
-    docs[`courseRuns/${runId}`] = runDoc(courseId, title, "Spring 2027", { status, academicYear: dates.academicYear, startDate: dates.week1 });
+    docs[`courseRuns/${runId}`] = runDoc(courseId, title, "Spring 2027", {
+      status,
+      academicYear: dates.academicYear,
+      startDate: dates.week1,
+      groupsGoOutOn: dates.groupsGoOut,
+    });
     docs[`intakeSettings/${TERM}__${intakeId}`] = {
       termId: TERM,
       intakeId,
