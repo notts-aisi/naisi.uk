@@ -11,7 +11,9 @@
  *     markup has no address and nothing of another reviewer's; a decider's has
  *     "All reviews · deciders only", the address and the named place for the
  *     decide panel; a started application says its answers are not shown; a
- *     ranking really shows as "ranked 1st"; the words are the boards'.
+ *     ranking really shows as "ranked 1st"; the words are the boards'. A
+ *     review that stays open after the waiting list or an interview is drawn
+ *     open, with one line above it for a decider and none for a reviewer.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -185,6 +187,51 @@ describe("3. what the screens draw", () => {
     const rule = css.slice(css.indexOf(".view:disabled {"), css.indexOf("}", css.indexOf(".view:disabled {")));
     assert.match(rule, /opacity: 0\.55;/);
     assert.match(rule, /cursor: not-allowed;/);
+  });
+
+  test("after the waiting list or an interview the review is drawn open, with one line for a decider and none for a reviewer", async () => {
+    const get = await drawn();
+    const OneApplication = (await loadTs("features/applications/intakeReview/OneApplication.tsx")).default;
+    const draw = (application) => renderToStaticMarkup(createElement(OneApplication, { application, api: "/api/x", back: "/admin/x" }));
+    const LINES = {
+      "waiting-list": "Bea is on the waiting list. You can still add to your review or change it.",
+      interview: "Bea has been invited to an interview. You can still add to your review or change it.",
+    };
+    const NAMELESS = {
+      "waiting-list": "They are on the waiting list. You can still add to your review or change it.",
+      interview: "They have been invited to an interview. You can still add to your review or change it.",
+    };
+    const shut = "A decision on this application has been sent, so reviews of it can no longer change.";
+    const leanShut = (html) => /<input type="radio"[^>]*name="lean"/.test(html) && [...html.matchAll(/<input type="radio"[^>]*name="lean"[^>]*>/g)].every((match) => match[0].includes('disabled=""'));
+    const decider = await get.one("tess", "bea");
+    for (const [openOutcome, line] of Object.entries(LINES)) {
+      const html = draw({ ...decider, canChange: true, decisionSent: true, openOutcome });
+      assert.ok(text(html).includes(line), openOutcome);
+      assert.ok(html.indexOf(line) < html.indexOf("Your lean"), `${openOutcome}: the line is above the review`);
+      assert.ok(!html.includes(shut), openOutcome);
+      // Open: the lean and the impression take input (the buttons are drawn shut until the page is live, open or not).
+      assert.equal(leanShut(html), false, openOutcome);
+      assert.doesNotMatch(html, /<textarea[^>]*disabled=""/, openOutcome);
+      const nameless = draw({ ...decider, name: "", canChange: true, decisionSent: true, openOutcome });
+      assert.ok(text(nameless).includes(NAMELESS[openOutcome]), `${openOutcome} with no name`);
+    }
+    // A final decision sent: shut, today's sentence, and no line whatever the payload carries.
+    const final = draw({ ...decider, canChange: false, decisionSent: true, openOutcome: "waiting-list" });
+    assert.ok(final.includes(shut));
+    assert.equal(leanShut(final), true);
+    for (const line of [...Object.values(LINES), ...Object.values(NAMELESS)]) assert.ok(!text(final).includes(line));
+    // Nothing sent: no line and nothing shut.
+    const fresh = draw({ ...decider, canChange: true, decisionSent: false, openOutcome: null });
+    assert.ok(!fresh.includes(shut) && !text(fresh).includes("You can still add to your review"));
+    // A reviewer's page is open with no line: their payload carries no outcome to say.
+    const reviewer = await get.one("lloyd", "bea");
+    assert.equal("openOutcome" in reviewer, false);
+    const theirs = draw({ ...reviewer, canChange: true, decisionSent: true });
+    assert.ok(!theirs.includes(shut) && !text(theirs).includes("You can still add to your review") && !/waiting list|interview\./.test(text(theirs)));
+    // Under every review that can change, what is true now.
+    for (const html of [draw({ ...decider, canChange: true, decisionSent: true, openOutcome: "interview" }), theirs, fresh]) {
+      assert.ok(text(html).includes("You can change it until a final decision is sent. Other reviewers never see your scores, lean or flag."));
+    }
   });
 
   test("a started application says its answers are not shown, takes no review, and never says a decision was sent", async () => {

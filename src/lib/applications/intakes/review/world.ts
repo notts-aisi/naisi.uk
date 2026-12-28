@@ -30,7 +30,7 @@ import type { IntakeSettingsDoc } from "../model";
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
 import { INTAKE_DECISIONS_COLLECTION, INTAKE_REVIEWS_COLLECTION } from "../staffCollections";
 import { normaliseIntakeDecision, type IntakeDecisionDoc } from "./decision";
-import { pendingOutcome } from "../decide/state";
+import { openOutcome, pendingOutcome, reviewsLocked } from "../decide/state";
 import type { IntakeReviewDoc } from "./model";
 import { normaliseIntakeReview } from "./normalise";
 import type { Context, Facts, Gate } from "./project";
@@ -190,6 +190,8 @@ export function factsOf(world: World): Facts[] {
             wasSent: decision.wasSent,
             unreadable: decision.unreadable,
             pendingSend: decision.wasSent && pendingOutcome(decision) !== null,
+            reviewsLocked: reviewsLocked(decision),
+            openOutcome: openOutcome(decision),
             suggestedIntake: decision.suggestedIntake,
             interview: { metAt: decision.interview.metAt },
           }

@@ -18,6 +18,8 @@
  * See `./stage.ts`: one function, used by the counts, the filter and the list.
  */
 
+import { NOT_FINAL_OUTCOMES, type DecideOutcome } from "../decide/model";
+
 /** A reviewer's suggestion. It decides nothing. */
 export type Lean = "accept" | "interview" | "another-course" | "not-this-time" | "unsure";
 
@@ -158,6 +160,24 @@ export const waitingHeading = (count: number, ready: number) => `${WAITING_TITLE
 export const COULD_NOT_LET_THROUGH = "That did not work. Try again in a moment.";
 export const DECISION_SENT_REVIEW =
   "A decision on this application has been sent, so reviews of it can no longer change.";
+/**
+ * THE QUIET LINE ABOVE A REVIEW THAT STAYS OPEN after something not final was sent, for the application's deciders:
+ * one sentence for each outcome in `NOT_FINAL_OUTCOMES` (`../decide/model.ts`), and "They" when there is no first
+ * name to hand. Asked of any other outcome, or of none, it answers null, so no line is drawn.
+ */
+const STILL_OPEN_FIRST: Partial<Record<DecideOutcome, { named: (firstName: string) => string; unnamed: string }>> = {
+  "waiting-list": { named: (firstName) => `${firstName} is on the waiting list.`, unnamed: "They are on the waiting list." },
+  interview: { named: (firstName) => `${firstName} has been invited to an interview.`, unnamed: "They have been invited to an interview." },
+};
+export const STILL_OPEN_REVIEW = "You can still add to your review or change it.";
+
+export function stillOpenReviewLine(outcome: DecideOutcome | null, firstName: string): string | null {
+  if (outcome === null || !NOT_FINAL_OUTCOMES.includes(outcome)) return null;
+  const first = STILL_OPEN_FIRST[outcome];
+  if (!first) return null;
+  const name = firstName.trim();
+  return `${name ? first.named(name) : first.unnamed} ${STILL_OPEN_REVIEW}`;
+}
 export const NEEDS_A_LEAN = "Pick your lean before you submit your review.";
 export const FLAG_NEEDS_REASON = "A flag needs a one-line reason.";
 export const BODY_NOT_READ = "That could not be read. Reload the page and try again.";
