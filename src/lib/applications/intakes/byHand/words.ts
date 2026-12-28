@@ -42,7 +42,7 @@ export const IF_YOU_CANT = "If you can’t take the place, press the button and 
 export type AddedFacts = {
   /** The giver's first name, as staff are named to applicants. */
   who: string;
-  course: string;
+  courseName: string;
   /** "Mon 15 Feb" while week 1 is still to come; null once it has started, or with no day set. */
   week1: string | null;
   /** A group they have been told, or null. */
@@ -54,7 +54,7 @@ export type AddedFacts = {
 /** The sentences the email and the page share, in order: everything the email says but its greeting and last sentence. */
 export function addedSentences(facts: AddedFacts): string[] {
   return [
-    givenYouAPlace(facts.who, facts.course),
+    givenYouAPlace(facts.who, facts.courseName),
     ...(facts.week1 ? [weekOneStarts(facts.week1)] : []),
     ...(facts.group ? [yourGroupIs(facts.group)] : facts.groupsBy ? [confirmGroupBy(facts.groupsBy)] : []),
     NOTHING_TO_DO_NOW,

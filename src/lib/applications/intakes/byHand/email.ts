@@ -43,10 +43,10 @@ export async function sendAddedEmail(added: AddedPlace, by: { uid: string }, at:
   try {
     const result = await sendEmail({
       to: added.to,
-      subject: W.addedSubject(added.course, added.term),
+      subject: W.addedSubject(added.courseName, added.term),
       react: PlaceByHandEmail({
         email: {
-          subject: W.addedSubject(added.course, added.term),
+          subject: W.addedSubject(added.courseName, added.term),
           paragraphs: [W.addedParagraph(added.firstName, added.facts)],
           button: { label: W.SEE_YOUR_PLACE, href: link },
           after: [],

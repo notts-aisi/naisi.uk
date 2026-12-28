@@ -105,7 +105,7 @@ export type AddedPlace = {
   uid: string;
   to: string;
   firstName: string;
-  course: string;
+  courseName: string;
   term: string;
   facts: W.AddedFacts;
   emailing: boolean;
@@ -352,11 +352,11 @@ async function addOnce(
         uid,
         to: account.email ?? "",
         firstName: firstNameIn(accountSnap, ""),
-        course: entry.name,
+        courseName: entry.name,
         term: again.termLabel,
         facts: {
           who: firstNameIn(giverSnap, firstWord(actor.displayName ?? "")),
-          course: entry.name,
+          courseName: entry.name,
           week1,
           group: told && group ? groupFactsOf(group) : null,
           groupsBy: told ? null : promised,

@@ -484,7 +484,7 @@ describe("3. \"Add and email {first name}\": the email, exactly, in each form", 
   });
 
   test("the email's words are the approved ones, piece by piece", () => {
-    const facts = { who: "Tess", course: "AGI Strategy Fellowship", week1: "Mon 8 Feb", group: null, groupsBy: "Fri 5 Feb" };
+    const facts = { who: "Tess", courseName: "AGI Strategy Fellowship", week1: "Mon 8 Feb", group: null, groupsBy: "Fri 5 Feb" };
     assert.equal(words.addedSubject("AGI Strategy Fellowship", "Spring 2027"), SUBJECT);
     assert.equal(
       words.addedParagraph("Ines", facts),

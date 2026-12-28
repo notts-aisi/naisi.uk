@@ -237,7 +237,7 @@ async function handCard(
   const group = groupSnap?.exists ? normalizeCourseGroup(groupSnap.id, groupSnap.data() ?? {}) : null;
   const sentences = addedSentences({
     who: giverSnap?.exists ? firstWord(goByNameOf(giverSnap.data()) ?? "") : "",
-    course,
+    courseName: course,
     week1: week1 && week1 > today ? dayLabel(week1) : null,
     group: group && !group.archived ? groupFactsOf(group) : null,
     groupsBy: group ? null : promisedGroupsDay(application.result?.groupsBy, today),
