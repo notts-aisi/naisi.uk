@@ -1,7 +1,7 @@
 import type { GroupCampus } from "@/lib/courses/campus";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { lengthWords } from "@/lib/courses/sessionLength";
-import { NOT_PLACED_FREE } from "./words";
+import { NOT_PLACED_FREE, listWords } from "./words";
 import { numberWords } from "../whenFree/words";
 
 /**
@@ -82,17 +82,48 @@ export const STARTING = "Starting…";
  * Who could come, counted, the part set in bold apart:
  *  - at a campus: "{n} at {campus}, and {m} more who can get here on
  *    weekdays, can make all of it." ("at weekends" for a weekend slot), or
- *    with nobody more, "{n} at {campus} can make all of it." and at a weekend
- *    " Nobody else can get here at weekends." after it;
+ *    with nobody more, "{n} at {campus} can make all of it.", and at a
+ *    weekend " Nobody else can get here at weekends." after it only when
+ *    `nobodyElse` holds: everybody not placed outside those counted said they
+ *    cannot get there at weekends (somebody who can, and is only busy then,
+ *    makes the sentence untrue);
  *  - online, or no campus chosen yet: "{n} of the {m} not placed can make all
  *    of it."
  */
-export function slotCountParts(input: { campus: GroupCampus | null; weekend: boolean; here: number; also: number; notPlaced: number }): { strong: string; rest: string } {
-  const { campus, weekend, here, also, notPlaced } = input;
+export function slotCountParts(input: {
+  campus: GroupCampus | null;
+  weekend: boolean;
+  here: number;
+  also: number;
+  notPlaced: number;
+  nobodyElse: boolean;
+}): { strong: string; rest: string } {
+  const { campus, weekend, here, also, notPlaced, nobodyElse } = input;
   if (campus === null || campus === "online") return { strong: "", rest: `${here} of the ${notPlaced} not placed can make all of it.` };
   const label = CAMPUS_LABEL[campus];
   if (also > 0) return { strong: `${here} at ${label}, and ${also} more who can get here ${weekend ? "at weekends" : "on weekdays"},`, rest: " can make all of it." };
-  return { strong: `${here} at ${label}`, rest: weekend ? " can make all of it. Nobody else can get here at weekends." : " can make all of it." };
+  return { strong: `${here} at ${label}`, rest: weekend && nobodyElse ? " can make all of it. Nobody else can get here at weekends." : " can make all of it." };
+}
+
+/**
+ * Under the count when fewer than three could be put in (the coordinator's
+ * words; nothing is refused): "{n} people is too few for a group to run. You
+ * can still start it.", "1 person is …" for one.
+ */
+export function tooFewWords(people: number): string {
+  return `${people} ${people === 1 ? "person" : "people"} is too few for a group to run. You can still start it.`;
+}
+
+/** "Start the group" waits for a campus, and the route refuses a start with none: the campus route's sentence, without "or no campus". */
+export const CHOOSE_A_CAMPUS = "Choose Jubilee, University Park, Sutton Bonington or Online.";
+
+/**
+ * The start route's refusal of a list that names somebody held back (the
+ * dialog never puts them in; a board read before the hold can): "{name} is
+ * held back. Reload the board to see where they stand.", the names joined.
+ */
+export function heldBackRefusalWords(names: readonly string[]): string {
+  return `${listWords(names) || "Somebody"} ${names.length > 1 ? "are" : "is"} held back. Reload the board to see where they stand.`;
 }
 
 /** Under somebody who could come from another campus: "From {their main campus}". */
@@ -159,10 +190,22 @@ export function facilitatorNotSetWords(name: string, reason: string | null): str
   return `${name} isn’t its facilitator yet.${reason ? ` ${reason}` : ""}`;
 }
 
-/** Some of the people ticked were put in: "{n} of the {m} are in it." */
+/** Some of the people ticked were put in: "{n} of the {m} are in it.", "1 of the {m} is in it." */
 export function someInWords(placed: number, asked: number): string {
-  return `${placed} of the ${asked} are in it.`;
+  return `${placed} of the ${asked} ${placed === 1 ? "is" : "are"} in it.`;
 }
 
 /** Nobody ticked could be put in, the route taking none of them. */
 export const NOBODY_PUT_IN = "Nobody is in it yet. Place them from the board.";
+
+/**
+ * Setting the facilitator stopped part way (the writer may have written): it
+ * is never said not to have happened. "Setting {name} as its facilitator
+ * didn’t finish. Check the group on the board."
+ */
+export function facilitatorUnsureWords(name: string): string {
+  return `Setting ${name} as its facilitator didn’t finish. Check the group on the board.`;
+}
+
+/** Putting the people in stopped part way (the route may have placed some): never said not to have happened. */
+export const PLACING_UNSURE = "Putting people in it didn’t finish. Check the board to see who is in it.";

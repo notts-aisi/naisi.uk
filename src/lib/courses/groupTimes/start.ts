@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { CHOOSE_A_CAMPUS } from "@/lib/applications/intakes/placing/startWords";
 import { isGroupCampus, type GroupCampus } from "@/lib/courses/campus";
 import { CAMPUS_REFUSAL } from "@/lib/courses/campusWords";
 import { couldBeFollowed } from "@/lib/courses/followable";
@@ -19,7 +20,9 @@ import { REFUSAL } from "./words";
  *     (`addGroupAt`: `addGroup`'s document and every refusal of it, a name
  *     the run's live groups have, as many groups as a run holds, a length no
  *     new group may last, places a group may not have). A refusal here makes
- *     nothing and is the whole answer.
+ *     nothing and is the whole answer. A GROUP IS NEVER STARTED WITHOUT A
+ *     CAMPUS: one of the four (Online is one), refused before anything is
+ *     made when there is none.
  *  2. ITS FACILITATOR, when one is chosen, through the one writer of a
  *     group's facilitators (`POST /api/courses/groups/[groupId]/facilitators`,
  *     reached through `doors.facilitators`), with every check it makes: the
@@ -36,15 +39,20 @@ import { REFUSAL } from "./words";
  *
  * WHO MAY is the caller's to decide before anything here runs (an admin or
  * the intake's lead); each door asks its own gate again, with the same
- * session.
+ * session. So are the placing board's own questions about the people (each
+ * holding a place and in no group, nobody held back, every warning shown):
+ * the start route asks them before calling this (`askBeforeStart`).
  *
  * ONCE THE GROUP IS MADE IT STAYS MADE. A later step that fails or is refused
  * is reported, never undone: the answer says what was done and what was not,
- * and the board shows the group as it is. NOBODY IS EMAILED by any step.
+ * and the board shows the group as it is. A step that THREW, or answered a
+ * server's failure, may have written before it stopped: it is reported as
+ * `unsure`, never as not done. NOBODY IS EMAILED by any step.
  */
 
 export type StartWanted = NewGroup & {
-  campus: GroupCampus | null;
+  /** One of the four: a group is never started without a campus. */
+  campus: GroupCampus;
   /** "" for no room yet. */
   room: string;
   /** The facilitator to set, or null for none. */
@@ -73,10 +81,10 @@ export type GroupStarted = {
   meets: string;
   /** "{group} is added. It meets on {meets}." */
   message: string;
-  /** Null when no facilitator was asked for. */
-  facilitator: { uid: string; set: boolean; error: string | null } | null;
-  /** Who was put in, who was not and why, or the route's sentence when it took nobody; null when nobody was ticked. */
-  placing: { placed: string[]; refused: NotPlaced[]; error: string | null } | null;
+  /** Null when no facilitator was asked for. `unsure`: the writer stopped part way, so it may be set. */
+  facilitator: { uid: string; set: boolean; error: string | null; unsure: boolean } | null;
+  /** Who was put in, who was not and why, or the route's sentence when it took nobody; null when nobody was ticked. `unsure`: the route stopped part way, so some may be in. */
+  placing: { placed: string[]; refused: NotPlaced[]; error: string | null; unsure: boolean } | null;
 };
 
 /** The most people one start puts in: the allocate route's own most for one request. */
@@ -85,20 +93,20 @@ export const START_PLACES_MOST = 500;
 /**
  * The body of "Start the group": `addGroup`'s (`{ name, weekday, start,
  * minutes, places }`, read by `parseNewGroup`) with `campus` (one of the four,
- * or null), `room` (text up to the field's limit, "" for none; never anything
+ * and required: "Choose Jubilee, University Park, Sutton Bonington or
+ * Online." when there is none, the campus route's sentence without its "or no
+ * campus"), `room` (text up to the field's limit, "" for none; never anything
  * a reader could follow, as the room goes into the email that tells people
- * their group), `facilitatorUid` (or null) and `place` (uids). Missing extras
- * read as none.
+ * their group), `facilitatorUid` (or null) and `place` (uids). Missing room,
+ * facilitator and people read as none.
  */
 export function parseStartGroup(raw: unknown): { ok: true; value: StartWanted } | { ok: false; error: string } {
   const group = parseNewGroup(raw);
   if (!group.ok) return group;
   const body = raw as Record<string, unknown>;
-  let campus: GroupCampus | null = null;
-  if (body.campus !== undefined && body.campus !== null) {
-    if (!isGroupCampus(body.campus)) return { ok: false, error: CAMPUS_REFUSAL.notACampus };
-    campus = body.campus;
-  }
+  if (body.campus === undefined || body.campus === null || body.campus === "") return { ok: false, error: CHOOSE_A_CAMPUS };
+  if (!isGroupCampus(body.campus)) return { ok: false, error: CAMPUS_REFUSAL.notACampus };
+  const campus: GroupCampus = body.campus;
   let room = "";
   if (body.room !== undefined) {
     if (typeof body.room !== "string") return { ok: false, error: ROOM_REFUSAL.notText };
@@ -123,6 +131,9 @@ export function parseStartGroup(raw: unknown): { ok: true; value: StartWanted } 
 
 const ok = (status: number) => status >= 200 && status < 300;
 
+/** A server's failure: the door may have written before it stopped. */
+const failedPartWay = (status: number) => status >= 500;
+
 const errorOf = (body: Record<string, unknown>): string | null => (typeof body.error === "string" && body.error.trim() ? body.error : null);
 
 /** The allocate route's `rejected`, read field by field: a uid and a reason each, and its sentence when it gave one. */
@@ -139,6 +150,8 @@ function refusedOf(body: Record<string, unknown>): NotPlaced[] {
 }
 
 export async function startGroup(db: Firestore, runId: string, wanted: StartWanted, doors: StartDoors): Promise<GroupStarted | ActRefusal> {
+  // Never a group with no campus, whoever calls.
+  if (!isGroupCampus(wanted.campus)) return { ok: false, status: 400, error: CHOOSE_A_CAMPUS };
   const made = await addGroupAt(db, runId, wanted, { campus: wanted.campus, room: wanted.room });
   if (!made.ok) return made;
 
@@ -148,10 +161,11 @@ export async function startGroup(db: Firestore, runId: string, wanted: StartWant
     try {
       const answer = await doors.facilitators(made.groupId, [uid]);
       const set = ok(answer.status) && Array.isArray(answer.body.facilitatorUids) && answer.body.facilitatorUids.includes(uid);
-      facilitator = { uid, set, error: set ? null : errorOf(answer.body) };
+      const unsure = !set && failedPartWay(answer.status);
+      facilitator = { uid, set, error: set || unsure ? null : errorOf(answer.body), unsure };
     } catch (err) {
-      console.error("[start a group] the facilitator could not be set", made.groupId, err);
-      facilitator = { uid, set: false, error: null };
+      console.error("[start a group] the facilitator may not be set", made.groupId, err);
+      facilitator = { uid, set: false, error: null, unsure: true };
     }
   }
 
@@ -163,13 +177,15 @@ export async function startGroup(db: Firestore, runId: string, wanted: StartWant
       if (ok(answer.status)) {
         const refused = refusedOf(answer.body).filter((each) => uids.includes(each.uid));
         const out = new Set(refused.map((each) => each.uid));
-        placing = { placed: uids.filter((uid) => !out.has(uid)), refused, error: null };
+        placing = { placed: uids.filter((uid) => !out.has(uid)), refused, error: null, unsure: false };
+      } else if (failedPartWay(answer.status)) {
+        placing = { placed: [], refused: [], error: null, unsure: true };
       } else {
-        placing = { placed: [], refused: [], error: errorOf(answer.body) };
+        placing = { placed: [], refused: [], error: errorOf(answer.body), unsure: false };
       }
     } catch (err) {
-      console.error("[start a group] the people could not be placed", made.groupId, err);
-      placing = { placed: [], refused: [], error: null };
+      console.error("[start a group] the people may not all be placed", made.groupId, err);
+      placing = { placed: [], refused: [], error: null, unsure: true };
     }
   }
 

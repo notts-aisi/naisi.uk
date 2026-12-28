@@ -94,6 +94,11 @@
   min-width: 0;
 }
 
+/* Held back: named under the count, never put in, so drawn quieter than the people it puts in. */
+.held .personName {
+  color: var(--color-text-muted);
+}
+
 .result {
   display: flex;
   flex-direction: column;

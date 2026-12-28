@@ -414,13 +414,24 @@ export function timeLine(share: TimeShare, sessionMinutes: number): Line {
   }
 }
 
-/** The bar a placement asks when they said they cannot get to the group's campus that kind of day, or null. */
-export function campusBarOf(name: string, campuses: CampusAnswer, group: { name: string; session: SessionSlot; campus: GroupCampus | null }): BarWords | null {
+/** When a placement asks the campus bar (they said they cannot get to the group's campus that kind of day): their main campus and the group's, else null. */
+function campusBarFacts(campuses: CampusAnswer, group: { session: SessionSlot; campus: GroupCampus | null }): { main: MainCampus; meets: MainCampus } | null {
   if (campusFitOf(campuses, group) !== "cannot-get-to") return null;
   const meets = campusOf(group.campus);
   const main = campuses.mainCampus;
   if (meets === null || meets === "online" || main === null) return null;
-  return isWeekendDay(group.session.weekday) ? weekendBar(name, meets, group.name, group.session.weekday) : campusBar(name, main, group.name, meets);
+  return { main, meets };
+}
+
+/** The campus bar's words: at a weekend, the weekend bar; on a weekday, their main campus against the group's. */
+export function campusBarWords(name: string, main: MainCampus, group: { name: string; weekday: number; campus: MainCampus }): BarWords {
+  return isWeekendDay(group.weekday) ? weekendBar(name, group.campus, group.name, group.weekday) : campusBar(name, main, group.name, group.campus);
+}
+
+/** The bar a placement asks when they said they cannot get to the group's campus that kind of day, or null. */
+export function campusBarOf(name: string, campuses: CampusAnswer, group: { name: string; session: SessionSlot; campus: GroupCampus | null }): BarWords | null {
+  const facts = campusBarFacts(campuses, group);
+  return facts ? campusBarWords(name, facts.main, { name: group.name, weekday: group.session.weekday, campus: facts.meets }) : null;
 }
 
 /** Two weekly times that meet on the same day at once. */
@@ -882,6 +893,44 @@ export function warningsOfPlacing(view: Pick<PlacingBoardView, "people" | "group
 /** The bars of `warningsOfPlacing`, words alone. */
 export function barsOfPlacing(view: Pick<PlacingBoardView, "people" | "groups">, uid: string, groupId: string): BarWords[] {
   return warningsOfPlacing(view, uid, groupId).map((warning) => warning.words);
+}
+
+/**
+ * A warning placing somebody in a group NOT MADE YET asks ("Start a group"),
+ * as facts: they said they cannot get to its campus that kind of day (with
+ * their main campus, which the bar names), or it meets at the same time as
+ * their group on another course this term (with that course's name). Worded
+ * by `newGroupWarningWords` once the group's name is known, so the dialog and
+ * the route that asks again say the same bar.
+ */
+export type NewGroupWarning = { kind: "campus"; main: MainCampus } | { kind: "two-groups"; course: string };
+
+/**
+ * The warnings placing `person` in a group not made yet asks, decided by the
+ * board's own rules (`campusBarOf`'s, and `meetAtOnce` against their places
+ * on the term's other courses, as each column's `twoGroups`). The size
+ * warning is not one of them: a new group starts with nobody in it, and its
+ * places are never a wall.
+ */
+export function newGroupWarningsOf(
+  person: { campuses: CampusAnswer },
+  otherPlaces: readonly { courseName: string; sessions: readonly SessionSlot[] }[],
+  group: { session: SessionSlot; campus: GroupCampus | null },
+): NewGroupWarning[] {
+  const warnings: NewGroupWarning[] = [];
+  const campus = campusBarFacts(person.campuses, group);
+  if (campus) warnings.push({ kind: "campus", main: campus.main });
+  const clash = otherPlaces.find((other) => other.sessions.some((session) => meetAtOnce(session, group.session)));
+  if (clash) warnings.push({ kind: "two-groups", course: clash.courseName });
+  return warnings;
+}
+
+/** One new group's warning, worded as the board's bar is, for somebody named `name`. */
+export function newGroupWarningWords(name: string, warning: NewGroupWarning, group: { name: string; weekday: number; campus: GroupCampus | null }): PlacingWarning | null {
+  if (warning.kind === "two-groups") return { kind: "two-groups", words: twoGroupsBar(name, warning.course) };
+  const meets = campusOf(group.campus);
+  if (meets === null || meets === "online") return null;
+  return { kind: "campus", words: campusBarWords(name, warning.main, { name: group.name, weekday: group.weekday, campus: meets }) };
 }
 
 /** The campus choice an address asks for: one of the three, else every campus. */

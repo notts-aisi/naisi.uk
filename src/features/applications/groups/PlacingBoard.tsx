@@ -100,11 +100,13 @@ import styles from "./PlacingBoard.module.css";
  * Below 60rem the person's panel is the kit's own sheet (`Modal`); wider, it
  * stands beside the board.
  *
- * STARTING A GROUP, at the campus being looked at (none with every campus):
- * a free hour of the week pressed, the best time's "Start a group on {day}",
- * the panel's "Start a group at another time" (no day or time, the person
- * ticked), or a slot of the Week view, each opening "Start a group"
- * (`StartGroupDialog`), whose one press goes through its own route.
+ * STARTING A GROUP, at the campus being looked at (with every campus, none
+ * until one is chosen in the dialog, which waits for it): a free hour of the
+ * week pressed, the best time's "Start a group on {day}", the panel's "Start
+ * a group at another time" (no day or time, the person ticked; offered to
+ * somebody in no group and not held back), or a slot of the Week view, each
+ * opening "Start a group" (`StartGroupDialog`), whose one press goes through
+ * its own route. Nobody held back is put in from there.
  *
  * SHOWN AS THE BOARD OR THE WEEK (`PlacingWeek`: the groups on a calendar of
  * the week, beside Not placed, above the same foot), the choice kept in the
@@ -472,7 +474,7 @@ function Panel({
                 </li>
               );
             })}
-            {person.groupId === null ? (
+            {person.groupId === null && !person.heldBack ? (
               <li>
                 <HydratedButton type="button" className={styles.moveRow} disabled={busy} onClick={onStartElsewhere}>
                   <span>{START_AT_ANOTHER_TIME}</span>
@@ -584,7 +586,7 @@ export default function PlacingBoard({ view, views, show: shownAs = "board" }: {
     }
   };
 
-  // A new group starts at the campus being looked at (none with every campus).
+  // A new group starts at the campus being looked at; with every campus, the dialog waits for one to be chosen.
   const campusHere = choice === "all" ? null : choice;
   const startAt = (weekday: number | null, from: number | null, minutes: number, withUid: string | null = null) => {
     setSaid(null);

@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import ChoiceCards from "@/components/ui/ChoiceCards";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import InitialsChip from "@/components/ui/InitialsChip";
+import Notice from "@/components/ui/Notice";
 import OptionRow from "@/components/ui/OptionRow";
 import Select from "@/components/ui/Select";
 import { useStackedButtons } from "@/components/ui/useStackedButtons";
@@ -12,22 +13,27 @@ import shared from "@/features/applications/editor/editor.module.css";
 import { minuteLabel } from "@/lib/admissions/availability";
 import { WEEK_FROM_MONDAY } from "@/lib/applications/handover/times";
 import { own } from "@/lib/applications/keys";
-import type { Line, PlacingBoardView } from "@/lib/applications/intakes/placing/model";
-import type { SlotView } from "@/lib/applications/intakes/placing/slot";
+import { PLACING_WARNING_KINDS, newGroupWarningWords, type Line, type PlacingBoardView, type PlacingWarningKind } from "@/lib/applications/intakes/placing/model";
+import type { SlotPlaced, SlotView } from "@/lib/applications/intakes/placing/slot";
 import {
+  CHOOSE_A_CAMPUS,
   FROM,
   NOBODY_PUT_IN,
   NOT_NOW,
+  PLACING_UNSURE,
   ROOM_LATER,
   STARTING,
   START_THE_GROUP,
   TO,
   facilitatorNotSetWords,
+  facilitatorUnsureWords,
   putInWords,
   someInWords,
   startTitle,
+  tooFewWords,
 } from "@/lib/applications/intakes/placing/startWords";
-import { FACILITATOR, NOBODY_IS_EMAILED, NO_FACILITATOR_YET, placesLeftWords, weeklyDayWords } from "@/lib/applications/intakes/placing/words";
+import { FACILITATOR, NOBODY_IS_EMAILED, NO_FACILITATOR_YET, placesLeftWords, weeklyDayWords, type BarWords } from "@/lib/applications/intakes/placing/words";
+import { FEWEST_TO_START } from "@/lib/applications/intakes/whenFree/counts";
 import { hourWords } from "@/lib/applications/intakes/whenFree/words";
 import { GROUP_CAMPUSES, type GroupCampus } from "@/lib/courses/campus";
 import { CAMPUS, CAMPUS_LABEL } from "@/lib/courses/campusWords";
@@ -39,19 +45,27 @@ import styles from "./StartGroupDialog.module.css";
 /**
  * "START A GROUP AT {CAMPUS}", over an intake's placing board: a day, a from
  * and a to (only ends that make a length a new group may last), the campus
- * (the four cards, the board's campus chosen to start), who could come and
- * who can't get there, the name, places, room and facilitator, and "Put these
- * {n} people in it now", ticked to start.
+ * (the four cards, the board's campus chosen to start; from every campus,
+ * none, and "Start the group" stays shut until one is chosen), who could come
+ * and who can't get there, the name, places, room and facilitator, and "Put
+ * these {n} people in it now", ticked to start.
  *
  * Who could come is read from the server (`GET .../placing/slot`, the placing
  * reader's gate) each time the day, the times or the campus change: the count
- * is the board's grid's own for the slot, and no week reaches the browser.
+ * is the board's grid's own for the slot less anybody held back, who is named
+ * "Held back" under it and never put in, and no week reaches the browser.
+ * Before the press it shows the board's own bars for the people it would put
+ * in (a campus they said they cannot get to, two groups of theirs at once).
  *
- * "Start the group" is one press (`POST .../placing/start`): the group, its
- * campus and room, its facilitator, then the people, each through the code
- * that owns it. Nobody is emailed. When it all went, the dialog closes and the
- * board is read again; when the group was made and a later part was not, the
- * dialog says what was and what was not, and Close reads the board again.
+ * "Start the group" is one press (`POST .../placing/start`), telling the
+ * route which warnings were shown for whom (`warningsSeen`). A warning the
+ * route finds that was not shown comes back as the question, with nothing
+ * made, and is shown here as a bar; the next press names it and goes through.
+ * Otherwise the group, its campus and room, its facilitator, then the people,
+ * each through the code that owns it. Nobody is emailed. When it all went,
+ * the dialog closes and the board is read again; when the group was made and
+ * a later part was not, the dialog says what was and what was not (a part that
+ * stopped part way: check the board), and Close reads the board again.
  */
 
 /** Where the dialog opens: a slot, or no day and time (from a person's panel), the campus and the person it was opened for. */
@@ -69,9 +83,55 @@ export type StartAnswer = {
   ok: true;
   groupName: string;
   message: string;
-  facilitator: { uid: string; set: boolean; error: string | null } | null;
-  placing: { placed: string[]; refused: { uid: string; reason: string; words?: string }[]; error: string | null } | null;
+  facilitator: { uid: string; set: boolean; error: string | null; unsure: boolean } | null;
+  placing: { placed: string[]; refused: { uid: string; reason: string; words?: string }[]; error: string | null; unsure: boolean } | null;
 };
+
+/** One bar shown before the press: whom it is about, its kind, and the board's words. */
+export type ShownBar = { uid: string; kind: PlacingWarningKind; words: BarWords };
+
+/** The route's question, read field by field: each warning a known kind with the bar's words. */
+export function startWarningsFrom(raw: unknown): ShownBar[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((each): ShownBar[] => {
+    const read = each as { uid?: unknown; kind?: unknown; words?: { lead?: unknown; rest?: unknown } } | null;
+    const kind = PLACING_WARNING_KINDS.find((known) => known === read?.kind);
+    const lead = read?.words?.lead;
+    const rest = read?.words?.rest;
+    return kind && typeof read?.uid === "string" && typeof lead === "string" && typeof rest === "string" ? [{ uid: read.uid, kind, words: { lead, rest } }] : [];
+  });
+}
+
+/** The bars for the people it would put in, worded for the group as it stands in the dialog. */
+export function barsFor(people: readonly SlotPlaced[], group: { name: string; weekday: number; campus: GroupCampus | null }): ShownBar[] {
+  return people.flatMap((person) =>
+    person.warnings.flatMap((warning) => {
+      const worded = newGroupWarningWords(person.name, warning, group);
+      return worded ? [{ uid: person.uid, kind: worded.kind, words: worded.words }] : [];
+    }),
+  );
+}
+
+/** What the press tells the route it showed: for each person, the kinds of bar shown. */
+export function seenOf(bars: readonly ShownBar[]): { uid: string; kinds: PlacingWarningKind[] }[] {
+  const byUid = new Map<string, PlacingWarningKind[]>();
+  for (const bar of bars) {
+    const kinds = byUid.get(bar.uid) ?? [];
+    if (!kinds.includes(bar.kind)) kinds.push(bar.kind);
+    byUid.set(bar.uid, kinds);
+  }
+  return [...byUid].map(([uid, kinds]) => ({ uid, kinds }));
+}
+
+/** "Start the group" can be pressed: a day, a start and a campus chosen, who could come read for them, a name, and places that read as a number or none. */
+export function readyToStart(input: { weekday: number | null; from: number | null; campus: GroupCampus | null; slotRead: boolean; name: string; places: number | null | undefined }): boolean {
+  return input.weekday !== null && input.from !== null && input.campus !== null && input.slotRead && input.name.trim() !== "" && input.places !== undefined;
+}
+
+/** How many the group would hold once started, as the board counts a column: the people put in, and the facilitator when not among them. */
+export function startCount(ticked: readonly string[], facilitatorUid: string): number {
+  return ticked.length + (facilitatorUid && !ticked.includes(facilitatorUid) ? 1 : 0);
+}
 
 const TONE_CLASS: Record<Line["tone"], string> = { quiet: styles.quiet, caution: styles.caution, warn: styles.warn, danger: styles.danger };
 
@@ -87,11 +147,16 @@ function placesOf(text: string): number | null | undefined {
 /** Everything the dialog says once the group is made and something after it was not done. */
 export function partWords(answer: StartAnswer, nameOf: (uid: string) => string): string[] {
   const lines = [answer.message];
-  if (answer.facilitator && !answer.facilitator.set) lines.push(facilitatorNotSetWords(nameOf(answer.facilitator.uid), answer.facilitator.error));
+  const facilitator = answer.facilitator;
+  if (facilitator && !facilitator.set) {
+    lines.push(facilitator.unsure ? facilitatorUnsureWords(nameOf(facilitator.uid)) : facilitatorNotSetWords(nameOf(facilitator.uid), facilitator.error));
+  }
   const placing = answer.placing;
   if (placing) {
     const asked = placing.placed.length + placing.refused.length;
-    if (placing.error !== null || (placing.placed.length === 0 && placing.refused.length === 0)) lines.push(NOBODY_PUT_IN);
+    // A part that stopped part way is never said not to be done.
+    if (placing.unsure) lines.push(PLACING_UNSURE);
+    else if (placing.error !== null || (placing.placed.length === 0 && placing.refused.length === 0)) lines.push(NOBODY_PUT_IN);
     else if (placing.refused.length > 0) {
       lines.push(someInWords(placing.placed.length, asked));
       for (const each of placing.refused) lines.push(notMovedWords(nameOf(each.uid), answer.groupName, each.reason, each.words));
@@ -104,7 +169,8 @@ export function partWords(answer: StartAnswer, nameOf: (uid: string) => string):
 /** Whether every part of a start went. */
 export function allWent(answer: StartAnswer): boolean {
   const facilitator = answer.facilitator === null || answer.facilitator.set;
-  const placing = answer.placing === null || (answer.placing.error === null && answer.placing.refused.length === 0 && answer.placing.placed.length > 0);
+  const placing =
+    answer.placing === null || (!answer.placing.unsure && answer.placing.error === null && answer.placing.refused.length === 0 && answer.placing.placed.length > 0);
   return facilitator && placing;
 }
 
@@ -118,8 +184,8 @@ export default function StartGroupDialog({
   at: StartAt;
   /** Closed with nothing made, or after a part failed (then the board is read again). */
   onClose: (made: boolean) => void;
-  /** Everything went: the sentence to say, and who was put in. */
-  onStarted: (message: string, placed: string[]) => void;
+  /** Everything went: the sentence to say. */
+  onStarted: (message: string) => void;
 }) {
   const id = useId();
   const stacked = useStackedButtons();
@@ -138,12 +204,14 @@ export default function StartGroupDialog({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [answer, setAnswer] = useState<StartAnswer | null>(null);
+  // The route's question after a press: the bars it found that were not shown, for the slot then on screen.
+  const [asked, setAsked] = useState<{ query: string; bars: ShownBar[] } | null>(null);
 
-  // The question for who could come, while a day and a start are chosen.
+  // The question for who could come, while a day, a start and a campus are chosen.
   const query =
-    weekday === null || from === null
+    weekday === null || from === null || campus === null
       ? null
-      : new URLSearchParams({ day: String(weekday), from: minuteLabel(from), minutes: String(minutes), campus: campus ?? "", with: at.withUid ?? "" }).toString();
+      : new URLSearchParams({ day: String(weekday), from: minuteLabel(from), minutes: String(minutes), campus, with: at.withUid ?? "" }).toString();
 
   // Who could come, read again whenever the day, the times or the campus change.
   useEffect(() => {
@@ -165,9 +233,15 @@ export default function StartGroupDialog({
   // Only the answer to the question now on screen counts: an older one is never shown or put in.
   const slot = query !== null && loaded?.query === query ? loaded.slot : null;
   const pinned = at.withUid ? (own(view.people, at.withUid) ?? null) : null;
-  const people = slot ? slot.people : pinned ? [{ uid: pinned.uid, name: pinned.name, line: null }] : [];
+  const people: SlotPlaced[] = slot ? slot.people : pinned && !pinned.heldBack ? [{ uid: pinned.uid, name: pinned.name, line: null, warnings: [] }] : [];
+  const ticked = putIn ? people.map((person) => person.uid) : [];
   const placesNumber = placesOf(places);
-  const over = putIn && typeof placesNumber === "number" && people.length > placesNumber ? placesLeftWords(people.length, placesNumber) : null;
+  const holding = startCount(ticked, facilitatorUid);
+  const over = typeof placesNumber === "number" && holding > placesNumber ? placesLeftWords(holding, placesNumber) : null;
+  // The board's bars for the people it would put in, and any the route asked after a press for this same slot.
+  const shownBars = slot && putIn && weekday !== null ? barsFor(people, { name: name.trim(), weekday, campus }) : [];
+  const askedBars = asked && asked.query === query ? asked.bars.filter((bar) => !shownBars.some((each) => each.uid === bar.uid && each.kind === bar.kind)) : [];
+  const bars = [...shownBars, ...askedBars];
   const facilitatorLine = facilitatorUid && slot ? (slot.facilitators.find((each) => each.uid === facilitatorUid)?.line ?? null) : null;
   const nameOf = (uid: string) =>
     people.find((person) => person.uid === uid)?.name ?? own(view.people, uid)?.name ?? start.facilitators.find((each) => each.uid === uid)?.name ?? "That person";
@@ -189,16 +263,23 @@ export default function StartGroupDialog({
           campus,
           room,
           facilitatorUid: facilitatorUid || null,
-          place: putIn ? people.map((person) => person.uid) : [],
+          place: ticked,
+          warningsSeen: seenOf(bars),
         }),
       });
-      const body = (await response.json().catch(() => ({}))) as Partial<StartAnswer> & { error?: string };
+      const body = (await response.json().catch(() => ({}))) as Partial<StartAnswer> & { error?: string; warnings?: unknown };
+      // A warning that was not shown: the question, nothing made. Shown as a bar; the next press names it.
+      const question = response.status === 409 ? startWarningsFrom(body.warnings) : [];
+      if (question.length > 0 && query !== null) {
+        setAsked({ query, bars: question });
+        return;
+      }
       if (!response.ok || body.ok !== true) {
         setProblem(body.error ?? "That didn’t save. Try again in a minute.");
         return;
       }
       const made = body as StartAnswer;
-      if (allWent(made)) onStarted(made.message, made.placing?.placed ?? []);
+      if (allWent(made)) onStarted(made.message);
       else setAnswer(made);
     } catch {
       setProblem("That didn’t save. Check your connection and try again.");
@@ -238,8 +319,8 @@ export default function StartGroupDialog({
     from === null || start.starts.some((each) => each.value === minuteLabel(from))
       ? start.starts
       : [...start.starts, { value: minuteLabel(from), label: hourWords(from) }].sort((a, b) => a.value.localeCompare(b.value));
-  // Who could come is read before the press, so the people put in are the ones on screen.
-  const ready = weekday !== null && from !== null && slot !== null && name.trim() !== "" && placesNumber !== undefined;
+  // Who could come is read before the press, so the people put in are the ones on screen; never with no campus.
+  const ready = readyToStart({ weekday, from, campus, slotRead: slot !== null, name, places: placesNumber });
   const notNow = (
     <HydratedUiButton key="not-now" variant="secondary" disabled={busy} onClick={() => onClose(false)}>
       {NOT_NOW}
@@ -297,6 +378,7 @@ export default function StartGroupDialog({
         </div>
 
         <ChoiceCards name={`${id}-campus`} legend={CAMPUS} options={CAMPUS_OPTIONS} value={campus} onChange={setCampus} columns={2} />
+        {campus === null ? <p className={`${shared.hint} ${styles.warn}`}>{CHOOSE_A_CAMPUS}</p> : null}
 
         {slot ? (
           <section className={styles.who} aria-live="polite">
@@ -304,10 +386,24 @@ export default function StartGroupDialog({
               {slot.count.strong ? <strong>{slot.count.strong}</strong> : null}
               {slot.count.rest}
             </p>
+            {people.length < FEWEST_TO_START ? <p className={`${styles.line} ${styles.quiet}`}>{tooFewWords(people.length)}</p> : null}
             {people.length > 0 ? (
               <ul className={styles.people}>
                 {people.map((person) => (
                   <li key={person.uid} className={styles.person}>
+                    <InitialsChip name={person.name} uid={person.uid} size="sm" />
+                    <span className={styles.personText}>
+                      <span className={styles.personName}>{person.name}</span>
+                      {person.line ? <span className={[styles.line, TONE_CLASS[person.line.tone]].join(" ")}>{person.line.text}</span> : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {slot.held.length > 0 ? (
+              <ul className={styles.people}>
+                {slot.held.map((person) => (
+                  <li key={person.uid} className={`${styles.person} ${styles.held}`}>
                     <InitialsChip name={person.name} uid={person.uid} size="sm" />
                     <span className={styles.personText}>
                       <span className={styles.personName}>{person.name}</span>
@@ -323,6 +419,12 @@ export default function StartGroupDialog({
               </p>
             ))}
           </section>
+        ) : null}
+
+        {bars.length > 0 ? (
+          <Notice tone="warning" title={bars.map((bar) => bar.words.lead).join(" ")}>
+            {NOBODY_IS_EMAILED}
+          </Notice>
         ) : null}
 
         <div className={styles.named}>
