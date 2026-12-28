@@ -141,6 +141,7 @@ import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import { PREDICTIONS_HEADING } from "@/lib/courses/predictions/words";
 import YourPair from "../pairs/YourPair";
 import SeeItAsLink from "../seeItAs/SeeItAsLink";
+import { OTHER_WEEKS, STAFF_NO_GROUP_LINE, STAFF_NO_PLACE_LINE } from "@/lib/courses/seeItAs/words";
 import RoutesList from "./RoutesList";
 import styles from "./blockWeek.module.css";
 import answerStyles from "./writtenAnswer.module.css";
@@ -413,6 +414,16 @@ export default function BlockWeek({
   const at = taught.findIndex((entry) => entry.weekNumber === weekNumber);
   const prev = at > 0 ? taught[at - 1] : null;
   const next = at >= 0 && at < taught.length - 1 ? taught[at + 1] : null;
+  // "Other weeks", on the right of a week in sections: the week before and the week after, each only when the page's
+  // own read says it is open to this reader, with its title from the same read.
+  const otherWeeks = [prev, next].flatMap((entry) =>
+    entry && entry.open
+      ? [{ weekNumber: entry.weekNumber, title: payload.weeks.find((each) => each.weekNumber === entry.weekNumber)?.title ?? "" }]
+      : [],
+  );
+  // Somebody reading the week who does not take part in it is told, in one line, what the page leaves out for them:
+  // a facilitator of the run whose group is not made yet, or anybody else (an admin, a course's lead) with no place.
+  const staffLine = participant ? null : payload.access.isFacilitator && !payload.access.isAdmin ? STAFF_NO_GROUP_LINE : STAFF_NO_PLACE_LINE;
 
   // Names from records, for who reads what: the group's facilitators, and in
   // a week of a one-week visit the host's facilitators the reading rule lets
@@ -609,7 +620,8 @@ export default function BlockWeek({
       <h1 className={styles.title}>{week.title || `Week ${weekNumber}`}</h1>
       {work && <p className={weekWorkStyles.untilLine}>{untilWhenWords(weekWorkStateOf(work), { room: schedule?.location ?? "", now })}</p>}
       <WeekGuideLinks runId={runId} links={guide} hrefOf={(page) => links.guide(runId, page)} />
-      <SeeItAsLink href={seeItAsHref} />
+      {/* For somebody who takes part; staff who do not have it on the line that says what the page leaves out. */}
+      {!staffLine && <SeeItAsLink href={seeItAsHref} />}
       {(forked || !week.published) && (
         <p className={styles.chips}>
           {forked && (
@@ -958,6 +970,7 @@ export default function BlockWeek({
             </nav>
             <div className={styles.main}>
               {/* One count on the page: This week carries it, so the box above the week keeps only its line. */}
+              {staffLine && <StaffLine line={staffLine} seeItAsHref={seeItAsHref} />}
               {work && <WeekStatus work={work} counts={{ done: 0, of: 0 }} line={statusLine} keeps={keeps} />}
               <WeekFeedback cards={feedbackCards} programme={payload.programme?.name ?? ""} answerBoxes={answerBoxLabels} />
               <PacingBanner
@@ -984,7 +997,12 @@ export default function BlockWeek({
                 </div>
               )}
             </div>
-            {sessionCard && <aside className={styles.side}>{sessionCard}</aside>}
+            {(sessionCard || otherWeeks.length > 0) && (
+              <aside className={styles.side}>
+                {sessionCard}
+                <OtherWeeks runId={runId} weeks={otherWeeks} />
+              </aside>
+            )}
           </PageEnter>
         </WeekSavesProvider>
       </div>
@@ -1012,6 +1030,7 @@ export default function BlockWeek({
       <div className={styles.layout}>
         <PageEnter direction="up" className={styles.main}>
           {header}
+          {staffLine && <StaffLine line={staffLine} seeItAsHref={seeItAsHref} />}
           {work && <WeekStatus work={work} counts={counts} line={statusLine} keeps={keeps} />}
           <WeekFeedback cards={feedbackCards} programme={payload.programme?.name ?? ""} answerBoxes={answerBoxLabels} />
           <PacingBanner
@@ -1049,6 +1068,54 @@ export default function BlockWeek({
 
 function anchor(id: string): string {
   return `block-${id}`;
+}
+
+// ---------------------------------------------------------------------------
+// What staff are told on their own view, and "Other weeks"
+// ---------------------------------------------------------------------------
+
+/**
+ * ONE LINE FOR SOMEBODY WHO DOES NOT TAKE PART IN THE WEEK (an admin or a
+ * course's lead with no place, a facilitator whose group is not made yet):
+ * what the page leaves out for them. For an admin or the lead it carries "See
+ * it as", the way to the page as somebody taking part reads it.
+ */
+function StaffLine({ line, seeItAsHref }: { line: string; seeItAsHref: string | null }) {
+  return (
+    <div className={styles.staffLine}>
+      <p className={styles.staffLineText}>{line}</p>
+      <SeeItAsLink href={seeItAsHref} />
+    </div>
+  );
+}
+
+/**
+ * "OTHER WEEKS", on the right of a week in sections on a laptop, under the
+ * session card for somebody who has one: the week before and the week after,
+ * each "Week N" and its title as a link, each only when this reader can open
+ * it. No week is listed with a day it opens: no date opens a week. With
+ * neither, nothing.
+ */
+function OtherWeeks({ runId, weeks }: { runId: string; weeks: Array<{ weekNumber: number; title: string }> }) {
+  const links = usePageLinks();
+  if (weeks.length === 0) return null;
+  return (
+    <section className={styles.otherWeeks} aria-labelledby="other-weeks-title">
+      <h2 id="other-weeks-title" className={styles.otherWeeksTitle}>
+        {OTHER_WEEKS}
+      </h2>
+      <ul className={styles.otherWeeksList} role="list">
+        {weeks.map((week) => (
+          <li key={week.weekNumber}>
+            <Link href={links.week(runId, week.weekNumber)} className={styles.otherWeek}>
+              <span className={styles.otherWeekNumber}>{`Week ${week.weekNumber}`}</span>
+              {week.title && <span className={styles.otherWeekTitle}>{week.title}</span>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 // ---------------------------------------------------------------------------

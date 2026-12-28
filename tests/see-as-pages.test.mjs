@@ -572,3 +572,54 @@ describe("6. See it as on the member's own pages, for whoever See it as admits",
     assert.equal(await asked("claudia", true), null);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 7. What staff are told on their own view, and "Other weeks"
+// ---------------------------------------------------------------------------
+
+describe("7. on the member's own week page: one line for staff who do not take part, and Other weeks", () => {
+  const count = (text, words) => text.split(words).length - 1;
+
+  test("an admin with no place: one line saying what the page leaves out, carrying See it as; Other weeks beside a week in sections", async () => {
+    for (const n of [3, 5]) {
+      const { text, html } = await w.weekPage("zach", n);
+      assert.equal(count(text, words.STAFF_NO_PLACE_LINE), 1, `week ${n}: ${text}`);
+      assert.equal(count(html, `href="/see-as/${RUN.agi}/participant/weeks/${n}"`), 1, `week ${n}: See it as is not drawn once`);
+      assert.ok(!text.includes(words.STAFF_NO_GROUP_LINE));
+    }
+    const sections = await w.weekPage("zach", 5);
+    // Week 4 is published; week 6 has no page: only week 4 is listed, by its number and title.
+    assert.ok(sections.text.includes(`${words.OTHER_WEEKS} Week 4 Week 4 readings`), sections.text);
+    assert.ok(!/Other weeks[^]*Week 6/.test(sections.text.slice(sections.text.indexOf(words.OTHER_WEEKS), sections.text.indexOf(words.OTHER_WEEKS) + 80)));
+    // A week with its own This week keeps its old layout: no column on the right.
+    assert.ok(!(await w.weekPage("zach", 3)).text.includes(words.OTHER_WEEKS));
+  });
+
+  test("a facilitator of the run whose group is not made yet: the other line, and no See it as", async () => {
+    world.db.seed("users/ivo", { uid: "ivo", email: "ivo@example.com", displayName: "Ivo Marsh", role: "member", suRecognised: false });
+    world.db.poke(`courseRuns/${RUN.agi}`, { runFacilitatorUids: ["ivo"] });
+    const { text, html } = await w.weekPage("ivo", 5);
+    assert.equal(count(text, words.STAFF_NO_GROUP_LINE), 1, text);
+    assert.ok(!text.includes(words.STAFF_NO_PLACE_LINE));
+    assert.ok(!html.includes("/see-as/"), "a facilitator is offered See it as");
+    assert.ok(text.includes(words.OTHER_WEEKS));
+  });
+
+  test("somebody taking part: no line, and Other weeks under their session card", async () => {
+    const { text } = await w.weekPage("chloe", 5);
+    for (const line of [words.STAFF_NO_PLACE_LINE, words.STAFF_NO_GROUP_LINE]) assert.ok(!text.includes(line));
+    assert.ok(/Tonight/.test(text), "no session card");
+    assert.ok(text.indexOf(words.OTHER_WEEKS) > text.search(/Tonight/), "Other weeks is not under the session card");
+    // A facilitator taking part as themselves is somebody taking part too.
+    const rahul = await w.weekPage("rahul", 5);
+    for (const line of [words.STAFF_NO_PLACE_LINE, words.STAFF_NO_GROUP_LINE]) assert.ok(!rahul.text.includes(line));
+  });
+
+  test("Other weeks lists only a week the reader can open, by the page's own read of it", async () => {
+    world.db.poke(`courseRuns/${RUN.agi}/weeks/w04`, { published: false });
+    for (const who of ["chloe", "zach"]) {
+      const { text } = await w.weekPage(who, 5);
+      assert.ok(!text.includes(words.OTHER_WEEKS), `${who}: ${text.slice(text.indexOf("Other"), text.indexOf("Other") + 60)}`);
+    }
+  });
+});

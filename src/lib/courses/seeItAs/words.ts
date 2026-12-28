@@ -81,3 +81,16 @@ export function olderWeekWords(weekNumber: number): string {
 
 /** Over a week nobody taking part can open yet, drawn anyway so staff can see it. Staff only. */
 export const NOT_OPEN_YET_LINE = "Nobody taking part can open this week yet. This is how it will look when they can.";
+
+/**
+ * On the member's own week page, for a reader who does not take part in the
+ * week: what the page leaves out for them. An admin, or the course's lead,
+ * with no place; and a facilitator whose group is not made yet. Staff only.
+ */
+export const STAFF_NO_PLACE_LINE =
+  "You don’t take part in this course, so this page leaves out the boxes, ticks and session that people taking part see.";
+export const STAFF_NO_GROUP_LINE =
+  "You’ll take part in each week once you have a group. Until then this page leaves out the boxes, ticks and your session.";
+
+/** The card on the right of a week in sections: the week before and the week after, each the reader can open. */
+export const OTHER_WEEKS = "Other weeks";
