@@ -1515,3 +1515,34 @@ describe("17. a week in sections: what is left is read from its sections", () =>
     assert.doesNotMatch(text, /isn’t finished yet/);
   });
 });
+
+// ===========================================================================
+// 18. A week in sections names a section as its page heads it
+// ===========================================================================
+
+describe("18. what is left names a section on a week in sections, and a part on a week with its own table", () => {
+  /** Week 2 with a reflection in its first part; with its This week, or with it taken out. */
+  const withReflection = ({ table }) => {
+    const week = blockWeek(2);
+    const blocks = week.blocks.map((block) =>
+      block.id === "n2-p1" ? { ...block, blocks: [...block.blocks, { id: "n2-rs", type: "reflection", prompts: [{ id: "n2-rp1", text: "What changed your mind?" }] }] } : block,
+    );
+    return { ...week, blocks: table ? blocks : blocks.filter((block) => block.type !== "thisWeek") };
+  };
+
+  test("a week with its own This week: \"Your part 1 reflection is empty.\", as it always said", async () => {
+    reset(seedBlocks({ [`courseRuns/${RUN}/weeks/w02`]: withReflection({ table: true }) }));
+    await runJob(DUE.b2three);
+    const text = await textOf(mailTo("chloe")[0]);
+    assert.ok(text.includes("Your part 1 reflection is empty."), text);
+    assert.doesNotMatch(text, /section 1/);
+  });
+
+  test("the same week in sections: \"Your section 1 reflection is empty.\", as its page heads it Section 1", async () => {
+    reset(seedBlocks({ [`courseRuns/${RUN}/weeks/w02`]: withReflection({ table: false }) }));
+    await runJob(DUE.b2three);
+    const text = await textOf(mailTo("chloe")[0]);
+    assert.ok(text.includes("Your section 1 reflection is empty."), text);
+    assert.doesNotMatch(text, /part 1/);
+  });
+});

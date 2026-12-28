@@ -830,6 +830,23 @@ describe("4. counts by This week's tasks", () => {
     assert.match((await w.weekPage("chloe", 3)).text, /This week 0 of 6 sections done/);
   });
 
+  test("on the page in sections, a case study at the top and Before the session draw their author's words under their headings", async () => {
+    // Whatever a week's author writes there (a time, "At session 3", the week's whole time) is drawn as written.
+    const doc = syntheticWeekDoc({ weekNumber: 3 });
+    const blocks = doc.blocks
+      .filter((block) => block.type !== "thisWeek")
+      .map((block) => {
+        if (block.id === "cs-1") return { ...block, intro: [{ type: "p", runs: [{ text: "About 30 minutes. At session 3." }] }, ...block.intro] };
+        if (block.id === "tx-before") return { ...block, body: [...block.body, { type: "p", runs: [{ text: "In all, about 4 hours." }] }] };
+        return block;
+      });
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...doc, blocks });
+    const page = await w.weekPage("chloe", 3);
+    assert.ok(page.html.includes('aria-label="This week’s sections"'), "the week is drawn in sections");
+    assert.ok(page.text.includes("Before the session About 70 minutes, plus your forecast Work through the parts in order. In all, about 4 hours."), page.text);
+    assert.ok(page.text.includes("Your case study About 30 minutes. At session 3. You get a case from your pack at the end of the previous session."), page.text);
+  });
+
   test("Home's card for a week in sections says the week page's count, in its words", async () => {
     // Week 3 with its This week taken out: drawn, and counted everywhere, by its three sections.
     const stored = w.world.db.read(`courseRuns/${RUN.agi}/weeks/w03`);

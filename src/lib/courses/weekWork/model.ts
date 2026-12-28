@@ -1,5 +1,6 @@
 import { allBlocks, partsOf, type ChooseOneBlock, type WeekBlock } from "../weekBlocks/model";
 import { handInIdsOf, handInsOf, isCounted, noNeeds, taskDone, type DoneState, type TaskNeeds } from "../weekBlocks/progress";
+import { drawnInSections } from "../weekBlocks/sections";
 import type { DueBy, WeekDue } from "./sessionDue";
 import { asIfGiven, type WaitingPart } from "./waiting";
 
@@ -393,8 +394,13 @@ export type NotDone =
   | { kind: "steps"; count: number }
   /** `picked`: they have a pack and its reading is not ticked; `byYou`: the person picks it (otherwise it is given out). */
   | { kind: "pack"; title: string; picked: boolean; byYou: boolean }
-  /** `empty`: nothing written in any of its boxes; otherwise some of them. */
-  | { kind: "reflection"; partNumber: number | null; empty: boolean }
+  /**
+   * `empty`: nothing written in any of its boxes; otherwise some of them.
+   * `inSections`: the week is drawn in sections (`drawnInSections`), whose
+   * page heads its part "Section N", so the line names it so; absent on a
+   * week drawn as it always was, which says "part N" as it always did.
+   */
+  | { kind: "reflection"; partNumber: number | null; empty: boolean; inSections?: true }
   | { kind: "boxes"; title: string; empty: number }
   | { kind: "answer"; emptyBoxes: number; boxes: number }
   | { kind: "talk" }
@@ -435,6 +441,8 @@ export function weekCheck(blocks: readonly WeekBlock[], tasks: readonly TaskNeed
   partsOf(blocks).forEach((part, index) => {
     for (const child of part.blocks) partNumber.set(child.id, index + 1);
   });
+  // A week drawn in sections names its parts as its page does: "section 3".
+  const inSections = drawnInSections(blocks);
 
   const out: NotDone[] = [];
   const readings: string[] = [];
@@ -457,7 +465,7 @@ export function weekCheck(blocks: readonly WeekBlock[], tasks: readonly TaskNeed
   for (const block of everything) {
     if (block.type === "reflection" && block.prompts.some((prompt) => !state.isWritten(prompt.id))) {
       const empty = block.prompts.every((prompt) => !state.isWritten(prompt.id));
-      out.push({ kind: "reflection", partNumber: partNumber.get(block.id) ?? null, empty });
+      out.push({ kind: "reflection", partNumber: partNumber.get(block.id) ?? null, empty, ...(inSections ? { inSections: true as const } : {}) });
     } else if (block.type === "fillIn") {
       const empty = block.groups.flatMap((group) => group.boxes).filter((box) => !state.isWritten(box.id)).length;
       if (empty > 0) out.push({ kind: "boxes", title: block.title.trim(), empty });

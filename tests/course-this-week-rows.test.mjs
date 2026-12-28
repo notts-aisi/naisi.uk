@@ -23,15 +23,18 @@
  *
  * Every week here is made up, from the fixtures already in the tree.
  */
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { sectionedWeekBlocks, syntheticWeekBlocks } from "./lib/weekBlocksFixture.mjs";
 import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 import { weekSixBlocks } from "./lib/weekSixWorld.mjs";
 import { remindWeek } from "./lib/remindWeek.mjs";
-import { RUN as WRITTEN_RUN, writtenSeed } from "./lib/writtenAnswersWorld.mjs";
+import { NOW, RUN as WRITTEN_RUN, writtenSeed } from "./lib/writtenAnswersWorld.mjs";
 import { courseworkWeekDoc } from "../scripts/e2e-fixtures/worlds/course-hub-term.mjs";
+
+// The worlds' fixtures are read here, never a world: the clock is pinned all the same, as for any suite on a dated world.
+mock.timers.enable({ apis: ["Date"], now: NOW });
 
 const { loadTs } = createLoader({ stubs: [["server-only", "export {};"]] });
 const rowsLib = await loadTs("lib/courses/weekBlocks/thisWeekRows.ts");
@@ -43,6 +46,8 @@ const packs = await loadTs("lib/courses/packsAndCases/model.ts");
 const paste = await loadTs("lib/courses/weekBlocks/paste.ts");
 const markdownWrite = await loadTs("lib/courses/weekBlocks/markdownWrite.ts");
 const weekTime = await loadTs("lib/courses/weekTime.ts");
+const workWords = await loadTs("lib/courses/weekWork/words.ts");
+const emailWords = await loadTs("lib/courses/weekEmails/words.ts");
 
 /** A week as a lead loads it: written out as Markdown and pasted back against itself, so This week's covers are the paste's. */
 function pasted(n, title, blocks) {
@@ -358,5 +363,31 @@ describe("5. how long a week takes, for the group email and the getting-ready pa
       .map((part) => ({ ...part, blocks: part.blocks.map((child) => (child.type === "task" && child.minutes === null ? { ...child, minutes: 10 } : child)) }));
     assert.equal(weekTime.weekReadingTime(published(timed)), "45 min");
     assert.equal(weekTime.weekReadingTime({ ...published(twinOf(TABLE_WEEKS[1][1])), published: false }), null, "a week not published");
+  });
+});
+
+describe("6. a week in sections names a section as its page heads it; a week with its own table, a part", () => {
+  test("what is left of a reflection says \"section N\" on a week in sections and \"part N\" on the same week with its table", () => {
+    const blocks = TABLE_WEEKS[1][1];
+    const nothing = stateOf(blocks, []);
+    const lines = (week) => emailWords.weekLeftWords(emails.weekLeft({ blocks: week, tasks: rowsLib.weekTaskNeeds(week), state: nothing }));
+    const asTable = lines(blocks);
+    const inSections = lines(twinOf(blocks));
+    assert.deepEqual(asTable.filter((line) => /reflection/.test(line)), ["Your part 1 reflection is empty.", "Your part 2 reflection is empty.", "Your part 3 reflection is empty."]);
+    assert.deepEqual(inSections.filter((line) => /reflection/.test(line)), ["Your section 1 reflection is empty.", "Your section 2 reflection is empty.", "Your section 3 reflection is empty."]);
+    // That one word and nothing else.
+    assert.deepEqual(inSections.map((line) => line.replace(/^Your section (\d) /, "Your part $1 ")), asTable);
+  });
+
+  test("the check's line, each way it is said", () => {
+    const line = (item) => workWords.notDoneWords({ kind: "reflection", ...item });
+    assert.equal(line({ partNumber: 3, empty: true }), "Your part 3 reflection is empty.");
+    assert.equal(line({ partNumber: 3, empty: false }), "Your part 3 reflection isn’t finished.");
+    assert.equal(line({ partNumber: 3, empty: true, inSections: true }), "Your section 3 reflection is empty.");
+    assert.equal(line({ partNumber: 3, empty: false, inSections: true }), "Your section 3 reflection isn’t finished.");
+    assert.equal(line({ partNumber: null, empty: true, inSections: true }), "A reflection is empty.");
+    // A week with its own table carries no mark of sections at all, so what travels for it is what always did.
+    const table = weekWork.weekCheck(TABLE_WEEKS[1][1], rowsLib.weekTaskNeeds(TABLE_WEEKS[1][1]), stateOf(TABLE_WEEKS[1][1], []));
+    assert.ok(table.filter((item) => item.kind === "reflection").every((item) => !("inSections" in item)));
   });
 });
