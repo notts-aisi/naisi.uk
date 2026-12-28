@@ -946,11 +946,13 @@ test("COLUMN: a screen leads see draws the column only when its page hands it th
   const code = (path) => TREE.get(path).code;
   // The hooks ask nothing without the course.
   const hooks = code("features/admin/flags/CourseFlags.tsx");
-  assert.match(hooks, /if \(!roundId \|\| !programmeId\) return;\s*try \{\s*const answer = await openCourseMarks\(roundId, programmeId, list\);/);
-  assert.match(hooks, /if \(drawn\.current \|\| !roundId \|\| !programmeId\) return;/);
+  // CHANGED ON PURPOSE: each asking takes its turn first, so an older answer is dropped, and the first waits for the list.
+  assert.match(hooks, /if \(!roundId \|\| !programmeId\) return;\s*const turn = \+\+turns\.current;\s*try \{\s*const answer = await openCourseMarks\(roundId, programmeId, list\);/);
+  assert.match(hooks, /if \(drawn\.current \|\| !roundId \|\| !programmeId \|\| !listDrawn\) return;/);
+  assert.match(hooks, /const redraw = useCallback\(async \(\) => \{\s*if \(!roundId \|\| !programmeId\) return;/);
   // All applications: handed `flags` by its screen for an admin alone, from the page for an admin alone.
   const all = code("features/applications/intakeReview/AllApplications.tsx");
-  assert.match(all, /const adminFlags = useApplicationsFlags\(flags \?\? null\);/);
+  assert.match(all, /const adminFlags = useApplicationsFlags\(flags \?\? null, view !== null\);/);
   for (const drawn of ["<NotOfferedStrip", "<FlagFilters", "<FlagsProblem", "<FlagColumnHeading", "<FlagMarkCell", "{FLAG_LIST_FOOT}"]) {
     const at = all.indexOf(drawn);
     assert.ok(at > -1, `All applications no longer draws ${drawn}`);

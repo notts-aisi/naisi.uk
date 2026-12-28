@@ -27,7 +27,11 @@
  *  6. The words, exactly, and their variants.
  *  7. The screens: for the lead, no column, no filter, no strip and no line;
  *     for an admin, the column, the filters (each count the rows it shows)
- *     and the strip, drawn from the answer.
+ *     and the strip, drawn from the answer, and nothing of them, no number,
+ *     before it or after a read that failed. The column asked once the list
+ *     is drawn and again each time it is fetched again, each a recorded
+ *     opening, an older answer dropped (the hook run between drawings by
+ *     hand, `hooks`).
  *
  * Every person, reason and day here is made up for this file.
  */
@@ -57,6 +61,7 @@ const choicesRoute = await loadTs(join("app", "api", "admin", "flags", "choices"
 const listRoute = await formRoute("programmes", "[programmeId]", "review");
 const decideRoute = await formRoute("programmes", "[programmeId]", "decide", "applications", "[uid]");
 const sendRoute = await formRoute("programmes", "[programmeId]", "decide", "send");
+const interviewRoute = await formRoute("programmes", "[programmeId]", "decide", "interview");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
 const columns = await lib("applications", "adminFlags", "lists.ts");
 const hub = await lib("applications", "people", "hubLoad.ts");
@@ -164,6 +169,19 @@ async function decideAll() {
   await ok(call("zach", sendRoute.POST, P, { body: { uid: "tariq", message: "" } }));
 }
 
+/** Somebody put on the waiting list through the real routes as an admin: decided, then sent. */
+async function waitList(uid) {
+  assert.equal((await call("zach", decideRoute.PUT, { ...P, uid }, { body: { kind: "decide", outcome: "waiting-list" } })).status, 200);
+  assert.equal((await call("zach", sendRoute.POST, P, { body: { uid, message: "" } })).status, 200);
+}
+
+/** Somebody invited to interview through the real route as an admin, in person, well ahead. */
+async function inviteToInterview(uid) {
+  const body = { uid, mode: "in-person", day: "2099-02-04", time: "14:00", place: "A room on campus", link: "", message: "Come and talk to us." };
+  const answer = await call("zach", interviewRoute.POST, P, { body });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+}
+
 const openings = () =>
   world.db
     .paths()
@@ -185,6 +203,54 @@ const NOTHING_OF_A_FLAG = /zq5521|missed three|Quill|quill|2099|zq1100|zq2200|pl
 const applications = (who, extra = {}) => call(who, applicationsRoute.POST, P, extra);
 const people = (who, params = P, extra = {}) => call(who, peopleRoute.POST, params, extra);
 
+/** Every stylesheet a module under `src` imports, by the specifier it is imported by. */
+const SHEETS = new Set();
+for (const file of walkSource(SRC)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) SHEETS.add(specifier);
+const SHEET_STUBS = [...SHEETS].map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]);
+
+let hooksLoader = null;
+/**
+ * A React of five hooks, enough to run a client hook or component between drawings by hand, with no browser: state,
+ * refs, ids and callbacks by the order they are called, and effects run after each drawing when what they depend on
+ * changes. Every other export is React's own. `load` loads a file under `src` against it; `draw(fn)` is one drawing,
+ * `settle()` lets what it asked answer. Each call starts a fresh set of hooks.
+ */
+function hooks() {
+  if (!hooksLoader) {
+    const real = ReactModule.default ?? ReactModule;
+    globalThis.__flagColumnsHookReact = real;
+    const OWN = ["useState", "useRef", "useCallback", "useEffect", "useId"];
+    const names = Object.keys(real).filter((name) => /^[A-Za-z_$][\w$]*$/.test(name) && name !== "default" && !OWN.includes(name));
+    const stub = [
+      "const R = globalThis.__flagColumnsHookReact;",
+      "const H = () => globalThis.__flagColumnsHooks;",
+      "export default R;",
+      `export const { ${names.join(", ")} } = R;`,
+      "const slot = (make) => { const h = H(); const at = h.at++; if (!(at in h.slots)) h.slots[at] = make(); return h.slots[at]; };",
+      "export function useState(init) { const s = slot(() => ({ value: typeof init === 'function' ? init() : init })); return [s.value, (next) => { s.value = typeof next === 'function' ? next(s.value) : next; }]; }",
+      "export function useRef(init) { return slot(() => ({ current: init })); }",
+      "export function useCallback(fn) { H().at++; return fn; }",
+      "export function useId() { H().at++; return 'bar'; }",
+      "export function useEffect(fn, deps) { const s = slot(() => ({ deps: null })); if (!s.deps || deps.length !== s.deps.length || deps.some((d, k) => !Object.is(d, s.deps[k]))) { s.deps = deps; H().queue.push(fn); } }",
+    ].join("\n");
+    hooksLoader = createLoader({ stubs: new Map([["server-only", "export {};"], ["react", stub], ["next/link", "export default () => null;"], ...SHEET_STUBS]) }).loadTs;
+  }
+  const state = { slots: [], at: 0, queue: [] };
+  globalThis.__flagColumnsHooks = state;
+  return {
+    load: hooksLoader,
+    draw(fn) {
+      state.at = 0;
+      const out = fn();
+      for (const effect of state.queue.splice(0)) effect();
+      return out;
+    },
+    async settle() {
+      for (let at = 0; at < 60; at += 1) await new Promise((resolve) => setImmediate(resolve));
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 describe("1. as an admin, an intake's All applications", () => {
   test("each flagged person on the admin's own list: their kinds, the newest's subject, in the list's order; recorded first", async () => {
@@ -202,7 +268,7 @@ describe("1. as an admin, an intake's All applications", () => {
       { uid: "tariq", kinds: ["prioritise"], about: OLDER_ABOUT },
     ]);
     // Where the prioritised stand: Bea to decide, Ines on hold, Cora's offer and Dina's decision waiting; Tariq told.
-    assert.deepEqual(answer.body.notOffered, { toDecide: 1, onHold: 1, offersReady: 1, othersReady: 1, first: "ines" });
+    assert.deepEqual(answer.body.notOffered, { toDecide: 1, onHold: 1, interview: 0, waitingList: 0, offersReady: 1, othersReady: 1, first: "ines" });
     assert.deepEqual(Object.keys(answer.body).sort(), ["marks", "notOffered"]);
     // One opening, naming exactly the people answered a kind, the admin and where.
     assert.equal(openings().length, before + 1);
@@ -223,6 +289,41 @@ describe("1. as an admin, an intake's All applications", () => {
     await call("zach", decideRoute.PUT, { ...P, uid: "cora" }, { body: { kind: "decide", outcome: "accept" } });
     const list = await call("zach", listRoute.GET, P, { query: "?view=all" });
     assert.equal(list.body.view.rows.find((row) => row.uid === "cora").decision.label, columns.OFFER_READY_PILL);
+  });
+
+  test("every prioritised person on the waiting list is counted, so the strip is drawn", async () => {
+    reset(seed());
+    for (const uid of ["ines", "cora", "bea", "dina", "tariq"]) await waitList(uid);
+    const answer = await applications("zach");
+    assert.deepEqual(answer.body.notOffered, { toDecide: 0, onHold: 0, interview: 0, waitingList: 5, offersReady: 0, othersReady: 0, first: "ines" });
+    assert.equal(words.notOfferedHead(answer.body.notOffered), "5 prioritised applicants haven’t been offered a place yet.");
+    assert.equal(words.notOfferedLine(answer.body.notOffered), "Five are on the waiting list.");
+  });
+
+  test("one invited to interview is counted beside the others", async () => {
+    reset(seed());
+    await decideAll();
+    await inviteToInterview("bea");
+    const answer = await applications("zach");
+    // Bea invited to interview, Ines on hold, Cora's offer and Dina's decision waiting to be sent; Tariq told.
+    assert.deepEqual(answer.body.notOffered, { toDecide: 0, onHold: 1, interview: 1, waitingList: 0, offersReady: 1, othersReady: 1, first: "ines" });
+    assert.equal(
+      words.notOfferedLine(answer.body.notOffered),
+      "One is on hold, one is invited to interview, one offer is ready to send, and one other decision is ready to send.",
+    );
+  });
+
+  test("Open the first is the one sent longest ago, whichever part they are in", async () => {
+    reset(seed());
+    // Ines sent first and now on the waiting list, Cora sent next and invited to interview, the others to decide.
+    await waitList("ines");
+    await inviteToInterview("cora");
+    assert.equal((await applications("zach")).body.notOffered.first, "ines");
+    // Ines offered a place, the offer sent: no longer counted, and the next sent is first, whatever part.
+    assert.equal((await call("zach", decideRoute.PUT, { ...P, uid: "ines" }, { body: { kind: "decide", outcome: "accept" } })).status, 200);
+    assert.equal((await call("zach", sendRoute.POST, P, { body: { uid: "ines", message: "" } })).status, 200);
+    const answer = await applications("zach");
+    assert.deepEqual(answer.body.notOffered, { toDecide: 3, onHold: 0, interview: 1, waitingList: 0, offersReady: 0, othersReady: 0, first: "cora" });
   });
 });
 
@@ -385,7 +486,7 @@ describe("6. the words", () => {
   });
 
   test("the strip says how many and where they stand, for one and for several", () => {
-    const counts = (toDecide, onHold, offersReady, othersReady) => ({ toDecide, onHold, offersReady, othersReady });
+    const counts = (toDecide, onHold, offersReady, othersReady, interview = 0, waitingList = 0) => ({ toDecide, onHold, interview, waitingList, offersReady, othersReady });
     assert.equal(words.notOfferedHead(counts(1, 1, 1, 0)), "3 prioritised applicants haven’t been offered a place yet.");
     assert.equal(words.notOfferedLine(counts(1, 1, 1, 0)), "One is to decide, one is on hold, and one offer is ready to send.");
     assert.equal(words.notOfferedLine(counts(1, 1, 1, 1)), "One is to decide, one is on hold, one offer is ready to send, and one other decision is ready to send.");
@@ -398,9 +499,18 @@ describe("6. the words", () => {
     assert.equal(words.notOfferedLine(counts(0, 1, 0, 0)), "Their application is on hold.");
     assert.equal(words.notOfferedLine(counts(0, 0, 1, 0)), "Their offer is ready to send.");
     assert.equal(words.notOfferedLine(counts(0, 0, 0, 1)), "Their decision is ready to send.");
+    // Told a decision that is still open: invited to interview, or on the waiting list.
+    assert.equal(words.notOfferedLine(counts(0, 0, 0, 0, 1, 0)), "They are invited to interview.");
+    assert.equal(words.notOfferedLine(counts(0, 0, 0, 0, 0, 1)), "They are on the waiting list.");
+    assert.equal(words.notOfferedHead(counts(0, 0, 0, 0, 2, 3)), "5 prioritised applicants haven’t been offered a place yet.");
+    assert.equal(words.notOfferedLine(counts(0, 0, 0, 0, 2, 3)), "Two are invited to interview and three are on the waiting list.");
+    assert.equal(
+      words.notOfferedLine(counts(1, 1, 1, 0, 1, 1)),
+      "One is to decide, one is on hold, one is invited to interview, one is on the waiting list, and one offer is ready to send.",
+    );
   });
 
-  test("the new files carry no dash, no gendered pronoun and no word for a kind of wrongdoing", () => {
+  test("the new files carry no dash, no gendered pronoun and not the one word the house style bans", () => {
     const files = [
       "features/admin/flags/courseFlagWords.ts",
       "features/admin/flags/CourseFlags.tsx",
@@ -467,8 +577,8 @@ describe("7. on the screens", () => {
   const NO_FILTER = { stage: "", batch: "", lean: "", score: "", late: "", ranked: "", flagged: false, q: "" };
   const NEW_WORDS = /Admins only|Prioritised|Deprioritised|Open the first|A flag doesn’t change|haven’t been offered|>Flag</;
 
-  /** All applications' state once its requests have answered: [view, error, access markers, marks, notOffered, problem, only]. */
-  const ALL_STATE = { marks: 3, notOffered: 4, only: 6 };
+  /** All applications' state once its requests have answered: [view, error, marks, notOffered, problem, access markers, only]. */
+  const ALL_STATE = { marks: 2, notOffered: 3, problem: 4, only: 6 };
 
   async function screens() {
     reset(seed());
@@ -498,12 +608,12 @@ describe("7. on the screens", () => {
     const { all, marks, AllApplications } = await screens();
     const props = { paths: PATHS, initial: all, admin: true, flags: { roundId: TERM, programmeId: INTAKE }, filters: NO_FILTER, onFilters: () => {} };
     const byUid = new Map(marks.marks.map((mark) => [mark.uid, mark]));
-    // Before the column's answer: the heading, the filters at nought and the line; no pill, no strip.
+    // CHANGED ON PURPOSE: before the column's answer, the heading and the line, and no filter, no number, no pill and
+    // no strip (the filters were drawn at nought before it answered).
     const asking = renderToStaticMarkup(createElement(AllApplications, props));
     assert.match(text(asking), /Flag Admins only/);
-    assert.match(text(asking), /Prioritised 0 Deprioritised 0 Admins only/);
+    assert.doesNotMatch(text(asking), /Prioritised|Deprioritised|Prioritise|haven’t been offered|Open the first/);
     assert.ok(asking.includes(words.FLAG_LIST_FOOT));
-    assert.ok(!asking.includes("haven’t been offered"));
     // Answered: each row its pills and subject; the strip with the first to open.
     const answered = drawWith({ [ALL_STATE.marks]: byUid, [ALL_STATE.notOffered]: marks.notOffered }, createElement(AllApplications, props));
     const plain = text(answered);
@@ -524,6 +634,102 @@ describe("7. on the screens", () => {
     // The reviewers' own flags are where they were, under their own heading, apart from the admins'.
     assert.match(plain, /Applicant Stage Reviews Score Leans Flags Notes Decision Flag Admins only/);
     assert.ok(plain.includes("Flagged · "));
+  });
+
+  test("after a read that failed, an admin's All applications draws its words and Try again, and nothing else of the column", async () => {
+    const { all, marks, AllApplications } = await screens();
+    const props = { paths: PATHS, initial: all, admin: true, flags: { roundId: TERM, programmeId: INTAKE }, filters: NO_FILTER, onFilters: () => {} };
+    const byUid = new Map(marks.marks.map((mark) => [mark.uid, mark]));
+    const failed = "We couldn’t record that you opened the list, so it stays closed. Try again.";
+    // Whether or not an older answer is still held, and with a filter chosen: every row, and no pill, filter, number or strip.
+    for (const values of [{ [ALL_STATE.problem]: failed }, { [ALL_STATE.marks]: byUid, [ALL_STATE.notOffered]: marks.notOffered, [ALL_STATE.problem]: failed, [ALL_STATE.only]: "prioritise" }]) {
+      const html = drawWith(values, createElement(AllApplications, props));
+      const plain = text(html);
+      assert.ok(plain.includes(`${failed} Try again`), "the problem and Try again are not drawn");
+      assert.doesNotMatch(plain, /Prioritised|Deprioritised|Prioritise|haven’t been offered|Open the first/);
+      assert.deepEqual([...html.matchAll(/href="[^"]*\/applications\/([^"]+)"[^>]*class="applicant"/g)].map((m) => m[1]), all.rows.map((row) => row.uid));
+    }
+  });
+
+  test("the column is asked once the list is drawn, asked again each time it is fetched again, and an older answer never lands", async (t) => {
+    // The read made to fail logs why, as the route does in production.
+    t.mock.method(console, "error", () => {});
+    const harness = hooks();
+    const { useApplicationsFlags } = await harness.load("features/admin/flags/CourseFlags.tsx");
+    const draw = (course, listDrawn) => harness.draw(() => useApplicationsFlags(course, listDrawn));
+    const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    const realFetch = globalThis.fetch;
+    let asked = 0;
+    globalThis.fetch = async () => {
+      asked += 1;
+      const answer = await applications("zach");
+      return json(answer.body, answer.status);
+    };
+    try {
+      reset(seed());
+      await decideAll();
+      const course = { roundId: TERM, programmeId: INTAKE };
+      // Nothing is asked before the list is drawn; once it is, one asking, and nothing is held until it answers.
+      let state = draw(course, false);
+      assert.equal(asked, 0);
+      state = draw(course, true);
+      assert.equal(asked, 1);
+      assert.deepEqual([state.marks, state.notOffered, state.problem], [null, null, null]);
+      await harness.settle();
+      state = draw(course, true);
+      assert.equal(state.marks.size, 6);
+      assert.equal(state.notOffered.first, "ines");
+      // Drawn again over the same list: no second asking.
+      state = draw(course, true);
+      assert.equal(asked, 1);
+      // The list fetched again: what was held is put away at once, and the column is asked again, a second opening.
+      const again = state.redraw();
+      state = draw(course, true);
+      assert.deepEqual([state.marks, state.notOffered, state.problem], [null, null, null]);
+      await again;
+      state = draw(course, true);
+      assert.equal(asked, 2);
+      assert.equal(state.marks.size, 6);
+      assert.deepEqual(listOpenings().map((row) => row.where), ["applications", "applications"]);
+      // A read that fails: nothing of the column is held but its words.
+      logFails();
+      await state.draw();
+      state = draw(course, true);
+      assert.deepEqual([state.marks, state.notOffered, state.problem], [null, null, "We couldn’t record that you opened the list, so it stays closed. Try again."]);
+      // Two askings whose answers come back the other way round: the older one is dropped.
+      const held = [];
+      globalThis.fetch = () => new Promise((resolve) => held.push(resolve));
+      const older = state.draw();
+      const newer = state.redraw();
+      held[1](json({ marks: [{ uid: "bea", kinds: ["record"] }], notOffered: null }));
+      await newer;
+      held[0](json({ marks: [{ uid: "cora", kinds: ["prioritise"] }], notOffered: null }));
+      await older;
+      state = draw(course, true);
+      assert.deepEqual([[...state.marks.keys()], state.problem], [["bea"], null]);
+      // Nothing is ever asked for a reader not handed the intake.
+      const lead = hooks();
+      let strayed = 0;
+      globalThis.fetch = async () => {
+        strayed += 1;
+        throw new Error("asked");
+      };
+      const none = lead.draw(() => useApplicationsFlags(null, true));
+      await none.redraw();
+      await none.draw();
+      assert.equal(strayed, 0);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test("All applications asks the column again each time its list is fetched again", () => {
+    const source = readFileSync(join(SRC, "features", "applications", "intakeReview", "AllApplications.tsx"), "utf8");
+    const from = source.indexOf("const fetchNow = useCallback(");
+    const fetchNow = source.slice(from, source.indexOf("useEffect(() => {", from));
+    assert.ok(from > -1 && fetchNow.indexOf("setView(") > -1, "All applications no longer fetches its list");
+    assert.ok(fetchNow.indexOf("setView(") < fetchNow.indexOf("void redraw();"), "a list fetched again does not ask its column again");
+    assert.match(source, /const adminFlags = useApplicationsFlags\(flags \?\? null, view !== null\);/);
   });
 
   test("the People tab: no column for the lead; for an admin the kinds alone, drawn from the answer", async () => {
