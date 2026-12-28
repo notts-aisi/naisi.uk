@@ -847,6 +847,29 @@ describe("4. counts by This week's tasks", () => {
     assert.ok(page.text.includes("Your case study About 30 minutes. At session 3. You get a case from your pack at the end of the previous session."), page.text);
   });
 
+  test("the rail of a week in sections says when each section is due: before, the day before, and the case study at the session, as its table said each", async () => {
+    const doc = syntheticWeekDoc({ weekNumber: 3 });
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, doc);
+    const boxOf = (html) => {
+      const from = html.indexOf('class="thisWeek"');
+      return textOf(html.slice(from, html.indexOf("</section>", from)));
+    };
+    const box = boxOf((await w.weekPage("chloe", 3)).html);
+    for (const line of ["Before your session, Tue 17 Nov", "By the end of Mon 16 Nov", "At your session, Tue 17 Nov"]) assert.ok(box.includes(line), `the table: ${box}`);
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...doc, blocks: doc.blocks.filter((block) => block.type !== "thisWeek") });
+    const html = (await w.weekPage("chloe", 3)).html;
+    const from = html.indexOf('aria-label="This week’s sections"');
+    const rail = textOf(html.slice(from, html.indexOf("</nav>", from)));
+    for (const line of [
+      "Start with a base rate About 20 minutes · tick both pieces and write a sentence or two Before your session, Tue 17 Nov",
+      "Your forecast, the week’s written answer About 30 minutes · send your answer By the end of Mon 16 Nov",
+      "Plan and pitch About 40 minutes · tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk At your session, Tue 17 Nov",
+      "Your case study get ready for your talk At your session, Tue 17 Nov",
+    ]) {
+      assert.ok(rail.includes(line), `the rail: ${rail}`);
+    }
+  });
+
   test("Home's card for a week in sections says the week page's count, in its words", async () => {
     // Week 3 with its This week taken out: drawn, and counted everywhere, by its three sections.
     const stored = w.world.db.read(`courseRuns/${RUN.agi}/weeks/w03`);

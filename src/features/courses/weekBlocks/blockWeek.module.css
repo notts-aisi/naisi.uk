@@ -1345,6 +1345,13 @@
   color: var(--color-text-muted);
 }
 
+/* When a section is due, its own line under its time and what finishes it. */
+.sectionRow .taskWhen {
+  display: block;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
 .sectionItem > .taskWhen,
 .sectionItem > .taskDone,
 .sectionItem > p {

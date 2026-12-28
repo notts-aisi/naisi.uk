@@ -663,6 +663,22 @@ describe("7. week 1's page, drawn for somebody holding a place before groups go 
     world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
     assert.ok((await drawWeekOne()).text.includes("Due by the end of the day before your first session."));
   });
+
+  test("week 1 in sections, before groups go out: each section in the rail says its rule for the first session, with no day", async () => {
+    weekOneInSections();
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
+    const railOf = (html) => {
+      const from = html.indexOf('aria-label="This week’s sections"');
+      return html.slice(from, html.indexOf("</nav>", from)).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+    };
+    let rail = railOf((await drawWeekOne()).html);
+    assert.ok(rail.includes("Start with what you think About 5 minutes · write a sentence or two Before your first session"), rail);
+    assert.ok(rail.includes("Your answer About 30 minutes · send your answer By noon the day before your first session"), rail);
+    assert.doesNotMatch(rail, /Oct|Nov/);
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
+    rail = railOf((await drawWeekOne()).html);
+    assert.ok(rail.includes("send your answer By the end of the day before your first session"), rail);
+  });
 });
 
 // ---------------------------------------------------------------------------

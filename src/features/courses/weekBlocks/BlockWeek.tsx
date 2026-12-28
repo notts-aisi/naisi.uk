@@ -60,7 +60,7 @@ import {
 } from "@/lib/courses/weekBlocks/model";
 import { safeSourceUrl } from "@/lib/courses/weekBlocks/prose";
 import { drawnInSections, weekSections, type SectionRow } from "@/lib/courses/weekBlocks/sections";
-import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
+import { thisWeekRows, weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import {
   NEXT_SECTION,
   SECTIONS_NAV,
@@ -847,10 +847,28 @@ export default function BlockWeek({
     return { hasCases: talk.groups.some((group) => group.cases.length > 0), caseTitle: found ? found.item.title : null, ready: picks.isReady(talk.id) };
   };
 
+  /**
+   * When a row of This week in sections is due, in the words a This week its author wrote says it
+   * (`taskWhenWords`): its rule from the one reader of This week, the day for the reader's own group from
+   * the overview's row for it (matched by place and title, as an author's rows are), and the course's
+   * day-before time. With no day to give (no group yet, or nobody's group) the rule alone. A row with
+   * nothing anybody could finish has nothing due, and says nothing.
+   */
+  const whenOfRow = new Map(thisWeekRows(blocks).rows.map((row) => [row.key, row.when] as const));
+  const overviewSectionRows = overviewWeek?.thisWeek?.shape === "sections" ? overviewWeek.thisWeek.rows : [];
+  const dueLineOf = (row: SectionRow, index: number): string | null => {
+    const when = whenOfRow.get(row.id);
+    if (!row.counted || !when) return null;
+    const fromOverview = overviewSectionRows[index];
+    const due = fromOverview && fromOverview.type === "task" && fromOverview.what === row.title ? fromOverview.due : null;
+    return taskWhenWords(when, due, { first, todayKey, dayBeforeTime: overviewWeek?.thisWeek?.dayBeforeTime ?? null });
+  };
+
   // This week, worked out from the sections, counting them: a week in sections has no This week of its own.
   const thisWeekNode = sectioned ? (
     <SectionsThisWeek
       rows={sections.rows}
+      dueLineOf={dueLineOf}
       totalMinutes={sections.totalMinutes}
       count={
         participant && sectionCounts.of > 0
@@ -1249,6 +1267,7 @@ function SectionsThisWeek({
   onPick,
   waitsOf,
   lineOf,
+  dueLineOf,
 }: {
   rows: readonly SectionRow[];
   totalMinutes: number | null;
@@ -1263,6 +1282,8 @@ function SectionsThisWeek({
   waitsOf: (row: SectionRow) => boolean;
   /** A row's line about the reader's own work in it (a written answer, boxes started, a slip waiting), or null. */
   lineOf: (row: SectionRow) => ReactNode;
+  /** When the row is due ("Before your session, Tue 17 Nov"), or null for a row with nothing due. */
+  dueLineOf: (row: SectionRow, index: number) => string | null;
 }) {
   const thisWeekSectionId = "block-this-week";
   return (
@@ -1276,9 +1297,10 @@ function SectionsThisWeek({
       </div>
       {count && <ProgressBar value={count.done} max={count.of} ariaLabel={count.words} />}
       <ul className={styles.tasks} role="list">
-        {rows.map((row) => {
+        {rows.map((row, index) => {
           const isDone = learner && done(row);
           const line = sectionLineWords(row);
+          const dueLine = dueLineOf(row, index);
           return (
             <li key={row.id} className={styles.sectionItem}>
               <HydratedButton
@@ -1297,6 +1319,7 @@ function SectionsThisWeek({
                     {row.title}
                   </span>
                   {line && <span className={styles.taskMeta}>{line}</span>}
+                  {dueLine && <span className={styles.taskWhen}>{dueLine}</span>}
                 </span>
                 {learner && row.counted && (isDone ? (
                   <Chip tone="success" size="sm">

@@ -301,3 +301,63 @@ describe("3. the programme page, Home's count and the progress page count the se
     );
   });
 });
+
+/** The words of the week page's rail of sections (This week's list), alone. */
+function railOf(html) {
+  const from = html.indexOf('aria-label="This week’s sections"');
+  assert.ok(from >= 0, "the page draws no rail of sections");
+  const to = html.indexOf("</nav>", from);
+  return html
+    .slice(from, to)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The words of the This week box of the same week with its own table, alone. */
+function tableBoxOf(html) {
+  const from = html.indexOf('class="thisWeek"');
+  const to = html.indexOf("</section>", from);
+  return html
+    .slice(from, to)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+describe("4. the rail of sections says when each is due, in the words a table says it", () => {
+  test("a participant: each section's rule with the day for their group, the day before by the course's time", async () => {
+    twin(2);
+    w.at(BEFORE_DUE_2);
+    const rail = railOf((await w.weekPage("chloe", 2)).html);
+    assert.ok(rail.includes("A keeper's diary About 20 minutes · tick the piece Before your session, Tue 10 Nov"), rail);
+    assert.ok(rail.includes("Your lamp plan, the week’s written answer 20 to 40 words · send your answer By noon on Mon 9 Nov"), rail);
+    // On the day itself, and with no time set on the course.
+    w.at("2026-11-09T08:00:00Z");
+    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("By noon today, Mon 9 Nov"));
+    w.world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
+    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("By the end of today, Mon 9 Nov"));
+    w.at(BEFORE_DUE_2);
+    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("send your answer By the end of Mon 9 Nov"));
+  });
+
+  test("the same lines as the same week's own table said them, where it covered every section", async () => {
+    w.at(BEFORE_DUE_2);
+    const box = tableBoxOf((await w.weekPage("chloe", 2)).html);
+    for (const line of ["Before your session, Tue 10 Nov", "By noon on Mon 9 Nov"]) assert.ok(box.includes(line), `the table says: ${box}`);
+    twin(2);
+    const rail = railOf((await w.weekPage("chloe", 2)).html);
+    for (const line of ["Before your session, Tue 10 Nov", "By noon on Mon 9 Nov"]) assert.ok(rail.includes(line), `the rail says: ${rail}`);
+  });
+
+  test("a reader with no place and no group reads each rule with no day, never a blank", async () => {
+    twin(2);
+    w.at(BEFORE_DUE_2);
+    const rail = railOf((await w.weekPage("zach", 2)).html);
+    assert.ok(rail.includes("tick the piece Before your session"), rail);
+    assert.ok(rail.includes("send your answer By noon the day before your session"), rail);
+    assert.doesNotMatch(rail, /Nov/);
+  });
+});
