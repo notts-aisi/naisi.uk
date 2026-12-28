@@ -160,10 +160,14 @@ describe("1. who reaches See it as", () => {
     assert.equal((await open("zach", SeeAs.week, at("facilitator", "03"))).to, `/see-as/${RUN.agi}/facilitator/weeks/1`);
   });
 
-  test("the lead who holds no place still cannot open the member's own week page: See it as widens nothing", async () => {
+  test("the lead who holds no place still cannot open the member's own week page, Start here or the Glossary: See it as widens nothing", async () => {
     const shell = await w.weekShell("claudia", 3);
     assert.notEqual(shell.to, null, "the lead opened the member's own week page");
     assert.equal(shell.component, null);
+    for (const kind of ["start-here", "glossary"]) {
+      const Page = (await loadTs(join("app", "(app)", "learn", "[runId]", kind, "page.tsx"))).default;
+      assert.notEqual((await open("claudia", Page, { runId: RUN.agi })).to, null, `the lead opened the member's own ${kind}`);
+    }
   });
 
   test("Back to my view: the member's own page for an admin; for a lead who cannot open it, the Weeks tab's week", async () => {

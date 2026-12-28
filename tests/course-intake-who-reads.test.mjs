@@ -258,6 +258,19 @@ describe("1. on the intake's run, every line names Tess, the intake's lead, in a
   });
 });
 
+describe("1b. See it as on an intake's run", () => {
+  test("the intake's lead opens it as an admin does, and the other intake's lead is sent away", async () => {
+    for (const who of ["tess", "zach"]) {
+      const text = await (async () => {
+        const page = await serverPage(who, SeeAsWeekPage, { runId: SPRING, role: "participant", n: "1" });
+        return textOf(renderToStaticMarkup(page));
+      })();
+      assert.ok(text.includes("You’re seeing this as a participant. Nothing you type here is saved."), `${who}: ${text.slice(0, 200)}`);
+    }
+    await assert.rejects(serverPage("nadia", SeeAsWeekPage, { runId: SPRING, role: "participant", n: "1" }), (err) => err?.to === "/learn");
+  });
+});
+
 describe("2. on the run the term's other intake names, every line names Nadia, its lead, and never Tess", () => {
   test("a member's week, the preview, Start here, the group page and the page of one question", async () => {
     const pages = await everyPage({ other: true });
