@@ -30,6 +30,7 @@ import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { NOW, RUN, B, makeWeekBlocksPageWorld, textOf, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 import { COURSE } from "./lib/hubAttendanceWorld.mjs";
+import { syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -804,6 +805,29 @@ describe("4. counts by This week's tasks", () => {
     await writeAll("chloe", "k3", "w03");
     card = await w.homeCard("chloe", sources("k3"));
     assert.match(card.text, /Before tonight 1 of 1 done/);
+  });
+
+  test("the programme card on a week in sections: every section with its line, and the case study's row drawn as on the week with its table", async () => {
+    const doc = syntheticWeekDoc({ weekNumber: 3 });
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, doc);
+    const table = await w.programmeHome("chloe");
+    assert.match(table.text, /Waiting: Your case talk Waiting for your case Waiting/);
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...doc, blocks: doc.blocks.filter((block) => block.type !== "thisWeek") });
+    const home = await w.programmeHome("chloe");
+    assert.match(
+      home.text,
+      new RegExp(
+        "This week 0 of 6 sections done Week 3 · How sure are you\\? Thu 12 to Wed 18 Nov " +
+          "1 Not done yet: Start with a base rate About 20 minutes · tick both pieces and write a sentence or two " +
+          "2 Not done yet: Two ways to be wrong About 25 minutes · tick both pieces and write a sentence or two " +
+          "3 Waiting: Your pack 20 to 30 minutes · tick your pick’s reading Waiting for your pack Waiting " +
+          "4 Not done yet: Your forecast, the week’s written answer About 30 minutes · send your answer " +
+          "5 Not done yet: Plan and pitch About 40 minutes · tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk Not ready yet " +
+          "Waiting: Your case study get ready for your talk Waiting for your case Waiting Open week 3",
+      ),
+    );
+    // The same count on the week page's own This week.
+    assert.match((await w.weekPage("chloe", 3)).text, /This week 0 of 6 sections done/);
   });
 
   test("Home's card for a week in sections says the week page's count, in its words", async () => {
