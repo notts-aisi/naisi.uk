@@ -3411,13 +3411,23 @@ and the intake's lead) is the person's own record at the intake with `via: "hand
 sent, and a `result` of a place with no message whose `sentAt` is when it was given (with `groupsBy` while the groups
 have not gone out). It is written with the run's row, count and log line by the accept's own hand-over
 (`decide/handOver.ts`), and with a group the seat by the one first-placement writer (`courses/firstPlacement.ts`), which
-the allocate route calls too. Review never lists it (`factsOf` leaves it out); the places count it; People reads it as
-"Coming", nobody asked, marked "Added by hand"; the Offers view as Not read, Accepted, Accepted; the person's own page
-says email 1's sentences but its last and takes "I can't make it" alone. Warnings (the places, and the placing board's
-own size and two-groups rules) are questions answered with `warningsSeen`; a second place is an admin's unless held
-alongside; for anybody but an admin, a person an admin has marked is refused last, inside the add's transaction, through
-the decide routes' recorded refusal. "No account? Send them a link to join first" (`POST …/people/join-link`) emails
-"Join NAISI" at most once a day for one address and one course, read from the email log; nothing else is stored.
+the allocate route calls too; the seat is written untold, and once the groups have gone out "Add and email" stamps it
+told (with its group) only after its email went, behind a claimed marker on the record (`addedEmail`, as every email
+sent after a commit is), so an email that did not go leaves it for the next publish. Review never lists it (`factsOf`
+leaves it out); the places count it, as coming; People reads it as "Coming", nobody asked, marked "Added by hand"; the
+Offers view as Not read, Accepted, Accepted; the placing readers hold it as coming (asking no answer), so "Ask N
+people" reaches them and the page it links to (`/free`) opens, saving into their own availability record from blank;
+the person's own page says email 1's sentences but its last and takes "I can't make it" alone, and their list and Home
+say email 1's subject as a sentence, never "News on your application". The intake's home never counts it as an
+application started, and it never moves the stage: the stage's "has an offer been sent" counts offers and invitations
+alone (the tabs still offer Groups once anybody holds a place). The add refuses anybody already on the course by any
+door (their record, a seat, or an accepted row on the run), and the found account's card says what the add will do,
+from the same function (`byHand/standing.ts`). Warnings (the places, and the placing board's own size and two-groups
+rules) are questions answered with `warningsSeen`, every yes kept for the rest of the dialog; a second place is an
+admin's unless held alongside; for anybody but an admin, a person an admin has marked is refused last, inside the add's
+transaction, through the decide routes' recorded refusal. "No account? Send them a link to join first" (`POST
+…/people/join-link`) emails "Join NAISI" at most once a day for one address and one course, read from the email log;
+nothing else is stored.
 
 The head of an intake's applications names the early round once the deadline has passed ("Early round: {n} sent by
 {day}. Decisions by {day}." then, only while the intake takes rolling applications by the rule every head asks,

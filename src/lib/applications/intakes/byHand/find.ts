@@ -1,13 +1,16 @@
 import "server-only";
 import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import { runStaffingOf } from "@/lib/courses/runStaffing";
 import type { SessionUser } from "@/lib/firebase/session";
+import { RUN_APPLICATIONS_COLLECTION } from "../../handover/run";
+import { courseApplicationId, normalizeCourseApplication, rowIsServedTo } from "@/lib/firestore/courseApplications";
 import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { normaliseEmail } from "@/lib/firestore/emailDocId";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
-import { normaliseIntakeApplication } from "../apply/normalise";
+import { isId } from "../../keys";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
-import { holdsAPlace } from "../decide/state";
 import type { AddGate } from "./add";
+import { recordStanding, rowStanding, seatStanding } from "./standing";
 import { FOUND_LINE, type FoundState } from "./words";
 
 /**
@@ -18,9 +21,13 @@ import { FOUND_LINE, type FoundState } from "./words";
  * It reads the account list the way the admin's search reads it (every
  * account, four fields of each: the three a name is made of, and the role),
  * or, for an address, the accounts with that address (one equality). Then,
- * for the people found, at most eight, their own record on this intake and
- * their seat on its run, by id, for the card's one line. Refused accounts
- * are not listed, nor is the caller. Each person found is answered with their
+ * for the people found, at most eight, their own record on this intake, their
+ * seat on its run and their row on it, by id, for the card's one line: where
+ * they stand on the course, asked of the one function the add refuses
+ * through (`./standing.ts`), so the card says what the add will do. A row is
+ * read only where it is served to the caller (`rowIsServedTo`, with their own
+ * standing on the run). Refused accounts are not listed, nor is the caller.
+ * Each person found is answered with their
  * uid, their name as the caller is shown it, its initials and the card's one
  * line, and nothing else: never an address, a role, an application or
  * anything about a flag, so the answer is the same for everybody alike.
@@ -81,17 +88,44 @@ export async function findForAdd(
   const shown = hits.slice(0, FOUND_MOST);
   if (shown.length === 0) return [];
 
-  // Where each stands on this course: their own record here, and their seat on its run, by id.
-  const runId = gate.entry.runId && isIdPart(gate.entry.runId) ? gate.entry.runId : null;
-  const records: DocumentSnapshot[] = await db.getAll(
-    ...shown.map((hit) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(at.termId, at.intakeId, hit.uid))),
-  );
-  const seats: DocumentSnapshot[] = runId ? await db.getAll(...shown.map((hit) => db.collection("courseEnrolments").doc(courseEnrolmentId(runId, hit.uid)))) : [];
+  // Where each stands on this course: their own record here, their seat on its run and their row on it, by id.
+  // A run's id holds the join, so it is checked as a whole id.
+  const runId = gate.entry.runId && isId(gate.entry.runId) ? gate.entry.runId : null;
+  const runSnap = runId ? await db.collection("courseRuns").doc(runId).get() : null;
+  const run = runId && runSnap?.exists ? { id: runId, trackLeadUids: (runSnap.data() ?? {}).trackLeadUids } : null;
+  const uids = shown.map((hit) => hit.uid);
+  const [records, seats, onTheRun]: [DocumentSnapshot[], DocumentSnapshot[], Set<string>] = await Promise.all([
+    db.getAll(...uids.map((uid) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(at.termId, at.intakeId, uid)))),
+    run ? db.getAll(...uids.map((uid) => db.collection("courseEnrolments").doc(courseEnrolmentId(run.id, uid)))) : Promise.resolve([]),
+    run ? acceptedRowsServed(db, actor, run, uids) : Promise.resolve(new Set<string>()),
+  ]);
   return shown.map((hit, index) => {
-    const record = records[index]?.exists ? normaliseIntakeApplication(records[index].id, records[index].data()) : null;
-    const seat = seats[index]?.exists ? normalizeCourseEnrolment(seats[index].id, seats[index].data() ?? {}) : null;
-    const onCourse = (record !== null && holdsAPlace(record)) || (seat !== null && seat.role === "learner" && (seat.status === "active" || seat.status === "completed"));
-    const state: FoundState = onCourse ? "here" : record !== null && record.via === "form" ? "applied" : hit.waiting ? "waiting" : "free";
+    const recordSnap = records[index];
+    const record = recordSnap?.exists ? recordStanding(recordSnap.id, (recordSnap.data() ?? {}) as Record<string, unknown>) : null;
+    const seatSnap = seats[index];
+    const seatDoc = seatSnap?.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
+    const seat = seatStanding(seatDoc && seatDoc.uid === hit.uid ? seatDoc : null);
+    const row = rowStanding(onTheRun.has(hit.uid) ? { status: "accepted" } : null);
+    const state: FoundState = record ?? seat ?? row ?? (hit.waiting ? "waiting" : "free");
     return { uid: hit.uid, name: hit.name, initials: initialsOf(hit.name), line: FOUND_LINE[state] };
   });
+}
+
+/**
+ * Which of these people hold an accepted row on the intake's run, by id, among the rows served to the caller
+ * (`rowIsServedTo`, with their own standing on the run, `runStaffingOf`): every row for an admin, and for the
+ * intake's lead the rows their intake's hand-over wrote and those made by hand. Only whether, never anything else of
+ * the row.
+ */
+async function acceptedRowsServed(db: Firestore, actor: SessionUser, run: { id: string; trackLeadUids: unknown }, uids: string[]): Promise<Set<string>> {
+  const staffing = await runStaffingOf(db, actor, run);
+  const snaps: DocumentSnapshot[] = await db.getAll(...uids.map((uid) => db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(run.id, uid))));
+  const out = new Set<string>();
+  for (const snap of snaps) {
+    if (!snap.exists) continue;
+    const row = normalizeCourseApplication(snap.id, snap.data() ?? {});
+    if (row.runId !== run.id || !uids.includes(row.uid) || rowStanding(row) === null || !rowIsServedTo(row, staffing)) continue;
+    out.add(row.uid);
+  }
+  return out;
 }

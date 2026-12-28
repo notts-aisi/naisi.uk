@@ -104,7 +104,7 @@ export type EmailSendKind =
   | "course-certificate"
   // Somebody given a place on an intake by hand, with "Add and email": one
   // email to them saying they have a place ("You have a place on …"). Its own
-  // kind so "was Zainab told they were added" is answerable without reading
+  // kind so "was {first name} told they were added" is answerable without reading
   // subject lines. Its `referenceId` is the term's and the intake's ids.
   | "course-added-by-hand"
   // A link to make an account first, sent to an address with no account so

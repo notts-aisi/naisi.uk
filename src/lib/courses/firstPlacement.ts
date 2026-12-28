@@ -22,10 +22,9 @@ import type { CourseRunDoc } from "@/lib/firestore/courses";
  * ALREADY_EXISTS instead of overwriting. The caller moves the group's count
  * (`memberCount`) by one in the same transaction, as every placement does.
  *
- * `told` is for the add alone: a seat placed once the groups have gone out and
- * emailed its group at once is stamped as Publish stamps a seat it told
- * (`allocatedEmailAt`, with the group it was about, `toldGroupId`). The
- * allocate route never passes it.
+ * The seat is born untold, by both callers. A place given by hand and emailed
+ * once the groups have gone out is stamped told by the add, and only after
+ * that email went (`byHand/add.ts`, `stampToldByHand`).
  */
 export function writeFirstPlacement(
   tx: Transaction,
@@ -33,7 +32,6 @@ export function writeFirstPlacement(
   run: Pick<CourseRunDoc, "id" | "courseId"> & Parameters<typeof joinedWeekFor>[0],
   uid: string,
   group: Pick<CourseGroupDoc, "id"> & NonNullable<Parameters<typeof joinedWeekFor>[1]>,
-  options: { told?: true } = {},
 ): void {
   tx.create(seatRef, {
     runId: run.id,
@@ -45,8 +43,6 @@ export function writeFirstPlacement(
     applicationId: courseApplicationId(run.id, uid),
     // THEIR group's clock, not the run's: see `joinedWeekFor`.
     joinedWeekNumber: joinedWeekFor(run, group),
-    // Told as Publish tells a seat: the stamp, with the group it was about beside it.
-    ...(options.told ? { allocatedEmailAt: FieldValue.serverTimestamp(), toldGroupId: group.id } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });

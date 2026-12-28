@@ -6,7 +6,7 @@ import type { AddedFacts } from "./words";
 /**
  * A group as a place given by hand names it, once the person has been told
  * it: its name, its weekly day and time, and its campus, each only when set
- * ("Your group is Group A, Wednesdays at 6pm, Jubilee."). The email and the
+ * ("Your group is {group}, {day and time}, {campus}."). The email and the
  * person's own page ask this one function. Pure.
  */
 export function groupFactsOf(group: Pick<CourseGroupDoc, "name" | "session" | "campus">): NonNullable<AddedFacts["group"]> {

@@ -26,7 +26,8 @@ import { rateLimit } from "@/lib/rateLimit";
  * limit on presses for the caller, counted for every press alike (429); then
  * one transaction (`addByHand`), which asks who may again and every rule, and
  * answers a warning as a question (409 with `warnings`), never a refusal. The
- * email goes after the commit, to the person alone; the group's facilitators
+ * email goes after the commit, once, to the person alone, and a seat it names
+ * the group of is stamped told only once it went; the group's facilitators
  * are not emailed.
  */
 
@@ -86,6 +87,8 @@ export async function POST(req: Request, ctx: Ctx) {
   const added = outcome.value;
   const first = added.firstName || "them";
   if (!added.emailing) return NextResponse.json({ ok: true, emailed: false, said: W.added(first, false) });
-  const emailed = await sendAddedEmail(added, user, { termId: roundId, intakeId: programmeId });
-  return NextResponse.json({ ok: true, emailed, said: emailed ? W.added(first, true) : W.addedNotEmailed(first) });
+  const emailed = await sendAddedEmail(db, added, user, { termId: roundId, intakeId: programmeId });
+  // An email that named their group and did not go leaves the seat untold: publishing the groups tells them.
+  const said = emailed ? W.added(first, true) : added.tells ? W.addedNotEmailedUntold(first) : W.addedNotEmailed(first);
+  return NextResponse.json({ ok: true, emailed, said });
 }

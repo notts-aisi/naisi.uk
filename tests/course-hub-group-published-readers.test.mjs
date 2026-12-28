@@ -110,18 +110,25 @@ const RULE_HOME = "lib/firestore/courseEnrolments.ts";
 const READERS = {
   "lib/applications/intakes/byHand/add.ts": {
     kind: "writer",
-    proof: ['const seatRef = db.collection("courseEnrolments").doc(courseEnrolmentId(plan.runId, uid));', 'if (seat.role === "facilitator") {'],
+    told: 1,
+    proof: [
+      'const seatRef = db.collection("courseEnrolments").doc(courseEnrolmentId(plan.runId, uid));',
+      'if (seat?.role === "facilitator" && groupId) return refuse(409, W.facilitatesHere(first));',
+      "seat.groupId !== tells.groupId || placementIsTold(seat)",
+    ],
     why:
       "giving a place by hand reads the person's own seat on the intake's run by id, only to refuse somebody already on it, " +
       "whose place there ended or who facilitates there, and writes a first placement through the one writer; its answer " +
-      "names no group of anybody's, and it shows nobody a placement",
+      "names no group of anybody's, and it shows nobody a placement. Once the email that named their group went, it " +
+      "stamps that seat told, asking placementIsTold first so a seat told already is left as it is",
   },
   "lib/applications/intakes/byHand/find.ts": {
     kind: "staff",
-    proof: ['seat !== null && seat.role === "learner" && (seat.status === "active" || seat.status === "completed")'],
+    proof: ["const seat = seatStanding(seatDoc && seatDoc.uid === hit.uid ? seatDoc : null);"],
     why:
       "finding an account for Add somebody, for an admin or the intake's lead alone (asked by the route first): each found " +
-      "person's seat on the run, read by id only to say \"Already on this course.\", never which group, so no placement is shown",
+      "person's seat on the run, read by id only to say where they stand (\"Already on this course.\", or that their place " +
+      "there has ended), never which group, so no placement is shown",
   },
   "lib/applications/intakes/decide/reverse.ts": {
     kind: "writer",

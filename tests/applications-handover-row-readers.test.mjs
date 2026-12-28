@@ -211,6 +211,15 @@ const READERS = {
       "rows served to the caller, every row for an admin and for the lead the rows their intake's hand-over wrote " +
       "and those made by hand; of each it takes the person and the status, and nothing else of the row is handed on",
   },
+  // ADDED (December 2026), with Add somebody's found cards.
+  "lib/applications/intakes/byHand/find.ts": {
+    kind: "staff",
+    asks: 1,
+    why:
+      "finding an account for Add somebody, for an admin or the intake's lead alone (asked by the route first): each found " +
+      "person's row on the intake's run, read by id and kept only where it is served to the caller, only to say " +
+      "\"Already on this course.\" when it is an accepted place; nothing else of the row is handed back",
+  },
   "lib/firestore/accountDeletion.ts": {
     kind: "no-content",
     proof: ['["courseApplications", "courseApplicationsDeleted"]'],

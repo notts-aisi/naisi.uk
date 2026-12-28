@@ -43,7 +43,7 @@ export type AddedFacts = {
   /** The giver's first name, as staff are named to applicants. */
   who: string;
   courseName: string;
-  /** "Mon 15 Feb" while week 1 is still to come; null once it has started, or with no day set. */
+  /** "{day}" while week 1 is still to come; null once it has started, or with no day set. */
   week1: string | null;
   /** A group they have been told, or null. */
   group: { name: string; when: string | null; campus: string | null } | null;
@@ -94,7 +94,7 @@ export const CHOOSE_A_GROUP = "Choose a group";
 export const ADD_WITHOUT_EMAILING = "Add without emailing";
 export const CANCEL = "Cancel";
 export const GO_BACK = "Go back";
-/** "Add and email Zainab": a button that emails names the one person. */
+/** "Add and email {first name}": a button that emails names the one person. */
 export const addAndEmail = (firstName: string) => `Add and email ${firstName.trim() || "them"}`;
 export const NO_ACCOUNT = "No account?";
 export const SEND_A_LINK_FIRST = "Send them a link to join first";
@@ -106,21 +106,28 @@ export const FINDING = "Finding…";
 export const NOBODY_FOUND = "Nobody with an account matches that.";
 export const TYPE_TWO_LETTERS = "Type at least two letters of their name, or their whole email address.";
 
-/** The line under a found account's name, by where they stand on this course. */
+/**
+ * The line under a found account's name, by where they stand on this course: what the add will do with them. Each
+ * standing the add refuses (`./standing.ts`) has its line here, said as the refusal says it.
+ */
 export const FOUND_LINE = {
   free: "Has an account. Not on this course yet.",
   waiting: "Waiting for their account to be approved. Not on this course yet.",
   here: "Already on this course.",
   applied: "Has applied to this course. Decide it on their application.",
+  started: "Has started an application to this course. Decide their place once they send it.",
+  invited: "Has been invited to this course and hasn’t answered yet.",
+  "gave-up": "Gave up their place on this course, so it can’t be given again by hand.",
+  ended: "Their place on this course has ended, so it can’t be given again by hand.",
 } as const;
 export type FoundState = keyof typeof FOUND_LINE;
 
-/** The group's choice: "Group A · Wednesdays at 6pm · 2 places left". */
+/** The group's choice: "{group} · {day} {time} · {n} places left". */
 export function groupChoiceWords(name: string, when: string | null, left: string): string {
   return [name, when, left].filter((part): part is string => Boolean(part && part.trim())).join(" · ");
 }
 
-/** "Added by hand, Tue 16 Feb": the Offers view's line under the name. */
+/** "Added by hand, {day}": the Offers view's line under the name. */
 export const addedOn = (day: string | null) => (day ? `Added by hand, ${day}` : "Added by hand");
 /** The outline mark on a person given a place by hand. */
 export const ADDED_BY_HAND = "Added by hand";
@@ -152,14 +159,20 @@ export const GROUP_TO_EMAIL = "The groups have gone out, so choose their group t
 /** Before the groups have gone out, the email promises a day: so it needs one. */
 export const DAY_TO_EMAIL =
   "Set when groups go out, in Settings under Dates, to email them: the email tells them when they’ll hear about their group. Or add them without emailing.";
+/** Before the groups have gone out, with the day they were due to go out already gone: said as the tree says a day gone. */
+export const dayToEmailPassed = (day: string) =>
+  `Groups were due to go out on ${day}, so this email can’t promise a day. Change when groups go out, in Settings under Dates, to email them, or add them without emailing.`;
 export const NO_ADDRESS = "They have no email address on file, so add them without emailing.";
 export const TOO_MANY = "Too many attempts. Please wait a few minutes and try again.";
 export const COULD_NOT_ADD = "We could not add them. Try again in a moment.";
 /** After an add: who was added, and whether they were emailed. */
 export const added = (first: string, emailed: boolean) => (emailed ? `Added ${first} and emailed them.` : `Added ${first}. Nobody was emailed.`);
 export const addedNotEmailed = (first: string) => `Added ${first}. The email didn’t go, so tell them yourself.`;
+/** Placed in a group once the groups have gone out, and the email that would have told them did not go: they are still owed it. */
+export const addedNotEmailedUntold = (first: string) =>
+  `Added ${first}. The email didn’t go, so they haven’t been told their group yet: publishing the groups will tell them, or tell them yourself.`;
 
-/** The warning before an add past the places set on the intake: "That’s 13 people with a place, for 12 places." */
+/** The warning before an add past the places set on the intake: "That’s {n} people with a place, for {m} places." */
 export const overPlacesLead = (holding: number, places: number) =>
   `That’s ${holding} ${holding === 1 ? "person" : "people"} with a place, for ${places} ${places === 1 ? "place" : "places"}.`;
 /** The question an add asks with its warnings: each warning's sentence, then "Add anyway?". Warnings never refuse. */
@@ -167,7 +180,7 @@ export const addQuestion = (leads: readonly string[]) => `${leads.join(" ")} Add
 export const TAKEN_OFF_TERM = "This course has been taken off its term, so nobody can be given a place on it.";
 export const facilitatesHere = (first: string) =>
   `${first} facilitates a group on this course. Give them a place with Place later, then place them on the Groups tab.`;
-/** The yes to every question an add asks: "Add anyway and email Zainab", or without emailing. */
+/** The yes to every question an add asks: "Add anyway and email {first name}", or without emailing. */
 export const addAnyway = (firstName: string, emailing: boolean) => (emailing ? `Add anyway and email ${firstName.trim() || "them"}` : "Add anyway");
 
 /** The link to join first: what its route answers. */

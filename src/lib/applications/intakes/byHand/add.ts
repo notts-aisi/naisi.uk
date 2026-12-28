@@ -2,11 +2,11 @@ import "server-only";
 import { FieldValue, type DocumentSnapshot, type Firestore } from "firebase-admin/firestore";
 import { aboutYouFromAccount } from "@/lib/applications/applicant/account";
 import { writeFirstPlacement } from "@/lib/courses/firstPlacement";
-import { londonDateKey } from "@/lib/courses/weekPlan";
+import { isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
-import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
+import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { normalizeUser } from "@/lib/firestore/users";
 import { goByNameOf } from "@/lib/names/staffName";
@@ -17,7 +17,6 @@ import { formRef } from "../../repo";
 import { roleOnIntake, type IntakeAccess } from "../access";
 import { approveWaiting, isWaiting } from "../accountApproval";
 import { normaliseIntakeApplication } from "../apply/normalise";
-import { storedReplySaysAnswered, storedResultSaysSent } from "../apply/outcome";
 import { promisedGroupsDay } from "../apply/offerDays";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { refuseForAnAdmin, waitsForAnAdmin, WAITS_FOR_AN_ADMIN } from "../decide/adminFirst";
@@ -29,6 +28,7 @@ import type { IntakeEntry } from "../model";
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
 import { termRefusesWrites } from "../writable";
 import { groupFactsOf } from "./groupFacts";
+import { recordStanding, rowStanding, seatStanding, type Standing } from "./standing";
 import { placingWarningsOfAdd } from "./warnings";
 import * as W from "./words";
 
@@ -49,10 +49,13 @@ import * as W from "./words";
  *    course log, exactly as an accept's hand-over writes them
  *    (`../decide/handOver.ts`).
  *  - With a group chosen, their seat, by the one writer of a first placement
- *    (`src/lib/courses/firstPlacement.ts`), and the group's count. Before the
- *    groups have gone out the seat is a placement nobody has told (Send
- *    groups tells it); once they have, an add that emails tells it, as a sent
- *    group is. The group's facilitators are not emailed.
+ *    (`src/lib/courses/firstPlacement.ts`), and the group's count. The seat
+ *    is written as a placement nobody has told. Before the groups have gone
+ *    out, publishing the groups tells it; once they have, an add that emails
+ *    names the group, and the seat is stamped told (`stampToldByHand`) only
+ *    after that email went (`./email.ts`), so an email that did not go leaves
+ *    it for the next publish to tell. The group's facilitators are not
+ *    emailed.
  *  - A waiting account whose university email is confirmed is approved, in
  *    the giver's name, as an offer approves one (`../accountApproval.ts`).
  *  - A second place this term (an admin's alone, unless the two courses are
@@ -68,7 +71,9 @@ import * as W from "./words";
  * a waiting account only with its university email confirmed; nobody with a
  * record here already (an application, sent or started, an invitation, a
  * place held, given up or ended: each its own sentence, decided there); a run
- * the place can be handed over to; a group, when one is chosen, that is one
+ * the place can be handed over to; nobody already on that run, by a seat or
+ * by an accepted row (`./standing.ts`, which the found card's line reads
+ * too); a group, when one is chosen, that is one
  * of the run's groups that still meets; a second place for a lead; and what
  * an email needs (an address, a group once the groups have gone out, a day
  * they will hear by before). Then the WARNINGS, each a question answered
@@ -109,6 +114,8 @@ export type AddedPlace = {
   term: string;
   facts: W.AddedFacts;
   emailing: boolean;
+  /** The seat the email tells its group, stamped told once that email went (`stampToldByHand`); null for none. */
+  tells: { runId: string; groupId: string } | null;
 };
 
 export type AddOutcome =
@@ -149,20 +156,16 @@ const firstNameIn = (account: DocumentSnapshot | null, fallback: string) =>
 /** A London civil date as the site says it. */
 const dayWords = (key: string | null) => (key ? (formatRunStartShort(key) ?? key) : null);
 
-/** Which refusal a record already at the person's id on this intake is, or null when it is nobody's record (a withdrawn invitation). */
-function refusalForRecord(snap: DocumentSnapshot, first: string): AddOutcome | null {
-  const raw = (snap.data() ?? {}) as Record<string, unknown>;
-  const record = normaliseIntakeApplication(snap.id, raw);
-  if (!record) return refuse(409, W.hasApplied(first));
-  // A withdrawn invitation nobody answered is nobody's record: given afresh, as a new invitation is.
-  if (record.via === "invitation" && !record.wasSent && !storedResultSaysSent(raw.result) && !storedReplySaysAnswered(raw.reply)) return null;
-  if (record.placeEnded) return refuse(409, W.placeEndedHere(first));
-  if (record.reply?.answer === "cannot" || record.reply?.answer === "declined") return refuse(409, W.gaveItUp(first));
-  if (holdsAPlace(record)) return refuse(409, W.alreadyHere(first));
-  if (record.via === "invitation") return refuse(409, W.isInvited(first));
-  if (record.wasSent || record.keptBack !== null) return refuse(409, W.hasApplied(first));
-  return refuse(409, W.hasStarted(first));
-}
+/** Each standing on the course, as the add refuses it: the sentence the found card's line says too (`W.FOUND_LINE`). */
+const REFUSAL_OF: Record<Standing, (first: string) => string> = {
+  ended: W.placeEndedHere,
+  "gave-up": W.gaveItUp,
+  here: W.alreadyHere,
+  invited: W.isInvited,
+  applied: W.hasApplied,
+  started: W.hasStarted,
+};
+const refusalFor = (standing: Standing, first: string): AddOutcome => refuse(409, REFUSAL_OF[standing](first));
 
 /**
  * Give the place, or say why not, or ask. `now` is the moment the place is
@@ -237,8 +240,9 @@ async function addOnce(
     if (isWaiting(accountSnap) && !aboutYouFromAccount(accountSnap.data()).universityEmailVerified) return refuse(409, W.waitingUnconfirmed(first));
     const overwrite = appSnap.exists;
     if (appSnap.exists) {
-      const why = refusalForRecord(appSnap, first);
-      if (why) return why;
+      // A withdrawn invitation nobody answered is nobody's record: given afresh, as a new invitation is.
+      const standing = recordStanding(appSnap.id, (appSnap.data() ?? {}) as Record<string, unknown>);
+      if (standing) return refusalFor(standing, first);
     }
 
     // The run the place is handed over to, read with the rest, and the person's seat on it.
@@ -248,16 +252,11 @@ async function addOnce(
     const groupsOut = runRaw.allocationPublishedAt != null;
     const seatRef = db.collection("courseEnrolments").doc(courseEnrolmentId(plan.runId, uid));
     const seatSnap = await tx.get(seatRef);
-    if (seatSnap.exists) {
-      const seat = normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {});
-      if (seat.role === "facilitator") {
-        if (groupId) return refuse(409, W.facilitatesHere(first));
-      } else if (seat.status === "withdrawn" || seat.status === "removed") {
-        return refuse(409, W.placeEndedHere(first));
-      } else {
-        return refuse(409, W.alreadyHere(first));
-      }
-    }
+    const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
+    if (seat?.role === "facilitator" && groupId) return refuse(409, W.facilitatesHere(first));
+    // Already on the run by any door: a seat, or an accepted row (a row that is there and is no place was refused above).
+    const onTheRun = seatStanding(seat) ?? rowStanding(plan.rowExists && !plan.reopen ? { status: "accepted" } : null);
+    if (onTheRun) return refusalFor(onTheRun, first);
     let group: CourseGroupDoc | null = null;
     if (groupId) {
       const groupSnap = await tx.get(db.collection("courseGroups").doc(groupId));
@@ -278,11 +277,16 @@ async function addOnce(
 
     // What an email needs: an address; once the groups have gone out, their group; before, a day they will hear by.
     const today = londonDateKey(now);
-    const promised = groupsOut ? null : promisedGroupsDay(plan.read.run.groupsGoOutOn, today);
+    const groupsDay = plan.read.run.groupsGoOutOn;
+    const promised = groupsOut ? null : promisedGroupsDay(groupsDay, today);
     if (input.email) {
       if (!account.email) return refuse(409, W.NO_ADDRESS);
       if (groupsOut && !group) return refuse(409, W.GROUP_TO_EMAIL);
-      if (!groupsOut && !promised) return refuse(409, W.DAY_TO_EMAIL);
+      if (!groupsOut && !promised) {
+        // A day that is set and has gone, said as the tree says a day gone; else no day is set.
+        const gone = groupsDay && isValidDateKey(groupsDay) && groupsDay < today ? dayWords(groupsDay) : null;
+        return refuse(409, gone ? W.dayToEmailPassed(gone) : W.DAY_TO_EMAIL);
+      }
     }
 
     // THE WARNINGS, each a question until the press says it was shown it. Places are counted as this transaction reads them.
@@ -298,6 +302,7 @@ async function addOnce(
 
     // ---- The writes, every read above done ----
     if (isWaiting(accountSnap)) approveWaiting(tx, accountSnap, actor.uid);
+    // The email names their group once the groups have gone out; the seat is stamped told only after it went.
     const told = input.email && groupsOut && group !== null;
     const record = {
       termId,
@@ -341,7 +346,7 @@ async function addOnce(
       actorName: actor.displayName ?? "",
     });
     if (group) {
-      writeFirstPlacement(tx, seatRef, plan.read.run, uid, group, told ? { told: true } : {});
+      writeFirstPlacement(tx, seatRef, plan.read.run, uid, group);
       tx.update(db.collection("courseGroups").doc(group.id), { memberCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
     }
 
@@ -362,7 +367,35 @@ async function addOnce(
           groupsBy: told ? null : promised,
         },
         emailing: input.email,
+        tells: told && group ? { runId: plan.runId, groupId: group.id } : null,
       },
     };
+  });
+}
+
+/**
+ * THE SEAT TOLD, AFTER THE EMAIL THAT TOLD IT WENT: a place given by hand
+ * once the groups have gone out, emailed with its group, is stamped as
+ * Publish stamps a seat it told (`allocatedEmailAt`, how it went, and the
+ * group it was about, `toldGroupId`), and only when that email went. Asked
+ * again in its own transaction: a seat that is no longer active in that group,
+ * or was told already, is left as it is. False when nothing was stamped. The
+ * caller is the add's own email (`./email.ts`), after its claim.
+ */
+export async function stampToldByHand(db: Firestore, tells: { runId: string; groupId: string }, uid: string): Promise<boolean> {
+  if (!isId(tells.runId) || !isIdPart(uid)) return false;
+  const seatRef = db.collection("courseEnrolments").doc(courseEnrolmentId(tells.runId, uid));
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(seatRef);
+    if (!snap.exists) return false;
+    const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
+    if (seat.uid !== uid || seat.role !== "learner" || seat.status !== "active" || seat.groupId !== tells.groupId || placementIsTold(seat)) return false;
+    tx.update(seatRef, {
+      allocatedEmailAt: FieldValue.serverTimestamp(),
+      allocatedEmailDelivery: "sent",
+      toldGroupId: tells.groupId,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return true;
   });
 }

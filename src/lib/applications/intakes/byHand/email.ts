@@ -8,7 +8,11 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
 import { normaliseEmail } from "@/lib/firestore/emailDocId";
 import { goByNameOf } from "@/lib/names/staffName";
-import type { AddGate, AddedPlace } from "./add";
+import { normaliseIntakeApplication } from "../apply/normalise";
+import { holdsAPlace } from "../apply/replyRules";
+import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId } from "../collections";
+import { claimEmail, finishAfterSend, releaseEmail, releaseEmailMayHaveGone } from "../decide/emailMarker";
+import { stampToldByHand, type AddGate, type AddedPlace } from "./add";
 import * as W from "./words";
 
 /**
@@ -21,8 +25,12 @@ import * as W from "./words";
  * fixed, with no intake's own wording.
  *
  *  - "You have a place on [course], [term]" (`sendAddedEmail`), to the person
- *    given a place with "Add and email", after the place is written. Its one
- *    button only opens their own page.
+ *    given a place with "Add and email", after the place is written, once:
+ *    behind a claimed marker on their record (`addedEmail`), as every email
+ *    sent after a commit is (`../decide/emailMarker.ts`). Once it went, a seat
+ *    whose group it named is stamped told (`stampToldByHand`); an email that
+ *    did not go leaves the seat untold, for the next publish of the groups.
+ *    Its one button only opens their own page.
  *  - "Join NAISI" (`sendJoinLink`), to an address with no account, asking its
  *    owner to make one first. At most one to one address for one course in a
  *    London day, read from the email log itself (that kind, that address,
@@ -36,11 +44,31 @@ function registerUrl(): string {
   return base ? `${base}/register` : "";
 }
 
-/** Whether the place's email went: one message, to the one address, after the place was written. */
-export async function sendAddedEmail(added: AddedPlace, by: { uid: string }, at: { termId: string; intakeId: string }): Promise<boolean> {
+/** The marker on the person's record that makes the place's email go once. */
+export const ADDED_EMAIL_MARKER = "addedEmail";
+
+/**
+ * Whether the place's email went: one message, to the one address, after the place was written, claimed first. A
+ * place given back or ended before the claim is not emailed. Never throws.
+ */
+export async function sendAddedEmail(
+  db: Firestore,
+  added: AddedPlace,
+  by: { uid: string },
+  at: { termId: string; intakeId: string },
+): Promise<boolean> {
   const link = intakeApplicationUrl(at.termId, at.intakeId);
   if (!added.to || !link) return false;
+  const ref = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(at.termId, at.intakeId, added.uid));
+  let mailing = false;
+  let went = false;
   try {
+    const claimed = await claimEmail(db, ref, ADDED_EMAIL_MARKER, new Date(), async (_tx, data) => {
+      const record = normaliseIntakeApplication(ref.id, data);
+      return record !== null && record.via === "hand" && holdsAPlace(record);
+    });
+    if (!claimed) return false;
+    mailing = true;
     const result = await sendEmail({
       to: added.to,
       subject: W.addedSubject(added.courseName, added.term),
@@ -56,10 +84,28 @@ export async function sendAddedEmail(added: AddedPlace, by: { uid: string }, at:
       actorUid: by.uid,
       referenceId: `${at.termId}__${at.intakeId}`,
     });
-    return result.suppressed.length === 0 && result.held.length === 0;
+    if (result.delivered.length === 0) {
+      await releaseEmail(ref, ADDED_EMAIL_MARKER);
+      return false;
+    }
+    // It went: from here the claim is never let go. A uid is logged, never an address.
+    went = true;
+    await finishAfterSend(ref, ADDED_EMAIL_MARKER, "went", (err, attempt) =>
+      console.error("[add by hand] the finish of a sent email could not be written", at.termId, at.intakeId, added.uid, attempt, err),
+    );
+    if (added.tells) {
+      await stampToldByHand(db, added.tells, added.uid).catch((err) =>
+        console.error("[add by hand] the seat told by the email could not be stamped", added.tells?.runId, added.uid, err),
+      );
+    }
+    return true;
   } catch (err) {
     // A uid, never an address.
     console.error("[add by hand] the email did not go", at.termId, at.intakeId, added.uid, err);
+    if (went) return true;
+    // A mail call that threw may still have handed the email over: its marker says so.
+    if (mailing) await releaseEmailMayHaveGone(ref, ADDED_EMAIL_MARKER);
+    else await releaseEmail(ref, ADDED_EMAIL_MARKER);
     return false;
   }
 }

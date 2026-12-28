@@ -21,7 +21,11 @@ import styles from "./AddSomebody.module.css";
  * without emailing" or "Add and email {first name}". The server decides
  * everything (`POST …/people/add`): a warning comes back as a question, said
  * here with its yes ("Add anyway and email {first name}"), and a refusal as
- * its sentence. "No account? Send them a link to join first" sends "Join
+ * its sentence. Every yes is remembered for the rest of the dialog and sent
+ * with each press after it (the union of every kind said yes to), so a new
+ * warning appearing between two presses is asked once and the press then
+ * goes; choosing another person or another group starts the yeses again,
+ * since the questions were about that add. "No account? Send them a link to join first" sends "Join
  * NAISI" to an address typed (`POST …/people/join-link`).
  *
  * It is handed counts and words alone (`AddDialogView`): the groups as the
@@ -99,6 +103,8 @@ function AddForm({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [question, setQuestion] = useState<{ words: string; warnings: Warning[]; email: boolean } | null>(null);
+  // Every warning said yes to in this dialog, for this person and this group.
+  const [yeses, setYeses] = useState<string[]>([]);
   const [linking, setLinking] = useState(false);
   const [address, setAddress] = useState("");
   const [linkLine, setLinkLine] = useState<string | null>(null);
@@ -128,7 +134,7 @@ function AddForm({
   const first = chosen ? firstOf(chosen.name) : "";
   const placing = when === "now" ? groupId || null : null;
 
-  async function add(email: boolean, warningsSeen: string[] = []) {
+  async function add(email: boolean, warningsSeen: string[] = yeses) {
     if (!chosen || busy) return;
     setBusy(true);
     setProblem(null);
@@ -184,6 +190,7 @@ function AddForm({
             setQuery(event.currentTarget.value);
             setChosen(null);
             setQuestion(null);
+            setYeses([]);
           }}
           autoComplete="off"
         />
@@ -201,6 +208,7 @@ function AddForm({
                   className={`${styles.card} ${picked ? styles.cardPicked : ""}`}
                   aria-pressed={picked}
                   onClick={() => {
+                    if (chosen?.uid !== person.uid) setYeses([]);
                     setChosen(person);
                     setQuestion(null);
                     setProblem(null);
@@ -254,7 +262,10 @@ function AddForm({
         <div className={styles.groupRow}>
           <SegmentedControl<"now" | "later">
             value={when}
-            onChange={setWhen}
+            onChange={(next) => {
+              setWhen(next);
+              setYeses([]);
+            }}
             ariaLabel={W.GROUP}
             touch
             options={[
@@ -263,7 +274,14 @@ function AddForm({
             ]}
           />
           {when === "now" ? (
-            <Select aria-label={W.CHOOSE_A_GROUP} value={groupId} onChange={(event) => setGroupId(event.currentTarget.value)}>
+            <Select
+              aria-label={W.CHOOSE_A_GROUP}
+              value={groupId}
+              onChange={(event) => {
+                setGroupId(event.currentTarget.value);
+                setYeses([]);
+              }}
+            >
               <option value="">{W.CHOOSE_A_GROUP}</option>
               {groups.map((group) => (
                 <option key={group.id} value={group.id}>
@@ -283,7 +301,12 @@ function AddForm({
             <>
               <HydratedUiButton
                 type="button"
-                onClick={() => void add(question.email, question.warnings.map((warning) => warning.kind))}
+                onClick={() => {
+                  // This yes and every one before it: a warning answered earlier stays answered.
+                  const all = [...new Set([...yeses, ...question.warnings.map((warning) => warning.kind)])];
+                  setYeses(all);
+                  void add(question.email, all);
+                }}
                 disabled={busy}
               >
                 {W.addAnyway(first, question.email)}
