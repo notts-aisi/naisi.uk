@@ -467,6 +467,13 @@ export default function ProgrammePeople({
             // The column again, with the new flags: another recorded opening.
             void adminFlags.draw();
           }}
+          onStopped={(done) => {
+            // A press that stopped part way: those it dealt with are unticked, the rest stay ticked for a second press.
+            setChosen((was) => was.filter((uid) => !done.includes(uid)));
+            setFlagged(null);
+            // The column again, with what was flagged before it stopped: another recorded opening.
+            void adminFlags.draw();
+          }}
         />
       ) : null}
     </div>

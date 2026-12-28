@@ -178,6 +178,23 @@ export function programmeIsOver(programme: Pick<ProgrammeSettings, "closed" | "r
   return run.end?.over === true;
 }
 
+/**
+ * HAS THIS RUN FINISHED, BY ITS OWN RECORD: marked completed, or its last
+ * dated session has ended (`runEndOf`'s `over`, in `end`, or null when its
+ * groups were not read). The rule of "For next time" on a course's People
+ * tab, where admins flag people about a course they took, and a rule of its
+ * own: `programmeIsOver` above stays the Programmes list's, where a programme
+ * closed on its form, a run cancelled or archived and a run that is gone are
+ * over because nothing more is to be done for them. Here a programme closed
+ * while its run still meets has not finished, a cancelled run was never
+ * taken, and a run whose sessions cannot be dated has not been seen to end.
+ */
+export function runHasFinished(run: Pick<CourseRunDoc, "status">, end: Pick<RunEnd, "over"> | null): boolean {
+  if (run.status === "completed") return true;
+  if (run.status === "cancelled") return false;
+  return end?.over === true;
+}
+
 /** Is this term over? `runs` holds what was read of the runs its programmes name. */
 export function termIsOver(
   form: ApplicationForm,
@@ -297,16 +314,19 @@ async function readRuns(db: Firestore, runIds: readonly string[], now: Date): Pr
 }
 
 /**
- * IS THIS ONE PROGRAMME OVER, read now: the run it names (one document, and
- * its groups unless its own record says it is over), asked as the list asks
- * it (`programmeIsOver`). Never a date in code: closed, a run that is gone,
- * marked over, or past its last session.
+ * HAS THE RUN THIS PROGRAMME NAMES FINISHED, read now (`runHasFinished`): the
+ * run's document, and its groups unless its own status already answers.
+ * False for a programme that names no run, and for a run that is gone or
+ * being destroyed. Never a date in code.
  */
-export async function readProgrammeIsOver(db: Firestore, programme: Pick<ProgrammeSettings, "closed" | "runId">, now: Date): Promise<boolean> {
-  if (programme.closed) return true;
-  if (!programme.runId) return false;
-  const runs = await readRuns(db, [programme.runId], now);
-  return programmeIsOver(programme, runs.get(programme.runId));
+export async function readRunHasFinished(db: Firestore, programme: Pick<ProgrammeSettings, "runId">, now: Date): Promise<boolean> {
+  const runId = programme.runId;
+  if (!runId || runId.includes("/")) return false;
+  const snap = await db.collection(RUNS_COLLECTION).doc(runId).get();
+  if (!snap.exists || snap.data()?.destroying === true) return false;
+  const run = normalizeCourseRun(snap.id, snap.data() ?? {});
+  if (run.status === "completed" || run.status === "cancelled") return runHasFinished(run, null);
+  return runHasFinished(run, (await readRunEnd(db, run, now)).end);
 }
 
 /**

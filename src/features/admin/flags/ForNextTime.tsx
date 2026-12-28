@@ -8,7 +8,7 @@ import { Field, Input } from "@/components/ui/Input";
 import MayReadLine from "@/components/ui/MayReadLine";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import { CONDUCT_FLAG_FIELD_LIMITS, FLAG_KINDS, FLAG_KIND_WORDS, FLAG_WORDS, type FlagKind } from "@/lib/firestore/memberConductFlags";
-import { BAR_FOOT, PERSONAL_DATA_LINE_SEVERAL, chosenNames, chosenWords, flagButton, reasonLabel } from "./courseFlagWords";
+import { BAR_FOOT, CHOOSE_PEOPLE, PERSONAL_DATA_LINE_SEVERAL, SEVERAL_MOST, chosenNames, chosenWords, flagButton, reasonLabel } from "./courseFlagWords";
 import { PERSONAL_DATA_LINE } from "./FlagForm";
 import { flagSeveral, readChoices } from "./flagCalls";
 import styles from "./ForNextTime.module.css";
@@ -20,11 +20,15 @@ import styles from "./ForNextTime.module.css";
  * kinds; one reason for all of them, with the form's line about personal data
  * and the quiet line by it; the day to look again (a term ahead unless
  * changed); and the button, which says how many people it flags. Nobody is
- * emailed, and each flag is about this course.
+ * emailed, and each flag is about this course. Past fifty ticks the button is
+ * shut, with the route's own sentence beside it.
  *
  * It writes through the several-people route, which answers how many were
  * flagged and nothing of any flag, and reads nothing back itself: the tab
- * reads its column again, another recorded opening.
+ * reads its column again, another recorded opening. A press that stops part
+ * way hands back the people it dealt with first (`onStopped`) to be unticked;
+ * the rest stay ticked with the kind, the reason and the day as typed, so a
+ * second press gives nobody the same flag twice.
  */
 export default function ForNextTimeBar({
   roundId,
@@ -32,6 +36,7 @@ export default function ForNextTimeBar({
   chosen,
   onClear,
   onFlagged,
+  onStopped,
 }: {
   roundId: string;
   programmeId: string;
@@ -40,9 +45,12 @@ export default function ForNextTimeBar({
   onClear: () => void;
   /** After a press lands: how many were flagged and how many not. */
   onFlagged: (added: number, notAdded: number) => void;
+  /** After a press that stopped part way: the people it dealt with before it stopped, the first of those sent. */
+  onStopped: (done: string[]) => void;
 }) {
   const ids = useId();
   const n = chosen.length;
+  const tooMany = n > SEVERAL_MOST;
   const [kind, setKind] = useState<FlagKind | "">("");
   const [reason, setReason] = useState("");
   const [lookAgainOn, setLookAgainOn] = useState("");
@@ -66,25 +74,28 @@ export default function ForNextTimeBar({
 
   async function submit() {
     setProblem(null);
+    if (tooMany) return setProblem(CHOOSE_PEOPLE);
     if (!kind) return setProblem(FLAG_WORDS.kind);
     if (!reason.trim()) return setProblem(FLAG_WORDS.reason);
     if (!lookAgainOn) return setProblem(FLAG_WORDS.day);
     setBusy(true);
-    try {
-      const answer = await flagSeveral(roundId, programmeId, { uids: chosen.map((person) => person.uid), kind, reason, lookAgainOn });
+    const outcome = await flagSeveral(roundId, programmeId, { uids: chosen.map((person) => person.uid), kind, reason, lookAgainOn });
+    setBusy(false);
+    if (outcome.ok) {
       setKind("");
       setReason("");
-      onFlagged(answer.added, answer.notAdded);
-    } catch (err) {
-      setProblem(err instanceof Error ? err.message : "Could not save the flags.");
-    } finally {
-      setBusy(false);
+      onFlagged(outcome.added, outcome.notAdded);
+      return;
     }
+    // Stopped part way: those it dealt with are unticked; the rest stay ticked, with what was typed, for a second press.
+    if (outcome.done.length > 0) onStopped(outcome.done);
+    setProblem(outcome.problem);
   }
 
   const reasonId = `${ids}-reason`;
   const personal = `${ids}-personal`;
   const mayRead = `${ids}-may-read`;
+  const limit = `${ids}-limit`;
 
   return (
     <section className={styles.bar} aria-labelledby={`${ids}-chosen`}>
@@ -132,9 +143,14 @@ export default function ForNextTimeBar({
           <Field id={`${ids}-day`} label="Look again on">
             <Input id={`${ids}-day`} type="date" value={lookAgainOn} onChange={(event) => setLookAgainOn(event.target.value)} disabled={busy} />
           </Field>
-          <Button onClick={() => void submit()} disabled={busy}>
+          <Button onClick={() => void submit()} disabled={busy || tooMany} aria-describedby={tooMany ? limit : undefined}>
             {busy ? "Flagging…" : flagButton(n)}
           </Button>
+          {tooMany ? (
+            <p id={limit} className={styles.problem}>
+              {CHOOSE_PEOPLE}
+            </p>
+          ) : null}
           <p className={styles.quiet}>{BAR_FOOT}</p>
         </div>
       </div>

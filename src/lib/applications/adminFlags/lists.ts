@@ -7,7 +7,7 @@ import { readAllWithOpenDecisions, type OpenDecision } from "../intakes/review/r
 import { own } from "../keys";
 import { isId } from "../normalise";
 import { loadHubProgrammePeople } from "../people/hubLoad";
-import { readProgrammeIsOver } from "../programmes/list";
+import { readRunHasFinished } from "../programmes/list";
 import { loadTermForHub } from "../repo";
 
 /**
@@ -18,11 +18,13 @@ import { loadTermForHub } from "../repo";
  *    (`readIntakeList`, every row, with no filter), with the stage of each;
  *  - a course's People tab: the rows the admin's own tab holds
  *    (`loadHubProgrammePeople`), for an intake whatever its stage, and for a
- *    programme of a combined form only once its course is over (the run's own
- *    record, `readProgrammeIsOver`: never a date in code). Once over, the
+ *    programme of a combined form only once its course is over: its run has
+ *    finished by its own record (`readRunHasFinished`: marked completed, or
+ *    past its last dated session; never a date in code). Once over, the
  *    column is "For next time", and several people can be flagged at once.
  *    A combined form's course still running draws no column, so its tab is
- *    exactly as it was.
+ *    exactly as it was, and so does one closed on its form while its run
+ *    still meets.
  *
  * READS NO FLAG and answers nothing of one: the routes that draw a column read
  * the flags of the people these name, and only those. The caller's own row is
@@ -46,8 +48,8 @@ async function courseOf(db: Firestore, roundId: string, programmeId: string, now
   if (!term) return null;
   const programme = own(term.programmes, programmeId);
   if (!programme) return null;
-  const over = await readProgrammeIsOver(db, programme, now);
-  // An intake's tab draws the column from the start; a combined form's, only once its course is over.
+  const over = await readRunHasFinished(db, programme, now);
+  // An intake's tab draws the column from the start; a combined form's, only once its run has finished.
   const column = isPerCourseReading(term) ? { forNextTime: over } : over ? { forNextTime: true } : null;
   return {
     column,

@@ -2394,26 +2394,36 @@ before it answers or after a read that failed, and All applications asks it
 again each time its list is fetched again: a second look, recorded as a
 second opening. A flag changes no row, count, average or order of the
 list. The pages hand the intake to the screens for an admin alone, so a
-lead's and a reviewer's screens are as they were, and a programme of a
-combined form draws no column. `src/lib/applications/adminFlags/lists.ts`;
+lead's and a reviewer's screens are as they were, and a combined form's
+course draws no column while it runs. `src/lib/applications/adminFlags/lists.ts`;
 `tests/admin-flag-columns.test.mjs`.
 
-**"For next time" on a course that is over.** Once a course is over by its
-run's own record (`readProgrammeIsOver`: closed, its run gone, marked
-completed, cancelled or archived, or past its last session; never a date in
-code), an admin's People tab heads the column "For next time" and gives each
-row but the admin's own a tick; ticking anybody brings a bar at the foot of
-the window that flags them all at once with one kind, one reason and one day,
-each flag about this course, and nobody is emailed. This holds for a
-programme of a combined form too, whose People tab draws nothing of a flag
-until then. The press goes to `POST /api/admin/flags/courses/[roundId]/
-[programmeId]/several`: an admin alone, the course and its tab worked out on
-the server before the body is read (a course still running is "Not found"),
-one to fifty people, never the admin's own account, only people the tab lists
-and whose account is there, one transaction each on their own record; a
-record already holding twenty is recorded as an opening of it before it is
-counted. It answers `{ ok, added, notAdded }` and nothing else, and the column
-is read again after it.
+**"For next time" on a course that is over.** Once a course's run has
+finished by its own record (`readRunHasFinished`: marked completed, or past
+its last dated session; never a date in code), an admin's People tab heads
+the column "For next time" and gives each row but the admin's own a tick;
+ticking anybody brings a bar at the foot of the window that flags them all at
+once with one kind, one reason and one day, each flag about this course, and
+nobody is emailed. Past fifty ticks its button is shut, with the route's own
+sentence beside it. A programme closed on its form while its run still meets,
+a cancelled run, a run that is gone and a run with no session that can be
+dated have not finished: this is a rule of its own, and the Programmes list's
+`programmeIsOver` is unchanged. This holds for a programme of a combined form
+too, whose People tab draws nothing of a flag until then. The press goes to
+`POST /api/admin/flags/courses/[roundId]/[programmeId]/several`: an admin
+alone, its limit on presses asked before anything is read, the course and its
+tab worked out on the server before the body is read (a course still running
+is "Not found"), one to fifty people, never the admin's own account, only
+people the tab lists and whose account is there, one transaction each on
+their own record in the order sent; a record already holding twenty is
+recorded as an opening of it before it is counted. It answers
+`{ ok, added, notAdded }` and nothing else, and the column is read again
+after it. A press that stops part way (a write that fails, or a full record
+whose opening cannot be recorded) answers its failure and how many people,
+from the front of the list as sent, it dealt with first (`done`), and nothing
+else about anybody; the bar unticks exactly those, keeps the rest ticked with
+what was typed, says so and reads the column again, so a second press gives
+nobody the same flag twice.
 
 **A term being destroyed takes no writes.** Every writer of a term, an
 intake or one of its collections asks `termRefusesWrites`

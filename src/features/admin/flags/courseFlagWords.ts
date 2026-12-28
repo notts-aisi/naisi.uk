@@ -39,7 +39,7 @@ export const chooseWords = (name: string) => `Choose ${name}`;
 /** "3 people chosen". */
 export const chosenWords = (n: number) => (n === 1 ? "1 person chosen" : `${n} people chosen`);
 
-/** The first names of the people chosen, at most four, then how many more: "Carys, Meera and Fatou". */
+/** The first names of the people chosen, at most four, then how many more: "Bea, Ines and Cora". */
 export function chosenNames(firstNames: readonly string[]): string {
   const named = firstNames.filter((name) => name.trim() !== "");
   const shown = named.slice(0, 4);
@@ -59,6 +59,22 @@ export function flaggedWords(added: number, notAdded: number): string {
   const total = added + notAdded;
   if (notAdded === 0) return total === 1 ? "Flagged 1 person." : `Flagged ${total} people.`;
   return `Flagged ${added} of ${total} ${total === 1 ? "person" : "people"}.`;
+}
+
+/** The most people one press of the bar flags, as the route holds it. */
+export const SEVERAL_MOST = 50;
+
+/** The route's refusal of none or of more than fifty, which the bar also shows by its button past fifty ticks. */
+export const CHOOSE_PEOPLE = "Choose between 1 and 50 people.";
+
+/**
+ * A press that stopped part way, after the first `n` of the people chosen:
+ * "This stopped part way. The first three are done and no longer ticked.
+ * Press again for the rest."
+ */
+export function stoppedWords(n: number): string {
+  const first = n === 1 ? "The first person is done" : `The first ${numberWords(n)} are done`;
+  return `This stopped part way. ${first} and no longer ticked. Press again for the rest.`;
 }
 
 /** Where people prioritised on All applications stand while nobody has told them yet. */
