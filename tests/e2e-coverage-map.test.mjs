@@ -2932,6 +2932,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures seed a published event with sign-ups and check-ins, so a spec can make its survey, open it and answer it with the QR code.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview": {
+    reason:
+      "The Weeks tab's old Preview as a fellow address: it reads nothing and forwards to See it as on the same week, which the week one before groups spec opens from the tab's own link; tests/course-hub-weeks-tab-week.test.mjs and tests/course-hub-weeks-intake.test.mjs drive the forward for every caller.",
+    coverWhen:
+      "When a printed or bookmarked preview address is found in use, so the forward itself earns a spec.",
+  },
 };
 
 /* -------------------------------------------------------------------------

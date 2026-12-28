@@ -1768,6 +1768,12 @@ const USERS = new Map([
       "comparison, over every week the tree's suites and browser worlds build, because what a week reads back as is " +
       "decided by the code that runs. Only `server-only` is stubbed",
   ],
+  [
+    "see-as-pages.test.mjs",
+    "besides the week blocks page world's loader, it loads See it as's two client parts (.tsx) on their own with React's " +
+      "hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link and navigation, the browser's database and every " +
+      "stylesheet stood in, so a box is typed in, a reading ticked, an answer sent and a task finished by the page's own handlers",
+  ],
 ]);
 
 /**

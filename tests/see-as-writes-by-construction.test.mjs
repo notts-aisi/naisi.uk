@@ -108,7 +108,8 @@ const PER_PERSON = {
 const OVERVIEW_PIECES_ALLOWED = new Set([
   "NO_OWN_WORK",
   "beforeGroupsPayloadOf",
-  "groupCardOf",
+  "displayNameOf",
+  "groupCardsFor",
   "thisWeekCourseOf",
   "weekEntryFacts",
   "weekIndexOf",

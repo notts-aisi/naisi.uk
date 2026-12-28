@@ -100,7 +100,7 @@ import type { OwnPair } from "@/lib/courses/pairs/model";
 import type { ProgressItemKind } from "@/lib/firestore/courseProgress";
 import { findCase, keyingChooseOne } from "@/lib/courses/packsAndCases/model";
 import { NOT_GIVEN_YET, NOT_READY_YET, NOT_SAVED, YOUR_CASE_LABEL } from "@/lib/courses/packsAndCases/words";
-import { weekHref } from "../links";
+import { usePageLinks } from "../pageLinks";
 import ChooseOneView from "../packsAndCases/ChooseOneView";
 import TalkView from "../packsAndCases/TalkView";
 import { usePicks, type Picks } from "../packsAndCases/usePicks";
@@ -332,6 +332,8 @@ export default function BlockWeek({
   const saves = useWeekSaves();
   // Whether what is written here is kept: not in "See it as", where nothing says it saves.
   const { keeps } = useMemberWrites();
+  // Where the page's own links go: the member's own pages, or the same pages in "See it as".
+  const links = usePageLinks();
 
   // Who is reading. Somebody placed in a group takes part: an active
   // enrolment writes, a finished one reads what it wrote. A facilitator of a
@@ -602,7 +604,7 @@ export default function BlockWeek({
       </p>
       <h1 className={styles.title}>{week.title || `Week ${weekNumber}`}</h1>
       {work && <p className={weekWorkStyles.untilLine}>{untilWhenWords(weekWorkStateOf(work), { room: schedule?.location ?? "", now })}</p>}
-      <WeekGuideLinks runId={runId} links={guide} />
+      <WeekGuideLinks runId={runId} links={guide} hrefOf={(page) => links.guide(runId, page)} />
       {(forked || !week.published) && (
         <p className={styles.chips}>
           {forked && (
@@ -1060,6 +1062,8 @@ function WeekWays({
   /** The foot's is the page's "Weeks" landmark; the head's is the same two ways again. */
   landmark: boolean;
 }) {
+  const links = usePageLinks();
+  const weekHref = links.week;
   if (prev === null && !next?.open) return null;
   const inner = (
     <>

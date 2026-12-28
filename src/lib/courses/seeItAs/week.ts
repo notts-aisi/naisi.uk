@@ -1,0 +1,29 @@
+import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
+import type { CourseWeekDoc } from "@/lib/firestore/courses";
+
+/**
+ * ONE WEEK AS "SEE IT AS" HANDS IT TO THE PAGE: the week's own fields, as the
+ * member's page reads them (the run's week, or the group's own copy of it),
+ * with nothing of who last changed it and no date, so it is plain data.
+ */
+export function seeAsWeekOf(stored: CourseWeekDoc & { blocks: WeekBlock[] }, weekNumber: number): CourseWeekDoc & { blocks: WeekBlock[] } {
+  return {
+    id: stored.id,
+    weekNumber,
+    title: stored.title,
+    summary: stored.summary,
+    guideBlocks: stored.guideBlocks,
+    materials: stored.materials,
+    exercises: stored.exercises,
+    checklist: stored.checklist,
+    questions: stored.questions,
+    estimatedMinutes: stored.estimatedMinutes,
+    published: stored.published,
+    ready: stored.ready,
+    blocks: stored.blocks,
+    pitching: stored.pitching,
+    ownerUid: null,
+    updatedAt: null,
+    updatedByUid: null,
+  };
+}

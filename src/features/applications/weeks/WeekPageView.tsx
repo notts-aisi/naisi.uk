@@ -3,11 +3,11 @@ import FacilitatorGuideLoader from "@/features/courses/facilitatorGuide/Facilita
 import { GUIDE_READERS_LINE } from "@/lib/courses/facilitatorGuide/words";
 import { dayWords } from "@/lib/courses/sessionChange/words";
 import { londonDateKey } from "@/lib/courses/weekPlan";
-import { weekPreviewPath } from "@/lib/courses/weeksTab/paths";
+import { seeAsPath } from "@/lib/courses/seeItAs/roles";
+import { SEE_IT_AS } from "@/lib/courses/seeItAs/words";
 import type { WeekPage } from "@/lib/courses/weeksTab/weekPage";
 import {
   GUIDE_LABEL,
-  PREVIEW,
   SAVE_DRAFT,
   SETTINGS_TITLE,
   noPageWords,
@@ -36,8 +36,8 @@ import styles from "./weeks.module.css";
  * questions to think about, the facilitator guide box, and "Save the week’s
  * settings", which saves those four together); "Published", and taking the
  * week back while nobody has started it; "How it landed", staff only; then
- * Preview as a fellow and Mark ready, and the line about when written work is
- * due.
+ * "See it as" (the week drawn for a participant, `/see-as/...`) and Mark
+ * ready, and the line about when written work is due.
  *
  * A week of the plan with no page yet shows the paste box with a line above
  * it, as its first save makes the page; Mark ready waits for a week with
@@ -162,8 +162,8 @@ export default function WeekPageView({
 
       <div className={styles.actions}>
         {page.hasPage && page.blockWeek && (
-          <Link href={weekPreviewPath(roundId, programmeId, week.weekId)} className={styles.button}>
-            {PREVIEW}
+          <Link href={seeAsPath(runId, "participant", { kind: "week", weekNumber: week.weekNumber })} className={styles.button}>
+            {SEE_IT_AS}
           </Link>
         )}
         {page.hasPage && !page.empty && <WeekReady runId={runId} weekId={week.weekId} ready={page.ready} />}
@@ -180,7 +180,7 @@ export default function WeekPageView({
           weekId={week.weekId}
           weekNumber={week.weekNumber}
           runBlockWeek={page.blockWeek}
-          previewHref={weekPreviewPath(roundId, programmeId, week.weekId)}
+          previewHref={seeAsPath(runId, "participant", { kind: "week", weekNumber: week.weekNumber })}
           groups={page.groups.map((group) => ({
             id: group.id,
             name: group.name,

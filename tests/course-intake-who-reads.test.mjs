@@ -6,10 +6,10 @@
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
  * The pages are drawn as the browser draws them, from the routes' own answers:
- * a week's page (`WeekView`, from the run's overview), the Weeks tab's
- * preview of a week as a fellow reads it (`PreviewWeek`, from
- * `loadWeekPreview`), the facilitator's group page, the page of one question
- * across the group, and Start here. So a line that stopped reading the lead
+ * a week's page (`WeekView`, from the run's overview), the same week in "See
+ * it as" for a participant (the page the Weeks tab's "See it as" opens, in
+ * the first group to start), the facilitator's group page, the page of one
+ * question across the group, and Start here. So a line that stopped reading the lead
  * from where it reads it now fails here, whichever page it is on.
  *
  * The world is `tests/lib/intakeHubWorld.mjs`: the AGI Strategy intake of
@@ -62,8 +62,7 @@ const PAGES = {
   question: (await loadTs(join("app", "(app)", "learn", "[runId]", "group", "[groupId]", "question", "page.tsx"))).default,
   startHere: (await loadTs(join("app", "(app)", "learn", "[runId]", "start-here", "page.tsx"))).default,
 };
-const PreviewWeek = (await loadTs(join("features", "applications", "weeks", "PreviewWeek.tsx"))).default;
-const { loadWeekPreview } = await loadTs(join("lib", "courses", "weeksTab", "preview.ts"));
+const SeeAsWeekPage = (await loadTs(join("app", "(app)", "see-as", "[runId]", "[role]", "weeks", "[n]", "page.tsx"))).default;
 const { normalizeCourseWeek } = await loadTs(join("lib", "firestore", "courses.ts"));
 const memberWords = await loadTs(join("lib", "courses", "memberPageWords.ts"));
 const fillInWords = await loadTs(join("lib", "courses", "fillInWords.ts"));
@@ -136,11 +135,11 @@ async function weekText(who, n, runId = SPRING) {
   return textOf(renderToStaticMarkup(createElement(components.WeekView, shell.props)));
 }
 
-/** The Weeks tab's preview of a week as a fellow reads it, drawn. */
+/** The week in "See it as" for a participant, as an admin opens it from the Weeks tab, drawn. */
 async function previewText(n, runId = SPRING) {
-  const preview = await loadWeekPreview(world.courseDb, runId, n, `w0${n}`, null);
-  assert.ok(preview, "no preview");
-  return textOf(renderToStaticMarkup(createElement(PreviewWeek, { runId, weekNumber: n, week: preview.week, payload: preview.payload })));
+  const page = await serverPage("zach", SeeAsWeekPage, { runId, role: "participant", n: String(n) });
+  assert.ok(page, "no page");
+  return textOf(renderToStaticMarkup(page));
 }
 
 /** The group page's two lines and the page of one question's, as `facilitator` (and an admin) meet them during a session. */
@@ -224,11 +223,12 @@ function withLead(lead, group, facilitator) {
       `Once you send it, or once your session has started, ${facilitator}, ${lead} and admins can read your written answer.`,
       `Everyone in ${group}, your facilitators, ${lead} and admins can see these.`,
     ],
+    // "See it as" a participant, in the first group to start: their facilitator named, as on the member's own week.
     preview: [
-      `Your facilitators, ${lead} and admins can read your plan. Other fellows can’t.`,
-      `Your facilitators, ${lead} and admins can read your reflections. Other fellows can’t.`,
-      `Your facilitators, ${lead} and admins can see which sources you tick.`,
-      `Once you send it, or once your session has started, ${lead} and admins can read your written answer.`,
+      `${facilitator}, ${lead} and admins can read your plan. Other fellows can’t.`,
+      `${facilitator}, ${lead} and admins can read your reflections. Other fellows can’t.`,
+      `${facilitator}, ${lead} and admins can see which sources you tick.`,
+      `Once you send it, or once your session has started, ${facilitator}, ${lead} and admins can read your written answer.`,
     ],
     startHere: [`${facilitator}, ${lead} and admins can read them; other fellows can’t.`],
     groupNotes: [`Only ${group}’s facilitators, ${lead} and admins see these.`],
@@ -287,10 +287,10 @@ const NOBODY = {
   ],
   facilitatorTask: ["Only the admins can read this, with your name. You can change it later."],
   preview: [
-    "Your facilitators and admins can read your plan. Other fellows can’t.",
-    "Your facilitators and admins can read your reflections. Other fellows can’t.",
-    "Your facilitators and admins can see which sources you tick.",
-    "Once you send it, or once your session has started, admins can read your written answer.",
+    "Fern and admins can read your plan. Other fellows can’t.",
+    "Fern and admins can read your reflections. Other fellows can’t.",
+    "Fern and admins can see which sources you tick.",
+    "Once you send it, or once your session has started, Fern and admins can read your written answer.",
   ],
   startHere: ["Fern and admins can read them; other fellows can’t."],
   groupNotes: ["Only Spring Tuesdays’s facilitators and admins see these."],
@@ -314,7 +314,7 @@ describe("3. with nobody to name, every line names nobody and reads cleanly, in 
       [weekWorkWords.answerReadersWords({ kind: "lead", leadName: null }, null), NOBODY.facilitatorWeek[3]],
       [writtenAnswerWords.readersFeedbackWords({ kind: "lead", leadName: null }), NOBODY.facilitatorWeek[4]],
       [handInWords.facilitatorTaskReadersWords(null), NOBODY.facilitatorTask[0]],
-      [`${memberWords.readersWords([], null)} can read your reflections. Other fellows can’t.`, NOBODY.preview[1]],
+      [memberWords.reflectionsReadByWords(["Fern"], null), NOBODY.preview[1]],
       [facilitatorPageWords.notesWhoLine("Spring Tuesdays", null), NOBODY.groupNotes[0]],
       [facilitatorWeekWords.facilitatorsWorkLine(null), NOBODY.groupOwn[0]],
       [facilitatorWeekWords.namedReadersLine("Spring Tuesdays", null), NOBODY.readOut[0]],

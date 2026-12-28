@@ -6856,6 +6856,13 @@ export const PAGES = {
       "A run under /learn: the run layout sends every approved account back to /learn when " +
       "the run is missing, and the run's own roster decides the rest once it exists.",
   },
+  "/(app)/see-as/[runId]/[role]/weeks/[n]": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "See it as, a week: its layout and the page each ask requireSeeAsStaff, an admin or the lead of the " +
+      "programme or intake that names the run, and send everybody else to /learn; a run that is not there is " +
+      "one nobody may see, so an admin is sent to /learn too. It writes nothing and reads nobody's answers.",
+  },
   "/(app)/learn/facilitator-guide": {
     expect: everyone(200, { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:

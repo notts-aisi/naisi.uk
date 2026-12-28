@@ -48,9 +48,9 @@ export function driveOnlyHintWords(openFor: readonly string[]): string {
   return `Google Drive or Docs only. Set sharing to “Anyone with the link”, so it opens for ${who}.`;
 }
 
-/** "Up to 80 words. Saves as you type.": under an empty short answer. */
-export function upToWords(most: number): string {
-  return `Up to ${most} words. Saves as you type.`;
+/** "Up to 80 words. Saves as you type.": under an empty short answer. Where nothing is kept ("See it as"), the limit alone. */
+export function upToWords(most: number, keeps = true): string {
+  return keeps ? `Up to ${most} words. Saves as you type.` : `Up to ${most} words.`;
 }
 
 /** "35 of 80 words": under a short answer with words in it. */

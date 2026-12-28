@@ -247,13 +247,16 @@ export function useSeeAsStore(runId: string, weekNumber: number): SeeAsStore {
       // The sealed card is never drawn in "See it as"; were it drawn, nothing would leave the page.
       putPrediction: async (args) => args.value,
       sealOrOpen: () => Promise.reject(new Error("")),
-      putPick: async (args) => ({
-        blockId: args.blockId,
-        weekId: typeof args.body.weekId === "string" ? args.body.weekId : "",
-        packId: typeof args.body.packId === "string" ? args.body.packId : null,
-        caseId: null,
-        ready: args.body.ready === true,
-      }),
+      putPick: async (args) => {
+        const { weekId, packId, ready: marked } = args.body;
+        return {
+          blockId: args.blockId,
+          weekId: typeof weekId === "string" ? weekId : "",
+          packId: typeof packId === "string" ? packId : null,
+          caseId: null,
+          ready: marked === true,
+        };
+      },
       // The stars and the note, laid over the tick they are under, as the page would read them back.
       saveReadingNote: async (args) => {
         // What was said under the reading, whatever it is, as one full row: what is left out is cleared, as a save does.

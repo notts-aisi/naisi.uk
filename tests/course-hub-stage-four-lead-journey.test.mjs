@@ -22,7 +22,8 @@
  *  A. Before groups go out (Mon 26 Oct 2026). An admin hands AGI Strategy's
  *     people over; its lead sets the day groups go out, places people,
  *     pastes week 1 on the Weeks tab (a week with no page: the paste makes
- *     it), reads it, previews it as a fellow and marks it ready. The Weeks
+ *     it), reads it, sees it as a participant ("See it as", where the tab's
+ *     old preview address forwards) and marks it ready. The Weeks
  *     tab, the Overview's Get ready for week 1 and Publish's own page say the
  *     same about week 1; the People tab and the checklist count the same
  *     people; Remind emails the number on its button.
@@ -329,6 +330,7 @@ async function loadPages() {
   P.weeks = await tabPage("weeks");
   P.week = await tabPage("weeks/[weekId]");
   P.weekPreview = await tabPage("weeks/[weekId]/preview");
+  P.seeAsWeek = (await load("app/(app)/see-as/[runId]/[role]/weeks/[n]/page.tsx")).default;
   P.overview = await tabPage("overview");
   P.publish = await tabPage("groups/publish");
   P.people = await tabPage("people");
@@ -533,7 +535,8 @@ async function tellTheStory() {
   seen.weeksPasted = await draw(P.weeks, "claudia", PARAMS, { segment: "weeks" });
   seen.overviewPasted = await overview("claudia");
   seen.publishPasted = await publishPage("claudia");
-  seen.previewW1 = await draw(P.weekPreview, "claudia", { ...PARAMS, weekId: "w01" }, { segment: "weeks" });
+  seen.previewTo = await draw(P.weekPreview, "claudia", { ...PARAMS, weekId: "w01" }, { segment: "weeks" });
+  seen.previewW1 = await draw(P.seeAsWeek, "claudia", { runId: RUN.agi, role: "participant", n: "1" });
   seen.readyW1 = await markReady("claudia", "w01");
   seen.weeksReady = await draw(P.weeks, "claudia", PARAMS, { segment: "weeks" });
   seen.week1Ready = await draw(P.week, "claudia", { ...PARAMS, weekId: "w01" }, { segment: "weeks" });
@@ -931,9 +934,13 @@ describe("A. Before groups go out: the Weeks tab, Get ready for week 1 and Publi
     assert.deepEqual([item.state, item.detail, item.markReady], ["check", words, { runId: RUN.agi, weekId: "w01" }]);
   });
 
-  test("the preview is the fellow's page and says it is a preview; its time is the one Publish quotes", () => {
+  test("the old preview address opens See it as, a participant's own page; its time is the one Publish quotes", () => {
+    assert.equal(seen.previewTo.to, `/see-as/${RUN.agi}/participant/weeks/1`);
+    assert.equal(seen.previewTo.wrote, false, "the forward writes nothing");
     inOrder(seen.previewW1.text, [
-      "Week 1 as a fellow reads it. This is a preview: nothing here can be ticked or sent, and nobody’s answers are shown.",
+      "You’re seeing this as a participant. Nothing you type here is saved.",
+      // A draft, which nobody taking part can open yet: drawn for the lead under one line.
+      "Nobody taking part can open this week yet. This is how it will look when they can.",
       "How sure are you?",
       // As a fellow with nothing done and no pack or case given yet reads it: every task counted, as it always
       // was; the case study holds nothing but the case, so its row says Waiting.
@@ -941,7 +948,7 @@ describe("A. Before groups go out: the Weeks tab, Get ready for week 1 and Publi
       "Waiting for your case Waiting",
       "In all: About 2 hours",
     ]);
-    assert.equal(seen.previewW1.wrote, false, "the preview writes nothing");
+    assert.equal(seen.previewW1.wrote, false, "See it as writes nothing");
     assert.equal(readyItem(seen.publishReady, "week-one").detail, "Its reading takes about 2 hours.");
   });
 

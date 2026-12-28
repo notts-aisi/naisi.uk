@@ -26,7 +26,7 @@ import { hasEncodedPathSeparator } from "@/lib/addressableId";
   ones who made an account at the fair and are still waiting on approval. The
   page itself lives in `(public)` for that same reason.
 */
-const PROTECTED_PREFIXES = ["/dashboard", "/tasks", "/credentials", "/calendar", "/profile", "/newsletter", "/admin", "/collaborator", "/learn", "/applications"];
+const PROTECTED_PREFIXES = ["/dashboard", "/tasks", "/credentials", "/calendar", "/profile", "/newsletter", "/admin", "/collaborator", "/learn", "/applications", "/see-as"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -70,5 +70,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/dashboard/:path*", "/tasks/:path*", "/credentials/:path*", "/calendar/:path*", "/profile/:path*", "/newsletter/:path*", "/admin/:path*", "/collaborator/:path*", "/learn/:path*", "/applications/:path*"],
+  matcher: ["/api/:path*", "/dashboard/:path*", "/tasks/:path*", "/credentials/:path*", "/calendar/:path*", "/profile/:path*", "/newsletter/:path*", "/admin/:path*", "/collaborator/:path*", "/learn/:path*", "/applications/:path*", "/see-as/:path*"],
 };

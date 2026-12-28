@@ -7,7 +7,7 @@
  * run on the programme's Settings tab and moves it on from draft -> sets the
  * day groups go out -> loads the programme's Start here and Glossary -> as
  * the programme's lead, writes week 1 on the Weeks tab, saves it as a draft
- * and previews it as a fellow, while the person holding a place still reads
+ * and sees it as a participant ("See it as"), while the person holding a place still reads
  * only that their group is on its way -> marks week 1 ready, which publishes
  * it -> the person holding a place opens week 1 from Home and from My
  * programmes, reads Start here and the Glossary from it, ticks a source and
@@ -393,7 +393,7 @@ const WEEKS_TAB = Object.freeze({
   notPublished: "Week 1 isn’t published yet: marking it ready publishes it.",
   ready: "Ready: everyone holding a place can open week 1.",
   saved: "Week 1 saved.",
-  preview: "Week 1 as a fellow reads it. This is a preview: nothing here can be ticked or sent, and nobody’s answers are shown.",
+  seeingAs: "You’re seeing this as a participant. Nothing you type here is saved.",
 });
 
 /**
@@ -1072,7 +1072,7 @@ test(
         assert.equal(run?.glossary?.terms?.length, GLOSSARY.terms.length, "the run does not hold the Glossary's terms");
       });
 
-      await step("the lead pastes week 1 on the Weeks tab, saves it as a draft and previews it as a fellow", async () => {
+      await step("the lead pastes week 1 on the Weeks tab, saves it as a draft and sees it as a participant", async () => {
         activePage = adminPage;
         assert.equal(await storedWeek(1), null, "week 1 already has a page: the first save on the Weeks tab is what makes it");
         assert.equal((await storedWeek(BEFORE_GROUPS.firstPublished))?.published, true, "the term's later weeks are not published");
@@ -1153,17 +1153,21 @@ test(
         );
         assert.equal(weekOneItems.prompts[0]?.text, WEEK_ONE.firstPrompt, "week 1's first reflection prompt is not the one pasted");
 
-        // Preview as a fellow: the member's own week page, nothing that can be pressed.
-        await adminPage.getByRole("link", { name: "Preview as a fellow", exact: true }).click();
-        await adminPage.waitForURL((url) => url.pathname === `${weekOneTabPath}/preview`, { timeout: WAIT_MS });
-        await adminPage.getByText(WEEKS_TAB.preview, { exact: true }).waitFor({ timeout: WAIT_MS });
+        // See it as a participant: the member's own week page, drawn for nobody, a tick held in the page alone.
+        await adminPage.getByRole("link", { name: "See it as", exact: true }).click();
+        await adminPage.waitForURL((url) => url.pathname === `/see-as/${enc(state.runId)}/participant/weeks/1`, { timeout: WAIT_MS });
+        await adminPage.getByText(WEEKS_TAB.seeingAs, { exact: true }).waitFor({ timeout: WAIT_MS });
         await adminPage.getByRole("heading", { level: 1, name: WEEK_ONE.title, exact: true }).waitFor({ timeout: WAIT_MS });
         const tick = adminPage.getByRole("checkbox", { name: `Done: ${WEEK_ONE.ticked}`, exact: true });
-        // The preview is the week page, one section at a time: open the one that holds the reading.
+        // The week page, one section at a time: open the one that holds the reading.
         await openWeekSectionOf(adminPage, tick);
         await tick.waitFor({ timeout: WAIT_MS });
-        assert.equal(await tick.isDisabled(), true, "the preview's tick can be pressed");
-        assert.equal(await tick.isChecked(), false, "the preview shows a tick");
+        assert.equal(await tick.isChecked(), false, "See it as shows somebody's tick");
+        await waitForHydration(adminPage, `input[type="checkbox"][aria-label="Done: ${WEEK_ONE.ticked}"]`);
+        await tick.check();
+        assert.equal(await tick.isChecked(), true, "a tick in See it as does not show");
+        const ticked = await fixtureQuery("courseProgress").where("runId", "==", state.runId).get();
+        assert.equal(ticked.size, 0, "a tick in See it as was written");
       });
 
       await step(

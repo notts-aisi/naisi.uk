@@ -779,8 +779,8 @@ editor under `/admin/courses` stays an admin's.
 | Where | What it does |
 | --- | --- |
 | `(tabs)/weeks/page.tsx` | Each week of the run's plan: Ready, Draft or Empty, its first session, the day it should be ready by and its owner |
-| `(tabs)/weeks/[weekId]/page.tsx` | One week's page: paste and check, its settings, Preview as a fellow, Mark ready, and the week for one group |
-| `(tabs)/weeks/[weekId]/preview/page.tsx` | The week as a fellow reads it, drawn by the member's own week page with nothing that can be pressed |
+| `(tabs)/weeks/[weekId]/page.tsx` | One week's page: paste and check, its settings, See it as, Mark ready, and the week for one group |
+| `(tabs)/weeks/[weekId]/preview/page.tsx` | The old preview address: forwards to See it as on the same week, for a participant (`/see-as/[runId]/participant/weeks/[n]`) |
 | `(tabs)/weeks/copy/page.tsx` | Copy weeks from another run of the course, or from a saved template; save this term's weeks as one (admins) |
 | `(tabs)/weeks/[weekId]/review/page.tsx` | The week's review, an admin's alone, from the week's first session (docs/courses-ops.md, "The week review"); each row of the tab says Review to an admin and "Review: admins only" to the lead |
 | `(tabs)/weeks/[weekId]/review/explainer/page.tsx` | Schedule an explainer from the week's review, an admin's alone (docs/courses-ops.md, "Explainers"); the week's page lists the explainers scheduled from its review to the lead and admins |
@@ -994,7 +994,36 @@ anything in it is left as it is."
 - **The board's block-by-block fields**: a found row opening its block's
   fields to edit in place. A week is changed by copying it as Markdown,
   editing that and pasting it back; what was read is checked through What we
-  found, the things to check and Preview as a fellow.
+  found, the things to check and See it as.
 - **A course's own weeks.** A course holds none yet, so "Copy weeks from the
   course" copies another run's, through the copy route the run editor uses,
   never overwriting a week the run has, or a saved template's (below).
+
+## See it as
+
+An admin, or the lead of the programme or intake that names a run, sees the
+run's week pages as one of four readers would: a participant placed in a
+group, a facilitator of a group, a co-facilitator (a participant's page, with
+a line for staff), or somebody with a place and no group yet. The pages live
+at `/see-as/[runId]/[role]/weeks/[n]` (`?group=<id>` chooses the group; the
+first to start when none is asked for), never under `/learn`, and are reached
+from the Weeks tab's "See it as" (where the old preview address forwards).
+
+- **What is drawn** is the member's own week page (`BlockWeek`), from a
+  payload built on the server by `src/lib/courses/seeItAs/payload.ts` out of
+  the overview route's own pieces, for a reader who is nobody with nothing
+  done. `tests/see-as-payload-agrees.test.mjs` holds it equal to the route's
+  answer for a seeded participant, facilitator and holder before groups, but
+  for the fields that name them.
+- **Who may open what** is asked of the member pages' own functions
+  (`canLearnWith`, `guideDoor`, week 1's door asked for a place that is
+  nobody's), never a rule of "See it as"'s own.
+- **Nothing leaves the page.** Every write a member's week page makes goes
+  through one interface (`src/features/courses/memberWrites.tsx`); the live
+  writes are in `memberWritesLive.tsx`, which no "See it as" page reaches
+  (`tests/see-as-writes-by-construction.test.mjs`). In "See it as" what is
+  typed, ticked, sent or finished is held in the page and gone on reload, and
+  nothing says it was saved.
+- **Never handed**: a meeting link, anybody's answers, ticks, picks, pairs,
+  notes, attendance or survey cards. The staff member stays signed in as
+  themselves.

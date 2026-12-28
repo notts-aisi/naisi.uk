@@ -264,7 +264,7 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
           <div id={`${answerId}-count`} className={styles.between}>
             {block.answerWords !== null && (
               <p className={words > block.answerWords ? styles.error : styles.hint}>
-                {words === 0 ? upToWords(block.answerWords) : wordsOfWords(words, block.answerWords)}
+                {words === 0 ? upToWords(block.answerWords, writes.keeps) : wordsOfWords(words, block.answerWords)}
               </p>
             )}
             {writes.keeps && words > 0 && savedAt && saver.state !== "error" && !(touched && text.trim() !== storedText.trim()) && (

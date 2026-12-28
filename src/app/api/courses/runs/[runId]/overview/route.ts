@@ -915,7 +915,7 @@ function sessionLabel(session: GroupSession): string {
  * neutral placeholder — NEVER an email address, which is what makes this safe
  * for a member-facing payload. (Same local helper P1/P5/P6 carry.)
  */
-function displayNameOf(data: Record<string, unknown>): string {
+export function displayNameOf(data: Record<string, unknown>): string {
   const profile = (data.profile as Record<string, unknown> | undefined) ?? {};
   const preferred = profile.preferredName;
   const display = data.displayName;
@@ -1008,13 +1008,26 @@ function writtenAnswersOf(
  * on their weeks (`courseFeedback`, their own alone), and the names that
  * feedback is signed with. Names only.
  */
-type OwnWork = {
+export type OwnWork = {
   boxes: ReadonlySet<string>;
   /** "weekId::blockId" of every task finished and link box holding a link. */
   handedIn: ReadonlySet<string>;
   answers: ReadonlyMap<string, WrittenAnswerRecord>;
   feedback: readonly CourseFeedbackDoc[];
   names: CardNames;
+};
+
+/**
+ * NOTHING DONE: no box written, nothing handed in, no answer, no feedback, and
+ * nobody to name. What This week and the week page's Feedback are built from
+ * for a reader who has done nothing, "See it as" among them.
+ */
+export const NO_OWN_WORK: OwnWork = {
+  boxes: new Set(),
+  handedIn: new Set(),
+  answers: new Map(),
+  feedback: [],
+  names: { firstName: () => "", goByName: () => "" },
 };
 
 /**
@@ -1064,9 +1077,9 @@ function ownFeedbackCards(work: OwnWork, weekId: string, blocks: WeekBlock[], gr
  * What This week reads of the run's course: its time for work due the day
  * before a session (`dayBeforeDueTime`). Nothing else of the course travels.
  */
-type ThisWeekCourse = { dayBeforeTime: string | null };
+export type ThisWeekCourse = { dayBeforeTime: string | null };
 
-function thisWeekCourseOf(course: CourseDoc | null): ThisWeekCourse {
+export function thisWeekCourseOf(course: CourseDoc | null): ThisWeekCourse {
   return { dayBeforeTime: course?.dayBeforeDueTime ?? null };
 }
 
@@ -1250,6 +1263,41 @@ async function beforeGroupsPayload(
           await ownWeekWires(db, { runId: run.id, uid: actor.uid, weeks: [{ id: week.id, weekNumber: 1 }], source: NO_GROUP, closesAt, now: new Date() })
         ).get(week.id) ?? null)
       : null;
+  return beforeGroupsPayloadOf({
+    run,
+    week,
+    programme,
+    leadFirstName: await runLeadFirstName(db, run.id, programme),
+    shownCrest: shownCrests.get(run.id) ?? null,
+    course,
+    work,
+    weekWork,
+    place,
+    roles,
+    now: new Date(),
+  });
+}
+
+/**
+ * WEEK 1 BEFORE GROUPS GO OUT, put together from what was read: the payload
+ * `beforeGroupsPayload` answers, field by field, for a reader whose own work
+ * (`work`, `weekWork`) is handed in. Pure: "See it as" draws somebody with a
+ * place and no group yet from it, with nothing done.
+ */
+export function beforeGroupsPayloadOf(input: {
+  run: CourseRunDoc;
+  week: ReturnType<typeof normalizeCourseWeek> | null;
+  programme: { shortName: string; kind: ProgrammeKind; leadFirstName: string | null } | null;
+  leadFirstName: string | null;
+  shownCrest: ShownCrest;
+  course: ThisWeekCourse;
+  work: OwnWork;
+  weekWork: WeekWorkWire | null;
+  place: PlaceBeforeGroups;
+  roles: { isReviewer: boolean; isTrackLead: boolean };
+  now: Date;
+}): OverviewPayload {
+  const { run, week, programme, course, work, weekWork, place, roles } = input;
   const taught = run.weekPlan.filter((entry) => entry.kind === "week").length;
   return {
     run: {
@@ -1297,8 +1345,8 @@ async function beforeGroupsPayload(
     askToSwap: [],
     askToSwapPicked: [],
     programme: programme ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName } : null,
-    leadFirstName: await runLeadFirstName(db, run.id, programme),
-    shownCrest: shownCrests.get(run.id) ?? null,
+    leadFirstName: input.leadFirstName,
+    shownCrest: input.shownCrest,
     forkedWeekIds: [],
     enrolment: null,
     group: null,
@@ -1315,7 +1363,7 @@ async function beforeGroupsPayload(
     whatsNext: null,
     certificateNeeds: null,
     beforeGroups: {
-      line: weekOneOpenWords(groupsGoOutDay(place.groupsGoOutOn, londonDateKey(new Date())), place.kind),
+      line: weekOneOpenWords(groupsGoOutDay(place.groupsGoOutOn, londonDateKey(input.now)), place.kind),
     },
   };
 }
@@ -1651,39 +1699,13 @@ export async function GET(
     if (doc.exists) nameByUid.set(doc.id, displayNameOf(doc.data() ?? {}));
   }
 
-  const forkedWeekIds: string[] = [];
   // For somebody whose place records a move, whose own copy each listed week
   // is (`resolveOwnWeekDocs` says): the browser reads exactly that document.
   // Absent for everybody else, whose every listed week is their group's.
-  const forkedWeekGroups: Record<string, string> | undefined =
-    ownLearnerGroup && liveEnrolment && hasGroupsByWeek(liveEnrolment) ? {} : undefined;
-  const entries: ReadonlyArray<ResolvedWeekEntry & { copyGroupId?: string | null }> = weekEntries;
-  const weeks: OverviewPayload["weeks"] = entries
-    .map((entry) => {
-      const { source, week: w } = entry;
-      if (source === "group") forkedWeekIds.push(w.id);
-      if (forkedWeekGroups && source === "group" && entry.copyGroupId) {
-        forkedWeekGroups[w.id] = entry.copyGroupId;
-      }
-      return {
-        id: w.id,
-        weekNumber: w.weekNumber,
-        title: w.title,
-        published: w.published,
-        estimatedMinutes: w.estimatedMinutes,
-        forked: source === "group",
-        // A week written as blocks counts by This week's tasks (`thisWeek`, set
-        // below once the caller's sessions are known), never by these.
-        countableIds: Array.isArray(w.blocks)
-          ? []
-          : [...w.materials.filter((m) => !m.optional).map((m) => m.id), ...w.checklist.map((c) => c.id)],
-        thisWeek: null as OverviewThisWeek | null,
-        picks: null as OverviewPicks | null,
-        work: null as WeekWorkWire | null,
-        feedback: null as OwnFeedbackCard[] | null,
-      };
-    })
-    .sort((a, b) => a.weekNumber - b.weekNumber || a.id.localeCompare(b.id));
+  const { weeks, forkedWeekIds, forkedWeekGroups } = weekIndexOf(
+    weekEntries,
+    Boolean(ownLearnerGroup && liveEnrolment && hasGroupsByWeek(liveEnrolment)),
+  );
   const blocksByWeekId = new Map(
     weekEntries.flatMap(({ week: w }) => (Array.isArray(w.blocks) ? [[w.id, w.blocks] as const] : [])),
   );
@@ -1701,100 +1723,18 @@ export async function GET(
       )
     : new Map<string, OwnPicks>();
 
-  /**
-   * ONE CARD, ON ITS OWN GROUP'S CLOCK.
-   *
-   * The week key for the slot fields is THIS group's current week, not the
-   * caller's. That is the bug this PR closes: the key used to be resolved once
-   * from the caller's `currentWeek`, so a facilitator holding a group paced
-   * three weeks behind the run saw the run's week's session override rendered
-   * over that group's card: the wrong room, on the wrong date, with no way to
-   * tell from the page.
-   *
-   * The modes deliberately do NOT collapse to this key: see `sessionModes` on
-   * the wire type. A surface that draws another week reads that map and gets
-   * the room-vs-link swap for the week it is actually showing.
-   */
-  const toCard = (source: CourseGroupDoc): OverviewGroup => {
-    const groupCalendar = calendarFor(source);
-    // The group's own sessions, resolved off the calendar just resolved rather
-    // than off a second one: `resolveSessions` would otherwise re-derive it,
-    // and a second derivation is a second chance to disagree.
-    const resolved = resolveSessions(run, source, groupCalendar.calendar);
-    // The caller's own group's card, for somebody whose place records a move:
-    // only the sessions of the weeks they are in it, so its next session is
-    // one they are due at (moved in from week 3, never its week 2), and the
-    // tickets beside it are offered for that one. With no record, every
-    // session, as always.
-    // A week of a one-week visit is the host's session, never their own
-    // group's: their own group's card skips it, as it skips a week spent in
-    // another group before a move.
-    const movedHere = Boolean(
-      ownLearnerGroup && liveEnrolment && source.id === ownLearnerGroup.id && differsByWeek(liveEnrolment),
-    );
-    const theirs =
-      movedHere && liveEnrolment ? resolved.filter((each) => inGroupForWeek(liveEnrolment, source.id, each.weekNumber)) : resolved;
-    const range = sessionRange(theirs, now);
-    // The slot (when, where) and its link, of one week: the group's current
-    // week, as always; for that same card of somebody whose place records a
-    // move, the week of the next session they are due at in the group, so
-    // between a move and the week it starts the card never carries the new
-    // group's earlier week, a session they do not go to. The link stays
-    // behind the one gate below.
-    const slotWeekId = movedHere && range.next ? range.next.weekId : currentWeekId(groupCalendar.currentWeek);
-    const session = sessionForWeek(source, slotWeekId);
-    // What "Change a session" did, told to the people this card is for: the
-    // next session's own weeks, room and link, and any evening that is off.
-    const changes = cardChangeFacts(resolved, source, range.next, londonDateKey(now));
-    return {
-      id: source.id,
-      name: source.name,
-      calendar: {
-        source: groupCalendar.calendar.source,
-        startDate: groupCalendar.calendar.startDate,
-        totalWeeks: groupCalendar.totalWeeks,
-        currentWeek: groupCalendar.currentWeek,
-        firstSessionDate: range.firstDateKey,
-        lastSessionDate: range.lastDateKey,
-        nextSession: range.next
-          ? {
-              weekNumber: range.next.weekNumber,
-              occurrence: range.next.occurrence,
-              sessionKey: range.next.sessionKey,
-              dateKey: range.next.dateKey,
-              startTimeLocal: range.next.session.startTimeLocal,
-              durationMinutes: range.next.session.durationMinutes,
-              weekNumbers: changes.next?.weekNumbers ?? [range.next.weekNumber],
-              location: changes.next?.location ?? "",
-              campus: range.next.occurrence === 1 ? campusForWeek(source, range.next.weekId) : source.campus,
-              // The same gate as the group's own link, below.
-              meetingUrl: canSeeMeetingUrlFor(source) ? (changes.next?.meetingUrl ?? null) : null,
-              explainer: memberExplainerOn(explainers, source.id, range.next.sessionKey),
-              moved: changes.next?.moved ?? null,
-            }
-          : null,
-      },
-      sessionLabel: sessionLabel(session),
-      weekday: session.weekday,
-      startTimeLocal: session.startTimeLocal,
-      durationMinutes: session.durationMinutes,
-      location: session.location,
-      meetingUrl: canSeeMeetingUrlFor(source) ? session.meetingUrl : null,
-      sessionModes: sessionModesOf(source),
-      facilitatorNames: source.facilitatorUids
-        .filter((uid) => uid !== actor.uid)
-        .map((uid) => nameByUid.get(uid) ?? "NAISI member"),
-      usualSlot: {
-        weekday: source.session.weekday,
-        startTimeLocal: source.session.startTimeLocal,
-        durationMinutes: source.session.durationMinutes,
-        location: source.session.location,
-      },
-      campus: source.campus,
-      sessionNotice: changes.notice,
-      cancelledSessions: changes.cancelled,
-    };
-  };
+  // One card a group, each on its own group's clock (`groupCardsFor`).
+  const toCard = groupCardsFor({
+    run,
+    calendarFor,
+    now,
+    explainers,
+    canSeeMeetingUrlFor,
+    nameByUid,
+    actor,
+    ownLearnerGroup,
+    liveEnrolment: liveEnrolment ?? null,
+  });
 
   const groupCardPayloads = groupCards.map(toCard);
 
@@ -1826,27 +1766,8 @@ export async function GET(
    */
   const ownSessionsAll = resolveSessions(run, ownGroup, calendar);
   const publishedWeeks = new Set(weeks.filter((w) => w.published).map((w) => w.weekNumber));
-  const scheduleOf = (session: ResolvedSession, of: CourseGroupDoc | null = ownGroup): OverviewWeekSchedule => {
-    const ownModes = of ? sessionModesOf(of) : {};
-    const usualRoom = of?.session.location.trim() ?? "";
-    const { endsAt } = sessionInstants(session);
-    const open = publishedWeeks.has(session.weekNumber);
-    const dated = of !== null && session.dateKey !== "";
-    const room = of ? session.session.location.trim() : "";
-    return {
-      weekNumber: session.weekNumber,
-      slotStartKey: session.slotStartKey,
-      dateKey: dated ? session.dateKey : "",
-      startTimeLocal: dated ? session.session.startTimeLocal : "",
-      durationMinutes: dated ? session.session.durationMinutes : 0,
-      location: room,
-      roomChanged: room !== "" && room !== usualRoom,
-      sessionMode: ownModes[session.weekId] ?? null,
-      cancelled: session.cancelled,
-      over: dated && endsAt !== null && endsAt.getTime() < now.getTime(),
-      open,
-    };
-  };
+  const scheduleOf = (session: ResolvedSession, of: CourseGroupDoc | null = ownGroup): OverviewWeekSchedule =>
+    weekScheduleOf(session, of, publishedWeeks, now);
   // Somebody whose place records a move is shown, each week, the session they
   // are due at: from the group they were in that week (`sessionsWithGroup`),
   // so never a session of the group they are in now from a week they spent
@@ -1903,36 +1824,23 @@ export async function GET(
         now,
       })
     : new Map<string, WeekWorkWire>();
+  // The feedback on their own week: signed as their facilitator by one of their own group's.
+  const ownLearnerGroupFacilitators =
+    (liveEnrolment?.role === "learner" && liveEnrolment.groupId ? groups.find((g) => g.id === liveEnrolment.groupId) : null)
+      ?.facilitatorUids ?? [];
   for (const entry of weeks) {
-    const blocks = blocksByWeekId.get(entry.id);
-    entry.work = ownWork.get(entry.id) ?? null;
-    if (blocks && readsOwnPicks) {
-      // The feedback on their own week: signed as their facilitator by one of their own group's.
-      const ownLearnerGroupFacilitators =
-        (liveEnrolment?.role === "learner" && liveEnrolment.groupId ? groups.find((g) => g.id === liveEnrolment.groupId) : null)
-          ?.facilitatorUids ?? [];
-      entry.feedback = ownFeedbackCards(work, entry.id, blocks, ownLearnerGroupFacilitators);
-      // A pick stays open until the caller's group's session for the week
-      // starts (the week's own, or the next one when it is cancelled).
-      const startsAt = ownGroup ? dueMoment(ownDueSessions, entry.weekNumber, "before") : null;
-      entry.picks = { ...(ownPicks.get(entry.id) ?? NO_PICKS), open: !startsAt || now.getTime() < startsAt.at.getTime() };
-    }
-    // What of the caller's own week waits on their facilitator's slip, and when the slips go out: only for somebody taking part.
-    const weekPicks = ownPicks.get(entry.id) ?? NO_PICKS;
-    const given = blocks && readsOwnPicks ? givenOutOf(blocks) : NOTHING_GIVEN_OUT;
-    const waiting = waitingParts(given, { packOf: (id) => weekPicks.packs[id] ?? null, caseOf: (id) => weekPicks.cases[id] ?? null });
-    if (given.packs.length + given.cases.length > 0) entry.handOut = handOutOf(ownGroup ? ownDueSessions : [], entry.weekNumber, now);
-    if (!blocks) continue;
-    entry.thisWeek = thisWeekPayload(
-      blocks,
-      entry.id,
+    weekEntryFacts(entry, blocksByWeekId.get(entry.id), {
+      work: ownWork.get(entry.id) ?? null,
+      takesPart: readsOwnPicks,
+      ownWork: work,
+      picks: ownPicks.get(entry.id) ?? NO_PICKS,
+      learnerGroupFacilitators: ownLearnerGroupFacilitators,
+      hasGroup: ownGroup !== null,
+      dueSessions: ownDueSessions,
       course,
-      work,
-      ownPicks.get(entry.id) ?? NO_PICKS,
-      facilitates.length > 0 ? "lead" : "facilitators",
-      (when) => (ownGroup ? dueMoment(ownDueSessions, entry.weekNumber, when, course.dayBeforeTime) : null),
-      waiting,
-    );
+      answersReadBy: facilitates.length > 0 ? "lead" : "facilitators",
+      now,
+    });
   }
 
   /**
@@ -2081,4 +1989,246 @@ export async function GET(
   };
 
   return NextResponse.json(payload);
+}
+
+// ---------------------------------------------------------------------------
+// The payload's pieces, each pure: the route puts them together for the caller,
+// and "See it as" (`src/lib/courses/seeItAs/`) for a reader who is nobody.
+// ---------------------------------------------------------------------------
+
+/**
+ * THE WEEK INDEX, from the weeks as resolved for the caller (`resolveWeekDocs`,
+ * or `resolveOwnWeekDocs` for somebody moved mid-term): one row a week, in
+ * week order, with nothing of anybody's yet (This week, the picks, the work
+ * and the feedback are laid on by `weekEntryFacts`); the ids of the weeks read
+ * from a group's copy, in the order they were resolved; and, when `withCopies`,
+ * the group whose copy each is.
+ */
+export function weekIndexOf(
+  entries: ReadonlyArray<ResolvedWeekEntry & { copyGroupId?: string | null }>,
+  withCopies: boolean,
+): { weeks: OverviewPayload["weeks"]; forkedWeekIds: string[]; forkedWeekGroups: Record<string, string> | undefined } {
+  const forkedWeekIds: string[] = [];
+  const forkedWeekGroups: Record<string, string> | undefined = withCopies ? {} : undefined;
+  const weeks: OverviewPayload["weeks"] = entries
+    .map((entry) => {
+      const { source, week: w } = entry;
+      if (source === "group") forkedWeekIds.push(w.id);
+      if (forkedWeekGroups && source === "group" && entry.copyGroupId) {
+        forkedWeekGroups[w.id] = entry.copyGroupId;
+      }
+      return {
+        id: w.id,
+        weekNumber: w.weekNumber,
+        title: w.title,
+        published: w.published,
+        estimatedMinutes: w.estimatedMinutes,
+        forked: source === "group",
+        // A week written as blocks counts by This week's tasks (`thisWeek`, set
+        // below once the caller's sessions are known), never by these.
+        countableIds: Array.isArray(w.blocks)
+          ? []
+          : [...w.materials.filter((m) => !m.optional).map((m) => m.id), ...w.checklist.map((c) => c.id)],
+        thisWeek: null as OverviewThisWeek | null,
+        picks: null as OverviewPicks | null,
+        work: null as WeekWorkWire | null,
+        feedback: null as OwnFeedbackCard[] | null,
+      };
+    })
+    .sort((a, b) => a.weekNumber - b.weekNumber || a.id.localeCompare(b.id));
+  return { weeks, forkedWeekIds, forkedWeekGroups };
+}
+
+/**
+ * ONE WEEK OF THE INDEX, laid on for the caller: where their week stands
+ * (`work`), and for somebody taking part the feedback on it and their picks
+ * (open until their group's session for the week starts), when the slips go
+ * out, and This week with what they have done and the day each row is due on
+ * their own sessions (`dueSessions`; nothing is dated with no group).
+ */
+export function weekEntryFacts(
+  entry: OverviewPayload["weeks"][number],
+  blocks: WeekBlock[] | undefined,
+  ctx: {
+    /** Where the caller's own week stands, or null. */
+    work: WeekWorkWire | null;
+    /** The caller takes part: a learner on the run, or a facilitator of one of its live groups. */
+    takesPart: boolean;
+    ownWork: OwnWork;
+    /** The caller's own packs, cases and ready marks in this week. */
+    picks: OwnPicks;
+    /** Their own group's facilitators, who sign feedback given before pieces as their facilitator. */
+    learnerGroupFacilitators: readonly string[];
+    /** The caller has a group of their own to be due at. */
+    hasGroup: boolean;
+    dueSessions: readonly ResolvedSession[];
+    course: ThisWeekCourse;
+    answersReadBy: OverviewThisWeek["answersReadBy"];
+    now: Date;
+  },
+): void {
+  const { now } = ctx;
+  entry.work = ctx.work;
+  if (blocks && ctx.takesPart) {
+    entry.feedback = ownFeedbackCards(ctx.ownWork, entry.id, blocks, ctx.learnerGroupFacilitators);
+    // A pick stays open until the caller's group's session for the week
+    // starts (the week's own, or the next one when it is cancelled).
+    const startsAt = ctx.hasGroup ? dueMoment(ctx.dueSessions, entry.weekNumber, "before") : null;
+    entry.picks = { ...ctx.picks, open: !startsAt || now.getTime() < startsAt.at.getTime() };
+  }
+  // What of the caller's own week waits on their facilitator's slip, and when the slips go out: only for somebody taking part.
+  const weekPicks = ctx.picks;
+  const given = blocks && ctx.takesPart ? givenOutOf(blocks) : NOTHING_GIVEN_OUT;
+  const waiting = waitingParts(given, { packOf: (id) => weekPicks.packs[id] ?? null, caseOf: (id) => weekPicks.cases[id] ?? null });
+  if (given.packs.length + given.cases.length > 0) entry.handOut = handOutOf(ctx.hasGroup ? ctx.dueSessions : [], entry.weekNumber, now);
+  if (!blocks) return;
+  entry.thisWeek = thisWeekPayload(
+    blocks,
+    entry.id,
+    ctx.course,
+    ctx.ownWork,
+    ctx.picks,
+    ctx.answersReadBy,
+    (when) => (ctx.hasGroup ? dueMoment(ctx.dueSessions, entry.weekNumber, when, ctx.course.dayBeforeTime) : null),
+    waiting,
+  );
+}
+
+/**
+ * ONE TAUGHT WEEK'S SESSION AS `of` HOLDS IT (`OverviewWeekSchedule`): its
+ * day, time and room with "Change a session" applied, how it meets, whether
+ * it is cancelled or over, and whether its page is open (published). Nothing
+ * is dated, and no room said, with no group.
+ */
+export function weekScheduleOf(
+  session: ResolvedSession,
+  of: CourseGroupDoc | null,
+  publishedWeeks: ReadonlySet<number>,
+  now: Date,
+): OverviewWeekSchedule {
+  const ownModes = of ? sessionModesOf(of) : {};
+  const usualRoom = of?.session.location.trim() ?? "";
+  const { endsAt } = sessionInstants(session);
+  const open = publishedWeeks.has(session.weekNumber);
+  const dated = of !== null && session.dateKey !== "";
+  const room = of ? session.session.location.trim() : "";
+  return {
+    weekNumber: session.weekNumber,
+    slotStartKey: session.slotStartKey,
+    dateKey: dated ? session.dateKey : "",
+    startTimeLocal: dated ? session.session.startTimeLocal : "",
+    durationMinutes: dated ? session.session.durationMinutes : 0,
+    location: room,
+    roomChanged: room !== "" && room !== usualRoom,
+    sessionMode: ownModes[session.weekId] ?? null,
+    cancelled: session.cancelled,
+    over: dated && endsAt !== null && endsAt.getTime() < now.getTime(),
+    open,
+  };
+}
+
+/**
+ * ONE GROUP'S CARD, ON ITS OWN GROUP'S CLOCK (`OverviewGroup`): the cards of a
+ * request, each drawn by the function this returns, for the caller `ctx`
+ * describes. `calendarFor` is each group's own calendar, resolved on the
+ * request's one clock; `canSeeMeetingUrlFor` the one gate on a group's
+ * joining link; `nameByUid` its facilitators' names, read for the request;
+ * `actor` the one facilitator left out of their own card; `ownLearnerGroup`
+ * and `liveEnrolment` the caller's own place, for a card of their own group
+ * when the place records a move.
+ */
+export function groupCardsFor(ctx: {
+  run: CourseRunDoc;
+  calendarFor: (group: CourseGroupDoc | null) => GroupCalendar;
+  now: Date;
+  explainers: readonly CourseExplainerDoc[];
+  canSeeMeetingUrlFor: (group: CourseGroupDoc) => boolean;
+  nameByUid: ReadonlyMap<string, string>;
+  actor: { uid: string };
+  ownLearnerGroup: CourseGroupDoc | null;
+  liveEnrolment: CourseEnrolmentDoc | null;
+}): (source: CourseGroupDoc) => OverviewGroup {
+  const { run, calendarFor, now, explainers, canSeeMeetingUrlFor, nameByUid, actor, ownLearnerGroup, liveEnrolment } = ctx;
+  const toCard = (source: CourseGroupDoc): OverviewGroup => {
+    const groupCalendar = calendarFor(source);
+    // The group's own sessions, resolved off the calendar just resolved rather
+    // than off a second one: `resolveSessions` would otherwise re-derive it,
+    // and a second derivation is a second chance to disagree.
+    const resolved = resolveSessions(run, source, groupCalendar.calendar);
+    // The caller's own group's card, for somebody whose place records a move:
+    // only the sessions of the weeks they are in it, so its next session is
+    // one they are due at (moved in from week 3, never its week 2), and the
+    // tickets beside it are offered for that one. With no record, every
+    // session, as always.
+    // A week of a one-week visit is the host's session, never their own
+    // group's: their own group's card skips it, as it skips a week spent in
+    // another group before a move.
+    const movedHere = Boolean(
+      ownLearnerGroup && liveEnrolment && source.id === ownLearnerGroup.id && differsByWeek(liveEnrolment),
+    );
+    const theirs =
+      movedHere && liveEnrolment ? resolved.filter((each) => inGroupForWeek(liveEnrolment, source.id, each.weekNumber)) : resolved;
+    const range = sessionRange(theirs, now);
+    // The slot (when, where) and its link, of one week: the group's current
+    // week, as always; for that same card of somebody whose place records a
+    // move, the week of the next session they are due at in the group, so
+    // between a move and the week it starts the card never carries the new
+    // group's earlier week, a session they do not go to. The link stays
+    // behind the one gate below.
+    const slotWeekId = movedHere && range.next ? range.next.weekId : currentWeekId(groupCalendar.currentWeek);
+    const session = sessionForWeek(source, slotWeekId);
+    // What "Change a session" did, told to the people this card is for: the
+    // next session's own weeks, room and link, and any evening that is off.
+    const changes = cardChangeFacts(resolved, source, range.next, londonDateKey(now));
+    return {
+      id: source.id,
+      name: source.name,
+      calendar: {
+        source: groupCalendar.calendar.source,
+        startDate: groupCalendar.calendar.startDate,
+        totalWeeks: groupCalendar.totalWeeks,
+        currentWeek: groupCalendar.currentWeek,
+        firstSessionDate: range.firstDateKey,
+        lastSessionDate: range.lastDateKey,
+        nextSession: range.next
+          ? {
+              weekNumber: range.next.weekNumber,
+              occurrence: range.next.occurrence,
+              sessionKey: range.next.sessionKey,
+              dateKey: range.next.dateKey,
+              startTimeLocal: range.next.session.startTimeLocal,
+              durationMinutes: range.next.session.durationMinutes,
+              weekNumbers: changes.next?.weekNumbers ?? [range.next.weekNumber],
+              location: changes.next?.location ?? "",
+              campus: range.next.occurrence === 1 ? campusForWeek(source, range.next.weekId) : source.campus,
+              // The same gate as the group's own link, below.
+              meetingUrl: canSeeMeetingUrlFor(source) ? (changes.next?.meetingUrl ?? null) : null,
+              explainer: memberExplainerOn(explainers, source.id, range.next.sessionKey),
+              moved: changes.next?.moved ?? null,
+            }
+          : null,
+      },
+      sessionLabel: sessionLabel(session),
+      weekday: session.weekday,
+      startTimeLocal: session.startTimeLocal,
+      durationMinutes: session.durationMinutes,
+      location: session.location,
+      meetingUrl: canSeeMeetingUrlFor(source) ? session.meetingUrl : null,
+      sessionModes: sessionModesOf(source),
+      facilitatorNames: source.facilitatorUids
+        .filter((uid) => uid !== actor.uid)
+        .map((uid) => nameByUid.get(uid) ?? "NAISI member"),
+      usualSlot: {
+        weekday: source.session.weekday,
+        startTimeLocal: source.session.startTimeLocal,
+        durationMinutes: source.session.durationMinutes,
+        location: source.session.location,
+      },
+      campus: source.campus,
+      sessionNotice: changes.notice,
+      cancelledSessions: changes.cancelled,
+    };
+  };
+
+  return toCard;
 }

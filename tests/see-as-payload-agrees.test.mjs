@@ -1,0 +1,191 @@
+/**
+ * "SEE IT AS" DRAWS EXACTLY WHAT THE READER IS DRAWN: the payload it builds for
+ * a reader who is nobody deep-equals the member's own read of the run (the
+ * overview route, `GET /api/courses/runs/[runId]/overview`) for a seeded
+ * reader with nothing done, but for a written list of fields that name them
+ * or their place, each with its reason.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * The world is `tests/lib/weekBlocksPageWorld.mjs` (AGI Strategy's run in week
+ * 3: Group B meets tonight, Rahul and Sofia run it, Chloe is in it and told),
+ * with week 5 written in sections and published, so the payload holds weeks
+ * with their own This week and a week in sections, and a week written before
+ * blocks. Compared:
+ *
+ *  1. A participant: Chloe, who has done nothing, against "See it as" a
+ *     participant in Group B.
+ *  2. A facilitator: Rahul, who runs Group B alone and has done nothing,
+ *     against "See it as" a facilitator of Group B.
+ *  3. Somebody with a place before groups go out, on a course whose week 1
+ *     opens to them: a holder through week 1's door, against "See it as"
+ *     somebody with a place and no group yet.
+ *
+ * A change to what the overview hands a reader, or to how "See it as" builds
+ * it, that is not one of the listed fields fails here.
+ */
+import { beforeEach, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { RUN as GROUP_RUN, groupSeed, makeGroupWorld } from "./lib/groupPublishedWorld.mjs";
+import { B, NOW, RUN, makeWeekBlocksPageWorld, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
+import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
+
+mock.timers.enable({ apis: ["Date"], now: NOW });
+
+const w = await makeWeekBlocksPageWorld("__seeAsAgrees");
+const { world, call, loadTs, routes } = w;
+const { readSeeAsRun } = await loadTs(join("lib", "courses", "seeItAs", "run.ts"));
+const { seeAsPayload } = await loadTs(join("lib", "courses", "seeItAs", "payload.ts"));
+
+/** Week 5, written in sections and published, so the payload carries a week in sections beside the others. */
+function seed() {
+  w.reset();
+  world.db.seed(`courseRuns/${RUN.agi}/weeks/w05`, { ...syntheticWeekDoc({ weekNumber: 5 }), title: "Week five in sections", blocks: sectionedWeekBlocks(), published: true });
+}
+
+beforeEach(() => {
+  mock.timers.setTime(NOW.getTime());
+  seed();
+});
+
+async function overviewOf(who) {
+  const answer = await call(who, routes.overview.GET, { runId: RUN.agi }, { course: true });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  return answer.body;
+}
+
+async function seeAs(role, groupId, place = null) {
+  world.course = true;
+  try {
+    const run = await readSeeAsRun(world.courseDb, RUN.agi);
+    const group = groupId ? run.groups.find((each) => each.id === groupId) : null;
+    return structuredClone(await seeAsPayload(world.courseDb, run, role, group, place, new Date()));
+  } finally {
+    world.course = false;
+  }
+}
+
+/** A copy of `payload` with each listed path set to a mark, so only what is not listed is compared. */
+function without(payload, paths) {
+  const copy = structuredClone(payload);
+  for (const path of paths) {
+    const parts = path.split(".");
+    const visit = (node, at) => {
+      if (node === null || node === undefined) return;
+      const part = parts[at];
+      if (part === "*") {
+        for (const each of node) visit(each, at + 1);
+        return;
+      }
+      if (at === parts.length - 1) {
+        if (part in node) node[part] = "(set aside)";
+        return;
+      }
+      visit(node[part], at + 1);
+    };
+    visit(copy, 0);
+  }
+  return copy;
+}
+
+/**
+ * WHAT IS LET DIFFER, AND WHY. Every other field of the payload, for every
+ * week, is the same.
+ */
+const PARTICIPANT_DIFFERS = {
+  "enrolment.joinedWeekNumber": "the week their own place began, which is theirs: \"See it as\" draws a place from week 1",
+  ownAttendance: "their own row out of their group's registers: \"See it as\" reads nobody's attendance",
+  "group.meetingUrl": "the group's joining link, which is never handed to \"See it as\"",
+  "groups.*.meetingUrl": "the same joining link, on the list of the reader's groups, never handed to \"See it as\"",
+  "group.calendar.nextSession.meetingUrl": "the link of the next session, never handed to \"See it as\"",
+  "groups.*.calendar.nextSession.meetingUrl": "the next session's link on the list of the reader's groups, never handed over",
+};
+
+const FACILITATOR_DIFFERS = {
+  ...PARTICIPANT_DIFFERS,
+  enrolment: "their own seat on the run, as the facilitators' route wrote it for them",
+  "group.facilitatorNames": "their own name is left out of their own group's facilitators; \"See it as\" is nobody, so it names them all",
+  "groups.*.facilitatorNames": "the same names on the list of the reader's groups, their own left out of theirs",
+  askToSwap: "who they ask to swap a pack or a case leaves themselves out; \"See it as\" names every facilitator of the group",
+};
+
+describe("1. a participant with nothing done, and \"See it as\" a participant in the same group", () => {
+  test("the payloads agree but for the listed fields, on every week: in sections, with their own This week, and written before blocks", async () => {
+    const real = await overviewOf("chloe");
+    const drawn = await seeAs("participant", B);
+    const shapes = real.weeks.map((week) => (week.thisWeek ? (week.thisWeek.shape ?? "table") : "none"));
+    assert.ok(shapes.includes("sections") && shapes.includes("table") && shapes.includes("none"), `the world has no week of each shape: ${shapes}`);
+    assert.ok(real.group?.id === B && real.enrolment?.role === "learner", "Chloe is not a participant placed in Group B");
+    // Nothing of Chloe's is done: every row of every week has nothing written, sent, picked or handed in.
+    for (const week of real.weeks) for (const row of week.thisWeek?.rows ?? []) if (row.type === "task") assert.deepEqual([row.written, row.sent, row.handedIn], [[], [], []]);
+    assert.deepEqual(without(drawn, Object.keys(PARTICIPANT_DIFFERS)), without(real, Object.keys(PARTICIPANT_DIFFERS)));
+    // What is let differ is only ever emptier in "See it as".
+    assert.equal(drawn.group.meetingUrl, null);
+    assert.equal(drawn.ownAttendance, null);
+  });
+
+  test("on the day the group meets, and the morning after, they still agree", async () => {
+    for (const at of [new Date("2026-11-17T18:30:00Z"), new Date("2026-11-18T09:00:00Z")]) {
+      mock.timers.setTime(at.getTime());
+      const real = await overviewOf("chloe");
+      const drawn = await seeAs("participant", B);
+      assert.deepEqual(without(drawn, Object.keys(PARTICIPANT_DIFFERS)), without(real, Object.keys(PARTICIPANT_DIFFERS)), at.toISOString());
+    }
+  });
+
+  test("every listed field says why it differs", () => {
+    for (const [field, why] of Object.entries({ ...PARTICIPANT_DIFFERS, ...FACILITATOR_DIFFERS })) assert.ok(why.length > 30, field);
+  });
+});
+
+describe("2. a facilitator with nothing done, and \"See it as\" a facilitator of the same group", () => {
+  test("the payloads agree but for the listed fields", async () => {
+    // Rahul runs Group B; Sofia runs it with him and Group A besides, so Rahul is the facilitator of one group.
+    const real = await overviewOf("rahul");
+    assert.ok(real.access.isFacilitator && real.groups.length === 1 && real.groups[0].id === B, "Rahul does not run Group B alone");
+    const drawn = await seeAs("facilitator", B);
+    assert.deepEqual(without(drawn, Object.keys(FACILITATOR_DIFFERS)), without(real, Object.keys(FACILITATOR_DIFFERS)));
+    // "See it as" names every facilitator of the group; Rahul's own page leaves him out, and names the rest the same.
+    assert.equal(drawn.group.facilitatorNames.length, real.group.facilitatorNames.length + 1);
+    for (const name of real.group.facilitatorNames) assert.ok(drawn.group.facilitatorNames.includes(name), name);
+    assert.equal(drawn.group.meetingUrl, null);
+  });
+});
+
+describe("3. somebody holding a place before groups go out, and \"See it as\" a place with no group yet", () => {
+  test("on a course whose week 1 opens to them: the payloads are the same, field for field", async () => {
+    const g = await makeGroupWorld("__seeAsAgreesHolder");
+    const BEFORE = new Date("2026-10-24T12:00:00Z");
+    mock.timers.setTime(BEFORE.getTime());
+    const markdownWrite = await g.loadTs(join("lib", "courses", "weekBlocks", "markdownWrite.ts"));
+    const paste = await g.loadTs(join("lib", "courses", "weekBlocks", "paste.ts"));
+    const run = await g.loadTs(join("lib", "courses", "seeItAs", "run.ts"));
+    const payload = await g.loadTs(join("lib", "courses", "seeItAs", "payload.ts"));
+    const reader = await g.loadTs(join("lib", "courses", "seeItAs", "reader.ts"));
+    const docs = groupSeed();
+    for (const path of Object.keys(docs)) if (path.startsWith("courseExerciseResponses/")) delete docs[path];
+    const blocks = weekOneBlocks("k1", "Before session 1, if you can");
+    const read = paste.readPastedWeek({ markdown: markdownWrite.weekToMarkdown({ weekNumber: 1, title: "Who keeps the lamps", blocks }), weekNumber: 1, stored: blocks, dayBeforeTime: null });
+    docs[`courseRuns/${GROUP_RUN.agi}/weeks/w01`] = {
+      weekNumber: 1, title: read.title, summary: "", guideBlocks: [], materials: [], exercises: [], checklist: [], questions: [],
+      estimatedMinutes: null, published: true, blocks: read.blocks, ready: true, readyAt: BEFORE, readyByUid: "claudia",
+    };
+    docs[`courseRuns/${GROUP_RUN.agi}`].groupsGoOutOn = "2026-10-28";
+    g.reset(docs);
+    await g.steps.placed();
+    const real = await g.call("amara", (await g.loadTs(join("app", "api", "courses", "runs", "[runId]", "overview", "route.ts"))).GET, { runId: GROUP_RUN.agi });
+    assert.equal(real.status, 200, JSON.stringify(real.body));
+    assert.ok(real.body.beforeGroups, "Amara is not answered through week 1's door");
+    g.world.course = true;
+    try {
+      const seeAsRun = await run.readSeeAsRun(g.world.courseDb, GROUP_RUN.agi);
+      const place = await reader.placeBeforeGroups(g.world.courseDb, seeAsRun);
+      assert.ok(place, "week 1's door is shut to a place on this course");
+      const drawn = structuredClone(await payload.seeAsPayload(g.world.courseDb, seeAsRun, "no-group", null, place, new Date()));
+      assert.deepEqual(drawn, real.body);
+    } finally {
+      g.world.course = false;
+    }
+  });
+});

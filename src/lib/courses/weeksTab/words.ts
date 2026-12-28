@@ -194,7 +194,6 @@ export const IN_PERSON = "In person";
 export const ONLINE = "Online";
 export const ONLINE_HINT = "Online weeks show a join link on the programme page, never in emails.";
 export const GUIDE_LABEL = "Facilitator guide";
-export const PREVIEW = "Preview as a fellow";
 export const SAVE_DRAFT = "Save draft";
 
 /** The refusals and answers of the owner route. */
@@ -222,15 +221,6 @@ export function partlyOnlineWords(groups: readonly string[]): string {
   return `${joinWords(groups)} ${groups.length === 1 ? "meets" : "meet"} online this week; the other groups meet in person.`;
 }
 
-/** "Preview as a fellow": the line above the preview, and when there is nothing to preview. */
-export function previewLine(weekNumber: number, groupName: string | null): string {
-  const who = groupName ? `a fellow in ${groupName}` : "a fellow";
-  return `Week ${weekNumber} as ${who} reads it. This is a preview: nothing here can be ticked or sent, and nobody’s answers are shown.`;
-}
-export function nothingToPreviewWords(weekNumber: number): string {
-  return `Week ${weekNumber} isn’t written as blocks yet, so there is nothing to preview. Paste its Markdown and save a draft first.`;
-}
-
 /**
  * A week for one group: the lead's card on the week's page and a
  * facilitator's on their group's own week, in the same words.
@@ -252,8 +242,9 @@ export function groupCopyLine(groupName: string, weekNumber: number, copy: { sin
 export function saveForWords(groupName: string): string {
   return `Save for ${groupName}`;
 }
+/** The way to "See it as" a participant in one group, from the week's card for one group. */
 export function previewForWords(groupName: string): string {
-  return `Preview as a fellow in ${groupName}`;
+  return `See it as a participant in ${groupName}`;
 }
 export const NO_GROUPS_YET = "The run has no groups that meet yet, so there is no group to change a week for.";
 

@@ -15,12 +15,6 @@ export function weeksPath(roundId: string, programmeId: string, weekId?: string)
   return weekId ? `${tab}/${encodeURIComponent(weekId)}` : tab;
 }
 
-/** One week as a fellow reads it, from the week's page. */
-export function weekPreviewPath(roundId: string, programmeId: string, weekId: string, groupId?: string | null): string {
-  const page = `${weeksPath(roundId, programmeId, weekId)}/preview`;
-  return groupId ? `${page}?group=${encodeURIComponent(groupId)}` : page;
-}
-
 /** One week's history: every save of its blocks, compared and restored. */
 export function weekHistoryPath(roundId: string, programmeId: string, weekId: string): string {
   return `${weeksPath(roundId, programmeId, weekId)}/history`;

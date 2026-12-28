@@ -684,6 +684,11 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "Reached from the Facilitators view for `setGroupFacilitators` alone, which posts one group's facilitators " +
       "(`postJson(url)`); its other calls are the course editor's, not a programme page's.",
   ],
+  [
+    "src/features/courses/weekly/sharedNotesWrites.ts",
+    "Reached from the Attendance tab, where a group's shared notes are drawn inside the live writes: a note added or " +
+      "deleted, each addressed by one group's id through one helper (base(groupId)). Neither lists a run's groups.",
+  ],
 ]);
 
 // ---------------------------------------------------------------------------
