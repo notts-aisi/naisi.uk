@@ -54,7 +54,7 @@ import {
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "./normalise";
 import { confirmationTestIsCurrent } from "./confirmationTest";
 import { copyOfFormSetData } from "./formNormalise";
-import { ADMIN_ONLY_KEYS, APPLY_BY_AFTER_OPEN, type AddCourse, type IntakeChange, type NewTerm } from "./parse";
+import { ADMIN_ONLY_KEYS, APPLY_BY_AFTER_OPEN, NOT_ALONGSIDE, type AddCourse, type IntakeChange, type NewTerm } from "./parse";
 import { readTerm, termStartKey, type TermRead } from "./view";
 import { termRefusesWrites } from "./writable";
 
@@ -628,7 +628,7 @@ export function shortNameFrom(name: string, max: number): string {
 export const ONLY_ADMINS_CONFIGURE = "Only an admin can change an intake.";
 export const ONLY_DECIDERS_CONFIGURE = "Only an admin or the intake’s lead can change an intake.";
 export const ONLY_ADMINS_FIELDS =
-  "Only an admin can change who leads an intake, how people join it or whether it takes applications, or take a course off its term.";
+  "Only an admin can change who leads an intake, how people join it, whether it takes applications or which courses can be held alongside it, or take a course off its term.";
 export const NO_INTAKE = "There is no intake here.";
 export const INVITATION_ONLY = "An intake people join by invitation has no application form, so it has no applications to open.";
 export const NEEDS_APPLY_BY = "Set the apply-by date before opening applications.";
@@ -760,6 +760,24 @@ export async function mayConfigureIntake(db: Firestore, actor: SessionUser, term
   return roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, reviewerUids: entry.reviewerUids }) === "lead";
 }
 
+/**
+ * The ticks of "People can hold this alongside" a change sends, against those stored: refused unless every id is
+ * another intake of this term, and an intake taken off its term is never newly ticked (one already ticked can be
+ * unticked). Which ticks are new and which went, for the other side of each to be written too.
+ */
+function alongsideChange(
+  term: PerCourseTerm,
+  intakeId: string,
+  before: readonly string[],
+  sent: readonly string[],
+): { ok: true; after: string[]; added: string[]; removed: string[] } | { ok: false } {
+  for (const id of sent) {
+    const other = id === intakeId ? undefined : own(term.programmes, id);
+    if (!other || (other.closed && !before.includes(id))) return { ok: false };
+  }
+  return { ok: true, after: [...sent], added: sent.filter((id) => !before.includes(id)), removed: before.filter((id) => !sent.includes(id)) };
+}
+
 /** A settings document as a change that finds none makes it. */
 function newSettings(termId: string, intakeId: string): DocumentData {
   return {
@@ -804,8 +822,9 @@ function timelineToStore(
  *    a standing lost meets the refusal). Everybody else is refused (403). A
  *    lead changes the dates, the places, the people in a group, where
  *    sessions are held, the two checked marks and the weeks; WHO LEADS, HOW
- *    PEOPLE JOIN, THE APPLICATIONS SWITCH AND TAKING THE COURSE OFF ITS TERM
- *    ARE AN ADMIN'S ALONE (`ADMIN_ONLY_KEYS`): a change that carries any of
+ *    PEOPLE JOIN, THE APPLICATIONS SWITCH, WHICH INTAKES A PLACE MAY BE HELD
+ *    BESIDE AND TAKING THE COURSE OFF ITS TERM ARE AN ADMIN'S ALONE
+ *    (`ADMIN_ONLY_KEYS`): a change that carries any of
  *    them from a lead is refused whole (403). Reviewers are their own writer
  *    (`setIntakeReviewers`), a decider's already;
  *  - the term (404 for none or a round of the older kind; 409 for a combined
@@ -841,6 +860,11 @@ function timelineToStore(
  *  - the day offers sent from now ask to be answered by, into
  *    `intakeSettings` (set on Ready to send), never a day already gone in
  *    London; the offers already sent keep the day each was sent with;
+ *  - the term's other intakes a place may be held beside (an admin's alone,
+ *    `heldAlongside`), each another intake of this term: written into this
+ *    intake's settings and the other side of each tick that changed into that
+ *    intake's, in this one transaction, so unticking takes it off both. No
+ *    place already held is touched;
  *  - taking the course off its term (`closed: true`, nothing deleted),
  *    refused while anybody holds a place: on the intake's applications
  *    (`readPlaceHolders`, `countPlaces`) or a seat on its run.
@@ -897,6 +921,20 @@ export async function updateIntake(
 
     const settingsSnap = await tx.get(settingsRef);
     const settings = normaliseIntakeSettings(settingsRef.id, settingsSnap.exists ? settingsSnap.data() : {});
+
+    // HELD ALONGSIDE: every id is another intake of THIS term, and one taken off its term is never newly ticked. The
+    // other side of each tick that changes is read here, before any write, so both sides are written together.
+    const alongside = change.heldAlongside !== undefined ? alongsideChange(term, intakeId, settings.heldAlongside, change.heldAlongside) : null;
+    if (alongside && !alongside.ok) return refuse(400, NOT_ALONGSIDE);
+    const otherSides = alongside?.ok
+      ? await Promise.all(
+          [...alongside.added, ...alongside.removed].map(async (other) => {
+            const ref = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, other));
+            const snap = await tx.get(ref);
+            return { other, ref, snap };
+          }),
+        )
+      : [];
 
     // The run: read once, for what is written to it below and for a caller's own check.
     const runRef = entry.runId !== null ? db.collection(RUNS_COLLECTION).doc(entry.runId) : null;
@@ -1050,6 +1088,7 @@ export async function updateIntake(
     if (change.peoplePerGroup !== undefined) settingsUpdates.peoplePerGroup = change.peoplePerGroup;
     if (change.sessionsMode !== undefined) settingsUpdates.sessionsMode = change.sessionsMode;
     if (change.offerReplyBy !== undefined) settingsUpdates.offerReplyBy = change.offerReplyBy;
+    if (alongside?.ok) settingsUpdates.heldAlongside = alongside.after;
     if (change.startedFrom) {
       settingsUpdates.startedFrom = {
         termId: change.startedFrom.termId,
@@ -1071,6 +1110,16 @@ export async function updateIntake(
         tx.update(settingsRef, { ...settingsUpdates, ...paths, updatedAt: FieldValue.serverTimestamp() });
       } else {
         tx.create(settingsRef, { ...newSettings(termId, intakeId), ...settingsUpdates, ...(Object.keys(marks).length > 0 ? { checked: marks } : {}) });
+      }
+    }
+    // The other side of each tick that changed, in this same transaction: added to its list, or taken off it.
+    if (alongside?.ok) {
+      for (const { other, ref, snap } of otherSides) {
+        const theirs = normaliseIntakeSettings(ref.id, snap.exists ? snap.data() : {}).heldAlongside;
+        const next = alongside.added.includes(other) ? [...theirs.filter((id) => id !== intakeId), intakeId] : theirs.filter((id) => id !== intakeId);
+        if (snap.exists) tx.update(ref, { heldAlongside: next, updatedAt: FieldValue.serverTimestamp() });
+        // No settings yet: only the tick is written, so nothing else about that intake reads differently.
+        else tx.create(ref, { termId, intakeId: other, heldAlongside: next, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
       }
     }
     return {

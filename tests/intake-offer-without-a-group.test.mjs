@@ -388,11 +388,15 @@ describe("2. offer and send now", () => {
 // ---------------------------------------------------------------------------
 
 describe("3. held alongside: one question, asked by every place that decides a second place", () => {
-  test("today's answer: another intake of the same term, always; the same intake and another term, never", () => {
+  test("with nothing ticked: another intake of the same term, always; the same intake and another term, never", () => {
+    // CHANGED ON PURPOSE: the question now takes the list of intakes the place's own intake may be held beside
+    // (`tests/intake-held-alongside.test.mjs` holds the list's answers); with none, or no settings, it answers as before.
     const a = { termId: TERM, intakeId: INTAKE };
-    assert.equal(alongsideLib.isSecondPlaceBeside(a, { termId: TERM, intakeId: INTAKE_TWO }), true);
-    assert.equal(alongsideLib.isSecondPlaceBeside(a, a), false);
-    assert.equal(alongsideLib.isSecondPlaceBeside(a, { termId: "another-term", intakeId: INTAKE_TWO }), false);
+    for (const alongside of [null, []]) {
+      assert.equal(alongsideLib.isSecondPlaceBeside(a, { termId: TERM, intakeId: INTAKE_TWO }, alongside), true);
+      assert.equal(alongsideLib.isSecondPlaceBeside(a, a, alongside), false);
+      assert.equal(alongsideLib.isSecondPlaceBeside(a, { termId: "another-term", intakeId: INTAKE_TWO }, alongside), false);
+    }
   });
 
   test("each caller asks it, and nothing else decides a second place by intake ids", () => {
@@ -406,7 +410,8 @@ describe("3. held alongside: one question, asked by every place that decides a s
     ];
     for (const file of callers) {
       const code = stripSource(readFileSync(join(ROOT, file), "utf8"));
-      assert.match(code, /isSecondPlaceBeside\(\{ termId, intakeId \}, \w+\)/, `${file} asks the one question`);
+      // CHANGED ON PURPOSE: each caller now hands in the list its intake's settings hold (`alongsideOf`).
+      assert.match(code, /isSecondPlaceBeside\(\{ termId, intakeId \}, \w+, alongsideOf\(\w+\)\)/, `${file} asks the one question`);
       assert.doesNotMatch(code, /intakeId\s*!==\s*intakeId|\.intakeId\s*===\s*intakeId\)\s*continue/, `${file} decides it again by hand`);
     }
   });

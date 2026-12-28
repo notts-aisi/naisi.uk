@@ -17,7 +17,7 @@ import { OFFER_MOVES_DRAFT_TO, offerOpening } from "../offerOpening";
 import { NEEDS_THE_MESSAGE, NOT_FOUND_ERROR, SECOND_PLACE_ADMIN_ONLY, testFirst } from "./model";
 import { outcomeTestIsCurrent } from "./outcomeTest";
 import { holdsAPlace } from "./state";
-import { isSecondPlaceBeside } from "../heldAlongside";
+import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
 import type { SentDecision } from "./sendOne";
 import type { Done, Refusal } from "./store";
 import { OUTCOME_KIND_LABEL } from "./words";
@@ -115,7 +115,7 @@ export async function planInvitation(
   let secondPlace = false;
   for (const doc of mine.docs) {
     const other = normaliseIntakeApplication(doc.id, doc.data());
-    if (other && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other)) secondPlace = true;
+    if (other && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings))) secondPlace = true;
   }
   const message = caller.message.trim();
   if (secondPlace) {

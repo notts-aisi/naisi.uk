@@ -96,6 +96,11 @@ export type SetUpView = {
    * it fills set). Null otherwise.
    */
   lastTerm: ({ termLabel: string } & CopiedParts) | null;
+  /**
+   * "People can hold this alongside": the term's other intakes, by their course's name, in the term's order (one
+   * taken off its term only while it is still ticked), and which are ticked. An admin ticks them; the lead sees them.
+   */
+  alongside: { options: { intakeId: string; name: string }[]; ticked: string[] };
 };
 
 /**
@@ -312,6 +317,8 @@ export const REVIEWER_NOTES: Record<ReviewerNote, string> = {
 // ---------------------------------------------------------------------------
 
 export const ADMINS_ONLY_TITLE = "Only admins can do these";
+/** The row on Settings that ticks the term's other courses a place on this one may be held beside. */
+export const HELD_ALONGSIDE_LABEL = "People can hold this alongside:";
 export const LEAD_SEES_THESE = "The lead sees these but can’t press them";
 
 /**

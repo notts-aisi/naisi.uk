@@ -337,6 +337,13 @@ export type IntakeSettingsDoc = {
    * offers already sent as they were. Nothing lapses on the day.
    */
   offerReplyBy: string | null;
+  /**
+   * The term's other intakes a place on this one may be held beside, by id
+   * (`../heldAlongside.ts`): an admin's ticks on Settings, written on both
+   * intakes in one transaction. Between two intakes ticked that way a place is
+   * an ordinary place. Empty while nothing is ticked.
+   */
+  heldAlongside: string[];
   createdAt: Date | null;
   updatedAt: Date | null;
 };

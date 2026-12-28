@@ -44,7 +44,7 @@ import {
 import { outcomeTestIsCurrent } from "./outcomeTest";
 import { countPlaces, overPlaces, readPlaceHolders } from "./places";
 import { holdsAPlace } from "./state";
-import { isSecondPlaceBeside } from "../heldAlongside";
+import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
 import { OUTCOME_KIND_LABEL, type OutcomeEmailKind } from "./words";
 import type { ResultMeeting } from "../apply/outcome";
 import { offerPromise, type OfferDays } from "../apply/offerDays";
@@ -247,7 +247,7 @@ export async function sendDecision(
       const others = await tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid));
       for (const doc of others.docs) {
         const read = normaliseIntakeApplication(doc.id, doc.data());
-        if (read && read.uid === uid && holdsAPlace(read) && isSecondPlaceBeside({ termId, intakeId }, read)) secondPlace = true;
+        if (read && read.uid === uid && holdsAPlace(read) && isSecondPlaceBeside({ termId, intakeId }, read, alongsideOf(settings))) secondPlace = true;
       }
     }
     const message = input.message.trim();

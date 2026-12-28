@@ -181,6 +181,14 @@ export async function loadIntakeSetUp(
       checked: { dates: settings.checked.dates !== null, questions: settings.checked.questions !== null },
       startedFrom,
       lastTerm,
+      alongside: {
+        options: read.term.programmeIds.flatMap((id) => {
+          const other = id === intakeId ? undefined : own(read.term.programmes, id);
+          if (!other || (other.closed && !settings.heldAlongside.includes(id))) return [];
+          return [{ intakeId: id, name: other.name }];
+        }),
+        ticked: settings.heldAlongside.filter((id) => id !== intakeId && own(read.term.programmes, id) !== undefined),
+      },
     },
   };
 }
