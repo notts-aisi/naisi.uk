@@ -218,6 +218,8 @@ const GROUP_EXERCISES = api("groups", "[groupId]", "exercises", "route.ts");
 const MY_EXERCISES = api("runs", "[runId]", "my-exercises", "route.ts");
 const SUBMIT = api("runs", "[runId]", "exercises", "[exerciseId]", "submit", "route.ts");
 const ALLOCATE = api("runs", "[runId]", "allocate", "route.ts");
+/** The one writer of a first placement: the allocate route's and a place given by hand with a group. */
+const FIRST_PLACEMENT = src("lib", "courses", "firstPlacement.ts");
 const ALLOCATION = api("runs", "[runId]", "allocation", "route.ts");
 const ALLOCATION_PUBLISH = api("runs", "[runId]", "allocation", "publish", "route.ts");
 /**
@@ -1795,7 +1797,10 @@ test("GUARD — a mid-run joiner is stamped with THEIR GROUP's week, not the run
   // Resolved PER PLACEMENT, from the TARGET group, inside the transaction —
   // the group doc is already read there for the capacity check, so this costs
   // no extra read.
-  assert.match(ALLOCATE, /joinedWeekNumber: joinedWeekFor\(run, targetGroup\),/);
+  // CHANGED ON PURPOSE: the first placement's writer moved out of the route into the one writer both of its callers
+  // use (`writeFirstPlacement`), which resolves it from the group it is handed, the route handing it the target group.
+  assert.match(ALLOCATE, /writeFirstPlacement\(tx, enrolmentRef, run, uid, targetGroup\)/);
+  assert.match(FIRST_PLACEMENT, /joinedWeekNumber: joinedWeekFor\(run, group\),/);
   assert.match(
     GROUP_RESOLVE,
     /export function joinedWeekFor\(\s*run: RunCalendarSource,\s*group: GroupPaceSource \| null,/,

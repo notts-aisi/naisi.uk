@@ -19,6 +19,7 @@ import { joinsByInvitation, loadWorld, readRoleOnIntake } from "../review/world"
 import {
   COURSE_REVIEW_PILL,
   DECISION_PILL,
+  GIVEN_BY_HAND,
   GROUP_PILL,
   PLACE_PILL,
   courseReviewStandsOf,
@@ -50,6 +51,7 @@ import {
   type OfferColumn,
 } from "./offersWords";
 import { countPlaces } from "./places";
+import { addedOn } from "../byHand/words";
 import { interviewIsOpen, pendingOutcome, waitingListOrder } from "./state";
 import { namesFor } from "../../editor/people";
 import { NO_NAME } from "../review/project";
@@ -187,6 +189,7 @@ function lastSentAt(decision: IntakeDecisionDoc | null): Date | null {
 
 /** The line under a name, in the first of these that is true. */
 function nameLine(app: IntakeApplicationDoc, decision: IntakeDecisionDoc | null, stands: DecisionStands, waitingAt: number | null): string {
+  if (app.via === "hand") return addedOn(dayOf(app.result?.sentAt ?? null));
   // A place (or an invitation) was sent: every place is sent before the groups are made for now.
   if (app.result && (app.result.outcome === "accept" || app.result.outcome === "invitation")) return earlyDecision(dayOf(app.result.sentAt));
   // A place withdrawn before it was answered was an early decision too: the day it was offered.
@@ -278,9 +281,10 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
   const base = `/admin/admissions/forms/${encodeURIComponent(termId)}/programmes/${encodeURIComponent(intakeId)}`;
   const pageOf = (uid: string) => `${base}/review/applications/${encodeURIComponent(uid)}`;
 
-  // Every application the committee reads, the caller's own left out.
+  // Every application the committee reads, and every place given by hand (no application: never reviewed), the
+  // caller's own left out.
   const mine = world.applications.filter(
-    (app) => isReviewable(app) && canDecide(user, world.access, { termId, intakeId, uid: app.uid }),
+    (app) => (isReviewable(app) || app.via === "hand") && canDecide(user, world.access, { termId, intakeId, uid: app.uid }),
   );
   const reviewsOf = new Map<string, IntakeReviewDoc[]>();
   for (const review of world.reviews) reviewsOf.set(review.applicantUid, [...(reviewsOf.get(review.applicantUid) ?? []), review]);
@@ -309,7 +313,7 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
   const ordered: Ordered[] = mine.map((app) => {
     const decision = decisionOf(app.uid);
     const reviews = reviewsOf.get(app.uid) ?? [];
-    const decided = decisionStandsOf(decision);
+    const decided = app.via === "hand" ? GIVEN_BY_HAND : decisionStandsOf(decision);
     const place = places.get(app.uid) ?? placeStandsOf(app, todayKey);
     // The day this person's own place promised them their group by, as their email and their page say it.
     const group = groupStandsOf({ place, promisedBy: app.result?.groupsBy ?? null });
@@ -317,7 +321,8 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
     const row: OfferRow = {
       uid: app.uid,
       name: app.displayName,
-      href: pageOf(app.uid),
+      // A place given by hand has no application to open: its row opens the person's page on the course.
+      href: app.via === "hand" ? `${base}/people/${encodeURIComponent(app.uid)}` : pageOf(app.uid),
       line: nameLine(app, decision, decided, waitingAt),
       pills: {
         review: reviewPill(courseReviewStandsOf(reviews)),

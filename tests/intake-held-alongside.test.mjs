@@ -313,6 +313,7 @@ describe("3. the one question", () => {
       "src/lib/applications/intakes/decide/sendOne.ts",
       "src/lib/applications/intakes/apply/replyStore.ts",
       "src/lib/courses/takeOff/placeEnded.ts",
+      "src/lib/applications/intakes/byHand/add.ts",
     ]) {
       const code = stripSource(readFileSync(join(ROOT, file), "utf8"));
       assert.match(code, /isSecondPlaceBeside\(\{ termId, intakeId \}, \w+, alongsideOf\(\w+\)\)/, file);

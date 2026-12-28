@@ -2,10 +2,12 @@
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import Chip from "@/components/ui/Chip";
 import InitialsChip from "@/components/ui/InitialsChip";
 import { FlagColumnHeading, FlagMarkCell, FlagsProblem, usePeopleFlags } from "@/features/admin/flags/CourseFlags";
 import { FLAG_COLUMN, FOR_NEXT_TIME, chooseWords, flaggedWords } from "@/features/admin/flags/courseFlagWords";
 import ForNextTimeBar from "@/features/admin/flags/ForNextTime";
+import { ADDED_BY_HAND } from "@/lib/applications/intakes/byHand/words";
 import { useHydrated } from "@/hooks/useHydrated";
 import { openedOn, rowMatches, rowMatchesSearch } from "@/lib/applications/people/filters";
 import { rowMenuOf } from "@/lib/applications/people/rowMenu";
@@ -339,6 +341,15 @@ export default function ProgrammePeople({
                               <Link href={row.personHref} className={styles.nameLink}>
                                 {row.name}
                               </Link>
+                              {/* Put on the course by hand, with no application: the outline mark. */}
+                              {row.addedByHand ? (
+                                <>
+                                  {" "}
+                                  <Chip tone="outline" size="sm">
+                                    {ADDED_BY_HAND}
+                                  </Chip>
+                                </>
+                              ) : null}
                             </div>
                             {row.detail && <div className={styles.detail}>{row.detail}</div>}
                           </div>

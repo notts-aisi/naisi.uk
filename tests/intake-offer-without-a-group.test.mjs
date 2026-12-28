@@ -407,6 +407,8 @@ describe("3. held alongside: one question, asked by every place that decides a s
       "src/lib/applications/intakes/apply/replyStore.ts",
       // Putting somebody back after staff ended their place: giving it back must not make a second place without an admin.
       "src/lib/courses/takeOff/placeEnded.ts",
+      // Giving somebody a place by hand: a second place in the term is an admin's alone there too.
+      "src/lib/applications/intakes/byHand/add.ts",
     ];
     for (const file of callers) {
       const code = stripSource(readFileSync(join(ROOT, file), "utf8"));

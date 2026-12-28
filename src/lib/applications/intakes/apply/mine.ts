@@ -34,7 +34,8 @@ export type MyApplicationLine = {
   intakeId: string;
   course: string;
   term: string;
-  state: "started" | "sent" | "invited";
+  /** `added`: a place given by hand, which is no application (`via: "hand"`). */
+  state: "started" | "sent" | "invited" | "added";
   /**
    * True once a send has written something this person can read (an outcome,
    * or an invitation). The list says "News on your application" and never the
@@ -74,15 +75,17 @@ export async function listOwnIntakeApplications(db: Firestore, uid: string, now:
     const { context } = loaded;
     const progress = progressOf(context, await readOwnState(db, reader, context, uid));
     const invited = application.via === "invitation" && application.result?.outcome === "invitation";
+    // A place given by hand: no application, only the place, said as news on its line as an invitation is.
+    const byHand = application.via === "hand";
     const sent = application.stage === "sent" && application.wasSent;
     lines.push({
       termId: application.termId,
       intakeId: application.intakeId,
       course: context.entry.name,
       term: context.term.round.label,
-      state: invited ? "invited" : application.stage === "sent" ? "sent" : "started",
+      state: invited ? "invited" : byHand ? "added" : application.stage === "sent" ? "sent" : "started",
       // A result that cannot be read is no news: nothing of an outcome is shown for it.
-      news: (sent || invited) && application.result !== null,
+      news: (sent || invited || byHand) && application.result !== null,
       toAnswer: invited && application.reply === null ? { course: context.entry.name, term: context.term.round.label } : null,
       sentLabel: application.stage === "sent" && application.sentAt ? sentLabelOf(application.sentAt) : null,
       keptBack: sent && application.keptBack !== null,
@@ -181,6 +184,13 @@ export type OwnApplicationPage =
       course: string;
       term: string;
       outcome: OutcomeCard;
+    }
+  | {
+      /** A place given by hand: no application, only the place's card. */
+      state: "added";
+      course: string;
+      term: string;
+      outcome: OutcomeCard;
     };
 
 function readOnly(set: FormSet, kind: ReadOnlySection["kind"], valueOf: (id: string) => AnswerValue | undefined, fit?: SetFit): ReadOnlySection {
@@ -240,6 +250,13 @@ export async function loadOwnApplicationPage(
     const outcome = await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now, ctx.entry.week1, ctx.entry.shortName);
     if (!outcome || outcome.kind !== "invitation") return { state: "missing" };
     return { state: "invited", course: ctx.entry.name, term: ctx.term.round.label, outcome };
+  }
+
+  // A place given by hand: no application either, only the place. A result nobody can read is no place shown.
+  if (application.via === "hand") {
+    const outcome = await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now, ctx.entry.week1, ctx.entry.shortName);
+    if (!outcome || outcome.kind !== "hand") return { state: "missing" };
+    return { state: "added", course: ctx.entry.name, term: ctx.term.round.label, outcome };
   }
 
   if (application.stage === "sent" && application.wasSent) {

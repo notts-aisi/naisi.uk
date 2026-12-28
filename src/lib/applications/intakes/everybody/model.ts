@@ -142,6 +142,12 @@ export type Place = {
     secondPlace: boolean;
     /** The place came by an invitation they accepted. */
     byInvitation: boolean;
+    /**
+     * The place was given by hand (`via: "hand"` on their own record): who gave it, by account and by the name this
+     * reader is shown (null for an account that is gone), and the day. Null for every other place, a seat or row the
+     * run alone holds included (no record says who put them there).
+     */
+    byHand: { byUid: string | null; by: string | null; on: Day | null } | null;
   };
   /**
    * They have, or had, a place on the course that no offer and no invitation
@@ -350,6 +356,8 @@ export type SentPlace = {
   noApplication: boolean;
   /** Their application on file is kept back for a check. */
   applicationKeptBack: boolean;
+  /** Given by hand: who gave it and the day (named for a reader later, by `everybodyView`). */
+  byHand?: { byUid: string | null; on: Day | null } | null;
 };
 
 /** What is on file at somebody's own id on an intake, as a place no offer gave reads it. */
@@ -401,7 +409,7 @@ export function placeOf(
     saidYesOn: sent.saidYesOn,
     group: group && seat ? { id: group.id, name: group.name, told: seat.told } : null,
     endedOn: sent.endedOn,
-    marks: { secondPlace: false, byInvitation: sent.byInvitation },
+    marks: { secondPlace: false, byInvitation: sent.byInvitation, byHand: sent.byHand ? { byUid: sent.byHand.byUid, by: null, on: sent.byHand.on } : null },
     placeWithoutOffer: sent.placeWithoutOffer,
     noApplication: sent.noApplication,
     applicationKeptBack: sent.applicationKeptBack,
@@ -431,10 +439,33 @@ export const placeHolds = (place: Pick<Place, "status">): boolean => HOLDING_STA
  * record whose result is an invitation is an invitation's, answered or not,
  * and no application (`noApplication`): said here, where it is known, so no
  * screen has to work it out from a status a seat may since have overwritten.
+ *
+ * A PLACE GIVEN BY HAND (`via: "hand"`) is a place nobody offered and nobody
+ * was asked about: it holds from the day it was given (`coming`, with no day
+ * they said yes, since they said nothing), with no application on file, and
+ * carries who gave it and the day (`byHand`). "I can't make it" gives it back,
+ * as it gives back any place.
  */
-export function intakeSentPlace(application: Pick<IntakeApplicationDoc, "result" | "reply" | "keptBack">): SentPlace | null {
+export function intakeSentPlace(application: Pick<IntakeApplicationDoc, "result" | "reply" | "keptBack"> & Partial<Pick<IntakeApplicationDoc, "via" | "addedByUid">>): SentPlace | null {
   const { result } = application;
   if (!result) return null;
+  if (application.via === "hand") {
+    if (result.outcome !== "accept") return null;
+    const given = dayOf(result.sentAt);
+    const hand = {
+      offeredOn: given,
+      replyBy: null,
+      saidYesOn: null,
+      endedOn: null,
+      byInvitation: false,
+      placeWithoutOffer: true,
+      noApplication: true,
+      applicationKeptBack: false,
+      byHand: { byUid: application.addedByUid ?? null, on: given },
+    };
+    if (application.reply?.answer === "cannot") return { ...hand, status: "gave-back", endedOn: dayOf(application.reply.at) };
+    return { ...hand, status: "coming" };
+  }
   const offeredOn = dayOf(result.sentAt);
   const answer = application.reply?.answer ?? null;
   const answeredOn = dayOf(application.reply?.at ?? null);
@@ -666,6 +697,20 @@ export function nameSeenBy(viewer: { role: string }, account: AccountFact | unde
  */
 export function everybodyView(facts: EverybodyFacts, reader: { kind: EverybodyReader; role: string }): EverybodyView {
   const roles = rolesOf(facts);
+  // Who gave a place by hand, by the name this reader is shown; null for an account that is gone. A copy: the
+  // facts are never changed.
+  for (const [uid, held] of roles) {
+    roles.set(
+      uid,
+      held.map((role) => {
+        const byHand = role.kind === "participant" ? role.place.marks.byHand : null;
+        if (role.kind !== "participant" || !byHand) return role;
+        const account = byHand.byUid ? facts.accounts.get(byHand.byUid) : undefined;
+        const by = account ? nameSeenBy({ role: reader.role }, account, FALLBACK_NAME) : null;
+        return { ...role, place: { ...role.place, marks: { ...role.place.marks, byHand: { ...byHand, by } } } };
+      }),
+    );
+  }
   const admins = new Set(facts.adminUids.filter(Boolean));
   const recordName = new Map(facts.participants.map((participant) => [participant.uid, participant.nameOnRecord] as const));
   const addresses = ADDRESSES_SHOWN_TO.includes(reader.kind);

@@ -7,7 +7,8 @@
  * each through the same writer (`./decide/sendOne.ts`), the person's own
  * yes to an invitation (`./apply/replyStore.ts`), putting somebody back
  * on a course after staff ended their place
- * (`src/lib/courses/takeOff/placeEnded.ts`).
+ * (`src/lib/courses/takeOff/placeEnded.ts`), and giving somebody a place by
+ * hand (`./byHand/add.ts`).
  *
  * A second place is an admin's alone: a lead can decide it, only an admin can
  * send it, with their own message, and an invitation is taken up beside

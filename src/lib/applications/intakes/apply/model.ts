@@ -116,8 +116,12 @@ export type IntakeApplicationDoc = {
   /** From the session, never from a request. */
   email: string;
   displayName: string;
-  /** `invitation` when a decider created it by inviting the person to an invitation-only intake. */
-  via: "form" | "invitation";
+  /**
+   * `invitation` when a decider created it by inviting the person to an invitation-only intake; `hand` when an admin
+   * or the intake's lead gave the person a place by hand (`../byHand/add.ts`): no answers, no shared copy, never sent
+   * and so never reviewed, and a `result` of a place with no message whose `sentAt` is the moment it was given.
+   */
+  via: "form" | "invitation" | "hand";
   /**
    * `sent` only when the stored stage says exactly so. A stage that cannot be
    * read is not "sent" for showing it, and IS sent for refusing a change:
@@ -155,6 +159,8 @@ export type IntakeApplicationDoc = {
   secondPlaceByUid: string | null;
   /** Null for an application that is not kept back. See {@link KeptBack}. */
   keptBack: KeptBack | null;
+  /** Who gave a place by hand (`via: "hand"`), by account; null for every other record, and for a value that is not an id. */
+  addedByUid: string | null;
   /** Null while the place it gave (if any) stands. See {@link PlaceEnded}. */
   placeEnded: PlaceEnded | null;
 };

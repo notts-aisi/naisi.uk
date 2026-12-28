@@ -56,8 +56,9 @@ type Props = {
    * `offer`: a place offered before the groups are made, answered "Accept my place" (recorded as "coming") or
    * "Decline" (today's "I can't make it", asked once more). Its card says what was said; this draws the buttons.
    * `accept`: the older card of a place, kept for a place given back.
+   * `hand`: a place given by hand, which asks for no answer: "I can't make it" alone, asked once more, as for a place.
    */
-  mode: "accept" | "offer" | "invitation";
+  mode: "accept" | "offer" | "invitation" | "hand";
   /** What the person said already, or null. */
   said: { answer: ReplyAnswer; label: string | null; on?: string | null; placeGone: boolean | null } | null;
 };
@@ -170,6 +171,20 @@ export default function OutcomeReply({ termId, intakeId, mode, said }: Props) {
           )}
           <button type="button" className={styles.secondary} disabled={busy} onClick={() => setAsking(true)}>
             {W.DECLINE_THE_PLACE}
+          </button>
+        </div>
+        {askToGiveBack}
+      </>
+    );
+  }
+
+  if (mode === "hand") {
+    return (
+      <>
+        {asking ? null : problem}
+        <div className={styles.actions}>
+          <button type="button" className={styles.quiet} disabled={busy} onClick={() => setAsking(true)}>
+            {W.CANNOT}
           </button>
         </div>
         {askToGiveBack}

@@ -1,0 +1,320 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import ChoiceCards from "@/components/ui/ChoiceCards";
+import EmailedLine from "@/components/ui/EmailedLine";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
+import InitialsChip from "@/components/ui/InitialsChip";
+import { Field, Input, SearchInput } from "@/components/ui/Input";
+import Modal from "@/components/ui/Modal";
+import Notice from "@/components/ui/Notice";
+import SegmentedControl from "@/components/ui/SegmentedControl";
+import Select from "@/components/ui/Select";
+import * as W from "@/lib/applications/intakes/byHand/words";
+import styles from "./AddSomebody.module.css";
+
+/**
+ * "ADD SOMEBODY", on an intake's People tab: find an account (by name, or one
+ * whole address), say what they will be (a participant: the one role this
+ * dialog gives), choose their group now or place them later, then "Add
+ * without emailing" or "Add and email {first name}". The server decides
+ * everything (`POST …/people/add`): a warning comes back as a question, said
+ * here with its yes ("Add anyway and email {first name}"), and a refusal as
+ * its sentence. "No account? Send them a link to join first" sends "Join
+ * NAISI" to an address typed (`POST …/people/join-link`).
+ *
+ * It is handed counts and words alone (`AddDialogView`): the groups as the
+ * placing board says them, and whether the groups have gone out. Who is found
+ * comes from `GET …/people/find`, each person as a uid, a name, its initials
+ * and one line. On a phone the dialog is the kit's sheet; every control is the
+ * kit's, 44px there.
+ */
+
+type Group = { id: string; label: string };
+type Found = { uid: string; name: string; initials: string; line: string };
+type Warning = { kind: string; words: string };
+
+const api = (termId: string, intakeId: string, tail: string) =>
+  `/api/admissions/forms/${encodeURIComponent(termId)}/programmes/${encodeURIComponent(intakeId)}/people/${tail}`;
+
+const firstOf = (name: string) => name.replace(/\(.*?\)/g, " ").trim().split(/\s+/)[0] ?? "";
+
+export default function AddSomebody({ termId, intakeId, groups }: { termId: string; intakeId: string; groups: Group[]; groupsOut: boolean }) {
+  const router = useRouter();
+  const ids = useId();
+  const [open, setOpen] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  return (
+    <div className={styles.bar}>
+      <HydratedUiButton type="button" onClick={() => setOpen(true)}>
+        {W.ADD_SOMEBODY}
+      </HydratedUiButton>
+      {said ? (
+        <p className={styles.said} role="status">
+          {said}
+        </p>
+      ) : null}
+      <Modal open={open} onClose={() => setOpen(false)} ariaLabel={W.ADD_SOMEBODY} width="md" sheet>
+        {(dismiss) => (
+          <AddForm
+            idPrefix={ids}
+            termId={termId}
+            intakeId={intakeId}
+            groups={groups}
+            onDone={(line) => {
+              setSaid(line);
+              dismiss();
+              router.refresh();
+            }}
+            onCancel={dismiss}
+          />
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+function AddForm({
+  idPrefix,
+  termId,
+  intakeId,
+  groups,
+  onDone,
+  onCancel,
+}: {
+  idPrefix: string;
+  termId: string;
+  intakeId: string;
+  groups: Group[];
+  onDone: (line: string) => void;
+  onCancel: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [chosen, setChosen] = useState<Found | null>(null);
+  const [when, setWhen] = useState<"now" | "later">(groups.length > 0 ? "now" : "later");
+  const [groupId, setGroupId] = useState<string>("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [question, setQuestion] = useState<{ words: string; warnings: Warning[]; email: boolean } | null>(null);
+  const [linking, setLinking] = useState(false);
+  const [address, setAddress] = useState("");
+  const [linkLine, setLinkLine] = useState<string | null>(null);
+  const asked = useRef(0);
+
+  // Finding, a moment after the typing stops: the server's answer for what is typed now, never an older one.
+  useEffect(() => {
+    const typed = query.trim();
+    const ready = typed.includes("@") ? /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(typed) : typed.replace(/[^\p{L}]/gu, "").length >= 2;
+    if (!ready) return;
+    const mine = ++asked.current;
+    const timer = setTimeout(async () => {
+      setFinding(true);
+      try {
+        const response = await fetch(`${api(termId, intakeId, "find")}?q=${encodeURIComponent(typed)}`);
+        const body = (await response.json().catch(() => null)) as { found?: Found[]; error?: string } | null;
+        if (mine !== asked.current) return;
+        setFound(response.ok && Array.isArray(body?.found) ? body.found : []);
+        setProblem(response.ok ? null : (body?.error ?? W.COULD_NOT_ADD));
+      } finally {
+        if (mine === asked.current) setFinding(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, termId, intakeId]);
+
+  const first = chosen ? firstOf(chosen.name) : "";
+  const placing = when === "now" ? groupId || null : null;
+
+  async function add(email: boolean, warningsSeen: string[] = []) {
+    if (!chosen || busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const response = await fetch(api(termId, intakeId, "add"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ uid: chosen.uid, groupId: placing, email, warningsSeen }),
+      });
+      const body = (await response.json().catch(() => null)) as { said?: string; error?: string; warnings?: Warning[] } | null;
+      if (response.ok) return onDone(body?.said ?? "");
+      if (response.status === 409 && Array.isArray(body?.warnings) && body.warnings.length > 0) {
+        setQuestion({ words: body.error ?? "", warnings: body.warnings, email });
+        return;
+      }
+      setProblem(body?.error ?? W.COULD_NOT_ADD);
+    } catch {
+      setProblem(W.COULD_NOT_ADD);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendLink() {
+    if (busy) return;
+    setBusy(true);
+    setLinkLine(null);
+    try {
+      const response = await fetch(api(termId, intakeId, "join-link"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: address }),
+      });
+      const body = (await response.json().catch(() => null)) as { said?: string; error?: string } | null;
+      setLinkLine(response.ok ? (body?.said ?? "") : (body?.error ?? W.LINK_NOT_SENT));
+    } catch {
+      setLinkLine(W.LINK_NOT_SENT);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.form}>
+      <h2 className={styles.title}>{W.ADD_SOMEBODY}</h2>
+
+      <Field id={`${idPrefix}-who`} label={W.WHO} hint={chosen || found ? null : W.TYPE_TWO_LETTERS}>
+        <SearchInput
+          id={`${idPrefix}-who`}
+          label={W.FIND_PLACEHOLDER}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setChosen(null);
+            setQuestion(null);
+          }}
+          autoComplete="off"
+        />
+      </Field>
+      {finding ? <p className={styles.quiet}>{W.FINDING}</p> : null}
+      {found && found.length === 0 && !finding ? <p className={styles.quiet}>{W.NOBODY_FOUND}</p> : null}
+      {found && found.length > 0 ? (
+        <ul className={styles.found} aria-label={W.WHO}>
+          {found.map((person) => {
+            const picked = chosen?.uid === person.uid;
+            return (
+              <li key={person.uid}>
+                <button
+                  type="button"
+                  className={`${styles.card} ${picked ? styles.cardPicked : ""}`}
+                  aria-pressed={picked}
+                  onClick={() => {
+                    setChosen(person);
+                    setQuestion(null);
+                    setProblem(null);
+                  }}
+                >
+                  <InitialsChip name={person.name} uid={person.uid} />
+                  <span className={styles.cardText}>
+                    <span className={styles.cardName}>{person.name}</span>
+                    <span className={styles.cardLine}>{person.line}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+
+      <div className={styles.link}>
+        <span className={styles.quiet}>{W.NO_ACCOUNT}</span>{" "}
+        <button type="button" className={styles.linkButton} onClick={() => setLinking((was) => !was)} aria-expanded={linking}>
+          {W.SEND_A_LINK_FIRST}
+        </button>
+      </div>
+      {linking ? (
+        <div className={styles.linkForm}>
+          <Field id={`${idPrefix}-address`} label={W.THEIR_ADDRESS}>
+            <Input id={`${idPrefix}-address`} type="email" value={address} onChange={(event) => setAddress(event.currentTarget.value)} autoComplete="off" />
+          </Field>
+          <HydratedUiButton type="button" variant="secondary" onClick={() => void sendLink()} disabled={busy || !address.trim()}>
+            {W.SEND_THEM_A_LINK}
+          </HydratedUiButton>
+          <EmailedLine count={address.trim() ? 1 : 0} name={address.trim()} />
+          {linkLine ? (
+            <p className={styles.quiet} role="status">
+              {linkLine}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ChoiceCards<"participant">
+        name={`${idPrefix}-role`}
+        legend={W.THEYLL_BE_A}
+        options={[{ value: "participant", label: W.PARTICIPANT, note: W.PARTICIPANT_LINE }]}
+        value="participant"
+        onChange={() => {}}
+      />
+
+      <fieldset className={styles.group}>
+        <legend className={styles.legend}>{W.GROUP}</legend>
+        <div className={styles.groupRow}>
+          <SegmentedControl<"now" | "later">
+            value={when}
+            onChange={setWhen}
+            ariaLabel={W.GROUP}
+            touch
+            options={[
+              { value: "now", label: W.CHOOSE_NOW },
+              { value: "later", label: W.PLACE_LATER },
+            ]}
+          />
+          {when === "now" ? (
+            <Select aria-label={W.CHOOSE_A_GROUP} value={groupId} onChange={(event) => setGroupId(event.currentTarget.value)}>
+              <option value="">{W.CHOOSE_A_GROUP}</option>
+              {groups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.label}
+                </option>
+              ))}
+            </Select>
+          ) : null}
+        </div>
+      </fieldset>
+
+      {question ? (
+        <Notice
+          tone="warning"
+          role="alert"
+          actions={
+            <>
+              <HydratedUiButton
+                type="button"
+                onClick={() => void add(question.email, question.warnings.map((warning) => warning.kind))}
+                disabled={busy}
+              >
+                {W.addAnyway(first, question.email)}
+              </HydratedUiButton>
+              <HydratedUiButton type="button" variant="ghost" onClick={() => setQuestion(null)} disabled={busy}>
+                {W.GO_BACK}
+              </HydratedUiButton>
+            </>
+          }
+        >
+          {question.words}
+        </Notice>
+      ) : null}
+      {problem ? (
+        <p className={styles.problem} role="alert">
+          {problem}
+        </p>
+      ) : null}
+
+      <EmailedLine count={chosen ? 1 : 0} name={chosen?.name ?? null} />
+      <div className={styles.actions}>
+        <HydratedUiButton type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+          {W.CANCEL}
+        </HydratedUiButton>
+        <HydratedUiButton type="button" variant="secondary" onClick={() => void add(false)} disabled={busy || !chosen || (when === "now" && !groupId)}>
+          {W.ADD_WITHOUT_EMAILING}
+        </HydratedUiButton>
+        <HydratedUiButton type="button" onClick={() => void add(true)} disabled={busy || !chosen || (when === "now" && !groupId)}>
+          {W.addAndEmail(first)}
+        </HydratedUiButton>
+      </div>
+    </div>
+  );
+}

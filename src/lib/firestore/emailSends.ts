@@ -102,6 +102,18 @@ export type EmailSendKind =
   // certificate" is answerable without reading subject lines; its
   // `referenceId` is the RUN id. Its test goes as `course-test`.
   | "course-certificate"
+  // Somebody given a place on an intake by hand, with "Add and email": one
+  // email to them saying they have a place ("You have a place on …"). Its own
+  // kind so "was Zainab told they were added" is answerable without reading
+  // subject lines. Its `referenceId` is the term's and the intake's ids.
+  | "course-added-by-hand"
+  // A link to make an account first, sent to an address with no account so
+  // they can be added to an intake once they have joined ("Join NAISI").
+  // Its own kind because the one-a-day limit for one address and one course
+  // is read from these rows (by kind, address and day); nothing else about a
+  // person with no account is kept. Its `referenceId` is the term's and the
+  // intake's ids.
+  | "course-join-link"
   // The ADMISSIONS lifecycle (V3): everything NAISI sends somebody about their
   // application to a round. Kept apart from `course-application`, which means
   // the V2 per-run funnel this replaces, because the deliverability tab has to

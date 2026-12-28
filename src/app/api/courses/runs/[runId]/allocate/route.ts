@@ -39,6 +39,7 @@ import {
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
+import { writeFirstPlacement } from "@/lib/courses/firstPlacement";
 
 /**
  * Place accepted applicants into groups — the write half of the allocation
@@ -814,25 +815,14 @@ export async function POST(req: Request, ctx: Ctx) {
           if (!enrolment) {
             // Un-placing someone who was never enrolled: nothing to create.
             // (A null placement is only meaningful once an enrolment exists.)
-            if (!groupId) continue;
+            if (!groupId || !targetGroup) continue;
 
-            // First placement = the enrolment's birth. `tx.create` (not set)
+            // First placement = the enrolment's birth, by the one writer of a
+            // first placement (`writeFirstPlacement`): `tx.create` (not set)
             // so a concurrent allocator racing on the same person loses with
             // ALREADY_EXISTS instead of silently overwriting — the doc id is
             // the invariant (see module comment).
-            write(() => tx.create(enrolmentRef, {
-              runId,
-              courseId: run.courseId,
-              uid,
-              groupId,
-              status: "active",
-              role: "learner",
-              applicationId: courseApplicationId(runId, uid),
-              // THEIR group's clock, not the run's — see `joinedWeekFor`.
-              joinedWeekNumber: joinedWeekFor(run, targetGroup),
-              createdAt: FieldValue.serverTimestamp(),
-              updatedAt: FieldValue.serverTimestamp(),
-            }));
+            write(() => writeFirstPlacement(tx, enrolmentRef, run, uid, targetGroup));
             bumpDelta(groupId, 1);
             endHold(uid);
             chunkPlaced += 1;

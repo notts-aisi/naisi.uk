@@ -16,6 +16,7 @@ import { normaliseIntakeApplication } from "./normalise";
 import { readReply, readResult, storedReplySaysAnswered, type ReplyAnswer } from "./outcome";
 import {
   COULD_NOT_RECORD_REPLY,
+  DOES_NOT_FIT,
   inAGroup,
   noPlaceSentence,
   type NoPlaceWhy,
@@ -114,6 +115,8 @@ export async function recordIntakeReply(
     const sent = readResult(stored.result);
     const said = readReply(stored.reply);
     const existing: ReplyAnswer | "unreadable" | null = storedReplySaysAnswered(stored.reply) ? (said ? said.answer : "unreadable") : null;
+    // A place given by hand asks for no answer: only "I can't make it", which gives it back as it gives back any place.
+    if (application.via === "hand" && answer !== "cannot") throw new ApplyRefusal(409, DOES_NOT_FIT);
     const decision = decideReply(sent ? sent.outcome : null, existing, answer);
     if (decision.kind === "refuse") throw new ApplyRefusal(decision.status, decision.error);
     if (decision.kind === "same") return { answer, changed: false };

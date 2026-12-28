@@ -1,0 +1,368 @@
+import "server-only";
+import { FieldValue, type DocumentSnapshot, type Firestore } from "firebase-admin/firestore";
+import { aboutYouFromAccount } from "@/lib/applications/applicant/account";
+import { writeFirstPlacement } from "@/lib/courses/firstPlacement";
+import { londonDateKey } from "@/lib/courses/weekPlan";
+import { formatRunStartShort } from "@/lib/courses/window";
+import type { SessionUser } from "@/lib/firebase/session";
+import { firstWord } from "@/lib/firestore/applicationEmails";
+import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { normalizeUser } from "@/lib/firestore/users";
+import { goByNameOf } from "@/lib/names/staffName";
+import { runRef } from "../../handover/run";
+import { isId, own } from "../../keys";
+import { isApplicationForm, isPerCourseTerm } from "../../normalise";
+import { formRef } from "../../repo";
+import { roleOnIntake, type IntakeAccess } from "../access";
+import { approveWaiting, isWaiting } from "../accountApproval";
+import { normaliseIntakeApplication } from "../apply/normalise";
+import { storedReplySaysAnswered, storedResultSaysSent } from "../apply/outcome";
+import { promisedGroupsDay } from "../apply/offerDays";
+import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
+import { refuseForAnAdmin, waitsForAnAdmin, WAITS_FOR_AN_ADMIN } from "../decide/adminFirst";
+import { applyHandOver, planHandOver } from "../decide/handOver";
+import { countPlaces, overPlaces, readPlaceHolders } from "../decide/places";
+import { holdsAPlace } from "../decide/state";
+import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
+import type { IntakeEntry } from "../model";
+import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
+import { termRefusesWrites } from "../writable";
+import { groupFactsOf } from "./groupFacts";
+import { placingWarningsOfAdd } from "./warnings";
+import * as W from "./words";
+
+/**
+ * GIVING SOMEBODY A PLACE ON AN INTAKE BY HAND: "Add somebody" on the
+ * intake's People tab, for an admin or the intake's lead.
+ *
+ * ## What is written, in one transaction
+ *
+ *  - The person's OWN record at the intake,
+ *    `intakeApplications/{termId}__{intakeId}__{uid}`, `via: "hand"`: no
+ *    answers, no shared copy, never sent (so never reviewed), and a `result`
+ *    of a place with no message, no booking link and no suggested course,
+ *    `sentAt` the moment it was given, with the day their group was promised
+ *    by when one was; `addedByUid`, who gave it. Their own page reads it
+ *    (`../apply/ownOutcome.ts`), and every count of places counts it.
+ *  - Their row on the intake's run, the run's count and one line in the
+ *    course log, exactly as an accept's hand-over writes them
+ *    (`../decide/handOver.ts`).
+ *  - With a group chosen, their seat, by the one writer of a first placement
+ *    (`src/lib/courses/firstPlacement.ts`), and the group's count. Before the
+ *    groups have gone out the seat is a placement nobody has told (Send
+ *    groups tells it); once they have, an add that emails tells it, as a sent
+ *    group is. The group's facilitators are not emailed.
+ *  - A waiting account whose university email is confirmed is approved, in
+ *    the giver's name, as an offer approves one (`../accountApproval.ts`).
+ *  - A second place this term (an admin's alone, unless the two courses are
+ *    held alongside, `../heldAlongside.ts`) is marked as one, by the admin,
+ *    as an invitation is (`secondPlaceByUid`).
+ *
+ * ## In order, each a refusal that writes nothing
+ *
+ * The term, a per-course one with the course on it (404); who may, asked
+ * again here, an admin or the intake's lead with standing (404 for anybody
+ * else); a term that takes writes and a course still on it (409); never the
+ * caller themselves; an account that exists (404) and was not turned down;
+ * a waiting account only with its university email confirmed; nobody with a
+ * record here already (an application, sent or started, an invitation, a
+ * place held, given up or ended: each its own sentence, decided there); a run
+ * the place can be handed over to; a group, when one is chosen, that is one
+ * of the run's groups that still meets; a second place for a lead; and what
+ * an email needs (an address, a group once the groups have gone out, a day
+ * they will hear by before). Then the WARNINGS, each a question answered
+ * before anything is written and gone on with an explicit yes
+ * (`warningsSeen`): past the places set on the course, and the placing
+ * board's own two (the group at its size, and two of their groups in the term
+ * at the same time). LAST, and only for a press that would otherwise give
+ * the place now, whether an admin decides about this person
+ * (`../decide/adminFirst.ts`): refused for anybody who is not an admin with
+ * that refusal's own words, its showing recorded first; never asked of an
+ * admin.
+ *
+ * Two presses at once give one place: the record is CREATED, so the second
+ * finds it there and is told so, and only the first press emails.
+ */
+
+export type AddWarningKind = "places" | "size" | "two-groups";
+export const ADD_WARNING_KINDS: readonly AddWarningKind[] = ["places", "size", "two-groups"];
+
+export type AddInput = {
+  uid: string;
+  /** The group chosen now, or null for "Place later". */
+  groupId: string | null;
+  /** "Add and email {first name}" (true) or "Add without emailing" (false). */
+  email: boolean;
+  /** The warnings the press was shown and said yes to. */
+  warningsSeen: readonly AddWarningKind[];
+};
+
+export type AddWarning = { kind: AddWarningKind; words: string };
+
+/** What the email and the person's page say about the place, as it was given. */
+export type AddedPlace = {
+  uid: string;
+  to: string;
+  firstName: string;
+  course: string;
+  term: string;
+  facts: W.AddedFacts;
+  emailing: boolean;
+};
+
+export type AddOutcome =
+  | { ok: true; value: AddedPlace }
+  | { ok: false; status: 400 | 403 | 404 | 409 | 429; error: string; question?: { warnings: AddWarning[] }; marker?: { admins: string[] } };
+
+const refuse = (status: 400 | 403 | 404 | 409, error: string): AddOutcome => ({ ok: false, status, error });
+
+/** The intake as the term reads it, and who the caller is on it, or null for no term, no intake and no role. */
+export type AddGate = { entry: IntakeEntry; access: IntakeAccess; role: "admin" | "lead"; termLabel: string };
+
+/** Who may add on this intake, from the term's own document: an admin, or the intake's lead with standing. */
+function gateOf(actor: SessionUser, termId: string, intakeId: string, stored: unknown, id: string): AddGate | null {
+  if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;
+  const term = normalisePerCourseTerm(id, stored);
+  const entry = own(term.programmes, intakeId);
+  if (!entry) return null;
+  const access: IntakeAccess = { termId, intakeId, leadUid: entry.leadUid, reviewerUids: [...entry.reviewerUids] };
+  const role = roleOnIntake(actor, access);
+  return role === "admin" || role === "lead" ? { entry, access, role, termLabel: term.round.label } : null;
+}
+
+/**
+ * WHO MAY ADD, asked of the term alone (one read) before a route reads its
+ * body: an admin, or this intake's lead with standing. Null for everybody
+ * else, a term of the older kind, and an id that names nothing, alike.
+ */
+export async function readAddGate(db: Firestore, actor: SessionUser, termId: string, intakeId: string): Promise<AddGate | null> {
+  if (!isId(termId) || !isIdPart(intakeId)) return null;
+  const snap = await formRef(db, termId).get();
+  return snap.exists ? gateOf(actor, termId, intakeId, snap.data(), snap.id) : null;
+}
+
+/** The first name an account goes by, for a sentence about them. */
+const firstNameIn = (account: DocumentSnapshot | null, fallback: string) =>
+  (account?.exists ? firstWord(goByNameOf(account.data()) ?? "") : "") || fallback;
+
+/** A London civil date as the site says it. */
+const dayWords = (key: string | null) => (key ? (formatRunStartShort(key) ?? key) : null);
+
+/** Which refusal a record already at the person's id on this intake is, or null when it is nobody's record (a withdrawn invitation). */
+function refusalForRecord(snap: DocumentSnapshot, first: string): AddOutcome | null {
+  const raw = (snap.data() ?? {}) as Record<string, unknown>;
+  const record = normaliseIntakeApplication(snap.id, raw);
+  if (!record) return refuse(409, W.hasApplied(first));
+  // A withdrawn invitation nobody answered is nobody's record: given afresh, as a new invitation is.
+  if (record.via === "invitation" && !record.wasSent && !storedResultSaysSent(raw.result) && !storedReplySaysAnswered(raw.reply)) return null;
+  if (record.placeEnded) return refuse(409, W.placeEndedHere(first));
+  if (record.reply?.answer === "cannot" || record.reply?.answer === "declined") return refuse(409, W.gaveItUp(first));
+  if (holdsAPlace(record)) return refuse(409, W.alreadyHere(first));
+  if (record.via === "invitation") return refuse(409, W.isInvited(first));
+  if (record.wasSent || record.keptBack !== null) return refuse(409, W.hasApplied(first));
+  return refuse(409, W.hasStarted(first));
+}
+
+/**
+ * Give the place, or say why not, or ask. `now` is the moment the place is
+ * given. Nothing is emailed here: the route sends email 1 after the commit
+ * (`sendAddedEmail`) when `value.emailing`.
+ */
+export async function addByHand(
+  db: Firestore,
+  actor: SessionUser,
+  termId: string,
+  intakeId: string,
+  input: AddInput,
+  now: Date = new Date(),
+): Promise<AddOutcome> {
+  const { uid, groupId } = input;
+  if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(uid) || (groupId !== null && !isId(groupId))) return refuse(404, W.NOT_FOUND);
+  const gate = await readAddGate(db, actor, termId, intakeId);
+  if (!gate) return refuse(404, W.NOT_FOUND);
+
+  // The placing board's two warnings, from the board read now (its own gate, its own rule), before the transaction.
+  // The group's count they were worked from is found again inside it: changed, they are asked again, a few times.
+  const nameSnap = groupId ? await db.collection("users").doc(uid).get() : null;
+  const name = nameSnap?.exists ? (normalizeUser(uid, nameSnap.data() ?? {}).displayName ?? "") : "";
+  for (let round = 0; round < 3; round += 1) {
+    const groupBefore = groupId ? await db.collection("courseGroups").doc(groupId).get() : null;
+    const countBefore = groupBefore?.exists ? normalizeCourseGroup(groupBefore.id, groupBefore.data() ?? {}).memberCount : null;
+    const placing = groupId ? await placingWarningsOfAdd(db, actor, { termId, intakeId }, { uid, name }, groupId, now) : [];
+    const outcome = await addOnce(db, actor, termId, intakeId, input, now, placing, countBefore);
+    if (outcome === "changed") continue;
+    if (outcome === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);
+    return outcome;
+  }
+  return refuse(409, W.GROUP_CHANGED);
+}
+
+/** One try at the transaction, with the board's warnings worked out just before it. */
+async function addOnce(
+  db: Firestore,
+  actor: SessionUser,
+  termId: string,
+  intakeId: string,
+  input: AddInput,
+  now: Date,
+  placing: Awaited<ReturnType<typeof placingWarningsOfAdd>>,
+  countBefore: number | null,
+): Promise<AddOutcome | typeof WAITS_FOR_AN_ADMIN | "changed"> {
+  const { uid, groupId } = input;
+  return db.runTransaction(async (tx): Promise<AddOutcome | typeof WAITS_FOR_AN_ADMIN | "changed"> => {
+    const termSnap = await tx.get(formRef(db, termId));
+    const stored = termSnap.exists ? termSnap.data() : undefined;
+    const again = termSnap.exists ? gateOf(actor, termId, intakeId, stored, termSnap.id) : null;
+    if (!again) return refuse(404, W.NOT_FOUND);
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    const { entry, access, role } = again;
+    if (entry.closed) return refuse(409, W.TAKEN_OFF_TERM);
+    if (uid === actor.uid) return refuse(409, W.NOT_YOURSELF);
+
+    const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid));
+    const [accountSnap, appSnap, settingsSnap, mine, holders, giverSnap] = await Promise.all([
+      tx.get(db.collection("users").doc(uid)),
+      tx.get(appRef),
+      tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
+      tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid)),
+      readPlaceHolders(db, termId, intakeId, tx),
+      tx.get(db.collection("users").doc(actor.uid)),
+    ]);
+    if (!accountSnap.exists) return refuse(404, W.NOT_FOUND);
+    const account = normalizeUser(uid, accountSnap.data() ?? {});
+    const first = firstNameIn(accountSnap, "This person");
+    if (account.role === "rejected") return refuse(409, W.ACCOUNT_REFUSED);
+    if (isWaiting(accountSnap) && !aboutYouFromAccount(accountSnap.data()).universityEmailVerified) return refuse(409, W.waitingUnconfirmed(first));
+    const overwrite = appSnap.exists;
+    if (appSnap.exists) {
+      const why = refusalForRecord(appSnap, first);
+      if (why) return why;
+    }
+
+    // The run the place is handed over to, read with the rest, and the person's seat on it.
+    const plan = await planHandOver(db, tx, termId, intakeId, entry, uid, now);
+    if (!plan.ok) return refuse(409, plan.error === "Say which course run this programme places people on first." ? W.NO_RUN : plan.error);
+    const runRaw = (await tx.get(runRef(db, plan.runId))).data() ?? {};
+    const groupsOut = runRaw.allocationPublishedAt != null;
+    const seatRef = db.collection("courseEnrolments").doc(courseEnrolmentId(plan.runId, uid));
+    const seatSnap = await tx.get(seatRef);
+    if (seatSnap.exists) {
+      const seat = normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {});
+      if (seat.role === "facilitator") {
+        if (groupId) return refuse(409, W.facilitatesHere(first));
+      } else if (seat.status === "withdrawn" || seat.status === "removed") {
+        return refuse(409, W.placeEndedHere(first));
+      } else {
+        return refuse(409, W.alreadyHere(first));
+      }
+    }
+    let group: CourseGroupDoc | null = null;
+    if (groupId) {
+      const groupSnap = await tx.get(db.collection("courseGroups").doc(groupId));
+      group = groupSnap.exists ? normalizeCourseGroup(groupSnap.id, groupSnap.data() ?? {}) : null;
+      if (!group || group.runId !== plan.runId || group.archived) return refuse(409, W.NOT_A_GROUP);
+      // What the board's warnings were worked out from has changed since: ask them again.
+      if (group.memberCount !== countBefore) return "changed";
+    }
+
+    // A SECOND PLACE IN THE TERM is an admin's alone, unless this course is held alongside the other.
+    const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
+    let secondPlace = false;
+    for (const doc of mine.docs) {
+      const other = normaliseIntakeApplication(doc.id, doc.data());
+      if (other && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings))) secondPlace = true;
+    }
+    if (secondPlace && role !== "admin") return refuse(403, W.SECOND_PLACE_BY_HAND);
+
+    // What an email needs: an address; once the groups have gone out, their group; before, a day they will hear by.
+    const today = londonDateKey(now);
+    const promised = groupsOut ? null : promisedGroupsDay(plan.read.run.groupsGoOutOn, today);
+    if (input.email) {
+      if (!account.email) return refuse(409, W.NO_ADDRESS);
+      if (groupsOut && !group) return refuse(409, W.GROUP_TO_EMAIL);
+      if (!groupsOut && !promised) return refuse(409, W.DAY_TO_EMAIL);
+    }
+
+    // THE WARNINGS, each a question until the press says it was shown it. Places are counted as this transaction reads them.
+    const warnings: AddWarning[] = [];
+    const over = overPlaces(countPlaces(entry.places, holders, { termId, intakeId }), 1);
+    if (over) warnings.push({ kind: "places", words: W.overPlacesLead(over.offers, over.places) });
+    for (const warning of placing) warnings.push({ kind: warning.kind as AddWarningKind, words: warning.words.lead });
+    const unseen = warnings.filter((warning) => !input.warningsSeen.includes(warning.kind));
+    if (unseen.length > 0) return { ok: false, status: 409, error: W.addQuestion(unseen.map((warning) => warning.words)), question: { warnings: unseen } };
+
+    // LAST: whether an admin decides about this person. Asked only of a press that would give the place now.
+    if (await waitsForAnAdmin(db, tx, actor, access, uid)) return WAITS_FOR_AN_ADMIN;
+
+    // ---- The writes, every read above done ----
+    if (isWaiting(accountSnap)) approveWaiting(tx, accountSnap, actor.uid);
+    const told = input.email && groupsOut && group !== null;
+    const record = {
+      termId,
+      intakeId,
+      courseId: entry.courseId,
+      uid,
+      email: account.email ?? "",
+      displayName: account.displayName ?? "",
+      via: "hand",
+      stage: "started",
+      answers: {},
+      sharedSnapshot: null,
+      sentAt: null,
+      afterDeadline: false,
+      addedByUid: actor.uid,
+      result: {
+        outcome: "accept",
+        sentAt: now,
+        message: "",
+        bookingLink: null,
+        suggestedIntake: null,
+        // The day their group was promised by, while the groups have not gone out: what their page says.
+        ...(promised && !told ? { groupsBy: plan.read.run.groupsGoOutOn } : {}),
+      },
+      reply: null,
+      ...(secondPlace ? { secondPlaceByUid: actor.uid } : {}),
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    // A withdrawn invitation is overwritten whole; anything else there was refused above.
+    if (overwrite) tx.set(appRef, record);
+    else tx.create(appRef, record);
+    applyHandOver(tx, db, plan, {
+      termId,
+      intakeId,
+      term: again.termLabel,
+      shortName: entry.shortName || entry.name,
+      uid,
+      displayName: account.displayName ?? "",
+      actorUid: actor.uid,
+      actorName: actor.displayName ?? "",
+    });
+    if (group) {
+      writeFirstPlacement(tx, seatRef, plan.read.run, uid, group, told ? { told: true } : {});
+      tx.update(db.collection("courseGroups").doc(group.id), { memberCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+    }
+
+    const week1 = entry.week1 && entry.week1 > today ? dayWords(entry.week1) : null;
+    return {
+      ok: true,
+      value: {
+        uid,
+        to: account.email ?? "",
+        firstName: firstNameIn(accountSnap, ""),
+        course: entry.name,
+        term: again.termLabel,
+        facts: {
+          who: firstNameIn(giverSnap, firstWord(actor.displayName ?? "")),
+          course: entry.name,
+          week1,
+          group: told && group ? groupFactsOf(group) : null,
+          groupsBy: told ? null : promised,
+        },
+        emailing: input.email,
+      },
+    };
+  });
+}

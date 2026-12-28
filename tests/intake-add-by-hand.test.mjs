@@ -1,0 +1,925 @@
+/**
+ * GIVING SOMEBODY A PLACE ON AN INTAKE BY HAND (run via `npm test`).
+ *
+ *   POST /api/admissions/forms/[roundId]/programmes/[programmeId]/people/add
+ *   GET  …/people/find
+ *   POST …/people/join-link
+ *
+ * THE WORLD is Spring 2027's AGI Strategy intake (Tess leads it, Lloyd
+ * reviews it), its run a week before week 1 with Group A (Mondays at 6pm,
+ * Rahul) and Group B (Wednesdays at 6pm, Jubilee, Sofia), its groups due to
+ * go out on Fri 5 Feb. Amara holds a place and sits in Group A; Bea has sent
+ * an application; Dev holds a place on Alignment Research, Nadia's course
+ * beside it; Ines, Cora and Pat (whose account waits for approval, their
+ * university address confirmed) have accounts and nothing on the course;
+ * Wen's account waits with the address unconfirmed and Rex's was turned
+ * down. Zach is an admin. Every press goes through the real routes and
+ * writers; the mail door records what it is handed and sends nothing.
+ *
+ * Held:
+ *
+ *  1. The place, as the lead and as an admin: the record (`via: "hand"`, who
+ *     gave it, a place with no message, never sent), the run's row, its count
+ *     and one log line, a seat only with a group; nobody emailed without
+ *     "Add and email".
+ *  2. Every reader of `via`: never in Review or its counts; counted against
+ *     the places; People's row ("Coming" with nobody asked, the outline mark,
+ *     the words where the link would be); the list's mark with who gave it
+ *     and the day; the Offers view; email by stage; the person's own page and
+ *     their Home line; the answers their page takes.
+ *  3. The email, exactly, in each form, and its button.
+ *  4. Who may, and every refusal, each writing nothing.
+ *  5. The warnings, each a question with its yes; two presses at once.
+ *  6. An admin's marker: asked last, for anybody who is not an admin.
+ *  7. Finding an account, as every reader.
+ *  8. The link to join first.
+ *  9. Taken off and put back; the placing board and When people are free.
+ * 10. The dialog's words and its presses; a combined form's programme.
+ */
+import { describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { renderToStaticMarkup } from "react-dom/server";
+import { render } from "@react-email/render";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { CAST, groupDoc, runDoc } from "./lib/handoverWorld.mjs";
+import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { AGI, ROUND, RUN, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
+import { makePeopleWorld } from "./lib/peopleWorld.mjs";
+import { textOf } from "./lib/facilitatorPagesWorld.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Mon 1 Feb 2027, noon in London: a week before week 1, four days before the groups go out. */
+const NOW = new Date("2027-02-01T12:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: NOW });
+process.env.NEXT_PUBLIC_APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://naisi.invalid";
+const SITE = process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+
+const MODAL = "__addByHandModal";
+globalThis[MODAL] = { props: null };
+const w = await makePeopleWorld("__addByHand", [
+  ["@/hooks/useHydrated", "export function useHydrated() { return true; }"],
+  [
+    "next/navigation",
+    "export function redirect(to) { throw Object.assign(new Error('NEXT_REDIRECT'), { to }); }\n" +
+      "export function notFound() { throw new Error('NEXT_NOT_FOUND'); }\n" +
+      "export function useRouter() { return { replace() {}, push() {}, refresh() {}, back() {} }; }\n" +
+      "export function usePathname() { return '/admin'; }\n" +
+      "export function useSelectedLayoutSegment() { return 'people'; }\n" +
+      "export function useSearchParams() { return new URLSearchParams(); }",
+  ],
+  // Each test starts the limiter afresh: the suite presses far more than one person would.
+  [
+    "@/lib/rateLimit",
+    "const hits = (globalThis.__addByHandHits ??= new Map());\n" +
+      "export function rateLimit(key, max) { const n = (hits.get(key) ?? 0) + 1; hits.set(key, n); return n > max ? { ok: false, retryAfterSeconds: 60 } : { ok: true, retryAfterSeconds: 0 }; }\n" +
+      "export function clientIp(req) { return req.headers.get('x-forwarded-for') ?? 'none'; }",
+  ],
+]);
+const { world } = w;
+
+const HUB = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]");
+const PeoplePage = (await w.loadTs(join(HUB, "(tabs)", "people", "page.tsx"))).default;
+const OwnPage = (await w.loadTs(join("app", "(public)", "applications", "[roundId]", "[intakeId]", "page.tsx"))).default;
+const R = {
+  add: await w.formRoute("programmes", "[programmeId]", "people", "add"),
+  find: await w.formRoute("programmes", "[programmeId]", "people", "find"),
+  link: await w.formRoute("programmes", "[programmeId]", "people", "join-link"),
+  reply: await w.formRoute("intakes", "[intakeId]", "application", "reply"),
+  remove: await w.courseRoute("runs", "[runId]", "enrolments", "[uid]", "remove"),
+  allocate: await w.courseRoute("runs", "[runId]", "allocate"),
+};
+const words = await w.lib("applications", "intakes", "byHand", "words.ts");
+const addLib = await w.lib("applications", "intakes", "byHand", "add.ts");
+const findLib = await w.lib("applications", "intakes", "byHand", "find.ts");
+const normalise = await w.lib("applications", "intakes", "apply", "normalise.ts");
+const applyModel = await w.lib("applications", "intakes", "apply", "model.ts");
+const reviewWorld = await w.lib("applications", "intakes", "review", "world.ts");
+const reviewRead = await w.lib("applications", "intakes", "review", "read.ts");
+const places = await w.lib("applications", "intakes", "decide", "places.ts");
+const offersLib = await w.lib("applications", "intakes", "decide", "offers.ts");
+const everybodyLib = await w.lib("applications", "intakes", "everybody", "load.ts");
+const stageRead = await w.lib("applications", "intakes", "stageEmail", "read.ts");
+const stageGroups = await w.lib("applications", "intakes", "stageEmail", "groups.ts");
+const mine = await w.lib("applications", "intakes", "apply", "mine.ts");
+const replyRules = await w.lib("applications", "intakes", "apply", "replyRules.ts");
+const adminFirstWords = await w.lib("applications", "intakes", "decide", "adminFirstWords.ts");
+const whenFree = await w.lib("applications", "intakes", "whenFree", "read.ts");
+const whenFreeView = await w.lib("applications", "intakes", "whenFree", "view.ts");
+const placingLoad = await w.lib("applications", "intakes", "placing", "load.ts");
+const placingWords = await w.lib("applications", "intakes", "placing", "words.ts");
+const peopleWords = await w.lib("applications", "people", "words.ts");
+const rowMenu = await w.lib("applications", "people", "rowMenu.ts");
+
+// ---------------------------------------------------------------------------
+// The world
+// ---------------------------------------------------------------------------
+
+const SPRING = RUN.agiSpring;
+const GROUP_A = "agi-spring-2027-group-a__grp00011";
+const GROUP_B = "agi-spring-2027-group-b__grp00012";
+const TWO_GROUP = "alignment-spring-2027-group-a__grp00021";
+const GROUPS_DAY = "2027-02-05";
+const at = (iso) => new Date(iso);
+
+for (const [uid, role, name] of [
+  ["rahul", "member", "Rahul Mehta"],
+  ["sofia", "member", "Sofia Rossi"],
+  ["cora", "member", "Cora Hale"],
+  ["pat", "pending", "Pat Nolan"],
+]) {
+  CAST[uid] = CAST[uid] ?? session(uid, role, false, name);
+}
+CAST.nadia ??= session("nadia", "committee", true, "Nadia Hassan");
+CAST.rex ??= session("rex", "rejected", false, "Rex Lamb");
+
+const sentApp = (uid, intakeId = INTAKE, extra = {}) => ({
+  termId: TERM, intakeId, uid, courseId: null, email: `${uid}@example.com`, displayName: CAST[uid].displayName, via: "form",
+  stage: "sent", answers: {}, sharedSnapshot: null, sentAt: at("2027-01-20T10:00:00Z"), afterDeadline: false,
+  createdAt: at("2027-01-18T10:00:00Z"), updatedAt: at("2027-01-20T10:00:00Z"), ...extra,
+});
+const PLACE = { outcome: "accept", sentAt: at("2027-01-29T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null };
+const heldPlace = (uid, intakeId = INTAKE) => sentApp(uid, intakeId, { result: PLACE, reply: { answer: "coming", at: at("2027-01-30T10:00:00Z"), reason: "" } });
+const seat = (uid, groupId, runId = SPRING, over = {}) => ({
+  runId, courseId: runId === SPRING ? "agi-strategy__c0urse01" : "alignment-research__c0urse04", uid, groupId, status: "active", role: "learner",
+  selfEnrolled: false, applicationId: null, joinedWeekNumber: 1, allocatedEmailAt: at("2027-01-31T18:00:00Z"), attendance: {},
+  createdAt: at("2027-01-31T18:00:00Z"), updatedAt: at("2027-01-31T18:00:00Z"), ...over,
+});
+
+function seed() {
+  const base = applySeed({ intake: { places: 24, week1: "2027-02-08" } });
+  base[`admissionRounds/${TERM}`].programmes[INTAKE_TWO].week1 = "2027-02-08";
+  base[`courseRuns/${SPRING}`] = runDoc({
+    label: "Spring 2027", status: "applications-open", startDate: "2027-02-08", groupsGoOutOn: GROUPS_DAY,
+    weekPlan: Array.from({ length: 8 }, (_, i) => ({ kind: "week", weekNumber: i + 1, weekId: `w0${i + 1}` })),
+  });
+  base[`courseRuns/${RUN_TWO}`] = { ...base[`courseRuns/${RUN_TWO}`], status: "applications-open", groupsGoOutOn: GROUPS_DAY };
+  base[`courseGroups/${GROUP_A}`] = groupDoc({ runId: SPRING, name: "Group A", facilitatorUids: ["rahul"], capacity: 12, memberCount: 1 });
+  base[`courseGroups/${GROUP_B}`] = groupDoc({
+    runId: SPRING, name: "Group B", facilitatorUids: ["sofia"], capacity: 12, memberCount: 0, campus: "jubilee",
+    session: { weekday: 3, startTimeLocal: "18:00", durationMinutes: 120, location: "Room B12", meetingUrl: null, notes: "" },
+  });
+  base[`courseGroups/${TWO_GROUP}`] = groupDoc({
+    runId: RUN_TWO, courseId: "alignment-research__c0urse04", name: "Group one", facilitatorUids: ["nadia"], capacity: 12, memberCount: 1,
+    session: { weekday: 3, startTimeLocal: "18:00", durationMinutes: 90, location: "Room C3", meetingUrl: null, notes: "" },
+  });
+  for (const uid of ["rahul", "sofia", "cora", "pat", "nadia", "rex", "amara", "dev"]) base[`users/${uid}`] = userDoc(CAST[uid]);
+  base["users/pat"].profile.uniEmailVerifiedAt = at("2027-01-10T10:00:00Z");
+  base[appPath("amara")] = heldPlace("amara");
+  base[`courseApplications/${SPRING}__amara`] = { runId: SPRING, courseId: "agi-strategy__c0urse01", uid: "amara", displayName: "Amara Okafor", status: "accepted", fromForm: { roundId: TERM, programmeId: INTAKE } };
+  base[`courseEnrolments/${SPRING}__amara`] = seat("amara", GROUP_A);
+  base[appPath("bea")] = sentApp("bea");
+  base[appPath("dev", INTAKE_TWO)] = heldPlace("dev", INTAKE_TWO);
+  return base;
+}
+
+function fresh() {
+  globalThis.__addByHandHits?.clear();
+  w.reset(seed());
+  w.at(NOW);
+  world.mail.length = 0;
+}
+
+const P = (intakeId = INTAKE, roundId = TERM) => ({ roundId, programmeId: intakeId });
+const press = (who, body, options = {}) => w.call(who, R.add.POST, options.params ?? P(), { body, viewAs: options.viewAs ?? false });
+const later = (uid, email = false, extra = {}) => ({ uid, groupId: null, email, ...extra });
+const read = (path) => world.db.read(path);
+const everything = () => w.everything();
+const seatPath = (uid, runId = SPRING) => `courseEnrolments/${runId}__${uid}`;
+const rowPath = (uid, runId = SPRING) => `courseApplications/${runId}__${uid}`;
+const as = (uid) => w.sessionOf(uid);
+const handOvers = () => world.db.paths().filter((path) => path.startsWith("courseAudit/")).map(read).filter((row) => row.kind === "run-hand-over");
+
+/** An email as its reader reads it, from its heading on. */
+async function emailText(sent) {
+  const said = textOf(await render(sent.react));
+  return said.slice(said.indexOf(sent.subject, 1));
+}
+
+// ---------------------------------------------------------------------------
+// 1. The place
+// ---------------------------------------------------------------------------
+
+describe("1. the place, as the lead and as an admin", () => {
+  for (const who of ["tess", "zach"]) {
+    test(`${who}: Place later, without emailing: the record, the run's row, its count and one log line; no seat; nobody emailed`, async () => {
+      fresh();
+      const before = read(`courseRuns/${SPRING}`).applicationCounts.accepted;
+      const done = await press(who, later("ines"));
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+      assert.deepEqual(done.body, { ok: true, emailed: false, said: "Added Ines. Nobody was emailed." });
+      const record = read(appPath("ines"));
+      assert.deepEqual(
+        { ...record, createdAt: undefined, updatedAt: undefined, result: { ...record.result, sentAt: record.result.sentAt.toISOString() } },
+        {
+          termId: TERM, intakeId: INTAKE, courseId: record.courseId, uid: "ines", email: "ines@example.com", displayName: "Ines Carvalho",
+          via: "hand", stage: "started", answers: {}, sharedSnapshot: null, sentAt: null, afterDeadline: false, addedByUid: who,
+          result: { outcome: "accept", sentAt: NOW.toISOString(), message: "", bookingLink: null, suggestedIntake: null, groupsBy: GROUPS_DAY },
+          reply: null, createdAt: undefined, updatedAt: undefined,
+        },
+      );
+      const application = normalise.normaliseIntakeApplication(appPath("ines").split("/")[1], record);
+      assert.deepEqual([application.via, application.addedByUid, applyModel.isReviewable(application)], ["hand", who, false]);
+      assert.deepEqual(
+        { ...read(rowPath("ines")), createdAt: undefined, updatedAt: undefined },
+        { runId: SPRING, courseId: read(`courseRuns/${SPRING}`).courseId, uid: "ines", displayName: "Ines Carvalho", status: "accepted", fromForm: { roundId: TERM, programmeId: INTAKE }, createdAt: undefined, updatedAt: undefined },
+      );
+      assert.equal(read(`courseRuns/${SPRING}`).applicationCounts.accepted, before + 1);
+      assert.equal(handOvers().filter((row) => row.subjectUid === "ines").length, 1);
+      assert.equal(read(seatPath("ines")), undefined, "no seat without a group");
+      assert.equal(world.mail.length, 0);
+    });
+  }
+
+  test("with a group: the seat the allocate route's first placement writes, not told before the groups go out, and the group's count", async () => {
+    fresh();
+    const done = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const placed = read(seatPath("ines"));
+    assert.deepEqual(
+      [placed.runId, placed.uid, placed.groupId, placed.status, placed.role, placed.applicationId, placed.joinedWeekNumber, "allocatedEmailAt" in placed],
+      [SPRING, "ines", GROUP_B, "active", "learner", `${SPRING}__ines`, 1, false],
+    );
+    assert.equal(read(`courseGroups/${GROUP_B}`).memberCount, 1);
+  });
+
+  test("a waiting account whose university address is confirmed is approved, in the giver's name", async () => {
+    fresh();
+    const done = await press("tess", later("pat"));
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const account = read("users/pat");
+    assert.deepEqual([account.role, account.approvedBy], ["member", "tess"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. Every reader of a place given by hand
+// ---------------------------------------------------------------------------
+
+const projectLib = await w.lib("applications", "intakes", "review", "project.ts");
+/** The view a page hands its component, read off the element. */
+function viewOf(drawn, has) {
+  const visit = (node) => {
+    if (!node || typeof node !== "object") return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = visit(child);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (node.props?.view && typeof node.props.view === "object" && has in node.props.view) return node.props.view;
+    return visit(node.props?.children);
+  };
+  return drawn.element ? visit(drawn.element) : null;
+}
+const applicantOf = (uid) => ({ uid, email: `${uid}@example.com`, role: "member", displayName: CAST[uid].displayName });
+
+describe("2. every reader of a place given by hand", () => {
+  test("never in Review or any count of Review's; counted against the places", async () => {
+    fresh();
+    const waitingBefore = await reviewRead.readIntakeWaiting(world.db, as("tess"), TERM, INTAKE);
+    const placesBefore = await places.readIntakePlaces(world.db, TERM, INTAKE);
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    const all = await reviewRead.readIntakeList(world.db, as("tess"), TERM, INTAKE, "all", projectLib.NO_FILTERS);
+    assert.equal(all.ok, true);
+    assert.equal(JSON.stringify(all.value).includes("ines"), false, "not a row of All applications");
+    const queue = await reviewRead.readIntakeList(world.db, as("lloyd"), TERM, INTAKE, "queue", projectLib.NO_FILTERS);
+    assert.equal(JSON.stringify(queue.value).includes("ines"), false, "not in a reviewer's queue");
+    assert.equal(await reviewRead.readIntakeWaiting(world.db, as("tess"), TERM, INTAKE), waitingBefore);
+    const facts = reviewWorld.factsOf(await reviewWorld.loadWorld(world.db, TERM, INTAKE));
+    assert.equal(facts.some((fact) => fact.application.uid === "ines"), false);
+    assert.equal((await places.readIntakePlaces(world.db, TERM, INTAKE)).held, placesBefore.held + 1);
+  });
+
+  test("People: Coming with nobody asked, the outline mark, and the words where the link to an application would be", async () => {
+    fresh();
+    assert.equal((await press("zach", later("ines"))).status, 200);
+    for (const who of ["tess", "zach"]) {
+      const drawn = await w.draw(PeoplePage, who, P());
+      const row = viewOf(drawn, "rows").rows.find((each) => each.uid === "ines");
+      assert.deepEqual([row.category, row.coming, row.addedByHand, row.applicationHref], ["holding", { kind: "not-asked" }, true, null], who);
+      assert.equal(peopleWords.comingWords(row.coming), "Not asked");
+      assert.deepEqual(rowMenu.rowMenuOf(row)[0], { kind: "words", label: "Added by hand, no application" });
+      assert.match(drawn.html, /Ines Carvalho<\/a> <span class="chip[^"]*outline"><span[^>]*>Added by hand<\/span>/, `${who}: the outline mark by the name`);
+      // Somebody who applied has no mark.
+      assert.doesNotMatch(drawn.html, /Amara Okafor<\/a> <span/);
+    }
+  });
+
+  test("the list of everybody: a participant coming, with who gave the place (as the reader is shown them) and the day", async () => {
+    fresh();
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    for (const who of ["tess", "zach"]) {
+      const out = await everybodyLib.loadEverybodyOnIntake(world.db, as(who), TERM, INTAKE, NOW);
+      const person = out.view.people.find((each) => each.uid === "ines");
+      const place = person.roles.find((role) => role.kind === "participant").place;
+      assert.equal(place.status, "coming", who);
+      assert.deepEqual(place.marks.byHand, { byUid: "tess", by: "Tess Okoro", on: { key: "2027-02-01", words: "Mon 1 Feb" } }, who);
+      assert.deepEqual([place.placeWithoutOffer, place.noApplication, place.saidYesOn], [true, true, null]);
+      assert.ok(person.filters.includes("coming") && person.filters.includes("participants"));
+    }
+    // Anybody else's place carries no such mark.
+    const out = await everybodyLib.loadEverybodyOnIntake(world.db, as("tess"), TERM, INTAKE, NOW);
+    const amara = out.view.people.find((each) => each.uid === "amara").roles.find((role) => role.kind === "participant").place;
+    assert.equal(amara.marks.byHand, null);
+  });
+
+  test("the Offers view: Not read, Accepted, Accepted, the group as for anybody, and \"Added by hand, {day}\"", async () => {
+    fresh();
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    for (const who of ["tess", "zach"]) {
+      const out = await offersLib.loadOffersView(world.db, as(who), TERM, INTAKE, NOW);
+      assert.equal(out.status, "ok", who);
+      const row = out.view.rows.find((each) => each.uid === "ines");
+      assert.equal(row.line, "Added by hand, Mon 1 Feb");
+      assert.deepEqual(
+        [row.pills.review.label, row.pills.decision.label, row.pills.place.label, row.pills.group.label, row.pills.group.line],
+        ["Not read", "Accepted", "Accepted", "Not emailed", "Timings by Fri 5 Feb"],
+      );
+      assert.equal(row.href, `/admin/admissions/forms/${TERM}/programmes/${INTAKE}/people/ines`);
+    }
+  });
+
+  test("email by stage: in no group", async () => {
+    fresh();
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    const record = normalise.normaliseIntakeApplication(`${TERM}__${INTAKE}__ines`, read(appPath("ines")));
+    const fact = {
+      uid: "ines", stage: record.stage, keptBack: false, wasSent: record.wasSent, resultOutcome: record.result.outcome, resultWasSent: true,
+      invited: false, replyGiven: false, placeEnded: false, decision: null,
+    };
+    assert.deepEqual(stageGroups.groupsOf(fact, true), []);
+    assert.deepEqual(stageGroups.groupsOf(fact, false), []);
+  });
+
+  test("their own page asks for no answer: the email's sentences but its last, then \"I can't make it\"; their Home line says there is news", async () => {
+    fresh();
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    const page = await mine.loadOwnApplicationPage(world.db, applicantOf("ines"), TERM, INTAKE, NOW);
+    assert.equal(page.state, "added");
+    assert.deepEqual(page.outcome.sentences, [
+      "Tess has given you a place on AGI Strategy Fellowship this term.",
+      "Week 1 starts on Mon 8 Feb.",
+      "We’ll confirm your group’s day, time and campus by Fri 5 Feb.",
+      "You don’t need to do anything now.",
+    ]);
+    const drawn = await w.draw(OwnPage, "ines", { roundId: TERM, intakeId: INTAKE });
+    assert.equal(drawn.wrote, false, "opening the page writes nothing");
+    for (const sentence of page.outcome.sentences) assert.ok(drawn.text.includes(sentence), sentence);
+    assert.ok(drawn.text.includes("I can’t make it"));
+    assert.ok(!drawn.text.includes(words.IF_YOU_CANT), "the email's last sentence is the email's");
+    assert.ok(!drawn.text.includes("Accept my place"), "nothing to accept");
+    const lines = await mine.listOwnIntakeApplications(world.db, "ines", NOW);
+    assert.deepEqual(lines.map((line) => [line.state, line.news]), [["added", true]]);
+  });
+
+  test("their page takes \"I can't make it\" alone, which gives the place back as any place is given back", async () => {
+    fresh();
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    const coming = await w.call("ines", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "coming" } });
+    assert.deepEqual([coming.status, coming.body.error], [409, replyRules.DOES_NOT_FIT]);
+    const accepted = read(`courseRuns/${SPRING}`).applicationCounts.accepted;
+    const cannot = await w.call("ines", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } });
+    assert.equal(cannot.status, 200, JSON.stringify(cannot.body));
+    assert.equal(read(rowPath("ines")).status, "withdrawn");
+    assert.equal(read(`courseRuns/${SPRING}`).applicationCounts.accepted, accepted - 1);
+    const page = await mine.loadOwnApplicationPage(world.db, applicantOf("ines"), TERM, INTAKE, NOW);
+    assert.equal(page.outcome.reply.answer, "cannot");
+    assert.equal((await places.readIntakePlaces(world.db, TERM, INTAKE)).held, 1, "Amara's alone");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. The email
+// ---------------------------------------------------------------------------
+
+const HELLO = "Hi Ines, Tess has given you a place on AGI Strategy Fellowship this term.";
+const TAIL = "You don’t need to do anything now. If you can’t take the place, press the button and tell us.";
+const SUBJECT = "You have a place on AGI Strategy Fellowship, Spring 2027";
+const PAGE = `${SITE}/applications/${encodeURIComponent(TERM)}/${encodeURIComponent(INTAKE)}`;
+const groupsGoOut = () => world.db.poke(`courseRuns/${SPRING}`, { allocationPublishedAt: at("2027-02-05T18:00:00Z") });
+
+describe("3. \"Add and email {first name}\": the email, exactly, in each form", () => {
+  test("before the groups go out, with no group: the day they will hear by; one email, to them alone", async () => {
+    fresh();
+    const done = await press("tess", later("ines", true));
+    assert.deepEqual([done.status, done.body], [200, { ok: true, emailed: true, said: "Added Ines and emailed them." }]);
+    assert.equal(world.mail.length, 1);
+    const [sent] = world.mail;
+    assert.deepEqual([sent.to, sent.subject, sent.kind, sent.referenceId], ["ines@example.com", SUBJECT, "course-added-by-hand", `${TERM}__${INTAKE}`]);
+    const text = await emailText(sent);
+    assert.ok(text.includes(`${HELLO} Week 1 starts on Mon 8 Feb. We’ll confirm your group’s day, time and campus by Fri 5 Feb. ${TAIL}`), text);
+    assert.ok(text.includes("See your place"));
+    const html = await render(sent.react);
+    // The one button only opens their own page.
+    assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).filter((href) => href.includes("/applications/")), [PAGE]);
+  });
+
+  test("before the groups go out, with a group: the seat is not told yet, and the email promises the day", async () => {
+    fresh();
+    const done = await press("zach", { uid: "ines", groupId: GROUP_B, email: true });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal("allocatedEmailAt" in read(seatPath("ines")), false);
+    const text = await emailText(world.mail[0]);
+    assert.ok(text.includes("Hi Ines, Zach has given you a place on AGI Strategy Fellowship this term. Week 1 starts on Mon 8 Feb. We’ll confirm your group’s day, time and campus by Fri 5 Feb."), text);
+    assert.ok(!text.includes("Group B"), "the group is told when the groups go out");
+  });
+
+  test("once the groups have gone out: emailing needs a group; with one, the seat is told and the email says the group", async () => {
+    fresh();
+    groupsGoOut();
+    const before = everything();
+    const refused = await press("tess", later("ines", true));
+    assert.deepEqual([refused.status, refused.body.error], [409, words.GROUP_TO_EMAIL]);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+    const done = await press("tess", { uid: "ines", groupId: GROUP_B, email: true });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.ok(read(seatPath("ines")).allocatedEmailAt, "told, as a sent group is");
+    assert.equal("groupsBy" in read(appPath("ines")).result, false);
+    const text = await emailText(world.mail[0]);
+    assert.ok(text.includes(`${HELLO} Week 1 starts on Mon 8 Feb. Your group is Group B, Wednesdays at 6pm, Jubilee. ${TAIL}`), text);
+    const page = await mine.loadOwnApplicationPage(world.db, applicantOf("ines"), TERM, INTAKE, NOW);
+    assert.ok(page.outcome.sentences.includes("Your group is Group B, Wednesdays at 6pm, Jubilee."), JSON.stringify([page.outcome, read(seatPath("ines"))]));
+  });
+
+  test("once the groups have gone out, \"Add without emailing\" places them untold, for the next send of groups to tell", async () => {
+    fresh();
+    groupsGoOut();
+    const done = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal("allocatedEmailAt" in read(seatPath("ines")), false);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("once week 1 has started, \"Week 1 starts on\" is left out", async () => {
+    fresh();
+    groupsGoOut();
+    w.at("2027-02-10T12:00:00Z");
+    const done = await press("tess", { uid: "ines", groupId: GROUP_B, email: true });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const text = await emailText(world.mail[0]);
+    assert.ok(text.includes(`${HELLO} Your group is Group B, Wednesdays at 6pm, Jubilee. ${TAIL}`), text);
+    w.at(NOW);
+  });
+
+  test("with no day set for the groups to go out, and no group, emailing is refused; adding without emailing goes", async () => {
+    fresh();
+    world.db.poke(`courseRuns/${SPRING}`, { groupsGoOutOn: null });
+    const before = everything();
+    const refused = await press("tess", later("ines", true));
+    assert.deepEqual([refused.status, refused.body.error], [409, words.DAY_TO_EMAIL]);
+    assert.equal(everything(), before);
+    const done = await press("tess", later("ines"));
+    assert.equal(done.status, 200);
+    assert.equal("groupsBy" in read(appPath("ines")).result, false);
+    const page = await mine.loadOwnApplicationPage(world.db, applicantOf("ines"), TERM, INTAKE, NOW);
+    assert.deepEqual(page.outcome.sentences, ["Tess has given you a place on AGI Strategy Fellowship this term.", "Week 1 starts on Mon 8 Feb.", "You don’t need to do anything now."]);
+  });
+
+  test("the email's words are the approved ones, piece by piece", () => {
+    const facts = { who: "Tess", course: "AGI Strategy Fellowship", week1: "Mon 8 Feb", group: null, groupsBy: "Fri 5 Feb" };
+    assert.equal(words.addedSubject("AGI Strategy Fellowship", "Spring 2027"), SUBJECT);
+    assert.equal(
+      words.addedParagraph("Ines", facts),
+      "Hi Ines, Tess has given you a place on AGI Strategy Fellowship this term. Week 1 starts on Mon 8 Feb. We’ll confirm your group’s day, time and campus by Fri 5 Feb. You don’t need to do anything now. If you can’t take the place, press the button and tell us.",
+    );
+    assert.equal(words.yourGroupIs({ name: "Group B", when: null, campus: null }), "Your group is Group B.");
+    assert.equal(words.SEE_YOUR_PLACE, "See your place");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Who may, and every refusal
+// ---------------------------------------------------------------------------
+
+describe("4. who may, and every refusal, each writing nothing and emailing nobody", () => {
+  test("the other intake's lead, a reviewer, a facilitator, a member and SU committee on nothing: Not found; signed out 401; view-as 403", async () => {
+    fresh();
+    const before = everything();
+    for (const who of ["nadia", "lloyd", "rahul", "bea", "yusuf"]) {
+      const refused = await press(who, later("ines", true));
+      assert.deepEqual([refused.status, refused.body], [404, { error: "Not found" }], who);
+    }
+    assert.equal((await press(null, later("ines"))).status, 401);
+    assert.equal((await press("tess", later("ines"), { viewAs: true })).status, 403);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a made-up term, intake or person is Not found before the body is read; a combined form's programme likewise", async () => {
+    fresh();
+    const before = everything();
+    for (const params of [P(INTAKE, "e2e-missing-roundId"), P("e2e-missing-programmeId"), P(AGI, ROUND)]) {
+      for (const who of ["tess", "zach", "claudia"]) {
+        const refused = await press(who, {}, { params });
+        assert.deepEqual([refused.status, refused.body], [404, { error: "Not found" }], `${who} ${JSON.stringify(params)}`);
+      }
+    }
+    assert.deepEqual([(await press("tess", later("nobody-at-all"))).status, (await press("tess", later("nobody-at-all"))).body], [404, { error: "Not found" }]);
+    assert.equal((await press("tess", {})).status, 400);
+    assert.equal((await press("tess", { uid: "ines" })).status, 400);
+    assert.equal((await press("tess", { uid: "ines", groupId: null, email: true, warningsSeen: ["whatever"] })).status, 400);
+    assert.equal(everything(), before);
+  });
+
+  test("each person who cannot be added, with their own sentence", async () => {
+    fresh();
+    world.db.seed(appPath("cora"), { ...sentApp("cora"), stage: "started", sentAt: null });
+    world.db.seed(appPath("dev"), { ...heldPlace("dev"), reply: { answer: "cannot", at: at("2027-01-31T10:00:00Z"), reason: "" } });
+    world.db.seed(appPath("pat"), { ...heldPlace("pat"), placeEnded: { how: "taken-off", at: at("2027-01-31T10:00:00Z"), byUid: "tess" } });
+    const before = everything();
+    for (const [uid, words_, status] of [
+      ["tess", words.NOT_YOURSELF, 409],
+      ["rex", words.ACCOUNT_REFUSED, 409],
+      ["wen", words.waitingUnconfirmed("Wen"), 409],
+      ["bea", words.hasApplied("Bea"), 409],
+      ["cora", words.hasStarted("Cora"), 409],
+      ["amara", words.alreadyHere("Amara"), 409],
+      ["dev", words.gaveItUp("Dev"), 409],
+      ["pat", words.placeEndedHere("Pat"), 409],
+    ]) {
+      const refused = await press("tess", later(uid, true));
+      assert.deepEqual([refused.status, refused.body.error], [status, words_], uid);
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a group that is not one of the run's groups that still meet is refused", async () => {
+    fresh();
+    world.db.poke(`courseGroups/${GROUP_B}`, { archived: true });
+    for (const groupId of [GROUP_B, TWO_GROUP, "no-such-group"]) {
+      const refused = await press("tess", { uid: "ines", groupId, email: false });
+      assert.deepEqual([refused.status, refused.body.error], [409, words.NOT_A_GROUP], groupId);
+    }
+  });
+
+  test("a second place this term: refused for a lead; an admin's goes, marked as a second place; a lead's goes between courses held alongside", async () => {
+    fresh();
+    const before = everything();
+    const refused = await press("tess", later("dev", true));
+    assert.deepEqual([refused.status, refused.body.error], [403, words.SECOND_PLACE_BY_HAND]);
+    assert.equal(everything(), before);
+    const admins = await press("zach", later("dev"));
+    assert.equal(admins.status, 200, JSON.stringify(admins.body));
+    assert.equal(read(appPath("dev")).secondPlaceByUid, "zach");
+    const out = await everybodyLib.loadEverybodyOnIntake(world.db, as("tess"), TERM, INTAKE, NOW);
+    assert.equal(out.view.people.find((each) => each.uid === "dev").roles.find((role) => role.kind === "participant").place.marks.secondPlace, true);
+
+    fresh();
+    world.db.poke(settingsPath(INTAKE), { heldAlongside: [INTAKE_TWO] });
+    const leads = await press("tess", later("dev"));
+    assert.equal(leads.status, 200, JSON.stringify(leads.body));
+    assert.equal(read(appPath("dev")).secondPlaceByUid, undefined, "no mark: an ordinary place");
+  });
+
+  test("two presses at once give one place and one email", async () => {
+    fresh();
+    const [a, b] = await Promise.all([press("tess", later("ines", true)), press("zach", later("ines", true))]);
+    assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+    assert.equal(world.mail.length, 1);
+    assert.equal(handOvers().filter((row) => row.subjectUid === "ines").length, 1);
+    assert.equal(read(`courseRuns/${SPRING}`).applicationCounts.accepted, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. The warnings: each a question, never a refusal
+// ---------------------------------------------------------------------------
+
+describe("5. the warnings, each a question answered before anything is written, and gone on with a yes", () => {
+  test("past the places set on the course", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: 1 });
+    const before = everything();
+    const asked = await press("tess", later("ines", true));
+    assert.deepEqual(
+      [asked.status, asked.body],
+      [409, { error: "That’s 2 people with a place, for 1 place. Add anyway?", warnings: [{ kind: "places", words: "That’s 2 people with a place, for 1 place." }] }],
+    );
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+    const yes = await press("tess", later("ines", true, { warningsSeen: ["places"] }));
+    assert.equal(yes.status, 200, JSON.stringify(yes.body));
+    assert.equal(world.mail.length, 1);
+    assert.equal(words.addAnyway("Ines", true), "Add anyway and email Ines");
+    assert.equal(words.addAnyway("Ines", false), "Add anyway");
+  });
+
+  test("past a group's size, as the placing board says it", async () => {
+    fresh();
+    world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 1 });
+    const before = everything();
+    const asked = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
+    const bar = placingWords.sizeBar("Group B", 1, 1);
+    assert.deepEqual([asked.status, asked.body], [409, { error: `${bar.lead} Add anyway?`, warnings: [{ kind: "size", words: bar.lead }] }]);
+    assert.equal(everything(), before);
+    const yes = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["size"] });
+    assert.equal(yes.status, 200, JSON.stringify(yes.body));
+  });
+
+  test("a group meeting at the same time as their group on another course this term, as the placing board says it", async () => {
+    fresh();
+    world.db.seed(seatPath("ines", RUN_TWO), seat("ines", TWO_GROUP, RUN_TWO));
+    const before = everything();
+    const asked = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
+    const bar = placingWords.twoGroupsBar("Ines Carvalho", "Alignment Research");
+    assert.deepEqual([asked.status, asked.body], [409, { error: `${bar.lead} Add anyway?`, warnings: [{ kind: "two-groups", words: bar.lead }] }]);
+    assert.equal(everything(), before);
+    // Group A meets on Mondays: nothing to ask.
+    assert.equal((await press("tess", { uid: "ines", groupId: GROUP_A, email: false })).status, 200);
+  });
+
+  test("several at once are asked together, and a yes to some is asked again for the rest", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: 1 });
+    world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 1 });
+    const asked = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
+    assert.deepEqual(asked.body.warnings.map((warning) => warning.kind), ["places", "size"]);
+    const half = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places"] });
+    assert.deepEqual([half.status, half.body.warnings.map((warning) => warning.kind)], [409, ["size"]]);
+    assert.equal((await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places", "size"] })).status, 200);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. An admin's marker
+// ---------------------------------------------------------------------------
+
+const PLANTED = new Date("2026-11-20T10:00:00Z");
+const deprioritised = (uid) => ({
+  uid,
+  entries: [{
+    id: "plantflag001", kind: "deprioritise", about: { kind: "other", label: "Planted" }, reason: "Planted words zq7731.",
+    setByUid: "quill", setByName: "Quill Marsh", setAt: PLANTED, reasonByUid: "quill", reasonByName: "Quill Marsh", reasonAt: PLANTED,
+    changedByUid: null, changedByName: null, changedAt: null, lookAgainOn: "2099-03-17",
+  }],
+  updatedAt: PLANTED,
+});
+const showings = () => world.db.paths().filter((path) => path.startsWith("recordOpenings/")).map(read).filter((row) => row.kind === "conduct-flag-marker");
+const allButOpenings = () => JSON.stringify(world.db.paths().filter((path) => !path.startsWith("recordOpenings/")).sort().map((path) => [path, read(path)]));
+
+describe("6. a person an admin has marked: asked last, only of a press that would give the place now", () => {
+  test("the lead is refused in the marker's own words, with the showing recorded first, nothing written and nobody emailed", async () => {
+    fresh();
+    world.db.seed("memberConductFlags/cora", deprioritised("cora"));
+    const before = allButOpenings();
+    const refused = await press("tess", later("cora", true));
+    assert.equal(refused.status, 403);
+    assert.ok(refused.body.marker.admins.includes("Zach Levin"));
+    assert.deepEqual(refused.body, { error: adminFirstWords.adminFirstRefusal(refused.body.marker.admins), marker: { admins: refused.body.marker.admins } });
+    assert.equal(allButOpenings(), before);
+    assert.equal(world.mail.length, 0);
+    assert.deepEqual(showings().map((row) => [row.actorUid, row.subjectUids, row.where]), [["tess", ["cora"], "refused"]]);
+  });
+
+  test("an admin is never asked: the place is given", async () => {
+    fresh();
+    world.db.seed("memberConductFlags/cora", deprioritised("cora"));
+    const done = await press("zach", later("cora", true));
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.deepEqual(showings(), []);
+  });
+
+  test("a press answered with a question or another refusal is answered exactly as for anybody, and nothing is recorded", async () => {
+    fresh();
+    world.db.seed("memberConductFlags/cora", deprioritised("cora"));
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: 1 });
+    const ask = async (uid, body) => (await press("tess", { uid, ...body })).body;
+    for (const body of [
+      { groupId: null, email: false },
+      { groupId: "no-such-group", email: false, warningsSeen: ["places"] },
+      { groupId: GROUP_B, email: true, warningsSeen: [] },
+      { groupId: GROUP_B, email: false, warningsSeen: ["places"] },
+    ]) {
+      const forCora = await ask("cora", body);
+      const forIns = await ask("ines", body);
+      if (body.groupId === GROUP_B && !body.email) {
+        // The one press that would give the place: Ines is added, Cora is refused.
+        assert.equal(forIns.ok, true);
+        assert.equal(forCora.marker !== undefined, true);
+        continue;
+      }
+      assert.deepEqual(JSON.parse(JSON.stringify(forCora).replaceAll("Cora", "X")), JSON.parse(JSON.stringify(forIns).replaceAll("Ines", "X")), JSON.stringify(body));
+    }
+    assert.deepEqual(showings().map((row) => row.subjectUids), [["cora"]], "only the press that would have given the place");
+  });
+
+  test("finding them answers exactly as for anybody", async () => {
+    fresh();
+    const plain = await w.call("tess", R.find.GET, P(), { query: "?q=cora" });
+    world.db.seed("memberConductFlags/cora", deprioritised("cora"));
+    const marked = await w.call("tess", R.find.GET, P(), { query: "?q=cora" });
+    assert.deepEqual(marked, plain);
+    assert.deepEqual(showings(), []);
+  });
+
+  test("the add's writer asks the marker last, inside its transaction, after every refusal and question and before any write", () => {
+    const code = stripSource(readFileSync(join(ROOT, "src/lib/applications/intakes/byHand/add.ts"), "utf8"));
+    const tx = code.indexOf("runTransaction(");
+    const asks = code.indexOf("if (await waitsForAnAdmin(db, tx, actor, access, uid)) return WAITS_FOR_AN_ADMIN;");
+    const lastQuestion = code.indexOf("if (unseen.length > 0) return");
+    const firstWrite = code.search(/\b(?:approveWaiting|tx\.(?:set|create|update|delete))\(/);
+    assert.ok(tx > -1 && asks > lastQuestion && lastQuestion > tx && firstWrite > asks, "the order");
+    assert.equal(code.split("waitsForAnAdmin(").length - 1, 1);
+    assert.ok(code.includes("if (outcome === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);"), "answered through the refusal that records the showing");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. Finding an account
+// ---------------------------------------------------------------------------
+
+const find = (who, q, options = {}) => w.call(who, R.find.GET, options.params ?? P(), { query: `?q=${encodeURIComponent(q)}`, viewAs: options.viewAs ?? false });
+
+describe("7. finding an account, for an admin and the intake's lead alone", () => {
+  test("by any part of a name, or one whole address: uid, name, initials and one line, nothing else", async () => {
+    fresh();
+    for (const who of ["tess", "zach"]) {
+      const byName = await find(who, "NES carv");
+      assert.deepEqual([byName.status, byName.body], [200, { found: [{ uid: "ines", name: "Ines Carvalho", initials: "IC", line: words.FOUND_LINE.free }] }], who);
+      const byAddress = await find(who, "Ines@Example.com");
+      assert.deepEqual(byAddress.body, byName.body, who);
+      for (const each of byName.body.found) assert.deepEqual(Object.keys(each).sort(), ["initials", "line", "name", "uid"]);
+    }
+  });
+
+  test("each card's line: on the course, applied, waiting; refused accounts and the caller are not listed; at most eight", async () => {
+    fresh();
+    for (let n = 1; n <= 10; n += 1) world.db.seed(`users/quinn${n}`, userDoc(session(`quinn${n}`, "member", false, `Quinn Number${n}`)));
+    const line = async (q) => (await find("tess", q)).body.found.map((each) => [each.uid, each.line]);
+    assert.deepEqual(await line("amara"), [["amara", words.FOUND_LINE.here]]);
+    assert.deepEqual(await line("bea"), [["bea", words.FOUND_LINE.applied]]);
+    assert.deepEqual(await line("pat nolan"), [["pat", words.FOUND_LINE.waiting]]);
+    assert.deepEqual(await line("rex"), []);
+    assert.deepEqual(await line("tess"), []);
+    assert.equal((await find("tess", "quinn")).body.found.length, 8);
+  });
+
+  test("one letter, a broken address and nothing typed are refused; everybody else is told Not found; signed out 401", async () => {
+    fresh();
+    for (const q of ["a", "", "not@an", "x@"]) assert.equal((await find("tess", q)).status, 400, q);
+    for (const who of ["nadia", "lloyd", "rahul", "bea", "yusuf"]) assert.deepEqual([(await find(who, "ines")).status, (await find(who, "ines")).body], [404, { error: "Not found" }], who);
+    assert.equal((await find(null, "ines")).status, 401);
+    assert.equal((await find("tess", "ines", { viewAs: true })).status, 404, "a view-as session");
+    for (const who of ["claudia", "zach"]) assert.equal((await find(who, "ines", { params: P(AGI, ROUND) })).status, 404, `${who} on a combined form`);
+    assert.equal(findLib.initialsOf("Priya Shah (Pri)"), "PS");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. The link to join first
+// ---------------------------------------------------------------------------
+
+const link = (who, email, options = {}) => w.call(who, R.link.POST, options.params ?? P(), { body: { email }, viewAs: options.viewAs ?? false });
+const NEW_ADDRESS = "new.person@students.example.com";
+
+describe("8. \"No account? Send them a link to join first\"", () => {
+  test("the email, exactly, to the one address typed; nothing is stored about them", async () => {
+    fresh();
+    const before = everything();
+    const sent = await link("tess", "  New.Person@Students.Example.com ");
+    assert.deepEqual([sent.status, sent.body], [200, { ok: true, said: words.linkSent(NEW_ADDRESS) }]);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 1);
+    const [mail] = world.mail;
+    assert.deepEqual([mail.to, mail.subject, mail.kind, mail.referenceId], [NEW_ADDRESS, "Join NAISI", "course-join-link", `${TERM}__${INTAKE}`]);
+    const text = await emailText(mail);
+    const parts = [
+      "Hi, Tess at NAISI would like to add you to AGI Strategy Fellowship. You’ll need an account first: it takes a few minutes and asks for your university email.",
+      "Make an account",
+      "If you weren’t expecting this, you can ignore it.",
+    ];
+    const where = parts.map((part) => text.indexOf(part));
+    assert.ok(where.every((at, i) => at > -1 && (i === 0 || at > where[i - 1])), text);
+    assert.ok((await render(mail.react)).includes(`href="${SITE}/register"`));
+  });
+
+  test("at most one to one address for one course a London day, read from the email log", async () => {
+    fresh();
+    const row = (over) => ({ kind: "course-join-link", to: NEW_ADDRESS, referenceId: `${TERM}__${INTAKE}`, sentAt: at("2027-02-01T09:00:00Z"), ...over });
+    world.db.seed("emailSends/sent-today", row({}));
+    const refused = await link("zach", NEW_ADDRESS);
+    assert.deepEqual([refused.status, refused.body.error], [409, words.ALREADY_LINKED_TODAY]);
+    assert.equal(world.mail.length, 0);
+    fresh();
+    world.db.seed("emailSends/yesterday", row({ sentAt: at("2027-01-31T09:00:00Z") }));
+    world.db.seed("emailSends/other-course", row({ referenceId: `${TERM}__${INTAKE_TWO}` }));
+    assert.equal((await link("zach", NEW_ADDRESS)).status, 200);
+  });
+
+  test("an address that is not one is refused; everybody else is told Not found", async () => {
+    fresh();
+    for (const typed of ["not an address", "x@y", ""]) assert.equal((await link("tess", typed)).status, 400, typed);
+    for (const who of ["nadia", "lloyd", "rahul", "bea"]) assert.equal((await link(who, NEW_ADDRESS)).status, 404, who);
+    assert.equal((await link(null, NEW_ADDRESS)).status, 401);
+    assert.equal((await link("tess", NEW_ADDRESS, { viewAs: true })).status, 403);
+    assert.equal((await link("zach", NEW_ADDRESS, { params: P(AGI, ROUND) })).status, 404);
+    assert.equal(world.mail.length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. Taken off and put back; placing them
+// ---------------------------------------------------------------------------
+
+describe("9. somebody added by hand is taken off, put back and placed as anybody is", () => {
+  test("taken off: the place ends on their record and their page says so; put back: it is theirs again", async () => {
+    fresh();
+    assert.equal((await press("tess", { uid: "ines", groupId: GROUP_B, email: false })).status, 200);
+    const asked = await w.call("tess", R.remove.POST, { runId: SPRING, uid: "ines" }, { body: { preview: true }, course: true });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    const off = await w.call("tess", R.remove.POST, { runId: SPRING, uid: "ines" }, {
+      body: { emails: asked.body.preview.emails, how: "taken-off", reason: "Agreed in week 1 that another term suits better.", survey: false },
+      course: true,
+    });
+    assert.equal(off.status, 200, JSON.stringify(off.body));
+    assert.deepEqual([read(appPath("ines")).via, read(appPath("ines")).placeEnded.how, read(appPath("ines")).placeEnded.byUid], ["hand", "taken-off", "tess"]);
+    let page = await mine.loadOwnApplicationPage(world.db, applicantOf("ines"), TERM, INTAKE, NOW);
+    assert.equal(page.outcome.ended, "Your place on AGI Strategy has ended.");
+    const drawn = await w.draw(OwnPage, "ines", { roundId: TERM, intakeId: INTAKE });
+    assert.ok(drawn.text.includes("Your place on AGI Strategy has ended."));
+    assert.ok(!drawn.text.includes("I can’t make it"));
+    // Added again by hand: refused while the place has ended.
+    assert.deepEqual([(await press("tess", later("ines"))).status, (await press("tess", later("ines"))).body.error], [409, words.placeEndedHere("Ines")]);
+    const back = await w.call("tess", R.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "ines", groupId: GROUP_B }] }, course: true });
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(back.body.placed, 1, JSON.stringify(back.body));
+    assert.equal("placeEnded" in read(appPath("ines")), false);
+    page = await mine.loadOwnApplicationPage(world.db, applicantOf("ines"), TERM, INTAKE, NOW);
+    assert.equal(page.outcome.ended, null);
+    assert.equal(page.outcome.kind, "hand");
+  });
+
+  test("the placing board and When people are free: not placed, with no week and no campuses on file", async () => {
+    fresh();
+    await world.db.collection("availability").doc("ines").delete();
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    const reading = await whenFree.readPlacingWeeks(world.db, as("tess"), TERM, INTAKE, NOW);
+    const person = reading.reading.people.find((each) => each.uid === "ines");
+    assert.deepEqual(
+      [person.status, person.group, person.campuses, person.confirmedAt, person.offerUnanswered, person.week.kind],
+      ["coming", null, { mainCampus: null, weekdayCampuses: null, weekendCampuses: null }, null, false, "not-on-file"],
+    );
+    const view = await whenFreeView.loadWhenFreeView(world.db, as("tess"), TERM, INTAKE, NOW);
+    const row = view.view.rows.find((each) => each.uid === "ines");
+    assert.deepEqual([row.mainCampus, row.canMake, row.group, row.placed, row.confirmed], ["Not said", "No availability given", "Not placed", false, null]);
+    const board = await placingLoad.loadPlacingBoard(world.db, as("tess"), TERM, INTAKE, "all", NOW);
+    const card = board.view.people.ines;
+    assert.deepEqual([card.where, card.groupId, card.heldBack, card.confirmed], ["Not placed", null, false, "Not confirmed since their place was offered."]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. The dialog
+// ---------------------------------------------------------------------------
+
+describe("10. the dialog \"Add somebody\"", () => {
+  test("the People tab of an intake offers it to its lead and an admin, with the groups as the placing board says them", async () => {
+    fresh();
+    for (const who of ["tess", "zach"]) {
+      const drawn = await w.draw(PeoplePage, who, P());
+      assert.match(drawn.html, /<button[^>]*><span>Add somebody<\/span><\/button>/, who);
+      const dialog = (function find(node) {
+        if (!node || typeof node !== "object") return null;
+        if (Array.isArray(node)) return node.map(find).find(Boolean) ?? null;
+        if (node.props && Array.isArray(node.props.groups) && "groupsOut" in node.props) return node.props;
+        return find(node.props?.children);
+      })(drawn.element);
+      assert.deepEqual(dialog.groups.map((group) => group.label), ["Group A · Mondays 6pm to 7:30pm · 10 places left", "Group B · Wednesdays 6pm to 8pm · 11 places left"]);
+      assert.equal(dialog.groupsOut, false);
+    }
+  });
+
+  test("its presses send what the routes read, and nothing else", () => {
+    const code = readFileSync(join(ROOT, "src/features/applications/people/AddSomebody.tsx"), "utf8");
+    assert.match(code, /body: JSON\.stringify\(\{ uid: chosen\.uid, groupId: placing, email, warningsSeen \}\)/);
+    assert.match(code, /body: JSON\.stringify\(\{ email: address \}\)/);
+    assert.match(code, /`\$\{api\(termId, intakeId, "find"\)\}\?q=\$\{encodeURIComponent\(typed\)\}`/);
+    for (const word of ["ADD_SOMEBODY", "WHO", "NO_ACCOUNT", "SEND_A_LINK_FIRST", "THEYLL_BE_A", "PARTICIPANT", "PARTICIPANT_LINE", "GROUP", "CHOOSE_NOW", "PLACE_LATER", "ADD_WITHOUT_EMAILING", "addAndEmail("]) {
+      assert.ok(code.includes(`W.${word}`), word);
+    }
+    assert.deepEqual(
+      [words.ADD_SOMEBODY, words.WHO, words.NO_ACCOUNT, words.SEND_A_LINK_FIRST, words.THEYLL_BE_A, words.PARTICIPANT, words.PARTICIPANT_LINE, words.GROUP, words.CHOOSE_NOW, words.PLACE_LATER, words.ADD_WITHOUT_EMAILING, words.addAndEmail("Ines")],
+      ["Add somebody", "Who", "No account?", "Send them a link to join first", "They’ll be a", "Participant", "Holds a place on the course", "Group", "Choose now", "Place later", "Add without emailing", "Add and email Ines"],
+    );
+    assert.equal(words.FOUND_LINE.free, "Has an account. Not on this course yet.");
+  });
+
+  test("a combined form's People tab offers nothing of it, and Autumn's programme answers every route Not found", async () => {
+    fresh();
+    for (const who of ["claudia", "zach"]) {
+      const drawn = await w.draw(PeoplePage, who, P(AGI, ROUND));
+      assert.doesNotMatch(drawn.html, /Add somebody/, who);
+      const before = everything();
+      assert.equal((await press(who, later("ines"), { params: P(AGI, ROUND) })).status, 404);
+      assert.equal(everything(), before);
+    }
+  });
+});

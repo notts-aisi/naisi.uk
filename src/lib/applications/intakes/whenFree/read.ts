@@ -203,6 +203,17 @@ const campusesOf = (record: AvailabilityRecord): CampusAnswer => ({
   weekendCampuses: record.weekendCampuses === null ? null : [...record.weekendCampuses],
 });
 
+/**
+ * One person's week and campuses as this reader reads anybody holding a place
+ * with nothing sent on file (a place given by hand): their saved week
+ * (`availability/{uid}`, by id), else not on file. For working out what the
+ * placing board would warn of a placement before they hold the place.
+ */
+export async function weekOfSomebody(db: Firestore, uid: string): Promise<Pick<PlacingPersonRead, "week" | "campuses">> {
+  const record = isIdPart(uid) ? recordOf(await db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(uid)).get()) : null;
+  return { week: placingWeekOf(record, null), campuses: record ? campusesOf(record) : { ...NO_CAMPUSES } };
+}
+
 export async function readPlacingWeeks(
   db: Firestore,
   actor: SessionUser | null,
