@@ -3113,7 +3113,9 @@ past their day or not (the last two), and "Remind everyone who hasn't answered".
 how many lines Needs you has, drawn on the Offers page alone (working it out reads the email log, so the other pages
 draw Offers with no number). The intake's home says the same from the list of everybody it already reads: who is past
 their day, whose reply is due tomorrow, and how many others wait (`home/offerLines.ts`). Every chase acts on an
-ordinary place the person has not answered, readable or not (`offerAwaitingAnswer`); a second place and an invitation
+ordinary place the person has not answered, readable or not, and still holds (`offerAwaitingAnswer`, which asks
+`holdsAPlace`: a place staff ended awaits no answer, so the three presses refuse it as they refuse an answered offer,
+and Needs you, Remind everyone, the Offers number and the home never name it); a second place and an invitation
 keep their own ways (the admin's reversal; Ready to send's resend). Each is an admin's or the intake's lead's, never on
 their own application, a view-as session refused first, the term asked whether it takes writes, all asked again in
 the press's own transaction (`readChaseFacts`).

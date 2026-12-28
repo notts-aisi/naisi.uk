@@ -508,7 +508,7 @@ describe("3. what the Offers view says", () => {
         // A place staff ended (taken off the course, or recorded as having left it) is a state of its own: see
         // `tests/intake-take-off.test.mjs`, section 10.
         // CHANGED ON PURPOSE (December 2026): an offer withdrawn before it was answered is a state of the Place pill.
-        ["Place", ["Not emailed", "Emailed, no answer", "Accepted", "Declined", "Left", "Taken off", "Withdrawn"]],
+        ["Place", ["Not emailed", "Emailed, no answer", "Accepted", "Declined", "Withdrawn", "Left", "Taken off"]],
         ["Group", ["Not emailed"]],
       ],
     );

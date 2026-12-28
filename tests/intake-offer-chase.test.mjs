@@ -36,6 +36,13 @@
  *    waiting, answers exactly as for nobody flagged and records nothing; the
  *    Offers view is the same; the dialog waits for the marker's answer and
  *    draws it in place of Withdraw.
+ * 13. A PLACE STAFF ENDED awaits no answer: an offer emailed and not answered
+ *    whose place is then ended is refused Remind, Give more time and
+ *    Withdraw exactly as an answered offer is, as the lead and an admin; it
+ *    is in no window of Remind everyone and not among those left out; Needs
+ *    you, the Offers view's count and the home's lines never name it; its
+ *    pill is Taken off. A withdrawn offer is not on the placing board and
+ *    cannot be held back. An ended place's sentence wins on the person's page.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -1363,6 +1370,128 @@ describe("12. a person whose decisions an admin makes alone", () => {
       const other = stripSource(readFileSync(join(ROOT, "src", "lib", "applications", "intakes", "decide", name), "utf8"));
       assert.doesNotMatch(other, /waitsForAnAdmin|needsAnAdminFirst|refuseForAnAdmin/, `${name} asks the marker`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 13. A place staff ended, and placing
+// ---------------------------------------------------------------------------
+
+describe("13. a place staff ended awaits no answer; a withdrawn offer is not placed", () => {
+  /** Staff end `uid`'s place as the base's own suite seeds it: the mark on their application. */
+  const endPlace = (uid, how = "taken-off") => world.db.poke(appPath(uid), { placeEnded: { how, at: PAST, byUid: "tess" } });
+
+  test("Remind, Give more time and Withdraw on an ended place are refused exactly as on an answered offer, as the lead and an admin, writing nothing", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      await offer("bea");
+      await offer("ines");
+      // Ines answered: the refusal every chase gives an offer that no longer waits.
+      world.db.poke(appPath("ines"), { reply: { answer: "coming", at: PAST } });
+      const answered = [await remind(who, "ines"), await moreTime(who, "ines", LATER), await withdraw(who, "ines")].map((done) => [done.ok, done.status, done.error]);
+      assert.deepEqual(answered, Array(3).fill([false, 409, chaseWords.NOT_WAITING_FOR_AN_ANSWER]), who);
+      endPlace("bea");
+      world.mail.length = 0;
+      const before = everything();
+      const ended = [await remind(who, "bea"), await moreTime(who, "bea", LATER), await withdraw(who, "bea")].map((done) => [done.ok, done.status, done.error]);
+      assert.deepEqual(ended, answered, `${who}: an ended place is refused as an answered offer is`);
+      assert.equal(everything(), before, `${who}: something was written`);
+      assert.equal(world.mail.length, 0);
+      // Through the route, the same sentence.
+      const route = await call(who, withdrawRoute.POST, P(), { body: { uid: "bea", reason: "Why", message: "Hi Bea" } });
+      assert.deepEqual([route.status, route.body], [409, { error: chaseWords.NOT_WAITING_FOR_AN_ANSWER }]);
+    }
+    // The pure question, through the one function that says whether a place is held.
+    const app = { result: { outcome: "accept", sentAt: SENT_AT, replyBy: REPLY_BY }, reply: null, replyWasGiven: false };
+    const decision = { sent: [{ at: SENT_AT, byUid: "tess", outcome: "accept" }], reversals: [], unreadable: false };
+    assert.notEqual(chaseLib.offerAwaitingAnswer(app, decision), null);
+    assert.equal(chaseLib.offerAwaitingAnswer({ ...app, placeEnded: { how: "left", at: PAST, byUid: "zach" } }, decision), null);
+  });
+
+  test("Needs you, the Offers view's count and Remind everyone never name it, nor count it as left out; its pill is the base's", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      await offer("bea");
+      await offer("ines");
+      const before = (await offers(who)).view;
+      assert.deepEqual(before.chase.lines.filter((each) => each.kind === "person").map((each) => each.uid).sort(), ["bea", "ines"]);
+      endPlace("bea");
+      const { view } = await offers(who);
+      // Needs you: Ines alone, and the line for Remind everyone counts her alone.
+      assert.deepEqual(view.chase.lines.filter((each) => each.kind === "person").map((each) => each.uid), ["ines"]);
+      assert.equal(view.chase.dialogs.bea, undefined);
+      assert.deepEqual(view.chase.lines.find((each) => each.kind === "everyone")?.count, 1);
+      assert.equal(view.counts.offers, view.chase.lines.length);
+      assert.equal(before.chase.lines.find((each) => each.kind === "everyone")?.count, 2);
+      assert.equal(view.counts.offers, before.counts.offers - 1, `${who}: Bea's own line is still counted`);
+      // Remind everyone: Bea is in no window and is not among those left out.
+      for (const window of view.chase.everyone.windows) {
+        assert.deepEqual(window.rows.map((each) => each.uid), ["ines"], `${who}, ${window.hours} hours`);
+        assert.equal(window.leftOut, null, `${who}, ${window.hours} hours: somebody was counted as left out`);
+      }
+      // The press reaches Ines alone.
+      world.mail.length = 0;
+      const pressed = await remindLib.remindEveryone(world.db, as(who), TERM, INTAKE, { hours: 48, emails: 1 }, PAST);
+      assert.deepEqual(pressed.value, { emailed: 1, failed: 0, skipped: 0 });
+      assert.deepEqual(world.mail.map((each) => each.to), ["ines-zq@example.com"]);
+      // The pill: the base's own, red, with who and when.
+      const row = view.rows.find((each) => each.uid === "bea");
+      assert.deepEqual([row.pills.place.label, row.pills.place.tone], ["Taken off", "danger"]);
+    }
+  });
+
+  test("the home's lines never name it: the take-off's own write, the mark and the seat ended", async () => {
+    const home = await lib("applications", "intakes", "home", "load.ts");
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      await offer("bea");
+      await offer("ines");
+      const keys = async () => (await home.loadIntakeHome(world.db, as(who), TERM, INTAKE, PAST)).home.needsYou.map((each) => each.key);
+      assert.ok((await keys()).includes("offer-past:bea"), who);
+      // A take-off ends the seat and marks the application in one transaction; nothing writes the mark alone.
+      world.db.seed(seatPath("bea"), { runId: RUN.agiSpring, uid: "bea", courseId: "c", groupId: null, status: "removed", role: "learner", removedByUid: "tess", droppedOutAt: PAST });
+      endPlace("bea");
+      const after = await keys();
+      assert.ok(!after.some((key) => key.endsWith(":bea")), `${who}: ${JSON.stringify(after)}`);
+      assert.ok(after.includes("offer-past:ines"), who);
+    }
+  });
+
+  test("a withdrawn offer is not on the placing board, among those not placed or the offers waiting, and cannot be held back", async () => {
+    const placing = await lib("applications", "intakes", "whenFree", "read.ts");
+    const hold = await lib("applications", "intakes", "placing", "holdBack.ts");
+    const words = await lib("applications", "intakes", "placing", "words.ts");
+    fresh();
+    await offer("bea");
+    const waiting = await placing.readPlacingWeeks(world.db, as("tess"), TERM, INTAKE, PAST);
+    assert.equal(waiting.status, "ok", JSON.stringify(waiting));
+    assert.ok(waiting.reading.offered.some((each) => each.uid === "bea"), "an offer waiting for its answer is named on the board");
+    await withdraw("tess", "bea");
+    for (const who of ["tess", "zach"]) {
+      const read = await placing.readPlacingWeeks(world.db, as(who), TERM, INTAKE, PAST);
+      assert.equal(read.status, "ok");
+      assert.ok(!read.reading.people.some((each) => each.uid === "bea"), `${who}: among the people holding a place`);
+      assert.ok(!read.reading.offered.some((each) => each.uid === "bea"), `${who}: among the offers waiting for a reply`);
+      const before = everything();
+      assert.deepEqual(await hold.setHeldBack(world.db, as(who), TERM, INTAKE, "bea", true, PAST), { ok: false, status: 409, error: words.HOLD_REFUSAL.notHolding });
+      assert.equal(everything(), before);
+    }
+  });
+
+  test("the person's page: an ended place's sentence wins over a withdrawn offer's, were both on one application", async () => {
+    const own = await lib("applications", "intakes", "apply", "ownOutcome.ts");
+    fresh();
+    await offer("bea");
+    await withdraw("tess", "bea");
+    const app = (await mineLib.loadOwnApplicationPage(world.db, as("bea"), TERM, INTAKE, new Date())).outcome;
+    assert.equal(app.kind, "withdrawn");
+    const stored = world.db.read(appPath("bea"));
+    const normalise = await lib("applications", "intakes", "apply", "normalise.ts");
+    const both = normalise.normaliseIntakeApplication(`${TERM}__${INTAKE}__bea`, { ...stored, placeEnded: { how: "taken-off", at: PAST, byUid: "tess" } });
+    assert.deepEqual(await own.readOutcomeCard(world.db, both, "AGI Strategy Fellowship", RUN.agiSpring, PAST, null, "AGI Strategy"), {
+      kind: "withdrawn",
+      said: "Your place on AGI Strategy has ended.",
+    });
   });
 });
 

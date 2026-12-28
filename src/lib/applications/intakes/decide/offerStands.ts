@@ -151,9 +151,9 @@ export const PLACE_PILL: Record<PlaceStands["state"], string> = {
   emailed: "Emailed, no answer",
   accepted: "Accepted",
   declined: "Declined",
+  withdrawn: "Withdrawn",
   left: "Left",
   "taken-off": "Taken off",
-  withdrawn: "Withdrawn",
 };
 
 /**

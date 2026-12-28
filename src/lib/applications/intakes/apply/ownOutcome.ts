@@ -109,7 +109,7 @@ export type OutcomeCard =
   /**
    * A place withdrawn before they answered: the first two sentences of the email that told them, with the offer's
    * own days; null when a day it needs cannot be read, and the card then says only that the application is closed.
-   * No buttons: nothing is left to answer here.
+   * No buttons: nothing is left to answer here. Were the place also ended by staff, the ended sentence in their place.
    */
   | { kind: "withdrawn"; said: string | null };
 
@@ -286,6 +286,9 @@ export async function readOutcomeCard(
     case "decline":
       return { kind: "decline" };
     case "withdrawn": {
+      // An ended place's sentence wins, as on a place's own card. A withdrawn result and an ended place are never on one
+      // application (a place is ended only while it is held, and an ended place is never withdrawn): this holds if they were.
+      if (ended) return { kind: "withdrawn", said: ended };
       const offered = dayLabel(result.offeredOn);
       const due = dayLabel(result.replyBy);
       return { kind: "withdrawn", said: offered && due ? withdrawnOfferSaid(course, offered, due) : null };

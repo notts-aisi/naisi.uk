@@ -1,6 +1,7 @@
 import { daysBetween } from "@/lib/courses/weekPlan";
 import { OFFER_REMINDERS_MOST, offerSendKey } from "@/lib/firestore/offerReminders";
 import type { IntakeApplicationDoc } from "../apply/model";
+import { holdsAPlace } from "../apply/replyRules";
 import type { IntakeDecisionDoc } from "../review/decision";
 
 /**
@@ -15,9 +16,12 @@ import type { IntakeDecisionDoc } from "../review/decision";
  * last send is that place and not a second place (a second place, and an
  * invitation, keep their own ways: an admin's reversal, and Ready to send's
  * resend). The three chases act on nothing else. A place that ended by any
- * other road (given back, withdrawn, and a place a person was taken off before
- * answering, once that is on their application) is never one: the one place
- * that would read it is here.
+ * other road (given back, withdrawn, or ended by staff: taken off the course,
+ * or recorded as having left it) is never one. Whether a place ended by staff
+ * is asked through the one function that says whether a place is held
+ * (`holdsAPlace`), never read here apart, so Remind, Give more time and
+ * Withdraw refuse it as they refuse an offer already answered, and Needs you,
+ * Remind everyone and the Offers view's count never name it.
  *
  * NOTHING LAPSES OR MOVES BY ITSELF. Past the day to reply by, or after the
  * third reminder, the person goes under Needs you, and only a press changes
@@ -44,14 +48,17 @@ export type AwaitedOffer = {
 
 /**
  * The offer waiting for this person's answer, or null: their own result a place with no answer given (an answer that
- * cannot be read is an answer), and the decision's last send that place, readable, and not a second place.
+ * cannot be read is an answer), a place they still hold (`holdsAPlace`: one staff ended is held by nobody), and the
+ * decision's last send that place, readable, and not a second place.
  */
 export function offerAwaitingAnswer(
-  app: Pick<IntakeApplicationDoc, "result" | "reply" | "replyWasGiven"> | null,
+  app: (Pick<IntakeApplicationDoc, "result" | "reply" | "replyWasGiven"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] }) | null,
   decision: Pick<IntakeDecisionDoc, "sent" | "reversals" | "unreadable"> | null,
 ): AwaitedOffer | null {
   if (!app || !app.result || app.result.outcome !== "accept") return null;
   if (app.reply !== null || app.replyWasGiven) return null;
+  // A place staff ended awaits no answer: the one function that says whether a place is held says so.
+  if (!holdsAPlace(app)) return null;
   if (!decision || decision.unreadable || decision.sent.length === 0) return null;
   const index = decision.sent.length - 1;
   const last = decision.sent[index];
