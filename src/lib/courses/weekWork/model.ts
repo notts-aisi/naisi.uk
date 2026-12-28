@@ -42,7 +42,10 @@ export type { DueBy, WeekDue };
  * tick is done once they are ticked; a talk's ready mark counts towards "N of M done"
  * (`progress.ts`) and not towards done. `weekDoneAt` says when it became
  * done, the latest of the moments its needed things were done, for "done on
- * time" and "done late" against the session.
+ * time" and "done late" against the session. This week's tasks are the rows
+ * the one reader of This week hands every caller (`weekTaskNeeds`,
+ * `weekBlocks/thisWeekRows.ts`): the task rows of a This week its author
+ * wrote, or, on a week in sections, each section.
  *
  * REOPEN IS GONE: nothing is locked, so nothing is reopened. The stored
  * reopen facts (`reopenedAt` and the rest) are left as they are and change
