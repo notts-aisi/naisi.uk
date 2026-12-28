@@ -44,6 +44,8 @@ export default function MoveRequestPage({ view }: { view: MoveRequestPageView })
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  // The placing board's size warning, asked by a 409 at the press (the group filled meanwhile): said, so the next press says it was shown.
+  const [sizeAsked, setSizeAsked] = useState(false);
   const now = new Date();
   const first = R.firstOf(view.subject.name);
   const off = !hydrated || busy !== null;
@@ -55,7 +57,7 @@ export default function MoveRequestPage({ view }: { view: MoveRequestPageView })
     setSaid(null);
     const answer =
       action === "approve" && approving?.ok
-        ? await approveMoveRequest(view.id, approving.preview.weekNumber, approving.preview.emails, reply, Boolean(approving.preview.sizeWarning))
+        ? await approveMoveRequest(view.id, approving.preview.weekNumber, approving.preview.emails, reply, Boolean(approving.preview.sizeWarning) || sizeAsked)
         : action === "decline"
           ? await declineMoveRequest(view.id, reply)
           : action === "reply"
@@ -64,6 +66,7 @@ export default function MoveRequestPage({ view }: { view: MoveRequestPageView })
     setBusy(null);
     if (!answer.ok) {
       setProblem(answer.error);
+      if (action === "approve" && Array.isArray(answer.body?.warnings)) setSizeAsked(true);
       router.refresh();
       return;
     }

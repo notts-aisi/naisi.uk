@@ -6,6 +6,7 @@ import TeamMessagePage from "@/features/courses/requests/TeamMessagePage";
 import AccessNeedsPage from "@/features/courses/requests/AccessNeedsPage";
 import VisitRequestPage from "@/features/courses/requests/VisitRequestPage";
 import { loadMoveRequestPage } from "@/lib/courses/moveRequest/page";
+import { sizeWordsOf } from "@/lib/courses/staffMove/size";
 import { loadAccessNeedsPage, loadTeamMessagePage } from "@/lib/courses/teamAsk/page";
 import { loadVisitRequestPage } from "@/lib/courses/visitRequest/page";
 import { loadExcusedRequestPage } from "@/lib/courses/excused/page";
@@ -48,7 +49,8 @@ export default async function OneRequestPage({ params }: { params: Promise<{ req
     if (excused.status === "ok") return <ExcusedRequestPage view={excused.view} />;
     const visit = await loadVisitRequestPage(db, user, requestId, new Date());
     if (visit.status === "ok") return <VisitRequestPage view={visit.view} />;
-    const move = await loadMoveRequestPage(db, user, requestId, new Date());
+    // On a run an intake names, approving shows the placing board's sentence for a group at or over its size.
+    const move = await loadMoveRequestPage(db, user, requestId, new Date(), sizeWordsOf);
     if (move.status === "ok") return <MoveRequestPage view={move.view} />;
     const message = await loadTeamMessagePage(db, user, requestId);
     if (message.status === "ok") return <TeamMessagePage view={message.view} />;

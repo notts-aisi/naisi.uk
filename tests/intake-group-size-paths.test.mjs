@@ -78,6 +78,7 @@ const requestWords = await loadTs(join("lib", "courses", "moveRequest", "words.t
 const askWords = await loadTs(join("lib", "courses", "facilitatorAsks", "words.ts"));
 const { changeGroupFor, changeGroupPageFor } = await loadTs(join("lib", "courses", "moveRequest", "own.ts"));
 const { loadMoveRequestPage } = await loadTs(join("lib", "courses", "moveRequest", "page.ts"));
+const { sizeWordsOf } = await loadTs(join("lib", "courses", "staffMove", "size.ts"));
 const { default: ChangeGroupForm } = await loadTs(join("features", "courses", "moveRequest", "ChangeGroupForm.tsx"));
 const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts"));
 const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
@@ -424,7 +425,7 @@ describe("4. a member's own request to change group for good, on an intake's run
     assert.equal((await ask("eli", G.thu)).status, 200);
     world.mail.length = 0;
     const [id] = requestIds();
-    const page = await loadMoveRequestPage(world.db, made.sessionOf("zach"), id, new Date());
+    const page = await loadMoveRequestPage(world.db, made.sessionOf("zach"), id, new Date(), sizeWordsOf);
     assert.equal(page.view.approving.ok, true, JSON.stringify(page.view.approving));
     assert.equal(page.view.approving.preview.sizeWarning, AT_ITS_SIZE);
     const { weekNumber, emails } = page.view.approving.preview;

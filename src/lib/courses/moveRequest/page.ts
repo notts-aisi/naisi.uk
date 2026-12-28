@@ -13,8 +13,7 @@ import { COURSE_REQUESTS_COLLECTION, type CourseRequestStatus } from "@/lib/fire
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { approveButtonWords } from "../excused/words";
-import { planMove, previewOf, readMoveFacts } from "../staffMove/plan";
-import { sizeWordsOf } from "../staffMove/size";
+import { planMove, previewOf, readMoveFacts, type MoveFacts } from "../staffMove/plan";
 import type { MovePreviewView } from "../staffMove/view";
 import { FULL } from "../staffMove/words";
 import { rowAboutWords } from "../visitRequest/words";
@@ -207,7 +206,21 @@ export type MoveRequestPageView = {
   yours: boolean;
 };
 
-export async function loadMoveRequestPage(db: Firestore, actor: SessionUser, requestId: string, now: Date): Promise<Loaded<MoveRequestPageView>> {
+/**
+ * The placing board's sentence for each group a move could go to, on a run
+ * an intake names (`sizeWordsOf` in `../staffMove/size.ts`). Handed in by the
+ * page that draws one request, so the rows and counts this file also gives
+ * (the Requests page, Home, a programme's head) never load the placing board.
+ */
+export type SizeWordsOf = (db: Firestore, actor: SessionUser, facts: MoveFacts, now: Date) => Promise<Map<string, string>>;
+
+export async function loadMoveRequestPage(
+  db: Firestore,
+  actor: SessionUser,
+  requestId: string,
+  now: Date,
+  sizeWordsOf: SizeWordsOf | null = null,
+): Promise<Loaded<MoveRequestPageView>> {
   if (actor.role !== "admin") return { status: "none" };
   if (!isAddressableId(requestId) || requestId.length > 128) return { status: "none" };
   const snap = await db.collection(COURSE_REQUESTS_COLLECTION).doc(requestId).get();
@@ -270,7 +283,7 @@ export async function loadMoveRequestPage(db: Firestore, actor: SessionUser, req
     const read = await readMoveFacts(db, run.id, request.subjectUid);
     if (read.ok) {
       const planned = await planMove(db, read.facts, request.change.toGroupId, actor.uid, now);
-      const sizes = planned.ok ? await sizeWordsOf(db, actor, read.facts, now) : new Map<string, string>();
+      const sizes = planned.ok && sizeWordsOf ? await sizeWordsOf(db, actor, read.facts, now) : new Map<string, string>();
       approving = planned.ok
         ? { ok: true, preview: previewOf(planned.plan, sizes.get(request.change.toGroupId) ?? null), button: approveButtonWords(planned.plan.emails, "") }
         : { ok: false, error: planned.error };
