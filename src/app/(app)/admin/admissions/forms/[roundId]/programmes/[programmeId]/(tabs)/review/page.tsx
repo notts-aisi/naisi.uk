@@ -78,6 +78,9 @@ export default async function IntakeReviewPage({
   // For its deciders: the tab's views with their numbers, and once the early deadline has passed, the early round, named.
   const counts = decider ? await readApplicationsCounts(db, user, roundId, programmeId) : null;
   const early = decider ? await readEarlyRound(db, user, roundId, programmeId, new Date()) : null;
+  // The admins' flag column on All applications is read by its own POST, which records each drawing: only an admin
+  // is handed the intake to ask it with, and nobody else's page carries the key.
+  const adminFlags = role === "admin" ? { flags: { roundId, programmeId } } : {};
   return (
     <>
       {counts ? <ApplicationsViews roundId={roundId} programmeId={programmeId} current={rowViewOfReview(view)} counts={counts} /> : null}
@@ -90,6 +93,7 @@ export default async function IntakeReviewPage({
         initialAll={initialAll}
         initialSetup={initialSetup}
         initialQueue={initialQueue}
+        {...adminFlags}
       />
     </>
   );

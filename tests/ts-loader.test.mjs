@@ -1685,6 +1685,12 @@ const USERS = new Map([
       "drawing the card says anything is only real in the HTML; only `server-only`, the link and the style sheets are stubbed",
   ],
   [
+    "admin-flag-columns.test.mjs",
+    "it draws an intake's All applications and People tab with an admin's flag column answered and unanswered, because " +
+      "whether a lead's screen draws anything of a flag is only real in the HTML; only `server-only`, React's `useState`, " +
+      "the link and the style sheets are stubbed",
+  ],
+  [
     "intake-stage-email-library.test.mjs",
     "it loads the stage email's group function, parser and record reader, which import only each other and `server-only`",
   ],

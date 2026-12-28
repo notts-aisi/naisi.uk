@@ -230,6 +230,46 @@
   width: 64px;
 }
 
+/* An admin's flag column: the kinds as pills, wrapping in their cell. */
+.colFlag {
+  width: 168px;
+}
+
+.flagsProblem {
+  margin-top: 16px;
+}
+
+/* "For next time": a tick on each row, first, as a touch target of its own. */
+.colTick {
+  width: 60px;
+}
+
+.cellTick {
+  padding: 0 4px 0 12px;
+}
+
+.tickBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+
+.tickBox input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.tickBox input:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
 .td {
   padding: 12px;
   border-bottom: 1px solid var(--color-border);
@@ -627,7 +667,8 @@
   .table .cellGroup,
   .table .cellComing,
   .table .cellFree,
-  .table .cellStatus {
+  .table .cellStatus,
+  .table .cellFlag {
     grid-column: 1 / -1;
     display: flex;
     align-items: baseline;
@@ -652,6 +693,18 @@
 
   .table .cellStatus {
     grid-row: 5;
+  }
+
+  /* An admin's flag column, last under the name: empty for nobody flagged. */
+  .table .cellFlag {
+    grid-row: 6;
+  }
+
+  /* "For next time": the tick under More, at the card's right. */
+  .table .cellTick {
+    grid-column: 2;
+    grid-row: 2;
+    padding: 0 8px 0 0;
   }
 
   .cellWord {

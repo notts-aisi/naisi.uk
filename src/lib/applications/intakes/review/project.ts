@@ -297,10 +297,18 @@ export type WaitingInput = {
 
 type Internal = { row: AllRow; fact: Facts; haystack: { name: string; email: string; answers: string[] } };
 
+/**
+ * Whether an interview has been held: what turns the Decision pill's "Interview" into "Interview done". One
+ * question, so anything else that says where an interview stands says what the row says.
+ */
+export function interviewHeld(decision: { interview: { metAt: Date | null } }): boolean {
+  return Boolean(decision.interview.metAt);
+}
+
 /** An outcome's own short words, as the Decision pill says them. */
 function outcomeWord(decision: NonNullable<Facts["decision"]>): string | null {
   return decision.outcome === "accept" ? "Accept"
-    : decision.outcome === "interview" ? (decision.interview.metAt ? "Interview done" : "Interview")
+    : decision.outcome === "interview" ? (interviewHeld(decision) ? "Interview done" : "Interview")
     : decision.outcome === "suggest" ? "Suggested another course"
     : decision.outcome === "waiting-list" ? "Waiting list"
     : decision.outcome === "not-this-time" ? "Not this time"

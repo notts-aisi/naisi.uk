@@ -459,6 +459,24 @@ const NOT_COVERED = {
     coverWhen:
       "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
   },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/applications": {
+    reason:
+      "Admin CRUD: /api/admin/flags/courses/[roundId]/[programmeId]/applications draws the Flag column on one admin's All applications, and its failure lands on that admin's own screen beside a list that draws without it; tests/admin-flag-columns.test.mjs runs the real handler as every kind of caller, the list's recorded opening and the refusal when it cannot be recorded.",
+    coverWhen:
+      "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/people": {
+    reason:
+      "Admin CRUD: /api/admin/flags/courses/[roundId]/[programmeId]/people draws the Flag column on one admin's People tab of an intake, and its failure lands on that admin's own screen beside a table that draws without it; tests/admin-flag-columns.test.mjs runs the real handler as every kind of caller, the list's recorded opening and the refusal when it cannot be recorded.",
+    coverWhen:
+      "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/several": {
+    reason:
+      "Admin CRUD: /api/admin/flags/courses/[roundId]/[programmeId]/several answers one admin's deliberate press on a finished course's People tab, and its failure lands on that admin's own screen; tests/admin-flag-columns.test.mjs runs the real handler as every kind of caller, the most it takes, a full record and an account that is gone.",
+    coverWhen:
+      "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
   "/api/admin/members/[uid]/conduct-flag/[entryId]": {
     reason:
       "Admin CRUD: /api/admin/members/[uid]/conduct-flag/[entryId] answers one admin's deliberate press on one flag, and its failure lands on that admin's own screen; tests/member-conduct-flag.test.mjs runs the real handlers.",

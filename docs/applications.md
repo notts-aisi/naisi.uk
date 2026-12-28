@@ -2374,6 +2374,64 @@ on every application. The combined form's review never asks.
 `decide/adminFirst.ts`, `decide/adminFirstMarkers.ts`;
 `tests/intake-admin-first.test.mjs`.
 
+**An admin's flag column beside an intake's lists.** On All applications and
+on the People tab of an intake, an admin alone is shown a last column "Flag"
+with each listed person's kinds (on All applications with what the newest is
+about), and on All applications "Prioritised" and "Deprioritised", which pick
+out rows the list already holds, and a strip when anybody prioritised has not
+been offered a place: to decide, on hold, invited to interview, an interview
+held and nothing decided since, on the waiting list, or decided and not yet
+sent (an interview or the waiting list by the decide package's own rule of
+what a sent decision leaves open, an interview held by the row's own
+"Interview done"; a test fails if that rule gains an outcome the strip has no
+words for). Never
+a reason, who set one, a day or how many. Each is read by its own POST under
+`/api/admin/flags/courses/`, which works its list out on the server from the
+admin's own reading of the intake (`readAllWithOpenDecisions`, the list's
+every row with its open decisions; the tab's own `loadHubProgrammePeople`),
+never from ids the browser sends, reads those people's flags by id, records
+one `conduct-flags-list` opening naming exactly those answered a kind
+(`where` "applications" or "people"), then answers; when that cannot be
+recorded, nothing is. Nothing of a column, no filter and no number, is drawn
+before it answers or after a read that failed, and All applications asks it
+again each time its list is fetched again: a second look, recorded as a
+second opening; meanwhile a filter that is on keeps the rows the last answer
+gave it, and after a read that failed it picks out nothing. A flag changes no
+row, count, average or order of the
+list. The pages hand the intake to the screens for an admin alone, so a
+lead's and a reviewer's screens are as they were, and a combined form's
+course draws no column while it runs. `src/lib/applications/adminFlags/lists.ts`;
+`tests/admin-flag-columns.test.mjs`.
+
+**"For next time" on a course that is over.** Once a course's run has
+finished by its own record (`readRunHasFinished`: marked completed, or past
+its last dated session; never a date in code), an admin's People tab heads
+the column "For next time" and gives each row but the admin's own a tick;
+ticking anybody brings a bar at the foot of the window that flags them all at
+once with one kind, one reason and one day, each flag about this course, and
+nobody is emailed. Past fifty ticks its button is shut, with the route's own
+sentence beside it. A programme closed on its form while its run still meets,
+a cancelled run, a run that is gone and a run with no session that can be
+dated have not finished: this is a rule of its own, and the Programmes list's
+`programmeIsOver` is unchanged. This holds for a programme of a combined form
+too, whose People tab draws nothing of a flag until then. The press goes to
+`POST /api/admin/flags/courses/[roundId]/[programmeId]/several`: an admin
+alone, its limit on presses asked before anything is read, the course and its
+tab worked out on the server before the body is read (a course still running
+is "Not found"), one to fifty people, never the admin's own account, only
+people the tab lists and whose account is there, one transaction each on
+their own record in the order sent; a record already holding twenty is
+recorded as an opening of it before it is counted. It answers
+`{ ok, added, notAdded }` and nothing else, and the column is read again
+after it. A press that stops part way (a write that fails, or a full record
+whose opening cannot be recorded) answers its failure and how many people,
+from the front of the list as sent, it dealt with first (`done`), and nothing
+else about anybody; the bar unticks exactly those, keeps the rest ticked with
+what was typed, says so and reads the column again, so a second press of the
+same bar after a stop flags nobody twice. A write that landed but whose answer
+was lost, and two presses at the same moment from two places, can still give
+somebody the flag twice, as every door that sets a flag can.
+
 **A term being destroyed takes no writes.** Every writer of a term, an
 intake or one of its collections asks `termRefusesWrites`
 (`intakes/writable.ts`) inside the transaction that writes, of the term that

@@ -1905,6 +1905,30 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own marker of where an answer has words in it, for an admin. It reaches the round only through accessMarkersFor, which answers a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/applications": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the admins' Flag column on an intake's All applications, through applicationsFlagList, which reads the round only through readIntakeList and answers a combined form and a round of the older kind as no intake",
+    why:
+      "an admin's Flag column beside an intake's own list of applications. It reaches the round only through applicationsFlagList, which answers a combined form and a round of the older kind as the one \"Not found\", so no flag is read and nothing is recorded for either",
+  },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/people": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the admins' Flag column on an intake's People tab, through peopleFlagList, which reads the round only through loadTermForHub and the tab's own loadHubProgrammePeople, and draws a column for a programme of a combined form only once its course is over",
+    why:
+      "an admin's Flag column beside a course's People tab. It reaches the round only through peopleFlagList, which answers a combined form's course still running and a round of the older kind as the one \"Not found\", so no flag is read and nothing is recorded for either",
+  },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/several": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "flags several people of a finished course at once, through peopleFlagList, which reads the round only through loadTermForHub and the tab's own loadHubProgrammePeople, for an intake as for a programme of a combined form once its course is over",
+    why:
+      "an admin's press that flags several people of a finished course's People tab. It reaches the round only through peopleFlagList, which answers a course still running on a combined form and a round of the older kind as the one \"Not found\", so nothing is written for either",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through": {
     kind: "form",
     perCourse: "serves",
@@ -5631,6 +5655,30 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/adminFlags/lists.ts",
+    {
+      doors: ["applicationsFlagList", "peopleFlagList"],
+      why:
+        "the lists an admin's flag columns are drawn beside: an intake's All applications through readAllWithOpenDecisions " +
+        "(readIntakeList's own list with which sent decisions are still open), and an intake's People tab through " +
+        "loadTermForHub and loadHubProgrammePeople, a combined form's only once its run has finished by its own record; " +
+        "hands on account ids, stages, which decisions are open and what a flag about the course keeps, never the term, " +
+        "and reads no flag",
+    },
+  ],
+  [
+    "src/app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts",
+    { doors: [], why: "an admin's Flag column on an intake's All applications, through applicationsFlagList; hands on kinds and counts, never the term" },
+  ],
+  [
+    "src/app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts",
+    { doors: [], why: "an admin's Flag column on an intake's People tab, through peopleFlagList; hands on kinds, never the term" },
+  ],
+  [
+    "src/app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts",
+    { doors: [], why: "an admin's press that flags several people of a finished course at once, through peopleFlagList; hands on counts, never the term" },
+  ],
+  [
     "src/app/api/admin/flags/choices/route.ts",
     {
       doors: [],
@@ -5807,10 +5855,11 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/review/read.ts",
     {
-      doors: ["readIntakeList", "readIntakeApplication", "readReviewSetup", "readApplicantUids", "intakeRoleFor", "readIntakeWaiting"],
+      doors: ["readIntakeList", "readIntakeApplication", "readReviewSetup", "readApplicantUids", "intakeRoleFor", "readIntakeWaiting", "readAllWithOpenDecisions"],
       why:
         "an intake's applications, one application and the review settings, each for the caller's role, read through loadWorld; " +
-        "and how many wait for the caller (readIntakeWaiting), by the same lists, for the menu",
+        "and how many wait for the caller (readIntakeWaiting), by the same lists, for the menu; " +
+        "and the deciders' list with which sent decisions are still open (readAllWithOpenDecisions), for the admins' flag column",
     },
   ],
   [

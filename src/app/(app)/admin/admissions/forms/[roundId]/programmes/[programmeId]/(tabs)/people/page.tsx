@@ -1,6 +1,7 @@
 import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import shared from "@/features/applications/editor/editor.module.css";
 import ProgrammePeople from "@/features/applications/people/ProgrammePeople";
+import { peopleFlagColumn } from "@/lib/applications/adminFlags/lists";
 import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
 import { NOT_YOURS_TITLE, NOT_YOURS_WHY, NOT_YOURS_WHY_INTAKE, notSentWords } from "@/lib/applications/people/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -64,5 +65,10 @@ export default async function ProgrammePeoplePage({
   }
   // One person's row, among the rows the tab has loaded: nothing more is read or sent.
   const person = typeof personParam === "string" && view.rows.some((row) => row.uid === personParam) ? personParam : null;
-  return <ProgrammePeople key={person ?? ""} view={view} person={person} />;
+  // An admin's flag column, read by its own POST, which records each drawing: only an admin's page carries the key.
+  // An intake draws it from the start; a programme of a combined form only once its course is over, as "For next
+  // time" with a tick on each row, which an intake's becomes then too.
+  const column = view.viewer === "admin" ? await peopleFlagColumn(db, user, roundId, programmeId) : null;
+  const adminFlags = column ? { flags: { forNextTime: column.forNextTime, self: user.uid } } : {};
+  return <ProgrammePeople key={person ?? ""} view={view} person={person} {...adminFlags} />;
 }

@@ -54,9 +54,12 @@ export default function IntakeReviewScreen({
   initialQueue,
   initialAll,
   initialSetup,
+  flags,
 }: {
   paths: ReviewPaths;
   role: IntakeRole;
+  /** The intake, handed by the page to an admin alone: All applications draws the admins' flag column from it. */
+  flags?: { roundId: string; programmeId: string };
   /** The view the address names, as `reviewViewFor` read it for this reader. */
   view: View;
   /** Which view the page read on the server for this drawing, and that read's id; null when it read none. */
@@ -82,7 +85,9 @@ export default function IntakeReviewScreen({
           </Link>
         </p>
       ) : null}
-      {view === "all" && decider ? <AllApplications paths={paths} initial={served(initialAll, "all")} filters={filters} onFilters={setFilters} admin={role === "admin"} /> : null}
+      {view === "all" && decider ? (
+        <AllApplications paths={paths} initial={served(initialAll, "all")} filters={filters} onFilters={setFilters} admin={role === "admin"} flags={role === "admin" ? flags : undefined} />
+      ) : null}
       {view === "mine" ? <MyQueue paths={paths} initial={served(initialQueue, "mine")} /> : null}
       {view === "batches" && decider ? <ReviewersAndBatches paths={paths} initial={served(initialSetup, "batches")} filters={filters} /> : null}
       {view === "emails" && decider ? <StageEmails paths={paths} /> : null}

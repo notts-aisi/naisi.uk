@@ -566,12 +566,21 @@ const FLAG_READERS = new Map([
         "taking somebody off an intake's course sets an admin's flag about that course in the take-off's own transaction; a flag from anybody else is refused before the person is read, a full record records an opening before its refusal, and the answer is the take-off's own, never anything of a flag",
     },
   ],
+  // An admin's flag column beside a course's lists: the kinds, never a reason, each drawing an opening of everybody on it.
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts", { does: "opens", why: "the Flag column of an intake's All applications: the kinds of the people on the admin's own list, worked out on the server, recorded as one opening naming exactly those answered before it answers" }],
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts", { does: "opens", why: "the Flag column of an intake's People tab: the kinds of the people on the admin's own tab, worked out on the server, recorded as one opening naming exactly those answered before it answers" }],
+  ["features/admin/flags/CourseFlags.tsx", { does: "screen", why: "an admin's flag column, its two filters and the strip beside a course's lists, asked only when a screen is handed the course, which a page hands an admin alone" }],
+  ["features/applications/intakeReview/AllApplications.tsx", { does: "screen", why: "an intake's All applications, which draws the admins' Flag column, its two filters and the strip only when handed the intake, which the page hands an admin alone" }],
+  ["features/applications/people/ProgrammePeople.tsx", { does: "screen", why: "a course's People tab, which draws the admins' Flag column only when handed `flags`, which the page hands an admin alone, on an intake and on a combined form's course once it is over, with the ticks and the bar for next time once over" }],
+  // "For next time": several people of a finished course flagged at once, each about it.
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts", { does: "writes", why: "flags several people a finished course's People tab lists at once, one transaction each on their own record; admin-only, answers counts alone, and records an opening before counting a record that is full" }],
+  ["features/admin/flags/ForNextTime.tsx", { does: "screen", why: "the bar that flags several people of a finished course at once, drawn on the People tab for an admin alone while anybody is ticked; it writes through the several-people route and reads nothing back" }],
 ]);
 /** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";
 const COLLECTION_NAME = /["'`]memberConductFlags["'`]/;
 const NAMES_A_FLAG =
-  /\bprojectFlag(?:Record|List)ForAdmin\b|\bFlagsCard\b|\bFlagsList\b|\/conduct-flag\b|\/api\/admin\/flags\b|\bopenConductFlagRecorded\b|\brecordConductFlagsListOpened\b|\bconductFlagOpeningsOf\b|\bconductFlagMarker\b|\bneedsAnAdminFirst\b|\bwaitsForAnAdmin\b|\brefuseForAnAdmin\b|\bWAITS_FOR_AN_ADMIN\b|\bshowMarker\b|\brecordConductFlagMarkerShown\b|\bmarkerOnApplication\b|\bmarkersOnReadyToSend\b|\badminFirstMarkers\b|\buseAdminFirst\b|\bloadAdminFirst\b|\bloadReadyAdminFirst\b/;
+  /\bprojectFlag(?:Record|List)ForAdmin\b|\bFlagsCard\b|\bFlagsList\b|\/conduct-flag\b|\/api\/admin\/flags\b|\bopenConductFlagRecorded\b|\brecordConductFlagsListOpened\b|\bconductFlagOpeningsOf\b|\bconductFlagMarker\b|\bneedsAnAdminFirst\b|\bwaitsForAnAdmin\b|\brefuseForAnAdmin\b|\bWAITS_FOR_AN_ADMIN\b|\bshowMarker\b|\brecordConductFlagMarkerShown\b|\bmarkerOnApplication\b|\bmarkersOnReadyToSend\b|\badminFirstMarkers\b|\buseAdminFirst\b|\bloadAdminFirst\b|\bloadReadyAdminFirst\b|\bprojectFlagMarksForAdmin\b|\bopenCourseMarks\b|\buseApplicationsFlags\b|\busePeopleFlags\b|\bCourseFlags\b/;
 /** Where a flag may be reached: the admin area, the account deletion and the two modules of its own. */
 const ADMIN_AREA = ["app/api/admin/", "features/admin/", "app/(app)/admin/(admin-only)/"];
 const OWN_MODULES = ["lib/firestore/accountDeletion.ts", "lib/firestore/recordOpenings.ts"];
@@ -611,6 +620,13 @@ const WRITERS_OUTSIDE_THE_ADMIN_AREA = new Map([
 /** The take-off route, whose answers are its own (`{ ok, emails, said }`, the question, or an error), held by their own scan. */
 const TAKE_OFF_ROUTE = "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts";
 
+/**
+ * An admin's flag column is drawn on two screens that leads see too, so they sit outside the admin area: each at
+ * exactly one of these paths, never a folder, and only as a screen. Each draws the column only when its page hands it
+ * the course, which a page does for an admin alone (held below, page and screen).
+ */
+const COLUMN_PLACES = ["features/applications/intakeReview/AllApplications.tsx", "features/applications/people/ProgrammePeople.tsx"];
+
 /** The trees whose mutating handlers are every one a flag's: each is a write or an opening. */
 const FLAG_ROUTE_TREES = ["app/api/admin/flags", "app/api/admin/members/[uid]/conduct-flag"];
 /**
@@ -625,7 +641,19 @@ const FLAG_HANDLERS = new Map([
   ["app/api/admin/members/[uid]/conduct-flag/open/route.ts#POST", "opens"],
   ["app/api/admin/flags/open/route.ts#POST", "opens"],
   ["app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts#POST", "writes"],
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts#POST", "opens"],
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts#POST", "opens"],
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts#POST", "writes"],
 ]);
+
+/**
+ * The writes that answer counts and nothing else, `{ ok: true, added, notAdded }`, in place of `{ ok, id }`: one
+ * press that adds a flag to several people has no one id to answer, and may name none of them. A press of theirs
+ * that stops part way may say beside its error how many people, from the front of the list as sent, it dealt with
+ * first (`{ error, done }`): the one number the screen needs to untick exactly those, so that a second press gives
+ * nobody the same flag twice, and nothing about anybody.
+ */
+const COUNT_ANSWERS = new Set(["app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts#POST"]);
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -700,16 +728,23 @@ test("TREE: every file that reaches a flag is listed with its reason, both ways"
   assert.deepEqual([...FLAG_READERS.keys()].filter((path) => !found.includes(path)), [], "a listed file no longer reaches a flag");
   for (const [path, { does, why }] of FLAG_READERS) {
     assert.ok(why.length >= 40, `${path}: a reason is missing or too short to be one`);
+    // CHANGED ON PURPOSE: an admin's flag column on two screens leads see too admits those two exact paths, as screens.
     assert.ok(
-      ADMIN_AREA.some((prefix) => path.startsWith(prefix)) || OWN_MODULES.includes(path) || MARKER_PLACES.includes(path) || WRITERS_OUTSIDE_THE_ADMIN_AREA.has(path),
+      ADMIN_AREA.some((prefix) => path.startsWith(prefix)) ||
+        OWN_MODULES.includes(path) ||
+        MARKER_PLACES.includes(path) ||
+        WRITERS_OUTSIDE_THE_ADMIN_AREA.has(path) ||
+        COLUMN_PLACES.includes(path),
       `${path} is outside the admin area`,
     );
+    if (COLUMN_PLACES.includes(path)) assert.equal(does, "screen", `${path} is at a column's place and listed as ${does}`);
     assert.ok(["opens", "writes", "deletes", "log", "screen", "other", ...MARKER_KINDS].includes(does), `${path}: ${does} is not a kind of reader`);
     // A marker kind lives only at a marker place, and a marker place holds only the marker's kinds or a screen.
     if (MARKER_KINDS.includes(does)) assert.ok(MARKER_PLACES.includes(path), `${path} is a ${does} away from the marker's places`);
     if (MARKER_PLACES.includes(path)) assert.ok([...MARKER_KINDS, "screen"].includes(does), `${path} is at a marker place and listed as ${does}`);
   }
   assert.deepEqual(MARKER_PLACES.filter((path) => !FLAG_READERS.has(path)), [], "a marker place is not listed");
+  assert.deepEqual(COLUMN_PLACES.filter((path) => !FLAG_READERS.has(path)), [], "a column's place is not listed");
 });
 
 test("TREE: whatever reaches the collection is an opening, a write or the account deletion, and nothing else reaches it", () => {
@@ -870,6 +905,138 @@ test("MARKER: the combined form's review and decisions never ask it, and no othe
   ]);
 });
 
+// ===========================================================================
+// An admin's flag column beside a course's lists: one opening naming those answered, recorded before the answer
+// ===========================================================================
+
+test("COLUMN: each list route works its list out on the server, reads those people's flags, records them, then answers", () => {
+  const routes = [
+    ["applications", "await applicationsFlagList(db, actor, roundId, programmeId)", 'where: "applications"', "projectFlagMarksForAdmin(people, true)"],
+    ["people", "await peopleFlagList(db, actor, roundId, programmeId)", 'where: "people"', "projectFlagMarksForAdmin(people, false)"],
+  ];
+  for (const [list, read, where, project] of routes) {
+    const path = `app/api/admin/flags/courses/[roundId]/[programmeId]/${list}/route.ts`;
+    const code = TREE.get(path).code;
+    const steps = [
+      "assertNotImpersonating()",
+      "await getCurrentUser()",
+      'actor.role !== "admin"',
+      "isAddressableId(roundId)",
+      "throttleStaffRead(actor.uid)",
+      "getAdminDb()",
+      read,
+      "db.collection(COLLECTION).doc(",
+      "db.getAll(",
+      project,
+      "await recordConductFlagsListOpened(db, {",
+      "if (!recorded) return NextResponse.json({ error: NOT_RECORDED }, { status: 500 });",
+      "{ marks",
+    ].map((step) => [step, code.indexOf(step)]);
+    for (const [step, at] of steps) assert.ok(at > -1, `${list}: the route no longer does ${step}`);
+    for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i - 1][1] < steps[i][1], `${list}: the route does ${steps[i][0]} before ${steps[i - 1][0]}`);
+    assert.ok(code.includes(where), `${list}: the opening is recorded as somewhere else`);
+    // The people named are exactly those answered a kind, and the request's own body is never read.
+    assert.match(code, /subjectUids: marks\.map\(\(mark\) => mark\.uid\),/);
+    assert.doesNotMatch(code, /req\.(?:json|text|formData)\(/, `${list}: the route reads ids from the request`);
+    assert.doesNotMatch(code, /export (async )?function GET/);
+  }
+  const answers = (list) => [...TREE.get(`app/api/admin/flags/courses/[roundId]/[programmeId]/${list}/route.ts`).code.matchAll(/NextResponse\.json\(\s*(\{[^}]*\})/g)].map((m) => m[1].replace(/\s+/g, " "));
+  assert.deepEqual(answers("applications").filter((answer) => !answer.includes("error")), ["{ marks, notOffered: notOfferedAmong(list.rows, prioritised) }"]);
+  assert.deepEqual(answers("people").filter((answer) => !answer.includes("error")), ["{ marks }"]);
+});
+
+test("COLUMN: a screen leads see draws the column only when its page hands it the course, which a page does for an admin alone", () => {
+  const code = (path) => TREE.get(path).code;
+  // The hooks ask nothing without the course.
+  const hooks = code("features/admin/flags/CourseFlags.tsx");
+  // CHANGED ON PURPOSE: each asking takes its turn first, so an older answer is dropped, and the first waits for the list.
+  assert.match(hooks, /if \(!roundId \|\| !programmeId\) return;\s*const turn = \+\+turns\.current;\s*try \{\s*const answer = await openCourseMarks\(roundId, programmeId, list\);/);
+  assert.match(hooks, /if \(drawn\.current \|\| !roundId \|\| !programmeId \|\| !listDrawn\) return;/);
+  assert.match(hooks, /const redraw = useCallback\(async \(\) => \{\s*if \(!roundId \|\| !programmeId\) return;/);
+  // All applications: handed `flags` by its screen for an admin alone, from the page for an admin alone.
+  const all = code("features/applications/intakeReview/AllApplications.tsx");
+  assert.match(all, /const adminFlags = useApplicationsFlags\(flags \?\? null, view !== null\);/);
+  for (const drawn of ["<NotOfferedStrip", "<FlagFilters", "<FlagsProblem", "<FlagColumnHeading", "<FlagMarkCell", "{FLAG_LIST_FOOT}"]) {
+    const at = all.indexOf(drawn);
+    assert.ok(at > -1, `All applications no longer draws ${drawn}`);
+    assert.match(all.slice(Math.max(0, at - 160), at), /\bflags\b(?: &&| \?|\s*\?)/, `All applications draws ${drawn} without asking whether it was handed the intake`);
+  }
+  assert.match(code("features/applications/intakeReview/IntakeReviewScreen.tsx"), /flags=\{role === "admin" \? flags : undefined\}/);
+  const reviewPage = readFileSync(join(SRC, "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "review", "page.tsx"), "utf8");
+  assert.match(reviewPage, /const adminFlags = role === "admin" \? \{ flags: \{ roundId, programmeId \} \} : \{\};/);
+  // People: handed `flags` by the page for an admin alone, and only where the column is drawn.
+  const people = code("features/applications/people/ProgrammePeople.tsx");
+  assert.match(people, /const adminFlags = usePeopleFlags\(flags \? \{ roundId: view\.roundId, programmeId: view\.programmeId \} : null\);/);
+  for (const drawn of ["<FlagsProblem", "<FlagColumnHeading", "<FlagMarkCell"]) {
+    const at = people.indexOf(drawn);
+    assert.ok(at > -1, `People no longer draws ${drawn}`);
+    assert.match(people.slice(Math.max(0, at - 700), at), /\{flags (?:&&|\?)/, `People draws ${drawn} without asking whether it was handed the column`);
+  }
+  const peoplePage = readFileSync(join(SRC, "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "people", "page.tsx"), "utf8");
+  assert.match(peoplePage, /const column = view\.viewer === "admin" \? await peopleFlagColumn\(db, user, roundId, programmeId\) : null;/);
+  assert.match(peoplePage, /const adminFlags = column \? \{ flags: \{ forNextTime: column\.forNextTime, self: user\.uid \} \} : \{\};/);
+  // The ticks and the bar: only where the column is drawn, and only once the course is over.
+  for (const drawn of ['type="checkbox"', "<ForNextTimeBar"]) {
+    const at = people.indexOf(drawn);
+    assert.ok(at > -1, `People no longer draws ${drawn}`);
+    assert.match(people.slice(Math.max(0, at - 400), at), /\{flags && forNextTime (?:&&|\?)/, `People draws ${drawn} without asking whether the course is over`);
+  }
+});
+
+test("FOR NEXT TIME: several at once is worked out from the tab's own list, one transaction a person, counted and never named", () => {
+  const code = TREE.get("app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts").code;
+  const steps = [
+    "assertNotImpersonating()",
+    "await getCurrentUser()",
+    'actor.role !== "admin"',
+    "isAddressableId(roundId)",
+    "getAdminDb()",
+    // CHANGED ON PURPOSE: the limit on presses is asked before the course or its tab is read.
+    "rateLimit(`admin-flags-several:${actor.uid}`, PRESSES, WINDOW_MS)",
+    "let done = 0;",
+    "await peopleFlagList(db, actor, roundId, programmeId, now)",
+    "if (!list || !list.column.forNextTime) return NextResponse.json({ error: \"Not found\" }, { status: 404 });",
+    "await req.json()",
+    "chosenOf(body.uids)",
+    "if (uids.includes(actor.uid)) return NextResponse.json({ error: OWN_ACCOUNT }, { status: 400 });",
+    'about: { kind: "course", ...list.course }',
+    "for (const uid of uids) {",
+    "if (!listed.has(uid)) {",
+    "db.runTransaction(",
+    "tx.getAll(db.collection(\"users\").doc(uid), ref)",
+    "if (!member.exists) return",
+    "addFlagEntry(",
+    "tx.set(ref, storedFlagDoc(uid, next.entries, now));",
+    'if (outcome === "full") {',
+    "await openConductFlagRecorded(",
+    "return NextResponse.json({ error: STOPPED, done }, { status: 500 });",
+    "return NextResponse.json({ ok: true, added, notAdded });",
+  ].map((step) => [step, code.indexOf(step)]);
+  for (const [step, at] of steps) assert.ok(at > -1, `the route no longer does ${step}`);
+  for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i - 1][1] < steps[i][1], `the route does ${steps[i][0]} before ${steps[i - 1][0]}`);
+  // One limiter, keyed by the caller alone; fifty the most, the bar's own; the course's people from the tab, never the body.
+  assert.equal(code.split("rateLimit(").length - 1, 1);
+  assert.match(code, /value\.length > SEVERAL_MOST\)/);
+  assert.match(code, /import \{ CHOOSE_PEOPLE, SEVERAL_MOST \} from "@\/features\/admin\/flags\/courseFlagWords";/);
+  assert.match(code, /const listed = new Set\(list\.uids\);/);
+  assert.match(code, /subjectUid: uid, where: "record" \}/);
+  // Each person is counted as dealt with once, after they are, and both ways a press stops answer from that count:
+  // the failure alone when it is nought, and beside it how many when it is not.
+  assert.equal(code.split("done += 1;").length - 1, 2);
+  assert.equal(code.split("if (done === 0) return NextResponse.json({ error: NOT_SAVED }, { status: 500 });").length - 1, 2);
+  assert.equal(code.split("return NextResponse.json({ error: STOPPED, done }, { status: 500 });").length - 1, 2);
+  // `done` holds the count and nothing else: set once to nought, and only ever raised by one person dealt with; no
+  // other value under that name.
+  assert.deepEqual(
+    [...code.matchAll(/\bdone\s*(?:[-+*/]?=)(?!=)[^;]*;/g)].map((m) => m[0]),
+    ["done = 0;", "done += 1;", "done += 1;"],
+    "the route writes something to `done` other than its count",
+  );
+  // And it reaches an answer only beside the stop's own error: every answer that names `done` is the stop answer.
+  const answersWithDone = [...code.matchAll(/NextResponse\.json\(\s*\{[^}]*\bdone\b[^}]*\}/g)].map((m) => m[0].replace(/\s+/g, " "));
+  assert.deepEqual(answersWithDone, ["NextResponse.json({ error: STOPPED, done }", "NextResponse.json({ error: STOPPED, done }"], "`done` is answered beside another error");
+});
+
 /** The mutating handlers a route file exports, in every form Next accepts, and the forms the scan cannot read. */
 function mutatingHandlersOf(raw) {
   const sf = tsc.createSourceFile("route.ts", raw, tsc.ScriptTarget.Latest, true, tsc.ScriptKind.TS);
@@ -925,8 +1092,12 @@ function ownReturns(fn) {
   return out;
 }
 
-/** Why an answer a write builds says more than `{ ok, id }` or an error, or null when it says no more. */
-function answerProblem(call, sf) {
+/**
+ * Why an answer a write builds says more than `{ ok, id }` or an error, or null when it says no more. `counts`: the
+ * write is one of `COUNT_ANSWERS`, which answers `{ ok: true, added, notAdded }` in place of `{ ok, id }`, and, for a
+ * press that stopped part way, a fixed error with `done` beside it.
+ */
+function answerProblem(call, sf, counts = false) {
   const [first] = call.arguments;
   if (!first || !tsc.isObjectLiteralExpression(first)) return `answers ${first ? first.getText(sf) : "nothing"}, not an object written out`;
   const props = first.properties.map((p) => (tsc.isPropertyAssignment(p) || tsc.isShorthandPropertyAssignment(p) ? p.name.getText(sf) : `...${p.getText(sf)}`));
@@ -951,6 +1122,23 @@ function answerProblem(call, sf) {
     const okTrue = okInit && okInit.kind === tsc.SyntaxKind.TrueKeyword;
     const idPlain = idInit && (tsc.isIdentifier(idInit) || tsc.isPropertyAccessExpression(idInit));
     return okTrue && idPlain ? null : `{ ok, id } built from ${first.getText(sf)}`;
+  }
+  if (counts && props.length === 3 && ["ok", "added", "notAdded"].every((key) => props.includes(key))) {
+    const okTrue = value("ok").initializer?.kind === tsc.SyntaxKind.TrueKeyword;
+    const plain = ["added", "notAdded"].every((key) => {
+      const init = value(key).initializer;
+      return Boolean(init) && tsc.isIdentifier(init);
+    });
+    return okTrue && plain ? null : `{ ok, added, notAdded } built from ${first.getText(sf)}`;
+  }
+  // A count write's press that stopped part way: a fixed error and, beside it, how many people from the front of the
+  // list as sent it dealt with, written as `done` and nothing else. The screen unticks exactly those, so a second press
+  // doubles nobody's flag; the number says nothing about anybody.
+  if (counts && props.length === 2 && props.includes("error") && props.includes("done")) {
+    const init = value("error").initializer;
+    const fixed = Boolean(init) && (tsc.isStringLiteral(init) || (tsc.isIdentifier(init) && /^[A-Z][A-Z0-9_]*$/.test(init.text)));
+    const done = first.properties.find((p) => p.name?.getText(sf) === "done");
+    return fixed && done && tsc.isShorthandPropertyAssignment(done) ? null : `a press stopped part way, answered ${first.getText(sf)}`;
   }
   return `answers ${first.getText(sf)}`;
 }
@@ -1006,8 +1194,13 @@ function takeOffAnswerProblem(call, sf) {
   return `answers ${first.getText(sf)}`;
 }
 
-/** Every problem with what one write route answers: any answer built in the file, and anything a write handler returns. */
-function writeAnswerProblems(raw, methods, problemOf = answerProblem) {
+/**
+ * Every problem with what one write route answers: any answer built in the file, and anything a write handler returns.
+ * `how` is the scan for one answer: a function is a scan of its own (the take-off's), `true` is the usual scan
+ * for a write listed in `COUNT_ANSWERS`, and anything else is the usual scan.
+ */
+function writeAnswerProblems(raw, methods, how = answerProblem) {
+  const problemOf = typeof how === "function" ? how : (node, file) => answerProblem(node, file, how === true);
   const { sf, handlers, unreadable } = mutatingHandlersOf(raw);
   const problems = unreadable.map((name) => `${name} is exported in a form this scan cannot read`);
   const visit = (node) => {
@@ -1059,6 +1252,31 @@ test("WRITES: the scan finds a handler in every export form and catches an answe
   ]) {
     assert.notDeepEqual(writeAnswerProblems(source, ["POST", "PATCH", "DELETE"]), [], `the scan let through: ${source}`);
   }
+  // A count answer passes only for a write listed as one, and says nothing more even then.
+  const counted = "export async function POST() { return NextResponse.json({ ok: true, added, notAdded }); }";
+  assert.deepEqual(writeAnswerProblems(counted, ["POST"], true), []);
+  assert.notDeepEqual(writeAnswerProblems(counted, ["POST"]), [], "a count answer passes for a write not listed as one");
+  for (const source of [
+    "export async function POST() { return NextResponse.json({ ok: true, added, notAdded, uids }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, added: marks.length, notAdded }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, added, id }); }",
+  ]) {
+    assert.notDeepEqual(writeAnswerProblems(source, ["POST"], true), [], `the scan let through: ${source}`);
+  }
+  // A press that stopped part way: its error and how many it dealt with, only for a write listed as answering counts,
+  // and nothing more even then.
+  const stopped = "export async function POST() { return NextResponse.json({ error: STOPPED, done }, { status: 500 }); }";
+  assert.deepEqual(writeAnswerProblems(stopped, ["POST"], true), []);
+  assert.notDeepEqual(writeAnswerProblems(stopped, ["POST"]), [], "a stop with a count passes for a write not listed as answering counts");
+  for (const source of [
+    "export async function POST() { return NextResponse.json({ error: STOPPED, done, uid }); }",
+    "export async function POST() { return NextResponse.json({ error: STOPPED, done: uids.slice(0, done) }); }",
+    "export async function POST() { return NextResponse.json({ error: STOPPED, done: flags.length }); }",
+    "export async function POST() { return NextResponse.json({ error: entry.reason, done }); }",
+    "export async function POST() { return NextResponse.json({ error: `${STOPPED} ${names}`, done }); }",
+  ]) {
+    assert.notDeepEqual(writeAnswerProblems(source, ["POST"], true), [], `the scan let through: ${source}`);
+  }
 });
 
 test("WRITES: every mutating handler that reaches a flag is listed as a write or an opening, in every export form, both ways", () => {
@@ -1087,13 +1305,17 @@ test("WRITES: every write answers { ok, id } or an error, and returns nothing el
   }
   assert.ok(writes.size >= 2, "the scan holds fewer write routes than there are");
   for (const [path, methods] of writes) {
-    // The take-off's answers are its own, held to them by their own scan; every other write keeps the { ok, id } rule.
+    // The take-off's answers are its own, held to them by their own scan; every other write keeps the { ok, id } rule,
+    // or a count where the write is listed as answering one.
     if (path === TAKE_OFF_ROUTE) {
       assert.deepEqual(writeAnswerProblems(TREE.get(path).raw, methods, takeOffAnswerProblem), [], `${path} answers more than its own keys or an error`);
       continue;
     }
-    assert.deepEqual(writeAnswerProblems(TREE.get(path).raw, methods), [], `${path} answers more than { ok, id } or an error`);
+    const counts = methods.some((method) => COUNT_ANSWERS.has(`${path}#${method}`));
+    assert.deepEqual(writeAnswerProblems(TREE.get(path).raw, methods, counts), [], `${path} answers more than { ok, id } or an error`);
   }
+  // Every count answer listed is a write that is there.
+  for (const key of COUNT_ANSWERS) assert.equal(FLAG_HANDLERS.get(key), "writes", `${key} is listed as answering counts and is not a write`);
 });
 
 test("WRITES: the take-off's own scan lets through its answers and catches one that says more", () => {

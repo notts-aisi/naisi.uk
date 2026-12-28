@@ -2695,6 +2695,13 @@ describe("the application form passage", () => {
           "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
           "taking somebody off an intake's course: an admin's press alone may set a flag about that course, in the same act; a lead's press with one is refused first, the question shows no flag already held, and no answer carries anything of one",
         ],
+        // An admin's flag column beside a course's lists: kinds and never a reason, each drawing an opening of
+        // everybody it names (tests/member-conduct-flag.test.mjs, tests/admin-flag-columns.test.mjs).
+        ["src/app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts", "the admin's Flag column on an intake's All applications, the kinds of the people on their own list, recorded as one opening before it answers"],
+        ["src/app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts", "the admin's Flag column on an intake's People tab, the kinds of the people on their own tab, recorded as one opening before it answers"],
+        ["src/features/admin/flags/CourseFlags.tsx", "the admin's flag column and its two filters beside a course's lists, drawn only for an admin"],
+        ["src/app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts", "the admin's route that flags several people of a finished course at once, answering how many and nothing of a flag"],
+        ["src/features/admin/flags/ForNextTime.tsx", "the admin's bar that flags several people of a finished course at once"],
       ]),
       "naming a conduct flag",
       "The policy says only admins read the reason for a flag, and that " +

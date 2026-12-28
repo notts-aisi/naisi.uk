@@ -593,6 +593,36 @@ export const ROUTES = {
         "stays shut when the opening cannot be recorded, is held in tests/member-conduct-flag.test.mjs.",
     },
   },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/applications": {
+    POST: {
+      expect: adminOnly(404),
+      why:
+        "The Flag column of an intake's All applications, the kinds and never a reason: an admin's alone, view-as first, then " +
+        "the session (401) and the admin bar (403) before anything is read; the admin is told \"Not found\" for the battery's " +
+        "made-up ids, before anything of a flag is read or recorded. What an admin's answer carries, its recorded opening " +
+        "and the refusal when that cannot be recorded are held in tests/admin-flag-columns.test.mjs.",
+    },
+  },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/people": {
+    POST: {
+      expect: adminOnly(404),
+      why:
+        "The Flag column of an intake's People tab, the kinds and nothing else: an admin's alone, view-as first, then the " +
+        "session (401) and the admin bar (403) before anything is read; the admin is told \"Not found\" for the battery's " +
+        "made-up ids, before anything of a flag is read or recorded. The real answers are held in " +
+        "tests/admin-flag-columns.test.mjs.",
+    },
+  },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/several": {
+    POST: {
+      expect: adminOnly(404),
+      why:
+        "Flagging several people of a finished course at once: an admin's alone, view-as first, then the session (401) and " +
+        "the admin bar (403) before anything is read; the admin is told \"Not found\" for the battery's made-up ids before " +
+        "the body is read, so nothing is written. A write answers counts and nothing of a flag, held in " +
+        "tests/member-conduct-flag.test.mjs and run in tests/admin-flag-columns.test.mjs.",
+    },
+  },
   "/api/admin/impersonate": {
     POST: {
       expect: everyone(403, { admin: 400 }),
