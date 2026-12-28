@@ -4,11 +4,11 @@ import {
   NO_OWN_WORK,
   beforeGroupsPayloadOf,
   groupCardsFor,
+  groupWithNoFacts,
   thisWeekCourseOf,
   weekEntryFacts,
   weekIndexOf,
   weekScheduleOf,
-  type OverviewGroup,
   type OverviewPayload,
 } from "@/app/api/courses/runs/[runId]/overview/route";
 import { readRunExplainers } from "@/lib/courses/explainers/readers";
@@ -56,35 +56,6 @@ import type { SeeAsRun } from "./run";
 
 /** No pack picked or given, no case, no ready mark. */
 const NOTHING_PICKED: OwnPicks = { packs: {}, cases: {}, ready: [] };
-
-/** A group with nothing set, for a facilitator on a course with no groups yet: no name, no session, no day. */
-function noFactsYet(calendar: GroupCalendar): OverviewGroup {
-  return {
-    id: "",
-    name: "",
-    calendar: {
-      source: calendar.calendar.source,
-      startDate: calendar.calendar.startDate,
-      totalWeeks: calendar.totalWeeks,
-      currentWeek: calendar.currentWeek,
-      firstSessionDate: "",
-      lastSessionDate: "",
-      nextSession: null,
-    },
-    sessionLabel: "",
-    weekday: 0,
-    startTimeLocal: "",
-    durationMinutes: 0,
-    location: "",
-    meetingUrl: null,
-    sessionModes: {},
-    facilitatorNames: [],
-    usualSlot: { weekday: 0, startTimeLocal: "", durationMinutes: 0, location: "" },
-    campus: null,
-    sessionNotice: null,
-    cancelledSessions: [],
-  };
-}
 
 /**
  * The payload for `role`, reading as `group` (null on a course with no live
@@ -162,7 +133,7 @@ export async function seeAsPayload(
     ownLearnerGroup: null,
     liveEnrolment: null,
   });
-  const cards = ownGroup ? [toCard(ownGroup)] : facilitator ? [noFactsYet(own)] : [];
+  const cards = ownGroup ? [toCard(ownGroup)] : facilitator ? [groupWithNoFacts(own)] : [];
 
   const { weeks, forkedWeekIds } = weekIndexOf(weekEntries, false);
   const blocksByWeekId = new Map(weekEntries.flatMap(({ week: w }) => (Array.isArray(w.blocks) ? [[w.id, w.blocks] as const] : [])));

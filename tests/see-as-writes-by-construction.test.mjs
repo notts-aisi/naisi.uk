@@ -110,6 +110,7 @@ const OVERVIEW_PIECES_ALLOWED = new Set([
   "beforeGroupsPayloadOf",
   "displayNameOf",
   "groupCardsFor",
+  "groupWithNoFacts",
   "thisWeekCourseOf",
   "weekEntryFacts",
   "weekIndexOf",

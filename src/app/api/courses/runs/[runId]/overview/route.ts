@@ -2232,3 +2232,37 @@ export function groupCardsFor(ctx: {
 
   return toCard;
 }
+
+/**
+ * A GROUP WITH NOTHING SET: no name, no session, no day, no room and no link,
+ * on the run's own calendar. Nobody's group: "See it as" lists it for a
+ * facilitator on a course whose groups are not made yet, so their own work is
+ * drawn with nothing dated, and names it nowhere.
+ */
+export function groupWithNoFacts(calendar: GroupCalendar): OverviewGroup {
+  return {
+    id: "",
+    name: "",
+    calendar: {
+      source: calendar.calendar.source,
+      startDate: calendar.calendar.startDate,
+      totalWeeks: calendar.totalWeeks,
+      currentWeek: calendar.currentWeek,
+      firstSessionDate: "",
+      lastSessionDate: "",
+      nextSession: null,
+    },
+    sessionLabel: "",
+    weekday: 0,
+    startTimeLocal: "",
+    durationMinutes: 0,
+    location: "",
+    meetingUrl: null,
+    sessionModes: {},
+    facilitatorNames: [],
+    usualSlot: { weekday: 0, startTimeLocal: "", durationMinutes: 0, location: "" },
+    campus: null,
+    sessionNotice: null,
+    cancelledSessions: [],
+  };
+}
