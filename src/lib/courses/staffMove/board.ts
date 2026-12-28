@@ -229,11 +229,25 @@ type Stop = { refusal: BoardRefusal };
 export type BoardMoveSaved = { ok: true; leftGroupId: string } | { ok: false; refusal: BoardRefusal };
 
 /**
+ * The refusal when what the caller checked before the move (`stillAsChecked`)
+ * no longer holds in the move's own transaction: nothing is written, and the
+ * caller asks again. Never sent to a browser.
+ */
+export const CHANGED_SINCE_CHECKED = "changed-since-checked";
+
+/**
  * THE MOVE ITSELF, one person, in its own transaction (`moveFromWeek`): the
  * week worked out again from what that transaction read, and refused when it
  * is not the week the board stated (`fromWeek`, when the press sent one) or
  * the week the plan just read. The group it left when it is written (a seat
  * there is free from that commit); else the refusal.
+ *
+ * `placesNoWall` (a run an intake of a per-course term names) lets the move
+ * into a group at its places, as every other placement on such a run is.
+ * `stillAsChecked`, when given, is asked of the group moved into and the
+ * place as that transaction read them, before anything is written: false
+ * refuses with `CHANGED_SINCE_CHECKED` (the allocate route's warnings on an
+ * intake's run, worked out just before, are asked again).
  *
  * WHAT ONE MOVE COSTS: outside the transaction, the plan's reads (the place,
  * the run's groups by one equality, the person's account, and the registers
@@ -243,7 +257,16 @@ export type BoardMoveSaved = { ok: true; leftGroupId: string } | { ok: false; re
  */
 export async function saveBoardMove(
   db: Firestore,
-  input: { run: CourseRunDoc; uid: string; toGroupId: string; fromWeek: number | null; actor: SessionUser; now: Date },
+  input: {
+    run: CourseRunDoc;
+    uid: string;
+    toGroupId: string;
+    fromWeek: number | null;
+    actor: SessionUser;
+    now: Date;
+    placesNoWall?: boolean;
+    stillAsChecked?: (to: CourseGroupDoc, place: CourseEnrolmentDoc) => boolean;
+  },
 ): Promise<BoardMoveSaved> {
   const refused = (refusal: BoardRefusal): BoardMoveSaved => ({ ok: false, refusal });
   // The press words nothing, so reads no time answer.
@@ -258,10 +281,11 @@ export async function saveBoardMove(
   const weekNumber = planned.weekNumber;
   const result = await moveFromWeek<Stop>(
     db,
-    { runId: input.run.id, uid: input.uid, toGroupId: input.toGroupId, fromWeek: weekNumber },
+    { runId: input.run.id, uid: input.uid, toGroupId: input.toGroupId, fromWeek: weekNumber, placesNoWall: input.placesNoWall === true },
     {
       toldAtPublish: true,
       async confirm(tx, seen) {
+        if (input.stillAsChecked && !input.stillAsChecked(seen.to, seen.place)) return { refusal: { reason: CHANGED_SINCE_CHECKED } };
         if (seen.from.archived) return { refusal: { reason: "old-no-longer-meets", words: oldNoLongerMeetsWords(person.firstName, seen.from.name) } };
         // The week, by the rule, from the documents this transaction read.
         const notHeld = await readNotHeld((refs) => tx.getAll(...refs), db, seen.run, seen.place, seen.groups, input.now);

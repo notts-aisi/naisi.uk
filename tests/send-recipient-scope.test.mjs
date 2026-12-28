@@ -870,6 +870,19 @@ const RECIPIENT_SOURCES = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/placing/elsewhere.ts#input.uid",
+    {
+      reads: 2,
+      origin: "assembled",
+      sourceOutsideScan:
+        "The one person the ask about another campus is for: the uid the request names, kept only when the placing " +
+        "reader (readPlacingWeeks, an admin's or the intake's lead's) says they hold a place, sit in no group, and no " +
+        "group is possible at their campus (noGroupPossible, in askElsewhere in the same file); anybody else is refused " +
+        "before anything is claimed or sent.",
+      why: "Whose record a press claims before their email goes (the id of the record, and the uid written on it), so two presses at once email them once and the caps hold.",
+    },
+  ],
+  [
     "src/lib/courses/groupWeekWork/remind.ts#input.uid",
     {
       reads: 2,

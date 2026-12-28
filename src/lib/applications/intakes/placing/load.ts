@@ -1,0 +1,159 @@
+import "server-only";
+import type { DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import type { SessionSlot } from "@/lib/admissions/availability";
+import { own } from "@/lib/applications/keys";
+import { isId } from "@/lib/applications/normalise";
+import { loadTermForHub } from "@/lib/applications/repo";
+import type { SessionUser } from "@/lib/firebase/session";
+import { courseEnrolmentId, enrolmentHasLeft, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
+import { normaliseIntakeSettings } from "../normalise";
+import type { CampusChoice } from "../whenFree/counts";
+import { readPlacingWeeks, type PlacingReading } from "../whenFree/read";
+import { elsewhereTestIsCurrent } from "./elsewhereTest";
+import { heldBackOf } from "./heldBack";
+import { placingBoardOf, type PlacingBoardView } from "./model";
+
+/**
+ * AN INTAKE'S PLACING BOARD, READ ON THE SERVER: the board the Groups tab
+ * draws for an intake of a per-course term, worked out from what is read
+ * here (`./model.ts`) and handed to the page as counts, names and words.
+ *
+ * ## Who may have it, decided before anybody is read
+ *
+ * The placing reader's own gate (`readPlacingWeeks`): an admin, or the lead
+ * of THIS intake while they meet the lead's bar. A reviewer is answered
+ * `not-yours`, which the page turns into "only the lead and admins";
+ * everybody else, a view-as session and a combined form's programme `none`,
+ * as for a course that is not there. That is the Groups tab's answer today.
+ *
+ * ## What is read
+ *
+ *  - the placing reader's answer: the run's groups that still meet (with
+ *    their rooms and their own places), the people holding a place with the
+ *    one reading of each week and their campuses, the facilitators, and the
+ *    offers not yet answered;
+ *  - the intake's settings, by id: who is held back (`./heldBack.ts`) and
+ *    whether "Ask if they can get elsewhere" has been tested;
+ *  - for SAYING WHETHER TWO GROUPS MEET AT ONCE, and nothing else: the term,
+ *    by id, for its other courses' runs; each person's seat on each of those
+ *    runs, by id; and each group such a seat names, by id. Of another
+ *    course, the board is handed only its name and which groups here would
+ *    meet at the same time.
+ *
+ * Every read is by id, or the reader's one equality on `runId`: no query
+ * here needs a declared index. Nothing is written.
+ */
+
+export type PlacingBoardOutcome =
+  | { status: "ok"; view: PlacingBoardView }
+  /** No such intake, no run named, a combined form, no role on it, or a view-as session. */
+  | { status: "none" }
+  /** A role on the intake that is neither an admin's nor its lead's. */
+  | { status: "not-yours" };
+
+/** These documents, by id, in one read; an empty list reads nothing. Each read back by its own id. */
+async function byIds(db: Firestore, refs: DocumentReference[]): Promise<Map<string, DocumentSnapshot>> {
+  const out = new Map<string, DocumentSnapshot>();
+  if (refs.length === 0) return out;
+  const snaps: DocumentSnapshot[] = await db.getAll(...refs);
+  for (const snap of snaps) out.set(snap.ref.path, snap);
+  return out;
+}
+
+/**
+ * Each person's groups on the term's other courses: for each course with a
+ * run, their seat there by id, and the group it names by id, while the seat
+ * is a learner's still on the run and the group still meets.
+ */
+export async function readOtherPlaces(
+  db: Firestore,
+  reading: Pick<PlacingReading, "termId" | "intakeId" | "people">,
+): Promise<Map<string, { courseName: string; sessions: SessionSlot[] }[]>> {
+  const out = new Map<string, { courseName: string; sessions: SessionSlot[] }[]>();
+  const term = await loadTermForHub(db, reading.termId);
+  if (!term) return out;
+  const others = term.programmeIds
+    .filter((id) => id !== reading.intakeId)
+    .map((id) => own(term.programmes, id))
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry && entry.runId && isId(entry.runId)))
+    .map((entry) => ({ runId: entry.runId as string, courseName: entry.shortName.trim() || entry.name.trim() }));
+  const uids = reading.people.map((person) => person.uid).filter((uid) => isIdPart(uid));
+  if (others.length === 0 || uids.length === 0) return out;
+
+  const seatRefs = others.flatMap((other) => uids.map((uid) => db.collection("courseEnrolments").doc(courseEnrolmentId(other.runId, uid))));
+  const seats = await byIds(db, seatRefs);
+  const wanted: { uid: string; courseName: string; runId: string; groupId: string }[] = [];
+  for (const other of others) {
+    for (const uid of uids) {
+      const snap = seats.get(`courseEnrolments/${courseEnrolmentId(other.runId, uid)}`);
+      if (!snap?.exists) continue;
+      const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
+      if (seat.runId !== other.runId || seat.uid !== uid || seat.role !== "learner" || enrolmentHasLeft(seat.status) || !seat.groupId) continue;
+      if (seat.groupId.includes("/")) continue;
+      wanted.push({ uid, courseName: other.courseName, runId: other.runId, groupId: seat.groupId });
+    }
+  }
+  const groups = await byIds(db, [...new Set(wanted.map((each) => each.groupId))].map((id) => db.collection("courseGroups").doc(id)));
+  for (const each of wanted) {
+    const snap = groups.get(`courseGroups/${each.groupId}`);
+    if (!snap?.exists) continue;
+    const group = normalizeCourseGroup(snap.id, snap.data() ?? {});
+    if (group.runId !== each.runId || group.archived) continue;
+    const session: SessionSlot = { weekday: group.session.weekday, startTimeLocal: group.session.startTimeLocal, durationMinutes: group.session.durationMinutes };
+    const list = out.get(each.uid) ?? [];
+    const known = list.find((entry) => entry.courseName === each.courseName);
+    if (known) known.sessions.push(session);
+    else list.push({ courseName: each.courseName, sessions: [session] });
+    out.set(each.uid, list);
+  }
+  return out;
+}
+
+export async function loadPlacingBoard(
+  db: Firestore,
+  actor: SessionUser | null,
+  termId: string,
+  intakeId: string,
+  choice: CampusChoice,
+  now: Date = new Date(),
+): Promise<PlacingBoardOutcome> {
+  const read = await readPlacingWeeks(db, actor, termId, intakeId, now);
+  if (read.status !== "ok") return read;
+  const { reading } = read;
+  if (!reading.run) return { status: "none" };
+
+  const [settingsSnap, otherPlaces] = await Promise.all([
+    db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(reading.termId, reading.intakeId)).get(),
+    readOtherPlaces(db, reading),
+  ]);
+  const settingsData = settingsSnap.exists ? settingsSnap.data() : undefined;
+  const settings = normaliseIntakeSettings(settingsSnap.id, settingsData ?? {});
+
+  const view = placingBoardOf({
+    roundId: reading.termId,
+    programmeId: reading.intakeId,
+    runId: reading.run.id,
+    choice,
+    kind: reading.kind,
+    grid: reading.grid,
+    peoplePerGroup: reading.peoplePerGroup,
+    groups: reading.groups,
+    people: reading.people.map((person) => ({
+      uid: person.uid,
+      name: person.name,
+      status: person.status,
+      group: person.group ? { id: person.group.id, name: person.group.name, told: person.group.told } : null,
+      week: person.week,
+      campuses: person.campuses,
+      confirmedAt: person.confirmedAt,
+    })),
+    facilitators: reading.facilitators,
+    offered: reading.offered,
+    heldBack: new Set(heldBackOf(settingsData?.heldBack).keys()),
+    otherPlaces,
+    askElsewhereTested: settingsSnap.exists && elsewhereTestIsCurrent(settings),
+  });
+  return { status: "ok", view };
+}

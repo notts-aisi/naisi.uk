@@ -104,6 +104,12 @@ const STYLESHEETS = [
   // A can't's "They meant some weeks", on the board's card and in Circles: its stylesheet, and the rows it ticks.
   "./SomeWeeks.module.css",
   "./OptionRow.module.css",
+  // The Groups page draws an intake its own placing board (tests/intake-placing-board.test.mjs), so its sheets are loaded here too: none is drawn for a combined form.
+  "./PlacingBoard.module.css",
+  "./CampusSwitch.module.css",
+  "./SegmentedControl.module.css",
+  "./WeekHours.module.css",
+  "./Notice.module.css",
 ];
 const { loadTs } = createLoader({
   stubs: new Map([

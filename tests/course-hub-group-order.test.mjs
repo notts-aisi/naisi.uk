@@ -373,6 +373,14 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "term's id and the intake's id through one helper (post(path, body)). Neither lists a run's groups: the view's groups " +
       "come from the server, ordered there.",
   ],
+  // ADDED (December 2026), with an intake's placing board.
+  [
+    "src/features/applications/groups/PlacingBoard.tsx",
+    "The placing board's reads and presses through one helper (call(path, method, body)): the panel's week (the weeks " +
+      "route), a placement (the run's allocate route), holding back, and the ask about another campus and its test, each " +
+      "addressed by the term's and the intake's ids or the run's. The panel's week lists the run's groups through the " +
+      "placing reader, which orders them with the comparator; the board's own groups come from the server, ordered there.",
+  ],
   // ADDED (December 2026), with an intake's Settings tab and the guided page that starts it.
   [
     "src/features/courses/intakeMutations.ts",

@@ -803,7 +803,7 @@ export const ROUTES = {
   "/api/admin/registrations/[uid]": {
     DELETE: {
       expect: everyone(403, { admin: 200 }),
-      fields: ["admissionApplicationPrivateDeleted", "admissionApplicationsDeleted", "admissionAssessmentsDeleted", "admissionDecisionsDeleted", "admissionReviewsAuthoredDeleted", "admissionReviewsDeleted", "admissionRoundRolesCleared", "authDeleted", "availabilityDeleted", "calendarLinkDeleted", "collaboratorDeleted", "courseApplicationsDeleted", "courseAttendanceMarksCleared", "courseBestAnswersCleared", "courseCertificatesDeleted", "courseCertificatesKept", "courseEnrolmentsDeleted", "courseExerciseResponsesDeleted", "courseExplainersCleared", "courseFacilitatingCleared", "courseFeedbackCleared", "courseFeedbackDeleted", "courseFinishingCleared", "courseGroupNotesDeleted", "courseGroupSharedNotesDeleted", "courseHandRemindersDeleted", "courseMoveReasonsCleared", "courseNoteDraftsDeleted", "coursePacksAndCasesDeleted", "coursePairsDeleted", "coursePangramChecksDeleted", "coursePitchesCleared", "coursePlacementNotesDeleted", "coursePredictionsDeleted", "courseProgressDeleted", "courseRequestsDeleted", "courseSessionReportsCleared", "courseTeamEntriesCleared", "courseTeamsCleared", "courseWeekEmailClaimsDeleted", "courseWeekReviewsCleared", "courseWeekWorkDeleted", "courseWorkLogDeleted", "courseWorkRatingsDeleted", "emailVerificationsDeleted", "eventCheckInsNamesTakenOff", "eventInvitationsDeleted", "intakeApplicationsDeleted", "intakeBatchNamesCleared", "intakeDecisionsDeleted", "intakeEmailTestsCleared", "intakeSetUpNamesCleared", "intakeStageEmailNamesCleared", "intakeReviewsAuthoredDeleted", "intakeReviewsDeleted", "kairosChoiceDeleted", "memberNotesDeleted", "memberRecordApplicationsRetained", "membershipImportRowsDeleted", "membershipsDeleted", "noteSourcesCleared", "ok", "programmeRatingsDeleted", "pushSubscriptionsDeleted", "registrationDeleted", "reviewFollowUpsDeleted", "savedAnswersDeleted", "schedulerMarkersDeleted", "subscriptionsDeleted", "surveyAnswersNamesTakenOff", "surveyPeopleDeleted", "termRankingsDeleted", "userDocDeleted", "warning", "worksheetResponsesRetained"],
+      fields: ["admissionApplicationPrivateDeleted", "admissionApplicationsDeleted", "admissionAssessmentsDeleted", "admissionDecisionsDeleted", "admissionReviewsAuthoredDeleted", "admissionReviewsDeleted", "admissionRoundRolesCleared", "authDeleted", "availabilityDeleted", "calendarLinkDeleted", "collaboratorDeleted", "courseApplicationsDeleted", "courseAttendanceMarksCleared", "courseBestAnswersCleared", "courseCertificatesDeleted", "courseCertificatesKept", "courseEnrolmentsDeleted", "courseExerciseResponsesDeleted", "courseExplainersCleared", "courseFacilitatingCleared", "courseFeedbackCleared", "courseFeedbackDeleted", "courseFinishingCleared", "courseGroupNotesDeleted", "courseGroupSharedNotesDeleted", "courseHandRemindersDeleted", "courseMoveReasonsCleared", "courseNoteDraftsDeleted", "coursePacksAndCasesDeleted", "coursePairsDeleted", "coursePangramChecksDeleted", "coursePitchesCleared", "coursePlacementNotesDeleted", "coursePredictionsDeleted", "courseProgressDeleted", "courseRequestsDeleted", "courseSessionReportsCleared", "courseTeamEntriesCleared", "courseTeamsCleared", "courseWeekEmailClaimsDeleted", "courseWeekReviewsCleared", "courseWeekWorkDeleted", "courseWorkLogDeleted", "courseWorkRatingsDeleted", "emailVerificationsDeleted", "eventCheckInsNamesTakenOff", "eventInvitationsDeleted", "intakeApplicationsDeleted", "intakeAsksUnnamed", "intakeBatchNamesCleared", "intakeDecisionsDeleted", "intakeEmailTestsCleared", "intakeHeldBackCleared", "intakeSetUpNamesCleared", "intakeStageEmailNamesCleared", "intakeReviewsAuthoredDeleted", "intakeReviewsDeleted", "kairosChoiceDeleted", "memberNotesDeleted", "memberRecordApplicationsRetained", "membershipImportRowsDeleted", "membershipsDeleted", "noteSourcesCleared", "ok", "programmeRatingsDeleted", "pushSubscriptionsDeleted", "registrationDeleted", "reviewFollowUpsDeleted", "savedAnswersDeleted", "schedulerMarkersDeleted", "subscriptionsDeleted", "surveyAnswersNamesTakenOff", "surveyPeopleDeleted", "termRankingsDeleted", "userDocDeleted", "warning", "worksheetResponsesRetained"],
       why:
         "Admin only through the tree's own requireAdmin helper, which answers a missing " +
         "session with the same 403 an outsider gets, so an anonymous probe learns nothing an " +
@@ -895,7 +895,7 @@ export const ROUTES = {
   "/api/admin/users/[uid]": {
     DELETE: {
       expect: everyone(403, { admin: 200 }),
-      fields: ["admissionApplicationPrivateDeleted", "admissionApplicationsDeleted", "admissionAssessmentsDeleted", "admissionDecisionsDeleted", "admissionReviewsAuthoredDeleted", "admissionReviewsDeleted", "admissionRoundRolesCleared", "authDeleted", "availabilityDeleted", "calendarLinkDeleted", "collaboratorDeleted", "courseApplicationsDeleted", "courseAttendanceMarksCleared", "courseBestAnswersCleared", "courseCertificatesDeleted", "courseCertificatesKept", "courseEnrolmentsDeleted", "courseExerciseResponsesDeleted", "courseExplainersCleared", "courseFacilitatingCleared", "courseFeedbackCleared", "courseFeedbackDeleted", "courseFinishingCleared", "courseGroupNotesDeleted", "courseGroupSharedNotesDeleted", "courseHandRemindersDeleted", "courseMoveReasonsCleared", "courseNoteDraftsDeleted", "coursePacksAndCasesDeleted", "coursePairsDeleted", "coursePangramChecksDeleted", "coursePitchesCleared", "coursePlacementNotesDeleted", "coursePredictionsDeleted", "courseProgressDeleted", "courseRequestsDeleted", "courseSessionReportsCleared", "courseTeamEntriesCleared", "courseTeamsCleared", "courseWeekEmailClaimsDeleted", "courseWeekReviewsCleared", "courseWeekWorkDeleted", "courseWorkLogDeleted", "courseWorkRatingsDeleted", "emailVerificationsDeleted", "eventCheckInsNamesTakenOff", "eventInvitationsDeleted", "intakeApplicationsDeleted", "intakeBatchNamesCleared", "intakeDecisionsDeleted", "intakeEmailTestsCleared", "intakeSetUpNamesCleared", "intakeStageEmailNamesCleared", "intakeReviewsAuthoredDeleted", "intakeReviewsDeleted", "kairosChoiceDeleted", "memberNotesDeleted", "memberRecordApplicationsRetained", "membershipImportRowsDeleted", "membershipsDeleted", "noteSourcesCleared", "ok", "programmeRatingsDeleted", "pushSubscriptionsDeleted", "registrationDeleted", "reviewFollowUpsDeleted", "savedAnswersDeleted", "schedulerMarkersDeleted", "subscriptionsDeleted", "surveyAnswersNamesTakenOff", "surveyPeopleDeleted", "termRankingsDeleted", "userDocDeleted", "warning", "worksheetResponsesRetained"],
+      fields: ["admissionApplicationPrivateDeleted", "admissionApplicationsDeleted", "admissionAssessmentsDeleted", "admissionDecisionsDeleted", "admissionReviewsAuthoredDeleted", "admissionReviewsDeleted", "admissionRoundRolesCleared", "authDeleted", "availabilityDeleted", "calendarLinkDeleted", "collaboratorDeleted", "courseApplicationsDeleted", "courseAttendanceMarksCleared", "courseBestAnswersCleared", "courseCertificatesDeleted", "courseCertificatesKept", "courseEnrolmentsDeleted", "courseExerciseResponsesDeleted", "courseExplainersCleared", "courseFacilitatingCleared", "courseFeedbackCleared", "courseFeedbackDeleted", "courseFinishingCleared", "courseGroupNotesDeleted", "courseGroupSharedNotesDeleted", "courseHandRemindersDeleted", "courseMoveReasonsCleared", "courseNoteDraftsDeleted", "coursePacksAndCasesDeleted", "coursePairsDeleted", "coursePangramChecksDeleted", "coursePitchesCleared", "coursePlacementNotesDeleted", "coursePredictionsDeleted", "courseProgressDeleted", "courseRequestsDeleted", "courseSessionReportsCleared", "courseTeamEntriesCleared", "courseTeamsCleared", "courseWeekEmailClaimsDeleted", "courseWeekReviewsCleared", "courseWeekWorkDeleted", "courseWorkLogDeleted", "courseWorkRatingsDeleted", "emailVerificationsDeleted", "eventCheckInsNamesTakenOff", "eventInvitationsDeleted", "intakeApplicationsDeleted", "intakeAsksUnnamed", "intakeBatchNamesCleared", "intakeDecisionsDeleted", "intakeEmailTestsCleared", "intakeHeldBackCleared", "intakeSetUpNamesCleared", "intakeStageEmailNamesCleared", "intakeReviewsAuthoredDeleted", "intakeReviewsDeleted", "kairosChoiceDeleted", "memberNotesDeleted", "memberRecordApplicationsRetained", "membershipImportRowsDeleted", "membershipsDeleted", "noteSourcesCleared", "ok", "programmeRatingsDeleted", "pushSubscriptionsDeleted", "registrationDeleted", "reviewFollowUpsDeleted", "savedAnswersDeleted", "schedulerMarkersDeleted", "subscriptionsDeleted", "surveyAnswersNamesTakenOff", "surveyPeopleDeleted", "termRankingsDeleted", "userDocDeleted", "warning", "worksheetResponsesRetained"],
       why:
         "Admin only through the tree's own requireAdmin helper, which answers a missing " +
         "session with the same 403 an outsider gets, so an anonymous probe learns nothing an " +
@@ -1818,6 +1818,42 @@ export const ROUTES = {
         "A view-as session is refused first, then the session (401). No body is read. The battery's ids name no " +
         "per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no " +
         "role on it. The real answers are executed by tests/intake-when-free.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/hold": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Hold back for now on an intake's placing board: the body (who, and whether to hold them back) is checked " +
+        "before anything is read, so every signed-in persona meets the same 400 on an empty body. Then the placing " +
+        "reader's own gate, from the term: an admin or the intake's lead.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/weeks": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "The week in an intake's placing board's panel: the placing reader's own gate from the term, which answers a " +
+        "combined form's programme as none, so every signed-in persona meets the same 404 on the battery's ids. The real " +
+        "answers are executed by tests/intake-placing-board.test.mjs. Nothing is written.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Ask if they can get elsewhere on an intake's placing board: the body (who to ask) is checked before anything " +
+        "is read, so every signed-in persona meets the same 400 on an empty body. Then the placing reader's own gate, " +
+        "from the term: an admin or the intake's lead.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/test": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "A view-as session is refused first, then the session (401). No body is read. The battery's ids name no " +
+        "per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no " +
+        "role on it. The real answers are executed by tests/intake-placing-board.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
@@ -7573,6 +7609,36 @@ export const REAL_ROUTES = {
     POST: (() => {
       const why =
         "A test of Ask N people's email: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" and the real answers are executed by tests/intake-when-free.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/hold": {
+    POST: bodyFirst(
+      "Then the placing reader's own gate, an admin or the intake's lead, from the term; the real answers (the lead, an admin, a reviewer, the lead of the term's other intake, a facilitator, the run's track lead, a member, a view-as session) are executed by tests/intake-placing-board.test.mjs.",
+    ),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/weeks": {
+    GET: (() => {
+      const why =
+        "The week in an intake's placing board's panel: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona is answered as a course that is not there and the real answers are executed by tests/intake-placing-board.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere": {
+    POST: bodyFirst(
+      "Then the placing reader's own gate, an admin or the intake's lead, from the term; the real answers (the lead, an admin, a reviewer, the lead of the term's other intake, a facilitator, the run's track lead, a member, a view-as session) are executed by tests/intake-placing-board.test.mjs.",
+    ),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/test": {
+    POST: (() => {
+      const why =
+        "A test of the ask about another campus: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" and the real answers are executed by tests/intake-placing-board.test.mjs.";
       return {
         another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
         theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },

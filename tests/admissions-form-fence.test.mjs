@@ -390,8 +390,8 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "People in groups for an intake of a per-course term too, through loadPeopleInGroups, which reads a " +
-      "term of either kind; such a term has no decision day, so the board names nobody beside the run's list",
+      "an intake of a per-course term too, through loadPeopleInGroups, which reads a term of either kind, and then " +
+      "loadPlacingBoard (the placing reader's gate), which draws the intake its own placing board",
     why:
       "one programme's Groups tab, People in groups: the run's allocation board, the programme's lead's and an " +
       "admin's. It reaches the round only through loadPeopleInGroups, which starts from the form's own loader and " +
@@ -1508,6 +1508,46 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to Ask N people's email as a test, through prepareFreeAskTest and recordFreeAskTest. " +
       "It reaches the round only through readTerm, which answers anything but a per-course term as the one \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/hold": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Hold back for now on an intake's placing board, through setHeldBack, which asks readPlacingWeeks first: it reads " +
+      "the round through loadTermForHub and answers a combined form and a round of the older kind as none, so nothing is written for either",
+    why:
+      "writes who is held back from placing on an intake's settings. It reaches the round only through readPlacingWeeks, " +
+      "which answers 'none' for a round that is not a per-course term",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/weeks": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the week in an intake's placing board's panel, through loadPlacingCharts, which asks readPlacingWeeks first: it reads " +
+      "the round through loadTermForHub and answers a combined form and a round of the older kind as none",
+    why:
+      "reads the weeks of the people holding a place on an intake as the panel's chart. It reaches the round only through " +
+      "readPlacingWeeks, which answers 'none' for a round that is not a per-course term",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Ask if they can get elsewhere on an intake's placing board, through askElsewhere, which asks readPlacingWeeks first: " +
+      "it reads the round through loadTermForHub and answers a combined form and a round of the older kind as none, so nobody is emailed for either",
+    why:
+      "emails one person holding a place on an intake whether they can get to another campus. It reaches the round only " +
+      "through readPlacingWeeks, which answers 'none' for a round that is not a per-course term",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the ask about another campus as a test to its sender, through prepareElsewhereTest and recordElsewhereTest, which read " +
+      "the round through the per-course term's own reader and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to the ask about another campus as a test, through prepareElsewhereTest and " +
+      "recordElsewhereTest. It reaches the round only through readTerm, which answers anything but a per-course term as the one \"Not found\"",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     kind: "form",
@@ -3357,6 +3397,30 @@ const ROUND_READERS = new Map([
       why:
         "reads a round alone, in readRoleOnIntake, to ask the caller's role on one intake before anything of the intake is read: it answers a combined form and a round of the older kind as no role; " +
         "and in joinsByInvitation, to tell an intake's Review and Application form whether the course takes applications, answering a combined form as not joined by invitation",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/placing/elsewhereTestRecord.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round and one intake's settings to record a test of the ask about another campus, after asking readTerm what the round is",
+      asks: 0,
+      proof: ['if (!term || term.kind !== "per-course") return null;'],
+      why: "the record of a test of the ask about another campus, on one intake of a per-course term; anything else is the one \"Not found\"",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/placing/holdBack.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads the term in the transaction that holds somebody back on one intake, only after readPlacingWeeks has found it is a per-course term and the caller its admin or lead",
+      asks: 0,
+      proof: ["tx.get(formRef(db, reading.termId))", "termRefusesWrites(stored)"],
+      why: "holding somebody back on an intake's placing board: the term is read again inside the write only to refuse a term being destroyed or archived",
     },
   ],
   [
@@ -5864,6 +5928,69 @@ const PER_COURSE_READERS = new Map([
     { doors: ["prepareFreeAskTest", "recordFreeAskTest"], why: "who may send Ask N people's email as a test on an intake, and recording it" },
   ],
   [
+    "src/lib/applications/intakes/placing/load.ts",
+    {
+      doors: ["loadPlacingBoard"],
+      why:
+        "an intake's placing board, worked out from the placing reader into counts and words; reads the term again by id " +
+        "(loadTermForHub) for its other courses' runs, to say whether two groups meet at once. Hands on the intake's ids",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/placing/charts.ts",
+    { doors: ["loadPlacingCharts"], why: "the week in the placing board's panel, through the placing reader's gate; hands on charts and nothing else of the term" },
+  ],
+  [
+    "src/lib/applications/intakes/placing/holdBack.ts",
+    { doors: ["setHeldBack"], why: "holding somebody back on an intake, through the placing reader's gate; hands on whether they are held, nothing else of the term" },
+  ],
+  [
+    "src/lib/applications/intakes/placing/elsewhere.ts",
+    { doors: ["askElsewhere"], why: "the ask about another campus, through the placing reader's gate; hands on counts, nothing else of the term" },
+  ],
+  [
+    "src/lib/applications/intakes/placing/elsewhereTestRecord.ts",
+    { doors: ["prepareElsewhereTest", "recordElsewhereTest"], why: "who may send the ask about another campus as a test on an intake, and recording it" },
+  ],
+  [
+    "src/lib/applications/intakes/placing/intakeRun.ts",
+    { doors: [], why: "whether a run is the one an intake names, and which, from every term (listTermsForHub); hands on a yes or no, or the intake's two ids, nothing else of the term" },
+  ],
+  [
+    "src/lib/applications/intakes/placing/warningsAgain.ts",
+    {
+      doors: ["askWarningsAgain"],
+      why:
+        "the placing board's warnings asked again at a press on the allocate route, through loadPlacingBoard and its gate; " +
+        "hands on the warnings' kinds and words, or what they were worked out from, nothing else of the term",
+    },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/allocate/route.ts",
+    {
+      doors: [],
+      why:
+        "a press on an intake's run that says which warnings it was shown: asks them again through askWarningsAgain and the " +
+        "placing reader's gate, with the intake's ids from intakeNamingRun; a press with no list reaches the terms only to ask whether an intake names the run",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/hold/route.ts",
+    { doors: [], why: "Hold back for now and Stop holding back on an intake, through setHeldBack and the placing reader's gate" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/weeks/route.ts",
+    { doors: [], why: "the week in the placing board's panel, through loadPlacingCharts and the placing reader's gate" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/route.ts",
+    { doors: [], why: "the ask about another campus on an intake, through askElsewhere and the placing reader's gate" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/test/route.ts",
+    { doors: [], why: "a test of the ask about another campus to its sender, through prepareElsewhereTest and recordElsewhereTest" },
+  ],
+  [
     "src/lib/applications/intakes/whenFree/read.ts",
     {
       doors: ["readPlacingWeeks"],
@@ -6653,7 +6780,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/page.tsx",
-    { doors: [], why: "People in groups, for an intake as for a programme" },
+    { doors: [], why: "People in groups for a programme, and an intake's placing board (loadPlacingBoard) for an intake" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/page.tsx",

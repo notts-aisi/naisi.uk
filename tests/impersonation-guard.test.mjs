@@ -620,6 +620,18 @@ const MUST_GUARD = [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test/route.ts",
     "sends Ask N people's email to the caller's own address and records the test on the intake's settings",
   ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/hold/route.ts",
+    "writes who is held back from placing on an intake's settings, in the caller's name",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/route.ts",
+    "emails one person holding a place on an intake whether they can get to another campus, in the caller's name, and claims their record against the caps",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/test/route.ts",
+    "sends the ask about another campus to the caller's own address and records the test on the intake's settings",
+  ],
   // The application form's lifecycle. Opening a form lets real applicants
   // reach it, and settling writes every applicant's member record in the
   // caller's name. An admin viewing as somebody else must not do either.

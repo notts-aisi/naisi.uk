@@ -98,6 +98,13 @@ const STYLESHEETS = [
   // A card's "They meant some weeks", under a can't: its own stylesheet, and the rows it ticks.
   "./SomeWeeks.module.css",
   "./OptionRow.module.css",
+  // The same page draws an intake its own placing board (tests/intake-placing-board.test.mjs), so its sheets are loaded here too: none is drawn for a combined form.
+  "./PlacingBoard.module.css",
+  "./CampusSwitch.module.css",
+  "./SegmentedControl.module.css",
+  "./WeekHours.module.css",
+  "./Chip.module.css",
+  "./Notice.module.css",
 ];
 
 const made = makeWorld("__hubPeopleInGroups", [

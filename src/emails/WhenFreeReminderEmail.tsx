@@ -17,6 +17,12 @@ import type { FreeReminderEmail } from "@/lib/courses/getReady/words";
  * a place who has not yet said their week and campuses are right
  * (`src/lib/applications/intakes/whenFree/askEmail.ts`): the same shape, one
  * paragraph and one button to the page that asks them, signed NAISI.
+ *
+ * And "Can you get to another campus?", the email "Ask if they can get
+ * elsewhere" on an intake's placing board sends somebody with no group
+ * possible at their main campus
+ * (`src/lib/applications/intakes/placing/elsewhereEmail.ts`), the same shape
+ * again.
  */
 export default function WhenFreeReminderEmail({ email }: { email: FreeReminderEmail }) {
   return (

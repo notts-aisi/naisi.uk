@@ -97,6 +97,12 @@ const ROOM_READS = {
       "Reads the room only to decide whether a session is held online for everybody (`heldOnline`), for the word " +
       "\"joining online\" and for an approved visit's (`joiningOnlineAtHost`, which a visit's save reaches); prints nothing of it.",
   },
+  "src/lib/applications/intakes/whenFree/read.ts": {
+    printedBy: null,
+    why:
+      "The placing reader hands each group's room to the placing board, which shows its staff where a group meets or \"No " +
+      "room yet\"; the asks that reach it (Ask N people, the ask about another campus) print no group's room.",
+  },
   "src/lib/courses/groupChange/facts.ts": {
     printedBy: null,
     why: "Builds a group history row's facts, which the group's page shows its staff; no message is written from them.",

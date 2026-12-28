@@ -54,7 +54,10 @@ import { lastTaughtWeek } from "./weekPlan";
  *    run's groups, so its count cannot be moved;
  *  - `facilitates-another-group`: they facilitate a group of the run, and
  *    sit in that group and no other;
- *  - `group-full`: the group is at its capacity (raise it first);
+ *  - `group-full`: the group is at its capacity (raise it first); never
+ *    when the caller says a group's places are no wall (`placesNoWall`: a
+ *    run an intake of a per-course term names, where the placing board
+ *    warns at a group's size instead);
  *  - `unchanged`: the place already reads that way for every week;
  *  - `stopped`: the caller's own check inside the transaction stopped it
  *    (`MoveFromWeekStaff.confirm`), with what it answered.
@@ -115,6 +118,8 @@ export type MoveFromWeekInput = {
   toGroupId: string;
   /** The first week they are in `toGroupId`. */
   fromWeek: number;
+  /** A group's places are no wall: true only on a run an intake of a per-course term names. */
+  placesNoWall?: boolean;
 };
 
 export type MoveFromWeekRefusal =
@@ -202,7 +207,7 @@ export async function moveFromWeek<Stop = never>(
     const record = recordAfterMove(place, toGroupId, fromWeek);
     const moving = fromGroupId !== toGroupId;
     if (!moving && sameRecord(record, place.groupsByWeek ?? null)) return { ok: false, refusal: "unchanged" };
-    if (moving && target.capacity !== null && target.memberCount >= target.capacity) {
+    if (moving && input.placesNoWall !== true && target.capacity !== null && target.memberCount >= target.capacity) {
       return { ok: false, refusal: "group-full" };
     }
 

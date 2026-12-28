@@ -97,6 +97,10 @@ export type PlacingGroupRead = {
   session: SessionSlot;
   campus: GroupCampus | null;
   facilitatorUids: string[];
+  /** Where in its campus it meets (`session.location`), or "" for no room yet. */
+  room: string;
+  /** Its own number of places (`capacity`), or null while not set: read through `groupSizeOf` (`../placing/size.ts`). */
+  capacity: number | null;
 };
 
 /** Somebody holding a place for placing, with what placing reads of them. */
@@ -161,6 +165,8 @@ export type PlacingReading = {
   groups: PlacingGroupRead[];
   people: PlacingPersonRead[];
   facilitators: PlacingFacilitatorRead[];
+  /** Sent an offer of a place and not answered it (the Everybody list's `offered`), by name: named on the placing board, never placed. */
+  offered: { uid: string; name: string }[];
 };
 
 export type PlacingReadOutcome =
@@ -242,13 +248,17 @@ export async function readPlacingWeeks(
           session: { weekday: group.session.weekday, startTimeLocal: group.session.startTimeLocal, durationMinutes: group.session.durationMinutes },
           campus: group.campus,
           facilitatorUids: [...group.facilitatorUids],
+          room: group.session.location.trim(),
+          capacity: group.capacity,
         }))
     : [];
 
   const holding: { uid: string; name: string; status: "coming" | "placed"; group: PlacingPersonRead["group"] }[] = [];
   const facilitating: { uid: string; name: string; groupIds: string[]; standing: "holds" | "lapsed" }[] = [];
+  const offered: { uid: string; name: string }[] = [];
   for (const person of view.people) {
     for (const held of person.roles) {
+      if (held.kind === "participant" && held.place.status === "offered") offered.push({ uid: person.uid, name: person.name });
       if (held.kind === "participant" && (held.place.status === "coming" || held.place.status === "placed")) {
         const group = held.place.status === "placed" ? held.place.group : null;
         holding.push({ uid: person.uid, name: person.name, status: held.place.status, group: group ? { id: group.id, name: group.name, told: group.told } : null });
@@ -323,6 +333,7 @@ export async function readPlacingWeeks(
       groups,
       people,
       facilitators,
+      offered,
     },
   };
 }

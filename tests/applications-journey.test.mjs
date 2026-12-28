@@ -121,7 +121,10 @@ const { loadTs } = createLoader({
       "@/lib/firebase/impersonation",
       "export async function assertNotImpersonating() {\n" +
         "  return globalThis.__journey.viewAs ? { status: 403, body: { error: 'view-as' } } : null;\n" +
-        "}",
+        "}\n" +
+        // The allocate route now loads the placing board's reader, which asks these two; this story never reaches it.
+        "export async function getImpersonator() { return null; }\n" +
+        "export function markerIsLive(marker, currentUid) { return marker !== null && marker.actorUid !== currentUid; }",
     ],
     [
       // The one mail door. It records every message it is handed and answers

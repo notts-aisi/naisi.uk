@@ -105,8 +105,12 @@ export function escapeClosesPanel(event: { key: string; defaultPrevented: boolea
 /** What the panel draws of when somebody is free: the server's answer, or the card's own "no longer on file". */
 type DrawnWeek = PanelWeek | { kind: "not-on-file" };
 
-/** The chart the server worked out, with each bar a move where somebody can be moved. */
-function Chart({ chart, current, name, onPick, disabled }: { chart: WeekChartView; current: string | null; name: string; onPick: ((key: string) => void) | null; disabled: boolean }) {
+/**
+ * The chart the server worked out, with each bar a move where somebody can be
+ * moved. Also drawn, read only, by an intake's placing board's panel
+ * (`./PlacingBoard.tsx`).
+ */
+export function Chart({ chart, current, name, onPick, disabled }: { chart: WeekChartView; current: string | null; name: string; onPick: ((key: string) => void) | null; disabled: boolean }) {
   return (
     <div className={chartStyles.chart} role={onPick ? "group" : "img"} aria-label={CHART_LABEL}>
       <div className={chartStyles.axis} aria-hidden="true">
