@@ -27,9 +27,11 @@ import styles from "./CourseFlags.module.css";
  * opening, so what it shows never describes an older list. Until it answers,
  * and after a read that failed, nothing of it is drawn: no pill, no filter, no
  * number and no strip; a read that failed draws the route's own words and Try
- * again. An answer to an asking older than the latest is dropped. Nothing in
- * the list (a row, a count, an average, the order) waits for it or changes
- * with it.
+ * again. An answer to an asking older than the latest is dropped. While it is
+ * asked again, the last answer's marks are kept apart (`kept`), never drawn,
+ * so a filter that is on keeps the rows it showed instead of every row
+ * flashing up; after a read that failed nothing is kept. Nothing in the list
+ * (a row, a count, an average, the order) waits for it or changes with it.
  */
 
 /** The course a list is of, handed to the hooks only when the reader is an admin. */
@@ -42,6 +44,11 @@ export type CourseFlags = {
   notOffered: NotOfferedView | null;
   /** The route's words when the column could not be read, or null. */
   problem: string | null;
+  /**
+   * The last answer's marks, kept while the column is asked again so a filter that is on keeps its rows; null before
+   * the first answer and after a read that failed. Never drawn as a pill, a filter or a number.
+   */
+  kept: ReadonlyMap<string, FlagMarkView> | null;
   /** Read the column again, what it shows kept until the answer (Try again, and after a press): another opening. */
   draw: () => Promise<void>;
   /** The list beside it was fetched again: nothing of the column is drawn until it is asked again, another opening. */
@@ -54,6 +61,7 @@ function useCourseFlags(course: FlagCourseIds | null, list: CourseFlagList, list
   const [marks, setMarks] = useState<ReadonlyMap<string, FlagMarkView> | null>(null);
   const [notOffered, setNotOffered] = useState<NotOfferedView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [kept, setKept] = useState<ReadonlyMap<string, FlagMarkView> | null>(null);
   // One drawing each time the list is drawn: a development build runs an effect twice, and each is an opening.
   const drawn = useRef(false);
   // Each asking's turn: an answer to an asking older than the latest is dropped.
@@ -65,13 +73,16 @@ function useCourseFlags(course: FlagCourseIds | null, list: CourseFlagList, list
     try {
       const answer = await openCourseMarks(roundId, programmeId, list);
       if (turn !== turns.current) return;
-      setMarks(new Map(answer.marks.map((mark) => [mark.uid, mark])));
+      const answered = new Map(answer.marks.map((mark) => [mark.uid, mark]));
+      setMarks(answered);
+      setKept(answered);
       setNotOffered(answer.notOffered ?? null);
       setProblem(null);
     } catch (err) {
       if (turn !== turns.current) return;
       // A read that failed: nothing of the column is drawn but its words, whatever was answered before.
       setMarks(null);
+      setKept(null);
       setNotOffered(null);
       setProblem(err instanceof Error ? err.message : "Could not open the flags.");
     }
@@ -80,6 +91,7 @@ function useCourseFlags(course: FlagCourseIds | null, list: CourseFlagList, list
   const redraw = useCallback(async () => {
     if (!roundId || !programmeId) return;
     drawn.current = true;
+    // What was answered is put away at once; only `kept` stays, for the rows a filter that is on shows meanwhile.
     setMarks(null);
     setNotOffered(null);
     setProblem(null);
@@ -92,7 +104,7 @@ function useCourseFlags(course: FlagCourseIds | null, list: CourseFlagList, list
     void draw();
   }, [draw, roundId, programmeId, listDrawn]);
 
-  return { marks, notOffered, problem, draw, redraw };
+  return { marks, notOffered, problem, kept, draw, redraw };
 }
 
 /**
@@ -187,8 +199,8 @@ export function FlagFilters({
 
 /**
  * Above All applications, when anybody prioritised has not been offered a
- * place (to decide, on hold, invited to interview, on the waiting list, or
- * decided and not yet sent): how many, where they stand, and "Open the
+ * place (to decide, on hold, invited to interview, an interview held, on the
+ * waiting list, or decided and not yet sent): how many, where they stand, and "Open the
  * first", the application sent longest ago.
  */
 export function NotOfferedStrip({ notOffered, applications }: { notOffered: NotOfferedView; applications: string }) {

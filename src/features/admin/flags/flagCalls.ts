@@ -58,7 +58,16 @@ export function openList(): Promise<{ rows: FlagListRow[] }> {
 export type CourseFlagList = "applications" | "people";
 
 /** How many people prioritised on All applications have not been offered a place, and where they stand; the first by the oldest send. */
-export type NotOfferedView = { toDecide: number; onHold: number; interview: number; waitingList: number; offersReady: number; othersReady: number; first: string };
+export type NotOfferedView = {
+  toDecide: number;
+  onHold: number;
+  interview: number;
+  interviewDone: number;
+  waitingList: number;
+  offersReady: number;
+  othersReady: number;
+  first: string;
+};
 
 export type CourseMarks = { marks: FlagMarkView[]; notOffered?: NotOfferedView | null };
 

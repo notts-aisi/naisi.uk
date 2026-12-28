@@ -113,7 +113,7 @@ export type ApplicationsFlagRow = {
   sentAt: string | null;
   /** Decided as an offer and not yet sent. */
   offerReady: boolean;
-  /** A decision that has gone out and is still open (an interview, or the waiting list), or null. */
+  /** A decision that has gone out and is still open (an interview to come or held, or the waiting list), or null. */
   stillOpen: OpenDecision | null;
 };
 
@@ -152,15 +152,25 @@ export async function applicationsFlagList(db: Firestore, user: SessionUser, ter
 }
 
 /** Where people stand who have not been offered a place yet, with the first of them by the oldest send. */
-export type NotOffered = { toDecide: number; onHold: number; interview: number; waitingList: number; offersReady: number; othersReady: number; first: string };
+export type NotOffered = {
+  toDecide: number;
+  onHold: number;
+  interview: number;
+  interviewDone: number;
+  waitingList: number;
+  offersReady: number;
+  othersReady: number;
+  first: string;
+};
 
 /**
  * Where a row stands while nobody has offered them a place, or null when it is
  * not counted: still to decide (sent or in review), on hold, decided and not
  * yet sent (an offer apart from any other decision), or told a decision that
- * is still open, invited to interview or on the waiting list (the decide
- * package's own rule, `stillOpen`). A started or invited application, and one
- * whose final decision has gone, are neither.
+ * is still open: invited to an interview still to come, an interview held
+ * and nothing decided since (the row's "Interview done"), or on the waiting
+ * list (the decide package's own rule, `stillOpen`). A started or invited
+ * application, and one whose final decision has gone, are neither.
  */
 function partOf(row: ApplicationsFlagRow): Exclude<keyof NotOffered, "first"> | null {
   switch (row.stage) {
@@ -172,7 +182,13 @@ function partOf(row: ApplicationsFlagRow): Exclude<keyof NotOffered, "first"> | 
     case "ready-to-send":
       return row.offerReady ? "offersReady" : "othersReady";
     case "decision-sent":
-      return row.stillOpen === "interview" ? "interview" : row.stillOpen === "waiting-list" ? "waitingList" : null;
+      return row.stillOpen === "interview"
+        ? "interview"
+        : row.stillOpen === "interview-done"
+          ? "interviewDone"
+          : row.stillOpen === "waiting-list"
+            ? "waitingList"
+            : null;
     default:
       return null;
   }
@@ -191,7 +207,7 @@ export function notOfferedAmong(rows: readonly ApplicationsFlagRow[], uids: Read
     })
     .sort((a, b) => (a.row.sentAt ?? "9").localeCompare(b.row.sentAt ?? "9") || a.row.uid.localeCompare(b.row.uid));
   if (counted.length === 0) return null;
-  const out: NotOffered = { toDecide: 0, onHold: 0, interview: 0, waitingList: 0, offersReady: 0, othersReady: 0, first: counted[0].row.uid };
+  const out: NotOffered = { toDecide: 0, onHold: 0, interview: 0, interviewDone: 0, waitingList: 0, offersReady: 0, othersReady: 0, first: counted[0].row.uid };
   for (const { part } of counted) out[part] += 1;
   return out;
 }

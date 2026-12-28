@@ -53,8 +53,11 @@ import { rateLimit } from "@/lib/rateLimit";
  * recorded) has dealt with the first of them and nobody after: its answer is
  * the failure and how many, counted from the front of the list as sent, were
  * dealt with first (`done`), and nothing else about anybody. The screen unticks
- * exactly those, so a second press gives nobody the same flag twice. When none
- * were, the answer is the failure alone.
+ * exactly those, so a second press of the same bar after a stop flags nobody
+ * twice. A write that landed but whose answer was lost, and two presses at the
+ * same moment from two places, can still give somebody the flag twice, as
+ * every door that sets a flag can. When none were dealt with, the answer is the
+ * failure alone.
  *
  * In order: a view-as session is refused; the session (401); an admin alone
  * (403); the ids in the address ("Not found" when they cannot name a

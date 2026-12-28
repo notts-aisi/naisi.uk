@@ -28,7 +28,9 @@ import styles from "./ForNextTime.module.css";
  * reads its column again, another recorded opening. A press that stops part
  * way hands back the people it dealt with first (`onStopped`) to be unticked;
  * the rest stay ticked with the kind, the reason and the day as typed, so a
- * second press gives nobody the same flag twice.
+ * second press of the same bar after a stop flags nobody twice (a write whose
+ * answer was lost, or two presses at once from two places, can still double
+ * one, as at every door that sets a flag).
  */
 export default function ForNextTimeBar({
   roundId,

@@ -77,19 +77,23 @@ export function stoppedWords(n: number): string {
   return `This stopped part way. ${first} and no longer ticked. Press again for the rest.`;
 }
 
-/** Where people prioritised on All applications stand while nobody has told them yet. */
+/** Where people prioritised on All applications stand while no place has been offered to them. */
 export type NotOfferedCounts = {
   toDecide: number;
   onHold: number;
-  /** Told a decision that is still open: invited to interview, or on the waiting list. Neither is a place offered. */
+  /**
+   * Told a decision that is still open, none of them a place offered: invited to an interview still to come; an
+   * interview held and nothing decided since (the row's "Interview done"); or on the waiting list.
+   */
   interview: number;
+  interviewDone: number;
   waitingList: number;
   offersReady: number;
   othersReady: number;
 };
 
 const total = (counts: NotOfferedCounts) =>
-  counts.toDecide + counts.onHold + counts.interview + counts.waitingList + counts.offersReady + counts.othersReady;
+  counts.toDecide + counts.onHold + counts.interview + counts.interviewDone + counts.waitingList + counts.offersReady + counts.othersReady;
 
 const capital = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);
 
@@ -108,6 +112,7 @@ export function notOfferedLine(counts: NotOfferedCounts): string {
     if (counts.toDecide === 1) return "Their application is to decide.";
     if (counts.onHold === 1) return "Their application is on hold.";
     if (counts.interview === 1) return "They are invited to interview.";
+    if (counts.interviewDone === 1) return "Their interview is done.";
     if (counts.waitingList === 1) return "They are on the waiting list.";
     if (counts.offersReady === 1) return "Their offer is ready to send.";
     return "Their decision is ready to send.";
@@ -117,6 +122,9 @@ export function notOfferedLine(counts: NotOfferedCounts): string {
   if (counts.toDecide > 0) parts.push(`${numberWords(counts.toDecide)} ${is(counts.toDecide)} to decide`);
   if (counts.onHold > 0) parts.push(`${numberWords(counts.onHold)} ${is(counts.onHold)} on hold`);
   if (counts.interview > 0) parts.push(`${numberWords(counts.interview)} ${is(counts.interview)} invited to interview`);
+  if (counts.interviewDone > 0) {
+    parts.push(`${numberWords(counts.interviewDone)} ${counts.interviewDone === 1 ? "interview is" : "interviews are"} done`);
+  }
   if (counts.waitingList > 0) parts.push(`${numberWords(counts.waitingList)} ${is(counts.waitingList)} on the waiting list`);
   if (counts.offersReady > 0) {
     parts.push(`${numberWords(counts.offersReady)} ${counts.offersReady === 1 ? "offer is" : "offers are"} ready to send`);

@@ -198,9 +198,11 @@ export default function AllApplications({
   const [only, setOnly] = useState<"prioritise" | "deprioritise" | null>(null);
   const held = view?.rows ?? [];
   // The column as answered for this list: null while it is asked and after a read that failed, when nothing of it is
-  // drawn (no pill, filter, number or strip) and no row is picked out by a filter that is not drawn.
+  // drawn (no pill, filter, number or strip). While it is asked again a filter that is on keeps the rows the last
+  // answer gave it (`kept`), so every row does not flash up; after a read that failed it picks out nothing.
   const known = flags && adminFlags.problem === null ? adminFlags.marks : null;
-  const rows = flags && only && known ? held.filter((row) => holdsKind(known, row.uid, only)) : held;
+  const picking = flags && adminFlags.problem === null ? (known ?? adminFlags.kept) : null;
+  const rows = flags && only && picking ? held.filter((row) => holdsKind(picking, row.uid, only)) : held;
 
   return (
     <>

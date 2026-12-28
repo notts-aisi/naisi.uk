@@ -11,7 +11,7 @@ import { accountIsRefused } from "../accountApproval";
 import { isIdPart } from "../collections";
 import { interviewIsOpen, waitingListIsOpen } from "../decide/state";
 import { NOT_FOUND_ERROR, ONLY_DECIDERS, type StageName } from "./model";
-import { NO_FILTERS, NO_NAME, allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type Gate, type QueueView, type ReviewerApplicationView } from "./project";
+import { NO_FILTERS, NO_NAME, allFor, interviewHeld, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type Gate, type QueueView, type ReviewerApplicationView } from "./project";
 import { contextOfWorld, factsOf, gateFor, loadWorld, readRoleOnIntake, type World } from "./world";
 
 /**
@@ -102,18 +102,26 @@ async function allViewOf(db: Firestore, world: World, role: IntakeRole, gate: Ga
   return allFor(facts, context, gate, filters, waiting);
 }
 
-/** A decision that has gone out and is still open, as `../decide/state.ts` says: an interview, or the waiting list. */
-export type OpenDecision = "interview" | "waiting-list";
+/**
+ * A decision that has gone out and is still open, as `../decide/state.ts` says: an interview still to come, an
+ * interview held (the row's own "Interview done", `interviewHeld`), or the waiting list.
+ */
+export type OpenDecision = "interview" | "interview-done" | "waiting-list";
 
 /**
  * THE DECIDERS' LIST, EVERY ROW, WITH THE DECISIONS STILL OPEN: what
  * `readIntakeList(..., "all", NO_FILTERS)` answers, from the same one read of
  * the intake and the same refusals for every role, and beside it, for each
  * listed person whose decision has gone out and is still open, which it is.
- * Open is the decide package's one rule (`interviewIsOpen` and
- * `waitingListIsOpen`, each `openAfterSend`, from `NOT_FINAL_OUTCOMES`), never
- * a list of outcomes of its own. For the admins' flag column beside All
- * applications, which counts a prioritised person not yet offered a place.
+ * Whether a sent decision is still open is the decide package's own question
+ * (`interviewIsOpen` and `waitingListIsOpen`, each through `openAfterSend`,
+ * which reads `NOT_FINAL_OUTCOMES`); which of the two it is, this names: the
+ * two not-final outcomes there are, each with its words on the strip, and an
+ * interview split as the row splits it (`interviewHeld`). A third not-final
+ * outcome would be open and named by neither, so `tests/admin-flag-columns`
+ * fails the moment `NOT_FINAL_OUTCOMES` holds one, until it has a part on the
+ * strip and its words. For the admins' flag column beside All applications,
+ * which counts a prioritised person not yet offered a place.
  */
 export async function readAllWithOpenDecisions(
   db: Firestore,
@@ -129,7 +137,8 @@ export async function readAllWithOpenDecisions(
   const stillOpen = new Map<string, OpenDecision>();
   for (const row of view.rows) {
     const decision = world.decisions.get(row.uid) ?? null;
-    const which = interviewIsOpen(decision) ? "interview" : waitingListIsOpen(decision) ? "waiting-list" : null;
+    const which =
+      decision && interviewIsOpen(decision) ? (interviewHeld(decision) ? "interview-done" : "interview") : waitingListIsOpen(decision) ? "waiting-list" : null;
     if (which) stillOpen.set(row.uid, which);
   }
   return { ok: true, value: { role, view, stillOpen } };
