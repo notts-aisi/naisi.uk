@@ -297,6 +297,11 @@ describe("2. every other writer of a place's group", () => {
       changesGroup: false,
       why: "Publish writes the group it told somebody about beside its stamp, and never moves anybody",
     },
+    // ADDED (December 2026), with a place given by hand.
+    "lib/applications/intakes/byHand/add.ts": {
+      changesGroup: false,
+      why: "giving a place by hand writes the group its email told somebody about beside its stamp, as Publish does, once that email went; it never moves anybody (the first placement is the one writer of a first placement's)",
+    },
   };
 
   /** As `tests/course-hub-group-published-readers.test.mjs` reads it: the code hands the collection's name to a database call. */

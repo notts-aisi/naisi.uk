@@ -136,6 +136,21 @@ const SENDERS = {
     does: ["calls"],
     why: "Not Publish: the press that approves a request to change group. Admins only; it emails that one person and both groups' facilitators.",
   },
+  // ── Giving a place by hand (ADDED December 2026) ───────────────────────────
+  "lib/applications/intakes/byHand/add.ts": {
+    does: ["stamps"],
+    via: ["stampToldByHand"],
+    why: "Not Publish: a place given by hand once the groups have gone out, emailed with its group, is stamped told (with that group, as Publish stamps a seat) only after that one email went. It never moves anybody and sends nothing itself.",
+  },
+  "lib/applications/intakes/byHand/email.ts": {
+    does: ["calls"],
+    via: ["sendAddedEmail"],
+    why: "Not Publish: the one email of a place given by hand (\"You have a place on …\"), to that person alone, after which the seat it named the group of is stamped told. Its group's facilitators are not emailed.",
+  },
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/add/route.ts": {
+    does: ["calls"],
+    why: "Not Publish, ADDING: \"Add and email\" for one person given a place by hand, by an admin or the intake's lead; it emails that one person and nobody else.",
+  },
 };
 
 // ---------------------------------------------------------------------------
