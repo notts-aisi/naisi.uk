@@ -641,6 +641,14 @@ const MUST_GUARD = [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/start/route.ts",
     "makes a group on an intake's run with its campus and room, sets its facilitator and places people in it, each write in the caller's name",
   ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/add/route.ts",
+    "gives somebody a place on an intake by hand in the caller's name, approves a waiting account, writes a seat, and may email them",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/join-link/route.ts",
+    "emails an address a link to make an account, in the caller's name",
+  ],
   // The application form's lifecycle. Opening a form lets real applicants
   // reach it, and settling writes every applicant's member record in the
   // caller's name. An admin viewing as somebody else must not do either.

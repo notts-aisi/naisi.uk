@@ -13683,6 +13683,7 @@ describe("Messages' Sent: who reads the email log and the record of a send", () 
           "src/lib/applications/intakes/decide/lastEmailed.ts",
           "when each person whose offer waits for an answer was last emailed, for an intake's deciders' Remind everyone: one range read of the log over the last 72 hours on the server, matched there against the addresses the offers went to; only who each window reaches leaves, never a row, an address, a subject or a moment",
         ],
+        ["src/lib/applications/intakes/byHand/email.ts", "the link to join first: whether a link to join one course already went to the one address typed this London day, read by kind and address on the server and answered as a yes or no; nothing else is stored about somebody with no account"],
       ]),
       "places that address the email log",
       "The log holds who was emailed and at which address: decide who reads it, and say so here.",

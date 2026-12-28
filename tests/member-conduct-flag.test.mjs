@@ -523,6 +523,11 @@ test("MODEL: the Flags page is read, recorded as one opening naming everybody on
  *    only through the refusal that records the showing first.
  *  - `shows-route`: a POST that answers what a `shows` file answers, and
  *    nothing more.
+ *  - `adds`: giving a place by hand to somebody with no application on the
+ *    intake, which asks whether an admin decides about them LAST, inside its
+ *    own transaction, after who may, every refusal and every warning's yes,
+ *    and answers that only through the refusal that records the showing
+ *    first (held below, in order).
  *
  * A file that reaches the collection and is not an opening, a write, the
  * account deletion or the marker fails, whatever it is listed as.
@@ -549,6 +554,7 @@ const FLAG_READERS = new Map([
   ["lib/applications/intakes/decide/store.ts", { does: "decides", why: "choosing, holding, clearing and Met on an intake's application: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
   ["lib/applications/intakes/decide/sendOne.ts", { does: "decides", why: "sending one decision, and Offer and send now: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
   ["lib/applications/intakes/decide/interview.ts", { does: "decides", why: "inviting to interview or changing one: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
+  ["lib/applications/intakes/byHand/add.ts", { does: "adds", why: "giving a place by hand to somebody with no application on the intake: asks whether an admin decides about them LAST, inside the add's transaction, after who may, every refusal and every warning's yes, only for a press that would give the place now and never for an admin, and refuses through the recorded refusal" }],
   ["app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker/route.ts", { does: "shows-route", why: "the POST that answers the marker on one application, view-as refused first, through markerOnApplication and nothing beside it" }],
   ["app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker/route.ts", { does: "shows-route", why: "the POST that answers which of a lead's own Ready to send rows show the marker, view-as refused first, through markersOnReadyToSend and nothing beside it" }],
   ["features/applications/intakeReview/reviewClient.ts", { does: "screen", why: "the review screens' calls: asks the marker's POST for one application and hands back null or the admins to ask" }],
@@ -589,7 +595,7 @@ const NAMES_A_FLAG =
 const ADMIN_AREA = ["app/api/admin/", "features/admin/", "app/(app)/admin/(admin-only)/"];
 const OWN_MODULES = ["lib/firestore/accountDeletion.ts", "lib/firestore/recordOpenings.ts"];
 /** The kinds of file the marker adds. */
-const MARKER_KINDS = ["marker", "shows", "decides", "shows-route"];
+const MARKER_KINDS = ["marker", "shows", "decides", "shows-route", "adds"];
 /**
  * The marker reaches a lead and a reviewer, so its files sit outside the admin area: each at exactly one of these
  * paths, never a folder. A screen here is one a lead or a reviewer is drawn.
@@ -601,6 +607,7 @@ const MARKER_PLACES = [
   "lib/applications/intakes/decide/store.ts",
   "lib/applications/intakes/decide/sendOne.ts",
   "lib/applications/intakes/decide/interview.ts",
+  "lib/applications/intakes/byHand/add.ts",
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker/route.ts",
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker/route.ts",
   "features/applications/intakeReview/reviewClient.ts",
@@ -903,6 +910,22 @@ test("MARKER: every answer that carries it is given only after the showing is re
     assert.equal(writer.split("WAITS_FOR_AN_ADMIN").length - 1, 3, `${path} returns or answers the waiting refusal somewhere else`);
     assert.doesNotMatch(writer, /adminFirstWords|adminFirstRefusal\(|needsAnAdminFirst\(|recordConductFlagMarkerShown\(/, `${path} words or records the marker itself`);
   }
+  // A place given by hand asks LAST: inside its transaction, after who may, every refusal and every warning's yes, and
+  // before any write; so a press refused or asked anything else is answered as for anybody, and records nothing.
+  for (const [path, { does }] of FLAG_READERS) {
+    if (does !== "adds") continue;
+    const writer = code(path);
+    const tx = writer.indexOf("runTransaction(");
+    const may = writer.indexOf("if (!again) return refuse(404, W.NOT_FOUND);");
+    const question = writer.indexOf("if (unseen.length > 0) return");
+    const asks = writer.indexOf("if (await waitsForAnAdmin(db, tx, actor, access, uid)) return WAITS_FOR_AN_ADMIN;");
+    const firstWrite = tx + writer.slice(tx).search(/\b(?:approveWaiting|tx\.(?:set|update|create|delete))\(/);
+    assert.ok(tx > -1 && may > tx && question > may && asks > question && firstWrite > asks, `${path}: the marker is not asked last, inside the transaction, before any write`);
+    assert.equal(writer.slice(tx, asks).search(/\btx\.(?:set|update|create|delete)\(/), -1, `${path} writes before it asks`);
+    assert.equal(writer.split("waitsForAnAdmin(").length - 1, 1, `${path} asks the marker in more than one place`);
+    assert.ok(writer.includes("if (outcome === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);"), `${path} does not answer through the recorded refusal`);
+    assert.doesNotMatch(writer, /adminFirstWords|adminFirstRefusal\(|needsAnAdminFirst\(|recordConductFlagMarkerShown\(/, `${path} words or records the marker itself`);
+  }
   // A route answers what its function answers, and nothing beside it; the view-as guard first; no GET.
   for (const [path, { does }] of FLAG_READERS) {
     if (does !== "shows-route") continue;
@@ -924,6 +947,7 @@ test("MARKER: the combined form's review and decisions never ask it, and no othe
   }
   const callers = [...TREE].filter(([, file]) => /\b(?:needsAnAdminFirst|waitsForAnAdmin|refuseForAnAdmin|showMarker)\(/.test(file.code)).map(([path]) => path).sort();
   assert.deepEqual(callers, [
+    "lib/applications/intakes/byHand/add.ts",
     "lib/applications/intakes/decide/adminFirst.ts",
     "lib/applications/intakes/decide/adminFirstMarkers.ts",
     "lib/applications/intakes/decide/interview.ts",

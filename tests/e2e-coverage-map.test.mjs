@@ -1108,6 +1108,22 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed an intake with people holding a place and a run with groups, so a browser spec can open the placing board as its lead, press a free hour and start a group.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/add": {
+    reason:
+      "Add somebody on an intake's People tab, an admin's or the intake's lead's press; tests/intake-add-by-hand.test.mjs executes it as every kind of caller, with the record, the run's row and seat, the email in each form, every refusal, the warnings and their yes, two presses at once and the marker.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with a run and groups and an account on nothing, so a browser spec can open its People tab as its lead, find them and add them.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/find": {
+    reason:
+      "Finding an account in Add somebody, for an admin or the intake's lead; tests/intake-add-by-hand.test.mjs executes it as every kind of caller, by name and by address, with the four fields each person found carries.",
+    coverWhen: "With the spec that adds somebody by hand: the dialog's box asks it as the lead types.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/join-link": {
+    reason:
+      "No account? Send them a link to join first, an admin's or the intake's lead's press; tests/intake-add-by-hand.test.mjs executes it as every kind of caller, with the email's words and the one a day for one address and one course.",
+    coverWhen: "When the end-to-end fixtures can read the suite's mail catcher for an address with no account.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     reason:
       "Course hub: Remind on the Overview's card of who has not said when they are free; tests/course-hub-get-ready.test.mjs executes it as every kind of caller, with the count it must match, once a person a day, and a failed send given back.",

@@ -182,6 +182,10 @@ const WRITERS = {
     asks: false,
     why: "claims one person's ask in courseNudges before their email goes, so a press emails nobody twice and the caps hold; it writes no term, intake, setting or application, only the press's own claim, as an email's marker is written",
   },
+  "src/lib/applications/intakes/byHand/add.ts#addOnce": {
+    asks: "in-transaction",
+    why: "gives somebody a place on an intake by hand: the transaction reads the term and asks termRefusesWrites of that term before it writes the record, the run's row, the seat and an approval",
+  },
   "src/lib/applications/intakes/placing/holdBack.ts#setHeldBack": {
     asks: "in-transaction",
     why: "holds somebody back from placing, or stops, on the intake's settings: the transaction reads the term and the settings and asks termRefusesWrites of that term before it writes",

@@ -476,6 +476,10 @@ const ROLE_PREDICATES = ["roleOnIntake", "isDecider"];
  */
 const USES_THE_ROLE = new Map([
   [
+    "src/lib/applications/intakes/byHand/add.ts",
+    "asks roleOnIntake whether the caller is an admin or the intake's lead, who may give somebody a place by hand, and whether a second place this term is theirs to give (an admin's alone); no application is read or shown, the caller's own place is refused, and a person who has an application on the intake is refused with the sentence that sends the caller to decide it there",
+  ],
+  [
     "src/lib/applications/intakes/decide/invite.ts",
     "asks roleOnIntake only whether the caller is an admin, to decide who may make an invitation a second place (an admin alone, with their own message); who may invite at all is canDecide, which refuses the caller's own application, and no application is shown",
   ],
