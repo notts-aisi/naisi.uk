@@ -299,10 +299,10 @@ export function weekChecklistItems(week: ReadableWeek): ChecklistItem[] {
   return placed(week.blocks).flatMap(({ block }) => (block.type === "checklist" ? block.items : []));
 }
 
-/** A block week's Go further items, every list in order. Never counted. Weeks written before blocks have none. */
+/** A block week's Go further items, every list in order, at the top or inside a section. Never counted. Weeks written before blocks have none. */
 export function weekGoFurther(week: ReadableWeek): GoFurtherItem[] {
   if (!isBlockWeek(week)) return [];
-  return week.blocks.flatMap((block) => (block.type === "goFurther" ? block.items : []));
+  return placed(week.blocks).flatMap(({ block }) => (block.type === "goFurther" ? block.items : []));
 }
 
 /** A block week's This week block, or null. */

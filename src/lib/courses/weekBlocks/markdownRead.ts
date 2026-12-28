@@ -13,6 +13,7 @@ import {
   type GoFurtherBlock,
   type GoFurtherItem,
   type HandsOnBlock,
+  type InTheSessionBlock,
   type LinkBoxBlock,
   type OutcomesBlock,
   type Pack,
@@ -33,6 +34,7 @@ import {
   type WeekBlock,
   type WrittenAnswerBlock,
 } from "./model";
+import { minutesWrittenIn } from "./minutes";
 import { canonicalRuns, runsText, safeLinkUrl, safeSourceUrl, type CodeEnds, type Prose, type Run, type TableCell } from "./prose";
 import { choiceBlocks, type ChooserRule } from "./whoChooses";
 
@@ -459,8 +461,29 @@ function labelOf(runs: readonly RawRun[]): { label: string; rest: RawRun[] } | n
   // "Reflect" opens a stop only as a line of its own, or as "Reflect:" with its prompt.
   const label = found[1].toLowerCase();
   const rest = trimStart(dropChars(runs, text.length - trimmed.length + found[0].length));
-  if (label === "reflect" && lineText(rest) && !found[0].includes(":")) return null;
+  // "Reflect · 10 minutes" is a stop with its minutes, not a prompt.
+  if (label === "reflect" && lineText(rest) && !found[0].includes(":") && takeMinutes(rest).minutes === null) return null;
   return { label, rest };
+}
+
+/**
+ * A block's minutes at the end of the line that opens it, as the writer
+ * writes them (" · 10 minutes"), outside any bold or link: the number, and
+ * the line without them. None there: null, and the line as it was.
+ */
+function takeMinutes(runs: readonly RawRun[]): { minutes: number | null; runs: RawRun[] } {
+  const text = rawText(runs);
+  const found = /\s*·\s*(\d{1,3}\s+minutes?)\s*$/i.exec(text);
+  const minutes = found ? minutesWrittenIn(found[1]) : null;
+  if (!found || minutes === null) return { minutes: null, runs: [...runs] };
+  const [before, after] = cutAt(runs, found.index);
+  if (after.some((run) => run.bold || run.italic || run.href || run.refused)) return { minutes: null, runs: [...runs] };
+  return { minutes, runs: before };
+}
+
+/** `{ minutes }` for a number, no key for none: a block read with no minutes carries no key, as one stored before them. */
+function minutesKey(minutes: number | null): { minutes?: number } {
+  return minutes === null ? {} : { minutes };
 }
 
 /** A heading's words: its id taken off, and a time in brackets or after " · " apart. */
@@ -696,6 +719,33 @@ function newKindLine(token: Token): { kind: "task" | "linkBox"; id: string; rest
 }
 
 /**
+ * THE LINE THAT OPENS IN THE SESSION OR GO FURTHER INSIDE A SECTION: "**In
+ * the session** {#is-...}" (with " · 10 minutes" after it when it has
+ * minutes) or "**Go further (optional)** {#gf-...}". At the top of a week
+ * each is a heading of its own; inside a section a heading would end the
+ * section, so each is this bold line, told from a guide's own bold words by
+ * its id mark, as a Task line is.
+ */
+function placedLine(token: Token): { kind: "inTheSession" | "goFurther"; id: string; heading: string; rest: RawRun[] } | null {
+  if (token.type !== "paragraph") return null;
+  const { id, runs } = takeId(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []);
+  if (!id) return null;
+  let bold = 0;
+  while (bold < runs.length && runs[bold].bold === true && !runs[bold].href) bold += 1;
+  if (bold === 0) return null;
+  const heading = lineText(runs.slice(0, bold)).trim();
+  const rest = trimStart(runs.slice(bold));
+  if (/^in the session$/i.test(heading)) return { kind: "inTheSession", id, heading, rest };
+  if (/^go further\b/i.test(heading) && lineText(rest) === "") return { kind: "goFurther", id, heading, rest };
+  return null;
+}
+
+/** A list whose every item opens with a kind ("Read:", "Watch or listen:"): Go further's list of sources. */
+function isSourceList(list: Tokens.List): boolean {
+  return list.items.length > 0 && list.items.every((item) => kindAt(rawText(readItem(item, { images: 0, refused: [] }).first)) !== null);
+}
+
+/**
  * Whether this token ends a task's "what to do" (or the line under a link
  * box's label): only what opens the next block as "Copy as Markdown" writes
  * it, which is an id on a line of its own (words, a table), another Task or
@@ -709,7 +759,7 @@ function newKindLine(token: Token): { kind: "task" | "linkBox"; id: string; rest
 function endsNewKindWords(token: Token): boolean {
   if (standaloneId(token)) return true;
   if (token.type !== "paragraph") return false;
-  if (newKindLine(token) !== null) return true;
+  if (newKindLine(token) !== null || placedLine(token) !== null) return true;
   const runs = takeId(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []).runs;
   const first = runs[0];
   // The label word itself in bold, and a label by the reader's one rule.
@@ -863,6 +913,8 @@ class Reader {
   readonly namedParts = new Set<number>();
   /** Each Choose one and Cases block read, to the rule that set who chooses it. */
   readonly rules = new Map<ChooseOneBlock | CasesBlock, ChooserRule>();
+  /** The written answers whose own line (or the line after them) said when they are due. */
+  readonly dueSaid = new Set<WrittenAnswerBlock>();
 
   // ---- This week ----
 
@@ -1053,13 +1105,15 @@ class Reader {
         out.push(choice);
         continue;
       }
-      const read = this.sourceLine(joinLines([first, ...rest]));
+      // Its minutes, when it has them, end its line (" · 20 minutes"): never read out of its time's words.
+      const timed = takeMinutes(first);
+      const read = this.sourceLine(joinLines([timed.runs, ...rest]));
       if (!read) return null;
       if ("refused" in read) {
         this.problems.push(`The source “${read.title}” needs an https link: ${read.refused} isn’t one.`);
         continue;
       }
-      out.push({ id, type: "source", ...read });
+      out.push({ id, type: "source", ...read, ...minutesKey(timed.minutes) });
     }
     return out;
   }
@@ -1084,14 +1138,17 @@ class Reader {
       let end = linkAt;
       while (end < optionRuns.length && optionRuns[end].href === optionRuns[linkAt].href) end += 1;
       const name = optionRuns.slice(linkAt, end).map((run) => run.text).join("").replace(/\s+/g, " ").trim();
-      const after = rawText(optionRuns.slice(end));
+      // An option's minutes, when it has them, end its line (" · 20 minutes").
+      const timed = takeMinutes(optionRuns.slice(end));
+      const after = rawText(timed.runs);
       const comma2 = /^\s*,\s*/.exec(after);
       packs.push({
         id: packId,
         name,
         time: "",
-        note: line(comma2 ? dropChars(optionRuns.slice(end), comma2[0].length) : optionRuns.slice(end)),
+        note: line(comma2 ? dropChars(timed.runs, comma2[0].length) : timed.runs),
         read: line(optionRuns.slice(0, end)),
+        ...minutesKey(timed.minutes),
       });
     }
     const block: ChooseOneBlock = { id, type: "chooseOne", form: "list", title, givenBy: "fellow", kind: kind.kind, time, noteHeading: "", questions: [], packs };
@@ -1099,8 +1156,9 @@ class Reader {
     return block;
   }
 
-  reflection(id: string, inline: RawRun[], following: Token | undefined): { block: ReflectionBlock | null; used: number } {
+  reflection(id: string, opened: RawRun[], following: Token | undefined): { block: ReflectionBlock | null; used: number } {
     const prompts: ReflectionBlock["prompts"] = [];
+    const { minutes, runs: inline } = takeMinutes(opened);
     const inlineText = lineText(inline);
     if (inlineText) prompts.push({ id: "", text: inlineText });
     let used = 0;
@@ -1116,7 +1174,7 @@ class Reader {
       this.problems.push("A Reflect line has no prompt after it: list the prompts under it, one to a line.");
       return { block: null, used };
     }
-    return { block: { id, type: "reflection", prompts }, used };
+    return { block: { id, type: "reflection", prompts, ...minutesKey(minutes) }, used };
   }
 
   /**
@@ -1141,12 +1199,15 @@ class Reader {
       for (const run of row[linkAt] ?? []) {
         if (run.refused) this.problems.push(`“${lineText(runs)}”: “${run.text.trim()}” needs an https link: ${run.refused} isn’t one.`);
       }
+      // Its minutes, when it has them, end its Time cell (" · 20 minutes").
+      const timed = takeMinutes(row[timeAt] ?? []);
       return {
         id,
         name: lineText(runs),
-        time: lineText(row[timeAt] ?? []),
+        time: lineText(timed.runs),
         note: noteAt >= 0 ? line(row[noteAt] ?? []) : [],
         read: line(row[linkAt] ?? []),
+        ...minutesKey(timed.minutes),
       };
     });
     return { title: header[0] ?? "", noteHeading: noteAt >= 0 ? header[noteAt] : "", packs };
@@ -1156,7 +1217,8 @@ class Reader {
     return { id, type: "table", header: tableCells(table.header, this.counts), rows: table.rows.map((row) => ({ cells: tableCells(row, this.counts) })) };
   }
 
-  fillIn(id: string, rest: RawRun[], following: Token | undefined, where: string): { block: FillInBlock | null; used: number } {
+  fillIn(id: string, opened: RawRun[], following: Token | undefined, where: string): { block: FillInBlock | null; used: number } {
+    const { minutes, runs: rest } = takeMinutes(opened);
     const title = lineText(rest).replace(/^:\s*/, "").trim();
     if (following?.type !== "list") {
       this.problems.push(`${where}: a Fill in line needs a numbered list of headings after it.`);
@@ -1176,16 +1238,16 @@ class Reader {
       if (boxes.length === 0) boxes.push({ id: headId, label: "" });
       groups.push({ heading: lineText(first), boxes });
     }
-    return { block: { id, type: "fillIn", title, groups }, used: 1 };
+    return { block: { id, type: "fillIn", title, groups, ...minutesKey(minutes) }, used: 1 };
   }
 
-  checklist(id: string, list: Tokens.List): ChecklistBlock {
+  checklist(id: string, list: Tokens.List, minutes: number | null = null): ChecklistBlock {
     const items = list.items.map((item) => {
       const { id: itemId, first, rest } = readItem(item, this.counts);
       const detail = rest.map(lineText).join(" ").trim();
       return { id: itemId, title: lineText(first), ...(detail ? { detail } : {}), mirrorToMyWork: false };
     });
-    return { id, type: "checklist", items };
+    return { id, type: "checklist", items, ...minutesKey(minutes) };
   }
 
   /** A Talk line and what follows it: intro paragraphs, then a "Prepare ..." paragraph and its list. */
@@ -1193,6 +1255,7 @@ class Reader {
     const segments = splitRuns(rest, " · ").map(lineText);
     const talk = /^none$/i.test(segments[0] ?? "") ? null : talkIn(segments[0] ?? "");
     const said = segments.slice(1).map(givenByIn).find((given): given is GivenBy => given !== null) ?? null;
+    const minutes = segments.slice(1).map(minutesWrittenIn).find((each): each is number => each !== null) ?? null;
     const givenBy = said ?? (heading ? "facilitator" : "fellow");
     const rule: ChooserRule = said ? saidRule("cases", said) : heading ? { rule: "heading", heading } : { rule: "inPart" };
     let used = 0;
@@ -1223,6 +1286,7 @@ class Reader {
       startLabel: "Start here",
       groups: [],
       note: [],
+      ...minutesKey(minutes),
     };
     this.rules.set(block, rule);
     return { block, used };
@@ -1233,7 +1297,7 @@ class Reader {
     if (standaloneId(token)) return true;
     if (token.type !== "paragraph") return false;
     const runs = takeId(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []).runs;
-    return labelOf(runs) !== null || isSendLine(token) || newKindLine(token) !== null;
+    return labelOf(runs) !== null || isSendLine(token) || newKindLine(token) !== null || placedLine(token) !== null;
   }
 
   // ---- A task and a link box ----
@@ -1334,6 +1398,55 @@ class Reader {
     };
   }
 
+  // ---- In the session and Go further inside a section ----
+
+  /**
+   * "**In the session** · 10 minutes {#is-...}" or "**Go further
+   * (optional)** {#gf-...}" inside a section, and what follows it. In the
+   * session takes its words up to the next block's own line (as a task's
+   * words end), split at "Before you come" as at the top of a week. Go
+   * further takes its introduction and then its list of sources, and ends
+   * with that list, so a list of the section's own sources after it stays
+   * the section's.
+   */
+  placedBlock(
+    opened: { kind: "inTheSession" | "goFurther"; id: string; heading: string; rest: RawRun[] },
+    tokens: readonly Token[],
+    from: number,
+    where: string,
+  ): { block: InTheSessionBlock | GoFurtherBlock | null; used: number } {
+    const taken: Token[] = [];
+    let used = 0;
+    for (; from + used < tokens.length; used += 1) {
+      const token = tokens[from + used];
+      if (endsNewKindWords(token) || token.type === "heading") break;
+      if (opened.kind === "inTheSession") {
+        if (token.type === "list" && this.sourcesFrom(token as Tokens.List)) break;
+        taken.push(token);
+        continue;
+      }
+      taken.push(token);
+      if (token.type === "list" && isSourceList(token as Tokens.List)) {
+        used += 1;
+        break;
+      }
+    }
+    if (opened.kind === "inTheSession") {
+      const { minutes } = takeMinutes(opened.rest);
+      const session = this.inTheSession(opened.id, taken);
+      if (session.body.length === 0 && session.beforeYouCome.length === 0) {
+        this.problems.push(`${where}: an In the session line needs its words under it.`);
+        return { block: null, used };
+      }
+      return { block: { ...session, ...minutesKey(minutes) }, used };
+    }
+    if (!taken.some((token) => token.type === "list" && isSourceList(token as Tokens.List))) {
+      this.problems.push(`${where}: a Go further line needs its list of sources under it, each starting with its kind (“Read:”, “Watch:”).`);
+      return { block: null, used };
+    }
+    return { block: this.goFurther(opened.id, opened.heading, taken), used };
+  }
+
   // ---- A part ----
 
   part(heading: Tokens.Heading, tokens: readonly Token[], partNumber: number): PartBlock {
@@ -1342,7 +1455,7 @@ class Reader {
     const title = (found ? found[2] : text).trim();
     const where = `Part ${partNumber}`;
     const body = this.partBody(tokens, where, title, after);
-    const part: PartBlock = { id, type: "part", title, time: body.time, framing: body.framing, blocks: body.blocks };
+    const part: PartBlock = { id, type: "part", title, time: body.time, framing: body.framing, blocks: body.blocks, ...(body.due ? { due: body.due } : {}) };
     if (body.packTable) this.packTables.push(partNumber);
     this.addTalkFromTitle(part);
     if (this.namedParts.has(partNumber) || this.namedParts.has(0)) this.checklistFromList(part);
@@ -1424,8 +1537,9 @@ class Reader {
     where: string,
     title: string,
     headingTime: string,
-  ): { framing: Prose; blocks: PartChild[]; time: string; packTable: boolean } {
+  ): { framing: Prose; blocks: PartChild[]; time: string; packTable: boolean; due: When | null } {
     const blocks: PartChild[] = [];
+    let due: When | null = null;
     const framing: Token[] = [];
     let pendingText: { id: string; heading: string; tokens: Token[] } | null = null;
     let time = headingTime;
@@ -1451,12 +1565,26 @@ class Reader {
       else pendingText = { id: "", heading: "", tokens: [token] };
     };
 
-    // With no time on its heading, a short time line straight under it is the part's time.
-    if (!time && tokens[0]?.type === "paragraph") {
+    // With no time on its heading, a short time line straight under it is the part's time: never a block's own
+    // opening line ("**Reflect** · 5 minutes", "**In the session** · 5 minutes") or the section's Due line.
+    const opensSomething = (token: Token) => this.isBoundary(token) || boldLabelled(token, /^(due)\s*:$/i) !== null;
+    if (!time && tokens[0]?.type === "paragraph" && !opensSomething(tokens[0])) {
       const text = lineText(paragraphRuns(tokens[0], this.counts));
       if ((isTime(text) || wordsIn(text)) && !/[.!?]$/.test(text)) {
         time = capitaliseText(text);
         start = 1;
+      }
+    }
+
+    // The section's own Due: "**Due:** before the session", one line straight under its heading (and its time).
+    const dueLine = tokens[start] ? boldLabelled(tokens[start], /^(due)\s*:$/i) : null;
+    if (dueLine) {
+      const said = whenIn(lineText(dueLine.rest));
+      if (said && !dueLine.id && splitLines(inlineRuns((tokens[start] as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] })).length === 1) {
+        due = said;
+        start += 1;
+      } else {
+        this.leftOut.push(`${where}: the “Due:” line under its heading says neither before the session, by the end of the day before, nor at the session, so it stays as words.`);
       }
     }
 
@@ -1473,16 +1601,23 @@ class Reader {
         flushText();
         const block = this.writtenAnswerFrom(tokens.slice(answer.from, answer.guidance), tokens.slice(answer.guidance, answer.to), wordsIn(title) ?? wordsIn(time), where);
         const send = tokens[answer.to];
-        if (send && isSendLine(send)) block.due = whenIn((send as Tokens.Paragraph).text) ?? block.due;
+        const sent = send && isSendLine(send) ? whenIn((send as Tokens.Paragraph).text) : null;
+        if (sent) {
+          block.due = sent;
+          this.dueSaid.add(block);
+        }
         blocks.push(block);
         i = answer.to;
         continue;
       }
       if (isSendLine(token)) {
         // The site says when it is due: the line's own words set the rule.
-        const due = whenIn((token as Tokens.Paragraph).text);
+        const sendDue = whenIn((token as Tokens.Paragraph).text);
         const last = blocks[blocks.length - 1];
-        if (due && last?.type === "writtenAnswer") last.due = due;
+        if (sendDue && last?.type === "writtenAnswer") {
+          last.due = sendDue;
+          this.dueSaid.add(last);
+        }
         continue;
       }
       const ownId = standaloneId(token);
@@ -1507,6 +1642,14 @@ class Reader {
       if (opened) {
         flushText();
         const { block, used } = this.newKind(opened, tokens, i + 1, where);
+        if (block) blocks.push(block);
+        i += used;
+        continue;
+      }
+      const placed = placedLine(token);
+      if (placed) {
+        flushText();
+        const { block, used } = this.placedBlock(placed, tokens, i + 1, where);
         if (block) blocks.push(block);
         i += used;
         continue;
@@ -1539,8 +1682,10 @@ class Reader {
           const segments = splitRuns(label.rest, " · ").map(lineText);
           choose = { id, givenBy: segments.map(givenByIn).find((given): given is GivenBy => given !== null) ?? null, questions: [] };
         } else if (label.label === "written answer") {
-          const { block, used } = this.labelledAnswer(id, lineText(label.rest), tokens, i + 1, where);
-          if (block) blocks.push(block);
+          const { minutes, runs } = takeMinutes(label.rest);
+          const { block, used } = this.labelledAnswer(id, lineText(runs), tokens, i + 1, where);
+          if (block) blocks.push({ ...block, ...minutesKey(minutes) });
+          if (block && whenIn(lineText(runs))) this.dueSaid.add(blocks[blocks.length - 1] as WrittenAnswerBlock);
           i += used;
         } else if (label.label === "fill in") {
           const { block, used } = this.fillIn(id, label.rest, following, where);
@@ -1548,7 +1693,7 @@ class Reader {
           i += used;
         } else if (label.label === "checklist") {
           if (following?.type === "list") {
-            blocks.push(this.checklist(id, following as Tokens.List));
+            blocks.push(this.checklist(id, following as Tokens.List, takeMinutes(label.rest).minutes));
             i += 1;
           } else {
             this.problems.push(`${where}: a Checklist line needs its items listed under it.`);
@@ -1635,7 +1780,11 @@ class Reader {
     flushText();
     if (choose) this.problems.push(`${where}: a Choose one line needs a table of packs after it.`);
     if (answerPart && !answer) this.problems.push(`${where} is the week’s written answer, but its question couldn’t be found: put the question in its own paragraph.`);
-    return { framing: proseOf(framing, this.counts, this.leftOut), blocks, time, packTable };
+    // A written answer in a section with a Due takes the section's: a due of its own that says otherwise is said, and goes.
+    if (due && blocks.some((block) => block.type === "writtenAnswer" && this.dueSaid.has(block) && block.due !== due)) {
+      this.leftOut.push(`${where}: its written answer is due when the section is, by the section’s “Due:” line, so the due on the answer’s own line is left out.`);
+    }
+    return { framing: proseOf(framing, this.counts, this.leftOut), blocks, time, packTable, due };
   }
 
   /**
@@ -1790,7 +1939,7 @@ class Reader {
 
   // ---- In the session, the hands-on route ----
 
-  inTheSession(id: string, tokens: readonly Token[]): TopBlock {
+  inTheSession(id: string, tokens: readonly Token[]): InTheSessionBlock {
     const at = tokens.findIndex((token) => token.type === "paragraph" && /^\**before you come\b/i.test((token as Tokens.Paragraph).text.trim()));
     const body = at >= 0 ? tokens.slice(0, at) : tokens;
     const beforeYouCome = at >= 0 ? tokens.slice(at) : [];
@@ -1979,9 +2128,13 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
         blocks.push({ id, type: "text", role: "before", heading: text, time, body: proseOf(body, reader.counts, reader.leftOut) });
         break;
       }
-      case "inTheSession":
-        blocks.push(reader.inTheSession(id, lead));
+      case "inTheSession": {
+        // Its minutes in its heading's brackets ("## In the session (10 minutes)"), as the writer writes them.
+        const minutes = minutesWrittenIn(after);
+        const session = reader.inTheSession(id, lead);
+        blocks.push(minutes === null ? session : { ...session, minutes });
         break;
+      }
       case "goFurther":
         blocks.push(reader.goFurther(id, text, lead));
         break;

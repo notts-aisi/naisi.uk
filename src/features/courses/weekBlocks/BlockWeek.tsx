@@ -1859,6 +1859,11 @@ function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext)
           />
         ),
       };
+    // In the session and Go further inside a section are drawn as at the top of a week; neither asks anything.
+    case "inTheSession":
+      return { used: 1, node: <InTheSession block={child} pairs={[]} /> };
+    case "goFurther":
+      return { used: 1, node: <GoFurther block={child} /> };
     // Drawn by a later page: a table.
     default:
       return { used: 1, node: null };

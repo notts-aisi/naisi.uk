@@ -115,6 +115,8 @@ const CHILD_NOUN: Partial<Record<BlockType, string>> = {
   text: "text",
   task: "task",
   linkBox: "link box",
+  inTheSession: "In the session",
+  goFurther: "Go further",
 };
 
 function childPlace(block: WeekBlock, part: number): string {
@@ -136,8 +138,25 @@ function sourceLine(source: Pick<GoFurtherItem, "kind" | "title" | "by" | "date"
   return `${SOURCE_KIND_LABEL[source.kind]}: “${source.title}”${who ? `, ${who}` : ""}.${source.time ? ` ${source.time}.` : ""} ${hostWords(source.url)}`;
 }
 
-/** What a block says, line by line, plainly: what a comparison sets side by side. Never its children. */
+/**
+ * What a block says, line by line, plainly: what a comparison sets side by
+ * side. Never its children. A block's minutes and a section's Due, which only
+ * a block that has them carries, end its lines, so a change to either shows.
+ */
 export function blockLines(block: WeekBlock): string[] {
+  const minutes = block.type === "task" || block.type === "linkBox" ? null : (block as { minutes?: number | null }).minutes;
+  const lines = ownLines(block);
+  if (block.type === "part" && block.due) lines.push(WHEN_LINE[block.due]);
+  if (minutes !== null && minutes !== undefined) lines.push(COMPARE_WORDS.minutes(minutes));
+  if (block.type === "chooseOne") {
+    block.packs.forEach((pack, i) => {
+      if (pack.minutes !== null && pack.minutes !== undefined) lines[i] = `${lines[i]} · ${COMPARE_WORDS.minutes(pack.minutes)}`;
+    });
+  }
+  return lines;
+}
+
+function ownLines(block: WeekBlock): string[] {
   switch (block.type) {
     case "source": {
       const note = runsText(block.note);

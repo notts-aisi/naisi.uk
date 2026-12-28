@@ -162,7 +162,8 @@ function partsNamed(what: string): number[] | "all" | null {
  * What a This week task covers, from its words: the parts it names; or, when
  * it names none, the case study ("Your case study"), the written answer, a
  * pitch or talk inside a part, or getting ready for the session ("Get ready
- * for the hands-on session": In the session's "Before you come").
+ * for the hands-on session": In the session's "Before you come", at the top
+ * of the week or inside a section).
  */
 export function coversFor(what: string, blocks: readonly WeekBlock[]): string[] {
   const parts = partsOf(blocks);
@@ -175,6 +176,7 @@ export function coversFor(what: string, blocks: readonly WeekBlock[]): string[] 
     if (block.type === "inTheSession" && /\bget ready\b|\bbefore you come\b/i.test(what)) out.push(block.id);
     const children = block.type === "part" ? block.blocks : [];
     for (const child of children) {
+      if (child.type === "inTheSession" && /\bget ready\b|\bbefore you come\b/i.test(what)) out.push(child.id);
       if (child.type === "writtenAnswer" && /\bwritten answer\b/i.test(what)) out.push(child.id);
       if (child.type === "cases" && child.talk && new RegExp(`\\b${child.talk.name}\\b`, "i").test(what)) out.push(child.id);
     }

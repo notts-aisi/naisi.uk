@@ -4,11 +4,12 @@ import { isAddressableId } from "@/lib/addressableId";
 import { programmeLedBy } from "@/lib/courses/programmeLead";
 import { weekToMarkdown } from "@/lib/courses/weekBlocks/markdownWrite";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
 import { compareWeeks, comparisonLine, kindsIn } from "@/lib/courses/weekEdit/compare";
 import { readWeekReach, readWeekWork, weekCounts } from "@/lib/courses/weekEdit/counts";
 import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
-import { HISTORY_WORDS } from "@/lib/courses/weekEdit/words";
+import { EDIT_REFUSAL, HISTORY_WORDS } from "@/lib/courses/weekEdit/words";
 import {
   answersOnRemoved,
   holdersFor,
@@ -79,7 +80,9 @@ import { emptyWeekFields, normalizeCourse, normalizeCourseRun, normalizeCourseWe
  * the one save every change to a week's blocks goes through
  * (`saveWeekBlocks`): refused while somebody else holds the week's edit lock
  * (409, naming them), refused when the week changed after the paste was read
- * (409, read it again), and recorded as a save in the week's history with
+ * (409, read it again), refused when it would change what a written answer
+ * somebody has sent is due by, its own due or its section's
+ * (`dueLockedChanges`, 409), and recorded as a save in the week's history with
  * the week as it found it kept first, so a paste can be compared and undone
  * by a restore.
  *
@@ -261,6 +264,9 @@ export async function PUT(req: Request, ctx: Params) {
         if (stored.exists !== loaded.exists || blocksMark(stored.blocks) !== readAgainstMark) {
           return { ok: false, status: 409, body: { error: CHANGED } };
         }
+        // A sent answer keeps the rule it was sent against, whether a section's Due or its own sets it.
+        const locked = dueLockedChanges(stored.blocks, read.blocks, work.sent);
+        if (locked.length > 0) return { ok: false, status: 409, body: { error: EDIT_REFUSAL.dueAfterSent(locked[0].sent) } };
         // The week's first save makes its page, unpublished, as the week editor would.
         return {
           ok: true,

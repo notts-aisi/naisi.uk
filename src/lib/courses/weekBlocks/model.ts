@@ -1,4 +1,5 @@
 import { WEEK_BLOCK_LIMITS as L } from "./limits";
+import { minutesKey, readMinutes } from "./minutes";
 import {
   oneLine,
   proseChars,
@@ -33,9 +34,20 @@ import {
  * plain text), Outcomes, Content note, Part, Cases (the case study), In the
  * session and Go further. A Part holds its own blocks in order: plain Text,
  * Source, Reflection stop, Choose one, Table, Written answer, Cases (a talk
- * or pitch inside the part), Fill-in boxes, Checklist, Task and Link box.
- * Nothing nests deeper than that. Every page calls a Part a SECTION; the
- * store keeps its name, so no stored week changes.
+ * or pitch inside the part), Fill-in boxes, Checklist, Task, Link box, In
+ * the session and Go further. Nothing nests deeper than that. Every page
+ * calls a Part a SECTION; the store keeps its name, so no stored week
+ * changes.
+ *
+ * MINUTES AND WHEN A SECTION IS DUE. Every block that takes a person time
+ * may carry `minutes`, a whole number (`blockMinutes` reads it, one function
+ * for every kind; a Choose one counts as its longest pack). A section's
+ * minutes are never stored: they are its blocks' added up (`minutesOf` in
+ * `sections.ts`). A section may carry `due`, the rule its written answers
+ * take. Both are new: a block stored before them has neither key, reads back
+ * with neither, and reads exactly as it always did. The server writes the
+ * words that follow from them (a time from minutes, an answer's due from its
+ * section's) at every save (`settle.ts`).
  *
  * STABLE IDS. Every block, and every thing a person answers or ticks inside
  * one (a source, a reflection prompt, a pack, a case, a fill-in box, a
@@ -152,7 +164,7 @@ export const TOP_LEVEL_TYPES: readonly BlockType[] = [
 /**
  * The blocks a Part may hold. A Part is what every page calls a SECTION: the
  * word is the pages', never the store's. A Task and a Link box sit only
- * inside one.
+ * inside one; In the session and Go further sit inside one or at the top.
  */
 export const PART_CHILD_TYPES: readonly BlockType[] = [
   "text",
@@ -166,6 +178,8 @@ export const PART_CHILD_TYPES: readonly BlockType[] = [
   "checklist",
   "task",
   "linkBox",
+  "inTheSession",
+  "goFurther",
 ];
 
 /**
@@ -312,8 +326,20 @@ export type SourceFields = {
   note: Run[];
 };
 
-/** One source on the path. Its id is what a tick and a rating key on. */
-export type SourceBlock = { id: string; type: "source" } & SourceFields;
+/**
+ * How long a block takes, in whole minutes (0 to `maxBlockMinutes`). ABSENT
+ * (or null) when nobody has said: the kinds that gained it after weeks were
+ * stored keep no key at all until a save gives them one, so a week stored
+ * before reads back exactly as it was. Read through `blockMinutes`.
+ */
+export type BlockMinutes = { minutes?: number | null };
+
+/**
+ * One source on the path. Its id is what a tick and a rating key on. Its
+ * `minutes` and its `time` say one thing (`timeTextFor`); a Go further item,
+ * never counted, has no minutes.
+ */
+export type SourceBlock = { id: string; type: "source" } & SourceFields & BlockMinutes;
 
 export type ReflectionPrompt = { id: string; text: string };
 
@@ -322,7 +348,7 @@ export type ReflectionBlock = {
   id: string;
   type: "reflection";
   prompts: ReflectionPrompt[];
-};
+} & BlockMinutes;
 
 /**
  * One option in a Choose one: a name, what to read (one line with as many
@@ -340,6 +366,8 @@ export type Pack = {
   note: Run[];
   /** What to read, as written: its links and the words around them. */
   read: Run[];
+  /** How long this pack takes, when said: the Choose one counts as its longest (`blockMinutes`). */
+  minutes?: number | null;
 };
 
 /**
@@ -421,8 +449,14 @@ export type WrittenAnswerBlock = {
   /** What a strong answer does ("A strong answer ..."), or none. */
   guidance: Prose;
   words: WordRange | null;
+  /**
+   * When it is due. Inside a section that has a Due of its own
+   * (`PartBlock.due`), always that section's: the server writes it so at
+   * every save (`settleWeekBlocks`), so every reader of an answer's due
+   * reads the section's.
+   */
   due: When;
-};
+} & BlockMinutes;
 
 export type Case = {
   id: string;
@@ -473,7 +507,7 @@ export type CasesBlock = {
   groups: CaseGroup[];
   /** The lines under the cases ("If a case weighs on you, swap it."), or none. */
   note: Prose;
-};
+} & BlockMinutes;
 
 export type FillInBox = { id: string; label: string };
 
@@ -487,7 +521,7 @@ export type FillInBlock = {
   /** "My action plan". */
   title: string;
   groups: FillInGroup[];
-};
+} & BlockMinutes;
 
 /** The existing checklist item's shape (`ChecklistItem` in `courses.ts`). */
 export type BlockChecklistItem = {
@@ -502,9 +536,13 @@ export type ChecklistBlock = {
   id: string;
   type: "checklist";
   items: BlockChecklistItem[];
-};
+} & BlockMinutes;
 
-/** A short paragraph on what happens in the session. Behind sign-in. */
+/**
+ * A short paragraph on what happens in the session. Behind sign-in. At the
+ * top of a week or inside a section; it asks nothing either way, and its
+ * minutes count toward the section that holds it.
+ */
 export type InTheSessionBlock = {
   id: string;
   type: "inTheSession";
@@ -515,7 +553,7 @@ export type InTheSessionBlock = {
    * that says "Get ready" covers it.
    */
   beforeYouCome: Prose;
-};
+} & BlockMinutes;
 
 /**
  * One Go further item: a source with one line on why. A source with no
@@ -524,7 +562,7 @@ export type InTheSessionBlock = {
  */
 export type GoFurtherItem = Omit<SourceFields, "note"> & { why: Run[] };
 
-/** Optional sources, never counted in time or progress. */
+/** Optional sources, never counted in time or progress, at the top of a week or inside a section. */
 export type GoFurtherBlock = {
   id: string;
   type: "goFurther";
@@ -607,7 +645,9 @@ export type PartChild =
   | FillInBlock
   | ChecklistBlock
   | TaskBlock
-  | LinkBoxBlock;
+  | LinkBoxBlock
+  | InTheSessionBlock
+  | GoFurtherBlock;
 
 /** A step of the path: a heading, its time, framing text, then its blocks in order. */
 export type PartBlock = {
@@ -618,11 +658,21 @@ export type PartBlock = {
   /**
    * What the heading's brackets say, as the boards draw it beside the part:
    * a time ("About 25 minutes"), or, for the written answer's part, its
-   * word range ("250 to 350 words"). "" when there are none.
+   * word range ("250 to 350 words"). "" when there are none. Once every
+   * block of it that takes time carries minutes, the server writes it from
+   * their sum at each save (`settleWeekBlocks`): nobody types a section's
+   * total.
    */
   time: string;
   framing: Prose;
   blocks: PartChild[];
+  /**
+   * When the section is due, set once on the section: a written answer in
+   * it takes this. ABSENT (or null) when it has none, as on every section
+   * stored before it existed: then when the section is due is worked out
+   * from what it holds, as it always was (`sectionWhen`).
+   */
+  due?: When | null;
 };
 
 export type TopBlock =
@@ -885,7 +935,7 @@ function readContentNote(raw: Raw, id: string): ContentNoteBlock | null {
 
 function readSource(raw: Raw, id: string): SourceBlock | null {
   const fields = sourceFields(raw);
-  return fields ? { id, type: "source", ...fields } : null;
+  return fields ? { id, type: "source", ...fields, ...minutesKey(raw.minutes) } : null;
 }
 
 function readReflection(raw: Raw, id: string, seen: Seen): ReflectionBlock | null {
@@ -900,7 +950,7 @@ function readReflection(raw: Raw, id: string, seen: Seen): ReflectionBlock | nul
     prompts.push({ id: promptId, text });
   }
   if (prompts.length < L.minReflectionPrompts) return null;
-  return { id, type: "reflection", prompts };
+  return { id, type: "reflection", prompts, ...minutesKey(raw.minutes) };
 }
 
 function readChooseOne(raw: Raw, id: string, seen: Seen): ChooseOneBlock | null {
@@ -919,6 +969,7 @@ function readChooseOne(raw: Raw, id: string, seen: Seen): ChooseOneBlock | null 
       time: oneLine(pack.time, L.sourceTime),
       note: sanitizeRuns(pack.note, L.inlineChars),
       read,
+      ...minutesKey(pack.minutes),
     });
   }
   if (packs.length < L.minPacks) return null;
@@ -986,6 +1037,7 @@ function readWrittenAnswer(raw: Raw, id: string, seen: Seen): WrittenAnswerBlock
     guidance: sanitizeProse(raw.guidance),
     words: readWords(raw.words),
     due: asWhen(raw.due, "dayBefore"),
+    ...minutesKey(raw.minutes),
   };
 }
 
@@ -1041,6 +1093,7 @@ function readCases(raw: Raw, id: string, seen: Seen, inPart: boolean): CasesBloc
     startLabel: oneLine(raw.startLabel, L.casesColumn) || "Start here",
     groups,
     note: sanitizeProse(raw.note),
+    ...minutesKey(raw.minutes),
   };
 }
 
@@ -1066,7 +1119,7 @@ function readFillIn(raw: Raw, id: string, seen: Seen): FillInBlock | null {
     groups.push({ heading, boxes });
   }
   if (groups.length === 0) return null;
-  return { id, type: "fillIn", title: oneLine(raw.title, L.fillInTitle), groups };
+  return { id, type: "fillIn", title: oneLine(raw.title, L.fillInTitle), groups, ...minutesKey(raw.minutes) };
 }
 
 function readChecklist(raw: Raw, id: string, seen: Seen): ChecklistBlock | null {
@@ -1082,13 +1135,13 @@ function readChecklist(raw: Raw, id: string, seen: Seen): ChecklistBlock | null 
     items.push({ id: itemId, title, ...(detail ? { detail } : {}), mirrorToMyWork: item.mirrorToMyWork === true });
   }
   if (items.length === 0) return null;
-  return { id, type: "checklist", items };
+  return { id, type: "checklist", items, ...minutesKey(raw.minutes) };
 }
 
 function readInTheSession(raw: Raw, id: string): InTheSessionBlock | null {
   const body = sanitizeProse(raw.body);
   const beforeYouCome = sanitizeProse(raw.beforeYouCome);
-  return body.length > 0 || beforeYouCome.length > 0 ? { id, type: "inTheSession", body, beforeYouCome } : null;
+  return body.length > 0 || beforeYouCome.length > 0 ? { id, type: "inTheSession", body, beforeYouCome, ...minutesKey(raw.minutes) } : null;
 }
 
 function readGoFurther(raw: Raw, id: string): GoFurtherBlock | null {
@@ -1116,11 +1169,6 @@ function readHandsOn(raw: Raw, id: string): HandsOnBlock | null {
   const body = sanitizeProse(raw.body, L.proseChars * 2);
   if (body.length === 0) return null;
   return { id, type: "handsOn", heading: oneLine(raw.heading, L.handsOnHeading), body };
-}
-
-/** A whole number of minutes, 0 to the cap, or null for none (or one that cannot be trusted). */
-function readMinutes(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= L.maxBlockMinutes ? value : null;
 }
 
 function readTask(raw: Raw, id: string): TaskBlock | null {
@@ -1213,6 +1261,8 @@ function readPart(raw: Raw, id: string, seen: Seen): PartBlock | null {
     const block = readBlock(value, seen, true);
     if (block) blocks.push(block as PartChild);
   }
+  // A section's own Due is kept only when it is one of the three: none is no key at all, as before it existed.
+  const due = WHENS.includes(raw.due as When) ? (raw.due as When) : null;
   return {
     id,
     type: "part",
@@ -1220,6 +1270,7 @@ function readPart(raw: Raw, id: string, seen: Seen): PartBlock | null {
     time: oneLine(raw.time, L.partTime),
     framing: sanitizeProse(raw.framing),
     blocks,
+    ...(due ? { due } : {}),
   };
 }
 
@@ -1296,6 +1347,42 @@ export function allBlocks(blocks: readonly WeekBlock[]): WeekBlock[] {
 /** The parts of a week, in order: part N is `parts[N - 1]`. */
 export function partsOf(blocks: readonly WeekBlock[]): PartBlock[] {
   return blocks.filter((block): block is PartBlock => block.type === "part");
+}
+
+/**
+ * Whether a block takes a person time: everything they read, tick, write,
+ * pick, prepare or do, and In the session. Words alone (a paragraph, a
+ * table) take none, and nor does Go further, which is never counted.
+ */
+export function takesTime(block: WeekBlock): boolean {
+  return (
+    block.type === "source" ||
+    block.type === "reflection" ||
+    block.type === "chooseOne" ||
+    block.type === "writtenAnswer" ||
+    block.type === "cases" ||
+    block.type === "fillIn" ||
+    block.type === "checklist" ||
+    block.type === "task" ||
+    block.type === "linkBox" ||
+    block.type === "inTheSession"
+  );
+}
+
+/**
+ * How long a block takes, in whole minutes, or null when nobody has said:
+ * THE ONE READER of `minutes`, for every kind. A Choose one counts as its
+ * longest pack, and only once every pack says how long it is (a person takes
+ * one of them, and could take any). Null for a block that takes no time.
+ */
+export function blockMinutes(block: WeekBlock): number | null {
+  if (!takesTime(block)) return null;
+  if (block.type === "chooseOne") {
+    const each = block.packs.map((pack) => readMinutes(pack.minutes));
+    if (each.length === 0 || each.some((minutes) => minutes === null)) return null;
+    return Math.max(...(each as number[]));
+  }
+  return readMinutes((block as { minutes?: unknown }).minutes);
 }
 
 /** What kind of thing an id names, for the paste's matching and its checks. */
@@ -1409,9 +1496,9 @@ function placeOf(block: WeekBlock, partNumber: number | null): string {
     case "contentNote":
       return "The content note";
     case "inTheSession":
-      return "In the session";
+      return inPart ? `${inPart}’s In the session` : "In the session";
     case "goFurther":
-      return "Go further";
+      return inPart ? `${inPart}’s Go further` : "Go further";
     case "handsOn":
       return "The hands-on route";
     case "text":
@@ -1528,6 +1615,9 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
       tooLong(where, "the time", block.time, L.partTime, out);
       tooMany(where, "blocks", block.blocks.length, L.maxPartBlocks, out);
       proseProblems(where, block.framing, out);
+      if (block.due !== undefined && block.due !== null && !WHENS.includes(block.due)) {
+        out.push(`${where}: when a section is due is before the session, by the end of the day before, or at the session.`);
+      }
       for (const child of block.blocks) {
         if (!PART_CHILD_TYPES.includes(child.type)) out.push(`${where} holds something a part cannot.`);
         blockProblems(child, partNumber, out);
@@ -1535,6 +1625,7 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
       break;
     case "source":
       sourceProblems(where, block, out);
+      minutesProblems(where, block.minutes ?? null, out);
       break;
     case "reflection":
       if (block.prompts.length < L.minReflectionPrompts || block.prompts.length > L.maxReflectionPrompts) {
@@ -1544,6 +1635,7 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
         if (!prompt.text) out.push(`${where} has an empty prompt.`);
         tooLong(where, "a prompt", prompt.text, L.reflectionPrompt, out);
       }
+      minutesProblems(where, block.minutes ?? null, out);
       break;
     case "chooseOne":
       if (block.packs.length < L.minPacks) out.push(`${where}: a Choose one needs at least ${L.minPacks} packs to choose from.`);
@@ -1561,6 +1653,7 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
         tooLong(at, "the time", pack.time, L.sourceTime, out);
         runsProblems(at, "the note", pack.note, L.inlineChars, out);
         runsProblems(at, "what to read", pack.read, L.packRead, out);
+        minutesProblems(at, pack.minutes ?? null, out);
       }
       break;
     case "table":
@@ -1585,6 +1678,7 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
       if (block.words && (block.words.min < 1 || block.words.min > block.words.max || block.words.max > L.maxAnswerWords)) {
         out.push(`${where}: the word range has to run from a smaller number to a larger one, at most ${L.maxAnswerWords}.`);
       }
+      minutesProblems(where, block.minutes ?? null, out);
       break;
     case "cases": {
       if (block.groups.length === 0 && !block.talk) out.push(`${where} has no cases and no talk.`);
@@ -1616,6 +1710,7 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
           tooLong(at, "the content note", item.contentNote, L.caseContentNote, out);
         }
       }
+      minutesProblems(where, block.minutes ?? null, out);
       break;
     }
     case "fillIn": {
@@ -1629,6 +1724,7 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
         tooLong(where, "a heading", group.heading, L.fillInHeading, out);
         for (const box of group.boxes) tooLong(where, "a box’s label", box.label, L.fillInLabel, out);
       }
+      minutesProblems(where, block.minutes ?? null, out);
       break;
     }
     case "checklist":
@@ -1638,6 +1734,7 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
         tooLong(where, "an item", item.title, L.checklistItemTitle, out);
         tooLong(where, "an item’s detail", item.detail ?? "", L.checklistItemDetail, out);
       }
+      minutesProblems(where, block.minutes ?? null, out);
       break;
     case "inTheSession":
       if (block.body.length === 0 && block.beforeYouCome.length === 0) out.push(`${where} is empty.`);
@@ -1647,6 +1744,7 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
       if (block.beforeYouCome.length > 0 && !/^before you come\b/i.test(firstLine(block.beforeYouCome))) {
         out.push(`${where}: what to do before you come starts with a line that begins “Before you come”.`);
       }
+      minutesProblems(where, block.minutes ?? null, out);
       break;
     case "goFurther":
       tooLong(where, "the heading", block.heading, L.goFurtherHeading, out);

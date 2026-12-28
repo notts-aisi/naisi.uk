@@ -61,6 +61,8 @@ export const EDIT_REFUSAL = {
   oneLine: (where: string) => `${where} is one line: no new paragraphs or lists.`,
   dueAfterSent: (sent: number) =>
     `${plural(sent, "person has", "people have")} sent this answer already, so when it’s due stays as it is: it’s what ${sent === 1 ? "their answer was" : "their answers were"} sent against.`,
+  /** A written answer inside a section with a Due of its own takes the section's. */
+  dueOnSection: "When this answer is due is set on its section, so it can’t be changed on the answer.",
   notBlocks: "This week isn’t written as blocks, so there’s nothing to change in place. Paste the week instead.",
   noPage: "This week has no page yet. Paste the week to make it.",
   /** The week as stored holds items its reader leaves out (over a cap, unreadable): an edit or restore would drop them. */

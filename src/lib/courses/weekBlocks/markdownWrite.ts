@@ -5,7 +5,9 @@ import {
   type ChooseOneBlock,
   type FillInBlock,
   type GivenBy,
+  type GoFurtherBlock,
   type GoFurtherItem,
+  type InTheSessionBlock,
   type LinkBoxBlock,
   type PartBlock,
   type PartChild,
@@ -20,6 +22,7 @@ import {
   type When,
   type WrittenAnswerBlock,
 } from "./model";
+import { minutesWritten, timeTextFor } from "./minutes";
 import type { Prose, Run, TableCell } from "./prose";
 
 /**
@@ -44,6 +47,16 @@ import type { Prose, Run, TableCell } from "./prose";
  * get ready for), this writes one: "**Choose one** · given out by your
  * facilitator", "**Written answer** · 250 to 350 words · due by the end of
  * the day before the session", "**Talk:** a 2-minute pitch".
+ *
+ * MINUTES AND A SECTION'S DUE are written only where a block has them, so a
+ * week stored before they existed is written exactly as it always was. A
+ * source's and a pack's minutes are their time, as the guide writes one ("20
+ * minutes"); a block with no time of its own says them at the end of the
+ * line that opens it ("**Reflect** · 10 minutes", "**Checklist** · 5
+ * minutes"), In the session at the top in its heading's brackets. A section's
+ * Due is a line straight under its heading ("**Due:** before the session"),
+ * and a written answer in such a section says no due of its own: it takes
+ * the section's.
  *
  * Pure. Nothing here reads a clock or a store.
  */
@@ -83,9 +96,19 @@ function whenWords(when: When, n: number, options: WriteOptions): string {
 
 /** A written answer's due words: "due by the end of the day before the session". */
 function dueWords(when: When, options: WriteOptions): string {
-  if (when === "before") return "due before the session";
-  if (when === "atSession") return "due at the session";
-  return `due ${dayBeforeWords(options.dayBeforeTime)} the session`;
+  return `due ${whenLine(when, options)}`;
+}
+
+/** When something is due, as a line says it: "before the session", "by noon the day before the session", "at the session". */
+function whenLine(when: When, options: WriteOptions): string {
+  if (when === "before") return "before the session";
+  if (when === "atSession") return "at the session";
+  return `${dayBeforeWords(options.dayBeforeTime)} the session`;
+}
+
+/** " · 10 minutes" at the end of a block's opening line, or nothing for a block with no minutes. */
+function minutesAfter(minutes: number | null | undefined): string {
+  return minutes === null || minutes === undefined ? "" : ` · ${minutesWritten(minutes)}`;
 }
 
 /** How a Choose one or a talk says who gives it out. */
@@ -299,26 +322,32 @@ function thisWeek(block: ThisWeekBlock, n: number, options: WriteOptions): strin
  * Ada Example, 2024. 22 minutes. A note." (and "**Read:** METR's time
  * horizons. Start with ..." for a source with no link of its own).
  */
-function sourceLine(source: Omit<SourceFields, "note"> & { note: readonly Run[] }): string {
+function sourceLine(source: Omit<SourceFields, "note"> & { note: readonly Run[]; minutes?: number | null }): string {
   const kind = `**${SOURCE_KIND_LABEL[source.kind]}:**`;
   const note = source.note.length > 0 ? ` ${runsToMarkdown(source.note)}` : "";
   // With no link of its own, words before the title are the kind's own ("**Listen, after the session:**").
   if (!source.url) {
     const label = source.lead ? `**${SOURCE_KIND_LABEL[source.kind]}, ${escapeMarkdownText(source.lead)}:**` : kind;
-    return `${label} ${escapeMarkdownText(source.title)}.${note}`;
+    return `${label} ${escapeMarkdownText(source.title)}.${note}${minutesAfter(source.minutes)}`;
   }
   const lead = source.lead ? `${escapeMarkdownText(source.lead)} ` : "";
   const who = [source.by, source.date].filter(Boolean).map((part) => escapeMarkdownText(part)).join(", ");
-  const time = source.time ? ` ${escapeMarkdownText(source.time)}.` : "";
+  const said = timeTextFor(source.minutes, source.time);
+  const time = said ? ` ${escapeMarkdownText(said)}.` : "";
   // What a notebook needs to run, and only a notebook's: the reader takes the
   // sentence back only for a notebook, so on any other kind it would come
   // back as part of the note, and the week pasted back would not be the week.
   const compute = source.kind === "notebook" && source.compute ? ` ${escapeMarkdownText(source.compute)}.` : "";
-  return `${kind} ${lead}[${escapeMarkdownText(source.title)}](${destination(source.url)})${who ? `, ${who}` : ""}.${time}${compute}${note}`;
+  return `${kind} ${lead}[${escapeMarkdownText(source.title)}](${destination(source.url)})${who ? `, ${who}` : ""}.${time}${compute}${note}${minutesAfter(source.minutes)}`;
 }
 
 function reflection(block: ReflectionBlock): string[] {
-  return [`**Reflect**${idMark(block.id)}`, block.prompts.map((prompt) => `- ${plain(prompt.text)}${idMark(prompt.id)}`).join("\n")];
+  return [`**Reflect**${minutesAfter(block.minutes)}${idMark(block.id)}`, block.prompts.map((prompt) => `- ${plain(prompt.text)}${idMark(prompt.id)}`).join("\n")];
+}
+
+/** A pack's time as written out: its own words, or the house's for its minutes (`timeTextFor`). */
+function packTime(pack: { time: string; minutes?: number | null }): string {
+  return timeTextFor(pack.minutes, pack.time);
 }
 
 /** A Choose one written as a table: its line, its questions, then a row per pack. */
@@ -331,9 +360,13 @@ function chooseOneTable(block: ChooseOneBlock): string[] {
     { runs: [{ text: "Read" }] },
     { runs: [{ text: "Time" }] },
   ];
-  const rows = block.packs.map((pack) => ({
-    cells: [{ runs: [{ text: pack.name }] }, ...(withNote ? [{ runs: pack.note }] : []), { runs: pack.read }, { runs: pack.time ? [{ text: pack.time }] : [] }],
-  }));
+  // A pack's minutes, when it has them, end its Time cell (" · 20 minutes").
+  const rows = block.packs.map((pack) => {
+    const time = `${packTime(pack)}${minutesAfter(pack.minutes)}`.trim();
+    return {
+      cells: [{ runs: [{ text: pack.name }] }, ...(withNote ? [{ runs: pack.note }] : []), { runs: pack.read }, { runs: time ? [{ text: time }] : [] }],
+    };
+  });
   return [head, ...proseToMarkdown(block.questions), tableLines(header, rows, block.packs.map((pack) => pack.id), 0)];
 }
 
@@ -341,7 +374,10 @@ function chooseOneTable(block: ChooseOneBlock): string[] {
 function chooseOneItem(block: ChooseOneBlock, marker: string): string {
   const pad = " ".repeat(marker.length);
   const head = `${marker}**${SOURCE_KIND_LABEL[block.kind]}:** ${escapeMarkdownText(block.title)}${block.time ? `, ${escapeMarkdownText(block.time)}` : ""}:${idMark(block.id)}`;
-  const options = block.packs.map((pack) => `${pad}- ${runsToMarkdown(pack.read)}${pack.note.length > 0 ? `, ${runsToMarkdown(pack.note)}` : ""}${idMark(pack.id)}`);
+  // An option's minutes, when it has them, end its line (" · 20 minutes"); an option keeps no time in words, as the guide's lists write none.
+  const options = block.packs.map(
+    (pack) => `${pad}- ${runsToMarkdown(pack.read)}${pack.note.length > 0 ? `, ${runsToMarkdown(pack.note)}` : ""}${minutesAfter(pack.minutes)}${idMark(pack.id)}`,
+  );
   return [head, ...options].join("\n");
 }
 
@@ -349,12 +385,13 @@ function table(block: TableBlock): string[] {
   return [`{#${block.id}}`, tableLines(block.header, block.rows)];
 }
 
-function writtenAnswer(block: WrittenAnswerBlock, options: WriteOptions): string[] {
+/** A written answer; in a section with a Due of its own (`sectionDue`) it says none: it takes the section's. */
+function writtenAnswer(block: WrittenAnswerBlock, options: WriteOptions, sectionDue: When | null): string[] {
   const head = [
     "**Written answer**",
     ...(block.words ? [`${block.words.min} to ${block.words.max} words`] : []),
-    dueWords(block.due, options),
-  ].join(" · ");
+    ...(sectionDue ? [] : [dueWords(block.due, options)]),
+  ].join(" · ") + minutesAfter(block.minutes);
   const turn = inTurn();
   const prompt = turn.prose(block.prompt);
   const boxes = block.boxes.length > 0
@@ -365,7 +402,7 @@ function writtenAnswer(block: WrittenAnswerBlock, options: WriteOptions): string
 
 function talkLine(block: CasesBlock, withId: boolean): string {
   const talk = block.talk ? `a ${block.talk.minutes}-minute ${escapeMarkdownText(block.talk.name)}` : "none";
-  return `**Talk:** ${talk} · ${GIVEN_WORDS[block.givenBy]}${withId ? idMark(block.id) : ""}`;
+  return `**Talk:** ${talk} · ${GIVEN_WORDS[block.givenBy]}${minutesAfter(block.minutes)}${withId ? idMark(block.id) : ""}`;
 }
 
 /** The cases as one table: a group column when they have groups, Case, What happened and the start column. */
@@ -408,12 +445,12 @@ function fillIn(block: FillInBlock): string[] {
     const pad = " ".repeat(number.length);
     return [`${number}${plain(group.heading)}`, ...group.boxes.map((box) => `${pad}- ${plain(box.label)}${idMark(box.id)}`)].join("\n");
   });
-  return [`**Fill in${block.title ? `: ${escapeMarkdownText(block.title)}` : ""}**${idMark(block.id)}`, groups.join("\n")];
+  return [`**Fill in${block.title ? `: ${escapeMarkdownText(block.title)}` : ""}**${minutesAfter(block.minutes)}${idMark(block.id)}`, groups.join("\n")];
 }
 
 function checklist(block: ChecklistBlock): string[] {
   const items = block.items.map((item) => `- [ ] ${plain(item.title)}${idMark(item.id)}${item.detail ? `\n  ${plain(item.detail)}` : ""}`);
-  return [`**Checklist**${idMark(block.id)}`, items.join("\n")];
+  return [`**Checklist**${minutesAfter(block.minutes)}${idMark(block.id)}`, items.join("\n")];
 }
 
 /** What finishes a task, as its Settings line says it: "a link and a short answer of up to 80 words". */
@@ -423,11 +460,6 @@ const CLOSES_WRITTEN: Record<TaskCloses, string> = {
   answer: "a short answer",
   "link-and-answer": "a link and a short answer",
 };
-
-/** "30 minutes", "1 minute". */
-function minutesWritten(minutes: number): string {
-  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
-}
 
 /**
  * A task: its line with its title and id, its Settings line (what finishes
@@ -467,18 +499,41 @@ function goFurtherItem(item: GoFurtherItem): string {
   return sourceLine({ ...item, note: item.why });
 }
 
-function partChildren(blocks: readonly PartChild[], options: WriteOptions, before: ListMark | null = null): string[] {
+/**
+ * In the session inside a section: its line, bold and with its id (and its
+ * minutes, when it has them), then its paragraphs and what to do before you
+ * come. Hands back the marker of the list its words end on.
+ */
+function inTheSessionInPart(block: InTheSessionBlock): { lines: string[]; last: ListMark | null } {
+  const turn = inTurn();
+  const lines = [`**In the session**${minutesAfter(block.minutes)}${idMark(block.id)}`, ...turn.prose(block.body), ...turn.prose(block.beforeYouCome)];
+  return { lines, last: turn.mark() };
+}
+
+/** Go further inside a section: its heading in bold with its id, its introduction, then its list. */
+function goFurtherInPart(block: GoFurtherBlock): { lines: string[]; last: ListMark | null } {
+  const turn = inTurn();
+  const lines = [
+    `**${escapeMarkdownText(block.heading || "Go further (optional)")}**${idMark(block.id)}`,
+    ...turn.prose(block.intro),
+    turn.list("ul", block.items.map(goFurtherItem)),
+  ];
+  return { lines, last: turn.mark() };
+}
+
+function partChildren(blocks: readonly PartChild[], options: WriteOptions, before: ListMark | null = null, sectionDue: When | null = null): string[] {
   const out: string[] = [];
-  // The marker of the list a task's words ended on, for a list of sources straight after it.
-  let afterTask: ListMark | null = null;
+  // The marker of the list a block's own words ended on (a task's, In the session's, Go further's), for a list of sources straight after it.
+  let afterWords: ListMark | null = null;
+  const endsInWords = (child: PartChild) => child.type === "task" || child.type === "inTheSession" || child.type === "goFurther";
   for (let i = 0; i < blocks.length; i += 1) {
     const block = blocks[i];
     const isListed = (child: PartChild | undefined) => child?.type === "source" || (child?.type === "chooseOne" && child.form === "list");
     if (isListed(block)) {
       // Neighbouring sources (and a list of options to choose from) are one numbered list, as the guide writes them.
       const items: string[] = [];
-      // Straight after a numbered list in the part's framing, or in a task's words, a new marker keeps the two apart.
-      const mark = i === 0 ? listMark("ol", before) : blocks[i - 1].type === "task" ? listMark("ol", afterTask) : ".";
+      // Straight after a numbered list in the part's framing, or in a block's own words, a new marker keeps the two apart.
+      const mark = i === 0 ? listMark("ol", before) : endsInWords(blocks[i - 1]) ? listMark("ol", afterWords) : ".";
       let n = 1;
       for (; isListed(blocks[i]); i += 1) {
         const child = blocks[i];
@@ -505,7 +560,7 @@ function partChildren(blocks: readonly PartChild[], options: WriteOptions, befor
         out.push(...table(block));
         break;
       case "writtenAnswer":
-        out.push(...writtenAnswer(block, options));
+        out.push(...writtenAnswer(block, options, sectionDue));
         break;
       case "cases":
         out.push(...cases(block, true));
@@ -519,12 +574,24 @@ function partChildren(blocks: readonly PartChild[], options: WriteOptions, befor
       case "task": {
         const written = task(block);
         out.push(...written.lines);
-        afterTask = written.last;
+        afterWords = written.last;
         break;
       }
       case "linkBox":
         out.push(...linkBox(block));
         break;
+      case "inTheSession": {
+        const written = inTheSessionInPart(block);
+        out.push(...written.lines);
+        afterWords = written.last;
+        break;
+      }
+      case "goFurther": {
+        const written = goFurtherInPart(block);
+        out.push(...written.lines);
+        afterWords = written.last;
+        break;
+      }
       default:
         break;
     }
@@ -534,10 +601,13 @@ function partChildren(blocks: readonly PartChild[], options: WriteOptions, befor
 
 function part(block: PartBlock, number: number, options: WriteOptions): string[] {
   const framing = proseOut(block.framing, null);
+  const due = block.due ?? null;
   return [
     `### Part ${number}: ${plain(block.title)}${block.time ? bracketTime(block.time) : ""}${idMark(block.id)}`,
+    // A section's own Due: one line straight under its heading.
+    ...(due ? [`**Due:** ${whenLine(due, options)}`] : []),
     ...framing.lines,
-    ...partChildren(block.blocks, options, framing.last),
+    ...partChildren(block.blocks, options, framing.last, due),
   ];
 }
 
@@ -574,7 +644,8 @@ function topBlock(block: TopBlock, partNumber: number, underWhy: boolean, weekNu
       return cases(block, false);
     case "inTheSession": {
       const turn = inTurn();
-      return [`## In the session${idMark(block.id)}`, ...turn.prose(block.body), ...turn.prose(block.beforeYouCome)];
+      const minutes = block.minutes === null || block.minutes === undefined ? "" : ` (${minutesWritten(block.minutes)})`;
+      return [`## In the session${minutes}${idMark(block.id)}`, ...turn.prose(block.body), ...turn.prose(block.beforeYouCome)];
     }
     case "goFurther": {
       const turn = inTurn();

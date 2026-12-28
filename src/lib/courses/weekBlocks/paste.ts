@@ -3,6 +3,7 @@ import { foundRows, thingsToCheck, type FoundRow } from "./found";
 import { readWeekMarkdown } from "./markdownRead";
 import { finishWeekBlocks, mergeWeekIds } from "./merge";
 import { dayBeforeWords } from "./markdownWrite";
+import { settleWeekBlocks } from "./settle";
 import { applyWhoChooses, whoChoosesRows, type WhoChoosesOverride, type WhoChoosesRow } from "./whoChooses";
 import {
   newWeekItemId,
@@ -24,6 +25,12 @@ import {
  * words, then changed where the author changed it in the check
  * (`whoChooses`, by the block's place: `./whoChooses.ts`), before the ids
  * are settled, so Read it and Save apply the same change to the same read.
+ *
+ * WHAT THE SERVER WRITES FROM NUMBERS is written here too, so Read it shows
+ * what Save stores: the week is settled (`settleWeekBlocks`: a section's time
+ * from its blocks' minutes, an answer's due from its section's). Where a
+ * section's or Before the session's time as written gives way to what it
+ * adds up to, the check says so.
  *
  * Pure: the route reads the stored week and counts the answers on what the
  * paste would take out (`removed`).
@@ -68,7 +75,8 @@ export function readPastedWeek(input: {
   const parsed = readWeekMarkdown(input.markdown);
   const chosen = applyWhoChooses(parsed.blocks, input.whoChooses ?? []);
   const merged = mergeWeekIds(input.stored, chosen.blocks, input.mint ?? newWeekItemId);
-  const finished = finishWeekBlocks(merged.blocks);
+  const unsettled = finishWeekBlocks(merged.blocks);
+  const finished = settleWeekBlocks(unsettled);
   const problems = [...parsed.problems, ...chosen.problems, ...weekBlocksProblems(finished)];
   if (parsed.weekNumber !== null && parsed.weekNumber !== input.weekNumber) {
     problems.unshift(
@@ -90,6 +98,7 @@ export function readPastedWeek(input: {
     checks: [
       ...thingsToCheck({ markdown: input.markdown, blocks, packTables: parsed.packTables, leftOut: parsed.leftOut }),
       ...dueCheck(parsed.dayBeforeSaid, input.dayBeforeTime ?? null),
+      ...timesWorkedOut(unsettled, finished),
     ],
     problems: [...new Set(problems)],
     removed: merged.removed,
@@ -97,6 +106,28 @@ export function readPastedWeek(input: {
     minted: merged.minted,
     whoChooses: whoChoosesRows({ read: finished, start: parsed.blocks, rules: parsed.choices, stored: input.stored }),
   };
+}
+
+/**
+ * Each section, and Before the session, whose time as the Markdown wrote it
+ * gives way to what it adds up to, now that every block of it carries
+ * minutes: "Part 2 said “About 25 minutes”; what it holds adds up to “About
+ * 22 minutes”, which is its time now."
+ */
+function timesWorkedOut(read: readonly WeekBlock[], settled: readonly WeekBlock[]): string[] {
+  const out: string[] = [];
+  let part = 0;
+  read.forEach((block, i) => {
+    const now = settled[i];
+    if (block.type === "part") part += 1;
+    if (!now || now.type !== block.type || !("time" in block) || !("time" in now) || !block.time || block.time === now.time) return;
+    if (block.type === "part") {
+      out.push(`Part ${part} said “${block.time}”; what it holds adds up to “${now.time}”, which is its time now.`);
+    } else if (block.type === "text" && block.role === "before") {
+      out.push(`Before the session said “${block.time}”; the sections before the session add up to “${now.time}”, which is its time now.`);
+    }
+  });
+  return out;
 }
 
 /**
