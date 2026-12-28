@@ -273,6 +273,29 @@ describe("1. the place, as the lead and as an admin", () => {
     const account = read("users/pat");
     assert.deepEqual([account.role, account.approvedBy], ["member", "tess"]);
   });
+
+  // ADDED: the approval records who gave the place and when, as an offer's approval records its decider
+  // (`approveWaiting`: `approvedBy`, `approvedAt`); an account whose university address is not confirmed is refused and
+  // nothing about it is recorded.
+  for (const who of ["tess", "zach"]) {
+    test(`${who}: the approval names who added them and when, exactly as an offer's does; unconfirmed, refused and nothing recorded`, async () => {
+      fresh();
+      const done = await press(who, later("pat"));
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+      const account = read("users/pat");
+      assert.deepEqual([account.role, account.approvedBy], ["member", who]);
+      assert.ok(account.approvedAt instanceof Date && account.approvedAt.getTime() === NOW.getTime(), "the moment of the add");
+      assert.ok(!("rejectedAt" in account) && !("rejectedBy" in account));
+
+      const wenBefore = read("users/wen");
+      assert.equal(wenBefore.role, "pending");
+      const before = everything();
+      const refused = await press(who, later("wen"));
+      assert.deepEqual([refused.status, refused.body.error], [409, words.waitingUnconfirmed("Wen")]);
+      assert.equal(everything(), before, "nothing written");
+      assert.ok(!("approvedBy" in read("users/wen")) && !("approvedAt" in read("users/wen")), "no approval recorded");
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------
