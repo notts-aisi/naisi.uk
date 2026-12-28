@@ -75,9 +75,9 @@ export type Facts = {
     unreadable: boolean;
     /** A chosen outcome that is not what was last sent (a final outcome after an interview). */
     pendingSend?: boolean;
-    /** A final decision has been sent, so reviews of it are locked: `reviewsLocked` (`../decide/state.ts`), asked by the loader. */
+    /** A final decision has been sent (or an offer withdrawn), so reviews of it are locked: `reviewsLocked` (`../decide/state.ts`), asked by the loader. */
     reviewsLocked: boolean;
-    /** The outcome sent and still open, one of `NOT_FINAL_OUTCOMES`, or null: `openOutcome` (`../decide/state.ts`). */
+    /** The outcome sent and still open that reviews stay open after (`REVIEWS_STAY_OPEN_AFTER`), or null: `openOutcome` (`../decide/state.ts`). */
     openOutcome: DecideOutcome | null;
     suggestedIntake: { termId: string; intakeId: string } | null;
     interview: { metAt: Date | null };
@@ -562,7 +562,7 @@ export type ReviewerApplicationView = {
   mine: MyReviewView;
   /** The application has been sent. A started one shows no answers and takes no review. */
   sent: boolean;
-  /** Reviews can change until a FINAL decision on this application is sent: the loader's `reviewsLocked`. */
+  /** Reviews can change until a FINAL decision on this application is sent, and not after an offer withdrawn: the loader's `reviewsLocked`. */
   canChange: boolean;
   /** Something has been sent about it, final or not. */
   decisionSent: boolean;
@@ -588,7 +588,7 @@ export type DeciderApplicationView = ReviewerApplicationView & {
   others: OtherReviewView[];
   decision: { label: string; tone: DecisionTone } | null;
   /**
-   * The outcome sent and still open (one of `NOT_FINAL_OUTCOMES`), for the line above a review that stays open
+   * The outcome sent and still open that reviews stay open after (`REVIEWS_STAY_OPEN_AFTER`), for the line above a review that stays open
    * after it, or null. A decider's alone: a reviewer's payload says nothing of a decision but that one was sent.
    */
   openOutcome: DecideOutcome | null;

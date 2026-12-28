@@ -92,7 +92,7 @@ export default function OneApplication({ application, api, back, admin = false }
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const decider = isDecider(application);
-  // The loader's answer (`reviewsLocked`): open until a final decision is sent.
+  // The loader's answer (`reviewsLocked`): open until a final decision is sent, and locked after an offer withdrawn.
   const locked = !application.canChange;
   const started = !application.sent;
   // A decider's line above a review that stays open after the waiting list or an interview. A reviewer's page has no outcome to say.

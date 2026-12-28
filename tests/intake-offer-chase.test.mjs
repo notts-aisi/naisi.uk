@@ -57,6 +57,11 @@
  *    time; a withdrawal of an offer whose address is held back from sending
  *    says so; Give more time takes only a later day, and its field starts
  *    the day after theirs.
+ * 15. REVIEWS AFTER A WITHDRAWN OFFER stay locked, as after the offer: a
+ *    reviewer's change is refused, the page draws the locked state, and a
+ *    reviewer is handed exactly what they were handed for the offer; the
+ *    person can still be decided again; the strip beside All applications
+ *    does not count them as not offered a place.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -129,6 +134,9 @@ const withdrawRoute = await formRoute("programmes", "[programmeId]", "decide", "
 const everyoneRoute = await formRoute("programmes", "[programmeId]", "decide", "remind-everyone");
 const resendRoute = await formRoute("programmes", "[programmeId]", "decide", "resend");
 const replyRoute = await formRoute("intakes", "[intakeId]", "application", "reply");
+const reviewOneRoute = await formRoute("programmes", "[programmeId]", "review", "applications", "[uid]");
+const reviewMineRoute = await formRoute("programmes", "[programmeId]", "review", "applications", "[uid]", "mine");
+const reviewListRoute = await formRoute("programmes", "[programmeId]", "review");
 
 {
   world.user = null;
@@ -1966,3 +1974,88 @@ function counting(target) {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// 15. Reviews after a withdrawn offer
+// ---------------------------------------------------------------------------
+
+describe("15. reviews after a withdrawn offer stay locked, as after the offer", () => {
+  const STYLES = ["./intakeReview.module.css", "./decide.module.css", "./stageEmail.module.css", "./AnswerText.module.css", "./AnswerLink.module.css", "./Select.module.css", "./Button.module.css", "./MemberText.module.css", "./parts.module.css", "./ReviewScreen.module.css", "./AccessRequirementsBlock.module.css", "./kit.module.css", "@/features/applications/kit/kit.module.css", "./Modal.module.css", "./OptionRow.module.css", "./TimeField.module.css", "./Chip.module.css", "./Notice.module.css", "./AdminsOnly.module.css", "./ConfirmDialog.module.css", "./Dropdown.module.css", "./EmptyState.module.css", "./FlagForm.module.css", "./FlagsCard.module.css", "./Input.module.css", "./MayReadLine.module.css", "./ResponsiveSelect.module.css", "./CourseFlags.module.css", "./adminList.module.css"];
+  globalThis.__chaseReviewH = createElement;
+  const { loadTs: loadPage } = createLoader({
+    stubs: new Map([
+      ["server-only", "export {};"],
+      ["next/link", "export default ({ href, className, children }) => globalThis.__chaseReviewH('a', { href, className }, children);"],
+      ...STYLES.map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    ]),
+  });
+  const LOCKED = "A decision on this application has been sent, so reviews of it can no longer change.";
+  const at = (uid) => ({ ...P(), uid });
+  const review = (candidateNote) => ({ scores: {}, notes: {}, sectionNotes: {}, candidateNote, lean: "accept", flag: null, submit: true });
+  /** All a reviewer of the intake is handed about one person: their page, their queue and the menu's number. */
+  const handed = async (who, uid) => ({
+    page: (await call(who, reviewOneRoute.GET, at(uid))).body,
+    queue: (await call(who, reviewListRoute.GET, P())).body,
+    waiting: await (await lib("applications", "intakes", "review", "read.ts")).readIntakeWaiting(world.db, as(who), TERM, INTAKE),
+  });
+
+  test("a reviewer's change is refused after the withdrawal as after the offer, the page draws the locked state, and the person can still be decided again", async () => {
+    fresh();
+    const first = await call("lloyd", reviewMineRoute.PUT, at("bea"), { body: review("Read before any decision.") });
+    assert.deepEqual([first.status, first.body], [200, { ok: true, submitted: true }], JSON.stringify(first.body));
+    await offer("bea");
+    const change = () => call("lloyd", reviewMineRoute.PUT, at("bea"), { body: review("Changed after the decision.") });
+    let before = everything();
+    const afterOffer = await change();
+    assert.deepEqual([afterOffer.status, afterOffer.body], [409, { error: LOCKED }], "after the offer");
+    assert.equal(everything(), before);
+    assert.equal((await withdraw("zach", "bea")).ok, true);
+    before = everything();
+    const afterWithdrawal = await change();
+    assert.deepEqual([afterWithdrawal.status, afterWithdrawal.body], [409, { error: LOCKED }], "after the withdrawal");
+    assert.equal(everything(), before, "the review was written");
+    // The page draws the locked state: the review shut, today's sentence, no line above it.
+    const page = (await call("lloyd", reviewOneRoute.GET, at("bea"))).body.application;
+    assert.deepEqual([page.canChange, page.decisionSent], [false, true]);
+    const OneApplication = (await loadPage("features/applications/intakeReview/OneApplication.tsx")).default;
+    const html = renderToStaticMarkup(createElement(OneApplication, { application: page, api: "/api/x", back: "/admin/x" }));
+    assert.ok(html.includes(LOCKED), "the locked sentence is not drawn");
+    assert.ok(!html.includes("You can still add to your review or change it."));
+    // The intake's lead reads the same lock and no line, beside the decision they already read.
+    const lead = (await call("tess", reviewOneRoute.GET, at("bea"))).body.application;
+    assert.deepEqual([lead.canChange, lead.openOutcome, lead.decision?.label], [false, null, "Offer withdrawn"]);
+    // Not final: decided again by any decider, with no reversal; the reviews stay locked while nothing more is sent.
+    assert.equal((await decide("tess", "bea")).ok, true);
+    assert.deepEqual([(await change()).status, (await change()).body], [409, { error: LOCKED }]);
+  });
+
+  test("a reviewer is handed exactly what they were handed for the offer: their page, their queue and the menu's number", async () => {
+    fresh();
+    assert.equal((await call("lloyd", reviewMineRoute.PUT, at("bea"), { body: review("Read before any decision.") })).status, 200);
+    await offer("bea");
+    const offered = await handed("lloyd", "bea");
+    assert.equal((await withdraw("tess", "bea")).ok, true);
+    const withdrawn = await handed("lloyd", "bea");
+    assert.deepEqual(withdrawn, offered);
+    assert.doesNotMatch(JSON.stringify(withdrawn), /ithdraw/);
+  });
+
+  test("after the waiting list and an interview, reviews stay open as the line has them; the strip does not count a withdrawn offer", async () => {
+    const stateLib = await lib("applications", "intakes", "decide", "state.ts");
+    const decisionLib = await lib("applications", "intakes", "review", "decision.ts");
+    const read = (stored) => decisionLib.normaliseIntakeDecision(`${TERM}__${INTAKE}__bea`, stored);
+    const sentOf = (...outcomes) => ({ termId: TERM, intakeId: INTAKE, uid: "bea", outcome: outcomes.at(-1), sentAt: t(5), sentByUid: "tess", sent: outcomes.map((each, n) => ({ at: t(5 + n), byUid: "tess", outcome: each })) });
+    assert.deepEqual([stateLib.reviewsLocked(read(sentOf("waiting-list"))), stateLib.reviewsLocked(read(sentOf("interview")))], [false, false]);
+    assert.deepEqual([stateLib.reviewsLocked(read(sentOf("accept"))), stateLib.reviewsLocked(read(sentOf("accept", "withdrawn")))], [true, true]);
+    // Still not final for deciding: a withdrawal is open after its send, and nothing final has gone.
+    assert.deepEqual([stateLib.withdrawalIsOpen(read(sentOf("accept", "withdrawn"))), stateLib.finalWasSent(read(sentOf("accept", "withdrawn")))], [true, false]);
+    fresh();
+    await offer("bea");
+    assert.equal((await withdraw("tess", "bea")).ok, true);
+    const readLib2 = await lib("applications", "intakes", "review", "read.ts");
+    const answer = await readLib2.readAllWithOpenDecisions(world.db, as("zach"), TERM, INTAKE);
+    assert.equal(answer.ok, true);
+    assert.ok(answer.value.view.rows.some((row) => row.uid === "bea"), "Bea is on the list");
+    assert.equal(answer.value.stillOpen.has("bea"), false, "a withdrawn offer is counted as still open on the strip");
+  });
+});

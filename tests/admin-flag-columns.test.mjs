@@ -347,12 +347,17 @@ describe("1. as an admin, an intake's All applications", () => {
     );
   });
 
-  test("the strip has a part, with words, for every outcome a sent decision stays open after", async () => {
+  test("the strip has a part, with words, for every outcome a sent decision stays open after, less those it leaves off for a reason", async () => {
     const { NOT_FINAL_OUTCOMES } = await lib("applications", "intakes", "decide", "model.ts");
+    // CHANGED ON PURPOSE: a not-final outcome the strip does not count is listed here with why, and must still be one.
+    const OFF_THE_STRIP = new Map([
+      ["withdrawn", "an offer withdrawn before it was answered: the person was offered a place, and the strip counts prioritised people not offered one yet"],
+    ]);
+    for (const each of OFF_THE_STRIP.keys()) assert.ok(NOT_FINAL_OUTCOMES.includes(each), `${each} is left off the strip but is not an outcome a sent decision stays open after`);
     assert.deepEqual(
-      [...NOT_FINAL_OUTCOMES].sort(),
+      NOT_FINAL_OUTCOMES.filter((each) => !OFF_THE_STRIP.has(each)).sort(),
       ["interview", "waiting-list"],
-      "a new not-final outcome needs a part on the strip (readAllWithOpenDecisions, partOf) and words for it (notOfferedLine)",
+      "a new not-final outcome needs a part on the strip (readAllWithOpenDecisions, partOf) and words for it (notOfferedLine), or its place here with why",
     );
   });
 });

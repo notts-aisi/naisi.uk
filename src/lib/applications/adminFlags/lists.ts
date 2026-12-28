@@ -170,7 +170,9 @@ export type NotOffered = {
  * is still open: invited to an interview still to come, an interview held
  * and nothing decided since (the row's "Interview done"), or on the waiting
  * list (the decide package's own rule, `stillOpen`). A started or invited
- * application, and one whose final decision has gone, are neither.
+ * application, one whose final decision has gone, and one whose offer was
+ * withdrawn before it was answered (they were offered a place) are none of
+ * these.
  */
 function partOf(row: ApplicationsFlagRow): Exclude<keyof NotOffered, "first"> | null {
   switch (row.stage) {

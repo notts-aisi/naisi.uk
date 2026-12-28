@@ -53,15 +53,6 @@ export function openAfterSend(decision: IntakeDecisionDoc | null): boolean {
 }
 
 /**
- * The outcome that was sent and is still open, one of `NOT_FINAL_OUTCOMES`: what the person was last told, while
- * nothing final has followed it. Null when nothing was sent, when what was last sent is final, and when the record
- * cannot be read.
- */
-export function openOutcome(decision: IntakeDecisionDoc | null): DecideOutcome | null {
-  return openAfterSend(decision) ? (lastSentOutcome(decision) as DecideOutcome) : null;
-}
-
-/**
  * The sent outcomes reviews of the application stay open after: the waiting list and an interview, so a reviewer can
  * add what the interview showed. Both are in `NOT_FINAL_OUTCOMES`; the third there, an offer withdrawn before it was
  * answered, is not here: an offer locked the reviews, and withdrawing it for want of an answer tells a reviewer
@@ -70,16 +61,27 @@ export function openOutcome(decision: IntakeDecisionDoc | null): DecideOutcome |
 export const REVIEWS_STAY_OPEN_AFTER: readonly DecideOutcome[] = ["waiting-list", "interview"];
 
 /**
+ * The outcome that was sent and is still open, and that reviews stay open after (`REVIEWS_STAY_OPEN_AFTER`): what the
+ * person was last told, while nothing final has followed it, for the line above a review that stays open. Null when
+ * nothing was sent, when what was last sent is final or an offer withdrawn, and when the record cannot be read.
+ */
+export function openOutcome(decision: IntakeDecisionDoc | null): DecideOutcome | null {
+  if (!openAfterSend(decision)) return null;
+  const last = lastSentOutcome(decision);
+  return REVIEWS_STAY_OPEN_AFTER.find((each) => each === last) ?? null;
+}
+
+/**
  * WHETHER REVIEWS OF THE APPLICATION ARE LOCKED: a decision on it has been sent, and it is not the waiting list or an
- * interview still open (`REVIEWS_STAY_OPEN_AFTER`). So after the waiting list or an interview the reviews stay open,
- * for a reviewer to add what the interview showed, and they lock when an offer or a no is sent, and stay locked when
- * an offer is withdrawn. A record that says something was sent and cannot say what, or cannot be read at all, locks:
- * the safe answer. No decision, one not yet sent and one reversed are open. The one question every asker reads: the
- * review's writer inside its transaction (`../review/store.ts`), and the page's loader (`../review/world.ts`), whose
- * answer the screen draws.
+ * interview still open: reviews stay open only after those two (`openOutcome`, from `REVIEWS_STAY_OPEN_AFTER`), for
+ * a reviewer to add what the interview showed. They lock when an offer or a no is sent, and stay locked when an offer
+ * is withdrawn. A record that says something was sent and cannot say what, or cannot be read at all, locks: the safe
+ * answer. No decision, one not yet sent and one reversed are open. The one question every asker reads: the review's
+ * writer inside its transaction (`../review/store.ts`), and the page's loader (`../review/world.ts`), whose answer the
+ * screen draws.
  */
 export function reviewsLocked(decision: IntakeDecisionDoc | null): boolean {
-  return decision !== null && decision.wasSent && !(openAfterSend(decision) && REVIEWS_STAY_OPEN_AFTER.some((each) => each === lastSentOutcome(decision)));
+  return decision !== null && decision.wasSent && openOutcome(decision) === null;
 }
 
 /** An interview was sent and nothing has followed it. */

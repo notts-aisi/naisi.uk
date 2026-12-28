@@ -2385,7 +2385,8 @@ held and nothing decided since, on the waiting list, or decided and not yet
 sent (an interview or the waiting list by the decide package's own rule of
 what a sent decision leaves open, an interview held by the row's own
 "Interview done"; a test fails if that rule gains an outcome the strip has no
-words for). Never
+words for and does not list as left off it with why: an offer withdrawn before it
+was answered is left off, as the person was offered a place). Never
 a reason, who set one, a day or how many. Each is read by its own POST under
 `/api/admin/flags/courses/`, which works its list out on the server from the
 admin's own reading of the intake (`readAllWithOpenDecisions`, the list's
@@ -3148,7 +3149,9 @@ the press's own transaction (`readChaseFacts`).
   (its day, the day it was offered and the day it asked for, never a staff id); their row on the run closed
   (`withdrawn`, the counts moved) exactly as their own Decline closes it, never deleted. It is NOT FINAL
   (`NOT_FINAL_OUTCOMES`): any decider can decide them again, never on hold or declined, and a new place reopens the
-  row. It is not the reversal, which is an admin's alone, empties `sent` and deletes the row. The email goes after the
+  row. Reviews of the application stay locked, as the offer locked them (`reviewsLocked` opens them again only after
+  the waiting list or an interview, `REVIEWS_STAY_OPEN_AFTER`), and a reviewer is handed exactly what they were handed
+  for the offer. It is not the reversal, which is an admin's alone, empties `sent` and deletes the row. The email goes after the
   commit behind the decision's own marker; one that did not go is on Ready to send's "the email did not go" row and goes
   again with the message as it was sent. After it, Decision stays "Accepted", Place reads red "Withdrawn" with who and
   when, and the person's page says the email's first two sentences and offers nothing to press. A withdrawal changes
@@ -3221,7 +3224,9 @@ takes writes, and whether every person named still clears the bar):
   transaction; the page's loader asks the same function, and the screen draws its answer). The waiting list
   and an interview are not final, so a review can be added or changed after either, with the same checks of
   who may; a deciders' page says so in one line above the review, and a reviewer's page says nothing of the
-  outcome. A record that says something was sent and cannot be read locks.
+  outcome. An offer withdrawn before it was answered is not final either, but keeps the reviews locked, as the offer
+  did: reviews stay open only after the waiting list or an interview (`REVIEWS_STAY_OPEN_AFTER`). A record that says
+  something was sent and cannot be read locks.
 - `setIntakeReviewers` and `changeReviewSettings` (`review/settingsWrite.ts`): the intake's reviewers (the
   same bar as `setProgrammeRoles`, through `cannotBeNamed`), the mode, reviews needed, "Split evenly" (the
   reviewers are dealt into groups of at least `reviewsNeeded`, the applications dealt to the groups, and an
@@ -3269,7 +3274,8 @@ either, any decider chooses what happens next with no reversal, and it goes thro
 entry of `sent[]`; it is PENDING because it is not what was last sent (`pendingOutcome`), and `stageOf` reads
 it as ready to send. Neither is chosen twice in a row, and neither is followed by a hold or a decline, because
 the person has been told something. A decision keeps twelve sends, and a thirteenth is refused. Reviews of
-the application stay open after either and lock on a final send (`reviewsLocked`, beside them); none of the
+the application stay open after either and lock on a final send (`reviewsLocked`, beside them; an offer withdrawn
+before it was answered is a third not-final outcome, and keeps them locked); none of the
 review counts changes, because an application something has been sent about is in nobody's queue.
 
 - **Invite to interview** (`decide/interview.ts`, `POST …/decide/interview`) is not chosen and left waiting:
