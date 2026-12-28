@@ -102,7 +102,8 @@ const leftWaiting = (page, who) => waitingRow(page, who).waitFor({ state: "detac
 async function letIn(browser, intakeBase, who) {
   await as(browser, PEOPLE.admin, async (admin) => {
     await admin.goto(`${origin}${intakeBase}/review`, { waitUntil: "domcontentloaded" });
-    const row = admin.locator("li", { hasText: who.displayName }).filter({ hasText: "Let it into review" }).first();
+    // Found and pressed through the very row `leftWaiting` waits on, so a page whose markup no longer has it fails here, at the press.
+    const row = waitingRow(admin, who).filter({ hasText: R.LET_THROUGH });
     await row.waitFor({ timeout: WAIT });
     await row.getByRole("button", { name: R.LET_THROUGH, exact: true }).click();
     await leftWaiting(admin, who);
@@ -289,10 +290,11 @@ test("waiting, the second round: a form for an address, a count of those still w
       });
       await as(browser, PEOPLE.admin, async (admin) => {
         await admin.goto(`${origin}${POLICY}/review`, { waitUntil: "domcontentloaded" });
-        const row = admin.locator("li", { hasText: dale.displayName }).filter({ hasText: "Let it into review" }).first();
+        // Both presses go through the very row `leftWaiting` waits on, as in `letIn`.
+        const row = waitingRow(admin, dale).filter({ hasText: R.LET_THROUGH });
         await row.waitFor({ timeout: WAIT });
         await row.getByRole("button", { name: R.LET_THROUGH, exact: true }).click();
-        await admin.getByRole("button", { name: R.LET_THROUGH_ANYWAY }).click();
+        await row.getByRole("button", { name: R.LET_THROUGH_ANYWAY }).click();
         await leftWaiting(admin, dale);
       });
       const after = (await appRef.get()).data();
