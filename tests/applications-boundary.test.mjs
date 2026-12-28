@@ -380,7 +380,7 @@ const NAMES_THE_INTAKE_STAFF_DATA = new Map([
   [
     "src/lib/applications/intakes/review/store.ts",
     "writes one reviewer's own review inside a transaction that also reads the decision on the application, so a " +
-      "review cannot change once a decision is sent; imported by one staff route alone",
+      "review cannot change once a final decision is sent; imported by one staff route alone",
   ],
   [
     "src/lib/admissions/destroy.ts",

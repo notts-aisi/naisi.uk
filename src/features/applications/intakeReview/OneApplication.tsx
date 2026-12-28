@@ -7,7 +7,7 @@ import AnswerText from "@/components/answers/AnswerText";
 import QuestionText from "@/components/answers/QuestionText";
 import { CHANGED_AFTER_SENDING } from "@/lib/applications/intakes/apply/answerFit";
 import { own } from "@/lib/applications/keys";
-import { FLAG_LABEL, LEANS, LEAN_LABEL, REVIEW_LIMITS, type FlagKind, type Lean } from "@/lib/applications/intakes/review/model";
+import { DECISION_SENT_REVIEW, FLAG_LABEL, LEANS, LEAN_LABEL, REVIEW_LIMITS, stillOpenReviewLine, type FlagKind, type Lean } from "@/lib/applications/intakes/review/model";
 import { ordinal } from "@/lib/applications/intakes/review/ordinal";
 import type { DeciderApplicationView, QuestionView, ReviewerApplicationView, SectionView } from "@/lib/applications/intakes/review/project";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
@@ -92,8 +92,11 @@ export default function OneApplication({ application, api, back, admin = false }
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const decider = isDecider(application);
+  // The loader's answer (`reviewsLocked`): open until a final decision is sent.
   const locked = !application.canChange;
   const started = !application.sent;
+  // A decider's line above a review that stays open after the waiting list or an interview. A reviewer's page has no outcome to say.
+  const stillOpen = isDecider(application) && !locked ? stillOpenReviewLine(application.openOutcome, application.name.trim().split(/\s+/)[0] ?? "") : null;
 
   function sectionScore(section: SectionView): string | null {
     return mean(section.questions.filter((q) => q.scored).map((q) => own(scores, q.key)).filter((n): n is number => typeof n === "number"));
@@ -249,6 +252,7 @@ export default function OneApplication({ application, api, back, admin = false }
           {!started ? (
           <section className={styles.card}>
             <h2 className={styles.cardTitle}>Your review</h2>
+            {stillOpen ? <p className={styles.note}>{stillOpen}</p> : null}
             <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
               <legend style={{ fontWeight: 600, marginBottom: 6 }}>Your lean</legend>
               {LEANS.map((each) => (
@@ -291,8 +295,8 @@ export default function OneApplication({ application, api, back, admin = false }
                 Save for later
               </HydratedButton>
             </div>
-            {application.decisionSent ? <p className={styles.note}>A decision on this application has been sent, so reviews of it can no longer change.</p> : null}
-            <span className={styles.note}>You can change it until a decision is sent. Other reviewers never see your scores, lean or flag.</span>
+            {application.decisionSent && locked ? <p className={styles.note}>{DECISION_SENT_REVIEW}</p> : null}
+            <span className={styles.note}>You can change it until a final decision is sent. Other reviewers never see your scores, lean or flag.</span>
             {application.mine.submitted && !said ? <span className={styles.note}>You have submitted this review.</span> : null}
             {said ? <p className={styles.said} role="status">{said}</p> : null}
             {error ? <p className={styles.error} role="alert">{error}</p> : null}

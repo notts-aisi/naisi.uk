@@ -3059,7 +3059,7 @@ null. `tests/intake-review.test.mjs` plants unique values and searches every pay
 | Record | Id | Holds |
 | --- | --- | --- |
 | `intakeReviews` | `{applicationId}__{reviewerUid}` | `scores` (`"setId.questionId"`, scored questions only, 1 to 5), `notes`, `sectionNotes`, `candidateNote`, `lean`, `flag {kind, reason}`, `submittedAt`. A section's score is the mean of its question scores, a review's the mean of its sections', an application's the mean of its submitted reviews': worked out, never stored. |
-| `intakeDecisions` | `{applicationId}` | Read here (`review/decision.ts`), written by the next package. A document nobody can read counts as SENT for refusing a change to a review, and as nothing for showing an outcome. |
+| `intakeDecisions` | `{applicationId}` | Read here (`review/decision.ts`), written by the next package. A document nobody can read counts as a FINAL decision sent for refusing a change to a review, and as nothing for showing an outcome. |
 | `intakeSettings` | `{term}__{intake}` | `reviewMode` (`everyone` or `batches`), `reviewsNeeded` and `batches[{id, label, reviewerUids, applicantUids}]`. Batches fail closed: batches with none made, an unreadable mode and a missing document all give a reviewer nothing. |
 
 **A started application** (deciders only see these) counts the sections it has an answer in, shared ones from the person's saved answers (read for the count only), and its page says its answers are not shown for review until it is sent.
@@ -3072,7 +3072,11 @@ one function; the "Sent" tile counts every sent application, whatever has happen
 takes writes, and whether every person named still clears the bar):
 
 - `saveMyReview` (`review/store.ts`): the caller's own review of a sent application they may read, refused
-  with a 409 once a decision on it is sent.
+  with a 409 once a FINAL decision on it is sent (`reviewsLocked`, `decide/state.ts`, asked inside its
+  transaction; the page's loader asks the same function, and the screen draws its answer). The waiting list
+  and an interview are not final, so a review can be added or changed after either, with the same checks of
+  who may; a deciders' page says so in one line above the review, and a reviewer's page says nothing of the
+  outcome. A record that says something was sent and cannot be read locks.
 - `setIntakeReviewers` and `changeReviewSettings` (`review/settingsWrite.ts`): the intake's reviewers (the
   same bar as `setProgrammeRoles`, through `cannotBeNamed`), the mode, reviews needed, "Split evenly" (the
   reviewers are dealt into groups of at least `reviewsNeeded`, the applications dealt to the groups, and an
@@ -3119,7 +3123,9 @@ decision changes or clears until it is sent. Nothing is emailed by deciding, hol
 either, any decider chooses what happens next with no reversal, and it goes through Ready to send as a further
 entry of `sent[]`; it is PENDING because it is not what was last sent (`pendingOutcome`), and `stageOf` reads
 it as ready to send. Neither is chosen twice in a row, and neither is followed by a hold or a decline, because
-the person has been told something. A decision keeps twelve sends, and a thirteenth is refused.
+the person has been told something. A decision keeps twelve sends, and a thirteenth is refused. Reviews of
+the application stay open after either and lock on a final send (`reviewsLocked`, beside them); none of the
+review counts changes, because an application something has been sent about is in nobody's queue.
 
 - **Invite to interview** (`decide/interview.ts`, `POST …/decide/interview`) is not chosen and left waiting:
   it has its own dialog on the application, which decides and sends it in one transaction, with a day and a

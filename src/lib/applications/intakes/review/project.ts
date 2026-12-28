@@ -75,6 +75,10 @@ export type Facts = {
     unreadable: boolean;
     /** A chosen outcome that is not what was last sent (a final outcome after an interview). */
     pendingSend?: boolean;
+    /** A final decision has been sent, so reviews of it are locked: `reviewsLocked` (`../decide/state.ts`), asked by the loader. */
+    reviewsLocked: boolean;
+    /** The outcome sent and still open, one of `NOT_FINAL_OUTCOMES`, or null: `openOutcome` (`../decide/state.ts`). */
+    openOutcome: DecideOutcome | null;
     suggestedIntake: { termId: string; intakeId: string } | null;
     interview: { metAt: Date | null };
   } | null;
@@ -546,8 +550,9 @@ export type ReviewerApplicationView = {
   mine: MyReviewView;
   /** The application has been sent. A started one shows no answers and takes no review. */
   sent: boolean;
-  /** Reviews can change until a decision on this application is sent. */
+  /** Reviews can change until a FINAL decision on this application is sent: the loader's `reviewsLocked`. */
   canChange: boolean;
+  /** Something has been sent about it, final or not. */
   decisionSent: boolean;
 };
 
@@ -570,6 +575,11 @@ export type DeciderApplicationView = ReviewerApplicationView & {
   /** Everybody's submitted reviews. */
   others: OtherReviewView[];
   decision: { label: string; tone: DecisionTone } | null;
+  /**
+   * The outcome sent and still open (one of `NOT_FINAL_OUTCOMES`), for the line above a review that stays open
+   * after it, or null. A decider's alone: a reviewer's payload says nothing of a decision but that one was sent.
+   */
+  openOutcome: DecideOutcome | null;
 };
 
 const aboutOf = (application: IntakeApplicationDoc): AboutView | null => {
@@ -637,6 +647,8 @@ export function oneFor(
   });
   const overall = reviewScoreOf(mine, sections);
   const decisionSent = fact.decision?.wasSent === true;
+  // The loader's answer to the one question (`reviewsLocked`): open until a final decision is sent.
+  const locked = fact.decision?.reviewsLocked === true;
   const base: ReviewerApplicationView = {
     uid: app.uid,
     name: app.displayName,
@@ -656,7 +668,7 @@ export function oneFor(
       score: overall === null ? null : formatScore(overall),
     },
     sent: app.stage === "sent",
-    canChange: app.stage === "sent" && !decisionSent,
+    canChange: app.stage === "sent" && !locked,
     decisionSent,
   };
   if (!gate.others(app.uid)) return base;
@@ -667,6 +679,7 @@ export function oneFor(
     email: app.email,
     stage,
     decision: decisionOf(fact.decision, stage),
+    openOutcome: locked ? null : (fact.decision?.openOutcome ?? null),
     others: subs.map((review) => {
       const score = reviewScoreOf(review, sections);
       return {

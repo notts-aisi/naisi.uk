@@ -237,7 +237,7 @@ const WRITERS = {
   },
   "src/lib/applications/intakes/review/store.ts#saveMyReview": {
     asks: "in-transaction",
-    why: "saves or submits one reviewer's own review of one sent application of an intake, refused once a decision on it has been sent",
+    why: "saves or submits one reviewer's own review of one sent application of an intake, refused once a final decision on it has been sent",
   },
   "src/lib/applications/intakes/review/settingsWrite.ts#setIntakeReviewers": {
     asks: "in-transaction",

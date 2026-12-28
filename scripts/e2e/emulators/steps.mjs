@@ -69,6 +69,7 @@ export const STEPS = {
     "the person on hold is sent nothing, and their page says nothing of a hold",
     "an applicant's page shows their own outcome and nothing of the committee's words",
     "reviewers added one at a time, with another view opened and the first opened again between them, are all still named on the server",
+    "the review of the person on the waiting list stays open on the lead's page, with one line saying so, and the review of the person offered a place is shut in the site's sentence",
   ],
   reviewer: [
     "a reviewer's queue lists every sent application by name, with no address",

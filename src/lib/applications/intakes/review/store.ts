@@ -21,6 +21,7 @@ import type { FormSet } from "../formModel";
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
 import { INTAKE_DECISIONS_COLLECTION, INTAKE_REVIEWS_COLLECTION } from "../staffCollections";
 import { termRefusesWrites } from "../writable";
+import { reviewsLocked } from "../decide/state";
 import { normaliseIntakeDecision } from "./decision";
 import { COULD_NOT_SAVE_REVIEW, DECISION_SENT_REVIEW, NEEDS_A_LEAN, NOT_FOUND_ERROR, type IntakeReviewDoc, type ReviewInput } from "./model";
 import { normaliseIntakeReview } from "./normalise";
@@ -29,14 +30,15 @@ import { accessOfIntake } from "./world";
 
 /**
  * WRITING ONE REVIEW. A reviewer writes only their own, and only while no
- * decision on the application has been sent.
+ * FINAL decision on the application has been sent: the waiting list and an
+ * interview leave it open (`reviewsLocked`, `../decide/state.ts`).
  *
  * ONE TRANSACTION, EVERYTHING ASKED INSIDE IT, from what it read: whether
  * the term takes writes, who the caller is on the intake (the term's own
  * entry, so a reviewer taken off a moment ago meets the refusal), whether
  * they may read THIS application (a batch, the mode, their own application),
- * whether it is sent, and whether a decision on it has been sent. A decision
- * that cannot be read counts as sent.
+ * whether it is sent, and whether a final decision on it has been sent. A
+ * decision that cannot be read counts as final.
  *
  * STAFF ONLY, and one of the two files that name the reviews and decisions.
  * Nothing is emailed and nothing is written to the applicant's own records.
@@ -96,8 +98,9 @@ export async function saveMyReview(
     // Only a sent application is reviewed.
     if (!application || !isReviewable(application)) return refuse(404, NOT_FOUND_ERROR);
     if (decisionSnap.exists) {
+      // A document at an id that is not an application's is read as nothing at all, and locks, as one that cannot be read does.
       const decision = normaliseIntakeDecision(decisionSnap.id, decisionSnap.data());
-      if (!decision || decision.wasSent) return refuse(409, DECISION_SENT_REVIEW);
+      if (!decision || reviewsLocked(decision)) return refuse(409, DECISION_SENT_REVIEW);
     }
     const sets: FormSet[] = [];
     for (const doc of setsSnap.docs) {
