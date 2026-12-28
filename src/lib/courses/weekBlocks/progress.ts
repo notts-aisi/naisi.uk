@@ -39,7 +39,8 @@ import {
  *    person's own pack, `DoneState.packOf`);
  *  - a TALK (the case study, or a talk inside a part): the person marked
  *    themselves ready for it, their own mark and nobody else's (`talkIds`,
- *    `DoneState.isReady`);
+ *    `DoneState.isReady`), until the session they are due at that week has
+ *    started, and never after it (`neededAfterSession`);
  *  - every box of a FILL-IN block (week 6's action plan), with something
  *    written in it: "A part is done when you’ve ticked what’s in it and
  *    written in its boxes", so a plan with some boxes
@@ -271,6 +272,36 @@ export function handedTaskDone(task: HandedTask, isTicked: (itemId: string) => b
     isReady: (talkId) => task.ready?.includes(talkId) ?? false,
     isHandedIn: (blockId) => task.handedIn?.includes(blockId) ?? false,
   });
+}
+
+/**
+ * ONCE THE SESSION HAS HAPPENED, ONE RULE FOR DONE. Before the session the
+ * person is due at that week, a talk's ready mark ("Ready for my talk") is
+ * something to do on their own pages, as it always was; the done that staff
+ * pages and the reminders read (`weekDone`) never asks it. Once that session
+ * has started (`sessionHasStarted`, `weekWork/model.ts`: the one moment late
+ * is told against, `weekDueOf`), the mark counts towards done nowhere: a task
+ * or a section needs what it needs without its talks, so a week whose only
+ * open item is the mark is done, on the person's own pages as for staff.
+ *
+ * A row that needed nothing but the mark then has nothing anybody could
+ * finish: it is left out of the count and carries no Done or Next mark, as a
+ * row with nothing to do never does, so the count reads "6 of 6" and never
+ * "7 of 7" beside a mark not ticked. What can be pressed does not change.
+ * With no such session (no group yet, joined late, no session to date) it
+ * has not happened, and the mark counts as it always did.
+ *
+ * Every page that works out a person's own done hands each row's needs
+ * through here: the week page, the programme page's This week card and its
+ * list of weeks, Home's card and the progress page.
+ */
+export function neededAfterSession(needs: TaskNeeds, sessionHeld: boolean): TaskNeeds {
+  return sessionHeld && needs.talkIds.length > 0 ? { ...needs, talkIds: [] } : needs;
+}
+
+/** Tasks as the overview hands them, each needing what `neededAfterSession` says. */
+export function handedAfterSession<T extends HandedTask>(tasks: readonly T[], sessionHeld: boolean): T[] {
+  return tasks.map((task) => ({ ...task, needs: neededAfterSession(task.needs, sessionHeld) }));
 }
 
 /** "N of M done" for tasks as the overview hands them. */

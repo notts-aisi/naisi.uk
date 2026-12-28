@@ -43,6 +43,8 @@ import AfterTheEnd, { type AfterEvent, type AfterSurvey, type KeepItem } from ".
 import { weekHref } from "./links";
 import { weekRowsOf } from "./weekly/weekRows";
 import { boxesFilled } from "@/lib/courses/weekBlocks/progress";
+import { sessionHasStarted } from "@/lib/courses/weekWork/model";
+import { dueOfWire } from "@/lib/courses/weekWork/pageFacts";
 import { LEAVE_LINK } from "@/lib/courses/leavingWords";
 import { ENDED_SUB, ENDED_THANKS, FINISHED_SUB, hasEnded, youFinished } from "@/lib/courses/finishing/words";
 import {
@@ -724,6 +726,7 @@ export default function RunHome({
         slotStartKey={thisSchedule?.slotStartKey || null}
         countableIds={thisDoc?.countableIds ?? []}
         thisWeek={thisDoc?.thisWeek ?? null}
+        sessionHeld={sessionHasStarted(dueOfWire(thisDoc?.work ?? null), now)}
         open={thisSchedule?.open ?? false}
         breakLabel={calendarWeek?.breakLabel ?? null}
         weekSource={weekSource}

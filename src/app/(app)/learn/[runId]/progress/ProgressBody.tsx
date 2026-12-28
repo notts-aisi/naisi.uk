@@ -11,7 +11,9 @@ import ProgressBar from "@/components/ui/ProgressBar";
 import Skeleton from "@/components/ui/Skeleton";
 import type { OverviewPayload } from "@/app/api/courses/runs/[runId]/overview/route";
 import { getClientDb } from "@/lib/firebase/client";
-import { handedTasksDone } from "@/lib/courses/weekBlocks/progress";
+import { handedAfterSession, handedTasksDone } from "@/lib/courses/weekBlocks/progress";
+import { sessionHasStarted } from "@/lib/courses/weekWork/model";
+import { dueOfWire } from "@/lib/courses/weekWork/pageFacts";
 import { normalizeCourseWeek } from "@/lib/firestore/courses";
 import useRunOverview from "@/features/courses/useRunOverview";
 import useRunProgress from "@/features/courses/useRunProgress";
@@ -195,8 +197,10 @@ export function progressRows(input: {
   byWeek: ReadonlyMap<number, readonly string[]>;
   byItemId: ReadonlyMap<string, { completed: boolean }>;
   joinedWeek: number;
+  /** The moment the page is drawn, for whether each week's session has happened (`handedAfterSession`). */
+  now?: Date;
 }): WeekRow[] {
-  const { byWeek, byItemId, joinedWeek, currentWeekNumber } = input;
+  const { byWeek, byItemId, joinedWeek, currentWeekNumber, now = new Date() } = input;
   return input.weeks
     .filter((week) => week.published)
     .map((week) => {
@@ -205,7 +209,11 @@ export function progressRows(input: {
       for (const itemId of items) {
         if (byItemId.get(itemId)?.completed) completed += 1;
       }
-      const tasks = (week.thisWeek?.rows ?? []).flatMap((row) => (row.type === "task" ? [row] : []));
+      // Once the session they are due at that week has started, a talk's ready mark no longer counts.
+      const tasks = handedAfterSession(
+        (week.thisWeek?.rows ?? []).flatMap((row) => (row.type === "task" ? [row] : [])),
+        sessionHasStarted(dueOfWire(week.work), now),
+      );
       const byTasks = week.thisWeek
         ? handedTasksDone(tasks, (itemId) => byItemId.get(itemId)?.completed === true)
         : null;

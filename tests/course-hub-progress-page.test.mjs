@@ -174,7 +174,13 @@ describe("1. a week written as blocks counts This week's tasks", () => {
     assert.deepEqual(tasks.map((task) => task.waiting?.map((part) => part.kind) ?? null), [["pack"], null, ["case"]]);
     // Every source and checklist item of the week ticked: still nothing done.
     const everyTick = tasks.flatMap((task) => task.needs.tickIds);
+    // CHANGED ON PURPOSE: before Group B's week 2 session (Tue 10 Nov, 6pm) the talk's task is counted, as it
+    // always was; once that session has started a talk's ready mark counts towards done nowhere, so the task
+    // that holds nothing else is left out of the count.
+    mock.timers.setTime(Date.parse("2026-11-10T12:00:00Z"));
     assert.deepEqual(rowOf(await rowsFor("chloe", everyTick), 2), [0, 3, true]);
+    mock.timers.setTime(NOW.getTime());
+    assert.deepEqual(rowOf(await rowsFor("chloe", everyTick), 2), [0, 2, true]);
   });
 
   test("every block week counts, and the total is theirs and the readings of the week before blocks", async () => {
@@ -183,13 +189,15 @@ describe("1. a week written as blocks counts This week's tasks", () => {
       rows.map((row) => [row.weekNumber, row.completed, row.total, row.counted, row.isCurrent]),
       [
         [1, 0, 1, true, false],
-        // Week 2's pack and case are not given to Chloe yet: the progress page still counts all three tasks.
-        [2, 0, 3, true, false],
+        // Week 2's pack and case are not given to Chloe yet: the progress page still counts its pack's task.
+        // CHANGED ON PURPOSE: week 2's session has happened, so its talk's task, which holds nothing but the
+        // ready mark, is no longer counted (it was "0 of 3").
+        [2, 0, 2, true, false],
         [3, 0, 1, true, true],
         [4, 0, 2, true, false],
       ],
     );
-    assert.deepEqual(everythingSoFar(rows), [0, 7]);
+    assert.deepEqual(everythingSoFar(rows), [0, 6]);
     // No block week reads as having nothing to check off any more.
     assert.ok(rows.filter((row) => row.weekNumber <= 3).every((row) => row.total > 0));
   });
@@ -267,7 +275,8 @@ describe("3. the page asks the one count", () => {
 
   test("its rows are progressRows', and a block week's count is handedTasksDone's from the one module", () => {
     assert.match(code, /return progressRows\(\{ weeks: data\.weeks, currentWeekNumber, byWeek, byItemId, joinedWeek \}\);/);
-    assert.match(code, /import \{ handedTasksDone \} from "@\/lib\/courses\/weekBlocks\/progress";/);
+    // CHANGED ON PURPOSE: with the one rule for after the session, from the same module.
+    assert.match(code, /import \{ handedAfterSession, handedTasksDone \} from "@\/lib\/courses\/weekBlocks\/progress";/);
     assert.equal(code.split("handedTasksDone(").length - 1, 1, "a block week is counted in one place on the page");
     assert.equal(code.split(".thisWeek").length - 1, 2, "the page reads This week only where progressRows counts it");
   });
