@@ -1043,3 +1043,58 @@ from the Weeks tab's "See it as" (where the old preview address forwards).
   notes, attendance or survey cards. The staff member stays signed in as
   themselves. The course's name at the top and the way to progress are drawn
   and lead nowhere: those pages have no "See it as" yet.
+
+## Saving a week from the week editor
+
+The week editor holds a week as blocks while somebody types, and stores
+nothing until they press Save. Then the whole week goes through
+`PUT /api/courses/runs/[runId]/weeks/[weekId]/save`, with its title, its
+one-line summary and the mark of the week the editor opened (the editor's
+read's `fingerprint`). The rules are `src/lib/courses/weekEdit/saveWeek.ts`.
+
+- **What a Save does.** It lands at once, on any week of the run's plan,
+  ready or not, open or not: nothing waits and nothing is approved. It goes
+  through the one save every change to a week goes through (`save.ts`), and
+  writes one record in the week's history, kind `editor`, whose one line is
+  the comparison of the week before and after ("Changed: 2 · Removed: 1, 3
+  answers kept with the people who wrote them", then "New title" when the
+  title changed). History lists it, compares it and restores the week before
+  it as for any other save. A week of the plan with no page gets its page
+  from its first Save, unpublished. Nobody is emailed: the page may offer
+  "Tell people about it?" afterwards, which words an editor's record as the
+  whole week updated. Who may: an admin, or the lead of the programme or
+  intake that names the run.
+- **Ids.** An edit and a move keep every id, so every tick and answer stays
+  with its block. Each id sent is checked: well formed, used once in the
+  week, and never used in the week as stored, or in any version in its
+  history, for another kind of thing. One that fails gets a new id with its
+  kind's prefix, the answer says which (`reminted`, with where it sat in the
+  blocks sent), and This week's covers and a talk's pack follow it. An id
+  stored as one kind that arrives as another is a change of kind: the old
+  thing is taken out and the new one gets its own id. A reading whose link
+  changed says whether it is the same reading at a new address (its id and
+  ticks kept) or a different reading (the old one taken out, the new one
+  given a new id), so a tick never moves to another reading.
+- **The one question.** A Save that would take out, or change the kind of,
+  anything somebody has ticked, written in, sent, finished, left a link in,
+  picked or been given is refused (409) until it carries the total the
+  question showed (`confirmTakesOut`). The question lists each block with its
+  kind, its title or first words and how many people, and the server works
+  it out again at every Save from what is stored and what people have done,
+  so a total that changed meanwhile asks again with the new list. Taking out
+  nothing anybody answered asks nothing.
+- **What is kept.** Nothing is deleted. Ticks (`courseProgress`), answers,
+  links and finished tasks (`courseExerciseResponses`) and picks, cases given
+  and ready marks (`coursePacksAndCases`) on whatever a Save takes out stay
+  where they are stored. While the block is gone no page shows them and no
+  count counts them; a restore of the version before the Save brings the
+  block back with its ids, and everything shows and counts again.
+- **What is refused,** and nothing written: a week somebody else holds
+  (naming them); a week that changed since the editor opened it (naming who
+  changed it and when, from the newest record of its history); a page not
+  written as blocks that holds the older kind of content, which is pasted
+  instead; blocks the reader of weeks would not store exactly as sent, or
+  that the paste's checks refuse, facilitator material among them; a changed
+  link that does not say which reading it is; and a written answer's due
+  rule changed once anybody has sent it, because it decides whether the
+  answers already sent were late.
