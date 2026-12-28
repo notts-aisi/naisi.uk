@@ -829,6 +829,13 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/byHand/emailTest.ts",
+    {
+      built: ["values.placeLink", "values.registerLink"],
+      from: "the buttons of the tests of the two emails of a place given by hand, to the tester alone: the intake's application page and the site's own page for making an account, built on the server (intakeApplicationUrl, the site's own address and a fixed path) or a fixed sample address, never from stored text",
+    },
+  ],
+  [
     "src/lib/applications/intakes/placing/elsewhereEmail.ts",
     {
       built: ["values.link"],
