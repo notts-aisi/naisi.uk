@@ -28,7 +28,10 @@ import { MOVE_ASK_REFUSAL, newMoveRequestEmailWords } from "./words";
  * to move from); one request waiting already, of this kind or a request to go
  * to another session ("One request at a time", `../requests/oneAtATime.ts`);
  * no group chosen; one the form does not offer; one that has just filled
- * (every one full: the sentence the form says itself).
+ * (every one full: the sentence the form says itself). Never that last on a
+ * run an intake names, where a full group is offered and can be asked for:
+ * the approval asks the placing board's size warning instead
+ * (`../staffMove/size.ts`).
  *
  * WHAT IT WRITES: one `courseRequests` document of kind `move`, in a
  * transaction that reads the facts first (the run, its groups, the place, the

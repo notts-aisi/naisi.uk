@@ -1,5 +1,6 @@
 import "server-only";
 import type { DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { campusLabel } from "@/lib/courses/campus";
 import { MAX_OWN } from "@/lib/courses/excused/ask";
 import { firstNameOfUser, readNamingProgramme } from "@/lib/courses/programmeLead";
@@ -38,6 +39,12 @@ import { groupChoiceDetailWords, groupChoiceTitleWords } from "./words";
  * places (its capacity less its people now; no limit, no number), the full
  * ones left out, in the order of their usual meeting, Monday first. The week
  * is never asked: it is the staff move's rule at the approval's press.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES (`intakeNamingRun`, read here
+ * as `fullOffered`) a full group is offered too, marked full: somebody
+ * decides the request, and a group's places are no wall there (the staff
+ * move asks the placing board's size warning at the approval instead). On
+ * every other run a full group is left out, exactly as before.
  */
 
 export type ChangeFacts = {
@@ -60,10 +67,20 @@ export type ChangeFacts = {
    * could ever be approved and nothing is offered.
    */
   movable: boolean;
+  /**
+   * A full group is offered too, marked full: true only on a run an intake
+   * of a per-course term names (`intakeNamingRun`).
+   */
+  fullOffered: boolean;
 };
 
-/** One group offered, as the form draws it. `why` is the line under it, filled by the form's page (`changeGroupPageFor`); null here. */
-export type ChangeGroupChoice = { groupId: string; name: string; words: string; detail: string; why: string | null };
+/**
+ * One group offered, as the form draws it. `why` is the line under it, filled
+ * by the form's page (`changeGroupPageFor`); null here. `full` is there, true,
+ * only for a full group on a run that offers full groups
+ * (`ChangeFacts.fullOffered`).
+ */
+export type ChangeGroupChoice = { groupId: string; name: string; words: string; detail: string; why: string | null; full?: true };
 
 export async function readChangeFacts(
   reader: Reader,
@@ -123,7 +140,9 @@ export async function readChangeFacts(
     const snaps = await reader.getAll(uids.map((each) => db.collection("users").doc(each)));
     for (const snap of snaps) if (snap.exists) firstNames.set(snap.id, firstNameOfUser(snap.data() ?? {}));
   }
-  return { ok: true, facts: { run, destroying, groups, place, from, firstNames, visitRequests, moveRequests, visitStandings, moveStandings, movable } };
+  // Read as the run's naming programme is above: whether an intake names the run is no fact of this transaction.
+  const fullOffered = (await intakeNamingRun(db, run.id)) !== null;
+  return { ok: true, facts: { run, destroying, groups, place, from, firstNames, visitRequests, moveRequests, visitStandings, moveStandings, movable, fullOffered } };
 }
 
 /** The staff move's own count of places in a group now: its capacity less its people; null with no limit. */
@@ -142,11 +161,15 @@ function otherLiveGroups(facts: Pick<ChangeFacts, "groups" | "from">): Array<{ g
     });
 }
 
-/** "Groups with a place": the groups the form offers, full ones left out. */
-export function groupsWithAPlace(facts: Pick<ChangeFacts, "groups" | "from" | "firstNames">): ChangeGroupChoice[] {
+/**
+ * "Groups with a place": the groups the form offers, full ones left out; on
+ * a run that offers full groups (`fullOffered`), every group, a full one
+ * marked full with no count of places.
+ */
+export function groupsWithAPlace(facts: Pick<ChangeFacts, "groups" | "from" | "firstNames" | "fullOffered">): ChangeGroupChoice[] {
   return otherLiveGroups(facts)
-    .filter((each) => !each.full)
-    .map(({ group }) => ({
+    .filter((each) => facts.fullOffered || !each.full)
+    .map(({ group, full }) => ({
       groupId: group.id,
       name: group.name.trim() || "Untitled group",
       words: groupChoiceTitleWords(group.name, group.session),
@@ -154,15 +177,21 @@ export function groupsWithAPlace(facts: Pick<ChangeFacts, "groups" | "from" | "f
         campus: campusLabel(group.campus),
         room: group.session.location ?? "",
         facilitatorFirstNames: group.facilitatorUids.map((each) => facts.firstNames.get(each) ?? "").filter(Boolean),
-        placesLeft: placesLeftNow(group),
+        // A full group says so by its mark, never by a count of nought or less.
+        placesLeft: full ? null : placesLeftNow(group),
       }),
       why: null,
+      ...(full ? { full: true as const } : {}),
     }));
 }
 
-/** What an ask for `toGroupId` would meet now: offered, full, or not offered at all. */
-export function choiceStateOf(facts: Pick<ChangeFacts, "groups" | "from">, toGroupId: string): "offered" | "full" | "not-offered" {
+/**
+ * What an ask for `toGroupId` would meet now: offered, full, or not offered
+ * at all. A full group is offered too on a run that offers full groups
+ * (`fullOffered`): there it can be asked for, and the approval asks the size.
+ */
+export function choiceStateOf(facts: Pick<ChangeFacts, "groups" | "from" | "fullOffered">, toGroupId: string): "offered" | "full" | "not-offered" {
   const found = otherLiveGroups(facts).find((each) => each.group.id === toGroupId);
   if (!found) return "not-offered";
-  return found.full ? "full" : "offered";
+  return found.full && !facts.fullOffered ? "full" : "offered";
 }

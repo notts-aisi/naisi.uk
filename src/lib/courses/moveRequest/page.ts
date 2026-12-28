@@ -14,6 +14,7 @@ import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { approveButtonWords } from "../excused/words";
 import { planMove, previewOf, readMoveFacts } from "../staffMove/plan";
+import { sizeWordsOf } from "../staffMove/size";
 import type { MovePreviewView } from "../staffMove/view";
 import { FULL } from "../staffMove/words";
 import { rowAboutWords } from "../visitRequest/words";
@@ -262,13 +263,17 @@ export async function loadMoveRequestPage(db: Firestore, actor: SessionUser, req
       }
     : { words: "another group", detail: "" };
 
-  // What approving would do: the staff move's own facts and plan, read as the press will read them.
+  // What approving would do: the staff move's own facts and plan, read as the press will read them,
+  // with the placing board's sentence for a group at or over its size on a run an intake names.
   let approving: MoveRequestPageView["approving"] = null;
   if (standing.state === "waiting") {
     const read = await readMoveFacts(db, run.id, request.subjectUid);
     if (read.ok) {
       const planned = await planMove(db, read.facts, request.change.toGroupId, actor.uid, now);
-      approving = planned.ok ? { ok: true, preview: previewOf(planned.plan), button: approveButtonWords(planned.plan.emails, "") } : { ok: false, error: planned.error };
+      const sizes = planned.ok ? await sizeWordsOf(db, actor, read.facts, now) : new Map<string, string>();
+      approving = planned.ok
+        ? { ok: true, preview: previewOf(planned.plan, sizes.get(request.change.toGroupId) ?? null), button: approveButtonWords(planned.plan.emails, "") }
+        : { ok: false, error: planned.error };
     } else {
       approving = { ok: false, error: read.error };
     }

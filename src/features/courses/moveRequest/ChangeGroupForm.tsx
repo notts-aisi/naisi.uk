@@ -6,7 +6,7 @@ import { useHydrated } from "@/hooks/useHydrated";
 import * as O from "@/lib/courses/excused/ownWords";
 import { NO_MEDICAL_DETAILS, SEND_THE_REQUEST } from "@/lib/courses/excused/words";
 import type { ChangeGroupPageView } from "@/lib/courses/moveRequest/own";
-import { MOVE_ASK_REFUSAL, WHY_NEEDED } from "@/lib/courses/moveRequest/words";
+import { FULL, MOVE_ASK_REFUSAL, TICK_IT_AND_WE_ASK, WHY_NEEDED } from "@/lib/courses/moveRequest/words";
 import { SENT_DECIDED } from "@/lib/courses/visitRequest/words";
 import { MEMBER_REQUEST_LIMITS } from "@/lib/firestore/courseMemberRequests";
 import { askToChangeGroup } from "./api";
@@ -20,9 +20,11 @@ import styles from "../visitRequest/VisitRequest.module.css";
  * campus, room, facilitators and places left on the next, and room for one
  * line under each), "Why (needed)" with the line about medical details, and
  * "Send the request". A full group is not offered; with none: "No other
- * group has a place right now." The route decides everything again; a
- * refusal is its own sentence. Once sent: "Sent. You'll get an email when
- * it's decided." in the form's place.
+ * group has a place right now." On a run an intake names a full group is
+ * offered too, with the mark "Full" and, under its line, "Tick it and we’ll
+ * ask": somebody decides the request either way. The route decides
+ * everything again; a refusal is its own sentence. Once sent: "Sent. You'll
+ * get an email when it's decided." in the form's place.
  *
  * Takes the fields it draws and nothing else.
  */
@@ -100,7 +102,9 @@ export default function ChangeGroupForm({
               />
               <span className={styles.choiceBody}>
                 <span className={styles.choiceTitle}>{choice.words}</span>
+                {choice.full && <span className={`${excuse.chip} ${excuse.chipPlain}`}>{FULL}</span>}
                 {choice.detail && <span className={excuse.small}>{choice.detail}</span>}
+                {choice.full && <span className={excuse.small}>{TICK_IT_AND_WE_ASK}</span>}
                 {choice.why && <span className={excuse.small}>{choice.why}</span>}
               </span>
             </label>

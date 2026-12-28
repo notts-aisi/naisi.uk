@@ -48,7 +48,13 @@ export const NEED_A_DIFFERENT_GROUP = "Need a different group every week?";
 
 export const CHANGE_GROUP_INTRO = "From the next week whose session hasn’t happened. An admin decides. Your work, its feedback and your attendance come with you.";
 export const GROUPS_WITH_A_PLACE = "Groups with a place";
+/** The list's name in place of "Groups with a place" when it offers a full group (a run an intake names). */
+export const MOVE_TO = "Move to";
 export const WHY_NEEDED = "Why (needed)";
+
+/** A full group, offered where somebody decides the request: its mark, and the line under it. */
+export const FULL = "Full";
+export const TICK_IT_AND_WE_ASK = "Tick it and we’ll ask";
 
 /** One group offered: "Group I · Wednesdays, 6pm to 8pm", from its usual time. */
 export function groupChoiceTitleWords(name: string, session: { weekday: number; startTimeLocal: string; durationMinutes: number }): string {

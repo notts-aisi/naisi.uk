@@ -25,8 +25,9 @@ export function dismissMoveRequest(requestId: string): Promise<Answer> {
   return send(path(requestId, "dismiss"), {});
 }
 
-export function approveMoveRequest(requestId: string, weekNumber: number, emailCount: number, reply: string): Promise<Answer> {
-  return send(path(requestId, "approve"), { weekNumber, emailCount, ...(reply.trim() ? { reply: reply.trim() } : {}) });
+/** Approve, with the week and the count the page showed, and whether it showed the placing board's size warning over the button. */
+export function approveMoveRequest(requestId: string, weekNumber: number, emailCount: number, reply: string, sizeShown = false): Promise<Answer> {
+  return send(path(requestId, "approve"), { weekNumber, emailCount, ...(reply.trim() ? { reply: reply.trim() } : {}), ...(sizeShown ? { warningsSeen: ["size"] } : {}) });
 }
 
 export function declineMoveRequest(requestId: string, reply: string): Promise<Answer> {

@@ -39,7 +39,10 @@ import { isAddressableId } from "@/lib/courses/registerAccess";
  *    land. Everything that writer refuses is refused here in its own sentence,
  *    with nothing written: a group that filled since the ask, the week rule's
  *    refusals, the limits on a move's emails, and a week or a count of emails
- *    that changed since the page (409, with the new facts). The person's
+ *    that changed since the page (409, with the new facts). On a run an
+ *    intake names a full group is never refused: the staff move asks the
+ *    placing board's size warning (409 with `warnings`, nothing written) and
+ *    the same press naming it approves (`../staffMove/size.ts`). The person's
  *    words go into NEITHER group's history: the rows are the staff move's own
  *    with no reason, so they are read only on the request's page, by admins.
  *    The person is sent the staff move's email with the approved first
@@ -137,6 +140,8 @@ export async function approveMoveRequest(db: Firestore, actor: SessionUser, requ
     reason: "",
     actor,
     now,
+    // On a run an intake names, the placing board's size warning the page showed over the button.
+    warningsSeen: press.warningsSeen,
     approves: {
       requestId: request.id,
       inTransaction: async (tx, seen, weekNumber) => {
@@ -162,6 +167,8 @@ export async function approveMoveRequest(db: Firestore, actor: SessionUser, requ
     const extra: Record<string, unknown> = {};
     if ("weekNumber" in saved) extra.weekNumber = saved.weekNumber;
     if ("emails" in saved) extra.emails = saved.emails;
+    // The placing board's size warning, asked: the same press naming it approves.
+    if ("warnings" in saved) extra.warnings = saved.warnings;
     return fail(saved.status, saved.error, Object.keys(extra).length ? extra : undefined);
   }
   return {

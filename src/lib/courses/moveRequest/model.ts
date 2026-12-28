@@ -1,3 +1,5 @@
+import type { PlacingWarningKind } from "@/lib/applications/intakes/placing/model";
+import { parseWarningsSeen } from "@/lib/applications/intakes/placing/warningsAgain";
 import { REPLY_REFUSAL, parseReplyBody, parseVisitReason, type Parsed } from "../visitRequest/model";
 import { MOVE_ASK_REFUSAL } from "./words";
 
@@ -6,7 +8,10 @@ import { MOVE_ASK_REFUSAL } from "./words";
  * whole before anything else is. Pure: reads nothing.
  *
  *   ask       { toGroupId, reason }                  the week is never sent: it is the staff move's rule at the approval
- *   approve   { weekNumber, emailCount, reply? }     the week and the count of emails the page showed, checked again at the press
+ *   approve   { weekNumber, emailCount, reply?, warningsSeen? }
+ *                                                    the week and the count of emails the page showed, checked again at the
+ *                                                    press, and the placing board's warnings shown over the button (on a
+ *                                                    run an intake names: the staff move's own, `../staffMove/size.ts`)
  *   decline   { reply }                              the reply is needed (the one-week request's own parser)
  *   reply     { reply }                              a reply without deciding (likewise)
  *
@@ -41,25 +46,28 @@ export function parseMoveAsk(raw: unknown): Parsed<MoveAskPress> {
   return { ok: true, value: { toGroupId: body.toGroupId, reason: reason.value } };
 }
 
-export type MoveApprovePress = { weekNumber: number; emailCount: number; reply: string };
+export type MoveApprovePress = { weekNumber: number; emailCount: number; reply: string; warningsSeen: PlacingWarningKind[] | null };
 
 export const MOVE_APPROVE_REFUSAL = {
   week: "Say which week the page said the move is from.",
 } as const;
 
-/** Approving: the week and the count of emails the page showed, and an optional reply. */
+/** Approving: the week and the count of emails the page showed, an optional reply, and the warnings it showed. */
 export function parseMoveApprove(raw: unknown): Parsed<MoveApprovePress> {
-  const body = objectBody(raw, ["weekNumber", "emailCount", "reply"]);
+  const body = objectBody(raw, ["weekNumber", "emailCount", "reply", "warningsSeen"]);
   if (!body) return { ok: false, error: REPLY_REFUSAL.body };
   const week = body.weekNumber;
   if (typeof week !== "number" || !Number.isInteger(week) || week < 1 || week > 60) return { ok: false, error: MOVE_APPROVE_REFUSAL.week };
   const count = body.emailCount;
   if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 100) return { ok: false, error: REPLY_REFUSAL.emailCount };
+  // The allocate route's own reader of the list: a list of the placing board's warnings' kinds, or none.
+  const seen = parseWarningsSeen(body);
+  if (!seen.ok) return { ok: false, error: REPLY_REFUSAL.body };
   // Optional here; when given, held to the one-week request's rules for a reply: one line, capped, no link.
   if (body.reply === undefined || body.reply === null || (typeof body.reply === "string" && body.reply.trim() === "")) {
-    return { ok: true, value: { weekNumber: week, emailCount: count, reply: "" } };
+    return { ok: true, value: { weekNumber: week, emailCount: count, reply: "", warningsSeen: seen.seen } };
   }
   const reply = parseReplyBody({ reply: body.reply }, "reply");
   if (!reply.ok) return reply;
-  return { ok: true, value: { weekNumber: week, emailCount: count, reply: reply.value.reply } };
+  return { ok: true, value: { weekNumber: week, emailCount: count, reply: reply.value.reply, warningsSeen: seen.seen } };
 }
