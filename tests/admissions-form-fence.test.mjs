@@ -5655,7 +5655,7 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
-    "src/lib/applications/flagColumns.ts",
+    "src/lib/applications/adminFlags/lists.ts",
     {
       doors: ["applicationsFlagList", "peopleFlagList"],
       why:

@@ -1,6 +1,7 @@
+import type { DocumentSnapshot } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
-import { peopleFlagList } from "@/lib/applications/flagColumns";
+import { peopleFlagList } from "@/lib/applications/adminFlags/lists";
 import { throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
@@ -70,7 +71,7 @@ export async function POST(_req: Request, ctx: Ctx) {
     // The flags of exactly the people on it, by id, in the tab's order.
     const today = flagToday();
     const refs = list.uids.map((uid) => db.collection(COLLECTION).doc(uid));
-    const snaps = [];
+    const snaps: DocumentSnapshot[] = [];
     for (let at = 0; at < refs.length; at += AT_ONCE) snaps.push(...(await db.getAll(...refs.slice(at, at + AT_ONCE))));
     const people = snaps
       .filter((snap) => snap.exists)

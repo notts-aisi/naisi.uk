@@ -1,7 +1,7 @@
 import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import shared from "@/features/applications/editor/editor.module.css";
 import ProgrammePeople from "@/features/applications/people/ProgrammePeople";
-import { peopleFlagColumn } from "@/lib/applications/flagColumns";
+import { peopleFlagColumn } from "@/lib/applications/adminFlags/lists";
 import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
 import { NOT_YOURS_TITLE, NOT_YOURS_WHY, NOT_YOURS_WHY_INTAKE, notSentWords } from "@/lib/applications/people/words";
 import { getAdminDb } from "@/lib/firebase/admin";

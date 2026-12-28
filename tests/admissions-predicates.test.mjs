@@ -954,7 +954,9 @@ test("a reviewer is handed nothing of a flag: the module has no projection for a
   assert.equal("conductChip" in flagModule, false);
   assert.equal("conductFlagForQueue" in flagModule, false);
   const projections = Object.keys(flagModule).filter((name) => /^project/.test(name)).sort();
-  assert.deepEqual(projections, ["projectFlagListForAdmin", "projectFlagRecordForAdmin"]);
+  // CHANGED ON PURPOSE: a third, the admins' flag column beside a course's lists (each person's kinds and nothing
+  // else), named for admins like the other two.
+  assert.deepEqual(projections, ["projectFlagListForAdmin", "projectFlagMarksForAdmin", "projectFlagRecordForAdmin"]);
 });
 
 // ===========================================================================

@@ -2389,7 +2389,7 @@ one `conduct-flags-list` opening naming exactly those answered a kind
 recorded, nothing is. A flag changes no row, count, average or order of the
 list. The pages hand the intake to the screens for an admin alone, so a
 lead's and a reviewer's screens are as they were, and a programme of a
-combined form draws no column. `src/lib/applications/flagColumns.ts`;
+combined form draws no column. `src/lib/applications/adminFlags/lists.ts`;
 `tests/admin-flag-columns.test.mjs`.
 
 **"For next time" on a course that is over.** Once a course is over by its

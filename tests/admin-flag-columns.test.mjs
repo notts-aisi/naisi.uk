@@ -58,7 +58,7 @@ const listRoute = await formRoute("programmes", "[programmeId]", "review");
 const decideRoute = await formRoute("programmes", "[programmeId]", "decide", "applications", "[uid]");
 const sendRoute = await formRoute("programmes", "[programmeId]", "decide", "send");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
-const columns = await lib("applications", "flagColumns.ts");
+const columns = await lib("applications", "adminFlags", "lists.ts");
 const hub = await lib("applications", "people", "hubLoad.ts");
 const words = await loadTs(join("features", "admin", "flags", "courseFlagWords.ts"));
 
@@ -404,7 +404,7 @@ describe("6. the words", () => {
     const files = [
       "features/admin/flags/courseFlagWords.ts",
       "features/admin/flags/CourseFlags.tsx",
-      "lib/applications/flagColumns.ts",
+      "lib/applications/adminFlags/lists.ts",
       "app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts",
       "app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts",
     ];

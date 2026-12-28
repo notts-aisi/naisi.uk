@@ -1,15 +1,15 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
-import { isPerCourseReading } from "./intakes/normalise";
-import type { StageName } from "./intakes/review/model";
-import { NO_FILTERS } from "./intakes/review/project";
-import { readIntakeList } from "./intakes/review/read";
-import { own } from "./keys";
-import { isId } from "./normalise";
-import { loadHubProgrammePeople } from "./people/hubLoad";
-import { readProgrammeIsOver } from "./programmes/list";
-import { loadTermForHub } from "./repo";
+import { isPerCourseReading } from "../intakes/normalise";
+import type { StageName } from "../intakes/review/model";
+import { NO_FILTERS } from "../intakes/review/project";
+import { readIntakeList } from "../intakes/review/read";
+import { own } from "../keys";
+import { isId } from "../normalise";
+import { loadHubProgrammePeople } from "../people/hubLoad";
+import { readProgrammeIsOver } from "../programmes/list";
+import { loadTermForHub } from "../repo";
 
 /**
  * THE LISTS AN ADMIN'S FLAG COLUMNS ARE DRAWN BESIDE, worked out on the server
