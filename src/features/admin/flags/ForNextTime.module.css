@@ -3,9 +3,10 @@
    after the table so it covers nothing at the end of it. The kinds, the box,
    the day and the button are the kit's; this only lays them out. */
 
+/* Above the phone's bottom bar, as every row stuck to the foot of the window sits. */
 .bar {
   position: sticky;
-  bottom: 0;
+  bottom: var(--app-bottom-inset, 0px);
   z-index: 5;
   display: flex;
   flex-direction: column;
