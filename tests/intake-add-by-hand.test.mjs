@@ -41,7 +41,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderToStaticMarkup } from "react-dom/server";
 import { render } from "@react-email/render";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, groupDoc, runDoc } from "./lib/handoverWorld.mjs";
@@ -59,8 +58,6 @@ mock.timers.enable({ apis: ["Date"], now: NOW });
 process.env.NEXT_PUBLIC_APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://naisi.invalid";
 const SITE = process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
 
-const MODAL = "__addByHandModal";
-globalThis[MODAL] = { props: null };
 const w = await makePeopleWorld("__addByHand", [
   ["@/hooks/useHydrated", "export function useHydrated() { return true; }"],
   [
@@ -94,7 +91,6 @@ const R = {
   allocate: await w.courseRoute("runs", "[runId]", "allocate"),
 };
 const words = await w.lib("applications", "intakes", "byHand", "words.ts");
-const addLib = await w.lib("applications", "intakes", "byHand", "add.ts");
 const findLib = await w.lib("applications", "intakes", "byHand", "find.ts");
 const normalise = await w.lib("applications", "intakes", "apply", "normalise.ts");
 const applyModel = await w.lib("applications", "intakes", "apply", "model.ts");
@@ -103,7 +99,6 @@ const reviewRead = await w.lib("applications", "intakes", "review", "read.ts");
 const places = await w.lib("applications", "intakes", "decide", "places.ts");
 const offersLib = await w.lib("applications", "intakes", "decide", "offers.ts");
 const everybodyLib = await w.lib("applications", "intakes", "everybody", "load.ts");
-const stageRead = await w.lib("applications", "intakes", "stageEmail", "read.ts");
 const stageGroups = await w.lib("applications", "intakes", "stageEmail", "groups.ts");
 const mine = await w.lib("applications", "intakes", "apply", "mine.ts");
 const replyRules = await w.lib("applications", "intakes", "apply", "replyRules.ts");
