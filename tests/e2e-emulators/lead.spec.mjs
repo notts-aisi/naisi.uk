@@ -13,6 +13,10 @@
  * apply). And an invitation to the invitation-only course is sent only
  * by an admin or that course's own lead, once its own course's test is sent:
  * this lead's row for it says so, and an admin's waits for that test.
+ *
+ * Last, the review of the person on the waiting list is still open on the
+ * lead's page, with one line saying so, and the review of the person offered
+ * a place is shut, in the site's sentence.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,13 +25,14 @@ import { INTAKE, PEOPLE, TERM } from "../../scripts/e2e/emulators/people.mjs";
 import { addDays, londonDay, seedDb } from "../../scripts/e2e/emulators/seed.mjs";
 import { sendAsSeededLate } from "../../scripts/e2e/emulators/seedApplications.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
-import { applyWords, decideModel, offerDaysWords } from "../../scripts/e2e/emulators/words.mjs";
+import { applyWords, decideModel, offerDaysWords, reviewModel } from "../../scripts/e2e/emulators/words.mjs";
 import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
 const W = await applyWords();
 const D = await decideModel();
 const O = await offerDaysWords();
+const R = await reviewModel();
 const WAIT = 30_000;
 const BASE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}`;
 const applicationPage = (who) => `${BASE}/review/applications/${who.uid}`;
@@ -54,6 +59,8 @@ const sendButton = (page, who) => page.getByRole("button", { name: `Send ${who.d
 const liveSend = (page, who) => page.locator(`button:not([disabled])[aria-label="Send ${who.displayName}’s decision"]`);
 /** One row of Ready to send: the row that holds this person's Open link. */
 const readyRow = (page, who) => page.getByRole("link", { name: `Open ${who.displayName}’s application` }).first().locator("..");
+/** The review's own lean "Accept", inside "Your lean", which takes input only while the review can change. */
+const lean = (page) => page.getByRole("group", { name: "Your lean" }).getByRole("radio", { name: "Accept", exact: true });
 /**
  * What a row of another course's invitation says while that course's own test is not sent. The screen writes this
  * sentence itself (no words file holds it), so it is read by the same part of it this step has always read.
@@ -339,6 +346,18 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       const whole = await requestAs(page, "PUT", `${setupApi}/reviewers`, { reviewerUids: [PEOPLE.reviewerOne.uid] });
       assert.equal(whole.status, 400, "a whole list is no longer taken");
       assert.deepEqual(await named(), [PEOPLE.reviewerTwo.uid]);
+    });
+
+    // Reviews stay open while somebody is on the waiting list, and lock once a final decision is sent.
+    await step(STEPS.lead[11], async () => {
+      await page.goto(`${origin}${applicationPage(PEOPLE.carl)}`, { waitUntil: "domcontentloaded" });
+      await page.getByText(R.stillOpenReviewLine("waiting-list", PEOPLE.carl.displayName.split(" ")[0])).waitFor({ timeout: WAIT });
+      assert.equal(await lean(page).isDisabled(), false, "the review of the person on the waiting list is shut");
+      assert.equal(await page.getByText(R.DECISION_SENT_REVIEW).count(), 0, "the page says the review of the person on the waiting list can no longer change");
+      await page.goto(`${origin}${applicationPage(PEOPLE.bea)}`, { waitUntil: "domcontentloaded" });
+      await page.getByText(R.DECISION_SENT_REVIEW).waitFor({ timeout: WAIT });
+      assert.equal(await lean(page).isDisabled(), true, "the review of the person offered a place is open");
+      assert.equal(await page.getByText(/You can still add to your review or change it\./).count(), 0, "the page of the person offered a place says the review is still open");
     });
   } finally {
     recorder.writeMarker();
