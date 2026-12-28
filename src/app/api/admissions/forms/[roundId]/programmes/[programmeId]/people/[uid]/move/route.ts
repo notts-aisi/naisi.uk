@@ -8,6 +8,7 @@ import { parseMoveBody } from "@/lib/courses/staffMove/parse";
 import { planMove, previewOf, readMoveFacts } from "@/lib/courses/staffMove/plan";
 import type { MovePreviewView } from "@/lib/courses/staffMove/view";
 import { saveMove } from "@/lib/courses/staffMove/save";
+import { sizeWordsOf } from "@/lib/courses/staffMove/size";
 import { MOVE_REFUSAL } from "@/lib/courses/staffMove/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
@@ -39,8 +40,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * group on the run; a place not told its group yet (that is Arrange's move,
  * told at Publish); somebody who facilitates a group of the run; a group that
  * is missing, of another run, archived, theirs already, or full (hard, as
- * the allocation board is); a run with one group (an incubator included), a
- * run that is over or being destroyed; and the week rule's three refusals
+ * the allocation board is; never on a run an intake names, see below); a
+ * run with one group (an incubator included), a run that is over or being
+ * destroyed; and the week rule's three refusals
  * (`src/lib/courses/staffMove/week.ts`): the new group has met that week
  * already, the old group has no session left, the new group has no session
  * for that week. And a move past its limits (`src/lib/courses/staffMove/limits.ts`:
@@ -53,6 +55,14 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * facts when either differs. On save the person, the new group's
  * facilitators and the old group's are emailed after the move commits; a
  * failed send never fails the move, and the answer says what went.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES a group's places are no wall,
+ * as on its placing board (`src/lib/courses/staffMove/size.ts`): a group at
+ * or over its size is never refused. The preview carries the board's own
+ * sentence for it (`sizeWarning`), and a press that does not name it
+ * (`warningsSeen: ["size"]`) when it applies, worked out again from what is
+ * stored then, writes nothing and is answered 409 `{ error, warnings }`,
+ * the sentence being the question; the same press naming it goes through.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string; uid: string }> };
@@ -116,7 +126,9 @@ export async function POST(req: Request, ctx: Ctx) {
     if (!read.ok) return NextResponse.json({ error: read.error }, { status: read.status });
     const planned = await planMove(db, read.facts, parsed.value.toGroupId, user.uid, now);
     if (!planned.ok) return NextResponse.json({ error: planned.error }, { status: planned.status });
-    const answer: MovePreviewAnswer = { ok: true, preview: previewOf(planned.plan) };
+    // On a run an intake names, the placing board's sentence for a group at or over its size.
+    const sizes = await sizeWordsOf(db, user, read.facts, now);
+    const answer: MovePreviewAnswer = { ok: true, preview: previewOf(planned.plan, sizes.get(parsed.value.toGroupId) ?? null) };
     return NextResponse.json(answer);
   }
 
@@ -129,6 +141,7 @@ export async function POST(req: Request, ctx: Ctx) {
     reason: parsed.value.reason,
     actor: user,
     now,
+    warningsSeen: parsed.value.warningsSeen,
   });
   if (!saved.ok) {
     const body: Record<string, unknown> = { error: saved.error };
@@ -136,6 +149,8 @@ export async function POST(req: Request, ctx: Ctx) {
       body.weekNumber = saved.weekNumber;
       body.emails = saved.emails;
     }
+    // The placing board's warning, asked: the same press naming it goes through.
+    if ("warnings" in saved) body.warnings = saved.warnings;
     return NextResponse.json(body, { status: saved.status });
   }
   const answer: MoveSavedAnswer = {

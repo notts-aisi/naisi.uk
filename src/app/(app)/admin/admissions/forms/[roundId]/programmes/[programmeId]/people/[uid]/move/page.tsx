@@ -9,6 +9,7 @@ import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { holdsPlaceOnIntake } from "@/lib/applications/people/hubLoad";
 import { moveChoices, planMove, previewOf, readMoveFacts } from "@/lib/courses/staffMove/plan";
+import { sizeWordsOf } from "@/lib/courses/staffMove/size";
 import type { MovePageView } from "@/lib/courses/staffMove/view";
 import { BACK_TO_PEOPLE, MOVE_PAGE_TITLE, MOVE_REFUSAL, moveTitle } from "@/lib/courses/staffMove/words";
 import { PERSON_PAGE_NOT_YOURS, PERSON_PAGE_NOT_YOURS_TITLE } from "@/lib/courses/personPage/words";
@@ -87,9 +88,12 @@ export default async function StaffMovePage({
     );
   }
   const { facts } = read;
-  const choices = moveChoices(facts);
+  const now = new Date();
+  // On a run an intake names, the placing board's sentence for each group at or over its size; nothing elsewhere.
+  const sizes = await sizeWordsOf(db, user, facts, now);
+  const choices = moveChoices(facts, sizes);
   const to = typeof query.to === "string" && isAddressableId(query.to) ? query.to : null;
-  const planned = to ? await planMove(db, facts, to, user.uid, new Date()) : null;
+  const planned = to ? await planMove(db, facts, to, user.uid, now) : null;
   const page: MovePageView = {
     roundId: view.roundId,
     programmeId: view.programmeId,
@@ -99,7 +103,7 @@ export default async function StaffMovePage({
     fromName: facts.from.name.trim() || "Untitled group",
     choices,
     chosen: to,
-    outcome: planned ? (planned.ok ? { ok: true, preview: previewOf(planned.plan) } : { ok: false, error: planned.error }) : null,
+    outcome: planned ? (planned.ok ? { ok: true, preview: previewOf(planned.plan, sizes.get(planned.plan.toGroupId) ?? null) } : { ok: false, error: planned.error }) : null,
     routePath: `/api/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/people/${encodeURIComponent(uid)}/move`,
     backHref,
   };

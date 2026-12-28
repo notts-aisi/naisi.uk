@@ -6784,6 +6784,16 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
   ],
   [
+    "src/lib/courses/staffMove/size.ts",
+    {
+      doors: [],
+      why:
+        "a move for good on an intake's run (the People tab's, or an approved request) asks the placing board's size warning, " +
+        "through loadPlacingBoard and askWarningsAgain behind the board's own gate, with the intake's ids intakeNamingRun gave the move's facts; " +
+        "hands on the board's sentence for a group at or over its size, or what it was worked out from, nothing else of the term",
+    },
+  ],
+  [
     "src/lib/courses/termRoomsEmail/send.ts",
     { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
   ],

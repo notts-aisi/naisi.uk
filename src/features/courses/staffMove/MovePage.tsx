@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import Notice from "@/components/ui/Notice";
 import Select from "@/components/ui/Select";
 import { useHydrated } from "@/hooks/useHydrated";
 import { UNKNOWN_OUTCOME } from "@/lib/courses/sessionChange/words";
@@ -37,6 +38,11 @@ import styles from "./MovePage.module.css";
  * with `?to=`; once it is here a new choice asks the route's preview in
  * place. The press sends back the week and the count it was shown: a 409
  * redraws the page with the facts as they now are.
+ *
+ * On a run an intake names, a group at or over its size carries the placing
+ * board's own sentence for it (`sizeWarning`), shown over the button; the
+ * press says it was shown (`warningsSeen`), and a 409 that asks it (the
+ * group filled meanwhile) redraws the page with the sentence in place.
  */
 export default function MovePage({ view }: { view: MovePageView }) {
   const ids = useId();
@@ -86,6 +92,8 @@ export default function MovePage({ view }: { view: MovePageView }) {
       weekNumber: preview.weekNumber,
       emailCount: preview.emails,
       ...(why.trim() ? { reason: why.trim() } : {}),
+      // The placing board's sentence was over the button: said back as seen.
+      ...(preview.sizeWarning ? { warningsSeen: ["size"] } : {}),
     });
     if (answer.status === 200 && answer.body?.ok === true) {
       setBusy(false);
@@ -101,7 +109,9 @@ export default function MovePage({ view }: { view: MovePageView }) {
           ? { ok: true, preview: again.body.preview as MovePreviewView }
           : { ok: false, error: typeof again.body?.error === "string" ? again.body.error : UNKNOWN_OUTCOME },
       );
-      setProblem(typeof answer.body?.error === "string" ? answer.body.error : UNKNOWN_OUTCOME);
+      // A question about the group's size is said once, by the redrawn preview over the button.
+      const asked = Array.isArray(answer.body?.warnings) && again.status === 200;
+      setProblem(asked ? null : typeof answer.body?.error === "string" ? answer.body.error : UNKNOWN_OUTCOME);
       return;
     }
     setBusy(false);
@@ -234,6 +244,12 @@ export default function MovePage({ view }: { view: MovePageView }) {
             </div>
           )}
         </>
+      )}
+
+      {preview?.sizeWarning && (
+        <Notice tone="warning" role="note">
+          <span data-testid="staff-move-size">{preview.sizeWarning}</span>
+        </Notice>
       )}
 
       {problem && (
