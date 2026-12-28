@@ -32,6 +32,11 @@
  *     is drawn and again each time it is fetched again, each a recorded
  *     opening, an older answer dropped (the hook run between drawings by
  *     hand, `hooks`).
+ *  8. "For next time", on a course whose run has finished by its own record:
+ *     several people flagged at once, as every kind of caller; a press that
+ *     stops part way answers how many it dealt with first and the bar unticks
+ *     exactly those; the bar shut past fifty; the limit asked before
+ *     anything is read; and what "over" is and is not.
  *
  * Every person, reason and day here is made up for this file.
  */
@@ -43,7 +48,7 @@ import { fileURLToPath } from "node:url";
 import * as ReactModule from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
-import { AGI, CAST, ROUND, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
+import { AGI, CAST, ROUND, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { walkSource } from "./lib/functionScan.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
@@ -517,6 +522,8 @@ describe("6. the words", () => {
       "lib/applications/adminFlags/lists.ts",
       "app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts",
       "app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts",
+      "features/admin/flags/ForNextTime.tsx",
+      "app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts",
     ];
     for (const file of files) {
       const source = readFileSync(join(SRC, ...file.split("/")), "utf8");
@@ -953,5 +960,246 @@ describe("8. for next time, on a course that is over", () => {
     assert.equal(words.flaggedWords(3, 0), "Flagged 3 people.");
     assert.equal(words.flaggedWords(1, 0), "Flagged 1 person.");
     assert.equal(words.flaggedWords(2, 1), "Flagged 2 of 3 people.");
+  });
+
+  // -------------------------------------------------------------------------
+  // A press that stops part way, the bar past fifty, the limit, and what "over" means
+  // -------------------------------------------------------------------------
+
+  /** The first element of a drawn tree that `test` holds for, walking each element's children. */
+  function find(node, test) {
+    if (Array.isArray(node)) {
+      for (const each of node) {
+        const hit = find(each, test);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    if (!node || typeof node !== "object") return null;
+    if (test(node)) return node;
+    return find(node.props?.children, test);
+  }
+
+  /** The database refuses the `nth` transaction from here on, as one that will not take a write would; returns the mend. */
+  function failTransaction(nth) {
+    const real = world.db.runTransaction.bind(world.db);
+    let count = 0;
+    world.db.runTransaction = (fn) => {
+      count += 1;
+      return count === nth ? Promise.reject(new Error("the database would not take the write")) : real(fn);
+    };
+    return () => {
+      world.db.runTransaction = real;
+    };
+  }
+
+  /** The record of openings refuses a single opening, as a database that will not take it would. */
+  function openingsFail() {
+    const realCollection = world.db.collection.bind(world.db);
+    world.db.collection = (name) =>
+      name === "recordOpenings" ? { doc: () => ({ create: async () => { throw new Error("the record of openings refused the write"); } }) } : realCollection(name);
+  }
+
+  const twenty = (uid) => record(uid, ...Array.from({ length: 20 }, (_, at) => entry(`fullflag${String(at).padStart(4, "0")}`, "record")));
+  const json = (answer) => new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "Content-Type": "application/json" } });
+
+  /** The bar's own call, its request answered by the real route as `who`, with the route's answer as it gave it. */
+  async function pressAs(who, uids) {
+    const calls = await loadTs(join("features", "admin", "flags", "flagCalls.ts"));
+    const realFetch = globalThis.fetch;
+    let raw = null;
+    globalThis.fetch = async (_url, init) => {
+      raw = await several(who, JSON.parse(init.body));
+      return json(raw);
+    };
+    try {
+      const outcome = await calls.flagSeveral(TERM, INTAKE, { uids, kind: "prioritise", reason: REASON, lookAgainOn: DAY_AHEAD });
+      return { raw, outcome };
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }
+
+  test("a press whose second write fails: the first holds one flag, the answer says 1, and a second press of the rest doubles nobody", async (t) => {
+    t.mock.method(console, "error", () => {});
+    reset(overSeed());
+    const mend = failTransaction(2);
+    const first = await pressAs("rowan", ["bea", "ines", "cora"]);
+    mend();
+    assert.deepEqual([first.raw.status, first.raw.body], [500, { error: "This stopped part way.", done: 1 }]);
+    assert.deepEqual(writtenFlags(), [flagPath("bea")]);
+    assert.equal(flagsOf("bea").entries.length, 1);
+    // What the bar is handed: the first, to untick, and what it says.
+    assert.deepEqual(first.outcome, { ok: false, done: ["bea"], problem: "This stopped part way. The first person is done and no longer ticked. Press again for the rest." });
+    // The two still ticked, pressed again: each of them flagged once, and the first nothing more.
+    const second = await pressAs("rowan", ["ines", "cora"]);
+    assert.deepEqual([second.raw.status, second.outcome], [200, { ok: true, added: 2, notAdded: 0 }]);
+    for (const uid of ["bea", "ines", "cora"]) assert.equal(flagsOf(uid).entries.length, 1, uid);
+  });
+
+  test("a full record met third whose opening cannot be recorded: the two before it are done, and it is untouched", async () => {
+    reset(overSeed({ extra: { [flagPath("cora")]: twenty("cora") } }));
+    openingsFail();
+    const { raw, outcome } = await pressAs("rowan", ["bea", "ines", "cora"]);
+    assert.deepEqual([raw.status, raw.body], [500, { error: "This stopped part way.", done: 2 }]);
+    assert.deepEqual(outcome, { ok: false, done: ["bea", "ines"], problem: "This stopped part way. The first two are done and no longer ticked. Press again for the rest." });
+    assert.deepEqual([flagsOf("bea").entries.length, flagsOf("ines").entries.length, flagsOf("cora").entries.length], [1, 1, 20]);
+  });
+
+  test("stopped before anybody was dealt with: the answer is the failure alone, and nobody is unticked", async (t) => {
+    t.mock.method(console, "error", () => {});
+    reset(overSeed());
+    const mend = failTransaction(1);
+    const { raw, outcome } = await pressAs("rowan", ["bea", "ines"]);
+    mend();
+    assert.deepEqual([raw.status, raw.body], [500, { error: "Could not save the flags." }]);
+    assert.deepEqual(outcome, { ok: false, done: [], problem: "Could not save the flags." });
+    assert.deepEqual(writtenFlags(), []);
+  });
+
+  test("the bar after a press that stopped part way: it unticks those done, keeps the kind and the reason as typed, and says so", async (t) => {
+    t.mock.method(console, "error", () => {});
+    reset(overSeed());
+    const harness = hooks();
+    const Bar = (await harness.load("features/admin/flags/ForNextTime.tsx")).default;
+    let chosen = [{ uid: "bea", firstName: "Bea" }, { uid: "ines", firstName: "Ines" }, { uid: "cora", firstName: "Cora" }];
+    const stopped = [];
+    const flagged = [];
+    const props = () => ({
+      roundId: TERM,
+      programmeId: INTAKE,
+      chosen,
+      onClear: () => {},
+      onFlagged: (added, notAdded) => flagged.push([added, notAdded]),
+      onStopped: (done) => {
+        stopped.push(done);
+        chosen = chosen.filter((person) => !done.includes(person.uid));
+      },
+    });
+    const kinds = (tree) => find(tree, (el) => el.props?.ariaLabel === "What the flags say");
+    const box = (tree) => find(tree, (el) => typeof el.props?.id === "string" && el.props.id.endsWith("-reason"));
+    const button = (tree, words) => find(tree, (el) => el.props?.children === words);
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => json(String(url).endsWith("/choices") ? await call("rowan", choicesRoute.GET, {}) : await several("rowan", JSON.parse(init.body)));
+    try {
+      harness.draw(() => Bar(props()));
+      await harness.settle();
+      // A kind and a reason through the bar's own controls; the day is the choices route's.
+      kinds(harness.draw(() => Bar(props()))).props.onChange("prioritise");
+      box(harness.draw(() => Bar(props()))).props.onChange({ target: { value: REASON } });
+      const mend = failTransaction(2);
+      button(harness.draw(() => Bar(props())), "Flag 3 people").props.onClick();
+      await harness.settle();
+      mend();
+      assert.deepEqual([stopped, flagged], [[["bea"]], []]);
+      // Drawn again with the two still ticked: the kind and the reason as typed, the sentence, and the button for two.
+      let tree = harness.draw(() => Bar(props()));
+      assert.equal(kinds(tree).props.value, "prioritise");
+      assert.equal(box(tree).props.value, REASON);
+      assert.ok(find(tree, (el) => el.props?.role === "alert" && el.props.children === "This stopped part way. The first person is done and no longer ticked. Press again for the rest."));
+      // Pressed again: the two flagged once each, and the first nothing more.
+      button(tree, "Flag 2 people").props.onClick();
+      await harness.settle();
+      assert.deepEqual(flagged, [[2, 0]]);
+      for (const uid of ["bea", "ines", "cora"]) assert.equal(flagsOf(uid).entries.length, 1, uid);
+      tree = harness.draw(() => Bar(props()));
+      assert.deepEqual([kinds(tree).props.value, box(tree).props.value], ["", ""]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test("past fifty ticks the bar's button is shut, with the route's own sentence beside it", async () => {
+    const harness = hooks();
+    const Bar = (await harness.load("features/admin/flags/ForNextTime.tsx")).default;
+    const chosen = (n) => Array.from({ length: n }, (_, at) => ({ uid: `person-${at}`, firstName: `Person ${at}` }));
+    const draw = (n) => harness.draw(() => Bar({ roundId: TERM, programmeId: INTAKE, chosen: chosen(n), onClear: () => {}, onFlagged: () => {}, onStopped: () => {} }));
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => json({ status: 200, body: { courses: [], events: [], lookAgainOn: DAY_AHEAD } });
+    try {
+      const fifty = draw(50);
+      assert.equal(find(fifty, (el) => el.props?.children === "Flag 50 people").props.disabled, false);
+      assert.equal(find(fifty, (el) => el.props?.children === words.CHOOSE_PEOPLE), null);
+      const more = draw(51);
+      const press = find(more, (el) => el.props?.children === "Flag 51 people");
+      const line = find(more, (el) => el.props?.children === "Choose between 1 and 50 people.");
+      assert.equal(press.props.disabled, true);
+      assert.ok(line, "the route's sentence is not beside the button");
+      assert.equal(press.props["aria-describedby"], line.props.id);
+      await harness.settle();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.deepEqual([words.SEVERAL_MOST, words.CHOOSE_PEOPLE], [50, "Choose between 1 and 50 people."]);
+  });
+
+  test("the limit on presses is asked before the course is read: past it, a course still running and a made-up one are refused alike", async () => {
+    CAST.wren = session("wren", "admin", false, "Wren Okafor");
+    const withWren = (seeded) => ({ ...seeded, "users/wren": userDoc(CAST.wren) });
+    reset(withWren(overSeed()));
+    for (let at = 0; at < 30; at += 1) assert.equal((await several("wren", { uids: "not a list" })).status, 400);
+    const asked = [];
+    const realCollection = world.db.collection.bind(world.db);
+    world.db.collection = (name) => {
+      asked.push(name);
+      return realCollection(name);
+    };
+    const TOO_MANY = { status: 429, body: { error: "Too many attempts. Please wait a few minutes and try again." } };
+    assert.deepEqual(await several("wren", body(["bea"])), TOO_MANY);
+    assert.deepEqual(await several("wren", body(["bea"]), { roundId: TERM, programmeId: "no-such-intake" }), TOO_MANY);
+    assert.deepEqual(asked, [], "something was read before the limit");
+    reset(withWren(overSeed({ status: "running" })));
+    assert.deepEqual(await several("wren", body(["bea"])), TOO_MANY);
+    // An id that cannot name a document is still "Not found" first, and another admin's presses are their own.
+    assert.deepEqual(await several("wren", body(["bea"]), { roundId: TERM, programmeId: "__reserved__" }), { status: 404, body: { error: "Not found" } });
+    assert.deepEqual(await several("rowan", body(["bea"])), { status: 404, body: { error: "Not found" } });
+    assert.deepEqual(writtenFlags(), []);
+  });
+
+  test("over is the run's own ending: a programme closed while its run still meets, and a cancelled run, are not over", async () => {
+    // A combined form's programme closed on its form while its run still meets: its sessions are years ahead.
+    const closed = overSeed({ extra: { [`courseRuns/${RUN.agi}`]: runDoc({ status: "running", startDate: "2098-10-26" }) } });
+    const roundPath = `admissionRounds/${ROUND}`;
+    closed[roundPath] = { ...closed[roundPath], programmes: { ...closed[roundPath].programmes, [AGI]: { ...closed[roundPath].programmes[AGI], closed: true } } };
+    reset(closed);
+    const params = { roundId: ROUND, programmeId: AGI };
+    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("zach"), ROUND, AGI), null);
+    assert.deepEqual(await people("rowan", params), { status: 404, body: { error: "Not found" } });
+    for (const sent of [body(["bea"]), { uids: "not even a list" }]) assert.deepEqual(await several("rowan", sent, params), { status: 404, body: { error: "Not found" } });
+    // A cancelled run, its sessions past: an intake keeps its Flag column and takes nobody at once; a combined form draws nothing.
+    reset(overSeed({ status: "cancelled" }));
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE), { forNextTime: false });
+    assert.deepEqual(await several("rowan", body(["bea"])), { status: 404, body: { error: "Not found" } });
+    reset(overSeed({ extra: { [`courseRuns/${RUN.agi}`]: runDoc({ status: "cancelled" }) } }));
+    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("zach"), ROUND, AGI), null);
+    assert.deepEqual(writtenFlags(), []);
+  });
+
+  test("over is the run's own ending: marked completed, or past its last dated session, and never a run that cannot be dated", async () => {
+    // Autumn's run as the form's world holds it: not marked completed, its groups meeting from late October 2026.
+    reset(overSeed());
+    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("zach"), ROUND, AGI, new Date("2026-10-28T12:00:00Z")), null);
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), ROUND, AGI, new Date("2027-03-01T12:00:00Z")), { forNextTime: true });
+    // By today's date its last session has passed, so the route takes several.
+    const listed = (await columns.peopleFlagList(world.db, sessionOf("rowan"), ROUND, AGI)).uids;
+    assert.deepEqual((await several("rowan", body([listed[0]]), { roundId: ROUND, programmeId: AGI })).body, { ok: true, added: 1, notAdded: 0 });
+    // An intake whose run is marked completed, and one whose run's last dated session has passed.
+    reset(overSeed());
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE), { forNextTime: true });
+    reset(overSeed({ status: "running", extra: { "courseGroups/afc-group-one": groupDoc({ runId: RUN.agiSpring, name: "Group one", facilitatorUids: ["fola"] }) } }));
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE, new Date("2027-01-01T12:00:00Z")), { forNextTime: false });
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE, new Date("2027-06-01T12:00:00Z")), { forNextTime: true });
+    // A run still running with no session that can be dated has not finished, whatever the day.
+    reset(overSeed({ status: "running" }));
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE, new Date("2099-12-01T12:00:00Z")), { forNextTime: false });
+  });
+
+  test("the People tab hands the bar's stop back as unticking exactly those done, and reads the column again", () => {
+    const source = readFileSync(join(SRC, "features", "applications", "people", "ProgrammePeople.tsx"), "utf8");
+    const at = source.indexOf("onStopped={(done) => {");
+    assert.ok(at > -1, "the People tab hands the bar no way to say it stopped");
+    const handler = source.slice(at, source.indexOf("}}", at));
+    assert.match(handler, /setChosen\(\(was\) => was\.filter\(\(uid\) => !done\.includes\(uid\)\)\);/);
+    assert.match(handler, /void adminFlags\.draw\(\);/);
   });
 });

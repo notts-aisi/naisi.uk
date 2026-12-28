@@ -648,7 +648,10 @@ const FLAG_HANDLERS = new Map([
 
 /**
  * The writes that answer counts and nothing else, `{ ok: true, added, notAdded }`, in place of `{ ok, id }`: one
- * press that adds a flag to several people has no one id to answer, and may name none of them.
+ * press that adds a flag to several people has no one id to answer, and may name none of them. A press of theirs
+ * that stops part way may say beside its error how many people, from the front of the list as sent, it dealt with
+ * first (`{ error, done }`): the one number the screen needs to untick exactly those, so that a second press gives
+ * nobody the same flag twice, and nothing about anybody.
  */
 const COUNT_ANSWERS = new Set(["app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts#POST"]);
 
@@ -988,13 +991,16 @@ test("FOR NEXT TIME: several at once is worked out from the tab's own list, one 
     'actor.role !== "admin"',
     "isAddressableId(roundId)",
     "getAdminDb()",
+    // CHANGED ON PURPOSE: the limit on presses is asked before the course or its tab is read.
+    "rateLimit(`admin-flags-several:${actor.uid}`, PRESSES, WINDOW_MS)",
+    "let done = 0;",
     "await peopleFlagList(db, actor, roundId, programmeId, now)",
     "if (!list || !list.column.forNextTime) return NextResponse.json({ error: \"Not found\" }, { status: 404 });",
-    "rateLimit(`admin-flags-several:${actor.uid}`, PRESSES, WINDOW_MS)",
     "await req.json()",
     "chosenOf(body.uids)",
     "if (uids.includes(actor.uid)) return NextResponse.json({ error: OWN_ACCOUNT }, { status: 400 });",
     'about: { kind: "course", ...list.course }',
+    "for (const uid of uids) {",
     "if (!listed.has(uid)) {",
     "db.runTransaction(",
     "tx.getAll(db.collection(\"users\").doc(uid), ref)",
@@ -1003,18 +1009,23 @@ test("FOR NEXT TIME: several at once is worked out from the tab's own list, one 
     "tx.set(ref, storedFlagDoc(uid, next.entries, now));",
     'if (outcome === "full") {',
     "await openConductFlagRecorded(",
+    "return NextResponse.json({ error: STOPPED, done }, { status: 500 });",
     "return NextResponse.json({ ok: true, added, notAdded });",
   ].map((step) => [step, code.indexOf(step)]);
   for (const [step, at] of steps) assert.ok(at > -1, `the route no longer does ${step}`);
   for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i - 1][1] < steps[i][1], `the route does ${steps[i][0]} before ${steps[i - 1][0]}`);
-  // One limiter, keyed by the caller alone; fifty the most; the course's people from the tab, never the body.
+  // One limiter, keyed by the caller alone; fifty the most, the bar's own; the course's people from the tab, never the body.
   assert.equal(code.split("rateLimit(").length - 1, 1);
-  assert.match(code, /const MOST = 50;/);
+  assert.match(code, /value\.length > SEVERAL_MOST\)/);
+  assert.match(code, /import \{ CHOOSE_PEOPLE, SEVERAL_MOST \} from "@\/features\/admin\/flags\/courseFlagWords";/);
   assert.match(code, /const listed = new Set\(list\.uids\);/);
   assert.match(code, /subjectUid: uid, where: "record" \}/);
+  // Each person is counted as dealt with once, after they are, and both ways a press stops answer from that count:
+  // the failure alone when it is nought, and beside it how many when it is not.
+  assert.equal(code.split("done += 1;").length - 1, 2);
+  assert.equal(code.split("if (done === 0) return NextResponse.json({ error: NOT_SAVED }, { status: 500 });").length - 1, 2);
+  assert.equal(code.split("return NextResponse.json({ error: STOPPED, done }, { status: 500 });").length - 1, 2);
 });
-
-/** The mutating handlers a route file exports, in every form Next accepts, and the forms the scan cannot read. */
 
 /** The mutating handlers a route file exports, in every form Next accepts, and the forms the scan cannot read. */
 function mutatingHandlersOf(raw) {
@@ -1073,7 +1084,8 @@ function ownReturns(fn) {
 
 /**
  * Why an answer a write builds says more than `{ ok, id }` or an error, or null when it says no more. `counts`: the
- * write is one of `COUNT_ANSWERS`, which answers `{ ok: true, added, notAdded }` in place of `{ ok, id }`.
+ * write is one of `COUNT_ANSWERS`, which answers `{ ok: true, added, notAdded }` in place of `{ ok, id }`, and, for a
+ * press that stopped part way, a fixed error with `done` beside it.
  */
 function answerProblem(call, sf, counts = false) {
   const [first] = call.arguments;
@@ -1108,6 +1120,15 @@ function answerProblem(call, sf, counts = false) {
       return Boolean(init) && tsc.isIdentifier(init);
     });
     return okTrue && plain ? null : `{ ok, added, notAdded } built from ${first.getText(sf)}`;
+  }
+  // A count write's press that stopped part way: a fixed error and, beside it, how many people from the front of the
+  // list as sent it dealt with, written as `done` and nothing else. The screen unticks exactly those, so a second press
+  // doubles nobody's flag; the number says nothing about anybody.
+  if (counts && props.length === 2 && props.includes("error") && props.includes("done")) {
+    const init = value("error").initializer;
+    const fixed = Boolean(init) && (tsc.isStringLiteral(init) || (tsc.isIdentifier(init) && /^[A-Z][A-Z0-9_]*$/.test(init.text)));
+    const done = first.properties.find((p) => p.name?.getText(sf) === "done");
+    return fixed && done && tsc.isShorthandPropertyAssignment(done) ? null : `a press stopped part way, answered ${first.getText(sf)}`;
   }
   return `answers ${first.getText(sf)}`;
 }
@@ -1229,6 +1250,20 @@ test("WRITES: the scan finds a handler in every export form and catches an answe
     "export async function POST() { return NextResponse.json({ ok: true, added, notAdded, uids }); }",
     "export async function POST() { return NextResponse.json({ ok: true, added: marks.length, notAdded }); }",
     "export async function POST() { return NextResponse.json({ ok: true, added, id }); }",
+  ]) {
+    assert.notDeepEqual(writeAnswerProblems(source, ["POST"], true), [], `the scan let through: ${source}`);
+  }
+  // A press that stopped part way: its error and how many it dealt with, only for a write listed as answering counts,
+  // and nothing more even then.
+  const stopped = "export async function POST() { return NextResponse.json({ error: STOPPED, done }, { status: 500 }); }";
+  assert.deepEqual(writeAnswerProblems(stopped, ["POST"], true), []);
+  assert.notDeepEqual(writeAnswerProblems(stopped, ["POST"]), [], "a stop with a count passes for a write not listed as answering counts");
+  for (const source of [
+    "export async function POST() { return NextResponse.json({ error: STOPPED, done, uid }); }",
+    "export async function POST() { return NextResponse.json({ error: STOPPED, done: uids.slice(0, done) }); }",
+    "export async function POST() { return NextResponse.json({ error: STOPPED, done: flags.length }); }",
+    "export async function POST() { return NextResponse.json({ error: entry.reason, done }); }",
+    "export async function POST() { return NextResponse.json({ error: `${STOPPED} ${names}`, done }); }",
   ]) {
     assert.notDeepEqual(writeAnswerProblems(source, ["POST"], true), [], `the scan let through: ${source}`);
   }
