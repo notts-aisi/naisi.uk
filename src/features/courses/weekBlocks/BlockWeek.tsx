@@ -133,6 +133,7 @@ import { dueOfWire, latestOf, restOfWeekOnceSent, sessionHeldOf } from "@/lib/co
 import { allTickedWords, ownWorkWords, sessionMetWords, untilWhenWords } from "@/lib/courses/weekWork/words";
 import WeekStatus from "./WeekStatus";
 import { WeekSavesProvider, useWeekSaves } from "./weekSaves";
+import { useMemberWrites } from "../memberWrites";
 import weekWorkStyles from "./weekWork.module.css";
 import FillInCard from "./FillInCard";
 import PredictionsCard from "./PredictionsCard";
@@ -329,6 +330,8 @@ export default function BlockWeek({
   const blocks = week.blocks;
   // Every box's waiting save, written before anything on the page sends.
   const saves = useWeekSaves();
+  // Whether what is written here is kept: not in "See it as", where nothing says it saves.
+  const { keeps } = useMemberWrites();
 
   // Who is reading. Somebody placed in a group takes part: an active
   // enrolment writes, a finished one reads what it wrote. A facilitator of a
@@ -689,7 +692,7 @@ export default function BlockWeek({
                     </p>
                   )}
                   {!cancelled && online && <p className={styles.sessionNote}>{ONLINE_NOTICE_LINK_LINE}</p>}
-                  {hasBoxes && participant && canWrite && <p className={styles.quietLine}>{BOXES_SAVE_LINE}</p>}
+                  {hasBoxes && participant && canWrite && keeps && <p className={styles.quietLine}>{BOXES_SAVE_LINE}</p>}
                 </>
               ) : null
             }
@@ -948,7 +951,7 @@ export default function BlockWeek({
             </nav>
             <div className={styles.main}>
               {/* One count on the page: This week carries it, so the box above the week keeps only its line. */}
-              {work && <WeekStatus work={work} counts={{ done: 0, of: 0 }} line={statusLine} />}
+              {work && <WeekStatus work={work} counts={{ done: 0, of: 0 }} line={statusLine} keeps={keeps} />}
               <WeekFeedback cards={feedbackCards} programme={payload.programme?.name ?? ""} answerBoxes={answerBoxLabels} />
               <PacingBanner
                 runId={runId}
@@ -1002,7 +1005,7 @@ export default function BlockWeek({
       <div className={styles.layout}>
         <PageEnter direction="up" className={styles.main}>
           {header}
-          {work && <WeekStatus work={work} counts={counts} line={statusLine} />}
+          {work && <WeekStatus work={work} counts={counts} line={statusLine} keeps={keeps} />}
           <WeekFeedback cards={feedbackCards} programme={payload.programme?.name ?? ""} answerBoxes={answerBoxLabels} />
           <PacingBanner
             runId={runId}

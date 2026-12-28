@@ -845,9 +845,16 @@ describe("8. a refusal reaches the page in the route's own words", () => {
     assert.doesNotMatch(view, /ticks\.toggle\(|Check your connection/, "the week page says something of its own about a refused tick");
     for (const [file, write] of [["ReflectStop.tsx", "putReflection"], ["FillInCard.tsx", "putFillIn"]]) {
       const box = code("features", "courses", "weekBlocks", file);
-      assert.match(box, new RegExp(`import \\{ ${write} \\} from "\\./boxWrites";`), file);
+      // Each box writes through the page's writes, which on the member's own page are the shared writes below.
+      assert.match(box, /import \{ useMemberWrites \} from "\.\.\/memberWrites";/, file);
+      assert.match(box, new RegExp(`await writes\\.${write}\\(`), file);
       assert.doesNotMatch(box, /\bfetch\(/, `${file} writes by a fetch of its own`);
       assert.match(box, /saver\.error\?\.message \|\| REFLECTION_NOT_SAVED/, `${file} says something other than the write's words`);
     }
+    assert.match(
+      code("features", "courses", "memberWritesLive.tsx"),
+      /import \{ finishTask, putFillIn, putLinkBox, putReflection, putTask \} from "\.\/weekBlocks\/boxWrites";/,
+      "the member's own page writes its boxes through something other than the shared writes",
+    );
   });
 });

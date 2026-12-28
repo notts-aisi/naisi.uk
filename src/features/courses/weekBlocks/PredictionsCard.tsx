@@ -40,6 +40,7 @@ import {
 } from "@/lib/courses/predictions/words";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { own } from "@/lib/applications/keys";
+import { useMemberWrites } from "../memberWrites";
 import { weekHref } from "../links";
 import blockStyles from "./blockWeek.module.css";
 import cardStyles from "./predictions.module.css";
@@ -88,6 +89,8 @@ function typedNumber(text: string): number | null {
 
 export default function PredictionsCard({ runId, view: initial }: Props) {
   const headingId = useId();
+  // The page's writes: the card's route on the member's own page, the page itself in "See it as".
+  const writes = useMemberWrites();
   const [view, setView] = useState(initial);
   const stage = view.stage;
   const stageKey: "start" | "now" = stage === "seal" ? "start" : "now";
@@ -124,14 +127,7 @@ export default function PredictionsCard({ runId, view: initial }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/courses/runs/${encodeURIComponent(runId)}/predictions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-      const body = (await res.json().catch(() => null)) as { view?: PredictionsView; error?: string } | null;
-      if (!res.ok || !body?.view) throw new Error(body?.error ?? "That didn’t go through. Try again.");
-      setView(body.view);
+      setView(await writes.sealOrOpen({ runId, action }));
       setConfirming(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "That didn’t go through. Try again.");
@@ -167,7 +163,7 @@ export default function PredictionsCard({ runId, view: initial }: Props) {
   );
   const savedLine = (
     <p className={cardStyles.status} aria-live="polite">
-      {!anyPending && !anyFailed && answered > 0 && (
+      {writes.keeps && !anyPending && !anyFailed && answered > 0 && (
         <span className={blockStyles.saved}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 12.5l4.5 4.5L19 7.5" />
@@ -363,28 +359,6 @@ function StaticAnswers({ questions, answers }: { questions: readonly PredictionQ
   );
 }
 
-/** A refusal with the route's own sentence. */
-class PredictionSaveError extends Error {}
-
-async function putAnswer(args: {
-  runId: string;
-  stage: "start" | "now";
-  questionId: string;
-  value: PredictionAnswer | null;
-  keepalive: boolean;
-}): Promise<PredictionAnswer | null> {
-  const res = await fetch(`/api/courses/runs/${encodeURIComponent(args.runId)}/predictions`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ stage: args.stage, questionId: args.questionId, value: args.value }),
-    // One answer is far under a keepalive request's budget, so the last change outlives the page.
-    keepalive: args.keepalive,
-  });
-  const body = (await res.json().catch(() => null)) as { ok?: boolean; value?: PredictionAnswer | null; error?: string } | null;
-  if (!res.ok || !body?.ok) throw new PredictionSaveError(body?.error ?? REFLECTION_NOT_SAVED);
-  return body.value ?? null;
-}
-
 function PredictionField({
   runId,
   stage,
@@ -402,6 +376,7 @@ function PredictionField({
 }) {
   const statementId = useId();
   const endsId = useId();
+  const writes = useMemberWrites();
   const storedText = stored === undefined ? "" : String(stored);
   const [text, setText] = useState(storedText);
   const [touched, setTouched] = useState(false);
@@ -411,10 +386,10 @@ function PredictionField({
   const write = useCallback(
     async (value: PredictionAnswer | null, opts: { keepalive: boolean }) => {
       dispatchedRef.current = true;
-      const saved = await putAnswer({ runId, stage, questionId: question.id, value, keepalive: opts.keepalive });
+      const saved = await writes.putPrediction({ runId, stage, questionId: question.id, value, keepalive: opts.keepalive });
       onSaved(question.id, saved);
     },
-    [onSaved, question.id, runId, stage],
+    [onSaved, question.id, runId, stage, writes],
   );
   const saver = useDebouncedWrite(write);
 

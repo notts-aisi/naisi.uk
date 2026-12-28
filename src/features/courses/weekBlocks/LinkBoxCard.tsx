@@ -18,7 +18,7 @@ import {
 import type { LinkBoxBlock } from "@/lib/courses/weekBlocks/model";
 import type { WeekDue } from "@/lib/courses/weekWork/model";
 import { savedLineWords } from "@/lib/courses/weekWork/words";
-import { putLinkBox } from "./boxWrites";
+import { useMemberWrites } from "../memberWrites";
 import { OpensElsewhere } from "./TaskCard";
 import { useRegisterFlush } from "./weekSaves";
 import styles from "./handIn.module.css";
@@ -58,6 +58,8 @@ type Props = {
 
 export default function LinkBoxCard({ block, runId, weekId, row, loaded, ownBox, canWrite, openFor, readers, due, now, onSaved }: Props) {
   const fieldId = useId();
+  // The page's writes: the box's route on the member's own page, the page itself in "See it as".
+  const writes = useMemberWrites();
   const stored = row?.linkUrl ?? "";
   const [link, setLink] = useState(stored);
   const [touched, setTouched] = useState(false);
@@ -70,9 +72,9 @@ export default function LinkBoxCard({ block, runId, weekId, row, loaded, ownBox,
   const write = useCallback(
     async (value: string, opts: { keepalive: boolean }) => {
       dispatched.current = true;
-      onSaved(await putLinkBox({ runId, weekId, boxId: block.id, linkUrl: value, keepalive: opts.keepalive }));
+      onSaved(await writes.putLinkBox({ runId, weekId, boxId: block.id, linkUrl: value, keepalive: opts.keepalive }));
     },
-    [block.id, onSaved, runId, weekId],
+    [block.id, onSaved, runId, weekId, writes],
   );
   const saver = useDebouncedWrite(write);
   useRegisterFlush(saver.flush);
@@ -158,7 +160,7 @@ export default function LinkBoxCard({ block, runId, weekId, row, loaded, ownBox,
                 {saver.error?.message || NOT_SAVED}
               </p>
             )}
-            {stored && savedAt && !pending && saver.state !== "error" && <p className={styles.hint}>{savedLineWords(savedAt, due, now)}</p>}
+            {writes.keeps && stored && savedAt && !pending && saver.state !== "error" && <p className={styles.hint}>{savedLineWords(savedAt, due, now)}</p>}
             <p className={styles.caption}>{readers}</p>
           </>
         )}

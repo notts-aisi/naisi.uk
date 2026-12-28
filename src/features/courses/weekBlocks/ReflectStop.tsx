@@ -17,7 +17,7 @@ import { YOU_ANSWERED_AN_EARLIER_WORDING, earlierQuestionWords, type AskedWords 
 import type { ReflectionBlock, ReflectionPrompt } from "@/lib/courses/weekBlocks/model";
 import { REFLECTION_MAX_CHARS } from "@/lib/firestore/courseExercises";
 import styles from "./blockWeek.module.css";
-import { putReflection } from "./boxWrites";
+import { useMemberWrites } from "../memberWrites";
 import EarlierWording from "./EarlierWording";
 
 /**
@@ -168,6 +168,8 @@ function ReflectionBox({
   onSaved: (row: ExerciseResponseWire) => void;
 }) {
   const fieldId = useId();
+  // The page's writes: the box's route on the member's own page, the page itself in "See it as".
+  const writes = useMemberWrites();
   const [value, setValue] = useState(stored);
   const [touched, setTouched] = useState(false);
   // Has a write gone out this visit? From then on, an emptied box is a change
@@ -185,10 +187,10 @@ function ReflectionBox({
   const write = useCallback(
     async (text: string, opts: { keepalive: boolean }) => {
       dispatchedRef.current = true;
-      const row = await putReflection({ runId, promptId: prompt.id, weekId, text, keepalive: opts.keepalive });
+      const row = await writes.putReflection({ runId, promptId: prompt.id, weekId, text, keepalive: opts.keepalive });
       onSaved(row);
     },
-    [onSaved, prompt.id, runId, weekId],
+    [onSaved, prompt.id, runId, weekId, writes],
   );
   // Leaving the week, or the page being hidden, with a change waiting sends
   // it: the writer's own unmount and page-hide paths, with keepalive.
@@ -215,7 +217,8 @@ function ReflectionBox({
   };
 
   const pending = touched && value.trim() !== stored.trim();
-  const showSaved = saver.state !== "error" && !pending && stored.trim() !== "";
+  // Nothing is kept in "See it as", so nothing there says it was saved.
+  const showSaved = writes.keeps && saver.state !== "error" && !pending && stored.trim() !== "";
 
   return (
     <div className={styles.prompt}>
@@ -248,7 +251,7 @@ function ReflectionBox({
         ) : null}
       </p>
       {/* When it was saved, and once the session has started whether that was before it or how long after. */}
-      {!pending && stored.trim() && savedAt && <p className={styles.boxWhen}>{savedLineWords(new Date(savedAt), due, now)}</p>}
+      {writes.keeps && !pending && stored.trim() && savedAt && <p className={styles.boxWhen}>{savedLineWords(new Date(savedAt), due, now)}</p>}
       {stored.trim() && <EarlierWording label={YOU_ANSWERED_AN_EARLIER_WORDING} words={earlier} />}
     </div>
   );

@@ -27,6 +27,7 @@ import {
 } from "@/lib/courses/sharedNotes/words";
 import { COURSE_GROUP_SHARED_NOTE_LIMITS } from "@/lib/firestore/courseGroupSharedNotes";
 import weekly from "@/features/courses/weekly/weekly.module.css";
+import { useMemberWrites } from "../memberWrites";
 
 /**
  * ONE GROUP'S SHARED NOTES, as the week page draws "Notes shared
@@ -39,7 +40,8 @@ import weekly from "@/features/courses/weekly/weekly.module.css";
  * nothing else. "Add a note" opens a box for somebody who may write here and
  * nobody else. A note's own writer, and nobody else, is offered "Delete", with
  * a question first. Both go to the shared notes routes, which decide again,
- * and then the page is asked again from the server. Nobody is emailed.
+ * through the page's writes (`../memberWrites.tsx`), and then the page is
+ * asked again from the server. Nobody is emailed.
  *
  * The box is uncontrolled and its buttons stay off until the page has
  * hydrated, so nothing typed is lost and no press goes nowhere.
@@ -54,13 +56,13 @@ export default function GroupSharedNotes({
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
+  const writes = useMemberWrites();
   const box = useRef<HTMLTextAreaElement>(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const base = `/api/courses/groups/${encodeURIComponent(section.groupId)}/shared-notes`;
   const headingId = `shared-notes-${section.groupId}`;
   const boxId = `shared-note-${section.groupId}`;
   const canAdd = section.canWrite && weekNumber !== null;
@@ -70,12 +72,6 @@ export default function GroupSharedNotes({
     if (adding) box.current?.focus();
   }, [adding]);
 
-  /** Null when the route took the press, else the sentence to say: the route's own, or the network's. */
-  async function refusalOf(response: Response): Promise<string | null> {
-    if (response.ok) return null;
-    const answer = (await response.json().catch(() => null)) as { error?: unknown } | null;
-    return typeof answer?.error === "string" && answer.error ? answer.error : SHARED_NOTE_REFUSAL.network;
-  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,17 +84,7 @@ export default function GroupSharedNotes({
     }
     setBusy(true);
     setSaid(null);
-    let refused: string | null;
-    try {
-      const response = await fetch(`${base}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body, weekNumber }),
-      });
-      refused = await refusalOf(response);
-    } catch {
-      refused = SHARED_NOTE_REFUSAL.network;
-    }
+    const refused = await writes.addSharedNote({ groupId: section.groupId, body, weekNumber }).catch(() => SHARED_NOTE_REFUSAL.network);
     setBusy(false);
     if (refused) {
       setSaid({ ok: false, text: refused });
@@ -114,12 +100,7 @@ export default function GroupSharedNotes({
     if (busy) return;
     setBusy(true);
     setSaid(null);
-    let refused: string | null;
-    try {
-      refused = await refusalOf(await fetch(`${base}/${encodeURIComponent(noteId)}`, { method: "DELETE" }));
-    } catch {
-      refused = SHARED_NOTE_REFUSAL.network;
-    }
+    const refused = await writes.deleteSharedNote({ groupId: section.groupId, noteId }).catch(() => SHARED_NOTE_REFUSAL.network);
     setBusy(false);
     setAsking(null);
     setSaid(refused ? { ok: false, text: refused } : { ok: true, text: NOTE_DELETED });

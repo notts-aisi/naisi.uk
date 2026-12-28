@@ -32,7 +32,7 @@ import type { WeekDue } from "@/lib/courses/weekWork/model";
 import { savedLineWords } from "@/lib/courses/weekWork/words";
 import { TASK_ANSWER_MAX_CHARS } from "@/lib/firestore/courseExercises";
 import Prose from "./Prose";
-import { finishTask, putTask } from "./boxWrites";
+import { useMemberWrites } from "../memberWrites";
 import { useRegisterFlush } from "./weekSaves";
 import blockStyles from "./blockWeek.module.css";
 import styles from "./handIn.module.css";
@@ -90,6 +90,8 @@ type Props = {
 
 export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, canWrite, openFor, readers, due, now, onSaved }: Props) {
   const titleId = useId();
+  // The page's writes: the task's routes on the member's own page, the page itself in "See it as".
+  const writes = useMemberWrites();
   const linkId = useId();
   const answerId = useId();
   const wantsLink = closesWithLink(block.closes);
@@ -117,10 +119,10 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
   const write = useCallback(
     async (value: { linkUrl?: string; text?: string }, opts: { keepalive: boolean }) => {
       dispatched.current = true;
-      const saved = await putTask({ runId, weekId, taskId: block.id, ...value, keepalive: opts.keepalive });
+      const saved = await writes.putTask({ runId, weekId, taskId: block.id, ...value, keepalive: opts.keepalive });
       onSaved(saved);
     },
-    [block.id, onSaved, runId, weekId],
+    [block.id, onSaved, runId, weekId, writes],
   );
   const saver = useDebouncedWrite(write);
   useRegisterFlush(saver.flush);
@@ -153,7 +155,7 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
     try {
       // Whatever is waiting to be saved goes first, so Finish reads what the person sees.
       await saver.flush();
-      const at = await finishTask({ runId, weekId, taskId: block.id });
+      const at = await writes.finishTask({ runId, weekId, taskId: block.id });
       setFinishedAt(at);
       // What the row now holds: what went out, and as stored for any part that did not.
       const out = taskSaveBody(block, { link, text });
@@ -265,7 +267,7 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
                 {words === 0 ? upToWords(block.answerWords) : wordsOfWords(words, block.answerWords)}
               </p>
             )}
-            {words > 0 && savedAt && saver.state !== "error" && !(touched && text.trim() !== storedText.trim()) && (
+            {writes.keeps && words > 0 && savedAt && saver.state !== "error" && !(touched && text.trim() !== storedText.trim()) && (
               <p className={styles.hint}>{savedLineWords(savedAt, due, now)}</p>
             )}
           </div>

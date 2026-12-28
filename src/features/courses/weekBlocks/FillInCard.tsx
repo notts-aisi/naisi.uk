@@ -16,7 +16,7 @@ import { savedLineWords } from "@/lib/courses/weekWork/words";
 import type { FillInBlock, FillInBox } from "@/lib/courses/weekBlocks/model";
 import { FILL_IN_MAX_CHARS } from "@/lib/firestore/courseExercises";
 import styles from "./blockWeek.module.css";
-import { putFillIn } from "./boxWrites";
+import { useMemberWrites } from "../memberWrites";
 import own from "./fillIn.module.css";
 
 /**
@@ -76,6 +76,7 @@ type BoxStatus = { pending: boolean; failed: boolean };
 
 export default function FillInCard({ block, runId, weekId, rows, loaded, loading, onRetry, ownBoxes, canWrite, readers, due, now, onSaved }: Props) {
   const titleId = useId();
+  const { keeps } = useMemberWrites();
   const showBoxes = ownBoxes && loaded;
   const boxes = block.groups.flatMap((group) => group.boxes);
   const stored = (boxId: string) => rows.get(boxId)?.text?.trim() ?? "";
@@ -94,7 +95,8 @@ export default function FillInCard({ block, runId, weekId, rows, loaded, loading
   }, []);
   const anyPending = [...statuses.values()].some((status) => status.pending);
   const anyFailed = [...statuses.values()].some((status) => status.failed);
-  const showSaved = showBoxes && !anyPending && !anyFailed && filled > 0;
+  // Nothing is kept in "See it as", so nothing there says it was saved.
+  const showSaved = keeps && showBoxes && !anyPending && !anyFailed && filled > 0;
   // The last save of any box that holds something: when, and against the session.
   const lastSaved = boxes
     .filter((box) => stored(box.id) !== "")
@@ -200,6 +202,8 @@ function FillInBoxField({
   onStatus: (boxId: string, status: BoxStatus) => void;
 }) {
   const fieldId = useId();
+  // The page's writes: the box's route on the member's own page, the page itself in "See it as".
+  const writes = useMemberWrites();
   const [value, setValue] = useState(stored);
   const [touched, setTouched] = useState(false);
   // Has a write gone out this visit? From then on, an emptied box is a change
@@ -217,10 +221,10 @@ function FillInBoxField({
   const write = useCallback(
     async (text: string, opts: { keepalive: boolean }) => {
       dispatchedRef.current = true;
-      const row = await putFillIn({ runId, boxId: box.id, weekId, text, keepalive: opts.keepalive });
+      const row = await writes.putFillIn({ runId, boxId: box.id, weekId, text, keepalive: opts.keepalive });
       onSaved(row);
     },
-    [box.id, onSaved, runId, weekId],
+    [box.id, onSaved, runId, weekId, writes],
   );
   // Leaving the week, or the page being hidden, with a change waiting sends
   // it: the writer's own unmount and page-hide paths, with keepalive.

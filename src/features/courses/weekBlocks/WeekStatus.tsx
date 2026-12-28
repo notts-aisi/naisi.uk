@@ -12,27 +12,32 @@ import styles from "./weekWork.module.css";
  * work (`sessionMetWords`); for a facilitator's own work, who reads it and
  * that what they add after their group's session shows those people as late
  * (`ownWorkWords`). A fact, not a warning: drawn in the box's own neutral
- * colours, never the warning colour.
+ * colours, never the warning colour. In "See it as" nothing is kept, so the
+ * box never says "Saved as you go" there (`keeps`).
  */
 export default function WeekStatus({
   work,
   counts,
   line,
+  keeps = true,
 }: {
   work: WeekWorkWire;
   counts: { done: number; of: number };
   /** The line under the count, or null with none. */
   line: string | null;
+  /** What is written is kept (false in "See it as"). */
+  keeps?: boolean;
 }) {
   const count = counts.of > 0 ? doneOfWords(counts.done, counts.of) : null;
   const open = !work.closed;
-  if (!count && !open && !line) return null;
+  const saved = open && keeps;
+  if (!count && !saved && !line) return null;
   return (
     <div className={styles.status}>
-      {(count || open) && (
+      {(count || saved) && (
         <div className={styles.statusRow}>
           <p className={styles.statusCount}>{count ?? SAVED_AS_YOU_GO}</p>
-          {count && open && <p className={styles.statusQuiet}>{SAVED_AS_YOU_GO}</p>}
+          {count && saved && <p className={styles.statusQuiet}>{SAVED_AS_YOU_GO}</p>}
         </div>
       )}
       {line && <p className={styles.statusLine}>{line}</p>}
