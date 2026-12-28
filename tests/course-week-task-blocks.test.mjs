@@ -310,6 +310,18 @@ describe("every reader of a week knows the two kinds", () => {
     assert.match(text, /a task, “Name a pattern”/);
     assert.match(text, /a link box, “Somewhere a check went wrong”/);
   });
+
+  test("what the paste found says This week is worked out from the sections for a paste with sections and no table; a table, or neither, as before", async () => {
+    const { foundRows } = await found;
+    const thisWeekRow = (blocks) => foundRows({ title: "W", weekNumber: 3, blocks }, []).find((row) => row.label === "This week");
+    const sectioned = sectionedWeekBlocks();
+    assert.deepEqual(thisWeekRow(sectioned), { state: "found", label: "This week", detail: "Worked out from 4 sections", indent: false });
+    assert.deepEqual(thisWeekRow(sectioned.filter((block) => block.id === "pt-s1")), { state: "found", label: "This week", detail: "Worked out from 1 section", indent: false });
+    // A table of its author's own: its own line, as before.
+    assert.deepEqual(thisWeekRow(syntheticWeekBlocks()), { state: "found", label: "This week", detail: "3 tasks · In all: About 2 hours · 1 optional, not counted", indent: false });
+    // Neither a table nor a section: not in the Markdown, as before.
+    assert.deepEqual(thisWeekRow(sectioned.filter((block) => block.type !== "part")), { state: "missing", label: "This week", detail: "Not in the Markdown", indent: false });
+  });
 });
 
 /** A module under test, loaded once its describe block asks for it. */
