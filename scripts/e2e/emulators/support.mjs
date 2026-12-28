@@ -67,6 +67,9 @@ const keeper = createPageKeeper({
 });
 
 async function guardContext(context) {
+  // Playwright's own classes, watched once (every context shares them), and every page of this context listened to.
+  const [first] = context.pages();
+  if (first) keeper.watch({ page: Object.getPrototypeOf(first), locator: Object.getPrototypeOf(first.locator("html")), context: Object.getPrototypeOf(context) });
   for (const page of context.pages()) keeper.listen(page);
   context.on("page", (page) => keeper.listen(page));
   await context.route(
@@ -101,6 +104,9 @@ export function recorderFor(specName, t, page) {
         writeKept(join(artifactsDir, specName), name, keeper.take(), keeper.takeCutOff());
         throw err;
       } finally {
+        // Dropped when the step passed. Not printed: pages send writes of their own as they open and as they read
+        // again (one records each opening of an admin list's flag column), and a close cuts those off in most runs,
+        // so a line for each would be noise in every run.
         keeper.take();
         keeper.takeCutOff();
       }
@@ -149,8 +155,6 @@ export async function signInAs(page, who) {
 export async function openSiteBrowser() {
   const { origin } = target();
   const opened = await openBrowser();
-  // Playwright's own classes, watched once: every context opened later shares them.
-  keeper.watch({ page: Object.getPrototypeOf(opened.page), locator: Object.getPrototypeOf(opened.page.locator("html")), context: Object.getPrototypeOf(opened.context) });
   await guardContext(opened.context);
   await stubRecaptchaOnLoopback(opened.page, origin);
   return opened;

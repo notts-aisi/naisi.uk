@@ -9,8 +9,9 @@
  *  1. a failed call on a page, then its context closed: THAT page is read
  *     before the close goes through, with the failure, why it was kept and what
  *     its console and requests said;
- *  2. a passing flow reads nothing and keeps nothing, and every caller gets
- *     the very promise the call returned, its rejection included;
+ *  2. a passing flow reads nothing and keeps nothing, every caller gets the
+ *     same value or the very same error the call gave, and a failing call
+ *     nobody awaits still ends its process as an unhandled rejection;
  *  3. the LAST call decides: a failure followed by a success on the same page
  *     keeps nothing;
  *  4. a locator's failure counts against its page; a page's own close keeps
@@ -20,9 +21,11 @@
  *  5. a close notes each write to the site that it cut off before the answer
  *     came (the wait that let a step go on too soon), and none that was
  *     answered, failed, only read, or went elsewhere;
- *  6. the same against a real browser, when Playwright and a Chromium are
- *     installed (skipped, saying so, when not), including a write the close
- *     cut off.
+ *  6. the same against a real browser, including a write the close cut off.
+ *     Playwright is not a dependency of the repository: the browser suite's
+ *     own job installs it, the unit jobs do not. So this one runs only on a
+ *     machine with that install, and elsewhere it SKIPS, saying in the run's
+ *     own output that it proved nothing there.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -154,7 +157,7 @@ test("a failed wait on a second identity's page keeps THAT page, read before its
   for (const part of [entry.url, entry.failure, "Something broke", "the text of lead"]) assert.ok(text.includes(part), `the kept text lacks ${part}`);
 });
 
-test("a passing flow reads nothing and keeps nothing, and the caller gets the very promise each call returned", async () => {
+test("a passing flow reads nothing and keeps nothing, and each call settles for its caller exactly as it would have", async () => {
   const { events, keeper, Context, Page } = setUp();
   await asSecondIdentity(Context, keeper, async (page) => {
     await page.goto("/review");
@@ -162,13 +165,39 @@ test("a passing flow reads nothing and keeps nothing, and the caller gets the ve
   });
   assert.deepEqual(events, ["wait lead ok", "close context of lead"]);
   assert.deepEqual(keeper.take(), []);
-  // The promise is handed back as the call made it, and a rejection reaches the caller with its own error.
+  // The same value and the very same error reach the caller; a method that gives back no promise is handed on as it is.
   const page = new Context().newPage("other");
-  const made = Promise.resolve("as made");
-  page.made = made;
-  assert.equal(page.give(), made, "the caller was handed a different promise from the one the call made");
-  await assert.rejects(page.missing().waitFor(), (err) => err instanceof Error && err.message.startsWith("locator.waitFor"));
+  const made = { said: "as made" };
+  page.made = Promise.resolve(made);
+  assert.equal(await page.give(), made, "the caller was handed a different value from the one the call made");
+  const thrown = new Error("locator.waitFor: Timeout 30000ms exceeded.");
+  page.made = Promise.reject(thrown);
+  await assert.rejects(page.give(), (err) => err === thrown, "the caller was handed a different error from the one the call made");
+  assert.ok(page.found() instanceof Object && typeof page.found().waitFor === "function", "a method that gives back a locator was changed");
   assert.equal(Object.getOwnPropertyDescriptor(Page.prototype, "give").enumerable, false, "a wrapped method changed its shape");
+});
+
+test("a failing call nobody awaits still ends its process as an unhandled rejection, as it did before the keeper", async () => {
+  // In a child of its own, so the rejection ends that process and not this one.
+  const { execFileSync } = await import("node:child_process");
+  const keeperModule = new URL("../scripts/e2e/emulators/keepFailedPage.mjs", import.meta.url).href;
+  const script = [
+    `const { createPageKeeper } = await import(${JSON.stringify(keeperModule)});`,
+    "class Page { async waitFor() { throw new Error('never awaited'); } }",
+    "createPageKeeper({ snapshot: async () => ({}) }).watch({ page: Page.prototype });",
+    "new Page().waitFor();",
+    "await new Promise((resolve) => setTimeout(resolve, 50));",
+    "console.log('the rejection was swallowed');",
+  ].join("\n");
+  let ended = null;
+  try {
+    execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (err) {
+    ended = err;
+  }
+  assert.ok(ended, "a failing call nobody awaited was swallowed by the keeper");
+  assert.match(String(ended.stderr), /never awaited/);
+  assert.doesNotMatch(String(ended.stdout), /swallowed/);
 });
 
 test("the last call decides: a failure the spec moved past keeps nothing", async () => {
@@ -259,23 +288,28 @@ test("a step's name is a file name the way the recorder names its own capture", 
 
 // ---- Against a real browser --------------------------------------------------------------
 
+/** A launched Chromium, or why there is none: Playwright missing, or installed with no browser that starts. */
 async function realBrowser() {
   let playwright;
   try {
     playwright = await import("playwright");
   } catch {
-    return null;
+    return { why: "Playwright is not installed here (it is not a dependency; only the browser suite's own install has it)" };
   }
   try {
-    return await playwright.chromium.launch();
-  } catch {
-    return null;
+    return { browser: await playwright.chromium.launch() };
+  } catch (err) {
+    return { why: `Playwright is installed but its Chromium did not start (${String(err?.message ?? err).split("\n")[0]})` };
   }
 }
 
 test("with a real browser: the page a wait failed on in a second context is kept with its address, picture, text and console, and a passing one is not", async (t) => {
-  const browser = await realBrowser();
-  if (!browser) return t.skip("Playwright and a Chromium are not installed here, so no real page is kept");
+  const { browser, why } = await realBrowser();
+  if (!browser) {
+    // Said in the run's own output, so a skip here is never read as a pass.
+    t.diagnostic(`NOT PROVED IN THIS RUN: ${why}. The keep is held above by stand-ins only; the proof against Playwright's real classes runs where the browser suite is installed.`);
+    return t.skip(`not proved here: ${why}`);
+  }
   try {
     const keeper = createPageKeeper({
       snapshot: async (page) => ({ url: page.url(), png: await page.screenshot({ fullPage: true }), text: await page.evaluate(() => document.body.innerText) }),

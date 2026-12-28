@@ -1161,12 +1161,25 @@ page first. A failed step then writes, beside the recorder's own capture,
 `<step>.failed-page-<n>.png` and `.txt`: the page's address, why it was kept,
 the call that failed, what its console and its requests said since it opened,
 and its text. A close also notes any write to the site that a page of it had
-sent and not had answered, which the close cancels: a failed step writes those
-to `<step>.cut-off-writes.txt`, because the step after such a close reads a
-world the write may or may not have reached. A passing run asks the browser
-for nothing more and writes nothing. A failure that is not a Playwright call
-(an assertion about a value already read) marks no page. Held by
-`tests/e2e-emulators-keep-failed-page.test.mjs`.
+sent and not had answered, which the close may cancel: a failed step writes
+those to `<step>.cut-off-writes.txt`, because the step after such a close
+reads a world the write may or may not have reached. On a passing step they
+are dropped, not printed: pages send writes of their own as they open and as
+they read again, and a close cuts some of those off in most runs.
+
+On a passing run the keeper listens and notes, and does nothing else: every
+page's console and request events are subscribed to, and every Page and
+Locator call goes through a small wrapper that hands back a promise settling
+as the call's own does (so a stack or a trace names `keepFailedPage.mjs` as
+the first frame outside Playwright, with the spec's line under it). It reads
+no page, takes no picture and writes no file. A failure that is not a
+Playwright call (an assertion about a value already read) marks no page.
+Held by `tests/e2e-emulators-keep-failed-page.test.mjs` and, for the wiring in
+`support.mjs`, `tests/e2e-emulators-keep-wiring.test.mjs`. The first has one
+check against a real browser, which runs only where the browser suite's own
+`--no-save` install of Playwright is present (a laptop that has run this
+suite); everywhere else, the unit jobs included, it skips and says in its
+output that it proved nothing there.
 
 ## In CI
 

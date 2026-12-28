@@ -14,8 +14,10 @@
  *
  *  1. Every Playwright call on a page or a locator records how it ended, per
  *     page: the error it rejected with, or nothing once a call has succeeded.
- *     Nothing is asked of the browser to do that; a passing run makes exactly
- *     the calls it made before.
+ *     Nothing is asked of the browser to do that: the call goes through a small
+ *     wrapper that hands back a promise settling as the call's own does, so a
+ *     stack or a trace names this file as the first frame outside Playwright,
+ *     with the spec's own line under it.
  *  2. Closing a context, or one page, whose page's LAST call failed keeps that
  *     page first: its address, a picture, its text, and what its console and
  *     its requests said since it opened. Held in memory and handed over by
@@ -29,7 +31,13 @@
  *     the next step reads may or may not include it (`takeCutOff`).
  *  5. The step wrapper in support.mjs writes what was kept, and the writes that
  *     were cut off, beside the recorder's own capture when the step fails, and
- *     drops both when the step passes, so a passing step writes nothing.
+ *     drops both when the step passes.
+ *
+ * On a passing run it listens and notes, nothing more: every page's console,
+ * request, response and failed-request events are subscribed to (Playwright
+ * sends those events only to a page that listens, so a page now gets them),
+ * and every call passes through the wrapper in 1. It reads no page, takes no
+ * picture and writes no file.
  *
  * What it cannot see: a failure that is not a Playwright call (an assertion
  * about a value already read) marks no page, and the recorder's own capture is
@@ -75,12 +83,21 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
   /** The pages kept since `take` was last called. */
   let kept = [];
 
-  /** Notes how one call ended, beside the promise the caller awaits, which is handed back untouched. */
-  function note(page, result) {
-    if (!page) return;
-    result.then(
-      () => failedLast.delete(page),
-      (error) => failedLast.set(page, error),
+  /**
+   * A promise that settles exactly as the call's own does (the same value, the same error), having noted how it ended
+   * first. The caller gets this one, never the call's own with a handler added: a caller that forgets to await a
+   * failing call still meets an unhandled rejection, which fails its test as it did before.
+   */
+  function noted(page, result) {
+    return result.then(
+      (value) => {
+        failedLast.delete(page);
+        return value;
+      },
+      (error) => {
+        failedLast.set(page, error);
+        throw error;
+      },
     );
   }
 
@@ -96,8 +113,9 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
         ...descriptor,
         value: function (...args) {
           const result = original.apply(this, args);
-          if (result && typeof result.then === "function") note(pageOf(this), result);
-          return result;
+          if (!result || typeof result.then !== "function") return result;
+          const page = pageOf(this);
+          return page ? noted(page, result) : result;
         },
       });
     }
