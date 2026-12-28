@@ -12,7 +12,10 @@ import { normaliseIntakeApplication } from "../apply/normalise";
 import { holdsAPlace } from "../apply/replyRules";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId } from "../collections";
 import { claimEmail, finishAfterSend, releaseEmail, releaseEmailMayHaveGone } from "../decide/emailMarker";
+import { TEST_SUBJECT_MARK } from "../confirmationWords";
 import { stampToldByHand, type AddGate, type AddedPlace } from "./add";
+import { byHandTestEmails, type ByHandEmail } from "./emailTest";
+import { byHandTested } from "./emailTestRecord";
 import * as W from "./words";
 
 /**
@@ -21,8 +24,12 @@ import * as W from "./words";
  *
  * TRANSACTIONAL, both: each is about one person's own place, and consults no
  * notification preference (`tests/notification-classification.test.mjs`).
- * Neither asks a test to the sender's own address first: their words are
- * fixed, with no intake's own wording.
+ * Neither goes from an intake until somebody has sent themselves its test for
+ * that intake, as it is worded now (`./emailTest.ts`, `./emailTestRecord.ts`,
+ * the mechanism every email of an intake is tested by): "Add and email" and
+ * "Send them a link" are refused until then (`W.testFirstFor`). The test
+ * (`sendByHandTest`) goes to the caller's own address alone, its subject
+ * marked as a test.
  *
  *  - "You have a place on [course], [term]" (`sendAddedEmail`), to the person
  *    given a place with "Add and email", after the place is written, once:
@@ -110,6 +117,12 @@ export async function sendAddedEmail(
   }
 }
 
+/** The first name the caller goes by, as staff are named to the people they email: from their account, else their session. */
+export async function giverFirstName(db: Firestore, actor: Pick<SessionUser, "uid" | "displayName">): Promise<string> {
+  const giver = await db.collection("users").doc(actor.uid).get();
+  return (giver.exists ? firstWord(goByNameOf(giver.data()) ?? "") : "") || firstWord(actor.displayName ?? "");
+}
+
 /** The shape every address the site emails has: something, an at sign, a domain with a dot. */
 const ADDRESS_SHAPE = /^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/;
 
@@ -128,6 +141,8 @@ export async function sendJoinLink(
   if (!ADDRESS_SHAPE.test(to) || to.length > 320) return { ok: false, status: 400, error: W.NOT_AN_ADDRESS };
   const link = registerUrl();
   if (!link) return { ok: false, status: 409, error: W.NO_SITE_ADDRESS };
+  // Its test to yourself, for this intake, as it is worded now, comes first.
+  if (!(await byHandTested(db, at.termId, at.intakeId, "join-link"))) return { ok: false, status: 409, error: W.testFirstFor("join-link") };
   // The day's one send to this address for this course, read from the email log: two equalities, then the day.
   const reference = `${at.termId}__${at.intakeId}`;
   const today = londonDateKey(now);
@@ -137,8 +152,7 @@ export async function sendJoinLink(
     const sentAt = row.sentAt instanceof Date ? row.sentAt : typeof (row.sentAt as { toDate?: () => Date } | undefined)?.toDate === "function" ? (row.sentAt as { toDate: () => Date }).toDate() : null;
     if (row.referenceId === reference && sentAt && londonDateKey(sentAt) === today) return { ok: false, status: 409, error: W.ALREADY_LINKED_TODAY };
   }
-  const giver = await db.collection("users").doc(actor.uid).get();
-  const who = (giver.exists ? firstWord(goByNameOf(giver.data()) ?? "") : "") || firstWord(actor.displayName ?? "");
+  const who = await giverFirstName(db, actor);
   try {
     const result = await sendEmail({
       to,
@@ -161,4 +175,42 @@ export async function sendJoinLink(
     console.error("[add by hand] the link to join did not go", at.termId, at.intakeId, err);
     return { ok: false, status: 502, error: W.LINK_NOT_SENT };
   }
+}
+
+/**
+ * THE TEST OF ONE OF THE TWO EMAILS, to the caller's own address alone, its subject marked as a test: drawn by the same
+ * functions as the email itself, with the intake's course and term and sample values where a person's own would go
+ * ("You have a place" as its two forms, "Join NAISI" as its one). Whether every message was delivered; the route
+ * records the test only then. The caller has asked who may (`prepareByHandTest`).
+ */
+export async function sendByHandTest(input: {
+  which: ByHandEmail;
+  to: string;
+  byUid: string;
+  termId: string;
+  intakeId: string;
+  courseName: string;
+  term: string;
+  who: string;
+}): Promise<boolean> {
+  const emails = byHandTestEmails(input.which, {
+    courseName: input.courseName,
+    term: input.term,
+    who: input.who,
+    placeLink: intakeApplicationUrl(input.termId, input.intakeId) || "https://example.org/applications/sample-term/sample-course",
+    registerLink: registerUrl() || "https://example.org/register",
+  });
+  for (const email of emails) {
+    const subject = `${TEST_SUBJECT_MARK}${email.subject}`;
+    const result = await sendEmail({
+      to: input.to,
+      subject,
+      react: PlaceByHandEmail({ email: { ...email, subject } }),
+      kind: "application-test",
+      actorUid: input.byUid,
+      referenceId: `${input.termId}__${input.intakeId}`,
+    });
+    if (result.delivered.length === 0) return false;
+  }
+  return true;
 }

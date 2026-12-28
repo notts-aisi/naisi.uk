@@ -186,6 +186,10 @@ const WRITERS = {
     asks: "in-transaction",
     why: "gives somebody a place on an intake by hand: the transaction reads the term and asks termRefusesWrites of that term before it writes the record, the run's row, the seat and an approval",
   },
+  "src/lib/applications/intakes/byHand/emailTestRecord.ts#recordByHandTest": {
+    asks: false,
+    why: "records a decider's test of one of the two emails of giving a place by hand: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
+  },
   "src/lib/applications/intakes/byHand/add.ts#stampToldByHand": {
     asks: false,
     why: "stamps one seat told once the email that named its group went, after the add's own transaction asked the term; it writes no term, intake, setting or application, only that seat's told stamp, as Publish writes one after its email",

@@ -45,6 +45,10 @@
  *     and closes once they say "I can't make it".
  * 12. The intake's home: never "started", never an offer sent, so the stage
  *     does not move.
+ * 13. Each email's test to yourself for the intake first, by the mechanism
+ *     every intake email is tested by: refused before, the test's own words,
+ *     recorded for that intake and kind only, then allowed; "Add without
+ *     emailing" needs none.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -107,6 +111,7 @@ const R = {
   askTest: await w.formRoute("programmes", "[programmeId]", "when-free", "ask", "test"),
   ask: await w.formRoute("programmes", "[programmeId]", "when-free", "ask"),
   usualRight: await w.loadTs(join("app", "api", "availability", "usual", "right", "route.ts")),
+  test: await w.formRoute("programmes", "[programmeId]", "people", "test"),
 };
 const words = await w.lib("applications", "intakes", "byHand", "words.ts");
 const findLib = await w.lib("applications", "intakes", "byHand", "find.ts");
@@ -133,6 +138,8 @@ const applyWords = await w.loadTs(join("features", "applications", "applyIntake"
 const homeLib = await w.lib("applications", "intakes", "home", "load.ts");
 const standingLib = await w.lib("applications", "intakes", "home", "standing.ts");
 const enrolmentsLib = await w.lib("firestore", "courseEnrolments.ts");
+const emailTestLib = await w.lib("applications", "intakes", "byHand", "emailTest.ts");
+const decideModel = await w.lib("applications", "intakes", "decide", "model.ts");
 
 // ---------------------------------------------------------------------------
 // The world
@@ -193,7 +200,15 @@ function seed() {
   base[`courseEnrolments/${SPRING}__amara`] = seat("amara", GROUP_A);
   base[appPath("bea")] = sentApp("bea");
   base[appPath("dev", INTAKE_TWO)] = heldPlace("dev", INTAKE_TWO);
+  // Both emails tested for this intake, as worded now, so every press below may email (section 13 holds the test).
+  const settings = base[settingsPath(INTAKE)];
+  base[settingsPath(INTAKE)] = { ...settings, emailTests: { ...(settings.emailTests ?? {}), "added-by-hand": tested("added"), "join-link": tested("join-link") } };
   return base;
+}
+
+/** A test on record of one of the two emails, as worded now. */
+function tested(email, byUid = "tess") {
+  return { byUid, at: at("2027-01-25T10:00:00Z"), wording: emailTestLib.byHandFingerprint(email), to: "me" };
 }
 
 function fresh() {
@@ -1221,5 +1236,142 @@ describe("12. the intake's home: a place given by hand is no application started
       assert.equal(home.stage, "applying");
       assert.ok(home.sentence.rest.startsWith(SAID), `${uid}: ${home.sentence.rest}`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 13. The test to yourself, before either email goes from an intake
+// ---------------------------------------------------------------------------
+
+const untested = () => {
+  const settings = read(settingsPath(INTAKE));
+  const tests = { ...settings.emailTests };
+  delete tests["added-by-hand"];
+  delete tests["join-link"];
+  world.db.seed(settingsPath(INTAKE), { ...settings, emailTests: tests });
+};
+const sendTest = (who, kind, options = {}) => w.call(who, R.test.POST, options.params ?? P(), { body: { kind }, viewAs: options.viewAs ?? false });
+const FIRST = { tess: "Tess", zach: "Zach" };
+
+describe("13. each email needs its test to yourself for this intake first, the mechanism every intake email is tested by", () => {
+  for (const who of ["tess", "zach"]) {
+    test(`${who}: "Add and email" is refused until "You have a place" is tested; the test is its two forms, to the caller alone; then it goes`, async () => {
+      fresh();
+      untested();
+      const before = everything();
+      const refused = await press(who, later("ines", true));
+      assert.deepEqual([refused.status, refused.body.error], [409, words.testFirstFor("added")]);
+      assert.equal(refused.body.error, decideModel.testFirst("“You have a place”"), "the sentence the mechanism already uses");
+      assert.equal(everything(), before, "nothing written");
+      assert.equal(world.mail.length, 0);
+      // "Add without emailing" needs no test.
+      assert.equal((await press(who, later("cora"))).status, 200);
+      world.mail.length = 0;
+
+      const went = await sendTest(who, "added");
+      assert.equal(went.status, 200, JSON.stringify(went.body));
+      assert.equal(went.body.said, words.testWent("added", `${who}@example.com`));
+      assert.deepEqual(world.mail.map((mail) => [mail.to, mail.subject, mail.kind]), [
+        [`${who}@example.com`, "[Test] You have a place on AGI Strategy Fellowship, Spring 2027", "application-test"],
+        [`${who}@example.com`, "[Test] You have a place on AGI Strategy Fellowship, Spring 2027", "application-test"],
+      ]);
+      // Its own words exactly: the email's sentences, drawn with sample values where a person's own go.
+      const forms = [
+        { group: null, groupsBy: "Wed 9 Jan" },
+        { group: { name: "Sample group", when: "Mondays at 6pm", campus: "Sample campus" }, groupsBy: null },
+      ];
+      for (const [at, form] of forms.entries()) {
+        const text = await emailText(world.mail[at]);
+        const paragraph = words.addedParagraph("Sample", { who: FIRST[who], courseName: "AGI Strategy Fellowship", week1: "Mon 14 Jan", ...form });
+        assert.ok(text.includes(paragraph), text);
+        assert.ok(text.includes(words.SEE_YOUR_PLACE));
+      }
+      // Recorded for this intake and this kind only.
+      const tests = read(settingsPath(INTAKE)).emailTests;
+      assert.deepEqual([tests["added-by-hand"].byUid, tests["added-by-hand"].wording, tests["added-by-hand"].to], [who, emailTestLib.byHandFingerprint("added"), "me"]);
+      assert.equal(tests["join-link"], undefined, "the other email is not tested by it");
+      assert.equal((read(settingsPath(INTAKE_TWO)).emailTests ?? {})["added-by-hand"], undefined, "nor is the term's other course");
+
+      world.mail.length = 0;
+      const done = await press(who, later("ines", true));
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+      assert.deepEqual(world.mail.map((mail) => mail.to), ["ines@example.com"]);
+    });
+
+    test(`${who}: "Send them a link" is refused until "Join NAISI" is tested; the test is its words, to the caller alone; then it goes`, async () => {
+      fresh();
+      untested();
+      const before = everything();
+      const refused = await link(who, NEW_ADDRESS);
+      assert.deepEqual([refused.status, refused.body.error], [409, words.testFirstFor("join-link")]);
+      assert.equal(everything(), before);
+      assert.equal(world.mail.length, 0);
+
+      const went = await sendTest(who, "join-link");
+      assert.equal(went.status, 200, JSON.stringify(went.body));
+      assert.equal(went.body.said, words.testWent("join-link", `${who}@example.com`));
+      assert.deepEqual(world.mail.map((mail) => [mail.to, mail.subject, mail.kind]), [[`${who}@example.com`, "[Test] Join NAISI", "application-test"]]);
+      const text = await emailText(world.mail[0]);
+      assert.ok(text.includes(words.joinFirstParagraph(FIRST[who], "AGI Strategy Fellowship")), text);
+      assert.ok(text.includes(words.MAKE_AN_ACCOUNT) && text.includes(words.JOIN_IGNORE));
+      const tests = read(settingsPath(INTAKE)).emailTests;
+      assert.deepEqual([tests["join-link"].byUid, tests["join-link"].wording], [who, emailTestLib.byHandFingerprint("join-link")]);
+      assert.equal(tests["added-by-hand"], undefined);
+
+      world.mail.length = 0;
+      assert.equal((await link(who, NEW_ADDRESS)).status, 200);
+      assert.deepEqual(world.mail.map((mail) => mail.to), [NEW_ADDRESS]);
+    });
+  }
+
+  test("a test whose words have changed since no longer counts", async () => {
+    fresh();
+    world.db.poke(settingsPath(INTAKE), { emailTests: { "added-by-hand": { ...tested("added"), wording: "words that were" }, "join-link": tested("join-link") } });
+    const refused = await press("tess", later("ines", true));
+    assert.deepEqual([refused.status, refused.body.error], [409, words.testFirstFor("added")]);
+  });
+
+  test("the test as everybody else: Not found for the other intake's lead, a reviewer, a facilitator and a member; signed out 401; view-as 403; a kind it does not know 400; a combined form 404", async () => {
+    fresh();
+    untested();
+    const before = everything();
+    for (const who of ["nadia", "lloyd", "rahul", "bea", "yusuf"]) {
+      const refused = await sendTest(who, "added");
+      assert.deepEqual([refused.status, refused.body.error], [404, "Not found"], who);
+    }
+    assert.equal((await sendTest(null, "added")).status, 401);
+    assert.equal((await sendTest("tess", "added", { viewAs: true })).status, 403);
+    assert.equal((await sendTest("tess", "something-else")).status, 400);
+    for (const who of ["claudia", "zach"]) assert.equal((await sendTest(who, "added", { params: P(AGI, ROUND) })).status, 404, who);
+    assert.equal(everything(), before, "nothing recorded");
+    assert.equal(world.mail.length, 0, "nobody emailed");
+  });
+
+  test("the dialog offers each test as the decide dialogs do, and holds the email's button until it is on record", async () => {
+    fresh();
+    untested();
+    const dialogOf = (element) =>
+      (function find(node) {
+        if (!node || typeof node !== "object") return null;
+        if (Array.isArray(node)) return node.map(find).find(Boolean) ?? null;
+        if (node.props && Array.isArray(node.props.groups) && "tested" in node.props) return node.props;
+        return find(node.props?.children);
+      })(element);
+    for (const who of ["tess", "zach"]) {
+      const drawn = await w.draw(PeoplePage, who, P());
+      assert.deepEqual(dialogOf(drawn.element).tested, { added: false, joinLink: false }, who);
+    }
+    const code = readFileSync(join(ROOT, "src/features/applications/people/AddSomebody.tsx"), "utf8");
+    assert.match(code, /body: JSON\.stringify\(\{ kind \}\)/);
+    assert.ok(code.includes("disabled={busy || !chosen || (when === \"now\" && !groupId) || !tested.added}"), "Add and email waits for its test");
+    assert.ok(code.includes("disabled={busy || !address.trim() || !tested.joinLink}"), "Send them a link waits for its test");
+    for (const email of ["added", "join-link"]) {
+      assert.ok(code.includes(`{W.testFirstFor("${email}")}`) && code.includes(`{W.sendMeTheTest("${email}")}`), `the dialog offers the ${email} test`);
+    }
+    assert.equal(words.sendMeTheTest("added"), "Send me the “You have a place” test");
+    assert.equal(words.sendMeTheTest("join-link"), "Send me the “Join NAISI” test");
+    fresh();
+    const ready = await w.draw(PeoplePage, "tess", P());
+    assert.deepEqual(dialogOf(ready.element).tested, { added: true, joinLink: true }, "tested: nothing to offer");
   });
 });

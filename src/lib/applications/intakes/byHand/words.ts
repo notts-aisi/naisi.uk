@@ -1,3 +1,5 @@
+import { testFirst } from "../decide/model";
+
 /**
  * EVERY WORD OF GIVING SOMEBODY A PLACE BY HAND: the dialog "Add somebody" on
  * an intake's People tab, the route's refusals and questions, the email the
@@ -76,6 +78,24 @@ export const MAKE_AN_ACCOUNT = "Make an account";
 export const joinFirstParagraph = (who: string, course: string) =>
   `Hi, ${who.trim() || "Somebody"} at NAISI would like to add you to ${course}. You’ll need an account first: it takes a few minutes and asks for your university email.`;
 export const JOIN_IGNORE = "If you weren’t expecting this, you can ignore it.";
+
+// ---------------------------------------------------------------------------
+// The test to yourself, before either email can go from an intake
+// ---------------------------------------------------------------------------
+
+/** Each email as a test names it: its subject, or the part of it every course shares. */
+export const TEST_LABEL = { added: "“You have a place”", "join-link": "“Join NAISI”" } as const;
+/** "Send yourself the “You have a place” test first. …": the refusal every intake email's test gives (`testFirst`). */
+export const testFirstFor = (email: keyof typeof TEST_LABEL) => testFirst(TEST_LABEL[email]);
+/** The button that sends the test, in the form the decide dialogs use: "Send me the {label} test". */
+export const sendMeTheTest = (email: keyof typeof TEST_LABEL) => `Send me the ${TEST_LABEL[email]} test`;
+/** After a test went. "You have a place" is two emails, its two forms, as the Interview test is two. */
+export const testWent = (email: keyof typeof TEST_LABEL, to: string) =>
+  email === "added"
+    ? `The ${TEST_LABEL.added} test went to ${to}, as two emails: one before the groups go out, and one with a group.`
+    : `The ${TEST_LABEL["join-link"]} test went to ${to}.`;
+export const TEST_NOT_SENT = "Could not send the test. Try again.";
+export const SAY_WHICH_TEST = "Say which email to test.";
 
 // ---------------------------------------------------------------------------
 // The dialog

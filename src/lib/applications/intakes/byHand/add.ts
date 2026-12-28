@@ -27,6 +27,7 @@ import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
 import type { IntakeEntry } from "../model";
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
 import { termRefusesWrites } from "../writable";
+import { byHandTestIsCurrent } from "./emailTest";
 import { groupFactsOf } from "./groupFacts";
 import { recordStanding, rowStanding, seatStanding, type Standing } from "./standing";
 import { placingWarningsOfAdd } from "./warnings";
@@ -75,8 +76,9 @@ import * as W from "./words";
  * by an accepted row (`./standing.ts`, which the found card's line reads
  * too); a group, when one is chosen, that is one
  * of the run's groups that still meets; a second place for a lead; and what
- * an email needs (an address, a group once the groups have gone out, a day
- * they will hear by before). Then the WARNINGS, each a question answered
+ * an email needs (an address, the email's test to yourself for this intake
+ * as it is worded now, `./emailTest.ts`, a group once the groups have gone
+ * out, a day they will hear by before). Then the WARNINGS, each a question answered
  * before anything is written and gone on with an explicit yes
  * (`warningsSeen`): past the places set on the course, and the placing
  * board's own two (the group at its size, and two of their groups in the term
@@ -275,12 +277,14 @@ async function addOnce(
     }
     if (secondPlace && role !== "admin") return refuse(403, W.SECOND_PLACE_BY_HAND);
 
-    // What an email needs: an address; once the groups have gone out, their group; before, a day they will hear by.
+    // What an email needs: an address; its test; once the groups have gone out, their group; before, a day they will hear by.
     const today = londonDateKey(now);
     const groupsDay = plan.read.run.groupsGoOutOn;
     const promised = groupsOut ? null : promisedGroupsDay(groupsDay, today);
     if (input.email) {
       if (!account.email) return refuse(409, W.NO_ADDRESS);
+      // Its test to yourself, for this intake, as it is worded now, comes first (read in this transaction).
+      if (!settings || !byHandTestIsCurrent("added", settings)) return refuse(409, W.testFirstFor("added"));
       if (groupsOut && !group) return refuse(409, W.GROUP_TO_EMAIL);
       if (!groupsOut && !promised) {
         // A day that is set and has gone, said as the tree says a day gone; else no day is set.

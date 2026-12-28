@@ -69,6 +69,7 @@ export const SEND_DOOR_NAMES = [
   "sendElsewhereTest",
   "sendAddedEmail",
   "sendJoinLink",
+  "sendByHandTest",
 ];
 
 /** Any of the doors, as a call. */

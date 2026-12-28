@@ -80,7 +80,9 @@ export default async function ProgrammePeoplePage({
   const adding = view.perCourse ? await loadAddDialog(db, user, roundId, programmeId) : null;
   return (
     <>
-      {adding ? <AddSomebody termId={adding.termId} intakeId={adding.intakeId} groups={adding.groups} groupsOut={adding.groupsOut} /> : null}
+      {adding ? (
+        <AddSomebody termId={adding.termId} intakeId={adding.intakeId} groups={adding.groups} groupsOut={adding.groupsOut} tested={adding.tested} />
+      ) : null}
       <ProgrammePeople key={person ?? ""} view={view} person={person} {...adminFlags} />
     </>
   );

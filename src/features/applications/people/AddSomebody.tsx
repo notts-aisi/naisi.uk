@@ -21,7 +21,11 @@ import styles from "./AddSomebody.module.css";
  * without emailing" or "Add and email {first name}". The server decides
  * everything (`POST …/people/add`): a warning comes back as a question, said
  * here with its yes ("Add anyway and email {first name}"), and a refusal as
- * its sentence. Every yes is remembered for the rest of the dialog and sent
+ * its sentence. Neither email goes from this intake until somebody has sent
+ * themselves its test for this intake (`POST …/people/test`, the mechanism
+ * every email of an intake is tested by): until then the dialog says so and
+ * offers "Send me the … test", as the decide dialogs do, and the button that
+ * would send waits; "Add without emailing" never does. Every yes is remembered for the rest of the dialog and sent
  * with each press after it (the union of every kind said yes to), so a new
  * warning appearing between two presses is asked once and the press then
  * goes; choosing another person or another group starts the yeses again,
@@ -36,6 +40,7 @@ import styles from "./AddSomebody.module.css";
  */
 
 type Group = { id: string; label: string };
+type Tested = { added: boolean; joinLink: boolean };
 type Found = { uid: string; name: string; initials: string; line: string };
 type Warning = { kind: string; words: string };
 
@@ -44,7 +49,18 @@ const api = (termId: string, intakeId: string, tail: string) =>
 
 const firstOf = (name: string) => name.replace(/\(.*?\)/g, " ").trim().split(/\s+/)[0] ?? "";
 
-export default function AddSomebody({ termId, intakeId, groups }: { termId: string; intakeId: string; groups: Group[]; groupsOut: boolean }) {
+export default function AddSomebody({
+  termId,
+  intakeId,
+  groups,
+  tested,
+}: {
+  termId: string;
+  intakeId: string;
+  groups: Group[];
+  groupsOut: boolean;
+  tested: Tested;
+}) {
   const router = useRouter();
   const ids = useId();
   const [open, setOpen] = useState(false);
@@ -66,6 +82,7 @@ export default function AddSomebody({ termId, intakeId, groups }: { termId: stri
             termId={termId}
             intakeId={intakeId}
             groups={groups}
+            tested={tested}
             onDone={(line) => {
               setSaid(line);
               dismiss();
@@ -84,6 +101,7 @@ function AddForm({
   termId,
   intakeId,
   groups,
+  tested: testedAtFirst,
   onDone,
   onCancel,
 }: {
@@ -91,9 +109,13 @@ function AddForm({
   termId: string;
   intakeId: string;
   groups: Group[];
+  tested: Tested;
   onDone: (line: string) => void;
   onCancel: () => void;
 }) {
+  // Each email's test to yourself for this intake: as the page read it, and true once a test from here went.
+  const [tested, setTested] = useState<Tested>(testedAtFirst);
+  const [testLine, setTestLine] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found[] | null>(null);
   const [finding, setFinding] = useState(false);
@@ -153,6 +175,26 @@ function AddForm({
       setProblem(body?.error ?? W.COULD_NOT_ADD);
     } catch {
       setProblem(W.COULD_NOT_ADD);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendTest(kind: "added" | "join-link") {
+    if (busy) return;
+    setBusy(true);
+    setTestLine(null);
+    try {
+      const response = await fetch(api(termId, intakeId, "test"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind }),
+      });
+      const body = (await response.json().catch(() => null)) as { said?: string; error?: string } | null;
+      if (response.ok) setTested((was) => (kind === "added" ? { ...was, added: true } : { ...was, joinLink: true }));
+      setTestLine(response.ok ? (body?.said ?? "") : (body?.error ?? W.TEST_NOT_SENT));
+    } catch {
+      setTestLine(W.TEST_NOT_SENT);
     } finally {
       setBusy(false);
     }
@@ -237,7 +279,15 @@ function AddForm({
           <Field id={`${idPrefix}-address`} label={W.THEIR_ADDRESS}>
             <Input id={`${idPrefix}-address`} type="email" value={address} onChange={(event) => setAddress(event.currentTarget.value)} autoComplete="off" />
           </Field>
-          <HydratedUiButton type="button" variant="secondary" onClick={() => void sendLink()} disabled={busy || !address.trim()}>
+          {!tested.joinLink ? (
+            <div className={styles.testFirst}>
+              <p className={styles.quiet}>{W.testFirstFor("join-link")}</p>
+              <HydratedUiButton type="button" variant="secondary" onClick={() => void sendTest("join-link")} disabled={busy}>
+                {W.sendMeTheTest("join-link")}
+              </HydratedUiButton>
+            </div>
+          ) : null}
+          <HydratedUiButton type="button" variant="secondary" onClick={() => void sendLink()} disabled={busy || !address.trim() || !tested.joinLink}>
             {W.SEND_THEM_A_LINK}
           </HydratedUiButton>
           <EmailedLine count={address.trim() ? 1 : 0} name={address.trim()} />
@@ -326,6 +376,19 @@ function AddForm({
         </p>
       ) : null}
 
+      {!tested.added ? (
+        <div className={styles.testFirst}>
+          <p className={styles.quiet}>{W.testFirstFor("added")}</p>
+          <HydratedUiButton type="button" variant="secondary" onClick={() => void sendTest("added")} disabled={busy}>
+            {W.sendMeTheTest("added")}
+          </HydratedUiButton>
+        </div>
+      ) : null}
+      {testLine ? (
+        <p className={styles.quiet} role="status">
+          {testLine}
+        </p>
+      ) : null}
       <EmailedLine count={chosen ? 1 : 0} name={chosen?.name ?? null} />
       <div className={styles.actions}>
         <HydratedUiButton type="button" variant="ghost" onClick={onCancel} disabled={busy}>
@@ -334,7 +397,7 @@ function AddForm({
         <HydratedUiButton type="button" variant="secondary" onClick={() => void add(false)} disabled={busy || !chosen || (when === "now" && !groupId)}>
           {W.ADD_WITHOUT_EMAILING}
         </HydratedUiButton>
-        <HydratedUiButton type="button" onClick={() => void add(true)} disabled={busy || !chosen || (when === "now" && !groupId)}>
+        <HydratedUiButton type="button" onClick={() => void add(true)} disabled={busy || !chosen || (when === "now" && !groupId) || !tested.added}>
           {W.addAndEmail(first)}
         </HydratedUiButton>
       </div>

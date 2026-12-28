@@ -232,7 +232,9 @@ export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
  * their week and campuses before groups go out (`free-confirm`, tested only:
  * it has no wording of the intake's own), and the email that asks somebody
  * with no group possible at their campus whether they could get to another
- * (`free-elsewhere`, tested only, the same way).
+ * (`free-elsewhere`, tested only, the same way), and the two emails of giving
+ * somebody a place by hand: "You have a place on …" (`added-by-hand`) and
+ * "Join NAISI" (`join-link`), each tested only, the same way.
  */
 export type IntakeEmailKind =
   | IntakeOutcome
@@ -243,7 +245,9 @@ export type IntakeEmailKind =
   | "withdrawn"
   | "confirmation"
   | "free-confirm"
-  | "free-elsewhere";
+  | "free-elsewhere"
+  | "added-by-hand"
+  | "join-link";
 
 export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   ...INTAKE_OUTCOMES,
@@ -255,6 +259,8 @@ export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   "confirmation",
   "free-confirm",
   "free-elsewhere",
+  "added-by-hand",
+  "join-link",
 ];
 
 /**

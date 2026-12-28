@@ -1973,6 +1973,15 @@ export const ROUTES = {
         "\"Not found\". The real answers are executed by tests/intake-add-by-hand.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/test": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "A test of one of the two emails of Add somebody. A view-as session is refused first, then the session (401). Who may " +
+        "is read from the term before the body, and the battery's ids name no per-course term, so every signed-in persona is " +
+        "told \"Not found\". The real answers are executed by tests/intake-add-by-hand.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     POST: {
       expect: signedIn(400),
@@ -7838,6 +7847,16 @@ export const REAL_ROUTES = {
     POST: (() => {
       const why =
         "The link to join first: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/intake-add-by-hand.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/test": {
+    POST: (() => {
+      const why =
+        "A test of one of the two emails of Add somebody: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/intake-add-by-hand.test.mjs.";
       return {
         another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
         theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },

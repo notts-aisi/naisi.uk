@@ -487,6 +487,11 @@ const USES_THE_ROLE = new Map([
     "src/lib/applications/intakes/review/world.ts",
     "asks roleOnIntake what the caller is on the intake from the term alone (readRoleOnIntake), so a caller with no role makes the server read one document and nothing of the intake; every application is then asked of the predicates that refuse the caller's own",
   ],
+  // ADDED (December 2026), with the test of each email of giving a place by hand.
+  [
+    "src/lib/applications/intakes/byHand/emailTestRecord.ts",
+    "asks isDecider whether the caller may send one of the two emails of giving a place by hand to themselves as a test (an admin or that intake's lead, asked before the send and again inside the transaction that records it); the email is drawn with made-up values for a person, addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
+  ],
   [
     "src/lib/applications/intakes/whenFree/askTestRecord.ts",
     "asks isDecider whether the caller may send Ask N people's email to themselves as a test (an admin or that intake's lead, asked before the send and again inside the transaction that records it); the email is drawn with made-up values for a person, addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",

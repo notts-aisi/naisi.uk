@@ -3427,7 +3427,9 @@ rules) are questions answered with `warningsSeen`, every yes kept for the rest o
 admin's unless held alongside; for anybody but an admin, a person an admin has marked is refused last, inside the add's
 transaction, through the decide routes' recorded refusal. "No account? Send them a link to join first" (`POST
 …/people/join-link`) emails "Join NAISI" at most once a day for one address and one course, read from the email log;
-nothing else is stored.
+nothing else is stored. Neither email goes from an intake until somebody has sent themselves its test for that intake,
+as it is worded now (`POST …/people/test`, `byHand/emailTest.ts`): the mechanism every intake email is tested by, its
+record `intakeSettings.emailTests["added-by-hand"]` and `["join-link"]`; "Add without emailing" needs none.
 
 The head of an intake's applications names the early round once the deadline has passed ("Early round: {n} sent by
 {day}. Decisions by {day}." then, only while the intake takes rolling applications by the rule every head asks,

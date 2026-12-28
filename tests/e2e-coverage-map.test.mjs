@@ -1119,6 +1119,11 @@ const NOT_COVERED = {
       "Finding an account in Add somebody, for an admin or the intake's lead; tests/intake-add-by-hand.test.mjs executes it as every kind of caller, by name and by address, with the four fields each person found carries.",
     coverWhen: "With the spec that adds somebody by hand: the dialog's box asks it as the lead types.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/test": {
+    reason:
+      "Send me the test in Add somebody, before either of its emails can go, an admin's or the intake's lead's press; tests/intake-add-by-hand.test.mjs executes it as every kind of caller, to the caller's own address only, and the record it leaves.",
+    coverWhen: "With the spec that adds somebody by hand: the lead tests the email before adding with it, read from the suite's mail catcher.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/join-link": {
     reason:
       "No account? Send them a link to join first, an admin's or the intake's lead's press; tests/intake-add-by-hand.test.mjs executes it as every kind of caller, with the email's words and the one a day for one address and one course.",
