@@ -27,7 +27,7 @@ import {
   SECOND_PLACE_ADMIN_ONLY,
   type DecideOutcome,
 } from "./model";
-import { placeDaysNow, placeDaysSent } from "./placeDays";
+import { ownDayGone, placeDaysNow, placeDaysSent } from "./placeDays";
 import { mayHaveGone } from "./emailMarker";
 import { deliverSentDecision, firstNameOf, type Delivery, type SentDecision } from "./sendOne";
 import type { Done, Refusal } from "./store";
@@ -68,7 +68,8 @@ import type { OutcomeEmailKind } from "./words";
  * the press was cut off, and a mail call that threw (`threwAt`) may have
  * handed it over before its answer was lost (an email that went is never sent
  * again). Such an email is sent
- * with the days stored on its send, never today's settings, and refused once
+ * with the days stored on its send (less a day a more time gave the person
+ * since: below), never today's settings, and refused once
  * its day to reply by or its promised day has passed (`placeDaysSent`). One
  * whose claim was let go, or never made, told the person nothing, so it is
  * sent with the days a first send would use today (`placeDaysNow`), refused as
@@ -80,7 +81,12 @@ import type { OutcomeEmailKind } from "./words";
  * Ready to send's row asks too), the person has had the offer, and it is
  * refused as an email that went is. And when the offer's chase record holds a
  * more time (whose own email did not go), the person's own day to reply by is
- * the day it goes with, and it is never written over with the intake's.
+ * the day it goes with, whether the offer's email told them nothing or may
+ * have gone: it is the day the send's entry keeps, so "Read the email" is the
+ * email that went, and it is never written over with the intake's or the one
+ * the send first stored. Once that day has passed the email is not sent again,
+ * and the refusal points to Give more time (`ownDayGone`), never to the
+ * intake's day, which is not theirs.
  * Apart from those, it writes only the email's own marker.
  */
 
@@ -186,12 +192,20 @@ export async function resendDecisionEmail(
     // A place: the days of the email the person may have had, or, when it told them nothing, the days of a first send.
     let offer: OfferDays | null = null;
     let restore: { replyBy: string | null; groupsBy: string; week1: string | null; ownDay: boolean } | null = null;
+    // The days the send's entry keeps when an email that may have gone goes again with their own day, not the stored one.
+    let ownDays: { replyBy: string | null; groupsBy: string; week1: string | null } | null = null;
     if (kind === "accept") {
-      // A claim never let go, or a mail call that threw, may have reached the person: their days, never today's.
+      // Their own day, which a more time gave them, has passed: Give more time is the way on, never the intake's day.
+      const ownGone = movedOn ? ownDayGone(app.result.replyBy, now) : null;
+      if (ownGone) return refuse(409, ownGone);
+      // A claim never let go, or a mail call that threw, may have reached the person: their days, never today's; and
+      // a day a more time gave them since is theirs, so it is the day this one names (never written on their result).
       if (mayHaveGone(markRecord) && last.groupsBy) {
-        const days = placeDaysSent({ replyBy: last.replyBy, groupsBy: last.groupsBy, week1: last.week1 }, now);
+        const replyBy = movedOn ? app.result.replyBy : last.replyBy;
+        const days = placeDaysSent({ replyBy, groupsBy: last.groupsBy, week1: last.week1 }, now);
         if (!days.ok) return refuse(409, days.error);
         offer = days.days;
+        if (movedOn) ownDays = { replyBy, groupsBy: last.groupsBy, week1: last.week1 };
       } else {
         const run = entry.runId ? await readRunIn(tx, db, entry.runId) : null;
         const groupsGoOutOn = run?.run.groupsGoOutOn ?? null;
@@ -265,7 +279,7 @@ export async function resendDecisionEmail(
         firstName: value.firstName,
         offer,
       });
-      const days = restore ?? { replyBy: last.replyBy, groupsBy: last.groupsBy, week1: last.week1 };
+      const days = restore ?? ownDays ?? { replyBy: last.replyBy, groupsBy: last.groupsBy, week1: last.week1 };
       const changed =
         days.replyBy !== last.replyBy ||
         days.groupsBy !== last.groupsBy ||

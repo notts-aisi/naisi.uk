@@ -102,7 +102,6 @@ export default function OffersNeedsYou({ chase: view, api }: { chase: OffersChas
           dialog={dialog}
           first={opened.choice}
           untested={view.untested}
-          today={view.today}
           onDone={done}
         />
       ) : null}

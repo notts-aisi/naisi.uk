@@ -36,7 +36,8 @@ import chase from "./chase.module.css";
  * day to reply by and how long ago it was, each reminder and each more time
  * with who and when. Then the three choices as cards, each with its line:
  * Remind (only while the offer has had fewer than three), Give more time
- * (with the new day, today or later) and Withdraw the offer (only for an offer
+ * (with the new day, from the day after theirs, or from today once theirs has
+ * passed or when they have none) and Withdraw the offer (only for an offer
  * that asked for a day to reply by: the reason for the team, typed in the
  * kit's counted box with its limit shown and the quiet line beside it, and
  * the email, from the approved words, to edit before it goes). "Until you
@@ -68,8 +69,6 @@ type Props = {
   first: ChaseChoice;
   /** The sentence each press would be refused with for want of its email's test, or null while it is current. */
   untested: { accept: string | null; withdrawn: string | null };
-  /** London's today, the earliest new day. */
-  today: string;
   /** Told what happened, once a press went. */
   onDone: (told: string) => void;
   /** Whether an admin decides this one, for the lead; "clear" for an admin. Until it has come, no choice is drawn. */
@@ -79,7 +78,7 @@ type Props = {
   onAdminFirst?: (admins: string[]) => void;
 };
 
-export default function ChaseDialog({ open, onClose, api, dialog, first, untested, today, onDone, adminFirst, retryAdminFirst, onAdminFirst }: Props) {
+export default function ChaseDialog({ open, onClose, api, dialog, first, untested, onDone, adminFirst, retryAdminFirst, onAdminFirst }: Props) {
   const [choice, setChoice] = useState<ChaseChoice | null>(first);
   const [day, setDay] = useState("");
   const [reason, setReason] = useState("");
@@ -104,7 +103,7 @@ export default function ChaseDialog({ open, onClose, api, dialog, first, unteste
   const ready =
     untestedNow === null &&
     (picked === "remind" ||
-      (picked === "more-time" && day !== "" && day >= today) ||
+      (picked === "more-time" && day !== "" && day >= dialog.moreTimeFrom) ||
       (picked === "withdraw" && reason.trim() !== "" && message.trim() !== ""));
 
   async function run(job: () => Promise<void>) {
@@ -234,7 +233,7 @@ export default function ChaseDialog({ open, onClose, api, dialog, first, unteste
               {picked === "more-time" ? (
                 <label className={chase.field}>
                   <span className={chase.label}>{W.newDate}</span>
-                  <Input type="date" min={today} value={day} disabled={busy} onChange={(event) => setDay(event.target.value)} />
+                  <Input type="date" min={dialog.moreTimeFrom} value={day} disabled={busy} onChange={(event) => setDay(event.target.value)} />
                 </label>
               ) : null}
               {picked === "withdraw" && dialog.withdraw ? (

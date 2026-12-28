@@ -3130,7 +3130,9 @@ the press's own transaction (`readChaseFacts`).
   email the application and the decision are read once more: an offer answered, withdrawn or ended in the meantime gives
   its claim back, and nothing is sent or counted. A later offer to the same person is another send, so another record.
   A single Remind has no rule about hours.
-- **Give more time** moves the person's own `result.replyBy` to a later day (today or later, never the same one), with
+- **Give more time** moves the person's own `result.replyBy` to a later day (today or later, and later than the day
+  they have now when they have one: the same day is "They already have that day", an earlier one is refused; the
+  dialog's date starts the day after theirs, or today once theirs has passed or when they have none), with
   who and when on their application (`moreTimeByUid`, `moreTimeAt`, the latest; the person's readers never hand them
   on) and each one on the chase record, and sends the offer again with the new day and the line "We’ve given you a
   little longer: please answer by [new day]." Its email goes after the commit behind a claim on the chase record
@@ -3175,11 +3177,16 @@ the person's own page.
 **What of an offer has reached the person** is one answer (`offerReach`, `decide/chaseFacts.ts`): its own email went,
 or it did not but a reminder or a more time for it did, or its email may have gone, or nothing reached them. Ready to
 send's "the email did not go" row leaves out an offer a reminder or a more time has reached, and its resend is refused
-as for an email that went; a resend after a more time whose own email did not go sends the person's own day and never
-writes it over with the intake's. Withdraw is refused for an offer that reached nobody. A staff account deleted is taken
-off the chase records (who claimed, the latest, each reminder and each more time) and off the application's
-`moreTimeByUid`, as off the intake's other asks; a withdrawal keeps who withdrew it, as every decision keeps who decided
-and sent it.
+as for an email that went; a resend after a more time whose own email did not go sends the person's own day, whether
+the offer's own email told them nothing or may have gone, keeps that day on the send's entry (so "Read the email" is
+the email that went) and never writes it over with the intake's or the day the send first stored; once that day has
+passed it is refused with a sentence that points to Give more time, never to the intake's day. Withdraw is refused for
+an offer that reached nobody: while its email can still be sent, the refusal points to Ready to send; where the address
+is held back from sending (the do-not-email list, or a copy of the site that does not write to it, asked as the mail
+door asks every message), it says the email could not be sent to that address and that an admin can change the
+decision. A staff account deleted is taken off the chase records (who claimed, the latest, each reminder and each more
+time) and off the application's `moreTimeByUid`, as off the intake's other asks; a withdrawal keeps who withdrew it, as
+every decision keeps who decided and sent it.
 
 **Who sees what** is `intakes/access.ts` and nothing else. A reviewer reads the sent applications in their
 batch (every sent one when the intake is stored as "everyone"), sees names and not addresses, and reads

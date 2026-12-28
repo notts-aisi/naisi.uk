@@ -98,10 +98,10 @@ export function daysAgo(days: number): string {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-/** One reminder, as the history says it: "Mon 25 Jan, by Tess Okoro". */
+/** One reminder, as the history says it: "Thu 21 Jan, by Tess Okoro". */
 export const remindedOn = (day: string | null, by: string) => `${day ?? "A day not on record"}, by ${by}`;
 
-/** One more time, as the history says it: "To Tue 9 Feb, given Mon 25 Jan by Tess Okoro". */
+/** One more time, as the history says it: "To Thu 11 Mar, given Thu 21 Jan by Tess Okoro". */
 export const moreTimeOn = (to: string | null, day: string | null, by: string) => `To ${to ?? "a later day"}, given ${day ?? "on a day not on record"} by ${by}`;
 
 /** The three cards' lines. */
@@ -197,6 +197,12 @@ export const NO_REPLY_BY_TO_WITHDRAW = "This offer asked for no day to reply by,
  * The withdrawal's email says we offered a place and heard nothing back, which would not be true.
  */
 export const OFFER_NOT_REACHED = "The email with this offer did not go, so it can’t be withdrawn. Send it again from Ready to send.";
+/**
+ * The same, where the email cannot be sent again: the address is held back from sending (the do-not-email list, or a
+ * copy of the site that does not write to it), so a resend from Ready to send would be held back too.
+ */
+export const OFFER_NOT_REACHABLE =
+  "The email with this offer could not be sent to their address, so the offer can’t be withdrawn. An admin can change the decision.";
 /** Withdraw on somebody already seated in a group. */
 export const SEATED_NO_WITHDRAW = "They are in a group on this course, so this offer can’t be withdrawn. Take them off the course first.";
 export const WITHDRAW_NEEDS_REASON = "Say why you are withdrawing it, for the team.";
@@ -206,6 +212,14 @@ export const WITHDRAW_REASON_TOO_LONG = "Keep the reason to 500 characters or fe
 export const SAME_REPLY_BY = "They already have that day to reply by. Choose another day.";
 /** More time to a day not to come. */
 export const MORE_TIME_NOT_TO_COME = "Choose a day to reply by that is today or later.";
+/** More time to a day earlier than the one they have: "Choose a day to reply by that is later than {day}, the day they have now." */
+export const moreTimeNotLater = (day: string) => `Choose a day to reply by that is later than ${day}, the day they have now.`;
+/**
+ * An offer's email sent again from Ready to send once the person's own day, which a more time gave them, has passed:
+ * the intake's day is not theirs, so the way on is Give more time.
+ */
+export const ownReplyByGone = (day: string) =>
+  `Their own day to reply by, ${day}, has passed. Give more time from Offers instead, which sends the offer again with the new date.`;
 /** More time past the bound kept on the record. */
 export const MORE_TIME_TOO_OFTEN = "This offer has already been given more time twelve times, the most one offer can be given.";
 /** A bad body. */

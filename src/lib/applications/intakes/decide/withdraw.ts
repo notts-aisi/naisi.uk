@@ -5,12 +5,15 @@ import { courseApplicationId } from "@/lib/firestore/courseApplications";
 import { courseEnrolmentId } from "@/lib/firestore/courseEnrolments";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { outcomeCopy } from "@/lib/email/intakeOutcome";
+import { resolveEmailAudience, splitByAudience } from "@/lib/email/audience";
+import { filterSuppressed } from "@/lib/firestore/suppression";
 import { RUN_APPLICATIONS_COLLECTION, runRef } from "../../handover/run";
 import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFirst";
 import { readChaseFacts } from "./chaseFacts";
 import {
   NOT_WAITING_FOR_AN_ANSWER,
   NO_REPLY_BY_TO_WITHDRAW,
+  OFFER_NOT_REACHABLE,
   OFFER_NOT_REACHED,
   SEATED_NO_WITHDRAW,
   WITHDRAW_NEEDS_MESSAGE,
@@ -33,7 +36,9 @@ import { OUTCOME_KIND_LABEL } from "./words";
  * has not answered, readable or not (`./chase.ts`), and which has reached them
  * (its own email went or may have gone, or a reminder or a more time for it
  * went: `offerReach`); one that reached nobody is refused, and its email goes
- * again from Ready to send. A second place and an
+ * again from Ready to send, or, where the address is held back from sending
+ * (`mailDoorTakes`), the refusal says so and that an admin can change the
+ * decision. A second place and an
  * invitation keep their own ways. An offer that asked for no day to reply by
  * is refused (the email names that day, `NO_REPLY_BY_TO_WITHDRAW`); somebody
  * already seated in a group of the run is refused, as the reversal refuses
@@ -81,6 +86,19 @@ import { OUTCOME_KIND_LABEL } from "./words";
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
 
+/**
+ * Whether the mail door would hand an email to this address now: the two questions `sendEmail` asks of every message,
+ * asked the same way (the do-not-email list, then the addresses this copy of the site writes to), so a refusal never
+ * points to a resend the door would hold back again. Reads one document by id.
+ */
+async function mailDoorTakes(db: Firestore, address: string): Promise<boolean> {
+  const to = address.trim();
+  if (!to) return false;
+  const { allowed } = await filterSuppressed(db, [to]);
+  if (allowed.length === 0) return false;
+  return splitByAudience(allowed, resolveEmailAudience(process.env)).allowed.length > 0;
+}
+
 export type Withdrawn = Delivery & { placeGivenBack: boolean };
 
 export async function withdrawOffer(
@@ -100,8 +118,8 @@ export async function withdrawOffer(
     const { facts, offer, runId, reach } = read.value;
     // An offer that has reached nobody (its email did not go, and nothing of a reminder or a more time did) cannot be
     // told it was withdrawn: the withdrawal's email says we offered a place and heard nothing back. Its email goes
-    // again from Ready to send first.
-    if (reach === null) return refuse(409, OFFER_NOT_REACHED);
+    // again from Ready to send first, unless the address is held back from sending, when that resend would be too.
+    if (reach === null) return refuse(409, (await mailDoorTakes(db, facts.app?.email ?? "")) ? OFFER_NOT_REACHED : OFFER_NOT_REACHABLE);
     // Only now, on a sent application of this intake whose offer waits for an answer, and that the caller may decide:
     // whether an admin decides this one (`./adminFirst.ts`). Nothing is written.
     if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;

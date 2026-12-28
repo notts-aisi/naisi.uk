@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
-import { londonDateKey } from "@/lib/courses/weekPlan";
+import { addDaysToKey, isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
 import { OFFER_REMINDERS_MOST, remindersHad } from "@/lib/firestore/offerReminders";
 import type { IntakeSettingsDoc } from "../model";
@@ -46,8 +46,9 @@ import { OUTCOME_KIND_LABEL, withdrawnMessageTemplate, withdrawnSubject } from "
  *
  * EACH PERSON'S DIALOG: when the offer was sent, the day to reply by and how
  * long ago, each reminder and each more time with who and when, the three
- * choices and their lines, and what a withdrawal would say (the approved
- * words, filled in, for the sender to edit). Names, days and counts only:
+ * choices and their lines, the first day Give more time may choose, and what
+ * a withdrawal would say (the approved words, filled in, for the sender to
+ * edit). Names, days and counts only:
  * never an address, never anything of the email log.
  *
  * REMIND EVERYONE: who each of 24, 48 and 72 hours reaches, with what each
@@ -78,6 +79,11 @@ export type ChaseDialogView = {
   withdraw: { line: string; subject: string; message: string } | null;
   /** Why it is not, when it is not. */
   withdrawRefusal: string | null;
+  /**
+   * The first day "Give more time" may choose, as a civil date: the day after the one they have now, or London's
+   * today when that is later or they have none (Give more time takes only a later day, and never one gone).
+   */
+  moreTimeFrom: string;
 };
 
 export type NeedsYouLineView =
@@ -106,8 +112,6 @@ export type OffersChaseView = {
   everyone: { first: RemindWindow; windows: RemindWindowView[] } | null;
   /** The sentence a press would be refused with for want of each email's test, or null while it is current. */
   untested: { accept: string | null; withdrawn: string | null };
-  /** London's today, the earliest day "Give more time" may choose ("2027-01-25"). */
-  today: string;
 };
 
 const dayOf = (at: Date | null) => (at ? londonDayLabel(at) : null);
@@ -179,6 +183,7 @@ export async function offersChaseOf(
             }
           : null,
       withdrawRefusal: replyBy !== null ? null : NO_REPLY_BY_TO_WITHDRAW,
+      moreTimeFrom: moreTimeFrom(each.offer.replyBy, today),
     };
   }
 
@@ -221,6 +226,11 @@ export async function offersChaseOf(
       accept: settings && outcomeTestIsCurrent("accept", settings) ? null : testFirst(OUTCOME_KIND_LABEL.accept),
       withdrawn: settings && outcomeTestIsCurrent("withdrawn", settings) ? null : testFirst(OUTCOME_KIND_LABEL.withdrawn),
     },
-    today,
   };
+}
+
+/** The first day "Give more time" may choose: the day after the one they have, or today when that is later or there is none. */
+function moreTimeFrom(replyBy: string | null, today: string): string {
+  const after = replyBy && isValidDateKey(replyBy) ? addDaysToKey(replyBy, 1) : today;
+  return after > today ? after : today;
 }

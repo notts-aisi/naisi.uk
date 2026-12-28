@@ -11,7 +11,7 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Give one person more time to answer their offer: `{ uid, replyBy }`, the
- * new day, today or later. It moves the day on their own result and sends
+ * new day, today or later and later than the day they have. It moves the day on their own result and sends
  * them the offer again with the new day and one line above it
  * (`giveMoreTime` says how).
  *
@@ -24,7 +24,7 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
  * (400); a throttle; then a transaction that asks again who may (an admin or
  * the intake's lead, never on their own application: "Not found" for anybody
  * else), whether the term takes writes, whether the offer still waits for
- * their answer, whether the new day is today or later, the Accepted email's
+ * their answer, whether the new day is today or later and later than theirs, the Accepted email's
  * test and the day their group was promised by.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ roundId: string; programmeId: string }> }) {

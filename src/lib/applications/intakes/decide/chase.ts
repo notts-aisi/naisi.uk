@@ -89,7 +89,7 @@ export function neverAnOfferHere(
   return Boolean(last && last.outcome === "accept" && last.second);
 }
 
-/** Whole days from one civil date to another ("2027-01-22" to "2027-01-25" is 3): the site's own. */
+/** Whole days from one civil date to another ("2027-03-11" to "2027-03-14" is 3): the site's own. */
 export { daysBetween };
 
 /** Why one person is under Needs you: past their day with fewer than three reminders, or three reminders had. */

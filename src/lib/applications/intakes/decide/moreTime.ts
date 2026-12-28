@@ -9,7 +9,7 @@ import { OFFER_MORE_TIME_MOST, OFFER_REMINDER_KIND } from "@/lib/firestore/offer
 import type { OfferDays } from "../apply/offerDays";
 import { offerAwaitingAnswer } from "./chase";
 import { readChaseFacts } from "./chaseFacts";
-import { MORE_TIME_NOT_TO_COME, MORE_TIME_TOO_OFTEN, NOT_WAITING_FOR_AN_ANSWER, SAME_REPLY_BY } from "./chaseWords";
+import { MORE_TIME_NOT_TO_COME, MORE_TIME_TOO_OFTEN, NOT_WAITING_FOR_AN_ANSWER, SAME_REPLY_BY, moreTimeNotLater } from "./chaseWords";
 import { claimEmailResult, finishAfterSend, releaseEmail, type StillStands } from "./emailMarker";
 import { testFirst } from "./model";
 import { outcomeTestIsCurrent } from "./outcomeTest";
@@ -26,7 +26,9 @@ import { OUTCOME_KIND_LABEL, moreTimeLine } from "./words";
  * please answer by [new day]." (approved).
  *
  * The new day is today or later (else refused, as the intake's own day to
- * reply by is), and not the day they already have. A promised day for the
+ * reply by is), and later than the day they have now when they have one: the
+ * same day is "They already have that day", an earlier one is refused. An
+ * offer that named no day takes any day from today. A promised day for the
  * group that has passed refuses (`groupsDayGone`), as every new offer is. The
  * Accepted email's test must be current, as for a first send. It is not a
  * reminder: it does not count toward the three.
@@ -90,6 +92,8 @@ export async function giveMoreTime(
     const { app, entry, settings } = facts;
     if (!app?.result) return refuse(409, NOT_WAITING_FOR_AN_ANSWER);
     if (offer.replyBy === replyBy) return refuse(409, SAME_REPLY_BY);
+    // More time is a LATER day than the one they have now, when they have one: never an earlier one.
+    if (offer.replyBy !== null && replyBy < offer.replyBy) return refuse(400, moreTimeNotLater(formatRunStartShort(offer.replyBy) ?? offer.replyBy));
     if (!settings || !outcomeTestIsCurrent("accept", settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.accept));
     const days = chaseDays(offer, replyBy, today);
     if (!days.ok) return refuse(409, days.error);

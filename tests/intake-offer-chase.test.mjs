@@ -50,7 +50,13 @@
  *    places left are one number for every reader; a past day for more time is
  *    asked once the offer is found; the words with no first name; the email
  *    log matched on every address the account has; the lead's dialog asks
- *    the recorded marker request and an admin's asks nothing.
+ *    the recorded marker request and an admin's asks nothing. A resend after
+ *    a more time names the person's own day whether the offer's email told
+ *    them nothing or may have gone, keeps it on the send and writes nothing
+ *    of it, and once that day has passed is refused pointing to Give more
+ *    time; a withdrawal of an offer whose address is held back from sending
+ *    says so; Give more time takes only a later day, and its field starts
+ *    the day after theirs.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -227,7 +233,7 @@ describe("1. Remind", () => {
       const text = await plain(mail);
       assert.ok(text.includes("Hi Bea,"), text);
       assert.ok(text.indexOf("A reminder: we haven’t had your answer yet.") < text.indexOf("We’d love you to join us."), "the line is above the offer");
-      // The day to reply by that has passed is kept, as drawn.
+      // The day to reply by that has passed is kept in the email.
       assert.ok(text.includes("Please answer by Fri 22 Jan."), text);
       assert.ok(text.includes("Wed 28 Jan"), "the day their group was promised by");
     }
@@ -364,7 +370,7 @@ describe("2. Give more time", () => {
     assert.equal(world.mail.length, 1);
     assert.equal(world.db.read(chasePath("bea")).count ?? 0, 0, "no reminder counted");
     // A day not to come, and one that is not a day.
-    assert.equal((await moreTime("tess", "bea", "2027-01-24")).error, chaseWords.MORE_TIME_NOT_TO_COME);
+    assert.equal((await moreTime("tess", "bea", "2027-01-21")).error, chaseWords.MORE_TIME_NOT_TO_COME);
     assert.equal((await moreTime("tess", "bea", "soon")).status, 400);
   });
 
@@ -945,7 +951,7 @@ describe("10. Needs you and its dialogs, drawn", () => {
     const draw = (first) => {
       pressed.buttons = [];
       const html = renderToStaticMarkup(
-        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first, untested: view.chase.untested, today: view.chase.today, onDone() {}, adminFirst: CLEAR }),
+        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first, untested: view.chase.untested, onDone() {}, adminFirst: CLEAR }),
       );
       return { html, plain: textOf(html) };
     };
@@ -963,10 +969,12 @@ describe("10. Needs you and its dialogs, drawn", () => {
     ]) assert.ok(remind.plain.includes(words), `the dialog lacks ${words}`);
     assert.match(remind.html, /data-dialog="Bea Lindqvist hasn’t answered"/);
     assert.equal(pressed.buttons.find((each) => each.words === "Remind and email Bea").disabled, false);
-    // Give more time: the day to choose, from today, and nothing pressable until one is chosen.
+    // Give more time: the day to choose, from today (Bea's own day has passed), and nothing pressable until one is chosen.
     const more = draw("more-time");
     assert.ok(more.plain.includes("New date"));
-    assert.match(more.html, new RegExp(`type="date"[^>]*min="${view.chase.today}"|min="${view.chase.today}"[^>]*type="date"`));
+    const from = view.chase.dialogs.bea.moreTimeFrom;
+    assert.equal(from, PAST.toISOString().slice(0, 10), "her day has passed, so from today");
+    assert.match(more.html, new RegExp(`type="date"[^>]*min="${from}"|min="${from}"[^>]*type="date"`));
     assert.equal(pressed.buttons.find((each) => each.words === "Give more time and email Bea").disabled, true);
     // Withdraw: the reason with the quiet line beside it, the email from the approved words, and its test first.
     const withdrawn = draw("withdraw");
@@ -992,7 +1000,7 @@ describe("10. Needs you and its dialogs, drawn", () => {
     pressed.buttons = [];
     const plain = textOf(
       renderToStaticMarkup(
-        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "withdraw", untested: view.chase.untested, today: view.chase.today, onDone() {}, adminFirst: CLEAR }),
+        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "withdraw", untested: view.chase.untested, onDone() {}, adminFirst: CLEAR }),
       ),
     );
     assert.ok(plain.includes("Send yourself the Offer withdrawn test first. Each kind of email needs one test to yourself per intake."));
@@ -1006,7 +1014,7 @@ describe("10. Needs you and its dialogs, drawn", () => {
     const draw = (adminFirst, first = "withdraw") => {
       pressed.buttons = [];
       const html = renderToStaticMarkup(
-        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first, untested: view.chase.untested, today: view.chase.today, onDone() {}, adminFirst, retryAdminFirst() {} }),
+        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first, untested: view.chase.untested, onDone() {}, adminFirst, retryAdminFirst() {} }),
       );
       return { html, plain: textOf(html), buttons: pressed.buttons.map((each) => each.words) };
     };
@@ -1119,7 +1127,7 @@ describe("10b. the dialogs' presses", () => {
     pressed.buttons = [];
     pressed.dismissed = 0;
     renderToStaticMarkup(
-      createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "remind", untested: view.chase.untested, today: view.chase.today, onDone: (words) => told.push(words), adminFirst: CLEAR }),
+      createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "remind", untested: view.chase.untested, onDone: (words) => told.push(words), adminFirst: CLEAR }),
     );
     const button = pressed.buttons.find((each) => each.words === "Remind and email Bea");
     const calls = await press(button, { status: 200, body: { ok: true, emailed: true, why: null, reminders: 1 } });
@@ -1143,7 +1151,7 @@ describe("10b. the dialogs' presses", () => {
       pressed.dismissed = 0;
       renderToStaticMarkup(
         createElement(Dialog, {
-          open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "withdraw", untested: view.chase.untested, today: view.chase.today,
+          open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "withdraw", untested: view.chase.untested,
           onDone: (words) => told.push(words), adminFirst: CLEAR, onAdminFirst: (admins) => turned.push(admins),
         }),
       );
@@ -1209,7 +1217,7 @@ describe("11. the home's Needs you lines about offers", () => {
     const one = (await offerLines())([person("cora", "Cora Hale", day("2027-02-09", "Tue 9 Feb"))], "tess", "2027-01-25", HREF);
     assert.deepEqual([one[0].title, one[0].detail, one[0].action.label], ["1 offer is waiting for a reply", "Cora Hale has until Tue 9 Feb.", "See the offer"]);
     const many = (await offerLines())(
-      ["a", "b", "c", "d"].map((uid, at) => person(uid, `Person ${uid}`, at < 3 ? day("2027-02-09", "Tue 9 Feb") : day("2027-02-12", "Fri 12 Feb"))),
+      ["a", "b", "c", "d"].map((uid, at) => person(uid, `Person ${uid}`, at < 3 ? day("2027-02-09", "Tue 9 Feb") : day("2027-03-18", "Thu 18 Mar"))),
       "tess",
       "2027-01-25",
       HREF,
@@ -1508,7 +1516,7 @@ describe("13. a place staff ended awaits no answer; a withdrawn offer is not pla
 });
 
 // ---------------------------------------------------------------------------
-// 14. An offer a chase has reached, and the review's other points
+// 14. An offer a chase has reached, and the rest
 // ---------------------------------------------------------------------------
 
 describe("14. an offer a chase has reached, and the rest", () => {
@@ -1522,6 +1530,14 @@ describe("14. an offer a chase has reached, and the rest", () => {
     world.mailFate = null;
     world.mail.length = 0;
   }
+  /**
+   * The addresses this copy of the site writes to, as the mail door's own setting says them (null: nobody, which is
+   * how the world starts). Only a withdrawal's refusal asks it here: the world's mail door is a stand-in.
+   */
+  const writesTo = (address) => {
+    if (address) process.env.EMAIL_AUDIENCE = address;
+    else delete process.env.EMAIL_AUDIENCE;
+  };
 
   test("the offer's email did not go, then Give more time went: off Ready to send, the resend refused, and their own day stands on their page and under Needs you, the intake's day moved or not", async () => {
     for (const who of ["tess", "zach"]) {
@@ -1583,16 +1599,23 @@ describe("14. an offer a chase has reached, and the rest", () => {
   test("Withdraw on an offer that reached nobody is refused, nothing written and nothing recorded of a marker; after a reminder went, it goes", async () => {
     const OFFER_NOT_REACHED = "The email with this offer did not go, so it can’t be withdrawn. Send it again from Ready to send.";
     assert.equal(chaseWords.OFFER_NOT_REACHED, OFFER_NOT_REACHED);
-    for (const who of ["tess", "zach"]) {
-      fresh();
-      await offerNotGone("bea");
-      // A Deprioritise flag on Bea: the marker is still asked only where a withdrawal would be written.
-      world.db.seed("memberConductFlags/bea", { uid: "bea", entries: [{ id: "chaseflag002", kind: "deprioritise", about: { kind: "other", label: "Made up" }, reason: "Made-up words.", setByUid: "zach", setByName: "Zach Levin", setAt: PAST, lookAgainOn: "2099-03-17" }], updatedAt: PAST });
-      const before = everything();
-      const refused = await call(who, withdrawRoute.POST, P(), { body: { uid: "bea", reason: "No answer.", message: "Hi Bea" } });
-      assert.deepEqual([refused.status, refused.body], [409, { error: OFFER_NOT_REACHED }], who);
-      assert.equal(everything(), before, `${who}: something was written or recorded`);
-      assert.equal(world.mail.length, 0);
+    // CHANGED ON PURPOSE: this sentence is said where the offer's email can still be sent from Ready to send, so the
+    // copy of the site here writes to Bea's address (the next test holds an address held back from sending).
+    writesTo("bea-zq@example.com");
+    try {
+      for (const who of ["tess", "zach"]) {
+        fresh();
+        await offerNotGone("bea");
+        // A Deprioritise flag on Bea: the marker is still asked only where a withdrawal would be written.
+        world.db.seed("memberConductFlags/bea", { uid: "bea", entries: [{ id: "chaseflag002", kind: "deprioritise", about: { kind: "other", label: "Made up" }, reason: "Made-up words.", setByUid: "zach", setByName: "Zach Levin", setAt: PAST, lookAgainOn: "2099-03-17" }], updatedAt: PAST });
+        const before = everything();
+        const refused = await call(who, withdrawRoute.POST, P(), { body: { uid: "bea", reason: "No answer.", message: "Hi Bea" } });
+        assert.deepEqual([refused.status, refused.body], [409, { error: OFFER_NOT_REACHED }], who);
+        assert.equal(everything(), before, `${who}: something was written or recorded`);
+        assert.equal(world.mail.length, 0);
+      }
+    } finally {
+      writesTo(null);
     }
     fresh();
     await offerNotGone("bea");
@@ -1605,6 +1628,157 @@ describe("14. an offer a chase has reached, and the rest", () => {
     await offer("bea");
     world.mailFate = null;
     assert.equal((await withdraw("tess", "bea")).ok, true);
+  });
+
+  test("an offer whose email may have gone, then a more time whose email did not go: the resend names their own day, the send keeps it, nothing writes it, and their page and Needs you say the same", async () => {
+    for (const [who, fate] of [["tess", "suppressed"], ["zach", "fail"]]) {
+      fresh();
+      world.mailFate = () => "fail";
+      await offer("bea");
+      world.mailFate = () => fate;
+      assert.equal((await moreTime("tess", "bea", "2027-02-09")).value.emailed, false, fate);
+      world.mailFate = null;
+      assert.deepEqual(await rowOf(who), ["bea"], `${fate}: nothing is known to have reached them, so the offer's email waits to go again`);
+      const application = JSON.stringify(world.db.read(appPath("bea")));
+      world.mail.length = 0;
+      // The day the first send stored, Fri 22 Jan, has passed: their own day has not.
+      const again = await resendNow(who, "bea");
+      assert.deepEqual([again.ok, again.value?.emailed], [true, true], `${fate}: ${JSON.stringify(again)}`);
+      const text = await plain(world.mail[0]);
+      assert.ok(text.includes("Please answer by Tue 9 Feb."), text);
+      assert.ok(!text.includes("Fri 22 Jan"), "never the day the first send stored");
+      const entry = world.db.read(decisionPath("bea")).sent[0];
+      assert.equal(entry.replyBy, "2027-02-09", "the send's entry keeps the day it went with");
+      assert.ok(entry.text.includes("Please answer by Tue 9 Feb."), "Read the email is the email as it went");
+      assert.equal(JSON.stringify(world.db.read(appPath("bea"))), application, "their own day is never written");
+      const page = await mineLib.loadOwnApplicationPage(world.db, as("bea"), TERM, INTAKE, PAST);
+      assert.equal(page.outcome.offer.replyBy, "Tue 9 Feb");
+      const line = (await offers(who, t(30))).view.chase.lines.find((each) => each.kind === "person" && each.uid === "bea");
+      assert.equal(line.line, "Offered Sun 17 Jan. The reply was due Tue 9 Feb.");
+    }
+  });
+
+  test("an offer whose email may have gone and no more time: as before, the days its send stored, whatever the intake's day, and refused once they have passed", async () => {
+    fresh();
+    world.mailFate = () => "fail";
+    await offer("bea");
+    world.mailFate = null;
+    world.db.poke(settingsPath(INTAKE), { offerReplyBy: LATER });
+    const before = everything();
+    world.mail.length = 0;
+    const late = await resendNow("tess", "bea");
+    assert.deepEqual([late.ok, late.status, late.error], [false, 409, "That offer’s day to reply by, Fri 22 Jan, has passed, so its email is not sent again."]);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+    const early = await resendNow("tess", "bea", t(6));
+    assert.deepEqual([early.ok, early.value?.emailed], [true, true], JSON.stringify(early));
+    assert.ok((await plain(world.mail[0])).includes("Please answer by Fri 22 Jan."));
+    assert.equal(world.db.read(appPath("bea")).result.replyBy, REPLY_BY);
+    assert.equal(world.db.read(decisionPath("bea")).sent[0].replyBy, REPLY_BY);
+  });
+
+  test("their own day, from a more time, has passed: the resend is refused pointing to Give more time, whatever the intake's day; with no more time, today's sentences", async () => {
+    const OWN_DAY_GONE = "Their own day to reply by, Tue 9 Feb, has passed. Give more time from Offers instead, which sends the offer again with the new date.";
+    assert.equal(chaseWords.ownReplyByGone("Tue 9 Feb"), OWN_DAY_GONE);
+    // The offer's own email did not go, or may have gone; either way a more time whose email did not go gave them their own day.
+    for (const first of ["suppressed", "fail"]) {
+      for (const who of ["tess", "zach"]) {
+        fresh();
+        world.mailFate = () => first;
+        await offer("bea");
+        world.mailFate = () => "suppressed";
+        assert.equal((await moreTime("tess", "bea", "2027-02-09")).value.emailed, false);
+        world.mailFate = null;
+        for (const offerReplyBy of [REPLY_BY, LATER]) {
+          world.db.poke(settingsPath(INTAKE), { offerReplyBy });
+          const before = everything();
+          world.mail.length = 0;
+          const refused = await resendNow(who, "bea", t(30));
+          assert.deepEqual([refused.ok, refused.status, refused.error], [false, 409, OWN_DAY_GONE], `${first}, ${who}, the intake's day ${offerReplyBy}`);
+          assert.equal(everything(), before);
+          assert.equal(world.mail.length, 0);
+        }
+      }
+    }
+    // Nobody with their own day: the email that told them nothing points to the intake's day, the one that may have gone says its own.
+    fresh();
+    await offerNotGone("bea");
+    assert.equal((await resendNow("tess", "bea")).error, "The day to reply by, Fri 22 Jan, has passed. Change it on Ready to send, then send this again.");
+    fresh();
+    world.mailFate = () => "fail";
+    await offer("bea");
+    world.mailFate = null;
+    assert.equal((await resendNow("tess", "bea")).error, "That offer’s day to reply by, Fri 22 Jan, has passed, so its email is not sent again.");
+  });
+
+  test("Withdraw on an offer that reached nobody and whose address is held back from sending says so, and that an admin can change the decision; never a resend that would be refused", async () => {
+    const HELD_BACK = "The email with this offer could not be sent to their address, so the offer can’t be withdrawn. An admin can change the decision.";
+    assert.equal(chaseWords.OFFER_NOT_REACHABLE, HELD_BACK);
+    assert.doesNotMatch(HELD_BACK, /Ready to send/);
+    const address = "bea-zq@example.com";
+    const cases = [
+      // On the do-not-email list, on a copy of the site that writes to the address.
+      ["suppressed", () => {
+        writesTo(address);
+        world.db.seed(`suppressedEmails/${address}`, { email: address, reason: "bounce", source: "manual", addedAt: PAST });
+      }],
+      // A copy of the site that does not write to the address (as the world's own copy writes to nobody it is not told of).
+      ["held", () => writesTo(null)],
+    ];
+    try {
+      for (const [how, setUp] of cases) {
+        for (const who of ["tess", "zach"]) {
+          fresh();
+          await offerNotGone("bea");
+          setUp();
+          const before = everything();
+          const refused = await call(who, withdrawRoute.POST, P(), { body: { uid: "bea", reason: "No answer.", message: "Hi Bea" } });
+          assert.deepEqual([refused.status, refused.body], [409, { error: HELD_BACK }], `${how}, ${who}`);
+          assert.equal(everything(), before, `${how}, ${who}: something was written`);
+          assert.equal(world.mail.length, 0);
+        }
+      }
+    } finally {
+      writesTo(null);
+    }
+  });
+
+  test("Give more time takes only a later day than the one they have: an earlier one and the same refused, a later one given; with no day, any day from today; the dialog's field starts the day after theirs", async () => {
+    fresh();
+    await offer("bea");
+    assert.equal((await moreTime("tess", "bea", "2027-02-09")).ok, true);
+    const NOT_LATER = "Choose a day to reply by that is later than Tue 9 Feb, the day they have now.";
+    assert.equal(chaseWords.moreTimeNotLater("Tue 9 Feb"), NOT_LATER);
+    for (const who of ["tess", "zach"]) {
+      const before = everything();
+      world.mail.length = 0;
+      const earlier = await moreTime(who, "bea", "2027-02-07");
+      assert.deepEqual([earlier.ok, earlier.status, earlier.error], [false, 400, NOT_LATER], who);
+      const viaRoute = await call(who, moreTimeRoute.POST, P(), { body: { uid: "bea", replyBy: "2027-02-07" } });
+      assert.deepEqual([viaRoute.status, viaRoute.body], [400, { error: NOT_LATER }], `${who}, through the route`);
+      const same = await moreTime(who, "bea", "2027-02-09");
+      assert.deepEqual([same.ok, same.status, same.error], [false, 409, chaseWords.SAME_REPLY_BY], who);
+      assert.equal(everything(), before, `${who}: something was written`);
+      assert.equal(world.mail.length, 0);
+    }
+    const later = await moreTime("zach", "bea", "2027-03-18");
+    assert.deepEqual([later.ok, later.value?.replyBy], [true, "Thu 18 Mar"]);
+    assert.equal(world.db.read(appPath("bea")).result.replyBy, "2027-03-18");
+    // An offer that named no day to reply by takes any day from today, today itself among them.
+    fresh({ replyBy: null });
+    await offer("bea");
+    const today = PAST.toISOString().slice(0, 10);
+    const given = await moreTime("tess", "bea", today);
+    assert.equal(given.ok, true, JSON.stringify(given));
+    // The dialog's day: from the day after theirs while it is to come, from today once it has passed.
+    fresh({ replyBy: LATER });
+    await offer("bea");
+    for (let n = 0; n < 3; n += 1) assert.equal((await remind("tess", "bea", new Date(PAST.getTime() + n * DAY))).ok, true);
+    const ahead = (await offers("tess", new Date(PAST.getTime() + 3 * DAY))).view.chase.dialogs.bea;
+    assert.equal(ahead.moreTimeFrom, "2099-01-11", "the day after their own");
+    fresh();
+    await offer("bea");
+    assert.equal((await offers("tess")).view.chase.dialogs.bea.moreTimeFrom, today, "their day has passed: from today");
   });
 
   test("a reminder is asked again at its send: a withdrawal between the claim and the email gives the claim back, sends nothing and counts nothing", async () => {

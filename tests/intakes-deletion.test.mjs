@@ -604,7 +604,7 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
   // ADDED (December 2026): the chase of an offer nobody answered names who pressed in four places, and the person's
   // application who gave them more time last.
   test("Amara's uid is taken off the chase of an offer Amara reminded or gave more time on, and off the application she gave more time on; the record and the withdrawal stay", async () => {
-    const at = new Date("2027-01-25T10:00:00Z");
+    const at = new Date("2027-01-21T10:00:00Z");
     const chase = (uid, over) => ({ kind: "offer-remind-by-hand", termId: TERM, intakeId: INTAKE, runId: RUN.agiSpring, uid, send: "s0_0", count: 2, at, byUid: "tess", ...over });
     const wenChase = `courseNudges/offerremind__${RUN.agiSpring}__wen__s0_0`;
     const inesChase = `courseNudges/offerremind__${RUN.agiSpring}__ines__s0_0`;
