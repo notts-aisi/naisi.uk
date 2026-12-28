@@ -240,14 +240,14 @@ export default function StartGroupDialog({
   const over = typeof placesNumber === "number" && holding > placesNumber ? placesLeftWords(holding, placesNumber) : null;
   // The board's bars for the people it would put in, and any the route asked after a press for this same slot.
   const shownBars = slot && putIn && weekday !== null ? barsFor(people, { name: name.trim(), weekday, campus }) : [];
-  const askedBars = asked && asked.query === query ? asked.bars.filter((bar) => !shownBars.some((each) => each.uid === bar.uid && each.kind === bar.kind)) : [];
+  const askedBars = asked && putIn && asked.query === query ? asked.bars.filter((bar) => !shownBars.some((each) => each.uid === bar.uid && each.kind === bar.kind)) : [];
   const bars = [...shownBars, ...askedBars];
   const facilitatorLine = facilitatorUid && slot ? (slot.facilitators.find((each) => each.uid === facilitatorUid)?.line ?? null) : null;
   const nameOf = (uid: string) =>
     people.find((person) => person.uid === uid)?.name ?? own(view.people, uid)?.name ?? start.facilitators.find((each) => each.uid === uid)?.name ?? "That person";
 
   async function confirm() {
-    if (weekday === null || from === null || placesNumber === undefined) return;
+    if (weekday === null || from === null || campus === null || placesNumber === undefined) return;
     setBusy(true);
     setProblem(null);
     try {
