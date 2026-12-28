@@ -247,9 +247,7 @@ export default function MovePage({ view }: { view: MovePageView }) {
       )}
 
       {preview?.sizeWarning && (
-        <Notice tone="warning">
-          <span data-testid="staff-move-size">{preview.sizeWarning}</span>
-        </Notice>
+        <Notice tone="warning">{preview.sizeWarning}</Notice>
       )}
 
       {problem && (
