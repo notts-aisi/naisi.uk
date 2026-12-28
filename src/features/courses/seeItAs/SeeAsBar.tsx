@@ -11,7 +11,7 @@ import styles from "./seeAs.module.css";
 
 /**
  * THE BAR ACROSS THE TOP OF A "SEE IT AS" PAGE: who the page is drawn for
- * and that nothing typed is saved (the owner's words), "Back to my view",
+ * and that nothing typed is saved, "Back to my view",
  * then the choice of reader, the choice of group (for a reader in a group,
  * on a course with groups), and the ways between the week pages, Start here
  * and the Glossary. Every choice is a link to the same page for the other

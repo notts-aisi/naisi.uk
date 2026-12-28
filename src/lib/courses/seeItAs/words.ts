@@ -1,10 +1,10 @@
 import type { SeeAsRole } from "./roles";
 
 /**
- * THE WORDS OF "SEE IT AS". The line across the top is the owner's ("You're
- * seeing this as a participant. Nothing you type here is saved."), with the
- * same sentence for each of the other readers; the rest are read by staff
- * alone. Nothing here promises anything to a member.
+ * THE WORDS OF "SEE IT AS". The line across the top ("You're seeing this as
+ * a participant. Nothing you type here is saved.") says the same for each of
+ * the other readers; the rest are read by staff alone, but "Other weeks".
+ * Nothing here promises anything to a member.
  */
 
 /** The control on a member's own page, and the name of the bar. */
