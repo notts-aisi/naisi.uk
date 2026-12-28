@@ -28,7 +28,9 @@ import type { SaveReach } from "./history";
  *  - picks: `coursePacksAndCases` rows of this week (a pack picked or given,
  *    a case given, a talk marked ready); and, for the paste's check, how
  *    many people hold a pack in a Choose one whose chooser the paste changes
- *    (`packHolders`).
+ *    (`packHolders`);
+ *  - people per item, for the question the editor's Save asks before it
+ *    takes out anything somebody has done something on (`peopleOn`).
  *
  * Every row of the run is counted, a group with its own copy of the week
  * included: a count that can only be too high never tells an editor a
@@ -41,10 +43,22 @@ type ByItem = Map<string, Set<string>>;
 export type WeekWork = {
   /** Item id to the people who have ticked it. */
   ticks: ByItem;
-  /** Item id (a prompt, a fill-in box, a written answer) to the people with words in it. */
+  /**
+   * Item id (a prompt, a fill-in box, a written answer, a task, a link box)
+   * to the people with words in it; and a written answer's box, by the box's
+   * own id, to the people with words in that box.
+   */
   answers: ByItem;
-  /** A written answer's id to the people who have sent theirs. */
+  /** A written answer's id to the people who have sent theirs; a task's to the people who finished it. */
   sent: ByItem;
+  /**
+   * What people hold in the week's Choose ones and talks: a pack's id to the
+   * people who picked it or were given it, a case's id to the people given
+   * it, and a talk's (Cases block's) id to the people who marked themselves
+   * ready for it. Only a pack or a case still in the block its record names
+   * counts, as every reader of the packs' store reads it.
+   */
+  holds: ByItem;
   /** Everybody with anything of theirs on the week: a tick, a word, a pick. */
   started: Set<string>;
 };
@@ -67,7 +81,18 @@ function hasWords(row: Record<string, unknown>): boolean {
 /** What everybody on the run has done on this week's items. */
 export async function readWeekWork(db: Firestore, runId: string, weekId: string, blocks: readonly WeekBlock[]): Promise<WeekWork> {
   const ids = new Set(weekItems(blocks).map((item) => item.id));
-  const work: WeekWork = { ticks: new Map(), answers: new Map(), sent: new Map(), started: new Set() };
+  // Which block each pack and case sits in, and which blocks are talks: what a record in the packs' store may hold.
+  const packIn = new Map<string, string>();
+  const caseIn = new Map<string, string>();
+  const talks = new Set<string>();
+  for (const block of allBlocks(blocks)) {
+    if (block.type === "chooseOne") for (const pack of block.packs) packIn.set(pack.id, block.id);
+    if (block.type === "cases") {
+      talks.add(block.id);
+      for (const group of block.groups) for (const item of group.cases) caseIn.set(item.id, block.id);
+    }
+  }
+  const work: WeekWork = { ticks: new Map(), answers: new Map(), sent: new Map(), holds: new Map(), started: new Set() };
   const [progress, responses, picks] = await Promise.all([
     db.collection("courseProgress").where("runId", "==", runId).get(),
     db.collection("courseExerciseResponses").where("runId", "==", runId).get(),
@@ -90,11 +115,24 @@ export async function readWeekWork(db: Firestore, runId: string, weekId: string,
     if (hasWords(row)) add(work.answers, itemId, uid);
     work.started.add(uid);
     if (sent) add(work.sent, itemId, uid);
+    // A written answer in boxes keeps each box's words on the one row, by the box's id.
+    if (row.boxes && typeof row.boxes === "object" && !Array.isArray(row.boxes)) {
+      for (const [boxId, value] of Object.entries(row.boxes as Record<string, unknown>)) {
+        if (ids.has(boxId) && typeof value === "string" && value.trim() !== "") add(work.answers, boxId, uid);
+      }
+    }
   }
   for (const doc of picks.docs) {
     const row = doc.data() ?? {};
     const uid = typeof row.uid === "string" ? row.uid : "";
-    if (uid && row.weekId === weekId) work.started.add(uid);
+    if (!uid || row.weekId !== weekId) continue;
+    work.started.add(uid);
+    const blockId = typeof row.blockId === "string" ? row.blockId : "";
+    if (row.kind === "pack" && typeof row.packId === "string" && packIn.get(row.packId) === blockId) add(work.holds, row.packId, uid);
+    if (row.kind === "talk" && talks.has(blockId)) {
+      if (typeof row.caseId === "string" && caseIn.get(row.caseId) === blockId) add(work.holds, row.caseId, uid);
+      if (row.ready === true) add(work.holds, blockId, uid);
+    }
   }
   return work;
 }
@@ -118,6 +156,21 @@ export async function readSentAnswers(db: Firestore, runId: string, weekId: stri
     if (owners === null || owners.has(uid)) add(sent, itemId, uid);
   }
   return sent;
+}
+
+/**
+ * How many people have anything of theirs on any of `ids`: ticked it, written
+ * in it, sent or finished it, left a link in it, picked it or been given it,
+ * or marked themselves ready for it. Each person once, however many of the
+ * ids they have done something on. What the editor's Save asks about before
+ * it takes an item out (`saveWeek.ts`). A number; never whose.
+ */
+export function peopleOn(work: WeekWork, ids: readonly string[]): number {
+  const all = new Set<string>();
+  for (const map of [work.ticks, work.answers, work.sent, work.holds]) {
+    for (const id of ids) for (const uid of map.get(id) ?? []) all.add(uid);
+  }
+  return all.size;
 }
 
 /** How many people hold a pack in one Choose one. */

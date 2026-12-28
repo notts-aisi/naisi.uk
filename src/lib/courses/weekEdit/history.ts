@@ -1,14 +1,15 @@
 import "server-only";
 import type { DocumentReference, Firestore, Query } from "firebase-admin/firestore";
 import { instantOf } from "@/lib/courses/writtenAnswers/model";
-import { sanitizeWeekBlocks, type WeekBlock } from "../weekBlocks/model";
+import { sanitizeWeekBlocks, weekItems, type ItemKind, type WeekBlock } from "../weekBlocks/model";
 import type { EditChange } from "./model";
 import { WEEK_HISTORY_SUBCOLLECTION } from "./paths";
 import type { AskedMap, AskedVersion, AskedWords } from "./wordsThen";
 
 /**
  * A WEEK'S HISTORY: one record for every save of a run's week, by the
- * in-place editor, the paste, and a restore, at
+ * in-place editor, the paste, a restore, and a Save of the whole week from
+ * the week editor (kind `editor`, `saveWeek.ts`), at
  * `courseRuns/{runId}/weeks/{weekId}/history/{saveId}`.
  *
  * SERVER-ONLY. Written and read through the Admin SDK by the routes under
@@ -47,7 +48,14 @@ import type { AskedMap, AskedVersion, AskedWords } from "./wordsThen";
 
 export { WEEK_HISTORY_SUBCOLLECTION };
 
-export type WeekSaveKind = "found" | "edit" | "paste" | "restore";
+/**
+ * How a save came: the week as the server found it, one block changed in
+ * place (or a week's settings), a paste, a restore, or a Save of the whole
+ * week from the week editor. Every reader reads each kind the same way; only
+ * the notice's letter asks which (an `edit` names the block it changed, every
+ * other kind is told as the whole week updated).
+ */
+export type WeekSaveKind = "found" | "edit" | "paste" | "restore" | "editor";
 
 /** Who a save is for: every group reading the run's week, less those with their own copy. */
 export type SaveReach = {
@@ -60,11 +68,11 @@ export type SaveReach = {
 
 /** What a save did to people's work, by count. Nothing is ever deleted: these are all kept. */
 export type SaveWork = {
-  /** Ticks on what the save changed (an edit: the block; a paste or restore: the whole week). */
+  /** Ticks on what the save changed (an edit: the block; a paste or restore: the whole week; the editor's Save: the blocks it changed). */
   ticks: number;
   /** Answers (reflections, written answers, boxes) on the same. */
   answers: number;
-  /** Answers on items a paste or a restore took out: kept with the people who wrote them, no longer shown. */
+  /** Answers on items a paste, a restore or the editor's Save took out: kept with the people who wrote them, no longer shown. */
   takenOut: number;
 };
 
@@ -140,7 +148,7 @@ export function newestOf<T extends { seq: number }>(records: readonly T[]): T | 
 
 type Raw = Record<string, unknown>;
 
-const KINDS: readonly WeekSaveKind[] = ["found", "edit", "paste", "restore"];
+const KINDS: readonly WeekSaveKind[] = ["found", "edit", "paste", "restore", "editor"];
 
 function num(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
@@ -255,6 +263,26 @@ export async function readWeekSaveById(
   if (!isSaveId(saveId)) return null;
   const snap = await weekHistoryRef(db, runId, weekId).doc(saveId).get();
   return snap.exists ? readWeekSaveWithBlocks(snap.id, snap.data() ?? {}) : null;
+}
+
+/**
+ * Every id any version of a week has held, with each kind of thing it was
+ * held for (`weekItems`): what a Save from the week editor checks a sent id
+ * against, so an id once used for one kind of thing is never given to
+ * another, and nobody's tick or answer on the old thing could be read
+ * against the new one. Each version is read through the reader of weeks.
+ */
+export async function itemKindsInHistory(db: Firestore, runId: string, weekId: string): Promise<Map<string, Set<ItemKind>>> {
+  const snap = await weekHistoryRef(db, runId, weekId).select("blocks").get();
+  const kinds = new Map<string, Set<ItemKind>>();
+  for (const doc of snap.docs) {
+    for (const item of weekItems(sanitizeWeekBlocks((doc.data() ?? {}).blocks))) {
+      const held = kinds.get(item.id) ?? new Set<ItemKind>();
+      held.add(item.kind);
+      kinds.set(item.id, held);
+    }
+  }
+  return kinds;
 }
 
 /** Every save's words of its questions, for "the words a question had when it was answered". */

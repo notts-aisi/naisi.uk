@@ -19,8 +19,9 @@ import { EDIT_REFUSAL, HISTORY_WORDS } from "./words";
 
 /**
  * EVERY SAVE OF A RUN'S WEEK'S BLOCKS, IN ONE TRANSACTION: an edit in place,
- * a paste, a restore. The three routes differ only in how they build the new
- * blocks from the week as stored; this is the one place that
+ * a paste, a restore, and a Save of the whole week from the week editor. The
+ * four routes differ only in how they build the new blocks from the week as
+ * stored; this is the one place that
  *
  *  1. refuses while somebody else holds the week's lock (`lock.ts`), naming
  *     them;
@@ -34,9 +35,10 @@ import { EDIT_REFUSAL, HISTORY_WORDS } from "./words";
  *  3. stores the week as it found it first, when the newest record of the
  *     history is not what is stored (`history.ts`, "Every week has a
  *     before");
- *  4. writes the blocks (and the title a paste or a restore brings) with who
- *     and when, making the week's page on its first save as the paste always
- *     has;
+ *  4. writes the blocks (and the title a paste, a restore or the editor's
+ *     Save brings, and the one-line summary the editor's Save brings) with
+ *     who and when, making the week's page on its first save as the paste
+ *     always has;
  *  5. writes the save's own record.
  *
  * All or nothing: a refusal writes nothing, and a transaction that loses a
@@ -63,6 +65,9 @@ export type Built =
       blocks: WeekBlock[];
       /** A new title, or undefined to leave the stored one. */
       title?: string;
+      /** The week's own one-line summary (`CourseWeekDoc.summary`), or undefined to leave the stored one. */
+      weekSummary?: string;
+      /** The history's one line for this save. */
       summary: string;
       blockId?: string | null;
       partNumber?: number | null;
@@ -163,6 +168,7 @@ export async function saveWeekBlocks(db: Firestore, input: SaveInput): Promise<S
     const written: Record<string, unknown> = {
       blocks: built.blocks,
       ...(built.title ? { title: built.title } : {}),
+      ...(built.weekSummary !== undefined ? { summary: built.weekSummary } : {}),
       updatedAt: FieldValue.serverTimestamp(),
       updatedByUid: input.uid,
     };

@@ -316,14 +316,20 @@ export type ReadingChoice = "same" | "different";
 
 /**
  * THE SEAM FOR "A DIFFERENT READING". Replacing a source with a different
- * reading gives it a new id and clears its ticks for the people still on
- * the week, which changes what "done" means for them, and that model is
- * being changed elsewhere. Until it lands, a changed link must say it is the
- * same reading at a new address (every tick kept), and "different" is
- * refused in words that say how to do it today. A later change adds the
- * second branch here and in `applyBlockEdit`.
+ * reading gives it a new id, so nobody's tick on the old reading is read
+ * against the new one. The Change panel here asks only "the same reading at
+ * a new address" (every tick kept) and refuses "different" in words that say
+ * how to do it. A Save of the whole week from the week editor takes both
+ * (`saveWeek.ts`): "different" takes the old reading out, asked about first
+ * when anybody ticked it, its ticks kept, and the new one gets a new id. A
+ * changed link that says neither is refused in both places.
  */
 export const READING_CHOICES: readonly ReadingChoice[] = ["same", "different"];
+
+/** Whether a source's link changed: the one case the reading's question is asked. */
+export function linkChanged(before: Pick<SourceBlock, "url">, after: Pick<SourceBlock, "url">): boolean {
+  return before.url !== after.url;
+}
 
 export type BlockEdit =
   | { type: "source"; fields: Partial<SourceEditorFields>; reading: ReadingChoice | null }
@@ -518,7 +524,7 @@ function editSource(block: SourceBlock, edit: Extract<BlockEdit, { type: "source
     ...minutesKey(minutes),
   };
   if (!next.url && !next.note.some((run) => run.href)) return { ok: false, error: EDIT_REFUSAL.sourceLink(where) };
-  if (next.url !== block.url) {
+  if (linkChanged(block, next)) {
     if (edit.reading === null) return { ok: false, error: EDIT_REFUSAL.sayWhichReading };
     if (edit.reading === "different") return { ok: false, error: EDIT_REFUSAL.differentReading };
   }

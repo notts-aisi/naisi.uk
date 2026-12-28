@@ -4319,6 +4319,14 @@ export const ROUTES = {
         "decided before anything of the run is read (only the forms, for whether the caller leads the programme that names it): every other session is forbidden, and the admin meets the week address check, which an id that is not w01 to w60 fails.",
     },
   },
+  "/api/courses/runs/[runId]/weeks/[weekId]/save": {
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "View-as is refused first, then the session, then the gate: saving a whole week from the week editor is for admins and the lead of the programme or intake that names the run, " +
+        "decided before the body or anything of the run is read (only the forms, for whether the caller leads it): every other session is forbidden, and the admin meets the week address check, which an id that is not w01 to w60 fails.",
+    },
+  },
   "/api/courses/runs/[runId]/ticks/[itemId]": {
     PUT: {
       expect: signedIn(400),
@@ -9334,6 +9342,12 @@ export const REAL_ROUTES = {
   "/api/courses/runs/[runId]/weeks/[weekId]/tell": {
     GET: leadOrAdmin("Previewing a notice about a change to a week", c(400, "Admitted, then no save is named, so there is nothing to preview.")),
     POST: leadOrAdmin("Telling people about a change to a week", c(400, "Admitted, then the empty body names no save, and nothing is sent.")),
+  },
+  "/api/courses/runs/[runId]/weeks/[weekId]/save": {
+    PUT: leadOrAdmin(
+      "Saving a whole week from the week editor",
+      c(400, "Admitted, then the body is checked before anything of the run is read: an empty one is no week, and nothing is written."),
+    ),
   },
   "/api/courses/runs/[runId]/ticks/[itemId]": {
     PUT: seatWrite("ticking a week's item", { weekId: "w01", completed: false }),

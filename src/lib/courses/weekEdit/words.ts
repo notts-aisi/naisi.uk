@@ -1,4 +1,4 @@
-import type { SourceKind, TaskCloses, When, WordRange } from "../weekBlocks/model";
+import type { BlockType, SourceKind, TaskCloses, When, WordRange } from "../weekBlocks/model";
 
 /**
  * EVERY SENTENCE THE IN-PLACE EDITOR'S SERVER SAYS: refusals, the history's
@@ -185,6 +185,13 @@ export const HISTORY_WORDS = {
       .join(" · "),
   /** "told 9 people". */
   told: (count: number) => `told ${plural(count, "person", "people")}`,
+  /**
+   * A Save of the whole week from the week editor: the comparison's line for
+   * its blocks ("Changed: 2 · Added: 1"), then its title and summary when
+   * they changed ("New title and summary").
+   */
+  editor: (blocksLine: string, settings: ReadonlyArray<"title" | "summary">) =>
+    [blocksLine, settings.length > 0 ? `New ${settings.join(" and ")}` : ""].filter(Boolean).join(" · "),
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -367,6 +374,157 @@ export const RESTORE_WORDS = {
   takesOut: (answers: number, items: number) =>
     `Restoring takes out ${items === 1 ? "an item" : "items"} with ${plural(answers, "answer", "answers")}. They stay with the people who wrote them. Confirm to restore it anyway.`,
   same: "The week already says what that version says.",
+} as const;
+
+// ---------------------------------------------------------------------------
+// Saving the whole week from the week editor
+// ---------------------------------------------------------------------------
+
+/** "a reflection", "a task": a kind of block with its article, for "now a task". */
+const A_BLOCK: Record<BlockType, string> = {
+  thisWeek: "This week",
+  text: "a text",
+  outcomes: "a list of outcomes",
+  contentNote: "a content note",
+  part: "a section",
+  source: "a source",
+  reflection: "a reflection",
+  chooseOne: "a choice of packs",
+  table: "a table",
+  writtenAnswer: "a written answer",
+  cases: "a talk",
+  fillIn: "fill-in boxes",
+  checklist: "a checklist",
+  inTheSession: "In the session",
+  goFurther: "Go further",
+  handsOn: "a hands-on route",
+  task: "a task",
+  linkBox: "a link box",
+};
+
+/** "the reflection", "the reading": a block the Save takes out, as its line names it. */
+function theBlock(type: BlockType, sourceKind: SourceKind | null): string {
+  if (type === "source" && sourceKind) return `the ${sourceNoun(sourceKind)}`;
+  const named = A_BLOCK[type];
+  if (named.startsWith("a ")) return `the ${named.slice(2)}`;
+  // "This week", "In the session" and "Go further" are names, and take no "the".
+  return /^[a-z]/.test(named) ? `the ${named}` : named;
+}
+
+/** "a reading", "a task": what a block became. */
+function aBlock(type: BlockType, sourceKind: SourceKind | null): string {
+  return type === "source" && sourceKind ? `a ${sourceNoun(sourceKind)}` : A_BLOCK[type];
+}
+
+/** "a prompt", "2 packs": the parts of a block a Save takes out while the block stays. */
+const ITEM_NOUN: Partial<Record<BlockType, [string, string, string]>> = {
+  reflection: ["a", "prompt", "prompts"],
+  chooseOne: ["a", "pack", "packs"],
+  writtenAnswer: ["a", "box", "boxes"],
+  fillIn: ["a", "box", "boxes"],
+  checklist: ["an", "item", "items"],
+  cases: ["a", "case", "cases"],
+};
+
+function itemsWords(type: BlockType, items: number): string {
+  const [article, one, many] = ITEM_NOUN[type] ?? ["a", "part", "parts"];
+  return items === 1 ? `${article} ${one}` : `${items} ${many}`;
+}
+
+/** A block's words in a line: its title or its first words, cut short at a word. */
+export function firstWords(label: string, max = 50): string {
+  const line = label.replace(/\s+/g, " ").trim();
+  if (line.length <= max) return line;
+  const cut = line.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, "")}…`;
+}
+
+/**
+ * How a Save changes a block somebody has answered: takes it out, turns it
+ * into another kind of block, puts a different reading in its place, or
+ * takes out some of what is inside it (a prompt, a pack, a box).
+ */
+export type TakeOutChange = "removed" | "kind" | "reading" | "items";
+
+export type TakeOutLine = {
+  type: BlockType;
+  sourceKind: SourceKind | null;
+  label: string;
+  people: number;
+  change: TakeOutChange;
+  /** For a change of kind: what the block is now. */
+  now: { type: BlockType; sourceKind: SourceKind | null } | null;
+  /** For "items": how many of the things inside it that people answered go. */
+  items: number;
+};
+
+export const SAVE_WORDS = {
+  body: "Send the week as JSON: its blocks, its title, its summary and the mark of the week as you opened it.",
+  mark: "Load the week again: the save doesn’t say which version of the week it changes.",
+  blocks: "Send the week’s blocks as a list.",
+  confirm: "The number to confirm has to be a whole number.",
+  /** A body longer than a week could ever be, refused before it is read. */
+  tooBig: (max: number) => `That’s more than one week can hold: a save can be at most ${max} characters.`,
+  /** "Nothing was saved: Claudia changed this week at 2:14pm on Tue 29 Dec, after you opened it." */
+  changedBy: (name: string, clock: string, day: string) =>
+    `Nothing was saved: ${name === "Somebody" ? "somebody" : name} changed this week at ${clock} on ${day}, after you opened it.`,
+  /** The same, when the newest version in the history is not what the week holds now (it was changed where no history is kept). */
+  changed: "Nothing was saved: this week has changed since you opened it.",
+  /**
+   * One line of the question: "the reflection “What surprised you?” (9
+   * people)", "the reflection “What surprised you?”, now a task (9 people)",
+   * "the reading “A field guide”, now a different reading (3 people)", "a
+   * prompt of the reflection “What surprised you?” (2 people)".
+   */
+  takeOutLine: (line: TakeOutLine) => {
+    const what = `${theBlock(line.type, line.sourceKind)} “${firstWords(line.label)}”`;
+    const people = `(${plural(line.people, "person", "people")})`;
+    switch (line.change) {
+      case "kind":
+        return `${what}, now ${line.now ? aBlock(line.now.type, line.now.sourceKind) : "another kind of block"} ${people}`;
+      case "reading":
+        return `${what}, now a different ${line.sourceKind ? sourceNoun(line.sourceKind) : "source"} ${people}`;
+      case "items":
+        return `${itemsWords(line.type, line.items)} of ${what} ${people}`;
+      default:
+        return `${what} ${people}`;
+    }
+  },
+  /**
+   * THE ONE QUESTION, asked before a Save takes out, or changes the kind of,
+   * anything somebody has answered: "Saving takes out 2 blocks people have
+   * answered: the reflection “What surprised you?” (9 people) and the task
+   * “Plan a check” (4 people). Their answers are kept and come back if you
+   * restore the version before this save from History."
+   */
+  question: (lines: readonly TakeOutLine[]) => {
+    const people = lines.reduce((sum, line) => sum + line.people, 0);
+    const who = people === 1 ? "somebody has" : "people have";
+    const listed = lines.map((line) => SAVE_WORDS.takeOutLine(line));
+    const list = listed.length <= 1 ? (listed[0] ?? "") : `${listed.slice(0, -1).join(", ")} and ${listed[listed.length - 1]}`;
+    const whole = lines.every((line) => line.change !== "items");
+    const opening = whole
+      ? `Saving takes out ${lines.length === 1 ? "a block" : `${lines.length} blocks`} ${who} answered`
+      : `Saving takes out what ${who} answered in ${lines.length === 1 ? "one block" : `${lines.length} blocks`}`;
+    const kept =
+      people === 1
+        ? "Their answer is kept and comes back if you restore the version before this save from History."
+        : "Their answers are kept and come back if you restore the version before this save from History.";
+    return `${opening}: ${list}. ${kept}`;
+  },
+  /** The answers on what a Save takes out changed between the question and the yes: asked again, with the list as it is now. */
+  countChanged: "Nothing was saved: the answers on what this save takes out have changed since you were asked. Here is the list as it stands now.",
+  /** The question's presses. */
+  takeOut: (blocks: number) => (blocks === 1 ? "Save and take it out" : "Save and take them out"),
+  keep: (blocks: number) => (blocks === 1 ? "Keep it" : "Keep them"),
+  /** After a Save that gave some items new ids, which the page follows. */
+  reminted: (n: number) =>
+    n === 1
+      ? "One item got a new id: the id it came with was missing, unusable, used twice in the week, or used here before for something else."
+      : `${n} items got new ids: the ids they came with were missing, unusable, used twice in the week, or used here before for something else.`,
+  /** A Save that changes nothing writes nothing. */
+  nothing: "Nothing changed, so nothing was saved.",
 } as const;
 
 // ---------------------------------------------------------------------------
