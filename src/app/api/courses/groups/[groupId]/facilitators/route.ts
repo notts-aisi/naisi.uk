@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "@/lib/applications/intakes/collections";
+import { heldBackOf } from "@/lib/applications/intakes/placing/heldBack";
+import { isId } from "@/lib/applications/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
@@ -41,6 +45,13 @@ import type { Firestore } from "firebase-admin/firestore";
  * wrote is the business of an admin and of the lead of the programme that
  * names the run (`rowIsServedTo`), so anybody else adding that person saves
  * nothing either.
+ *
+ * A HOLD ENDS WITH THE APPOINTMENT. Somebody an intake held back from
+ * placing (`intakeSettings.heldBack`, the intake whose form wrote their row
+ * on the run's list) who is made a facilitator of this group, a group that
+ * still meets, is in a group: they come off that list in the same
+ * transaction, as the allocate route takes them off with a seat. Nothing of
+ * anybody else's hold, or of another intake's, is touched.
  *
  * AN ARCHIVED GROUP'S FACILITATORS CHANGE FOR NOBODY, an admin included: one
  * sentence (409), read in the transaction, and nothing written. Restoring it
@@ -174,10 +185,14 @@ export async function POST(
 
     // Where each person added sits on the run, as this caller may see it.
     const seats = new Map<string, SeatFacts>();
+    // The intake settings each added person's row names, for the hold that ends with the appointment.
+    const settingsIdOf = new Map<string, string>();
     for (const [i, uid] of added.entries()) {
       const snap = listed[i];
       const row = snap?.exists ? normalizeCourseApplication(snap.id, snap.data() ?? {}) : null;
       if (row && !rowIsServedTo(row, staffing)) return { kind: "not-yours" };
+      const from = row?.uid === uid ? row.fromForm : null;
+      if (from && isId(from.roundId) && isIdPart(from.programmeId)) settingsIdOf.set(uid, intakeSettingsId(from.roundId, from.programmeId));
       const enrolment = enrolmentByUid.get(uid);
       seats.set(uid, {
         row: enrolment?.exists ? (enrolment.data() ?? {}) : null,
@@ -195,6 +210,14 @@ export async function POST(
     // name each goes by, which anybody who reads the group's history may be
     // shown (`nameForViewer` with no committee role).
     const accounts = touched.length ? await tx.getAll(...touched.map((uid) => db.collection("users").doc(uid))) : [];
+    // Still before any write: who the intakes their rows name hold back (see the note at the top).
+    const settingsIds = [...new Set(settingsIdOf.values())];
+    const settingsSnaps = settingsIds.length > 0 ? await tx.getAll(...settingsIds.map((id) => db.collection(INTAKE_SETTINGS_COLLECTION).doc(id))) : [];
+    const heldIn = new Map(settingsIds.map((id, at) => [id, heldBackOf(settingsSnaps[at]?.exists ? (settingsSnaps[at].data() ?? {}).heldBack : undefined)] as const));
+    const holdsEnding = new Map<string, string[]>();
+    for (const [uid, id] of settingsIdOf) {
+      if (heldIn.get(id)?.has(uid)) holdsEnding.set(id, [...(holdsEnding.get(id) ?? []), uid]);
+    }
     const nameOfTouched = new Map(
       accounts.map((account) => [account.id, account.exists ? nameForViewer(null, accountNamesOf(account.data() ?? {}), "That person") : "That person"] as const),
     );
@@ -213,6 +236,13 @@ export async function POST(
       placing: places.placing,
     });
     wordsGo();
+    // And each hold on somebody made a facilitator here ends, in the same transaction (see the note at the top).
+    for (const [id, uids] of holdsEnding) {
+      tx.update(db.collection(INTAKE_SETTINGS_COLLECTION).doc(id), {
+        ...Object.fromEntries(uids.map((uid) => [`heldBack.${uid}`, FieldValue.delete()])),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
     for (const [uid, kind] of [
       ...added.map((each) => [each, "facilitator-appointed"] as const),
       ...removed.map((each) => [each, "facilitator-removed"] as const),
