@@ -822,6 +822,13 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/byHand/email.ts",
+    {
+      built: ["link", "link"],
+      from: "the buttons of the two emails of a place given by hand: the person's own application page (intakeApplicationUrl, the site's own address and the term and course ids, encoded) and the site's own page for making an account (the site's own address and a fixed path), never from stored text",
+    },
+  ],
+  [
     "src/lib/applications/intakes/placing/elsewhereEmail.ts",
     {
       built: ["values.link"],
@@ -1180,8 +1187,9 @@ const BUILT = new Map([
   [
     "src/lib/applications/intakes/decide/offers.ts",
     {
-      built: ["pageOf(app.uid)", "pageOf(each.uid)"],
-      from: "one application's own page under the intake's address, from the term's and the intake's ids and the applicant's account id, each encoded. Nothing anybody typed",
+      // CHANGED ON PURPOSE: a place given by hand has no application to open, so its row opens the person's page.
+      built: ['app.via === "hand" ? `${base}/people/${encodeURIComponent(app.uid)}` : pageOf(app.uid)', "pageOf(each.uid)"],
+      from: "one application's own page under the intake's address, or for a place given by hand the person's page on the course, from the term's and the intake's ids and the person's account id, each encoded. Nothing anybody typed",
     },
   ],
   [

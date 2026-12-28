@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ChoiceCards from "@/components/ui/ChoiceCards";
 import EmailedLine from "@/components/ui/EmailedLine";
-import { HydratedUiButton } from "@/components/ui/Hydrated";
+import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 import InitialsChip from "@/components/ui/InitialsChip";
 import { Field, Input, SearchInput } from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
@@ -196,7 +196,7 @@ function AddForm({
             const picked = chosen?.uid === person.uid;
             return (
               <li key={person.uid}>
-                <button
+                <HydratedButton
                   type="button"
                   className={`${styles.card} ${picked ? styles.cardPicked : ""}`}
                   aria-pressed={picked}
@@ -211,7 +211,7 @@ function AddForm({
                     <span className={styles.cardName}>{person.name}</span>
                     <span className={styles.cardLine}>{person.line}</span>
                   </span>
-                </button>
+                </HydratedButton>
               </li>
             );
           })}
@@ -220,9 +220,9 @@ function AddForm({
 
       <div className={styles.link}>
         <span className={styles.quiet}>{W.NO_ACCOUNT}</span>{" "}
-        <button type="button" className={styles.linkButton} onClick={() => setLinking((was) => !was)} aria-expanded={linking}>
+        <HydratedButton type="button" className={styles.linkButton} onClick={() => setLinking((was) => !was)} aria-expanded={linking}>
           {W.SEND_A_LINK_FIRST}
-        </button>
+        </HydratedButton>
       </div>
       {linking ? (
         <div className={styles.linkForm}>

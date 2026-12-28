@@ -382,6 +382,13 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "term's id and the intake's id through one helper (post(path, body)). Neither lists a run's groups: the view's groups " +
       "come from the server, ordered there.",
   ],
+  // ADDED (December 2026), with Add somebody on an intake's People tab.
+  [
+    "src/features/applications/people/AddSomebody.tsx",
+    "Add somebody's reads and presses through one helper (api(termId, intakeId, tail)): finding an account, the add and the " +
+      "link to join first, each addressed by the term's and the intake's ids. The groups it offers come from the server, " +
+      "from the placing board, ordered there.",
+  ],
   // ADDED (December 2026), with an intake's placing board.
   [
     "src/features/applications/groups/PlacingBoard.tsx",
