@@ -7,7 +7,7 @@ import {
   type Pack,
   type WeekBlock,
 } from "../weekBlocks/model";
-import { weekTaskNeeds } from "../weekBlocks/progress";
+import { weekTaskNeeds } from "../weekBlocks/thisWeekRows";
 
 /**
  * PACKS, CASES AND TALKS IN A WEEK WRITTEN AS BLOCKS:

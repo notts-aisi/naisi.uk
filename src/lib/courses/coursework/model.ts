@@ -1,7 +1,8 @@
 import { partWritten, reflectionPartsOf, tickedSourcesOf, type ReflectionPart, type TickedSource } from "@/lib/courses/facilitatorWeek/model";
 import type { GroupFromWeek } from "@/lib/firestore/courseEnrolments";
 import { isBlockWeek, type WeekBlock, type When, type WordRange } from "@/lib/courses/weekBlocks/model";
-import { weekTaskNeeds, type TaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import type { TaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import { weekFillInBoxes, weekWrittenAnswers, type ReadableWeek } from "@/lib/courses/weekBlocks/reader";
 import { lateBy, onlyWaitingLeft, weekAsksForWriting, weekDone, weekDoneAt, weekWritingNeeds, type WeekDue } from "@/lib/courses/weekWork/model";
 import { givenOutOf, waitingParts, type GivenOut } from "@/lib/courses/weekWork/waiting";

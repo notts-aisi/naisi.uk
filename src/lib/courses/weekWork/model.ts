@@ -153,10 +153,15 @@ function counted(tasks: readonly TaskNeeds[], kind: CountedKind): string[] {
 }
 
 /**
- * EVERYTHING A WEEK ASKS TO BE WRITTEN, whatever its tasks cover: each
- * reflection box, each fill-in box and each written answer in it. What done
- * asks of a week whose This week counts nothing at all (a week with no This
- * week block), so a week that asks for writing is never done by default.
+ * EVERYTHING A WEEK ASKS TO BE WRITTEN, whatever its rows cover: each
+ * reflection box, each fill-in box, each written answer, each task and each
+ * link box in it. What done asks of a week whose This week rows
+ * (`thisWeekRows.ts`) count nothing at all: a This week of its author's own
+ * whose rows count nothing, or a week of neither shape (no table and no
+ * section). A week in sections is counted by its sections, which hold
+ * everything written in it, so this is not asked of one that counts
+ * anything. Either way a week that asks for writing is never done by
+ * default.
  */
 export function weekWritingNeeds(blocks: readonly WeekBlock[]): TaskNeeds {
   const needs = noNeeds();

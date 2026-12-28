@@ -60,6 +60,7 @@ import {
 } from "@/lib/courses/weekBlocks/model";
 import { safeSourceUrl } from "@/lib/courses/weekBlocks/prose";
 import { drawnInSections, weekSections, type SectionRow } from "@/lib/courses/weekBlocks/sections";
+import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import {
   NEXT_SECTION,
   SECTIONS_NAV,
@@ -416,8 +417,6 @@ export default function BlockWeek({
   const hostReaderNames = visitWeekReaders?.names ?? [];
   const facilitatorNames = [...groupFacilitatorNames, ...hostReaderNames];
 
-  // This week, and its count.
-  const thisWeekBlock = blocks.find((block): block is ThisWeekBlock => block.type === "thisWeek") ?? null;
   // Who reads the written answer and gives feedback on it: the
   // group's facilitators, or the lead and admins for a facilitator's own.
   const answerReaders: AnswerReaders =
@@ -498,9 +497,10 @@ export default function BlockWeek({
     if (!participant || done || needs.fillInIds.length === 0) return null;
     return boxesFilled(needs, state.isWritten).filled > 0 ? FILL_IN_DRAFT : null;
   };
-  const taskNeedsList = (thisWeekBlock?.rows ?? [])
-    .filter((row): row is Extract<ThisWeekRow, { type: "task" }> => row.type === "task")
-    .map((row) => taskNeeds(blocks, row));
+  // What This week counts, from the one reader every page, email and staff count asks (`thisWeekRows`): the
+  // rows of a This week its author wrote, or on a week in sections each section. Done, the box above the week
+  // and the line under Send all read it, so the page and every other reader agree.
+  const taskNeedsList = weekTaskNeeds(blocks);
   const counts = tasksDone(taskNeedsList, state);
 
   // THE WEEK IN SECTIONS (a Part, in the store): This week worked out from them, each with its own

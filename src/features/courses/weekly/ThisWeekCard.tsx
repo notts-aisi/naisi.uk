@@ -22,6 +22,7 @@ import { TASK_DONE, TASK_MARK_WORDS } from "@/lib/courses/memberPageWords";
 import { draftStateWords, feedbackFromWords, sentOnWords } from "@/lib/courses/writtenAnswerWords";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { handedTaskDone, handedTasksDone, isCounted } from "@/lib/courses/weekBlocks/progress";
+import { sectionLineWords, sectionsDoneWords } from "@/lib/courses/weekBlocks/sectionWords";
 import { handedTaskWaitsOn } from "@/lib/courses/weekWork/waiting";
 import { WAITING, waitingForWords } from "@/lib/courses/weekWork/waitingWords";
 import { NOT_GIVEN_YET, NOT_READY_YET } from "@/lib/courses/packsAndCases/words";
@@ -49,6 +50,12 @@ import styles from "./weekly.module.css";
  * path to tick. No bar: the boards draw no percentages for these weeks. A
  * talk's task says the case given ("Shutdown resistance, 2025", or "Not
  * given yet") and "Not ready yet" until the person marks themselves ready.
+ *
+ * A WEEK IN SECTIONS (`thisWeek.shape`, a week with no This week of its
+ * author's own) lists its sections as the week page's This week does: each
+ * one's number until it is done, its title and its line ("40 min · tick
+ * both pieces"), and counts them in the page's words, "2 of 4 sections
+ * done".
  */
 
 type Props = {
@@ -101,6 +108,9 @@ export default function ThisWeekCard({
   const byTasks = thisWeek ? handedTasksDone(tasks, ticks.isDone) : null;
   const done = byTasks ? byTasks.done : countableIds.filter((id) => ticks.isDone(id)).length;
   const counted = byTasks ? byTasks.of : countableIds.length;
+  // A week in sections counts and lists its sections, in the week page's own words ("2 of 4 sections done").
+  const sectioned = thisWeek?.shape === "sections";
+  const countWords = sectioned ? sectionsDoneWords(done, counted) : doneWords(done, counted);
   const known = !ticks.loading && !ticks.error;
   const heading = variant === "before-first" ? BEFORE_FIRST_SESSION : THIS_WEEK;
   const headingId = `this-week-${runId}`;
@@ -114,7 +124,7 @@ export default function ThisWeekCard({
         <h2 id={headingId} className={styles.cardTitle}>
           {heading}
         </h2>
-        {known && counted > 0 && open && !breakLabel && <p className={styles.cardCount}>{doneWords(done, counted)}</p>}
+        {known && counted > 0 && open && !breakLabel && <p className={styles.cardCount}>{countWords}</p>}
       </div>
       {breakLabel ? (
         <>
@@ -145,10 +155,17 @@ export default function ThisWeekCard({
                 const waits = handedTaskWaitsOn(task, ticks.isDone);
                 const counted = isCounted(task.needs);
                 const taskIsDone = counted && handedTaskDone(task, ticks.isDone);
+                // A section not done yet carries its number in its mark, as the week page's This week draws it.
+                const number = !taskIsDone && counted ? (task.section?.number ?? null) : null;
                 return (
                   <li key={index} className={styles.taskRow}>
                     <span
-                      className={!counted ? styles.taskMarkNone : taskIsDone ? styles.taskMarkDone : styles.taskMarkOpen}
+                      className={[
+                        !counted ? styles.taskMarkNone : taskIsDone ? styles.taskMarkDone : styles.taskMarkOpen,
+                        number !== null ? styles.taskMarkNumber : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
                       aria-hidden="true"
                     >
                       {taskIsDone && (
@@ -156,6 +173,7 @@ export default function ThisWeekCard({
                           <path d="M5 12.5l4.5 4.5L19 7.5" />
                         </svg>
                       )}
+                      {number}
                     </span>
                     <div className={styles.taskRowBody}>
                       <p className={styles.taskRowLabel}>
@@ -164,6 +182,7 @@ export default function ThisWeekCard({
                         )}
                         {task.label}
                       </p>
+                      {task.section && sectionLineWords(task.section) && <p className={styles.taskRowSub}>{sectionLineWords(task.section)}</p>}
                       {waits ? (
                         <>
                           <p className={styles.taskRowSub}>{waitingForWords(waits)}</p>

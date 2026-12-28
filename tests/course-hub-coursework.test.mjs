@@ -952,6 +952,23 @@ describe("10. done, by the one meaning every page uses, and the Not done filter"
     assert.ok(!(await names({ notdone: "1" })).includes("Chloe Nguyen"));
   });
 
+  test("a week in sections, with no This week of its own: done asks every section, its readings among them, for the lead and an admin", async () => {
+    // Week 3 with its This week taken out: counted, everywhere, by its four sections.
+    const seed = doneSeed();
+    const week = seed[`courseRuns/${RUN.agi}/weeks/w03`];
+    seed[`courseRuns/${RUN.agi}/weeks/w03`] = { ...week, blocks: week.blocks.filter((block) => block.type !== "thisWeek") };
+    w.reset(seed);
+    for (const who of ["claudia", "zach"]) {
+      const view = tableOf(await tab(who));
+      // Farah wrote the two boxes the table counted, and nothing else: not done by the sections.
+      assert.equal(cellOf(view, "Farah Hussain", 3).done, false, who);
+      // Chloe pressed the old Submit, which stands for everything written, and has not ticked the readings.
+      assert.equal(cellOf(view, "Chloe Nguyen", 3).done, false, who);
+    }
+    for (const id of ["k3-s1", "k3-s2"]) w.world.db.seed(`courseProgress/${RUN.agi}__chloe__${id}`, tick("chloe", id));
+    for (const who of ["claudia", "zach"]) assert.equal(cellOf(tableOf(await tab(who)), "Chloe Nguyen", 3).done, true, who);
+  });
+
   test("the words: Done, Started and Not started, sentence case, and never a mark, a grade or a score", () => {
     assert.deepEqual([words.DONE, words.STARTED, words.NOT_STARTED, words.WEEK_NOT_DONE], ["Done", "Started", "Not started", "Week not done"]);
     assert.equal(words.cellLabelWords("Chloe Nguyen", 3, ["Not started"]), "Chloe Nguyen, week 3: Not started");

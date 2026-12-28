@@ -64,7 +64,7 @@ const model = await loadTs("lib/courses/weekEmails/model.ts");
 const words = await loadTs("lib/courses/weekEmails/words.ts");
 const chase = await loadTs("lib/courses/registerChase.ts");
 const parts = await loadTs("lib/email/courseNudgeEmail.ts");
-const progress = await loadTs("lib/courses/weekBlocks/progress.ts");
+const thisWeekRows = await loadTs("lib/courses/weekBlocks/thisWeekRows.ts");
 const WeekEmail = (await loadTs("emails/WeekEmail.tsx")).default;
 const NoticeMarker = (await loadTs("emails/NoticeMarker.tsx")).default;
 const courseEmails = await loadTs("lib/firestore/courseEmails.ts");
@@ -643,7 +643,7 @@ function blockWeek() {
 describe("4. what a week asks for, and what is left of one person's", () => {
   test("in the check's scope: the readings and steps the tasks count, and every reflection and written answer", () => {
     const blocks = blockWeek();
-    const asks = model.blockWeekAsks(blocks, progress.weekTaskNeeds(blocks));
+    const asks = model.blockWeekAsks(blocks, thisWeekRows.weekTaskNeeds(blocks));
     assert.deepEqual(asks, [
       { kind: "readings", count: 2 },
       { kind: "steps", count: 2 },
@@ -655,7 +655,7 @@ describe("4. what a week asks for, and what is left of one person's", () => {
 
   test("what is left: the check's lines, and that a written answer with words in it is not sent yet", () => {
     const blocks = blockWeek();
-    const tasks = progress.weekTaskNeeds(blocks);
+    const tasks = thisWeekRows.weekTaskNeeds(blocks);
     const state = {
       isTicked: (id) => id === "s2" || id === "i1" || id === "i2",
       isWritten: () => false,

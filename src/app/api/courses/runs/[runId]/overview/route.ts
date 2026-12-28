@@ -40,7 +40,10 @@ import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { dueMoment } from "@/lib/courses/weekBlocks/due";
 import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
 import type { When } from "@/lib/courses/weekBlocks/model";
-import { taskNeeds, taskSubject, thisWeekOf, type TaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { taskSubject, type TaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { thisWeekRows, type ThisWeekEntry } from "@/lib/courses/weekBlocks/thisWeekRows";
+import type { SectionCloses } from "@/lib/courses/weekBlocks/sections";
+import { sectionTimeWords } from "@/lib/courses/weekBlocks/sectionWords";
 import { taskLabelWords } from "@/lib/courses/memberPageWords";
 import { findCase, talksOf } from "@/lib/courses/packsAndCases/model";
 import { NO_PICKS, readOwnPacksAndCases, type OwnPicks } from "@/lib/courses/packsAndCases/readers";
@@ -421,16 +424,30 @@ export type OverviewGroup = {
 
 /**
  * THIS WEEK ON A WEEK WRITTEN AS BLOCKS: its rows in order, each task with what it needs to be done
- * (`taskNeeds`, ids only), which of its boxes (reflection prompts and fill-in
+ * (ids only), which of its boxes (reflection prompts and fill-in
  * boxes) the caller has written in, and the day it is due for the caller's
- * group. Every page that
+ * group. Which rows those are is decided by the one reader of This week
+ * (`src/lib/courses/weekBlocks/thisWeekRows.ts`): the rows of a This week
+ * its author wrote, or on a week in sections each section (`shape:
+ * "sections"`). Every page that
  * says "N of M done" of a block week counts from this through
  * `src/lib/courses/weekBlocks/progress.ts`, the one place "done" is worked
  * out, with the caller's own live ticks.
  */
 export type OverviewThisWeek = {
+  /**
+   * "sections" for a week in sections with no This week of its author's
+   * own: each row is a section (or a case study at the top of the week),
+   * carrying `section`. Absent for a This week its author wrote, whose
+   * payload is exactly what it always was.
+   */
+  shape?: "sections";
   rows: OverviewThisWeekRow[];
-  /** "About 2¼ hours" ("In all"), or "". */
+  /**
+   * How long the week takes: the author's "In all" ("About 2¼ hours"), or
+   * on a week in sections the sections' total ("1 hour 50 min") or Before
+   * the session's time; "" for none.
+   */
   total: string;
   /**
    * The course's time for work due the day before a session
@@ -453,6 +470,14 @@ export type OverviewThisWeek = {
    * (Zach, Mon 26 Oct). One rule, which both readers keep.
    */
   answersReadBy: "facilitators" | "lead";
+};
+
+/** A section of a week in sections, as its row of This week carries it (`SectionRow`'s facts for its line). */
+export type OverviewSection = {
+  number: number | null;
+  minutes: number | null;
+  time: string;
+  closes: SectionCloses[];
 };
 
 /** A talk a This week task covers, as the programme page draws its line. */
@@ -532,6 +557,14 @@ export type OverviewThisWeekRow =
        * when nothing waits, and for anybody not taking part.
        */
       waiting?: Array<{ kind: "pack"; id: string; word: string } | { kind: "case"; id: string }>;
+      /**
+       * On a week in sections, the section this row is (`SectionRow`): its
+       * number (null for a case study at the top of the week), its minutes,
+       * the time it was written with and what finishes it, for its line
+       * ("40 min · tick both pieces", `sectionLineWords`). Absent on a row
+       * of a This week its author wrote.
+       */
+      section?: OverviewSection;
     }
   | { type: "none"; what: string; time: string; note: string }
   /** Offered, not set (the hands-on route): outside "In all", never counted. */
@@ -1073,8 +1106,11 @@ function firstFeedbackOn(work: OwnWork, weekId: string, answerId: string): strin
  * for (`picks`), and the day it is due (`dueOf`, null while there is none to
  * give); the week's
  * written answers, each due by the same `dueOf`; the rubric's rows; and who
- * reads the caller's own answer. Null for a week with no This week. Both
- * payloads build This week here and nowhere else.
+ * reads the caller's own answer. Which rows, what each needs and when each
+ * is due come from the one reader of This week (`thisWeekRows`): a This week
+ * its author wrote, exactly as it always travelled, or on a week in sections
+ * one row per section. Null for a week of neither shape. Both payloads build
+ * This week here and nowhere else.
  */
 function thisWeekPayload(
   blocks: WeekBlock[],
@@ -1087,11 +1123,35 @@ function thisWeekPayload(
   /** What of the caller's own week waits on their facilitator's slip (`waitingOf`): none for anybody not taking part. */
   waiting: readonly WaitingPart[] = [],
 ): OverviewThisWeek | null {
-  const block = thisWeekOf(blocks);
-  if (!block) return null;
+  const shaped = thisWeekRows(blocks);
+  if (shaped.shape === "none") return null;
   const answerOf = (id: string): WrittenAnswerRecord | null => work.answers.get(`${weekId}::${id}`) ?? null;
-  return {
-    total: block.total,
+  /** A row's own facts for the caller: their boxes, sends, packs, ready marks, hand-ins, the talk, the due day, what waits. */
+  const ownOf = (entry: ThisWeekEntry) => {
+    const { needs } = entry;
+    const due = dueOf(entry.when);
+    const waits = waitingPartsIn(needs, waiting);
+    return {
+      needs,
+      written: [...needs.promptIds, ...needs.fillInIds].filter((id) => work.boxes.has(`${weekId}::${id}`)),
+      sent: needs.answerIds.filter((id) => answerOf(id)?.firstSentAt != null),
+      answer: needs.answerIds[0]
+        ? ownAnswerOf(answerOf(needs.answerIds[0]), firstFeedbackOn(work, weekId, needs.answerIds[0]))
+        : null,
+      packs: Object.fromEntries(
+        needs.chooseOneIds.flatMap((id) => (picks.packs[id] ? [[id, picks.packs[id]] as const] : [])),
+      ),
+      ready: needs.talkIds.filter((id) => picks.ready.includes(id)),
+      handedIn: (needs.handInIds ?? []).filter((id) => work.handedIn.has(`${weekId}::${id}`)),
+      talk: talkLine(blocks, needs.talkIds, picks),
+      due: due ? { dateKey: due.dateKey, moved: due.moved } : null,
+      ...(waits.length > 0
+        ? { waiting: waits.map((part) => (part.kind === "pack" ? { kind: "pack" as const, id: part.id, word: part.word } : { kind: "case" as const, id: part.id })) }
+        : {}),
+    };
+  };
+  const common = {
+    total: shaped.time,
     dayBeforeTime: course.dayBeforeTime,
     answersReadBy,
     // Through the one reader of a week's written answers, which reads a week
@@ -1100,36 +1160,48 @@ function thisWeekPayload(
       const due = answer.due ? dueOf(answer.due) : null;
       return { id: answer.id, due: due ? { dateKey: due.dateKey, moved: due.moved } : null };
     }),
-    rows: block.rows.map((row): OverviewThisWeekRow => {
-      if (row.type === "none") return { type: "none", what: row.what, time: row.time, note: row.note };
-      if (row.type === "optional") return { type: "optional", what: row.what, time: row.time, note: row.note };
-      const needs = taskNeeds(blocks, row);
-      const due = dueOf(row.when);
-      const waits = waitingPartsIn(needs, waiting);
-      return {
-        type: "task",
-        what: row.what,
-        time: row.time,
-        when: row.when,
-        whenText: row.whenText,
-        label: taskLabelWords(taskSubject(blocks, row), row.what),
-        needs,
-        written: [...needs.promptIds, ...needs.fillInIds].filter((id) => work.boxes.has(`${weekId}::${id}`)),
-        sent: needs.answerIds.filter((id) => answerOf(id)?.firstSentAt != null),
-        answer: needs.answerIds[0]
-          ? ownAnswerOf(answerOf(needs.answerIds[0]), firstFeedbackOn(work, weekId, needs.answerIds[0]))
-          : null,
-        packs: Object.fromEntries(
-          needs.chooseOneIds.flatMap((id) => (picks.packs[id] ? [[id, picks.packs[id]] as const] : [])),
-        ),
-        ready: needs.talkIds.filter((id) => picks.ready.includes(id)),
-        handedIn: (needs.handInIds ?? []).filter((id) => work.handedIn.has(`${weekId}::${id}`)),
-        talk: talkLine(blocks, needs.talkIds, picks),
-        due: due ? { dateKey: due.dateKey, moved: due.moved } : null,
-        ...(waits.length > 0
-          ? { waiting: waits.map((part) => (part.kind === "pack" ? { kind: "pack" as const, id: part.id, word: part.word } : { kind: "case" as const, id: part.id })) }
-          : {}),
-      };
+  };
+  if (shaped.table) {
+    // A This week its author wrote: every row, in its own words, as it always travelled.
+    const byRow = new Map(shaped.rows.flatMap((entry) => (entry.from.kind === "table" ? [[entry.from.row, entry] as const] : [])));
+    return {
+      ...common,
+      rows: shaped.table.rows.map((row): OverviewThisWeekRow => {
+        if (row.type === "none") return { type: "none", what: row.what, time: row.time, note: row.note };
+        if (row.type === "optional") return { type: "optional", what: row.what, time: row.time, note: row.note };
+        const entry = byRow.get(row) as ThisWeekEntry;
+        const own = ownOf(entry);
+        return {
+          type: "task",
+          what: row.what,
+          time: row.time,
+          when: row.when,
+          whenText: row.whenText,
+          label: taskLabelWords(taskSubject(blocks, row), row.what),
+          ...own,
+        };
+      }),
+    };
+  }
+  // A week in sections: one row a section (and a case study at the top), each named by its title.
+  return {
+    shape: "sections",
+    ...common,
+    rows: shaped.rows.flatMap((entry): OverviewThisWeekRow[] => {
+      if (entry.from.kind !== "section") return [];
+      const section = entry.from.row;
+      return [
+        {
+          type: "task",
+          what: section.title,
+          time: sectionTimeWords(section),
+          when: entry.when,
+          whenText: "",
+          label: section.title,
+          ...ownOf(entry),
+          section: { number: section.number, minutes: section.minutes, time: section.time, closes: section.closes },
+        },
+      ];
     }),
   };
 }

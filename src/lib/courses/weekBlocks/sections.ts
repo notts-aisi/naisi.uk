@@ -6,11 +6,13 @@ import { isCounted, noNeeds, partNeeds, taskNeeds, type TaskNeeds } from "./prog
  * store), and "This week" at the top of its page lists them: each with its
  * title, its time, and what finishes it ("tick both pieces", "leave a link
  * and a short answer", "send your answer"). This is the one function that
- * works it out, from the blocks alone; the page draws it, and a later save
- * of a week will write the same list into the week's own This week block.
- * Nothing is stored by it, and the This week block a week already holds is
- * left as it is for its readers (the emails, the reminders, the programme
- * page).
+ * works it out, from the blocks alone, on every read: nothing is stored by
+ * it. The week page draws it, and on a week drawn in sections
+ * (`drawnInSections`) every other reader of a week's work counts these same
+ * rows through `thisWeekRows.ts` (the emails, the reminders, the programme
+ * page, Home and every staff count), which also works out when each is due
+ * and the week's time. A week with a This week of its author's own keeps it,
+ * for every reader.
  *
  * A ROW is a section, or a case study at the top of a week (a talk to get
  * ready for, in a week written before sections), in page order. Each row's

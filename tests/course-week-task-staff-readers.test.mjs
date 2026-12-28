@@ -173,10 +173,10 @@ describe("the staff counts include the two kinds, by the one meaning of done", (
     // The group's pieces of the week: "Tasks and links", a count and never a word.
     const model = await w.loadTs(join("lib", "courses", "groupWeekWork", "model.ts"));
     const words = await w.loadTs(join("lib", "courses", "groupWeekWork", "words.ts"));
-    const progress = await w.loadTs(join("lib", "courses", "weekBlocks", "progress.ts"));
+    const thisWeekRows = await w.loadTs(join("lib", "courses", "weekBlocks", "thisWeekRows.ts"));
     const weekWork = await w.loadTs(join("lib", "courses", "weekWork", "model.ts"));
     const blocks = weekThree().blocks;
-    const tasks = progress.weekTaskNeeds(blocks);
+    const tasks = thisWeekRows.weekTaskNeeds(blocks);
     const pieces = model.weekPiecesOf(blocks, tasks, weekWork.weekWritingNeeds(blocks));
     const handIns = pieces.find((piece) => piece.key === "handIns");
     assert.deepEqual(handIns?.ids, ["k3-tk", "k3-lb"]);

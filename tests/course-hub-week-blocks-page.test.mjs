@@ -806,6 +806,23 @@ describe("4. counts by This week's tasks", () => {
     assert.match(card.text, /Before tonight 1 of 1 done/);
   });
 
+  test("Home's card for a week in sections says the week page's count, in its words", async () => {
+    // Week 3 with its This week taken out: drawn, and counted everywhere, by its three sections.
+    const stored = w.world.db.read(`courseRuns/${RUN.agi}/weeks/w03`);
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...stored, blocks: stored.blocks.filter((block) => block.type !== "thisWeek") });
+    let card = await w.homeCard("chloe");
+    assert.match(card.text, /Before tonight 0 of 3 sections done Week 3 · The lamp makers/);
+    assert.match((await w.weekPage("chloe", 3)).text, /This week 0 of 3 sections done/);
+    // Part 2's readings ticked and its boxes written: one section of three, on both.
+    for (const id of ["k3-rp3", "k3-rp4"]) assert.equal((await w.writeBox("chloe", id, "w03", "Written.")).status, 200);
+    card = await w.homeCard("chloe", sources("k3"));
+    assert.match(card.text, /Before tonight 1 of 3 sections done/);
+    assert.match((await w.weekPage("chloe", 3, sources("k3"))).text, /This week 1 of 3 sections done/);
+    await writeAll("chloe", "k3", "w03");
+    card = await w.homeCard("chloe", sources("k3"));
+    assert.match(card.text, /Before tonight 3 of 3 sections done/);
+  });
+
   test("Home's rows to tick: the words before a title go with it, and a source whose note holds its links opens the first", async () => {
     // Week 3 loaded again with a source read from part of a longer work, and one with no link of its own,
     // written as the format holds one: a title, and a note carrying its links, who made it and how long.

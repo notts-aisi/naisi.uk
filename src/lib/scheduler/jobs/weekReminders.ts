@@ -18,7 +18,8 @@ import { firstNameOfUser, readNamingProgramme, standingUserOf } from "@/lib/cour
 import { cardChangeFacts, coveredWeeks } from "@/lib/courses/sessionChange/model";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
-import { weekTaskNeeds, type TaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import type { TaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import {
   WEEK_REMINDER_DAYS,
   nothingLeftButSlips,

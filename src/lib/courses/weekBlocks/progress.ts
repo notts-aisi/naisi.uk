@@ -2,28 +2,31 @@ import {
   partsOf,
   type CasesBlock,
   type PartBlock,
-  type ThisWeekBlock,
   type ThisWeekRow,
   type WeekBlock,
 } from "./model";
 
 /**
- * HOW "DONE" COUNTS ON A WEEK WRITTEN AS BLOCKS: by This week's tasks
- * (HANDOFF "How done counts"). Week 1 has one task, so it reads "0 of 1 done" until the
- * task is done.
+ * HOW "DONE" COUNTS ON A WEEK WRITTEN AS BLOCKS: by the rows of This week,
+ * each with what it needs. Which rows those are is decided in one place,
+ * `thisWeekRows.ts`: the task rows of a This week its author wrote, or, on a
+ * week in sections with no such table, each section (and a case study at the
+ * top of the week). A week whose one row covers three parts reads "0 of 1
+ * done" until that row is done.
  *
- * THE ONE PLACE IT IS WORKED OUT. The overview payload hands each block
- * week's tasks with what each one needs (`taskNeeds`, ids only), and every
- * surface that says "N of M done" asks `taskDone` or `tasksDone` here: the
- * week page's This week box, the programme page's This week card and its
- * list of weeks, and Home's card. A week written before blocks keeps its own
- * count (its readings and checklist items, `countableIds`) and never reaches
- * this module.
+ * THE ONE PLACE DONE IS WORKED OUT. The overview payload hands each block
+ * week's rows with what each one needs (ids only), and every surface that
+ * says "N of M done" asks `taskDone` or `tasksDone` here: the week page's
+ * This week, the programme page's This week card and its list of weeks, and
+ * Home's card. A week written before blocks keeps its own count (its
+ * readings and checklist items, `countableIds`) and never reaches this
+ * module.
  *
- * WHAT A TASK NEEDS is everything it covers (`ThisWeekTask.covers`, the ids
- * of parts, written answers, Cases blocks and In the session, the model's
- * `COVERABLE_TYPES`, worked out from the task's words when a week is pasted
- * in, `readPastedWeek`). A part stands for its own blocks:
+ * WHAT A TABLE'S TASK NEEDS is everything it covers (`ThisWeekTask.covers`,
+ * the ids of parts, written answers, Cases blocks and In the session, the
+ * model's `COVERABLE_TYPES`, worked out from the task's words when a week is
+ * pasted in, `readPastedWeek`); a section needs its own blocks
+ * (`partNeeds`). A part stands for its own blocks:
  *  - a SOURCE on a part's path, ticked (the member's own `courseProgress`
  *    row for the source's id);
  *  - a CHECKLIST item in a part, ticked the same way;
@@ -293,18 +296,6 @@ export function partNeeds(part: PartBlock): TaskNeeds {
  */
 export function boxesFilled(needs: TaskNeeds, isWritten: (boxId: string) => boolean): { filled: number; of: number } {
   return { filled: needs.fillInIds.filter((id) => isWritten(id)).length, of: needs.fillInIds.length };
-}
-
-/** A week's This week block, or null. */
-export function thisWeekOf(blocks: readonly WeekBlock[]): ThisWeekBlock | null {
-  return (blocks.find((block) => block.type === "thisWeek") as ThisWeekBlock | undefined) ?? null;
-}
-
-/** Every task of a block week, with its needs, in This week's order. */
-export function weekTaskNeeds(blocks: readonly WeekBlock[]): TaskNeeds[] {
-  return (thisWeekOf(blocks)?.rows ?? [])
-    .filter((row): row is Extract<ThisWeekRow, { type: "task" }> => row.type === "task")
-    .map((row) => taskNeeds(blocks, row));
 }
 
 /**

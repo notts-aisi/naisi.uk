@@ -9,7 +9,7 @@ import { earlierWeeksNotDone } from "@/lib/courses/groupWeekWork/earlier";
 import { nextWeekChangeLine } from "@/lib/courses/sessionChange/model";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
-import { weekTaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import { blockWeekAsks, legacyWeekAsks } from "@/lib/courses/weekEmails/model";
 import {
   missingWeekOpenValues,

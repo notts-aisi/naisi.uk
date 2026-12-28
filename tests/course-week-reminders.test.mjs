@@ -61,7 +61,7 @@ const made = makeWorld("__weekReminders");
 const { world, reset, call, courseRoute, lib, loadTs } = made;
 
 const { weekRemindersJob, dueReminders, sessionReminderVerdict, programmePageShowsSession } = await lib("scheduler", "jobs", "weekReminders.ts");
-const { weekTaskNeeds } = await lib("courses", "weekBlocks", "progress.ts");
+const { weekTaskNeeds } = await lib("courses", "weekBlocks", "thisWeekRows.ts");
 const { weekAsksForWriting, weekWritingNeeds } = await lib("courses", "weekWork", "model.ts");
 const { JOBS, SCHEDULER_JOB_IDS, jobDefaultEnabled } = await lib("scheduler", "registry.ts");
 const { resolveSessions } = await lib("courses", "sessions.ts");
@@ -1479,5 +1479,39 @@ describe("16. the job, for somebody not coming with only a slip left", () => {
     const text = await textOf(message);
     assert.ok(text.includes(B2()));
     assert.doesNotMatch(text, /isn’t finished yet|been given your|ready for your talk/);
+  });
+});
+
+// ===========================================================================
+// 17. A week in sections, with no This week of its author's own
+// ===========================================================================
+
+describe("17. a week in sections: what is left is read from its sections", () => {
+  /** Week 2 with its This week taken out: counted, everywhere, by its two sections. */
+  const inSections = () => {
+    const week = blockWeek(2);
+    return { ...week, blocks: week.blocks.filter((block) => block.type !== "thisWeek") };
+  };
+  beforeEach(() => reset(seedBlocks({ [`courseRuns/${RUN}/weeks/w02`]: inSections() })));
+
+  test("somebody who has ticked nothing is reminded of the readings, as on the same week with its table", async () => {
+    await runJob(DUE.b2three);
+    const text = await textOf(mailTo("chloe")[0]);
+    assert.match(text, /Week 2 isn’t finished yet: \* Two readings aren’t ticked: “Compute as a lever for governance” and “Who keeps the lamps”\./);
+  });
+
+  test("everything written and sent with a reading unticked is not done: the reminder names that reading", async () => {
+    await finishWeek("farah", 2, { tickBoth: false });
+    await runJob(DUE.b2three);
+    const text = await textOf(mailTo("farah")[0]);
+    assert.match(text, /Week 2 isn’t finished yet: \* One reading isn’t ticked: “Who keeps the lamps”\./);
+  });
+
+  test("every section done: the reminder of the session, with no list", async () => {
+    await finishWeek("amara", 2);
+    await runJob(DUE.b2three);
+    const text = await textOf(mailTo("amara")[0]);
+    assert.ok(text.includes(B2()));
+    assert.doesNotMatch(text, /isn’t finished yet/);
   });
 });

@@ -21,7 +21,7 @@ import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { findCase } from "@/lib/courses/packsAndCases/model";
 import { readPackCaseRecords, recordBlocksOf } from "@/lib/courses/packsAndCases/readers";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
-import { weekTaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import { instantOf, isWordCountedAnswer } from "@/lib/courses/writtenAnswers/model";
 import { boxIsWritten, isHandInResponse, isHandedIn, isOwnBoxResponse } from "@/lib/firestore/courseExercises";
 import { workClosesAt } from "./closes";

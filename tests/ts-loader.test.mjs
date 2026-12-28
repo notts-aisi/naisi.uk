@@ -1739,6 +1739,18 @@ const USERS = new Map([
       "Modal standing in as its content (a server render draws no dialog), so the sheet's done state and the door's " +
       "handlers are read without a browser; every stylesheet and Next's navigation are stubbed",
   ],
+  [
+    "course-this-week-rows.test.mjs",
+    "executes the one reader of a week's This week (src/lib/courses/weekBlocks/thisWeekRows.ts) beside the readers that " +
+      "count, list and time a week (done, what a week asks for, what is left, the packs page, a week's time) and the paste, " +
+      "on every week with a This week the tree builds and on each with it taken out, because which rows count, when each " +
+      "is due and that every reader agrees with the week page are decided by the code that runs. Only `server-only` is stubbed",
+  ],
+  [
+    "course-hub-this-week-in-sections.test.mjs",
+    "besides the written answers world's loader, it loads the progress page's module (a .tsx) on its own with the " +
+      "browser's doors and stylesheets stood in, as that page's own suite does, to count a week in sections there",
+  ],
 ]);
 
 /**

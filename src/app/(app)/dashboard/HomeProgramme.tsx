@@ -43,6 +43,7 @@ import { londonDateKey } from "@/lib/courses/weekPlan";
 import { weekDocId } from "@/lib/firestore/courses";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { handedTasksDone } from "@/lib/courses/weekBlocks/progress";
+import { sectionsDoneWords } from "@/lib/courses/weekBlocks/sectionWords";
 import { blockTickItemsOf } from "@/features/courses/weekBlocks/tickItems";
 import { ArrowRight } from "./icons";
 import { firstName } from "./homeWords";
@@ -206,6 +207,8 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
   const countable = doc?.countableIds ?? [];
   const total = byTasks ? byTasks.of : countable.length;
   const done = byTasks ? byTasks.done : countable.filter((id) => ticks.isDone(id)).length;
+  // A week in sections is counted in the week page's own words: "2 of 4 sections done".
+  const countWords = doc?.thisWeek?.shape === "sections" ? sectionsDoneWords(done, total) : doneWords(done, total);
   const ticksKnown = !ticks.loading && !ticks.error;
   const beforeTitle = !cardSession
     ? BEFORE_YOUR_SESSION
@@ -288,7 +291,7 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
                   {beforeTitle}
                 </h2>
                 {readable && ticksKnown && total > 0 ? (
-                  <p className={weekly.cardCount}>{doneWords(done, total)}</p>
+                  <p className={weekly.cardCount}>{countWords}</p>
                 ) : (
                   !isToday && <span className={weekly.cardMeta}>{dayWords(cardSession.dateKey)}</span>
                 )}

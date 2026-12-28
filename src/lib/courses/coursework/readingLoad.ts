@@ -26,7 +26,7 @@ import { readReportLinesAbout } from "@/lib/courses/sessionReports/readers";
 import { resolveSessions } from "@/lib/courses/sessions";
 import { dueMoment } from "@/lib/courses/weekBlocks/due";
 import { isBlockWeek, type WeekBlock, type When, type WordRange } from "@/lib/courses/weekBlocks/model";
-import { weekTaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
 import { readDraftGrade } from "@/lib/courses/weekReview/store";
 import { REVIEW_WORDS } from "@/lib/courses/weekReview/words";

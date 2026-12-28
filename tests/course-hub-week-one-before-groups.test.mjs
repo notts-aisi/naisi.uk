@@ -53,7 +53,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkSource } from "./lib/functionScan.mjs";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
-import { GROUP, RUN, groupSeed, makeGroupWorld } from "./lib/groupPublishedWorld.mjs";
+import { COURSE, GROUP, RUN, groupSeed, makeGroupWorld } from "./lib/groupPublishedWorld.mjs";
 import { AGI, ROUND, applicationPath } from "./lib/handoverWorld.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { makeWeekBlocksPageWorld, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
@@ -612,6 +612,56 @@ describe("7. week 1's page, drawn for somebody holding a place before groups go 
   test("a ticked source opens no rating or note: nobody it names reads one yet", async () => {
     const { text } = await drawWeekOne({ ticked: ["k1-s1"] });
     assert.ok(!text.includes("Rate it or leave a note"));
+  });
+
+  /**
+   * Week 1 in sections: its This week taken out, and a section with a written answer due the day before
+   * added, so This week is worked out from the sections (`thisWeekRows`), as Spring's week 1 opens.
+   */
+  function weekOneInSections() {
+    const doc = world.db.read(W01);
+    const answerSection = {
+      id: "k1-p4",
+      type: "part",
+      title: "Your answer",
+      time: "About 30 minutes",
+      framing: [],
+      blocks: [
+        {
+          id: "k1-wa",
+          type: "writtenAnswer",
+          prompt: [{ type: "p", runs: [{ text: "Who should keep the lamps lit?" }] }],
+          boxes: [],
+          guidance: [],
+          words: { min: 10, max: 200 },
+          due: "dayBefore",
+        },
+      ],
+    };
+    world.db.seed(W01, { ...doc, blocks: [...doc.blocks.filter((block) => block.type !== "thisWeek"), answerSection] });
+  }
+
+  test("week 1 in sections, before groups go out: This week is built, no day is due yet, and the card says the rule with the course's time", async () => {
+    weekOneInSections();
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
+    const week = (await overview("amara")).body.weeks[0].thisWeek;
+    assert.equal(week.shape, "sections");
+    assert.deepEqual(week.rows.map((row) => [row.label, row.when, row.due]), [
+      ["Start with what you think", "before", null],
+      ["Two keepers' views", "before", null],
+      ["What would change your mind?", "before", null],
+      ["Your answer", "dayBefore", null],
+    ]);
+    assert.deepEqual(week.answers, [{ id: "k1-wa", due: null }]);
+    assert.equal(week.dayBeforeTime, "12:00");
+    assert.equal(week.answersReadBy, "facilitators");
+    assert.equal(week.total, "About 60 minutes", "Before the session's time");
+    const { text } = await drawWeekOne();
+    assert.ok(text.includes("Due by noon the day before your first session."), text);
+    assert.match(text, /0 of 4 sections done/);
+    // With no time set on the course, the end of that day.
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
+    assert.ok((await drawWeekOne()).text.includes("Due by the end of the day before your first session."));
   });
 });
 
