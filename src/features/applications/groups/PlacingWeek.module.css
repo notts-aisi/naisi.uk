@@ -105,6 +105,37 @@
   outline-offset: 1px;
 }
 
+/* The free part of an hour a group covers in part: drawn, not pressed (the hour's whole cell is the button). */
+.part {
+  pointer-events: none;
+}
+
+/*
+ * An hour a group covers in part: the whole hour's cell is the button, never
+ * under 44px (3rem less its margins), drawn clear over the group so the free
+ * part shows beneath. Pressed anywhere in the hour, it opens at the free part.
+ */
+.hourTarget {
+  z-index: 2;
+  margin: 1.5px 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.hourTarget:hover:not(:disabled) {
+  border-color: var(--color-accent-line);
+}
+
+.hourTarget:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 1px;
+}
+
 /* Deeper the more people are free that hour. The number in the cell says it as well. */
 .shade0 {
   background: var(--color-bg);
