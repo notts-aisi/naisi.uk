@@ -68,8 +68,6 @@ const { progressRows } = await createLoader({
 before(() => mock.timers.enable({ apis: ["Date"], now: NOW }));
 after(() => mock.timers.reset());
 
-/** Tue 17 Nov at noon: before Group B's week 3 session (6pm). */
-const BEFORE = NOW.toISOString();
 /** Tue 17 Nov at 7pm: Group B's week 3 session is under way. */
 const DURING = "2026-11-17T19:00:00Z";
 /** Tue 17 Nov at 9pm: Group B's week 3 session is over. */
