@@ -10,9 +10,10 @@
  *
  * 1. THE TICK: written on both and unticked from both by an admin, from either
  *    side, with nothing about any place touched; an intake with no settings
- *    yet gets the tick and nothing else; refused for the lead (the admin-only
- *    keys' answer), the other intake's lead, a reviewer, a facilitator, a
- *    member, signed out and a view-as session, each writing nothing; an id
+ *    yet is given them as a new intake's are made, with the tick; refused
+ *    for the lead (the admin-only keys' answer), the other intake's lead, a
+ *    reviewer, a facilitator, a member, signed out and a view-as session,
+ *    each writing nothing; an id
  *    that is not another intake of this term refused, and a course taken off
  *    its term never newly ticked.
  * 2. SETTINGS: the row, its choices and its ticks for an admin; shown to the
@@ -180,18 +181,21 @@ describe("1. the tick, on both intakes", () => {
     assert.equal(world.db.read(appPath("cora", INTAKE_TWO)).secondPlaceByUid, "zach");
   });
 
-  test("an intake with no settings yet is given the tick and nothing else, so it reads as it did", async () => {
+  // CHANGED ON PURPOSE: the other side's settings, when it has none, are made as a new intake's are (the writer's own
+  // `newSettings`), with the tick; never a document with the tick alone, which would read as a review mode nobody can read.
+  test("an intake with no settings yet is given them as a new intake's are made, with the tick", async () => {
     fresh();
     await remove(settingsPath(INTAKE_TWO));
-    const before = normalise.normaliseIntakeSettings("x", {});
     await tick();
     const stored = world.db.read(settingsPath(INTAKE_TWO));
-    assert.deepEqual(Object.keys(stored).sort(), ["createdAt", "heldAlongside", "intakeId", "termId", "updatedAt"]);
+    assert.deepEqual(Object.keys(stored).sort(), [
+      "batches", "createdAt", "emailTests", "heldAlongside", "intakeId", "outcomeWording", "questionsLockedAt", "reviewMode", "reviewsNeeded",
+      "termId", "timeline", "updatedAt",
+    ]);
+    assert.deepEqual([stored.termId, stored.intakeId, stored.reviewMode, stored.reviewsNeeded], [TERM, INTAKE_TWO, "everyone", 1]);
     const read = normalise.normaliseIntakeSettings("x", stored);
     assert.deepEqual(read.heldAlongside, [INTAKE]);
-    for (const key of ["reviewMode", "reviewModeUnreadable", "reviewsNeeded", "batches", "emailTests", "peoplePerGroup", "sessionsMode"]) {
-      assert.deepEqual(read[key], before[key], key);
-    }
+    assert.equal(read.reviewModeUnreadable, false, "its reviewers read as on any new intake");
   });
 
   test("the lead is refused on the key, in the admin-only keys' answer, and writes nothing", async () => {

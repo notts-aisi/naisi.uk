@@ -1118,8 +1118,8 @@ export async function updateIntake(
         const theirs = normaliseIntakeSettings(ref.id, snap.exists ? snap.data() : {}).heldAlongside;
         const next = alongside.added.includes(other) ? [...theirs.filter((id) => id !== intakeId), intakeId] : theirs.filter((id) => id !== intakeId);
         if (snap.exists) tx.update(ref, { heldAlongside: next, updatedAt: FieldValue.serverTimestamp() });
-        // No settings yet: only the tick is written, so nothing else about that intake reads differently.
-        else tx.create(ref, { termId, intakeId: other, heldAlongside: next, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+        // No settings yet: made as a change that finds none makes them (`newSettings`), with the tick.
+        else tx.create(ref, { ...newSettings(termId, other), heldAlongside: next });
       }
     }
     return {
