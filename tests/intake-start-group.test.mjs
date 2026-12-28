@@ -108,6 +108,7 @@ const PEOPLE = {
   rafe: "Rafe Holm",
   saul: "Saul Gray",
   tove: "Tove Wynn",
+  vera: "Vera Lund",
 };
 for (const [uid, name] of Object.entries(PEOPLE)) CAST[uid] ??= session(uid, "member", false, name);
 
@@ -162,7 +163,7 @@ const row = (uid) => ({
  * Spring 2027's AGI Strategy with two groups of two hours: Tuesdays at 10am
  * at Sutton Bonington (a room; Claudia facilitates; Rafe sits in it) and
  * Saturdays at 2pm at Jubilee (no room; Tove facilitates and has given no
- * week). Six hold a place and are in no group:
+ * week). Seven hold a place and are in no group:
  *  - Iris: Sutton Bonington, nowhere else; free Wednesdays 4pm to 9pm;
  *  - Joel: University Park, also Sutton Bonington on weekdays, nowhere at
  *    weekends; free Wednesdays 6pm to 9pm and Saturdays 10am to 4pm;
@@ -172,7 +173,8 @@ const row = (uid) => ({
  *    and Saturdays 1pm to 5pm;
  *  - Mina: a week and no campus said; free Wednesdays 7pm to 9pm;
  *  - Noor: University Park, also Sutton Bonington on weekdays, University
- *    Park at weekends; free Saturdays 1pm to 5pm.
+ *    Park at weekends; free Saturdays 1pm to 5pm;
+ *  - Vera: no week and no campus on file.
  * Saul was offered a place and has not answered.
  */
 function seed(over = {}) {
@@ -183,7 +185,7 @@ function seed(over = {}) {
   base[`courseGroups/${G.sat}`] = groupDoc({ runId: SPRING, name: "Group B", session: slot(6, "14:00"), campus: "jubilee", facilitatorUids: ["tove"], capacity: null });
   for (const uid of Object.keys(PEOPLE)) base[`users/${uid}`] = userDoc(CAST[uid]);
   for (const uid of ["tess", "lloyd", "nadia"]) base[`users/${uid}`] = { ...base[`users/${uid}`], admissionsReviewer: true };
-  for (const uid of ["iris", "joel", "kira", "leon", "mina", "noor", "rafe"]) {
+  for (const uid of ["iris", "joel", "kira", "leon", "mina", "noor", "rafe", "vera"]) {
     base[appPath(uid)] = sentApp(uid);
     base[`courseApplications/${SPRING}__${uid}`] = row(uid);
   }
@@ -387,17 +389,18 @@ describe("2. what the dialog says of a slot", () => {
 
   test("a weekend: nobody more, or more who can get here at weekends; and the weekday-only line", async () => {
     reset(seed());
-    const up = await viewAt(6, "14:00", 120, "university-park");
-    // Mina has no campus on file, so nothing says Mina can't get here: the tail would be untrue (section 8 holds when it is said).
-    assert.deepEqual(up.count, { strong: "1 at University Park", rest: " can make all of it." });
-    assert.deepEqual(up.cannot, [
-      "Joel Pratt is free then too, but can get here only on weekdays.",
-      "Kira Ford is free then too, but can’t get here.",
+    const jubilee = await viewAt(6, "14:00", 120, "jubilee");
+    // Mina and Vera have no campus on file, so nothing says they can't get here: the tail would be untrue (section 8 holds when it is said).
+    assert.deepEqual(jubilee.count, { strong: "1 at Jubilee", rest: " can make all of it." });
+    assert.deepEqual(jubilee.cannot, [
+      "Joel Pratt is free then too, but can’t get here.",
       "Leon Hale is free then too, but can’t get here.",
+      "Noor Dale is free then too, but can’t get here.",
     ]);
     const sb = await viewAt(6, "14:00", 120, "sutton-bonington");
     assert.deepEqual(sb.count, { strong: "1 at Sutton Bonington, and 1 more who can get here at weekends,", rest: " can make all of it." });
     assert.deepEqual(sb.people.map((person) => [person.name, person.line?.text]), [["Leon Hale", "Main campus is here"], ["Kira Ford", "From Jubilee"]]);
+    assert.deepEqual(sb.cannot, ["Joel Pratt is free then too, but can get here only on weekdays.", "Noor Dale is free then too, but can get here only on weekdays."], "both tick it for weekdays only");
     assert.equal(startWords.slotCountParts({ campus: "jubilee", weekend: false, here: 3, also: 0, notPlaced: 9, nobodyElse: true }).rest, " can make all of it.", "a weekday with nobody more says nothing of who else");
   });
 
@@ -405,12 +408,12 @@ describe("2. what the dialog says of a slot", () => {
     reset(seed());
     for (const campus of ["online", null]) {
       const view = await viewAt(3, "19:00", 120, campus);
-      assert.deepEqual(view.count, { strong: "", rest: "5 of the 6 not placed can make all of it." }, String(campus));
+      assert.deepEqual(view.count, { strong: "", rest: "5 of the 7 not placed can make all of it." }, String(campus));
       assert.deepEqual(view.people.map((person) => [person.name, person.line]), [["Iris Cole", null], ["Joel Pratt", null], ["Kira Ford", null], ["Leon Hale", null], ["Mina Lyle", null]]);
       assert.deepEqual(view.cannot, []);
     }
     const nobody = await viewAt(1, "10:00", 120, "online");
-    assert.deepEqual([nobody.count.rest, nobody.people], ["0 of the 6 not placed can make all of it.", []]);
+    assert.deepEqual([nobody.count.rest, nobody.people], ["0 of the 7 not placed can make all of it.", []]);
     const nobodyHere = await viewAt(1, "10:00", 120, "sutton-bonington");
     assert.deepEqual([nobodyHere.count, nobodyHere.people, nobodyHere.cannot], [{ strong: "0 at Sutton Bonington", rest: " can make all of it." }, [], []]);
   });
@@ -552,12 +555,21 @@ function doors({ facilitators = { status: 200, body: { ok: true } }, place = { s
   };
 }
 const wanted = (over = {}) => startLib.parseStartGroup(newGroup(over)).value;
+const slotLoadLib = await loadTs(join("lib", "applications", "intakes", "placing", "slotLoad.ts"));
+/** What the start route hands `startGroup`: this start asked about and cleared, as the lead. */
+const clearedFor = async (start) => {
+  const answer = await slotLoadLib.askBeforeStart(world.db, made.sessionOf("tess"), { termId: TERM, intakeId: INTAKE }, SPRING, start, new Map(), NOW);
+  assert.equal(answer.kind, "clear", JSON.stringify(answer));
+  return answer;
+};
+/** `startGroup` as the route calls it: asked first. */
+const startCleared = async (start, door) => startLib.startGroup(world.db, SPRING, start, door, await clearedFor(start));
 
 describe("4. the make-a-group function", () => {
   test("made with its campus and its room in one write, then the facilitator, then the people, each through its door", async () => {
     reset(seed());
     const door = doors({ facilitators: (_, uids) => ({ status: 200, body: { ok: true, facilitatorUids: uids } }) });
-    const result = await startLib.startGroup(world.db, SPRING, wanted({ facilitatorUid: "claudia", place: ["iris", "leon"] }), door);
+    const result = await startCleared(wanted({ facilitatorUid: "claudia", place: ["iris", "leon"] }), door);
     assert.equal(result.ok, true, JSON.stringify(result));
     const stored = groupNamed("Group C");
     assert.equal(stored.id, result.groupId);
@@ -579,51 +591,47 @@ describe("4. the make-a-group function", () => {
     reset(seed());
     const before = everything();
     const door = doors();
-    const taken = await startLib.startGroup(world.db, SPRING, wanted({ name: "group a" }), door);
+    const taken = await startCleared(wanted({ name: "group a" }), door);
     assert.deepEqual(taken, { ok: false, status: 409, error: groupWords.nameTakenWords("group a") });
-    const length = await startLib.startGroup(world.db, SPRING, wanted({ minutes: 75 }), door);
+    const length = await startCleared(wanted({ minutes: 75 }), door);
     assert.deepEqual(length, { ok: false, status: 400, error: groupWords.REFUSAL.length });
-    const places = await startLib.startGroup(world.db, SPRING, { ...wanted(), places: 0 }, door);
+    const places = await startCleared({ ...wanted(), places: 0 }, door);
     assert.deepEqual(places, { ok: false, status: 400, error: groupWords.REFUSAL.places });
     assert.equal(everything(), before);
     const many = {};
     for (let at = 0; at < 48; at += 1) many[`courseGroups/agi-spring-extra__grp${String(at).padStart(5, "0")}`] = groupDoc({ runId: SPRING, name: `Extra ${at}`, session: slot(1, "09:00"), archived: true });
     reset(seed(many));
     const full = everything();
-    assert.deepEqual(await startLib.startGroup(world.db, SPRING, wanted(), door), { ok: false, status: 409, error: groupWords.REFUSAL.tooMany });
+    assert.deepEqual(await startCleared(wanted(), door), { ok: false, status: 409, error: groupWords.REFUSAL.tooMany });
     assert.equal(everything(), full);
     assert.deepEqual(door.calls, []);
   });
 
   test("a facilitator or a placement that does not go: the group stays made, and the answer says what was and was not done", async () => {
     reset(seed());
-    const refused = await startLib.startGroup(
-      world.db,
-      SPRING,
-      wanted({ name: "Group D", facilitatorUid: "rafe", place: ["iris", "saul"] }),
+    const refused = await startCleared(
+      wanted({ name: "Group D", facilitatorUid: "rafe", place: ["iris", "leon"] }),
       doors({
         facilitators: { status: 409, body: { error: "Rafe Holm sits in Group A." } },
-        place: { status: 200, body: { ok: true, placed: 1, rejected: [{ uid: "saul", reason: "not-accepted" }, { uid: "stranger", reason: "not-accepted" }] } },
+        place: { status: 200, body: { ok: true, placed: 1, rejected: [{ uid: "leon", reason: "not-accepted" }, { uid: "stranger", reason: "not-accepted" }] } },
       }),
     );
     assert.equal(refused.ok, true);
     assert.ok(groupNamed("Group D"), "made");
     assert.deepEqual(refused.facilitator, { uid: "rafe", set: false, error: "Rafe Holm sits in Group A.", unsure: false });
-    assert.deepEqual(refused.placing, { placed: ["iris"], refused: [{ uid: "saul", reason: "not-accepted" }], error: null, unsure: false }, "only the people it asked about");
+    assert.deepEqual(refused.placing, { placed: ["iris"], refused: [{ uid: "leon", reason: "not-accepted" }], error: null, unsure: false }, "only the people it asked about");
     // A door that threw may have written before it stopped: unsure, never "not done".
-    const thrown = await startLib.startGroup(world.db, SPRING, wanted({ name: "Group E", facilitatorUid: "claudia", place: ["iris"] }), doors({ facilitators: new Error("down"), place: new Error("down") }));
+    const thrown = await startCleared(wanted({ name: "Group E", facilitatorUid: "claudia", place: ["iris"] }), doors({ facilitators: new Error("down"), place: new Error("down") }));
     assert.deepEqual([thrown.ok, thrown.facilitator, thrown.placing], [true, { uid: "claudia", set: false, error: null, unsure: true }, { placed: [], refused: [], error: null, unsure: true }]);
     assert.ok(groupNamed("Group E"));
-    const failing = await startLib.startGroup(
-      world.db,
-      SPRING,
-      wanted({ name: "Group H", facilitatorUid: "claudia", place: ["iris"] }),
+    const failing = await startCleared(
+      wanted({ name: "Group K", facilitatorUid: "claudia", place: ["iris"] }),
       doors({ facilitators: { status: 500, body: { error: "Server not configured" } }, place: { status: 500, body: { error: "Server not configured" } } }),
     );
     assert.deepEqual([failing.facilitator, failing.placing], [{ uid: "claudia", set: false, error: null, unsure: true }, { placed: [], refused: [], error: null, unsure: true }], "a server's failure: unsure too");
-    const wholly = await startLib.startGroup(world.db, SPRING, wanted({ name: "Group F", place: ["iris"] }), doors({ place: { status: 403, body: { error: "Forbidden" } } }));
+    const wholly = await startCleared(wanted({ name: "Group F", place: ["iris"] }), doors({ place: { status: 403, body: { error: "Forbidden" } } }));
     assert.deepEqual(wholly.placing, { placed: [], refused: [], error: "Forbidden", unsure: false });
-    const dropped = await startLib.startGroup(world.db, SPRING, wanted({ name: "Group G", facilitatorUid: "ghost" }), doors({ facilitators: { status: 200, body: { ok: true, facilitatorUids: [] } } }));
+    const dropped = await startCleared(wanted({ name: "Group G", facilitatorUid: "ghost" }), doors({ facilitators: { status: 200, body: { ok: true, facilitatorUids: [] } } }));
     assert.deepEqual(dropped.facilitator, { uid: "ghost", set: false, error: null, unsure: false }, "an account the writer does not take is not set, and nothing is invented for why");
     assert.equal(world.mail.length, 0);
   });
@@ -647,7 +655,7 @@ describe("4. the make-a-group function", () => {
     }
     assert.equal(startLib.parseStartGroup(newGroup({ room: "  Room   7 " })).value.room, "Room 7");
     assert.deepEqual(startLib.parseStartGroup(newGroup({ room: "https://meet.example/abc" })), { ok: false, error: "A room can’t be a link. Set the meeting link instead." });
-    assert.deepEqual(startLib.parseStartGroup(newGroup({ campus: "moon" })), { ok: false, error: "Choose Jubilee, University Park, Sutton Bonington or Online, or no campus." });
+    assert.deepEqual(startLib.parseStartGroup(newGroup({ campus: "moon" })), { ok: false, error: "Choose Jubilee, University Park, Sutton Bonington or Online." }, "a made-up campus: the same sentence as none, never one that offers no campus");
     assert.equal(startLib.parseStartGroup(newGroup({ place: [7] })).ok, false);
     assert.equal(startLib.parseStartGroup(newGroup({ facilitatorUid: 7 })).ok, false);
     assert.deepEqual(startLib.parseStartGroup(newGroup({ place: ["iris", "iris"] })).value.place, ["iris"]);
@@ -674,7 +682,7 @@ describe("5. the start route, through the real facilitators and allocate routes"
     assert.equal(world.mail.length, 0, "nobody is emailed");
     const view = await boardOf("tess");
     assert.ok(view.groupOrder.includes(stored.id), "the board shows it");
-    assert.equal(view.placedLine, "4 of 7 placed");
+    assert.equal(view.placedLine, "4 of 8 placed");
   });
 
   test("an admin starts one with no facilitator, no room and nobody ticked: the group alone", async () => {
@@ -775,12 +783,12 @@ describe("6. the board: what the dialog starts from, the ways in, Board or Week"
   test("the Week, from the address: seven days, the groups at their times, a number in every hour, a slot that starts a group", async () => {
     reset(seed());
     const all = await draw("tess", { show: "week" });
-    assert.ok(all.text.includes("The two groups, and when the 6 not placed are free"), all.text.slice(0, 600));
+    assert.ok(all.text.includes("The two groups, and when the 7 not placed are free"), all.text.slice(0, 600));
     assert.ok(all.text.includes("The number is how many are free that hour."));
     for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) assert.ok(all.text.includes(day), day);
     assert.ok(/Group B\s*1 of 15\s*No room yet/.test(all.text), "the weekend group, with its count and no room");
     assert.ok(/Group A\s*2 of 15\s*Room 4/.test(all.text));
-    assert.ok(all.text.includes("Start a group here: Wednesdays, 7pm to 9pm. 5 of 6 can make it."), "a slot: who could come to a group of the usual length from then");
+    assert.ok(all.text.includes("Start a group here: Wednesdays, 7pm to 9pm. 5 of 7 can make it."), "a slot: who could come to a group of the usual length from then");
     assert.ok(!all.text.includes("Press a free hour to start a group there."), "the week strip is not repeated");
     assert.ok(/aria-pressed="true"[^>]*>Week</.test(all.html));
     assert.ok(all.text.includes("Not placed"), "Not placed beside it");
@@ -829,7 +837,7 @@ const dialog = (view, at) => text(renderToStaticMarkup(createElement(dialogLib.d
 const dialogHtml = (view, at) => renderToStaticMarkup(createElement(dialogLib.default, { view, at, onClose() {}, onStarted() {} }));
 
 describe("7. the dialog, drawn", () => {
-  test("opened on a slot at a campus: the board's words, its fields as they start", async () => {
+  test("opened on a slot at a campus: its words, its fields as they start", async () => {
     reset(seed());
     const view = await boardOf("tess", "sutton-bonington");
     const at = { weekday: 3, from: 19 * 60, minutes: 120, campus: "sutton-bonington", withUid: null };
@@ -924,7 +932,7 @@ describe("8. never without a campus, never anybody held back, never past a warni
     assert.ok(dialog(view, fromAll).includes(startWords.CHOOSE_A_CAMPUS), "says why it waits");
     assert.ok(!dialog(view, { ...fromAll, campus: "online" }).includes(startWords.CHOOSE_A_CAMPUS), "said only while none is chosen");
     const before = everything();
-    for (const campus of [undefined, null, ""]) {
+    for (const campus of [undefined, null, "", "moon"]) {
       assert.deepEqual(await start("tess", newGroup({ campus, place: ["iris"] })), { status: 400, body: { error: "Choose Jubilee, University Park, Sutton Bonington or Online." } }, String(campus));
     }
     const door = doors();
@@ -933,7 +941,7 @@ describe("8. never without a campus, never anybody held back, never past a warni
     assert.equal(everything(), before, "nothing written");
   });
 
-  test("held back: out of the people and the count, named under it with the board's words; the route refuses them, making nothing; a start ends no hold", async () => {
+  test("held back: out of the people and the count, named under it as Held back, as the board names them; the route refuses them, making nothing; a start ends no hold", async () => {
     reset(seed());
     holdBack(["kira"]);
     const answer = await askSlot("tess", slotQuery(3, "19:00", 120, "online"));
@@ -941,7 +949,7 @@ describe("8. never without a campus, never anybody held back, never past a warni
     const slotNow = answer.body.slot;
     assert.deepEqual(slotNow.people.map((person) => person.uid), ["iris", "joel", "leon", "mina"]);
     assert.deepEqual(slotNow.held, [{ uid: "kira", name: "Kira Ford", line: { text: "Held back", tone: "quiet" } }]);
-    assert.equal(slotNow.count.rest, "4 of the 5 not placed can make all of it.", "neither number counts anybody held back");
+    assert.equal(slotNow.count.rest, "4 of the 6 not placed can make all of it.", "neither number counts anybody held back");
     // The board's grid still counts everybody not placed (its numbers do not move): the dialog's people and those it names held back make it up.
     const board = await boardOf("tess");
     const all = board.choices.find((each) => each.choice === "all");
@@ -981,7 +989,10 @@ describe("8. never without a campus, never anybody held back, never past a warni
     const notHolding = { status: 409, body: { error: boardWords.HOLD_REFUSAL.notHolding } };
     assert.deepEqual(await start("tess", newGroup({ place: ["iris", "saul"] })), notHolding, "an offer not answered");
     assert.deepEqual(await start("tess", newGroup({ place: ["iris", "stranger"] })), notHolding, "nobody on the course");
-    assert.deepEqual(await start("tess", newGroup({ place: ["rafe"] })), { status: 409, body: { error: boardWords.HOLD_REFUSAL.placed } }, "in a group already");
+    assert.deepEqual(await start("tess", newGroup({ place: ["iris", "rafe"] })), { status: 409, body: { error: "Rafe Holm is in a group now. Reload the board to see where they are." } }, "in a group already: named, as they are on the board");
+    assert.equal(startWords.placedRefusalWords(["Rafe Holm", "Iris Cole"]), "Rafe Holm and Iris Cole are each in a group now. Reload the board to see where they are.");
+    // Nobody the placing reader does not return is named: one sentence for every such id alike.
+    assert.deepEqual((await start("tess", newGroup({ place: ["saul"] }))).body, (await start("tess", newGroup({ place: ["stranger"] }))).body);
     assert.equal(everything(), before);
     world.db.seed(appPath("leon"), { ...world.db.read(appPath("leon")), placeEnded: { how: "taken-off", at: NOW, byUid: "tess" } });
     const ended = everything();
@@ -1044,12 +1055,16 @@ describe("8. never without a campus, never anybody held back, never past a warni
   });
 
   test("the weekend tail is said only when it is so", async () => {
-    reset(seed({ "availability/mina": saved({ usual: week({ 3: [["19:00", "21:00"]] }), main: "jubilee", weekday: [], weekend: ["jubilee"] }) }));
-    const said = await viewAt(6, "14:00", 120, "university-park");
-    assert.deepEqual(said.count, { strong: "1 at University Park", rest: " can make all of it. Nobody else can get here at weekends." }, "everybody else said they can't get here at weekends");
-    reset(seed({ "availability/mina": saved({ usual: week({ 3: [["19:00", "21:00"]] }), main: "university-park" }) }));
-    const busy = await viewAt(6, "14:00", 120, "university-park");
-    assert.deepEqual(busy.count, { strong: "1 at University Park", rest: " can make all of it." }, "Mina can get here at weekends (no list said: the main campus) and is only busy then");
+    const sunday = (main, weekend) => saved({ usual: week({ 0: [["13:00", "17:00"]] }), main, weekday: [], weekend });
+    const vera = saved({ usual: week({}), main: "university-park", weekday: [], weekend: [] });
+    reset(seed({ "availability/kira": sunday("jubilee", ["jubilee"]), "availability/mina": sunday("jubilee", ["jubilee"]), "availability/vera": vera }));
+    const said = await viewAt(0, "14:00", 120, "jubilee");
+    assert.deepEqual(said.count, { strong: "2 at Jubilee", rest: " can make all of it. Nobody else can get here at weekends." }, "everybody else said they can't get here at weekends");
+    reset(seed({ "availability/kira": sunday("jubilee", ["jubilee"]), "availability/mina": saved({ usual: week({ 3: [["19:00", "21:00"]] }), main: "jubilee" }), "availability/vera": vera }));
+    const busy = await viewAt(0, "14:00", 120, "jubilee");
+    assert.deepEqual(busy.count, { strong: "1 at Jubilee", rest: " can make all of it." }, "Mina can get here at weekends (no list said: the main campus) and is only busy then");
+    reset(seed({ "availability/kira": sunday("jubilee", ["jubilee"]), "availability/mina": sunday("jubilee", ["jubilee"]) }));
+    assert.equal((await viewAt(0, "14:00", 120, "jubilee")).count.rest, " can make all of it.", "Vera has no campus on file: nothing says Vera can't get here");
   });
 
   test("a part that stopped part way says to check the board, never that it was not done", () => {
@@ -1080,7 +1095,7 @@ describe("8. never without a campus, never anybody held back, never past a warni
     assert.equal(startWords.tooFewWords(1), "1 person is too few for a group to run. You can still start it.");
   });
 
-  test("an hour a group covers only partly is drawn and pressed for its free part", async () => {
+  test("an hour a group covers only partly: its free part drawn, pressed through the hour's whole cell, never a target under 44px", async () => {
     assert.deepEqual(weekLib.freePartsOf(18 * 60, []), [{ from: 1080, to: 1140 }]);
     assert.deepEqual(weekLib.freePartsOf(18 * 60, [{ from: 1110, to: 1230 }]), [{ from: 1080, to: 1110 }]);
     assert.deepEqual(weekLib.freePartsOf(19 * 60, [{ from: 1110, to: 1230 }]), []);
@@ -1095,5 +1110,52 @@ describe("8. never without a campus, never anybody held back, never past a warni
     assert.ok(drawn.text.includes("Start a group here: Wednesdays, 6pm to 8pm."), "the half hour before it");
     assert.ok(drawn.text.includes("Start a group here: Wednesdays, 8:30pm to 10:30pm."), "the half hour after it");
     assert.ok(!drawn.text.includes("Start a group here: Wednesdays, 7pm to 9pm."), "the hour wholly under it");
+    // Every button on the calendar is at least an hour's cell: four quarter rows of 0.75rem, 3rem, at every width.
+    const spans = [...drawn.html.matchAll(/<button[^>]*style="[^"]*grid-row:(\d+) \/ (\d+)/g)].map((match) => Number(match[2]) - Number(match[1]));
+    assert.equal(spans.length, 7 * 12 - 2 - 1, "every hour but the two under Group A and the one wholly under the new group");
+    assert.ok(spans.every((span) => span >= 4), JSON.stringify(spans));
+    // The free half hours themselves are drawn, and are not buttons.
+    const parts = [...drawn.html.matchAll(/<div[^>]*class="[^"]*\bpart\b[^"]*"[^>]*style="[^"]*grid-row:(\d+) \/ (\d+)/g)].map((match) => Number(match[2]) - Number(match[1]));
+    assert.deepEqual(parts, [2, 2]);
+  });
+
+  test("nobody starts a group without the questions asked: startGroup takes only a start cleared for exactly it, and once", async () => {
+    reset(seed());
+    const before = everything();
+    const door = doors();
+    const start = wanted({ place: ["iris"] });
+    const refused = { ok: false, status: 409, error: startWords.START_NOT_ASKED };
+    assert.deepEqual(await startLib.startGroup(world.db, SPRING, start, door), refused, "none");
+    assert.deepEqual(await startLib.startGroup(world.db, SPRING, start, door, { kind: "clear" }), refused, "one made by hand");
+    assert.deepEqual(await startLib.startGroup(world.db, SPRING, start, door, await clearedFor(wanted({ place: ["leon"] }))), refused, "cleared for other people");
+    assert.deepEqual(await startLib.startGroup(world.db, SPRING, { ...start, campus: "online" }, door, await clearedFor(start)), refused, "cleared for another campus");
+    assert.deepEqual(await startLib.startGroup(world.db, RUN_TWO, start, door, await clearedFor(start)), refused, "cleared for another run");
+    assert.deepEqual(door.calls, [], "no door opened");
+    assert.equal(everything(), before, "nothing made");
+    const once = await clearedFor(start);
+    const went = await startLib.startGroup(world.db, SPRING, start, door, once);
+    assert.equal(went.ok, true, JSON.stringify(went));
+    assert.deepEqual(await startLib.startGroup(world.db, SPRING, start, door, once), refused, "taken once: refused before its name is even asked about");
+    // A start the questions would refuse is never cleared: there is nothing to hand the function.
+    holdBack(["leon"]);
+    assert.equal((await slotLoadLib.askBeforeStart(world.db, made.sessionOf("tess"), { termId: TERM, intakeId: INTAKE }, SPRING, wanted({ name: "Group D", place: ["leon"] }), new Map(), NOW)).kind, "refused");
+  });
+
+  test("a question's bar never shows an old group name: renamed, it is dropped and asked again at the next press", async () => {
+    const bar = { uid: "joel", kind: "two-groups", words: boardWords.twoGroupsBar("Joel Pratt", "Alignment Research") };
+    const asked = { query: "q1", name: "Group C", bars: [bar] };
+    assert.deepEqual(dialogLib.questionBars(asked, { query: "q1", name: "Group C", putIn: true }, []), [bar]);
+    assert.deepEqual(dialogLib.questionBars(asked, { query: "q1", name: "Group K", putIn: true }, []), [], "renamed");
+    assert.deepEqual(dialogLib.questionBars(asked, { query: "q2", name: "Group C", putIn: true }, []), [], "another slot");
+    assert.deepEqual(dialogLib.questionBars(asked, { query: "q1", name: "Group C", putIn: false }, []), [], "nobody put in");
+    assert.deepEqual(dialogLib.questionBars(asked, { query: "q1", name: "Group C", putIn: true }, [bar]), [], "never twice beside a bar already shown");
+    // Dropped, the next press does not name it as shown, and the route asks again in the new name.
+    reset(seed());
+    const before = everything();
+    const first = await start("tess", newGroup({ place: ["kira"] }));
+    assert.equal(first.body.error, "Kira Ford’s main campus is Jubilee. Group C is at Sutton Bonington. Nobody is emailed.");
+    const renamed = await start("tess", newGroup({ name: "Group K", place: ["kira"], warningsSeen: dialogLib.seenOf(dialogLib.questionBars({ query: "q", name: "Group C", bars: dialogLib.startWarningsFrom(first.body.warnings) }, { query: "q", name: "Group K", putIn: true }, [])) }));
+    assert.deepEqual([renamed.status, renamed.body.error], [409, "Kira Ford’s main campus is Jubilee. Group K is at Sutton Bonington. Nobody is emailed."]);
+    assert.equal(everything(), before);
   });
 });

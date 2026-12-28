@@ -6,6 +6,7 @@ import { isWeekday, startOf } from "@/lib/courses/groupTimes/rules";
 import { REFUSAL } from "@/lib/courses/groupTimes/words";
 import { GROUP_FIELD_LIMITS } from "@/lib/firestore/courseGroups";
 import type { SessionUser } from "@/lib/firebase/session";
+import type { StartWanted } from "@/lib/courses/groupTimes/start";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "../collections";
 import type { FreePerson } from "../whenFree/counts";
 import { readPlacingWeeks, type PlacingReading } from "../whenFree/read";
@@ -13,7 +14,7 @@ import { heldBackOf } from "./heldBack";
 import { readOtherPlaces } from "./load";
 import { PLACING_WARNING_KINDS, newGroupWarningWords, newGroupWarningsOf, type PlacingWarningKind } from "./model";
 import { heldAmongNotPlaced, slotView, type SlotView } from "./slot";
-import { heldBackRefusalWords } from "./startWords";
+import { heldBackRefusalWords, placedRefusalWords } from "./startWords";
 import { HOLD_REFUSAL, warningQuestion, type BarWords } from "./words";
 
 /**
@@ -178,12 +179,52 @@ export function parseStartSeen(raw: unknown, most: number): { ok: true; seen: St
 /** One warning the start asks about: whom, which kind, and the bar's words. */
 export type StartWarning = { uid: string; kind: PlacingWarningKind; words: BarWords };
 
+/** The brand only a start cleared here carries: its key is never exported, so no other module can write one. */
+declare const CLEARED: unique symbol;
+
+/**
+ * A START ASKED AND CLEARED: what `askBeforeStart` answers when it found
+ * nothing to refuse and nothing to ask, and the one thing `startGroup` takes
+ * to go ahead. Made only here, for one run and one exact start (its name, day,
+ * time, length, places, campus, room, facilitator and people), and taken
+ * once: `startGroup` hands it to `takeStartCleared`, which says no to anything
+ * not made here, to one already taken, and to a start that differs from the
+ * one asked about. So nobody starts a group without the questions asked,
+ * whoever calls.
+ */
+export type StartCleared = { readonly kind: "clear"; readonly [CLEARED]: true };
+
+/** Every start cleared and not yet taken, with what it was cleared for. Read only here. */
+const cleared = new WeakMap<object, { runId: string; print: string }>();
+
+/** One start, as a cleared start is matched against it. */
+function startPrint(runId: string, wanted: StartWanted): string {
+  const { name, slot, minutes, places, campus, room, facilitatorUid, place } = wanted;
+  return JSON.stringify([runId, name, slot.weekday, slot.startTimeLocal, minutes, places, campus, room, facilitatorUid, [...new Set(place)].sort()]);
+}
+
+function clearStart(runId: string, wanted: StartWanted): StartCleared {
+  const token = Object.freeze({ kind: "clear" as const }) as unknown as StartCleared;
+  cleared.set(token, { runId, print: startPrint(runId, wanted) });
+  return token;
+}
+
+/** Whether `token` is a start cleared here for exactly this run and start, not taken before. Taken by asking, whatever the answer. */
+export function takeStartCleared(token: unknown, runId: string, wanted: StartWanted): boolean {
+  if (!token || typeof token !== "object") return false;
+  const known = cleared.get(token);
+  if (!known) return false;
+  cleared.delete(token);
+  return known.runId === runId && known.print === startPrint(runId, wanted);
+}
+
 export type StartCheck =
   /** Refused with nothing made: the route answers this status and sentence. */
   | { kind: "refused"; status: 403 | 404 | 409; error: string }
   /** A warning applies that the dialog did not show: the question, nothing made. */
   | { kind: "ask"; question: string; warnings: StartWarning[] }
-  | { kind: "clear" };
+  /** Nothing to refuse or ask: hand it to `startGroup`. */
+  | StartCleared;
 
 /**
  * BEFORE A START MAKES ANYTHING, for the people it would put in (nothing to
@@ -193,8 +234,9 @@ export type StartCheck =
  *     placing: a place that has ended is not), else the hold route's own
  *     refusal "They don’t hold a place on this course now. Reload the board
  *     to see who does.";
- *  2. in no group that still meets, else its "They’re in a group now. Reload
- *     the board to see where they are.";
+ *  2. in no group that still meets, else "{name} is in a group now. Reload
+ *     the board to see where they are." (the hold route's sentence, naming
+ *     them, as they are on the board the caller reads);
  *  3. not held back (`heldAmongNotPlaced`, the board's rule), else "{name} is
  *     held back. Reload the board to see where they stand.": a hold is ended
  *     by placing somebody on the board, never by starting a group;
@@ -203,17 +245,20 @@ export type StartCheck =
  *     groups of theirs at once) is among the kinds the dialog showed for that
  *     person; else the question, worded as the board's bars, and nothing is
  *     made. A press that names them goes through: a warning never refuses.
+ *
+ * Clear, it answers a `StartCleared` for exactly this start, which
+ * `startGroup` requires.
  */
 export async function askBeforeStart(
   db: Firestore,
   actor: SessionUser,
   intake: { termId: string; intakeId: string },
   runId: string,
-  wanted: { name: string; slot: { weekday: number; startTimeLocal: string }; minutes: number; campus: GroupCampus | null; place: readonly string[] },
+  wanted: StartWanted,
   seen: StartSeen,
   now: Date = new Date(),
 ): Promise<StartCheck> {
-  if (wanted.place.length === 0) return { kind: "clear" };
+  if (wanted.place.length === 0) return clearStart(runId, wanted);
   const read = await readForStart(db, actor, intake.termId, intake.intakeId, now);
   if (read.status === "not-yours") return { kind: "refused", status: 403, error: REFUSAL.notYoursAdd };
   if (read.status === "none" || read.reading.run.id !== runId) return { kind: "refused", status: 404, error: REFUSAL.noProgramme };
@@ -222,7 +267,8 @@ export async function askBeforeStart(
   const holding = new Map(reading.people.map((person) => [person.uid, person] as const));
   const free = new Map(notPlaced.map((person) => [person.uid, person] as const));
   if (wanted.place.some((uid) => !holding.has(uid))) return { kind: "refused", status: 409, error: HOLD_REFUSAL.notHolding };
-  if (wanted.place.some((uid) => !free.has(uid))) return { kind: "refused", status: 409, error: HOLD_REFUSAL.placed };
+  const placed = wanted.place.filter((uid) => !free.has(uid));
+  if (placed.length > 0) return { kind: "refused", status: 409, error: placedRefusalWords(placed.map((uid) => holding.get(uid)?.name ?? "").filter(Boolean)) };
   const isHeld = heldAmongNotPlaced(heldBack, reading.groups);
   const held = wanted.place.filter((uid) => isHeld(uid));
   if (held.length > 0) {
@@ -243,5 +289,5 @@ export async function askBeforeStart(
     }
   }
   if (unseen.length > 0) return { kind: "ask", question: warningQuestion(unseen.map((each) => each.words)), warnings: unseen };
-  return { kind: "clear" };
+  return clearStart(runId, wanted);
 }

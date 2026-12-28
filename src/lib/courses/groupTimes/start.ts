@@ -1,8 +1,8 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { CHOOSE_A_CAMPUS } from "@/lib/applications/intakes/placing/startWords";
+import { takeStartCleared, type StartCleared } from "@/lib/applications/intakes/placing/slotLoad";
+import { CHOOSE_A_CAMPUS, START_NOT_ASKED } from "@/lib/applications/intakes/placing/startWords";
 import { isGroupCampus, type GroupCampus } from "@/lib/courses/campus";
-import { CAMPUS_REFUSAL } from "@/lib/courses/campusWords";
 import { couldBeFollowed } from "@/lib/courses/followable";
 import { ROOM_REFUSAL } from "@/lib/courses/roomWords";
 import { GROUP_FIELD_LIMITS } from "@/lib/firestore/courseGroups";
@@ -39,9 +39,17 @@ import { REFUSAL } from "./words";
  *
  * WHO MAY is the caller's to decide before anything here runs (an admin or
  * the intake's lead); each door asks its own gate again, with the same
- * session. So are the placing board's own questions about the people (each
- * holding a place and in no group, nobody held back, every warning shown):
- * the start route asks them before calling this (`askBeforeStart`).
+ * session.
+ *
+ * NOBODY STARTS A GROUP WITHOUT THE QUESTIONS ASKED. The placing board's own
+ * questions about the people (each holding a place and in no group, nobody
+ * held back, every warning shown) are asked by `askBeforeStart`
+ * (`src/lib/applications/intakes/placing/slotLoad.ts`), and this takes, as an
+ * argument it requires, the value that answers when it found nothing to
+ * refuse or ask (`StartCleared`). Only that module can make one; it is for
+ * one run and one exact start, and taken once. Anything else is refused
+ * before anything is made, so every caller (the start route, and any other
+ * that makes groups) goes through the questions first.
  *
  * ONCE THE GROUP IS MADE IT STAYS MADE. A later step that fails or is refused
  * is reported, never undone: the answer says what was done and what was not,
@@ -94,8 +102,7 @@ export const START_PLACES_MOST = 500;
  * The body of "Start the group": `addGroup`'s (`{ name, weekday, start,
  * minutes, places }`, read by `parseNewGroup`) with `campus` (one of the four,
  * and required: "Choose Jubilee, University Park, Sutton Bonington or
- * Online." when there is none, the campus route's sentence without its "or no
- * campus"), `room` (text up to the field's limit, "" for none; never anything
+ * Online." when there is none or it is not one of them), `room` (text up to the field's limit, "" for none; never anything
  * a reader could follow, as the room goes into the email that tells people
  * their group), `facilitatorUid` (or null) and `place` (uids). Missing room,
  * facilitator and people read as none.
@@ -104,8 +111,7 @@ export function parseStartGroup(raw: unknown): { ok: true; value: StartWanted } 
   const group = parseNewGroup(raw);
   if (!group.ok) return group;
   const body = raw as Record<string, unknown>;
-  if (body.campus === undefined || body.campus === null || body.campus === "") return { ok: false, error: CHOOSE_A_CAMPUS };
-  if (!isGroupCampus(body.campus)) return { ok: false, error: CAMPUS_REFUSAL.notACampus };
+  if (!isGroupCampus(body.campus)) return { ok: false, error: CHOOSE_A_CAMPUS };
   const campus: GroupCampus = body.campus;
   let room = "";
   if (body.room !== undefined) {
@@ -149,9 +155,18 @@ function refusedOf(body: Record<string, unknown>): NotPlaced[] {
   return out;
 }
 
-export async function startGroup(db: Firestore, runId: string, wanted: StartWanted, doors: StartDoors): Promise<GroupStarted | ActRefusal> {
+export async function startGroup(
+  db: Firestore,
+  runId: string,
+  wanted: StartWanted,
+  doors: StartDoors,
+  /** What `askBeforeStart` answered for exactly this start when it found nothing to refuse or ask. */
+  cleared: StartCleared,
+): Promise<GroupStarted | ActRefusal> {
   // Never a group with no campus, whoever calls.
   if (!isGroupCampus(wanted.campus)) return { ok: false, status: 400, error: CHOOSE_A_CAMPUS };
+  // Never a start whose people were not asked about: a start cleared for this one, not taken before.
+  if (!takeStartCleared(cleared, runId, wanted)) return { ok: false, status: 409, error: START_NOT_ASKED };
   const made = await addGroupAt(db, runId, wanted, { campus: wanted.campus, room: wanted.room });
   if (!made.ok) return made;
 

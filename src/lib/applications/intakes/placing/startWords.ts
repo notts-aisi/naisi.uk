@@ -11,10 +11,8 @@ import { numberWords } from "../whenFree/words";
  * the facilitator's line, what it says when the group was made and a later
  * step was not, and the Week view's title and line.
  *
- * The board's words, with the course's own names, campuses, days, times and
- * counts filled in; the online count, the facilitator's other lines and the
- * sentences after a part failed were approved beside them. Every name, day,
- * time and count is a slot.
+ * Each sentence is filled in with the course's own names, campuses, days,
+ * times and counts: every name, day, time and count is a slot.
  *
  * Pure, with no server import, so the server that works a slot out and the
  * dialog that draws it say the same words.
@@ -35,7 +33,7 @@ export function startOnWords(day: string): string {
 /** The person's panel, at the end of Move to. */
 export const START_AT_ANOTHER_TIME = "Start a group at another time";
 
-/** A free slot on the Week view, pointed at, with "{n} of {m} can make it" under it (`canMakeHint`, the times picture's own words). */
+/** A free slot on the Week view, pointed at, with "{n} of {m} can make it" under it (`canMakeHint`, the Times view's own words). */
 export const START_A_GROUP_HERE = "Start a group here";
 
 /** What a free hour's button says to a screen reader after its count: "Start a group here: {day}, {from} to {to}." */
@@ -106,9 +104,9 @@ export function slotCountParts(input: {
 }
 
 /**
- * Under the count when fewer than three could be put in (the coordinator's
- * words; nothing is refused): "{n} people is too few for a group to run. You
- * can still start it.", "1 person is …" for one.
+ * Under the count when fewer than three could be put in (nothing is
+ * refused): "{n} people is too few for a group to run. You can still start
+ * it.", "1 person is …" for one.
  */
 export function tooFewWords(people: number): string {
   return `${people} ${people === 1 ? "person" : "people"} is too few for a group to run. You can still start it.`;
@@ -125,6 +123,19 @@ export const CHOOSE_A_CAMPUS = "Choose Jubilee, University Park, Sutton Boningto
 export function heldBackRefusalWords(names: readonly string[]): string {
   return `${listWords(names) || "Somebody"} ${names.length > 1 ? "are" : "is"} held back. Reload the board to see where they stand.`;
 }
+
+/**
+ * The start route's refusal of a list that names somebody already in a group
+ * (the hold route's sentence, naming them): "{name} is in a group now. Reload
+ * the board to see where they are."; for two or more, "{a} and {b} are each in
+ * a group now. …".
+ */
+export function placedRefusalWords(names: readonly string[]): string {
+  return `${listWords(names) || "Somebody"} ${names.length > 1 ? "are each" : "is"} in a group now. Reload the board to see where they are.`;
+}
+
+/** `startGroup` was called without the start being asked and cleared first: nothing is made. */
+export const START_NOT_ASKED = "Reload the board and start the group again.";
 
 /** Under somebody who could come from another campus: "From {their main campus}". */
 export function fromCampusWords(campus: GroupCampus): string {

@@ -123,6 +123,21 @@ export function seenOf(bars: readonly ShownBar[]): { uid: string; kinds: Placing
   return [...byUid].map(([uid, kinds]) => ({ uid, kinds }));
 }
 
+/** A question the route asked after a press: its bars, for the slot and the name then on screen. */
+export type Asked = { query: string; name: string; bars: ShownBar[] };
+
+/**
+ * The route's question, while it still applies: for the slot and the very
+ * name on screen when it came back, and only while people are put in; never
+ * twice what the shown bars already say. A name changed since drops it, so no
+ * bar names a group as it no longer is; the next press does not name it as
+ * shown, and the route asks again with the new name.
+ */
+export function questionBars(asked: Asked | null, now: { query: string | null; name: string; putIn: boolean }, shown: readonly ShownBar[]): ShownBar[] {
+  if (!asked || !now.putIn || asked.query !== now.query || asked.name !== now.name) return [];
+  return asked.bars.filter((bar) => !shown.some((each) => each.uid === bar.uid && each.kind === bar.kind));
+}
+
 /** "Start the group" can be pressed: a day, a start and a campus chosen, who could come read for them, a name, and places that read as a number or none. */
 export function readyToStart(input: { weekday: number | null; from: number | null; campus: GroupCampus | null; slotRead: boolean; name: string; places: number | null | undefined }): boolean {
   return input.weekday !== null && input.from !== null && input.campus !== null && input.slotRead && input.name.trim() !== "" && input.places !== undefined;
@@ -204,8 +219,8 @@ export default function StartGroupDialog({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [answer, setAnswer] = useState<StartAnswer | null>(null);
-  // The route's question after a press: the bars it found that were not shown, for the slot then on screen.
-  const [asked, setAsked] = useState<{ query: string; bars: ShownBar[] } | null>(null);
+  // The route's question after a press: the bars it found that were not shown, for the slot and name then on screen.
+  const [asked, setAsked] = useState<Asked | null>(null);
 
   // The question for who could come, while a day, a start and a campus are chosen.
   const query =
@@ -240,7 +255,7 @@ export default function StartGroupDialog({
   const over = typeof placesNumber === "number" && holding > placesNumber ? placesLeftWords(holding, placesNumber) : null;
   // The board's bars for the people it would put in, and any the route asked after a press for this same slot.
   const shownBars = slot && putIn && weekday !== null ? barsFor(people, { name: name.trim(), weekday, campus }) : [];
-  const askedBars = asked && putIn && asked.query === query ? asked.bars.filter((bar) => !shownBars.some((each) => each.uid === bar.uid && each.kind === bar.kind)) : [];
+  const askedBars = questionBars(asked, { query, name, putIn }, shownBars);
   const bars = [...shownBars, ...askedBars];
   const facilitatorLine = facilitatorUid && slot ? (slot.facilitators.find((each) => each.uid === facilitatorUid)?.line ?? null) : null;
   const nameOf = (uid: string) =>
@@ -271,7 +286,7 @@ export default function StartGroupDialog({
       // A warning that was not shown: the question, nothing made. Shown as a bar; the next press names it.
       const question = response.status === 409 ? startWarningsFrom(body.warnings) : [];
       if (question.length > 0 && query !== null) {
-        setAsked({ query, bars: question });
+        setAsked({ query, name, bars: question });
         return;
       }
       if (!response.ok || body.ok !== true) {

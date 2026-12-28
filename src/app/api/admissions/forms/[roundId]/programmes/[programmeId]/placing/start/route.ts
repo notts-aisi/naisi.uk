@@ -31,10 +31,12 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *
  * BEFORE ANYTHING IS MADE, for the people it would put in, the placing
  * board's own questions, read behind the placing reader's gate
- * (`askBeforeStart`): each holds a place for placing (a place that has ended
- * does not) and is in no group, else the hold route's refusals; nobody is held
- * back (the board's rule), else "{name} is held back. Reload the board to see
- * where they stand."; and every warning the board's rules find for the new
+ * (`askBeforeStart`, whose cleared answer `startGroup` requires): each holds
+ * a place for placing (a place that has ended does not), else the hold
+ * route's "They don’t hold a place on this course now. …", one sentence for
+ * every such id; each is in no group, else "{name} is in a group now. …";
+ * nobody is held back (the board's rule), else "{name} is held back. Reload
+ * the board to see where they stand."; and every warning the board's rules find for the new
  * group (a campus they said they cannot get to, two groups of theirs at once)
  * was shown, else 409 with the question (`{ error, warnings }`, the board's
  * bars) and NOTHING made: no group, no facilitator, nobody placed. A press
@@ -96,7 +98,7 @@ export async function POST(req: Request, ctx: Ctx) {
     );
   }
 
-  const result = await startGroup(db, view.run.id, parsed.value, startDoorsFor(req));
+  const result = await startGroup(db, view.run.id, parsed.value, startDoorsFor(req), asked);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   const answer: GroupStartedAnswer = {
     ok: true,
