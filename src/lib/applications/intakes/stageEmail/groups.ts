@@ -32,6 +32,11 @@ export type StageFact = {
   invited: boolean;
   /** The stored `reply` says the person answered, readable or not. */
   replyGiven: boolean;
+  /**
+   * Staff ended the place it gave (`placeEnded`: taken off the course, or recorded as having left it). Such a place
+   * awaits no reply and is held by nobody, so it is in no group that means holding a place.
+   */
+  placeEnded: boolean;
   /** The decision, in the form the stage function takes. */
   decision: StageInput["decision"];
 };
@@ -48,7 +53,8 @@ export function inGroup(group: StageGroup, fact: StageFact, taking: boolean): bo
     case "everyone":
       return sent;
     case "accepted-no-reply":
-      return sent && fact.resultOutcome === "accept" && !fact.replyGiven;
+      // An ended place awaits no reply: their own email said it has ended.
+      return sent && fact.resultOutcome === "accept" && !fact.replyGiven && !fact.placeEnded;
     case "in-review":
     case "on-hold": {
       if (!sent || fact.resultWasSent) return false;

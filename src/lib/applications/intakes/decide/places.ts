@@ -18,7 +18,9 @@ import { holdsAPlace } from "./state";
  *    applications: a sent acceptance that was not given back ("I can’t make
  *    it"), or an invitation that was accepted. A second place is a place
  *    held on this intake like any other. A reversal clears the result, so a
- *    reversed acceptance holds nothing.
+ *    reversed acceptance holds nothing, and a place staff ended (taken off
+ *    the course, or recorded as having left it: `placeEnded`) holds nothing
+ *    until they are put back.
  *  - COMING is those of them that said so: "I’m coming" to an acceptance, or
  *    an accepted invitation (taking it up is the saying).
  *  - No number set (`places` null) means nothing is ever checked against it.
@@ -48,7 +50,7 @@ export type PlacesCount = {
   coming: number;
 };
 
-type Counted = Pick<IntakeApplicationDoc, "termId" | "intakeId" | "uid" | "result" | "reply">;
+type Counted = Pick<IntakeApplicationDoc, "termId" | "intakeId" | "uid" | "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] };
 
 /** Whether a place held has been answered "coming": "I’m coming", or an invitation taken up. */
 function saysComing(app: Counted): boolean {

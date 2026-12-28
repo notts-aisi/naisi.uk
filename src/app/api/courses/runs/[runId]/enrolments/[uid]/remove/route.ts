@@ -7,13 +7,45 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
 import { leavePathFor } from "@/lib/courses/leaving";
-import { readNamingProgramme } from "@/lib/courses/programmeLead";
+import { readRunLead } from "@/lib/courses/programmeLead";
 import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
 import { gaveBackOnTheRun } from "@/lib/courses/takeOff/gaveBack";
+import { courseForFlag, intakeHistoryRow, namingOfRun, openLeavingSurvey, type LeavingSurveyOnRow } from "@/lib/courses/takeOff/intake";
+import {
+  ALREADY_OFF_COURSE,
+  FLAG_REASON_LIMIT,
+  INTAKE_REFUSAL,
+  TAKE_OFF_FLAG_KINDS,
+  TAKE_OFF_HOWS,
+  TEAM_REASON_LIMIT,
+  cleanTeamReason,
+  flagPart,
+  intakeSheetWords,
+  surveyPart,
+  surveyNotAddedWords,
+  type IntakePress,
+  type TakeOffFlagKind,
+  type TakeOffHow,
+} from "@/lib/courses/takeOff/intakeWords";
 import { takeOffLimitRefusal, takeOffLimitsIn } from "@/lib/courses/takeOff/limits";
+import { endPlace, readPlaceToEnd } from "@/lib/courses/takeOff/placeEnded";
 import { planTakeOff, type TakeOffPlan } from "@/lib/courses/takeOff/plan";
 import { sendTakeOffEmails } from "@/lib/courses/takeOff/send";
 import { ALREADY_OFF, FINISHED, ROW_CLOSES_TOO, changedWords, doneWords, historyWords, parseTakeOffLine, sheetWords } from "@/lib/courses/takeOff/words";
+import {
+  addFlagEntry,
+  cleanReason,
+  defaultLookAgainOn,
+  flagActorName,
+  flagToday,
+  mintFlagEntryId,
+  normalizeMemberConductFlag,
+  parseFlagInput,
+  storedFlagDoc,
+  type FlagInput,
+} from "@/lib/firestore/memberConductFlags";
+import { openConductFlagRecorded } from "@/lib/firestore/recordOpenings";
+import { reachLeaver, type Reached } from "@/lib/surveys/leaving";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
@@ -156,6 +188,47 @@ import { visitLimitRefusal, visitLimitsIn } from "@/lib/courses/visit/limits";
  * is), and then removed like anybody else, as leaving asks of them too
  * (`leavePathFor`). Asked of the run's groups inside the transaction, so an
  * appointment made while this runs makes it run again.
+ *
+ * ── AN INTAKE'S COURSE ──────────────────────────────────────────────────────
+ * For a run an intake of a per-course term names (`namingOfRun`, from the
+ * term's own kind, never from the request), the same question and press do
+ * more, and everything above still holds. Every other run is answered
+ * exactly as before, and a body carrying any of the fields below is refused
+ * there as any unknown field is.
+ *
+ *  - WHO: an admin, or the intake's lead with standing. A run's track lead
+ *    who is neither is refused (403), whoever the person is.
+ *  - THE PRESS SAYS WHICH IT IS AND WHY: `how` ("left", they asked to leave;
+ *    "taken-off", the team's choice) and `reason` (the team's, needed, one
+ *    line, at most 300). A press without either is refused (400), so no door
+ *    takes somebody off an intake without a reason kept. `survey` sends the
+ *    leaving survey, and `flag` (an admin's alone) sets a flag.
+ *  - THE SEAT: "taken-off" is exactly the take-off above. "left" is what
+ *    leaving writes (`withdrawn`, the day, no reason of theirs, the group
+ *    kept and its count down by one, the online words of visits still to
+ *    come gone), with who recorded it (`leaveRecordedByUid`), and the same
+ *    people are told as for a take-off, visit hosts included: a withdrawn
+ *    seat is due at no session. NEVER A REASON ON THE SEAT, which its owner
+ *    can read once told.
+ *  - THE PERSON'S APPLICATION: on their own intake application, when it
+ *    gave the place, `placeEnded` (how, when, who: no words), in the same
+ *    transaction, so the place stops counting as held. Putting them back on
+ *    the run clears it (the allocate route).
+ *  - ONE HISTORY ROW, whether or not the seat had a group
+ *    (`intakeHistoryRow`): the team's reason, what became of the leaving
+ *    survey, and whether an admin pressed. Read by the course's lead and
+ *    admins; a History drawn for anybody else keeps the row without why.
+ *  - THE LEAVING SURVEY, when chosen and open at the transaction: the
+ *    person's own row on it (`reachLeaver`) after the commit, and one line
+ *    with their own link in their email alone. Chosen while none is open:
+ *    409, and the sheet asks again.
+ *  - AN ADMIN'S FLAG, in the same transaction (`addFlagEntry`): about this
+ *    course, with the team's reason unless a different one was written,
+ *    never on the admin's own record. From anybody else it is refused (403)
+ *    before anything about the person is read. A record already full
+ *    records an opening first, then refuses the whole press.
+ *  - THE ANSWER is today's (`{ ok, emails, said }`), and never the reason or
+ *    anything of a flag.
  */
 
 type Ctx = { params: Promise<{ runId: string; uid: string }> };
@@ -217,6 +290,18 @@ function refuseWhatCannotGo(existing: Record<string, unknown>, place: CourseEnro
 }
 
 const BODY_FIELDS: readonly string[] = ["preview", "emails", "line", "closeRow"];
+/** What an intake's press adds: refused on every other run as any unknown field is. */
+const INTAKE_FIELDS: readonly string[] = ["how", "reason", "survey", "flag"];
+
+/** Where flags are kept: an admin's flag is set here, inside the take-off's own transaction. */
+const FLAGS_COLLECTION = "memberConductFlags";
+
+/** A record already holding as many flags as it can: refused after its opening is recorded. */
+class FlagRecordFull extends Error {
+  constructor(public refusal: string) {
+    super("flag record full");
+  }
+}
 
 /** Course run's take-off closes a row only for somebody who gave their place back. */
 const ROW_NOT_OPEN = "Their row on the run’s list isn’t open, so there’s nothing to close.";
@@ -230,9 +315,11 @@ const ROW_CLOSED: CourseApplicationStatus = "withdrawn";
  * showed and the line for the person; `closeRow: true` from Course run on
  * either. Null when it is malformed.
  */
-async function readBody(req: Request): Promise<{ preview: boolean; emails: number; line: unknown; closeRow: boolean } | null> {
+async function readBody(
+  req: Request,
+): Promise<{ preview: boolean; emails: number; line: unknown; closeRow: boolean; intake: Record<string, unknown> } | null> {
   const text = await req.text().catch(() => "");
-  if (!text.trim()) return { preview: false, emails: 0, line: undefined, closeRow: false };
+  if (!text.trim()) return { preview: false, emails: 0, line: undefined, closeRow: false, intake: {} };
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -240,13 +327,91 @@ async function readBody(req: Request): Promise<{ preview: boolean; emails: numbe
     return null;
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  // Only the three fields the sheet sends, as a request's own body is held.
-  if (Object.keys(raw).some((key) => !BODY_FIELDS.includes(key))) return null;
+  // Only the fields the sheet sends, as a request's own body is held. An intake's four are kept apart, and refused
+  // by the caller wherever the run is not an intake's.
+  if (Object.keys(raw).some((key) => !BODY_FIELDS.includes(key) && !INTAKE_FIELDS.includes(key))) return null;
   const { preview, emails, line, closeRow } = raw as { preview?: unknown; emails?: unknown; line?: unknown; closeRow?: unknown };
   if (preview !== undefined && typeof preview !== "boolean") return null;
   if (emails !== undefined && !(typeof emails === "number" && Number.isInteger(emails) && emails >= 0)) return null;
   if (closeRow !== undefined && typeof closeRow !== "boolean") return null;
-  return { preview: preview === true, emails: typeof emails === "number" ? emails : 0, line, closeRow: closeRow === true };
+  const intake: Record<string, unknown> = {};
+  for (const key of INTAKE_FIELDS) if (key in raw) intake[key] = (raw as Record<string, unknown>)[key];
+  return { preview: preview === true, emails: typeof emails === "number" ? emails : 0, line, closeRow: closeRow === true, intake };
+}
+
+/**
+ * An intake's press, as its four fields say it, or the refusal: which it is
+ * and the team's reason are needed; the survey is a yes or no (none is no);
+ * the flag, when there is one, says its kind, its day, and its own reason or
+ * none (none copies the team's). The flag's day and kind are checked again
+ * with what it is about, as every flag is (`parseFlagInput`).
+ */
+function parseIntakePress(raw: Record<string, unknown>): { ok: true; value: IntakePress } | { ok: false; error: string } {
+  const how = raw.how;
+  if (typeof how !== "string" || !(TAKE_OFF_HOWS as readonly string[]).includes(how)) return { ok: false, error: INTAKE_REFUSAL.how };
+  if (typeof raw.reason === "string" && raw.reason.trim().length > TEAM_REASON_LIMIT) return { ok: false, error: INTAKE_REFUSAL.reasonLong };
+  const reason = cleanTeamReason(raw.reason);
+  if (!reason) return { ok: false, error: INTAKE_REFUSAL.reason };
+  if (reason.length > TEAM_REASON_LIMIT) return { ok: false, error: INTAKE_REFUSAL.reasonLong };
+  if (raw.survey !== undefined && typeof raw.survey !== "boolean") return { ok: false, error: INTAKE_REFUSAL.survey };
+  let flag: IntakePress["flag"] = null;
+  if (raw.flag !== undefined && raw.flag !== null) {
+    const given = raw.flag;
+    if (!given || typeof given !== "object" || Array.isArray(given)) return { ok: false, error: INTAKE_REFUSAL.flag };
+    const { kind, lookAgainOn, reason: own } = given as { kind?: unknown; lookAgainOn?: unknown; reason?: unknown };
+    if (typeof kind !== "string" || !(TAKE_OFF_FLAG_KINDS as readonly string[]).includes(kind)) return { ok: false, error: INTAKE_REFUSAL.flagKind };
+    if (typeof lookAgainOn !== "string") return { ok: false, error: INTAKE_REFUSAL.flag };
+    if (own !== undefined && own !== null && typeof own !== "string") return { ok: false, error: INTAKE_REFUSAL.flag };
+    if (typeof own === "string" && own.trim().length > FLAG_REASON_LIMIT) return { ok: false, error: INTAKE_REFUSAL.flagReasonLong };
+    flag = { kind: kind as TakeOffFlagKind, lookAgainOn, reason: typeof own === "string" ? own : null };
+  }
+  return { ok: true, value: { how: how as TakeOffHow, reason, survey: raw.survey === true, flag } };
+}
+
+/** An intake's seat that is off the course already: taken off, or recorded as having left. Never a facilitator's row. */
+function offTheCourseAlready(existing: Record<string, unknown>): boolean {
+  if (existing.role === "facilitator") return false;
+  return existing.status === "removed" || (existing.status === "withdrawn" && typeof existing.leaveRecordedByUid === "string" && existing.leaveRecordedByUid !== "");
+}
+
+/** What an intake's question says beyond the shared one, from the plan the preview made: the flag's part for an admin alone. */
+async function intakeQuestion(
+  db: NonNullable<ReturnType<typeof getAdminDb>>,
+  input: {
+    intake: NonNullable<Awaited<ReturnType<typeof namingOfRun>>["intake"]>;
+    naming: Awaited<ReturnType<typeof namingOfRun>>["naming"];
+    plan: TakeOffPlan;
+    actor: { uid: string };
+    isAdmin: boolean;
+    runId: string;
+    now: Date;
+  },
+) {
+  const { intake, plan, now } = input;
+  const facts = {
+    firstName: plan.facts.firstName,
+    groupName: plan.facts.groupName,
+    registerWeek: plan.registerWeek,
+    personEmailed: plan.facts.personEmailed,
+    facilitators: plan.facilitatorNames,
+    allFacilitators: plan.facts.facilitators.length >= plan.facts.groupFacilitators,
+    visits: plan.facts.visits,
+  };
+  const survey = await openLeavingSurvey(db, intake, now);
+  // For an admin: the flag's part, with the day a term ahead and the lead who can read the reason it copies. Never
+  // read, and absent from the answer, for anybody else.
+  let flag: ReturnType<typeof flagPart> | undefined;
+  if (input.isAdmin) {
+    const [course, lead] = await Promise.all([courseForFlag(db, intake, now), readRunLead(db, input.runId, input.naming)]);
+    if (course) {
+      flag = flagPart({
+        firstName: plan.facts.firstName,
+        leadFirstName: lead && lead.uid !== input.actor.uid ? lead.firstName : null,
+        lookAgainOn: defaultLookAgainOn(course.terms, flagToday(now)),
+      });
+    }
+  }
+  return intakeSheetWords({ facts, byAdmin: input.isAdmin, survey: survey ? { questions: survey.questions, minutes: survey.minutes } : null, ...(flag ? { flag } : {}) });
 }
 
 export async function POST(req: Request, ctx: Ctx) {
@@ -278,13 +443,30 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!stored) return NextResponse.json({ error: "Run not found" }, { status: 404 });
   const run = stored;
 
-  // The body first: a malformed one gets the one answer, whoever the uid is.
+  // What every sentence calls the run (the programme that names it, or the course), and whether that programme is
+  // an intake of a per-course term: decided from the term, never from the request.
+  const { naming, intake } = await namingOfRun(db, runId);
+  // An intake's course is taken off by an admin or its lead, never by a track lead of the run alone.
+  if (intake && !isAdmin && !staffing.leadOf) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  // The body first: a malformed one gets the one answer, whoever the uid is. An intake's fields on any other run are
+  // as malformed as any unknown field.
   const body = await readBody(req);
   if (!body) return NextResponse.json({ error: "Expected no body, or a JSON object." }, { status: 400 });
+  if (!intake && Object.keys(body.intake).length > 0) return NextResponse.json({ error: "Expected no body, or a JSON object." }, { status: 400 });
   const typed = parseTakeOffLine(body.line);
   if (!typed.ok) return NextResponse.json({ error: typed.error }, { status: 400 });
   // Closing a row on the run's own list is Course run's, an admin's section.
   if (body.closeRow && !isAdmin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // A flag is an admin's alone, and never on their own record: refused before anything about the person is read.
+  if (intake && body.intake.flag !== undefined && body.intake.flag !== null) {
+    if (!isAdmin) return NextResponse.json({ error: INTAKE_REFUSAL.flagAdmin }, { status: 403 });
+    if (uid === actor.uid) return NextResponse.json({ error: INTAKE_REFUSAL.flagOwn }, { status: 400 });
+  }
+  // An intake's press says which it is and why, or it is refused: no door takes somebody off without a reason kept.
+  const pressed = intake && !body.preview ? parseIntakePress(body.intake) : null;
+  if (pressed && !pressed.ok) return NextResponse.json({ error: pressed.error }, { status: 400 });
+  const press = pressed && pressed.ok ? pressed.value : null;
 
   // A person whose row the board does not serve this caller is answered as a uid with no place, before
   // anything about them is read: the preview's sentences and the press's emails alike.
@@ -299,8 +481,6 @@ export async function POST(req: Request, ctx: Ctx) {
     .collection("courseEnrolments")
     .doc(courseEnrolmentId(runId, uid));
 
-  // What every sentence calls the run: the programme that names it, or the course.
-  const naming = await readNamingProgramme(db, runId);
   const programmeName = naming?.shortName || run.courseTitle.trim() || "the run";
   const fallbackName = row?.displayName ?? "";
 
@@ -309,6 +489,19 @@ export async function POST(req: Request, ctx: Ctx) {
   // the top). A round that is no longer a form has no place on it to give
   // back, and the removal goes ahead without it.
   const now = new Date();
+  // An admin's flag, about this course, checked as every flag is (`parseFlagInput`) before the transaction: its
+  // kind, its day, and its reason, the team's unless a different one was written.
+  let flagInput: FlagInput | null = null;
+  if (intake && press?.flag) {
+    const course = await courseForFlag(db, intake, now);
+    const about = course?.about ?? { termId: intake.termId, intakeId: intake.intakeId, courseId: run.courseId || null, runId, label: programmeName.slice(0, 120) };
+    const parsedFlag = parseFlagInput(
+      { kind: press.flag.kind, about: { kind: "course", ...about }, reason: cleanReason(press.flag.reason ?? press.reason), lookAgainOn: press.flag.lookAgainOn },
+      flagToday(now),
+    );
+    if (!parsedFlag.ok) return NextResponse.json({ error: parsedFlag.error }, { status: 400 });
+    flagInput = parsedFlag.value;
+  }
   const leaving = await leavePathFor(db, run, uid, now);
   const fromForm = "path" in leaving && leaving.path.kind === "form" ? leaving.path : null;
   const form = fromForm ? await loadForm(db, fromForm.roundId) : null;
@@ -331,6 +524,8 @@ export async function POST(req: Request, ctx: Ctx) {
     }
     const existing = snap.data() ?? {};
     const place = normalizeCourseEnrolment(snap.id, existing);
+    // An intake's course: somebody taken off, or recorded as having left, is off it already.
+    if (intake && offTheCourseAlready(existing)) return NextResponse.json({ error: ALREADY_OFF_COURSE }, { status: 409 });
     try {
       refuseWhatCannotGo(existing, place, groupsNow, runId, uid);
     } catch (err) {
@@ -361,6 +556,8 @@ export async function POST(req: Request, ctx: Ctx) {
         ? ((await takeOffLimitRefusal(db, runId, { uid, firstName: plan.facts.firstName }, actor.uid)) ??
           (plan.visits.emails > 0 ? await visitLimitRefusal(db, runId, uid, actor.uid) : null))
         : null;
+    // An intake's course: which it is, why, the leaving survey and, for an admin, the flag.
+    const question = intake ? await intakeQuestion(db, { intake, naming, plan, actor, isAdmin, runId, now }) : null;
     return NextResponse.json({
       ok: true,
       preview: {
@@ -370,6 +567,7 @@ export async function POST(req: Request, ctx: Ctx) {
         // From Course run: the one sentence more, that this cannot be undone.
         ...(body.closeRow ? { closesRow: ROW_CLOSES_TOO } : {}),
         limit,
+        ...(question ? { intake: question } : {}),
       },
     });
   }
@@ -377,9 +575,13 @@ export async function POST(req: Request, ctx: Ctx) {
   // What the transaction read and decided, for the emails after the commit.
   let planned: TakeOffPlan | null = null;
   let asked = false;
+  // An intake's course: whether the leaving survey was open at the transaction and chosen.
+  let surveyChosen = false;
+  const flagRef = flagInput ? db.collection(FLAGS_COLLECTION).doc(uid) : null;
   try {
     await db.runTransaction(async (tx) => {
       planned = null;
+      surveyChosen = false;
       const [snap, runGroups, rowNow] = await Promise.all([
         tx.get(enrolmentRef),
         // One equality on one field: who facilitates the run's groups.
@@ -397,6 +599,8 @@ export async function POST(req: Request, ctx: Ctx) {
       }
       const stored = normalizeCourseEnrolment(snap.id, existing);
       const groups = runGroups.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}));
+      // An intake's course: a second press for somebody off it already writes nothing and emails nobody.
+      if (intake && offTheCourseAlready(existing)) return;
       refuseWhatCannotGo(existing, stored, groups, runId, uid);
 
       const status = existing.status as CourseEnrolmentStatus;
@@ -449,6 +653,27 @@ export async function POST(req: Request, ctx: Ctx) {
       if (limits?.refusal) throw new RemoveError(limits.refusal, 429);
       const visitLimits = plan.visits.emails > 0 ? await visitLimitsIn(tx, db, runId, uid, actor.uid) : null;
       if (visitLimits?.refusal) throw new RemoveError(visitLimits.refusal, 429);
+
+      // AN INTAKE'S COURSE, every read before the first write: the person's own application when it gave the place,
+      // whether this intake has a leaving survey open now, and for an admin's flag the account and its record.
+      const placeToEnd = intake ? await readPlaceToEnd(tx, db, intake, uid) : null;
+      const survey = intake ? await openLeavingSurvey(db, intake, now, tx) : null;
+      if (press?.survey && !survey) throw new RemoveError(INTAKE_REFUSAL.surveyShut, 409);
+      // With no address the survey's link has nowhere to go: the sheet showed it shut, and the press is refused.
+      if (press?.survey && !plan.facts.personEmailed) {
+        throw new RemoveError(surveyPart({ firstName: plan.facts.firstName, survey, personEmailed: false }).shut ?? INTAKE_REFUSAL.surveyShut, 409);
+      }
+      const leavingSurvey: LeavingSurveyOnRow = !survey ? "none-open" : press?.survey ? "sent" : "not-sent";
+      let flagEntries: ReturnType<typeof normalizeMemberConductFlag>["entries"] | null = null;
+      if (flagRef && flagInput) {
+        const [member, record] = await tx.getAll(db.collection("users").doc(uid), flagRef);
+        if (!member.exists) throw new RemoveError("No member with that id.", 404);
+        const current = normalizeMemberConductFlag(uid, record.exists ? (record.data() ?? {}) : {}, flagToday(now));
+        const next = addFlagEntry(current.entries, flagInput, { uid: actor.uid, name: flagActorName(actor.displayName) }, now, mintFlagEntryId(current.entries.map((entry) => entry.id)));
+        if (!next.ok) throw new FlagRecordFull(next.error);
+        flagEntries = next.entries;
+      }
+
       limits?.write();
       visitLimits?.write();
 
@@ -480,36 +705,49 @@ export async function POST(req: Request, ctx: Ctx) {
         .sort((a, b) => a.weekNumber - b.weekNumber)
         // Within the stored list's bound, the latest weeks kept: the latest mark is the one asked.
         .slice(-GROUPS_BY_WEEK_LIMITS.entries);
-      tx.update(enrolmentRef, {
-        status: "removed" satisfies CourseEnrolmentStatus,
-        groupId: null,
-        // The stamp certifies "emailed about their current group"; there is
-        // no current group any more, and a future re-placement must earn a
-        // fresh placement email on the next publish.
-        allocatedEmailAt: FieldValue.delete(),
-        // And the group it was about, beside it, as every writer that
-        // clears the stamp clears it.
-        toldGroupId: FieldValue.delete(),
-        // An answer about the group's time was about a group they are no
-        // longer in.
-        timeAnswer: FieldValue.delete(),
-        // And the record of which group they were in from which week: with
-        // no group it would disagree with the place.
-        groupsByWeek: FieldValue.delete(),
-        // And any one-week visit to another group's session still to come:
-        // somebody taken off the run goes to no session of it.
-        visits: FieldValue.delete(),
-        ...(visitsWhenRemoved.length > 0 ? { visitsWhenRemoved } : {}),
-        // WHEN THEY WERE TAKEN OFF, in the field leaving writes, so the
-        // programme's Overview, its Attendance tab and the register say
-        // "Left Fri 13 Nov" for both kinds of leaving. Somebody who left by
-        // themselves never reaches this write (refused above), so the day
-        // they left is never overwritten.
-        droppedOutAt: FieldValue.serverTimestamp(),
-        // AND WHO, for Course run's "Taken off the programme".
-        removedByUid: actor.uid,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      if (intake && press?.how === "left") {
+        // "THEY'VE LEFT", recorded by staff: what leaving writes to the seat (`leaveRun`), with who recorded it.
+        // The group, Publish's stamp and any visit stay on the place as its record; no reason of theirs, and never
+        // the team's, which its owner could read here.
+        tx.update(enrolmentRef, {
+          status: "withdrawn" satisfies CourseEnrolmentStatus,
+          droppedOutAt: FieldValue.serverTimestamp(),
+          dropOutReason: null,
+          leaveRecordedByUid: actor.uid,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } else {
+        tx.update(enrolmentRef, {
+          status: "removed" satisfies CourseEnrolmentStatus,
+          groupId: null,
+          // The stamp certifies "emailed about their current group"; there is
+          // no current group any more, and a future re-placement must earn a
+          // fresh placement email on the next publish.
+          allocatedEmailAt: FieldValue.delete(),
+          // And the group it was about, beside it, as every writer that
+          // clears the stamp clears it.
+          toldGroupId: FieldValue.delete(),
+          // An answer about the group's time was about a group they are no
+          // longer in.
+          timeAnswer: FieldValue.delete(),
+          // And the record of which group they were in from which week: with
+          // no group it would disagree with the place.
+          groupsByWeek: FieldValue.delete(),
+          // And any one-week visit to another group's session still to come:
+          // somebody taken off the run goes to no session of it.
+          visits: FieldValue.delete(),
+          ...(visitsWhenRemoved.length > 0 ? { visitsWhenRemoved } : {}),
+          // WHEN THEY WERE TAKEN OFF, in the field leaving writes, so the
+          // programme's Overview, its Attendance tab and the register say
+          // "Left Fri 13 Nov" for both kinds of leaving. Somebody who left by
+          // themselves never reaches this write (refused above), so the day
+          // they left is never overwritten.
+          droppedOutAt: FieldValue.serverTimestamp(),
+          // AND WHO, for Course run's "Taken off the programme".
+          removedByUid: actor.uid,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
       if (place) givePlaceBack(tx, place);
       if (closing) {
         tx.update(rowRef, {
@@ -535,9 +773,34 @@ export async function POST(req: Request, ctx: Ctx) {
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
+      if (intake && press) {
+        // The place on their own intake application ends with the seat: no words.
+        if (placeToEnd) endPlace(tx, placeToEnd, press.how, actor.uid);
+        // One History row, group or none, with the team's reason. Never the line typed for the person.
+        tx.create(
+          db.collection(COURSE_AUDIT_COLLECTION).doc(),
+          intakeHistoryRow({
+            how: press.how,
+            run,
+            group: plan.group,
+            courseName: programmeName,
+            actor: { uid: actor.uid, displayName: actor.displayName ?? "" },
+            // In full, as the question's title names them to the staff who read the History.
+            personName: plan.facts.personName,
+            subjectUid: uid,
+            reason: press.reason,
+            emailed: plan.emails,
+            leavingSurvey,
+            byAdmin: isAdmin,
+          }),
+        );
+        // An admin's flag, in the same act.
+        if (flagRef && flagEntries) tx.set(flagRef, storedFlagDoc(uid, flagEntries, now));
+        surveyChosen = leavingSurvey === "sent";
+      }
       // One line on the group's History, under People. Never the line typed
       // for the person.
-      if (plan.group) {
+      else if (plan.group) {
         tx.create(
           db.collection(COURSE_AUDIT_COLLECTION).doc(),
           groupHistoryRow({
@@ -552,11 +815,19 @@ export async function POST(req: Request, ctx: Ctx) {
         );
       }
       planned = plan;
-      asked = askedOf(stored);
+      // "They've left" is what they asked for: their email says so, as it does for somebody who gave it back.
+      asked = (intake !== null && press?.how === "left") || askedOf(stored);
     });
   } catch (err) {
     if (err instanceof RemoveError) {
       return NextResponse.json({ error: err.message, ...(err.emails !== null ? { emails: err.emails } : {}) }, { status: err.status });
+    }
+    if (err instanceof FlagRecordFull) {
+      // "This record is full" says how many flags a named person has: an opening of their record, recorded before it
+      // is said, and when it cannot be recorded the refusal says nothing of the record. Nothing was written or sent.
+      const opened = await openConductFlagRecorded(db, { actorUid: actor.uid, actorName: flagActorName(actor.displayName), subjectUid: uid, where: "record" }, async () => true);
+      if (!opened.ok) return NextResponse.json({ error: "Couldn't remove that enrolment." }, { status: 500 });
+      return NextResponse.json({ error: err.refusal }, { status: 409 });
     }
     console.error("[courses remove] transaction failed", runId, uid, err);
     return NextResponse.json({ error: "Couldn't remove that enrolment." }, { status: 500 });
@@ -564,7 +835,7 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const done = planned as TakeOffPlan | null;
   // Already off the run: nothing was written, and nobody is emailed again.
-  if (!done) return NextResponse.json({ ok: true, emails: { sent: 0, suppressed: 0, failed: 0 }, said: `${ALREADY_OFF} Nobody was emailed.` });
+  if (!done) return NextResponse.json({ ok: true, emails: { sent: 0, suppressed: 0, failed: 0 }, said: `${intake ? ALREADY_OFF_COURSE : ALREADY_OFF} Nobody was emailed.` });
 
   // Post-commit, best-effort: drop them from the cohort channel so run
   // announcements stop. Failure is acceptable degradation: the removal
@@ -602,8 +873,25 @@ export async function POST(req: Request, ctx: Ctx) {
     console.warn("[courses remove] cohort unsubscribe failed", runId, uid, err);
   }
 
+  // An intake's leaving survey, when chosen and open at the transaction: their own row and link, made now, after the
+  // commit. Somebody who already has a row keeps it; somebody who answered it already is not asked again. When it
+  // cannot be made, their email goes without the line and what the press came to says so.
+  let surveyLink: string | null = null;
+  let surveyMissed = false;
+  // Set inside the transaction's callback, which the compiler does not follow.
+  if (intake && (surveyChosen as boolean)) {
+    let reached: Reached | null = null;
+    try {
+      reached = await reachLeaver(db, { roundId: intake.termId, programmeId: intake.intakeId, uid, now });
+    } catch (err) {
+      console.error("[courses remove] leaving survey row failed", runId, uid, err);
+    }
+    if (reached?.link && !reached.answered) surveyLink = reached.link;
+    else if (!reached?.answered) surveyMissed = true;
+  }
+
   // The person, their group's facilitators and each visit's host's, told after the commit.
-  const emails = await sendTakeOffEmails(done, { actorUid: actor.uid, runId, runLabel: run.label, asked, line: typed.value });
+  const emails = await sendTakeOffEmails(done, { actorUid: actor.uid, runId, runLabel: run.label, asked, line: typed.value, surveyLink });
   const said = doneWords({
     firstName: done.facts.firstName,
     programmeName,
@@ -612,5 +900,5 @@ export async function POST(req: Request, ctx: Ctx) {
     emails: done.emails,
     sent: emails.sent,
   });
-  return NextResponse.json({ ok: true, emails, said });
+  return NextResponse.json({ ok: true, emails, said: surveyMissed ? `${said} ${surveyNotAddedWords(done.facts.firstName)}` : said });
 }

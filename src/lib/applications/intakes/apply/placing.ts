@@ -11,7 +11,10 @@ import type { IntakeApplicationDoc } from "./model";
  * offered a place who has not answered is not placed and is not counted. A
  * place no offer and no invitation gave (their learner's seat on the run, or
  * their accepted row on it) holds the same way. The seat decides once there
- * is one: a seat they left, were taken off or finished holds nothing.
+ * is one: a seat they left, were taken off or finished holds nothing. A place
+ * staff ended on their own application (`placeEnded`: taken off the course,
+ * or recorded as having left it) holds nothing either, whatever else is
+ * stored, as `holdsAPlace` reads it.
  *
  * This is the Everybody list's rule (`intakeSentPlace`, `sentWithoutOffer`
  * and `placeOf`) asked of one person, written here because the person's own
@@ -51,11 +54,13 @@ function sentOf(application: Pick<IntakeApplicationDoc, "result" | "reply"> | nu
  * the run (a place handed over or made by hand).
  */
 export function placingHoldOf(
-  application: Pick<IntakeApplicationDoc, "result" | "reply"> | null,
+  application: (Pick<IntakeApplicationDoc, "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] }) | null,
   seat: PlacingSeat | null,
   isLiveGroup: (groupId: string) => boolean,
   acceptedRow: boolean,
 ): PlacingHold {
+  // A place staff ended is held by nobody for placing: no page asks them when they are free.
+  if (application?.placeEnded) return null;
   // A place nothing was sent for is held by the run alone: their seat, or their accepted row.
   const sent = sentOf(application) ?? (seat !== null || acceptedRow ? "coming" : null);
   if (sent === null) return null;
@@ -83,6 +88,9 @@ export function freeConfirmPath(termId: string, intakeId: string): string {
  * that is gone). Once they have said yes, the place is held whatever group
  * the seat names, so no list of groups is asked.
  */
-export function offersTheWayIn(application: Pick<IntakeApplicationDoc, "result" | "reply"> | null, seat: PlacingSeat | null): boolean {
+export function offersTheWayIn(
+  application: (Pick<IntakeApplicationDoc, "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] }) | null,
+  seat: PlacingSeat | null,
+): boolean {
   return placingHoldOf(application, seat, () => false, false) !== null;
 }

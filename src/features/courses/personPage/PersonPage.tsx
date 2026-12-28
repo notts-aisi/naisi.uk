@@ -49,6 +49,7 @@ import {
   YOUR_FEEDBACK,
   YOUR_FEEDBACK_NONE,
 } from "@/lib/courses/personPage/words";
+import TakeOffDoor from "@/features/courses/takeOff/TakeOffDoor";
 import JoinedWeekControl from "./JoinedWeekControl";
 import styles from "./personPage.module.css";
 
@@ -419,7 +420,20 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
                 </div>
               ))}
             </dl>
-            {view.visit || view.move ? (
+            {view.ended ? (
+              // How their place ended, when staff ended it, and the team's reason: the course's lead's and admins'.
+              <div className={styles.answer}>
+                <p className={styles.line}>{view.ended.by}</p>
+                {view.ended.reason ? (
+                  <>
+                    <h3 className={styles.answerTitle}>{view.ended.heading}</h3>
+                    <p className={styles.line}>{view.ended.reason}</p>
+                    {view.ended.written ? <p className={styles.hint}>{view.ended.written}</p> : null}
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {view.visit || view.move || view.takeOff ? (
               <div className={styles.actions}>
                 {view.visit ? (
                   <Link href={view.visit.href} className={styles.button}>
@@ -430,6 +444,9 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
                   <Link href={view.move.href} className={styles.button}>
                     {view.move.label}
                   </Link>
+                ) : null}
+                {view.takeOff ? (
+                  <TakeOffDoor runId={view.takeOff.runId} uid={view.uid} label={view.takeOff.label} className={`${styles.button} ${styles.takeOff}`} />
                 ) : null}
               </div>
             ) : null}

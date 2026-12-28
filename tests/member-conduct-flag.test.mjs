@@ -558,6 +558,14 @@ const FLAG_READERS = new Map([
   ["features/applications/intakeReview/DecidePanel.tsx", { does: "screen", why: "draws nothing that decides until the marker's answer has come, and the marker in place of every control that decides" }],
   ["features/applications/intakeReview/DecidePanelSlot.tsx", { does: "screen", why: "the decide panel's place, and for an admin alone the Flags card beside the decision, closed until Open, on every application" }],
   ["features/applications/intakeReview/ReadyToSendScreen.tsx", { does: "screen", why: "a lead's Ready to send: nothing that sends or ticks Met on a row until the marker's POST has answered for it, and the rows it names show the pill and have no tick, no send and no Met" }],
+  [
+    "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+    {
+      does: "writes",
+      why:
+        "taking somebody off an intake's course sets an admin's flag about that course in the take-off's own transaction; a flag from anybody else is refused before the person is read, a full record records an opening before its refusal, and the answer is the take-off's own, never anything of a flag",
+    },
+  ],
 ]);
 /** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";
@@ -590,6 +598,18 @@ const MARKER_PLACES = [
   "features/applications/intakeReview/DecidePanelSlot.tsx",
   "features/applications/intakeReview/ReadyToSendScreen.tsx",
 ];
+/**
+ * A write outside the admin area, each with why: a route others may call, whose flag is an admin's alone and which
+ * refuses one from anybody else before anything about the person is read (held below, in its own code).
+ */
+const WRITERS_OUTSIDE_THE_ADMIN_AREA = new Map([
+  [
+    "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+    "an intake's lead may take somebody off too, so the route is the course's; only an admin's press may carry a flag, and the lead's is refused with the flags' own sentence first",
+  ],
+]);
+/** The take-off route, whose answers are its own (`{ ok, emails, said }`, the question, or an error), held by their own scan. */
+const TAKE_OFF_ROUTE = "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts";
 
 /** The trees whose mutating handlers are every one a flag's: each is a write or an opening. */
 const FLAG_ROUTE_TREES = ["app/api/admin/flags", "app/api/admin/members/[uid]/conduct-flag"];
@@ -604,6 +624,7 @@ const FLAG_HANDLERS = new Map([
   ["app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts#DELETE", "writes"],
   ["app/api/admin/members/[uid]/conduct-flag/open/route.ts#POST", "opens"],
   ["app/api/admin/flags/open/route.ts#POST", "opens"],
+  ["app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts#POST", "writes"],
 ]);
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -680,7 +701,7 @@ test("TREE: every file that reaches a flag is listed with its reason, both ways"
   for (const [path, { does, why }] of FLAG_READERS) {
     assert.ok(why.length >= 40, `${path}: a reason is missing or too short to be one`);
     assert.ok(
-      ADMIN_AREA.some((prefix) => path.startsWith(prefix)) || OWN_MODULES.includes(path) || MARKER_PLACES.includes(path),
+      ADMIN_AREA.some((prefix) => path.startsWith(prefix)) || OWN_MODULES.includes(path) || MARKER_PLACES.includes(path) || WRITERS_OUTSIDE_THE_ADMIN_AREA.has(path),
       `${path} is outside the admin area`,
     );
     assert.ok(["opens", "writes", "deletes", "log", "screen", "other", ...MARKER_KINDS].includes(does), `${path}: ${does} is not a kind of reader`);
@@ -934,13 +955,64 @@ function answerProblem(call, sf) {
   return `answers ${first.getText(sf)}`;
 }
 
+/**
+ * Why an answer the take-off route builds says more than its own: an error (a sentence, a constant, or what a
+ * refusal or a parse said, with at most the count of emails beside a 409 about it), `{ ok, emails, said }` with a
+ * count and a sentence, or the question (`{ ok, preview }`, today's keys and an intake's words). Or null. Its press
+ * may set an admin's flag; none of its answers carries anything of one.
+ */
+function takeOffAnswerProblem(call, sf) {
+  const [first] = call.arguments;
+  if (!first || !tsc.isObjectLiteralExpression(first)) return `answers ${first ? first.getText(sf) : "nothing"}, not an object written out`;
+  const names = first.properties.map((p) => (tsc.isSpreadAssignment(p) ? `...${p.expression.getText(sf)}` : p.name?.getText(sf)));
+  const valueOf = (name) => {
+    const prop = first.properties.find((p) => !tsc.isSpreadAssignment(p) && p.name?.getText(sf) === name);
+    return prop && tsc.isShorthandPropertyAssignment(prop) ? prop.name : prop?.initializer;
+  };
+  const constant = (text) => /^[A-Z][A-Z0-9_]*$/.test(text);
+  const plainError = (init) =>
+    Boolean(init) &&
+    (tsc.isStringLiteral(init) ||
+      tsc.isNoSubstitutionTemplateLiteral(init) ||
+      (tsc.isIdentifier(init) && constant(init.text)) ||
+      (tsc.isPropertyAccessExpression(init) && (constant(init.expression.getText(sf)) || ["error", "message", "refusal"].includes(init.name.text))));
+  const SAYS_A_FLAG = /flag|entries|normalizeMemberConductFlag|record\b/i;
+  if (names[0] === "error") {
+    if (!plainError(valueOf("error"))) return `an error that carries ${valueOf("error")?.getText(sf) ?? "something it names"}`;
+    const rest = names.slice(1);
+    if (rest.length === 0 || (rest.length === 1 && rest[0] === "...(err.emails !== null ? { emails: err.emails } : {})")) return null;
+    return `an error with ${rest.join(", ")} beside it`;
+  }
+  if (names.length === 3 && ["ok", "emails", "said"].every((name) => names.includes(name))) {
+    if (valueOf("ok")?.kind !== tsc.SyntaxKind.TrueKeyword) return `{ ok, emails, said } with ok ${valueOf("ok")?.getText(sf)}`;
+    const emails = valueOf("emails");
+    const counted =
+      (tsc.isIdentifier(emails) && emails.text === "emails") ||
+      (tsc.isObjectLiteralExpression(emails) && emails.properties.every((p) => tsc.isPropertyAssignment(p) && tsc.isNumericLiteral(p.initializer)));
+    if (!counted) return `emails built from ${emails?.getText(sf)}`;
+    if (SAYS_A_FLAG.test(valueOf("said")?.getText(sf) ?? "")) return `said built from ${valueOf("said")?.getText(sf)}`;
+    return null;
+  }
+  if (names.length === 2 && names.includes("ok") && names.includes("preview")) {
+    const preview = valueOf("preview");
+    if (!preview || !tsc.isObjectLiteralExpression(preview)) return `a question built from ${preview?.getText(sf)}`;
+    const ALLOWED = ["emails", "visits", "sheet", "limit", "...(body.closeRow ? { closesRow: ROW_CLOSES_TOO } : {})", "...(question ? { intake: question } : {})"];
+    const keys = preview.properties.map((p) => (tsc.isSpreadAssignment(p) ? `...${p.expression.getText(sf)}` : p.name?.getText(sf)));
+    const stray = keys.filter((key) => !ALLOWED.includes(key));
+    if (stray.length > 0) return `a question that also says ${stray.join(", ")}`;
+    if (SAYS_A_FLAG.test(preview.getText(sf))) return `a question built from ${preview.getText(sf).slice(0, 80)}`;
+    return null;
+  }
+  return `answers ${first.getText(sf)}`;
+}
+
 /** Every problem with what one write route answers: any answer built in the file, and anything a write handler returns. */
-function writeAnswerProblems(raw, methods) {
+function writeAnswerProblems(raw, methods, problemOf = answerProblem) {
   const { sf, handlers, unreadable } = mutatingHandlersOf(raw);
   const problems = unreadable.map((name) => `${name} is exported in a form this scan cannot read`);
   const visit = (node) => {
     if (tsc.isCallExpression(node) && /^(?:Next)?Response\.json$/.test(node.expression.getText(sf))) {
-      const why = answerProblem(node, sf);
+      const why = problemOf(node, sf);
       if (why) problems.push(why);
     }
     if (tsc.isNewExpression(node) && /^(?:Next)?Response$/.test(node.expression.getText(sf))) problems.push(`builds ${node.getText(sf).slice(0, 60)}`);
@@ -1015,8 +1087,54 @@ test("WRITES: every write answers { ok, id } or an error, and returns nothing el
   }
   assert.ok(writes.size >= 2, "the scan holds fewer write routes than there are");
   for (const [path, methods] of writes) {
+    // The take-off's answers are its own, held to them by their own scan; every other write keeps the { ok, id } rule.
+    if (path === TAKE_OFF_ROUTE) {
+      assert.deepEqual(writeAnswerProblems(TREE.get(path).raw, methods, takeOffAnswerProblem), [], `${path} answers more than its own keys or an error`);
+      continue;
+    }
     assert.deepEqual(writeAnswerProblems(TREE.get(path).raw, methods), [], `${path} answers more than { ok, id } or an error`);
   }
+});
+
+test("WRITES: the take-off's own scan lets through its answers and catches one that says more", () => {
+  const passes = [
+    "export async function POST() { return NextResponse.json({ ok: true, emails, said }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, emails: { sent: 0, suppressed: 0, failed: 0 }, said: `${ALREADY_OFF} Nobody was emailed.` }); }",
+    "export async function POST() { return NextResponse.json({ error: err.message, ...(err.emails !== null ? { emails: err.emails } : {}) }, { status: 409 }); }",
+    "export async function POST() { return NextResponse.json({ error: INTAKE_REFUSAL.flagAdmin }, { status: 403 }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, preview: { emails: plan.emails, sheet: sheetWords(plan.facts), limit, ...(question ? { intake: question } : {}) } }); }",
+  ];
+  for (const source of passes) assert.deepEqual(writeAnswerProblems(source, ["POST"], takeOffAnswerProblem), [], source);
+  for (const source of [
+    "export async function POST() { return NextResponse.json({ ok: true, id }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, emails, said, flag: entry }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, emails: flagEntries, said }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, emails, said: `${said} ${flagEntries.length}` }); }",
+    "export async function POST() { return NextResponse.json({ error: entry.reason }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, preview: { emails: plan.emails, flag: flagEntries } }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, preview: { emails: plan.emails, sheet: flagEntries } }); }",
+  ]) {
+    assert.notDeepEqual(writeAnswerProblems(source, ["POST"], takeOffAnswerProblem), [], `the scan let through: ${source}`);
+  }
+});
+
+test("WRITES: the one write outside the admin area refuses a flag from anybody but an admin, and on their own record", () => {
+  for (const [path, why] of WRITERS_OUTSIDE_THE_ADMIN_AREA) {
+    assert.ok(why.length >= 40, `${path}: a reason is missing or too short to be one`);
+    assert.equal(FLAG_READERS.get(path)?.does, "writes", `${path} is not listed as a write`);
+  }
+  const code = codeOf(...TAKE_OFF_ROUTE.split("/"));
+  // Refused before the person's row on the run is read, and the flag read and written only inside the transaction.
+  const refusal = code.indexOf("if (!isAdmin) return NextResponse.json({ error: INTAKE_REFUSAL.flagAdmin }, { status: 403 });");
+  assert.ok(refusal > 0, "the take-off does not refuse a flag from anybody but an admin");
+  assert.ok(refusal < code.indexOf("const rowSnap = await rowRef.get();"), "the person is read before a flag from a non-admin is refused");
+  assert.match(code, /if \(uid === actor\.uid\) return NextResponse\.json\(\{ error: INTAKE_REFUSAL\.flagOwn \}, \{ status: 400 \}\);/);
+  assert.match(code, /const FLAGS_COLLECTION = "memberConductFlags";/);
+  assert.match(code, /const flagRef = flagInput \? db\.collection\(FLAGS_COLLECTION\)\.doc\(uid\) : null;/);
+  assert.match(code, /const \[member, record\] = await tx\.getAll\(db\.collection\("users"\)\.doc\(uid\), flagRef\);/);
+  assert.match(code, /if \(flagRef && flagEntries\) tx\.set\(flagRef, storedFlagDoc\(uid, flagEntries, now\)\);/);
+  // A full record is an opening, recorded before the refusal says so.
+  assert.match(code, /openConductFlagRecorded\(db, \{ actorUid: actor\.uid, actorName: flagActorName\(actor\.displayName\), subjectUid: uid, where: "record" \}, async \(\) => true\)/);
 });
 
 test("WRITES: no flag route writes a person's own account document; every write is to the flags document", () => {
@@ -1029,6 +1147,8 @@ test("WRITES: no flag route writes a person's own account document; every write 
       assert.doesNotMatch(code, /\b(?:tx|batch|transaction)\.(?:set|update|create|delete)\(|\.(?:set|update|delete)\(\s*\{/, `${path} writes and is not listed as a write`);
       continue;
     }
+    // The take-off writes the seat, the run's records and the History beside the flag: its flag write is held above.
+    if (path === TAKE_OFF_ROUTE) continue;
     const targets = [...code.matchAll(/\b(?:tx|batch|transaction)\.(?:set|update|create|delete)\(\s*([\w.]+)/g)].map((m) => m[1]);
     assert.ok(targets.length > 0, `${path}: the scan found no write`);
     assert.deepEqual([...new Set(targets)], ["ref"], `${path} writes something besides the flags document`);

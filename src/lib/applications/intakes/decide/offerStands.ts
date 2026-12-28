@@ -130,26 +130,39 @@ export type PlaceStands =
   /** They accepted the place ("Accept my place", or an invitation taken up). */
   | { state: "accepted"; tone: "green"; on: Date | null }
   /** They gave it back ("Decline", "I can't make it", or "No thanks" to an invitation). */
-  | { state: "declined"; tone: "red"; on: Date | null };
+  | { state: "declined"; tone: "red"; on: Date | null }
+  /**
+   * Staff ended the place they held (`placeEnded`): recorded as having left at their request ("They've left"), or
+   * taken off by the team's choice. When, and the account of whoever recorded it, as their application keeps them.
+   */
+  | { state: "left" | "taken-off"; tone: "red"; on: Date | null; byUid: string | null };
 
-/** The Place pill's words, as the Offers view draws each state. */
+/** The Place pill's words, as the Offers view draws each state: an ended place in the People list's own words. */
 export const PLACE_PILL: Record<PlaceStands["state"], string> = {
   "not-emailed": "Not emailed",
   emailed: "Emailed, no answer",
   accepted: "Accepted",
   declined: "Declined",
+  left: "Left",
+  "taken-off": "Taken off",
 };
 
 /**
  * Where a person's place stands, from their own application: what was sent
- * (`result`) and what they answered (`reply`). It agrees with `holdsAPlace`:
- * a reply that cannot be read is no reply, so the place is still waiting.
- * `todayKey` is London's day, "YYYY-MM-DD", for whether the day to reply by
- * has gone.
+ * (`result`), what they answered (`reply`), and whether staff ended it
+ * (`placeEnded`, which comes before any answer: an ended place is never
+ * "Accepted"). It agrees with `holdsAPlace`: a reply that cannot be read is
+ * no reply, so the place is still waiting. `todayKey` is London's day,
+ * "YYYY-MM-DD", for whether the day to reply by has gone.
  */
-export function placeStandsOf(app: Pick<IntakeApplicationDoc, "result" | "reply">, todayKey: string): PlaceStands {
+export function placeStandsOf(
+  app: Pick<IntakeApplicationDoc, "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] },
+  todayKey: string,
+): PlaceStands {
   const result = app.result;
   if (!result || (result.outcome !== "accept" && result.outcome !== "invitation")) return { state: "not-emailed", tone: "grey" };
+  const ended = app.placeEnded ?? null;
+  if (ended) return { state: ended.how, tone: "red", on: ended.at, byUid: ended.byUid };
   const answer = app.reply?.answer ?? null;
   const on = app.reply?.at ?? null;
   if (answer === "coming" || answer === "accepted") return { state: "accepted", tone: "green", on };

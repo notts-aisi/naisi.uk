@@ -761,6 +761,11 @@ const WITHDRAWN_WRITERS = {
     proof: 'status: "withdrawn", seatApplicationId: null,',
     why: "destroying a run releases the older admission applications that pointed at it, beside their seat pointer: never a seat",
   },
+  "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts": {
+    writes: 1,
+    proof: 'status: "withdrawn" satisfies CourseEnrolmentStatus, droppedOutAt: FieldValue.serverTimestamp(), dropOutReason: null, leaveRecordedByUid: actor.uid,',
+    why: "staff recording that somebody left an intake's course at their own request, in the take-off's transaction beside the place on their application, the course's History row and an admin's flag: leaving's own writes to the seat, with who recorded it and no reason; a person's own leave is still the one leave",
+  },
 };
 
 /** Every caller of the one leave, and why. */

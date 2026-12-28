@@ -14,13 +14,14 @@ import { facilitatorEmailWords, personEmailWords } from "./words";
  *
  * THE LINE TYPED FOR THE PERSON goes into their email and nowhere else. It
  * is never logged here, and the facilitators' email is written without it.
+ * So does an intake's leaving survey line, with the person's own link.
  */
 
 export type TakeOffSent = { sent: number; suppressed: number; failed: number };
 
 export async function sendTakeOffEmails(
   plan: TakeOffPlan,
-  input: { actorUid: string; runId: string; runLabel: string; asked: boolean; line: string },
+  input: { actorUid: string; runId: string; runLabel: string; asked: boolean; line: string; surveyLink?: string | null },
 ): Promise<TakeOffSent> {
   const outcomes: TakenOffEmailOutcome[] = [];
   for (const recipient of plan.recipients) {
@@ -33,6 +34,8 @@ export async function sendTakeOffEmails(
             toldGroupName: plan.toldGroupName,
             asked: input.asked,
             line: input.line,
+            // The person's own link to the leaving survey, in their email alone: never a facilitator's.
+            surveyLink: input.surveyLink ?? null,
           })
         : facilitatorEmailWords({
             facilitatorFirstName: recipient.firstName,

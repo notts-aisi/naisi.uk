@@ -1,3 +1,5 @@
+import { SECOND_PLACE_ADMIN_ONLY } from "@/lib/applications/intakes/decide/model";
+
 /**
  * THE WORDS OF A PROGRAMME'S PEOPLE IN GROUPS, in one place.
  *
@@ -181,14 +183,21 @@ export function moveOptionWords(name: string, count: number, capacity: number | 
 /** The menu's last choice, for a seat still on the run. */
 export const TAKE_OFF = "Take off the run…";
 
+/** The same choice on an intake's course, where the one question asks which it is and why. */
+export const TAKE_OFF_COURSE = "Take off the course…";
+
 /**
  * Why the allocate route did not move somebody, from its reason's code, in a
  * sentence: "Pat Doe wasn’t moved: Group A is full." A move made mid-term
  * that its own save refused carries the server's sentence (`words`): "Pat
- * Doe wasn’t moved. Group F has already met for week 3, ..."
+ * Doe wasn’t moved. Group F has already met for week 3, ..." So does putting
+ * somebody back on an intake's course that would make a second place this
+ * term (`second-place`), in the second place's own sentence, which is said
+ * here too when it comes without it.
  */
 export function notMovedWords(name: string, where: string, reason: string, words?: string): string {
   if (words) return `${name} wasn’t moved. ${words}`;
+  if (reason === "second-place") return `${name} wasn’t moved. ${SECOND_PLACE_ADMIN_ONLY}`;
   const why =
     reason === "group-full"
       ? `${where} is full.`

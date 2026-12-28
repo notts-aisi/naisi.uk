@@ -79,6 +79,8 @@ type Props = {
   busy: boolean;
   onMove: (columnId: string) => void;
   onTakeOff: () => void;
+  /** The take-off button's words: "Take off the course…" on an intake's course, the run's words on a combined form's. */
+  takeOffLabel?: string;
   onStopFacilitating: (group: AllocGroup) => void;
   onClose: () => void;
   /** People in groups is shown as Rings, so a ring, not a column, is where a person is moved. */
@@ -195,6 +197,7 @@ export default function BoardPersonPanel({
   busy,
   onMove,
   onTakeOff,
+  takeOffLabel,
   onStopFacilitating,
   onClose,
   rings = false,
@@ -448,7 +451,7 @@ export default function BoardPersonPanel({
           />
           {row.enrolmentStatus === "active" ? (
             <button type="button" className={styles.danger} disabled={busy} onClick={onTakeOff}>
-              {words.TAKE_OFF}
+              {takeOffLabel ?? words.TAKE_OFF}
             </button>
           ) : null}
         </div>

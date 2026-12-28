@@ -92,12 +92,17 @@ export type OfferShown = {
   checkFree: string | null;
 };
 
+/**
+ * `ended` on a place's card: the first sentence of the email the person was sent when staff ended their place
+ * (`placeEnded`), word for word, or null while the place stands. With it the card offers nothing to answer, promises
+ * no group, and carries no way to the page that asks when they are free (`checkFree` is null): the ended place wins.
+ */
 export type OutcomeCard =
-  | { kind: "accept"; course: string; reply: ReplySaid | null; offer: OfferShown }
+  | { kind: "accept"; course: string; reply: ReplySaid | null; offer: OfferShown; ended: string | null }
   | { kind: "interview"; message: string; link: { href: string; host: string } | null; meeting: MeetingShown | null }
   | { kind: "suggest"; message: string; other: SuggestedCourse | null }
   /** `checkFree`: as a place's (`OfferShown`), once the invitation is accepted. */
-  | { kind: "invitation"; course: string; reply: ReplySaid | null; checkFree: string | null }
+  | { kind: "invitation"; course: string; reply: ReplySaid | null; checkFree: string | null; ended: string | null }
   | { kind: "waiting-list"; message: string }
   | { kind: "not-this-time"; message: string }
   | { kind: "decline" };
@@ -178,6 +183,17 @@ async function wayIn(db: Firestore, application: IntakeApplicationDoc, runId: st
   return offersTheWayIn(application, mine.seat) ? here : null;
 }
 
+/**
+ * WHAT A PLACE STAFF ENDED SAYS on the person's own page: the first sentence of the email they were sent
+ * (`personEmailWords` in `src/lib/courses/takeOff/words.ts`, its subject), word for word, with ", as you asked" for a
+ * place recorded as left at their request. Null while the place stands.
+ */
+export function placeEndedWords(application: Pick<IntakeApplicationDoc, "placeEnded">, course: string): string | null {
+  const ended = application.placeEnded;
+  if (!ended) return null;
+  return `Your place on ${course.trim() || "this course"} has ended${ended.how === "left" ? ", as you asked" : ""}.`;
+}
+
 /** The first word of the name on the person's own application: what their page greets them by. */
 const firstNameOf = (displayName: string) => displayName.trim().split(/\s+/)[0] ?? "";
 
@@ -193,9 +209,12 @@ export async function readOutcomeCard(
   runId: string | null,
   now: Date,
   week1: string | null = null,
+  /** The course's short name, as the email that ended a place names it; the course's name where it has none. */
+  shortName: string | null = null,
 ): Promise<OutcomeCard | null> {
   const result = application.result;
   if (!result) return null;
+  const ended = placeEndedWords(application, shortName?.trim() || course);
   switch (result.outcome) {
     case "accept": {
       // The days THIS place was sent with, from the person's own result: the day their group was promised by and the
@@ -213,13 +232,16 @@ export async function readOutcomeCard(
           groupsBy: promisedGroupsDay(result.groupsBy, today),
           replyBy: result.replyBy && result.replyBy >= today ? dayLabel(result.replyBy) : null,
           inAGroup: mine.inAGroup,
-          checkFree: reply?.answer === "coming" ? await wayIn(db, application, runId, mine) : null,
+          // A place staff ended is the ended sentence alone: no way to the page that asks when they are free.
+          checkFree: !ended && reply?.answer === "coming" ? await wayIn(db, application, runId, mine) : null,
         },
+        ended,
       };
     }
     case "invitation": {
       const reply = await said(db, application, runId);
-      return { kind: "invitation", course, reply, checkFree: reply?.answer === "accepted" ? await wayIn(db, application, runId, null) : null };
+      // A place staff ended is the ended sentence alone: no way to the page that asks when they are free.
+      return { kind: "invitation", course, reply, checkFree: !ended && reply?.answer === "accepted" ? await wayIn(db, application, runId, null) : null, ended };
     }
     case "interview": {
       const target = result.bookingLink ? bookingLinkTarget(result.bookingLink) : null;

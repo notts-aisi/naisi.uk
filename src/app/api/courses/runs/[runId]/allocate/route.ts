@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { loadForm } from "@/lib/applications/repo";
 import { readPlaceToRestore, restorePlaces, type PlaceToRestore } from "@/lib/applications/status/restore";
+import { SECOND_PLACE_ADMIN_ONLY, clearEndedPlace, readEndedPlace } from "@/lib/courses/takeOff/placeEnded";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { joinedWeekFor } from "@/lib/courses/groupResolve";
@@ -63,7 +64,12 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
  * count of places then say they hold a place, each through the reading it
  * already makes. Where the form has no such place to give (it was not given
  * back on that programme, or the round is not a form any more), the seat
- * records when it was put back instead (`putBackAt`), as it always has.
+ * records when it was put back instead (`putBackAt`), as it always has. On
+ * an intake's run the place staff ended on the person's own application
+ * (`placeEnded`) is cleared in the same transaction, so it counts again,
+ * unless that would make a second place this term: then only an admin puts
+ * them back, and the place is marked as a second place
+ * (`src/lib/courses/takeOff/placeEnded.ts`).
  *
  * ── WHY THERE IS NO UNIQUENESS SEARCH ───────────────────────────────────────
  * Double-placement is structurally impossible, so nothing here queries for
@@ -529,6 +535,9 @@ export async function POST(req: Request, ctx: Ctx) {
         // seat that has left gets back when it is put back (see the note at the
         // top), for a served row the form wrote. Null where there is none to give.
         const placeToRestoreByUid = new Map<string, PlaceToRestore>();
+        // On an intake (no combined form behind the row), the place staff ended on their own application is
+        // theirs again: the mark is cleared with the seat (`src/lib/courses/takeOff/placeEnded.ts`).
+        const endedPlaceByUid = new Map<string, Awaited<ReturnType<typeof readEndedPlace>>>();
         for (const { uid } of chunk) {
           const row = servedRowByUid.get(uid);
           const seatSnap = enrolmentByUid.get(uid);
@@ -537,6 +546,7 @@ export async function POST(req: Request, ctx: Ctx) {
           const form = await formOf(row.fromForm.roundId);
           const place = form ? await readPlaceToRestore(tx, db, form, uid, row.fromForm.programmeId) : null;
           if (place) placeToRestoreByUid.set(uid, place);
+          if (!form) endedPlaceByUid.set(uid, await readEndedPlace(tx, db, { termId: row.fromForm.roundId, intakeId: row.fromForm.programmeId }, uid));
         }
         const restoring: PlaceToRestore[] = [];
 
@@ -732,6 +742,12 @@ export async function POST(req: Request, ctx: Ctx) {
           // means there can never be a second row), so re-admission is a
           // status flip, not a new doc. Its old seat was already released
           // when it left "active", so only the +1 side applies.
+          // An intake's place that staff ended, given back: a second place this term is an admin's alone (see the note at the top).
+          const ended = !facilitatorRow && enrolmentHasLeft(enrolment.status) ? endedPlaceByUid.get(uid) : null;
+          if (ended?.secondPlace && !staffing.isAdmin) {
+            chunkRejected.push({ uid, reason: "second-place", words: SECOND_PLACE_ADMIN_ONLY });
+            continue;
+          }
           const patch: Record<string, unknown> = {
             groupId,
             status: "active",
@@ -795,6 +811,8 @@ export async function POST(req: Request, ctx: Ctx) {
             patch.timeAnswer = FieldValue.delete();
             patch.droppedOutAt = null;
             patch.dropOutReason = null;
+            // Who recorded the leaving on an intake's course goes with it.
+            patch.leaveRecordedByUid = FieldValue.delete();
             // THEIR PLACE ON THE FORM IS THEIRS AGAIN (`restorePlaces`, after
             // this loop), so the form says they hold it and the seat keeps no
             // record that it was put back: a later "I can’t make it" then
@@ -812,6 +830,7 @@ export async function POST(req: Request, ctx: Ctx) {
             }
           }
           write(() => tx.update(enrolmentRef, patch));
+          if (ended) write(() => clearEndedPlace(tx, ended, actor.uid));
           if (wasCounted && enrolment.groupId) bumpDelta(enrolment.groupId, -1);
           if (groupId) bumpDelta(groupId, 1);
           chunkPlaced += 1;

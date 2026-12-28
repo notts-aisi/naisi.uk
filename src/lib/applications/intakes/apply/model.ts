@@ -90,6 +90,22 @@ export type KeptBack = {
   at: Date | null;
 };
 
+/**
+ * THE PLACE THIS APPLICATION GAVE HAS ENDED: written by staff taking the person off the intake's course (the run's
+ * remove route), in the same transaction as their seat, on an application that held a place (a sent accept, or an
+ * accepted invitation). `left` is "They've left" (they asked to leave), `taken-off` is the team's choice. It holds no
+ * words: why is kept on the course's History, never here, because the person reads their own application. Cleared
+ * (the field deleted) by putting them back on the run. A stored value that is there and cannot be read FAILS CLOSED
+ * as `taken-off`: the place does not count as held, and nothing is answered on it.
+ */
+export type PlaceEnded = {
+  how: "left" | "taken-off";
+  /** When, or null when unreadable. */
+  at: Date | null;
+  /** Who recorded it, or null when unreadable. */
+  byUid: string | null;
+};
+
 /** `intakeApplications/{termId}__{intakeId}__{uid}`, as this system reads it. */
 export type IntakeApplicationDoc = {
   id: string;
@@ -131,12 +147,16 @@ export type IntakeApplicationDoc = {
    */
   replyWasGiven: boolean;
   /**
-   * An invitation only: the admin whose account made it a second place in the term, the one mark that lets it be
-   * accepted beside a place already held. Null for everything else, and for a value that cannot be read as an id.
+   * The admin whose account made this a second place in the term: on an invitation, the one mark that lets it be
+   * accepted beside a place already held; on a place staff ended and an admin put back beside another
+   * (`src/lib/courses/takeOff/placeEnded.ts`), that it is one. (A place sent as a second place is marked on its send.)
+   * Null for everything else, and for a value that cannot be read as an id.
    */
   secondPlaceByUid: string | null;
   /** Null for an application that is not kept back. See {@link KeptBack}. */
   keptBack: KeptBack | null;
+  /** Null while the place it gave (if any) stands. See {@link PlaceEnded}. */
+  placeEnded: PlaceEnded | null;
 };
 
 /**

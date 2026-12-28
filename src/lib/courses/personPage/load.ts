@@ -39,6 +39,7 @@ import { runEndOf } from "@/lib/courses/finishing/runEnd";
 import { copiesOf, readsGroupIdFor } from "@/lib/courses/weekCopy";
 import { addDaysToKey, isValidDateKey, londonDateKey, londonWallClockToInstant, weekOpensOn } from "@/lib/courses/weekPlan";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
+import { TAKE_OFF_THE_COURSE, TEAM_REASON_HEADING, endedByWords, writtenByWords } from "@/lib/courses/takeOff/intakeWords";
 import { mayRateWorkOf } from "@/lib/courses/workRatings/access";
 import { readPersonRatings } from "@/lib/courses/workRatings/readers";
 import { liveGroupsOf, ownerFactsFromSeat, reviewerFactsOf, writtenReviewRole } from "@/lib/courses/writtenAnswers/access";
@@ -164,6 +165,14 @@ import {
  *    the readers a combined form's Overview reads a leaver's reason for (a
  *    seat they enrolled on themselves, for an admin alone, `leaverReasonFor`),
  *    and absent for everybody else. The People tab's list never carries it.
+ *    And for somebody staff took off an intake's course, or recorded as
+ *    having left it, who recorded it and the team's reason, from the one
+ *    History row that did it (`teamReasonOf`): read for the same two readers
+ *    alone, never for anybody else.
+ *  - TAKE OFF THE COURSE: on an intake, for its lead and an admin, beside
+ *    Move, for somebody holding a place whose seat is a learner's still on
+ *    the run and who facilitates none of its live groups (the seats the
+ *    run's remove route takes off). Never on the reader's own page.
  *  - WHEN THEY'RE FREE: the one gated read of the week they marked
  *    (`personWeekFor`, `src/lib/applications/people/week.ts`), which answers
  *    the week only where `canReadApplication` admits this reader (an admin,
@@ -477,6 +486,47 @@ async function visitHistoryOf(db: Firestore, runId: string, uid: string): Promis
   return out;
 }
 
+/** How many History rows about one person's being taken off a run are read: a run holds few, put back or not. */
+export const ENDED_HISTORY_READ = 60;
+
+/**
+ * WHO RECORDED HOW THEIR PLACE ON AN INTAKE ENDED, AND THE TEAM'S REASON, from
+ * the one History row the take-off wrote (`member-taken-off`, or
+ * `member-left-recorded` for "They've left"), or null. Asked only for an
+ * intake's lead and an admin. One equality on each of two fields and one
+ * `in`, the shape `visitHistoryOf` reads with (no declared index). The seat
+ * says which kind to look for (taken off: `removed`; recorded as left:
+ * `withdrawn`), and the row is the newest of that kind written when the seat
+ * last left, so a row from before somebody was put back, or a leave by their
+ * own hand, is never read as this one.
+ */
+async function teamReasonOf(db: Firestore, runId: string, seat: CourseEnrolmentDoc | null): Promise<TeamPersonView["ended"] | null> {
+  if (!seat || (seat.status !== "removed" && seat.status !== "withdrawn") || !seat.droppedOutAt) return null;
+  const kind = seat.status === "removed" ? "member-taken-off" : "member-left-recorded";
+  const snap = await db
+    .collection(COURSE_AUDIT_COLLECTION)
+    .where("subjectUid", "==", seat.uid)
+    .where("runId", "==", runId)
+    .where("kind", "in", ["member-taken-off", "member-left-recorded"])
+    .limit(ENDED_HISTORY_READ)
+    .get();
+  // Written in the same act as the seat, so at the same moment; a minute's room for a clock that differs.
+  const since = seat.droppedOutAt.getTime() - 60_000;
+  let found: ReturnType<typeof normalizeCourseAudit> | null = null;
+  for (const doc of snap.docs) {
+    const row = normalizeCourseAudit(doc.id, doc.data() ?? {});
+    if (row.subjectUid !== seat.uid || row.runId !== runId || row.kind !== kind || !row.at || row.at.getTime() < since) continue;
+    if (!found || (found.at && row.at.getTime() > found.at.getTime())) found = row;
+  }
+  if (!found) return null;
+  return {
+    by: endedByWords(kind === "member-taken-off" ? "taken-off" : "left", found.actorName),
+    heading: TEAM_REASON_HEADING,
+    reason: found.reason,
+    written: found.reason ? writtenByWords(found.actorName) : null,
+  };
+}
+
 /** "This term", for the events line: from the run's first day, midnight in London, to the end of its last session (no end while none is dated). */
 function termOf(run: CourseRunDoc, liveGroups: readonly CourseGroupDoc[], now: Date): TermWindow | null {
   if (!isValidDateKey(run.startDate)) return null;
@@ -673,6 +723,10 @@ export async function loadTeamPersonPage(
     return { ...(free ? { free } : {}), ...(answer ? { timeAnswer: answer } : {}), ...(shown ? { freeFoot: foot } : {}) };
   };
   const { free: _free, timeAnswer: _timeAnswer, freeFoot: _freeFoot, ...beforeRun } = view;
+  // On an intake, for its lead and an admin: who recorded how their place ended, and the team's reason, for somebody
+  // staff took off or recorded as having left. Read for nobody else.
+  const ended =
+    perCourse && (isAdmin || gate.view.viewer === "lead") && row.status.kind === "left" ? await teamReasonOf(db, run.id, seats.get(uid) ?? null) : null;
 
   // A ROW OF THE COURSEWORK TAB, by the tab's own test: holding a place, facilitating one of the run's live groups, or
   // placed in one. Anybody else (somebody who left the run, gave their place back or is invited) is no row of it, and the
@@ -684,7 +738,7 @@ export async function loadTeamPersonPage(
     const { weeks: _weeks, feedback: _feedback, move: _move, visit: _visit, ...head } = beforeRun;
     return {
       status: "ok",
-      view: { ...head, header: { ...view.header, name, group: null }, place: placeOf(null), ...freeSection(null), attendance },
+      view: { ...head, header: { ...view.header, name, group: null }, place: placeOf(null), ...freeSection(null), attendance, ...(ended ? { ended } : {}) },
     };
   }
 
@@ -736,6 +790,16 @@ export async function loadTeamPersonPage(
   }
 
   const seat = seats.get(uid) ?? null;
+  // Take off the course: on an intake, for somebody holding a place whose seat is a learner's still on the run and who
+  // facilitates none of its live groups, never on the reader's own page. The gate above admits only its lead and admins.
+  const takesOff =
+    perCourse &&
+    !self &&
+    row.category === "holding" &&
+    seat !== null &&
+    seat.role === "learner" &&
+    seat.status === "active" &&
+    !liveGroups.some((group) => group.facilitatorUids.includes(uid));
   // Told only once Publish's email was handed over: one held, or stopped by the do-not-email list, told nobody.
   const told = seat !== null && seat.groupId !== null && placementIsShownTo(seat, { isAdmin: false });
   const delivered = seat?.allocatedEmailDelivery !== "held" && seat?.allocatedEmailDelivery !== "suppressed";
@@ -780,6 +844,8 @@ export async function loadTeamPersonPage(
     feedback: feedbackLinesOf(feedback, firstName),
     // Notes are never shown about the person looking, an admin included.
     ...(self ? {} : { notes: { runId: run.id, firstName: row.firstName, lead: isAdmin ? null : { roundId: gate.view.roundId, programmeId: gate.view.programmeId } } }),
+    ...(takesOff ? { takeOff: { runId: run.id, label: TAKE_OFF_THE_COURSE } } : {}),
+    ...(ended ? { ended } : {}),
   };
   if (!isAdmin) return { status: "ok", view: out };
 

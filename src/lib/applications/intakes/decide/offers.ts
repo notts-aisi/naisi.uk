@@ -5,6 +5,7 @@ import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import type { SessionUser } from "@/lib/firebase/session";
+import { staffNamesFor } from "@/lib/names/load";
 import { isId } from "../../keys";
 import { canDecide, roleOnIntake } from "../access";
 import { isReviewable, type IntakeApplicationDoc } from "../apply/model";
@@ -38,6 +39,7 @@ import {
   declinedOnLine,
   decidedNoEmail,
   earlyDecision,
+  endedLine,
   invitedOn,
   offersHead,
   onTheWaitingList,
@@ -74,7 +76,9 @@ import { interviewIsOpen, pendingOutcome, waitingListOrder } from "./state";
  * applications that read holds, with the one rule every count of places asks
  * (`countPlaces`), so nothing is read twice. The Group pill's day is the one
  * each person's own place promised them (`result.groupsBy`), never the run's
- * day as it is now, so the run is not asked for it.
+ * day as it is now, so the run is not asked for it. Only when a place staff
+ * ended is on the page: the names of whoever recorded each, one read of those
+ * accounts (`staffNamesFor`, as this reader may see them).
  *
  * WHAT IS HANDED ON. Names, the words of each pill and its line, an
  * application page's address under the intake's own, and numbers. Never an
@@ -133,7 +137,8 @@ function decisionPill(stands: DecisionStands): OfferPill {
   return { state: stands.state, label: DECISION_PILL[stands.state], tone: TONE[stands.tone], line, strong: false };
 }
 
-function placePill(stands: PlaceStands): OfferPill {
+/** `nameOf`: the name of whoever recorded a place staff ended, as this reader sees it, or null. */
+function placePill(stands: PlaceStands, nameOf: (uid: string | null) => string | null): OfferPill {
   let line: string | null = null;
   let strong = false;
   if (stands.state === "emailed" && stands.replyBy) {
@@ -142,6 +147,8 @@ function placePill(stands: PlaceStands): OfferPill {
     strong = stands.pastReplyBy;
   } else if (stands.state === "declined" && stands.on) {
     line = declinedOnLine(londonDayLabel(stands.on));
+  } else if (stands.state === "left" || stands.state === "taken-off") {
+    line = endedLine(stands.state, nameOf(stands.byUid), dayOf(stands.on));
   }
   return { state: stands.state, label: PLACE_PILL[stands.state], tone: TONE[stands.tone], line, strong };
 }
@@ -181,7 +188,7 @@ type Ordered = { row: OfferRow; key: (number | string)[] };
  *  3. an interview still open (the soonest first), then the waiting list (in its order);
  *  4. nothing decided, the earliest sent first;
  *  5. accepted their place, the earliest answer first;
- *  6. declined their place, or turned down.
+ *  6. declined their place, a place staff ended (left or taken off), or turned down.
  *
  * Then by name, then by account id, so the order never changes between reads.
  */
@@ -199,7 +206,9 @@ function orderKey(
   if (stands.state === "interview" && stands.sent) return [3, "0", time(stands.at)];
   if (waitingAt !== null) return [3, "1", waitingAt];
   if (place.state === "accepted") return [5, "", time(place.on)];
-  if (place.state === "declined" || stands.state === "turned-down") return [6, "", time(place.state === "declined" ? place.on : lastSentAt(decision))];
+  if (place.state === "declined" || place.state === "left" || place.state === "taken-off" || stands.state === "turned-down") {
+    return [6, "", time(place.state === "declined" || place.state === "left" || place.state === "taken-off" ? place.on : lastSentAt(decision))];
+  }
   return [4, "", time(app.sentAt)];
 }
 
@@ -253,11 +262,17 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
   const waitingList = waitingListOrder(mine.map((app) => ({ uid: app.uid, app, decision: decisionOf(app.uid) })));
   const position = new Map(waitingList.map((each, at) => [each.uid, at + 1]));
 
+  // Who recorded each place staff ended, by name as this reader may see it: read only when there is one.
+  const places = new Map(mine.map((app) => [app.uid, placeStandsOf(app, todayKey)] as const));
+  const enders = [...places.values()].flatMap((place) => ((place.state === "left" || place.state === "taken-off") && place.byUid ? [place.byUid] : []));
+  const names: ReadonlyMap<string, { name: string }> = enders.length > 0 ? await staffNamesFor(db, enders, user) : new Map();
+  const nameOf = (uid: string | null) => (uid ? (names.get(uid)?.name ?? null) : null);
+
   const ordered: Ordered[] = mine.map((app) => {
     const decision = decisionOf(app.uid);
     const reviews = reviewsOf.get(app.uid) ?? [];
     const decided = decisionStandsOf(decision);
-    const place = placeStandsOf(app, todayKey);
+    const place = places.get(app.uid) ?? placeStandsOf(app, todayKey);
     // The day this person's own place promised them their group by, as their email and their page say it.
     const group = groupStandsOf({ place, promisedBy: app.result?.groupsBy ?? null });
     const waitingAt = position.get(app.uid) ?? null;
@@ -266,7 +281,7 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
       name: app.displayName,
       href: pageOf(app.uid),
       line: nameLine(app, decision, decided, waitingAt),
-      pills: { review: reviewPill(courseReviewStandsOf(reviews)), decision: decisionPill(decided), place: placePill(place), group: groupPill(group) },
+      pills: { review: reviewPill(courseReviewStandsOf(reviews)), decision: decisionPill(decided), place: placePill(place, nameOf), group: groupPill(group) },
     };
     return { row, key: [...orderKey(place, decided, decision, app, waitingAt), app.displayName.toLocaleLowerCase("en-GB"), app.uid] };
   });

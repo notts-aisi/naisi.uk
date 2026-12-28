@@ -127,20 +127,23 @@ export function marksOf(
  * person off the run. `seatedIn` says how many cards a column holds now.
  * No group is held back for being full: the allocate route decides that.
  * `inGroupId`, the group the card sits in now, is left out: moving somebody
- * to where they are does nothing. To place stays, as it is not a group.
+ * to where they are does nothing. To place stays, as it is not a group. On
+ * an intake's course (`perCourse`) the last choice reads "Take off the
+ * course…"; on a combined form's it reads as it always has.
  */
 export function menuOptions(
   row: Pick<AllocRow, "enrolmentStatus">,
   groups: readonly Pick<AllocGroup, "id" | "name" | "capacity">[],
   seatedIn: (groupId: string) => number,
   inGroupId: string | null = null,
+  perCourse = false,
 ): DropdownOption[] {
   return [
     { value: POOL, label: words.TO_PLACE },
     ...groups
       .filter((group) => group.id !== inGroupId)
       .map((group) => ({ value: group.id, label: words.moveOptionWords(group.name, seatedIn(group.id), group.capacity) })),
-    ...(row.enrolmentStatus === "active" ? [{ value: TAKE_OFF, label: words.TAKE_OFF }] : []),
+    ...(row.enrolmentStatus === "active" ? [{ value: TAKE_OFF, label: perCourse ? words.TAKE_OFF_COURSE : words.TAKE_OFF }] : []),
   ];
 }
 

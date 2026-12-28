@@ -28,6 +28,14 @@ const Chip = ({ kind, children }: { kind: "Accept" | "Interview" | "Suggest" | "
 );
 
 export default function OutcomeCard({ card, termId, intakeId }: Props) {
+  // A place staff ended: the first sentence of the email that told them, and nothing to answer or wait for.
+  if ((card.kind === "accept" || card.kind === "invitation") && card.ended) {
+    return (
+      <section className={styles.card}>
+        <p className={styles.said}>{card.ended}</p>
+      </section>
+    );
+  }
   switch (card.kind) {
     case "decline":
       return <p className={styles.closedLine}>{W.CLOSED_LINE}</p>;

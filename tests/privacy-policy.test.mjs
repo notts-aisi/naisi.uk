@@ -2691,6 +2691,10 @@ describe("the application form passage", () => {
         ["src/lib/firestore/conductFlagMarker.ts", "the marker: whether a person's record holds a Deprioritise flag, one boolean and nothing else, read by id"],
         ["src/lib/applications/intakes/decide/adminFirst.ts", "where a lead decides an application an admin decides alone: refused with the marker's words and the admins' names, the showing recorded first"],
         ["src/lib/applications/intakes/decide/adminFirstMarkers.ts", "the marker on an application and on a lead's Ready to send, for a lead or a reviewer, the showing recorded first; nothing else of a flag"],
+        [
+          "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+          "taking somebody off an intake's course: an admin's press alone may set a flag about that course, in the same act; a lead's press with one is refused first, the question shows no flag already held, and no answer carries anything of one",
+        ],
       ]),
       "naming a conduct flag",
       "The policy says only admins read the reason for a flag, and that " +
@@ -3824,6 +3828,10 @@ describe("the course hub passage", () => {
         ["src/app/api/courses/runs/[runId]/enrolments/[uid]/reinstate/route.ts", "reinstating somebody who left clears the reason"],
         ["src/app/(app)/learn/[runId]/leave/page.tsx", "the leaving page's box, which takes the limit and nothing else"],
         ["src/features/courses/DropOutCard.tsx", "the leaving box, which takes the limit and nothing else"],
+        [
+          "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+          "staff recording that somebody left an intake's course at their request write leaving's own seat with no reason of theirs (null); the team's reason is kept on the course's History, never here",
+        ],
       ]),
       "naming the reason somebody gave for leaving",
       "The policy says only admins and the programme's lead read it, that it is " +
@@ -6703,6 +6711,14 @@ describe("the course hub passage", () => {
         // they leave, through their own row made then, and the page that
         // says they left draws its card while it is theirs to answer.
         ["src/lib/courses/leaveRun.ts", "leaving makes the leaver's own row on the programme's open leaving survey, with their own link for their email: no answer is read"],
+        [
+          "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+          "taking somebody off an intake's course, when whoever takes them off chooses to send the leaving survey, makes their own row on its open leaving survey after the commit, with their own link for their email alone: no answer is read",
+        ],
+        [
+          "src/lib/courses/takeOff/intake.ts",
+          "whether an intake has a leaving survey open, and how many questions and minutes it is, for the take-off's question: no answer and no row is read",
+        ],
         ["src/features/courses/leaving/leftSurvey.ts", "the page that says somebody left asks surveysWaitingFor whether the run's leaving survey waits for them"],
         ["src/features/courses/leaving/LeftProgramme.tsx", "the page that says somebody left draws the leaving survey's card it is handed: the card's type and its component"],
         [
@@ -7081,6 +7097,20 @@ describe("the course hub passage", () => {
       ["src/app/(app)/learn/[runId]/page.tsx", ["the programme page once it is over: asks endSurveyFor for the survey at the end as it stands for the reader", ["@/lib/surveys/waiting"]]],
       ["src/features/courses/weekly/AfterTheEnd.tsx", ["draws the survey at the end it is handed, by the card's own component", ["@/lib/surveys/waiting", "@/features/surveys/cards/EndSurveyCard"]]],
       ["src/lib/courses/leaveRun.ts", ["leaving makes the leaver's own row on the programme's open leaving survey (reachLeaver), after the leave has committed", ["@/lib/surveys/leaving"]]],
+      [
+        "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+        [
+          "taking somebody off an intake's course makes their own row on its open leaving survey (reachLeaver) after the take-off has committed, only where whoever took them off chose to send it; it reads no answer, and nothing in a survey decides the take-off",
+          ["@/lib/surveys/leaving"],
+        ],
+      ],
+      [
+        "src/lib/courses/takeOff/intake.ts",
+        [
+          "whether an intake has a leaving survey open, and its size in questions and minutes, for the take-off's question and the press's check; reads no answer and no row, and decides nothing about the person",
+          ["@/lib/surveys/items", "@/lib/surveys/leaving"],
+        ],
+      ],
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/[surveyId]/page.tsx",
         [
@@ -8538,6 +8568,10 @@ describe("the check-in passage", () => {
       new Map([
         ["src/lib/surveys/leaving.ts", "the one writer of a leaver's row on the leaving survey"],
         ["src/lib/courses/leaveRun.ts", "the one leave, both doors, after it has committed"],
+        [
+          "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+          "the second caller: taking somebody off an intake's course, after it has committed, only where whoever took them off chose to send the survey and it was open at the take-off's own transaction",
+        ],
       ]),
       "making a person's row on a leaving survey",
       "The policy says the survey about leaving reaches nobody who did not leave. Only the leave may make that row.",

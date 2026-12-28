@@ -56,6 +56,9 @@ const STYLESHEETS = [
   // The question that takes somebody off the run, drawn by both boards.
   "./Input.module.css",
   "./TakeOffSheet.module.css",
+  // An intake's take-off question draws the kit's cards (below), its quiet line by a note about a person, and the admins' mark.
+  "./MayReadLine.module.css",
+  "./AdminsOnly.module.css",
   "./GroupsViews.module.css",
   "./GroupFacilitators.module.css",
   "./ProgrammeAttendance.module.css",

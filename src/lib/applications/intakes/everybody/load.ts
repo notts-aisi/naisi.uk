@@ -242,10 +242,12 @@ const intakeNameOnRecord = (application: IntakeApplicationDoc): string =>
  * Whether this intake's place was given as a second place, as its own record
  * says: an invitation carries the admin who made it one (`secondPlaceByUid`,
  * on the person's own application), and an accept was sent as one when the
- * send marked its decision (`secondSent`, read by the deciders' reader).
+ * send marked its decision (`secondSent`, read by the deciders' reader). A
+ * place staff ended that an admin put back beside another carries the same
+ * mark as an invitation, whatever gave it.
  */
 function intakeSecondPlace(application: Pick<IntakeApplicationDoc, "uid" | "result" | "secondPlaceByUid">, secondSent: ReadonlySet<string>): boolean {
-  if (application.result?.outcome === "invitation") return application.secondPlaceByUid !== null;
+  if (application.secondPlaceByUid !== null) return true;
   return application.result?.outcome === "accept" && secondSent.has(application.uid);
 }
 

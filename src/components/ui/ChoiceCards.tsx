@@ -2,7 +2,14 @@ import type { ReactNode } from "react";
 import OptionRow from "./OptionRow";
 import styles from "./ChoiceCards.module.css";
 
-export type ChoiceCard<T extends string> = { value: T; label: string };
+export type ChoiceCard<T extends string> = {
+  value: T;
+  label: string;
+  /** A muted second line under the card's words, part of what the card says. */
+  note?: string | null;
+  /** This card cannot be chosen (the set says why, in its `note`); the others still can. */
+  disabled?: boolean;
+};
 
 type ChoiceCardsProps<T extends string> = {
   /** The radios' shared name, and the stem of the ids the lines under the cards take. Unique on the page. */
@@ -29,7 +36,10 @@ type ChoiceCardsProps<T extends string> = {
 /**
  * ONE OF A FEW, AS CARDS: a fieldset of the kit's round `OptionRow`s, each a
  * real radio with its whole row as the target, one or two a row, with a
- * legend, an optional line above, a note and an error below.
+ * legend, an optional line above, a note and an error below. A card may
+ * carry a muted second line of its own (`note`, `OptionRow`'s description)
+ * and may be one that cannot be chosen (`disabled`), drawn shut beside the
+ * others.
  *
  * Controlled: `value` and `onChange`. Nothing chosen ticks no card, and there
  * is no card for "none": a set that starts empty is chosen into, never back
@@ -67,7 +77,8 @@ export default function ChoiceCards<T extends string>({
               value={option.value}
               checked={value === option.value}
               onChange={() => onChange(option.value)}
-              disabled={disabled}
+              disabled={disabled || option.disabled === true}
+              description={option.note || undefined}
             >
               {option.label}
             </OptionRow>
@@ -134,7 +145,8 @@ export function TickCards<T extends string>({
               value={option.value}
               checked={value.includes(option.value)}
               onChange={(event) => toggle(option.value, event.currentTarget.checked)}
-              disabled={disabled}
+              disabled={disabled || option.disabled === true}
+              description={option.note || undefined}
             >
               {option.label}
             </OptionRow>

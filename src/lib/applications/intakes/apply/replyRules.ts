@@ -72,9 +72,13 @@ export const alreadyHoldsAPlace = (course: string) =>
  * Whether this application's `result` says the person holds a place: a sent accept, or an accepted invitation. The ONE
  * function that says so (the decide side re-exports it). A person who pressed "I can’t make it" on a sent accept gave
  * the place back, so it is not one; a reply that cannot be read is no reply, and the place still counts (fail safe).
+ * A place staff ended (`placeEnded`: taken off the course, or recorded as having left it) is not one either, so the
+ * places count and the second-place checks stop counting it the moment it ends, and count it again once they are put
+ * back (which clears the mark).
  */
-export function holdsAPlace(app: Pick<IntakeApplicationDoc, "result" | "reply">): boolean {
+export function holdsAPlace(app: Pick<IntakeApplicationDoc, "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] }): boolean {
   if (!app.result) return false;
+  if (app.placeEnded) return false;
   if (app.result.outcome === "accept") return app.reply?.answer !== "cannot";
   return (app.result.outcome === "invitation" && app.reply?.answer === "accepted");
 }
