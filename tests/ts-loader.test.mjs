@@ -1756,6 +1756,11 @@ const USERS = new Map([
     "besides the written answers world's loader, it loads the progress page's module (a .tsx) on its own with the " +
       "browser's doors and stylesheets stood in, as that page's own suite does, to count a week in sections there",
   ],
+  [
+    "course-week-done-after-the-session.test.mjs",
+    "besides the packs and cases world's loader, it loads the progress page's module (a .tsx) on its own with the " +
+      "browser's doors and stylesheets stood in, as that page's own suite does, to count a week before and after its session",
+  ],
 ]);
 
 /**

@@ -781,7 +781,9 @@ describe("4. counts by This week's tasks", () => {
     assert.doesNotMatch(home.html, /role="progressbar"/);
     // A week that is over is Done only once its tasks are (A3): weeks 1 and 2 are over with none done.
     assert.match(home.text, /Week 1 Who keeps the lamps Tue 3 Nov · Not done 0 of 1/);
-    assert.match(home.text, /Week 2 How sure are you\? Tue 10 Nov · Not done 0 of 3/);
+    // CHANGED ON PURPOSE: week 2's session is over, so its case study's task, which holds nothing but the
+    // ready mark, is no longer counted (it was "0 of 3"); the week is Not done on what is left.
+    assert.match(home.text, /Week 2 How sure are you\? Tue 10 Nov · Not done 0 of 2/);
     assert.match(home.text, /Week 3 The lamp makers Tonight 0 of 1/);
     await writeAll("chloe", "k3", "w03");
     // Week 1 was written before its session on Tue 3 Nov, which locked it (the week you submit).
@@ -791,7 +793,7 @@ describe("4. counts by This week's tasks", () => {
     home = await w.programmeHome("chloe", [...sources("k3"), ...sources("k1")]);
     assert.match(home.text, /This week 1 of 1 done Week 3 · The lamp makers Thu 12 to Wed 18 Nov Done: Parts 1 to 3 Done Open week 3/);
     assert.match(home.text, /Week 1 Who keeps the lamps Tue 3 Nov · Done 1 of 1/);
-    assert.match(home.text, /Week 2 How sure are you\? Tue 10 Nov · Not done 0 of 3/);
+    assert.match(home.text, /Week 2 How sure are you\? Tue 10 Nov · Not done 0 of 2/);
     assert.match(home.text, /Week 3 The lamp makers Tonight 1 of 1/);
   });
 

@@ -256,14 +256,17 @@ describe("2. a week in sections whose case study's mark is all that is left", ()
     assert.deepEqual(await progressOf("chloe", ticked), [1, 2]);
   });
 
-  test("the mark ticked: done before the session and after it, the row Done either way", async () => {
+  test("the mark ticked: done before the session and after it; after it the talk's row is out of the count, ticked or not", async () => {
     const ready = await w.markReady("chloe", W3.caseStudy, "w03", true);
     assert.equal(ready.status, 200, JSON.stringify(ready.body));
-    assert.ok(railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html).includes("3 of 3 sections done"));
+    const before = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
+    assert.ok(before.includes("3 of 3 sections done"), before);
+    assert.ok(before.includes("Done: Your case study"), before);
     w.at(AFTER);
     const rail = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
+    // The count after the session is the same whether the mark was ticked or not.
     assert.ok(rail.includes("2 of 2 sections done"), rail);
-    assert.ok(!rail.includes("Not ready yet"), rail);
+    assert.doesNotMatch(caseRowOf(rail), /Done|Next|Not ready yet/);
     assert.match(weekThreeRow((await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK)).text), /Tue 17 Nov · Done/);
   });
 
@@ -287,7 +290,7 @@ describe("2. a week in sections whose case study's mark is all that is left", ()
   test("a section holding a pitch beside a reading: after the session done on its reading, with no Not ready yet beside Done", async () => {
     seedWeek([pitchSection()]);
     const before = railOf((await w.weekPage("chloe", 3, ["w3-src-9"])).html);
-    assert.ok(before.includes("0 of 1 sections done") || before.includes("0 of 1 section done"), before);
+    assert.ok(before.includes("0 of 1 section done"), before);
     assert.ok(before.includes("Not ready yet"), before);
     w.at(AFTER);
     const page = await w.weekPage("chloe", 3, ["w3-src-9"]);
