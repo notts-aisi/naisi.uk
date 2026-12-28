@@ -24,7 +24,8 @@ import type { CourseRunDoc } from "@/lib/firestore/courses";
  *
  * `told` is for the add alone: a seat placed once the groups have gone out and
  * emailed its group at once is stamped as Publish stamps a seat it told
- * (`allocatedEmailAt`). The allocate route never passes it.
+ * (`allocatedEmailAt`, with the group it was about, `toldGroupId`). The
+ * allocate route never passes it.
  */
 export function writeFirstPlacement(
   tx: Transaction,
@@ -44,7 +45,8 @@ export function writeFirstPlacement(
     applicationId: courseApplicationId(run.id, uid),
     // THEIR group's clock, not the run's: see `joinedWeekFor`.
     joinedWeekNumber: joinedWeekFor(run, group),
-    ...(options.told ? { allocatedEmailAt: FieldValue.serverTimestamp() } : {}),
+    // Told as Publish tells a seat: the stamp, with the group it was about beside it.
+    ...(options.told ? { allocatedEmailAt: FieldValue.serverTimestamp(), toldGroupId: group.id } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });

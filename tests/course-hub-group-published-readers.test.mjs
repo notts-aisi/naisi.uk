@@ -108,6 +108,21 @@ const RULE_HOME = "lib/firestore/courseEnrolments.ts";
  * entry of any kind.
  */
 const READERS = {
+  "lib/applications/intakes/byHand/add.ts": {
+    kind: "writer",
+    proof: ['const seatRef = db.collection("courseEnrolments").doc(courseEnrolmentId(plan.runId, uid));', 'if (seat.role === "facilitator") {'],
+    why:
+      "giving a place by hand reads the person's own seat on the intake's run by id, only to refuse somebody already on it, " +
+      "whose place there ended or who facilitates there, and writes a first placement through the one writer; its answer " +
+      "names no group of anybody's, and it shows nobody a placement",
+  },
+  "lib/applications/intakes/byHand/find.ts": {
+    kind: "staff",
+    proof: ['seat !== null && seat.role === "learner" && (seat.status === "active" || seat.status === "completed")'],
+    why:
+      "finding an account for Add somebody, for an admin or the intake's lead alone (asked by the route first): each found " +
+      "person's seat on the run, read by id only to say \"Already on this course.\", never which group, so no placement is shown",
+  },
   "lib/applications/intakes/decide/reverse.ts": {
     kind: "writer",
     proof: ['db.collection("courseEnrolments")'],

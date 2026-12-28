@@ -441,6 +441,7 @@ describe("3. \"Add and email {first name}\": the email, exactly, in each form", 
     const done = await press("tess", { uid: "ines", groupId: GROUP_B, email: true });
     assert.equal(done.status, 200, JSON.stringify(done.body));
     assert.ok(read(seatPath("ines")).allocatedEmailAt, "told, as a sent group is");
+    assert.equal(read(seatPath("ines")).toldGroupId, GROUP_B, "with the group it was about, as Publish stamps one");
     assert.equal("groupsBy" in read(appPath("ines")).result, false);
     const text = await emailText(world.mail[0]);
     assert.ok(text.includes(`${HELLO} Week 1 starts on Mon 8 Feb. Your group is Group B, Wednesdays at 6pm, Jubilee. ${TAIL}`), text);
