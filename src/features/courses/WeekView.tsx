@@ -145,6 +145,8 @@ type Props = {
   predictions?: PredictionsView | null;
   /** The reader's own pairs for a session in pairs, read on the server; none on any other week. */
   pairs?: readonly OwnPair[];
+  /** "See it as" this week, for an admin or the run's lead; absent for everybody else. */
+  seeItAsHref?: string | null;
 };
 
 /**
@@ -170,7 +172,7 @@ export default function WeekView(props: Props) {
   );
 }
 
-function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, guide = null, routes = null, survey = null, predictions = null, pairs }: Props) {
+function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, guide = null, routes = null, survey = null, predictions = null, pairs, seeItAsHref = null }: Props) {
   const overview = useRunOverview(runId);
   // WHERE THIS READER'S COPY OF THE WEEK LIVES (V2-3 copy-on-write): their
   // group's forked document when their facilitator has personalised this
@@ -369,6 +371,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
           routes={routes}
           predictions={predictions}
           {...(pairs ? { pairs } : {})}
+          seeItAsHref={seeItAsHref}
           // The person's next session, beside a week in sections on a laptop: somebody placed in a group.
           sessionCard={isLearnerViewer && !beforeGroups ? <WeekSessionCard runId={runId} data={payload} /> : null}
         />

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import SeeItAsLink from "../seeItAs/SeeItAsLink";
 import weekly from "../weekly/weekly.module.css";
 import styles from "./guide.module.css";
 
@@ -18,9 +19,11 @@ type Props = {
   eyebrow: string;
   /** "Start here" or "Glossary". */
   title: string;
+  /** "See it as" this page, for an admin or the run's lead; null for everybody else. */
+  seeItAsHref?: string | null;
 };
 
-export function GuidePhoneBar({ backHref, programmeName, title }: Omit<Props, "eyebrow">) {
+export function GuidePhoneBar({ backHref, programmeName, title }: Omit<Props, "eyebrow" | "seeItAsHref">) {
   return (
     <div className={`${weekly.bar} ${styles.phoneBar}`}>
       <div className={weekly.barStart}>
@@ -37,7 +40,7 @@ export function GuidePhoneBar({ backHref, programmeName, title }: Omit<Props, "e
   );
 }
 
-export default function GuideHead({ backHref, programmeName, eyebrow, title }: Props) {
+export default function GuideHead({ backHref, programmeName, eyebrow, title, seeItAsHref = null }: Props) {
   return (
     <header>
       <nav className={styles.crumbs} aria-label="Breadcrumb">
@@ -55,6 +58,7 @@ export default function GuideHead({ backHref, programmeName, eyebrow, title }: P
       </nav>
       {eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}
       <h1 className={styles.title}>{title}</h1>
+      <SeeItAsLink href={seeItAsHref} />
     </header>
   );
 }

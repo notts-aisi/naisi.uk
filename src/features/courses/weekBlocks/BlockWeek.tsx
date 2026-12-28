@@ -140,6 +140,7 @@ import PredictionsCard from "./PredictionsCard";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import { PREDICTIONS_HEADING } from "@/lib/courses/predictions/words";
 import YourPair from "../pairs/YourPair";
+import SeeItAsLink from "../seeItAs/SeeItAsLink";
 import RoutesList from "./RoutesList";
 import styles from "./blockWeek.module.css";
 import answerStyles from "./writtenAnswer.module.css";
@@ -299,6 +300,8 @@ type Props = {
    * Weeks tab's preview hands none.
    */
   sessionCard?: ReactNode;
+  /** "See it as" this week, for an admin or the run's lead on their own view; null for everybody else. */
+  seeItAsHref?: string | null;
 };
 
 const NO_PAIRS: readonly OwnPair[] = [];
@@ -324,6 +327,7 @@ export default function BlockWeek({
   predictions = null,
   pairs = NO_PAIRS,
   sessionCard = null,
+  seeItAsHref = null,
 }: Props) {
   const runHomeHref = `/learn/${encodeURIComponent(runId)}`;
   const todayKey = londonDateKey(new Date());
@@ -605,6 +609,7 @@ export default function BlockWeek({
       <h1 className={styles.title}>{week.title || `Week ${weekNumber}`}</h1>
       {work && <p className={weekWorkStyles.untilLine}>{untilWhenWords(weekWorkStateOf(work), { room: schedule?.location ?? "", now })}</p>}
       <WeekGuideLinks runId={runId} links={guide} hrefOf={(page) => links.guide(runId, page)} />
+      <SeeItAsLink href={seeItAsHref} />
       {(forked || !week.published) && (
         <p className={styles.chips}>
           {forked && (

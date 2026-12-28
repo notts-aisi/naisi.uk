@@ -522,3 +522,53 @@ describe("5. Start here and the Glossary, for each reader", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 6. The ways in
+// ---------------------------------------------------------------------------
+
+const { seeItAsLinkFor } = await loadTs(join("features", "courses", "seeItAs", "link.ts"));
+const learn = (...parts) => loadTs(join("app", "(app)", "learn", "[runId]", ...parts, "page.tsx"));
+const Member = { startHere: (await learn("start-here")).default, glossary: (await learn("glossary")).default };
+
+describe("6. See it as on the member's own pages, for whoever See it as admits", () => {
+
+  test("an admin's own week page carries it, to the same week for a participant; nobody else's does", async () => {
+    const admin = await w.weekShell("zach", 3);
+    assert.equal(admin.props.seeItAsHref, `/see-as/${RUN.agi}/participant/weeks/3`);
+    const page = await w.weekPage("zach", 3);
+    assert.ok(page.html.includes(`href="/see-as/${RUN.agi}/participant/weeks/3"`), "the week page draws no See it as");
+    for (const who of ["chloe", "rahul", "sofia"]) {
+      const shell = await w.weekShell(who, 3);
+      assert.equal(shell.props?.seeItAsHref, undefined, who);
+      assert.ok(!(await w.weekPage(who, 3)).html.includes("/see-as/"), `${who} is offered See it as`);
+    }
+  });
+
+  test("Start here and the Glossary carry it for an admin, and for nobody else", async () => {
+    for (const [Page, kind] of [[Member.startHere, "start-here"], [Member.glossary, "glossary"]]) {
+      const admin = await open("zach", Page, { runId: RUN.agi });
+      assert.equal(admin.element.props.seeItAsHref, `/see-as/${RUN.agi}/participant/${kind}`, kind);
+      assert.ok(renderToStaticMarkup(admin.element).includes(`href="/see-as/${RUN.agi}/participant/${kind}"`), kind);
+      for (const who of ["chloe", "rahul"]) assert.equal((await open(who, Page, { runId: RUN.agi })).element.props.seeItAsHref, undefined, `${who}: ${kind}`);
+    }
+  });
+
+  test("the lead is offered it wherever the member's pages open to them, and never in a view-as session", async () => {
+    const asked = async (who, viewAs = false) => {
+      world.course = true;
+      world.viewAs = viewAs;
+      try {
+        return await seeItAsLinkFor({ user: sessionOf(who), run: { id: RUN.agi } }, { kind: "week", weekNumber: 2 });
+      } finally {
+        world.course = false;
+        world.viewAs = false;
+      }
+    };
+    assert.equal(await asked("claudia"), `/see-as/${RUN.agi}/participant/weeks/2`);
+    assert.equal(await asked("zach"), `/see-as/${RUN.agi}/participant/weeks/2`);
+    for (const who of ["tess", "lloyd", "rahul", "chloe"]) assert.equal(await asked(who), null, who);
+    // An admin viewing the site as the lead: the session is the lead's, and the marker shuts it.
+    assert.equal(await asked("claudia", true), null);
+  });
+});

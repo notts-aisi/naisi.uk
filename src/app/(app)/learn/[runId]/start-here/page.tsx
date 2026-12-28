@@ -1,6 +1,7 @@
 import StartHere from "@/features/courses/guide/StartHere";
 import { reflectionReadersFor } from "@/features/courses/guide/door";
 import { openGuidePage } from "@/features/courses/guide/pageGate";
+import { seeItAsLinkFor } from "@/features/courses/seeItAs/link";
 import { loadRunGuide } from "@/lib/courses/guide/load";
 import { onThisSiteWords } from "@/lib/courses/guide/words";
 
@@ -20,6 +21,8 @@ export default async function StartHerePage({ params }: { params: Promise<{ runI
   const [guide, readers] = page.db
     ? await Promise.all([loadRunGuide(page.db, page.access.run.id), reflectionReadersFor(page.db, page.access)])
     : [{ startHere: null, glossary: null }, { facilitatorFirstNames: [], asFacilitator: false }];
+  // "See it as" this page, for an admin or the run's lead, never in a view-as session.
+  const seeItAs = await seeItAsLinkFor(page.access, { kind: "start-here" }).catch(() => null);
   return (
     <StartHere
       backHref={page.backHref}
@@ -28,6 +31,7 @@ export default async function StartHerePage({ params }: { params: Promise<{ runI
       doc={guide.startHere}
       onThisSite={onThisSiteWords({ ...readers, leadFirstName: page.leadFirstName })}
       glossaryHref={guide.glossary ? `/learn/${encodeURIComponent(runId)}/glossary` : null}
+      {...(seeItAs ? { seeItAsHref: seeItAs } : {})}
     />
   );
 }

@@ -12,6 +12,7 @@ import type { OwnPair } from "@/lib/courses/pairs/model";
 import { readOwnPairs } from "@/lib/courses/pairs/readers";
 import { beforeSurveyCardFor, type SurveyCard } from "@/lib/surveys/waiting";
 import { ownPredictionsView } from "@/lib/courses/predictions/own";
+import { seeItAsLinkFor } from "@/features/courses/seeItAs/link";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
 
 /**
@@ -112,13 +113,15 @@ export default async function WeekPage({
   // The course's routes travel only when it has some: a course with none
   // hands the page nothing new, and the week shows the guide's own tables.
   const guideDb = getAdminDb();
-  const [sharedNotes, guide, routes, survey, predictions, pairs] = await Promise.all([
+  const [sharedNotes, guide, routes, survey, predictions, pairs, seeItAs] = await Promise.all([
     sharedNotesFor(access),
     guideDb ? guideLinksOf(guideDb, access.run.id).catch(() => null) : Promise.resolve(null),
     routesFor(access),
     weekOneSurvey(access, weekNumber),
     predictionsFor(access, weekNumber),
     pairsFor(access, weekNumber),
+    // "See it as" this week, for an admin or the run's lead, never in a view-as session; nothing for anybody else.
+    seeItAsLinkFor(access, { kind: "week", weekNumber }).catch(() => null),
   ]);
   return (
     <WeekView
@@ -132,6 +135,7 @@ export default async function WeekPage({
       {...(survey ? { survey } : {})}
       {...(predictions ? { predictions } : {})}
       {...(pairs.length > 0 ? { pairs } : {})}
+      {...(seeItAs ? { seeItAsHref: seeItAs } : {})}
     />
   );
 }
