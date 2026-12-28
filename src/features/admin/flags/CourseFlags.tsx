@@ -20,29 +20,35 @@ import styles from "./CourseFlags.module.css";
  * an admin, so for anybody else these ask nothing and draw nothing, and the
  * server refuses them anyway.
  *
- * The column is read once each time the list is drawn, through a POST that
- * records an opening naming everybody it answers a kind for before it
- * answers (`openCourseMarks`). Until it answers, the column is empty; when it
- * cannot be read, the screen says the route's own words and offers Try again.
- * Nothing in the list (a row, a count, an average, the order) waits for it or
- * changes with it.
+ * The column is read once the list is drawn, through a POST that records an
+ * opening naming everybody it answers a kind for before it answers
+ * (`openCourseMarks`), and on All applications read again each time the list
+ * beside it is fetched again (`redraw`): a second look, recorded as a second
+ * opening, so what it shows never describes an older list. Until it answers,
+ * and after a read that failed, nothing of it is drawn: no pill, no filter, no
+ * number and no strip; a read that failed draws the route's own words and Try
+ * again. An answer to an asking older than the latest is dropped. Nothing in
+ * the list (a row, a count, an average, the order) waits for it or changes
+ * with it.
  */
 
 /** The course a list is of, handed to the hooks only when the reader is an admin. */
 export type FlagCourseIds = { roundId: string; programmeId: string };
 
 export type CourseFlags = {
-  /** Each flagged person's mark, by account id, once answered; null before then. */
+  /** Each flagged person's mark, by account id, once answered; null while it is asked and after a read that failed. */
   marks: ReadonlyMap<string, FlagMarkView> | null;
-  /** On All applications: the prioritised people still waiting for a decision to go out, or null. */
+  /** On All applications: the prioritised people not yet offered a place, or null; answered with `marks`. */
   notOffered: NotOfferedView | null;
   /** The route's words when the column could not be read, or null. */
   problem: string | null;
-  /** Read the column again: another opening. */
+  /** Read the column again, what it shows kept until the answer (Try again, and after a press): another opening. */
   draw: () => Promise<void>;
+  /** The list beside it was fetched again: nothing of the column is drawn until it is asked again, another opening. */
+  redraw: () => Promise<void>;
 };
 
-function useCourseFlags(course: FlagCourseIds | null, list: CourseFlagList): CourseFlags {
+function useCourseFlags(course: FlagCourseIds | null, list: CourseFlagList, listDrawn: boolean): CourseFlags {
   const roundId = course?.roundId ?? null;
   const programmeId = course?.programmeId ?? null;
   const [marks, setMarks] = useState<ReadonlyMap<string, FlagMarkView> | null>(null);
@@ -50,36 +56,56 @@ function useCourseFlags(course: FlagCourseIds | null, list: CourseFlagList): Cou
   const [problem, setProblem] = useState<string | null>(null);
   // One drawing each time the list is drawn: a development build runs an effect twice, and each is an opening.
   const drawn = useRef(false);
+  // Each asking's turn: an answer to an asking older than the latest is dropped.
+  const turns = useRef(0);
 
   const draw = useCallback(async () => {
     if (!roundId || !programmeId) return;
+    const turn = ++turns.current;
     try {
       const answer = await openCourseMarks(roundId, programmeId, list);
+      if (turn !== turns.current) return;
       setMarks(new Map(answer.marks.map((mark) => [mark.uid, mark])));
       setNotOffered(answer.notOffered ?? null);
       setProblem(null);
     } catch (err) {
+      if (turn !== turns.current) return;
+      // A read that failed: nothing of the column is drawn but its words, whatever was answered before.
+      setMarks(null);
+      setNotOffered(null);
       setProblem(err instanceof Error ? err.message : "Could not open the flags.");
     }
   }, [roundId, programmeId, list]);
 
+  const redraw = useCallback(async () => {
+    if (!roundId || !programmeId) return;
+    drawn.current = true;
+    setMarks(null);
+    setNotOffered(null);
+    setProblem(null);
+    await draw();
+  }, [roundId, programmeId, draw]);
+
   useEffect(() => {
-    if (drawn.current || !roundId || !programmeId) return;
+    if (drawn.current || !roundId || !programmeId || !listDrawn) return;
     drawn.current = true;
     void draw();
-  }, [draw, roundId, programmeId]);
+  }, [draw, roundId, programmeId, listDrawn]);
 
-  return { marks, notOffered, problem, draw };
+  return { marks, notOffered, problem, draw, redraw };
 }
 
-/** The flag column of an intake's All applications, for an admin: null for anybody else, and nothing is asked. */
-export function useApplicationsFlags(course: FlagCourseIds | null): CourseFlags {
-  return useCourseFlags(course, "applications");
+/**
+ * The flag column of an intake's All applications, for an admin: null for anybody else, and nothing is asked. First
+ * asked once `listDrawn`, and again on `redraw`.
+ */
+export function useApplicationsFlags(course: FlagCourseIds | null, listDrawn: boolean): CourseFlags {
+  return useCourseFlags(course, "applications", listDrawn);
 }
 
 /** The flag column of a course's People tab, for an admin: null for anybody else, and nothing is asked. */
 export function usePeopleFlags(course: FlagCourseIds | null): CourseFlags {
-  return useCourseFlags(course, "people");
+  return useCourseFlags(course, "people", true);
 }
 
 /** Whether a person holds a flag of this kind, by the column's answer. */
@@ -160,9 +186,10 @@ export function FlagFilters({
 }
 
 /**
- * Above All applications, when anybody prioritised is still waiting for a
- * decision to go out: how many, where they stand, and "Open the first", the
- * application sent longest ago.
+ * Above All applications, when anybody prioritised has not been offered a
+ * place (to decide, on hold, invited to interview, on the waiting list, or
+ * decided and not yet sent): how many, where they stand, and "Open the
+ * first", the application sent longest ago.
  */
 export function NotOfferedStrip({ notOffered, applications }: { notOffered: NotOfferedView; applications: string }) {
   return (

@@ -14,10 +14,11 @@ import { recordConductFlagsListOpened } from "@/lib/firestore/recordOpenings";
  * /api/admin/flags/courses/[roundId]/[programmeId]/applications`. For each
  * person on the admin's own list who holds at least one flag: the kinds they
  * hold (each once, Prioritise, then Deprioritise, then For the record) and what
- * the newest is about. And, when anybody prioritised is still waiting for a
- * decision to go out, how many are to decide, on hold, or decided and waiting
- * to be sent, with the first of them by the oldest send. NEVER a reason, who
- * set a flag, a day or how many flags anybody holds.
+ * the newest is about. And, when anybody prioritised has not been offered a
+ * place, how many are to decide, on hold, invited to interview, on the waiting
+ * list, or decided and waiting to be sent, with the first of them by the
+ * oldest send. NEVER a reason, who set a flag, a day or how many flags anybody
+ * holds.
  *
  * THE LIST IS THE ADMIN'S OWN, worked out here from their own reading of the
  * intake (`applicationsFlagList`, every row of All applications with no

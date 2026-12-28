@@ -39,9 +39,11 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  * FOR AN ADMIN ALONE (`flags`, handed only to an admin): the admins' own
  * flags, apart from the reviewers' Flags column above. A last column "Flag",
  * "Prioritised" and "Deprioritised" on a row of their own, which pick out
- * rows the list already holds, and a strip above when anybody prioritised is
- * still waiting for a decision to go out (`@/features/admin/flags/CourseFlags`).
- * For anybody else none of it is drawn or asked for.
+ * rows the list already holds, and a strip above when anybody prioritised has
+ * not been offered a place (`@/features/admin/flags/CourseFlags`). None of it
+ * is drawn until the column has answered for the list on screen, and the
+ * column is asked again each time the list is fetched again. For anybody else
+ * none of it is drawn or asked for.
  */
 
 function RowView({ row, base, marker, flag }: { row: AllRow; base: string; marker: string | null; flag?: ReactNode }) {
@@ -160,17 +162,23 @@ export default function AllApplications({
   const [view, setView] = useState<AllView | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const first = useRef(true);
+  // An admin's own flags: the column, and the two filters over the rows the list already holds. Asked once the list
+  // is drawn and again each time it is fetched again; nothing is asked for anybody not handed the intake.
+  const adminFlags = useApplicationsFlags(flags ?? null, view !== null);
+  const { redraw } = adminFlags;
 
   const fetchNow = useCallback(
     async (next: FilterState) => {
       try {
         setView((await loadAll(paths.api, queryOf(next))).view);
         setError(null);
+        // The list fetched again is asked its column again, another opening, so no number beside it describes the older one.
+        void redraw();
       } catch (err) {
         setError(err instanceof Error ? err.message : "That did not load.");
       }
     },
-    [paths.api],
+    [paths.api, redraw],
   );
 
   useEffect(() => {
@@ -187,15 +195,16 @@ export default function AllApplications({
   const markers = useAccessMarkers(paths.api, admin);
   const set = (patch: Partial<FilterState>) => onFilters({ ...filters, ...patch });
   const counts = view?.counts;
-  // An admin's own flags: the column, and the two filters over the rows the list already holds.
-  const adminFlags = useApplicationsFlags(flags ?? null);
   const [only, setOnly] = useState<"prioritise" | "deprioritise" | null>(null);
   const held = view?.rows ?? [];
-  const rows = flags && only ? held.filter((row) => holdsKind(adminFlags.marks, row.uid, only)) : held;
+  // The column as answered for this list: null while it is asked and after a read that failed, when nothing of it is
+  // drawn (no pill, filter, number or strip) and no row is picked out by a filter that is not drawn.
+  const known = flags && adminFlags.problem === null ? adminFlags.marks : null;
+  const rows = flags && only && known ? held.filter((row) => holdsKind(known, row.uid, only)) : held;
 
   return (
     <>
-      {flags && adminFlags.notOffered ? <NotOfferedStrip notOffered={adminFlags.notOffered} applications={`${paths.page}/applications`} /> : null}
+      {flags && known && adminFlags.notOffered ? <NotOfferedStrip notOffered={adminFlags.notOffered} applications={`${paths.page}/applications`} /> : null}
       {view ? <WaitingBlock waiting={view.waiting} api={paths.api} onChanged={() => void fetchNow(filters)} /> : null}
       <div className={styles.tiles}>
         {STAGE_NAMES.map((stage: ListedStage) => (
@@ -276,7 +285,7 @@ export default function AllApplications({
           Flagged · {view?.flaggedCount ?? 0}
         </HydratedButton>
       </div>
-      {flags ? <FlagFilters marks={adminFlags.marks} uids={held.map((row) => row.uid)} only={only} onOnly={setOnly} /> : null}
+      {flags && known ? <FlagFilters marks={known} uids={held.map((row) => row.uid)} only={only} onOnly={setOnly} /> : null}
       {flags && adminFlags.problem ? <FlagsProblem problem={adminFlags.problem} onRetry={() => void adminFlags.draw()} /> : null}
 
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
@@ -307,7 +316,7 @@ export default function AllApplications({
                 row={row}
                 base={`${paths.page}/applications`}
                 marker={own(markers, row.uid) ?? null}
-                {...(flags ? { flag: <FlagMarkCell mark={adminFlags.marks?.get(row.uid)} /> } : {})}
+                {...(flags ? { flag: <FlagMarkCell mark={known?.get(row.uid)} /> } : {})}
               />
             ))}
             {view && rows.length === 0 ? (

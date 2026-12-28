@@ -3,8 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { isPerCourseReading } from "../intakes/normalise";
 import type { StageName } from "../intakes/review/model";
-import { NO_FILTERS } from "../intakes/review/project";
-import { readIntakeList } from "../intakes/review/read";
+import { readAllWithOpenDecisions, type OpenDecision } from "../intakes/review/read";
 import { own } from "../keys";
 import { isId } from "../normalise";
 import { loadHubProgrammePeople } from "../people/hubLoad";
@@ -112,6 +111,8 @@ export type ApplicationsFlagRow = {
   sentAt: string | null;
   /** Decided as an offer and not yet sent. */
   offerReady: boolean;
+  /** A decision that has gone out and is still open (an interview, or the waiting list), or null. */
+  stillOpen: OpenDecision | null;
 };
 
 /** The Decision pill of an application decided as an offer and not yet sent, as the list words it. */
@@ -122,16 +123,18 @@ export type ApplicationsFlagAnswer = { ok: true; rows: ApplicationsFlagRow[] } |
 /**
  * THE ROWS AN ADMIN'S ALL APPLICATIONS HOLDS on this intake, every row with no
  * filter, the caller's own left out: the list's own reader for that admin
- * (`readIntakeList`), so nothing is named that the list does not show them.
- * Anybody who is not an admin is answered as for an intake that is not there.
+ * (`readAllWithOpenDecisions`, which is `readIntakeList`'s list with the
+ * decisions still open beside it), so nothing is named that the list does not
+ * show them. Anybody who is not an admin is answered as for an intake that is
+ * not there.
  */
 export async function applicationsFlagList(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<ApplicationsFlagAnswer> {
   const notFound = { ok: false as const, status: 404 as const, error: "Not found" };
   if (user.role !== "admin") return notFound;
-  const read = await readIntakeList(db, user, termId, intakeId, "all", NO_FILTERS);
+  const read = await readAllWithOpenDecisions(db, user, termId, intakeId);
   if (!read.ok) return read;
-  const { role, view } = read.value;
-  if (role !== "admin" || view.kind !== "all") return notFound;
+  const { role, view, stillOpen } = read.value;
+  if (role !== "admin") return notFound;
   return {
     ok: true,
     rows: view.rows
@@ -141,34 +144,52 @@ export async function applicationsFlagList(db: Firestore, user: SessionUser, ter
         stage: row.stage,
         sentAt: row.sentAt,
         offerReady: row.stage === "ready-to-send" && row.decision?.label === OFFER_READY_PILL,
+        stillOpen: stillOpen.get(row.uid) ?? null,
       })),
   };
 }
 
 /** Where people stand who have not been offered a place yet, with the first of them by the oldest send. */
-export type NotOffered = { toDecide: number; onHold: number; offersReady: number; othersReady: number; first: string };
-
-/** The stages at which nobody has been told yet: still to decide, on hold, or decided and waiting to go. */
-const NOT_TOLD: ReadonlySet<StageName> = new Set(["sent", "in-review", "on-hold", "ready-to-send"]);
+export type NotOffered = { toDecide: number; onHold: number; interview: number; waitingList: number; offersReady: number; othersReady: number; first: string };
 
 /**
- * OF THESE PEOPLE, THOSE WHOSE APPLICATION IS WAITING FOR A DECISION TO GO
- * OUT: still to decide (sent or in review), on hold, or decided and not yet
- * sent, an offer counted apart from any other decision. The first is the one
- * sent longest ago. Null when there are none. A started application, and one
- * whose decision has gone, are neither.
+ * Where a row stands while nobody has offered them a place, or null when it is
+ * not counted: still to decide (sent or in review), on hold, decided and not
+ * yet sent (an offer apart from any other decision), or told a decision that
+ * is still open, invited to interview or on the waiting list (the decide
+ * package's own rule, `stillOpen`). A started or invited application, and one
+ * whose final decision has gone, are neither.
+ */
+function partOf(row: ApplicationsFlagRow): Exclude<keyof NotOffered, "first"> | null {
+  switch (row.stage) {
+    case "sent":
+    case "in-review":
+      return "toDecide";
+    case "on-hold":
+      return "onHold";
+    case "ready-to-send":
+      return row.offerReady ? "offersReady" : "othersReady";
+    case "decision-sent":
+      return row.stillOpen === "interview" ? "interview" : row.stillOpen === "waiting-list" ? "waitingList" : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * OF THESE PEOPLE, THOSE WHO HAVE NOT BEEN OFFERED A PLACE, counted by where
+ * each stands (`partOf`). The first is the one sent longest ago, whichever
+ * part they are in. Null when there are none.
  */
 export function notOfferedAmong(rows: readonly ApplicationsFlagRow[], uids: ReadonlySet<string>): NotOffered | null {
-  const waiting = rows
-    .filter((row) => uids.has(row.uid) && NOT_TOLD.has(row.stage))
-    .sort((a, b) => (a.sentAt ?? "9").localeCompare(b.sentAt ?? "9") || a.uid.localeCompare(b.uid));
-  if (waiting.length === 0) return null;
-  const count = (test: (row: ApplicationsFlagRow) => boolean) => waiting.filter(test).length;
-  return {
-    toDecide: count((row) => row.stage === "sent" || row.stage === "in-review"),
-    onHold: count((row) => row.stage === "on-hold"),
-    offersReady: count((row) => row.stage === "ready-to-send" && row.offerReady),
-    othersReady: count((row) => row.stage === "ready-to-send" && !row.offerReady),
-    first: waiting[0].uid,
-  };
+  const counted = rows
+    .flatMap((row) => {
+      const part = uids.has(row.uid) ? partOf(row) : null;
+      return part ? [{ row, part }] : [];
+    })
+    .sort((a, b) => (a.row.sentAt ?? "9").localeCompare(b.row.sentAt ?? "9") || a.row.uid.localeCompare(b.row.uid));
+  if (counted.length === 0) return null;
+  const out: NotOffered = { toDecide: 0, onHold: 0, interview: 0, waitingList: 0, offersReady: 0, othersReady: 0, first: counted[0].row.uid };
+  for (const { part } of counted) out[part] += 1;
+  return out;
 }

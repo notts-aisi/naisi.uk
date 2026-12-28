@@ -9,8 +9,9 @@ import { aboutYouFromAccount } from "../../applicant/account";
 import { roleOnIntake, withoutOwnApplication, type IntakeRole } from "../access";
 import { accountIsRefused } from "../accountApproval";
 import { isIdPart } from "../collections";
+import { interviewIsOpen, waitingListIsOpen } from "../decide/state";
 import { NOT_FOUND_ERROR, ONLY_DECIDERS, type StageName } from "./model";
-import { NO_FILTERS, NO_NAME, allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type QueueView, type ReviewerApplicationView } from "./project";
+import { NO_FILTERS, NO_NAME, allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type Gate, type QueueView, type ReviewerApplicationView } from "./project";
 import { contextOfWorld, factsOf, gateFor, loadWorld, readRoleOnIntake, type World } from "./world";
 
 /**
@@ -81,14 +82,57 @@ export async function readIntakeList(
   const gate = gateFor(user, world);
   if (which === "all") {
     if (!isDeciderRole(role)) return { ok: false, status: 403, error: ONLY_DECIDERS };
-    const context = contextOfWorld(world, await namesForDecider(db, world));
-    const facts = factsOf(world);
-    const waitingUids = facts.filter((fact) => fact.application.keptBack !== null && gate.read(fact.application.uid)).map((fact) => fact.application.uid);
-    const waiting = { ...(await accountsNow(db, waitingUids)), canLetThrough: role === "admin" };
-    return { ok: true, value: { role, view: allFor(facts, context, gate, filters, waiting) } };
+    return { ok: true, value: { role, view: await allViewOf(db, world, role, gate, filters) } };
   }
   const context = contextOfWorld(world, new Map());
   return { ok: true, value: { role, view: queueFor(user.uid, factsOf(world), context, gate, filters.search) } };
+}
+
+/**
+ * THE DECIDERS' LIST from a world already read: every row the gate lets the
+ * caller read, with the names a decider's screens use and the block of
+ * applications kept back for a check. Built here alone, for `readIntakeList`
+ * and for `readAllWithOpenDecisions` below it.
+ */
+async function allViewOf(db: Firestore, world: World, role: IntakeRole, gate: Gate, filters: Filters): Promise<AllView> {
+  const context = contextOfWorld(world, await namesForDecider(db, world));
+  const facts = factsOf(world);
+  const waitingUids = facts.filter((fact) => fact.application.keptBack !== null && gate.read(fact.application.uid)).map((fact) => fact.application.uid);
+  const waiting = { ...(await accountsNow(db, waitingUids)), canLetThrough: role === "admin" };
+  return allFor(facts, context, gate, filters, waiting);
+}
+
+/** A decision that has gone out and is still open, as `../decide/state.ts` says: an interview, or the waiting list. */
+export type OpenDecision = "interview" | "waiting-list";
+
+/**
+ * THE DECIDERS' LIST, EVERY ROW, WITH THE DECISIONS STILL OPEN: what
+ * `readIntakeList(..., "all", NO_FILTERS)` answers, from the same one read of
+ * the intake and the same refusals for every role, and beside it, for each
+ * listed person whose decision has gone out and is still open, which it is.
+ * Open is the decide package's one rule (`interviewIsOpen` and
+ * `waitingListIsOpen`, each `openAfterSend`, from `NOT_FINAL_OUTCOMES`), never
+ * a list of outcomes of its own. For the admins' flag column beside All
+ * applications, which counts a prioritised person not yet offered a place.
+ */
+export async function readAllWithOpenDecisions(
+  db: Firestore,
+  user: SessionUser,
+  termId: string,
+  intakeId: string,
+): Promise<Answer<{ role: IntakeRole; view: AllView; stillOpen: ReadonlyMap<string, OpenDecision> }>> {
+  const opened = await open(db, user, termId, intakeId);
+  if (!opened) return notFound();
+  const { world, role } = opened;
+  if (!isDeciderRole(role)) return { ok: false, status: 403, error: ONLY_DECIDERS };
+  const view = await allViewOf(db, world, role, gateFor(user, world), NO_FILTERS);
+  const stillOpen = new Map<string, OpenDecision>();
+  for (const row of view.rows) {
+    const decision = world.decisions.get(row.uid) ?? null;
+    const which = interviewIsOpen(decision) ? "interview" : waitingListIsOpen(decision) ? "waiting-list" : null;
+    if (which) stillOpen.set(row.uid, which);
+  }
+  return { ok: true, value: { role, view, stillOpen } };
 }
 
 export type OneView = { role: IntakeRole; application: ReviewerApplicationView | DeciderApplicationView };

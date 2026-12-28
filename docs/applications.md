@@ -2378,15 +2378,21 @@ on every application. The combined form's review never asks.
 on the People tab of an intake, an admin alone is shown a last column "Flag"
 with each listed person's kinds (on All applications with what the newest is
 about), and on All applications "Prioritised" and "Deprioritised", which pick
-out rows the list already holds, and a strip when anybody prioritised is
-still waiting for a decision to go out. Never a reason, who set one, a day or
-how many. Each is read by its own POST under `/api/admin/flags/courses/`,
-which works its list out on the server from the admin's own reading of the
-intake (`readIntakeList`, every row; the tab's own `loadHubProgrammePeople`),
+out rows the list already holds, and a strip when anybody prioritised has not
+been offered a place: to decide, on hold, invited to interview, on the
+waiting list, or decided and not yet sent (an interview or the waiting list
+by the decide package's own rule of what a sent decision leaves open). Never
+a reason, who set one, a day or how many. Each is read by its own POST under
+`/api/admin/flags/courses/`, which works its list out on the server from the
+admin's own reading of the intake (`readAllWithOpenDecisions`, the list's
+every row with its open decisions; the tab's own `loadHubProgrammePeople`),
 never from ids the browser sends, reads those people's flags by id, records
 one `conduct-flags-list` opening naming exactly those answered a kind
 (`where` "applications" or "people"), then answers; when that cannot be
-recorded, nothing is. A flag changes no row, count, average or order of the
+recorded, nothing is. Nothing of a column, no filter and no number, is drawn
+before it answers or after a read that failed, and All applications asks it
+again each time its list is fetched again: a second look, recorded as a
+second opening. A flag changes no row, count, average or order of the
 list. The pages hand the intake to the screens for an admin alone, so a
 lead's and a reviewer's screens are as they were, and a programme of a
 combined form draws no column. `src/lib/applications/adminFlags/lists.ts`;

@@ -62,9 +62,18 @@ export function flaggedWords(added: number, notAdded: number): string {
 }
 
 /** Where people prioritised on All applications stand while nobody has told them yet. */
-export type NotOfferedCounts = { toDecide: number; onHold: number; offersReady: number; othersReady: number };
+export type NotOfferedCounts = {
+  toDecide: number;
+  onHold: number;
+  /** Told a decision that is still open: invited to interview, or on the waiting list. Neither is a place offered. */
+  interview: number;
+  waitingList: number;
+  offersReady: number;
+  othersReady: number;
+};
 
-const total = (counts: NotOfferedCounts) => counts.toDecide + counts.onHold + counts.offersReady + counts.othersReady;
+const total = (counts: NotOfferedCounts) =>
+  counts.toDecide + counts.onHold + counts.interview + counts.waitingList + counts.offersReady + counts.othersReady;
 
 const capital = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);
 
@@ -82,6 +91,8 @@ export function notOfferedLine(counts: NotOfferedCounts): string {
   if (total(counts) === 1) {
     if (counts.toDecide === 1) return "Their application is to decide.";
     if (counts.onHold === 1) return "Their application is on hold.";
+    if (counts.interview === 1) return "They are invited to interview.";
+    if (counts.waitingList === 1) return "They are on the waiting list.";
     if (counts.offersReady === 1) return "Their offer is ready to send.";
     return "Their decision is ready to send.";
   }
@@ -89,6 +100,8 @@ export function notOfferedLine(counts: NotOfferedCounts): string {
   const parts: string[] = [];
   if (counts.toDecide > 0) parts.push(`${numberWords(counts.toDecide)} ${is(counts.toDecide)} to decide`);
   if (counts.onHold > 0) parts.push(`${numberWords(counts.onHold)} ${is(counts.onHold)} on hold`);
+  if (counts.interview > 0) parts.push(`${numberWords(counts.interview)} ${is(counts.interview)} invited to interview`);
+  if (counts.waitingList > 0) parts.push(`${numberWords(counts.waitingList)} ${is(counts.waitingList)} on the waiting list`);
   if (counts.offersReady > 0) {
     parts.push(`${numberWords(counts.offersReady)} ${counts.offersReady === 1 ? "offer is" : "offers are"} ready to send`);
   }
