@@ -52,6 +52,12 @@ export type IntakeStanding = {
   end: RunEnd | null;
   /** While a week is under way, how many are taking part (`readRunHeader`'s count); null otherwise. */
   takingPart: number | null;
+  /**
+   * Anybody has been given a place on the intake: an offer or an invitation sent, or a place given by hand. The tabs
+   * read it (Groups is offered once somebody holds a place to place); the stage reads `facts.offerSent` alone. False
+   * for a reviewer.
+   */
+  placeGiven: boolean;
 };
 
 /** A stored time as a Date, or null. */
@@ -106,20 +112,37 @@ function currentOf(run: CourseRunDoc, now: Date): NonNullable<StandsFacts["run"]
 const SENT_OUTCOMES = ["accept", "invitation"];
 
 /**
- * Whether any place or invitation has been sent on the intake: at most one
- * application read (`limit(1)`), whose result is one of the two. A reversal
- * clears the result, so a reversed send is no send.
+ * Whether any offer or invitation has been sent on the intake (`offerSent`,
+ * which the stage reads), and whether anybody has been given a place at all
+ * (`placeGiven`: an offer, an invitation, or a place given by hand, which the
+ * tabs read). Two counts by the database, none read: every record whose
+ * result is one of the two, and of those the ones given by hand (one more
+ * equality). A place given by hand is no offer, so it never moves the stage.
+ * A reversal clears the result, so a reversed send is no send.
  */
-async function anyOfferSent(db: Firestore, termId: string, intakeId: string): Promise<boolean> {
-  const snap = await db
-    .collection(INTAKE_APPLICATIONS_COLLECTION)
-    .where("termId", "==", termId)
-    .where("intakeId", "==", intakeId)
-    .where("result.outcome", "in", SENT_OUTCOMES)
-    .limit(1)
-    .get();
-  return !snap.empty;
+async function offersSent(db: Firestore, termId: string, intakeId: string): Promise<{ offerSent: boolean; placeGiven: boolean }> {
+  const [all, byHand] = await Promise.all([
+    db
+      .collection(INTAKE_APPLICATIONS_COLLECTION)
+      .where("termId", "==", termId)
+      .where("intakeId", "==", intakeId)
+      .where("result.outcome", "in", SENT_OUTCOMES)
+      .count()
+      .get(),
+    db
+      .collection(INTAKE_APPLICATIONS_COLLECTION)
+      .where("termId", "==", termId)
+      .where("intakeId", "==", intakeId)
+      .where("result.outcome", "in", SENT_OUTCOMES)
+      .where("via", "==", "hand")
+      .count()
+      .get(),
+  ]);
+  const total = all.data().count;
+  return { offerSent: total - byHand.data().count > 0, placeGiven: total > 0 };
 }
+
+const NOTHING_SENT = { offerSent: false, placeGiven: false };
 
 /**
  * How many of the intake's applications were sent by its deadline, counted by
@@ -160,11 +183,11 @@ export async function loadIntakeStanding(
   if (!entry) return null;
 
   const staff = reader !== "reviewer";
-  const [courses, stored, settingsMade, offerSent] = await Promise.all([
+  const [courses, stored, settingsMade, { offerSent, placeGiven }] = await Promise.all([
     readCourses(db, entry.courseId ? [entry.courseId] : []),
     staff ? runOf(db, entry.runId) : Promise.resolve(null),
     staff ? setUpOn(db, termId, intakeId) : Promise.resolve(null),
-    staff ? anyOfferSent(db, termId, intakeId) : Promise.resolve(false),
+    staff ? offersSent(db, termId, intakeId) : Promise.resolve(NOTHING_SENT),
   ]);
   const run = stored?.run ?? null;
   const groups = run ? await groupsOf(db, run.id) : [];
@@ -204,7 +227,7 @@ export async function loadIntakeStanding(
   const stage = stageOf(facts, now);
 
   if (!staff) {
-    return { view, facts, stage, head: reviewerHeadLineOf(facts, view.places, now), run: null, groups: [], end: null, takingPart: null };
+    return { view, facts, stage, head: reviewerHeadLineOf(facts, view.places, now), run: null, groups: [], end: null, takingPart: null, placeGiven: false };
   }
   // What the head says beside the stage, read only at the stage that says it.
   const held = stage === "rolling" ? countPlaces(view.places, await readPlaceHolders(db, termId, intakeId), { termId, intakeId }).held : null;
@@ -215,5 +238,5 @@ export async function loadIntakeStanding(
     earlyRound,
     takingPart: header ? { people: header.takingPart, groups: header.groups } : null,
   });
-  return { view, facts, stage, head, run, groups, end, takingPart: header?.takingPart ?? null };
+  return { view, facts, stage, head, run, groups, end, takingPart: header?.takingPart ?? null, placeGiven };
 }
