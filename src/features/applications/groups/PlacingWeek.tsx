@@ -15,14 +15,19 @@ import styles from "./PlacingWeek.module.css";
  * days across (Monday to Sunday) and the hours down, beside Not placed (the
  * board's own list, handed in) and above the board's own foot.
  *
- * In every hour not under a group, the number of people not placed who are
- * free that hour (the board's grid's own count, `ChoiceView.cells`; with a
- * campus chosen, its "n" and "+n"), and a button: pointed at, it reads "Start
- * a group here" with how many could come to a group of the usual length from
- * then (`ChoiceView.slots`, the count the dialog gives for the same slot);
- * pressed, it opens "Start a group" there. The chosen campus's groups sit as
- * blocks at their times (name, "{n} of {N}", room or "No room yet", "{n}
- * clash"); a group at another campus leaves its hours free to press.
+ * In every part of an hour not under a group, the number of people not
+ * placed who are free that hour (the board's grid's own count,
+ * `ChoiceView.cells`; with a campus chosen, its "n" and "+n"), and a button:
+ * pointed at, it reads "Start a group here", with how many could come to a
+ * group of the usual length from then when it starts on the hour
+ * (`ChoiceView.slots`, the grid's own count for that slot; the dialog's count
+ * for it leaves out anybody held back, and names them under it); pressed, it
+ * opens "Start a group" at the start of that
+ * part. An hour a group covers only partly is drawn for the part it leaves
+ * free (`freePartsOf`), so no cell is left blank and dead. The chosen
+ * campus's groups sit as blocks at their times (name, "{n} of {N}", room or
+ * "No room yet", "{n} clash"); a group at another campus leaves its hours
+ * free to press.
  *
  * Counts and words only, from the board's view: no week reaches it. The
  * calendar scrolls sideways inside its own box on a phone.
@@ -43,6 +48,26 @@ function blocksOf(outlines: ChoiceView["outlines"]): Block[] {
     } else blocks.push({ from: outline.start, to: outline.end, ids: [outline.id] });
   }
   return blocks;
+}
+
+/**
+ * The parts of the hour from `start` that no block covers, a quarter of an
+ * hour at a time (a quarter a block touches is covered): `[from, to)`, in
+ * order. A whole free hour is one part; an hour under a block is none.
+ */
+export function freePartsOf(start: number, blocks: readonly { from: number; to: number }[]): { from: number; to: number }[] {
+  const parts: { from: number; to: number }[] = [];
+  let open: number | null = null;
+  for (let at = start; at < start + 60; at += QUARTER) {
+    const covered = blocks.some((block) => block.from < at + QUARTER && at < block.to);
+    if (!covered && open === null) open = at;
+    if (covered && open !== null) {
+      parts.push({ from: open, to: at });
+      open = null;
+    }
+  }
+  if (open !== null) parts.push({ from: open, to: start + 60 });
+  return parts;
 }
 
 /** How deep a cell is shaded, from 0 to 4, against the fullest cell. */
@@ -105,43 +130,45 @@ export default function PlacingWeek({
       );
     }
     hours.forEach((hour, at) => {
-      if (blocks.some((block) => block.from < hour.start + 60 && hour.start < block.to)) return;
       const count = shown.cells[column]?.[at] ?? { main: 0, also: 0 };
       const could = shown.slots[column]?.[at] ?? { main: 0, also: 0 };
-      const can = canMakeHint(could.main + could.also, shown.notPlacedCount);
-      const slot = weeklySlotWords(day.weekday, hour.start, minutes);
       const onlyAlso = shown.split && count.main === 0 && count.also > 0;
-      items.push(
-        <HydratedButton
-          key={`h${day.weekday}-${hour.start}`}
-          type="button"
-          className={[styles.hour, styles[`shade${shadeOf(count.main + count.also, most)}`], onlyAlso ? styles.dashed : ""].filter(Boolean).join(" ")}
-          style={{ gridColumn: column + 2, gridRow: `${rowOf(hour.start)} / span 4` }}
-          onMouseEnter={() => setPointed({ weekday: day.weekday, start: hour.start })}
-          onMouseLeave={() => setPointed(null)}
-          onFocus={() => setPointed({ weekday: day.weekday, start: hour.start })}
-          onBlur={() => setPointed(null)}
-          onClick={() => onStart(day.weekday, hour.start)}
-        >
-          <span className={styles.counted}>
-            {!shown.split || count.main > 0 || count.also === 0 ? <span>{count.main}</span> : null}
-            {shown.split && count.also > 0 ? <span className={styles.also}>+{count.also}</span> : null}
-          </span>
-          <span className={styles.hidden}>{` ${hourHintWords(slot)} ${can}.`}</span>
-        </HydratedButton>,
-      );
-      if (pointed && pointed.weekday === day.weekday && pointed.start === hour.start) {
+      for (const part of freePartsOf(hour.start, blocks)) {
+        // How many could come is counted for a group starting on the hour; a part starting later says "Start a group here" alone.
+        const can = part.from === hour.start ? canMakeHint(could.main + could.also, shown.notPlacedCount) : null;
+        const slot = weeklySlotWords(day.weekday, part.from, minutes);
         items.push(
-          <div
-            key="pointed"
-            className={styles.start}
-            aria-hidden="true"
-            style={{ gridColumn: column + 2, gridRow: `${rowOf(hour.start)} / ${rowOf(hour.start + minutes)}` }}
+          <HydratedButton
+            key={`h${day.weekday}-${part.from}`}
+            type="button"
+            className={[styles.hour, styles[`shade${shadeOf(count.main + count.also, most)}`], onlyAlso ? styles.dashed : ""].filter(Boolean).join(" ")}
+            style={{ gridColumn: column + 2, gridRow: `${rowOf(part.from)} / ${rowOf(part.to)}` }}
+            onMouseEnter={() => setPointed({ weekday: day.weekday, start: part.from })}
+            onMouseLeave={() => setPointed(null)}
+            onFocus={() => setPointed({ weekday: day.weekday, start: part.from })}
+            onBlur={() => setPointed(null)}
+            onClick={() => onStart(day.weekday, part.from)}
           >
-            <span className={styles.startTitle}>{START_A_GROUP_HERE}</span>
-            <span>{can}</span>
-          </div>,
+            <span className={styles.counted}>
+              {!shown.split || count.main > 0 || count.also === 0 ? <span>{count.main}</span> : null}
+              {shown.split && count.also > 0 ? <span className={styles.also}>+{count.also}</span> : null}
+            </span>
+            <span className={styles.hidden}>{` ${hourHintWords(slot)}${can ? ` ${can}.` : ""}`}</span>
+          </HydratedButton>,
         );
+        if (pointed && pointed.weekday === day.weekday && pointed.start === part.from) {
+          items.push(
+            <div
+              key="pointed"
+              className={styles.start}
+              aria-hidden="true"
+              style={{ gridColumn: column + 2, gridRow: `${rowOf(part.from)} / ${rowOf(part.from + minutes)}` }}
+            >
+              <span className={styles.startTitle}>{START_A_GROUP_HERE}</span>
+              {can ? <span>{can}</span> : null}
+            </div>,
+          );
+        }
       }
     });
   });
