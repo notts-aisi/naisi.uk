@@ -1,4 +1,4 @@
-import { takesTime, type PartBlock, type When, type WeekBlock } from "./model";
+import { takesTime, type PartChild, type When, type WeekBlock } from "./model";
 import { timeTextFor } from "./minutes";
 import { wholeMinutesOf } from "./sections";
 import { sectionWhen } from "./thisWeekRows";
@@ -43,11 +43,11 @@ export function settleWeekBlocks(blocks: readonly WeekBlock[]): WeekBlock[] {
   // 1 and 2: each block's own words, and each answer's due.
   const own = blocks.map((block): WeekBlock => {
     if (block.type !== "part") return settleOwnTime(block);
-    const children = block.blocks.map((child) => {
-      const settled = settleOwnTime(child);
+    const children = block.blocks.map((child): PartChild => {
+      const settled = settleOwnTime(child) as PartChild;
       return settled.type === "writtenAnswer" && block.due && settled.due !== block.due ? { ...settled, due: block.due } : settled;
     });
-    return { ...block, blocks: children as PartBlock["blocks"] };
+    return { ...block, blocks: children };
   });
   // 3: each section's time, from what it now holds.
   const sectioned = own.map((block): WeekBlock => {
@@ -68,7 +68,7 @@ export function settleWeekBlocks(blocks: readonly WeekBlock[]): WeekBlock[] {
 }
 
 /** A source's or a Choose one's packs' time in words, from their minutes. Any other block as it is. */
-function settleOwnTime<T extends WeekBlock>(block: T): T {
+function settleOwnTime(block: WeekBlock): WeekBlock {
   if (block.type === "source") {
     const time = timeTextFor(block.minutes, block.time);
     return time === block.time ? block : { ...block, time };
