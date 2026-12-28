@@ -484,8 +484,8 @@ describe("2. each place on an intake", () => {
     assert.deepEqual(placeOf(view, "kofi").offeredOn, { key: "2027-02-01", words: "Mon 1 Feb" });
     assert.equal(placeOf(view, "sana").status, "declined");
     assert.equal(placeOf(view, "bea").status, "coming");
-    assert.deepEqual(placeOf(view, "bea").marks, { secondPlace: true, byInvitation: true });
-    assert.deepEqual(placeOf(view, "pia").marks, { secondPlace: false, byInvitation: true }, "Pia's first place");
+    assert.deepEqual(placeOf(view, "bea").marks, { secondPlace: true, byInvitation: true, byHand: null });
+    assert.deepEqual(placeOf(view, "pia").marks, { secondPlace: false, byInvitation: true, byHand: null }, "Pia's first place");
     assert.equal(placeOf(view, "kofi").marks.byInvitation, false, "an invitation not answered has brought no place yet");
     assert.ok(personOf(view, "kofi").filters.includes("offered"));
     assert.ok(personOf(view, "sana").filters.includes("gave-back") && !personOf(view, "sana").filters.includes("everybody"));
@@ -498,7 +498,7 @@ describe("2. each place on an intake", () => {
     for (const who of ["tess", "zach"]) {
       const { view } = await spring(who);
       assert.deepEqual(marked(view), ["pia"], who);
-      assert.deepEqual(placeOf(view, "bea").marks, { secondPlace: false, byInvitation: false }, `${who}: Bea's first place`);
+      assert.deepEqual(placeOf(view, "bea").marks, { secondPlace: false, byInvitation: false, byHand: null }, `${who}: Bea's first place`);
     }
     // Alignment Research: Bea's invitation was made a second place (its own mark); Pia's place there is her first.
     for (const who of ["nadia", "zach"]) assert.deepEqual(marked((await spring(who, INTAKE_TWO)).view), ["bea"], who);
@@ -574,7 +574,7 @@ describe("2. each place on an Autumn programme, from the People tab's own seed",
 
     assert.deepEqual(placeOf(lead, "amara").group, { id: AUTUMN_B, name: "Group B", told: true });
     assert.deepEqual(placeOf(lead, "kofi").group, { id: AUTUMN_B, name: "Group B", told: false });
-    assert.deepEqual(placeOf(lead, "kofi").marks, { secondPlace: false, byInvitation: true });
+    assert.deepEqual(placeOf(lead, "kofi").marks, { secondPlace: false, byInvitation: true, byHand: null });
     assert.deepEqual(placeOf(lead, "amara").saidYesOn, { key: "2026-10-26", words: "Mon 26 Oct" });
     assert.deepEqual(placeOf(lead, "ruth").replyBy, { key: "2026-10-29", words: "Thu 29 Oct" });
     assert.deepEqual(placeOf(lead, "ruth").offeredOn, { key: "2026-10-27", words: "Tue 27 Oct" });
@@ -612,7 +612,7 @@ describe("2. each place on an Autumn programme, from the People tab's own seed",
     assert.equal(given.ok, true, JSON.stringify(given));
     const agi = (await autumn("zach")).view;
     assert.equal(placeOf(agi, "wen").status, "offered");
-    assert.deepEqual(placeOf(agi, "wen").marks, { secondPlace: true, byInvitation: false });
+    assert.deepEqual(placeOf(agi, "wen").marks, { secondPlace: true, byInvitation: false, byHand: null });
     assert.equal(placeOf((await autumn("claudia")).view, "wen").marks.secondPlace, true, "the programme's lead reads the mark too");
     const tais = (await everybody("zach", ROUND, TAIS, AUTUMN_NOW)).view;
     assert.ok(model.placeHolds(placeOf(tais, "wen")), "her first place");
@@ -758,7 +758,8 @@ const FIELDS = {
   day: ["key", "words"],
   groupRef: ["id", "name"],
   placeGroup: ["id", "name", "told"],
-  marks: ["byInvitation", "secondPlace"],
+  // A place given by hand carries who gave it and the day (`byHand`); every other place carries null.
+  marks: ["byHand", "byInvitation", "secondPlace"],
   session: ["groupId", "groupName", "occurrence", "until", "weekNumber"],
   counts: ["admins", "coming", "everybody", "facilitators", "gave-back", "leads", "left", "offered", "participants", "reviewers"],
 };
@@ -1198,7 +1199,7 @@ describe("6. a place no offer gave, on an intake", () => {
         // Nothing was offered or answered on any record, so no day is known, and the place is no second place.
         const place = placeOf(view, uid);
         assert.deepEqual([place.offeredOn, place.replyBy, place.saidYesOn, place.endedOn], NO_DAYS, `${who}: ${uid}`);
-        assert.deepEqual(place.marks, { secondPlace: false, byInvitation: false }, `${who}: ${uid}`);
+        assert.deepEqual(place.marks, { secondPlace: false, byInvitation: false, byHand: null }, `${who}: ${uid}`);
         assert.deepEqual(await hubSays(who, INTAKE, uid), { holder: BY_RUN[uid].displayName, seat: seats[uid], holds: true }, `${who}: ${uid} on the hub`);
       }
       // Everybody an offer placed carries neither fact.
