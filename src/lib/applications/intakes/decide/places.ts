@@ -22,7 +22,9 @@ import { holdsAPlace } from "./state";
  *    the course, or recorded as having left it: `placeEnded`) holds nothing
  *    until they are put back.
  *  - COMING is those of them that said so: "I’m coming" to an acceptance, or
- *    an accepted invitation (taking it up is the saying).
+ *    an accepted invitation (taking it up is the saying). A place given by
+ *    hand (`via: "hand"`) asks nobody anything, so it is coming from the
+ *    moment it was given: never counted as an offer waiting for an answer.
  *  - No number set (`places` null) means nothing is ever checked against it.
  *
  * THE READ IS NARROW: only the intake's applications whose `result` is an
@@ -46,14 +48,18 @@ export type PlacesCount = {
   places: number | null;
   /** Places held: sent acceptances not given back and accepted invitations, a second place included. */
   held: number;
-  /** Of those held, how many have said they are coming. */
+  /** Of those held, how many are coming: said so, or given by hand. */
   coming: number;
 };
 
-type Counted = Pick<IntakeApplicationDoc, "termId" | "intakeId" | "uid" | "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] };
+type Counted = Pick<IntakeApplicationDoc, "termId" | "intakeId" | "uid" | "result" | "reply"> & {
+  placeEnded?: IntakeApplicationDoc["placeEnded"];
+  via?: IntakeApplicationDoc["via"];
+};
 
-/** Whether a place held has been answered "coming": "I’m coming", or an invitation taken up. */
+/** Whether a place held is coming: "I’m coming", an invitation taken up, or a place given by hand, which asks nothing. */
 function saysComing(app: Counted): boolean {
+  if (app.via === "hand") return true;
   return app.reply?.answer === "coming" || app.reply?.answer === "accepted";
 }
 
