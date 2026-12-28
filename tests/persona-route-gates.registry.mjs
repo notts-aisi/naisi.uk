@@ -6863,6 +6863,18 @@ export const PAGES = {
       "programme or intake that names the run, and send everybody else to /learn; a run that is not there is " +
       "one nobody may see, so an admin is sent to /learn too. It writes nothing and reads nobody's answers.",
   },
+  "/(app)/see-as/[runId]/[role]/start-here": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "See it as, Start here: the same gate as its week pages (requireSeeAsStaff, in its layout and its page), so " +
+      "everybody but an admin or the run's lead is sent to /learn, and a run that is not there sends an admin there too.",
+  },
+  "/(app)/see-as/[runId]/[role]/glossary": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "See it as, the Glossary: the same gate as its week pages (requireSeeAsStaff, in its layout and its page), so " +
+      "everybody but an admin or the run's lead is sent to /learn, and a run that is not there sends an admin there too.",
+  },
   "/(app)/learn/facilitator-guide": {
     expect: everyone(200, { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:

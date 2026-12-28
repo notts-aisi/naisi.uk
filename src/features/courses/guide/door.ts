@@ -48,14 +48,22 @@ export async function reflectionReadersFor(
   if (facilitates) return { facilitatorFirstNames: [], asFacilitator: true };
   const own = access.isEnrolled ? access.enrolment : null;
   const group = own?.groupId ? (access.groups.find((candidate) => candidate.id === own.groupId) ?? null) : null;
-  if (!group || group.facilitatorUids.length === 0) return { facilitatorFirstNames: [], asFacilitator: false };
+  return { facilitatorFirstNames: await facilitatorFirstNamesOf(db, group), asFacilitator: false };
+}
+
+/**
+ * The first names of a group's facilitators, as Start here's box names them,
+ * from their own accounts (never an address); none for no group. "See it as"
+ * names a group's facilitators to a participant in it through this too.
+ */
+export async function facilitatorFirstNamesOf(db: Firestore, group: { facilitatorUids: readonly string[] } | null): Promise<string[]> {
+  if (!group || group.facilitatorUids.length === 0) return [];
   const snaps = await Promise.all(group.facilitatorUids.map((uid) => db.collection("users").doc(uid).get()));
-  const names = snaps
+  return snaps
     .filter((snap) => snap.exists)
     .map((snap) => displayNameOf(snap.data() ?? {}))
     // An account with no name of its own reads as the placeholder: leave it out rather than call somebody "NAISI".
     .filter((name) => name !== PLACEHOLDER_NAME)
     .map((name) => firstName(name))
     .filter((name) => name !== "");
-  return { facilitatorFirstNames: names, asFacilitator: false };
 }

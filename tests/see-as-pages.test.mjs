@@ -45,6 +45,7 @@ import { createLoader } from "./lib/tsLoader.mjs";
 import { COURSE } from "./lib/hubAttendanceWorld.mjs";
 import { B, NOW, RUN, makeWeekBlocksPageWorld, textOf } from "./lib/weekBlocksPageWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
+import { glossaryDoc, startHereDoc } from "./lib/guideFixture.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -55,7 +56,10 @@ const page = (...parts) => loadTs(join("app", "(app)", "see-as", "[runId]", "[ro
 const SeeAs = {
   layout: (await page("layout.tsx")).default,
   week: (await page("weeks", "[n]", "page.tsx")).default,
+  startHere: (await page("start-here", "page.tsx")).default,
+  glossary: (await page("glossary", "page.tsx")).default,
 };
+const guideWords = await loadTs(join("lib", "courses", "guide", "words.ts"));
 const words = await loadTs(join("lib", "courses", "seeItAs", "words.ts"));
 const memberWords = await loadTs(join("lib", "courses", "memberPageWords.ts"));
 
@@ -73,6 +77,7 @@ function seed() {
   );
   world.db.seed(`courseRuns/${RUN.agi}/weeks/w05`, { ...syntheticWeekDoc({ weekNumber: 5 }), title: "Week five in sections", blocks, published: true });
   world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
+  world.db.poke(`courseRuns/${RUN.agi}`, { startHere: startHereDoc(), glossary: glossaryDoc() });
 }
 
 beforeEach(() => {
@@ -454,5 +459,66 @@ describe("4. a course with no groups yet", () => {
     // With the course's time unset, the same line says the end of the day.
     world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
     assert.ok((await drawn("zach", "participant", 5)).text.includes("By the end of the day before your session"));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Start here and the Glossary
+// ---------------------------------------------------------------------------
+
+describe("5. Start here and the Glossary, for each reader", () => {
+  const guide = async (Page, role, query = {}) => {
+    const opened = await open("zach", Page, { runId: RUN.agi, role }, query);
+    assert.equal(opened.to, null, `${role}: sent to ${opened.to}`);
+    return textOf(renderToStaticMarkup(opened.element));
+  };
+
+  test("Start here's On this site names who reads each reader's reflections, as their own Start here does", async () => {
+    const participant = await guide(SeeAs.startHere, "participant", { group: B });
+    assert.ok(participant.includes(guideWords.onThisSiteWords({ facilitatorFirstNames: ["Rahul", "Sofia"], leadFirstName: "Claudia", asFacilitator: false })), participant);
+    const coFacilitator = await guide(SeeAs.startHere, "co-facilitator", { group: B });
+    assert.ok(coFacilitator.includes(guideWords.onThisSiteWords({ facilitatorFirstNames: ["Rahul", "Sofia"], leadFirstName: "Claudia", asFacilitator: false })));
+    assert.ok(coFacilitator.includes(words.CO_FACILITATOR_LINE));
+    const facilitator = await guide(SeeAs.startHere, "facilitator", { group: B });
+    assert.ok(facilitator.includes(guideWords.onThisSiteWords({ facilitatorFirstNames: [], leadFirstName: "Claudia", asFacilitator: true })), facilitator);
+  });
+
+  test("the Glossary reads the same to every reader it opens to", async () => {
+    const texts = await Promise.all(["participant", "facilitator", "co-facilitator"].map((role) => guide(SeeAs.glossary, role, { group: B })));
+    const page = (text) => text.slice(text.indexOf("Glossary", text.indexOf("Week 6")));
+    assert.ok(page(texts[0]).length > 50, texts[0]);
+    for (const text of texts) assert.equal(page(text), page(texts[0]));
+  });
+
+  test("somebody with a place and no group yet: the same door as week 1, here shut, in one line", async () => {
+    for (const Page of [SeeAs.startHere, SeeAs.glossary]) {
+      const text = await guide(Page, "no-group");
+      assert.ok(text.includes(words.NO_GROUP_YET_LINE) && text.includes("Somebody with a place and no group yet can’t open this page today."), text);
+    }
+  });
+
+  test("on a course with no groups yet, Start here names the facilitators by the line's general form", async () => {
+    for (const path of world.db.paths()) if (path.startsWith("courseGroups/") && path.split("/").length === 2) world.db.poke(path, { archived: true });
+    const text = await guide(SeeAs.startHere, "participant");
+    assert.ok(text.includes(guideWords.onThisSiteWords({ facilitatorFirstNames: [], leadFirstName: "Claudia", asFacilitator: false })), text);
+    assert.ok(text.includes("Your facilitators"), text);
+  });
+
+  test("the same gate as the week pages, and nothing written", async () => {
+    const before = everything();
+    for (const Page of [SeeAs.startHere, SeeAs.glossary]) {
+      for (const who of ["chloe", "rahul", "tess", "lloyd", "nobody"]) assert.equal((await open(who, Page, { runId: RUN.agi, role: "participant" })).to, "/learn", who);
+      assert.match((await open(null, Page, { runId: RUN.agi, role: "participant" })).to, /^\/login\?next=/);
+      assert.equal((await open("claudia", Page, { runId: RUN.agi, role: "participant" })).to, null);
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("the bar moves between the week pages, Start here and the Glossary, keeping the reader and the group", async () => {
+    const opened = await open("zach", SeeAs.startHere, { runId: RUN.agi, role: "facilitator" }, { group: B });
+    const html = renderToStaticMarkup(opened.element);
+    for (const href of [`/see-as/${RUN.agi}/facilitator/weeks/3?group=${B}`, `/see-as/${RUN.agi}/facilitator/glossary?group=${B}`, `/see-as/${RUN.agi}/facilitator/start-here?group=${B}`]) {
+      assert.ok(html.includes(`href="${href.replace(/&/g, "&amp;")}"`), href);
+    }
   });
 });
