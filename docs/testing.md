@@ -964,12 +964,19 @@ The rules the guards enforce, each because of a way a run can lie:
   diagnostics. With `E2E_TRACE=1` on your own machine a failing step saves a
   trace beside its screenshot, so read the trace before adding a wait: see "Diagnosing a failing step" in
   `scripts/e2e/README.md`.
-- **A wait for a row to go names the row by who or what it is, never by the
-  words on it.** A button's words change the moment it is pressed ("Letting it
-  through…"), so a wait for the row that says the old words ends at the press,
-  before the request has reached the server, and a page closed then can cancel
-  it. `tests/e2e-disappearance-waits.test.mjs` fails a `hasText` of fixed words
-  in a wait for something to go, in both browser suites.
+- **A wait for something to go picks it out by what it is, not by words a
+  press can change.** A button's words change the moment it is pressed
+  ("Letting it through…"), so a wait for the row that says the old words ends
+  at the press, before the request has reached the server, and a page closed
+  then can cancel it. `tests/e2e-disappearance-waits.test.mjs` reads every wait
+  for something to go in both browser suites and their harness (every form
+  they use: `waitFor` detached or hidden, a polled count of nought or not
+  visible, a negated `waitForFunction`, and the expect forms), follows the
+  thing waited on through a variable or a helper in the same file, and fails
+  one picked out by fixed words (`hasText`, `getByText`, a role's name, a
+  label, a text selector) unless `ALLOWED` says why those words cannot go
+  before the write lands. A wait it cannot follow is named in `UNRESOLVED`
+  with its reason and their number is held, so none passes silently.
 - **The guards run under `npm test`**, with no browser and no credentials:
   `tests/funnel-harness-guards.test.mjs` (the fence and the SPEC contract),
   `tests/e2e-coverage-map.test.mjs` (the map below) and
