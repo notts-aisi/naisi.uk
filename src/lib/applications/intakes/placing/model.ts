@@ -903,7 +903,7 @@ export function barsOfPlacing(view: Pick<PlacingBoardView, "people" | "groups">,
  * by `newGroupWarningWords` once the group's name is known, so the dialog and
  * the route that asks again say the same bar.
  */
-export type NewGroupWarning = { kind: "campus"; main: MainCampus } | { kind: "two-groups"; course: string };
+export type NewGroupWarning = { kind: "campus"; main: MainCampus } | { kind: "two-groups"; courseName: string };
 
 /**
  * The warnings placing `person` in a group not made yet asks, decided by the
@@ -921,13 +921,13 @@ export function newGroupWarningsOf(
   const campus = campusBarFacts(person.campuses, group);
   if (campus) warnings.push({ kind: "campus", main: campus.main });
   const clash = otherPlaces.find((other) => other.sessions.some((session) => meetAtOnce(session, group.session)));
-  if (clash) warnings.push({ kind: "two-groups", course: clash.courseName });
+  if (clash) warnings.push({ kind: "two-groups", courseName: clash.courseName });
   return warnings;
 }
 
 /** One new group's warning, worded as the board's bar is, for somebody named `name`. */
 export function newGroupWarningWords(name: string, warning: NewGroupWarning, group: { name: string; weekday: number; campus: GroupCampus | null }): PlacingWarning | null {
-  if (warning.kind === "two-groups") return { kind: "two-groups", words: twoGroupsBar(name, warning.course) };
+  if (warning.kind === "two-groups") return { kind: "two-groups", words: twoGroupsBar(name, warning.courseName) };
   const meets = campusOf(group.campus);
   if (meets === null || meets === "online") return null;
   return { kind: "campus", words: campusBarWords(name, warning.main, { name: group.name, weekday: group.weekday, campus: meets }) };

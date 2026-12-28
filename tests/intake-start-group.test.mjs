@@ -499,7 +499,7 @@ describe("3. the slot route", () => {
         [
           "slot.count.strong", "slot.count.rest", "slot.people.*.uid", "slot.people.*.name", "slot.people.*.line.text", "slot.people.*.line.tone", "slot.people.*.line", "slot.cannot.*", "slot.facilitators.*.uid", "slot.facilitators.*.line",
           // A warning as the facts its bar names (the campus they said is theirs, the other course's name); held back people by name, with "Held back".
-          "slot.people.*.warnings.*.kind", "slot.people.*.warnings.*.main", "slot.people.*.warnings.*.course",
+          "slot.people.*.warnings.*.kind", "slot.people.*.warnings.*.main", "slot.people.*.warnings.*.courseName",
           "slot.held.*.uid", "slot.held.*.name", "slot.held.*.line.text", "slot.held.*.line.tone",
         ].includes(key),
         `the answer carries ${key}`,
@@ -996,7 +996,7 @@ describe("8. never without a campus, never anybody held back, never past a warni
     reset(seed());
     secondPlace("joel", slot(3, "18:00"));
     const slotNow = (await askSlot("tess", slotQuery(3, "19:00", 120, "sutton-bonington"))).body.slot;
-    assert.deepEqual(slotNow.people.find((person) => person.uid === "joel").warnings, [{ kind: "two-groups", course: "Alignment Research" }]);
+    assert.deepEqual(slotNow.people.find((person) => person.uid === "joel").warnings, [{ kind: "two-groups", courseName: "Alignment Research" }]);
     assert.deepEqual(slotNow.people.find((person) => person.uid === "iris").warnings, []);
     const bars = dialogLib.barsFor(slotNow.people, { name: "Group C", weekday: 3, campus: "sutton-bonington" });
     assert.deepEqual(bars, [{ uid: "joel", kind: "two-groups", words: boardWords.twoGroupsBar("Joel Pratt", "Alignment Research") }], "the board's own words");
