@@ -3400,7 +3400,24 @@ for nobody. Nobody is given a seat in a group by any of it.
 
 WHO A SECOND PLACE IS FOR is one question (`intakes/heldAlongside.ts`, `isSecondPlaceBeside`), asked by every place
 that decides it: planning an invitation, the decide panel's and Ready to send's reads, the send (and so "Send n now"),
-and the person's own yes to an invitation. Today it answers yes for any other intake of the term.
+the person's own yes to an invitation, putting somebody back after staff ended their place, and giving a place by hand.
+It answers yes for any other intake of the term UNLESS the place's own intake holds that one in its settings'
+`heldAlongside`: an admin's ticks on Settings ("People can hold this alongside:"), written on both intakes in one
+transaction by `updateIntake` (an admin-only key). Each caller hands in the list from the settings it reads, inside its
+transaction where it has one; a caller with no settings to read answers as before.
+
+A PLACE GIVEN BY HAND ("Add somebody" on an intake's People tab, `intakes/byHand/`, `POST …/people/add`, for an admin
+and the intake's lead) is the person's own record at the intake with `via: "hand"` and `addedByUid`: no answers, never
+sent, and a `result` of a place with no message whose `sentAt` is when it was given (with `groupsBy` while the groups
+have not gone out). It is written with the run's row, count and log line by the accept's own hand-over
+(`decide/handOver.ts`), and with a group the seat by the one first-placement writer (`courses/firstPlacement.ts`), which
+the allocate route calls too. Review never lists it (`factsOf` leaves it out); the places count it; People reads it as
+"Coming", nobody asked, marked "Added by hand"; the Offers view as Not read, Accepted, Accepted; the person's own page
+says email 1's sentences but its last and takes "I can't make it" alone. Warnings (the places, and the placing board's
+own size and two-groups rules) are questions answered with `warningsSeen`; a second place is an admin's unless held
+alongside; for anybody but an admin, a person an admin has marked is refused last, inside the add's transaction, through
+the decide routes' recorded refusal. "No account? Send them a link to join first" (`POST …/people/join-link`) emails
+"Join NAISI" at most once a day for one address and one course, read from the email log; nothing else is stored.
 
 The head of an intake's applications names the early round once the deadline has passed ("Early round: {n} sent by
 {day}. Decisions by {day}." then, only while the intake takes rolling applications by the rule every head asks,
