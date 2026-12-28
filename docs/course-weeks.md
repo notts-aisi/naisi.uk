@@ -19,6 +19,8 @@ the code that reads and writes it.
 | `src/lib/courses/weekBlocks/found.ts` | "What we found" and "things to check" |
 | `src/lib/courses/weekBlocks/reader.ts` | The one reader of a week's sources, answers and checklist, for both shapes |
 | `src/lib/courses/weekBlocks/due.ts` | When work is due, for one group, from its own calendar |
+| `src/lib/courses/weekBlocks/minutes.ts` | Minutes as numbers, and the time a block says in words |
+| `src/lib/courses/weekBlocks/settle.ts` | What every save writes from minutes and a section's Due, and the one check of a sent answer's due |
 
 ## Two shapes of week
 
@@ -378,9 +380,90 @@ From the news or a film. Leave a link to it here.
 - Once what finishes a task changes after somebody saved, a save keeps only
   the parts the task asks for now: a part it no longer asks for is neither
   refused nor stored, and what was saved for it stays as it was.
-- A section's time on the page is its tasks' and link boxes' minutes added
-  up only when every block of it that takes time carries a number, or the
-  section was written with no time; otherwise the time it was written with.
+- A section's time on the page is its blocks' minutes added up only when
+  every block of it that takes time carries a number, or the section was
+  written with no time; otherwise the time it was written with. See
+  "Minutes, a section's Due, and what a section holds" below.
+
+### Minutes, a section's Due, and what a section holds
+
+Minutes. Every block that takes a person time may carry its minutes, a
+whole number from 0 to 600: a source, a reflection, each pack of a Choose
+one (the block counts as its longest pack), a written answer, a talk, fill-in
+boxes, a checklist, a task, a link box and In the session. `blockMinutes` is
+the one reader, for every kind. A section's minutes are never typed or
+stored: they are its blocks' added up (`minutesOf`), and once every block of
+it that takes time carries them, the server writes the section's time in
+words from the sum at each save, as it writes a source's or a pack's time
+from its own minutes ("About 20 minutes"), keeping the author's words where
+they already say that number. Before the session adds up the same way: once
+every section due before the session carries its minutes, its time is their
+sum. The paste's check says where a time written in the Markdown gives way to
+a sum. Copied out, minutes end the line that opens their block, and only a
+block that has them says them:
+
+```
+**Reflect** · 10 minutes {#rs-k3j9x2ab4c}
+
+1. **Read:** [A hopeful view](https://example.com/hopeful), Ada Example, 2025. About 20 minutes. · 20 minutes {#src-0m2kq81bza}
+
+## In the session (10 minutes) {#is-k3j9x2ab4c}
+```
+
+A time written in words ("20 minutes") is never read as minutes: only the
+mark is. So a week stored before minutes existed gains none from being copied
+and pasted back, and reads exactly as it always has.
+
+A section's Due. A section may be due before the session, by the end of the
+day before (by the course's time, when it has one) or at the session, set
+once on the section. A written answer in it takes the section's: the server
+writes the answer's own due to match at every save, so the answer's card,
+"late", the reading view and the reminders read the section's. A section
+with no Due is due as it always was, worked out from what it holds. Copied
+out, the Due is one line straight under the section's heading, and the
+written answer in it says no due of its own:
+
+```
+### Part 2: Your forecast (about 45 minutes) {#pt-k3j9x2ab4c}
+
+**Due:** by the end of the day before the session
+
+**Written answer** · 200 to 300 words {#wa-k3j9x2ab4c}
+```
+
+A "Due:" line that says none of the three stays as words, and the check says
+so; a due on an answer's own line that differs from its section's gives way,
+and the check says that too. Once anybody has sent a written answer, the rule
+it is due by stays as it is, whether the answer's own or its section's sets
+it: the paste and the in-place edit both refuse a save that would change it
+(`dueLockedChanges`).
+
+What a section holds. A section may hold text of its own, sources,
+reflections, a Choose one, a table, a written answer, a talk, fill-in boxes,
+a checklist, a task, a link box, In the session and Go further
+(`PART_CHILD_TYPES`), and nothing else: no section inside a section, This
+week, Why this week, Before the session, outcomes, content note, case study
+with its cases, hands-on route or section of routes. In the session and Go
+further sit in a section or at the top of a week, and ask nothing either way; In the session's minutes count
+toward the section that holds it, and Go further's sources are never counted
+or public. Inside a section each opens with a bold line carrying its id,
+since a heading would end the section:
+
+```
+**In the session** · 5 minutes {#is-k3j9x2ab4c}
+
+You'll try the tool in pairs.
+
+**Before you come.** Bring a laptop.
+
+**Go further (optional)** {#gf-k3j9x2ab4c}
+
+- **Read:** [A longer view](https://example.org/longer), Example Press. The whole story.
+```
+
+In the session's words run to the next block's own line; Go further's run to
+the end of its list of sources, so the section's own sources after it stay
+the section's.
 
 ### Your case study
 
@@ -419,7 +502,8 @@ You'll compare forecasts in pairs, then as a group.
 ```
 
 The paragraph that starts "Before you come" and what follows it are what to
-do before the session, kept as written.
+do before the session, kept as written. In the session may also sit inside a
+section: see "Minutes, a section's Due, and what a section holds".
 
 When "Before you come" says people are paired ("Your facilitators pair you
 up"), the week asks for pairs (`pairsAskOf` in
@@ -445,7 +529,8 @@ Score a forecast in code.
 ```
 
 - Go further's items are its last list; it is never on the path and never
-  counted.
+  counted. It may also sit inside a section (see "Minutes, a section's Due,
+  and what a section holds").
 - The hands-on route keeps everything under its heading as written: lists,
   links and code blocks, every character. It is outside This week's total.
 
