@@ -16,7 +16,9 @@ import { isIdPart } from "../collections";
 import { roleOnIntake } from "../access";
 import { loadWorld, readRoleOnIntake } from "../review/world";
 import { termRefusesWrites } from "../writable";
-import { REMIND_WINDOWS, remindEveryoneAt } from "./chase";
+import { REMIND_WINDOWS, offerAwaitingAnswer, remindEveryoneAt } from "./chase";
+import { normaliseIntakeApplication } from "../apply/normalise";
+import { normaliseIntakeDecision } from "../review/decision";
 import { readChaseFacts, type ChaseFacts } from "./chaseFacts";
 import { readWaiting, remindCandidates } from "./chaseRead";
 import { JUST_REMINDED, NOT_WAITING_FOR_AN_ANSWER, NO_PROMISED_DAY, REMINDED_THE_MOST } from "./chaseWords";
@@ -52,7 +54,9 @@ import { OFFER_REMINDER_LINE, OUTCOME_KIND_LABEL } from "./words";
  * email goes, so two presses send one email (the second within the claim's
  * life is refused). An email that went is counted, with who pressed and when,
  * and its claim is never let go; one that did not go gives its claim back and
- * is not counted.
+ * is not counted. Between the claim and the email the application and the
+ * decision are read once more: an offer answered, withdrawn or ended in the
+ * meantime gives its claim back and is not reminded.
  *
  * Who may: an admin or the intake's lead, never on their own application,
  * asked again in the transaction (`./chaseFacts.ts`). A view-as session is
@@ -75,6 +79,11 @@ type Planned = {
   offer: OfferDays;
   chaseRef: DocumentReference;
   had: number;
+  /** The person's application and their decision, read again at the send. */
+  appRef: DocumentReference;
+  decisionRef: DocumentReference;
+  /** Which send of the decision the claim is for. */
+  send: string;
 };
 
 /** The days a chase sends the offer again with: this offer's own, its day to reply by `replyBy`, refused once its group's day has gone. */
@@ -131,16 +140,43 @@ export async function remindOffer(
         offer: days.days,
         chaseRef,
         had,
+        appRef: facts.appRef,
+        decisionRef: facts.decisionRef,
+        send: offer.send,
       },
     };
   });
   if (!planned.ok) return planned;
+  // ASKED AGAIN AT THE SEND, as a more time's claim asks it: an offer answered, withdrawn or ended since the claim (or
+  // replaced by another send) is not reminded. Its claim is given back, nothing is sent and nothing is counted.
+  if (!(await stillWaits(planned.value))) {
+    await letClaimGo(planned.value.chaseRef, termId, intakeId, uid);
+    return refuse(409, NOT_WAITING_FOR_AN_ANSWER);
+  }
   return { ok: true, value: await deliverReminder(db, actor, termId, intakeId, uid, planned.value, now) };
+}
+
+/** Whether the offer a reminder was claimed for still waits for this person's answer, read again. */
+async function stillWaits(plan: Pick<Planned, "appRef" | "decisionRef" | "send">): Promise<boolean> {
+  try {
+    const [appSnap, decisionSnap] = await Promise.all([plan.appRef.get(), plan.decisionRef.get()]);
+    const app = appSnap.exists ? normaliseIntakeApplication(appSnap.id, appSnap.data()) : null;
+    const decision = decisionSnap.exists ? normaliseIntakeDecision(decisionSnap.id, decisionSnap.data()) : null;
+    return offerAwaitingAnswer(app, decision)?.send === plan.send;
+  } catch (err) {
+    console.error("[intake-chase] could not read the offer again before a reminder", err);
+    return false;
+  }
+}
+
+/** Give a reminder's claim back, so the press can be made again. Never throws. */
+async function letClaimGo(ref: DocumentReference, termId: string, intakeId: string, uid: string): Promise<void> {
+  await ref.update({ claimedAt: FieldValue.delete() }).catch((err) => console.error("[intake-chase] could not let a reminder's claim go", termId, intakeId, uid, err));
 }
 
 /** The email of a claimed reminder, once. Never throws: a failure gives the claim back and says why. */
 async function deliverReminder(db: Firestore, actor: SessionUser, termId: string, intakeId: string, uid: string, plan: Planned, now: Date): Promise<Reminded> {
-  const letGo = () => plan.chaseRef.update({ claimedAt: FieldValue.delete() }).catch((err) => console.error("[intake-chase] could not let a reminder's claim go", termId, intakeId, uid, err));
+  const letGo = () => letClaimGo(plan.chaseRef, termId, intakeId, uid);
   if (!plan.to) {
     await letGo();
     return { emailed: false, why: "their application has no address", reminders: plan.had };

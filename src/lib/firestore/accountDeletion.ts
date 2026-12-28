@@ -255,9 +255,11 @@ export type AccountDeletionSummary = {
    * Asks to check a week and campuses (`courseNudges`, kind
    * `free-confirm-reminder`) and asks whether somebody can get to another
    * campus (kind `campus-elsewhere-ask`) that named this account, an admin or
-   * an intake's lead, as who pressed (`claimedByUid`, `byUid`). Each record
-   * is about the person asked, and stays, with nobody named. Counted once per
-   * record.
+   * an intake's lead, as who pressed (`claimedByUid`, `byUid`); the chase of
+   * an offer nobody answered (kind `offer-remind-by-hand`) that named it as
+   * who pressed a reminder or gave more time; and an application that named
+   * it as who gave more time last (`moreTimeByUid`). Each record is about the
+   * person asked, and stays, with nobody named. Counted once per record.
    */
   intakeAsksUnnamed: number;
   /**
@@ -1304,14 +1306,27 @@ export async function deleteCourseHandReminders(db: Firestore, uid: string): Pro
  * caps, with nobody named. Found by one equality on each field and told
  * apart by their kinds: the other records in the collection that carry
  * either field are not this sweep's. Counts the records changed.
+ *
+ * The chase of an offer nobody answered (kind `offer-remind-by-hand`,
+ * `offerReminders.ts`) names who pressed in four places: the claim
+ * (`claimedByUid`), the latest reminder (`byUid`), and each reminder's and
+ * each more time's own `byUid` in its list, which one equality cannot find;
+ * so those records are found by their kind (one equality) and each place
+ * that names this account is emptied, the record staying with the person it
+ * is about. And the person's application keeps who gave them more time last
+ * (`moreTimeByUid`, one equality), emptied the same way. A WITHDRAWAL is a
+ * decision: it keeps who withdrew it, as every decision keeps who decided
+ * and sent it.
  */
 export async function unnameIntakeAsks(db: Firestore, uid: string): Promise<number> {
   const kinds: unknown[] = [FREE_ASK_KIND, ELSEWHERE_ASK_KIND];
-  const [claimed, pressed] = await Promise.all([
+  const [claimed, pressed, chases, gaveTime] = await Promise.all([
     db.collection(HAND_REMINDERS_COLLECTION).where("claimedByUid", "==", uid).get(),
     db.collection(HAND_REMINDERS_COLLECTION).where("byUid", "==", uid).get(),
+    db.collection(HAND_REMINDERS_COLLECTION).where("kind", "==", OFFER_REMINDER_KIND).get(),
+    db.collection(INTAKE_APPLICATIONS_COLLECTION).where("moreTimeByUid", "==", uid).get(),
   ]);
-  const patches = new Map<string, { ref: DocumentReference; patch: Record<string, null> }>();
+  const patches = new Map<string, { ref: DocumentReference; patch: Record<string, unknown> }>();
   for (const doc of [...claimed.docs, ...pressed.docs]) {
     const data = doc.data() ?? {};
     if (!kinds.includes(data.kind)) continue;
@@ -1319,6 +1334,26 @@ export async function unnameIntakeAsks(db: Firestore, uid: string): Promise<numb
     if (data.claimedByUid === uid) entry.patch.claimedByUid = null;
     if (data.byUid === uid) entry.patch.byUid = null;
     if (Object.keys(entry.patch).length > 0) patches.set(doc.ref.path, entry);
+  }
+  // Each list entry that names this account loses its name, and keeps its moment (and a more time's day).
+  const unnamedList = (list: unknown): unknown[] | null => {
+    if (!Array.isArray(list) || !list.some((each) => each && typeof each === "object" && (each as Record<string, unknown>).byUid === uid)) return null;
+    return list.map((each) => (each && typeof each === "object" && (each as Record<string, unknown>).byUid === uid ? { ...(each as Record<string, unknown>), byUid: null } : each));
+  };
+  for (const doc of chases.docs) {
+    const data = doc.data() ?? {};
+    if (data.kind !== OFFER_REMINDER_KIND) continue;
+    const patch: Record<string, unknown> = {};
+    if (data.claimedByUid === uid) patch.claimedByUid = null;
+    if (data.byUid === uid) patch.byUid = null;
+    const reminders = unnamedList(data.reminders);
+    if (reminders) patch.reminders = reminders;
+    const moreTime = unnamedList(data.moreTime);
+    if (moreTime) patch.moreTime = moreTime;
+    if (Object.keys(patch).length > 0) patches.set(doc.ref.path, { ref: doc.ref, patch });
+  }
+  for (const doc of gaveTime.docs) {
+    if ((doc.data() ?? {}).moreTimeByUid === uid) patches.set(doc.ref.path, { ref: doc.ref, patch: { moreTimeByUid: null } });
   }
   const all = [...patches.values()];
   for (let at = 0; at < all.length; at += 400) {

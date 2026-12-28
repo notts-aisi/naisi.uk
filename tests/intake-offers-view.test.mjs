@@ -488,8 +488,10 @@ describe("3. what the Offers view says", () => {
     // An admin decides the lead's own application as a place, not yet sent.
     assert.equal((await storeLib.changeDecision(world.db, as("zach"), TERM, INTAKE, "tess", outcome("accept"), t(4))).ok, true);
     // The lead: Eli's place alone, as their own Ready to send and its number in the row count it.
+    // CHANGED ON PURPOSE (December 2026): the places left are one number for every reader, the lead's own place waiting
+    // counted (it was 20 for the lead and 19 for an admin); only the number said ready to send is the reader's own.
     const lead = (await load("tess")).view;
-    assert.equal(lead.head, "2 people haven’t answered about their place. 20 places are left, counting the 1 ready to send.");
+    assert.equal(lead.head, "2 people haven’t answered about their place. 19 places are left, counting the 1 ready to send.");
     assert.equal(lead.counts.ready, 1);
     // An admin: Eli's and the lead's.
     const admin = (await load("zach")).view;
@@ -607,9 +609,11 @@ describe("3. what the Offers view says", () => {
     // their answer (their chase record, read by id: two here, Bea and Ines), and ONE range read of the email log over
     // 72 hours, because somebody could be reminded. Names are read only for somebody who chased or withdrew an offer:
     // nobody here. These grow with the offers waiting for an answer, never with the applications.
+    // CHANGED ON PURPOSE (December 2026): and one more document for each person who could be reminded (their account,
+    // read by id, so an email to any address it has on file counts as their last email). Still never the applications.
     const waiting = answer.view.rows.filter((row) => row.pills.place.state === "emailed").length;
     assert.equal(waiting, 2);
-    assert.equal(reads, 11 + waiting + 1);
+    assert.equal(reads, 11 + waiting + waiting + 1);
   });
 });
 

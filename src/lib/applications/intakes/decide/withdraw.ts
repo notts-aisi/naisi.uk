@@ -11,6 +11,7 @@ import { readChaseFacts } from "./chaseFacts";
 import {
   NOT_WAITING_FOR_AN_ANSWER,
   NO_REPLY_BY_TO_WITHDRAW,
+  OFFER_NOT_REACHED,
   SEATED_NO_WITHDRAW,
   WITHDRAW_NEEDS_MESSAGE,
   WITHDRAW_NEEDS_REASON,
@@ -29,7 +30,10 @@ import { OUTCOME_KIND_LABEL } from "./words";
  * email to the person.
  *
  * ONLY WHILE THE PLACE IS "Emailed, no answer": an ordinary offer the person
- * has not answered, readable or not (`./chase.ts`). A second place and an
+ * has not answered, readable or not (`./chase.ts`), and which has reached them
+ * (its own email went or may have gone, or a reminder or a more time for it
+ * went: `offerReach`); one that reached nobody is refused, and its email goes
+ * again from Ready to send. A second place and an
  * invitation keep their own ways. An offer that asked for no day to reply by
  * is refused (the email names that day, `NO_REPLY_BY_TO_WITHDRAW`); somebody
  * already seated in a group of the run is refused, as the reversal refuses
@@ -93,7 +97,11 @@ export async function withdrawOffer(
   const result = await db.runTransaction(async (tx): Promise<Done<SentDecision & { placeGivenBack: boolean }> | Refusal> => {
     const read = await readChaseFacts(db, tx, actor, termId, intakeId, uid);
     if (!read.ok) return read;
-    const { facts, offer, runId } = read.value;
+    const { facts, offer, runId, reach } = read.value;
+    // An offer that has reached nobody (its email did not go, and nothing of a reminder or a more time did) cannot be
+    // told it was withdrawn: the withdrawal's email says we offered a place and heard nothing back. Its email goes
+    // again from Ready to send first.
+    if (reach === null) return refuse(409, OFFER_NOT_REACHED);
     // Only now, on a sent application of this intake whose offer waits for an answer, and that the caller may decide:
     // whether an admin decides this one (`./adminFirst.ts`). Nothing is written.
     if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;

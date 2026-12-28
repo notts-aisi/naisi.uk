@@ -80,10 +80,12 @@ export async function giveMoreTime(
   now: Date = new Date(),
 ): Promise<Done<MoreTimeGiven> | Refusal> {
   const today = londonDateKey(now);
-  if (!isValidDateKey(replyBy) || replyBy < today) return refuse(400, MORE_TIME_NOT_TO_COME);
+  // The body's shape alone before anything is read; whether the day is still to come is asked once the offer is found.
+  if (!isValidDateKey(replyBy)) return refuse(400, MORE_TIME_NOT_TO_COME);
   const planned = await db.runTransaction(async (tx): Promise<Done<Planned> | Refusal> => {
     const read = await readChaseFacts(db, tx, actor, termId, intakeId, uid);
     if (!read.ok) return read;
+    if (replyBy < today) return refuse(400, MORE_TIME_NOT_TO_COME);
     const { facts, offer, runId, chaseRef, record } = read.value;
     const { app, entry, settings } = facts;
     if (!app?.result) return refuse(409, NOT_WAITING_FOR_AN_ANSWER);

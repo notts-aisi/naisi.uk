@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ChoiceCards from "@/components/ui/ChoiceCards";
+import CountedTextarea from "@/components/ui/CountedTextarea";
 import { Input } from "@/components/ui/Input";
 import MayReadLine from "@/components/ui/MayReadLine";
 import Modal from "@/components/ui/Modal";
@@ -36,10 +37,11 @@ import chase from "./chase.module.css";
  * with who and when. Then the three choices as cards, each with its line:
  * Remind (only while the offer has had fewer than three), Give more time
  * (with the new day, today or later) and Withdraw the offer (only for an offer
- * that asked for a day to reply by: the reason for the team, with the quiet
- * line beside it, and the email, from the approved words, to edit before it
- * goes). "Until you choose, the offer stands." Then "Leave it for now" and the
- * main button, which follows the choice and says it emails them.
+ * that asked for a day to reply by: the reason for the team, typed in the
+ * kit's counted box with its limit shown and the quiet line beside it, and
+ * the email, from the approved words, to edit before it goes). "Until you
+ * choose, the offer stands." Then "Leave it for now" and the main button,
+ * which follows the choice and says it emails them.
  *
  * Everything is asked again on the server, which decides; this draws what the
  * Offers view's loader handed it, and nothing here reads the email log.
@@ -239,11 +241,10 @@ export default function ChaseDialog({ open, onClose, api, dialog, first, unteste
                 <div className={styles.stack}>
                   <label className={chase.field}>
                     <span className={chase.label}>{W.reasonLabel}</span>
-                    <textarea
-                      className={chase.textarea}
+                    <CountedTextarea
                       rows={3}
                       value={reason}
-                      maxLength={DECIDE_LIMITS.withdrawalReason}
+                      max={DECIDE_LIMITS.withdrawalReason}
                       aria-describedby={`${reasonId}-quiet ${reasonId}-hint`}
                       disabled={busy}
                       onChange={(event) => setReason(event.target.value)}

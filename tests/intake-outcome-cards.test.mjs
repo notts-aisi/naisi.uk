@@ -251,6 +251,27 @@ describe("2. each outcome draws its own card and nothing of another", () => {
   });
 });
 
+// ADDED (December 2026): a place withdrawn before it was answered, drawn.
+describe("2b. a place withdrawn before it was answered", () => {
+  test("the card says what the withdrawal's email said, and offers nothing to press; with a day it needs missing, the closed line alone", async () => {
+    fresh();
+    plant("bea", result("withdrawn", { offeredOn: "2027-01-17", replyBy: "2027-01-22" }));
+    const html = decoded(await markup("bea"));
+    assert.ok(
+      html.includes("We offered you a place on AGI Strategy Fellowship on Sun 17 Jan and asked for an answer by Fri 22 Jan. We haven’t heard from you, so we have withdrawn the offer."),
+      html,
+    );
+    assert.ok(!/<button/.test(html) && !html.includes("Accept my place") && !html.includes(">Decline<"), "a button is drawn after a withdrawal");
+    assert.ok(!html.includes("This application is closed."));
+    // A day the sentences need cannot be read: the closed line, and nothing else.
+    fresh();
+    plant("bea", result("withdrawn", { offeredOn: "2027-01-17", replyBy: null }));
+    const closed = decoded(await markup("bea"));
+    assert.ok(closed.includes("This application is closed."));
+    assert.ok(!closed.includes("withdrawn the offer") && !/<button/.test(closed));
+  });
+});
+
 describe("3. the suggested course's button follows its state, read live", () => {
   const suggest = (over = {}) => plant("bea", result("suggest", { message: "Worth a look.", suggestedIntake: { termId: TERM, intakeId: INTAKE_TWO }, ...over }));
   const setIntake = (patch) => world.db.poke(`admissionRounds/${TERM}`, Object.fromEntries(Object.entries(patch).map(([k, v]) => [`programmes.${INTAKE_TWO}.${k}`, v])));

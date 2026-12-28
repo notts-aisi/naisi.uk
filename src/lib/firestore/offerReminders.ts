@@ -120,3 +120,20 @@ export function remindersHad(record: Pick<OfferReminderDoc, "count" | "reminders
   if (!record) return 0;
   return Math.min(Math.max(record.count, record.reminders.length), OFFER_REMINDERS_MOST);
 }
+
+/**
+ * Whether anything of this chase reached the person, from the stored record: a reminder (counted only once its email
+ * went), or a more time whose own email went (its claim under `claims` marked as gone; one kept back on a copy of the
+ * site is not). A more time whose email did not go moved their day and told them nothing.
+ */
+export function chaseReachedThem(data: Record<string, unknown> | null | undefined): boolean {
+  if (!data) return false;
+  if (remindersHad(normalizeOfferReminder(data)) > 0) return true;
+  const claims = data.claims;
+  if (!claims || typeof claims !== "object") return false;
+  return Object.values(claims as Record<string, unknown>).some((claim) => {
+    if (!claim || typeof claim !== "object") return false;
+    const { outcome, doneAt } = claim as Record<string, unknown>;
+    return outcome === "went" || (doneAt !== undefined && doneAt !== null && outcome !== "held");
+  });
+}

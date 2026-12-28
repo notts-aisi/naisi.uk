@@ -10,7 +10,9 @@ import type { Firestore } from "firebase-admin/firestore";
  * ONE RANGE READ ON `sentAt` over the last `hours` (72 at most), as Sent reads
  * the log (`src/lib/messages/sent.ts`): one range on one field, so no index is
  * declared. Each row's address is matched here, on the server, against the
- * addresses of the people asked about (the address each offer went to), and
+ * addresses of the people asked about (the address each offer went to, and
+ * every address their account has on file, so an email that went to an
+ * address they have changed to since they applied counts too), and
  * an email the log says never reached anybody (held on a copy of the site, or
  * kept back by the do-not-email list) is not counted.
  *
@@ -29,19 +31,25 @@ export const LAST_EMAILED_MOST_HOURS = 72;
 
 const NEVER_REACHED = new Set(["held", "suppressed"]);
 
-/** `addresses`: each person's account id and the address their offer went to. Answers the latest moment for each one emailed in the window. */
+/**
+ * `addresses`: each person's account id and every address of theirs (the one their offer went to, and those their
+ * account has on file). Answers the latest moment for each one emailed in the window.
+ */
 export async function lastEmailedWithin(
   db: Firestore,
-  addresses: ReadonlyMap<string, string>,
+  addresses: ReadonlyMap<string, readonly string[]>,
   now: Date,
   hours: number = LAST_EMAILED_MOST_HOURS,
 ): Promise<Map<string, Date>> {
   const out = new Map<string, Date>();
   const byAddress = new Map<string, string[]>();
-  for (const [uid, address] of addresses) {
-    const key = address.trim().toLowerCase();
-    if (!key) continue;
-    byAddress.set(key, [...(byAddress.get(key) ?? []), uid]);
+  for (const [uid, theirs] of addresses) {
+    for (const address of theirs) {
+      const key = address.trim().toLowerCase();
+      if (!key) continue;
+      const known = byAddress.get(key) ?? [];
+      if (!known.includes(uid)) byAddress.set(key, [...known, uid]);
+    }
   }
   if (byAddress.size === 0) return out;
   const since = new Date(now.getTime() - Math.min(hours, LAST_EMAILED_MOST_HOURS) * 3_600_000);

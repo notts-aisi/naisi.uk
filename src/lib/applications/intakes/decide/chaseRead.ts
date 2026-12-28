@@ -12,6 +12,7 @@ import {
 } from "@/lib/firestore/offerReminders";
 import type { SessionUser } from "@/lib/firebase/session";
 import { canDecide } from "../access";
+import { isIdPart } from "../collections";
 import { isReviewable, type IntakeApplicationDoc } from "../apply/model";
 import type { World } from "../review/world";
 import { offerAwaitingAnswer, remindEveryoneAt, type AwaitedOffer, type RemindCandidate } from "./chase";
@@ -25,9 +26,10 @@ import { lastEmailedWithin } from "./lastEmailed";
  *
  * READS: the chase records of the people waiting to answer, by id, in one read
  * (`courseNudges/offerremind__…`); and, only when somebody could be reminded,
- * ONE range read of the email log over the last 72 hours (`./lastEmailed.ts`),
- * matched here against the address each offer went to. Nothing of the log
- * leaves but who each window reaches.
+ * their accounts by id in one read (the addresses each has on file) and ONE
+ * range read of the email log over the last 72 hours (`./lastEmailed.ts`),
+ * matched here against the address each offer went to and those addresses.
+ * Nothing of the log, and no address, leaves but who each window reaches.
  */
 
 /** One person whose offer waits for their answer, with its chase record (null for none yet). */
@@ -85,9 +87,30 @@ export async function remindCandidates(db: Firestore, waiting: readonly Waiting[
   }));
   const askable = base.filter((each) => !each.gone && each.reminders < OFFER_REMINDERS_MOST);
   if (askable.length === 0) return base;
-  const last = await lastEmailedWithin(db, new Map(askable.map((each) => [each.uid, each.waiting.app.email])), now);
+  // The address each offer went to, and every address the person's account has on file: matched here, never handed on.
+  const onFile = await addressesOnFile(db, askable.map((each) => each.uid));
+  const last = await lastEmailedWithin(db, new Map(askable.map((each) => [each.uid, [each.waiting.app.email, ...(onFile.get(each.uid) ?? [])]])), now);
   return base.map((each) => ({ ...each, lastEmailedAt: last.get(each.uid) ?? null }));
 }
 
 /** Who one window reaches, as `remindEveryoneAt` works it out. */
 export { remindEveryoneAt };
+
+/**
+ * Every address each of these accounts has on file (its own, and its university address), read by id in one read, for
+ * matching against the email log on the server alone. An account that is not there has none.
+ */
+async function addressesOnFile(db: Firestore, uids: readonly string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  const wanted = [...new Set(uids.filter((uid) => isIdPart(uid)))];
+  if (wanted.length === 0) return out;
+  const snaps = await db.getAll(...wanted.map((uid) => db.collection("users").doc(uid)));
+  snaps.forEach((snap, at) => {
+    if (!snap.exists) return;
+    const data = (snap.data() ?? {}) as Record<string, unknown>;
+    const profile = data.profile && typeof data.profile === "object" ? (data.profile as Record<string, unknown>) : {};
+    const addresses = [data.email, profile.universityEmail].filter((each): each is string => typeof each === "string" && each.trim() !== "");
+    if (addresses.length > 0) out.set(wanted[at], addresses);
+  });
+  return out;
+}

@@ -98,10 +98,10 @@ export function daysAgo(days: number): string {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-/** One reminder, as the history says it: "Fri 29 Jan, by Tess Okoro". */
+/** One reminder, as the history says it: "Mon 25 Jan, by Tess Okoro". */
 export const remindedOn = (day: string | null, by: string) => `${day ?? "A day not on record"}, by ${by}`;
 
-/** One more time, as the history says it: "To Tue 2 Feb, given Fri 29 Jan by Tess Okoro". */
+/** One more time, as the history says it: "To Tue 9 Feb, given Mon 25 Jan by Tess Okoro". */
 export const moreTimeOn = (to: string | null, day: string | null, by: string) => `To ${to ?? "a later day"}, given ${day ?? "on a day not on record"} by ${by}`;
 
 /** The three cards' lines. */
@@ -131,10 +131,10 @@ export function chaseButton(choice: ChaseChoice, firstName: string): string {
   return `Withdraw the offer and email ${who}`;
 }
 
-/** "Remind 6 people", "Remind 1 person": the button says how many it emails. */
+/** "Remind 4 people", "Remind 1 person": the button says how many it emails. */
 export const remindPeople = (people: number) => (people === 1 ? "Remind 1 person" : `Remind ${people} people`);
 
-/** A window's choice: "48 hours ago" with "6 people" under it. */
+/** A window's choice: "48 hours ago" with "4 people" under it. */
 export const hoursAgo = (hours: number) => `${hours} hours ago`;
 export const peopleCount = (people: number) => (people === 1 ? "1 person" : `${people} people`);
 
@@ -182,6 +182,8 @@ export const HISTORY = {
 /** A press on somebody whose place is no longer an offer waiting for their answer. */
 export const NOT_WAITING_FOR_AN_ANSWER =
   "This place is no longer an offer waiting for their answer: they have answered, or it was changed. Reload the page to see where it stands.";
+/** A press on somebody who has no offer here that could wait for an answer: nothing offered, an invitation, a second place. */
+export const NOT_AN_OFFER_HERE = "This is not an offer of a place that waits for their answer here: nothing was offered, or it is an invitation or a second place.";
 /** Remind past the most anybody gets for one offer. */
 export const REMINDED_THE_MOST = "They have already had 3 reminders, the most anybody gets for one offer. Give more time or withdraw the offer instead.";
 /** A second press while the first is still on its way. */
@@ -190,6 +192,11 @@ export const JUST_REMINDED = "They have just been reminded. Reload the page to s
 export const NO_PROMISED_DAY = "This offer named no day for their group, so it can’t be sent again from here.";
 /** Withdraw on an offer that asked for no day: the email names one. */
 export const NO_REPLY_BY_TO_WITHDRAW = "This offer asked for no day to reply by, so it can’t be withdrawn.";
+/**
+ * Withdraw on an offer that has reached nobody: its own email did not go, and no reminder or more time for it did.
+ * The withdrawal's email says we offered a place and heard nothing back, which would not be true.
+ */
+export const OFFER_NOT_REACHED = "The email with this offer did not go, so it can’t be withdrawn. Send it again from Ready to send.";
 /** Withdraw on somebody already seated in a group. */
 export const SEATED_NO_WITHDRAW = "They are in a group on this course, so this offer can’t be withdrawn. Take them off the course first.";
 export const WITHDRAW_NEEDS_REASON = "Say why you are withdrawing it, for the team.";
@@ -200,7 +207,7 @@ export const SAME_REPLY_BY = "They already have that day to reply by. Choose ano
 /** More time to a day not to come. */
 export const MORE_TIME_NOT_TO_COME = "Choose a day to reply by that is today or later.";
 /** More time past the bound kept on the record. */
-export const MORE_TIME_TOO_OFTEN = "This offer has been given more time twelve times. Ask an admin to look at the record.";
+export const MORE_TIME_TOO_OFTEN = "This offer has already been given more time twelve times, the most one offer can be given.";
 /** A bad body. */
 export const CHASE_BODY_NOT_READ = "That could not be read. Reload the page and try again.";
 
@@ -210,19 +217,20 @@ export const CHASE_BODY_NOT_READ = "That could not be read. Reload the page and 
 
 /** After Remind: "Bea was reminded by email.", or why it did not go and that it was not counted. */
 export function remindedTold(firstName: string, emailed: boolean, why: string | null): string {
-  if (emailed) return `${firstName.trim() || "They"} was reminded by email.`;
+  if (emailed) return firstName.trim() ? `${firstName.trim()} was reminded by email.` : "They were reminded by email.";
   return `The email did not go${why ? `: ${why}` : ""}. It was not counted as a reminder.`;
 }
 
-/** After Give more time: "Bea has until Tue 2 Feb, and was emailed.", or that the email did not go. */
+/** After Give more time: "Bea has until Tue 9 Feb, and was emailed.", or that the email did not go. */
 export function moreTimeTold(firstName: string, day: string, emailed: boolean, why: string | null): string {
-  const who = firstName.trim() || "They";
-  return emailed ? `${who} has until ${day}, and was emailed.` : `${who} has until ${day}. The email did not go${why ? `: ${why}` : ""}.`;
+  const who = firstName.trim();
+  const has = who ? `${who} has until ${day}` : `They have until ${day}`;
+  return emailed ? `${has}, and ${who ? "was" : "were"} emailed.` : `${has}. The email did not go${why ? `: ${why}` : ""}.`;
 }
 
 /** After Withdraw the offer: that it was, and whether the email went (if not, where it is sent again from). */
 export function withdrawnTold(firstName: string, emailed: boolean, why: string | null): string {
-  if (emailed) return `The offer was withdrawn, and ${firstName.trim() || "they"} was emailed.`;
+  if (emailed) return firstName.trim() ? `The offer was withdrawn, and ${firstName.trim()} was emailed.` : "The offer was withdrawn, and they were emailed.";
   return `The offer was withdrawn. The email did not go${why ? `: ${why}` : ""}. Send it again from Ready to send.`;
 }
 
@@ -248,9 +256,9 @@ export const offeredEarlyNoAnswer = (day: string | null) => (day ? `Offered a pl
 /** "{n} offers are waiting for a reply", "1 offer is waiting for a reply". */
 export const offersWaiting = (n: number) => (n === 1 ? "1 offer is waiting for a reply" : `${n} offers are waiting for a reply`);
 /**
- * Who has until when: "Bea Lindqvist has until Tue 2 Feb.", "Bea Lindqvist and Ines Carvalho have until Tue 2 Feb.",
- * past two, "Bea Lindqvist, Ines Carvalho and 3 more have until Tue 2 Feb."; with days that differ, "The first reply
- * is due Tue 2 Feb."; with no day to reply by on any, "No day to reply by was set."
+ * Who has until when: "Bea Lindqvist has until Fri 22 Jan.", "Bea Lindqvist and Ines Carvalho have until Fri 22 Jan.",
+ * past two, "Bea Lindqvist, Ines Carvalho and 3 more have until Fri 22 Jan."; with days that differ, "The first reply
+ * is due Fri 22 Jan."; with no day to reply by on any, "No day to reply by was set."
  */
 export function haveUntil(names: readonly string[], days: readonly (string | null)[]): string {
   const set = days.filter((day): day is string => day !== null);

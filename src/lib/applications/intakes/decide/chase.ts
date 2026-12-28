@@ -74,7 +74,22 @@ export function offerAwaitingAnswer(
   };
 }
 
-/** Whole days from one civil date to another ("2027-01-27" to "2027-01-29" is 2): the site's own. */
+/**
+ * Whether nothing of this application is an ordinary offer that could wait for an answer here at all: nothing offered,
+ * an invitation, or a second place. Anything else no longer waits (answered, withdrawn, ended, or changed).
+ */
+export function neverAnOfferHere(
+  app: Pick<IntakeApplicationDoc, "result"> | null,
+  decision: Pick<IntakeDecisionDoc, "sent"> | null,
+): boolean {
+  const outcome = app?.result?.outcome ?? null;
+  if (outcome === "withdrawn") return false;
+  if (outcome !== "accept") return true;
+  const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
+  return Boolean(last && last.outcome === "accept" && last.second);
+}
+
+/** Whole days from one civil date to another ("2027-01-22" to "2027-01-25" is 3): the site's own. */
 export { daysBetween };
 
 /** Why one person is under Needs you: past their day with fewer than three reminders, or three reminders had. */

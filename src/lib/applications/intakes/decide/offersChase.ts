@@ -63,9 +63,9 @@ export type ChaseDialogView = {
   name: string;
   firstName: string;
   title: string;
-  /** "Wed 20 Jan, an offer with the group to follow". */
+  /** "Sun 17 Jan, an offer with the group to follow". */
   sent: string;
-  /** "Wed 27 Jan", or the words for no day. */
+  /** "Fri 22 Jan", or the words for no day. */
   replyBy: string;
   /** "2 days ago", while the day has passed; null otherwise. */
   replyByAgo: string | null;
@@ -106,7 +106,7 @@ export type OffersChaseView = {
   everyone: { first: RemindWindow; windows: RemindWindowView[] } | null;
   /** The sentence a press would be refused with for want of each email's test, or null while it is current. */
   untested: { accept: string | null; withdrawn: string | null };
-  /** London's today, the earliest day "Give more time" may choose ("2027-01-29"). */
+  /** London's today, the earliest day "Give more time" may choose ("2027-01-25"). */
   today: string;
 };
 

@@ -24,8 +24,8 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
  * (400); a throttle; then a transaction that asks again who may (an admin or
  * the intake's lead, never on their own application: "Not found" for anybody
  * else), whether the term takes writes, whether the offer still waits for
- * their answer, the Accepted email's test and the day their group was
- * promised by.
+ * their answer, whether the new day is today or later, the Accepted email's
+ * test and the day their group was promised by.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ roundId: string; programmeId: string }> }) {
   const blocked = await assertNotImpersonating();

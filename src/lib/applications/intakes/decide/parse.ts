@@ -201,7 +201,7 @@ export const parseResend = parseInvite;
 /** Remind one person of the offer they have not answered: who. */
 export const parseRemind = parseInvite;
 
-/** Give one person more time: who, and the new day to reply by ("2027-02-02"). Whether it is to come is the writer's to ask. */
+/** Give one person more time: who, and the new day to reply by ("2027-03-12"). Whether it is to come is the writer's to ask. */
 export function parseMoreTime(body: unknown): Parsed<{ uid: string; replyBy: string }> {
   if (!isRecord(body) || !isIdPart(body.uid)) return bad();
   if (typeof body.replyBy !== "string" || !isCivilDate(body.replyBy)) return bad(CHOOSE_THE_DAY);

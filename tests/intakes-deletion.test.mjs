@@ -601,6 +601,46 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     assert.equal(summary.warning, undefined);
   });
 
+  // ADDED (December 2026): the chase of an offer nobody answered names who pressed in four places, and the person's
+  // application who gave them more time last.
+  test("Amara's uid is taken off the chase of an offer Amara reminded or gave more time on, and off the application she gave more time on; the record and the withdrawal stay", async () => {
+    const at = new Date("2027-01-25T10:00:00Z");
+    const chase = (uid, over) => ({ kind: "offer-remind-by-hand", termId: TERM, intakeId: INTAKE, runId: RUN.agiSpring, uid, send: "s0_0", count: 2, at, byUid: "tess", ...over });
+    const wenChase = `courseNudges/offerremind__${RUN.agiSpring}__wen__s0_0`;
+    const inesChase = `courseNudges/offerremind__${RUN.agiSpring}__ines__s0_0`;
+    const seeded = world({
+      over: {
+        [wenChase]: chase("wen", {
+          claimedAt: at,
+          claimedByUid: "amara",
+          reminders: [{ at, byUid: "amara" }, { at, byUid: "tess" }],
+          moreTime: [{ at, byUid: "amara", replyBy: "2027-03-12" }],
+          claims: { t1: { outcome: "went", doneAt: at } },
+        }),
+        [inesChase]: chase("ines", { claimedByUid: "tess", reminders: [{ at, byUid: "tess" }], moreTime: [] }),
+        [`intakeApplications/${TERM}__${INTAKE}__wen`]: application(TERM, INTAKE, "wen", { stage: "sent", moreTimeByUid: "amara", moreTimeAt: at }),
+        [`intakeDecisions/${TERM}__${INTAKE}__wen`]: {
+          termId: TERM,
+          intakeId: INTAKE,
+          uid: "wen",
+          outcome: "withdrawn",
+          sent: [{ at, byUid: "tess", outcome: "accept" }, { at, byUid: "amara", outcome: "withdrawn", reason: "No answer.", message: "Hi Wen" }],
+        },
+      },
+    });
+    const { db, summary } = await deleteAmara(seeded);
+    const wen = db.read(wenChase);
+    assert.deepEqual([wen.claimedByUid, wen.byUid, wen.count], [null, "tess", 2], "the claim's presser is taken off; the latest, Tess's, stays");
+    assert.deepEqual(wen.reminders.map((each) => each.byUid), [null, "tess"]);
+    assert.deepEqual(wen.moreTime.map((each) => [each.byUid, each.replyBy]), [[null, "2027-03-12"]], "the day given stays, with nobody named");
+    assert.deepEqual(db.read(inesChase), seeded[inesChase], "a chase Amara never pressed is as it was");
+    const wenApplication = db.read(`intakeApplications/${TERM}__${INTAKE}__wen`);
+    assert.deepEqual([wenApplication.moreTimeByUid, wenApplication.moreTimeAt?.getTime?.() ?? wenApplication.moreTimeAt], [null, at.getTime()]);
+    // The withdrawal is a decision: it keeps who withdrew it, as every decision keeps who decided and sent it.
+    assert.deepEqual(db.read(`intakeDecisions/${TERM}__${INTAKE}__wen`), seeded[`intakeDecisions/${TERM}__${INTAKE}__wen`]);
+    assert.equal(summary.intakeAsksUnnamed, 2);
+  });
+
   test("an account with none of it deletes none of it, measured against a world that has some", async () => {
     const seeded = world({ over: { "users/yusuf": { uid: "yusuf", role: "committee" } } });
     const db = makeCascadeDb(seeded);

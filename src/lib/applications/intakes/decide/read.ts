@@ -28,6 +28,7 @@ import { drawOutcome } from "@/lib/email/intakeOutcome";
 import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
 import { finalWasSent, holdsAPlace, interviewIsOpen, lastSentOutcome, onWaitingListSince, pendingOutcome, waitingListIsOpen, withdrawalIsOpen } from "./state";
 import { offerHistory } from "./chaseHistory";
+import { chaseRefOf, offerReach, sendMarkOf } from "./chaseFacts";
 import {
   ANSWERED_NO_RESEND,
   ENDED_NO_RESEND,
@@ -200,6 +201,17 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   // Whether a place can go now: the day groups go out, as the intake's run stores it, and the day to reply by.
   const placeDays = daysNow(world.settings, world.context.entry.week1, await groupsGoOutOf(db, world.context.entry.runId), new Date());
   const placesBlocked = placeDays.ok ? null : placeDays.error;
+  // The chase records of the places whose own email did not go, by id in one read (only when there is one): a place a
+  // reminder or a more time has since reached is not offered again (`offerReach`, the resend's own answer).
+  const chased = await chasedPlaces(db, world.context.entry.runId, world.applications.flatMap((app) => {
+    const decision = world.decisions.get(app.uid);
+    if (!decision || decision.unreadable || decision.sent.length === 0) return [];
+    const at = decision.sent.length - 1;
+    if (decision.sent[at].outcome !== "accept") return [];
+    const send = `s${decision.reversals.length}_${at}`;
+    const mark = sendMarkOf(own(rawDecisions, app.uid) ?? null, send);
+    return mark && (mark.doneAt || mark.outcome === "went") ? [] : [{ uid: app.uid, send, mark }];
+  }));
   for (const app of world.applications) {
     const decision = world.decisions.get(app.uid);
     if (!decision || !isReviewable(app) || !canDecide(user, world.access, { termId, intakeId, uid: app.uid })) continue;
@@ -260,7 +272,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
           : lastOutcome
             ? kindFor(lastOutcome as DecideOutcome, entry?.second === true, inviteTarget(world.context.term.programmes, app.result?.suggestedIntake ?? null))
             : null;
-      if (sentKind && !(mark && typeof mark === "object" && ((mark as Record<string, unknown>).doneAt || (mark as Record<string, unknown>).outcome === "went"))) {
+      if (sentKind && !(mark && typeof mark === "object" && ((mark as Record<string, unknown>).doneAt || (mark as Record<string, unknown>).outcome === "went")) && !chased.has(app.uid)) {
         // An invitation a suggestion made is sent again by whoever may invite to that course, as it was sent at first.
         const invitedEntry = invited ? own(world.context.term.programmes, invited.intakeId) : undefined;
         const mayResend =
@@ -888,4 +900,24 @@ export async function readSentOffer(db: Firestore, user: SessionUser, termId: st
     needsDay ? await groupsGoOutOf(db, entry.runId) : null,
   );
   return shown ? { ok: true, value: shown } : notFound();
+}
+
+/**
+ * Of places whose own email did not go, the account ids a reminder or a more time has since reached (`offerReach`
+ * "chased"), from their chase records read by id in one read. None read when there is none to ask about.
+ */
+async function chasedPlaces(
+  db: Firestore,
+  runId: string | null,
+  places: readonly { uid: string; send: string; mark: Record<string, unknown> | null }[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!runId || !isId(runId) || places.length === 0) return out;
+  const snaps = await db.getAll(...places.map((place) => chaseRefOf(db, runId, place.uid, place.send)));
+  snaps.forEach((snap, at) => {
+    const place = places.at(at);
+    const stored = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;
+    if (place && offerReach(place.mark, stored) === "chased") out.add(place.uid);
+  });
+  return out;
 }

@@ -153,19 +153,21 @@ const WHOLE_INTAKE = new Set(["intakeApplications", "intakeReviews", "intakeDeci
 function spyOnQueries(db) {
   const log = [];
   const original = db.collection;
-  const wrap = (query, path, limit) =>
+  // ADDED (December 2026): each query's equality and range clauses too (`wheres`), so a read can be named by them.
+  const wrap = (query, path, limit, wheres = []) =>
     new Proxy(query, {
       get(target, key) {
         const value = target[key];
         if (typeof value !== "function") return value;
         if (key === "get") {
           return (...args) => {
-            log.push({ path, inside: keptStandIn.inside(), aggregate: target.isAggregate === true, limit });
+            log.push({ path, inside: keptStandIn.inside(), aggregate: target.isAggregate === true, limit, wheres });
             return value.apply(target, args);
           };
         }
-        if (key === "limit") return (n) => wrap(value.call(target, n), path, n);
-        if (["where", "select", "orderBy", "count"].includes(key)) return (...args) => wrap(value.apply(target, args), path, limit);
+        if (key === "limit") return (n) => wrap(value.call(target, n), path, n, wheres);
+        if (key === "where") return (...args) => wrap(value.apply(target, args), path, limit, [...wheres, args.slice(0, 2)]);
+        if (["select", "orderBy", "count"].includes(key)) return (...args) => wrap(value.apply(target, args), path, limit, wheres);
         return value.bind(target);
       },
     });
@@ -648,6 +650,36 @@ describe("3. each link a page draws to another of an intake's pages", () => {
         if (row !== null) assert.equal(numberBeside(row, "To review"), drawn, `${stage}, ${who}: the row and the tab`);
       }
     }
+  });
+
+  // ADDED (December 2026): the head at the rolling stage, past the day to apply by with applications still taken and no
+  // early decisions out yet, where it also says how many places are held.
+  test("at the rolling stage the head reads, outside the kept reading, only the intake's place holders, for the places it says are held", async (t) => {
+    const Layout = (await loadTs(LAYOUT)).default;
+    // Sat 6 Feb 2027: past the day to apply by (31 Jan), on the day early decisions are due (6 Feb), so not yet out;
+    // the groups not made.
+    const ROLLING = new Date("2027-02-06T10:00:00Z");
+    mock.timers.setTime(ROLLING.getTime());
+    t.after(() => mock.timers.setTime(WHEN.getTime()));
+    keptStandIn.keep(true);
+    t.after(() => keptStandIn.keep(false));
+    fresh(withApplicants(beforeSeed)());
+    const reads = spyOnQueries(world.courseDb);
+    t.after(reads.stop);
+    const whole = (read) => WHOLE_INTAKE.has(read.path) && !(read.path === "intakeApplications" && (read.aggregate || read.limit === 1));
+    // The one read named for this stage: the applications of the intake that hold a place, by their result.
+    const placeHolders = (read) => read.path === "intakeApplications" && read.wheres.some(([field, op]) => field === "result.outcome" && op === "in");
+    for (const who of ["tess", "zach"]) {
+      reads.log.length = 0;
+      await draw(who, Layout, PARAMS, { segment: "home", children: null });
+      const outside = reads.log.filter((read) => whole(read) && !read.inside);
+      assert.ok(outside.some(placeHolders), `${who}: the head is not at the rolling stage, or does not say the places held`);
+      assert.deepEqual(outside.filter((read) => !placeHolders(read)), [], `${who}: another whole read of the intake's applications`);
+    }
+    // A reviewer's head says nothing of places, and reads none of it.
+    reads.log.length = 0;
+    await draw("lloyd", Layout, PARAMS, { segment: "home", children: null });
+    assert.deepEqual(reads.log.filter((read) => whole(read) && !read.inside), [], "lloyd");
   });
 
   test("drawing the head reads none of the intake's applications, reviews or decisions outside the one kept reading, and none at all while that reading is kept", async (t) => {

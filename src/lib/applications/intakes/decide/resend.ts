@@ -14,6 +14,8 @@ import { readRunIn } from "../../handover/run";
 import { outcomeCopy } from "@/lib/email/intakeOutcome";
 import { accessOfIntake } from "../review/world";
 import { readDecisionFacts } from "./facts";
+import { chaseRefOf, offerReach } from "./chaseFacts";
+import { normalizeOfferReminder } from "@/lib/firestore/offerReminders";
 import {
   ANSWERED_NO_RESEND,
   ENDED_NO_RESEND,
@@ -72,6 +74,13 @@ import type { OutcomeEmailKind } from "./words";
  * sent with the days a first send would use today (`placeDaysNow`), refused as
  * a first send is, and those days become the days stored on it and on the
  * person's result. A place keeps its email as it goes again (`outcomeCopy`).
+ *
+ * A PLACE A CHASE HAS REACHED is never sent again: when its own email did not
+ * go but a reminder or a more time for it did (`offerReach`, the one answer
+ * Ready to send's row asks too), the person has had the offer, and it is
+ * refused as an email that went is. And when the offer's chase record holds a
+ * more time (whose own email did not go), the person's own day to reply by is
+ * the day it goes with, and it is never written over with the intake's.
  * Apart from those, it writes only the email's own marker.
  */
 
@@ -133,6 +142,14 @@ export async function resendDecisionEmail(
     const markRecord = mark && typeof mark === "object" ? (mark as Record<string, unknown>) : null;
     const markerDone = Boolean(markRecord && (markRecord.doneAt || markRecord.outcome === "went"));
     if (markerDone || !last.outcome) return refuse(409, NOTHING_TO_SEND_AGAIN);
+    // A place whose email did not go but which a reminder or a more time has since reached: the person has had the offer
+    // (and a day they were told since), so it is not sent again, as an email that went is not. Its chase record, by id.
+    const chaseSnap =
+      last.outcome === "accept" && entry.runId && isId(entry.runId) ? await tx.get(chaseRefOf(db, entry.runId, uid, `s${decision.reversals.length}_${at}`)) : null;
+    const chaseStored = chaseSnap && chaseSnap.exists ? ((chaseSnap.data() ?? {}) as Record<string, unknown>) : null;
+    if (offerReach(markRecord, chaseStored) === "chased") return refuse(409, NOTHING_TO_SEND_AGAIN);
+    // A more time given since (its email did not go, or it would have reached them): their own day stands.
+    const movedOn = chaseStored !== null && normalizeOfferReminder(chaseStored).moreTime.length > 0;
     const rawSent = Array.isArray(facts.decisionRaw.sent) ? (facts.decisionRaw.sent[at] as Record<string, unknown> | undefined) : undefined;
     const outcome = last.outcome as DecideOutcome;
     const suggested = app.result.suggestedIntake;
@@ -168,7 +185,7 @@ export async function resendDecisionEmail(
     if (meeting && meeting.at.getTime() <= now.getTime()) return refuse(409, INTERVIEW_TIME_GONE_RESEND);
     // A place: the days of the email the person may have had, or, when it told them nothing, the days of a first send.
     let offer: OfferDays | null = null;
-    let restore: { replyBy: string | null; groupsBy: string; week1: string | null } | null = null;
+    let restore: { replyBy: string | null; groupsBy: string; week1: string | null; ownDay: boolean } | null = null;
     if (kind === "accept") {
       // A claim never let go, or a mail call that threw, may have reached the person: their days, never today's.
       if (mayHaveGone(markRecord) && last.groupsBy) {
@@ -178,10 +195,12 @@ export async function resendDecisionEmail(
       } else {
         const run = entry.runId ? await readRunIn(tx, db, entry.runId) : null;
         const groupsGoOutOn = run?.run.groupsGoOutOn ?? null;
-        const days = placeDaysNow({ replyBy: settings?.offerReplyBy ?? null, week1: entry.week1, groupsGoOutOn }, now);
+        // Their day to reply by is the intake's, unless a more time gave them their own: then it is theirs, never written over.
+        const replyBy = movedOn ? app.result.replyBy : (settings?.offerReplyBy ?? null);
+        const days = placeDaysNow({ replyBy, week1: entry.week1, groupsGoOutOn }, now);
         if (!days.ok) return refuse(409, days.error);
         offer = days.days;
-        restore = { replyBy: settings?.offerReplyBy ?? null, groupsBy: groupsGoOutOn as string, week1: entry.week1 };
+        restore = { replyBy, groupsBy: groupsGoOutOn as string, week1: entry.week1, ownDay: movedOn };
       }
     }
     // Whoever sent the interview signs it again, by the name their account gives now.
@@ -267,7 +286,8 @@ export async function resendDecisionEmail(
         tx.update(facts.decisionRef, { sent: list, updatedAt: FieldValue.serverTimestamp() });
         if (restore) {
           tx.update(facts.appRef, {
-            "result.replyBy": restore.replyBy ?? FieldValue.delete(),
+            // A day a more time gave them is never written over.
+            ...(restore.ownDay ? {} : { "result.replyBy": restore.replyBy ?? FieldValue.delete() }),
             "result.groupsBy": restore.groupsBy,
             updatedAt: FieldValue.serverTimestamp(),
           });

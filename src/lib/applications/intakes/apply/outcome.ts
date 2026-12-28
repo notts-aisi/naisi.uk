@@ -132,7 +132,7 @@ export type ApplicationResult = {
    */
   replyBy: string | null;
   /**
-   * A withdrawn place alone: the London day the place was offered on ("2027-01-20"), which its sentences name. Null
+   * A withdrawn place alone: the London day the place was offered on ("2027-01-17"), which its sentences name. Null
    * for every other outcome.
    */
   offeredOn: string | null;
