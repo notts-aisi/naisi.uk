@@ -52,6 +52,7 @@ const versions = await loadTs("lib/courses/weekWork/versions.ts");
 const words = await loadTs("lib/courses/weekWork/words.ts");
 const pageFacts = await loadTs("lib/courses/weekWork/pageFacts.ts");
 const progress = await loadTs("lib/courses/weekBlocks/progress.ts");
+const thisWeekRows = await loadTs("lib/courses/weekBlocks/thisWeekRows.ts");
 const courses = await loadTs("lib/firestore/courses.ts");
 const groupsStore = await loadTs("lib/firestore/courseGroups.ts");
 
@@ -398,7 +399,7 @@ const WEEK = [
 ];
 
 describe("2. done, and the check before Send", () => {
-  const tasks = progress.weekTaskNeeds(WEEK);
+  const tasks = thisWeekRows.weekTaskNeeds(WEEK);
   const nothing = { isTicked: () => false, isWritten: () => false, isSent: () => false, packOf: () => null, isReady: () => false };
   const ticked = new Set(["s1", "step1", "pk1"]);
   const allTicked = { ...nothing, isTicked: (id) => ticked.has(id), packOf: () => "pk1" };
@@ -420,7 +421,7 @@ describe("2. done, and the check before Send", () => {
       ["submitted, every tick ticked", tasks, true, allTicked, true],
       ["submitted with an empty reflection and an unsent answer", tasks, true, { ...allTicked, isWritten: () => false, isSent: () => false }, true],
       ["submitted with everything", tasks, true, everything, true],
-      ["a week with only things to tick, ticked", progress.weekTaskNeeds(readings), false, { ...nothing, isTicked: () => true, packOf: () => null }, false],
+      ["a week with only things to tick, ticked", thisWeekRows.weekTaskNeeds(readings), false, { ...nothing, isTicked: () => true, packOf: () => null }, false],
       ["a week with nothing to count", [], false, nothing, false],
     ];
     for (const [what, list, writes, state, submitted] of cases) {
@@ -447,10 +448,14 @@ describe("2. done, and the check before Send", () => {
   });
 
   test("a week whose This week counts nothing asks for everything written in it, so it is never done by default; a week with nothing to write needs nothing", () => {
-    const noThisWeek = WEEK.slice(1);
+    // CHANGED ON PURPOSE: this was the week with its This week taken out, which counted nothing. Such a week is
+    // now drawn in sections and counted by its sections, so a This week of its author's own with no task row
+    // stands in as the week whose rows count nothing.
+    const noThisWeek = [{ ...WEEK[0], rows: [] }, ...WEEK.slice(1)];
+    assert.equal(thisWeekRows.weekTaskNeeds(WEEK.slice(1)).filter(progress.isCounted).length, 2, "with no This week at all, its two sections count");
     const asks = model.weekWritingNeeds(noThisWeek);
     assert.deepEqual([asks.promptIds, asks.fillInIds, asks.answerIds], [["rp1", "rp2"], [], ["wa"]]);
-    const none = progress.weekTaskNeeds(noThisWeek);
+    const none = thisWeekRows.weekTaskNeeds(noThisWeek);
     assert.equal(none.filter(progress.isCounted).length, 0);
     assert.equal(model.weekDone({ tasks: none, state: nothing, submitted: false, asks }), false, "nothing written: not done");
     assert.equal(model.weekDone({ tasks: none, state: { ...nothing, isWritten: () => true }, submitted: false, asks }), false, "the answer not sent");

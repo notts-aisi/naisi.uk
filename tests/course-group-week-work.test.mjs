@@ -38,7 +38,7 @@ const words = await loadTs("lib/courses/groupWeekWork/words.ts");
 const parse = await loadTs("lib/courses/groupWeekWork/parse.ts");
 const weekWork = await loadTs("lib/courses/weekWork/model.ts");
 const weekWorkWords = await loadTs("lib/courses/weekWork/words.ts");
-const progress = await loadTs("lib/courses/weekBlocks/progress.ts");
+const thisWeekRows = await loadTs("lib/courses/weekBlocks/thisWeekRows.ts");
 const emails = await loadTs("lib/courses/weekEmails/model.ts");
 const emailWords = await loadTs("lib/courses/weekEmails/words.ts");
 const WeekEmail = (await loadTs("emails/WeekEmail.tsx")).default;
@@ -72,7 +72,7 @@ function factsOf({ ticked = {}, written = {}, saved = {}, sent = {}, words = {},
 }
 
 const BLOCKS = remindWeek("q1");
-const TASKS = progress.weekTaskNeeds(BLOCKS);
+const TASKS = thisWeekRows.weekTaskNeeds(BLOCKS);
 const ASKS = weekWork.weekWritingNeeds(BLOCKS);
 const PIECES = model.weekPiecesOf(BLOCKS, TASKS, ASKS);
 
@@ -105,7 +105,7 @@ describe("1. the pieces of a week", () => {
 
   test("a step to tick is a piece of its own, never a reading", () => {
     const blocks = remindWeek("q2", { checklist: true });
-    const pieces = model.weekPiecesOf(blocks, progress.weekTaskNeeds(blocks), weekWork.weekWritingNeeds(blocks));
+    const pieces = model.weekPiecesOf(blocks, thisWeekRows.weekTaskNeeds(blocks), weekWork.weekWritingNeeds(blocks));
     assert.deepEqual(
       pieces.map((piece) => [piece.key, piece.ids]),
       [

@@ -5,6 +5,7 @@ import {
   type WeekBlock,
 } from "./model";
 import { proseLinks, proseText, runsLinks, type Prose } from "./prose";
+import { drawnInSections } from "./sections";
 
 /**
  * WHAT A PASTED WEEK WAS READ AS, AND WHAT TO CHECK (the Weeks tab's paste,
@@ -124,6 +125,9 @@ export function foundRows(
       "This week",
       [plural(tasks, "task"), ...(thisWeek.total ? [`In all: ${thisWeek.total}`] : []), ...(optional > 0 ? [`${optional} optional, not counted`] : [])].join(" · "),
     );
+  } else if (drawnInSections(blocks)) {
+    // No This week of its own: every page works it out from the sections (`thisWeekRows`), so it is found there.
+    row("found", "This week", `Worked out from ${plural(partsOf(blocks).length, "section")}`);
   } else missing("This week");
 
   const why = blocks.find((block) => block.type === "text" && block.role === "why");

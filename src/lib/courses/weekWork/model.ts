@@ -1,5 +1,6 @@
 import { allBlocks, partsOf, type ChooseOneBlock, type WeekBlock } from "../weekBlocks/model";
 import { handInIdsOf, handInsOf, isCounted, noNeeds, taskDone, type DoneState, type TaskNeeds } from "../weekBlocks/progress";
+import { drawnInSections } from "../weekBlocks/sections";
 import type { DueBy, WeekDue } from "./sessionDue";
 import { asIfGiven, type WaitingPart } from "./waiting";
 
@@ -42,7 +43,10 @@ export type { DueBy, WeekDue };
  * tick is done once they are ticked; a talk's ready mark counts towards "N of M done"
  * (`progress.ts`) and not towards done. `weekDoneAt` says when it became
  * done, the latest of the moments its needed things were done, for "done on
- * time" and "done late" against the session.
+ * time" and "done late" against the session. This week's tasks are the rows
+ * the one reader of This week hands every caller (`weekTaskNeeds`,
+ * `weekBlocks/thisWeekRows.ts`): the task rows of a This week its author
+ * wrote, or, on a week in sections, each section.
  *
  * REOPEN IS GONE: nothing is locked, so nothing is reopened. The stored
  * reopen facts (`reopenedAt` and the rest) are left as they are and change
@@ -153,10 +157,15 @@ function counted(tasks: readonly TaskNeeds[], kind: CountedKind): string[] {
 }
 
 /**
- * EVERYTHING A WEEK ASKS TO BE WRITTEN, whatever its tasks cover: each
- * reflection box, each fill-in box and each written answer in it. What done
- * asks of a week whose This week counts nothing at all (a week with no This
- * week block), so a week that asks for writing is never done by default.
+ * EVERYTHING A WEEK ASKS TO BE WRITTEN, whatever its rows cover: each
+ * reflection box, each fill-in box, each written answer, each task and each
+ * link box in it. What done asks of a week whose This week rows
+ * (`thisWeekRows.ts`) count nothing at all: a This week of its author's own
+ * whose rows count nothing, or a week of neither shape (no table and no
+ * section). A week in sections is counted by its sections, which hold
+ * everything written in it, so this is not asked of one that counts
+ * anything. Either way a week that asks for writing is never done by
+ * default.
  */
 export function weekWritingNeeds(blocks: readonly WeekBlock[]): TaskNeeds {
   const needs = noNeeds();
@@ -385,8 +394,13 @@ export type NotDone =
   | { kind: "steps"; count: number }
   /** `picked`: they have a pack and its reading is not ticked; `byYou`: the person picks it (otherwise it is given out). */
   | { kind: "pack"; title: string; picked: boolean; byYou: boolean }
-  /** `empty`: nothing written in any of its boxes; otherwise some of them. */
-  | { kind: "reflection"; partNumber: number | null; empty: boolean }
+  /**
+   * `empty`: nothing written in any of its boxes; otherwise some of them.
+   * `inSections`: the week is drawn in sections (`drawnInSections`), whose
+   * page heads its part "Section N", so the line names it so; absent on a
+   * week drawn as it always was, which says "part N" as it always did.
+   */
+  | { kind: "reflection"; partNumber: number | null; empty: boolean; inSections?: true }
   | { kind: "boxes"; title: string; empty: number }
   | { kind: "answer"; emptyBoxes: number; boxes: number }
   | { kind: "talk" }
@@ -427,6 +441,8 @@ export function weekCheck(blocks: readonly WeekBlock[], tasks: readonly TaskNeed
   partsOf(blocks).forEach((part, index) => {
     for (const child of part.blocks) partNumber.set(child.id, index + 1);
   });
+  // A week drawn in sections names its parts as its page does: "section 3".
+  const inSections = drawnInSections(blocks);
 
   const out: NotDone[] = [];
   const readings: string[] = [];
@@ -449,7 +465,7 @@ export function weekCheck(blocks: readonly WeekBlock[], tasks: readonly TaskNeed
   for (const block of everything) {
     if (block.type === "reflection" && block.prompts.some((prompt) => !state.isWritten(prompt.id))) {
       const empty = block.prompts.every((prompt) => !state.isWritten(prompt.id));
-      out.push({ kind: "reflection", partNumber: partNumber.get(block.id) ?? null, empty });
+      out.push({ kind: "reflection", partNumber: partNumber.get(block.id) ?? null, empty, ...(inSections ? { inSections: true as const } : {}) });
     } else if (block.type === "fillIn") {
       const empty = block.groups.flatMap((group) => group.boxes).filter((box) => !state.isWritten(box.id)).length;
       if (empty > 0) out.push({ kind: "boxes", title: block.title.trim(), empty });

@@ -170,7 +170,8 @@ export function notDoneWords(item: NotDone): string {
       if (item.picked) return `Your ${item.title}’s reading isn’t ticked.`;
       return item.byYou ? `You haven’t chosen your ${item.title} yet.` : `You haven’t been given your ${item.title} yet.`;
     case "reflection": {
-      const which = item.partNumber !== null ? `Your part ${item.partNumber} reflection` : "A reflection";
+      // A week drawn in sections calls its parts sections, as its page heads them; any other week, parts.
+      const which = item.partNumber !== null ? `Your ${item.inSections ? "section" : "part"} ${item.partNumber} reflection` : "A reflection";
       return item.empty ? `${which} is empty.` : `${which} isn’t finished.`;
     }
     case "boxes":

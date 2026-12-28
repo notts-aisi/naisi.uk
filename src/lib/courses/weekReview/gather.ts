@@ -6,7 +6,7 @@ import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { buildRunAttendance, readRunRecords } from "@/lib/courses/programmeAttendance";
 import { weekReportsForReview } from "@/lib/courses/sessionReports/readers";
 import { partsOf } from "@/lib/courses/weekBlocks/model";
-import { weekTaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import { personWeekProgress, sessionHasStarted, weekAsksForWriting, weekWritingNeeds } from "@/lib/courses/weekWork/model";
 import { waitingOf } from "@/lib/courses/weekWork/waiting";
 import { loadPeopleWeekFacts, loadRunWeekStates } from "@/lib/courses/weekWork/readers";

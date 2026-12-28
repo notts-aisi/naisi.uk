@@ -30,6 +30,7 @@ import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { NOW, RUN, B, makeWeekBlocksPageWorld, textOf, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 import { COURSE } from "./lib/hubAttendanceWorld.mjs";
+import { syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -804,6 +805,86 @@ describe("4. counts by This week's tasks", () => {
     await writeAll("chloe", "k3", "w03");
     card = await w.homeCard("chloe", sources("k3"));
     assert.match(card.text, /Before tonight 1 of 1 done/);
+  });
+
+  test("the programme card on a week in sections: every section with its line, and the case study's row drawn as on the week with its table", async () => {
+    const doc = syntheticWeekDoc({ weekNumber: 3 });
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, doc);
+    const table = await w.programmeHome("chloe");
+    assert.match(table.text, /Waiting: Your case talk Waiting for your case Waiting/);
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...doc, blocks: doc.blocks.filter((block) => block.type !== "thisWeek") });
+    const home = await w.programmeHome("chloe");
+    assert.match(
+      home.text,
+      new RegExp(
+        "This week 0 of 6 sections done Week 3 · How sure are you\\? Thu 12 to Wed 18 Nov " +
+          "1 Not done yet: Start with a base rate About 20 minutes · tick both pieces and write a sentence or two " +
+          "2 Not done yet: Two ways to be wrong About 25 minutes · tick both pieces and write a sentence or two " +
+          "3 Waiting: Your pack 20 to 30 minutes · tick your pick’s reading Waiting for your pack Waiting " +
+          "4 Not done yet: Your forecast, the week’s written answer About 30 minutes · send your answer " +
+          "5 Not done yet: Plan and pitch About 40 minutes · tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk Not ready yet " +
+          "Waiting: Your case study get ready for your talk Waiting for your case Waiting Open week 3",
+      ),
+    );
+    // The same count on the week page's own This week.
+    assert.match((await w.weekPage("chloe", 3)).text, /This week 0 of 6 sections done/);
+  });
+
+  test("on the page in sections, a case study at the top and Before the session draw their author's words under their headings", async () => {
+    // Whatever a week's author writes there (a time, "At session 3", the week's whole time) is drawn as written.
+    const doc = syntheticWeekDoc({ weekNumber: 3 });
+    const blocks = doc.blocks
+      .filter((block) => block.type !== "thisWeek")
+      .map((block) => {
+        if (block.id === "cs-1") return { ...block, intro: [{ type: "p", runs: [{ text: "About 30 minutes. At session 3." }] }, ...block.intro] };
+        if (block.id === "tx-before") return { ...block, body: [...block.body, { type: "p", runs: [{ text: "In all, about 4 hours." }] }] };
+        return block;
+      });
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...doc, blocks });
+    const page = await w.weekPage("chloe", 3);
+    assert.ok(page.html.includes('aria-label="This week’s sections"'), "the week is drawn in sections");
+    assert.ok(page.text.includes("Before the session About 70 minutes, plus your forecast Work through the parts in order. In all, about 4 hours."), page.text);
+    assert.ok(page.text.includes("Your case study About 30 minutes. At session 3. You get a case from your pack at the end of the previous session."), page.text);
+  });
+
+  test("the rail of a week in sections says when each section is due: before, the day before, and the case study at the session, as its table said each", async () => {
+    const doc = syntheticWeekDoc({ weekNumber: 3 });
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, doc);
+    const boxOf = (html) => {
+      const from = html.indexOf('class="thisWeek"');
+      return textOf(html.slice(from, html.indexOf("</section>", from)));
+    };
+    const box = boxOf((await w.weekPage("chloe", 3)).html);
+    for (const line of ["Before your session, Tue 17 Nov", "By the end of Mon 16 Nov", "At your session, Tue 17 Nov"]) assert.ok(box.includes(line), `the table: ${box}`);
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...doc, blocks: doc.blocks.filter((block) => block.type !== "thisWeek") });
+    const html = (await w.weekPage("chloe", 3)).html;
+    const from = html.indexOf('aria-label="This week’s sections"');
+    const rail = textOf(html.slice(from, html.indexOf("</nav>", from)));
+    for (const line of [
+      "Start with a base rate About 20 minutes · tick both pieces and write a sentence or two Before your session, Tue 17 Nov",
+      "Your forecast, the week’s written answer About 30 minutes · send your answer By the end of Mon 16 Nov",
+      "Plan and pitch About 40 minutes · tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk At your session, Tue 17 Nov",
+      "Your case study get ready for your talk At your session, Tue 17 Nov",
+    ]) {
+      assert.ok(rail.includes(line), `the rail: ${rail}`);
+    }
+  });
+
+  test("Home's card for a week in sections says the week page's count, in its words", async () => {
+    // Week 3 with its This week taken out: drawn, and counted everywhere, by its three sections.
+    const stored = w.world.db.read(`courseRuns/${RUN.agi}/weeks/w03`);
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...stored, blocks: stored.blocks.filter((block) => block.type !== "thisWeek") });
+    let card = await w.homeCard("chloe");
+    assert.match(card.text, /Before tonight 0 of 3 sections done Week 3 · The lamp makers/);
+    assert.match((await w.weekPage("chloe", 3)).text, /This week 0 of 3 sections done/);
+    // Part 2's readings ticked and its boxes written: one section of three, on both.
+    for (const id of ["k3-rp3", "k3-rp4"]) assert.equal((await w.writeBox("chloe", id, "w03", "Written.")).status, 200);
+    card = await w.homeCard("chloe", sources("k3"));
+    assert.match(card.text, /Before tonight 1 of 3 sections done/);
+    assert.match((await w.weekPage("chloe", 3, sources("k3"))).text, /This week 1 of 3 sections done/);
+    await writeAll("chloe", "k3", "w03");
+    card = await w.homeCard("chloe", sources("k3"));
+    assert.match(card.text, /Before tonight 3 of 3 sections done/);
   });
 
   test("Home's rows to tick: the words before a title go with it, and a source whose note holds its links opens the first", async () => {

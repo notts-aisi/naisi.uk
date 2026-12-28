@@ -17,7 +17,7 @@ import { weekAsksForWriting, weekWritingNeeds } from "@/lib/courses/weekWork/mod
 import { loadPeopleWeekFacts, loadRunWeekStates } from "@/lib/courses/weekWork/readers";
 import { groupSessionAt } from "@/lib/courses/weekWork/sessionDue";
 import { NOT_STARTED, STARTED, groupSessionWords, personWeekTone } from "@/lib/courses/weekWork/words";
-import { weekTaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import { resolveSessions } from "@/lib/courses/sessions";
 import { NOT_CHOSEN_YET, TO_GIVE_FEEDBACK, feedbackByWords, weekColumnWords } from "./words";
 

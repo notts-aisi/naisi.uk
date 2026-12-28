@@ -154,6 +154,18 @@ Markdown.
   sources, reflection stops and checklist items are covered through their
   part. A task that names nothing it covers is listed to check.
 
+A week with sections and no This week table is drawn in sections. Its This
+week is not stored and not written into the Markdown: its rows (each
+section, and a case study at the top of the week), what each needs, when
+each is due and the week's time are worked out from its sections by one
+function, `src/lib/courses/weekBlocks/thisWeekRows.ts`, which every page,
+email, reminder and staff count asks. A section holding a written answer is
+due by the earliest of its answers' own rules, a section or case study
+holding a talk at the session, and every other section before it. The
+week's time is the sections' minutes added up when every counted section
+carries them, otherwise the time in Before the session's heading. The paste
+report says This week is worked out from the sections, and how many.
+
 ### Why this week, and After this week you can
 
 ```

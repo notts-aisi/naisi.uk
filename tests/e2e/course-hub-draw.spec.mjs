@@ -20,8 +20,10 @@
  * week 4 page shows her pathway and her case, and nobody was emailed -> Fern
  * opens week 3 from the picker: its own editor, nothing from week 4 carried
  * in, and "Week 3 is the week people are working on now. Its session has
- * started."; Save asks that again, then "Changing a case takes back that
- * person’s Ready for my talk.", before it changes anything -> Fern leaves with
+ * started."; Save asks that again, then "Changing a pathway means that
+ * person’s week is done only once the new pathway is ticked." and "Changing a
+ * case takes back that person’s Ready for my talk.", before it changes
+ * anything -> Fern leaves with
  * that change not saved: asked first, and leaving without saving changes
  * nothing.
  *
@@ -79,13 +81,14 @@ const POLL_MS = 500;
 /**
  * THE DRAW'S WORDS, restated from src/lib/courses/packsAndCases/words.ts,
  * with their slots filled for the world this spec's fixture builds: weeks 3
- * and 4 each give out a Choose one titled "Pathway" (`DRAW_SLIPS`) and a case
- * study grouped by it, and no This week block, so no pack counts towards a
- * week. So `drawTitleWords` says "Pathways and cases", `spreadTitleWords`
- * "Pathways in Group A", `changeDrawWords` "Change pathways and cases",
- * `drawHoldingWords` "a pathway and a case", and a late save asks the week's
- * standing then the owner's sentence about a case, and no line about a
- * pathway (`lateSaveChangesWords` says one only for a pack a task counts).
+ * and 4 each give out a Choose one titled "Pathway" (`DRAW_SLIPS`), in a
+ * section of its own, and a case study grouped by it, and no This week block:
+ * each week is counted by its sections, so the pathway counts towards it. So
+ * `drawTitleWords` says "Pathways and cases", `spreadTitleWords` "Pathways in
+ * Group A", `changeDrawWords` "Change pathways and cases", `drawHoldingWords`
+ * "a pathway and a case", and a late save asks the week's standing, then the
+ * line about a pathway a week counts, then the owner's sentence about a case
+ * (`lateSaveChangesWords`).
  */
 const WORDS = Object.freeze({
   title: "Pathways and cases",
@@ -107,6 +110,8 @@ const WORDS = Object.freeze({
   choosePathwayFirst: (first) => `Choose ${first}’s pathway first.`,
   now: (week) => `Week ${week} is the week people are working on now. Its session has started.`,
   workingOnNow: /is the week people are working on now/,
+  // CHANGED ON PURPOSE: a week in sections counts the pathway its section holds, so a late save says so first.
+  pathwayAsk: "Changing a pathway means that person’s week is done only once the new pathway is ticked.",
   ask: "Changing a case takes back that person’s Ready for my talk.",
   saveAnyway: "Save anyway",
   cancel: "Cancel",
@@ -412,11 +417,15 @@ test("course hub: the draw, copied in during the session that hands the slips ou
       };
       fernPage.on("request", count);
       await fernPage.getByRole("button", { name: "Save", exact: true }).click();
-      // What Save asks, named by its own sentences: which week this is first, then what a changed case does.
+      // What Save asks, named by its own sentences: which week this is first, then what a changed pathway and a changed case do.
       const asked = main.getByRole("group", { name: new RegExp(`^${escapeRegExp(WORDS.now(week))}`) });
       await asked.waitFor({ timeout: WAIT_MS });
       const lines = (await asked.locator("p").allTextContents()).map(flat);
-      assert.deepEqual(lines, [WORDS.now(week), WORDS.ask], "Save asks something other than which week it is and what a changed case does");
+      assert.deepEqual(
+        lines,
+        [WORDS.now(week), WORDS.pathwayAsk, WORDS.ask],
+        "Save asks something other than which week it is and what a changed pathway and a changed case do",
+      );
       await asked.getByRole("button", { name: WORDS.saveAnyway, exact: true }).waitFor({ timeout: WAIT_MS });
       await asked.getByRole("button", { name: WORDS.cancel, exact: true }).click();
       await waitFor("the ask to go", async () => (await main.getByText(WORDS.ask, { exact: true }).count()) === 0);

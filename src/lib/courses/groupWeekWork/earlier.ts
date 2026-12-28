@@ -3,7 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { resolveSessions } from "@/lib/courses/sessions";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
-import { weekTaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import { nothingLeftButSlips, weekLeft } from "@/lib/courses/weekEmails/model";
 import { weekDone, weekWritingNeeds, workIsClosed } from "@/lib/courses/weekWork/model";
 import { waitingOf } from "@/lib/courses/weekWork/waiting";

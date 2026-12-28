@@ -655,3 +655,21 @@ describe("6. the checklist in blocks (part 2)", () => {
     assert.equal((part2.match(/type="checkbox"/g) ?? []).length, 0);
   });
 });
+
+describe("week 6 in sections: what you keep finds its plan", () => {
+  test("with its This week taken out, the section holding the fill-in boxes is a row whose boxes and own writing reach the programme home's What you keep", async () => {
+    const stored = w.world.db.read(`courseRuns/${RUN.agi}/weeks/w06`);
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w06`, { ...stored, blocks: stored.blocks.filter((block) => block.type !== "thisWeek") });
+    assert.equal((await w.writeFillIn("chloe", FB[0], "w06", "Mend the north lamp.")).status, 200);
+    const week = (await w.overview("chloe")).body.weeks.find((each) => each.weekNumber === 6);
+    assert.equal(week.thisWeek.shape, "sections");
+    // What the programme home's What you keep reads (`keepOf` in RunHome.tsx): task rows with fill-in boxes, and the boxes written.
+    const withBoxes = week.thisWeek.rows.filter((row) => row.type === "task" && row.needs.fillInIds.length > 0);
+    assert.equal(withBoxes.length, 1, "the plan is in one section");
+    assert.deepEqual(withBoxes[0].needs.fillInIds, FB);
+    assert.deepEqual(withBoxes[0].written, [FB[0]]);
+    const home = readFileSync(join(SRC, "features", "courses", "RunHome.tsx"), "utf8");
+    assert.match(home, /\(row\.type === "task" && row\.needs\.fillInIds\.length > 0 \? \[row\] : \[\]\)/);
+    assert.match(home, /boxesFilled\(row\.needs, \(boxId\) => row\.written\.includes\(boxId\)\)/);
+  });
+});

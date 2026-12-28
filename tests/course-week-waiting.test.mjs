@@ -41,6 +41,7 @@ const waitingWords = await w.loadTs(join("lib", "courses", "weekWork", "waitingW
 const model = await w.loadTs(join("lib", "courses", "weekWork", "model.ts"));
 const staffWords = await w.loadTs(join("lib", "courses", "weekWork", "words.ts"));
 const progress = await w.loadTs(join("lib", "courses", "weekBlocks", "progress.ts"));
+const thisWeekRows = await w.loadTs(join("lib", "courses", "weekBlocks", "thisWeekRows.ts"));
 const emails = await w.loadTs(join("lib", "courses", "weekEmails", "model.ts"));
 const emailWords = await w.loadTs(join("lib", "courses", "weekEmails", "words.ts"));
 const groupModel = await w.loadTs(join("lib", "courses", "groupWeekWork", "model.ts"));
@@ -61,7 +62,7 @@ after(() => mock.timers.reset());
 // ---------------------------------------------------------------------------
 
 const BLOCKS = weekBlocksFor("w3");
-const TASKS = progress.weekTaskNeeds(BLOCKS);
+const TASKS = thisWeekRows.weekTaskNeeds(BLOCKS);
 const ASKS = model.weekWritingNeeds(BLOCKS);
 const WEEK_ONE = weekOneBlocks("k1");
 
@@ -195,7 +196,7 @@ describe("2. done is as strict as it was", () => {
   });
 
   test("what a staff page reads for a week that gives nothing out, or where everybody has theirs, is the shape it always was", () => {
-    const weekOneTasks = progress.weekTaskNeeds(WEEK_ONE);
+    const weekOneTasks = thisWeekRows.weekTaskNeeds(WEEK_ONE);
     const plain = model.personWeekProgress({ tasks: weekOneTasks, state: NEITHER, submittedAt: null, touched: true, waiting: [] });
     assert.deepEqual(Object.keys(plain).sort(), ["done", "doneAt", "of", "started", "weekDone"]);
     const both = model.personWeekProgress({ tasks: TASKS, state: BOTH, submittedAt: null, touched: true, waiting: waiting.waitingOf(BLOCKS, BOTH) });
@@ -579,7 +580,7 @@ describe("5. the member's week page, in each state the design draws", () => {
   test("THE GUARD: every member surface shows the count it always showed, with the pathway given and the case not, and with only the waiting task left", async () => {
     w.seedDraw("kofi", "w3", { pack: W3.elections });
     const blocks = w.world.db.read(`courseRuns/${RUN.agi}/weeks/w03`).blocks;
-    const tasks = progress.weekTaskNeeds(blocks);
+    const tasks = thisWeekRows.weekTaskNeeds(blocks);
     /** Each count a member reads, by surface, from the real pages. */
     async function surfaces(ticked) {
       const week = (await w.weekPage("kofi", 3, ticked)).text;
