@@ -5659,10 +5659,11 @@ const PER_COURSE_READERS = new Map([
     {
       doors: ["applicationsFlagList", "peopleFlagList"],
       why:
-        "the lists an admin's flag columns are drawn beside: an intake's All applications through readIntakeList, and an " +
-        "intake's People tab through loadTermForHub and loadHubProgrammePeople, a combined form's only once its course is " +
-        "over by the run's own record; hands on account ids, stages and what a flag about the course keeps, never the " +
-        "term, and reads no flag",
+        "the lists an admin's flag columns are drawn beside: an intake's All applications through readAllWithOpenDecisions " +
+        "(readIntakeList's own list with which sent decisions are still open), and an intake's People tab through " +
+        "loadTermForHub and loadHubProgrammePeople, a combined form's only once its run has finished by its own record; " +
+        "hands on account ids, stages, which decisions are open and what a flag about the course keeps, never the term, " +
+        "and reads no flag",
     },
   ],
   [
@@ -5854,10 +5855,11 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/review/read.ts",
     {
-      doors: ["readIntakeList", "readIntakeApplication", "readReviewSetup", "readApplicantUids", "intakeRoleFor", "readIntakeWaiting"],
+      doors: ["readIntakeList", "readIntakeApplication", "readReviewSetup", "readApplicantUids", "intakeRoleFor", "readIntakeWaiting", "readAllWithOpenDecisions"],
       why:
         "an intake's applications, one application and the review settings, each for the caller's role, read through loadWorld; " +
-        "and how many wait for the caller (readIntakeWaiting), by the same lists, for the menu",
+        "and how many wait for the caller (readIntakeWaiting), by the same lists, for the menu; " +
+        "and the deciders' list with which sent decisions are still open (readAllWithOpenDecisions), for the admins' flag column",
     },
   ],
   [

@@ -273,7 +273,7 @@ describe("1. as an admin, an intake's All applications", () => {
       { uid: "tariq", kinds: ["prioritise"], about: OLDER_ABOUT },
     ]);
     // Where the prioritised stand: Bea to decide, Ines on hold, Cora's offer and Dina's decision waiting; Tariq told.
-    assert.deepEqual(answer.body.notOffered, { toDecide: 1, onHold: 1, interview: 0, waitingList: 0, offersReady: 1, othersReady: 1, first: "ines" });
+    assert.deepEqual(answer.body.notOffered, { toDecide: 1, onHold: 1, interview: 0, interviewDone: 0, waitingList: 0, offersReady: 1, othersReady: 1, first: "ines" });
     assert.deepEqual(Object.keys(answer.body).sort(), ["marks", "notOffered"]);
     // One opening, naming exactly the people answered a kind, the admin and where.
     assert.equal(openings().length, before + 1);
@@ -300,7 +300,7 @@ describe("1. as an admin, an intake's All applications", () => {
     reset(seed());
     for (const uid of ["ines", "cora", "bea", "dina", "tariq"]) await waitList(uid);
     const answer = await applications("zach");
-    assert.deepEqual(answer.body.notOffered, { toDecide: 0, onHold: 0, interview: 0, waitingList: 5, offersReady: 0, othersReady: 0, first: "ines" });
+    assert.deepEqual(answer.body.notOffered, { toDecide: 0, onHold: 0, interview: 0, interviewDone: 0, waitingList: 5, offersReady: 0, othersReady: 0, first: "ines" });
     assert.equal(words.notOfferedHead(answer.body.notOffered), "5 prioritised applicants haven’t been offered a place yet.");
     assert.equal(words.notOfferedLine(answer.body.notOffered), "Five are on the waiting list.");
   });
@@ -311,7 +311,7 @@ describe("1. as an admin, an intake's All applications", () => {
     await inviteToInterview("bea");
     const answer = await applications("zach");
     // Bea invited to interview, Ines on hold, Cora's offer and Dina's decision waiting to be sent; Tariq told.
-    assert.deepEqual(answer.body.notOffered, { toDecide: 0, onHold: 1, interview: 1, waitingList: 0, offersReady: 1, othersReady: 1, first: "ines" });
+    assert.deepEqual(answer.body.notOffered, { toDecide: 0, onHold: 1, interview: 1, interviewDone: 0, waitingList: 0, offersReady: 1, othersReady: 1, first: "ines" });
     assert.equal(
       words.notOfferedLine(answer.body.notOffered),
       "One is on hold, one is invited to interview, one offer is ready to send, and one other decision is ready to send.",
@@ -328,7 +328,32 @@ describe("1. as an admin, an intake's All applications", () => {
     assert.equal((await call("zach", decideRoute.PUT, { ...P, uid: "ines" }, { body: { kind: "decide", outcome: "accept" } })).status, 200);
     assert.equal((await call("zach", sendRoute.POST, P, { body: { uid: "ines", message: "" } })).status, 200);
     const answer = await applications("zach");
-    assert.deepEqual(answer.body.notOffered, { toDecide: 3, onHold: 0, interview: 1, waitingList: 0, offersReady: 0, othersReady: 0, first: "cora" });
+    assert.deepEqual(answer.body.notOffered, { toDecide: 3, onHold: 0, interview: 1, interviewDone: 0, waitingList: 0, offersReady: 0, othersReady: 0, first: "cora" });
+  });
+
+  test("an interview held is a part of its own, in the row's own word for it", async () => {
+    reset(seed());
+    await decideAll();
+    await inviteToInterview("bea");
+    assert.equal((await call("zach", decideRoute.PUT, { ...P, uid: "bea" }, { body: { kind: "met", notes: "Talked through the reading." } })).status, 200);
+    // The row says the interview is done, and so does the strip.
+    const list = await call("zach", listRoute.GET, P, { query: "?view=all" });
+    assert.equal(list.body.view.rows.find((row) => row.uid === "bea").decision.label, "Interview done");
+    const answer = await applications("zach");
+    assert.deepEqual(answer.body.notOffered, { toDecide: 0, onHold: 1, interview: 0, interviewDone: 1, waitingList: 0, offersReady: 1, othersReady: 1, first: "ines" });
+    assert.equal(
+      words.notOfferedLine(answer.body.notOffered),
+      "One is on hold, one interview is done, one offer is ready to send, and one other decision is ready to send.",
+    );
+  });
+
+  test("the strip has a part, with words, for every outcome a sent decision stays open after", async () => {
+    const { NOT_FINAL_OUTCOMES } = await lib("applications", "intakes", "decide", "model.ts");
+    assert.deepEqual(
+      [...NOT_FINAL_OUTCOMES].sort(),
+      ["interview", "waiting-list"],
+      "a new not-final outcome needs a part on the strip (readAllWithOpenDecisions, partOf) and words for it (notOfferedLine)",
+    );
   });
 });
 
@@ -491,7 +516,7 @@ describe("6. the words", () => {
   });
 
   test("the strip says how many and where they stand, for one and for several", () => {
-    const counts = (toDecide, onHold, offersReady, othersReady, interview = 0, waitingList = 0) => ({ toDecide, onHold, interview, waitingList, offersReady, othersReady });
+    const counts = (toDecide, onHold, offersReady, othersReady, interview = 0, waitingList = 0, interviewDone = 0) => ({ toDecide, onHold, interview, interviewDone, waitingList, offersReady, othersReady });
     assert.equal(words.notOfferedHead(counts(1, 1, 1, 0)), "3 prioritised applicants haven’t been offered a place yet.");
     assert.equal(words.notOfferedLine(counts(1, 1, 1, 0)), "One is to decide, one is on hold, and one offer is ready to send.");
     assert.equal(words.notOfferedLine(counts(1, 1, 1, 1)), "One is to decide, one is on hold, one offer is ready to send, and one other decision is ready to send.");
@@ -507,6 +532,10 @@ describe("6. the words", () => {
     // Told a decision that is still open: invited to interview, or on the waiting list.
     assert.equal(words.notOfferedLine(counts(0, 0, 0, 0, 1, 0)), "They are invited to interview.");
     assert.equal(words.notOfferedLine(counts(0, 0, 0, 0, 0, 1)), "They are on the waiting list.");
+    // An interview held, nothing decided since: the row's "Interview done".
+    assert.equal(words.notOfferedLine(counts(0, 0, 0, 0, 0, 0, 1)), "Their interview is done.");
+    assert.equal(words.notOfferedLine(counts(0, 0, 0, 0, 1, 0, 2)), "One is invited to interview and two interviews are done.");
+    assert.equal(words.notOfferedHead(counts(0, 0, 0, 0, 1, 0, 2)), "3 prioritised applicants haven’t been offered a place yet.");
     assert.equal(words.notOfferedHead(counts(0, 0, 0, 0, 2, 3)), "5 prioritised applicants haven’t been offered a place yet.");
     assert.equal(words.notOfferedLine(counts(0, 0, 0, 0, 2, 3)), "Two are invited to interview and three are on the waiting list.");
     assert.equal(
@@ -584,8 +613,8 @@ describe("7. on the screens", () => {
   const NO_FILTER = { stage: "", batch: "", lean: "", score: "", late: "", ranked: "", flagged: false, q: "" };
   const NEW_WORDS = /Admins only|Prioritised|Deprioritised|Open the first|A flag doesn’t change|haven’t been offered|>Flag</;
 
-  /** All applications' state once its requests have answered: [view, error, marks, notOffered, problem, access markers, only]. */
-  const ALL_STATE = { marks: 2, notOffered: 3, problem: 4, only: 6 };
+  /** All applications' state once its requests have answered: [view, error, marks, notOffered, problem, kept, access markers, only]. */
+  const ALL_STATE = { marks: 2, notOffered: 3, problem: 4, kept: 5, only: 7 };
 
   async function screens() {
     reset(seed());
@@ -649,13 +678,23 @@ describe("7. on the screens", () => {
     const byUid = new Map(marks.marks.map((mark) => [mark.uid, mark]));
     const failed = "We couldn’t record that you opened the list, so it stays closed. Try again.";
     // Whether or not an older answer is still held, and with a filter chosen: every row, and no pill, filter, number or strip.
-    for (const values of [{ [ALL_STATE.problem]: failed }, { [ALL_STATE.marks]: byUid, [ALL_STATE.notOffered]: marks.notOffered, [ALL_STATE.problem]: failed, [ALL_STATE.only]: "prioritise" }]) {
+    for (const values of [{ [ALL_STATE.problem]: failed }, { [ALL_STATE.marks]: byUid, [ALL_STATE.notOffered]: marks.notOffered, [ALL_STATE.problem]: failed, [ALL_STATE.kept]: byUid, [ALL_STATE.only]: "prioritise" }]) {
       const html = drawWith(values, createElement(AllApplications, props));
       const plain = text(html);
       assert.ok(plain.includes(`${failed} Try again`), "the problem and Try again are not drawn");
       assert.doesNotMatch(plain, /Prioritised|Deprioritised|Prioritise|haven’t been offered|Open the first/);
       assert.deepEqual([...html.matchAll(/href="[^"]*\/applications\/([^"]+)"[^>]*class="applicant"/g)].map((m) => m[1]), all.rows.map((row) => row.uid));
     }
+  });
+
+  test("while the column is asked again, a filter that is on keeps the rows the last answer gave it, and draws no number", async () => {
+    const { all, marks, AllApplications } = await screens();
+    const props = { paths: PATHS, initial: all, admin: true, flags: { roundId: TERM, programmeId: INTAKE }, filters: NO_FILTER, onFilters: () => {} };
+    const byUid = new Map(marks.marks.map((mark) => [mark.uid, mark]));
+    const prioritised = all.rows.map((row) => row.uid).filter((uid) => byUid.get(uid)?.kinds.includes("prioritise"));
+    const html = drawWith({ [ALL_STATE.kept]: byUid, [ALL_STATE.only]: "prioritise" }, createElement(AllApplications, props));
+    assert.deepEqual([...html.matchAll(/href="[^"]*\/applications\/([^"]+)"[^>]*class="applicant"/g)].map((m) => m[1]), prioritised);
+    assert.doesNotMatch(text(html), /Prioritised|Deprioritised|Prioritise|haven’t been offered|Open the first/);
   });
 
   test("the column is asked once the list is drawn, asked again each time it is fetched again, and an older answer never lands", async (t) => {
@@ -693,6 +732,8 @@ describe("7. on the screens", () => {
       const again = state.redraw();
       state = draw(course, true);
       assert.deepEqual([state.marks, state.notOffered, state.problem], [null, null, null]);
+      // Meanwhile the last answer's marks are kept apart, for a filter that is on.
+      assert.equal(state.kept.size, 6);
       await again;
       state = draw(course, true);
       assert.equal(asked, 2);
@@ -703,6 +744,7 @@ describe("7. on the screens", () => {
       await state.draw();
       state = draw(course, true);
       assert.deepEqual([state.marks, state.notOffered, state.problem], [null, null, "We couldn’t record that you opened the list, so it stays closed. Try again."]);
+      assert.equal(state.kept, null, "a read that failed keeps the last answer for a filter");
       // Two askings whose answers come back the other way round: the older one is dropped.
       const held = [];
       globalThis.fetch = () => new Promise((resolve) => held.push(resolve));
@@ -764,19 +806,19 @@ describe("7. on the screens", () => {
     const marks = new Map((await people("zach")).body.marks.map((mark) => [mark.uid, mark]));
     const ProgrammePeople = (await loadScreen("features/applications/people/ProgrammePeople.tsx")).default;
     const flags = { forNextTime: true, self: "zach" };
-    // The People tab's own state, as drawn: [marks, notOffered, problem, chosen, flagged, ...].
+    // The People tab's own state, as drawn: [marks, notOffered, problem, kept, chosen, flagged, ...].
     const html = drawWith({ 0: marks }, createElement(ProgrammePeople, { view: tab.view, flags }));
     assert.match(text(html), /For next time Admins only/);
     const ticks = [...html.matchAll(/<input type="checkbox"[^>]*aria-label="Choose ([^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual(ticks, tab.view.rows.filter((row) => row.uid !== "zach").map((row) => row.name));
     assert.ok(!html.includes("people chosen"), "the bar is drawn with nobody ticked");
     const chosen = tab.view.rows.filter((row) => row.uid !== "zach").map((row) => row.uid);
-    const ticked = drawWith({ 0: marks, 3: chosen }, createElement(ProgrammePeople, { view: tab.view, flags }));
+    const ticked = drawWith({ 0: marks, 4: chosen }, createElement(ProgrammePeople, { view: tab.view, flags }));
     assert.match(text(ticked), new RegExp(`${chosen.length} people chosen`));
     assert.match(text(ticked), /Nobody is emailed\. Each flag is about this course\./);
     // For a lead, and for an admin while the course runs, nothing of it, whatever is preset.
     for (const props of [{ view: tab.view }, { view: tab.view, flags: { forNextTime: false, self: "zach" } }]) {
-      const none = drawWith({ 0: marks, 3: chosen }, createElement(ProgrammePeople, props));
+      const none = drawWith({ 0: marks, 4: chosen }, createElement(ProgrammePeople, props));
       assert.doesNotMatch(none, /type="checkbox"|people chosen|For next time/);
     }
   });

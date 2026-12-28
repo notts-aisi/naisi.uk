@@ -1025,6 +1025,16 @@ test("FOR NEXT TIME: several at once is worked out from the tab's own list, one 
   assert.equal(code.split("done += 1;").length - 1, 2);
   assert.equal(code.split("if (done === 0) return NextResponse.json({ error: NOT_SAVED }, { status: 500 });").length - 1, 2);
   assert.equal(code.split("return NextResponse.json({ error: STOPPED, done }, { status: 500 });").length - 1, 2);
+  // `done` holds the count and nothing else: set once to nought, and only ever raised by one person dealt with; no
+  // other value under that name.
+  assert.deepEqual(
+    [...code.matchAll(/\bdone\s*(?:[-+*/]?=)(?!=)[^;]*;/g)].map((m) => m[0]),
+    ["done = 0;", "done += 1;", "done += 1;"],
+    "the route writes something to `done` other than its count",
+  );
+  // And it reaches an answer only beside the stop's own error: every answer that names `done` is the stop answer.
+  const answersWithDone = [...code.matchAll(/NextResponse\.json\(\s*\{[^}]*\bdone\b[^}]*\}/g)].map((m) => m[0].replace(/\s+/g, " "));
+  assert.deepEqual(answersWithDone, ["NextResponse.json({ error: STOPPED, done }", "NextResponse.json({ error: STOPPED, done }"], "`done` is answered beside another error");
 });
 
 /** The mutating handlers a route file exports, in every form Next accepts, and the forms the scan cannot read. */
