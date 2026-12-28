@@ -1151,6 +1151,23 @@ holds each audit finding, checked by `tests/e2e-emulators-audit-checks.test.mjs`
 emulators only with no admin password (`traceMayRunInCi`). A failing run
 uploads the failing steps' screenshots, page text and traces for three days.
 
+**The page a step failed on is kept, in whichever context it was.** Most steps
+act as a second identity, in a context the spec opens with `newSitePage` and
+closes in its own `finally`, so by the time the step recorder hears of a
+failure that page is gone and the recorder's own page (often `about:blank`) is
+all it has. `scripts/e2e/emulators/keepFailedPage.mjs` notes how each page's
+last Playwright call ended, and a close that follows a failed call reads that
+page first. A failed step then writes, beside the recorder's own capture,
+`<step>.failed-page-<n>.png` and `.txt`: the page's address, why it was kept,
+the call that failed, what its console and its requests said since it opened,
+and its text. A close also notes any write to the site that a page of it had
+sent and not had answered, which the close cancels: a failed step writes those
+to `<step>.cut-off-writes.txt`, because the step after such a close reads a
+world the write may or may not have reached. A passing run asks the browser
+for nothing more and writes nothing. A failure that is not a Playwright call
+(an assertion about a value already read) marks no page. Held by
+`tests/e2e-emulators-keep-failed-page.test.mjs`.
+
 ## In CI
 
 `.github/workflows/checks.yml` runs everything that needs no credentials on

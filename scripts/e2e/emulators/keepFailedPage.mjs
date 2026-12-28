@@ -1,0 +1,232 @@
+/**
+ * KEEPS THE PAGE A STEP FAILED ON, IN WHICHEVER BROWSER CONTEXT IT WAS.
+ *
+ * The step recorder (`createStepRecorder` in scripts/e2e/lib/browser.mjs) keeps
+ * the one page it was handed, which is the spec's first page. Most steps of
+ * this suite act through a second identity instead: a context opened by
+ * `newSitePage`, worked in, and closed in the spec's own `finally`. A wait that
+ * times out on such a page throws, the `finally` closes the context, and only
+ * then does the recorder hear of the failure, so what it kept was the first
+ * page (often still `about:blank`) and the page that failed was gone.
+ *
+ * So the page is kept as it closes, and only when the close follows a failure
+ * on it:
+ *
+ *  1. Every Playwright call on a page or a locator records how it ended, per
+ *     page: the error it rejected with, or nothing once a call has succeeded.
+ *     Nothing is asked of the browser to do that; a passing run makes exactly
+ *     the calls it made before.
+ *  2. Closing a context, or one page, whose page's LAST call failed keeps that
+ *     page first: its address, a picture, its text, and what its console and
+ *     its requests said since it opened. Held in memory and handed over by
+ *     `take()`.
+ *  3. When a step fails, a page that is still open and whose last call failed
+ *     is kept the same way (`keepOpen`), but the recorder's own page, which
+ *     the recorder keeps itself.
+ *  4. A close also notes every write to the site (anything but GET, HEAD and
+ *     OPTIONS) that a page of it had sent and not yet had answered: the close
+ *     cancels it, and whether the server ever ran it is then a race, so what
+ *     the next step reads may or may not include it (`takeCutOff`).
+ *  5. The step wrapper in support.mjs writes what was kept, and the writes that
+ *     were cut off, beside the recorder's own capture when the step fails, and
+ *     drops both when the step passes, so a passing step writes nothing.
+ *
+ * What it cannot see: a failure that is not a Playwright call (an assertion
+ * about a value already read) marks no page, and the recorder's own capture is
+ * then what there is.
+ */
+
+/** How many lines of console and requests are kept per page: the first ones say the most, and a page that loops says it once. */
+const MAX_LINES = 60;
+
+/** One step's name as a file name, the way the recorder names its own capture. */
+export function slugOf(name) {
+  return String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function urlOf(page) {
+  try {
+    return page.url();
+  } catch {
+    return "(unknown)";
+  }
+}
+
+/**
+ * The keeper. `snapshot(page)` reads a page that is still open and answers
+ * `{ url, png, text }`; it is handed in so these rules run without a browser.
+ */
+export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
+  /** Each page's last Playwright call, when it failed: the error. Absent once a call has succeeded. */
+  const failedLast = new WeakMap();
+  /** What each page's console and requests said, as short lines. */
+  const heard = new WeakMap();
+  /** Each page's writes to the site that have not been answered yet, as "METHOD path". */
+  const unanswered = new WeakMap();
+  /** Closes that cut off a write to the site, since `takeCutOff` was last called. */
+  let cutOff = [];
+  /** The pages listened to that have not closed. */
+  const open = new Set();
+  const methodsWatched = new WeakSet();
+  const closeWatched = new WeakSet();
+  /** The pages kept since `take` was last called. */
+  let kept = [];
+
+  /** Notes how one call ended, beside the promise the caller awaits, which is handed back untouched. */
+  function note(page, result) {
+    if (!page) return;
+    result.then(
+      () => failedLast.delete(page),
+      (error) => failedLast.set(page, error),
+    );
+  }
+
+  function watchMethods(proto, pageOf) {
+    if (!proto || methodsWatched.has(proto)) return;
+    methodsWatched.add(proto);
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      if (name === "constructor" || name === "close" || name.startsWith("_")) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, name);
+      if (!descriptor || typeof descriptor.value !== "function") continue;
+      const original = descriptor.value;
+      Object.defineProperty(proto, name, {
+        ...descriptor,
+        value: function (...args) {
+          const result = original.apply(this, args);
+          if (result && typeof result.then === "function") note(pageOf(this), result);
+          return result;
+        },
+      });
+    }
+  }
+
+  /** Keeps `page` when its last call failed, once per failure. Never throws: a close must still close. */
+  async function keepIfFailed(page, reason) {
+    const error = failedLast.get(page);
+    if (!error) return;
+    failedLast.delete(page);
+    let read;
+    try {
+      read = await snapshot(page);
+    } catch (err) {
+      read = { url: urlOf(page), png: null, text: `(the page could not be read: ${err?.message ?? err})` };
+    }
+    kept.push({
+      url: read.url,
+      png: read.png,
+      text: read.text,
+      at: new Date().toISOString(),
+      reason,
+      failure: String(error?.message ?? error).split("\n")[0],
+      heard: [...(heard.get(page) ?? [])],
+    });
+  }
+
+  /** Wraps `close` so it keeps first. `pagesOf(this)` lists the pages the close is about to end. */
+  function watchClose(proto, pagesOf, reason) {
+    if (!proto || closeWatched.has(proto) || typeof proto.close !== "function") return;
+    closeWatched.add(proto);
+    const descriptor = Object.getOwnPropertyDescriptor(proto, "close");
+    const original = proto.close;
+    Object.defineProperty(proto, "close", {
+      ...descriptor,
+      value: async function (...args) {
+        for (const page of pagesOf(this)) {
+          const writes = [...(unanswered.get(page)?.values() ?? [])];
+          if (writes.length > 0) cutOff.push({ at: new Date().toISOString(), url: urlOf(page), writes, reason });
+          await keepIfFailed(page, reason);
+        }
+        return original.apply(this, args);
+      },
+    });
+  }
+
+  return {
+    /** Watches Playwright's own classes, once, by the prototypes of a page, a locator and a context: every page of every context shares them. */
+    watch({ page, locator, context }) {
+      watchMethods(page, (self) => self);
+      watchMethods(locator, (self) => (typeof self.page === "function" ? self.page() : null));
+      watchClose(page, (self) => [self], "the page was closed");
+      watchClose(context, (self) => (typeof self.pages === "function" ? self.pages() : []), "its context was closed");
+    },
+
+    /**
+     * When a step fails: keeps every page still open whose last call failed, but `except` (the page the recorder
+     * keeps itself). A page the spec has not closed yet is the page the step failed on as surely as a closed one.
+     */
+    async keepOpen({ except = null } = {}) {
+      for (const page of [...open]) if (page !== except) await keepIfFailed(page, "the step failed");
+    },
+
+    /** Starts recording what a page's console and its requests say. It only listens. */
+    listen(page) {
+      if (!page || heard.has(page)) return;
+      const lines = [];
+      heard.set(page, lines);
+      open.add(page);
+      page.on("close", () => open.delete(page));
+      const writes = new Map();
+      unanswered.set(page, writes);
+      page.on("request", (request) => {
+        if (isSiteWrite(request)) writes.set(request, `${request.method()} ${pathOf(request.url())}`);
+      });
+      // Answered once its response arrives: the site's routes do their work before they answer.
+      page.on("response", (response) => writes.delete(response.request()));
+      page.on("requestfailed", (request) => writes.delete(request));
+      const add = (line) => {
+        if (lines.length < MAX_LINES) lines.push(`${new Date().toISOString()} ${String(line).replace(/\s+/g, " ").slice(0, 400)}`);
+      };
+      page.on("console", (message) => {
+        const type = message.type();
+        if (type === "error" || type === "warning") add(`console ${type}: ${message.text()}`);
+      });
+      page.on("pageerror", (error) => add(`uncaught: ${error?.message ?? error}`));
+      page.on("requestfailed", (request) => add(`request failed: ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ""}`));
+      page.on("response", (response) => {
+        if (response.status() >= 400) add(`response ${response.status()}: ${response.request().method()} ${response.url()}`);
+      });
+    },
+
+    /** The pages kept since the last call, handed over once. */
+    take() {
+      const out = kept;
+      kept = [];
+      return out;
+    },
+
+    /** The closes that cut off a write to the site since the last call, handed over once. */
+    takeCutOff() {
+      const out = cutOff;
+      cutOff = [];
+      return out;
+    },
+  };
+}
+
+function pathOf(url) {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return "(unknown)";
+  }
+}
+
+/** The text file for one kept page: where it was, why it was kept, what failed on it, what its console and requests said, then its text. */
+export function keptPageText(entry) {
+  return [
+    entry.url,
+    "",
+    `Kept at ${entry.at}, as ${entry.reason}, the last call on it having failed:`,
+    entry.failure,
+    "",
+    "What its console and its requests said since it opened:",
+    ...(entry.heard.length > 0 ? entry.heard : ["(nothing)"]),
+    "",
+    "Its text:",
+    entry.text ?? "",
+    "",
+  ].join("\n");
+}
