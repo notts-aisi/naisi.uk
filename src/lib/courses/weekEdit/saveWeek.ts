@@ -186,13 +186,14 @@ function rawHolders(blocks: readonly unknown[]): RawHolder[] {
       if (group) each(group, key, kind, `${at}/groups/${index}`);
     });
   };
-  const visit = (value: unknown, at: string) => {
+  // A part holds blocks and never another part, so a part is walked into only at the top of the week.
+  const visit = (value: unknown, at: string, inPart: boolean) => {
     const block = asRaw(value);
     if (!block || typeof block.type !== "string") return;
     out.push({ holder: block, kind: `block:${block.type}` as ItemKind, at });
     switch (block.type) {
       case "part":
-        if (Array.isArray(block.blocks)) block.blocks.forEach((child, index) => visit(child, `${at}/blocks/${index}`));
+        if (!inPart && Array.isArray(block.blocks)) block.blocks.forEach((child, index) => visit(child, `${at}/blocks/${index}`, true));
         break;
       case "reflection":
         each(block, "prompts", "prompt", at);
@@ -216,7 +217,7 @@ function rawHolders(blocks: readonly unknown[]): RawHolder[] {
         break;
     }
   };
-  blocks.forEach((block, index) => visit(block, `/${index}`));
+  blocks.forEach((block, index) => visit(block, `/${index}`, false));
   return out;
 }
 
@@ -291,7 +292,7 @@ export function settleIds(
 function followRenamed(blocks: unknown[], renamed: ReadonlyMap<string, string>): void {
   if (renamed.size === 0) return;
   const rename = (id: unknown) => (typeof id === "string" && renamed.has(id) ? renamed.get(id) : id);
-  const visit = (value: unknown) => {
+  const visit = (value: unknown, inPart: boolean) => {
     const block = asRaw(value);
     if (!block) return;
     if (block.type === "thisWeek" && Array.isArray(block.rows)) {
@@ -306,9 +307,9 @@ function followRenamed(blocks: unknown[], renamed: ReadonlyMap<string, string>):
         if (raw && "packId" in raw) raw.packId = rename(raw.packId);
       }
     }
-    if (block.type === "part" && Array.isArray(block.blocks)) block.blocks.forEach(visit);
+    if (!inPart && block.type === "part" && Array.isArray(block.blocks)) block.blocks.forEach((child) => visit(child, true));
   };
-  blocks.forEach(visit);
+  blocks.forEach((block) => visit(block, false));
 }
 
 // ---------------------------------------------------------------------------
