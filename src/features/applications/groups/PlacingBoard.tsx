@@ -53,14 +53,19 @@ import {
   noMainCampusParts,
   panelLabel,
   placeInWords,
+  weeklyDayWords,
 } from "@/lib/applications/intakes/placing/words";
-import { SEND_A_TEST, SENDING, SENDING_THE_TEST, askedWords, testSentWords } from "@/lib/applications/intakes/whenFree/words";
+import { SEND_A_TEST, SENDING, SENDING_THE_TEST, askedWords, testSentWords, weeklySlotWords } from "@/lib/applications/intakes/whenFree/words";
+import { PRESS_A_FREE_HOUR, START_AT_ANOTHER_TIME, hourHintWords, startOnWords } from "@/lib/applications/intakes/placing/startWords";
 import type { WeekChartView } from "@/lib/courses/personPage/model";
 import { maxWidth } from "@/theme/breakpoints";
 import { Chart } from "./BoardPersonPanel";
+import { PLACING_SHOW_PARAM, type PlacingShow } from "./boardShow";
 import CampusSwitch from "./CampusSwitch";
 import { GroupsFrame, groupsPath } from "./GroupsViews";
 import { GO_TO_ALL_GROUPS, NO_GROUPS_INTAKE, RETRY, notMovedWords, panelFailedWords } from "./peopleInGroupsWords";
+import PlacingWeek from "./PlacingWeek";
+import StartGroupDialog, { type StartAt } from "./StartGroupDialog";
 import WeekHours from "./WeekHours";
 import styles from "./PlacingBoard.module.css";
 
@@ -94,6 +99,18 @@ import styles from "./PlacingBoard.module.css";
  *
  * Below 60rem the person's panel is the kit's own sheet (`Modal`); wider, it
  * stands beside the board.
+ *
+ * STARTING A GROUP, at the campus being looked at (with every campus, none
+ * until one is chosen in the dialog, which waits for it): a free hour of the
+ * week pressed, the best time's "Start a group on {day}", the panel's "Start
+ * a group at another time" (no day or time, the person ticked; offered to
+ * somebody in no group and not held back), or a slot of the Week view, each
+ * opening "Start a group" (`StartGroupDialog`), whose one press goes through
+ * its own route. Nobody held back is put in from there.
+ *
+ * SHOWN AS THE BOARD OR THE WEEK (`PlacingWeek`: the groups on a calendar of
+ * the week, beside Not placed, above the same foot), the choice kept in the
+ * address (`?show=week`) and nowhere else.
  */
 
 /** A placement a bar is asking about: the warnings shown, those already said yes to, and the press's placements once the mid-term question has been asked. */
@@ -335,6 +352,7 @@ function Panel({
   onRetry,
   onPlace,
   onHold,
+  onStartElsewhere,
   roundApi,
 }: {
   view: PlacingBoardView;
@@ -347,6 +365,8 @@ function Panel({
   onRetry: () => void;
   onPlace: (groupId: string) => void;
   onHold: (held: boolean) => void;
+  /** "Start a group at another time", with this person ticked. */
+  onStartElsewhere: () => void;
   roundApi: string;
 }) {
   const router = useRouter();
@@ -454,6 +474,13 @@ function Panel({
                 </li>
               );
             })}
+            {person.groupId === null && !person.heldBack ? (
+              <li>
+                <HydratedButton type="button" className={styles.moveRow} disabled={busy} onClick={onStartElsewhere}>
+                  <span>{START_AT_ANOTHER_TIME}</span>
+                </HydratedButton>
+              </li>
+            ) : null}
             {person.groupId === null ? (
               <li>
                 <HydratedButton type="button" className={styles.moveRow} disabled={busy} onClick={() => onHold(!person.heldBack)}>
@@ -499,9 +526,12 @@ function Panel({
 // The board
 // ---------------------------------------------------------------------------
 
-export default function PlacingBoard({ view, views }: { view: PlacingBoardView; views: ReactNode }) {
+export default function PlacingBoard({ view, views, show: shownAs = "board" }: { view: PlacingBoardView; views: ReactNode; show?: PlacingShow }) {
   const router = useRouter();
   const [choice, setChoice] = useState<CampusChoice>(view.choice);
+  const [showAs, setShowAs] = useState<PlacingShow>(shownAs);
+  const [starting, setStarting] = useState<StartAt | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
   const [pickedUid, setPickedUid] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
@@ -541,6 +571,35 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
     } catch {
       // The address keeps its old choice; the board shows the new one.
     }
+  };
+
+  // Board or Week: kept in the address (`?show=week`) and nowhere else, as the campus is.
+  const showIn = (next: PlacingShow) => {
+    setShowAs(next);
+    try {
+      const url = new URL(window.location.href);
+      if (next === "board") url.searchParams.delete(PLACING_SHOW_PARAM);
+      else url.searchParams.set(PLACING_SHOW_PARAM, next);
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // The address keeps its old choice; the page shows the new one.
+    }
+  };
+
+  // A new group starts at the campus being looked at; with every campus, the dialog waits for one to be chosen.
+  const campusHere = choice === "all" ? null : choice;
+  const startAt = (weekday: number | null, from: number | null, minutes: number, withUid: string | null = null) => {
+    setSaid(null);
+    setStarting({ weekday, from, minutes, campus: campusHere, withUid });
+  };
+  const hourHint = (weekday: number, start: number) => hourHintWords(weeklySlotWords(weekday, start, view.start.minutes));
+
+  // Everything went: say so and read the board again. The allocate route ends a hold on anybody it places, in the same write.
+  const started = (message: string) => {
+    setStarting(null);
+    setPickedUid(null);
+    setSaid(message);
+    router.refresh();
   };
 
   /** The route's preview, for the question every board asks before a move made mid-term. */
@@ -649,6 +708,7 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
       onRetry={() => setCharts(null)}
       onPlace={(groupId) => attempt(person.uid, groupId)}
       onHold={(held) => void hold(person.uid, held)}
+      onStartElsewhere={() => startAt(null, null, view.start.minutes, person.uid)}
       roundApi={roundApi}
     />
   );
@@ -663,50 +723,118 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
     <div className={styles.beside}>
       <span className={styles.placed}>{view.placedLine}</span>
       <span className={styles.showAs} role="group" aria-label={SHOW_AS_LABEL}>
-        <span className={`${styles.showAsChoice} ${styles.showAsChosen}`} aria-current="true">
-          {BOARD}
-        </span>
-        <button type="button" className={styles.showAsChoice} disabled>
-          {WEEK}
-        </button>
+        {(["board", "week"] as const).map((each) => (
+          <HydratedButton
+            key={each}
+            type="button"
+            className={[styles.showAsChoice, showAs === each ? styles.showAsChosen : ""].filter(Boolean).join(" ")}
+            aria-pressed={showAs === each}
+            onClick={() => showIn(each)}
+          >
+            {each === "board" ? BOARD : WEEK}
+          </HydratedButton>
+        ))}
       </span>
     </div>
   );
 
+  const switcher = (
+    <div className={styles.switchRow}>
+      <CampusSwitch options={options} value={choice} onChange={choose} />
+      {shown.split ? (
+        <span className={styles.legend}>
+          <span className={styles.legendItem}>
+            <span className={styles.keyMain} aria-hidden="true" />
+            {MAIN_CAMPUS_IS_HERE}
+          </span>
+          <span className={styles.legendItem}>
+            <span className={styles.keyAlso} aria-hidden="true" />
+            {MORE_WHO_CAN_ALSO_GET_HERE}
+          </span>
+        </span>
+      ) : null}
+    </div>
+  );
+
+  const notPlacedSection = (
+    <section className={styles.notPlaced} aria-labelledby="placing-not-placed">
+      <div className={styles.notPlacedHead}>
+        <h3 id="placing-not-placed" className={styles.groupName}>
+          {NOT_PLACED_HEADING}
+        </h3>
+        <Badge tone="warning">{shown.notPlacedCount}</Badge>
+      </div>
+      <p className={`${styles.line} ${styles.quiet}`}>{shown.notPlacedLine}</p>
+      {shown.noMainCampus > 0 ? <NoMainCampusLine count={shown.noMainCampus} onAll={() => choose("all")} /> : null}
+      {view.heldBackLine ? <p className={`${styles.line} ${styles.quiet}`}>{view.heldBackLine}</p> : null}
+      {shown.sections.map((section) => (
+        <div key={section.heading ?? "everybody"} className={styles.section}>
+          {section.heading ? <h4 className={styles.sectionHeading}>{section.heading}</h4> : null}
+          <ul className={styles.cards}>
+            {section.uids.map((uid) => {
+              const person = own(view.people, uid);
+              const card = own(shown.cards, uid);
+              if (!person || !card) return null;
+              return <PersonCard key={uid} person={person} card={card} picked={pickedUid === uid} onPick={() => setPickedUid(pickedUid === uid ? null : uid)} />;
+            })}
+          </ul>
+        </div>
+      ))}
+      {shown.elsewhere.map((line) => (
+        <p key={line} className={`${styles.line} ${styles.quiet}`}>
+          {line}
+        </p>
+      ))}
+      {view.offers ? <p className={`${styles.line} ${styles.quiet}`}>{view.offers}</p> : null}
+    </section>
+  );
+
+  // Beside the board (or the week) from 60rem up; below, the kit's sheet, drawn after the board.
+  const panel = picked && !narrow ? panelFor(picked, false, () => setPickedUid(null)) : null;
+
   return (
     <GroupsFrame views={views} beside={beside}>
       <div className={styles.page}>
-        <section className={styles.weekCard} aria-labelledby="placing-week-title">
-          <div className={styles.weekHead}>
-            <h2 id="placing-week-title" className={styles.title}>
-              {NOT_PLACED_FREE}
-            </h2>
-          </div>
-          <div className={styles.switchRow}>
-            <CampusSwitch options={options} value={choice} onChange={choose} />
-            {shown.split ? (
-              <span className={styles.legend}>
-                <span className={styles.legendItem}>
-                  <span className={styles.keyMain} aria-hidden="true" />
-                  {MAIN_CAMPUS_IS_HERE}
-                </span>
-                <span className={styles.legendItem}>
-                  <span className={styles.keyAlso} aria-hidden="true" />
-                  {MORE_WHO_CAN_ALSO_GET_HERE}
-                </span>
-              </span>
+        {showAs === "board" ? (
+          <section className={styles.weekCard} aria-labelledby="placing-week-title">
+            <div className={styles.weekHead}>
+              <h2 id="placing-week-title" className={styles.title}>
+                {NOT_PLACED_FREE}
+              </h2>
+              <p className={styles.pressLine}>{PRESS_A_FREE_HOUR}</p>
+            </div>
+            {switcher}
+            <div className={styles.weekTable}>
+              <WeekHours
+                caption={NOT_PLACED_FREE}
+                hours={view.hours}
+                days={view.days}
+                cells={shown.cells}
+                groups={shown.outlines}
+                of={shown.of}
+                split={shown.split}
+                onHour={(weekday, start) => startAt(weekday, start, view.start.minutes)}
+                hourHint={hourHint}
+              />
+            </div>
+            {shown.best ? (
+              <div className={styles.bestRow}>
+                <p className={styles.best}>
+                  <strong>{shown.best.slot}</strong>
+                  {shown.best.rest}
+                </p>
+                <HydratedButton type="button" className={styles.link} onClick={() => shown.best && startAt(shown.best.weekday, shown.best.from, shown.best.minutes)}>
+                  {startOnWords(weeklyDayWords(shown.best.weekday))}
+                </HydratedButton>
+              </div>
             ) : null}
-          </div>
-          <div className={styles.weekTable}>
-            <WeekHours caption={NOT_PLACED_FREE} hours={view.hours} days={view.days} cells={shown.cells} groups={shown.outlines} of={shown.of} split={shown.split} />
-          </div>
-          {shown.best ? (
-            <p className={styles.best}>
-              <strong>{shown.best.slot}</strong>
-              {shown.best.rest}
-            </p>
-          ) : null}
-        </section>
+          </section>
+        ) : null}
+        {said ? (
+          <p className={`${styles.line} ${styles.said}`} role="status">
+            {said}
+          </p>
+        ) : null}
 
         {pending && pendingPerson ? (
           <Notice
@@ -734,86 +862,64 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
         ) : null}
 
         <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
-          <div className={styles.boardRow}>
-          <div className={styles.board}>
-            <section className={styles.notPlaced} aria-labelledby="placing-not-placed">
-              <div className={styles.notPlacedHead}>
-                <h3 id="placing-not-placed" className={styles.groupName}>
-                  {NOT_PLACED_HEADING}
-                </h3>
-                <Badge tone="warning">{shown.notPlacedCount}</Badge>
+          {showAs === "week" ? (
+            <div className={styles.boardRow}>
+              <PlacingWeek view={view} shown={shown} switcher={switcher} notPlaced={notPlacedSection} onStart={(weekday, start) => startAt(weekday, start, view.start.minutes)} />
+              {panel}
+            </div>
+          ) : (
+            <div className={styles.boardRow}>
+              <div className={styles.board}>
+                {notPlacedSection}
+
+                {view.noGroups ? (
+                  <section className={styles.noGroups}>
+                    <p className={styles.line}>{NO_GROUPS_INTAKE}</p>
+                    <Link href={`${boardHref}/sessions`} className={styles.link}>
+                      {GO_TO_ALL_GROUPS}
+                    </Link>
+                  </section>
+                ) : (
+                  <div className={styles.columns}>
+                    {columns.map((group) => (
+                      <GroupColumn
+                        key={group.id}
+                        group={group}
+                        pickedPerson={picked}
+                        pending={pending?.groupId === group.id}
+                        pendingName={pendingPerson?.name ?? ""}
+                        onPick={(uid) => setPickedUid(pickedUid === uid ? null : uid)}
+                        onPlaceHere={() => picked && attempt(picked.uid, group.id)}
+                        busy={busy}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {quiet.length > 0 ? (
+                  <aside className={styles.elsewhere} aria-labelledby="placing-elsewhere">
+                    <h3 id="placing-elsewhere" className={styles.sectionHeading}>
+                      {AT_ANOTHER_CAMPUS}
+                    </h3>
+                    <ul className={styles.quietList}>
+                      {quiet.map((group) => (
+                        <QuietCard key={group.id} group={group} />
+                      ))}
+                    </ul>
+                    <HydratedButton type="button" className={styles.link} onClick={() => choose("all")}>
+                      {SHOW_ALL_CAMPUSES}
+                    </HydratedButton>
+                  </aside>
+                ) : null}
               </div>
-              <p className={`${styles.line} ${styles.quiet}`}>{shown.notPlacedLine}</p>
-              {shown.noMainCampus > 0 ? <NoMainCampusLine count={shown.noMainCampus} onAll={() => choose("all")} /> : null}
-              {view.heldBackLine ? <p className={`${styles.line} ${styles.quiet}`}>{view.heldBackLine}</p> : null}
-              {shown.sections.map((section) => (
-                <div key={section.heading ?? "everybody"} className={styles.section}>
-                  {section.heading ? <h4 className={styles.sectionHeading}>{section.heading}</h4> : null}
-                  <ul className={styles.cards}>
-                    {section.uids.map((uid) => {
-                      const person = own(view.people, uid);
-                      const card = own(shown.cards, uid);
-                      if (!person || !card) return null;
-                      return <PersonCard key={uid} person={person} card={card} picked={pickedUid === uid} onPick={() => setPickedUid(pickedUid === uid ? null : uid)} />;
-                    })}
-                  </ul>
-                </div>
-              ))}
-              {shown.elsewhere.map((line) => (
-                <p key={line} className={`${styles.line} ${styles.quiet}`}>
-                  {line}
-                </p>
-              ))}
-              {view.offers ? <p className={`${styles.line} ${styles.quiet}`}>{view.offers}</p> : null}
-            </section>
 
-            {view.noGroups ? (
-              <section className={styles.noGroups}>
-                <p className={styles.line}>{NO_GROUPS_INTAKE}</p>
-                <Link href={`${boardHref}/sessions`} className={styles.link}>
-                  {GO_TO_ALL_GROUPS}
-                </Link>
-              </section>
-            ) : (
-              <div className={styles.columns}>
-                {columns.map((group) => (
-                  <GroupColumn
-                    key={group.id}
-                    group={group}
-                    pickedPerson={picked}
-                    pending={pending?.groupId === group.id}
-                    pendingName={pendingPerson?.name ?? ""}
-                    onPick={(uid) => setPickedUid(pickedUid === uid ? null : uid)}
-                    onPlaceHere={() => picked && attempt(picked.uid, group.id)}
-                    busy={busy}
-                  />
-                ))}
-              </div>
-            )}
-
-            {quiet.length > 0 ? (
-              <aside className={styles.elsewhere} aria-labelledby="placing-elsewhere">
-                <h3 id="placing-elsewhere" className={styles.sectionHeading}>
-                  {AT_ANOTHER_CAMPUS}
-                </h3>
-                <ul className={styles.quietList}>
-                  {quiet.map((group) => (
-                    <QuietCard key={group.id} group={group} />
-                  ))}
-                </ul>
-                <HydratedButton type="button" className={styles.link} onClick={() => choose("all")}>
-                  {SHOW_ALL_CAMPUSES}
-                </HydratedButton>
-              </aside>
-            ) : null}
-          </div>
-
-            {picked && !narrow ? panelFor(picked, false, () => setPickedUid(null)) : null}
-          </div>
+              {panel}
+            </div>
+          )}
           <DragOverlay>{draggingName ? <span className={styles.ghost}>{draggingName}</span> : null}</DragOverlay>
         </DndContext>
-        {/* While a bar asks, the sheet steps aside so the bar can be read and answered; it comes back after "Leave … unplaced". */}
-        {picked && narrow && !pending ? (
+        {/* While a bar asks, the sheet steps aside so the bar can be read and answered; it comes back after "Leave … unplaced". It steps aside for "Start a group" too, and comes back after "Not now". */}
+        {picked && narrow && !pending && !starting ? (
           <Modal open onClose={() => setPickedUid(null)} ariaLabel={panelLabel(picked.name)} sheet side>
             {(dismiss) => panelFor(picked, true, dismiss)}
           </Modal>
@@ -830,6 +936,17 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
             </ul>
             {view.foot.sentence ? <p className={`${styles.line} ${styles.quiet}`}>{view.foot.sentence}</p> : null}
           </footer>
+        ) : null}
+        {starting ? (
+          <StartGroupDialog
+            view={view}
+            at={starting}
+            onClose={(made) => {
+              setStarting(null);
+              if (made) router.refresh();
+            }}
+            onStarted={(message) => started(message)}
+          />
         ) : null}
       </div>
     </GroupsFrame>

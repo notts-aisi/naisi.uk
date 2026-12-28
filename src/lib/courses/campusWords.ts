@@ -48,7 +48,7 @@ export const CAMPUS_SAVING = "Saving…";
 
 /**
  * WHERE A GROUP MEETS, FOR AN EMAIL'S SENTENCE (the "Your group" email's
- * campus line, which the coordinator wires): "on University Park campus",
+ * campus line): "on University Park campus",
  * "on Jubilee campus", "online". Written to follow "Your group meets".
  */
 export function campusWhereWords(campus: GroupCampus): string {

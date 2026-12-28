@@ -784,6 +784,8 @@ describe("11. every board that places or moves through the allocate route asks t
   /** Files that post to the route for a caller and decide nothing: the question is their callers', found by their use of `place`. */
   const TRANSPORTS = {
     "features/courses/useAllocation.ts": "the hook the run's own board and People in groups place through: it sends what its caller pressed, after its caller asked",
+    "lib/courses/groupTimes/startDoors.ts":
+      "the door startGroup places through, with its caller's own session: startGroup goes ahead only with a start askBeforeStart cleared for exactly it (made only there, taken once), which puts in only people in no group, so for every caller a start is never a move to ask about",
   };
 
   /** What one file's source does with the route, from its code alone (comments never count). */

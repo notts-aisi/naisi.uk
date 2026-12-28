@@ -1,5 +1,5 @@
 import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
-import { boardShowOf } from "@/features/applications/groups/boardShow";
+import { boardShowOf, placingShowOf } from "@/features/applications/groups/boardShow";
 import GroupsViews, { GroupsFrame } from "@/features/applications/groups/GroupsViews";
 import NotYours from "@/features/applications/groups/NotYours";
 import PeopleInGroups from "@/features/applications/groups/PeopleInGroups";
@@ -41,7 +41,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * AN INTAKE OF A PER-COURSE TERM is drawn its own placing board instead
  * (`PlacingBoard`, from `loadPlacingBoard`, whose gate is the same two
  * people): placing one campus at a time, the campus chosen in the address
- * (`?campus=`, every campus when absent) and nowhere else. It has no Rings.
+ * (`?campus=`, every campus when absent) and nowhere else, shown as the Board
+ * or, with `?show=week`, the Week (`placingShowOf`). It has no Rings.
  * A combined form's programme is drawn People in groups exactly as before.
  */
 export default async function ProgrammeGroupsPage({
@@ -80,7 +81,7 @@ export default async function ProgrammeGroupsPage({
     const board = await loadPlacingBoard(db, user, roundId, programmeId, choiceOf(query?.campus));
     if (board.status === "none") return <NoProgrammeHere roundId={roundId} />;
     if (board.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse />;
-    return <PlacingBoard view={board.view} views={views} />;
+    return <PlacingBoard view={board.view} views={views} show={placingShowOf(query?.show)} />;
   }
   return <PeopleInGroups view={{ ...view, run: view.run }} views={views} show={show} />;
 }

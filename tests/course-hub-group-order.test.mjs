@@ -53,6 +53,15 @@ const COMPARATOR_HOME = "src/lib/firestore/courseGroups.ts";
  * the groups are handed on to, which must ask the comparator.
  */
 const READS_WITHOUT_A_LIST = new Map([
+  // ADDED (December 2026): reached through the placing board's "Start the group", which makes its group here.
+  [
+    "src/lib/courses/groupTimes/act.ts",
+    {
+      why:
+        "Adding a group, and starting one from the placing board, reads the run's groups to refuse a name a live group " +
+        "has, a run with as many groups as it holds and a length no group may last: never a list of groups on a page.",
+    },
+  ],
   // What Add a group starts on, drawn on All groups for an intake.
   [
     "src/lib/courses/groupTimes/offer.ts",

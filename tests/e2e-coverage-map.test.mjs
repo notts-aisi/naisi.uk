@@ -1078,6 +1078,18 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed an intake with somebody alone at their campus, with its lead signed in and the suite's mail catcher reading the test.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/slot": {
+    reason:
+      "Who could come to a new group, read by the placing board's Start a group dialog each time its day, times or campus change, for an admin or the intake's lead; tests/intake-start-group.test.mjs executes it as every kind of caller, its count against the board's grid slot by slot, and the fields it answers.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake whose people hold places with saved weeks and campuses, so a browser spec can open the placing board as its lead and press a free hour.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/start": {
+    reason:
+      "Start the group in the placing board's dialog, an admin's or the intake's lead's press; tests/intake-start-group.test.mjs executes it as every kind of caller through the real facilitators and allocate routes, with what it makes, each refusal, a facilitator and a placement that do not go, and that nobody is emailed.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with people holding a place and a run with groups, so a browser spec can open the placing board as its lead, press a free hour and start a group.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     reason:
       "Course hub: Remind on the Overview's card of who has not said when they are free; tests/course-hub-get-ready.test.mjs executes it as every kind of caller, with the count it must match, once a person a day, and a failed send given back.",

@@ -1549,6 +1549,26 @@ const ROUND_SURFACES = {
       "the per-course term's own door to the ask about another campus as a test, through prepareElsewhereTest and " +
       "recordElsewhereTest. It reaches the round only through readTerm, which answers anything but a per-course term as the one \"Not found\"",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/slot": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "who could come to a new group on an intake's placing board, through loadStartSlot, which asks readPlacingWeeks first: it " +
+      "reads the round through loadTermForHub and answers a combined form and a round of the older kind as none",
+    why:
+      "reads who of the people holding a place on an intake could come to a group at one day, time and campus, as counts, " +
+      "names and words. It reaches the round only through readPlacingWeeks, which answers 'none' for a round that is not a per-course term",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/start": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Start the group on an intake's placing board, through loadHubProgrammeRun, which reads a term of either kind; a round " +
+      "that is not a per-course term is answered as no programme before anything is written, so it serves an intake alone",
+    why:
+      "makes a group on the run an intake names, with its campus and room, then sets its facilitator and places people through " +
+      "their own routes. It reaches the round only through loadHubProgrammeRun, and refuses a combined form's programme",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     kind: "form",
     perCourse: "not-found",
@@ -5989,6 +6009,18 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/test/route.ts",
     { doors: [], why: "a test of the ask about another campus to its sender, through prepareElsewhereTest and recordElsewhereTest" },
+  ],
+  [
+    "src/lib/applications/intakes/placing/slotLoad.ts",
+    { doors: ["loadStartSlot"], why: "who could come to a new group on an intake, through the placing reader's gate; hands on counts, names and words, nothing else of the term" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/slot/route.ts",
+    { doors: [], why: "who could come to a new group on an intake, through loadStartSlot and the placing reader's gate" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/start/route.ts",
+    { doors: [], why: "Start the group on an intake, through loadHubProgrammeRun; a combined form's programme is refused before anything is written" },
   ],
   [
     "src/lib/applications/intakes/whenFree/read.ts",
