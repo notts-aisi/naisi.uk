@@ -20,8 +20,8 @@ import { normalizeCourse, normalizeCourseRun, type CourseDoc, type CourseRunDoc 
  * WHAT "SEE IT AS" READS OF A RUN: the run, its live groups, its course, the
  * programme or intake that names it and its lead's first name, the course's
  * word rule, the crest beside its name, its Start here and Glossary, the
- * course's routes, and the
- * names of its groups' facilitators (the names everybody in a group reads).
+ * course's routes, and the names of its groups' facilitators (the names
+ * everybody in a group reads).
  * The run, its course, its weeks and its groups, and nothing of anybody's:
  * no seat, no answer, no tick, no register.
  *
