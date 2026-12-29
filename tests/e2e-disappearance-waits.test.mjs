@@ -15,24 +15,40 @@
  * the list again.
  *
  * WHAT IS READ (tests/lib/disappearanceWaits.mjs, on TypeScript's parser):
- * every wait for something to go in both browser suites and the harness files
- * they share (`tests/e2e`, `tests/e2e-emulators`, `scripts/e2e`), in every form
- * the tree uses (`waitFor({ state: "detached" | "hidden" })`, a polled
- * `count() === 0` or `!isVisible()`, a negated `waitForFunction`) and the
- * expect forms (`toBeHidden`, `not.toBeVisible`, `toHaveCount(0)`). The thing
- * waited on is followed through a variable declared in the same function or
- * the ones around it, and through a helper written in the same file. Fixed
- * words are a `hasText`, a `getByText`, a role's `name`, a `getByLabel` and its
- * kin, and a text selector; a name, an address or an id is identity, not words.
+ * the waits for something to go in `tests/e2e`, `tests/e2e-emulators` and
+ * `scripts/e2e` (no other folder), in the forms the tree uses
+ * (`waitFor({ state: "detached" | "hidden" })`, a polled `count() === 0` or
+ * `!isVisible()` in a call named `wait…` or `poll…`, and
+ * `waitForFunction(() => !document.querySelector(<string>))`) and the expect
+ * forms (`toBeHidden`, `not.toBeVisible`, `toHaveCount(0)`). The thing waited
+ * on is followed through a variable declared in the same function or the ones
+ * around it, and through a helper written in the same file. Fixed words are a
+ * `hasText`, a `getByText`, a role's `name`, a `getByLabel` and its kin, and a
+ * text selector written as a plain string (`text=`, `:has-text(`, `:text(`); a
+ * name, an address or an id is identity, not words.
  *
  * TWO REGISTRIES, each checked in both directions (an entry nothing matches
  * fails, so a reason cannot outlive its wait):
  *  - ALLOWED: a wait picked out by words, with why those words cannot go
  *    before the write it waits on has landed (or why there is no write).
- *  - UNRESOLVED: a wait the reader cannot follow (a locator handed in as a
- *    parameter, a helper from another file). Each is named with its reason,
- *    their number is held to `UNRESOLVED_COUNT`, and each is reported in the
- *    test's own output, so none passes silently.
+ *  - UNRESOLVED: a wait the reader reads but cannot follow (a locator handed
+ *    in as a parameter, a helper from another file, a negated
+ *    `waitForFunction` of another shape). Each is named with its reason, their
+ *    number is held to `UNRESOLVED_COUNT`, and each is reported in the test's
+ *    own output, so no wait it reads passes silently.
+ *
+ * ITS WRITTEN LIMIT: four spellings of the same fault it does NOT read, and so
+ * passes without a word:
+ *  1. a text selector built from a template with substitutions
+ *     (`` `li:has-text("${who.displayName}") button:has-text("${R.LET_THROUGH}")` ``);
+ *  2. words in an attribute selector (`button[aria-label="Let it into review"]`);
+ *  3. a wait for the pressed button to stop being enabled, picked by its state
+ *     rather than its words (`row.locator("button:not([disabled])")`);
+ *  4. a `waitForFunction` or polled check of any shape but the ones above
+ *     (`.every(…)` over the page's buttons, `isHidden()`, `=== null`), which
+ *     it does not count as a wait at all.
+ * Nor does it read helpers kept outside the three folders (`tests/lib`,
+ * `scripts/e2e-fixtures`; neither holds a wait today).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

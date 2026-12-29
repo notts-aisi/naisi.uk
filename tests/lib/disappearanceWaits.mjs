@@ -18,16 +18,23 @@
  *
  * WHAT COUNTS AS FIXED WORDS: a `hasText`, a `getByText`, a role's `name`, a
  * `getByLabel`, `getByPlaceholder`, `getByAltText` or `getByTitle`, and a text
- * selector (`text=`, `:has-text(`, `:text(`), anywhere in the locator's chain,
- * including a locator handed to `filter({ has })`, `and` or `or`. A value that
- * names a person or a thing by its identity (a name, a path ending in
- * `displayName`, `email`, `uid`, `name` or `id`) is not words. A test id is not
- * words.
+ * selector written as a plain string (`text=`, `:has-text(`, `:text(`),
+ * anywhere in the locator's chain, including a locator handed to
+ * `filter({ has })`, `and` or `or`. A value that names a person or a thing by
+ * its identity (a name, a path ending in `displayName`, `email`, `uid`,
+ * `name` or `id`) is not words. A test id is not words.
  *
  * WHAT IT CANNOT WORK OUT, and says so (`unresolved`): a wait on a name it
  * cannot follow back to a locator in this file (a parameter, a destructured
- * name, a helper imported from another file), and a `waitForFunction` it does
- * not read.
+ * name, a helper imported from another file), and a negated `waitForFunction`
+ * that is not `!document.querySelector(<string>)`.
+ *
+ * WHAT IT DOES NOT READ, and so passes without a word (the guard's written
+ * limit, also in tests/e2e-disappearance-waits.test.mjs): a text selector
+ * built from a template with substitutions; words in an attribute selector
+ * (`[aria-label="…"]`); a wait for a pressed button to stop being enabled
+ * (`:not([disabled])`, a state rather than words); and a `waitForFunction`
+ * or polled check of any other shape, which is not counted as a wait.
  */
 import ts from "typescript";
 
