@@ -529,6 +529,8 @@ describe("9. the guard: every place in src that holds words to a range asks the 
       "lib/courses/groupWeekWork/earlier.ts: weekLeft",
       "lib/courses/groupWeekWork/load.ts: weekLeft",
       "lib/courses/weekEmails/model.ts: weekCheck",
+      // Twice: whether only a slip is left, and the list the reminder prints.
+      "lib/scheduler/jobs/weekReminders.ts: weekLeft",
       "lib/scheduler/jobs/weekReminders.ts: weekLeft",
     ], "every caller, found; a new one is held to the same");
     assert.deepEqual(missing, [], "each of these must pass the course's word rule");
