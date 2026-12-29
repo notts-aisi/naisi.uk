@@ -87,14 +87,26 @@ const linkOf = async (summary) => {
   return links[0];
 };
 
+/** This person's row in "Sent, waiting for a check", the deciders' block of applications kept back. */
+const waitingRow = (page, who) => page.getByRole("region", { name: R.WAITING_TITLE }).locator("li", { hasText: who.displayName });
+
+/**
+ * Waits for this person's row to leave "Sent, waiting for a check". The page takes it out only once the let-through
+ * has answered and the list has been read again, so this is the page saying the application is in review. Never a
+ * wait on the words of the row's button: it reads "Letting it through…" from the press itself, so such a wait ends
+ * before the request has reached the server, and closing the page then can cancel it.
+ */
+const leftWaiting = (page, who) => waitingRow(page, who).waitFor({ state: "detached", timeout: WAIT });
+
 /** Admin: lets this person's kept-back application into review, from their row. */
 async function letIn(browser, intakeBase, who) {
   await as(browser, PEOPLE.admin, async (admin) => {
     await admin.goto(`${origin}${intakeBase}/review`, { waitUntil: "domcontentloaded" });
-    const row = admin.locator("li", { hasText: who.displayName }).filter({ hasText: "Let it into review" }).first();
+    // Found and pressed through the very row `leftWaiting` waits on, so a page whose markup no longer has it fails here, at the press.
+    const row = waitingRow(admin, who).filter({ hasText: R.LET_THROUGH });
     await row.waitFor({ timeout: WAIT });
     await row.getByRole("button", { name: R.LET_THROUGH, exact: true }).click();
-    await admin.locator("li", { hasText: who.displayName }).filter({ hasText: "Let it into review" }).waitFor({ state: "detached", timeout: WAIT });
+    await leftWaiting(admin, who);
   });
 }
 
@@ -278,11 +290,12 @@ test("waiting, the second round: a form for an address, a count of those still w
       });
       await as(browser, PEOPLE.admin, async (admin) => {
         await admin.goto(`${origin}${POLICY}/review`, { waitUntil: "domcontentloaded" });
-        const row = admin.locator("li", { hasText: dale.displayName }).filter({ hasText: "Let it into review" }).first();
+        // Both presses go through the very row `leftWaiting` waits on, as in `letIn`.
+        const row = waitingRow(admin, dale).filter({ hasText: R.LET_THROUGH });
         await row.waitFor({ timeout: WAIT });
         await row.getByRole("button", { name: R.LET_THROUGH, exact: true }).click();
-        await admin.getByRole("button", { name: R.LET_THROUGH_ANYWAY }).click();
-        await admin.locator("li", { hasText: dale.displayName }).filter({ hasText: "Let it into review" }).waitFor({ state: "detached", timeout: WAIT });
+        await row.getByRole("button", { name: R.LET_THROUGH_ANYWAY }).click();
+        await leftWaiting(admin, dale);
       });
       const after = (await appRef.get()).data();
       assert.ok(!after.keptBack, "it is still kept back");

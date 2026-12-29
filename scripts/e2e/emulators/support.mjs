@@ -8,9 +8,10 @@
  * server the runner started under a `demo-` project, so a hand-run spec file
  * with no runner says so instead of reaching for some other target.
  */
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { approvePendingApplicant, createStepRecorder, newIdentityPage, openBrowser, stubRecaptchaOnLoopback } from "../lib/browser.mjs";
+import { createPageKeeper, keptPageText, slugOf } from "./keepFailedPage.mjs";
 import { isLocalHost } from "./outside.mjs";
 import { signInWithPassword } from "../lib/browser.mjs";
 import { PEOPLE } from "./people.mjs";
@@ -52,7 +53,25 @@ const refused = new Set();
  */
 const SIGN_IN_SCRIPT = (url) => url.hostname === "accounts.google.com" && url.pathname.startsWith("/gsi/");
 
+/**
+ * The page a step failed on, kept as its context closes (see keepFailedPage.mjs): a picture of the whole page and its
+ * text, read while it is still open. The step wrapper in `recorderFor` writes it when the step fails.
+ */
+const keeper = createPageKeeper({
+  snapshot: async (page) => ({
+    url: page.url(),
+    png: await page.screenshot({ fullPage: true, timeout: 10_000 }).catch(() => null),
+    text: await page.evaluate(() => document.body?.innerText ?? "").catch((err) => `(the text could not be read: ${err.message})`),
+  }),
+  isSiteWrite: (request) => !["GET", "HEAD", "OPTIONS"].includes(request.method()) && request.url().startsWith(`${target().origin}/`),
+});
+
 async function guardContext(context) {
+  // Playwright's own classes, watched once (every context shares them), and every page of this context listened to.
+  const [first] = context.pages();
+  if (first) keeper.watch({ page: Object.getPrototypeOf(first), locator: Object.getPrototypeOf(first.locator("html")), context: Object.getPrototypeOf(context) });
+  for (const page of context.pages()) keeper.listen(page);
+  context.on("page", (page) => keeper.listen(page));
   await context.route(
     (url) => /^(https?|wss?):$/.test(url.protocol) && !isLocalHost(url.hostname),
     (route) => {
@@ -73,6 +92,25 @@ export function recorderFor(specName, t, page) {
     markerPath: join(markerDir, `${specName}.json`),
     artifactsDir: join(artifactsDir, specName),
   });
+  // A step that fails on a page of another context (a second identity's, closed by now or not) keeps THAT page too.
+  const step = recorder.step;
+  recorder.step = (name, fn) =>
+    step(name, async (st) => {
+      keeper.take();
+      try {
+        await fn(st);
+      } catch (err) {
+        await keeper.keepOpen({ except: page });
+        writeKept(join(artifactsDir, specName), name, keeper.take(), keeper.takeCutOff());
+        throw err;
+      } finally {
+        // Dropped when the step passed. Not printed: pages send writes of their own as they open and as they read
+        // again (one records each opening of an admin list's flag column), and a close cuts those off in most runs,
+        // so a line for each would be noise in every run.
+        keeper.take();
+        keeper.takeCutOff();
+      }
+    });
   const writeMarker = recorder.writeMarker;
   recorder.writeMarker = () => {
     writeMarker();
@@ -80,6 +118,31 @@ export function recorderFor(specName, t, page) {
     writeFileSync(join(markerDir, `outside-${specName}.json`), JSON.stringify([...refused]), "utf8");
   };
   return recorder;
+}
+
+/**
+ * Writes, for a failed step, the pages kept during it beside the recorder's own capture, and every write to the site
+ * that a close during the step cut off before it was answered (what comes after such a close reads a world the write
+ * may or may not have reached). Says where. Best effort.
+ */
+function writeKept(dir, name, pages, cutOff) {
+  if (pages.length === 0 && cutOff.length === 0) return;
+  try {
+    mkdirSync(dir, { recursive: true });
+    pages.forEach((entry, at) => {
+      const base = join(dir, `${slugOf(name)}.failed-page-${at + 1}`);
+      if (entry.png) writeFileSync(`${base}.png`, entry.png);
+      writeFileSync(`${base}.txt`, keptPageText(entry), "utf8");
+      console.error(`[e2e-spec] step failed: "${name}" on a page of another context. That page kept at ${entry.png ? `${base}.png and ` : ""}${base}.txt.`);
+    });
+    if (cutOff.length > 0) {
+      const file = join(dir, `${slugOf(name)}.cut-off-writes.txt`);
+      writeFileSync(file, `${cutOff.map((cut) => `${cut.at} ${cut.reason} with ${cut.writes.join(", ")} unanswered (page ${cut.url})`).join("\n")}\n`, "utf8");
+      console.error(`[e2e-spec] during "${name}", ${cutOff.length} close(s) cut off a write to the site before it was answered: ${file}.`);
+    }
+  } catch (err) {
+    console.error(`[e2e-spec] could not write the page the step failed on: ${err.message}`);
+  }
 }
 
 /** Signs a seeded person in through /login, as a person would. */

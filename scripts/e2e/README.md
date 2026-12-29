@@ -1151,6 +1151,36 @@ holds each audit finding, checked by `tests/e2e-emulators-audit-checks.test.mjs`
 emulators only with no admin password (`traceMayRunInCi`). A failing run
 uploads the failing steps' screenshots, page text and traces for three days.
 
+**The page a step failed on is kept, in whichever context it was.** Most steps
+act as a second identity, in a context the spec opens with `newSitePage` and
+closes in its own `finally`, so by the time the step recorder hears of a
+failure that page is gone and the recorder's own page (often `about:blank`) is
+all it has. `scripts/e2e/emulators/keepFailedPage.mjs` notes how each page's
+last Playwright call ended, and a close that follows a failed call reads that
+page first. A failed step then writes, beside the recorder's own capture,
+`<step>.failed-page-<n>.png` and `.txt`: the page's address, why it was kept,
+the call that failed, what its console and its requests said since it opened,
+and its text. A close also notes any write to the site that a page of it had
+sent and not had answered, which the close may cancel: a failed step writes
+those to `<step>.cut-off-writes.txt`, because the step after such a close
+reads a world the write may or may not have reached. On a passing step they
+are dropped, not printed: pages send writes of their own as they open and as
+they read again, and a close cuts some of those off in most runs.
+
+On a passing run the keeper listens and notes, and does nothing else: every
+page's console and request events are subscribed to, and every Page and
+Locator call goes through a small wrapper that hands back a promise settling
+as the call's own does (so a stack or a trace names `keepFailedPage.mjs` as
+the first frame outside Playwright, with the spec's line under it). It reads
+no page, takes no picture and writes no file. A failure that is not a
+Playwright call (an assertion about a value already read) marks no page.
+Held by `tests/e2e-emulators-keep-failed-page.test.mjs` and, for the wiring in
+`support.mjs`, `tests/e2e-emulators-keep-wiring.test.mjs`. The first has one
+check against a real browser, which runs only where the browser suite's own
+`--no-save` install of Playwright is present (a laptop that has run this
+suite); everywhere else, the unit jobs included, it skips and says in its
+output that it proved nothing there.
+
 ## In CI
 
 `.github/workflows/checks.yml` runs everything that needs no credentials on
