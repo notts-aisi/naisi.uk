@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { groupCountOf } from "@/lib/applications/intakes/placing/size";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { placesInGroup } from "@/lib/courses/groupArchive/plan";
 import { registerOwed } from "@/lib/courses/groupArchive/restored";
@@ -42,8 +43,9 @@ import { archivedRowWords, weekCellWords } from "./words";
  * none, which the page marks "No room yet"; its facilitators who still meet
  * the bar they were named behind, each as the reader may see them (the names
  * rule: staff the full name), or none, marked "No facilitator yet"; how many
- * are in it against its places as the Groups tab counts them
- * (`placesInGroup`: "8 of 8 · Full", "7 of 8"); and, while the run has dates,
+ * are in it against its places as the Groups tab counts them (the people
+ * who hold a place in it, `placesInGroup` asked through `groupCountOf`: "8 of
+ * 8 · Full", "7 of 8"); and, while the run has dates,
  * its session in the programme's week ("Met Mon 9 Nov", "Today, 1pm",
  * "Tomorrow, 3pm", "Thu 12 Nov"), by the group's own calendar and the state
  * the group's page gives the week (`weekStateOf`).
@@ -213,7 +215,9 @@ export async function loadAllGroups(
       })
       .map(named)
       .filter(Boolean);
-    const count = inGroup(group);
+    // The people who hold a place in it, the one count set against a group's places (`groupCountOf`):
+    // a facilitator with no place in it is named above and not counted.
+    const count = groupCountOf({ holders: placesInGroup({ group, places }).map((place) => place.uid) });
     const full = group.capacity !== null && count >= group.capacity;
     return {
       id: group.id,

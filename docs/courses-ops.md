@@ -2281,8 +2281,9 @@ Arrange and told at Publish.
 On a run an intake of a per-course term names, a group's places are no wall,
 as on its placing board: a group at or over its size is offered and never
 refused, its choice and the move's group line count its people as the board
-counts them (every facilitator and every seat, each once, the one count on
-the page), and the board's own sentence for it sits over the button; a press
+counts them (the people who hold a place in it, each once: a facilitator
+counts only by holding a place there; `groupCountOf`, the one count on the
+page), and the board's own sentence for it sits over the button; a press
 that did not see it is asked it (409, nothing written) and the same press
 with the yes moves (`src/lib/courses/staffMove/size.ts`).
 
@@ -3562,7 +3563,7 @@ capacity less its people now), full ones left out, each with the one-week
 form's "Why:" line from the times the person gave (`whyOfferedFor`, by the
 group's usual weekly slot), never read in a view-as session. On a run an
 intake names, a full group is offered too, as the placing board counts it
-(every facilitator and every seat, each once, against the group's size), with
+(the people who hold a place in it, against the group's size), with
 the pill "Full" and "Tick it and we’ll ask" under its line, and the list is
 called "Move to"; its places left are the board's too. The week is never asked:
 the staff move's rule decides it at the approval, and the request's page shows
@@ -4028,10 +4029,11 @@ appointment, by an answer or by hand, asks where the person sits first
   except on a run an intake of a per-course term names, where a group's
   places are no wall, as on its placing board: by hand, an admin or the
   intake's lead is asked the board's size warning instead when the
-  appointment adds somebody to a group that then goes over its size (the
-  board counts every facilitator, a place or not), and the same press with
-  the yes goes through (`askAppointmentSize`,
-  `src/lib/courses/staffMove/size.ts`); a track lead, who cannot read the
+  appointment places somebody in a group that then goes over its size, and
+  the same press with the yes goes through (`appointmentSizeWords`,
+  `src/lib/courses/staffMove/size.ts`). The board counts the people who hold
+  a place in a group, so naming a facilitator who holds no place in it, or
+  one placed in it already, asks nothing; a track lead, who cannot read the
   board, is asked nothing;
 - holding no place on the run: a facilitator's row, as before.
 

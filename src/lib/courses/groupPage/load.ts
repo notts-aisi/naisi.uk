@@ -9,6 +9,7 @@ import { slotDays } from "@/lib/courses/sessionChange/model";
 import { updateEmailAudience } from "@/lib/courses/updates/audience";
 import { addDaysToKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { loadGroupHistory } from "@/lib/courses/groupHistory/load";
+import { groupCountOf } from "@/lib/applications/intakes/placing/size";
 import { placesInGroup } from "@/lib/courses/groupArchive/plan";
 import { registerOwed } from "@/lib/courses/groupArchive/restored";
 import { readHeldSeats } from "@/lib/courses/placesAndName/held";
@@ -290,7 +291,7 @@ export async function loadGroupPage(
   // The group's places and what they can't go below, for the page's staff:
   // every place on the run whose group this is (two equalities, so no
   // declared index), counted as the Groups tab counts them
-  // (`placesInGroup`), and the seats freed places hold in it
+  // (`placesInGroup`, through `groupCountOf`), and the seats freed places hold in it
   // (`readHeldSeats`), as the places route counts both; and whether "no
   // limit" is allowed, which it never is on an open-enrolment run.
   const placesRead = staff
@@ -299,7 +300,7 @@ export async function loadGroupPage(
         readHeldSeats(db, run.id, group.id),
       ]).then(([placeSnap, heldSeats]) => ({
         capacity: group.capacity,
-        inGroup: placesInGroup({ group, places: placeSnap.docs.map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {})) }).length,
+        inGroup: groupCountOf({ holders: placesInGroup({ group, places: placeSnap.docs.map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {})) }).map((place) => place.uid) }),
         heldSeats,
         noLimitAllowed: run.enrolMode !== "open",
       }))

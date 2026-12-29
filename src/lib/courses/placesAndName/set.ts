@@ -5,6 +5,7 @@ import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import { normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { GROUP_FIELD_LIMITS, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { groupCountOf } from "@/lib/applications/intakes/placing/size";
 import { placesInGroup } from "../groupArchive/plan";
 import { groupHistoryRow } from "../groupChange/facts";
 import { placesProblem, sameName } from "../groupTimes/rules";
@@ -39,7 +40,8 @@ import {
  *    the seats freed places hold in it (`readHeldSeats`: offered and not
  *    answered, or accepted by somebody not placed yet; `floorOf`). People are
  *    counted as the Groups tab counts them (`placesInGroup`: learner places
- *    on the run whose group it is and who have not left), never by the
+ *    on the run whose group it is and who have not left, asked through
+ *    `groupCountOf`, so a facilitator with no place is not one), never by the
  *    stored `memberCount`. A group already below that floor is refused a
  *    save that leaves its number as it is, too: only a number at least the
  *    floor, or no limit, is saved;
@@ -131,7 +133,7 @@ export async function setGroupPlaces(
     const name = group.name.trim() || "This group";
     const enrolments = placesSnap.docs.map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {}));
     const floor: PlacesFloor = {
-      inGroup: placesInGroup({ group, places: enrolments }).length,
+      inGroup: groupCountOf({ holders: placesInGroup({ group, places: enrolments }).map((place) => place.uid) }),
       heldSeats,
     };
     // Below the floor is refused, a press that leaves the number as it is

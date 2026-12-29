@@ -35,6 +35,7 @@ import {
   openGroupPageWords,
 } from "@/lib/courses/olderEditor/words";
 import { placesWords } from "@/lib/courses/placesAndName/words";
+import { groupCountOf } from "@/lib/applications/intakes/placing/size";
 import { ARCHIVE_IS_AN_ADMINS } from "@/lib/courses/groupArchive/words";
 import {
   validateSubmissionUrl,
@@ -220,6 +221,10 @@ export default function GroupEditor({
   }
 
   const meetingUrlValue = session.meetingUrl ?? "";
+  // "N/M placed": the people who hold a place in the group, the one count set against a
+  // group's places (`groupCountOf`), from its own count of them. A facilitator with no place
+  // is not one of them, as on an intake's placing board.
+  const placed = groupCountOf({ memberCount: group.memberCount });
 
   async function save() {
     const trimmedName = name.trim();
@@ -342,8 +347,8 @@ export default function GroupEditor({
         <h4 className={styles.groupName}>{group.name || "Untitled group"}</h4>
         <div className={styles.headerMeta}>
           {group.archived && <Badge tone="neutral">Archived</Badge>}
-          <Badge tone={group.memberCount > 0 ? "accent" : "neutral"}>
-            {group.memberCount}
+          <Badge tone={placed > 0 ? "accent" : "neutral"}>
+            {placed}
             {group.capacity !== null ? `/${group.capacity}` : ""} placed
           </Badge>
         </div>

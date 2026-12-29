@@ -25,7 +25,7 @@ import {
   type WorthTone,
 } from "../whenFree/counts";
 import { ALL_CAMPUSES, DAY_SHORT, NOT_PLACED, NO_WEEK_ON_FILE, hourWords, weeklySlotWords } from "../whenFree/words";
-import { groupSizeOf } from "./size";
+import { groupCountOf, groupSizeOf } from "./size";
 import {
   ALL_OF_IT,
   CAN_ALSO_GET_HERE,
@@ -202,7 +202,7 @@ export type BoardGroupView = {
   room: string | null;
   /** The campus's name, "Online", or "" with no campus set. */
   campus: string;
-  /** Everybody the column lists, facilitators first, each once. */
+  /** The people who hold a place in it, each once (`groupCountOf`): a facilitator with no place here is listed and not counted. */
   count: number;
   /** Its places (`groupSizeOf`). */
   size: number;
@@ -658,9 +658,11 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
         campus: memberCampusLine(person.campuses, group),
       });
     }
-    const size = groupSizeOf(group, input.peoplePerGroup);
-    const count = members.length;
+    // Everybody placed in it, a facilitator who holds a place here among them: the count is theirs
+    // alone (`groupCountOf`), so a facilitator with no place here is drawn above and not counted.
     const participants = people.filter((person) => placedIn(person) === group.id);
+    const size = groupSizeOf(group, input.peoplePerGroup);
+    const count = groupCountOf({ holders: participants.map((person) => person.uid) });
     const meets = campusOf(group.campus);
     const noteLines: string[] = [];
     if (participants.length === 0) noteLines.push(NOBODY_IN_IT_YET);

@@ -199,7 +199,7 @@ export function weekendGroupWords(campus: MainCampus): string {
   return `At weekends, only people who ticked ${CAMPUS_LABEL[campus]} for weekends can make it.`;
 }
 
-/** "{n} of {N}": everybody the group's column lists, facilitators first, against its size. */
+/** "{n} of {N}": the people who hold a place in the group (`groupCountOf`), against its size. */
 export function countOfWords(count: number, size: number): string {
   return `${count} of ${size}`;
 }

@@ -786,8 +786,9 @@ describe("6. the board: what the dialog starts from, the ways in, Board or Week"
     assert.ok(all.text.includes("The two groups, and when the 7 not placed are free"), all.text.slice(0, 600));
     assert.ok(all.text.includes("The number is how many are free that hour."));
     for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) assert.ok(all.text.includes(day), day);
-    assert.ok(/Group B\s*1 of 15\s*No room yet/.test(all.text), "the weekend group, with its count and no room");
-    assert.ok(/Group A\s*2 of 15\s*Room 4/.test(all.text));
+    // Each counts the people who hold a place in it: Tove and Claudia facilitate, holding none, and are not counted.
+    assert.ok(/Group B\s*0 of 15\s*No room yet/.test(all.text), "the weekend group, with its count and no room");
+    assert.ok(/Group A\s*1 of 15\s*Room 4/.test(all.text), "Rafe alone");
     assert.ok(all.text.includes("Start a group here: Wednesdays, 7pm to 9pm. 5 of 7 can make it."), "a slot: who could come to a group of the usual length from then");
     assert.ok(!all.text.includes("Press a free hour to start a group there."), "the week strip is not repeated");
     assert.ok(/aria-pressed="true"[^>]*>Week</.test(all.html));
@@ -797,7 +798,7 @@ describe("6. the board: what the dialog starts from, the ways in, Board or Week"
     const sb = await draw("tess", { show: "week", campus: "sutton-bonington" });
     assert.ok(sb.text.includes("The one group, and when the 5 not placed are free"), sb.text.slice(0, 600));
     assert.ok(sb.text.includes("Start a group here: Wednesdays, 7pm to 9pm. 3 of 5 can make it."));
-    assert.ok(!/Group B\s*1 of 15/.test(sb.text), "a group at another campus leaves its hours free");
+    assert.ok(!/Group B\s*0 of 15/.test(sb.text), "a group at another campus leaves its hours free");
     assert.ok(sb.text.includes("Start a group here: Saturdays, 2pm to 4pm."), "its hours can be pressed");
   });
 

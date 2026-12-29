@@ -3,7 +3,7 @@ import type { DocumentReference, DocumentSnapshot, Firestore } from "firebase-ad
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "@/lib/applications/intakes/collections";
 import { normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
 import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
-import { groupSizeOf } from "@/lib/applications/intakes/placing/size";
+import { groupCountOf, groupSizeOf } from "@/lib/applications/intakes/placing/size";
 import { campusLabel } from "@/lib/courses/campus";
 import { MAX_OWN } from "@/lib/courses/excused/ask";
 import { firstNameOfUser, readNamingProgramme } from "@/lib/courses/programmeLead";
@@ -48,12 +48,13 @@ import { groupChoiceDetailWords, groupChoiceTitleWords } from "./words";
  * request, and a group's places are no wall there (the staff move asks the
  * placing board's size warning at the approval instead). And FULL MEANS WHAT
  * IT MEANS ON THE BOARD: a group is full at the board's size with the board's
- * count (`intakeGroupCount`, every facilitator and every seat in it, each
- * once, against `groupSizeOf`), so a group the approval would warn about is
- * never offered as having room, and its places left are the board's. The
- * board itself is staff's, so the two are worked out here from what the run
- * stores. On every other run a full group is left out, by the run's own
- * count, exactly as before.
+ * count (`groupCountOf`, the people who hold a place in it, against
+ * `groupSizeOf`; a facilitator counts only by holding a place there), so a
+ * group the approval would warn about is never offered as having room, and
+ * its places left are the board's. The board itself is staff's, so the two
+ * are worked out here from what the run stores: the group's own count of the
+ * places in it and the intake's people in a group. On every other run a full
+ * group is left out, by the run's own count, exactly as before.
  */
 
 export type ChangeFacts = {
@@ -79,7 +80,7 @@ export type ChangeFacts = {
   /**
    * On a run an intake of a per-course term names (`intakeNamingRun`): each
    * other group that still meets, counted and sized as its placing board
-   * counts it (`intakeGroupCount`), by id. A full group is offered there too,
+   * counts it (`groupCountOf`, `groupSizeOf`), by id. A full group is offered there too,
    * marked full, and the course's lead decides with the admins. Null on every
    * other run.
    */
@@ -154,52 +155,29 @@ export async function readChangeFacts(
   }
   // Read as the run's naming programme is above: whether an intake names the run is no fact of this transaction.
   const namedBy = await intakeNamingRun(db, run.id);
-  const intake = namedBy ? { sizes: await intakeSizesOf(reader, db, namedBy, run.id, live.filter((group) => group.id !== from.id)) } : null;
+  const intake = namedBy ? { sizes: await intakeSizesOf(reader, db, namedBy, live.filter((group) => group.id !== from.id)) } : null;
   return { ok: true, facts: { run, destroying, groups, place, from, firstNames, visitRequests, moveRequests, visitStandings, moveStandings, movable, intake } };
 }
 
 /**
- * A group's count as its intake's placing board counts it (everybody its
- * column lists: every facilitator, and everybody placed in it, each once),
- * from what the run stores: its count of seats, with each facilitator whose
- * own seat is not one of them. `seatedHere` holds those of its facilitators
- * whose seat on the run is an active learner's in this group. Pure.
- */
-export function intakeGroupCount(group: Pick<CourseGroupDoc, "memberCount" | "facilitatorUids">, seatedHere: ReadonlySet<string>): number {
-  return group.memberCount + [...new Set(group.facilitatorUids)].filter((uid) => !seatedHere.has(uid)).length;
-}
-
-/**
  * Each of these groups, counted and sized as the intake's placing board
- * counts it: `intakeGroupCount` against `groupSizeOf` (the group's own places,
- * else the intake's people in a group, else 15). Reads the intake's settings
- * by id and each facilitator's seat on the run by id, through `reader`.
+ * counts it: `groupCountOf` (the people who hold a place in it, from the
+ * group's own count of its places, which no facilitator's appointment without
+ * a place moves) against `groupSizeOf` (the group's own places, else the
+ * intake's people in a group, else 15). Reads the intake's settings by id,
+ * through `reader`; nobody's seat.
  */
 async function intakeSizesOf(
   reader: Reader,
   db: Firestore,
   intake: { termId: string; intakeId: string },
-  runId: string,
   groups: readonly CourseGroupDoc[],
 ): Promise<Map<string, { count: number; size: number }>> {
-  const facilitators = [...new Set(groups.flatMap((group) => group.facilitatorUids))].filter((uid) => uid && !uid.includes("/"));
-  const [settingsSnap, ...seatSnaps] = await reader.getAll([
-    db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(intake.termId, intake.intakeId)),
-    ...facilitators.map((uid) => db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid))),
-  ]);
+  const [settingsSnap] = await reader.getAll([db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(intake.termId, intake.intakeId))]);
   const settings = normaliseIntakeSettings(settingsSnap?.id ?? "", settingsSnap?.exists ? settingsSnap.data() : {});
-  // Where each facilitator's own seat is: an active learner's, in which group.
-  const seatedIn = new Map<string, string>();
-  facilitators.forEach((uid, at) => {
-    const snap = seatSnaps[at];
-    if (!snap?.exists) return;
-    const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
-    if (seat.runId === runId && seat.uid === uid && seat.role === "learner" && seat.status === "active" && seat.groupId) seatedIn.set(uid, seat.groupId);
-  });
   const out = new Map<string, { count: number; size: number }>();
   for (const group of groups) {
-    const seatedHere = new Set(group.facilitatorUids.filter((uid) => seatedIn.get(uid) === group.id));
-    out.set(group.id, { count: intakeGroupCount(group, seatedHere), size: groupSizeOf(group, settings.peoplePerGroup) });
+    out.set(group.id, { count: groupCountOf({ memberCount: group.memberCount }), size: groupSizeOf(group, settings.peoplePerGroup) });
   }
   return out;
 }
