@@ -19,11 +19,17 @@
  *    with nobody; a group with no facilitator. The drawing is as it was:
  *    facilitators first, then the people placed, each once, by name.
  * 3. THE GUARD: walks `src` for a group's count worked out beside its size
- *    another way (a sum that adds a group's facilitators, a column's list of
- *    names set against a size, a second counting function) and for every
- *    reader of the intake's size that does not ask the one count; every
- *    allowed entry has its reason and is held to still being true, and what
- *    the walk cannot resolve fails it.
+ *    another way: a sum, a count kept or a set's size that takes in a name
+ *    saying facilitator; a call of the one count handed one; a list's length
+ *    or the stored counter set against a size, a capacity, places, the
+ *    intake's people in a group, or a call of a function so named; a
+ *    column's list of names worded or kept as a count; a second counting
+ *    function. A local is read one level back, as what it was initialised
+ *    from. It also finds every reader of the intake's size that does not ask
+ *    the one count. Every allowed entry has its reason and, but for the
+ *    second counting functions, its number of sites, and is held to still
+ *    being true; what the walk cannot resolve fails it; and changes that once
+ *    got through are read into the real files they were made in, and fail.
  * 4. A COMBINED FORM'S RUN, AS BEFORE: its own board (the rings), its own
  *    size (Arrange's) and its own list (People in groups) ask nothing of the
  *    intake's count, and the rings still say what they said.
@@ -217,7 +223,7 @@ const READERS = {
   "src/features/courses/GroupEditor.tsx": "the run editor's group card: \"N/M placed\", from the group's stored count of its places",
   "src/lib/courses/placesAndName/set.ts": "the places route: a group's places never below the people who hold a place in it",
   "src/lib/courses/groupPage/load.ts":
-    "the group page's Places: the floor its number cannot go below, as the places route counts it; and its header's \"{n} people\", the same number for the page's staff",
+    "the group page's Places: the floor its number cannot go below, as the places route counts it; and on a run an intake names its header's \"{n} people\", the same number for the page's staff",
   "src/features/applications/groups/StartGroupDialog.tsx":
     "Start a group's Places hint: the people put in, and the facilitator only when starting the group places them, against the places typed",
 };
@@ -250,22 +256,39 @@ const COLUMN_LISTS = {
 };
 
 /**
- * A SUM, OR A COUNT KEPT, THAT TAKES IN FACILITATORS, allowed with its reason:
- * none of these is a group's count against its size.
+ * A SUM, A COUNT KEPT OR A SET'S SIZE THAT TAKES IN FACILITATORS, allowed with
+ * its reason: none of these is a group's count against its size. Each entry
+ * is the number of places in the file the walk finds, so a new one in the
+ * same file fails too.
  */
 const FACILITATOR_SUMS = {
-  "src/lib/applications/arrange/changes.ts": "how many changes an arrangement of a combined form's programme makes, facilitators named among them: no group's count",
-  "src/lib/courses/allocationPublish.ts": "how many emails Publish sends, the facilitators it tells among them: no group's count",
-  "src/lib/applications/arrange/advise.ts": "Arrange on a combined form's programme: how many facilitators each group has, to say whether it is staffed; never set against a size",
+  "src/lib/applications/arrange/changes.ts": {
+    hits: 1,
+    why: "how many changes an arrangement of a combined form's programme makes, facilitators named among them: no group's count",
+  },
+  "src/lib/courses/allocationPublish.ts": { hits: 1, why: "how many emails Publish sends, the facilitators it tells among them: no group's count" },
+  "src/lib/applications/arrange/advise.ts": {
+    hits: 1,
+    why: "Arrange on a combined form's programme: how many facilitators each group has, to say whether it is staffed; never set against a size",
+  },
+  "src/lib/courses/excused/page.ts": { hits: 1, why: "how many emails approving somebody's missed week sends, the person and the facilitators told: no group's count" },
+  "src/lib/courses/excused/words.ts": { hits: 1, why: "the same number of emails in its sentence (\"2 emails: …\"): no group's count" },
+  "src/lib/courses/registerEnding.ts": {
+    hits: 1,
+    why: "whether a register's reminder goes to every facilitator of the group (the facilitators chased against the group's facilitators): no group's count",
+  },
 };
 
 /**
  * A CALL OF THE ONE COUNT HANDED A FACILITATOR, allowed only where the act it
  * counts PLACES that facilitator in the group (they then hold a place in it).
+ * Each entry is the number of such calls in the file.
  */
 const FACILITATOR_PLACED = {
-  "src/features/applications/groups/StartGroupDialog.tsx":
-    "the facilitator chosen for a new group is handed in only when starting it places them (a place on the course, in no group: the facilitators route seats them here)",
+  "src/features/applications/groups/StartGroupDialog.tsx": {
+    hits: 1,
+    why: "the facilitator chosen for a new group is handed in only when starting it places them (a place on the course, in no group: the facilitators route seats them here)",
+  },
 };
 
 /**
@@ -284,12 +307,26 @@ const COUNTS_AGAINST_A_SIZE = {
   "src/lib/courses/groupFacilitators.ts": { hits: 1, why: "an appointment's placements on a run no intake names (placesNoWall turns it off on an intake's run, where the board's warning is asked instead)" },
   "src/lib/courses/staffMove/plan.ts": { hits: 2, why: "a move for good on a run no intake names: the run's own refusal at a full group, never read on an intake's run (facts.intake === null)" },
   "src/lib/courses/facilitatorAsks/act.ts": { hits: 1, why: "a yes to an ask to facilitate, which is never made on an intake's run: a combined form's refusal at a full group" },
-  "src/lib/courses/moveRequest/facts.ts": { hits: 1, why: "placesLeftNow, the staff move's own places left on a run no intake names; an intake's run reads groupCountOf against groupSizeOf" },
+  "src/lib/courses/moveRequest/facts.ts": {
+    hits: 1,
+    why:
+      "placesLeftNow, the staff move's own places left: the stored count of places held against the group's own places, on a run no intake names, and on an intake's run " +
+      "where the request's page did not read the board (a viewer who cannot read it, or a request no longer waiting), where a group with no number of its own shows " +
+      "neither places left nor Full; wherever the board was read an intake's run reads groupCountOf against groupSizeOf",
+  },
   "src/app/api/courses/runs/[runId]/allocate/route.ts": { hits: 1, why: "the room left on a run no intake names, where a full group is refused; an intake's run never refuses for size" },
   "src/lib/courses/dueAt/roster.ts": { hits: 1, why: "a session's roster in one week (visitors in and out) against the group's own places: a one-week swap's count, not a group's" },
   "src/lib/applications/freedPlaces/rules.ts": { hits: 1, why: "the places a combined form's freed places can offer in a group" },
   "src/features/courses/fetchGroupPicker.ts": { hits: 1, why: "an open course's session picker, advisory, for a member choosing a session by themselves" },
-  "src/features/applications/groups/PeopleInGroups.tsx": { hits: 1, why: "a combined form's People in groups board: its own count and its own Full" },
+  "src/features/applications/groups/PeopleInGroups.tsx": {
+    hits: 2,
+    why: "a combined form's People in groups board: its own count, its own Full and a move's room left, from the people sitting in each column",
+  },
+  "src/features/applications/intakeReview/ReadyToSendScreen.tsx": { hits: 1, why: "the offers a batch of decisions would still send against the places the course has: no group" },
+  "src/features/courses/AllocationBoard.tsx": {
+    hits: 1,
+    why: "the run editor's allocation board: a column's people still on the run (no facilitator among them) against the group's own places, for its at-capacity mark; a group with no number of its own is never marked",
+  },
   "src/features/applications/groups/ringsModel.ts": { hits: 1, why: "the rings of a combined form's People in groups: the people sitting in the group against its places" },
   "src/app/api/admin/registrations/route.ts": { hits: 1, why: "a page of sign-ups against the page's size: no group" },
   "src/features/aiSurvey/Questions.tsx": { hits: 1, why: "a survey answer's ranked choices against the places a question ranks: no group" },
@@ -304,8 +341,15 @@ const SECOND_COUNTERS = {
 
 /** The names a second function counting one group would go by: "…GroupCount", "…ColumnCountOf", "countInGroup", "countGroupPeople", "headcountOf" and the like. */
 const COUNTER_NAME = /(?:group|column)count(?:of|for)?$|^count(?:of|in)?(?:group|column)(?:people|members|places)?$|^headcount/i;
-/** What a count would be set against: an identifier, or the last name of a property path, that is a size, a capacity or places. */
-const SIZE_NAME = /^(?:size|capacity|places)|Size|Capacity|Places/;
+/**
+ * What a count would be set against: an identifier, the last name of a
+ * property path, or the name of a function called, that is a size, a
+ * capacity, places or the intake's people in a group (`groupSizeOf(…)`,
+ * `group.capacity`, `settings.peoplePerGroup`).
+ */
+const SIZE_NAME = /^(?:size|capacity|places|peoplePerGroup)|Size|Capacity|Places|PeoplePerGroup/;
+/** A name that says facilitator. */
+const FACILITATOR = /facilitator/i;
 /** The operators that set one number against another. */
 const AGAINST = [
   ts.SyntaxKind.LessThanToken,
@@ -343,6 +387,52 @@ function readSource(file, text) {
     walk(node);
     return found;
   };
+  // ONE LEVEL OF ALIASING: a local initialised from an expression that names a facilitator, the stored
+  // counter or a list's length (`const staff = group.facilitatorUids`, `const held = group.memberCount`)
+  // is read, wherever it stands in its scope, as what it was initialised from. A name is looked up as the
+  // language looks it up, outwards from where it stands: a parameter of that name, or a local of that
+  // name initialised from anything else, is what it is, and is read no further (one level).
+  const binds = (name, target) =>
+    ts.isIdentifier(target)
+      ? target.text === name
+      : (ts.isObjectBindingPattern(target) || ts.isArrayBindingPattern(target)) && target.elements.some((element) => !ts.isOmittedExpression(element) && binds(name, element.name));
+  const declaredIn = (scope) => {
+    if (ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isModuleBlock(scope) || ts.isCaseClause(scope) || ts.isDefaultClause(scope)) {
+      return scope.statements.flatMap((statement) => (ts.isVariableStatement(statement) ? statement.declarationList.declarations : []));
+    }
+    if ((ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) && scope.initializer && ts.isVariableDeclarationList(scope.initializer)) return scope.initializer.declarations;
+    if (ts.isCatchClause(scope) && scope.variableDeclaration) return [scope.variableDeclaration];
+    return [];
+  };
+  const aliasOf = (identifier) => {
+    const name = identifier.text;
+    for (let scope = identifier.parent; scope; scope = scope.parent) {
+      if (ts.isFunctionLike(scope) && scope.parameters.some((parameter) => binds(name, parameter.name))) return null;
+      const declared = declaredIn(scope).find((declaration) => binds(name, declaration.name));
+      if (!declared) continue;
+      if (!ts.isIdentifier(declared.name) || !declared.initializer || ts.isArrowFunction(declared.initializer) || ts.isFunctionExpression(declared.initializer)) return null;
+      const from = names(declared.initializer);
+      return from.some((each) => FACILITATOR.test(each) || each === "memberCount" || each === "length") ? from : null;
+    }
+    return null;
+  };
+  // A name that stands for a value here: not a property's own name, nor the name a declaration gives.
+  const isReference = (identifier) => ts.isShorthandPropertyAssignment(identifier.parent) || identifier.parent.name !== identifier;
+  // Every identifier under a node with each alias among them read as what it was initialised from;
+  // `skip` leaves out what a call of the one count is handed.
+  const said = (node, { skip = false } = {}) => {
+    const found = [];
+    const walk = (each) => {
+      if (skip && ts.isCallExpression(each) && ts.isIdentifier(each.expression) && each.expression.text === "groupCountOf") return;
+      if (ts.isIdentifier(each) || ts.isPrivateIdentifier(each)) {
+        found.push(each.text);
+        if (ts.isIdentifier(each) && isReference(each)) found.push(...(aliasOf(each) ?? []));
+      }
+      ts.forEachChild(each, walk);
+    };
+    walk(node);
+    return found;
+  };
   // An operand with its brackets, `!`, `?? fallback` and `as` taken off.
   const bare = (node) => {
     let each = node;
@@ -354,17 +444,31 @@ function readSource(file, text) {
   };
   // The last name of a path (`group.capacity` is "capacity"), or an identifier's own.
   const lastName = (node) => (ts.isIdentifier(node) ? node.text : ts.isPropertyAccessExpression(node) ? node.name.text : null);
-  // Named a size: `capacity`, `places`, `peoplePerGroupSize` and the like; `.size` only of a group,
-  // a column or a board (`column.size`), never a set's or a map's own size.
+  // Named a size: `capacity`, `places`, `peoplePerGroup` and the like, or a call of a function so named
+  // (`groupSizeOf(…)`, `groupPlacesOf(…)`); `.size` only of a group, a column or a board (`column.size`),
+  // never a set's or a map's own size.
   const sized = (node) => {
+    if (ts.isCallExpression(node)) {
+      const callee = lastName(bare(node.expression));
+      return callee !== null && SIZE_NAME.test(callee);
+    }
     const name = lastName(node);
     if (name === null || !SIZE_NAME.test(name)) return false;
     if (name !== "size" || !ts.isPropertyAccessExpression(node)) return true;
     const owner = bare(node.expression);
     return !ts.isNewExpression(owner) && /group|column|board/i.test(lastName(owner) ?? "");
   };
-  // A count another way: the length of any list, or a group's stored counter, anywhere in the operand.
-  const isCountOperand = (node) => names(node).some((name) => name === "length" || name === "memberCount");
+  // A count another way: the length of any list, or a group's stored counter, anywhere in the operand or
+  // in a local it names; never what the one count is handed (`groupCountOf({ memberCount })` is the count).
+  const isCountOperand = (node) => said(node, { skip: true }).some((name) => name === "length" || name === "memberCount");
+  // A facilitator count is reported once, at its outermost: a sum, or a count kept, holding a set's size is one.
+  const reported = [];
+  const facilitatorHit = (node) => {
+    const start = node.getStart(source);
+    if (reported.some(([from, to]) => start >= from && node.end <= to)) return;
+    reported.push([start, node.end]);
+    out.facilitatorSums.push(`line ${line(node)}: ${node.getText(source).slice(0, 100)}`);
+  };
   const line = (node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
   const isSize = (specifier) => resolveImport(file, specifier, SRC) === SIZE_FILE;
   const visit = (node) => {
@@ -415,24 +519,26 @@ function readSource(file, text) {
         out.countsAgainstSize.push(`line ${line(node)}: ${node.getText(source).slice(0, 100)}`);
       }
     }
-    // A sum that adds a group's facilitators (any name with "facilitator" in it) to a count, the outermost sum once,
-    // whether it stands alone or is set straight against a size.
+    // A sum that adds a group's facilitators (a name with "facilitator" in it, or a local initialised from
+    // one) to a count, the outermost sum once, whether it stands alone or is set straight against a size.
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
       const inner = ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.PlusToken;
-      const said = names(node);
-      if (!inner && said.some((name) => /facilitator/i.test(name)) && said.some((name) => ["length", "size", "memberCount", "count"].includes(name))) {
-        out.facilitatorSums.push(`line ${line(node)}: ${node.getText(source).slice(0, 100)}`);
-      }
+      const read = said(node);
+      if (!inner && read.some((name) => FACILITATOR.test(name)) && read.some((name) => ["length", "size", "memberCount", "count"].includes(name))) facilitatorHit(node);
     }
-    // A count kept from a list that takes in facilitators: `const count = new Set([...group.facilitatorUids, ...seated]).size`.
+    // A count kept from a list that takes in facilitators: `const count = [...group.facilitatorUids, ...seated].length`.
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && /^count|Count/.test(node.name.text) && node.initializer && !ts.isBinaryExpression(node.initializer)) {
-      const said = names(node.initializer);
-      if (said.some((name) => /facilitator/i.test(name)) && said.some((name) => name === "length" || name === "size")) {
-        out.facilitatorSums.push(`line ${line(node)}: ${node.getText(source).slice(0, 100)}`);
-      }
+      const read = said(node.initializer);
+      if (read.some((name) => FACILITATOR.test(name)) && read.some((name) => name === "length" || name === "size")) facilitatorHit(node);
     }
-    // The one count handed a facilitator.
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "groupCountOf" && node.arguments.some((arg) => names(arg).some((name) => /facilitator/i.test(name)))) {
+    // The size of a new set whose elements name a facilitator, wherever it stands: `new Set([...group.facilitatorUids, ...seated]).size`.
+    if (ts.isPropertyAccessExpression(node) && node.name.text === "size") {
+      const owner = bare(node.expression);
+      const ofSet = ts.isNewExpression(owner) && ts.isIdentifier(owner.expression) && owner.expression.text === "Set";
+      if (ofSet && (owner.arguments ?? []).some((arg) => said(arg).some((name) => FACILITATOR.test(name)))) facilitatorHit(node);
+    }
+    // The one count handed a facilitator, by name or through a local initialised from one.
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "groupCountOf" && node.arguments.some((arg) => said(arg).some((name) => FACILITATOR.test(name)))) {
       out.facilitatorCounts.push(`line ${line(node)}: ${node.getText(source).slice(0, 100)}`);
     }
     ts.forEachChild(node, visit);
@@ -445,7 +551,7 @@ const readFile = (file) => readSource(file, readFileSync(file, "utf8"));
 
 const FILES = [...walkSource(SRC)].map((file) => ({ file, path: rel(file), read: readFile(file) }));
 
-/** Both directions of one allowlist: every hit allowed, every allowed entry still a hit. */
+/** Both directions of one allowlist: every hit allowed, every allowed entry still a hit, and by number where the list gives one. */
 function heldBothWays(label, hits, allowed, countOf = () => null) {
   const problems = [];
   for (const [path, found] of hits) {
@@ -458,6 +564,30 @@ function heldBothWays(label, hits, allowed, countOf = () => null) {
   }
   return problems;
 }
+
+/** The kinds of site the walk finds, each held both ways against its list, by number where the list gives one. */
+const KINDS = [
+  { label: "a column's list of names set against a size", found: "columnLists", allowed: COLUMN_LISTS },
+  { label: "a sum adding a group's facilitators to a count", found: "facilitatorSums", allowed: FACILITATOR_SUMS },
+  { label: "a call of the one count handed a facilitator", found: "facilitatorCounts", allowed: FACILITATOR_PLACED },
+  { label: "a count set against a size another way", found: "countsAgainstSize", allowed: COUNTS_AGAINST_A_SIZE },
+  { label: "a second function counting a group", found: "counters", allowed: SECOND_COUNTERS },
+];
+/** What one file holds of one kind (size.ts's own `groupCountOf` is the one counting function, not a second). */
+const hitsOf = (file, read, kind) => read[kind.found].filter((found) => !(kind.found === "counters" && file === SIZE_FILE && found.endsWith(": groupCountOf")));
+const numberOf = (kind, path) => (typeof kind.allowed[path] === "object" ? kind.allowed[path].hits : null);
+const problemsOf = (kind, files) =>
+  heldBothWays(
+    kind.label,
+    new Map(files.map(({ file, path, read }) => [path, hitsOf(file, read, kind)]).filter(([, found]) => found.length > 0)),
+    files.length === 1 ? Object.fromEntries(Object.entries(kind.allowed).filter(([path]) => path === files[0].path)) : kind.allowed,
+    (path) => numberOf(kind, path),
+  );
+/** One file's problems of every kind, as the walk of the tree would report them. */
+const problemsIn = (path, text) => {
+  const file = join(ROOT, path);
+  return KINDS.flatMap((kind) => problemsOf(kind, [{ file, path, read: readSource(file, text) }]));
+};
 
 describe("3. the guard: nothing in src works a group's count out a second way, and every reader of the size asks the one count", () => {
   test("the walk reads what it is looking at: size.ts and its readers are found, and nothing is left unresolved", () => {
@@ -497,23 +627,34 @@ describe("3. the guard: nothing in src works a group's count out a second way, a
   });
 
   test("no column's list of names is set against a size, no sum adds a group's facilitators, and there is no second counting function", () => {
-    const columns = new Map(FILES.filter((each) => each.read.columnLists.length > 0).map((each) => [each.path, each.read.columnLists]));
-    const sums = new Map(FILES.filter((each) => each.read.facilitatorSums.length > 0).map((each) => [each.path, each.read.facilitatorSums]));
-    const handed = new Map(FILES.filter((each) => each.read.facilitatorCounts.length > 0).map((each) => [each.path, each.read.facilitatorCounts]));
-    const against = new Map(FILES.filter((each) => each.read.countsAgainstSize.length > 0).map((each) => [each.path, each.read.countsAgainstSize]));
-    const counters = new Map(
-      FILES.map((each) => [each.path, each.read.counters.filter((found) => !(each.file === SIZE_FILE && found.endsWith(": groupCountOf")))]).filter(([, found]) => found.length > 0),
-    );
     assert.deepEqual(
-      [
-        ...heldBothWays("a column's list of names set against a size", columns, COLUMN_LISTS, (path) => COLUMN_LISTS[path]?.hits ?? null),
-        ...heldBothWays("a sum adding a group's facilitators to a count", sums, FACILITATOR_SUMS),
-        ...heldBothWays("a call of the one count handed a facilitator", handed, FACILITATOR_PLACED),
-        ...heldBothWays("a count set against a size another way", against, COUNTS_AGAINST_A_SIZE, (path) => COUNTS_AGAINST_A_SIZE[path]?.hits ?? null),
-        ...heldBothWays("a second function counting a group", counters, SECOND_COUNTERS),
-      ],
+      KINDS.flatMap((kind) => problemsOf(kind, FILES)),
       [],
     );
+  });
+
+  test("a change that once got through fails in the file it was made in: each file passes as it is and fails with the change", () => {
+    const [SUM, HANDED, AGAINST_SIZE] = [KINDS[1].label, KINDS[2].label, KINDS[3].label];
+    const CHANGES = [
+      // All groups: the board's old way, the facilitators and the places in one set, its size set straight against the size.
+      ["src/lib/courses/allGroups/load.ts", "const overOld = new Set([...group.facilitatorUids, ...placesInGroup({ group, places }).map((p) => p.uid)]).size > (size ?? 0);", [SUM]],
+      // Start a group: the facilitator handed in whether or not starting the group places them (a second such call where one is allowed).
+      ["src/features/applications/groups/StartGroupDialog.tsx", "const holdingAgain = groupCountOf({ holders: [...ticked, facilitatorUid] });", [HANDED]],
+      // A member's request: the facilitators under another name, added to the stored count and set against the intake's own size.
+      [
+        "src/lib/courses/moveRequest/facts.ts",
+        "function heldOf(group, settings) { const staff = group.facilitatorUids; const held = group.memberCount + staff.length; return held > settings.peoplePerGroup; }",
+        [SUM, AGAINST_SIZE],
+      ],
+      // The placing board's own file: its column's list set straight against a call of the size.
+      ["src/lib/applications/intakes/placing/model.ts", "const over = members.length > groupSizeOf(group, peoplePerGroup);", [AGAINST_SIZE]],
+    ];
+    for (const [path, change, kinds] of CHANGES) {
+      const text = readFileSync(join(ROOT, path), "utf8");
+      assert.deepEqual(problemsIn(path, text), [], `${path} as it is`);
+      const changed = problemsIn(path, `${text}\n${change}\n`);
+      for (const kind of kinds) assert.ok(changed.some((problem) => problem.startsWith(`${path}: `) && problem.includes(kind)), `${path} with "${change}": no "${kind}" in:\n${changed.join("\n")}`);
+    }
   });
 
   test("the walk finds each pattern it looks for, so a quiet pass means none is there", () => {
@@ -542,17 +683,34 @@ describe("3. the guard: nothing in src works a group's count out a second way, a
       ["const left = (group?.capacity ?? 0) - (group?.memberCount ?? 0);", { ...none, against: 1 }],
       ["const over = column.people.length > column.size;", { ...none, against: 1 }],
       ["const over = members.length > placesNumber;", { ...none, against: 1 }],
+      // A list's length against a CALL of the size, either way round.
+      ["const over = members.length > groupSizeOf(group, ppg);", { ...none, against: 1 }],
+      ["const over = column.members.length >= groupPlacesOf(group, sizing);", { ...none, against: 1 }],
+      ["const left = groupSizeOf(group, ppg) - members.length;", { ...none, against: 1 }],
+      // The stored counter against the intake's people in a group.
+      ["const full = group.memberCount >= settings.peoplePerGroup;", { ...none, against: 1 }],
+      // A set of facilitators and places: its size counted wherever it stands, once.
+      ["const overOld = new Set([...group.facilitatorUids, ...placed]).size > (size ?? 0);", { ...none, sums: 1 }],
+      ["const line = countOfWords(new Set([...facilitatorUids, ...seated]).size, size);", { ...none, sums: 1 }],
+      // One level of aliasing: a local read as what it was initialised from.
+      ["const staff = group.facilitatorUids; const held = group.memberCount + staff.length; const over = held > settings.peoplePerGroup;", { ...none, sums: 1, against: 1 }],
+      ["const held = group.memberCount; const full = held >= group.capacity;", { ...none, against: 1 }],
+      ["const placed = seated.filter((seat) => seat.active).length; const left = size - placed;", { ...none, against: 1 }],
+      ["const lead = facilitatorUid; const count = groupCountOf({ holders: [...ticked, lead] });", { ...none, handed: 1 }],
       // A column's list kept as a count, handed on as one, or worded.
       ["const count = members.length;", { ...none, columns: 1 }],
       ["const counted = { count: members.length };", { ...none, columns: 1 }],
       ["const line = countOfWords(members.length, size);", { ...none, columns: 1 }],
       // A second counting function by another name.
       ["function headcountOf(group) { return 0; }", { ...none, counters: 1 }],
-      // Not a count against a size: a set's own size, a list asked whether it is empty, a sentence about a facilitator.
+      // Not a count against a size: a set's own size, a list asked whether it is empty, a sentence about a facilitator,
+      // the one count itself (what it is handed is not another count), a local that is none of the three.
       ["const unique = new Set(ids).size === ids.length;", none],
       ["const missing = rows.length - confirmed.size;", none],
       ["const anyone = members.length > 0;", none],
       ['const said = "Facilitator: " + name;', none],
+      ["const over = groupCountOf({ memberCount: group.memberCount }) > groupSizeOf(group, ppg);", none],
+      ["const named = group.name; const full = named === places;", none],
     ];
     for (const [text, expected] of samples) assert.deepEqual(found(text), expected, text);
     assert.equal(readSample('import { groupCountOf as count } from "./size";').unresolved.length, 1, "an import under another name is reported");
