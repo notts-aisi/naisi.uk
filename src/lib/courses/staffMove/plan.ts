@@ -92,8 +92,11 @@ import {
  * with the facts as `intake`) a group's places are no wall, as on its
  * placing board: a group at or over its size is offered like any other and
  * never refused, and the board's own sentence for it is asked before the
- * press goes (`./size.ts`). On every other run a full group is refused,
- * exactly as before.
+ * press goes (`./size.ts`). There a group is counted once, as the board
+ * counts it (`BoardGroupSize`, handed in by the caller that read the board):
+ * the choice's "{n} people" and the group line's "which then has {n}" say
+ * the board's count, never the run's own seats beside it. On every other run
+ * a full group is refused, and every count is the run's, exactly as before.
  */
 
 /** A refusal: the status a route answers with and its one sentence. */
@@ -116,6 +119,14 @@ export type MoveFacts = {
    */
   intake: { termId: string; intakeId: string } | null;
 };
+
+/**
+ * One group as the intake's placing board counts it, on a run an intake
+ * names (`./size.ts`, from one read of the board): its count (everybody its
+ * column lists, facilitators first, each once), its size, and the board's
+ * own sentence for it when it is at or over that size.
+ */
+export type BoardGroupSize = { count: number; size: number; sentence: string | null };
 
 /** One choice under "Move to": a group of the run that still meets, other than theirs. */
 export type MoveChoice = { groupId: string; name: string; words: string; full: boolean };
@@ -313,23 +324,35 @@ export async function readMoveFacts(db: Firestore, runId: string, uid: string): 
 /**
  * The choices under "Move to": every group of the run that still meets but
  * theirs, Monday first. A full group is listed so and cannot be chosen,
- * except on a run an intake names, where every group can be chosen and one
- * at or over its size ends with the placing board's own sentence for it
- * (`sizeWords`, from `./size.ts`).
+ * except on a run an intake names, where every group can be chosen, its
+ * people are counted as the placing board counts them, and one at or over
+ * its size ends with the board's own sentence for it (`sizes`, from
+ * `./size.ts`; a group the board was not read for keeps the run's count).
  */
-export function moveChoices(facts: MoveFacts, sizeWords: ReadonlyMap<string, string> = new Map()): MoveChoice[] {
+export function moveChoices(facts: MoveFacts, sizes: ReadonlyMap<string, BoardGroupSize> = new Map()): MoveChoice[] {
   return facts.groups
     .filter((group) => !group.archived && group.id !== facts.from.id)
     .sort(compareGroupsByMeeting)
     .map((group) => {
       const full = facts.intake === null && group.capacity !== null && group.memberCount >= group.capacity;
+      const sentence = facts.intake === null ? null : (sizes.get(group.id)?.sentence ?? null);
       return {
         groupId: group.id,
         name: group.name.trim() || "Untitled group",
-        words: groupChoiceWords(lineFacts(group, facts.accounts, facts.person.uid), group.memberCount, full, facts.intake === null ? null : (sizeWords.get(group.id) ?? null)),
+        words: groupChoiceWords(lineFacts(group, facts.accounts, facts.person.uid), peopleNow(facts, group, sizes), full, sentence),
         full,
       };
     });
+}
+
+/**
+ * How many people `group` has, as the page beside it counts them: on a run
+ * an intake names, the placing board's count when the board was read for it;
+ * otherwise, and on every other run, the run's own count of seats.
+ */
+function peopleNow(facts: Pick<MoveFacts, "intake">, group: Pick<CourseGroupDoc, "id" | "memberCount">, sizes: ReadonlyMap<string, BoardGroupSize> | null): number {
+  const board = facts.intake === null ? null : (sizes?.get(group.id) ?? null);
+  return board ? board.count : group.memberCount;
 }
 
 /**
@@ -599,6 +622,8 @@ export async function planMove(
   toGroupId: string,
   actorUid: string,
   now: Date,
+  /** On a run an intake names, each group as the placing board counts it (`./size.ts`), for the group line's count. */
+  sizes: ReadonlyMap<string, BoardGroupSize> | null = null,
 ): Promise<MoveOutcome> {
   const target = targetOf(facts, toGroupId);
   if (!target.ok) return target;
@@ -650,8 +675,9 @@ export async function planMove(
   const lines: MoveLine[] = [
     {
       label: LINE_LABEL.group,
-      // On a run an intake names a group's places are no limit: its size is the warning's to say (`./size.ts`).
-      text: groupLineWords({ firstName: person.firstName, weekNumber, toName: to.name, then: to.memberCount + 1, capacity: facts.intake === null ? to.capacity : null }),
+      // On a run an intake names a group's places are no limit: its size is the warning's to say (`./size.ts`),
+      // and its count is the board's, the one the warning beside it says.
+      text: groupLineWords({ firstName: person.firstName, weekNumber, toName: to.name, then: peopleNow(facts, to, sizes) + 1, capacity: facts.intake === null ? to.capacity : null }),
     },
     {
       label: LINE_LABEL.work,

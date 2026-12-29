@@ -49,7 +49,9 @@ import {
  *  - in this group already: nothing moves;
  *  - in no group yet (on the run's list, or placed once and taken out of
  *    their group on the board): the appointment PLACES THEM IN THIS GROUP, as
- *    the board's own placement would, room permitting (`placementsFor`);
+ *    the board's own placement would, room permitting (`placementsFor`; on a
+ *    run an intake names a group's places are no wall, as on its placing
+ *    board, and the caller asks the board's size warning instead);
  *  - in another group: nothing is saved. The board decides where people sit,
  *    so they are moved there first, or made a facilitator of their own group;
  *  - holding no place on the run (or having left it): they facilitate as a
@@ -181,20 +183,23 @@ export async function onlineWordsGoWithPlacingIn(
  * place (its capacity counts every fellow in it, facilitators who hold a
  * place among them, as the board's does). `joinedWeekNumber` is the group's
  * own clock for a first row (`joinedWeekFor`), as the board's first
- * placement stamps it.
+ * placement stamps it. `placesNoWall` (a run an intake names, as the
+ * allocate route's own) takes the group's room out of it: nobody is refused
+ * for it, and the caller asks the placing board's size warning instead.
  */
 export function placementsFor(input: {
   group: { id: string; capacity: number | null; memberCount: number };
   added: readonly string[];
   seats: ReadonlyMap<string, SeatFacts>;
   joinedWeekNumber: number;
+  placesNoWall?: boolean;
 }): { ok: true; placing: Map<string, Placing> } | { ok: false; problem: SeatProblem } {
   const placing = new Map<string, Placing>();
   for (const uid of input.added) {
     const seat = seatFor(input.group.id, input.seats.get(uid) ?? { row: null, accepted: false });
     if (seat.kind === "elsewhere") return { ok: false, problem: { kind: "elsewhere", uid, groupId: seat.groupId } };
     if (seat.kind !== "place") continue;
-    if (input.group.capacity !== null && input.group.memberCount + placing.size >= input.group.capacity) {
+    if (input.placesNoWall !== true && input.group.capacity !== null && input.group.memberCount + placing.size >= input.group.capacity) {
       return { ok: false, problem: { kind: "full", uid } };
     }
     placing.set(uid, seat.row === "create" ? { row: "create", joinedWeekNumber: input.joinedWeekNumber } : { row: "update" });

@@ -8,9 +8,10 @@ import type { RunFacilitatorsPayload } from "@/app/api/courses/runs/[runId]/faci
 import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
 import InitialsChip from "@/components/ui/InitialsChip";
+import Notice from "@/components/ui/Notice";
 import PersonSelector from "@/components/ui/PersonSelector";
 import WeekChart from "@/features/applications/times/WeekChart";
-import { setGroupFacilitators } from "@/features/courses/courseMutations";
+import { GroupSizeAsked, setGroupFacilitators } from "@/features/courses/courseMutations";
 import { useHydrated } from "@/hooks/useHydrated";
 import { own } from "@/lib/applications/keys";
 import type { FacilitatorsModel, ViewChip, ViewGroup, ViewPerson } from "@/lib/courses/facilitatorAsks/load";
@@ -88,7 +89,10 @@ import styles from "./GroupFacilitators.module.css";
  * "Change" staffs a group by hand, as before asking existed, through the
  * group's own facilitators route (the run editor's), and emails nobody: an
  * incubator's lead takes its register that way, and somebody who said yes
- * and then cannot do it is taken off that way.
+ * and then cannot do it is taken off that way. On an intake's course the
+ * route may ask the placing board's size warning first (the group would go
+ * over its size): its sentence is drawn over Save, nothing is saved, and
+ * Save again says it was shown and goes through.
  */
 
 type Props = { runId: string };
@@ -211,6 +215,8 @@ export default function GroupFacilitators({ runId }: Props) {
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // The placing board's size warning the route asked for this change, drawn over Save: the next Save says it was shown.
+  const [sizeAsked, setSizeAsked] = useState<string | null>(null);
 
   useEffect(() => {
     if (!editing || candidates) return;
@@ -242,13 +248,16 @@ export default function GroupFacilitators({ runId }: Props) {
     setSaving(true);
     setProblem(null);
     try {
-      const { placed } = await setGroupFacilitators(editing.groupId, editing.uids);
+      const { placed } = await setGroupFacilitators(editing.groupId, editing.uids, sizeAsked !== null);
       const name = model?.groups.find((group) => group.id === editing.groupId)?.name || "The group";
       setEditing(null);
+      setSizeAsked(null);
       setSaved(changeSavedWords(name, placed));
       reload();
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : "That did not save. Try again.");
+      // The size warning asked is said once, over Save; anything else as a problem.
+      if (err instanceof GroupSizeAsked) setSizeAsked(err.message);
+      else setProblem(err instanceof Error ? err.message : "That did not save. Try again.");
     } finally {
       setSaving(false);
     }
@@ -639,7 +648,10 @@ export default function GroupFacilitators({ runId }: Props) {
                 <PersonSelector
                   users={users}
                   selected={editing.uids}
-                  onChange={(uids) => setEditing({ groupId: each.id, uids })}
+                  onChange={(uids) => {
+                    setSizeAsked(null);
+                    setEditing({ groupId: each.id, uids });
+                  }}
                   label={`Facilitators of ${each.name}`}
                   role="facilitator"
                   max={GROUP_FIELD_LIMITS.maxFacilitators}
@@ -654,6 +666,7 @@ export default function GroupFacilitators({ runId }: Props) {
                   {problem}
                 </p>
               )}
+              {sizeAsked && <Notice tone="warning">{sizeAsked}</Notice>}
               <div className={styles.actions}>
                 <Button onClick={() => void saveChange()} disabled={saving || !candidates}>
                   {saving ? "Saving…" : "Save"}
@@ -663,6 +676,7 @@ export default function GroupFacilitators({ runId }: Props) {
                   onClick={() => {
                     setEditing(null);
                     setProblem(null);
+                    setSizeAsked(null);
                   }}
                   disabled={saving}
                 >
@@ -742,6 +756,7 @@ export default function GroupFacilitators({ runId }: Props) {
                 onClick={() => {
                   setSaved(null);
                   setProblem(null);
+                  setSizeAsked(null);
                   setEditing({ groupId: each.id, uids: [...each.facilitatorUids] });
                 }}
                 disabled={editing !== null}
