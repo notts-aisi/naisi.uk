@@ -39,7 +39,7 @@ const codeOf = (path) => stripSource(readFileSync(join(REPO_ROOT, path), "utf8")
 // A pattern that has gone slow blocks the thread it runs on, so each probe
 // runs in a worker that is stopped at the limit (tests/lib/timeBox.mjs). What
 // a probe is held to is what it cost its own thread, read from the CPU time
-// it used, which a busy machine cannot add to (tests/lib/workCost.mjs).
+// it used, to which a busy machine cannot add a wait (tests/lib/workCost.mjs).
 const LIMIT_MS = 6000;
 const BOUND_MS = 250;
 

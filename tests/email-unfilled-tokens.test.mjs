@@ -895,7 +895,8 @@ describe("long hostile wording and rooms are answered in step with their length"
    * hundredths of one here, so a core many times slower passes and a wrong
    * shape does not. It is what the work cost its own thread, read from the
    * CPU time it used, not how long the clock ran alone, so a machine busy
-   * with other work adds nothing to it (tests/lib/workCost.mjs). Nothing here
+   * with other work adds no wait to it; a slower or shared core multiplies it,
+   * which three seconds has room for (tests/lib/workCost.mjs). Nothing here
    * prints what it was handed.
    */
   const N = 300_000;
