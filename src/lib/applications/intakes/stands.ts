@@ -90,8 +90,15 @@ export type StandsFacts = {
   week1: string | null;
   /** When the intake was made (its settings document's `createdAt`). */
   setUpOn: Date | null;
-  /** A place or an invitation has been sent on the intake (and not reversed). */
+  /** A place or an invitation has been sent on the intake (and not reversed). A place given by hand is neither. */
   offerSent: boolean;
+  /**
+   * Anybody has been given a place on the intake by any door: an offer or an invitation sent, or a place given by
+   * hand. On a course people join by invitation it moves the stage on as a sent invitation does; on a course people
+   * apply to it moves nothing (the stage asks `offerSent` there). The tabs read it too: Groups is offered once
+   * somebody holds a place to place.
+   */
+  placeGiven: boolean;
   run: StandsRun | null;
 };
 
@@ -160,7 +167,9 @@ export function stageOf(facts: StandsFacts, now: Date): IntakeStage {
   if (phase?.phase === "after") return "finished";
   if (run?.groupsOutAt) return "groups-out";
   const groups = run?.groupCount ?? 0;
-  if (facts.joinMode === "invitation") return facts.offerSent || groups > 0 ? "placing" : "setting-up";
+  // A course people join by invitation is placing once anybody holds a place on it: an invitation sent, or a place
+  // given by hand. A course people apply to moves on its applications and its offers alone.
+  if (facts.joinMode === "invitation") return facts.offerSent || facts.placeGiven || groups > 0 ? "placing" : "setting-up";
   switch (applicationsStandOf(facts).stand) {
     case "not-open":
       return facts.offerSent ? "placing" : "setting-up";

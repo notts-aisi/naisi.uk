@@ -52,12 +52,6 @@ export type IntakeStanding = {
   end: RunEnd | null;
   /** While a week is under way, how many are taking part (`readRunHeader`'s count); null otherwise. */
   takingPart: number | null;
-  /**
-   * Anybody has been given a place on the intake: an offer or an invitation sent, or a place given by hand. The tabs
-   * read it (Groups is offered once somebody holds a place to place); the stage reads `facts.offerSent` alone. False
-   * for a reviewer.
-   */
-  placeGiven: boolean;
 };
 
 /** A stored time as a Date, or null. */
@@ -112,13 +106,14 @@ function currentOf(run: CourseRunDoc, now: Date): NonNullable<StandsFacts["run"]
 const SENT_OUTCOMES = ["accept", "invitation"];
 
 /**
- * Whether any offer or invitation has been sent on the intake (`offerSent`,
- * which the stage reads), and whether anybody has been given a place at all
- * (`placeGiven`: an offer, an invitation, or a place given by hand, which the
- * tabs read). Two counts by the database, none read: every record whose
- * result is one of the two, and of those the ones given by hand (one more
- * equality). A place given by hand is no offer, so it never moves the stage.
- * A reversal clears the result, so a reversed send is no send.
+ * Whether any offer or invitation has been sent on the intake (`offerSent`),
+ * and whether anybody has been given a place at all (`placeGiven`: an offer,
+ * an invitation, or a place given by hand). The stage reads both (a place
+ * given by hand moves a course people join by invitation on, as an invitation
+ * does, and never a course people apply to); the tabs read `placeGiven`. Two
+ * counts by the database, none read: every record whose result is one of the
+ * two, and of those the ones given by hand (one more equality). A reversal
+ * clears the result, so a reversed send is no send.
  */
 async function offersSent(db: Firestore, termId: string, intakeId: string): Promise<{ offerSent: boolean; placeGiven: boolean }> {
   const [all, byHand] = await Promise.all([
@@ -210,6 +205,7 @@ export async function loadIntakeStanding(
     week1: view.week1,
     setUpOn: settingsMade,
     offerSent,
+    placeGiven,
     run: run
       ? {
           startDate: run.startDate,
@@ -227,7 +223,7 @@ export async function loadIntakeStanding(
   const stage = stageOf(facts, now);
 
   if (!staff) {
-    return { view, facts, stage, head: reviewerHeadLineOf(facts, view.places, now), run: null, groups: [], end: null, takingPart: null, placeGiven: false };
+    return { view, facts, stage, head: reviewerHeadLineOf(facts, view.places, now), run: null, groups: [], end: null, takingPart: null };
   }
   // What the head says beside the stage, read only at the stage that says it.
   const held = stage === "rolling" ? countPlaces(view.places, await readPlaceHolders(db, termId, intakeId), { termId, intakeId }).held : null;
@@ -238,5 +234,5 @@ export async function loadIntakeStanding(
     earlyRound,
     takingPart: header ? { people: header.takingPart, groups: header.groups } : null,
   });
-  return { view, facts, stage, head, run, groups, end, takingPart: header?.takingPart ?? null, placeGiven };
+  return { view, facts, stage, head, run, groups, end, takingPart: header?.takingPart ?? null };
 }
