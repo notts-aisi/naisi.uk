@@ -263,6 +263,11 @@ const READERS = {
       "not, ends the place their record holds, so the page stops saying they have one; it writes nothing and shows " +
       "nobody a placement or a group",
   },
+  "lib/courses/placeNoGroup/door.ts": {
+    kind: "told",
+    asks: 1,
+    why: "the door for a place with no group yet on an intake's run: the caller's own seat only, never shown. A seat Publish has told them about is the run gate's; an untold seat in a live group holds an accepted place, by the intake's own rule, and opens the course with nothing of its group",
+  },
   "lib/courses/weekOne/door.ts": {
     kind: "told",
     asks: 1,

@@ -90,7 +90,7 @@ const SeeAs = { week: await seeAsPage("weeks", "[n]", "page.tsx"), startHere: aw
 const seeAsRun = await loadTs(join("lib", "courses", "seeItAs", "run.ts"));
 const seeAsReader = await loadTs(join("lib", "courses", "seeItAs", "reader.ts"));
 const seeAsPayload = await loadTs(join("lib", "courses", "seeItAs", "payload.ts"));
-const YourSessionCard = (await loadTs(join("features", "courses", "placeNoGroup", "YourSessionCard.tsx"))).default;
+const YourSessionCard = (await loadTs(join("features", "courses", "YourSessionCard.tsx"))).default;
 const RunHome = (await loadTs(join("features", "courses", "RunHome.tsx"))).default;
 
 const appPath = (uid) => `intakeApplications/${TERM}__${INTAKE}__${uid}`;
@@ -337,7 +337,8 @@ describe("3. the overview: the course as somebody with a place, and nothing of a
   });
 
   test("everybody the door is shut to is refused, as before", async () => {
-    for (const who of ["uma", "gil", "ian", "pen", "rex", "tess", "nadia", "lloyd", "nobody"]) {
+    // The intake's lead is answered the course as staff (tests/course-intake-lead-reads-every-week.test.mjs).
+    for (const who of ["uma", "gil", "ian", "pen", "rex", "nadia", "lloyd", "nobody"]) {
       assert.equal((await overviewOf(who)).status, 403, who);
     }
     assert.equal((await overviewOf(null)).status, 401);
@@ -397,7 +398,7 @@ describe("5. the pages: the course's home, every week, Start here and the Glossa
         assert.equal(week.element.type.name, "WeekView");
         assert.equal(week.element.props.viewerRole, "learner");
         assert.equal(week.element.props.weekNumber, Number(n));
-        assert.equal(week.element.props.sharedNotes, null);
+        assert.deepEqual(week.element.props.sharedNotes, { sections: [] }, "no group's notes and never the run's comments");
         assert.equal("pairs" in week.element.props || "predictions" in week.element.props || "seeItAsHref" in week.element.props, false);
       }
       // A week past the plan's bounds goes home, as for anybody.

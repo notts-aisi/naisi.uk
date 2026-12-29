@@ -261,6 +261,16 @@ const READS_WITHOUT_A_LIST = new Map([
     },
   ],
   [
+    "src/lib/courses/placeNoGroup/door.ts",
+    {
+      why:
+        "The door for a place with no group yet reads the run's groups only to ask whether the caller facilitates a " +
+        "live one, and whether their seat's group still meets: it answers whether the course is open to one person, " +
+        "never a list of groups. A programme's page reaches it by way of the routes named by the week page's live " +
+        "writes (memberWritesLive.tsx), which the Attendance tab draws a group's shared notes inside.",
+    },
+  ],
+  [
     "src/lib/courses/weekOne/door.ts",
     {
       why:
