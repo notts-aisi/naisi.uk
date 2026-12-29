@@ -159,7 +159,14 @@ export async function POST(req: Request, ctx: Ctx) {
   }
 
   // On a run an intake names, the size warning the press says it was shown (see the note at the top).
-  const intake = await intakeNamingRun(db, runId);
+  // Whether one does is read from every term: a read that fails is answered as the put-back's own failure.
+  let intake: Awaited<ReturnType<typeof intakeNamingRun>>;
+  try {
+    intake = await intakeNamingRun(db, runId);
+  } catch (err) {
+    console.error("[courses reinstate] reading which intake names the run failed", runId, uid, err);
+    return NextResponse.json({ error: "Couldn't put them back on the course." }, { status: 500 });
+  }
   let seen: readonly PlacingWarningKind[] = [];
   if (intake) {
     let body: unknown = null;

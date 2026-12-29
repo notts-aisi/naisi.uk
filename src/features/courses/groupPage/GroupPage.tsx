@@ -779,6 +779,7 @@ export default function GroupPage({
               work={view.work}
               said={new Map(week.people.map((person) => [person.uid, person.said]))}
               facilitatorsApart={view.facilitatorsWithPlaces}
+              countsEveryPlace={view.countsEveryPlace}
               onRemind={(only) => open({ kind: "remind", weekNumber: week.weekNumber, only })}
               readBase={links.coursework ?? null}
               moveBase={links.move ?? null}
@@ -875,7 +876,7 @@ export default function GroupPage({
                   </tbody>
                 </table>
                 {view.facilitatorsWithPlaces.length > 0 && (
-                  <p className={styles.cardLine}>{W.facilitatorsApartLine(view.facilitatorsWithPlaces)}</p>
+                  <p className={styles.cardLine}>{W.facilitatorsApartLine(view.facilitatorsWithPlaces, view.countsEveryPlace)}</p>
                 )}
                 {week.people.some((person) => person.excuse) && <p className={styles.cardLine}>{S.WHAT_YOU_SEE}</p>}
               </section>

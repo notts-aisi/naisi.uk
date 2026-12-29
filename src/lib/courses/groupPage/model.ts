@@ -146,13 +146,23 @@ export type GroupPageView = {
   /** The group's fellows, never its facilitators: what the week's table lists, and whether it has anybody to list. */
   peopleCount: number;
   /**
-   * The header's "{n} people": everybody who holds a place in the group
-   * (`groupCountOf`), a facilitator who holds one among them. For the page's
-   * staff it is the Places row's own number; for a facilitator, the places
-   * Publish has told.
+   * The header's "{n} people". Where `countsEveryPlace`, everybody who holds a
+   * place in the group (`groupCountOf`), a facilitator who holds one among
+   * them: the Places row's own number. Everywhere else, the fellows
+   * (`peopleCount`), exactly as before.
    */
   peopleInGroup: number;
-  /** Facilitators who also hold a place in the group: listed apart from the week's table, with the facilitators. */
+  /**
+   * The header counts everybody who holds a place: on a run an intake names,
+   * for the page's staff (`places.courseSize` is set). Then the line under the
+   * list says a facilitator who holds a place is listed with the facilitators,
+   * and names only those the header lists (`facilitatorNames`). False on every
+   * other run, where the header counts the fellows and the line says "counted
+   * with the facilitators", both exactly as before; and on a facilitator's
+   * page, which reads no settings and draws neither.
+   */
+  countsEveryPlace: boolean;
+  /** Facilitators who also hold a place in the group: named apart from the week's table, with the facilitators (`facilitatorsApartLine`). */
   facilitatorsWithPlaces: string[];
   meets: {
     weekday: number;

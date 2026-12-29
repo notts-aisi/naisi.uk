@@ -6589,11 +6589,14 @@ spaces folded) writes nothing and closes the panel with nothing said
   this course · 6 in the group", and the hint "Leave it empty for the group
   size for this course, 15."); emptying it says "Group C now takes the group
   size for this course. Nobody was emailed." and History "Changed the places
-  from 8 to the group size for this course.". The page's header ("6 people")
-  is the Places row's own number for the page's staff: everybody who holds a
-  place in the group, a facilitator who holds one among them, who is listed
-  with the facilitators ("Rahul holds a place too, and is listed with the
-  facilitators."). What the programme's public page says about places is Settings',
+  from 8 to the group size for this course.". On such a run the page's
+  header ("6 people") is the Places row's own number for the page's staff:
+  everybody who holds a place in the group, a facilitator who holds one among
+  them, who is listed with the facilitators ("Rahul holds a place too, and is
+  listed with the facilitators."), a facilitator the header no longer lists
+  not named there. On any other run the header counts the group's people less
+  its facilitators, and the line says "counted with the facilitators", both
+  exactly as before. What the programme's public page says about places is Settings',
   under Dates and places, and is never copied onto a group. The number passes
   Times' rule (`placesProblem`: at least one, then `groupCapacityError`, at most
   40 and none left out on an open-enrolment run, whose hint then does not

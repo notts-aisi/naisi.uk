@@ -57,8 +57,11 @@
  *    group, the same number the placing board says. ONE SIZE beside it: on an
  *    intake's run a group with an empty Places has the course's people in a
  *    group, on All groups, the card and the group's page as on the board; a
- *    combined form's run keeps its own number and "No limit". The group
- *    page's header says its Places row's number.
+ *    combined form's run keeps its own number and "No limit". On an
+ *    intake's run the group page's header says its Places row's number; on a
+ *    combined form's run it counts the fellows and its line says a
+ *    co-facilitator who holds a place is "counted with the facilitators",
+ *    exactly as before.
  * 8. PUTTING SOMEBODY BACK: on an intake's run a group at its size asks the
  *    board's warning and goes on a yes, never refused for size; a track lead
  *    is asked nothing; a change inside the write is found there; a combined
@@ -1018,8 +1021,8 @@ describe("7b. a group's size beside its count: on an intake's run an empty Place
   const runOf = (runId = SPRING) => normalizeCourseRun(runId, read(`courseRuns/${runId}`));
   const allGroupsRow = async (groupId, runId = SPRING) =>
     (await loadAllGroups(world.db, { run: runOf(runId), viewer: made.sessionOf("zach"), now: new Date() })).rows.find((row) => row.id === groupId);
-  const pageOf = (groupId, viewer = "admin", viewerUid = "zach") =>
-    loadGroupPage(world.db, { run: runOf(), group: normalizeCourseGroup(groupId, groupOf(groupId)), viewer, viewerUid, now: new Date() });
+  const pageOf = (groupId, viewer = "admin", viewerUid = "zach", runId = SPRING) =>
+    loadGroupPage(world.db, { run: runOf(runId), group: normalizeCourseGroup(groupId, groupOf(groupId)), viewer, viewerUid, now: new Date() });
   /** Group Mon with no number of its own, on a course whose people in a group is 3. */
   const emptyPlaces = (peoplePerGroup = 3) => {
     begin();
@@ -1088,10 +1091,34 @@ describe("7b. a group's size beside its count: on an intake's run an empty Place
     // Hal, who sits in Group Thu, named its facilitator: counted in the header as on its Places row, listed with the facilitators.
     world.db.poke(`courseGroups/${G.thu}`, { facilitatorUids: ["hal"] });
     const thu = await pageOf(G.thu);
-    assert.deepEqual([thu.peopleInGroup, thu.places.inGroup, thu.peopleCount], [1, 1, 0], "the header and the Places row say 1; the week's table lists nobody but its facilitator");
-    assert.deepEqual(thu.facilitatorsWithPlaces, ["Hal"], "named as the page names people");
-    assert.equal(groupPageWords.facilitatorsApartLine(thu.facilitatorsWithPlaces), "Hal holds a place too, and is listed with the facilitators.");
+    assert.deepEqual([thu.countsEveryPlace, thu.peopleInGroup, thu.places.inGroup, thu.peopleCount], [true, 1, 1, 0], "the header and the Places row say 1; the week's table lists nobody but its facilitator");
+    assert.deepEqual([thu.facilitatorNames, thu.facilitatorsWithPlaces], [["Hal Rook"], ["Hal"]], "listed in the header, and named as the page names people");
+    assert.equal(groupPageWords.facilitatorsApartLine(thu.facilitatorsWithPlaces, thu.countsEveryPlace), "Hal holds a place too, and is listed with the facilitators.");
     assert.equal(groupPageWords.groupPeopleWords(thu.peopleInGroup), "1 person");
+    // Hal's account no longer approved: the header still counts the place, lists no facilitator, and the line names nobody it does not list.
+    world.db.poke("users/hal", { role: "rejected" });
+    const lapsed = await pageOf(G.thu);
+    assert.deepEqual([lapsed.peopleInGroup, lapsed.facilitatorNames, lapsed.facilitatorsWithPlaces], [1, [], []]);
+  });
+
+  test("a combined form's group page reads exactly as before: a co-facilitator who holds a place is left out of the header's count and counted with the facilitators", async () => {
+    begin();
+    // Group Monday on Autumn's run: Claudia facilitates it holding no place; Ada and Eli placed in it, and Hal placed in it and named its facilitator too.
+    for (const uid of ["ada", "eli", "hal"]) world.db.seed(`courseEnrolments/${RUN.agi}__${uid}`, { ...seat(uid, GROUP.monday), runId: RUN.agi });
+    world.db.poke(`courseGroups/${GROUP.monday}`, { facilitatorUids: ["claudia", "hal"], memberCount: 3 });
+    const page = await pageOf(GROUP.monday, "admin", "zach", RUN.agi);
+    assert.deepEqual(
+      [page.countsEveryPlace, page.places.courseSize, page.places.inGroup, page.peopleCount, page.peopleInGroup],
+      [false, null, 3, 2, 2],
+      "its Places row counts Hal's place, and its header the fellows, as before",
+    );
+    assert.equal(groupPageWords.groupPeopleWords(page.peopleInGroup), "2 people");
+    assert.deepEqual(page.facilitatorsWithPlaces, ["Hal"]);
+    assert.equal(groupPageWords.facilitatorsApartLine(page.facilitatorsWithPlaces, page.countsEveryPlace), "Hal holds a place too, and is counted with the facilitators.");
+    assert.equal(groupPageWords.facilitatorsApartLine(["Claudia", "Hal"], false), "Claudia and Hal hold places too, and are counted with the facilitators.");
+    // Hal's account no longer approved: named in the line there all the same, as before.
+    world.db.poke("users/hal", { role: "rejected" });
+    assert.deepEqual((await pageOf(GROUP.monday, "admin", "zach", RUN.agi)).facilitatorsWithPlaces, ["Hal"]);
   });
 
   test("emptying a group's Places on an intake's run says it takes the course's size, in the sentence and in History; a combined form's says no limit, as before", async () => {
@@ -1187,5 +1214,23 @@ describe("8. putting somebody back in the group they left: on an intake's run as
       );
     }
     assert.equal(everything(), before);
+  });
+
+  test("the terms that say which intake names the run cannot be read: the route's own sentence, nothing written, on either kind of run", async (t) => {
+    t.mock.method(console, "error", () => {});
+    for (const runId of [SPRING, RUN.agi]) {
+      leftThu();
+      world.db.seed(`courseEnrolments/${RUN.agi}__ada`, { ...seat("ada", GROUP.monday, { status: "withdrawn", selfEnrolled: true }), runId: RUN.agi });
+      const before = everything();
+      const collection = world.db.collection.bind(world.db);
+      const broken = t.mock.method(world.db, "collection", (path) => {
+        if (path === "admissionRounds") throw new Error("the terms could not be read");
+        return collection(path);
+      });
+      const failed = await putBack("zach", "ada", { warningsSeen: ["size"] }, runId);
+      broken.mock.restore();
+      assert.deepEqual([failed.status, failed.body], [500, { error: "Couldn't put them back on the course." }], runId);
+      assert.equal(everything(), before, `${runId}: nothing written`);
+    }
   });
 });

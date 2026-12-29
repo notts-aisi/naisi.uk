@@ -48,6 +48,7 @@ export default function WeekWorkCard({
   work,
   said,
   facilitatorsApart,
+  countsEveryPlace = false,
   onRemind,
   readBase = null,
   moveBase = null,
@@ -62,6 +63,8 @@ export default function WeekWorkCard({
   said: ReadonlyMap<string, W.WeekSaid>;
   /** The facilitators who also hold a place, named under the table. */
   facilitatorsApart: readonly string[];
+  /** The page's header counts everybody who holds a place (a run an intake names), so they are "listed" with the facilitators, not "counted" (`facilitatorsApartLine`). */
+  countsEveryPlace?: boolean;
   /** Open Remind: for everybody whose week isn't done, or one person. */
   onRemind: (only: { uid: string; firstName: string } | null) => void;
   /**
@@ -241,7 +244,7 @@ export default function WeekWorkCard({
           </table>
         </div>
         {joinsLater && joinsLater.length > 0 && <div className={styles.joinsLaterList}>{joinsLater}</div>}
-        {facilitatorsApart.length > 0 && <p className={styles.cardLine}>{W.facilitatorsApartLine(facilitatorsApart)}</p>}
+        {facilitatorsApart.length > 0 && <p className={styles.cardLine}>{W.facilitatorsApartLine(facilitatorsApart, countsEveryPlace)}</p>}
       </section>
 
       {late.length > 0 && (

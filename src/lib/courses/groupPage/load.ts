@@ -343,6 +343,9 @@ export async function loadGroupPage(
     const person = names.get(uid);
     return person && isNamedWithStanding(standingUserOf(uid, person.data), "courseGroups.facilitatorUids", group.facilitatorUids);
   });
+  // The header counts everybody who holds a place only on a run an intake names, read for the page's
+  // staff; on every other run it counts the fellows, and the line under the list reads, exactly as before.
+  const countsEveryPlace = places !== null && places.courseSize !== null;
   const nameOf = (uid: string) => names.get(uid)?.goesBy ?? "";
   const anyName = (uid: string) => names.get(uid)?.full || "NAISI member";
 
@@ -518,9 +521,17 @@ export async function loadGroupPage(
     facilitatorNames: standingFacilitators.map((uid) => names.get(uid)?.full ?? "").filter(Boolean),
     facilitatorFirstNames: standingFacilitators.map((uid) => names.get(uid)?.first ?? "").filter(Boolean),
     peopleCount: fellows.length,
-    // The header's count: everybody who holds a place in it, as its Places row counts them for the page's staff.
-    peopleInGroup: places ? places.inGroup : groupCountOf({ holders: seats.map((seat) => seat.uid) }),
-    facilitatorsWithPlaces: staff ? placedFacilitators.map((seat) => nameOf(seat.uid)).filter(Boolean) : [],
+    // The header's count: on a run an intake names, everybody who holds a place in it, as its Places row
+    // counts them; on every other run (and on a facilitator's page, which draws no header) the fellows, as before.
+    peopleInGroup: countsEveryPlace && places ? places.inGroup : fellows.length,
+    countsEveryPlace,
+    // Where the line says "listed with the facilitators", it names only the facilitators the header lists.
+    facilitatorsWithPlaces: staff
+      ? placedFacilitators
+          .filter((seat) => !countsEveryPlace || standingFacilitators.includes(seat.uid))
+          .map((seat) => nameOf(seat.uid))
+          .filter(Boolean)
+      : [],
     meets: {
       weekday: group.session.weekday,
       hhmm: group.session.startTimeLocal,

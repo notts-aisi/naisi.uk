@@ -267,10 +267,17 @@ export const REMIND = "Remind";
 export const PERSON = "Person";
 export const THIS_SESSION = "This session";
 
-/** Under the list: who holds a place and is listed apart from it, and why. */
-export function facilitatorsApartLine(names: readonly string[]): string {
+/**
+ * Under the list: who holds a place and is named apart from it, and why.
+ * Where the header counts everybody who holds a place (`countsEveryPlace`, a
+ * run an intake names) they are among its people and listed with the
+ * facilitators; on every other run they are counted with the facilitators,
+ * as the line has always said there.
+ */
+export function facilitatorsApartLine(names: readonly string[], countsEveryPlace: boolean): string {
   if (names.length === 0) return "";
-  return `${namesWords(names)} ${names.length === 1 ? "holds a place too, and is listed with the facilitators" : "hold places too, and are listed with the facilitators"}.`;
+  const how = countsEveryPlace ? "listed" : "counted";
+  return `${namesWords(names)} ${names.length === 1 ? `holds a place too, and is ${how} with the facilitators` : `hold places too, and are ${how} with the facilitators`}.`;
 }
 
 /** No weeks to show: the run has no start date or the group no time. */
