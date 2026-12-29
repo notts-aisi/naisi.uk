@@ -180,6 +180,7 @@ const askEmailLib = await w.lib("applications", "intakes", "whenFree", "askEmail
 const askTestLib = await w.lib("applications", "intakes", "whenFree", "askTest.ts");
 const timesLib = await w.lib("applications", "intakes", "apply", "timesOnFile.ts");
 const byHandEmail = await w.lib("applications", "intakes", "byHand", "email.ts");
+const whenFreeWords = await w.lib("applications", "intakes", "whenFree", "words.ts");
 
 // ---------------------------------------------------------------------------
 // The world
@@ -1758,6 +1759,26 @@ describe("11. somebody added by hand is asked when they are free, and the page t
       assert.equal((await w.call(who, R.ask.POST, P(), { body: { emails: 2 } })).status, 200, who);
       assert.equal(world.mail.length, 2);
     }
+  });
+
+  test("after the test, staff are told it went as two emails and which is which, in the form the other two-email tests are said in", async () => {
+    fresh();
+    const tested = await w.call("tess", R.askTest.POST, P(), {});
+    assert.equal(tested.status, 200, JSON.stringify(tested.body));
+    assert.equal(
+      whenFreeWords.askTestSentWords(tested.body.sentTo),
+      "Test sent to tess@example.com, as two emails: one for somebody with times on file, and one for somebody without. Nobody else was emailed.",
+    );
+    // The order the sentence names them in is the order they went in.
+    const [first, second] = await Promise.all(world.mail.map(async (mail) => textOf(await render(mail.react))));
+    assert.ok(first.includes("Check my times and campuses") && second.includes("Add my times and campuses"));
+    // The tab that presses it says that sentence; the placing board's test of its one email keeps its own.
+    const tab = stripSource(readFileSync(join(ROOT, "src/features/applications/groups/WhenPeopleFree.tsx"), "utf8"));
+    assert.match(tab, /setTestNote\(askTestSentWords\(/);
+    assert.doesNotMatch(tab, /\btestSentWords\(/);
+    const board = stripSource(readFileSync(join(ROOT, "src/features/applications/groups/PlacingBoard.tsx"), "utf8"));
+    assert.match(board, /setNote\(testSentWords\(/);
+    assert.equal(whenFreeWords.testSentWords("tess@example.com"), "Test sent to tess@example.com. Nobody else was emailed.");
   });
 
   test("a test whose second email did not go is not recorded, and the press stays refused", async () => {
