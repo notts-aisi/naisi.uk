@@ -377,11 +377,10 @@ export function sessionReminderVerdict(input: {
     // The one meaning of done: a week done has nothing to list.
     if (weekDone({ tasks: week.tasks, state: own.state, submitted: state.submittedAt !== null, asks: week.asks })) continue;
     // Nor one where a part waits on the facilitator's slip and nothing else is on the list: nothing of theirs to chase.
-    const left = weekLeft({ blocks: week.blocks, tasks: week.tasks, state: own.state, wordRule: week.wordRule });
-    if (nothingLeftButSlips(left, waitingOf(week.blocks, own.state))) continue;
+    if (nothingLeftButSlips(weekLeft({ blocks: week.blocks, tasks: week.tasks, state: own.state, wordRule: week.wordRule }), waitingOf(week.blocks, own.state))) continue;
     remind.push({
       weekNumber: week.weekNumber,
-      left,
+      left: weekLeft({ blocks: week.blocks, tasks: week.tasks, state: own.state, wordRule: week.wordRule }),
       writes: week.writes,
     });
   }

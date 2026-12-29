@@ -11851,7 +11851,9 @@ describe("v21 says the reminders before a session go to everybody due at it, wit
   });
 
   test("what's left of that week's work if anything is: the check's own lines, a written answer not sent yet, only for a week not done", () => {
-    assert.match(job, /left: weekLeft\(\{ blocks: week\.blocks, tasks: week\.tasks, state: own\.state \}\),/);
+    // CHANGED ON PURPOSE: what is left is now read by the course's word rule (an answer over its most is
+    // listed only on a combined form's course); the same list, the same lines.
+    assert.match(job, /left: weekLeft\(\{ blocks: week\.blocks, tasks: week\.tasks, state: own\.state, wordRule: week\.wordRule \}\),/);
     assert.match(words, /const lines = left\.items\.map\(notDoneWords\);/);
     assert.match(words, /if \(left\.notSent\) lines\.push\(ANSWER_NOT_SENT_YET\);/);
     assert.match(words, /export const ANSWER_NOT_SENT_YET = "Your written answer isn’t sent yet\.";/);
@@ -11859,7 +11861,9 @@ describe("v21 says the reminders before a session go to everybody due at it, wit
     const listed = job.indexOf("remind.push({");
     assert.ok(done > 0 && listed > done, "a week that is done is listed");
     // Nor a week where a part waits on the facilitator's slip and the very list it would print names nothing else.
-    const waits = job.indexOf("if (nothingLeftButSlips(weekLeft({ blocks: week.blocks, tasks: week.tasks, state: own.state }), waitingOf(week.blocks, own.state))) continue;");
+    const waits = job.indexOf(
+      "if (nothingLeftButSlips(weekLeft({ blocks: week.blocks, tasks: week.tasks, state: own.state, wordRule: week.wordRule }), waitingOf(week.blocks, own.state))) continue;",
+    );
     assert.ok(waits > done && listed > waits, "a week where only a slip not given yet is left is listed");
     assert.match(model, /return parts\.length > 0 && left\.items\.length === 0 && !left\.notSent;/, "held back for anything but an empty list");
   });

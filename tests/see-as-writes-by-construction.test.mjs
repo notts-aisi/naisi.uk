@@ -365,6 +365,10 @@ const PINNED_RULES = {
     importers: { "src/lib/courses/predictions/view.ts": ["cardOpenTo", "weekPublishedTo"] },
     why: "the sealed predictions card's own clock, asked of a taker handed in: it reads the run's week and the group's sessions; its other half, who has a card, reads the caller's own seat and is not called",
   },
+  "src/lib/applications/intakes/placing/intakeRun.ts": {
+    importers: { "src/lib/courses/wordRuleOfRun.ts": ["runNamedByIntake"] },
+    why: "whether an intake of a per-course term names the run, which decides the course's word rule (what a written answer's fewest and most stop), asked as the member's own page asks it: it reads every term and the programmes on them, and nobody's seat or application",
+  },
   "src/lib/courses/registerAccess.ts": {
     importers: { "src/features/courses/guide/door.ts": ["displayNameOf"] },
     why: "a person's name as their user document gives it, a pure function the guide's door takes to name a group's facilitators; the module's readers of a seat and a register row are not called",
