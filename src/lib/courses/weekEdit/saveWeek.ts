@@ -16,12 +16,12 @@ import {
   type ItemKind,
   type SourceBlock,
   type WeekBlock,
-  type WeekItem,
 } from "../weekBlocks/model";
 import { safeSourceUrl } from "../weekBlocks/prose";
 import { SUMMARY_LONG, TITLE_EMPTY, TITLE_LONG } from "../weekSettings/words";
 import { compareWeeks, comparisonLine } from "./compare";
-import { READING_CHOICES, linkChanged, type ReadingChoice } from "./model";
+import { READING_CHOICES, fingerprintOf, linkChanged, weekFingerprint, type ReadingChoice } from "./model";
+import { lostOnSave, type HeldWork, type LostRow, type Replaced } from "./stillShown";
 import { EDIT_REFUSAL, HISTORY_WORDS, SAVE_WORDS, type TakeOutLine } from "./words";
 
 /**
@@ -35,18 +35,22 @@ import { EDIT_REFUSAL, HISTORY_WORDS, SAVE_WORDS, type TakeOutLine } from "./wor
  * waits and nothing is approved. This module decides what that Save is:
  *
  *  1. THE BODY: the blocks as the editor holds them, the week's title and its
- *     one-line summary, and the mark of the week the editor opened (the
- *     week's fingerprint as the editor's own read hands it over), with, when
- *     asked for, the number the one question showed and, for each reading
- *     whose link changed, which of the two it is.
+ *     one-line summary, and the mark of the week the editor opened
+ *     (`saveMarkOf`: its title, its summary and its blocks, so a Save from a
+ *     week whose title or summary changed since is refused as one whose
+ *     blocks changed is), with, when asked for, the mark the one question
+ *     came with and, for each reading whose link changed, which of the two
+ *     it is.
  *  2. THE IDS (`settleIds`). People's ticks and answers hang on the ids in a
- *     week, so an edit and a move keep every one. Each id sent is checked:
- *     well formed, used once in the week, and never already used in this
- *     week, as it is stored or in any version in its history, for a
- *     different kind of thing. One that fails gets a new id with its kind's
- *     prefix (`newWeekItemId`, the function the page mints with), and the
- *     answer says which and where, so the page can follow. A thing with no
- *     id gets one here. An id stored as one kind that arrives as another is
+ *     week, so an edit and a move keep every one. An id is kept only when the
+ *     week as stored holds it now, for the same kind of thing. Any other id
+ *     sent (one the page made for something new, one copied from another
+ *     week, another run or a group's own copy, one this week held only in an
+ *     earlier version) gets a new id with its kind's prefix
+ *     (`newWeekItemId`), as one that is missing, unusable or used twice in
+ *     the week does, and the answer says which and where, so the page can
+ *     follow. So a tick or a note keyed on an id from elsewhere is never read
+ *     against this week. An id stored as one kind that arrives as another is
  *     a change of kind: the stored thing is taken out (and asked about) and
  *     the new one gets a new id. What points at a re-minted id inside the
  *     week (This week's covers, a talk's pack) follows it.
@@ -62,18 +66,26 @@ import { EDIT_REFUSAL, HISTORY_WORDS, SAVE_WORDS, type TakeOutLine } from "./wor
  *     held to the paste's checks (`weekBlocksProblems`; only a problem the
  *     Save brings refuses it) and the paste's refusal of facilitator
  *     material. Text is the week's typed runs, never HTML.
- *  5. THE ONE QUESTION (`takeOutOf`). A Save that would take out, or change
- *     the kind of, anything somebody has done something on (ticked, written
- *     in, sent, finished, left a link in, picked, been given) is refused
- *     until it carries the total it was shown: for each block, its kind, its
- *     title or first words and how many people. The route works it out
- *     again from what is stored at every Save, and a total that differs
- *     asks again. Nothing is deleted: their ticks and answers stay where
- *     they are stored, no page shows them while the block is gone, and a
- *     restore of the version before brings the block back with its ids.
+ *  5. THE ONE QUESTION (`takeOutOf`, on `lostOnSave` in `stillShown.ts`). A
+ *     Save after which anything a person made in the week would no longer
+ *     be shown to them where it was (a block taken out or turned into
+ *     another kind, a different reading in a source's place, something
+ *     inside a block taken out or moved to a block where it is not found,
+ *     a block whose way of being answered no longer fits what is stored) is
+ *     refused until it carries the mark the question came with: for each
+ *     block, its kind, its title or first words and how many people, never
+ *     who. The mark is worked out from exactly that list, so the yes is to
+ *     that list and no other. The route works it out again from what is
+ *     stored at every Save, and a list that differs asks again. Nothing is
+ *     deleted: what people did stays where it is stored, no page shows it
+ *     while it is not found, and a restore of the version before brings it
+ *     back.
  *  6. A WRITTEN ANSWER'S DUE RULE stays as it is once anybody has sent it
  *     (`dueChangedAfterSent`), as it does in the Change panel: it decides
- *     whether the answers already sent were late.
+ *     whether the answers already sent were late. And a written answer
+ *     somebody has written in never changes between one box and labelled
+ *     boxes (`writtenAnswerReshaped`): the answer's own route keeps one
+ *     shape at a time, so their words would not survive their next save.
  *  7. THE HISTORY'S ONE LINE (`saveLine`): the comparison of the week before
  *     and after (`compare.ts`), then a new title or summary.
  *
@@ -94,15 +106,29 @@ function asRaw(value: unknown): Raw | null {
 /** The longest body a Save may send, before it is read: twice what a week's blocks may hold, and room for the rest. */
 export const MAX_SAVE_CHARS = L.maxWeekBlocksChars * 2 + 20_000;
 
+/** A mark: sixteen hex characters. */
+const MARK = /^[0-9a-f]{16}$/;
+
+/**
+ * The mark a Save carries of the week the editor opened: its title, its
+ * one-line summary and its blocks, as stored. Everything a Save writes, so a
+ * Save from a week that changed since in any of them is refused. Pure: the
+ * editor's page works it out from the week it loaded (`loadEditWeek`), and a
+ * Save's answer hands back the new one.
+ */
+export function saveMarkOf(week: { title: string; summary: string; blocks: readonly WeekBlock[] }): string {
+  return fingerprintOf([week.title, week.summary, weekFingerprint(week.blocks)]);
+}
+
 export type SaveBody = {
-  /** The week's fingerprint as the editor opened it (`weekFingerprint`, the editor's read's `fingerprint`). */
+  /** The mark of the week as the editor opened it (`saveMarkOf`). */
   mark: string;
   title: string;
   summary: string;
   /** The blocks as the page holds them, not yet read. */
   blocks: unknown[];
-  /** The total the one question showed, sent with the yes; null before anybody was asked. */
-  confirmTakesOut: number | null;
+  /** The mark the one question came with (`confirmMarkOf`), sent with the yes; null before anybody was asked. */
+  confirmTakesOut: string | null;
   /** For each reading whose link changed, by its id: the same reading at a new address, or a different one. */
   readings: Map<string, ReadingChoice>;
 };
@@ -111,11 +137,11 @@ export type SaveBody = {
 export function parseSaveBody(raw: unknown): SaveBody | { error: string } {
   const body = asRaw(raw);
   if (!body) return { error: SAVE_WORDS.body };
-  if (typeof body.mark !== "string" || !/^[0-9a-f]{16}$/.test(body.mark)) return { error: SAVE_WORDS.mark };
+  if (typeof body.mark !== "string" || !MARK.test(body.mark)) return { error: SAVE_WORDS.mark };
   if (typeof body.title !== "string" || typeof body.summary !== "string") return { error: SAVE_WORDS.body };
   if (!Array.isArray(body.blocks)) return { error: SAVE_WORDS.blocks };
   const confirm = body.confirmTakesOut;
-  if (confirm !== undefined && confirm !== null && !(typeof confirm === "number" && Number.isInteger(confirm) && confirm >= 0)) {
+  if (confirm !== undefined && confirm !== null && !(typeof confirm === "string" && MARK.test(confirm))) {
     return { error: SAVE_WORDS.confirm };
   }
   const readings = new Map<string, ReadingChoice>();
@@ -132,7 +158,7 @@ export function parseSaveBody(raw: unknown): SaveBody | { error: string } {
     title: body.title,
     summary: body.summary,
     blocks: body.blocks,
-    confirmTakesOut: typeof confirm === "number" ? confirm : null,
+    confirmTakesOut: typeof confirm === "string" ? confirm : null,
     readings,
   };
 }
@@ -151,8 +177,15 @@ export function titleAndSummary(body: Pick<SaveBody, "title" | "summary">): { ok
 // 2 and 3. The ids, and a reading's new link
 // ---------------------------------------------------------------------------
 
-/** Why an id was replaced: none sent, not one the site can use, used twice, once used for another kind of thing, a different reading. */
-export type ReMintReason = "none" | "unusable" | "repeated" | "otherKind" | "differentReading";
+/**
+ * Why an id was replaced: none sent; not one the site can use; used twice in
+ * the week; not held by the week as stored (something new, or an id from
+ * elsewhere); held by the week for another kind of thing; a different reading.
+ */
+export type ReMintReason = "none" | "unusable" | "repeated" | "notHere" | "otherKind" | "differentReading";
+
+/** The reasons the Save says in words (`SAVE_WORDS.reminted`): an id that came wrong, not one the page made for something new. */
+export const SAID_REMINTS: readonly ReMintReason[] = ["unusable", "repeated", "otherKind"];
 
 export type ReMinted = {
   /** Where it is in the blocks as sent, as a JSON pointer: "/4/blocks/0/prompts/1". */
@@ -231,14 +264,14 @@ function prefixFor(kind: ItemKind): IdPrefix {
 export type SettledIds = { ok: true; blocks: unknown[]; reminted: ReMinted[] } | { ok: false; error: string };
 
 /**
- * Settle the ids of the blocks a Save sends against the week as stored and
- * every id its history has held (`itemKindsInHistory`). See the module's
- * comment, parts 2 and 3. `mint` makes a fresh id; tests pass their own.
+ * Settle the ids of the blocks a Save sends against the week as stored: an id
+ * is kept only when the week holds it now, for the same kind of thing. See
+ * the module's comment, parts 2 and 3. `mint` makes a fresh id; tests pass
+ * their own.
  */
 export function settleIds(
   sent: readonly unknown[],
   stored: readonly WeekBlock[],
-  history: ReadonlyMap<string, ReadonlySet<ItemKind>>,
   readings: ReadonlyMap<string, ReadingChoice>,
   mint: (prefix: IdPrefix) => string = newWeekItemId,
 ): SettledIds {
@@ -262,9 +295,9 @@ export function settleIds(
     if (wanted === undefined || wanted === null || wanted === "") why = "none";
     else if (!isWeekItemId(wanted)) why = "unusable";
     else if (used.has(wanted)) why = "repeated";
-    else if ((storedKinds.has(wanted) && storedKinds.get(wanted) !== kind) || [...(history.get(wanted) ?? [])].some((held) => held !== kind)) {
-      why = "otherKind";
-    } else if (kind === "block:source" && storedSources.has(wanted)) {
+    else if (!storedKinds.has(wanted)) why = "notHere";
+    else if (storedKinds.get(wanted) !== kind) why = "otherKind";
+    else if (kind === "block:source" && storedSources.has(wanted)) {
       const before = storedSources.get(wanted) as SourceBlock;
       if (linkChanged(before, { url: safeSourceUrl(holder.url) ?? "" })) {
         const choice = readings.get(wanted);
@@ -277,7 +310,7 @@ export function settleIds(
       continue;
     }
     let fresh = mint(prefixFor(kind));
-    while (used.has(fresh) || storedKinds.has(fresh) || history.has(fresh) || sentTimes.has(fresh)) fresh = mint(prefixFor(kind));
+    while (used.has(fresh) || storedKinds.has(fresh) || sentTimes.has(fresh)) fresh = mint(prefixFor(kind));
     holder.id = fresh;
     used.add(fresh);
     const from = typeof wanted === "string" && wanted !== "" ? wanted : null;
@@ -338,11 +371,14 @@ function sameAsRead(sent: unknown, read: unknown): boolean {
   return sent === read;
 }
 
-/** "A source in Part 2", "A text": where a block the reader would not keep as sent is. */
+/** "A source in section 2", "A text": where a block the reader would not keep as sent is. */
 function whereSent(type: string, partNumber: number | null): string {
   const named = Object.hasOwn(SENT_KIND, type) ? SENT_KIND[type as BlockType] : "A block";
-  return partNumber !== null ? `${named} in Part ${partNumber}` : named;
+  return partNumber !== null ? `${named} in section ${partNumber}` : named;
 }
+
+/** "Section 3": a section the reader would not keep as sent. */
+const sectionSent = (n: number) => `Section ${n}`;
 
 const SENT_KIND: Record<BlockType, string> = {
   thisWeek: "This week",
@@ -388,19 +424,19 @@ function firstNotReadBack(sent: readonly unknown[], read: readonly WeekBlock[]):
     }
     partNumber += 1;
     const got = found(raw, "part");
-    if (!raw || !got || got.type !== "part") return `Part ${partNumber}`;
+    if (!raw || !got || got.type !== "part") return sectionSent(partNumber);
     const { blocks: children, ...own } = got;
     const { blocks: sentChildren, ...sentOwn } = raw;
-    if (!sameAsRead(sentOwn, own)) return `Part ${partNumber}`;
+    if (!sameAsRead(sentOwn, own)) return sectionSent(partNumber);
     const sentList = Array.isArray(sentChildren) ? sentChildren : [];
-    if (sentChildren !== undefined && !Array.isArray(sentChildren)) return `Part ${partNumber}`;
+    if (sentChildren !== undefined && !Array.isArray(sentChildren)) return sectionSent(partNumber);
     for (const child of sentList) {
       const childRaw = asRaw(child);
       const childType = childRaw && typeof childRaw.type === "string" ? childRaw.type : "";
       const childGot = found(childRaw, childType);
       if (!childRaw || !childGot || !sameAsRead(childRaw, childGot)) return whereSent(childType, partNumber);
     }
-    if (sentList.length !== children.length) return `Part ${partNumber}`;
+    if (sentList.length !== children.length) return sectionSent(partNumber);
   }
   return null;
 }
@@ -439,83 +475,78 @@ export function readSentWeek(
 // 5. The one question
 // ---------------------------------------------------------------------------
 
-/** One block a Save takes out or changes that somebody has answered, as the question lists it. */
+/** One block a Save would stop showing somebody's work on, as the question lists it. */
 export type TakeOutRow = TakeOutLine & { blockId: string; line: string };
 
 export type TakeOut = {
-  /** Every item the Save takes out, answered or not: what the record counts the answers on. */
-  items: WeekItem[];
-  /** The blocks somebody has answered, in page order. */
+  /** The blocks, in page order, with how many people each. */
   rows: TakeOutRow[];
-  /** The people on each row, summed: what the yes must carry. */
+  /** The people on each row, summed: what the record keeps as taken out, and what the question says. */
   total: number;
-  /** The question in words; null when nothing answered goes. */
+  /** The mark of exactly this list (`confirmMarkOf`): what the yes must carry. */
+  confirm: string;
+  /** The question in words; null when nothing anybody made would stop being shown. */
   question: string | null;
 };
-
-/** A block's own ids, its children apart: what people's work on it keys on. */
-function ownIds(block: WeekBlock): string[] {
-  return block.type === "part" ? [block.id] : weekItems([block]).map((item) => item.id);
-}
 
 function sourceKindOf(block: { type: string; kind?: unknown }) {
   return block.type === "source" && typeof block.kind === "string" ? (block.kind as SourceBlock["kind"]) : null;
 }
 
 /**
- * What a Save takes out of the week as stored, and the question it asks
- * first. `peopleFor` is how many people have anything of theirs on some
- * ids (`peopleOn` over the week's work as stored now). A row for each stored
- * block that loses any id somebody has done something on: the whole block
- * (taken out, turned into another kind, a different reading in its place) or
- * some of what is inside it.
+ * The mark of one question's list: each block, how it changes, how many
+ * people and how many things inside it. A yes carries it back, so a Save
+ * that would now stop showing a different set of blocks, or different
+ * counts, is asked again even when the total is the same.
+ */
+export function confirmMarkOf(rows: ReadonlyArray<Pick<LostRow, "blockId" | "change" | "people" | "items" | "shape">>): string {
+  return fingerprintOf(rows.map((row) => [row.blockId, row.change, row.people, row.items, row.shape]));
+}
+
+/**
+ * The question a Save asks first: every block of the week as stored whose
+ * people's work the week as it would be saved stops showing where it was
+ * (`lostOnSave`), worded for the page, with the total and the mark the yes
+ * must carry. `held` is what people have stored against the week now.
  */
 export function takeOutOf(
   stored: readonly WeekBlock[],
   next: readonly WeekBlock[],
   reminted: readonly ReMinted[],
-  peopleFor: (ids: readonly string[]) => number,
+  held: HeldWork,
 ): TakeOut {
-  const kept = new Set(weekItems(next).map((item) => item.id));
-  const items = weekItems(stored).filter((item) => !kept.has(item.id));
   const nextById = new Map(allBlocks(next).map((block) => [block.id, block] as const));
-  const replaced = new Map<string, ReMinted>();
+  const storedById = new Map(allBlocks(stored).map((block) => [block.id, block] as const));
+  const replaced = new Map<string, Replaced>();
   for (const entry of reminted) if (entry.from !== null && !replaced.has(entry.from)) replaced.set(entry.from, entry);
+  const lost = lostOnSave(stored, next, held, replaced);
   const rows: TakeOutRow[] = [];
-  for (const block of allBlocks(stored)) {
-    const lost = ownIds(block).filter((id) => !kept.has(id));
-    if (lost.length === 0) continue;
-    const people = peopleFor(lost);
-    if (people === 0) continue;
-    const swap = replaced.get(block.id);
-    let change: TakeOutLine["change"] = "removed";
+  for (const row of lost) {
+    const block = storedById.get(row.blockId) as WeekBlock;
     let now: TakeOutLine["now"] = null;
-    if (kept.has(block.id)) change = "items";
-    else if (swap?.why === "differentReading") change = "reading";
-    else if (swap?.why === "otherKind" && swap.kind.startsWith("block:")) {
-      change = "kind";
-      const became = nextById.get(swap.to);
-      const type = swap.kind.slice("block:".length) as BlockType;
-      now = { type, sourceKind: became ? sourceKindOf(became) : null };
+    if (row.change === "kind" && row.now) {
+      const became = nextById.get(replaced.get(row.blockId)?.to ?? "");
+      now = { type: row.now, sourceKind: became ? sourceKindOf(became) : null };
     }
     const line: TakeOutLine = {
       type: block.type,
       sourceKind: sourceKindOf(block),
       label: blockLabel(block),
-      people,
-      change,
+      people: row.people,
+      change: row.change,
       now,
-      items: change === "items" ? lost.filter((id) => peopleFor([id]) > 0).length : 0,
+      items: row.items,
+      shape: row.shape,
     };
     rows.push({ ...line, blockId: block.id, line: SAVE_WORDS.takeOutLine(line) });
   }
   const total = rows.reduce((sum, row) => sum + row.people, 0);
-  return { items, rows, total, question: rows.length > 0 ? SAVE_WORDS.question(rows) : null };
+  return { rows, total, confirm: confirmMarkOf(lost), question: rows.length > 0 ? SAVE_WORDS.question(rows) : null };
 }
 
-/** Whether the Save must wait for the yes: something answered goes and the total sent is not the total now. */
-export function waitsForYes(takeOut: TakeOut, confirmTakesOut: number | null): boolean {
-  return takeOut.total > 0 && confirmTakesOut !== takeOut.total;
+/** Whether the Save must wait for the yes: somebody's work would stop being shown, and the mark sent is not this list's. */
+export function waitsForYes(takeOut: TakeOut, confirmTakesOut: string | null): boolean {
+  return takeOut.rows.length > 0 && confirmTakesOut !== takeOut.confirm;
 }
 
 // ---------------------------------------------------------------------------

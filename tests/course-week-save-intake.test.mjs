@@ -32,7 +32,8 @@ import { COURSE, NOW, RUN, makeWeeksTabWorld, weeksTabSeed } from "./lib/weeksTa
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
 const w = await makeWeeksTabWorld("__weekSaveIntake");
-const { world, call, courseRoute } = w;
+const { world, call, courseRoute, loadTs } = w;
+const { saveMarkOf } = await loadTs("lib/courses/weekEdit/saveWeek.ts");
 const R = {
   save: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "save"),
   editor: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "editor"),
@@ -111,11 +112,12 @@ const beyondSpring = () =>
       .map((path) => [path, world.db.read(path)]),
   );
 
-/** The Save of a week with a new title, from the week as an admin's editor opened it. */
+/** The Save of a week with a new title, from the week as an admin's editor opened it: the mark of its title, summary and blocks. */
 async function retitled(runId, weekId, title) {
   const view = await ask("zach", R.editor.GET, { runId, weekId });
   assert.equal(view.status, 200, JSON.stringify(view.body));
-  return { mark: view.body.fingerprint, title, summary: "", blocks: view.body.blocks };
+  const summary = world.db.read(`courseRuns/${runId}/weeks/${weekId}`)?.summary ?? "";
+  return { mark: saveMarkOf({ title: view.body.title, summary, blocks: view.body.blocks }), title, summary, blocks: view.body.blocks };
 }
 
 describe("saving a week of an intake's run from the week editor", () => {

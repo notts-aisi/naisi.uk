@@ -4,10 +4,14 @@ import { groupWeekRef } from "@/lib/courses/groupResolve";
 import { liveGroupsOfRun } from "@/lib/courses/weeksTab/load";
 import { instantOf } from "@/lib/courses/writtenAnswers/model";
 import { normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
+import { isOwnBoxResponse } from "@/lib/firestore/courseExercises";
+import { COURSE_MATERIAL_NOTES_COLLECTION } from "@/lib/firestore/courseMaterialNotes";
 import { COURSE_PACKS_AND_CASES_COLLECTION } from "@/lib/firestore/coursePacksAndCases";
+import { COURSE_PAIRS_COLLECTION } from "@/lib/firestore/coursePairs";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { allBlocks, weekItems, type ChooseOneBlock, type WeekBlock } from "../weekBlocks/model";
 import type { SaveReach } from "./history";
+import { emptyHeldWork, hold, holdIn, type HeldWork } from "./stillShown";
 
 /**
  * WHAT PEOPLE HAVE DONE ON A WEEK, BY COUNT, AND WHO THE WEEK REACHES: what
@@ -29,8 +33,10 @@ import type { SaveReach } from "./history";
  *    a case given, a talk marked ready); and, for the paste's check, how
  *    many people hold a pack in a Choose one whose chooser the paste changes
  *    (`packHolders`);
- *  - people per item, for the question the editor's Save asks before it
- *    takes out anything somebody has done something on (`peopleOn`).
+ *  - for the question the editor's Save asks before it stops showing anything
+ *    somebody has done (`readSaveWork`, `heldWorkOf`): every row of the
+ *    stores keyed on ids inside a week, facilitators' notes on a source and
+ *    pairs among them, as sets of people by the key each row is found by.
  *
  * Every row of the run is counted, a group with its own copy of the week
  * included: a count that can only be too high never tells an editor a
@@ -80,6 +86,23 @@ function hasWords(row: Record<string, unknown>): boolean {
 
 /** What everybody on the run has done on this week's items. */
 export async function readWeekWork(db: Firestore, runId: string, weekId: string, blocks: readonly WeekBlock[]): Promise<WeekWork> {
+  const [progress, responses, picks] = await Promise.all([
+    db.collection("courseProgress").where("runId", "==", runId).get(),
+    db.collection("courseExerciseResponses").where("runId", "==", runId).get(),
+    db.collection(COURSE_PACKS_AND_CASES_COLLECTION).where("runId", "==", runId).get(),
+  ]);
+  return weekWorkOf(rowsOf(progress), rowsOf(responses), rowsOf(picks), weekId, blocks);
+}
+
+type Row = Record<string, unknown>;
+
+/** A query's rows, as stored. */
+function rowsOf(snap: { docs: ReadonlyArray<{ data: () => Row | undefined }> }): Row[] {
+  return snap.docs.map((doc) => doc.data() ?? {});
+}
+
+/** `readWeekWork`'s fold of the run's rows, by the week's items as `blocks` holds them. */
+function weekWorkOf(progressRows: readonly Row[], responseRows: readonly Row[], pickRows: readonly Row[], weekId: string, blocks: readonly WeekBlock[]): WeekWork {
   const ids = new Set(weekItems(blocks).map((item) => item.id));
   // Which block each pack and case sits in, and which blocks are talks: what a record in the packs' store may hold.
   const packIn = new Map<string, string>();
@@ -93,21 +116,14 @@ export async function readWeekWork(db: Firestore, runId: string, weekId: string,
     }
   }
   const work: WeekWork = { ticks: new Map(), answers: new Map(), sent: new Map(), holds: new Map(), started: new Set() };
-  const [progress, responses, picks] = await Promise.all([
-    db.collection("courseProgress").where("runId", "==", runId).get(),
-    db.collection("courseExerciseResponses").where("runId", "==", runId).get(),
-    db.collection(COURSE_PACKS_AND_CASES_COLLECTION).where("runId", "==", runId).get(),
-  ]);
-  for (const doc of progress.docs) {
-    const row = doc.data() ?? {};
+  for (const row of progressRows) {
     const uid = typeof row.uid === "string" ? row.uid : "";
     const itemId = typeof row.itemId === "string" ? row.itemId : "";
     if (!uid || !ids.has(itemId) || row.completed !== true) continue;
     add(work.ticks, itemId, uid);
     work.started.add(uid);
   }
-  for (const doc of responses.docs) {
-    const row = doc.data() ?? {};
+  for (const row of responseRows) {
     const uid = typeof row.uid === "string" ? row.uid : "";
     const itemId = typeof row.exerciseId === "string" ? row.exerciseId : "";
     const sent = instantOf(row.firstSentAt) || instantOf(row.submittedAt);
@@ -122,8 +138,7 @@ export async function readWeekWork(db: Firestore, runId: string, weekId: string,
       }
     }
   }
-  for (const doc of picks.docs) {
-    const row = doc.data() ?? {};
+  for (const row of pickRows) {
     const uid = typeof row.uid === "string" ? row.uid : "";
     if (!uid || row.weekId !== weekId) continue;
     work.started.add(uid);
@@ -159,18 +174,97 @@ export async function readSentAnswers(db: Firestore, runId: string, weekId: stri
 }
 
 /**
- * How many people have anything of theirs on any of `ids`: ticked it, written
- * in it, sent or finished it, left a link in it, picked it or been given it,
- * or marked themselves ready for it. Each person once, however many of the
- * ids they have done something on. What the editor's Save asks about before
- * it takes an item out (`saveWeek.ts`). A number; never whose.
+ * EVERYTHING A SAVE FROM THE WEEK EDITOR ASKS ABOUT, read once: what
+ * `readWeekWork` reads, for the counts the record keeps, and every row of the
+ * stores `SAVE_STORES` (`stillShown.ts`) marks as read, the ones keyed on
+ * ids inside a week, folded by the key each is found by (`heldWorkOf`), for
+ * the question (`lostOnSave`). One equality on the run per store, filtered
+ * here, so no read needs a declared index. Sets of people, for counts; never
+ * whose. `tests/course-week-save-stores.test.mjs` holds the two lists equal.
  */
-export function peopleOn(work: WeekWork, ids: readonly string[]): number {
-  const all = new Set<string>();
-  for (const map of [work.ticks, work.answers, work.sent, work.holds]) {
-    for (const id of ids) for (const uid of map.get(id) ?? []) all.add(uid);
+export async function readSaveWork(db: Firestore, runId: string, weekId: string, blocks: readonly WeekBlock[]): Promise<{ work: WeekWork; held: HeldWork }> {
+  const [progress, responses, picks, notes, pairs] = await Promise.all([
+    db.collection("courseProgress").where("runId", "==", runId).get(),
+    db.collection("courseExerciseResponses").where("runId", "==", runId).get(),
+    db.collection(COURSE_PACKS_AND_CASES_COLLECTION).where("runId", "==", runId).get(),
+    db.collection(COURSE_MATERIAL_NOTES_COLLECTION).where("runId", "==", runId).get(),
+    db.collection(COURSE_PAIRS_COLLECTION).where("runId", "==", runId).get(),
+  ]);
+  const rows: HeldRows = {
+    courseProgress: rowsOf(progress),
+    courseExerciseResponses: rowsOf(responses),
+    coursePacksAndCases: rowsOf(picks),
+    courseMaterialNotes: rowsOf(notes),
+    coursePairs: rowsOf(pairs),
+  };
+  return {
+    work: weekWorkOf(rows.courseProgress, rows.courseExerciseResponses, rows.coursePacksAndCases, weekId, blocks),
+    held: heldWorkOf(rows, weekId),
+  };
+}
+
+/** Each store the Save's question reads, its rows as stored, by the store's name. */
+export type HeldRows = {
+  courseProgress: readonly Row[];
+  courseExerciseResponses: readonly Row[];
+  coursePacksAndCases: readonly Row[];
+  courseMaterialNotes: readonly Row[];
+  coursePairs: readonly Row[];
+};
+
+function hasText(value: unknown): boolean {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+/**
+ * The rows of the stores the Save's question reads, by the key a page finds
+ * each by (`HeldWork`). Every row counts that the paste's own count counts
+ * (`answersOnRemoved`: any progress row, any answers row of the week, any
+ * facilitator's note), and beside them what the paste does not read: picks,
+ * cases given and ready marks by their block, a written answer's words by
+ * its shape, a task's link and short answer, and pairs. Whether a row holds
+ * something, never what.
+ */
+export function heldWorkOf(rows: HeldRows, weekId: string): HeldWork {
+  const held = emptyHeldWork();
+  const who = (row: Row) => (typeof row.uid === "string" ? row.uid : "");
+  for (const row of rows.courseProgress) {
+    if (who(row) && typeof row.itemId === "string" && row.itemId) hold(held.byId, row.itemId, who(row));
   }
-  return all.size;
+  for (const row of rows.courseExerciseResponses) {
+    const uid = who(row);
+    const id = typeof row.exerciseId === "string" ? row.exerciseId : "";
+    if (!uid || !id || row.weekId !== weekId) continue;
+    hold(held.byId, id, uid);
+    if (row.kind === "task") {
+      if (hasText(row.linkUrl)) hold(held.taskLinks, id, uid);
+      if (hasText(row.text)) hold(held.taskAnswers, id, uid);
+      continue;
+    }
+    if (isOwnBoxResponse(row)) continue;
+    // A written answer (or an older exercise's answer): its words in one box, or by box.
+    if (hasText(row.text)) hold(held.oneBox, id, uid);
+    if (row.boxes && typeof row.boxes === "object" && !Array.isArray(row.boxes)) {
+      for (const [boxId, words] of Object.entries(row.boxes as Row)) if (hasText(words)) holdIn(held.boxes, id, boxId, uid);
+    }
+  }
+  for (const row of rows.coursePacksAndCases) {
+    const uid = who(row);
+    const blockId = typeof row.blockId === "string" ? row.blockId : "";
+    if (!uid || !blockId || row.weekId !== weekId) continue;
+    if (row.kind === "pack" && typeof row.packId === "string" && row.packId) holdIn(held.packs, blockId, row.packId, uid);
+    if (row.kind === "talk") {
+      if (typeof row.caseId === "string" && row.caseId) holdIn(held.cases, blockId, row.caseId, uid);
+      if (row.ready === true) hold(held.byId, blockId, uid);
+    }
+  }
+  for (const row of rows.courseMaterialNotes) {
+    if (who(row) && typeof row.itemId === "string" && row.itemId) hold(held.byId, row.itemId, who(row));
+  }
+  for (const row of rows.coursePairs) {
+    if (who(row) && typeof row.blockId === "string" && row.blockId) hold(held.pairs, row.blockId, who(row));
+  }
+  return held;
 }
 
 /** How many people hold a pack in one Choose one. */

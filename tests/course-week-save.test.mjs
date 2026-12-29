@@ -19,16 +19,21 @@
  *     people have used alike, with one record in the history, kind `editor`,
  *     which the History page lists, compare reads and restore brings back
  *     the week before.
- *  3. A Save from a week that changed since it was opened is refused,
- *     saying who changed it and when, and writes nothing.
- *  4. Ids: kept through every edit and move; a page's own new ones kept; one
- *     missing, unusable, used twice or once used for another kind given a
- *     new one, said, and followed by what points at it; a change of kind
- *     takes the old thing out.
+ *  3. A Save from a week that changed since it was opened (its blocks, its
+ *     title or its summary) is refused, saying who changed it and when, and
+ *     writes nothing.
+ *  4. Ids: kept through every edit and move; only an id the week holds now
+ *     is kept, so a page's own new ones, one from another week, run or
+ *     group's copy, and one the week held only before are given new ones;
+ *     one missing, unusable, used twice or held for another kind given a new
+ *     one, said, and followed by what points at it; a change of kind takes
+ *     the old thing out.
  *  5. The one question: taking out, or changing the kind of, anything
  *     somebody has answered asks first, with the people per block, and
- *     again when the total changed; nothing is deleted, row by row, and a
- *     restore brings every count back.
+ *     again when the list changed, a yes holding only for the list it was
+ *     asked about; it counts at least what the paste counts; nothing is
+ *     deleted, row by row in every store a week's work is kept in, nothing
+ *     beyond the week is written, and a restore brings every count back.
  *  6. A reading's new link: the same reading keeps its id and ticks; a
  *     different one takes the old out, asked about when ticked; neither said
  *     is refused.
@@ -37,11 +42,20 @@
  *     presser alone, the newest save only.
  *  9. The paste, the Change panel and restore keep working after a Save.
  * 10. What cannot be stored is refused, and nothing is written.
+ * 11. The summary a Save writes is kept in its record and the week as found
+ *     before it, and a restore brings it back; a record that kept none
+ *     leaves it alone.
+ * 12. Beyond a block taken out: a pack or a case moved to another block, a
+ *     written answer's box moved, a task that no longer asks for what people
+ *     left in it, and a session that no longer pairs people each ask first;
+ *     a written answer somebody wrote in never changes between one box and
+ *     labelled boxes; the member's own pick and case show until the yes, stay
+ *     stored, and show again after a restore.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { account } from "./lib/hubAttendanceWorld.mjs";
+import { B, account } from "./lib/hubAttendanceWorld.mjs";
 import { NOW, RUN, makeMemberPagesWorld, memberSeed } from "./lib/memberPagesWorld.mjs";
 import { sectionedWeekBlocks, syntheticGuideMarkdown, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
@@ -57,10 +71,13 @@ const R = {
   lock: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "lock"),
   tell: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "tell"),
   paste: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "blocks"),
+  settings: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "settings"),
 };
+const { settingsFingerprint } = await loadTs(join("lib", "courses", "weekSettings", "model.ts"));
 const { weekItems } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
 const { EDIT_REFUSAL, LOCK_WORDS, NOTICE_LETTERS, SAVE_WORDS, TELL_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
 const { TITLE_EMPTY } = await loadTs(join("lib", "courses", "weekSettings", "words.ts"));
+const { saveMarkOf } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -99,8 +116,18 @@ const historyOf = (weekId = "w03") =>
     .map((path) => ({ id: path.split("/").pop(), ...world.db.read(path) }));
 const stored = (weekId = "w03") => world.db.read(weekPath(weekId));
 
-/** Every row of people's work, by path, as stored: what no Save may delete or change. */
-const WORK = ["courseProgress/", "courseExerciseResponses/", "coursePacksAndCases/", "courseMaterialNotes/"];
+/** Every row of every store a run's weeks keep (`SAVE_STORES`), by path, as stored: what no Save may delete or change. */
+const { SAVE_STORES } = await loadTs(join("lib", "courses", "weekEdit", "stillShown.ts"));
+const WORK = Object.keys(SAVE_STORES).map((name) => `${name}/`);
+/** Every document but the week itself and what sits under it (its history, its lock): what a Save never writes. */
+const outsideTheWeek = (weekId = "w03") =>
+  JSON.stringify(
+    world.db
+      .paths()
+      .filter((path) => path !== weekPath(weekId) && !path.startsWith(`${weekPath(weekId)}/`))
+      .sort()
+      .map((path) => [path, world.db.read(path)]),
+  );
 const workRows = () =>
   Object.fromEntries(
     world.db
@@ -185,11 +212,13 @@ function seedWeeks() {
   });
 }
 
-/** The week as the editor opens it: its mark, blocks, title and summary. */
+/** The week as the editor opens it: its mark (its title, summary and blocks, as the page works it out), blocks, title and summary. */
 async function open(who, weekId = "w03") {
   const view = await ask(who, R.editor.GET, at(weekId));
   assert.equal(view.status, 200, JSON.stringify(view.body));
-  return { mark: view.body.fingerprint, blocks: view.body.blocks, title: view.body.title, summary: stored(weekId)?.summary ?? "", view: view.body };
+  const summary = stored(weekId)?.summary ?? "";
+  const mark = saveMarkOf({ title: view.body.title, summary, blocks: view.body.blocks });
+  return { mark, blocks: view.body.blocks, title: view.body.title, summary, view: view.body };
 }
 
 /** The editor's counts beside one block. */
@@ -388,7 +417,14 @@ describe("2. a Save lands at once, with one record", () => {
     const page = stored("w06");
     assert.equal(page.published, false);
     assert.equal(page.title, "Your plan");
-    assert.deepEqual(ids(page.blocks), ["block:part:pt-a1b2c3d4e5", "block:text:tx-a1b2c3d4e5"], "the page's own ids kept");
+    // The week held neither id: each is given a new one here, said, and the page follows the answer.
+    assert.deepEqual(saved.body.reminted.map((entry) => [entry.from, entry.why]), [
+      ["pt-a1b2c3d4e5", "notHere"],
+      ["tx-a1b2c3d4e5", "notHere"],
+    ]);
+    assert.equal(saved.body.remintedLine, null, "a new block's new id is not something to tell the editor");
+    assert.deepEqual(ids(page.blocks), saved.body.reminted.map((entry) => `${entry.kind}:${entry.to}`).sort());
+    assert.deepEqual(saved.body.blocks, page.blocks);
     assert.deepEqual(historyOf("w06").map((row) => row.kind), ["editor"], "a week with no blocks before has nothing to keep as found");
   });
 
@@ -442,6 +478,41 @@ describe("3. a Save from a week that changed since it was opened", () => {
     assert.equal(everything(), before);
   });
 
+  test("a title or a summary changed on the week's settings since it was opened is refused too, naming who, and nothing is written over", async () => {
+    for (const [field, value] of [
+      ["summary", "Base rates, then calibration, then a forecast."],
+      ["title", "How sure are you, really?"],
+    ]) {
+      w.reset();
+      seedWeeks();
+      const week = await open("zach");
+      mock.timers.setTime(new Date("2026-11-17T16:05:00Z").getTime());
+      const doc = stored();
+      const settings = { title: doc.title, summary: doc.summary, pitching: doc.pitching === true, questions: doc.questions ?? [] };
+      const theirs = await ask("claudia", R.settings.PUT, at(), { body: { base: settingsFingerprint(settings), ...settings, [field]: value } });
+      assert.equal(theirs.status, 200, JSON.stringify(theirs.body));
+      const before = everything();
+      // The editor's lock lapsed meanwhile: only the mark stands between the two.
+      const stale = await save("zach", (held) => {
+        held.title = "Zach's title";
+        held.summary = "Zach's summary.";
+      }, { opened: week });
+      assert.equal(stale.status, 409, `${field}: ${JSON.stringify(stale.body)}`);
+      assert.equal(stale.body.error, SAVE_WORDS.changedBy("Claudia", "4:05pm", "Tue 17 Nov"), field);
+      assert.equal(everything(), before, `${field}: nothing written`);
+      assert.equal(stored()[field], value, `${field} is still Claudia's`);
+    }
+  });
+
+  test("a summary changed where no history is kept is refused plainly", async () => {
+    const week = await open("zach");
+    world.db.seed(W3, { ...stored(), summary: "Changed elsewhere." });
+    const before = everything();
+    const stale = await save("zach", (held) => (held.title = "Zach's title"), { opened: week });
+    assert.deepEqual([stale.status, stale.body.error], [409, SAVE_WORDS.changed]);
+    assert.equal(everything(), before);
+  });
+
   test("a Save that does not say which week it was opened from is refused", async () => {
     const week = await open("zach");
     const answer = await ask("zach", R.save.PUT, at(), { body: { title: week.title, summary: "", blocks: week.blocks } });
@@ -474,7 +545,7 @@ describe("4. ids", () => {
     assert.deepEqual(await countsOf("wa-1"), { ticks: 0, answers: 1, sent: 1 });
   });
 
-  test("a duplicate made with the page's own new ids keeps them", async () => {
+  test("a duplicate's new ids, which the week has never held, are given ids of the Save's own, and nobody's answer follows the copy", async () => {
     const saved = await save("zach", (held) => {
       const copy = structuredClone(blockIn(held.blocks, "rs-1"));
       copy.id = "rs-dup0000001";
@@ -482,10 +553,47 @@ describe("4. ids", () => {
       blockIn(held.blocks, "pt-2").blocks.push(copy);
     });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    assert.deepEqual(saved.body.reminted, []);
-    assert.ok(blockIn(stored().blocks, "rs-dup0000001"));
-    assert.deepEqual(await countsOf("rs-dup0000001"), { ticks: 0, answers: 0, sent: 0 }, "nobody's answer follows the copy");
+    assert.deepEqual(saved.body.reminted.map((entry) => [entry.from, entry.why, entry.kind]), [
+      ["rs-dup0000001", "notHere", "block:reflection"],
+      ["rp-dup0000001", "notHere", "prompt"],
+      ["rp-dup0000002", "notHere", "prompt"],
+    ]);
+    assert.equal(saved.body.remintedLine, null);
+    const copy = saved.body.reminted[0].to;
+    assert.match(copy, /^rs-[a-z0-9]{10}$/);
+    assert.equal(blockIn(stored().blocks, "rs-dup0000001"), null);
+    assert.deepEqual(await countsOf(copy), { ticks: 0, answers: 0, sent: 0 }, "nobody's answer follows the copy");
+    assert.deepEqual(await countsOf("rs-1"), { ticks: 0, answers: 1, sent: 0 }, "the original keeps its own");
     assert.equal(saved.body.summary, "Added: 1");
+  });
+
+  test("an id from another week of the run, from another run and from a group's own copy is never kept, so nothing of theirs is read against this week", async () => {
+    // Chloe ticked week 4's first reading; Kofi ticked a reading of another run's week 3; a group's own copy of week 3 has a text of its own.
+    world.db.seed(`courseProgress/${RUN.agi}__chloe__src-s1`, { runId: RUN.agi, uid: "chloe", weekNumber: 4, itemKind: "material", itemId: "src-s1", completed: true, completedAt: T_WROTE });
+    const OTHER_RUN = "another-run-for-ids";
+    world.db.seed(`courseRuns/${OTHER_RUN}/weeks/w03`, syntheticWeekDoc({ weekNumber: 3, blocks: [{ id: "pt-other00001", type: "part", title: "Elsewhere", time: "", framing: [], blocks: [{ ...blockIn(sectionedWeekBlocks(), "src-s2"), id: "src-other0001" }] }] }));
+    world.db.seed(`courseProgress/${OTHER_RUN}__kofi__src-other0001`, { runId: OTHER_RUN, uid: "kofi", weekNumber: 3, itemKind: "material", itemId: "src-other0001", completed: true, completedAt: T_WROTE });
+    world.db.seed(`courseGroups/grp-own-copy/weeks/w03`, syntheticWeekDoc({ weekNumber: 3, blocks: [text("tx-grp0000001", "Our own words.", "Ours")] }));
+    const rows = workRows();
+    const saved = await save("zach", (held) => {
+      const pt2 = blockIn(held.blocks, "pt-2");
+      pt2.blocks.push({ ...blockIn(sectionedWeekBlocks(), "src-s1") });
+      pt2.blocks.push({ ...blockIn(sectionedWeekBlocks(), "src-s2"), id: "src-other0001" });
+      held.blocks.splice(held.blocks.length - 1, 0, { ...text("tx-grp0000001", "Our own words."), role: "section", heading: "Ours" });
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body.reminted.map((entry) => [entry.from, entry.why]), [
+      ["src-s1", "notHere"],
+      ["src-other0001", "notHere"],
+      ["tx-grp0000001", "notHere"],
+    ]);
+    const week = stored().blocks;
+    for (const id of ["src-s1", "src-other0001", "tx-grp0000001"]) assert.equal(blockIn(week, id), null, `${id} is not this week's`);
+    for (const entry of saved.body.reminted) {
+      assert.ok(blockIn(week, entry.to), `${entry.to} is stored`);
+      if (entry.kind === "block:source") assert.deepEqual(await countsOf(entry.to), { ticks: 0, answers: 0, sent: 0 }, `nobody's tick follows ${entry.from}`);
+    }
+    assert.deepEqual(workRows(), rows, "the ticks stay where they were, on their own week and run");
   });
 
   test("an id missing, unusable or used twice gets a new one of its kind, said, and what points at it follows", async () => {
@@ -512,8 +620,9 @@ describe("4. ids", () => {
     assert.match(byWhy["none:prompt"].to, /^rp-/);
     assert.equal(byWhy["new part"].why, "unusable");
     assert.match(byWhy["new part"].to, /^pt-/);
-    assert.equal(saved.body.reminted.length, 5);
-    assert.equal(saved.body.remintedLine, SAVE_WORDS.reminted(5));
+    assert.equal(byWhy["rs-new0000001"].why, "notHere", "an id the week does not hold, though well formed");
+    assert.equal(saved.body.reminted.length, 6);
+    assert.equal(saved.body.remintedLine, SAVE_WORDS.reminted(3), "the line says only the ids that came wrong: two unusable, one used twice");
     // Where each sat in the blocks sent, so the page can follow.
     assert.match(byWhy["none:prompt"].at, /^\/\d+\/blocks\/\d+\/prompts\/0$/);
     const week = stored().blocks;
@@ -534,15 +643,31 @@ describe("4. ids", () => {
     assert.equal(blockIn(stored().blocks, saved.body.reminted[0].to).type, "text");
   });
 
-  test("an id the week's history once held for another kind is never given to a new kind", async () => {
+  test("an id the week held only in an earlier version is given a new one, of any kind, so its old answers never come back under new words", async () => {
     const first = await save("zach", (held) => takeOut(held.blocks, "tx-2"));
     assert.equal(first.status, 200, JSON.stringify(first.body));
     const second = await save("zach", (held) => {
       blockIn(held.blocks, "pt-2").blocks.push({ id: "tx-2", type: "reflection", prompts: [{ id: "rp-new0000001", text: "A new question?" }] });
     });
     assert.equal(second.status, 200, JSON.stringify(second.body));
-    assert.deepEqual(second.body.reminted.map((entry) => [entry.from, entry.why]), [["tx-2", "otherKind"]]);
+    assert.deepEqual(second.body.reminted.map((entry) => [entry.from, entry.why]), [
+      ["tx-2", "notHere"],
+      ["rp-new0000001", "notHere"],
+    ]);
     assert.equal(blockIn(stored().blocks, "tx-2"), null);
+    // The same kind too: Chloe's reflection on rp-1 stays with the prompt it was written on.
+    const asked = await save("zach", (held) => takeOut(held.blocks, "rs-1"));
+    const third = await save("zach", (held) => takeOut(held.blocks, "rs-1"), { extra: { confirmTakesOut: asked.body.confirm } });
+    assert.equal(third.status, 200, JSON.stringify(third.body));
+    const back = await save("zach", (held) => {
+      blockIn(held.blocks, "pt-1").blocks.push({ id: "rs-1", type: "reflection", prompts: [{ id: "rp-1", text: "A reworded question?" }] });
+    });
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.deepEqual(back.body.reminted.map((entry) => [entry.from, entry.why]), [
+      ["rs-1", "notHere"],
+      ["rp-1", "notHere"],
+    ]);
+    assert.deepEqual(await countsOf(back.body.reminted[0].to), { ticks: 0, answers: 0, sent: 0 }, "nobody's answer comes back under new words");
   });
 });
 
@@ -572,12 +697,15 @@ describe("5. the one question", () => {
       );
       assert.equal(asked.body.question, asked.body.error);
       assert.deepEqual([asked.body.takeOut, asked.body.keep], ["Save and take it out", "Keep it"]);
+      assert.match(asked.body.confirm, /^[0-9a-f]{16}$/);
       assert.equal(everything(), before, "asking writes nothing");
-      const saved = await save("zach", (held) => takeOut(held.blocks, blockId), { weekId, extra: { confirmTakesOut: 1 } });
+      const outside = outsideTheWeek(weekId);
+      const saved = await save("zach", (held) => takeOut(held.blocks, blockId), { weekId, extra: { confirmTakesOut: asked.body.confirm } });
       assert.equal(saved.status, 200, JSON.stringify(saved.body));
       assert.equal(blockIn(stored(weekId).blocks, blockId), null);
       assert.deepEqual(workRows(), rows, "every row of people's work, exactly as it was");
-      assert.ok(historyOf(weekId).at(-1).work.takenOut > 0);
+      assert.equal(outsideTheWeek(weekId), outside, "nothing but the week and its history is written");
+      assert.equal(historyOf(weekId).at(-1).work.takenOut, 1);
     });
   }
 
@@ -611,15 +739,17 @@ describe("5. the one question", () => {
         "Their answers are kept and come back if you restore the version before this save from History.",
     );
     assert.deepEqual([asked.body.takeOut, asked.body.keep], ["Save and take them out", "Keep them"]);
-    const saved = await save("zach", drop, { extra: { confirmTakesOut: 5 } });
+    const outside = outsideTheWeek();
+    const saved = await save("zach", drop, { extra: { confirmTakesOut: asked.body.confirm } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    // Nothing deleted, nothing changed: row by row.
+    // Nothing deleted, nothing changed: row by row, in every store a week's work is kept in, and nothing beyond the week.
     assert.deepEqual(world.db.paths().filter((path) => WORK.some((prefix) => path.startsWith(prefix))).sort(), paths);
     assert.deepEqual(workRows(), rows);
+    assert.equal(outsideTheWeek(), outside);
     const record = historyOf().at(-1);
     assert.equal(record.kind, "editor");
-    assert.ok(record.work.takenOut >= 5, JSON.stringify(record.work));
-    assert.match(record.summary, /^Removed: 5, \d+ answers kept with the people who wrote them$/);
+    assert.equal(record.work.takenOut, 5, "the people the question counted, each block's once, a written answer's writer once");
+    assert.equal(record.summary, "Removed: 5, 5 answers kept with the people who wrote them");
     // Gone from the page while the blocks are gone.
     for (const id of ["src-1", "rs-1", "wa-1", "co-2", "fi-1"]) assert.equal(await countsOf(id), null);
     // A restore of the version before brings the blocks back with their ids, and every count with them.
@@ -636,14 +766,84 @@ describe("5. the one question", () => {
     assert.equal(asked.body.total, 1);
     world.db.seed(`courseExerciseResponses/${RUN.agi}__kofi__w03__rp-2`, { runId: RUN.agi, uid: "kofi", weekId: "w03", exerciseId: "rp-2", kind: "reflection", text: "It is rarer." });
     const before = everything();
-    const again = await save("zach", drop, { extra: { confirmTakesOut: 1 } });
+    const again = await save("zach", drop, { extra: { confirmTakesOut: asked.body.confirm } });
     assert.equal(again.status, 409);
     assert.equal(again.body.error, SAVE_WORDS.countChanged);
     assert.equal(again.body.total, 2);
+    assert.notEqual(again.body.confirm, asked.body.confirm);
     assert.match(again.body.question, /the reflection “Pick a question you care about\. What is its base…” \(2 people\)/);
     assert.equal(everything(), before);
-    const saved = await save("zach", drop, { extra: { confirmTakesOut: 2 } });
+    const saved = await save("zach", drop, { extra: { confirmTakesOut: again.body.confirm } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  });
+
+  test("the yes is to exactly the list it was asked about: another set of blocks with the same total asks again", async () => {
+    // Somebody also wrote in Part 2's reflection: rs-1 and rs-2 each have one person.
+    world.db.seed(`courseExerciseResponses/${RUN.agi}__kofi__w03__rp-3`, { runId: RUN.agi, uid: "kofi", weekId: "w03", exerciseId: "rp-3", kind: "reflection", text: "In March." });
+    const one = await save("zach", (held) => takeOut(held.blocks, "rs-1"));
+    assert.deepEqual([one.status, one.body.total], [409, 1]);
+    const before = everything();
+    const other = await save("zach", (held) => takeOut(held.blocks, "rs-2"), { extra: { confirmTakesOut: one.body.confirm } });
+    assert.equal(other.status, 409, "a yes to rs-1 takes nothing else out");
+    assert.equal(other.body.error, SAVE_WORDS.countChanged);
+    assert.deepEqual(other.body.takesOut.map((row) => [row.blockId, row.people]), [["rs-2", 1]]);
+    assert.equal(everything(), before);
+    for (const bad of [1, "not a mark"]) {
+      const refused = await save("zach", (held) => takeOut(held.blocks, "rs-1"), { extra: { confirmTakesOut: bad } });
+      assert.deepEqual([refused.status, refused.body.error], [400, SAVE_WORDS.confirm], String(bad));
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("a reading with only a facilitator's note on it, and one rated and commented on but unticked, are asked about as the paste asks", async () => {
+    world.db.seed(`courseMaterialNotes/${RUN.agi}__src-7__rahul`, { runId: RUN.agi, itemId: "src-7", uid: "rahul", weekNumber: 3, note: "It landed well." });
+    world.db.seed(`courseProgress/${RUN.agi}__farah__src-2`, {
+      runId: RUN.agi,
+      uid: "farah",
+      weekNumber: 3,
+      itemKind: "material",
+      itemId: "src-2",
+      completed: false,
+      rating: 4,
+      publicComment: "Clear and short.",
+      hasPublicComment: true,
+    });
+    const rows = workRows();
+    const drop = (held) => {
+      takeOut(held.blocks, "src-7");
+      takeOut(held.blocks, "src-2");
+    };
+    const asked = await save("zach", drop);
+    assert.equal(asked.status, 409, JSON.stringify(asked.body));
+    assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.people, row.line]), [
+      ["src-7", 1, "the reading “The forecaster’s handbook” (1 person)"],
+      ["src-2", 1, "the video “Overconfidence, explained” (1 person)"],
+    ]);
+    assert.doesNotMatch(JSON.stringify(asked.body), /rahul|farah|Rahul|Farah|landed|Clear/, "counts, never whose, never what");
+    const saved = await save("zach", drop, { extra: { confirmTakesOut: asked.body.confirm } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(workRows(), rows, "the note, the rating and the comment, kept");
+  });
+
+  test("the Save asks wherever the paste's own count finds something on what goes, and more", async () => {
+    // Every kind of row the paste counts: a tick, a rating with no tick, a reflection, a written answer, a facilitator's note.
+    world.db.seed(`courseMaterialNotes/${RUN.agi}__src-8__rahul`, { runId: RUN.agi, itemId: "src-8", uid: "rahul", weekNumber: 3, note: "Hard going." });
+    world.db.seed(`courseProgress/${RUN.agi}__chloe__ci-1`, { runId: RUN.agi, uid: "chloe", weekNumber: 3, itemKind: "checklist", itemId: "ci-1", completed: false, hasPublicComment: false });
+    const { answersOnRemoved } = await loadTs(join("lib", "courses", "weekPaste.ts"));
+    const blocks = stored().blocks;
+    for (const id of ["src-1", "src-7", "src-8", "rs-1", "rs-2", "wa-1", "co-1", "co-2", "fi-1", "ck-1", "cs-1", "tb-1"]) {
+      const gone = weekItems([blockIn(blocks, id)]);
+      const pasteCounts = await answersOnRemoved(world.courseDb, RUN.agi, "w03", gone);
+      const pasteAsks = [...pasteCounts.values()].some((n) => n > 0);
+      const asked = await save("zach", (held) => takeOut(held.blocks, id));
+      if (pasteAsks) assert.equal(asked.status, 409, `${id}: the paste would ask, and the Save did not`);
+      // And where the paste counts nothing, the Save may still ask (a pick is not in the paste's count).
+      if (asked.status === 200) {
+        assert.ok(!pasteAsks, id);
+        const back = await ask("zach", R.restore.POST, { ...at(), saveId: historyOf().at(-2).id }, { body: { base: (await open("zach")).view.fingerprint } });
+        assert.equal(back.status, 200, JSON.stringify(back.body));
+      }
+    }
   });
 
   test("taking out nothing anybody answered asks nothing", async () => {
@@ -709,7 +909,7 @@ describe("6. a reading's new link", () => {
     assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.line]), [
       ["src-1", "reading", "the reading “A field guide to base rates”, now a different reading (1 person)"],
     ]);
-    const saved = await save("zach", moveLink, { extra: { readings: { "src-1": "different" }, confirmTakesOut: 1 } });
+    const saved = await save("zach", moveLink, { extra: { readings: { "src-1": "different" }, confirmTakesOut: asked.body.confirm } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.deepEqual(saved.body.reminted.map((entry) => [entry.from, entry.why]), [["src-1", "differentReading"]]);
     const fresh = saved.body.reminted[0].to;
@@ -773,7 +973,8 @@ describe("8. telling people about a Save, as today", () => {
   });
 
   test("a Save that took out answered blocks is told with the taken-out letter", async () => {
-    const saved = await save("zach", (held) => takeOut(held.blocks, "rs-1"), { extra: { confirmTakesOut: 1 } });
+    const asked = await save("zach", (held) => takeOut(held.blocks, "rs-1"));
+    const saved = await save("zach", (held) => takeOut(held.blocks, "rs-1"), { extra: { confirmTakesOut: asked.body.confirm } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     const preview = await ask("zach", R.tell.GET, at(), { query: `?save=${saved.body.saveId}` });
     const takenOut = historyOf().at(-1).work.takenOut;
@@ -826,9 +1027,9 @@ describe("10. what cannot be stored is refused, and nothing is written", () => {
     assert.equal(long.status, 400);
     assert.match(long.body.error, /title is 400 characters; the most is \d+/);
     const unreadable = await save("zach", (held) => blockIn(held.blocks, "pt-2").blocks.push({ id: "tx-odd0000001", type: "text", role: "why", heading: "A why inside a part", time: "", body: [] }));
-    assert.deepEqual([unreadable.status, unreadable.body.error], [400, EDIT_REFUSAL.wouldNotRead("A text in Part 2")]);
+    assert.deepEqual([unreadable.status, unreadable.body.error], [400, EDIT_REFUSAL.wouldNotRead("A text in section 2")]);
     const untrimmed = await save("zach", (held) => (blockIn(held.blocks, "src-1").title = "A field guide to base rates "));
-    assert.deepEqual([untrimmed.status, untrimmed.body.error], [400, EDIT_REFUSAL.wouldNotRead("A source in Part 1")], "stored exactly as sent, or not at all");
+    assert.deepEqual([untrimmed.status, untrimmed.body.error], [400, EDIT_REFUSAL.wouldNotRead("A source in section 1")], "stored exactly as sent, or not at all");
     const huge = await ask("zach", R.save.PUT, at(), { raw: JSON.stringify({ mark: "0123456789abcdef", title: "x", summary: "y".repeat(700_000), blocks: [] }) });
     assert.equal(huge.status, 400);
     assert.match(huge.body.error, /^That’s more than one week can hold/);
@@ -839,5 +1040,283 @@ describe("10. what cannot be stored is refused, and nothing is written", () => {
     const saved = await save("zach", (held) => (blockIn(held.blocks, "tx-before").body = [{ type: "p", runs: [{ text: "<b>Read</b> first." }] }]));
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.deepEqual(blockIn(stored().blocks, "tx-before").body, [{ type: "p", runs: [{ text: "<b>Read</b> first." }] }]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. The week's summary in its history
+// ---------------------------------------------------------------------------
+
+describe("11. the summary a Save writes is kept in the history, and a restore brings it back", () => {
+  /** Restore one record of week 3's history, as the History page does. */
+  async function restore(saveId) {
+    const compared = await ask("zach", R.compare.GET, { ...at(), saveId });
+    assert.equal(compared.status, 200, JSON.stringify(compared.body));
+    return ask("zach", R.restore.POST, { ...at(), saveId }, { body: { base: compared.body.restore.base, confirmAnswers: compared.body.restore.answers } });
+  }
+
+  test("each Save's record keeps the summary it saved, the week as found before it keeps the one it found, and restoring either brings it back", async () => {
+    const original = stored().summary;
+    assert.equal((await save("zach", (held) => (held.summary = "One idea."))).status, 200);
+    assert.equal((await save("zach", (held) => (held.summary = "Two ideas."))).status, 200);
+    assert.deepEqual(historyOf().map((row) => [row.id, row.kind, row.weekSummary]), [
+      ["s000001", "found", original],
+      ["s000002", "editor", "One idea."],
+      ["s000003", "editor", "Two ideas."],
+    ]);
+    const back = await restore("s000002");
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(stored().summary, "One idea.");
+    assert.equal(historyOf().at(-1).weekSummary, "One idea.", "the restore keeps what it wrote");
+    assert.equal((await restore("s000001")).status, 200);
+    assert.equal(stored().summary, original);
+  });
+
+  test("a version that kept no summary (an edit in place, or any record made before) leaves the summary as it is, never blank", async () => {
+    const item = (await ask("zach", R.editor.GET, at())).body.items.find((row) => row.blockId === "src-1");
+    const edit = await ask("zach", R.block.PATCH, { ...at(), blockId: "src-1" }, { body: { base: item.fingerprint, fields: { title: "Base rates, a field guide" } } });
+    assert.equal(edit.status, 200, JSON.stringify(edit.body));
+    const saved = await save("zach", (held) => {
+      held.summary = "The editor's own summary.";
+      blockIn(held.blocks, "tx-before").heading = "Before you come";
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(historyOf().map((row) => [row.kind, row.weekSummary ?? null]), [
+      ["found", null],
+      ["edit", null],
+      ["editor", "The editor's own summary."],
+    ]);
+    const back = await restore("s000002");
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(blockIn(stored().blocks, "tx-before").heading, "Before the session", "the blocks of the version, back");
+    assert.equal(stored().summary, "The editor's own summary.", "the summary left as it is");
+    assert.equal((await restore("s000001")).status, 200);
+    assert.equal(stored().summary, "The editor's own summary.");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 12. What a Save would stop showing, beyond a block taken out
+// ---------------------------------------------------------------------------
+
+describe("12. a Save asks before anything a person made would stop being shown where it was, whatever the edit", () => {
+  /** What a member's pages draw of their picks and cases in week 3 (the overview's own answer). */
+  async function picksOf(who) {
+    const answer = await w.overview(who);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 300));
+    const week = answer.body.weeks.find((entry) => entry.id === "w03");
+    return { packs: week?.picks?.packs ?? null, cases: week?.picks?.cases ?? null };
+  }
+
+  /** Restore the version before the newest save. */
+  async function restoreBefore() {
+    const saveId = historyOf().at(-2).id;
+    const compared = await ask("zach", R.compare.GET, { ...at(), saveId });
+    return ask("zach", R.restore.POST, { ...at(), saveId }, { body: { base: compared.body.restore.base, confirmAnswers: compared.body.restore.answers } });
+  }
+
+  test("a pack moved to another Choose one keeps its id and asks, by the people who picked it; the member's pick shows until the yes, is kept, and shows again after a restore", async () => {
+    // Split the Choose one: pack 4 goes, with a new pack, into a Choose one of its own; pack 5 stays, with another new one.
+    const move = (held) => {
+      const co2 = blockIn(held.blocks, "co-2");
+      const [pk4, pk5] = co2.packs;
+      co2.packs = [pk5, { ...structuredClone(pk5), id: "pk-new0000002", name: "Forecasting in teams" }];
+      const pt5 = blockIn(held.blocks, "pt-5");
+      pt5.blocks.splice(1, 0, { ...structuredClone(co2), id: "co-new0000001", title: "another short guide", packs: [pk4, { ...structuredClone(pk5), id: "pk-new0000001", name: "Forecasting alone" }] });
+    };
+    assert.deepEqual((await picksOf("kofi")).packs, { "co-2": "pk-4" });
+    const rows = workRows();
+    const asked = await save("zach", move);
+    assert.equal(asked.status, 409, JSON.stringify(asked.body));
+    assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.people, row.line]), [
+      ["co-2", "moved", 1, "a pack of the choice of packs “one short guide that fits you”, now in another block (1 person)"],
+    ]);
+    assert.equal(
+      asked.body.error,
+      "Saving takes out what somebody has answered in one block: a pack of the choice of packs “one short guide that fits you”, now in another block (1 person). " +
+        "Their answer is kept and comes back if you restore the version before this save from History.",
+    );
+    assert.deepEqual((await picksOf("kofi")).packs, { "co-2": "pk-4" }, "Keep: Kofi's pick still shows");
+    const outside = outsideTheWeek();
+    const saved = await save("zach", move, { extra: { confirmTakesOut: asked.body.confirm } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.ok(weekItems(stored().blocks).some((item) => item.id === "pk-4"), "the pack keeps its id");
+    assert.deepEqual((await picksOf("kofi")).packs, {}, "after the yes, the pick no longer shows");
+    assert.deepEqual(workRows(), rows, "and is still stored");
+    assert.equal(outsideTheWeek(), outside);
+    const back = await restoreBefore();
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.deepEqual((await picksOf("kofi")).packs, { "co-2": "pk-4" }, "a restore brings it back");
+  });
+
+  test("a case moved to another talk asks, by the people given it, and the member's case shows again after a restore", async () => {
+    world.db.seed(`coursePacksAndCases/${RUN.agi}__chloe__cs-1`, {
+      runId: RUN.agi,
+      uid: "chloe",
+      weekId: "w03",
+      weekNumber: 3,
+      blockId: "cs-1",
+      kind: "talk",
+      packId: null,
+      caseId: "ca-1",
+      ready: false,
+      readyAt: null,
+      givenAt: T_WROTE,
+      updatedAt: T_WROTE,
+    });
+    // A second case study, after the first, takes case 1 with it.
+    const move = (held) => {
+      const cs1 = blockIn(held.blocks, "cs-1");
+      const [ca1] = cs1.groups[0].cases.splice(0, 1);
+      const at = held.blocks.findIndex((block) => block.id === "cs-1");
+      held.blocks.splice(at + 1, 0, { ...structuredClone(cs1), id: "cs-new0000001", heading: "Another case study", groups: [{ name: "Elections", packId: "pk-1", cases: [ca1] }] });
+    };
+    assert.deepEqual((await picksOf("chloe")).cases, { "cs-1": "ca-1" });
+    const rows = workRows();
+    const asked = await save("zach", move);
+    assert.equal(asked.status, 409, JSON.stringify(asked.body));
+    assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.people, row.line]), [
+      ["cs-1", "moved", 1, "a case of the talk “Your case study”, now in another block (1 person)"],
+    ]);
+    const saved = await save("zach", move, { extra: { confirmTakesOut: asked.body.confirm } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual((await picksOf("chloe")).cases, {});
+    assert.deepEqual(workRows(), rows);
+    assert.equal((await restoreBefore()).status, 200);
+    assert.deepEqual((await picksOf("chloe")).cases, { "cs-1": "ca-1" });
+  });
+
+  test("a written answer's box moved to another written answer asks; one in boxes turned into one box, or back, once written in, is refused", async () => {
+    const doc = stored();
+    const wa = blockIn(doc.blocks, "wa-1");
+    wa.boxes = [
+      { id: "wb-1", label: "Your number", hint: "" },
+      { id: "wb-2", label: "Your reasons", hint: "" },
+    ];
+    wa.words = null;
+    world.db.seed(W3, doc);
+    const { text: _oneBox, ...answer } = world.db.read(`courseExerciseResponses/${RUN.agi}__farah__w03__wa-1`);
+    world.db.seed(`courseExerciseResponses/${RUN.agi}__farah__w03__wa-1`, { ...answer, words: 4, boxes: { "wb-1": "Sixty percent.", "wb-2": "Three reasons." } });
+    const rows = workRows();
+    const move = (held) => {
+      const [wb2] = blockIn(held.blocks, "wa-1").boxes.splice(1, 1);
+      blockIn(held.blocks, "pt-4").blocks.push({ ...structuredClone(blockIn(held.blocks, "wa-1")), id: "wa-new0000001", boxes: [wb2] });
+    };
+    const asked = await save("zach", move);
+    assert.equal(asked.status, 409, JSON.stringify(asked.body));
+    assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.people, row.line]), [
+      ["wa-1", "moved", 1, "a box of the written answer “Will your pack’s question come true by next year?”, now in another block (1 person)"],
+    ]);
+    const before = everything();
+    const oneBox = await save("zach", (held) => {
+      const answer = blockIn(held.blocks, "wa-1");
+      answer.boxes = [];
+      answer.words = { min: 200, max: 300 };
+    });
+    assert.deepEqual([oneBox.status, oneBox.body.error], [409, SAVE_WORDS.answerReshaped(1)]);
+    assert.equal(everything(), before, "nothing written");
+    const saved = await save("zach", move, { extra: { confirmTakesOut: asked.body.confirm } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(workRows(), rows, "Farah's words, both boxes, kept on her answer's row");
+  });
+
+  test("a written answer in one box turned into labelled boxes once somebody wrote in it is refused in words that say what to do; before anybody has, it saves", async () => {
+    const before = everything();
+    const boxes = (held, id) => {
+      const answer = blockIn(held.blocks, id);
+      answer.boxes = [
+        { id: "wb-new0000001", label: "Your number", hint: "" },
+        { id: "wb-new0000002", label: "Your reasons", hint: "" },
+      ];
+      answer.words = null;
+    };
+    const refused = await save("zach", (held) => boxes(held, "wa-1"));
+    assert.deepEqual([refused.status, refused.body.error], [409, SAVE_WORDS.answerReshaped(1)]);
+    assert.equal(
+      refused.body.error,
+      "A written answer can’t change between one box and labelled boxes once somebody has written in it, and 1 person has: " +
+        "their words fit the way it was asked. Add a new written answer instead, and take this one out.",
+    );
+    assert.equal(everything(), before);
+    const saved = await save("zach", (held) => boxes(held, "wa-s1"), { weekId: "w04" });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(blockIn(stored("w04").blocks, "wa-s1").boxes.length, 2);
+  });
+
+  test("a task that no longer asks for a link, or for a short answer, asks by the people who left one; the row is kept", async () => {
+    world.db.seed(`courseExerciseResponses/${RUN.agi}__kofi__w04__tk-s1`, {
+      runId: RUN.agi,
+      uid: "kofi",
+      weekId: "w04",
+      weekNumber: 4,
+      exerciseId: "tk-s1",
+      kind: "task",
+      responseType: "link",
+      linkUrl: "https://docs.google.com/document/d/made-up",
+      text: "I called it the counter.",
+      firstSentAt: T_WROTE,
+      submittedAt: null,
+      reviewStatus: "unreviewed",
+    });
+    const rows = workRows();
+    for (const [closes, line] of [
+      ["answer", "the task “Name a pattern”, which no longer asks for a link (1 person)"],
+      ["link", "the task “Name a pattern”, which no longer asks for a short answer (1 person)"],
+      ["tick", "the task “Name a pattern”, which no longer asks for a link or a short answer (1 person)"],
+    ]) {
+      const change = (held) => {
+        const task = blockIn(held.blocks, "tk-s1");
+        task.closes = closes;
+        if (closes === "answer" || closes === "tick") task.linkLabel = "";
+        if (closes === "link" || closes === "tick") {
+          task.question = "";
+          task.answerWords = null;
+        }
+      };
+      const asked = await save("zach", change, { weekId: "w04" });
+      assert.equal(asked.status, 409, `${closes}: ${JSON.stringify(asked.body)}`);
+      assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.line]), [["tk-s1", "shape", line]], closes);
+    }
+    const change = (held) => {
+      const task = blockIn(held.blocks, "tk-s1");
+      task.closes = "answer";
+      task.linkLabel = "";
+    };
+    const asked = await save("zach", change, { weekId: "w04" });
+    const saved = await save("zach", change, { weekId: "w04", extra: { confirmTakesOut: asked.body.confirm } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(workRows(), rows, "the link and the answer, kept on Kofi's row");
+  });
+
+  test("a session in pairs whose words no longer pair people asks, by the people paired; the pairs are kept", async () => {
+    const doc = stored();
+    const before = (words) => [{ type: "p", runs: [{ text: "Before you come (about 5 minutes).", bold: true }, { text: words }] }];
+    blockIn(doc.blocks, "is-1").beforeYouCome = before(" You’ll work in pairs, so bring a laptop if you have one.");
+    world.db.seed(W3, doc);
+    world.db.seed(`coursePairs/${RUN.agi}__${B}__chloe__is-1`, { runId: RUN.agi, groupId: B, uid: "chloe", blockId: "is-1", pair: 1, laptop: true });
+    world.db.seed(`coursePairs/${RUN.agi}__${B}__kofi__is-1`, { runId: RUN.agi, groupId: B, uid: "kofi", blockId: "is-1", pair: 1, laptop: false });
+    const rows = workRows();
+    const change = (held) => (blockIn(held.blocks, "is-1").beforeYouCome = before(" Bring your number on a slip of paper."));
+    const asked = await save("zach", change);
+    assert.equal(asked.status, 409, JSON.stringify(asked.body));
+    assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.people, row.line]), [
+      ["is-1", "shape", 2, "In the session, which no longer pairs people (2 people)"],
+    ]);
+    const saved = await save("zach", change, { extra: { confirmTakesOut: asked.body.confirm } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(workRows(), rows);
+  });
+
+  test("moves that lose nothing ask nothing: a prompt, a reading and a pack nobody picked, each found by its own id wherever it goes", async () => {
+    const saved = await save("zach", (held) => {
+      const [rp1] = blockIn(held.blocks, "rs-1").prompts.splice(0, 1);
+      blockIn(held.blocks, "rs-2").prompts.push(rp1);
+      const co2 = blockIn(held.blocks, "co-2");
+      const [pk4, pk5] = co2.packs;
+      co2.packs = [pk4, { ...structuredClone(pk5), id: "pk-new0000003", name: "Forecasting in teams" }];
+      blockIn(held.blocks, "pt-5").blocks.splice(1, 0, { ...structuredClone(co2), id: "co-new0000002", title: "another short guide", packs: [pk5, { ...structuredClone(pk5), id: "pk-new0000004", name: "Forecasting alone" }] });
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(await countsOf("rs-2"), { ticks: 0, answers: 1, sent: 0 }, "Chloe's reflection is with its prompt, in its new block");
   });
 });

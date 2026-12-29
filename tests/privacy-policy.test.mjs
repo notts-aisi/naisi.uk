@@ -5868,6 +5868,10 @@ describe("the course hub passage", () => {
         ["src/lib/firestore/courseDeletion.ts", "destroying a run deletes its records"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every record of theirs"],
+        [
+          "src/lib/courses/weekEdit/counts.ts",
+          "the week editor's Save counts the people with a pair on a session in pairs it would stop showing, for the programme's lead or an admin, who see every pair already: a number, never whose, and nothing written",
+        ],
       ]),
       "addressing the pairs recorded for a session in pairs",
       "The policy says a partner sees a person's first name and whether they " +

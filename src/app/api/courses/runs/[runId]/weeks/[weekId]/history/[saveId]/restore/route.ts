@@ -16,8 +16,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
 /**
  * BRINGING A VERSION OF A WEEK BACK, AS A NEW SAVE.
  *
- *   POST ...  { base, confirmAnswers? }: the chosen save's blocks (and title)
- *             written back as the week, through the same transaction as an
+ *   POST ...  { base, confirmAnswers? }: the chosen save's blocks (and title,
+ *             and the week's one-line summary when the save kept one: a
+ *             Save from the week editor does, and a save made before that
+ *             or of another kind does not, which leaves the summary as it
+ *             is) written back as the week, through the same transaction as an
  *             edit or a paste (`saveWeekBlocks`): refused while somebody else
  *             holds the week's lock, and recorded in the history as a restore
  *             of that version. Nothing earlier is overwritten: the history
@@ -79,7 +82,11 @@ export async function POST(req: Request, ctx: Params) {
 
   const nowBlocks = isBlockWeek(loaded.week) ? loaded.week.blocks : [];
   if (weekFingerprint(nowBlocks) !== base) return NextResponse.json({ error: RESTORE_WORDS.weekChanged }, { status: 409 });
-  if (weekFingerprint(version.blocks) === base && (version.title === "" || version.title === loaded.week.title)) {
+  if (
+    weekFingerprint(version.blocks) === base &&
+    (version.title === "" || version.title === loaded.week.title) &&
+    (version.weekSummary === null || version.weekSummary === loaded.week.summary)
+  ) {
     return NextResponse.json({ saved: false, saveId: null, summary: RESTORE_WORDS.same });
   }
   // The paste's own checks on the version as read. The history's reader has
@@ -122,6 +129,8 @@ export async function POST(req: Request, ctx: Params) {
         ok: true,
         blocks: version.blocks,
         ...(version.title ? { title: version.title } : {}),
+        // A version that kept the week's summary brings it back; one that kept none leaves it as it is.
+        ...(version.weekSummary !== null ? { weekSummary: version.weekSummary } : {}),
         summary,
         restoredFrom: version.seq,
       };

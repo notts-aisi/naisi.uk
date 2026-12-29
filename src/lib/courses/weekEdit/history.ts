@@ -1,7 +1,7 @@
 import "server-only";
 import type { DocumentReference, Firestore, Query } from "firebase-admin/firestore";
 import { instantOf } from "@/lib/courses/writtenAnswers/model";
-import { sanitizeWeekBlocks, weekItems, type ItemKind, type WeekBlock } from "../weekBlocks/model";
+import { sanitizeWeekBlocks, type WeekBlock } from "../weekBlocks/model";
 import type { EditChange } from "./model";
 import { WEEK_HISTORY_SUBCOLLECTION } from "./paths";
 import type { AskedMap, AskedVersion, AskedWords } from "./wordsThen";
@@ -108,6 +108,13 @@ export type WeekSaveDoc = {
   restoredFrom: number | null;
   told: SaveTold | null;
   title: string;
+  /**
+   * The week's one-line summary after the save, kept by a save that writes
+   * it (the editor's Save, and the week as found that such a Save stores
+   * first); null on every other record, whose restore leaves the summary as
+   * it is.
+   */
+  weekSummary: string | null;
   blockCount: number;
   fingerprint: string;
   asked: AskedMap;
@@ -215,6 +222,7 @@ export function readWeekSave(id: string, data: Raw): WeekSaveDoc {
     restoredFrom: typeof data.restoredFrom === "number" ? data.restoredFrom : null,
     told: readTold(data.told),
     title: str(data.title),
+    weekSummary: typeof data.weekSummary === "string" ? data.weekSummary : null,
     blockCount: num(data.blockCount),
     fingerprint: str(data.fingerprint),
     asked: readAsked(data.asked),
@@ -263,26 +271,6 @@ export async function readWeekSaveById(
   if (!isSaveId(saveId)) return null;
   const snap = await weekHistoryRef(db, runId, weekId).doc(saveId).get();
   return snap.exists ? readWeekSaveWithBlocks(snap.id, snap.data() ?? {}) : null;
-}
-
-/**
- * Every id any version of a week has held, with each kind of thing it was
- * held for (`weekItems`): what a Save from the week editor checks a sent id
- * against, so an id once used for one kind of thing is never given to
- * another, and nobody's tick or answer on the old thing could be read
- * against the new one. Each version is read through the reader of weeks.
- */
-export async function itemKindsInHistory(db: Firestore, runId: string, weekId: string): Promise<Map<string, Set<ItemKind>>> {
-  const snap = await weekHistoryRef(db, runId, weekId).select("blocks").get();
-  const kinds = new Map<string, Set<ItemKind>>();
-  for (const doc of snap.docs) {
-    for (const item of weekItems(sanitizeWeekBlocks((doc.data() ?? {}).blocks))) {
-      const held = kinds.get(item.id) ?? new Set<ItemKind>();
-      held.add(item.kind);
-      kinds.set(item.id, held);
-    }
-  }
-  return kinds;
 }
 
 /** Every save's words of its questions, for "the words a question had when it was answered". */

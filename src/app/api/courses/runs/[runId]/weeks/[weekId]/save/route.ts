@@ -1,28 +1,30 @@
 import { NextResponse } from "next/server";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
-import { blockCounts, peopleOn, readWeekReach, readWeekWork } from "@/lib/courses/weekEdit/counts";
+import { blockCounts, readSaveWork, readWeekReach } from "@/lib/courses/weekEdit/counts";
 import { loadEditWeek, weekEditGate } from "@/lib/courses/weekEdit/gate";
-import { itemKindsInHistory, listWeekSaves, newestOf } from "@/lib/courses/weekEdit/history";
+import { listWeekSaves, newestOf } from "@/lib/courses/weekEdit/history";
 import { heldByAnother, heldRefusal, holderNameOf, readHold, weekLockRef } from "@/lib/courses/weekEdit/lock";
 import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
 import {
   MAX_SAVE_CHARS,
+  SAID_REMINTS,
   blocksChanged,
   changesNothing,
   dueChangedAfterSent,
   parseSaveBody,
   readSentWeek,
   saveLine,
+  saveMarkOf,
   settleIds,
   takeOutOf,
   titleAndSummary,
   waitsForYes,
   type TakeOut,
 } from "@/lib/courses/weekEdit/saveWeek";
+import { writtenAnswerReshaped } from "@/lib/courses/weekEdit/stillShown";
 import { EDIT_REFUSAL, SAVE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
-import { answersOnRemoved } from "@/lib/courses/weekPaste";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -40,8 +42,8 @@ import type { CourseWeekDoc } from "@/lib/firestore/courses";
  * moment it lands, on any week of the run's plan, ready or not, open or not.
  * A week of the plan with no page yet gets its page from its first Save, as
  * the paste gives one. What the Save is, and every rule it is held to, is
- * `src/lib/courses/weekEdit/saveWeek.ts`; this route reads what those rules
- * need and answers.
+ * `src/lib/courses/weekEdit/saveWeek.ts`, and what it would stop showing is
+ * `stillShown.ts`; this route reads what those rules need and answers.
  *
  * WHO: an admin, or the lead of the programme or intake that names the run
  * while they stand as one (`weekEditGate`), after a view-as session and a
@@ -51,25 +53,29 @@ import type { CourseWeekDoc } from "@/lib/firestore/courses";
  * REFUSED, and nothing written:
  *  - while somebody else holds the week's lock (409, naming them, the lock's
  *    own sentence);
- *  - when the week is no longer the one the editor opened: its blocks'
- *    fingerprint is not the `mark` sent (409, saying who changed it and when,
- *    from the newest record of its history);
+ *  - when the week is no longer the one the editor opened: its title, its
+ *    summary and its blocks are not what the `mark` sent was made from
+ *    (`saveMarkOf`; 409, saying who changed it and when, from the newest
+ *    record of its history), checked here and again inside the save;
  *  - a week with a page not written as blocks that holds the older kind of
  *    content (400, the Change panel's sentence: paste it instead), which a
  *    Save would hide;
  *  - a title, a summary or blocks that cannot be stored as sent, a changed
  *    link that does not say which reading it is, facilitator material (400);
- *  - a written answer's due rule changed once anybody has sent it (409);
- *  - THE ONE QUESTION: anything somebody has answered taken out, or turned
- *    into another kind, without the total the question showed (409, with the
- *    list, the total and the sentence that asks). Worked out again at every
- *    Save from what is stored and what people have done, so a total that
- *    changed since the question asks again.
+ *  - a written answer's due rule changed once anybody has sent it, and a
+ *    written answer somebody has written in changed between one box and
+ *    labelled boxes (409);
+ *  - THE ONE QUESTION: anything a person made in the week that would no
+ *    longer be shown to them where it was, without the mark the question
+ *    came with (409, with the list, the total, the mark and the sentence
+ *    that asks: counts by block, never who). Worked out again at every Save
+ *    from what is stored and what people have done, so a list that changed
+ *    since the question asks again.
  *
  * NOTHING IS DELETED. A Save writes the week and its history's record and
- * nothing else: every tick, answer, pick and record on whatever it takes out
- * stays where it is stored, kept with the person, and a restore of the
- * version before the Save brings it all back.
+ * nothing else: every tick, answer, pick, note and pair on whatever it stops
+ * showing stays where it is stored, kept with the person, and a restore of
+ * the version before the Save brings it all back into view.
  *
  * ANSWERS: whether it saved, the record's id and its one line, the week's
  * new mark, its title, summary and blocks as stored, every id given a new
@@ -106,6 +112,7 @@ function asked(takeOut: TakeOut, error: string) {
         line: row.line,
       })),
       total: takeOut.total,
+      confirm: takeOut.confirm,
       takeOut: SAVE_WORDS.takeOut(takeOut.rows.length),
       keep: SAVE_WORDS.keep(takeOut.rows.length),
     },
@@ -174,47 +181,39 @@ export async function PUT(req: Request, ctx: Params) {
   const now = new Date();
   const other = heldByAnother(readHold(await weekLockRef(db, runId, weekId).get()), actor.uid, now);
   if (other) return NextResponse.json(await heldRefusal(db, other, loaded.weekNumber), { status: 409 });
-  if (weekFingerprint(stored) !== body.mark) return changedRefusal(db, runId, weekId);
+  const opened = { title: loaded.week.title, summary: loaded.week.summary, blocks: stored };
+  if (saveMarkOf(opened) !== body.mark) return changedRefusal(db, runId, weekId);
 
-  // What the Save would store, its ids settled against the week and its history.
-  const [history, work, reach] = await Promise.all([
-    itemKindsInHistory(db, runId, weekId),
-    readWeekWork(db, runId, weekId, stored),
-    readWeekReach(db, runId, weekId),
-  ]);
-  const settled = settleIds(body.blocks, stored, history, body.readings);
+  // What the Save would store, its ids settled against the week as stored.
+  const [{ work, held }, reach] = await Promise.all([readSaveWork(db, runId, weekId, stored), readWeekReach(db, runId, weekId)]);
+  const settled = settleIds(body.blocks, stored, body.readings);
   if (!settled.ok) return NextResponse.json({ error: settled.error }, { status: 400 });
   const read = readSentWeek(settled.blocks, stored, { weekNumber: loaded.weekNumber, title: settings.title });
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
   const next = read.blocks;
 
-  // A sent answer keeps the due rule it was sent against.
+  // A sent answer keeps the due rule it was sent against, and words keep the shape they were written in.
   const sentFor = (id: string) => work.sent.get(id)?.size ?? 0;
   const due = dueChangedAfterSent(stored, next, sentFor);
   if (due) return NextResponse.json({ error: EDIT_REFUSAL.dueAfterSent(due.sent) }, { status: 409 });
+  const reshaped = writtenAnswerReshaped(stored, next, held);
+  if (reshaped) return NextResponse.json({ error: SAVE_WORDS.answerReshaped(reshaped.people) }, { status: 409 });
 
   // The one question, worked out again from what is stored and what people have done now.
-  const takeOut = takeOutOf(stored, next, settled.reminted, (ids) => peopleOn(work, ids));
+  const takeOut = takeOutOf(stored, next, settled.reminted, held);
   if (waitsForYes(takeOut, body.confirmTakesOut)) {
     return asked(takeOut, body.confirmTakesOut === null ? (takeOut.question ?? "") : SAVE_WORDS.countChanged);
   }
 
-  const before = { title: loaded.week.title, summary: loaded.week.summary, blocks: stored };
+  const before = opened;
   const after = { title: settings.title, summary: settings.summary, blocks: next };
   if (changesNothing(before, after)) {
     return NextResponse.json({ saved: false, saveId: null, summary: SAVE_WORDS.nothing, mark: body.mark, reminted: [] });
   }
 
-  // What the record keeps: the answers on what it took out, and the ticks and answers on what it
-  // changed. The paste's count of the rows on what goes, and beside it what that count does not
-  // read: the words in a written answer's box (kept on the answer's own row) and each pick, case
-  // given and ready mark (kept in the packs' store), so a notice never says nothing went.
-  const rowsTakenOut = await answersOnRemoved(db, runId, weekId, takeOut.items);
-  const besideRows = takeOut.items.reduce(
-    (sum, item) => sum + (item.kind === "answerBox" ? (work.answers.get(item.id)?.size ?? 0) : 0) + (work.holds.get(item.id)?.size ?? 0),
-    0,
-  );
-  const takenOut = [...rowsTakenOut.values()].reduce((sum, n) => sum + n, 0) + besideRows;
+  // What the record keeps: the people whose work it stopped showing, block by block, as the
+  // question counted them, and the ticks and answers on what it changed and kept.
+  const takenOut = takeOut.total;
   let ticks = 0;
   let answers = 0;
   for (const block of blocksChanged(stored, next)) {
@@ -236,8 +235,9 @@ export async function PUT(req: Request, ctx: Params) {
       reach: reach.saveReach,
       work: { ticks, answers, takenOut },
       build: (inside) => {
-        // The week as stored now is the week the Save was worked out on, or nothing is written.
-        if (weekFingerprint(inside.blocks ?? []) !== body.mark) return { ok: false, status: 409, body: { error: SAVE_WORDS.changed, changed: true } };
+        // The week as stored now (its title, its summary and its blocks) is the week the Save was worked out on, or nothing is written.
+        const asStored = { title: inside.doc?.title ?? "", summary: inside.doc?.summary ?? "", blocks: inside.blocks ?? [] };
+        if (saveMarkOf(asStored) !== body.mark) return { ok: false, status: 409, body: { error: SAVE_WORDS.changed, changed: true } };
         if (inside.exists && inside.blocks === null && inside.doc && holdsOlderContent(inside.doc)) {
           return { ok: false, status: 400, body: { error: EDIT_REFUSAL.notBlocks } };
         }
@@ -253,16 +253,17 @@ export async function PUT(req: Request, ctx: Params) {
     return NextResponse.json(result.body, { status: result.status });
   }
   if (!result.saved) return NextResponse.json({ saved: false, saveId: null, summary: SAVE_WORDS.nothing, mark: body.mark, reminted: [] });
+  const said = settled.reminted.filter((entry) => SAID_REMINTS.includes(entry.why)).length;
   return NextResponse.json({
     saved: true,
     saveId: result.saveId,
     summary: line,
-    mark: weekFingerprint(result.blocks),
-    title: settings.title,
+    mark: saveMarkOf({ title: result.title, summary: settings.summary, blocks: result.blocks }),
+    title: result.title,
     weekSummary: settings.summary,
     blocks: result.blocks,
     reminted: settled.reminted,
-    remintedLine: settled.reminted.length > 0 ? SAVE_WORDS.reminted(settled.reminted.length) : null,
+    remintedLine: said > 0 ? SAVE_WORDS.reminted(said) : null,
     live: loaded.week.published === true,
   });
 }

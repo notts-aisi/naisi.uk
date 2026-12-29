@@ -41,6 +41,13 @@ import { EDIT_REFUSAL, HISTORY_WORDS } from "./words";
  *     always has;
  *  5. writes the save's own record.
  *
+ * A save that writes the week's one-line summary (the editor's Save, and a
+ * restore of a version that kept one) keeps it in its record as
+ * `weekSummary`, and in the record of the week as found that it stores
+ * first, so a restore of either brings the summary back. A record without
+ * one (every record made before this, and every edit, paste and restore
+ * that leaves the summary alone) restores nothing of the summary.
+ *
  * All or nothing: a refusal writes nothing, and a transaction that loses a
  * race is run again against what won it.
  */
@@ -139,6 +146,8 @@ export async function saveWeekBlocks(db: Firestore, input: SaveInput): Promise<S
     );
     let seq = (head?.seq ?? 0) + 1;
     let foundSaveId: string | null = null;
+    // A save that writes the summary keeps it, as it was and as it is after, so a restore of either version brings it back.
+    const keepsSummary = built.weekSummary !== undefined;
     if (stored.blocks && (!head || head.fingerprint !== weekFingerprint(stored.blocks))) {
       foundSaveId = saveIdOf(seq);
       tx.create(history.doc(foundSaveId), {
@@ -155,6 +164,7 @@ export async function saveWeekBlocks(db: Firestore, input: SaveInput): Promise<S
         restoredFrom: null,
         told: null,
         title: stored.title,
+        ...(keepsSummary ? { weekSummary: stored.doc?.summary ?? "" } : {}),
         blockCount: stored.blocks.length,
         fingerprint: weekFingerprint(stored.blocks),
         asked: askedOf(stored.blocks),
@@ -191,6 +201,7 @@ export async function saveWeekBlocks(db: Firestore, input: SaveInput): Promise<S
       restoredFrom: built.restoredFrom ?? null,
       told: null,
       title,
+      ...(keepsSummary ? { weekSummary: built.weekSummary } : {}),
       blockCount: built.blocks.length,
       fingerprint: weekFingerprint(built.blocks),
       asked: askedOf(built.blocks),
