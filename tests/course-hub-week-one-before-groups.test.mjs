@@ -53,6 +53,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkSource } from "./lib/functionScan.mjs";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 import { COURSE, GROUP, RUN, groupSeed, makeGroupWorld } from "./lib/groupPublishedWorld.mjs";
 import { AGI, ROUND, applicationPath } from "./lib/handoverWorld.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
@@ -667,16 +668,21 @@ describe("7. week 1's page, drawn for somebody holding a place before groups go 
   test("week 1 in sections, before groups go out: each section in the rail says its rule for the first session, with no day", async () => {
     weekOneInSections();
     world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
-    const railOf = (html) => {
-      const from = html.indexOf('aria-label="This week’s sections"');
-      return html.slice(from, html.indexOf("</nav>", from)).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
-    };
+    // CHANGED ON PURPOSE: one markup now carries the rail's two forms. `railOf` reads it as drawn above the
+    // sections (a tablet, a phone), exactly as it was; `besideRailOf` as drawn beside them (a laptop), with no
+    // chip and the state first in a row's line.
+    const wordsOf = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+    const railOf = (html) => wordsOf(asAboveSections(sectionListHtml(html)));
+    const besideRailOf = (html) => wordsOf(asBesideSections(sectionListHtml(html)));
     const drawn = await drawWeekOne();
     let rail = railOf(drawn.html);
     // CHANGED ON PURPOSE: one line, the time and when it is due; what finishes each section is in its own head.
     // CHANGED ON PURPOSE again: the time short wherever it is one number of minutes ("About 5 minutes" is "5 min").
     assert.ok(rail.includes("Start with what you think 5 min · before your first session"), rail);
     assert.ok(rail.includes("Your answer 30 min · by noon the day before your first session"), rail);
+    const beside = besideRailOf(drawn.html);
+    assert.ok(beside.includes("Start with what you think Next · 5 min · before your first session"), beside);
+    assert.ok(beside.includes("Your answer 30 min · by noon the day before your first session"), beside);
     assert.doesNotMatch(rail, /write a sentence or two|send your answer/);
     assert.doesNotMatch(rail, /Oct|Nov/);
     // Each section's own head says what finishes it, for somebody holding a place before groups go out.

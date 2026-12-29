@@ -54,6 +54,7 @@ import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, mock, test } from "node:test";
 import { B, C, NOW, RUN, W3, blockWeekDoc, makePacksAndCasesWorld, packsSeed, textOf, weekBlocksFor } from "./lib/packsAndCasesWorld.mjs";
 import { walkSource } from "./lib/functionScan.mjs";
+import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
 
@@ -131,12 +132,27 @@ function givenPackAndCase(uid) {
   w.seedDraw(uid, "w3", { pack: W3.elections, caseId: W3.surprise });
 }
 
-/** The week page's list of sections (its rail), alone, as words. */
+/**
+ * The week page's list of sections (its rail), alone, as words, as drawn ABOVE the sections (a tablet, a phone).
+ * CHANGED ON PURPOSE: the markup now carries the row's form beside the sections as well, which the stylesheet
+ * shows from 60rem; this reads the form above them, which is the list exactly as it was. The form beside them
+ * is read by `besideRailOf`, and section 0 pins both.
+ */
 function railOf(html) {
-  const from = html.indexOf('aria-label="This week’s sections"');
-  assert.ok(from >= 0, "the page draws no list of sections");
-  return textOf(html.slice(from, html.indexOf("</nav>", from)));
+  return textOf(asAboveSections(sectionListHtml(html)));
 }
+
+/** The same list as drawn BESIDE the sections (a laptop): the state first in each row's line, no chip. */
+const besideRailOf = (html) => textOf(asBesideSections(sectionListHtml(html)));
+
+/**
+ * Each row's button in a list's HTML, as a screen reader names it: its words with the marks (hidden from
+ * assistive technology) left out, in page order.
+ */
+const rowNamesOf = (listHtml) =>
+  [...listHtml.matchAll(/<button[^>]*class="sectionRow"[^>]*>([\s\S]*?)<\/button>/g)].map((m) =>
+    textOf(m[1].replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<span[^>]*aria-hidden="true"[^>]*>[^<]*<\/span>/g, "")),
+  );
 
 /** The case study's row in a list of sections, as words: from its title to the end of the list. */
 const caseRowOf = (rail) => rail.slice(rail.indexOf("Your case study"));
@@ -252,6 +268,143 @@ describe("0. the list says each section's time and when it is due on one line; t
     assert.deepEqual(headLinesOf(page.html), []);
     assert.doesNotMatch(page.html, /This week’s sections/);
     assert.match(page.text, /This week 0 of 2 done Not done yet: Parts 1 and 2: two readings, then your pack About 40 minutes Before your session, Tue 17 Nov/);
+    // Nor anything of the list's row beside the sections: its table's rows are its own.
+    assert.doesNotMatch(page.html, /sectionLineBeside|sectionLineAbove|sectionChip|class="sectionRow"/);
+  });
+
+  test("beside the sections a row's state comes first in its line: a done row as its own button says it, the next row with Next before its line, any other row its line", () => {
+    const due = "Before your session, Tue 17 Nov";
+    assert.equal(sectionWords.sectionListBesideWords("done", "25 min", due), "Done · 25 min");
+    assert.equal(sectionWords.sectionListBesideWords("done", "25 min", due), sectionWords.sectionCaptionWords(true, "25 min"), "the phone's section button says a done section so");
+    assert.equal(sectionWords.sectionListBesideWords("done", "200 to 300 words, about 30 minutes", "By the end of Mon 16 Nov"), "Done · 200 to 300 words, about 30 minutes");
+    assert.equal(sectionWords.sectionListBesideWords("done", "", due), "Done");
+    assert.equal(sectionWords.sectionListBesideWords("next", "25 min", due), "Next · 25 min · before your session, Tue 17 Nov");
+    assert.equal(sectionWords.sectionListBesideWords("next", "", "At your session, Tue 17 Nov"), "Next · at your session, Tue 17 Nov");
+    assert.equal(sectionWords.sectionListBesideWords("next", "25 min", null), "Next · 25 min");
+    assert.equal(sectionWords.sectionListBesideWords("next", "", null), "Next");
+    for (const [time, when] of [["25 min", due], ["", due], ["25 min", null], ["", null]]) {
+      assert.equal(sectionWords.sectionListBesideWords(null, time, when), sectionWords.sectionListLineWords(time, when), "a row with no state reads its line, as above the sections");
+    }
+  });
+
+  test("every state a participant's row shows before the session, in both forms: its words, its name to a screen reader, one button each, and the row on show", async () => {
+    seedWeek(sectionsWeek());
+    givenPackAndCase("chloe");
+    const list = sectionListHtml((await w.weekPage("chloe", 3, READINGS)).html);
+    // Above the sections (a tablet, a phone), exactly as the list always read: the line, then the state in a chip.
+    assert.deepEqual(rowNamesOf(asAboveSections(list)), [
+      "Done: Start with a base rate 20 min · before your session, Tue 17 Nov Done",
+      "Not done yet: Your pack 20 to 30 minutes · before your session, Tue 17 Nov Next",
+      "Not done yet: Your case study At your session, Tue 17 Nov",
+    ]);
+    // Beside them (a laptop), no chip: the state first in the line, a done row as its own button says it.
+    const beside = asBesideSections(list);
+    assert.deepEqual(rowNamesOf(beside), [
+      "Done: Start with a base rate Done · 20 min",
+      "Not done yet: Your pack Next · 20 to 30 minutes · before your session, Tue 17 Nov",
+      "Not done yet: Your case study At your session, Tue 17 Nov",
+    ]);
+    assert.doesNotMatch(beside, /class="chip/, "a chip is drawn beside the sections");
+    // The marks are one markup, hidden from a screen reader: the stylesheet draws them small beside the sections.
+    const marks = [...list.matchAll(/<button[^>]*>(<svg[^>]*class="(mark\w+)"|<span class="numberMark" aria-hidden="true">(\d+))/g)].map((m) => m[2] ?? m[3]);
+    assert.deepEqual(marks, ["markDone", "2", "markOpen"]);
+    assert.match(list, /<svg[^>]*aria-hidden="true"[^>]*class="markDone"><circle/);
+    // One button a row, with its focus ring (the stylesheet's test below); the row of the section on show,
+    // the first not done, says so.
+    const buttons = [...list.matchAll(/<button([^>]*)>/g)].map((m) => m[1]);
+    assert.equal(buttons.length, 3);
+    assert.deepEqual(buttons.map((attrs) => /aria-current="true"/.test(attrs)), [false, true, false]);
+    // Every row a list item with one button in it.
+    assert.deepEqual([...list.matchAll(/<li class="sectionItem">([\s\S]*?)<\/li>/g)].map((m) => (m[1].match(/<button/g) ?? []).length), [1, 1, 1]);
+  });
+
+  test("after the session: a row still to do reads as it did before its due (the list has no word for late), and a row with nothing left to count shows no state", async () => {
+    seedWeek(sectionsWeek());
+    givenPackAndCase("chloe");
+    w.at(AFTER);
+    const list = sectionListHtml((await w.weekPage("chloe", 3, READINGS)).html);
+    assert.deepEqual(rowNamesOf(asAboveSections(list)), [
+      "Done: Start with a base rate 20 min · before your session, Tue 17 Nov Done",
+      "Not done yet: Your pack 20 to 30 minutes · before your session, Tue 17 Nov Next",
+      "Your case study At your session, Tue 17 Nov",
+    ]);
+    assert.deepEqual(rowNamesOf(asBesideSections(list)), [
+      "Done: Start with a base rate Done · 20 min",
+      "Not done yet: Your pack Next · 20 to 30 minutes · before your session, Tue 17 Nov",
+      "Your case study At your session, Tue 17 Nov",
+    ]);
+    // The case study's row: the drawn line for a mark, and one line drawn once, the same in both forms.
+    const caseRow = list.slice(list.lastIndexOf('<li class="sectionItem">'));
+    assert.match(caseRow, /class="markNone"/);
+    assert.doesNotMatch(caseRow, /sectionLineBeside|sectionLineAbove|sectionChip/);
+  });
+
+  test("a week with no dates for the reader (their group has no session time): the rule alone after the state", async () => {
+    seedWeek(sectionsWeek());
+    givenPackAndCase("chloe");
+    const group = `courseGroups/${B}`;
+    w.world.db.seed(group, { ...w.world.db.read(group), session: null });
+    const list = sectionListHtml((await w.weekPage("chloe", 3, READINGS)).html);
+    assert.deepEqual(rowNamesOf(asAboveSections(list)), [
+      "Done: Start with a base rate 20 min · before your session Done",
+      "Not done yet: Your pack 20 to 30 minutes · before your session Next",
+      "Not done yet: Your case study At your session",
+    ]);
+    assert.deepEqual(rowNamesOf(asBesideSections(list)), [
+      "Done: Start with a base rate Done · 20 min",
+      "Not done yet: Your pack Next · 20 to 30 minutes · before your session",
+      "Not done yet: Your case study At your session",
+    ]);
+  });
+
+  test("somebody who takes no part: no state, so each row draws its one line once, the same above and beside the sections", async () => {
+    seedWeek(sectionsWeek());
+    const list = sectionListHtml((await w.weekPage("zach", 3)).html);
+    assert.doesNotMatch(list, /sectionLineBeside|sectionLineAbove|sectionChip|class="chip/);
+    assert.deepEqual(rowNamesOf(list), ["Start with a base rate 20 min · before your session", "Your pack 20 to 30 minutes · before your session", "Your case study At your session"]);
+    assert.equal(asBesideSections(list), asAboveSections(list));
+  });
+
+  test("beside the sections the row has no chip column and says its state in its line; above them it is drawn as before, and the phone's section buttons are not touched", () => {
+    const css = readFileSync(join(SRC, "features", "courses", "weekBlocks", "blockWeek.module.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const wide = css.slice(css.indexOf("@container blockweek (min-width: 60rem)"), css.indexOf("@container blockweek (min-width: 70rem)"));
+    const narrow = css.replace(wide, "");
+    const rulesOf = (text) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].trim().replace(/\s+/g, " "), body: m[2] }));
+    const bodyOf = (rules, selector) => {
+      const bodies = rules.filter((rule) => rule.selector === selector).map((rule) => rule.body);
+      assert.ok(bodies.length > 0, `no rule for ${selector}`);
+      return bodies.join("");
+    };
+    const wideRules = rulesOf(wide);
+    const narrowRules = rulesOf(narrow);
+    // Beside the sections: two columns, the mark's and the words'; none for a chip.
+    assert.match(bodyOf(wideRules, ".sectionsNav .sectionRow"), /grid-template-columns: 24px minmax\(0, 1fr\);/);
+    // The chip and the line drawn above the sections are not drawn beside them; the line with the state first is.
+    assert.match(bodyOf(wideRules, ".sectionsNav .sectionRow .sectionChip, .sectionsNav .sectionRow .sectionLineAbove"), /display: none;/);
+    assert.match(bodyOf(wideRules, ".sectionsNav .sectionRow .sectionLineBeside"), /display: block;/);
+    // Titles and lines wrap at words: a word breaks only when it alone is wider than the column.
+    assert.match(bodyOf(wideRules, ".sectionsNav .sectionRow .taskWhat, .sectionsNav .sectionRow .taskMeta"), /overflow-wrap: break-word;/);
+    // The mark small and plain: the tick without its ring, the number without its circle.
+    assert.match(bodyOf(wideRules, ".sectionsNav .sectionRow .markDone circle"), /display: none;/);
+    assert.match(bodyOf(wideRules, ".sectionsNav .sectionRow > .numberMark"), /border: 0;/);
+    // The row of the section on show, as the design marks it: its ground and an accent line, the ring kept.
+    assert.match(bodyOf(wideRules, '.sectionRow[aria-current="true"]'), /box-shadow: inset 0 0 0 1px var\(--color-accent-line\);/);
+    assert.match(bodyOf(wideRules, '.sectionRow[aria-current="true"]:focus-visible'), /box-shadow: var\(--focus-ring\), inset 0 0 0 1px var\(--color-accent-line\);/);
+    // Every rule of the compact row names the list beside the sections, so nothing else is restyled.
+    for (const rule of wideRules.filter((each) => /sectionRow|sectionItem|sectionChip|sectionLine|numberMark|markDone|markOpen/.test(each.selector))) {
+      for (const part of rule.selector.split(",").map((each) => each.trim())) {
+        assert.ok(part.startsWith(".sectionsNav ") || part.startsWith('.sectionRow[aria-current="true"]'), `${part} reaches beyond the list beside the sections`);
+      }
+    }
+    // Above the sections: the row's three columns as before, the chip's among them; the line with the state
+    // first never drawn; nothing there hides the chip or the line.
+    assert.match(bodyOf(narrowRules, ".sectionRow"), /grid-template-columns: 26px minmax\(0, 1fr\) auto;[^}]*align-items: center;[^}]*column-gap: 12px;/);
+    assert.match(bodyOf(narrowRules, ".sectionRow .sectionLineBeside"), /^\s*display: none;\s*$/);
+    assert.doesNotMatch(narrow, /sectionChip|sectionLineAbove/);
+    assert.match(bodyOf(narrowRules, ".numberMark"), /border: 1\.5px solid var\(--color-control-border\);/);
+    // The phone's section buttons: their own three columns, and beside the sections not drawn, as before.
+    assert.match(bodyOf(narrowRules, ".sectionToggle"), /grid-template-columns: 26px minmax\(0, 1fr\) 18px;/);
+    assert.deepEqual(wideRules.filter((rule) => /sectionToggle/.test(rule.selector)).map((rule) => [rule.selector, rule.body.trim()]), [[".sectionToggle", "display: none;"]]);
   });
 });
 
@@ -349,6 +502,9 @@ describe("2. a week in sections whose case study's mark is all that is left", ()
     assert.ok(rail.includes("Not done yet: Your case study"), rail);
     assert.ok(caseRowOf(rail).includes("Your case: The surprise result, 2016 Not ready yet"), rail);
     assert.match(caseRowOf(rail), /Next/);
+    // Beside the sections the same row says Next first in its line, with no chip after it.
+    const beside = besideRailOf(page.html);
+    assert.ok(caseRowOf(beside).startsWith("Your case study Next · at your session, Tue 17 Nov Your case: The surprise result, 2016 Not ready yet"), beside);
     const home = await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK);
     assert.ok(home.text.includes("This week 2 of 3 sections done"), home.text);
     assert.match(weekThreeRow(home.text), /2 of 3/);
@@ -364,6 +520,7 @@ describe("2. a week in sections whose case study's mark is all that is left", ()
     // No Done or Next on the case study's row, and no "Not done" for a screen reader: it is out of the count.
     assert.ok(!rail.includes("Not done"), rail);
     assert.doesNotMatch(caseRowOf(rail), /Next|Done/);
+    assert.doesNotMatch(caseRowOf(besideRailOf(page.html)), /Next|Done|Not done/);
     assert.match(page.html, /<li class="sectionItem"><button[^>]*>(?:(?!<\/button>).)*markNone(?:(?!<\/button>).)*Your case study/);
     // What it says of the talk is what its control says: the case, and the mark not ticked.
     assert.ok(caseRowOf(rail).includes("Your case: The surprise result, 2016 Not ready yet"), rail);
@@ -395,13 +552,18 @@ describe("2. a week in sections whose case study's mark is all that is left", ()
   test("the mark ticked: counted and Done before the session and exactly so after it", async () => {
     const ready = await w.markReady("chloe", W3.caseStudy, "w03", true);
     assert.equal(ready.status, 200, JSON.stringify(ready.body));
-    const before = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
+    const beforeHtml = (await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html;
+    const before = railOf(beforeHtml);
     assert.ok(before.includes("3 of 3 sections done"), before);
     assert.ok(before.includes("Done: Your case study"), before);
+    // Beside the sections: the state first in the row's line, which has no time to follow it.
+    assert.ok(besideRailOf(beforeHtml).includes("Done: Your case study Done Your case: The surprise result, 2016"), besideRailOf(beforeHtml));
     w.at(AFTER);
-    const rail = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
-    // Nobody's Done goes away: the row and the count are what they were.
+    const afterHtml = (await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html;
+    const rail = railOf(afterHtml);
+    // Nobody's Done goes away: the row and the count are what they were, in both forms.
     assert.equal(rail, before);
+    assert.equal(besideRailOf(afterHtml), besideRailOf(beforeHtml));
     const row = weekThreeRow((await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK)).text);
     assert.match(row, /Tue 17 Nov · Done/);
     assert.match(row, /3 of 3/);

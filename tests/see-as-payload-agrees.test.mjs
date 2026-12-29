@@ -54,6 +54,7 @@ import { COURSE } from "./lib/hubAttendanceWorld.mjs";
 import { blockWeekDoc, makePacksAndCasesWorld, packsSeed, weekBlocksFor, textOf as packsTextOf } from "./lib/packsAndCasesWorld.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { STORED_CARD } from "./lib/sealedPredictionsWorld.mjs";
+import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 import { B, NOW, RUN, makeWeekBlocksPageWorld, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
@@ -271,10 +272,11 @@ describe("5. a week's list of sections and its sections' heads, before, during a
     const reading = { ...blockOf("pt-1"), blocks: blockOf("pt-1").blocks.filter((block) => block.type === "source") };
     p.reset(packsSeed({ [`courseRuns/${RUN.agi}/weeks/w03`]: blockWeekDoc(3, "How sure are you, again?", [reading, blockOf("pt-3"), blockOf("cs-1")]) }));
     const SeeAsWeekPage = (await p.loadTs(join("app", "(app)", "see-as", "[runId]", "[role]", "weeks", "[n]", "page.tsx"))).default;
+    // CHANGED ON PURPOSE: one markup carries the list's two forms, drawn above the sections (a tablet, a phone)
+    // and beside them (a laptop); each is read alone, and the two views must agree on both.
     const railOf = (html) => {
-      const from = html.indexOf('aria-label="This week’s sections"');
-      assert.ok(from >= 0, "no list of sections");
-      return packsTextOf(html.slice(from, html.indexOf("</nav>", from)));
+      const list = sectionListHtml(html);
+      return { above: packsTextOf(asAboveSections(list)), beside: packsTextOf(asBesideSections(list)) };
     };
     const headsOf = (html) => [...html.matchAll(/<p class="partCloses">([^<]*)<\/p>/g)].map((m) => m[1]);
     const seen = async () => {
@@ -291,18 +293,26 @@ describe("5. a week's list of sections and its sections' heads, before, during a
       p.at(at);
       const own = (await p.weekPage("chloe", 3)).html;
       const drawn = await seen();
-      assert.equal(railOf(drawn), railOf(own), moment);
+      assert.deepEqual(railOf(drawn), railOf(own), moment);
       assert.deepEqual(headsOf(drawn), headsOf(own), moment);
       assert.ok(headsOf(drawn).length >= 2, `${moment}: no section says what finishes it`);
       rails[moment] = railOf(drawn);
     }
-    assert.ok(rails.before.includes("0 of 3 sections done"), rails.before);
-    // Before it, counted: nobody's case is given yet, so the row waits on it, as Chloe's does.
-    assert.match(rails.before.slice(rails.before.indexOf("Your case study")), /Waiting/);
-    for (const moment of ["during", "after"]) {
-      assert.ok(rails[moment].includes("0 of 2 sections done"), rails[moment]);
-      assert.doesNotMatch(rails[moment].slice(rails[moment].indexOf("Your case study")), /Next|Done|Waiting/, `${moment}: ${rails[moment]}`);
+    for (const form of ["above", "beside"]) {
+      const before = rails.before[form];
+      assert.ok(before.includes("0 of 3 sections done"), before);
+      // Before it, counted: nobody's case is given yet, so the row waits on it, as Chloe's does.
+      assert.match(before.slice(before.indexOf("Your case study")), /Waiting/);
+      for (const moment of ["during", "after"]) {
+        const rail = rails[moment][form];
+        assert.ok(rail.includes("0 of 2 sections done"), rail);
+        assert.doesNotMatch(rail.slice(rail.indexOf("Your case study")), /Next|Done|Waiting/, `${moment}, ${form}: ${rail}`);
+      }
     }
+    // Where the row's words change: the first section, next to do, says so in a chip above the sections and
+    // first in its line beside them, in both views alike.
+    assert.match(rails.before.above, /Start with a base rate 20 min · before your session, Tue 17 Nov Next/);
+    assert.match(rails.before.beside, /Start with a base rate Next · 20 min · before your session, Tue 17 Nov/);
     mock.timers.setTime(NOW.getTime());
   });
 });

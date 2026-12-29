@@ -97,7 +97,7 @@ export function sectionsDoneWords(done: number, of: number): string {
   return `${done} of ${of} ${of === 1 ? "section" : "sections"} done`;
 }
 
-/** The chip on the first section not done yet, for somebody taking part. */
+/** The chip on the first section not done yet, for somebody taking part (first in its line beside the sections). */
 export const NEXT_SECTION = "Next";
 
 /** A section's caption under its title, on a phone: "Done · 40 min", or the time alone. */
@@ -184,4 +184,18 @@ export function rangeSaidOnce(blocks: WeekBlock[], rule: PageWordRule): WeekBloc
     return { ...block, time };
   });
   return changed ? out : blocks;
+}
+
+/**
+ * A row's one line in This week's list where the list sits beside the
+ * sections and draws no chip column, so the row's state comes first in its
+ * line. A done row reads as the section's own button says it, "Done · 25 min"
+ * (`sectionCaptionWords`); the section to do next, "Next · 25 min · before
+ * your session, Tue 17 Nov"; any other row (and any row for somebody who takes
+ * no part) the line alone, as above the sections (`sectionListLineWords`).
+ */
+export function sectionListBesideWords(state: "done" | "next" | null, time: string, due: string | null): string {
+  if (state === "done") return sectionCaptionWords(true, time);
+  if (state === "next") return sectionListLineWords([NEXT_SECTION, time].filter(Boolean).join(" · "), due);
+  return sectionListLineWords(time, due);
 }
