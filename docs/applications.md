@@ -3117,7 +3117,11 @@ their day, whose reply is due tomorrow, and how many others wait (`home/offerLin
 ordinary place the person has not answered, readable or not, and still holds (`offerAwaitingAnswer`, which asks
 `holdsAPlace`: a place staff ended awaits no answer, so the three presses refuse it as they refuse an answered offer,
 and Needs you, Remind everyone, the Offers number and the home never name it); a second place and an invitation
-keep their own ways (the admin's reversal; Ready to send's resend). Each is an admin's or the intake's lead's, never on
+keep their own ways (the admin's reversal; Ready to send's resend). A place given by hand is never an offer waiting
+for an answer, whatever else its record says: `offerAwaitingAnswer` asks `via` first, and every other reader of the
+question (the placing readers, the list of everybody, the Offers view's Place pill, the places count, email by
+stage's group of people who have not answered) says the same, held by one table in
+`tests/intake-add-by-hand.test.mjs`, which also walks the tree for every function that reads a person's answer. Each is an admin's or the intake's lead's, never on
 their own application, a view-as session refused first, the term asked whether it takes writes, all asked again in
 the press's own transaction (`readChaseFacts`).
 
@@ -3413,16 +3417,22 @@ have not gone out). It is written with the run's row, count and log line by the 
 (`decide/handOver.ts`), and with a group the seat by the one first-placement writer (`courses/firstPlacement.ts`), which
 the allocate route calls too; the seat is written untold, and once the groups have gone out "Add and email" stamps it
 told (with its group) only after its email went, behind a claimed marker on the record (`addedEmail`, as every email
-sent after a commit is), so an email that did not go leaves it for the next publish. Review never lists it (`factsOf`
+sent after a commit is), so an email that did not go leaves it for the next publish. An email whose mail call threw
+may have gone: the staff are told nobody can say whether it went, its marker records it (`threwAt`) and nothing sends
+it again, and a seat it named the group of is stamped told with no word of how it went, so the next publish does not
+tell them a second time and their own page says the group. Review never lists it (`factsOf`
 leaves it out); the places count it, as coming; People reads it as "Coming", nobody asked, marked "Added by hand"; the
 Offers view as Not read, Accepted, Accepted; the placing readers hold it as coming (asking no answer), so "Ask N
 people" reaches them and the page it links to (`/free`) opens, saving into their own availability record from blank;
 the person's own page says email 1's sentences but its last and takes "I can't make it" alone, and their list and Home
 say email 1's subject as a sentence, never "News on your application". The intake's home never counts it as an
-application started, and it never moves the stage: the stage's "has an offer been sent" counts offers and invitations
-alone (the tabs still offer Groups once anybody holds a place). The add refuses anybody already on the course by any
-door (their record, a seat, or an accepted row on the run), and the found account's card says what the add will do,
-from the same function (`byHand/standing.ts`). Warnings (the places, and the placing board's own size and two-groups
+application started. On a course people apply to it never moves the stage (the stage's "has an offer been sent"
+counts offers and invitations alone); on a course people join by invitation a place given by hand moves it on to
+placing, as an invitation sent does (`placeGiven`, one of the stage's facts, which the tabs read too: Groups is
+offered once anybody holds a place). The add refuses anybody already on the course by any door (their record, a seat,
+or an accepted row on the run), and the found account's card says what the add will do, from the same function
+(`byHand/standing.ts`), and in the add's own sentences for a waiting account whose university email is not confirmed
+and for somebody who facilitates a group on the course. Warnings (the places, and the placing board's own size and two-groups
 rules) are questions answered with `warningsSeen`, every yes kept for the rest of the dialog; a second place is an
 admin's unless held alongside; for anybody but an admin, a person an admin has marked is refused last, inside the add's
 transaction, through the decide routes' recorded refusal. "No account? Send them a link to join first" (`POST
