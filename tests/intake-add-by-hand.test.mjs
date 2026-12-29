@@ -52,7 +52,11 @@
  *     form's programme.
  * 11. The page that asks when they are free: it opens with nothing on file,
  *     saves a week and campuses from blank, is the button of "Ask N people",
- *     and closes once they say "I can't make it".
+ *     and closes once they say "I can't make it". "Ask N people" has two
+ *     versions, chosen by whether the person has times on file, never by how
+ *     they came by their place, and the page's title asks the same question;
+ *     the test sends and covers both, and one of the first alone no longer
+ *     counts.
  * 12. The intake's home: never "started", never an offer sent, so the stage
  *     of a course people apply to does not move; a course people join by
  *     invitation moves on to placing, as an invitation sent moves it; the
@@ -64,6 +68,7 @@
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -168,6 +173,8 @@ const decideSend = await w.lib("applications", "intakes", "decide", "sendOne.ts"
 const outcomeTest = await w.lib("applications", "intakes", "decide", "outcomeTest.ts");
 const decideWords = await w.lib("applications", "intakes", "decide", "words.ts");
 const TabsLayout = (await w.loadTs(join(HUB, "(tabs)", "layout.tsx"))).default;
+const askEmailLib = await w.lib("applications", "intakes", "whenFree", "askEmail.ts");
+const askTestLib = await w.lib("applications", "intakes", "whenFree", "askTest.ts");
 
 // ---------------------------------------------------------------------------
 // The world
@@ -1450,7 +1457,9 @@ describe("11. somebody added by hand is asked when they are free, and the page t
     assert.deepEqual([blank.campuses, blank.applicationWeek, blank.confirmedOn], [{ mainCampus: null, weekdayCampuses: null, weekendCampuses: null }, null, null]);
     assert.ok(blank.usual.every((day) => /^0+$/.test(day)), "nothing on file: no time marked");
     const drawn = await w.draw(FreePage, "ines", { roundId: TERM, intakeId: INTAKE });
-    assert.ok(drawn.text.includes(freeWords.FREE_CONFIRM_TITLE), drawn.text);
+    // CHANGED ON PURPOSE: with no times on file the page asks when they are free, never whether it is "still" so.
+    assert.ok(drawn.text.includes(freeWords.FREE_CONFIRM_TITLE_NO_TIMES), drawn.text);
+    assert.ok(!drawn.text.includes(freeWords.FREE_CONFIRM_TITLE), drawn.text);
     assert.ok(!drawn.text.includes(applyWords.NOT_HERE_TITLE));
     assert.equal(drawn.wrote, false, "opening it writes nothing");
 
@@ -1463,6 +1472,7 @@ describe("11. somebody added by hand is asked when they are free, and the page t
     const again = await free();
     assert.deepEqual([again.usual, again.campuses], [PAINTED, { mainCampus: "jubilee", weekdayCampuses: ["university-park"], weekendCampuses: [] }]);
     assert.ok(again.confirmedOn, "said right after the place was given");
+    assert.ok((await w.draw(FreePage, "ines", { roundId: TERM, intakeId: INTAKE })).text.includes(freeWords.FREE_CONFIRM_TITLE), "times on file now");
 
     // Staff then read what they said.
     const reading = await whenFree.readPlacingWeeks(world.db, as("tess"), TERM, INTAKE, new Date());
@@ -1488,6 +1498,148 @@ describe("11. somebody added by hand is asked when they are free, and the page t
     const html = await render(world.mail[0].react);
     assert.ok(html.includes(`href="${SITE}${FREE}"`), "the email's button is the page");
     assert.equal((await free()).state, "page", "and that page opens for them");
+  });
+
+  // -------------------------------------------------------------------------
+  // The email's two versions, chosen by whether the person has times on file.
+  // -------------------------------------------------------------------------
+
+  const WITH_TIMES =
+    "Hi Cora, we’re about to put people into groups for AGI Strategy. Please check that the times you gave us are still right, and tell us which campuses you can get to. It takes a minute. We’ll place you by Fri 5 Feb.";
+  const WITHOUT_TIMES =
+    "Hi Ines, we’re about to put people into groups for AGI Strategy. Please tell us when you’re free and which campuses you can get to. It takes a minute. We’ll place you by Fri 5 Feb.";
+  /** Cora's saved week, Tuesday and Thursday evenings, not yet said to be right. */
+  function coraHasTimes() {
+    const { days, ...grid } = week({ 2: [["18:00", "20:00"]], 4: [["18:00", "20:00"]] });
+    world.db.seed("availability/cora", { grid, usualWeek: { ...grid, days }, weeks: {}, mainCampus: "jubilee", weekdayCampuses: null, weekendCampuses: null });
+  }
+
+  test("the two versions' words, letter for letter: the approved email for somebody with times on file, and the approved one for somebody without", () => {
+    const values = { firstName: "Ines", courseName: "AGI Strategy", day: "Fri 5 Feb", link: "https://naisi.invalid/free" };
+    assert.deepEqual(askEmailLib.freeAskEmail({ ...values, firstName: "Cora", timesOnFile: true }), {
+      subject: "Two quick things before we place you in a group",
+      greeting: "",
+      paragraphs: [WITH_TIMES],
+      button: { label: "Check my times and campuses", href: "https://naisi.invalid/free" },
+      signOff: { name: "NAISI", role: "" },
+    });
+    assert.deepEqual(askEmailLib.freeAskEmail({ ...values, timesOnFile: false }), {
+      subject: "Two quick things before we place you in a group",
+      greeting: "",
+      paragraphs: [WITHOUT_TIMES],
+      button: { label: "Add my times and campuses", href: "https://naisi.invalid/free" },
+      signOff: { name: "NAISI", role: "" },
+    });
+    assert.equal(freeWords.FREE_CONFIRM_TITLE, "Is this still when you’re free?");
+    assert.equal(freeWords.FREE_CONFIRM_TITLE_NO_TIMES, "When are you free?");
+  });
+
+  test("one press reaches somebody with times on file and somebody without, each with their own version; the page each opens is titled for them", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      // Ines has nothing marked (a campus only); Cora has a week on file. Both are given a place by hand, Place later.
+      coraHasTimes();
+      assert.equal((await press("tess", later("ines"))).status, 200);
+      assert.equal((await press("tess", later("cora"))).status, 200);
+      assert.equal((await w.call(who, R.askTest.POST, P(), {})).status, 200, `${who}: the test comes first`);
+      world.mail.length = 0;
+      const asked = await w.call(who, R.ask.POST, P(), { body: { emails: 2 } });
+      assert.equal(asked.status, 200, `${who}: ${JSON.stringify(asked.body)}`);
+      const byTo = new Map(world.mail.map((mail) => [mail.to, mail]));
+      assert.deepEqual([...byTo.keys()].sort(), ["cora@example.com", "ines@example.com"], who);
+      const said = async (to) => textOf(await render(byTo.get(to).react));
+      const cora = await said("cora@example.com");
+      const ines = await said("ines@example.com");
+      assert.ok(cora.includes(WITH_TIMES) && cora.includes("Check my times and campuses"), `${who}: ${cora}`);
+      assert.ok(ines.includes(WITHOUT_TIMES) && ines.includes("Add my times and campuses"), `${who}: ${ines}`);
+      assert.ok(!ines.includes("the times you gave us") && !cora.includes("Add my times"), who);
+      for (const mail of world.mail) assert.equal(mail.subject, "Two quick things before we place you in a group");
+      // The page each button opens: its title asks the same question of the week it draws.
+      const coraPage = await w.draw(FreePage, "cora", { roundId: TERM, intakeId: INTAKE });
+      const inesPage = await w.draw(FreePage, "ines", { roundId: TERM, intakeId: INTAKE });
+      assert.ok(coraPage.text.includes(freeWords.FREE_CONFIRM_TITLE) && !coraPage.text.includes(freeWords.FREE_CONFIRM_TITLE_NO_TIMES), who);
+      assert.ok(inesPage.text.includes(freeWords.FREE_CONFIRM_TITLE_NO_TIMES) && !inesPage.text.includes(freeWords.FREE_CONFIRM_TITLE), who);
+      assert.deepEqual(
+        [freePageLib.hasTimesOnFile((await free("cora")).usual), freePageLib.hasTimesOnFile((await free("ines")).usual)],
+        [true, false],
+        `${who}: the question the email asked, asked of the week each page draws`,
+      );
+    }
+  });
+
+  test("by the week on file alone, never by how the place came: somebody who applied and has no week saved gets the version without times", async () => {
+    fresh();
+    // Amara applied and holds a place; she has no saved week. Untold of her group, she is asked as anybody is.
+    world.db.poke(seatPath("amara"), { allocatedEmailAt: null, groupId: null });
+    world.db.poke(`courseGroups/${GROUP_A}`, { memberCount: 0 });
+    assert.equal((await w.call("tess", R.askTest.POST, P(), {})).status, 200);
+    world.mail.length = 0;
+    assert.equal((await w.call("tess", R.ask.POST, P(), { body: { emails: 1 } })).status, 200);
+    assert.deepEqual(world.mail.map((mail) => mail.to), ["amara@example.com"]);
+    assert.ok(textOf(await render(world.mail[0].react)).includes("Add my times and campuses"), "applied, and nothing on file: the version without times");
+  });
+
+  test("the test covers both versions: it sends both, marked; a test of the first version alone no longer counts, so neither version goes to anybody", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      coraHasTimes();
+      assert.equal((await press("tess", later("ines"))).status, 200);
+      assert.equal((await press("tess", later("cora"))).status, 200);
+      // A test on record of the email as it was worded before it had a second version: the first alone.
+      const firstAlone = createHash("sha256")
+        .update(JSON.stringify(["free-confirm", askEmailLib.freeAskEmail({ ...askEmailLib.FREE_ASK_SAMPLE, timesOnFile: true })]), "utf8")
+        .digest("hex");
+      const settings = read(settingsPath(INTAKE));
+      world.db.seed(settingsPath(INTAKE), { ...settings, emailTests: { ...settings.emailTests, "free-confirm": { byUid: "tess", at: NOW, wording: firstAlone, to: "me" } } });
+      assert.notEqual(firstAlone, askTestLib.freeAskFingerprint(), "the fingerprint on record now is of both versions");
+      world.mail.length = 0;
+      const before = everything();
+      const refused = await w.call(who, R.ask.POST, P(), { body: { emails: 2 } });
+      assert.deepEqual([refused.status, refused.body.error], [409, decideModel.testFirst("“Two quick things before we place you in a group”")], who);
+      assert.equal(world.mail.length, 0, `${who}: nobody is emailed while only the first version has been tested`);
+      assert.equal(everything(), before, who);
+      // The test sends both, each marked, to the presser alone, and records the fingerprint of both.
+      const tested = await w.call(who, R.askTest.POST, P(), {});
+      assert.equal(tested.status, 200, JSON.stringify(tested.body));
+      assert.deepEqual(world.mail.map((mail) => [mail.to, mail.subject, mail.kind]), [
+        [`${who}@example.com`, "[Test] Two quick things before we place you in a group", "application-test"],
+        [`${who}@example.com`, "[Test] Two quick things before we place you in a group", "application-test"],
+      ]);
+      const [first, second] = await Promise.all(world.mail.map(async (mail) => textOf(await render(mail.react))));
+      assert.ok(first.includes("Please check that the times you gave us are still right") && first.includes("Check my times and campuses"), first);
+      assert.ok(second.includes("Please tell us when you’re free and which campuses you can get to.") && second.includes("Add my times and campuses"), second);
+      assert.equal(read(settingsPath(INTAKE)).emailTests["free-confirm"].wording, askTestLib.freeAskFingerprint());
+      world.mail.length = 0;
+      assert.equal((await w.call(who, R.ask.POST, P(), { body: { emails: 2 } })).status, 200, who);
+      assert.equal(world.mail.length, 2);
+    }
+  });
+
+  test("a test whose second email did not go is not recorded, and the press stays refused", async () => {
+    fresh();
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    const settings = read(settingsPath(INTAKE));
+    world.db.seed(settingsPath(INTAKE), { ...settings, emailTests: {} });
+    let n = 0;
+    world.mailFate = () => (++n === 2 ? "held" : "sent");
+    const tested = await w.call("tess", R.askTest.POST, P(), {});
+    world.mailFate = null;
+    assert.equal(tested.status, 409, JSON.stringify(tested.body));
+    assert.equal(read(settingsPath(INTAKE)).emailTests["free-confirm"], undefined, "nothing recorded");
+    world.mail.length = 0;
+    assert.equal((await w.call("tess", R.ask.POST, P(), { body: { emails: 1 } })).status, 409);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a combined form's programme: Ask N people and its test answer as before, Not found, emailing nobody", async () => {
+    fresh();
+    for (const who of ["claudia", "zach"]) {
+      const before = everything();
+      assert.equal((await w.call(who, R.ask.POST, P(AGI, ROUND), { body: { emails: 1 } })).status, 404, who);
+      assert.equal((await w.call(who, R.askTest.POST, P(AGI, ROUND), {})).status, 404, who);
+      assert.equal(everything(), before, who);
+      assert.equal(world.mail.length, 0, who);
+    }
   });
 
   test("\"I can't make it\" closes the place, and the page then answers as for anybody who gave a place back", async () => {

@@ -803,7 +803,8 @@ describe("6. Ask N people", () => {
   });
 
   test("the email's words, exactly", () => {
-    const email = askEmail.freeAskEmail({ firstName: "Ola", courseName: "A course", day: "Tue 13 Jul", link: "https://x.invalid/free" });
+    // CHANGED ON PURPOSE: the email has a version for somebody with no times on file, so each call says which it draws.
+    const email = askEmail.freeAskEmail({ firstName: "Ola", courseName: "A course", day: "Tue 13 Jul", link: "https://x.invalid/free", timesOnFile: true });
     assert.deepEqual(email, {
       subject: "Two quick things before we place you in a group",
       greeting: "",
@@ -813,7 +814,17 @@ describe("6. Ask N people", () => {
       button: { label: "Check my times and campuses", href: "https://x.invalid/free" },
       signOff: { name: "NAISI", role: "" },
     });
-    assert.ok(askEmail.freeAskEmail({ firstName: "", courseName: "C", day: "D", link: "L" }).paragraphs[0].startsWith("Hi there, "));
+    assert.ok(askEmail.freeAskEmail({ firstName: "", courseName: "C", day: "D", link: "L", timesOnFile: true }).paragraphs[0].startsWith("Hi there, "));
+    // ADDED: the version for somebody with no times on file, its approved words.
+    assert.deepEqual(askEmail.freeAskEmail({ firstName: "Ola", courseName: "A course", day: "Tue 13 Jul", link: "https://x.invalid/free", timesOnFile: false }), {
+      subject: "Two quick things before we place you in a group",
+      greeting: "",
+      paragraphs: [
+        "Hi Ola, we’re about to put people into groups for A course. Please tell us when you’re free and which campuses you can get to. It takes a minute. We’ll place you by Tue 13 Jul.",
+      ],
+      button: { label: "Add my times and campuses", href: "https://x.invalid/free" },
+      signOff: { name: "NAISI", role: "" },
+    });
   });
 
   test("two presses at once email each person once", async () => {
@@ -1038,7 +1049,11 @@ describe("6. Ask N people", () => {
     assert.equal(world.mail.length, 0);
     const answer = await call("tess", testRoute.POST, PARAMS);
     assert.deepEqual(answer.body, { ok: true, sentTo: "tess@example.com", standing: "fresh" });
-    assert.deepEqual(world.mail.map((mail) => [mail.to, mail.subject, mail.kind]), [["tess@example.com", "[Test] Two quick things before we place you in a group", "application-test"]]);
+    // CHANGED ON PURPOSE: the test is both versions of the email, with times on file and without, one email each.
+    assert.deepEqual(world.mail.map((mail) => [mail.to, mail.subject, mail.kind]), [
+      ["tess@example.com", "[Test] Two quick things before we place you in a group", "application-test"],
+      ["tess@example.com", "[Test] Two quick things before we place you in a group", "application-test"],
+    ]);
     const stored = world.db.read(settingsPath(INTAKE)).emailTests["free-confirm"];
     assert.equal(stored.byUid, "tess");
     assert.equal(stored.wording, askTest.freeAskFingerprint());
