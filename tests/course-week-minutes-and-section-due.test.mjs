@@ -1020,7 +1020,7 @@ describe("7. a block's minutes are a mark that sits where its id sits, and nothi
     // A mark-shaped brace in the middle of a line is one too.
     const middle = paste(withLine(markdown, "src-s1", (line) => line.replace(" 20 minutes.", " {20 min} 20 minutes.")), stored);
     assert.ok(slipOf(middle, "{20 min}"), middle.problems.join(" "));
-    // The review's probe: the old mark typed after a reading's id, as the docs once said.
+    // A time in words typed after a reading's id, the way a time used to be written beside one.
     assert.ok(paste(withLine(markdown, "src-s1", (line) => `${line} · 20 minutes`), stored).problems.length > 0);
   });
 
