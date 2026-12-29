@@ -14,6 +14,7 @@ import { answerWords, countWords } from "@/lib/courses/writtenAnswers/model";
 import {
   ANSWER_NOT_SAVED,
   WRITTEN_ANSWER,
+  WRITTEN_BEFORE_THE_BOXES_CHANGED,
   YOUR_ANSWER,
   dueLineWords,
   readersFeedbackWords,
@@ -34,6 +35,7 @@ import {
   sentLineWords,
   type RestOfWeek,
 } from "@/lib/courses/weekWork/words";
+import EarlierVersion, { versionBoxes } from "../feedback/EarlierVersion";
 import { useMemberWrites, type AnswerBody } from "../memberWrites";
 import { useRegisterFlush } from "./weekSaves";
 import EarlierWording from "./EarlierWording";
@@ -81,6 +83,14 @@ import own from "./writtenAnswer.module.css";
  * first wrote their answer (`askedThen`), "You answered an earlier wording:"
  * and the question as it was then sit under their answer. A change to the
  * range or the due rule alone shows nothing: the question reads as it did.
+ *
+ * ANOTHER SHAPE. Where the answer now asks for one box and they wrote in
+ * labelled boxes, or the other way round (a paste or a restore of the week
+ * can do that), what they wrote is drawn above the box, read only, as the
+ * week's Feedback draws an earlier version: "What you wrote before this
+ * answer’s boxes changed" and when it was saved. From the row until they
+ * next save, and after that from the version that save kept (`keptShape`),
+ * so the words stay in view while they write in the new shape.
  *
  * THE WRITE is `PUT /api/courses/runs/[runId]/written-answers/[answerId]`
  * through `useDebouncedWrite` (one writer, newest value wins, flushed on
@@ -137,6 +147,27 @@ function storedValue(block: WrittenAnswerBlock, row: ExerciseResponseWire | null
     return { boxes: Object.fromEntries(block.boxes.map((box) => [box.id, stored[box.id] ?? ""])) };
   }
   return { text: row?.text ?? "" };
+}
+
+/** No session to tell a saved time against: the time alone. */
+const NO_SESSION = { at: null, by: "no-group" } as const;
+
+type OtherShape = { text: string; boxes: Record<string, string> | null; savedAt: string | null };
+
+/**
+ * The writer's words in a shape this answer no longer asks for: still on the
+ * row while nothing has been saved since the change, else the version the
+ * first save in the new shape kept (`keptShape`). Null with none.
+ */
+function wordsInAnotherShape(block: WrittenAnswerBlock, row: ExerciseResponseWire | null): OtherShape | null {
+  const written = row?.written ?? null;
+  if (!written) return null;
+  const inBoxes = block.boxes.length > 0;
+  const holds = (words: string | null | undefined) => (words ?? "").trim() !== "";
+  if (inBoxes && written.boxes === null && holds(row?.text)) return { text: row?.text ?? "", boxes: null, savedAt: written.savedAt };
+  if (!inBoxes && written.boxes && Object.values(written.boxes).some(holds)) return { text: "", boxes: written.boxes, savedAt: written.savedAt };
+  const kept = written.keptShape ?? null;
+  return kept && (kept.boxes !== null) !== inBoxes ? kept : null;
 }
 
 export default function WrittenAnswerCard(props: Props) {
@@ -298,8 +329,18 @@ function AnswerForm({
       <p className={own.line}>{savedLineWords(savedAt, due, now)}</p>
     ) : null;
 
+  const otherShape = wordsInAnotherShape(block, row);
+
   return (
     <div className={own.form}>
+      {otherShape && (
+        <EarlierVersion
+          label={WRITTEN_BEFORE_THE_BOXES_CHANGED}
+          when={otherShape.savedAt ? savedLineWords(new Date(otherShape.savedAt), NO_SESSION, null) : ""}
+          text={otherShape.text}
+          boxes={versionBoxes(otherShape.boxes, [])}
+        />
+      )}
       {block.boxes.length > 0 ? (
         <fieldset className={own.boxes}>
           <legend className={own.label}>{YOUR_ANSWER}</legend>

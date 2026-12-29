@@ -16,6 +16,12 @@
  *     question each already asks; a press without the yes writes nothing; a
  *     group's own copy counts its own people. The save's record counts what
  *     it always counted, so a notice about it says what it said.
+ *  3. The person sees their words: their week page draws what they wrote in
+ *     the shape before above the box, before their next save and after it;
+ *     somebody who never wrote sees nothing. Their readers read what they
+ *     read before (as last sent, before the session; a draft, never), and a
+ *     piece of feedback still finds the version it was about.
+ *  4. The same on a run a term's intake names: not a change of one term.
  *
  * Driven through the real routes: the paste (Read it, then Save, as the
  * week's page sends them), the history's compare and its restore, and the
@@ -27,7 +33,9 @@
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { B, BOXES, NOW, ONE_BOX, RUN, makeWrittenAnswersWorld } from "./lib/writtenAnswersWorld.mjs";
+import { TERM } from "./lib/perCourseTermWorld.mjs";
+import { SPRING, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { B, BOXES, NOW, ONE_BOX, RUN, makeWrittenAnswersWorld, writtenSeed } from "./lib/writtenAnswersWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -340,5 +348,161 @@ describe("2. a paste or a restore that changes the shape of an answer people hav
     await save(3, { text: "K" });
     assertKept(3, [...Object.values(BOX_WORDS), "K"], "a keystroke in the group's copy");
     assert.deepEqual(w.world.db.read(w.rowPath("amara", 3)), amara);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. The person sees their words; staff read what they read before
+// ---------------------------------------------------------------------------
+
+/** The line over the words a person wrote in the shape before, on their own week page. */
+const BEFORE_THE_CHANGE = "What you wrote before this answer’s boxes changed";
+
+/** In `text`, the line over the old words comes first, then each of `words`, then the answer's own box. */
+function shownAbove(text, words, why) {
+  const label = text.indexOf(BEFORE_THE_CHANGE);
+  const box = text.indexOf("Your answer", label);
+  assert.ok(label >= 0, `${why}: the line over the old words is missing\n${text}`);
+  assert.ok(box > label, `${why}: the old words are not above the box\n${text}`);
+  for (const each of [words].flat()) {
+    const at = text.indexOf(each, label);
+    assert.ok(at > label && at < box, `${why}: "${each}" is not shown above the box\n${text.slice(label, box + 20)}`);
+  }
+}
+
+describe("3. the person sees the words they wrote before the boxes changed, and their readers read what they read", () => {
+  test("one box to labelled boxes: the words above the new boxes, before the next save and after it, with when they were saved", async () => {
+    w.at(BEFORE_WEEK_TWO);
+    await save(2, { text: ONE_BOX_WORDS });
+    await paste(2, markdownWith(2, intoBoxes));
+    const before = await w.weekPage("chloe", 2);
+    shownAbove(before.text, ["Saved Sun 8 Nov, 12pm.", ONE_BOX_WORDS], "before the next save");
+    assert.ok(before.text.includes("Who keeps them") && before.text.includes("Why them"), "the new boxes are drawn");
+    const [first] = answerOf(2).boxes;
+    await save(2, { boxes: { [first.id]: "K" } });
+    const after = await w.weekPage("chloe", 2);
+    shownAbove(after.text, ONE_BOX_WORDS, "after the next save");
+    // The row keeps them as an earlier version kept for the change of shape, and nothing else.
+    const row = w.world.db.read(w.rowPath("chloe", 2));
+    assert.deepEqual(row.earlierVersions.map((version) => [version.text, version.reasons]), [[ONE_BOX_WORDS, ["shape"]]]);
+    assert.equal("text" in row, false, "the old field goes once its words are kept");
+    // Kofi never wrote in it: nothing is kept for him and nothing is shown.
+    assert.equal(w.world.db.read(w.rowPath("kofi", 2)), undefined);
+    assert.ok(!(await w.weekPage("kofi", 2)).text.includes(BEFORE_THE_CHANGE));
+  });
+
+  test("labelled boxes to one box: every box's words above the one box", async () => {
+    await save(3, { boxes: BOX_WORDS });
+    await paste(3, markdownWith(3, intoOneBox));
+    shownAbove((await w.weekPage("chloe", 3)).text, Object.values(BOX_WORDS), "before the next save");
+    await save(3, { text: "K" });
+    shownAbove((await w.weekPage("chloe", 3)).text, Object.values(BOX_WORDS), "after the next save");
+  });
+
+  test("an answer that keeps its shape shows nothing new", async () => {
+    await save(3, { boxes: BOX_WORDS });
+    await paste(3, markdownWith(3, (answer) => answer));
+    await save(3, { boxes: { ...BOX_WORDS, "wb-next": "Write today" } });
+    assert.ok(!(await w.weekPage("chloe", 3)).text.includes(BEFORE_THE_CHANGE));
+    assert.equal(w.world.db.read(w.rowPath("chloe", 3)).earlierVersions, undefined, "nothing kept for a change within the same shape");
+  });
+
+  test("switched there and back: the newest words in the other shape are shown, and every word ever saved is kept", async () => {
+    w.at(BEFORE_WEEK_TWO);
+    await save(2, { text: ONE_BOX_WORDS });
+    await paste(2, markdownWith(2, intoBoxes));
+    const boxes = Object.fromEntries(answerOf(2).boxes.map((box, i) => [box.id, `Box ${i + 1}: a keeper by the shore`]));
+    await save(2, { boxes });
+    await restore(2, await saveOf(2, "found"));
+    assert.equal(answerOf(2).boxes.length, 0, "back to one box");
+    shownAbove((await w.weekPage("chloe", 2)).text, Object.values(boxes), "back to one box, before the next save");
+    await save(2, { text: "Back in one box" });
+    shownAbove((await w.weekPage("chloe", 2)).text, Object.values(boxes), "back to one box, after the next save");
+    assertKept(2, [ONE_BOX_WORDS, ...Object.values(boxes), "Back in one box"], "there and back");
+  });
+
+  test("a sent answer with feedback: kept once for every line it crosses, shown to its writer, read as last sent by its readers, and the feedback's version found", async () => {
+    w.at(BEFORE_WEEK_TWO);
+    await save(2, { text: SENDABLE });
+    assert.equal((await w.sendAnswer("chloe", 2)).status, 200);
+    assert.equal((await w.give("rahul", "chloe", 2, "Say which keeper.")).status, 200, "Rahul gives feedback on what Chloe sent");
+    // An hour later the week is pasted, and Chloe writes in a new box.
+    w.at("2026-11-08T13:00:00Z");
+    await paste(2, markdownWith(2, intoBoxes));
+    const [first] = answerOf(2).boxes;
+    await save(2, { boxes: { [first.id]: "K" } });
+    const row = w.world.db.read(w.rowPath("chloe", 2));
+    assert.deepEqual(row.earlierVersions.map((version) => [version.text, [...version.reasons].sort()]), [[SENDABLE, ["reviewed", "sent", "shape"]]]);
+    // Chloe: the words above the boxes, and the feedback beside the version it was about.
+    const page = await w.weekPage("chloe", 2);
+    shownAbove(page.text, SENDABLE, "a sent answer");
+    const about = page.text.indexOf("The version this feedback was about");
+    assert.ok(about >= 0 && page.text.indexOf(SENDABLE, about) > about, "the feedback names the version it was about");
+    // Rahul, before the session: the answer as last sent (the version kept), not the change since.
+    const reading = await w.readingPage("rahul", "chloe", { week: "2" });
+    assert.ok(reading.text.includes(SENDABLE), "Rahul reads the words as last sent");
+  });
+
+  test("a draft never sent, switched before its session, is read by nobody but its writer", async () => {
+    w.at(BEFORE_WEEK_TWO);
+    await save(2, { text: ONE_BOX_WORDS });
+    await paste(2, markdownWith(2, intoBoxes));
+    const [first] = answerOf(2).boxes;
+    await save(2, { boxes: { [first.id]: "K" } });
+    const reading = await w.readingPage("rahul", "chloe", { week: "2" });
+    assert.ok(!reading.html.includes("shore should keep"), "Rahul reads no word of a draft before the session");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The same on a run a term's intake names
+// ---------------------------------------------------------------------------
+
+/** Tue 2 Feb 2027, noon: Spring Tuesdays told on 1 Feb, its week 1 session on Tue 9 Feb at 6pm. */
+const BEFORE_SPRING_WEEK_ONE = "2027-02-02T12:00:00Z";
+
+/** The world, with Spring 2027 beside it: the AGI Strategy intake names the Spring run, Mo is told a place in Spring Tuesdays, and week 1 has a written answer of one box. */
+function springSeed() {
+  const seed = writtenSeed();
+  const spring = intakeHubSeed();
+  for (const path of [`admissionRounds/${TERM}`, `courseRuns/${SPRING}`, `courseGroups/${TUESDAYS}`, `courseEnrolments/${SPRING}__mo`, "users/mo", "users/fern"]) {
+    seed[path] = spring[path];
+  }
+  seed[`courseRuns/${SPRING}/weeks/w01`] = { ...structuredClone(seed[weekPath(2)]), weekNumber: 1 };
+  return seed;
+}
+
+describe("4. a run a term's intake names: the same", () => {
+  test("the paste asks with the count, Mo's next keystroke keeps the words, and Mo's own rows carry them", async () => {
+    w.reset(springSeed());
+    w.at(BEFORE_SPRING_WEEK_ONE);
+    const at = { runId: SPRING, weekId: "w01" };
+    const wrote = await w.call("mo", w.routes.write.PUT, { runId: SPRING, answerId: ONE_BOX.id }, { course: true, body: { weekId: "w01", text: ONE_BOX_WORDS } });
+    assert.equal(wrote.status, 200, JSON.stringify(wrote.body));
+    const stored = w.world.db.read(`courseRuns/${SPRING}/weeks/w01`);
+    const swap = (block) => (block.type === "writtenAnswer" ? intoBoxes(block) : block);
+    const blocks = stored.blocks.map((block) => (block.type === "part" ? { ...block, blocks: block.blocks.map(swap) } : swap(block)));
+    const markdown = weekToMarkdown({ weekNumber: 1, title: stored.title, blocks }, { dayBeforeTime: "12:00" });
+    const read = await w.call("zach", R.paste.POST, at, { course: true, body: { markdown } });
+    assert.equal(read.status, 200, JSON.stringify(read.body));
+    assert.equal(read.body.answers, 1, "Mo, who wrote in the one box");
+    const before = w.everything();
+    assert.equal((await w.call("zach", R.paste.PUT, at, { course: true, body: { markdown } })).status, 409);
+    assert.equal(w.everything(), before, "nothing written without the yes");
+    assert.equal((await w.call("zach", R.paste.PUT, at, { course: true, body: { markdown, confirmAnswers: 1 } })).status, 200);
+    const [first] = answerOf(1, `courseRuns/${SPRING}/weeks/w01`).boxes;
+    const typed = await w.call("mo", w.routes.write.PUT, { runId: SPRING, answerId: ONE_BOX.id }, { course: true, body: { weekId: "w01", boxes: { [first.id]: "K" } } });
+    assert.equal(typed.status, 200, JSON.stringify(typed.body));
+    const row = w.world.db.read(`courseExerciseResponses/${SPRING}__mo__w01__${ONE_BOX.id}`);
+    assert.ok(storedWords(row).includes(ONE_BOX_WORDS), JSON.stringify(row));
+    // The write's own answer, and Mo's rows as the week page reads them, carry the words kept.
+    assert.deepEqual(typed.body.response.written.keptShape, { text: ONE_BOX_WORDS, boxes: null, savedAt: new Date(BEFORE_SPRING_WEEK_ONE).toISOString() });
+    w.world.user = w.sessionOf("mo");
+    w.world.course = true;
+    const own = await w.routes.myExercises.GET(new Request("https://naisi.invalid/api?week=1"), { params: Promise.resolve({ runId: SPRING }) });
+    w.world.course = false;
+    assert.equal(own.status, 200);
+    const mine = own.body.responses.find((each) => each.exerciseId === ONE_BOX.id);
+    assert.equal(mine.written.keptShape.text, ONE_BOX_WORDS);
   });
 });

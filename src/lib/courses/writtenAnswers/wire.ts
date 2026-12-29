@@ -41,6 +41,14 @@ export type WrittenAnswerWire = {
     byName: string;
     sentAt: string | null;
   } | null;
+  /**
+   * The writer's own words in a shape the answer was asked in before (one
+   * box, or labelled boxes), kept when their first save in a new shape
+   * replaced them (`shape` in `src/lib/courses/weekWork/versions.ts`): the
+   * newest such version, or null. Their own words, to them alone; the week
+   * page draws them above the box while the answer asks for another shape.
+   */
+  keptShape: { text: string; boxes: Record<string, string> | null; savedAt: string } | null;
 };
 
 function iso(value: Date | null): string | null {
@@ -53,6 +61,8 @@ function iso(value: Date | null): string | null {
  */
 export function writtenAnswerWire(record: WrittenAnswerRecord, firstNames: ReadonlyMap<string, string>): WrittenAnswerWire {
   const nameOf = (uid: string) => (uid && firstNames.get(uid)) || "Your facilitator";
+  const shapes = record.earlierVersions.filter((version) => version.reasons.includes("shape"));
+  const shape = shapes[shapes.length - 1] ?? null;
   return {
     boxes: record.boxes,
     words: record.words,
@@ -70,6 +80,7 @@ export function writtenAnswerWire(record: WrittenAnswerRecord, firstNames: Reado
           sentAt: iso(record.feedback.sentAt),
         }
       : null,
+    keptShape: shape ? { text: shape.text, boxes: shape.boxes, savedAt: shape.savedAt.toISOString() } : null,
   };
 }
 
