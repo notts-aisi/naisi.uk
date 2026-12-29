@@ -188,9 +188,20 @@ export const COULD_NOT_ADD = "We could not add them. Try again in a moment.";
 /** After an add: who was added, and whether they were emailed. */
 export const added = (first: string, emailed: boolean) => (emailed ? `Added ${first} and emailed them.` : `Added ${first}. Nobody was emailed.`);
 export const addedNotEmailed = (first: string) => `Added ${first}. The email didn’t go, so tell them yourself.`;
-/** Placed in a group once the groups have gone out, and the email that would have told them did not go: they are still owed it. */
-export const addedNotEmailedUntold = (first: string) =>
-  `Added ${first}. The email didn’t go, so they haven’t been told their group yet: publishing the groups will tell them, or tell them yourself.`;
+/**
+ * Placed in a group once the groups have gone out, and the email that would have told them did not go: they are still
+ * owed it. Only an admin publishes the groups, so an admin is told publishing will tell them, and a lead that they
+ * will be told when the groups are published.
+ */
+export const addedNotEmailedUntold = (first: string, admin = true) =>
+  admin
+    ? `Added ${first}. The email didn’t go, so they haven’t been told their group yet: publishing the groups will tell them, or tell them yourself.`
+    : `Added ${first}. The email didn’t go, so they haven’t been told their group yet: they will be when the groups are published, or tell them yourself.`;
+/**
+ * The mail call threw, so the email may have gone: said in the words the board that offers freed places uses for an
+ * email nobody can vouch for. Nothing sends it again, and a seat it named the group of is stamped told.
+ */
+export const addedMayHaveGone = (first: string) => `Added ${first}. Nobody can say whether the email to ${first} went, so it won’t be sent again.`;
 
 /** The warning before an add past the places set on the intake: "That’s {n} people with a place, for {m} places." */
 export const overPlacesLead = (holding: number, places: number) =>

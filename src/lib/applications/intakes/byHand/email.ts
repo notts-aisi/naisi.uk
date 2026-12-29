@@ -37,6 +37,11 @@ import * as W from "./words";
  *    sent after a commit is (`../decide/emailMarker.ts`). Once it went, a seat
  *    whose group it named is stamped told (`stampToldByHand`); an email that
  *    did not go leaves the seat untold, for the next publish of the groups.
+ *    A mail call that THREW may still have handed it over: nobody can say
+ *    whether it went, its marker says so (`threwAt`), nothing sends it again,
+ *    and a seat whose group it named is stamped told all the same, so the
+ *    next publish does not tell them a second time. Their own page says their
+ *    group from then on, and the staff are told nobody can say it went.
  *    Its one button only opens their own page.
  *  - "Join NAISI" (`sendJoinLink`), to an address with no account, asking its
  *    owner to make one first. At most one to one address for one course in a
@@ -54,8 +59,11 @@ function registerUrl(): string {
 /** The marker on the person's record that makes the place's email go once. */
 export const ADDED_EMAIL_MARKER = "addedEmail";
 
+/** What became of the place's email: it went; it did not; or its mail call threw, so nobody can say. */
+export type AddedEmailFate = "went" | "not-sent" | "may-have-gone";
+
 /**
- * Whether the place's email went: one message, to the one address, after the place was written, claimed first. A
+ * What became of the place's email: one message, to the one address, after the place was written, claimed first. A
  * place given back or ended before the claim is not emailed. Never throws.
  */
 export async function sendAddedEmail(
@@ -63,9 +71,9 @@ export async function sendAddedEmail(
   added: AddedPlace,
   by: { uid: string },
   at: { termId: string; intakeId: string },
-): Promise<boolean> {
+): Promise<AddedEmailFate> {
   const link = intakeApplicationUrl(at.termId, at.intakeId);
-  if (!added.to || !link) return false;
+  if (!added.to || !link) return "not-sent";
   const ref = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(at.termId, at.intakeId, added.uid));
   let mailing = false;
   let went = false;
@@ -74,7 +82,7 @@ export async function sendAddedEmail(
       const record = normaliseIntakeApplication(ref.id, data);
       return record !== null && record.via === "hand" && holdsAPlace(record);
     });
-    if (!claimed) return false;
+    if (!claimed) return "not-sent";
     mailing = true;
     const result = await sendEmail({
       to: added.to,
@@ -93,7 +101,7 @@ export async function sendAddedEmail(
     });
     if (result.delivered.length === 0) {
       await releaseEmail(ref, ADDED_EMAIL_MARKER);
-      return false;
+      return "not-sent";
     }
     // It went: from here the claim is never let go. A uid is logged, never an address.
     went = true;
@@ -105,15 +113,25 @@ export async function sendAddedEmail(
         console.error("[add by hand] the seat told by the email could not be stamped", added.tells?.runId, added.uid, err),
       );
     }
-    return true;
+    return "went";
   } catch (err) {
     // A uid, never an address.
     console.error("[add by hand] the email did not go", at.termId, at.intakeId, added.uid, err);
-    if (went) return true;
-    // A mail call that threw may still have handed the email over: its marker says so.
-    if (mailing) await releaseEmailMayHaveGone(ref, ADDED_EMAIL_MARKER);
-    else await releaseEmail(ref, ADDED_EMAIL_MARKER);
-    return false;
+    if (went) return "went";
+    if (!mailing) {
+      await releaseEmail(ref, ADDED_EMAIL_MARKER);
+      return "not-sent";
+    }
+    // A mail call that threw may still have handed the email over: its marker says so, and nothing sends it again.
+    // A seat whose group it named is stamped told, with no word of how it went, so the next publish of the groups
+    // does not tell them a second time; their own page says their group from then on.
+    await releaseEmailMayHaveGone(ref, ADDED_EMAIL_MARKER);
+    if (added.tells) {
+      await stampToldByHand(db, added.tells, added.uid, null).catch((stampErr) =>
+        console.error("[add by hand] the seat its email may have told could not be stamped", added.tells?.runId, added.uid, stampErr),
+      );
+    }
+    return "may-have-gone";
   }
 }
 

@@ -381,12 +381,20 @@ async function addOnce(
  * THE SEAT TOLD, AFTER THE EMAIL THAT TOLD IT WENT: a place given by hand
  * once the groups have gone out, emailed with its group, is stamped as
  * Publish stamps a seat it told (`allocatedEmailAt`, how it went, and the
- * group it was about, `toldGroupId`), and only when that email went. Asked
- * again in its own transaction: a seat that is no longer active in that group,
- * or was told already, is left as it is. False when nothing was stamped. The
- * caller is the add's own email (`./email.ts`), after its claim.
+ * group it was about, `toldGroupId`), and only when that email went, or when
+ * its mail call threw and so it may have gone (`delivery` null: how it went is
+ * not written, since nobody can say), so the next Publish does not tell them a
+ * second time. Asked again in its own transaction: a seat that is no longer
+ * active in that group, or was told already, is left as it is. False when
+ * nothing was stamped. The caller is the add's own email (`./email.ts`),
+ * after its claim.
  */
-export async function stampToldByHand(db: Firestore, tells: { runId: string; groupId: string }, uid: string): Promise<boolean> {
+export async function stampToldByHand(
+  db: Firestore,
+  tells: { runId: string; groupId: string },
+  uid: string,
+  delivery: "sent" | null = "sent",
+): Promise<boolean> {
   if (!isId(tells.runId) || !isIdPart(uid)) return false;
   const seatRef = db.collection("courseEnrolments").doc(courseEnrolmentId(tells.runId, uid));
   return db.runTransaction(async (tx) => {
@@ -396,7 +404,7 @@ export async function stampToldByHand(db: Firestore, tells: { runId: string; gro
     if (seat.uid !== uid || seat.role !== "learner" || seat.status !== "active" || seat.groupId !== tells.groupId || placementIsTold(seat)) return false;
     tx.update(seatRef, {
       allocatedEmailAt: FieldValue.serverTimestamp(),
-      allocatedEmailDelivery: "sent",
+      ...(delivery ? { allocatedEmailDelivery: delivery } : {}),
       toldGroupId: tells.groupId,
       updatedAt: FieldValue.serverTimestamp(),
     });
