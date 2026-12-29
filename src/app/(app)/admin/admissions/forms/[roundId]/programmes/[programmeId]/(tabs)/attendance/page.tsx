@@ -1,6 +1,7 @@
 import GroupNotesCard from "@/features/courses/facilitator/GroupNotesCard";
 import facilitator from "@/features/courses/facilitator/facilitator.module.css";
 import { GroupWeeksCard } from "@/features/courses/facilitatorWeek/ThisWeeksWork";
+import LiveMemberWrites from "@/features/courses/memberWritesLive";
 import GroupSharedNotes from "@/features/courses/weekly/GroupSharedNotes";
 import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
 import NotYours from "@/features/applications/groups/NotYours";
@@ -205,9 +206,12 @@ export default async function ProgrammeAttendancePage({
       )}
       {shared.length > 0 && (
         <div className={facilitator.leadNotes}>
-          {shared.map((section) => (
-            <GroupSharedNotes key={section.groupId} section={section} weekNumber={null} />
-          ))}
+          {/* A note's own writer may delete it here, through the shared notes routes, as on a week page. */}
+          <LiveMemberWrites>
+            {shared.map((section) => (
+              <GroupSharedNotes key={section.groupId} section={section} weekNumber={null} />
+            ))}
+          </LiveMemberWrites>
         </div>
       )}
     </>

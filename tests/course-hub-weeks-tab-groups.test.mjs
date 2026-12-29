@@ -367,7 +367,7 @@ describe("4. the member's page reads the group's copy, and only that group's peo
 // ---------------------------------------------------------------------------
 
 describe("5. the lead's card on the week's page, and the facilitator's group week editor", () => {
-  test("the lead picks a group: where its week stands, its paste box, its save and its preview", async () => {
+  test("the lead picks a group: where its week stands, its paste box, its save and See it as in that group", async () => {
     const page = await draw("claudia", WeekPage, { roundId: ROUND, programmeId: AGI, weekId: "w03" });
     assert.match(page.text, /Week 3 for one group/);
     const pick = /<select[^>]*id="one-group-w03"[^>]*>(.*?)<\/select>/.exec(page.html);
@@ -382,7 +382,8 @@ describe("5. the lead's card on the week's page, and the facilitator's group wee
     assert.match(page.text, /Group D reads the programme’s week 3\. Saving here makes Group D its own copy, and from then on changes to the programme’s week no longer reach it\./);
     assert.match(page.html, /<label[^>]*for="week-markdown-w03-[^"]+"[^>]*>Paste the week’s Markdown<\/label>/);
     assert.match(page.text, /Paste Group D’s week, then check it/);
-    assert.match(page.html, new RegExp(`href="[^"]*/weeks/w03/preview\\?group=${D}"`));
+    assert.match(page.html, new RegExp(`href="/see-as/${RUN.agi}/participant/weeks/3\\?group=${D}"`));
+    assert.match(page.text, /See it as a participant in Group D/);
   });
 
   test("a group with its own copy says so, with the day it was made", async () => {

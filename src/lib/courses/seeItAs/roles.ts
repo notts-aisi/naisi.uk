@@ -1,0 +1,49 @@
+/**
+ * "SEE IT AS": THE FOUR READERS AND WHERE EACH PAGE IS.
+ *
+ * An admin or a course's lead sees a course's week pages, Start here and the
+ * Glossary as one of four readers would: a participant placed in a group, a
+ * facilitator of a group, a co-facilitator (drawn as a participant, with a
+ * line for staff), or somebody with a place and no group yet. The pages live
+ * at `/see-as/[runId]/[role]/...`, never under `/learn/[runId]`, and
+ * `?group=<groupId>` chooses the group a role reads as.
+ *
+ * Pure, so the pages, the bar that moves between them and the tests reach the
+ * same addresses.
+ */
+
+export const SEE_AS_ROLES = ["participant", "facilitator", "co-facilitator", "no-group"] as const;
+
+export type SeeAsRole = (typeof SEE_AS_ROLES)[number];
+
+export function isSeeAsRole(value: string): value is SeeAsRole {
+  return (SEE_AS_ROLES as readonly string[]).includes(value);
+}
+
+/** A role that reads as one group's: every one but somebody with a place and no group yet. */
+export function readsAsAGroup(role: SeeAsRole): boolean {
+  return role !== "no-group";
+}
+
+/** One of the pages "See it as" draws. */
+export type SeeAsPage = { kind: "week"; weekNumber: number } | { kind: "start-here" } | { kind: "glossary" };
+
+/** `/see-as/<run>/<role>/weeks/3?group=<id>`, and the same for Start here and the Glossary. */
+export function seeAsPath(runId: string, role: SeeAsRole, page: SeeAsPage, groupId: string | null = null): string {
+  const base = `/see-as/${encodeURIComponent(runId)}/${role}`;
+  const tail = page.kind === "week" ? `/weeks/${page.weekNumber}` : `/${page.kind}`;
+  return `${base}${tail}${groupId ? `?group=${encodeURIComponent(groupId)}` : ""}`;
+}
+
+/** The member's own address of the same page, under `/learn`. */
+export function memberPagePath(runId: string, page: SeeAsPage): string {
+  const base = `/learn/${encodeURIComponent(runId)}`;
+  return page.kind === "week" ? `${base}/weeks/${page.weekNumber}` : `${base}/${page.kind}`;
+}
+
+/** A week number as an address carries it: 1 to 60, one spelling ("3", never "03"). */
+export function weekNumberOfParam(param: string): number | null {
+  if (!/^[1-9]\d?$/.test(param)) return null;
+  const n = Number(param);
+  return n >= 1 && n <= 60 ? n : null;
+}

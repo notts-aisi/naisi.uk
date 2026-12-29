@@ -917,10 +917,10 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "Preview as a fellow for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
-      "either kind; it draws the week of the run the intake names and reads nobody's answers",
+      "The old Preview as a fellow address for an intake of a per-course term too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind; it opens See it as on the week of the run the intake names and reads nobody's answers",
     why:
-      "Preview as a fellow, from a week's page on a programme's Weeks tab, for its lead and admins. It reaches the " +
+      "The old Preview as a fellow address, from a week's page on a programme's Weeks tab, for its lead and admins. It reaches the " +
       "round only through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers " +
       "'none' for a round of the older kind",
   },
@@ -6511,8 +6511,12 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "readRunLead for the lead Start here names where it says who reads somebody's reflections, which an intake's lead reads as a programme's does; nothing of the term is read" },
   ],
   [
-    "src/lib/courses/weeksTab/preview.ts",
-    { doors: [], why: "readRunLead, on a run no combined form's programme names, for the lead the preview of a member's week names where it says who reads their work, as the member's own week does; nothing of the term is read" },
+    "src/lib/courses/seeItAs/run.ts",
+    { doors: [], why: "readRunLead, on a run no combined form's programme names, for the lead a week drawn in See it as names where it says who reads somebody's work, as the member's own week does; nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/seeItAs/gate.ts",
+    { doors: [], why: "programmeLedBy, the week editor's own question, for whether the person asking leads the programme or intake that names the run and so may see its pages as somebody else; the term's ids are not handed on" },
   ],
   [
     "src/app/(app)/learn/[runId]/leave/page.tsx",
@@ -7018,7 +7022,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview/page.tsx",
-    { doors: [], why: "Preview as a fellow, for an intake as for a programme: the week of the run the intake names, nobody's answers" },
+    { doors: [], why: "the old Preview as a fellow address, for an intake as for a programme: it opens See it as on the week of the run the intake names, reading nobody's answers" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy/page.tsx",

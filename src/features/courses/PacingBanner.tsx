@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { CurrentWeek } from "@/lib/courses/weekPlan";
+import { usePageLinks } from "./pageLinks";
 import { setWeekNavDirection } from "./weekNavDirection";
 import styles from "./PacingBanner.module.css";
 
@@ -120,6 +121,7 @@ export default function PacingBanner({
   currentWeek,
   pacedByGroup = false,
 }: Props) {
+  const links = usePageLinks();
   const storageKey = `naisi:pacing-dismissed:${runId}:${viewedWeek}`;
   const [dismissed, setDismissed] = useState(() => readDismissed(storageKey));
   const [open, setOpen] = useState(false);
@@ -156,7 +158,7 @@ export default function PacingBanner({
             {variant.text}
             {jump !== null && (
               <Link
-                href={`/learn/${encodeURIComponent(runId)}/weeks/${jump}`}
+                href={links.week(runId, jump)}
                 className={styles.jump}
                 onClick={() =>
                   setWeekNavDirection(jump > viewedWeek ? "left" : "right")

@@ -202,6 +202,18 @@ const GATES = {
     },
     why: "the events area's gate, which its layout calls too",
   },
+  requireSeeAsStaff: {
+    from: "@/features/courses/seeItAs/open",
+    proves: "the session, then not a view-as session, then an admin or the lead of the programme or intake that names the run while they stand (seeItAsGate); everybody else is redirected",
+    proof: { first: "getSessionUser", refuses: ["!actor", "markerIsLive(await getImpersonator(), actor.uid)", "!db", "!staff"] },
+    why: "See it as's tree's gate, which its layout calls",
+  },
+  openSeeAsPage: {
+    from: "@/features/courses/seeItAs/open",
+    proves: "requireSeeAsStaff, then a reader See it as draws and the run, redirecting everybody it refuses",
+    proof: { first: "requireSeeAsStaff", refuses: ["!isSeeAsRole(roleParam)", "!seeAs"] },
+    why: "every page of See it as asks the tree's gate again, then reads the run for its reader",
+  },
 };
 
 /** The gates that ask only whether somebody is signed in, and who. */
@@ -262,6 +274,13 @@ const IMPLIES = {
   },
   openGuidePage: {
     getRunAccess: "it awaits getRunAccess first and redirects everybody it answers nothing for, then asks the guide's own door",
+  },
+  requireSeeAsStaff: {
+    [APPROVED]: "an admin, or a lead held to the lead's bar (admin or SU-recognised committee), neither of which is pending or rejected",
+  },
+  openSeeAsPage: {
+    [APPROVED]: "it awaits requireSeeAsStaff first: an admin or a lead held to the lead's bar, neither pending nor rejected",
+    requireSeeAsStaff: "it awaits requireSeeAsStaff first and refuses everybody that refuses",
   },
 };
 
@@ -540,6 +559,18 @@ const PURE = {
   sessionParamOf: {
     from: "@/features/courses/register/RegisterPageBody",
     why: "which session of a register the address names: a pattern test on a query value",
+  },
+  weekNumberOfParam: {
+    from: "@/lib/courses/seeItAs/roles",
+    why: "which week a See it as address names: a pattern test on a path segment",
+  },
+  isSeeAsRole: {
+    from: "@/lib/courses/seeItAs/roles",
+    why: "whether a path segment is one of See it as's four readers: a test against a fixed list",
+  },
+  seeAsPath: {
+    from: "@/lib/courses/seeItAs/roles",
+    why: "a See it as address put together from its parts, each encoded",
   },
 };
 

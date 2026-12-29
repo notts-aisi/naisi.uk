@@ -4,7 +4,6 @@ import { useCallback, useId, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
-import type { SendAnswerAnswer } from "@/app/api/courses/runs/[runId]/written-answers/[answerId]/send/route";
 import { SAVED } from "@/lib/courses/memberPageWords";
 import type { OwnFeedbackCard } from "@/lib/courses/feedback/model";
 import { feedbackLinkWords } from "@/lib/courses/feedback/words";
@@ -35,6 +34,7 @@ import {
   sentLineWords,
   type RestOfWeek,
 } from "@/lib/courses/weekWork/words";
+import { useMemberWrites, type AnswerBody } from "../memberWrites";
 import { useRegisterFlush } from "./weekSaves";
 import EarlierWording from "./EarlierWording";
 import Prose from "./Prose";
@@ -124,31 +124,7 @@ type Props = {
   onSaved: (row: ExerciseResponseWire) => void;
 };
 
-/** A refusal with the route's own sentence. */
-class AnswerSaveError extends Error {}
-
-type Body = { text: string } | { boxes: Record<string, string> };
-
-async function putAnswer(args: {
-  runId: string;
-  answerId: string;
-  weekId: string;
-  body: Body;
-  keepalive: boolean;
-}): Promise<ExerciseResponseWire | null> {
-  const res = await fetch(
-    `/api/courses/runs/${encodeURIComponent(args.runId)}/written-answers/${encodeURIComponent(args.answerId)}`,
-    {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ weekId: args.weekId, ...args.body }),
-      keepalive: args.keepalive,
-    },
-  );
-  const out = (await res.json().catch(() => null)) as { response?: ExerciseResponseWire; error?: string } | null;
-  if (!res.ok || !out?.response) throw new AnswerSaveError(out?.error ?? ANSWER_NOT_SAVED);
-  return out.response;
-}
+type Body = AnswerBody;
 
 /** The box's value as one string: the answer, or every box joined, for "has anything changed". */
 function valueKey(value: Body): string {
@@ -185,16 +161,6 @@ export default function WrittenAnswerCard(props: Props) {
   );
 }
 
-async function postSend(args: { runId: string; answerId: string; weekId: string }): Promise<SendAnswerAnswer> {
-  const res = await fetch(
-    `/api/courses/runs/${encodeURIComponent(args.runId)}/written-answers/${encodeURIComponent(args.answerId)}/send`,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weekId: args.weekId }) },
-  );
-  const out = (await res.json().catch(() => null)) as (SendAnswerAnswer & { error?: string }) | null;
-  if (!res.ok || !out?.ok || !out.written) throw new AnswerSaveError(out?.error ?? SEND_FAILED);
-  return out;
-}
-
 const at = (iso: string | null | undefined) => (iso ? new Date(iso) : null);
 
 function AnswerForm({
@@ -217,6 +183,8 @@ function AnswerForm({
   onSaved,
 }: Props) {
   const fieldId = useId();
+  // The page's writes: the routes on the member's own page, the page itself in "See it as".
+  const writes = useMemberWrites();
   const stored = storedValue(block, row);
   const [value, setValue] = useState<Body>(stored);
   const [touched, setTouched] = useState(false);
@@ -248,13 +216,13 @@ function AnswerForm({
   const write = useCallback(
     async (next: Body, opts: { keepalive: boolean }) => {
       dispatchedRef.current = true;
-      const saved = await putAnswer({ runId, answerId: block.id, weekId, body: next, keepalive: opts.keepalive });
+      const saved = await writes.putAnswer({ runId, answerId: block.id, weekId, body: next, keepalive: opts.keepalive });
       if (saved) {
         lastRowRef.current = saved;
         onSaved(saved);
       }
     },
-    [block.id, onSaved, runId, weekId],
+    [block.id, onSaved, runId, weekId, writes],
   );
   const saver = useDebouncedWrite(write);
   // Anything on the page that sends writes this box's waiting save first.
@@ -281,7 +249,8 @@ function AnswerForm({
   const words = "text" in value ? countWords(value.text) : answerWords("", value.boxes);
   const over = block.words !== null && words > block.words.max;
   const pending = touched && valueKey(value) !== storedKey;
-  const showSaved = saver.state !== "error" && !pending && storedKey !== "" && words > 0;
+  // Nothing is kept in "See it as", so nothing there says it was saved.
+  const showSaved = writes.keeps && saver.state !== "error" && !pending && storedKey !== "" && words > 0;
   const now = new Date();
   const sessionStarted = due.at !== null && now.getTime() >= due.at.getTime();
   // Something to send: words never sent, or changed since the last send.
@@ -294,7 +263,7 @@ function AnswerForm({
     setSendError(null);
     try {
       await saver.flush();
-      const out = await postSend({ runId, answerId: block.id, weekId });
+      const out = await writes.sendAnswer({ runId, answerId: block.id, weekId });
       const base = lastRowRef.current ?? row;
       if (base) onSaved({ ...base, submittedAt: out.written.firstSentAt, written: out.written });
       setChanging(false);
@@ -325,7 +294,7 @@ function AnswerForm({
   const timeLine =
     sent && sentAt && !changedSinceSent ? (
       <p className={own.lineStrong}>{sentLineWords(sentAt, due, now)}</p>
-    ) : savedAt && (written?.words ?? 0) > 0 ? (
+    ) : writes.keeps && savedAt && (written?.words ?? 0) > 0 ? (
       <p className={own.line}>{savedLineWords(savedAt, due, now)}</p>
     ) : null;
 

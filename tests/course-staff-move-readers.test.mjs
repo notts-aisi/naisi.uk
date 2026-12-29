@@ -898,6 +898,10 @@ const COPY_READERS = {
     kind: "person",
     why: "This week's work's Written answer column takes the week's answer from the group's copy, and dates the deadline of somebody moved here on the copy of the group they read that week (copyGroupIdFor), by that copy's own rule",
   },
+  "lib/courses/seeItAs/payload.ts": {
+    kind: "group",
+    why: "See it as draws a week for a reader who is nobody, in the group chosen: the weeks as that group reads them (resolveWeekDocs with the group), never any person's; the uid it names is the empty one of nobody",
+  },
 };
 
 describe("the tree: whose copy of a week each reader reads", () => {

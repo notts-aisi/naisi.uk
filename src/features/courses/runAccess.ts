@@ -106,6 +106,16 @@ export type RunAccess = {
 };
 
 /**
+ * WHO MAY SEE THE RUN'S COHORT SURFACES (the run home, its weeks, progress):
+ * somebody taking part, a facilitator, or an admin. The one answer
+ * `getRunAccess` gives as `canLearn`, and "See it as" asks of the readers it
+ * draws (`src/lib/courses/seeItAs/reader.ts`).
+ */
+export function canLearnWith(flags: { isEnrolled: boolean; isFacilitator: boolean; isAdmin: boolean }): boolean {
+  return flags.isEnrolled || flags.isFacilitator || flags.isAdmin;
+}
+
+/**
  * `getCurrentUser`, memoised for the request. Exported so a caller that gets
  * `null` from `getRunAccess` can tell "no session" from "no such run" without
  * paying a second session-cookie verify plus users-doc read.
@@ -228,7 +238,7 @@ export const getRunAccess = cache(
       run.trackLeadUids,
     );
 
-    const canLearn = isEnrolled || isFacilitator || isAdmin;
+    const canLearn = canLearnWith({ isEnrolled, isFacilitator, isAdmin });
     // Week 1's door, asked only of somebody with no other way in.
     const door = canLearn || hasLeft ? null : await weekOneDoorFor(db, user, run.id);
 

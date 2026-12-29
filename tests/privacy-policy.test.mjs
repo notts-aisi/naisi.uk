@@ -6075,11 +6075,15 @@ describe("the course hub passage", () => {
     assert.match(route, /const opening = await cardOpenTo\(db, taker, openWeek, now\);/);
     const clock = withoutComments(read("src/lib/courses/predictions/taker.ts"));
     assert.match(clock, /weekOpening\(resolveSessions\(taker\.run, group\), weekNumber\)/);
-    // Shut to its owner: a sealed card's answers travel only once opened, in the week it opens in.
+    // Shut to its owner: a sealed card's answers travel only once opened, in the week it opens in. CHANGED ON
+    // PURPOSE: what a card hands back is decided in view.ts, which own.ts hands the owner's own record.
     const own = withoutComments(read("src/lib/courses/predictions/own.ts"));
-    assert.match(own, /answers: state === "draft" \|\| state === "closed" \? startAnswers : \{\},/);
-    assert.match(own, /start: \{ state: state === "closed" \? "none" : state, answers: \{\}, sealedAt: iso\(sealedAt\) \},/);
-    assert.match(own, /sealedAt && openedAt && opening\.open\s*\? \{ answers: startAnswers,/);
+    const view = withoutComments(read("src/lib/courses/predictions/view.ts"));
+    assert.match(view, /answers: state === "draft" \|\| state === "closed" \? startAnswers : \{\},/);
+    assert.match(view, /start: \{ state: state === "closed" \? "none" : state, answers: \{\}, sealedAt: iso\(sealedAt\) \},/);
+    assert.match(view, /sealedAt && openedAt && opening\.open\s*\? \{ answers: startAnswers,/);
+    assert.match(own, /import \{ stageOf, viewFor \} from "\.\/view";/);
+    assert.match(own, /return viewFor\(db, answer\.taker, card, record, stage, now\);/);
     // Nothing of a card in a view-as session.
     assert.match(own, /if \(!actor\.uid \|\| markerIsLive\(await getImpersonator\(\), actor\.uid\)\) return null;/);
     // Who has one: a live, told place (a leaver sees nothing), or a live group to facilitate.

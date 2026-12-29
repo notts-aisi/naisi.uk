@@ -40,16 +40,18 @@ type Props = {
   onThisSite: string;
   /** The Glossary, when the run has one. */
   glossaryHref: string | null;
+  /** "See it as" this page, for an admin or the run's lead; absent for everybody else. */
+  seeItAsHref?: string | null;
 };
 
-export default function StartHere({ backHref, programmeName, eyebrow, doc, onThisSite, glossaryHref }: Props) {
+export default function StartHere({ backHref, programmeName, eyebrow, doc, onThisSite, glossaryHref, seeItAsHref = null }: Props) {
   const anchors = doc ? sectionAnchors(doc.sections) : [];
   return (
     <div className={styles.page}>
       <GuidePhoneBar backHref={backHref} programmeName={programmeName} title={START_HERE} />
       <div className={styles.layout}>
         <article className={styles.article}>
-          <GuideHead backHref={backHref} programmeName={programmeName} eyebrow={eyebrow} title={START_HERE} />
+          <GuideHead backHref={backHref} programmeName={programmeName} eyebrow={eyebrow} title={START_HERE} seeItAsHref={seeItAsHref} />
           {doc ? (
             <StartHereBody doc={doc} anchors={anchors} onThisSite={onThisSite} />
           ) : (

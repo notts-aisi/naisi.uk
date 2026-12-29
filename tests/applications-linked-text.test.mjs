@@ -1282,8 +1282,8 @@ const BUILT = new Map([
   [
     "src/features/applications/weeks/WeekPageView.tsx",
     {
-      built: ["page.guide.href", "weekPreviewPath(roundId, programmeId, week.weekId)"],
-      from: "the week's preview on the Weeks tab and the week's page of the course's facilitator guide (facilitatorGuidePath), each made from ids the page read and encoded",
+      built: ["page.guide.href", 'seeAsPath(runId, "participant", { kind: "week", weekNumber: week.weekNumber })'],
+      from: "the week in See it as (seeAsPath, from the run's id, encoded, and the week's number) and the week's page of the course's facilitator guide (facilitatorGuidePath), each made from ids the page read and encoded",
     },
   ],
   [
@@ -1304,7 +1304,7 @@ const BUILT = new Map([
     "src/features/applications/weeks/WeekControls.tsx",
     {
       built: ["`${previewHref}?group=${encodeURIComponent(group.id)}`"],
-      from: "the week's preview on the Weeks tab, with one of the run's groups' ids, encoded",
+      from: "the week in See it as, with one of the run's groups' ids, encoded",
     },
   ],
   [
@@ -1340,13 +1340,6 @@ const BUILT = new Map([
     {
       built: ["weeksPath(view.roundId, view.programmeId, page.opened.weekId)"],
       from: "the way back to the week's page on the Weeks tab, before its first session, made from the form's and the programme's ids and the week's document id, each encoded",
-    },
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview/page.tsx",
-    {
-      built: ["weeksPath(view.roundId, view.programmeId, weekId)"],
-      from: "the way back to the week's page on the Weeks tab, made from the form's and the programme's ids and the week's document id, each encoded",
     },
   ],
   [

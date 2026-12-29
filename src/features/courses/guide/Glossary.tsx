@@ -19,14 +19,16 @@ type Props = {
   programmeName: string;
   eyebrow: string;
   doc: GlossaryDoc | null;
+  /** "See it as" this page, for an admin or the run's lead; absent for everybody else. */
+  seeItAsHref?: string | null;
 };
 
-export default function Glossary({ backHref, programmeName, eyebrow, doc }: Props) {
+export default function Glossary({ backHref, programmeName, eyebrow, doc, seeItAsHref = null }: Props) {
   return (
     <div className={styles.page}>
       <GuidePhoneBar backHref={backHref} programmeName={programmeName} title={GLOSSARY} />
       <article className={styles.wide}>
-        <GuideHead backHref={backHref} programmeName={programmeName} eyebrow={eyebrow} title={GLOSSARY} />
+        <GuideHead backHref={backHref} programmeName={programmeName} eyebrow={eyebrow} title={GLOSSARY} seeItAsHref={seeItAsHref} />
         {doc ? (
           <>
             <Prose prose={doc.lead} className={styles.lede} listClassName={styles.list} linkClassName={styles.inlineLink} codeClassName={styles.code} />

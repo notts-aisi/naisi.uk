@@ -217,13 +217,13 @@ describe("1. a week's page, its history, its preview and Copy weeks, for an inta
         "This week’s settings",
         "Owner",
         "Facilitator guide",
-        "Preview as a fellow",
+        "See it as",
         "Mark ready",
         "Week 1 isn’t published yet: marking it ready publishes it.",
       ]) {
         assert.ok(page.text.includes(said), `${who}: missing ${JSON.stringify(said)}\n${page.text}`);
       }
-      assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/weeks/w01/preview"`), who);
+      assert.match(page.html, new RegExp(`href="/see-as/${SPRING}/participant/weeks/1"`), who);
       // Nothing on the page leads into Autumn's programme.
       assert.ok(!page.html.includes(PROGRAMME_PATH), `${who}: a link into Autumn's programme`);
       // Week 1 of an intake never says it is open early: a per-course term has no decision day.
@@ -285,17 +285,15 @@ describe("1. a week's page, its history, its preview and Copy weeks, for an inta
     }
   });
 
-  test("the history, the preview and Copy weeks open for the intake's lead and an admin", async () => {
+  test("the history, the old preview address (See it as) and Copy weeks open for the intake's lead and an admin", async () => {
     for (const who of ["tess", "zach"]) {
       const history = await draw(who, HistoryPage, at("w01"));
       assert.equal(history.to, null, who);
       assert.match(history.html, new RegExp(`href="${INTAKE_PATH}/weeks/w01"`), `${who}: the way back to the week`);
       assert.match(history.text, /Nothing is in week 1’s history yet\./, who);
 
-      const preview = await draw(who, PreviewPage, at("w01"));
-      assert.equal(preview.to, null, who);
-      assert.match(preview.text, /Week 1 as a fellow reads it\. This is a preview: nothing here can be ticked or sent, and nobody’s answers are shown\./, who);
-      assert.match(preview.text, /How sure are you\?/, who);
+      // The old preview address opens "See it as" for a participant on the same week of the intake's run.
+      assert.equal((await draw(who, PreviewPage, at("w01"))).to, `/see-as/${SPRING}/participant/weeks/1`, who);
 
       const copy = await draw(who, CopyPage, { roundId: TERM, programmeId: INTAKE });
       assert.equal(copy.to, null, who);

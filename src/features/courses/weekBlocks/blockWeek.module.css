@@ -1300,6 +1300,91 @@
   min-width: 0;
 }
 
+/* What the page leaves out for somebody who does not take part, and "See it as" beside it. */
+.staffLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+
+.staffLineText {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 18rem;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+
+/* "Other weeks", in the column on the right, under the session card when there is one. */
+.otherWeeks {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+
+.side > .otherWeeks:first-child {
+  margin-top: 0;
+}
+
+.otherWeeksTitle {
+  margin: 0 0 8px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.otherWeeksList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.otherWeek {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.otherWeek:hover {
+  background: var(--color-surface-hover, var(--color-bg));
+}
+
+.otherWeek:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* The title carries the weight, the number the quiet line under it. */
+.otherWeekTitle {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.otherWeekNumber {
+  font-size: var(--text-xs);
+  color: var(--color-text-soft);
+}
+
 .twTotal {
   margin: 0;
   font-size: var(--text-sm);
@@ -1580,6 +1665,14 @@
     grid-area: side;
     position: sticky;
     top: var(--space-6);
+  }
+
+  /* A reader who takes no part, with nothing for the right-hand column: no column, rather than a blank one. */
+  .sectioned.noSide {
+    grid-template-columns: minmax(13rem, 15rem) minmax(0, 1fr);
+    grid-template-areas:
+      "head head"
+      "nav main";
   }
 }
 

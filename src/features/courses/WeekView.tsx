@@ -66,6 +66,7 @@ import GroupSharedNotes from "./weekly/GroupSharedNotes";
 import TickRows, { tickItemsOf, type TickItem } from "./weekly/TickRows";
 import { useMaterialTicks } from "./weekly/useMaterialTicks";
 import weekly from "./weekly/weekly.module.css";
+import LiveMemberWrites from "./memberWritesLive";
 import BlockWeek from "./weekBlocks/BlockWeek";
 import WeekSessionCard from "./weekBlocks/WeekSessionCard";
 import WeekOneLine from "./weekBlocks/WeekOneLine";
@@ -144,6 +145,8 @@ type Props = {
   predictions?: PredictionsView | null;
   /** The reader's own pairs for a session in pairs, read on the server; none on any other week. */
   pairs?: readonly OwnPair[];
+  /** "See it as" this week, for an admin or the run's lead; absent for everybody else. */
+  seeItAsHref?: string | null;
 };
 
 /**
@@ -155,7 +158,21 @@ const FORKED_HINT =
 
 const EMPTY_ROWS: ReadonlyArray<never> = [];
 
-export default function WeekView({ runId, weekNumber, uid, viewerRole, sharedNotes = null, guide = null, routes = null, survey = null, predictions = null, pairs }: Props) {
+/**
+ * THE MEMBER'S OWN WEEK PAGE, drawn inside the live writes
+ * (`./memberWritesLive.tsx`): every box, tick, send and finish on it is the
+ * route it always was. "See it as" draws the same week page inside writes
+ * that keep everything in the page (`./memberWrites.tsx`) and never draws this.
+ */
+export default function WeekView(props: Props) {
+  return (
+    <LiveMemberWrites>
+      <WeekViewPage {...props} />
+    </LiveMemberWrites>
+  );
+}
+
+function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, guide = null, routes = null, survey = null, predictions = null, pairs, seeItAsHref = null }: Props) {
   const overview = useRunOverview(runId);
   // WHERE THIS READER'S COPY OF THE WEEK LIVES (V2-3 copy-on-write): their
   // group's forked document when their facilitator has personalised this
@@ -354,6 +371,7 @@ export default function WeekView({ runId, weekNumber, uid, viewerRole, sharedNot
           routes={routes}
           predictions={predictions}
           {...(pairs ? { pairs } : {})}
+          seeItAsHref={seeItAsHref}
           // The person's next session, beside a week in sections on a laptop: somebody placed in a group.
           sessionCard={isLearnerViewer && !beforeGroups ? <WeekSessionCard runId={runId} data={payload} /> : null}
         />

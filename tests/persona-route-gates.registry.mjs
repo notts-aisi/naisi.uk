@@ -231,8 +231,8 @@ export function asksAboutTheEvent(key, method) {
  * /api/courses, the programme surveys' routes (/api/surveys), the routes under
  * a programme on an application form, every page under /learn, and every page
  * under a programme on an application form (its tabs and the pages beside
- * them). A new route or page there is asked about by the second pass the day
- * it lands.
+ * them), and every page of "See it as" (`/see-as/[runId]/...`). A new route
+ * or page there is asked about by the second pass the day it lands.
  */
 export function isHubKey(key) {
   return (
@@ -243,7 +243,8 @@ export function isHubKey(key) {
     key === "/(app)/learn" ||
     key.startsWith("/(app)/learn/") ||
     key.startsWith("/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]") ||
-    key.startsWith("/(app)/admin/admissions/forms/[roundId]/rooms")
+    key.startsWith("/(app)/admin/admissions/forms/[roundId]/rooms") ||
+    key.startsWith("/(app)/see-as/")
   );
 }
 
@@ -321,6 +322,13 @@ export const REDIRECTS = {
    * by tests/course-hub-board-rings.test.mjs.
    */
   programmeGroups: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups",
+  /**
+   * "See it as" a participant, on a run's week, its Start here and its Glossary (second pass): where the
+   * Weeks tab's old preview address forwards, and where a "See it as" address naming no reader forwards.
+   */
+  seeAsWeek: "/see-as/[runId]/participant/weeks/[n]",
+  seeAsStartHere: "/see-as/[runId]/participant/start-here",
+  seeAsGlossary: "/see-as/[runId]/participant/glossary",
 };
 
 /** Anonymous is refused for having no session; everyone signed in gets `rest`. */
@@ -6375,7 +6383,8 @@ export const PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
-      "Preview as a fellow, on the tab's terms: it reads the week and nobody's answers, and writes nothing. " +
+      "The Weeks tab's old preview address, on the tab's terms: for an admin and the programme's lead it forwards to " +
+      "See it as a participant on the same week, reading only the week's place in the run's plan and writing nothing. " +
       "A programme the caller has no role on, or one that does not exist, renders 'there is no programme " +
       "here' with a 200 before the week is looked at. " +
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
@@ -6855,6 +6864,25 @@ export const PAGES = {
     why:
       "A run under /learn: the run layout sends every approved account back to /learn when " +
       "the run is missing, and the run's own roster decides the rest once it exists.",
+  },
+  "/(app)/see-as/[runId]/[role]/weeks/[n]": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "See it as, a week: its layout and the page each ask requireSeeAsStaff, an admin or the lead of the " +
+      "programme or intake that names the run, and send everybody else to /learn; a run that is not there is " +
+      "one nobody may see, so an admin is sent to /learn too. It writes nothing and reads nobody's answers.",
+  },
+  "/(app)/see-as/[runId]/[role]/start-here": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "See it as, Start here: the same gate as its week pages (requireSeeAsStaff, in its layout and its page), so " +
+      "everybody but an admin or the run's lead is sent to /learn, and a run that is not there sends an admin there too.",
+  },
+  "/(app)/see-as/[runId]/[role]/glossary": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "See it as, the Glossary: the same gate as its week pages (requireSeeAsStaff, in its layout and its page), so " +
+      "everybody but an admin or the run's lead is sent to /learn, and a run that is not there sends an admin there too.",
   },
   "/(app)/learn/facilitator-guide": {
     expect: everyone(200, { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
@@ -9929,7 +9957,12 @@ export const REAL_PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/history": programmePage(
     "week 1's history: every save of its blocks, by first name, or a line saying there is none yet.",
   ),
-  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview": programmePage("week 1 as a fellow sees it, with nobody's answers."),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview": (() => {
+    const base = programmePage("week 1, forwarded to See it as.");
+    const forwarded = (who) =>
+      c("seeAsWeek", `${who}: the Weeks tab's old preview address reads week 1's place in the run's plan and forwards to See it as a participant on week 1, which asks its own gate again; it writes nothing.`);
+    return { another: { ...base.another, admin: forwarded("An admin, whatever the programme") }, theirs: { ...base.theirs, lead: forwarded("The programme's own lead") } };
+  })(),
   // Autumn's programmes are on a combined form, whose questions are edited on its own form page: the tab is
   // drawn 'there is no programme here' for everybody, an admin and the lead included.
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form": (() => {
@@ -10123,6 +10156,11 @@ export const REAL_PAGES = {
       "sends everybody on to the week's page, which refuses the lead in turn, so either is accepted.",
   }),
 
+  // ---- "See it as", on a real run ------------------------------------------------
+  "/(app)/see-as/[runId]/[role]/weeks/[n]": seeAsPage("seeAsWeek", "week 1"),
+  "/(app)/see-as/[runId]/[role]/start-here": seeAsPage("seeAsStartHere", "its Start here"),
+  "/(app)/see-as/[runId]/[role]/glossary": seeAsPage("seeAsGlossary", "its Glossary"),
+
   // ---- Course-scoped, group-scoped and ask-scoped pages under /learn --------------
   "/(app)/learn/facilitate/[askId]": {
     another: {
@@ -10240,6 +10278,30 @@ function drawPage(what) {
       lead: c(200, `Leads the programme naming the group's run: ${what}.`),
       facilitator: c(200, `A live facilitator of the group: ${what}.`),
       participant: c("notForYou", `In the run's other group, and facilitates none: the one calm page that says ${what} is not for them, in place of ${what}.`),
+    },
+  };
+}
+
+/**
+ * A page of "See it as", asked about a real run. Its gate (`requireSeeAsStaff`, in its layout and in the page)
+ * admits an admin and the lead of the programme or intake that names the run, and sends everybody else signed
+ * in to /learn. The battery's address names no reader (the world fills no `[role]`), so whoever is admitted is
+ * forwarded to the same page as a participant reads it: `forward`.
+ */
+function seeAsPage(forward, page) {
+  const admitted = (who) => c(forward, `${who}, so the gate admits them; the address names no reader, so the page forwards to ${page} as a participant reads it, and reads nobody's answers.`);
+  const refused = (who) => c("learn", `${who}: the gate sends them to /learn, as it sends everybody but an admin and the run's lead.`);
+  return {
+    another: {
+      ...PAGE_BASE,
+      "*": refused("Neither an admin nor the lead of the programme or intake that names the run"),
+      admin: admitted("An admin, whatever the run"),
+      lead: refused("Leads a programme on another form, not the one that names this run"),
+    },
+    theirs: {
+      lead: admitted("Leads the programme that names the run"),
+      facilitator: refused("Facilitating one of the run's groups is not leading it"),
+      participant: refused("Holding a place on the run is not leading it"),
     },
   };
 }

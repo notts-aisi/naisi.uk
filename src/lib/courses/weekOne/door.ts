@@ -134,6 +134,32 @@ export async function weekOneDoorFor(
   if (markerIsLive(await getImpersonator(), person.uid)) return shut("view-as");
   // A place on a run is a seat for an account in standing, as an enrolment is.
   if (!person.uid || !holdsStanding(person, "courseEnrolments.uid")) return shut("no-standing");
+  return doorFor(db, person, runId, options);
+}
+
+/**
+ * THE SAME DOOR, ASKED FOR SOMEBODY WHO IS NOBODY IN PARTICULAR: a reader who
+ * holds a place on the programme that names the run, has no seat on it, runs
+ * none of its groups and has not been told a group. What "See it as" draws
+ * for "a place, no group yet" (`src/lib/courses/seeItAs/`). Nobody's account,
+ * application, decision or seat is read: only the forms, the run and its
+ * week 1, through every step of the door that is not about one person.
+ */
+export async function weekOneDoorForAPlace(
+  db: Firestore,
+  runId: string,
+  options: { forms?: readonly ApplicationForm[] } = {},
+): Promise<WeekOneDoor> {
+  return doorFor(db, null, runId, options);
+}
+
+/** The door's one rule: `person` null asks it of a place that is nobody's, with every personal step passed. */
+async function doorFor(
+  db: Firestore,
+  person: SessionUser | null,
+  runId: string,
+  options: { forms?: readonly ApplicationForm[] },
+): Promise<WeekOneDoor> {
   if (!runId || runId.includes("/")) return shut("no-programme");
 
   const forms = options.forms ?? (await listForms(db));
@@ -145,9 +171,9 @@ export async function weekOneDoorFor(
   const runRef = db.collection("courseRuns").doc(runId);
   const [runSnap, seatSnap, groupSnap, application, weekSnap] = await Promise.all([
     runRef.get(),
-    db.collection("courseEnrolments").doc(courseEnrolmentId(runId, person.uid)).get(),
-    db.collection("courseGroups").where("runId", "==", runId).limit(MAX_GROUPS).get(),
-    loadApplication(db, form, person.uid),
+    person ? db.collection("courseEnrolments").doc(courseEnrolmentId(runId, person.uid)).get() : null,
+    person ? db.collection("courseGroups").where("runId", "==", runId).limit(MAX_GROUPS).get() : null,
+    person ? loadApplication(db, form, person.uid) : null,
     runRef.collection("weeks").doc(weekDocId(1)).get(),
   ]);
 
@@ -156,25 +182,29 @@ export async function weekOneDoorFor(
   if (!read || !runStanding(read, programme.courseId).ok) return shut("run-shut");
   const run = read.run;
 
-  // Their own seat: one that has left shuts the door; one they have been told
-  // about, or a facilitator's, is the run's own gate's.
-  const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
-  if (seat && seat.uid === person.uid) {
-    if (enrolmentHasLeft(seat.status)) return shut("left");
-    if (placementIsTold(seat)) return shut("in-the-run");
-  }
-  const facilitates = groupSnap.docs
-    .map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}))
-    .some((group) => !group.archived && isNamedWithStanding(person, "courseGroups.facilitatorUids", group.facilitatorUids));
-  if (facilitates) return shut("in-the-run");
+  // Every step about one person, for a person: a place that is nobody's holds
+  // it, has no seat and runs no group.
+  if (person) {
+    // Their own seat: one that has left shuts the door; one they have been told
+    // about, or a facilitator's, is the run's own gate's.
+    const seat = seatSnap?.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
+    if (seat && seat.uid === person.uid) {
+      if (enrolmentHasLeft(seat.status)) return shut("left");
+      if (placementIsTold(seat)) return shut("in-the-run");
+    }
+    const facilitates = (groupSnap?.docs ?? [])
+      .map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}))
+      .some((group) => !group.archived && isNamedWithStanding(person, "courseGroups.facilitatorUids", group.facilitatorUids));
+    if (facilitates) return shut("in-the-run");
 
-  // The one test the hand-over and Publish share. Their decision is read
-  // only once decision day has told them, so a decision nobody has
-  // published to them is never read here: `holdsPlaceOn` answers no for an
-  // application that is not sent, in the term and told, before it looks at one.
-  if (!application?.sent || !isInTerm(application) || !hasBeenTold(application)) return shut("no-place");
-  const decision = await loadDecision(db, form.round.id, person.uid);
-  if (!holdsPlaceOn(form, naming.programmeId, application, decision)) return shut("no-place");
+    // The one test the hand-over and Publish share. Their decision is read
+    // only once decision day has told them, so a decision nobody has
+    // published to them is never read here: `holdsPlaceOn` answers no for an
+    // application that is not sent, in the term and told, before it looks at one.
+    if (!application?.sent || !isInTerm(application) || !hasBeenTold(application)) return shut("no-place");
+    const decision = await loadDecision(db, form.round.id, person.uid);
+    if (!holdsPlaceOn(form, naming.programmeId, application, decision)) return shut("no-place");
+  }
 
   const place: PlaceBeforeGroups = {
     runId: run.id,

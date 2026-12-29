@@ -234,7 +234,7 @@ export function GroupWeekPaste({
   groups: GroupChoice[];
   /** The run's own week is written as blocks: a group with no copy has something to copy. */
   runBlockWeek: boolean;
-  /** The preview's address, before `?group=`. */
+  /** The week in "See it as", for a participant, before `?group=` chooses the group. */
   previewHref: string;
 }) {
   const router = useRouter();

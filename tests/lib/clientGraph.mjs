@@ -30,6 +30,16 @@ import { fileURLToPath } from "node:url";
 export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const SRC = join(REPO_ROOT, "src");
 
+/**
+ * What an import is reported as when it resolves to a file the walk does not
+ * read (a `.js` file under `src`, say): reported, never passed over, because
+ * a module the walk cannot read is a module no guard on it can see. Each walk
+ * hands these back as `unread`, apart from `unresolved` (a specifier that
+ * resolves to nothing), so a guard that reads only `unresolved` reads what it
+ * always read, and a guard that holds every module it reaches reads both.
+ */
+const UNREAD = "resolves to a file the walk does not read";
+
 /** Specifiers that are not JavaScript and so import nothing. */
 const NOT_CODE = /\.(css|scss|sass|json|png|jpe?g|svg|webp|gif|avif|woff2?|md|txt|ico)$/i;
 
@@ -89,8 +99,14 @@ function stripComments(source) {
   return out;
 }
 
-/** `import ... from "x"` and `export ... from "x"`, however many lines it spans. */
-const FROM_STATEMENT = /(?:^|\n)([ \t]*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["'])/g;
+/**
+ * `import ... from "x"` and `export ... from "x"`, however many lines it spans.
+ * A statement ends at its semicolon, or at the next line that starts with
+ * `import` or `export`: with no semicolon after it, a statement that has no
+ * `from` (`export type Kept = "a" | "b"`) would otherwise run on into the
+ * import below it, be judged by its own first word, and hide that import.
+ */
+const FROM_STATEMENT = /(?:^|\n)([ \t]*(?:import|export)\b(?:(?!\n[ \t]*(?:import|export)\b)[^;])*?\bfrom\s*["']([^"']+)["'])/g;
 /** `import "x"`, the side-effect form, which is how `server-only` is pulled in. */
 const BARE_IMPORT = /(?:^|\n)([ \t]*import\s*["']([^"']+)["'])/g;
 /** `import("x")`, which does reach the bundle. */
@@ -206,7 +222,8 @@ function sourceFilesUnder(dir, out = []) {
  *
  * Returns `sources` (every file under `src`, by path, with its text),
  * `clientFiles`, `edgesFollowed`, `unresolved` (each `file -> specifier` a
- * walk could not resolve, every time a walk met it), and `reached`: every
+ * walk could not resolve, every time a walk met it), `unread` (each that
+ * resolves to a file the walk does not read), and `reached`: every
  * module of the graph, client files included, each with the shortest chain
  * from the first client file whose walk reached it.
  */
@@ -217,6 +234,7 @@ export function walkClientGraph({ onPackage = () => {} } = {}) {
 
   let edgesFollowed = 0;
   const unresolved = [];
+  const unread = [];
   const reached = new Map();
 
   for (const entry of clientFiles) {
@@ -238,7 +256,10 @@ export function walkClientGraph({ onPackage = () => {} } = {}) {
           unresolved.push(`${repoPath(file)} -> ${specifier}`);
           continue;
         }
-        if (!sources.has(target)) continue;
+        if (!sources.has(target)) {
+          unread.push(`${repoPath(file)} -> ${specifier} (${UNREAD})`);
+          continue;
+        }
         edgesFollowed += 1;
         if (seen.has(target)) continue;
         seen.add(target);
@@ -249,7 +270,7 @@ export function walkClientGraph({ onPackage = () => {} } = {}) {
     }
   }
 
-  return { sources, clientFiles, edgesFollowed, unresolved, reached };
+  return { sources, clientFiles, edgesFollowed, unresolved, unread, reached };
 }
 
 /**
@@ -264,6 +285,7 @@ export function walkModulesFrom(entries) {
   const allFiles = sourceFilesUnder(SRC);
   const sources = new Map(allFiles.map((file) => [file, readFileSync(file, "utf8")]));
   const unresolved = [];
+  const unread = [];
   const reached = new Map();
   for (const entry of entries) {
     if (!sources.has(entry)) {
@@ -284,7 +306,11 @@ export function walkModulesFrom(entries) {
           unresolved.push(`${repoPath(file)} -> ${specifier}`);
           continue;
         }
-        if (!sources.has(target) || seen.has(target)) continue;
+        if (!sources.has(target)) {
+          unread.push(`${repoPath(file)} -> ${specifier} (${UNREAD})`);
+          continue;
+        }
+        if (seen.has(target)) continue;
         seen.add(target);
         const next = [...chain, target];
         if (!reached.has(target)) reached.set(target, next);
@@ -292,7 +318,7 @@ export function walkModulesFrom(entries) {
       }
     }
   }
-  return { sources, unresolved, reached };
+  return { sources, unresolved, unread, reached };
 }
 
 /**
@@ -304,15 +330,21 @@ export function walkModulesFrom(entries) {
  * not walk into: a `"use client"` module, whose imports run in the browser,
  * or a module the caller has already accounted for. An entry is always walked.
  *
+ * `overrides` (a Map of absolute path to text) stands in for what is on disk
+ * for the files it names, so a guard can show, in its own self-test, that it
+ * fails when the thing it guards is put back, without touching a file.
+ *
  * Returns `sources`, `unresolved` (each `file -> specifier` a walk could not
- * resolve) and `walks`: for each entry, `reached` (every module, with the
+ * resolve), `unread` (each that resolves to a file the walk does not read)
+ * and `walks`: for each entry, `reached` (every module, with the
  * shortest chain from the entry) and `packages` (each package specifier a
  * walked module pulls values from, with the chain to the module importing it).
  */
-export function walkEachFrom(entries, { stopAt = () => false } = {}) {
+export function walkEachFrom(entries, { stopAt = () => false, overrides = new Map() } = {}) {
   const allFiles = sourceFilesUnder(SRC);
-  const sources = new Map(allFiles.map((file) => [file, readFileSync(file, "utf8")]));
+  const sources = new Map(allFiles.map((file) => [file, overrides.has(file) ? overrides.get(file) : readFileSync(file, "utf8")]));
   const unresolved = new Set();
+  const unread = new Set();
   const walks = new Map();
   for (const entry of entries) {
     const reached = new Map();
@@ -338,7 +370,11 @@ export function walkEachFrom(entries, { stopAt = () => false } = {}) {
           unresolved.add(`${repoPath(file)} -> ${specifier}`);
           continue;
         }
-        if (!sources.has(target) || reached.has(target)) continue;
+        if (!sources.has(target)) {
+          unread.add(`${repoPath(file)} -> ${specifier} (${UNREAD})`);
+          continue;
+        }
+        if (reached.has(target)) continue;
         const next = [...chain, target];
         reached.set(target, next);
         if (stopAt(target, sources.get(target))) continue;
@@ -346,7 +382,7 @@ export function walkEachFrom(entries, { stopAt = () => false } = {}) {
       }
     }
   }
-  return { sources, unresolved: [...unresolved], walks };
+  return { sources, unresolved: [...unresolved], unread: [...unread], walks };
 }
 
 /**
@@ -362,6 +398,7 @@ export function importersOf(targets) {
   const allFiles = sourceFilesUnder(SRC);
   const sources = new Map(allFiles.map((file) => [file, readFileSync(file, "utf8")]));
   const unresolved = [];
+  const unread = [];
   const importers = new Map();
   for (const file of allFiles) {
     for (const specifier of valueSpecifiers(sources.get(file) ?? "")) {
@@ -370,6 +407,10 @@ export function importersOf(targets) {
       const target = resolveLocal(specifier, file);
       if (!target) {
         unresolved.push(`${repoPath(file)} -> ${specifier}`);
+        continue;
+      }
+      if (!sources.has(target)) {
+        unread.push(`${repoPath(file)} -> ${specifier} (${UNREAD})`);
         continue;
       }
       if (!importers.has(target)) importers.set(target, new Set());
@@ -390,11 +431,17 @@ export function importersOf(targets) {
       queue.push(importer);
     }
   }
-  return { sources, unresolved, reached };
+  return { sources, unresolved, unread, reached };
 }
 
 /** A module's text with its comments taken out, strings kept: what a guard reads code from. */
 export { stripComments };
+
+/**
+ * Where a relative or `@/` specifier in `fromFile` resolves, read the way the
+ * walk reads it, or null when it resolves to nothing.
+ */
+export { resolveLocal as resolveSpecifier };
 
 /** Whether a module opens with the client directive, read the way the walk reads it. */
 export { isClientModule };

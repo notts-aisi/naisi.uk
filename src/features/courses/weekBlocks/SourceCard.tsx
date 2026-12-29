@@ -16,7 +16,7 @@ import { safeSourceUrl } from "@/lib/courses/weekBlocks/prose";
 import { PROGRESS_LIMITS, type CourseProgressDoc, type ProgressItemKind } from "@/lib/firestore/courseProgress";
 import type { WeekDue } from "@/lib/courses/weekWork/model";
 import { tickedOnWords } from "@/lib/courses/weekWork/words";
-import { saveProgressReflection } from "../progressMutations";
+import { useMemberWrites } from "../memberWrites";
 import weekly from "../weekly/weekly.module.css";
 import { Runs } from "./Prose";
 import styles from "./blockWeek.module.css";
@@ -41,7 +41,8 @@ import weekWork from "./weekWork.module.css";
  * opens the star rating and the private note, the two things each reading
  * has always kept, renamed so that "reflection" means the week's set
  * questions only. They are stored on the same row as the tick
- * (`saveProgressReflection`). No comment for the rest of the run is drawn on
+ * (`saveProgressReflection`, reached through the page's writes,
+ * `../memberWrites.tsx`). No comment for the rest of the run is drawn on
  * a week written as blocks.
  *
  * Under the page's first sources, who sees the ticks: the group's
@@ -218,6 +219,8 @@ export function ReadingBox({
   hint: string;
 }) {
   const fieldId = useId();
+  // The page's writes: the person's own row on the member's own page, the page itself in "See it as".
+  const writes = useMemberWrites();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<{ rating: number | null; note: string } | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -229,7 +232,7 @@ export function ReadingBox({
     if (!draft || !row?.completed) return;
     setSaveState("saving");
     try {
-      await saveProgressReflection({
+      await writes.saveReadingNote({
         runId,
         uid,
         weekNumber,
@@ -241,7 +244,8 @@ export function ReadingBox({
         publicComment: row.publicComment,
         privateNote: draft.note.trim() ? draft.note : undefined,
       });
-      setSaveState("saved");
+      // Nothing is kept in "See it as", so nothing there says it was saved.
+      setSaveState(writes.keeps ? "saved" : "idle");
     } catch {
       setSaveState("error");
     }

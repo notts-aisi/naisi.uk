@@ -2,14 +2,15 @@
 
 import { useCallback, useState } from "react";
 import type { OverviewPicks } from "@/app/api/courses/runs/[runId]/overview/route";
-import type { PackCaseWire } from "@/app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route";
+import { useMemberWrites } from "../memberWrites";
 
 /**
  * THE PERSON'S OWN PACKS, CASES AND READY MARKS ON ONE WEEK'S PAGE:
  * what the overview handed in when the page loaded, with what they have
  * changed since laid over it, and the two ways to change it, each through
  * the one route that writes a person's own record
- * (`/api/courses/runs/[runId]/packs-and-cases/[blockId]`).
+ * (`/api/courses/runs/[runId]/packs-and-cases/[blockId]`), reached through
+ * the page's writes (`../memberWrites.tsx`).
  *
  * Optimistic: a pick or a mark shows at once; a refused one goes back and
  * says so under the block, never kept on screen as if it had saved.
@@ -33,19 +34,9 @@ export type Picks = {
 
 const NO_PICKS: OverviewPicks = { packs: {}, cases: {}, ready: [], open: true };
 
-async function put(runId: string, blockId: string, body: Record<string, unknown>): Promise<PackCaseWire> {
-  const res = await fetch(`/api/courses/runs/${encodeURIComponent(runId)}/packs-and-cases/${encodeURIComponent(blockId)}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const answer = (await res.json().catch(() => null)) as { record?: PackCaseWire; error?: string } | null;
-  if (!res.ok || !answer?.record) throw new Error(answer?.error ?? "");
-  return answer.record;
-}
-
 export function usePicks(runId: string, weekId: string, handed: OverviewPicks | null, notSaved: string): Picks {
   const base = handed ?? NO_PICKS;
+  const writes = useMemberWrites();
   const [packs, setPacks] = useState<ReadonlyMap<string, string>>(new Map());
   const [ready, setReadyMap] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map());
@@ -75,14 +66,15 @@ export function usePicks(runId: string, weekId: string, handed: OverviewPicks | 
       setOne(setPacks, chooseOneId, packId);
       setOne(setErrors, chooseOneId, null);
       mark(chooseOneId, true);
-      put(runId, chooseOneId, { weekId, packId })
+      writes
+        .putPick({ runId, blockId: chooseOneId, body: { weekId, packId } })
         .catch((err: unknown) => {
           setOne(setPacks, chooseOneId, before);
           setOne(setErrors, chooseOneId, err instanceof Error && err.message ? err.message : notSaved);
         })
         .finally(() => mark(chooseOneId, false));
     },
-    [base.packs, mark, notSaved, packs, runId, setOne, weekId],
+    [base.packs, mark, notSaved, packs, runId, setOne, weekId, writes],
   );
 
   const setReady = useCallback(
@@ -91,14 +83,15 @@ export function usePicks(runId: string, weekId: string, handed: OverviewPicks | 
       setOne(setReadyMap, talkId, next);
       setOne(setErrors, talkId, null);
       mark(talkId, true);
-      put(runId, talkId, { weekId, ready: next })
+      writes
+        .putPick({ runId, blockId: talkId, body: { weekId, ready: next } })
         .catch((err: unknown) => {
           setOne(setReadyMap, talkId, before);
           setOne(setErrors, talkId, err instanceof Error && err.message ? err.message : notSaved);
         })
         .finally(() => mark(talkId, false));
     },
-    [base.ready, mark, notSaved, ready, runId, setOne, weekId],
+    [base.ready, mark, notSaved, ready, runId, setOne, weekId, writes],
   );
 
   return {

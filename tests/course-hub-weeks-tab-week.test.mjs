@@ -1,12 +1,13 @@
 /**
  * One week's page on a programme's Weeks tab (a week
- * copied out as Markdown and pasted back), the routes its controls send, and "Preview as a fellow".
+ * copied out as Markdown and pasted back), the routes its controls send, and "See it as" (the old "Preview as a
+ * fellow" address now opens it).
  *
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
  * Drawn and driven for real (`tests/lib/weeksTabWorld.mjs`) as every kind of
  * caller, on week 3 of AGI Strategy's run, Tue 17 Nov 2026 at noon: the page
- * at `.../(tabs)/weeks/[weekId]`, its preview at `.../preview`, the owner
+ * at `.../(tabs)/weeks/[weekId]`, its old preview address at `.../preview`, the owner
  * route, the route that sets how a whole week meets, the week loader (as the
  * lead) and the facilitator guide's loader (as the lead).
  */
@@ -76,13 +77,13 @@ describe("1. one week's page", () => {
         "Online weeks show a join link on the programme page, never in emails.",
         "Facilitator guide",
         "Only facilitators, the programme’s lead and admins see this. Open week 3 of the facilitator guide",
-        "Preview as a fellow",
+        "See it as",
         "Mark ready",
         "Due dates come from each group’s day: the written answer by the end of the day before its session.",
       ]) {
         assert.ok(page.text.includes(said), `${who}: missing ${JSON.stringify(said)}\n${page.text}`);
       }
-      assert.match(page.html, new RegExp(`href="${PROGRAMME_PATH}/weeks/w03/preview"`), who);
+      assert.match(page.html, new RegExp(`href="/see-as/${RUN.agi}/participant/weeks/3"`), who);
       assert.match(page.html, new RegExp(`href="/learn/facilitator-guide/${COURSE.agi}/week-3"`), who);
     }
     assert.equal(everything(), before, "drawing the page writes nothing");
@@ -123,7 +124,7 @@ describe("1. one week's page", () => {
     const page = await draw("claudia", WeekPage, at("w06"));
     assert.match(page.text, /Week 6 has no page on this run yet: saving its Markdown here makes it\./);
     assert.ok(page.text.includes("Paste the week’s Markdown"), "the paste box is offered");
-    for (const absent of ["Preview as a fellow", "Mark ready", "Owner", "isn’t published yet"]) {
+    for (const absent of ["See it as", "Mark ready", "Owner", "isn’t published yet"]) {
       assert.ok(!page.text.includes(absent), absent);
     }
     // The lead's first save makes the page, unpublished; then Mark ready is offered, and publishes it.
@@ -136,7 +137,7 @@ describe("1. one week's page", () => {
     const made = await draw("claudia", WeekPage, at("w06"));
     assert.ok(!made.text.includes("has no page on this run yet"));
     assert.match(made.text, /Week 6 isn’t published yet: marking it ready publishes it\./);
-    assert.ok(made.text.includes("Mark ready") && made.text.includes("Preview as a fellow"));
+    assert.ok(made.text.includes("Mark ready") && made.text.includes("See it as"));
   });
 
   test("an unpublished week offers Mark ready, which publishes it, and leads nobody into the older week editor", async () => {
@@ -183,7 +184,7 @@ describe("1. one week's page", () => {
 
   test("a week written before blocks has no preview, and no Copy as Markdown", async () => {
     const page = await draw("claudia", WeekPage, at("w02"));
-    assert.ok(!page.text.includes("Preview as a fellow"));
+    assert.ok(!page.text.includes("See it as"));
     assert.ok(!page.text.includes("Copy as Markdown"));
     assert.match(page.text, /Read it/);
   });
@@ -387,43 +388,24 @@ describe("5. the facilitator guide box", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 6. Preview as a fellow
+// 6. The old "Preview as a fellow" address opens "See it as"
 // ---------------------------------------------------------------------------
 
-describe("6. preview as a fellow", () => {
-  test("the member's own week page, with nothing ticked, written or pressable, and nothing written by drawing it", async () => {
+describe("6. the old preview address opens See it as", () => {
+  test("for the lead and an admin, a participant's view of the same week, with nothing written by asking", async () => {
     const before = everything();
     for (const who of ["claudia", "zach"]) {
-      const page = await draw(who, PreviewPage, at("w03"));
-      assert.equal(page.to, null, who);
-      assert.match(page.text, /Week 3 as a fellow reads it\. This is a preview: nothing here can be ticked or sent, and nobody’s answers are shown\./, who);
-      assert.match(page.text, /How sure are you\?/, who);
-      assert.match(page.text, /This week/, who);
-      // Every box is read only, and every tick is disabled.
-      const boxes = [...page.html.matchAll(/<textarea[^>]*>/g)].map((m) => m[0]);
-      assert.ok(boxes.length > 0, `${who}: the reflection boxes are drawn`);
-      assert.ok(boxes.every((box) => /readOnly=""|readonly=""/.test(box)), `${who}: a box can be written in`);
-      const ticks = [...page.html.matchAll(/<button[^>]*aria-pressed="(?:true|false)"[^>]*>/g)].map((m) => m[0]);
-      assert.ok(ticks.every((tick) => /disabled=""/.test(tick)), `${who}: a tick can be pressed`);
-      assert.match(page.html, new RegExp(`href="${PROGRAMME_PATH}/weeks/w03"`), "the way back to the week");
+      assert.equal((await draw(who, PreviewPage, at("w03"))).to, `/see-as/${RUN.agi}/participant/weeks/3`, who);
     }
     assert.equal(everything(), before);
   });
 
-  test("a group's own copy is previewed when asked for one of the run's groups", async () => {
-    const copy = { ...world.db.read(weekPath("w03")), title: "How sure is Group B?", forkedAt: NOW, forkedByUid: "rahul" };
-    world.db.seed(`courseGroups/${B}/weeks/w03`, copy);
-    const page = await draw("claudia", PreviewPage, at("w03"), { searchParams: { group: B } });
-    assert.match(page.text, /Week 3 as a fellow in Group B reads it\./);
-    assert.match(page.text, /How sure is Group B\?/);
-    // An id that is not one of the run's groups previews the run's week.
-    const other = await draw("claudia", PreviewPage, at("w03"), { searchParams: { group: "no-such-group" } });
-    assert.match(other.text, /Week 3 as a fellow reads it\./);
-    assert.match(other.text, /How sure are you\?/);
+  test("the group asked for is carried across, and See it as decides whether it is one of the run's", async () => {
+    assert.equal((await draw("claudia", PreviewPage, at("w03"), { searchParams: { group: B } })).to, `/see-as/${RUN.agi}/participant/weeks/3?group=${B}`);
   });
 
-  test("a week written before blocks has nothing to preview; an address outside the plan goes back to the tab", async () => {
-    assert.match((await draw("claudia", PreviewPage, at("w02"))).text, /Week 2 isn’t written as blocks yet, so there is nothing to preview\./);
+  test("a week written before blocks opens See it as too, which says so; an address outside the plan goes back to the tab", async () => {
+    assert.equal((await draw("claudia", PreviewPage, at("w02"))).to, `/see-as/${RUN.agi}/participant/weeks/2`);
     assert.equal((await draw("claudia", PreviewPage, at("w09"))).to, `${PROGRAMME_PATH}/weeks`);
   });
 

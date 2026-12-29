@@ -16,10 +16,22 @@ function hrefs(runId: string) {
   return { startHere: `${base}/start-here`, glossary: `${base}/glossary` };
 }
 
-/** "Start here · Glossary" under a week's title. */
-export function WeekGuideLinks({ runId, links }: { runId: string; links: GuideLinks | null }) {
+/**
+ * "Start here · Glossary" under a week's title. `hrefOf` says where each goes
+ * when the page is not the member's own ("See it as"); the member's own
+ * addresses otherwise.
+ */
+export function WeekGuideLinks({
+  runId,
+  links,
+  hrefOf = null,
+}: {
+  runId: string;
+  links: GuideLinks | null;
+  hrefOf?: ((page: "start-here" | "glossary") => string) | null;
+}) {
   if (!links) return null;
-  const href = hrefs(runId);
+  const href = hrefOf ? { startHere: hrefOf("start-here"), glossary: hrefOf("glossary") } : hrefs(runId);
   const items = [
     ...(links.startHere ? [{ key: "start-here", href: href.startHere, label: START_HERE }] : []),
     ...(links.glossaryTerms !== null ? [{ key: "glossary", href: href.glossary, label: GLOSSARY }] : []),

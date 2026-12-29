@@ -1,0 +1,202 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import {
+  NO_OWN_WORK,
+  beforeGroupsPayloadOf,
+  groupCardsFor,
+  groupWithNoFacts,
+  thisWeekCourseOf,
+  weekEntryFacts,
+  weekIndexOf,
+  weekScheduleOf,
+  type OverviewPayload,
+} from "@/app/api/courses/runs/[runId]/overview/route";
+import { readRunExplainers } from "@/lib/courses/explainers/readers";
+import { resolveGroupCalendar, resolveGroupCalendars, resolveWeekDocs, type GroupCalendar } from "@/lib/courses/groupResolve";
+import type { OwnPicks } from "@/lib/courses/packsAndCases/readers";
+import { resolveSessions, type ResolvedSession } from "@/lib/courses/sessions";
+import type { PlaceBeforeGroups } from "@/lib/courses/weekOne/door";
+import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { weekWorkState, weekWorkWire, type WeekWorkWire } from "@/lib/courses/weekWork/model";
+import { NO_GROUP, weekDueOf, type SessionSource } from "@/lib/courses/weekWork/sessionDue";
+import type { CourseExplainerDoc } from "@/lib/firestore/courseExplainers";
+import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { normalizeCourseWeek, weekDocId } from "@/lib/firestore/courses";
+import type { SeeAsRole } from "./roles";
+import type { SeeAsRun } from "./run";
+
+/**
+ * THE PAGE'S OWN READ FOR A READER WHO IS NOBODY: the payload the member's
+ * week page is drawn from (`GET /api/courses/runs/[runId]/overview`), built
+ * for one of "See it as"'s readers from the run's own documents and the
+ * route's own pieces (`weekIndexOf`, `weekEntryFacts`, `weekScheduleOf`,
+ * `groupCardsFor`, `beforeGroupsPayloadOf`), never a copy of them, with the
+ * reader's own facts EMPTY: no box written, nothing ticked, sent, finished,
+ * picked or given, no feedback, no attendance.
+ *
+ * - A participant (and a co-facilitator, who is drawn as one): a place in
+ *   `group`, told, nothing done; with no group (a course whose groups are not
+ *   made yet) a place in none, so nothing is dated.
+ * - A facilitator: a facilitator of `group`, taking part as themselves; with
+ *   no group, a facilitator of a group that has no facts yet, so their own
+ *   work is still drawn and nothing is dated.
+ * - Somebody with a place and no group yet: week 1 as week 1's door hands it
+ *   to them (`beforeGroupsPayloadOf`), when the door is open for a place
+ *   (`place`); nothing otherwise.
+ *
+ * NEVER HANDED: the meeting link (each group card is built with the link's
+ * gate shut), any person's name but the group's facilitators', and anything
+ * read for a person. The reader's id is empty and matches no document.
+ *
+ * "Exactly" is held by `tests/see-as-payload-agrees.test.mjs`: for a seeded
+ * participant and facilitator with nothing done, and a holder before groups
+ * go out, this deep-equals the route's own answer but for the fields that
+ * name them or their place.
+ */
+
+/** No pack picked or given, no case, no ready mark. */
+const NOTHING_PICKED: OwnPicks = { packs: {}, cases: {}, ready: [] };
+
+/**
+ * The payload for `role`, reading as `group` (null on a course with no live
+ * group, and for somebody with a place and no group yet). Null for somebody
+ * with a place and no group yet when week 1's door is shut to a place (`place`
+ * null), or the week 1 the door opens has no page.
+ */
+export async function seeAsPayload(
+  db: Firestore,
+  seeAs: SeeAsRun,
+  role: SeeAsRole,
+  group: CourseGroupDoc | null,
+  place: PlaceBeforeGroups | null,
+  now: Date = new Date(),
+): Promise<OverviewPayload | null> {
+  const { run } = seeAs;
+  const thisWeekCourse = thisWeekCourseOf(seeAs.courseDoc);
+
+  if (role === "no-group") {
+    if (!place) return null;
+    const weekSnap = await db.collection("courseRuns").doc(run.id).collection("weeks").doc(weekDocId(1)).get();
+    const week = weekSnap.exists ? normalizeCourseWeek(weekSnap.id, weekSnap.data() ?? {}) : null;
+    // Where week 1 stands for somebody with no group: no session, nothing late, open until the programme closes.
+    const weekWork: WeekWorkWire | null =
+      week && Array.isArray(week.blocks)
+        ? weekWorkWire(weekWorkState({ due: weekDueOf(NO_GROUP, 1), closesAt: workClosesAt(run, seeAs.groups), facts: null, now }), now)
+        : null;
+    return beforeGroupsPayloadOf({
+      run,
+      week,
+      programme: seeAs.programme,
+      leadFirstName: seeAs.leadFirstName,
+      shownCrest: seeAs.shownCrest,
+      thisWeekCourse,
+      work: NO_OWN_WORK,
+      weekWork,
+      place,
+      roles: { isReviewer: false, isTrackLead: false },
+      now,
+    });
+  }
+
+  const facilitator = role === "facilitator";
+  // The one group every top-level field resolves through, as the route's `ownGroup` is for a placed
+  // participant or the facilitator of one group; none on a course with no live group.
+  const ownGroup = group;
+  const scheduled = run.status !== "draft";
+  const asScheduled = (resolved: GroupCalendar): GroupCalendar => (scheduled ? resolved : { ...resolved, currentWeek: null });
+  const calendars = resolveGroupCalendars(run, ownGroup ? [ownGroup] : [], now);
+  const runCalendar = asScheduled(resolveGroupCalendar(run, null, now));
+  const calendarFor = (each: CourseGroupDoc | null): GroupCalendar => {
+    if (!each) return runCalendar;
+    const resolved = calendars.get(each.id);
+    return resolved ? asScheduled(resolved) : asScheduled(resolveGroupCalendar(run, each, now));
+  };
+  const own = calendarFor(ownGroup);
+  const calendar = own.calendar;
+
+  const [weekEntries, explainers] = await Promise.all([
+    resolveWeekDocs(db, run.id, ownGroup?.id ?? null),
+    ownGroup
+      ? readRunExplainers(db, run.id).catch(() => [] as CourseExplainerDoc[])
+      : Promise.resolve([] as CourseExplainerDoc[]),
+  ]);
+
+  // The group's card, built with the link's gate shut and nobody left out of its facilitators.
+  const toCard = groupCardsFor({
+    run,
+    calendarFor,
+    now,
+    explainers,
+    canSeeMeetingUrlFor: () => false,
+    nameByUid: seeAs.namesByUid,
+    actor: { uid: "" },
+    ownLearnerGroup: null,
+    liveEnrolment: null,
+  });
+  const cards = ownGroup ? [toCard(ownGroup)] : facilitator ? [groupWithNoFacts(own)] : [];
+
+  const { weeks, forkedWeekIds } = weekIndexOf(weekEntries, false);
+  const blocksByWeekId = new Map(weekEntries.flatMap(({ week: w }) => (Array.isArray(w.blocks) ? [[w.id, w.blocks] as const] : [])));
+  const publishedWeeks = new Set(weeks.filter((w) => w.published).map((w) => w.weekNumber));
+  // Their sessions: the group's, on the group's own calendar, as the route reads a placed participant's.
+  const ownSessionsAll: ResolvedSession[] = resolveSessions(run, ownGroup, calendar);
+  const weekSchedule = ownSessionsAll.filter((session) => session.occurrence === 1).map((session) => weekScheduleOf(session, ownGroup, publishedWeeks, now));
+  // The sessions their work is due by: the group's, as the route's `sessionSourceFor` reads them, told from the start.
+  const source: SessionSource = ownGroup ? { sessionLists: [resolveSessions(run, ownGroup)], toldAt: null } : NO_GROUP;
+  const closesAt = workClosesAt(run, seeAs.groups);
+  for (const entry of weeks) {
+    const blocks = blocksByWeekId.get(entry.id);
+    weekEntryFacts(entry, blocks, {
+      work: blocks ? weekWorkWire(weekWorkState({ due: weekDueOf(source, entry.weekNumber), closesAt, facts: null, now }), now) : null,
+      takesPart: true,
+      ownWork: NO_OWN_WORK,
+      picks: NOTHING_PICKED,
+      learnerGroupFacilitators: !facilitator && ownGroup ? ownGroup.facilitatorUids : [],
+      hasGroup: ownGroup !== null,
+      dueSessions: ownSessionsAll,
+      thisWeekCourse,
+      answersReadBy: facilitator ? "lead" : "facilitators",
+      now,
+    });
+  }
+
+  // Who they ask to swap a pack or a case: their group's facilitators; nobody, for a facilitator's own pick.
+  const askToSwap = ownGroup
+    ? ownGroup.facilitatorUids.map((uid) => (seeAs.namesByUid.get(uid) ?? "").trim().split(/\s+/)[0] ?? "").filter(Boolean)
+    : [];
+  return {
+    run: {
+      id: run.id,
+      courseId: run.courseId,
+      courseTitle: run.courseTitle,
+      label: run.label,
+      academicYear: run.academicYear,
+      status: run.status,
+      startDate: calendar.startDate,
+      weekPlan: calendar.weekPlan,
+      totalWeeks: own.totalWeeks,
+    },
+    calendarSource: calendar.source,
+    currentWeek: own.currentWeek,
+    weeks,
+    weekSchedule,
+    askToSwap,
+    askToSwapPicked: facilitator ? [] : askToSwap,
+    programme: seeAs.programme ? { name: seeAs.programme.shortName, kind: seeAs.programme.kind, leadFirstName: seeAs.programme.leadFirstName } : null,
+    leadFirstName: seeAs.leadFirstName,
+    shownCrest: seeAs.shownCrest,
+    forkedWeekIds,
+    enrolment: facilitator
+      ? { status: "active", role: "facilitator", groupId: null, joinedWeekNumber: 1 }
+      : { status: "active", role: "learner", groupId: ownGroup?.id ?? null, joinedWeekNumber: 1 },
+    // A group with no facts yet is not anybody's group: it is listed for the facilitator, and named nowhere.
+    group: ownGroup ? (cards[0] ?? null) : null,
+    groups: cards,
+    ownAttendance: null,
+    finished: false,
+    access: { isAdmin: false, isEnrolled: !facilitator, isFacilitator: facilitator, isReviewer: false, isTrackLead: false },
+    beforeGroups: null,
+    whatsNext: null,
+    certificateNeeds: null,
+  };
+}
