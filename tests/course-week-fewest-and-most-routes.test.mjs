@@ -298,6 +298,26 @@ describe("5. the week page: the range said once, the count in words, Send by the
     assert.doesNotMatch(sendButton(farah.html), /disabled/, "under the fewest Send stays on, as today");
   });
 
+  test("on an intake's course, one end alone draws its own line and count; no range draws neither line nor rule", async () => {
+    intakesRun();
+    seedWeek({ range: { min: 100, max: null } });
+    await save("chloe", lamps(40));
+    const fewest = await w.weekPage("chloe", 3);
+    assert.ok(fewest.text.includes("At least 100 words"));
+    assert.ok(fewest.text.includes("40 of at least 100 words"));
+    assert.match(sendButton(fewest.html), /disabled/);
+    seedWeek({ range: { min: null, max: 250 } });
+    const most = await w.weekPage("chloe", 3);
+    assert.ok(most.text.includes("Up to 250 words"));
+    assert.ok(most.text.includes("40 words, up to 250"));
+    assert.doesNotMatch(sendButton(most.html), /disabled/);
+    seedWeek({ range: null });
+    const none = await w.weekPage("chloe", 3);
+    assert.ok(!none.html.includes('class="range"'), "no range line");
+    assert.ok(none.text.includes("40 words"));
+    assert.doesNotMatch(sendButton(none.html), /disabled/);
+  });
+
   test("staff reading an intake's week see the range line and no box", async () => {
     intakesRun();
     const { html, text } = await w.weekPage("zach", 3);
