@@ -563,13 +563,13 @@ describe("4. a course with no groups yet", () => {
     noGroups();
     const { text } = await drawn("zach", "participant", 5);
     // CHANGED ON PURPOSE: each section of the list says its time and when it is due on one line, the due words
-    // starting lower case after the dot.
-    assert.ok(text.includes("About 30 minutes · by noon the day before your session"), text);
-    assert.ok(text.includes("About 40 minutes · before your session"), text);
+    // starting lower case after the dot, and a time written as one number of minutes is said short ("40 min").
+    assert.ok(text.includes("30 min · by noon the day before your session"), text);
+    assert.ok(text.includes("40 min · before your session"), text);
     assert.ok(!/(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} (Nov|Dec)/.test(text.slice(text.indexOf("This week"))), "a due line names a day");
     // With the course's time unset, the same line says the end of the day.
     world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
-    assert.ok((await drawn("zach", "participant", 5)).text.includes("About 30 minutes · by the end of the day before your session"));
+    assert.ok((await drawn("zach", "participant", 5)).text.includes("30 min · by the end of the day before your session"));
   });
 });
 
