@@ -1,4 +1,5 @@
 import {
+  allBlocks,
   partsOf,
   type ChooseOneBlock,
   type PartBlock,
@@ -94,6 +95,8 @@ function partDetail(part: PartBlock, fromTable: boolean): string {
     if (block.type === "task") contents.push(`a task, “${block.title}”`);
     if (block.type === "linkBox") contents.push(`a link box, “${block.label}”`);
     if (block.type === "cases" && block.talk) contents.push(`a ${block.talk.minutes}-minute ${block.talk.name}`);
+    if (block.type === "inTheSession") contents.push("In the session");
+    if (block.type === "goFurther") contents.push(`Go further, ${plural(block.items.length, "source")}`);
   }
   return [part.time, contents.join(", ")].filter(Boolean).join(" · ");
 }
@@ -164,12 +167,13 @@ export function foundRows(
     row("found", block.heading || "Your case study", detail);
   }
 
-  const session = blocks.find((block) => block.type === "inTheSession");
+  // In the session and Go further: at the top of the week, or inside a section.
+  const session = allBlocks(blocks).find((block) => block.type === "inTheSession");
   if (session?.type === "inTheSession") {
     row("found", "In the session", [paragraphs(session.body), ...(session.beforeYouCome.length > 0 ? ["and Before you come"] : [])].join(", "));
   } else missing("In the session");
 
-  const further = blocks.find((block) => block.type === "goFurther");
+  const further = allBlocks(blocks).find((block) => block.type === "goFurther");
   if (further?.type === "goFurther") row("found", "Go further", plural(further.items.length, "source"));
   else missing("Go further");
 
@@ -321,7 +325,7 @@ export function thingsToCheck(input: {
     out.push(`${blocked.length} of ${links.length} links can’t be checked automatically (${[...new Set(blocked)].join(", ")}). They work in a browser.`);
   }
 
-  if (!blocks.some((block) => block.type === "inTheSession")) out.push("No “In the session” section: add one or leave it out.");
+  if (!allBlocks(blocks).some((block) => block.type === "inTheSession")) out.push("No “In the session” section: add one or leave it out.");
 
   const why = blocks.find((block) => block.type === "text" && block.role === "why");
   const heavy = why?.type === "text" ? heavyClause(why.body) : null;

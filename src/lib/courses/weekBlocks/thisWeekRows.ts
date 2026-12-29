@@ -27,16 +27,19 @@ import { minutesWords } from "./sectionWords";
  *    the week page's This week lists (`weekSections`): each section, and a
  *    case study at the top of the week, in page order, each needing what is
  *    in it. Nothing outside a section is counted, as on the page (Go
- *    further, the hands-on route and In the session ask nothing). WHEN EACH
- *    IS DUE is worked out from the blocks, with no field of its own: a
- *    section holding a written answer takes the earliest of its answers' own
- *    rules ("the day before" comes before "before the session", which comes
- *    before "at the session"); otherwise a section, or a case study at the
- *    top, holding a talk is due at the session; everything else is due
- *    before the session. Its time is the sections' minutes added up, when
- *    the page draws that total (every counted section carries its minutes as
- *    a number), otherwise the time written in Before the session's heading,
- *    otherwise none.
+ *    further, the hands-on route and In the session ask nothing, at the top
+ *    or inside a section). WHEN EACH IS DUE is the section's own Due when it
+ *    has one (`PartBlock.due`, which its written answers take). Otherwise it
+ *    is worked out from the blocks, as for every section stored before a
+ *    section had a Due: a section holding a written answer takes the
+ *    earliest of its answers' own rules ("the day before" comes before
+ *    "before the session", which comes before "at the session"); otherwise a
+ *    section, or a case study at the top, holding a talk is due at the
+ *    session; everything else is due before the session. Its time is the
+ *    sections' minutes added up, when the page draws that total (every
+ *    counted section carries its minutes as a number), otherwise the time
+ *    written in Before the session's heading (which the server writes from
+ *    the sections' minutes once they all carry them), otherwise none.
  *  - NONE: neither. No rows and no time.
  *
  * Nothing is stored by it: it is worked out on every read from blocks every
@@ -79,9 +82,14 @@ function earliest(whens: readonly When[]): When {
   return WHEN_ORDER.find((when) => whens.includes(when)) ?? "before";
 }
 
-/** When one row of a week in sections is due, from what it holds. */
-function sectionWhen(block: PartBlock | CasesBlock): When {
+/**
+ * When one row of a week in sections is due: the section's own Due first,
+ * then from what it holds. Also what decides which sections Before the
+ * session adds up (`settleWeekBlocks`).
+ */
+export function sectionWhen(block: PartBlock | CasesBlock): When {
   if (block.type === "cases") return "atSession";
+  if (block.due) return block.due;
   const answers = block.blocks.flatMap((child) => (child.type === "writtenAnswer" ? [child.due] : []));
   if (answers.length > 0) return earliest(answers);
   if (block.blocks.some((child) => child.type === "cases")) return "atSession";

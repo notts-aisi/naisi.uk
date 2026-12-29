@@ -1,4 +1,5 @@
 import { namesAnd } from "@/lib/courses/writtenAnswerWords";
+import { minutesInTime, simpleTime } from "./minutes";
 import type { SectionCloses, SectionRow } from "./sections";
 
 /**
@@ -26,9 +27,25 @@ export function minutesWords(minutes: number): string {
   return `${hours} ${hours === 1 ? "hour" : "hours"}${rest > 0 ? ` ${rest} min` : ""}`;
 }
 
-/** A section's time: its minutes when it has them, else the time it was written with, else "". */
+/**
+ * A section's time, short, as This week's list, the phone's section button
+ * and the programme page's card say it: its blocks' minutes added up when it
+ * has them; else the time it was written with, said the same short way when
+ * those words are ONE simple time of a whole number of minutes and nothing
+ * beside it ("About 25 minutes" is "25 min", "About 1 hour" is "1 hour", by
+ * the rule that decides when a section's time may be rewritten, `simpleTime`
+ * and `minutesInTime`); else the author's words exactly as written ("20 to 30
+ * minutes", "200 to 300 words, about 30 minutes", "A full day"); else "".
+ */
 export function sectionTimeWords(row: Pick<SectionRow, "minutes" | "time">): string {
-  return row.minutes !== null ? minutesWords(row.minutes) : row.time;
+  const minutes = row.minutes ?? writtenMinutes(row.time);
+  return minutes !== null ? minutesWords(minutes) : row.time;
+}
+
+/** The minutes a section's written time says, when it is one simple time with no word range beside it; null otherwise. */
+function writtenMinutes(time: string): number | null {
+  const shape = simpleTime(time);
+  return shape !== null && shape.range === "" && shape.time !== "" ? minutesInTime(shape.time) : null;
 }
 
 function tickWords(count: number, one: string, many: string): string {

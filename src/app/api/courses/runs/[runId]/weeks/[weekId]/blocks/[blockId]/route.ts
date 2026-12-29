@@ -12,6 +12,7 @@ import {
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
 import { EDIT_REFUSAL } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, isWeekItemId } from "@/lib/courses/weekBlocks/model";
+import { answerDueSetBySection, dueLockedChanges, settleWeekBlocks } from "@/lib/courses/weekBlocks/settle";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -39,7 +40,13 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * loads the week again); a week somebody else holds the lock on (409, naming
  * them); a changed link that does not say it is the same reading at a new
  * address (replacing a reading with a different one is not built yet); a
- * due rule changed once anybody has sent the answer.
+ * due rule changed once anybody has sent the answer (`dueLockedChanges`, the
+ * one check every save of a week's blocks asks); an answer's due changed
+ * where its section sets it.
+ *
+ * WHAT IS WRITTEN is the edited week settled as every save settles it
+ * (`settleWeekBlocks`): a time in words from minutes, an answer's due from
+ * its section's.
  *
  * ANSWERS: the block as saved (its new fingerprint and fields), how many
  * people have ticked it, answered it or sent it, the history's line, the
@@ -104,15 +111,18 @@ export async function PATCH(req: Request, ctx: Params) {
       const applied = applyBlockEdit(stored.blocks, blockId, body);
       if (!applied.ok) return { ok: false, status: applied.status, body: { error: applied.error } };
       if (applied.noChange) return { ok: true, noop: true };
-      if (applied.change.type === "writtenAnswer" && applied.change.changed.includes("due") && counts.sent > 0) {
-        return { ok: false, status: 409, body: { error: EDIT_REFUSAL.dueAfterSent(counts.sent) } };
+      if (applied.change.type === "writtenAnswer" && applied.change.changed.includes("due") && answerDueSetBySection(applied.blocks, blockId)) {
+        return { ok: false, status: 400, body: { error: EDIT_REFUSAL.dueOnSection } };
       }
-      const at = locateBlock(applied.blocks, blockId) ?? located;
+      const settled = settleWeekBlocks(applied.blocks, stored.blocks);
+      const locked = dueLockedChanges(stored.blocks, settled, work.sent);
+      if (locked.length > 0) return { ok: false, status: 409, body: { error: EDIT_REFUSAL.dueAfterSent(locked[0].sent) } };
+      const at = locateBlock(settled, blockId) ?? located;
       summary = editSummary(applied.change, at);
       followed = applied.change.type === "writtenAnswer" ? applied.change.followed : [];
       return {
         ok: true,
-        blocks: applied.blocks,
+        blocks: settled,
         summary,
         blockId,
         partNumber: at.part ? at.partNumber : null,

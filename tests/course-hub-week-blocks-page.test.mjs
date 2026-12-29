@@ -816,15 +816,17 @@ describe("4. counts by This week's tasks", () => {
     assert.match(table.text, /Waiting: Your case talk Waiting for your case Waiting/);
     w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...doc, blocks: doc.blocks.filter((block) => block.type !== "thisWeek") });
     const home = await w.programmeHome("chloe");
+    // CHANGED ON PURPOSE: each section's time short wherever it is one number of minutes ("About 20 minutes" is
+    // "20 min"), as This week's list and the phone's section button say it; "20 to 30 minutes" stays as written.
     assert.match(
       home.text,
       new RegExp(
         "This week 0 of 6 sections done Week 3 · How sure are you\\? Thu 12 to Wed 18 Nov " +
-          "1 Not done yet: Start with a base rate About 20 minutes · tick both pieces and write a sentence or two " +
-          "2 Not done yet: Two ways to be wrong About 25 minutes · tick both pieces and write a sentence or two " +
+          "1 Not done yet: Start with a base rate 20 min · tick both pieces and write a sentence or two " +
+          "2 Not done yet: Two ways to be wrong 25 min · tick both pieces and write a sentence or two " +
           "3 Waiting: Your pack 20 to 30 minutes · tick your pick’s reading Waiting for your pack Waiting " +
-          "4 Not done yet: Your forecast, the week’s written answer About 30 minutes · send your answer " +
-          "5 Not done yet: Plan and pitch About 40 minutes · tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk Not ready yet " +
+          "4 Not done yet: Your forecast, the week’s written answer 30 min · send your answer " +
+          "5 Not done yet: Plan and pitch 40 min · tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk Not ready yet " +
           "Waiting: Your case study get ready for your talk Waiting for your case Waiting Open week 3",
       ),
     );
@@ -863,11 +865,12 @@ describe("4. counts by This week's tasks", () => {
     const from = html.indexOf('aria-label="This week’s sections"');
     const rail = textOf(html.slice(from, html.indexOf("</nav>", from)));
     // CHANGED ON PURPOSE: each row is its title and one line, its time and when it is due (lower case after the
-    // " · ", its capital kept when there is no time); what finishes a section is said in its own head.
+    // " · ", its capital kept when there is no time); what finishes a section is said in its own head. CHANGED ON
+    // PURPOSE again: the time short wherever it is one number of minutes ("About 20 minutes" is "20 min").
     for (const line of [
-      "Start with a base rate About 20 minutes · before your session, Tue 17 Nov",
-      "Your forecast, the week’s written answer About 30 minutes · by the end of Mon 16 Nov",
-      "Plan and pitch About 40 minutes · at your session, Tue 17 Nov",
+      "Start with a base rate 20 min · before your session, Tue 17 Nov",
+      "Your forecast, the week’s written answer 30 min · by the end of Mon 16 Nov",
+      "Plan and pitch 40 min · at your session, Tue 17 Nov",
       "Your case study At your session, Tue 17 Nov",
     ]) {
       assert.ok(rail.includes(line), `the rail: ${rail}`);

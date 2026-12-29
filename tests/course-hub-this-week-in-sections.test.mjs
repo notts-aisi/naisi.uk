@@ -103,7 +103,9 @@ describe("1. the overview carries This week for a week in sections", () => {
       {
         type: "task",
         what: diary.title,
-        time: "About 20 minutes",
+        // CHANGED ON PURPOSE: a row's time is the section's time as the list says it, short wherever its
+        // written time is one number of minutes (`sectionTimeWords`); the section's own words travel as written.
+        time: "20 min",
         when: "before",
         whenText: "",
         label: diary.title,
@@ -251,7 +253,8 @@ describe("3. the programme page, Home's count and the progress page count the se
     w.ui.progress = ticked();
     const home = await w.programmeHome("chloe");
     const [diary, answer] = sectionsLib.weekSections(storedBlocks(3)).rows;
-    inOrder(home.text, ["This week", "0 of 2 sections done", diary.title, "About 20 minutes · tick the piece", answer.title, "send your answer"]);
+    // CHANGED ON PURPOSE: the card says a section's time as the list does, short ("20 min" for "About 20 minutes").
+    inOrder(home.text, ["This week", "0 of 2 sections done", diary.title, "20 min · tick the piece", answer.title, "send your answer"]);
     // A section not done carries its number in its mark, as the week page's This week does.
     assert.match(home.html, /<span class="taskMarkOpen taskMarkNumber" aria-hidden="true">1<\/span>/);
     const page = await w.weekPage("chloe", 3);
@@ -333,8 +336,10 @@ describe("4. the rail of sections says when each is due, in the words a table sa
     w.at(BEFORE_DUE_2);
     const rail = railOf((await w.weekPage("chloe", 2)).html);
     // CHANGED ON PURPOSE: each row is its title and one line, the time and when it is due, the due line in lower
-    // case after the " · "; what finishes a section is said in the section's own head instead.
-    assert.ok(rail.includes("A keeper's diary About 20 minutes · before your session, Tue 10 Nov"), rail);
+    // case after the " · "; what finishes a section is said in the section's own head instead. CHANGED ON PURPOSE
+    // again: the time is short wherever it is one number of minutes ("About 20 minutes" is "20 min"); a word
+    // count stays as written.
+    assert.ok(rail.includes("A keeper's diary 20 min · before your session, Tue 10 Nov"), rail);
     assert.ok(rail.includes("Your lamp plan, the week’s written answer 20 to 40 words · by noon on Mon 9 Nov"), rail);
     assert.doesNotMatch(rail, /tick the piece|send your answer/);
     // On the day itself, and with no time set on the course.
@@ -363,8 +368,9 @@ describe("4. the rail of sections says when each is due, in the words a table sa
     twin(2);
     w.at(BEFORE_DUE_2);
     const rail = railOf((await w.weekPage("zach", 2)).html);
-    // CHANGED ON PURPOSE: one line, the time and the rule; what finishes each section is in its own head.
-    assert.ok(rail.includes("About 20 minutes · before your session"), rail);
+    // CHANGED ON PURPOSE: one line, the time and the rule; what finishes each section is in its own head. And the
+    // time short wherever it is one number of minutes.
+    assert.ok(rail.includes("20 min · before your session"), rail);
     assert.ok(rail.includes("20 to 40 words · by noon the day before your session"), rail);
     assert.doesNotMatch(rail, /Nov/);
   });

@@ -1761,6 +1761,13 @@ const USERS = new Map([
     "besides the packs and cases world's loader, it loads the progress page's module (a .tsx) on its own with the " +
       "browser's doors and stylesheets stood in, as that page's own suite does, to count a week before and after its session",
   ],
+  [
+    "course-week-minutes-and-section-due.test.mjs",
+    "executes the week model, the reader of a block's minutes, a section's sum, the save's settling of time words and " +
+      "answers' dues, the one check of a sent answer's due, the Markdown both ways, the in-place editor and the " +
+      "comparison, over every week the tree's suites and browser worlds build, because what a week reads back as is " +
+      "decided by the code that runs. Only `server-only` is stubbed",
+  ],
 ]);
 
 /**

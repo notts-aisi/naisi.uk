@@ -3,6 +3,8 @@ import { foundRows, thingsToCheck, type FoundRow } from "./found";
 import { readWeekMarkdown } from "./markdownRead";
 import { finishWeekBlocks, mergeWeekIds } from "./merge";
 import { dayBeforeWords } from "./markdownWrite";
+import { minutesWritten } from "./minutes";
+import { settleWeekBlocks } from "./settle";
 import { applyWhoChooses, whoChoosesRows, type WhoChoosesOverride, type WhoChoosesRow } from "./whoChooses";
 import {
   newWeekItemId,
@@ -24,6 +26,12 @@ import {
  * words, then changed where the author changed it in the check
  * (`whoChooses`, by the block's place: `./whoChooses.ts`), before the ids
  * are settled, so Read it and Save apply the same change to the same read.
+ *
+ * WHAT THE SERVER WRITES FROM NUMBERS is written here too, so Read it shows
+ * what Save stores: the week is settled against the week as stored
+ * (`settleWeekBlocks`: a section's time from its blocks' minutes where the
+ * paste sets or changes one there, an answer's due from its section's).
+ * Every time in words it writes, the check says.
  *
  * Pure: the route reads the stored week and counts the answers on what the
  * paste would take out (`removed`).
@@ -68,7 +76,8 @@ export function readPastedWeek(input: {
   const parsed = readWeekMarkdown(input.markdown);
   const chosen = applyWhoChooses(parsed.blocks, input.whoChooses ?? []);
   const merged = mergeWeekIds(input.stored, chosen.blocks, input.mint ?? newWeekItemId);
-  const finished = finishWeekBlocks(merged.blocks);
+  const unsettled = finishWeekBlocks(merged.blocks);
+  const finished = settleWeekBlocks(unsettled, input.stored ?? null);
   const problems = [...parsed.problems, ...chosen.problems, ...weekBlocksProblems(finished)];
   if (parsed.weekNumber !== null && parsed.weekNumber !== input.weekNumber) {
     problems.unshift(
@@ -90,6 +99,7 @@ export function readPastedWeek(input: {
     checks: [
       ...thingsToCheck({ markdown: input.markdown, blocks, packTables: parsed.packTables, leftOut: parsed.leftOut }),
       ...dueCheck(parsed.dayBeforeSaid, input.dayBeforeTime ?? null),
+      ...timesWorkedOut(unsettled, finished),
     ],
     problems: [...new Set(problems)],
     removed: merged.removed,
@@ -97,6 +107,52 @@ export function readPastedWeek(input: {
     minted: merged.minted,
     whoChooses: whoChoosesRows({ read: finished, start: parsed.blocks, rules: parsed.choices, stored: input.stored }),
   };
+}
+
+/**
+ * Every time in words the save writes from minutes, said, so none changes
+ * unseen: a section's and Before the session's that give way to what they
+ * add up to ("Part 2 said “About 25 minutes”; what it holds adds up to
+ * “About 22 minutes”, which is its time now"), or that had none, and a
+ * reading's or a pack's that give way to its own time mark.
+ */
+function timesWorkedOut(read: readonly WeekBlock[], settled: readonly WeekBlock[]): string[] {
+  const out: string[] = [];
+  let part = 0;
+  const ownTimes = (block: WeekBlock, now: WeekBlock | undefined) => {
+    if (block.type === "source" && now?.type === "source" && block.time && block.time !== now.time) {
+      out.push(`The reading “${block.title}” said “${block.time}”; its time mark says ${minutesWritten(now.minutes ?? 0)}, so its time is “${now.time}” now.`);
+    }
+    if (block.type === "chooseOne" && now?.type === "chooseOne") {
+      block.packs.forEach((pack, p) => {
+        const after = now.packs[p];
+        if (after && pack.time && pack.time !== after.time) {
+          out.push(`The pack “${pack.name}” said “${pack.time}”; its time mark says ${minutesWritten(after.minutes ?? 0)}, so its time is “${after.time}” now.`);
+        }
+      });
+    }
+  };
+  read.forEach((block, i) => {
+    const now = settled[i];
+    if (block.type === "part") part += 1;
+    if (block.type === "part" && now?.type === "part") block.blocks.forEach((child, c) => ownTimes(child, now.blocks[c]));
+    else ownTimes(block, now);
+    if (!now || now.type !== block.type || !("time" in block) || !("time" in now) || block.time === now.time) return;
+    if (block.type === "part") {
+      out.push(
+        block.time
+          ? `Part ${part} said “${block.time}”; what it holds adds up to “${now.time}”, which is its time now.`
+          : `Part ${part}’s time is now “${now.time}”, what it holds adds up to.`,
+      );
+    } else if (block.type === "text" && block.role === "before") {
+      out.push(
+        block.time
+          ? `Before the session said “${block.time}”; the sections before the session add up to “${now.time}”, which is its time now.`
+          : `Before the session’s time is now “${now.time}”, what the sections before the session add up to.`,
+      );
+    }
+  });
+  return out;
 }
 
 /**

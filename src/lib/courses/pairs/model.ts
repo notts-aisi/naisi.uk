@@ -1,7 +1,7 @@
 // Relative imports, as the week model's own: suites with loaders of their own
 // read this file without the "@/" alias.
 import { proseText } from "../weekBlocks/prose";
-import type { WeekBlock } from "../weekBlocks/model";
+import { allBlocks, type WeekBlock } from "../weekBlocks/model";
 import { MAX_PAIR_NUMBER, isPairNumber } from "../../firestore/coursePairs";
 
 /**
@@ -46,11 +46,12 @@ export type PairsAsk = {
 
 /**
  * Whether a week asks for pairs, from its own words: the first In the session
- * block whose "Before you come" says people are paired. Null for every other
- * week, a week written before blocks included (it has no blocks to ask).
+ * block, in page order, at the top of the week or inside a section, whose
+ * "Before you come" says people are paired. Null for every other week, a week
+ * written before blocks included (it has no blocks to ask).
  */
 export function pairsAskOf(blocks: readonly WeekBlock[]): PairsAsk | null {
-  for (const block of blocks) {
+  for (const block of allBlocks(blocks)) {
     if (block.type !== "inTheSession") continue;
     const before = proseText(block.beforeYouCome);
     if (PAIRS_WORDS.test(before)) return { blockId: block.id, laptops: LAPTOP_WORDS.test(before) };

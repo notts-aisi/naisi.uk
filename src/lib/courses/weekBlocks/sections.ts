@@ -1,4 +1,4 @@
-import { closesWithAnswer, closesWithLink, type PartBlock, type PartChild, type WeekBlock } from "./model";
+import { blockMinutes, closesWithAnswer, closesWithLink, takesTime, type PartBlock, type WeekBlock } from "./model";
 import { isCounted, noNeeds, partNeeds, taskNeeds, type TaskNeeds } from "./progress";
 
 /**
@@ -20,12 +20,15 @@ import { isCounted, noNeeds, partNeeds, taskNeeds, type TaskNeeds } from "./prog
  * done (`progress.ts`): a row with nothing anybody could finish (a section
  * of words alone) is listed and never counted.
  *
- * ITS TIME is the section's minutes, added up from the blocks that carry
- * them (a task, a link box), when every block of it that takes time carries
- * a number, or when the section was written with no time of its own;
- * otherwise the time the section was written with ("About 40 minutes");
- * otherwise none. The week's total is the sum of the rows' minutes, and only
- * when every counted row has them.
+ * ITS TIME is the section's minutes, added up from its blocks' minutes
+ * (`blockMinutes`, one reader for every kind: a Choose one counts as its
+ * longest pack, and an In the session inside it counts), when every block of
+ * it that takes time carries a number, or when the section was written with
+ * no time of its own; otherwise the time the section was written with
+ * ("About 40 minutes"); otherwise none. A case study at the top of a week is
+ * its block's own minutes. The week's total is the sum of the rows' minutes,
+ * and only when every counted row has them. In the session and Go further
+ * inside a section finish nothing: neither is in what closes it.
  *
  * Pure: imports nothing but the model and the count.
  */
@@ -65,33 +68,43 @@ export type WeekSections = {
 };
 
 /**
- * The blocks of a section that take a person time: everything they read, tick,
- * write, pick or do. Words alone (a paragraph, a table) take none. Only a task
- * and a link box can carry their minutes as a number.
- */
-function takesTime(child: PartChild): boolean {
-  return child.type !== "text" && child.type !== "table";
-}
-
-/**
- * A section's minutes, summed from its blocks, or null when the sum would not
- * be the section's time. The sum stands only when every block that takes time
+ * A section's minutes, summed from its blocks (`blockMinutes`), or null when
+ * the sum would not be the section's time. The sum stands only when every
+ * block that takes time (`takesTime`: words alone and Go further take none)
  * carries a number, or when the section was written with no time of its own;
  * otherwise a reading with no number would be left out of it, and the time
  * the section was written with ("About 40 minutes") is the truer one. Null
- * too when no block carries a number.
+ * too when no block carries a number. Never stored: worked out on every read,
+ * and the server writes the section's time from it at each save
+ * (`settleWeekBlocks`).
  */
-function minutesOf(part: PartBlock): number | null {
+export function minutesOf(part: PartBlock): number | null {
+  const { sum, everyOne } = addUp(part);
+  if (sum === null) return null;
+  return everyOne || !part.time.trim() ? sum : null;
+}
+
+/**
+ * A section's minutes only when EVERY block of it that takes time carries
+ * them (and one does), or null: what the server writes as the section's time
+ * in words (`settleWeekBlocks`) and what Before the session adds up. A sum
+ * with a block left out of it is never written down.
+ */
+export function wholeMinutesOf(part: PartBlock): number | null {
+  const { sum, everyOne } = addUp(part);
+  return everyOne ? sum : null;
+}
+
+function addUp(part: PartBlock): { sum: number | null; everyOne: boolean } {
   let sum: number | null = null;
   let everyOne = true;
   for (const child of part.blocks) {
     if (!takesTime(child)) continue;
-    const minutes = child.type === "task" || child.type === "linkBox" ? child.minutes : null;
+    const minutes = blockMinutes(child);
     if (minutes === null) everyOne = false;
     else sum = (sum ?? 0) + minutes;
   }
-  if (sum === null) return null;
-  return everyOne || !part.time.trim() ? sum : null;
+  return { sum, everyOne };
 }
 
 /**
@@ -150,7 +163,7 @@ export function weekSections(blocks: readonly WeekBlock[]): WeekSections {
         id: block.id,
         number: null,
         title: block.heading || "Your case study",
-        minutes: null,
+        minutes: blockMinutes(block),
         time: "",
         closes: [{ kind: "talk" }],
         needs: isCounted(needs) ? needs : noNeeds(),

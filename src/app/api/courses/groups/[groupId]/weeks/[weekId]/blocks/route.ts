@@ -3,9 +3,11 @@ import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore"
 import { isAddressableId } from "@/lib/addressableId";
 import { groupWeekRef, resolveCalendar, runWeekRef } from "@/lib/courses/groupResolve";
 import { programmeLedBy } from "@/lib/courses/programmeLead";
+import { readSentAnswers } from "@/lib/courses/weekEdit/counts";
 import { EDIT_REFUSAL } from "@/lib/courses/weekEdit/words";
 import { weekToMarkdown } from "@/lib/courses/weekBlocks/markdownWrite";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
 import {
   answersOnRemoved,
   holdersFor,
@@ -75,7 +77,10 @@ import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
  * is none), refused while anything stops it (400), and refused while it takes
  * out answered items until the count shown is confirmed (409). The count is
  * of the answers of the people who read this group's week: anybody placed in
- * it and its facilitators. A copy is made only of a published week.
+ * it and its facilitators. A copy is made only of a published week. A paste
+ * that would change what a written answer one of those people has sent is
+ * due by, its own due or its section's, is refused (409), as on the run's
+ * week (`dueLockedChanges`), and Read it says so before the press.
  */
 
 type Params = { params: Promise<{ groupId: string; weekId: string }> };
@@ -238,11 +243,17 @@ export async function POST(req: Request, ctx: Params) {
   const read = readPasteAgainst(sent, { blocks: storedBlocks(loaded), weekNumber: gated.weekNumber, dayBeforeTime: loaded.dayBeforeTime });
   const owners = await readersOf(db, gated.group);
   // Who holds a pack is counted among the group's people and facilitators, as the answers are.
-  const [counts, holders] = await Promise.all([
+  const [counts, holders, sentBy] = await Promise.all([
     answersOnRemoved(db, gated.run.id, gated.weekId, read.removed, owners),
     holdersFor(db, gated.run.id, read, owners),
+    // Who has sent an answer, among the people who read this group's week: a paste changes the rule only theirs were sent against.
+    readSentAnswers(db, gated.run.id, gated.weekId, owners),
   ]);
-  return NextResponse.json(pasteAnswer(read, counts, loaded.dayBeforeTime, holders));
+  const answer = pasteAnswer(read, counts, loaded.dayBeforeTime, holders);
+  // What Save would refuse for a sent answer's rule, said before the press.
+  const locked = dueLockedChanges(storedBlocks(loaded), read.blocks, sentBy);
+  if (locked.length > 0) answer.problems.push(EDIT_REFUSAL.dueAfterSent(locked[0].sent));
+  return NextResponse.json(answer);
 }
 
 export async function PUT(req: Request, ctx: Params) {
@@ -271,6 +282,7 @@ export async function PUT(req: Request, ctx: Params) {
   // What the paste itself holds stops it first: another week, facilitator material, a broken block.
   if (read.problems.length > 0) return badRequest(read.problems[0], answer);
   if (unconfirmed) return NextResponse.json({ error: unconfirmed, ...answer }, { status: 409 });
+  const sentBy = await readSentAnswers(db, gated.run.id, gated.weekId, owners);
 
   const copyRef = groupWeekRef(db, gated.group.id, gated.weekId);
   let made = false;
@@ -281,6 +293,10 @@ export async function PUT(req: Request, ctx: Params) {
       if (copySnap.exists !== (loaded.copy !== null)) {
         throw new SaveRefusal("This group’s week has just changed. Read it again, then save.", 409);
       }
+      // A sent answer keeps the rule it was sent against: the copy as stored now, or the run's week while there is none.
+      const storedNow = copySnap.exists ? normalizeGroupWeek(copySnap.id, copySnap.data() ?? {}).blocks : (loaded.canonical?.blocks ?? null);
+      const locked = dueLockedChanges(storedNow, read.blocks, sentBy);
+      if (locked.length > 0) throw new SaveRefusal(EDIT_REFUSAL.dueAfterSent(locked[0].sent), 409);
       const content = { blocks: read.blocks, ...(read.title ? { title: read.title } : {}) };
       // A first copy carries the run's week whole: one whose guide holds a part
       // longer than the week page draws is not copied, and the line names the

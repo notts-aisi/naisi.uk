@@ -674,15 +674,16 @@ describe("7. week 1's page, drawn for somebody holding a place before groups go 
     const drawn = await drawWeekOne();
     let rail = railOf(drawn.html);
     // CHANGED ON PURPOSE: one line, the time and when it is due; what finishes each section is in its own head.
-    assert.ok(rail.includes("Start with what you think About 5 minutes · before your first session"), rail);
-    assert.ok(rail.includes("Your answer About 30 minutes · by noon the day before your first session"), rail);
+    // CHANGED ON PURPOSE again: the time short wherever it is one number of minutes ("About 5 minutes" is "5 min").
+    assert.ok(rail.includes("Start with what you think 5 min · before your first session"), rail);
+    assert.ok(rail.includes("Your answer 30 min · by noon the day before your first session"), rail);
     assert.doesNotMatch(rail, /write a sentence or two|send your answer/);
     assert.doesNotMatch(rail, /Oct|Nov/);
     // Each section's own head says what finishes it, for somebody holding a place before groups go out.
     for (const closes of ["Write a sentence or two", "Send your answer"]) assert.ok(drawn.html.includes(`<p class="partCloses">${closes}</p>`), closes);
     world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
     rail = railOf((await drawWeekOne()).html);
-    assert.ok(rail.includes("About 30 minutes · by the end of the day before your first session"), rail);
+    assert.ok(rail.includes("30 min · by the end of the day before your first session"), rail);
   });
 });
 

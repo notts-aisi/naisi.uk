@@ -2,6 +2,7 @@ import { facilitatorMaterialIn } from "../facilitatorGuide/recognise";
 import { proseToMarkdown, runsToMarkdown } from "../weekBlocks/markdownWrite";
 import { guideTextReader } from "../weekBlocks/markdownRead";
 import { WEEK_BLOCK_LIMITS as L } from "../weekBlocks/limits";
+import { minutesInTime, minutesKey } from "../weekBlocks/minutes";
 import {
   SOURCE_KINDS,
   WHENS,
@@ -497,6 +498,10 @@ function editSource(block: SourceBlock, edit: Extract<BlockEdit, { type: "source
     if (!read.ok) return read;
     note = read.value;
   }
+  const time = f.time !== undefined ? oneLine(f.time, Number.MAX_SAFE_INTEGER) : block.time;
+  // Its minutes stay; one that has them and whose time is changed here takes the new time's, or none when it says no whole number.
+  const carries = block.minutes !== undefined && block.minutes !== null;
+  const minutes = carries && time !== block.time ? minutesInTime(time) : block.minutes;
   const next: SourceBlock = {
     id: block.id,
     type: "source",
@@ -506,10 +511,11 @@ function editSource(block: SourceBlock, edit: Extract<BlockEdit, { type: "source
     url,
     by: f.by !== undefined ? oneLine(f.by, Number.MAX_SAFE_INTEGER) : block.by,
     date: f.date !== undefined ? oneLine(f.date, Number.MAX_SAFE_INTEGER) : block.date,
-    time: f.time !== undefined ? oneLine(f.time, Number.MAX_SAFE_INTEGER) : block.time,
+    time,
     // Only a notebook keeps what it needs to run, as the reader of weeks does.
     compute: kind === "notebook" ? block.compute : "",
     note,
+    ...minutesKey(minutes),
   };
   if (!next.url && !next.note.some((run) => run.href)) return { ok: false, error: EDIT_REFUSAL.sourceLink(where) };
   if (next.url !== block.url) {
@@ -555,7 +561,7 @@ function editReflection(block: ReflectionBlock, edit: Extract<BlockEdit, { type:
   }
   const prompts = sent.map((prompt) => ({ id: prompt.id, text: oneLine(prompt.text, Number.MAX_SAFE_INTEGER) }));
   if (prompts.some((prompt) => !prompt.text)) return { ok: false, error: EDIT_REFUSAL.emptyPrompt(where) };
-  return { ok: true, value: { id: block.id, type: "reflection", prompts } };
+  return { ok: true, value: { id: block.id, type: "reflection", prompts, ...minutesKey(block.minutes) } };
 }
 
 function editWrittenAnswer(
@@ -596,6 +602,7 @@ function editWrittenAnswer(
       guidance,
       words: range,
       due: f.due ?? block.due,
+      ...minutesKey(block.minutes),
     },
   };
 }

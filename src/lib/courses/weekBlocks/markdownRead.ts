@@ -13,6 +13,7 @@ import {
   type GoFurtherBlock,
   type GoFurtherItem,
   type HandsOnBlock,
+  type InTheSessionBlock,
   type LinkBoxBlock,
   type OutcomesBlock,
   type Pack,
@@ -33,6 +34,7 @@ import {
   type WeekBlock,
   type WrittenAnswerBlock,
 } from "./model";
+import { dueLineWhen, isMarkAttempt } from "./markdownWrite";
 import { canonicalRuns, runsText, safeLinkUrl, safeSourceUrl, type CodeEnds, type Prose, type Run, type TableCell } from "./prose";
 import { choiceBlocks, type ChooserRule } from "./whoChooses";
 
@@ -208,17 +210,70 @@ function joinLines(lines: readonly RawRun[][]): RawRun[] {
   return lines.flatMap((l, i) => (i > 0 ? [{ text: " " }, ...l] : l));
 }
 
-const ID_AT_END = /\s*\{#([A-Za-z0-9][A-Za-z0-9_-]*)\}\s*$/;
+/**
+ * THE MARKS AT THE END OF A LINE: tokens in braces that sit where a block's
+ * id sits, in either order, never inside its words. Two kinds, each at most
+ * once: the id, "{#src-abc123}", and the minutes, "{25 min}" (a whole number
+ * of minutes, the only way the Markdown carries a block's minutes). Every
+ * other brace is words, as it always was ("$x^{2}$", "one of {A, B}"): only
+ * braces plainly meant as a mark and not one (`isMarkAttempt`, "{25}",
+ * "{25 mins}", "{#a b}", a second id) are a slip, and so is a mark's shape
+ * anywhere but at the end ("{#src-1} · 20 minutes"). "Copy as Markdown"
+ * escapes ("\{") any brace of a week's words a mark could be read from.
+ */
+const GROUP_AT_END = /\{([^{}\n]*)\}\s*$/;
+const ID_MARK = /^#([A-Za-z0-9][A-Za-z0-9_-]*)$/;
+const MINUTES_MARK = /^(\d{1,3}) min$/;
+/** A mark's shape inside a line's words: an id's "{#…}", a time's "{25 min…}". */
+const MARK_SHAPED = /\{\s*(?:#|\d{1,4}\s*min)[^{}\n]*\}?/i;
 
-/** The id written at the end of a line, if one is, and the line without it. Never one that was escaped. */
-function takeId(lineRuns: readonly RawRun[]): { id: string; runs: RawRun[] } {
+type LineMarks = {
+  id: string;
+  minutes: number | null;
+  /** The line without its marks (and without braces that were plainly meant as one). */
+  runs: RawRun[];
+  /** The first braces on the line plainly meant as a mark that are not one, at its end or anywhere else; null when none. */
+  slip: string | null;
+};
+
+/**
+ * The marks at the end of a line, the line without them, and the first slip:
+ * braces at its end plainly meant as a mark and not one (or a second id or
+ * time), or a mark's shape anywhere else on it. Braces that are words stay
+ * words. Never an escaped brace, and never a link's words. A time is a token
+ * of its own (after a space, or opening the run); an id may close up to the
+ * words before it, as it always could.
+ */
+function takeMarks(lineRuns: readonly RawRun[]): LineMarks {
   const runs = [...lineRuns];
-  const last = runs[runs.length - 1];
-  if (!last || last.literal || last.href) return { id: "", runs };
-  const found = ID_AT_END.exec(last.text);
-  if (!found) return { id: "", runs };
-  runs[runs.length - 1] = { ...last, text: last.text.slice(0, found.index) };
-  return { id: found[1], runs };
+  let id = "";
+  let minutes: number | null = null;
+  let slip: string | null = null;
+  for (;;) {
+    const last = runs[runs.length - 1];
+    if (!last || last.literal || last.href) break;
+    const found = GROUP_AT_END.exec(last.text);
+    if (!found) break;
+    const before = last.text.slice(0, found.index);
+    const token = before === "" || /\s$/.test(before);
+    const inner = found[1];
+    const idMark = ID_MARK.exec(inner);
+    const minutesMark = token ? MINUTES_MARK.exec(inner) : null;
+    if (idMark && !id) id = idMark[1];
+    else if (minutesMark && minutes === null) minutes = Number(minutesMark[1]);
+    else if (idMark || minutesMark || /^\s*#/.test(inner) || (token && isMarkAttempt(inner))) slip ??= found[0].trim();
+    else break;
+    runs[runs.length - 1] = { ...last, text: before.replace(/\s+$/, "") };
+  }
+  const inWords = runs.find((run) => !run.literal && !run.href && MARK_SHAPED.test(run.text));
+  if (inWords) slip ??= (MARK_SHAPED.exec(inWords.text) as RegExpExecArray)[0];
+  return { id, minutes, runs, slip };
+}
+
+/** The id written at the end of a line, if one is, and the line without its marks. */
+function takeId(lineRuns: readonly RawRun[]): { id: string; runs: RawRun[] } {
+  const { id, runs } = takeMarks(lineRuns);
+  return { id, runs };
 }
 
 /** A line of runs, canonical. */
@@ -240,14 +295,14 @@ function tokensLine(tokens: readonly Token[] | undefined, counts: InlineCounts):
   return joinLines(splitLines(inlineRuns(tokens, {}, counts)));
 }
 
-/** A list item's first line, its id, and the lines after it (nested lists left out). */
-function readItem(item: Tokens.ListItem, counts: InlineCounts): { id: string; first: RawRun[]; rest: RawRun[][] } {
+/** A list item's first line, its marks (its id, and its minutes when it has them), and the lines after it (nested lists left out). */
+function readItem(item: Tokens.ListItem, counts: InlineCounts): { id: string; minutes: number | null; first: RawRun[]; rest: RawRun[][] } {
   const lines: RawRun[][] = [];
   for (const token of item.tokens) {
     if (token.type === "text" || token.type === "paragraph") lines.push(...splitLines(inlineRuns((token as Tokens.Text).tokens, {}, counts)));
   }
-  const { id, runs } = takeId(lines[0] ?? []);
-  return { id, first: runs, rest: lines.slice(1).filter((l) => lineText(l) !== "") };
+  const { id, minutes, runs } = takeMarks(lines[0] ?? []);
+  return { id, minutes, first: runs, rest: lines.slice(1).filter((l) => lineText(l) !== "") };
 }
 
 /** Runs with their first `n` characters taken off. */
@@ -463,9 +518,14 @@ function labelOf(runs: readonly RawRun[]): { label: string; rest: RawRun[] } | n
   return { label, rest };
 }
 
-/** A heading's words: its id taken off, and a time in brackets or after " · " apart. */
-function headingParts(token: Tokens.Heading, counts: InlineCounts): { id: string; text: string; after: string } {
-  const { id, runs } = takeId(tokensLine(token.tokens, counts));
+/** `{ minutes }` for a number, no key for none: a block read with no minutes carries no key, as one stored before them. */
+function minutesKey(minutes: number | null): { minutes?: number } {
+  return minutes === null ? {} : { minutes };
+}
+
+/** A heading's words: its marks taken off, and a time in brackets or after " · " apart. */
+function headingParts(token: Tokens.Heading, counts: InlineCounts): { id: string; minutes: number | null; text: string; after: string } {
+  const { id, minutes, runs } = takeMarks(tokensLine(token.tokens, counts));
   let text = lineText(runs);
   let after = "";
   const bracket = /\s*\(([^()]*)\)\s*$/.exec(text);
@@ -479,7 +539,7 @@ function headingParts(token: Tokens.Heading, counts: InlineCounts): { id: string
       text = text.slice(0, dot).trim();
     }
   }
-  return { id, text, after };
+  return { id, minutes, text, after };
 }
 
 function allBold(runs: readonly Run[]): boolean {
@@ -696,6 +756,66 @@ function newKindLine(token: Token): { kind: "task" | "linkBox"; id: string; rest
 }
 
 /**
+ * THE LINE THAT OPENS IN THE SESSION OR GO FURTHER INSIDE A SECTION: "**In
+ * the session** {#is-...}" (with "{10 min}" beside its id when it has
+ * minutes) or "**Go further (optional)** {#gf-...}". At the top of a week
+ * each is a heading of its own; inside a section a heading would end the
+ * section, so each is this bold line, told from a guide's own bold words by
+ * its id mark, as a Task line is.
+ */
+type PlacedLine = { kind: "inTheSession" | "goFurther"; id: string; minutes: number | null; heading: string; rest: RawRun[] };
+
+function placedLine(token: Token): PlacedLine | null {
+  if (token.type !== "paragraph") return null;
+  const { id, minutes, runs } = takeMarks(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []);
+  if (!id) return null;
+  let bold = 0;
+  while (bold < runs.length && runs[bold].bold === true && !runs[bold].href) bold += 1;
+  if (bold === 0) return null;
+  const heading = lineText(runs.slice(0, bold)).trim();
+  const rest = trimStart(runs.slice(bold));
+  if (/^in the session$/i.test(heading)) return { kind: "inTheSession", id, minutes, heading, rest };
+  if (/^go further\b/i.test(heading) && lineText(rest) === "") return { kind: "goFurther", id, minutes, heading, rest };
+  return null;
+}
+
+/** A list whose every item opens with a kind ("Read:", "Watch or listen:"): Go further's list of sources. */
+function isSourceList(list: Tokens.List): boolean {
+  return list.items.length > 0 && list.items.every((item) => kindAt(rawText(readItem(item, { images: 0, refused: [] }).first)) !== null);
+}
+
+/**
+ * GO FURTHER'S OWN LIST OF SOURCES: every item opens with its kind as a bold
+ * label alone ("**Read:**", "**Listen, after the session:**"), as the guide
+ * and "Copy as Markdown" write a source. Inside a section Go further ends
+ * with the first such list, so a reading of the section after it is the
+ * section's, as it is when the same lines are pasted with no Go further
+ * line. (A list in Go further's introduction is written with the label's
+ * colon escaped, `markdownWrite.ts`, so it is never taken for this.)
+ */
+function isSourcesList(list: Tokens.List): boolean {
+  return (
+    list.items.length > 0 &&
+    list.items.every((item) => {
+      const first = trimStart(readItem(item, { images: 0, refused: [] }).first)[0];
+      const kind = first && first.bold && !first.href && !first.literal ? kindAt(first.text) : null;
+      return kind !== null && first.text.slice(kind.length).trim() === "";
+    })
+  );
+}
+
+/**
+ * A list of sources whose every item carries its id mark, as "Copy as
+ * Markdown" writes a section's own readings: after In the session or Go
+ * further inside a section, only such a list is the section's again. A list
+ * of readings with no marks there is the words of the block above it, so
+ * nothing written under In the session becomes a reading by where it sits.
+ */
+function isMarkedSourceList(list: Tokens.List): boolean {
+  return isSourceList(list) && list.items.every((item) => readItem(item, { images: 0, refused: [] }).id !== "");
+}
+
+/**
  * Whether this token ends a task's "what to do" (or the line under a link
  * box's label): only what opens the next block as "Copy as Markdown" writes
  * it, which is an id on a line of its own (words, a table), another Task or
@@ -709,7 +829,7 @@ function newKindLine(token: Token): { kind: "task" | "linkBox"; id: string; rest
 function endsNewKindWords(token: Token): boolean {
   if (standaloneId(token)) return true;
   if (token.type !== "paragraph") return false;
-  if (newKindLine(token) !== null) return true;
+  if (newKindLine(token) !== null || placedLine(token) !== null) return true;
   const runs = takeId(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []).runs;
   const first = runs[0];
   // The label word itself in bold, and a label by the reader's one rule.
@@ -863,6 +983,8 @@ class Reader {
   readonly namedParts = new Set<number>();
   /** Each Choose one and Cases block read, to the rule that set who chooses it. */
   readonly rules = new Map<ChooseOneBlock | CasesBlock, ChooserRule>();
+  /** The written answers whose own line (or the line after them) said when they are due. */
+  readonly dueSaid = new Set<WrittenAnswerBlock>();
 
   // ---- This week ----
 
@@ -1046,7 +1168,7 @@ class Reader {
   sourcesFrom(list: Tokens.List): Array<SourceBlock | ChooseOneBlock> | null {
     const out: Array<SourceBlock | ChooseOneBlock> = [];
     for (const item of list.items) {
-      const { id, first, rest } = readItem(item, this.counts);
+      const { id, minutes, first, rest } = readItem(item, this.counts);
       const nested = item.tokens.find((token) => token.type === "list") as Tokens.List | undefined;
       const choice = nested ? this.choiceFromItem(id, first, nested) : null;
       if (choice) {
@@ -1059,7 +1181,8 @@ class Reader {
         this.problems.push(`The source “${read.title}” needs an https link: ${read.refused} isn’t one.`);
         continue;
       }
-      out.push({ id, type: "source", ...read });
+      // Its minutes come from its mark alone ("{20 min}"), never from its time's words.
+      out.push({ id, type: "source", ...read, ...minutesKey(minutes) });
     }
     return out;
   }
@@ -1078,7 +1201,7 @@ class Reader {
     }
     const packs: Pack[] = [];
     for (const option of nested.items) {
-      const { id: packId, first: optionRuns } = readItem(option, this.counts);
+      const { id: packId, minutes, first: optionRuns } = readItem(option, this.counts);
       const linkAt = optionRuns.findIndex((run) => run.href);
       if (linkAt < 0) return null;
       let end = linkAt;
@@ -1092,6 +1215,8 @@ class Reader {
         time: "",
         note: line(comma2 ? dropChars(optionRuns.slice(end), comma2[0].length) : optionRuns.slice(end)),
         read: line(optionRuns.slice(0, end)),
+        // An option's minutes come from its mark beside its id ("{20 min}").
+        ...minutesKey(minutes),
       });
     }
     const block: ChooseOneBlock = { id, type: "chooseOne", form: "list", title, givenBy: "fellow", kind: kind.kind, time, noteHeading: "", questions: [], packs };
@@ -1099,7 +1224,7 @@ class Reader {
     return block;
   }
 
-  reflection(id: string, inline: RawRun[], following: Token | undefined): { block: ReflectionBlock | null; used: number } {
+  reflection(id: string, inline: RawRun[], following: Token | undefined, minutes: number | null): { block: ReflectionBlock | null; used: number } {
     const prompts: ReflectionBlock["prompts"] = [];
     const inlineText = lineText(inline);
     if (inlineText) prompts.push({ id: "", text: inlineText });
@@ -1116,7 +1241,7 @@ class Reader {
       this.problems.push("A Reflect line has no prompt after it: list the prompts under it, one to a line.");
       return { block: null, used };
     }
-    return { block: { id, type: "reflection", prompts }, used };
+    return { block: { id, type: "reflection", prompts, ...minutesKey(minutes) }, used };
   }
 
   /**
@@ -1137,7 +1262,8 @@ class Reader {
     if (linkAt < 0) return null;
     const noteAt = header.findIndex((_, column) => column > 0 && column !== timeAt && column !== linkAt);
     const packs: Pack[] = rows.map((row) => {
-      const { id, runs } = takeId(row[0] ?? []);
+      // A pack's marks sit at the end of its first cell: its minutes ("{20 min}") beside its id.
+      const { id, minutes, runs } = takeMarks(row[0] ?? []);
       for (const run of row[linkAt] ?? []) {
         if (run.refused) this.problems.push(`“${lineText(runs)}”: “${run.text.trim()}” needs an https link: ${run.refused} isn’t one.`);
       }
@@ -1147,6 +1273,7 @@ class Reader {
         time: lineText(row[timeAt] ?? []),
         note: noteAt >= 0 ? line(row[noteAt] ?? []) : [],
         read: line(row[linkAt] ?? []),
+        ...minutesKey(minutes),
       };
     });
     return { title: header[0] ?? "", noteHeading: noteAt >= 0 ? header[noteAt] : "", packs };
@@ -1156,7 +1283,7 @@ class Reader {
     return { id, type: "table", header: tableCells(table.header, this.counts), rows: table.rows.map((row) => ({ cells: tableCells(row, this.counts) })) };
   }
 
-  fillIn(id: string, rest: RawRun[], following: Token | undefined, where: string): { block: FillInBlock | null; used: number } {
+  fillIn(id: string, rest: RawRun[], following: Token | undefined, where: string, minutes: number | null): { block: FillInBlock | null; used: number } {
     const title = lineText(rest).replace(/^:\s*/, "").trim();
     if (following?.type !== "list") {
       this.problems.push(`${where}: a Fill in line needs a numbered list of headings after it.`);
@@ -1176,20 +1303,20 @@ class Reader {
       if (boxes.length === 0) boxes.push({ id: headId, label: "" });
       groups.push({ heading: lineText(first), boxes });
     }
-    return { block: { id, type: "fillIn", title, groups }, used: 1 };
+    return { block: { id, type: "fillIn", title, groups, ...minutesKey(minutes) }, used: 1 };
   }
 
-  checklist(id: string, list: Tokens.List): ChecklistBlock {
+  checklist(id: string, list: Tokens.List, minutes: number | null = null): ChecklistBlock {
     const items = list.items.map((item) => {
       const { id: itemId, first, rest } = readItem(item, this.counts);
       const detail = rest.map(lineText).join(" ").trim();
       return { id: itemId, title: lineText(first), ...(detail ? { detail } : {}), mirrorToMyWork: false };
     });
-    return { id, type: "checklist", items };
+    return { id, type: "checklist", items, ...minutesKey(minutes) };
   }
 
-  /** A Talk line and what follows it: intro paragraphs, then a "Prepare ..." paragraph and its list. */
-  talk(id: string, rest: RawRun[], tokens: readonly Token[], from: number, heading: string): { block: CasesBlock; used: number } {
+  /** A Talk line and what follows it: intro paragraphs, then a "Prepare ..." paragraph and its list. `minutes`: the block's mark's. */
+  talk(id: string, rest: RawRun[], tokens: readonly Token[], from: number, heading: string, minutes: number | null): { block: CasesBlock; used: number } {
     const segments = splitRuns(rest, " · ").map(lineText);
     const talk = /^none$/i.test(segments[0] ?? "") ? null : talkIn(segments[0] ?? "");
     const said = segments.slice(1).map(givenByIn).find((given): given is GivenBy => given !== null) ?? null;
@@ -1223,6 +1350,7 @@ class Reader {
       startLabel: "Start here",
       groups: [],
       note: [],
+      ...minutesKey(minutes),
     };
     this.rules.set(block, rule);
     return { block, used };
@@ -1233,7 +1361,7 @@ class Reader {
     if (standaloneId(token)) return true;
     if (token.type !== "paragraph") return false;
     const runs = takeId(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []).runs;
-    return labelOf(runs) !== null || isSendLine(token) || newKindLine(token) !== null;
+    return labelOf(runs) !== null || isSendLine(token) || newKindLine(token) !== null || placedLine(token) !== null;
   }
 
   // ---- A task and a link box ----
@@ -1334,15 +1462,67 @@ class Reader {
     };
   }
 
+  // ---- In the session and Go further inside a section ----
+
+  /**
+   * "**In the session** {10 min} {#is-...}" or "**Go further (optional)**
+   * {#gf-...}" inside a section, and what follows it, up to the next block's
+   * own line (as a task's words end), a heading, or a list of readings that
+   * carry their id marks (the section's own, as "Copy as Markdown" writes
+   * them). In the session: a list of readings with no marks is its own
+   * words, split at "Before you come" as at the top of a week, and the check
+   * says so, so nothing written under it becomes one of the section's
+   * readings, public and counted, by where it sits. Go further: its
+   * introduction, then its own list of sources (`isSourcesList`), where it
+   * ends, so a reading of the section after it stays the section's.
+   */
+  placedBlock(opened: PlacedLine, tokens: readonly Token[], from: number, where: string): { block: InTheSessionBlock | GoFurtherBlock | null; used: number } {
+    const taken: Token[] = [];
+    let used = 0;
+    let readingsKept = false;
+    for (; from + used < tokens.length; used += 1) {
+      const token = tokens[from + used];
+      if (endsNewKindWords(token) || token.type === "heading") break;
+      if (token.type === "list" && isMarkedSourceList(token as Tokens.List)) break;
+      if (token.type === "list" && isSourceList(token as Tokens.List)) readingsKept = true;
+      taken.push(token);
+      if (opened.kind === "goFurther" && token.type === "list" && isSourcesList(token as Tokens.List)) {
+        used += 1;
+        break;
+      }
+    }
+    if (opened.kind === "inTheSession") {
+      const session = this.inTheSession(opened.id, taken);
+      if (session.body.length === 0 && session.beforeYouCome.length === 0) {
+        this.problems.push(`${where}: an In the session line needs its words under it.`);
+        return { block: null, used };
+      }
+      if (readingsKept) {
+        this.leftOut.push(
+          `${where}: the list of readings under its In the session line is read as part of In the session, not as the section’s readings. A reading of the section goes before that line, or carries its id mark.`,
+        );
+      }
+      return { block: { ...session, ...minutesKey(opened.minutes) }, used };
+    }
+    if (!taken.some((token) => token.type === "list" && isSourceList(token as Tokens.List))) {
+      this.problems.push(`${where}: a Go further line needs its list of sources under it, each starting with its kind (“Read:”, “Watch:”).`);
+      return { block: null, used };
+    }
+    return { block: this.goFurther(opened.id, opened.heading, taken), used };
+  }
+
   // ---- A part ----
 
   part(heading: Tokens.Heading, tokens: readonly Token[], partNumber: number): PartBlock {
-    const { id, text, after } = headingParts(heading, this.counts);
+    const { id, minutes, text, after } = headingParts(heading, this.counts);
     const found = PART_HEADING.exec(text);
     const title = (found ? found[2] : text).trim();
     const where = `Part ${partNumber}`;
+    if (minutes !== null) {
+      this.problems.push(`${where}: a section’s time is its blocks’ minutes added up, so its heading carries no time mark. Put each block’s minutes beside its own id.`);
+    }
     const body = this.partBody(tokens, where, title, after);
-    const part: PartBlock = { id, type: "part", title, time: body.time, framing: body.framing, blocks: body.blocks };
+    const part: PartBlock = { id, type: "part", title, time: body.time, framing: body.framing, blocks: body.blocks, ...(body.due ? { due: body.due } : {}) };
     if (body.packTable) this.packTables.push(partNumber);
     this.addTalkFromTitle(part);
     if (this.namedParts.has(partNumber) || this.namedParts.has(0)) this.checklistFromList(part);
@@ -1424,8 +1604,9 @@ class Reader {
     where: string,
     title: string,
     headingTime: string,
-  ): { framing: Prose; blocks: PartChild[]; time: string; packTable: boolean } {
+  ): { framing: Prose; blocks: PartChild[]; time: string; packTable: boolean; due: When | null } {
     const blocks: PartChild[] = [];
+    let due: When | null = null;
     const framing: Token[] = [];
     let pendingText: { id: string; heading: string; tokens: Token[] } | null = null;
     let time = headingTime;
@@ -1451,12 +1632,29 @@ class Reader {
       else pendingText = { id: "", heading: "", tokens: [token] };
     };
 
-    // With no time on its heading, a short time line straight under it is the part's time.
-    if (!time && tokens[0]?.type === "paragraph") {
+    // With no time on its heading, a short time line straight under it is the part's time: never a block's own
+    // opening line ("**Reflect** {5 min}", "**In the session** {5 min} {#is-...}") or the section's Due line.
+    const opensSomething = (token: Token) => this.isBoundary(token) || boldLabelled(token, /^(due)\s*:$/i) !== null;
+    if (!time && tokens[0]?.type === "paragraph" && !opensSomething(tokens[0])) {
       const text = lineText(paragraphRuns(tokens[0], this.counts));
       if ((isTime(text) || wordsIn(text)) && !/[.!?]$/.test(text)) {
         time = capitaliseText(text);
         start = 1;
+      }
+    }
+
+    // The section's own Due: "**Due:** before the session", one line straight under its heading (and its time), its
+    // words exactly one of the three the writer writes. Any other words keep the line as words, every one of them.
+    const dueLine = tokens[start] ? boldLabelled(tokens[start], /^(due)\s*:$/i) : null;
+    if (dueLine) {
+      const said = dueLineWhen(lineText(dueLine.rest));
+      if (said && !dueLine.id && splitLines(inlineRuns((tokens[start] as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] })).length === 1) {
+        due = said;
+        start += 1;
+      } else {
+        this.leftOut.push(
+          `${where}: the “Due:” line under its heading isn’t “before the session”, “by the end of the day before the session” or “at the session” and nothing more, so it stays as words.`,
+        );
       }
     }
 
@@ -1473,16 +1671,23 @@ class Reader {
         flushText();
         const block = this.writtenAnswerFrom(tokens.slice(answer.from, answer.guidance), tokens.slice(answer.guidance, answer.to), wordsIn(title) ?? wordsIn(time), where);
         const send = tokens[answer.to];
-        if (send && isSendLine(send)) block.due = whenIn((send as Tokens.Paragraph).text) ?? block.due;
+        const sent = send && isSendLine(send) ? whenIn((send as Tokens.Paragraph).text) : null;
+        if (sent) {
+          block.due = sent;
+          this.dueSaid.add(block);
+        }
         blocks.push(block);
         i = answer.to;
         continue;
       }
       if (isSendLine(token)) {
         // The site says when it is due: the line's own words set the rule.
-        const due = whenIn((token as Tokens.Paragraph).text);
+        const sendDue = whenIn((token as Tokens.Paragraph).text);
         const last = blocks[blocks.length - 1];
-        if (due && last?.type === "writtenAnswer") last.due = due;
+        if (sendDue && last?.type === "writtenAnswer") {
+          last.due = sendDue;
+          this.dueSaid.add(last);
+        }
         continue;
       }
       const ownId = standaloneId(token);
@@ -1511,8 +1716,17 @@ class Reader {
         i += used;
         continue;
       }
+      const placed = placedLine(token);
+      if (placed) {
+        flushText();
+        const { block, used } = this.placedBlock(placed, tokens, i + 1, where);
+        if (block) blocks.push(block);
+        i += used;
+        continue;
+      }
       if (token.type === "paragraph") {
-        const { id, runs } = takeId(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, this.counts))[0] ?? []);
+        // A block's own line ends with its marks: its id, and its minutes when it has them ("{10 min}").
+        const { id, minutes, runs } = takeMarks(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, this.counts))[0] ?? []);
         const label = labelOf(runs);
         if (!label) {
           addText(token);
@@ -1521,7 +1735,7 @@ class Reader {
         flushText();
         const following = tokens[i + 1];
         if (label.label === "reflect") {
-          const { block, used } = this.reflection(id, label.rest, following);
+          const { block, used } = this.reflection(id, label.rest, following, minutes);
           const last = blocks[blocks.length - 1];
           // Two Reflect lines in a row, each with its prompt inline, are one stop.
           const joins =
@@ -1539,22 +1753,24 @@ class Reader {
           const segments = splitRuns(label.rest, " · ").map(lineText);
           choose = { id, givenBy: segments.map(givenByIn).find((given): given is GivenBy => given !== null) ?? null, questions: [] };
         } else if (label.label === "written answer") {
-          const { block, used } = this.labelledAnswer(id, lineText(label.rest), tokens, i + 1, where);
-          if (block) blocks.push(block);
+          const detail = lineText(label.rest);
+          const { block, used } = this.labelledAnswer(id, detail, tokens, i + 1, where);
+          if (block) blocks.push({ ...block, ...minutesKey(minutes) });
+          if (block && whenIn(detail)) this.dueSaid.add(blocks[blocks.length - 1] as WrittenAnswerBlock);
           i += used;
         } else if (label.label === "fill in") {
-          const { block, used } = this.fillIn(id, label.rest, following, where);
+          const { block, used } = this.fillIn(id, label.rest, following, where, minutes);
           if (block) blocks.push(block);
           i += used;
         } else if (label.label === "checklist") {
           if (following?.type === "list") {
-            blocks.push(this.checklist(id, following as Tokens.List));
+            blocks.push(this.checklist(id, following as Tokens.List, minutes));
             i += 1;
           } else {
             this.problems.push(`${where}: a Checklist line needs its items listed under it.`);
           }
         } else if (label.label === "talk") {
-          const { block, used } = this.talk(id, label.rest, tokens, i + 1, "");
+          const { block, used } = this.talk(id, label.rest, tokens, i + 1, "", minutes);
           blocks.push(block);
           i += used;
         }
@@ -1635,7 +1851,11 @@ class Reader {
     flushText();
     if (choose) this.problems.push(`${where}: a Choose one line needs a table of packs after it.`);
     if (answerPart && !answer) this.problems.push(`${where} is the week’s written answer, but its question couldn’t be found: put the question in its own paragraph.`);
-    return { framing: proseOf(framing, this.counts, this.leftOut), blocks, time, packTable };
+    // A written answer in a section with a Due takes the section's: a due of its own that says otherwise is said, and goes.
+    if (due && blocks.some((block) => block.type === "writtenAnswer" && this.dueSaid.has(block) && block.due !== due)) {
+      this.leftOut.push(`${where}: its written answer is due when the section is, by the section’s “Due:” line, so the due on the answer’s own line is left out.`);
+    }
+    return { framing: proseOf(framing, this.counts, this.leftOut), blocks, time, packTable, due };
   }
 
   /**
@@ -1710,7 +1930,8 @@ class Reader {
 
   // ---- The case study ----
 
-  cases(id: string, heading: string, tokens: readonly Token[]): CasesBlock | null {
+  /** The case study at the top of a week; `minutes` from its heading's mark ("## Your case study {15 min} {#cs-...}"). */
+  cases(id: string, heading: string, tokens: readonly Token[], minutes: number | null): CasesBlock | null {
     const subsections = sectionsAt(tokens, 3);
     const lead = subsections[0].tokens;
     const tableAt = lead.findIndex((token) => token.type === "table");
@@ -1723,12 +1944,12 @@ class Reader {
     let block: CasesBlock;
     if (talkAt >= 0) {
       const runs = takeId(tokensLine((before[talkAt] as Tokens.Paragraph).tokens, this.counts)).runs;
-      const { block: talk } = this.talk(id, labelOf(runs)?.rest ?? [], before, talkAt + 1, heading);
+      const { block: talk } = this.talk(id, labelOf(runs)?.rest ?? [], before, talkAt + 1, heading, minutes);
       block = { ...talk, intro: [...proseOf(before.slice(0, talkAt), this.counts, this.leftOut), ...talk.intro] };
       const rule = this.rules.get(talk);
       if (rule) this.rules.set(block, rule);
     } else {
-      block = this.talk(id, [], before, 0, heading).block;
+      block = this.talk(id, [], before, 0, heading, minutes).block;
       // The guide's own case study names its talk in its words ("Prepare a 3-minute talk").
       block.talk =
         talkIn(runsText(block.prepare.flatMap((p) => (p.type === "p" ? p.runs : [])))) ??
@@ -1790,7 +2011,7 @@ class Reader {
 
   // ---- In the session, the hands-on route ----
 
-  inTheSession(id: string, tokens: readonly Token[]): TopBlock {
+  inTheSession(id: string, tokens: readonly Token[]): InTheSessionBlock {
     const at = tokens.findIndex((token) => token.type === "paragraph" && /^\**before you come\b/i.test((token as Tokens.Paragraph).text.trim()));
     const body = at >= 0 ? tokens.slice(0, at) : tokens;
     const beforeYouCome = at >= 0 ? tokens.slice(at) : [];
@@ -1934,7 +2155,7 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
       reader.problems.push("The Markdown has more than one title line (a line starting “# ”): keep one, for the week.");
       continue;
     }
-    const { id, text, after } = headingParts(section.heading, reader.counts);
+    const { id, minutes, text, after } = headingParts(section.heading, reader.counts);
     if (PART_HEADING.test(text)) {
       // A part written as a section: everything under it is the part's.
       partNumber += 1;
@@ -1980,7 +2201,8 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
         break;
       }
       case "inTheSession":
-        blocks.push(reader.inTheSession(id, lead));
+        // Its minutes from its heading's mark ("## In the session {10 min} {#is-...}"), never from words.
+        blocks.push({ ...reader.inTheSession(id, lead), ...minutesKey(minutes) });
         break;
       case "goFurther":
         blocks.push(reader.goFurther(id, text, lead));
@@ -1991,7 +2213,7 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
         continue;
       case "cases": {
         // Its own sub-headings are its groups of cases.
-        const block = reader.cases(id, text, section.tokens);
+        const block = reader.cases(id, text, section.tokens, minutes);
         if (block) blocks.push(block);
         continue;
       }
@@ -2027,6 +2249,18 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
   }
   if (blocks.length === 0) reader.problems.push("Nothing in this Markdown reads as a week: paste the week’s Markdown, starting with its title line.");
 
+  // Braces a mark could be meant by and is not, anywhere: never an id minted from a slip, never braces on a member's page.
+  const marks = marksOnEveryLine(tokens);
+  reader.problems.push(...marks.slips);
+  // Every time mark read is a block's minutes: one where nothing takes minutes is said, never dropped.
+  const carried = minutesCarried(blocks);
+  if (reader.problems.length === 0 && marks.minutes > carried) {
+    const n = marks.minutes - carried;
+    reader.problems.push(
+      `${n === 1 ? "A time mark (“{25 min}”) sits" : `${n} time marks (“{25 min}”) sit`} where nothing takes minutes. Minutes go beside the id of a block that takes time: a reading, a pack, a Reflect line, a written answer, a talk, fill-in boxes, a checklist or In the session. A task’s and a link box’s go on their Settings line.`,
+    );
+  }
+
   return {
     title,
     weekNumber,
@@ -2038,6 +2272,61 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
     // Every Choose one and Cases block is made through a method that records its rule; null would be a block made without one.
     choices: choiceBlocks(blocks).map((block) => reader.rules.get(block) ?? null),
   };
+}
+
+/**
+ * EVERY LINE OF THE MARKDOWN'S TEXT HELD TO THE MARKS THE READER KNOWS: each
+ * line of every paragraph, heading, list item and table cell (code is never
+ * text here, and an escaped brace or a link's words are never a mark). A
+ * line may end with its id and its minutes, in either order; braces at its
+ * end plainly meant as a mark and not one, and a mark's shape ("{#…",
+ * "{25 min") anywhere else on it, are a problem that stops a save, so a
+ * typing slip never becomes a new id, a lost time or braces on the page.
+ * Every other brace is words, as it always was. Also how many time marks the
+ * Markdown holds, for `minutesCarried` to account for.
+ */
+function marksOnEveryLine(tokens: readonly Token[]): { slips: string[]; minutes: number } {
+  const slips: string[] = [];
+  let minutes = 0;
+  const lines = (inline: readonly Token[] | undefined) => {
+    for (const runs of splitLines(inlineRuns(inline, {}, { images: 0, refused: [] }))) {
+      const read = takeMarks(runs);
+      if (read.minutes !== null) minutes += 1;
+      if (!read.slip) continue;
+      const words = lineText(runs);
+      const start = words.length > 60 ? `${words.slice(0, 60).trimEnd()}…` : words;
+      slips.push(
+        `The line “${start}” has “${read.slip}”, which reads as a mark and isn’t one: a block’s line ends with its id (“{#…}”) and its minutes (“{25 min}”), in either order. To keep it as words, write “\\{”.`,
+      );
+    }
+  };
+  const walk = (list: readonly Token[]) => {
+    for (const token of list) {
+      if (token.type === "paragraph" || token.type === "heading" || token.type === "text") lines((token as Tokens.Paragraph).tokens);
+      else if (token.type === "list") for (const item of (token as Tokens.List).items) walk(item.tokens);
+      else if (token.type === "table") {
+        const table = token as Tokens.Table;
+        for (const cell of [...table.header, ...table.rows.flat()]) lines(cell.tokens);
+      } else if (token.type === "blockquote") walk((token as Tokens.Blockquote).tokens);
+    }
+  };
+  walk(tokens);
+  return { slips: [...new Set(slips)], minutes };
+}
+
+/** How many of the read blocks (and packs) carry minutes from a mark: every kind but a task and a link box, whose minutes are their Settings line's. */
+function minutesCarried(blocks: readonly WeekBlock[]): number {
+  let carried = 0;
+  const count = (block: WeekBlock) => {
+    if (block.type === "task" || block.type === "linkBox") return;
+    if (block.type === "chooseOne") carried += block.packs.filter((pack) => pack.minutes !== undefined).length;
+    else if ((block as { minutes?: unknown }).minutes !== undefined) carried += 1;
+  };
+  for (const block of blocks) {
+    count(block);
+    if (block.type === "part") block.blocks.forEach(count);
+  }
+  return carried;
 }
 
 /** A sub-heading at the top of a section: the outcomes, a part, or a section of its own. */
