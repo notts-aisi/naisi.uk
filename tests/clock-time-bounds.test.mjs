@@ -60,13 +60,13 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HELPER = "tests/lib/workCost.mjs";
 
 /**
- * The lowest ceiling a test may put on what work costs, in milliseconds of
- * CPU time. The first call into a module a worker has just loaded is compiled
- * as it runs: on this suite's quickest call (sixty characters through the
- * course page's cleaner) that is a millisecond or two of CPU time on a fast
- * core, now and then six with the engine's background work counted, and
- * several times that on a slower core. A ceiling under this would be a bound
- * on that compiling, not on the work.
+ * The lowest ceiling a test may put on what work costs, in milliseconds. The
+ * first call into a module a worker has just loaded is compiled as it runs:
+ * on this suite's quickest call (sixty characters through the course page's
+ * cleaner) that is a millisecond or two of CPU time on a fast core, now and
+ * then six with the engine's background work counted, and several times that
+ * on a slower core. A ceiling under this would be a bound on that compiling,
+ * not on the work.
  */
 const FLOOR_MS = 50;
 
@@ -132,7 +132,7 @@ function judge(file, read) {
     );
   }
   if (read.ceilings.length > 0 && !listed(CEILINGS)) {
-    offences.push(...lines(read.ceilings, file).map((line) => `${line}: a ceiling on a measured time. Bound CPU time through assertCostUnder; a clock reading may only be held to a floor`));
+    offences.push(...lines(read.ceilings, file).map((line) => `${line}: a ceiling on a measured time. Bound what the work costs through assertCostUnder; a clock reading may only be held to a floor`));
   }
   if (read.cpuReads.length > 0 && !listed(CPU_READS)) {
     offences.push(...lines(read.cpuReads, file).map((line) => `${line}: reads CPU time outside ${HELPER}, so a ceiling on it would not be held to the floor`));
@@ -142,7 +142,7 @@ function judge(file, read) {
   }
   for (const bound of read.costBounds) {
     if (bound.bound === null) offences.push(`${file}:${bound.line} ${bound.text}: its ceiling (${bound.ceiling}) is not a number written in this file, so the guard cannot read it`);
-    else if (bound.bound < FLOOR_MS) offences.push(`${file}:${bound.line} ${bound.text}: a ceiling of ${bound.bound} ms of CPU time is under the floor of ${FLOOR_MS} ms`);
+    else if (bound.bound < FLOOR_MS) offences.push(`${file}:${bound.line} ${bound.text}: a ceiling of ${bound.bound} ms on what the work costs is under the floor of ${FLOOR_MS} ms`);
   }
   return offences;
 }
