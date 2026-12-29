@@ -227,10 +227,13 @@ describe("2. each reader, as the member's own page draws them", () => {
     assert.ok(text.includes(memberWords.reflectionsReadByWords(["Rahul", "Sofia"], "Claudia")), text);
   });
 
-  test("somebody with a place and no group yet: today's rules, with its staff line; here week 1 is not open to them", async () => {
+  // CHANGED ON PURPOSE: the staff line that said this reader followed today's rules is gone, with the rules it
+  // described: the reader is drawn by the doors the member's pages ask (here week 1's, shut on this combined form).
+  test("somebody with a place and no group yet: the member's pages' own doors, with no staff line; here week 1 is not open to them", async () => {
     for (const n of [1, 3]) {
       const { text } = await drawn("zach", "no-group", n);
-      assert.ok(text.includes(words.NO_GROUP_YET_LINE), text);
+      assert.ok(!text.includes("This follows today’s rules"), text);
+      assert.equal("NO_GROUP_YET_LINE" in words, false, "the staff line is gone");
       assert.ok(text.includes("Somebody with a place and no group yet can’t open this page today."), text);
     }
   });
@@ -619,7 +622,8 @@ describe("5. Start here and the Glossary, for each reader", () => {
   test("somebody with a place and no group yet: the same door as week 1, here shut, in one line", async () => {
     for (const Page of [SeeAs.startHere, SeeAs.glossary]) {
       const text = await guide(Page, "no-group");
-      assert.ok(text.includes(words.NO_GROUP_YET_LINE) && text.includes("Somebody with a place and no group yet can’t open this page today."), text);
+      // CHANGED ON PURPOSE: no staff line any more, only the page's one line.
+      assert.ok(!text.includes("This follows today’s rules") && text.includes("Somebody with a place and no group yet can’t open this page today."), text);
     }
   });
 

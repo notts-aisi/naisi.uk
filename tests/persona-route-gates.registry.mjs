@@ -4007,7 +4007,13 @@ export const ROUTES = {
       // which rule a word count holds to on this run, one of three words and
       // a fact of the run, nobody's own
       // (tests/course-week-fewest-and-most-words.test.mjs).
-      fields: ["run", "calendarSource", "currentWeek", "weeks", "askToSwap", "askToSwapPicked", "weekSchedule", "programme", "leadFirstName", "shownCrest", "forkedWeekIds", "forkedWeekGroups", "visits", "visitReaders", "enrolment", "group", "groups", "ownAttendance", "finished", "access", "beforeGroups", "whatsNext", "certificateNeeds", "wordRule"],
+      // `placeNoGroup`:
+      // OPTIONAL, present only for somebody with an accepted place and no
+      // group yet on a course of a per-course term, answered through that
+      // door: the "Your session" card's one sentence, nothing of a group
+      // (tests/course-intake-place-no-group.test.mjs); absent for everybody
+      // else, and on the battery's combined-form world for everybody.
+      fields: ["run", "calendarSource", "currentWeek", "weeks", "askToSwap", "askToSwapPicked", "weekSchedule", "programme", "leadFirstName", "shownCrest", "forkedWeekIds", "forkedWeekGroups", "visits", "visitReaders", "enrolment", "group", "groups", "ownAttendance", "finished", "access", "beforeGroups", "placeNoGroup", "whatsNext", "certificateNeeds", "wordRule"],
       why:
         "Session required, then the document is read and its own membership decides. The " +
         "battery's id addresses nothing, so every signed-in persona is told that the document " +

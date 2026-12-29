@@ -213,8 +213,8 @@ describe("3. somebody holding a place before groups go out, and \"See it as\" a 
     g.world.course = true;
     try {
       const seeAsRun = await run.readSeeAsRun(g.world.courseDb, GROUP_RUN.agi);
-      const place = await reader.placeBeforeGroups(g.world.courseDb, seeAsRun);
-      assert.ok(place, "week 1's door is shut to a place on this course");
+      const place = await reader.placeOfNobody(g.world.courseDb, seeAsRun);
+      assert.equal(place?.kind, "week-one", "week 1's door is shut to a place on this course");
       const drawn = structuredClone(await payload.seeAsPayload(g.world.courseDb, seeAsRun, "no-group", null, place, new Date()));
       assert.deepEqual(drawn, real.body);
     } finally {

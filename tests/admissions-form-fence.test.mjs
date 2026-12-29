@@ -6661,6 +6661,20 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "programmeLedBy, the week editor's own question, for whether the person asking leads the programme or intake that names the run and so may see its pages as somebody else; the term's ids are not handed on" },
   ],
   [
+    "src/lib/courses/placeNoGroup/door.ts",
+    {
+      doors: [],
+      why:
+        "the door for somebody with a place and no group yet: every term (listTermsForHub) for the intake of a per-course term " +
+        "that names the run, its course for the run's standing, and the person's own application on it by address; hands on " +
+        "the intake's two ids, its kind and short name, and nothing else of the term",
+    },
+  ],
+  [
+    "src/lib/courses/intakeLead.ts",
+    { doors: [], why: "whether the caller leads the intake of a per-course term that names the run, from every term (listTermsForHub); hands on the intake's two ids only" },
+  ],
+  [
     "src/app/(app)/learn/[runId]/leave/page.tsx",
     {
       doors: [],
