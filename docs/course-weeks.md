@@ -1020,10 +1020,22 @@ from the Weeks tab's "See it as" (where the old preview address forwards).
   nobody's), never a rule of "See it as"'s own.
 - **Nothing leaves the page.** Every write a member's week page makes goes
   through one interface (`src/features/courses/memberWrites.tsx`); the live
-  writes are in `memberWritesLive.tsx`, which no "See it as" page reaches
-  (`tests/see-as-writes-by-construction.test.mjs`). In "See it as" what is
-  typed, ticked, sent or finished is held in the page and gone on reload, and
-  nothing says it was saved.
+  writes are in `memberWritesLive.tsx`, which no "See it as" page reaches.
+  In "See it as" what is typed, ticked, sent, sealed or finished is held in
+  the page and gone on reload, and nothing says it was saved.
+  `tests/see-as-writes-by-construction.test.mjs` holds the class: nothing the
+  pages run in the browser imports the Firebase client or the Admin SDK,
+  reaches the app's client handle, names `fetch`, `XMLHttpRequest`,
+  `sendBeacon`, `WebSocket` or `EventSource`, or carries `"use server"`; and
+  nothing the pages, `src/features/courses/seeItAs/` or
+  `src/lib/courses/seeItAs/` import, at any depth, imports a person's store,
+  but for named limits and ids. Its own self-test puts each way round it back
+  in memory and holds that it is found.
+- **The sealed predictions card** is the one a reader who has sealed nothing
+  meets on the week (`src/lib/courses/seeItAs/predictions.ts`, through the
+  member's own `viewFor` and the card's own clock for the chosen group);
+  sealing it is held in the page like everything else.
 - **Never handed**: a meeting link, anybody's answers, ticks, picks, pairs,
   notes, attendance or survey cards. The staff member stays signed in as
-  themselves.
+  themselves. The course's name at the top and the way to progress are drawn
+  and lead nowhere: those pages have no "See it as" yet.

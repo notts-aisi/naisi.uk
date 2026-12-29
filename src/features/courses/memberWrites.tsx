@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
 import type { PackCaseWire } from "@/app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route";
-import type { PredictionAnswer } from "@/lib/courses/predictions/model";
+import type { PredictionAnswer, PredictionAnswers } from "@/lib/courses/predictions/model";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import { countWords, answerWords } from "@/lib/courses/writtenAnswers/model";
 import type { WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
@@ -159,13 +159,21 @@ function heldRow(weekId: string, itemId: string, fields: Partial<ExerciseRespons
 /**
  * The store "See it as" draws a week page from, held in the page's own state.
  * Every write answers from memory, as the route would, and goes nowhere.
+ * `predictions` is the sealed card the page draws, if any: sealing or opening
+ * it answers with the card as the route would hand it back.
  */
-export function useSeeAsStore(runId: string, weekNumber: number): SeeAsStore {
+export function useSeeAsStore(runId: string, weekNumber: number, predictions: PredictionsView | null = null): SeeAsStore {
   const [rows, setRows] = useState<ReadonlyMap<string, ExerciseResponseWire>>(new Map());
   const [ticked, setTicked] = useState<ReadonlyMap<string, CourseProgressDoc>>(new Map());
   // The rows as last applied, for a write that builds on what is held (a task's link kept when its
   // answer changes): read by the writes, never while drawing.
   const held = useRef<ReadonlyMap<string, ExerciseResponseWire>>(new Map());
+  // The sealed card as last handed to the page, and what has been typed on each of its two cards: read by its writes.
+  const card = useRef<{ view: PredictionsView | null; start: PredictionAnswers; now: PredictionAnswers }>({
+    view: predictions,
+    start: { ...(predictions?.start.answers ?? {}) },
+    now: { ...(predictions?.now?.answers ?? {}) },
+  });
 
   const apply = useCallback((row: ExerciseResponseWire) => {
     const next = new Map(held.current);
@@ -244,9 +252,32 @@ export function useSeeAsStore(runId: string, weekNumber: number): SeeAsStore {
         const at = now();
         return { written: { ...before, firstSentAt: before.firstSentAt ?? at, sentAt: at } };
       },
-      // The sealed card is never drawn in "See it as"; were it drawn, nothing would leave the page.
-      putPrediction: async (args) => args.value,
-      sealOrOpen: () => Promise.reject(new Error("")),
+      // The sealed card: each answer kept on its card in the page, and sealing or opening answered as the route would.
+      putPrediction: async (args) => {
+        const answers = { ...card.current[args.stage] };
+        if (args.value === null) delete answers[args.questionId];
+        else answers[args.questionId] = args.value;
+        card.current = { ...card.current, [args.stage]: answers };
+        return args.value;
+      },
+      sealOrOpen: async ({ action }) => {
+        const { view, start, now: again } = card.current;
+        if (!view) throw new Error("");
+        const at = now();
+        const next: PredictionsView =
+          action === "seal"
+            ? // Sealed, its answers are never handed back on the week it was sealed in.
+              { ...view, canWrite: false, start: { state: "sealed", answers: {}, sealedAt: at } }
+            : {
+                ...view,
+                canWrite: false,
+                now: { answers: { ...again }, openedAt: at },
+                opened: view.start.sealedAt ? { answers: { ...start }, sealedAt: view.start.sealedAt, openedAt: at } : null,
+                openedAt: at,
+              };
+        card.current = { ...card.current, view: next };
+        return next;
+      },
       putPick: async (args) => {
         const { weekId, packId, ready: marked } = args.body;
         return {

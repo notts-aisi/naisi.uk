@@ -9,15 +9,19 @@ import {
   type CoursePredictionsDoc,
 } from "@/lib/firestore/coursePredictions";
 import { normalizeCourse, type CourseRunDoc } from "@/lib/firestore/courses";
-import { questionsOf, type PredictionCard } from "./model";
-import { cardOpenTo, predictionsTakerOf, weekPublishedTo, type PredictionsTaker } from "./taker";
+import type { PredictionCard } from "./model";
+import { predictionsTakerOf } from "./taker";
+import { stageOf, viewFor } from "./view";
 import type { PredictionsView } from "./wire";
 
+export { stageOf, viewFor } from "./view";
+
 /**
- * A PERSON'S OWN PREDICTIONS CARD, AS THEIR WEEK PAGE SHOWS IT: the one place
- * that decides what of their card they may read and change at a moment, for
- * the page (`ownPredictionsView`) and for every answer the predictions route
- * gives (`viewFor`).
+ * A PERSON'S OWN PREDICTIONS CARD, AS THEIR WEEK PAGE SHOWS IT: their own
+ * record read by their own id, and the one place that decides what of their
+ * card they may read and change at a moment (`viewFor`, in `./view.ts`, which
+ * reads no record of its own and is handed theirs), for the page
+ * (`ownPredictionsView`) and for every answer the predictions route gives.
  *
  * THE RULES IT HOLDS, for the person themselves and nobody else:
  *  - In the week the course's card is sealed in, the first card is theirs to
@@ -50,91 +54,6 @@ export async function courseCardOf(db: Firestore, run: CourseRunDoc): Promise<Pr
 export async function ownRecordOf(db: Firestore, runId: string, uid: string): Promise<CoursePredictionsDoc | null> {
   const snap = await db.collection(COURSE_PREDICTIONS_COLLECTION).doc(predictionsRecordId(runId, uid)).get();
   return snap.exists ? normalizeCoursePredictions(snap.id, snap.data() ?? {}) : null;
-}
-
-/**
- * Which card a week holds for one person, or null for a week that holds
- * neither: the course's week it is sealed in, and the week their card opens
- * in, which for a sealed card is the week it was sealed to open in.
- */
-export function stageOf(card: PredictionCard, record: CoursePredictionsDoc | null, weekNumber: number): PredictionsView["stage"] | null {
-  if (weekNumber === card.sealWeek) return "seal";
-  const openWeek = record?.start.sealedAt ? (record.start.opensInWeek ?? card.openWeek) : card.openWeek;
-  if (weekNumber === openWeek) return "open";
-  return null;
-}
-
-const iso = (at: Date | null | undefined): string | null => (at ? at.toISOString() : null);
-
-/** What `taker` may read and change of their own card on `stage`'s week, at `now`. */
-export async function viewFor(
-  db: Firestore,
-  taker: PredictionsTaker,
-  card: PredictionCard,
-  record: CoursePredictionsDoc | null,
-  stage: PredictionsView["stage"],
-  now: Date,
-): Promise<PredictionsView> {
-  const questions = record?.card ?? questionsOf(card);
-  const sealedAt = record?.start.sealedAt ?? null;
-  // A sealed card opens in the week it was sealed to open in.
-  const openWeek = sealedAt ? (record?.start.opensInWeek ?? card.openWeek) : card.openWeek;
-  const [opening, sealWeekOpen] = await Promise.all([
-    cardOpenTo(db, taker, openWeek, now),
-    stage === "seal" ? weekPublishedTo(db, taker, card.sealWeek) : Promise.resolve(false),
-  ]);
-  const startAnswers = record?.start.answers ?? {};
-  const started = Object.keys(startAnswers).length > 0;
-  const state: PredictionsView["start"]["state"] = sealedAt
-    ? "sealed"
-    : opening.open
-      ? started
-        ? "closed"
-        : "none"
-      : started
-        ? "draft"
-        : "none";
-  const openedAt = record?.now.openedAt ?? null;
-
-  if (stage === "seal") {
-    return {
-      stage,
-      weekNumber: card.sealWeek,
-      sealWeek: card.sealWeek,
-      openWeek,
-      card: questions,
-      canWrite: !sealedAt && !opening.open && sealWeekOpen,
-      opensNow: opening.open,
-      opensAfter: opening.after,
-      start: {
-        state,
-        // A sealed card's answers never travel on the week it was sealed in.
-        answers: state === "draft" || state === "closed" ? startAnswers : {},
-        sealedAt: iso(sealedAt),
-      },
-      now: null,
-      opened: null,
-      openedAt: iso(openedAt),
-    };
-  }
-  return {
-    stage,
-    weekNumber: openWeek,
-    sealWeek: card.sealWeek,
-    openWeek,
-    card: questions,
-    canWrite: opening.open && !openedAt,
-    opensNow: opening.open,
-    opensAfter: opening.after,
-    // On the week it opens in, the first card says only whether it was sealed.
-    start: { state: state === "closed" ? "none" : state, answers: {}, sealedAt: iso(sealedAt) },
-    now: { answers: record?.now.answers ?? {}, openedAt: iso(openedAt) },
-    opened:
-      sealedAt && openedAt && opening.open
-        ? { answers: startAnswers, sealedAt: sealedAt.toISOString(), openedAt: openedAt.toISOString() }
-        : null,
-    openedAt: iso(openedAt),
-  };
 }
 
 /**

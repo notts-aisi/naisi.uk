@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import type { OverviewPayload } from "@/app/api/courses/runs/[runId]/overview/route";
 import type { GuideLinks } from "@/lib/courses/guide/model";
+import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
 import { seeAsPath, type SeeAsRole } from "@/lib/courses/seeItAs/roles";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
@@ -23,9 +24,12 @@ import SeeAsSessionCard from "./SeeAsSessionCard";
  * ticks' hooks, not the session card's answers.
  *
  * Its links to other weeks and to Start here and the Glossary stay in "See it
- * as", for the same reader and group. The session card is drawn locked
- * (`SeeAsSessionCard`), for a participant in a group, as the member's page
- * draws Home's card for them.
+ * as", for the same reader and group; its links to the run's home and the
+ * progress page, which have no "See it as" yet, are drawn and lead nowhere.
+ * The session card is drawn locked (`SeeAsSessionCard`), for a participant
+ * in a group, as the member's page draws Home's card for them. The sealed
+ * predictions card is the one the reader meets having sealed nothing
+ * (`predictions`), sealed in the page if they seal it.
  *
  * Usable from a client page handed a week that is not stored (the editor's
  * own "See it as"): hand it the week and a payload, and nothing leaves the page.
@@ -41,6 +45,7 @@ export default function SeeAsWeek({
   payload,
   guide = null,
   routes = null,
+  predictions = null,
 }: {
   runId: string;
   weekNumber: number;
@@ -50,12 +55,16 @@ export default function SeeAsWeek({
   payload: OverviewPayload;
   guide?: GuideLinks | null;
   routes?: CourseRoutes | null;
+  /** The sealed predictions card this reader meets on this week, having sealed nothing, or null. */
+  predictions?: PredictionsView | null;
 }) {
-  const store = useSeeAsStore(runId, weekNumber);
+  const store = useSeeAsStore(runId, weekNumber, predictions);
   const links = useMemo<PageLinks>(
     () => ({
       week: (run, n) => seeAsPath(run, role, { kind: "week", weekNumber: n }, groupId),
       guide: (run, page) => seeAsPath(run, role, { kind: page }, groupId),
+      home: () => null,
+      progress: () => null,
     }),
     [groupId, role],
   );
@@ -80,6 +89,7 @@ export default function SeeAsWeek({
           guide={guide}
           routes={routes}
           sessionCard={placed ? <SeeAsSessionCard data={payload} /> : null}
+          predictions={predictions}
         />
       </SeeAsWrites>
     </PageLinksProvider>

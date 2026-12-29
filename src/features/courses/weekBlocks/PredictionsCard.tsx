@@ -41,7 +41,7 @@ import {
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { own } from "@/lib/applications/keys";
 import { useMemberWrites } from "../memberWrites";
-import { weekHref } from "../links";
+import { usePageLinks } from "../pageLinks";
 import blockStyles from "./blockWeek.module.css";
 import cardStyles from "./predictions.module.css";
 
@@ -91,6 +91,8 @@ export default function PredictionsCard({ runId, view: initial }: Props) {
   const headingId = useId();
   // The page's writes: the card's route on the member's own page, the page itself in "See it as".
   const writes = useMemberWrites();
+  // Where the way to the week it opens in goes: the member's own week, or the same week in "See it as".
+  const links = usePageLinks();
   const [view, setView] = useState(initial);
   const stage = view.stage;
   const stageKey: "start" | "now" = stage === "seal" ? "start" : "now";
@@ -209,7 +211,7 @@ export default function PredictionsCard({ runId, view: initial }: Props) {
                   : sealedWords(sealedAt, view.openWeek, view.opensAfter, todayKey)}
             </p>
             {view.opensNow && (
-              <Link href={weekHref(runId, view.openWeek)} className={blockStyles.inlineLink}>
+              <Link href={links.week(runId, view.openWeek)} className={blockStyles.inlineLink}>
                 {goToWeekWords(view.openWeek)}
               </Link>
             )}

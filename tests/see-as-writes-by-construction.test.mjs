@@ -214,6 +214,10 @@ const PINNED_RULES = {
     },
     why: "the application forms and the programmes on them, which say who leads the programme or intake naming a run, its name and its crest; its reader of one person's seat is not called",
   },
+  "src/lib/courses/predictions/taker.ts": {
+    importers: { "src/lib/courses/predictions/view.ts": ["cardOpenTo", "weekPublishedTo"] },
+    why: "the sealed predictions card's own clock, asked of a taker handed in: it reads the run's week and the group's sessions; its other half, who has a card, reads the caller's own seat and is not called",
+  },
   "src/lib/courses/registerAccess.ts": {
     importers: { "src/features/courses/guide/door.ts": ["displayNameOf"] },
     why: "a person's name as their user document gives it, a pure function the guide's door takes to name a group's facilitators; the module's readers of a seat and a register row are not called",

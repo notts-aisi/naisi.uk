@@ -5,6 +5,7 @@ import { openSeeAsPage } from "@/features/courses/seeItAs/open";
 import styles from "@/features/courses/seeItAs/seeAs.module.css";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { seeAsPayload } from "@/lib/courses/seeItAs/payload";
+import { seeAsPredictions } from "@/lib/courses/seeItAs/predictions";
 import { opensWeek, placeBeforeGroups, seeAsAccess, seeAsDoor } from "@/lib/courses/seeItAs/reader";
 import { seeAsPath, weekNumberOfParam } from "@/lib/courses/seeItAs/roles";
 import { seeAsWeekOf } from "@/lib/courses/seeItAs/week";
@@ -17,8 +18,10 @@ import { weekDocId } from "@/lib/firestore/courses";
  * the course's lead (`openSeeAsPage`). Drawn by the member's own week page
  * for a reader who is nobody, with nothing done, from the run's own
  * documents (`seeAsPayload`), the week as the reader's group reads it
- * (`resolveWeekDoc`: the group's own copy when it has one). Typing and
- * ticking work, held in the page (`SeeAsWeek`).
+ * (`resolveWeekDoc`: the group's own copy when it has one), with the sealed
+ * predictions card the reader meets on this week having sealed nothing
+ * (`seeAsPredictions`). Typing and ticking work, held in the page
+ * (`SeeAsWeek`).
  *
  * Whether the reader opens this week at all is the member's pages' own answer
  * (`seeAsDoor`, `opensWeek`); where they cannot, the page says so in one line.
@@ -61,7 +64,10 @@ export default async function SeeAsWeekPage({
   if (!stored) return frame(<p className={styles.cannot}>{noWeekWords(weekNumber)}</p>);
   if (!isBlockWeek(stored)) return frame(<p className={styles.cannot}>{olderWeekWords(weekNumber)}</p>);
 
-  const payload = await seeAsPayload(db, seeAs, role, group, place);
+  const [payload, predictions] = await Promise.all([
+    seeAsPayload(db, seeAs, role, group, place),
+    seeAsPredictions(db, seeAs, role, group, weekNumber, new Date()),
+  ]);
   if (!payload) return frame(<p className={styles.cannot}>{cannotOpenWords(role)}</p>);
   // Open to the reader by the payload's own answer; a facilitator reads every week, as on their own page.
   const opensToReader =
@@ -78,6 +84,7 @@ export default async function SeeAsWeekPage({
       payload={payload}
       guide={seeAs.guide}
       routes={seeAs.routes}
+      predictions={predictions}
       />
     </>,
   );
