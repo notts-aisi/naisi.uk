@@ -35,7 +35,11 @@
  *   { kind: "regex-test", source, flags, input }    pattern.test(input)
  *   { kind: "regex-replace", source, flags, input } input.replace(pattern, " ")
  * and `input` may be given as `repeat: [prefix, unit, totalLength, suffix]`
- * instead, which the worker builds itself.
+ * instead, which the worker builds itself. Any of them may also carry
+ * `tenth: { input }` or `tenth: { repeat }`, the same shape a tenth as long:
+ * the worker then does the work on that first (once to warm the reader, once
+ * to cost it) and hands back what the tenth cost beside what the whole did.
+ * All of it, the tenth included, runs inside the limit.
  */
 import { Worker } from "node:worker_threads";
 
@@ -49,13 +53,14 @@ function nameOf(work) {
 }
 
 /**
- * Resolves `{ finished: true, cpu, took, result }` when the work returned, or
+ * Resolves `{ finished: true, cpu, took, tenth, result }` when the work
+ * returned (`tenth` is `{ cpu, took }` when the work carried one), or
  * `{ finished: false, limitMs }` when it was still running `limitMs` after
  * the worker said it was ready, and was stopped. Rejects, by the work's
  * name, when the worker was not ready within `loadLimitMs` of being made,
  * when the work threw, or when the worker stopped without a word.
  *
- * @returns {Promise<{ finished: true, cpu: number, took: number, result: string } | { finished: false, limitMs: number }>}
+ * @returns {Promise<{ finished: true, cpu: number, took: number, tenth?: { cpu: number, took: number }, result: string } | { finished: false, limitMs: number }>}
  */
 export function timeBoxed(work, limitMs, { loadLimitMs = LOAD_LIMIT_MS } = {}) {
   return new Promise((resolve, reject) => {
@@ -85,7 +90,7 @@ export function timeBoxed(work, limitMs, { loadLimitMs = LOAD_LIMIT_MS } = {}) {
         if (!settled) runTimer = setTimeout(() => stop(() => resolve({ finished: false, limitMs })), limitMs);
         return;
       }
-      stop(() => resolve({ finished: true, cpu: message.cpu, took: message.took, result: message.result }));
+      stop(() => resolve({ finished: true, cpu: message.cpu, took: message.took, tenth: message.tenth, result: message.result }));
     });
     worker.once("error", (err) => settle(() => reject(err)));
     worker.once("exit", (code) =>

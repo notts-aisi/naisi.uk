@@ -32,7 +32,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { timeBoxed } from "./lib/timeBox.mjs";
-import { assertCostUnder, costOf } from "./lib/workCost.mjs";
+import { assertCostInStep, assertCostUnder, costOf } from "./lib/workCost.mjs";
 
 const { loadTs } = createLoader();
 const { neuterRichTextHtml } = await loadTs("lib/firestore/coursePages.ts");
@@ -269,11 +269,22 @@ describe("a block is read in time that grows with its length, and one longer or 
   // What the work cost, with room for a core several times slower: the
   // slowest block inside both bounds costs some tens of milliseconds of its
   // own thread's time on its first call in a fresh worker, and a block
-  // outside them is turned away before anything reads it. Each family inside the bounds runs in a worker that is stopped
-  // at the limit (tests/lib/timeBox.mjs), so a reader that has gone slow fails
-  // here by name instead of hanging the suite.
+  // outside them is turned away before anything reads it. Each family inside
+  // the bounds runs in a worker that is stopped at the limit
+  // (tests/lib/timeBox.mjs), so a reader that has gone slow fails here by
+  // name instead of hanging the suite.
   const BOUND_MS = 1000;
   const LIMIT_MS = 6000;
+  // The families inside the bounds are also costed on a tenth of their
+  // length, in the same worker, and a family over BOUND_MS (as on a core far
+  // slower than this one) passes only if it grew by no more than this from
+  // the tenth to the whole. Measured on every family, the reader warmed
+  // first: at most 9.8 when quiet and at most 16.9 on efficiency cores under
+  // a load average of up to 43, the most on families whose tenth costs under
+  // a millisecond. A reader made to read every character again from a
+  // fortieth of the others grew 41 to 82 times; one that backtracks grows far
+  // more, or never returns.
+  const IN_STEP = 25;
   // Sixty characters cost a millisecond or two of CPU time on the first call
   // in a fresh worker. The tag pattern below that backtracks spends about 40
   // ms on fourteen pairs of quotes, 280 ms on sixteen and 1.7 seconds on
@@ -319,10 +330,11 @@ describe("a block is read in time that grows with its length, and one longer or 
   for (const [name, shape] of Object.entries(families)) {
     test(`${name}: just under the length the cleaner reads, inside ${BOUND_MS} ms`, async () => {
       const repeat = upTo(shape, MOST);
+      const tenth = upTo(shape, MOST / 10);
       assert.ok(built(repeat).length <= MOST);
-      const run = await timeBoxed({ ...MODULE, repeat }, LIMIT_MS);
+      const run = await timeBoxed({ ...MODULE, repeat, tenth: { repeat: tenth } }, LIMIT_MS);
       assert.ok(run.finished, `still running after ${LIMIT_MS} ms and was stopped: the reader no longer reads this once`);
-      assertCostUnder(run, BOUND_MS, name);
+      assertCostInStep(run, BOUND_MS, IN_STEP, name);
       assertSafe(run.result, `${shape[0]}${shape[1]}${shape[1]}${shape[1]}...${shape[2]}`);
     });
   }
@@ -420,12 +432,14 @@ describe("a block is read in time that grows with its length, and one longer or 
   for (const [name, { list, at }] of Object.entries(heavy)) {
     test(`${name}: just under every bound, on the ${list} list, inside ${BOUND_MS} ms`, async () => {
       const repeat = upTo(at(DEEPEST, MOST_IMAGES), MOST);
+      // A tenth of the length, at the same depth and with the same images.
+      const tenth = upTo(at(DEEPEST, MOST_IMAGES), MOST / 10);
       const html = built(repeat);
       assert.ok(html.length <= MOST && mostOpenAtOnce(html) <= DEEPEST, "the family is not inside both bounds");
       assert.ok(imagesIn(html) <= MOST_IMAGES, "the family holds more images than a block may");
-      const run = await timeBoxed({ ...CLEANER(list), repeat }, LIMIT_MS);
+      const run = await timeBoxed({ ...CLEANER(list), repeat, tenth: { repeat: tenth } }, LIMIT_MS);
       assert.ok(run.finished, `still running after ${LIMIT_MS} ms and was stopped`);
-      assertCostUnder(run, BOUND_MS, name);
+      assertCostInStep(run, BOUND_MS, IN_STEP, name);
       assert.equal(run.result, cleanRichText(html, list));
       if (list === "web") assertSafe(run.result, name);
     });

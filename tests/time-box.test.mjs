@@ -68,6 +68,27 @@ describe("the limit counts the work, not the load", () => {
   });
 });
 
+describe("work given a tenth of its input is costed on that first, inside the same limit", () => {
+  test("the tenth's cost comes back beside the whole's, and only the whole's answer", async () => {
+    const run = await timeBoxed(
+      { kind: "call", module: FIXTURE, fn: "echo", repeat: ["<", "ab", 2000, ">"], tenth: { repeat: ["<", "ab", 200, ">"] } },
+      SHORT_MS,
+    );
+    assert.equal(run.finished, true);
+    assert.equal(run.result, `<${"ab".repeat(1000)}>`);
+    assert.deepEqual(Object.keys(run.tenth).sort(), ["cpu", "took"]);
+    assert.ok(Number.isFinite(run.tenth.cpu) && Number.isFinite(run.tenth.took), "the tenth was not costed");
+    // Work given no tenth hands none back.
+    const plain = await timeBoxed({ kind: "call", module: FIXTURE, fn: "echo", input: "x" }, SHORT_MS);
+    assert.equal(plain.tenth, undefined);
+  });
+
+  test("a tenth that never returns is stopped at the limit like the whole", async () => {
+    const run = await timeBoxed({ kind: "regex-test", source: "^(a+)+$", input: "a", tenth: { input: `${"a".repeat(40)}!` } }, SHORT_MS);
+    assert.deepEqual(run, { finished: false, limitMs: SHORT_MS });
+  });
+});
+
 describe("a load that never ends is stopped by a limit of its own", () => {
   test("the load limit is a minute from when the worker is made", () => {
     assert.equal(LOAD_LIMIT_MS, 60_000);
