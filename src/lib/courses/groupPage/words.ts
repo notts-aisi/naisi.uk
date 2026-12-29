@@ -267,10 +267,10 @@ export const REMIND = "Remind";
 export const PERSON = "Person";
 export const THIS_SESSION = "This session";
 
-/** Under the list: who is left out of the count, and why. */
+/** Under the list: who holds a place and is listed apart from it, and why. */
 export function facilitatorsApartLine(names: readonly string[]): string {
   if (names.length === 0) return "";
-  return `${namesWords(names)} ${names.length === 1 ? "holds a place too, and is counted with the facilitators" : "hold places too, and are counted with the facilitators"}.`;
+  return `${namesWords(names)} ${names.length === 1 ? "holds a place too, and is listed with the facilitators" : "hold places too, and are listed with the facilitators"}.`;
 }
 
 /** No weeks to show: the run has no start date or the group no time. */

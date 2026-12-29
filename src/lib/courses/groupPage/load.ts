@@ -9,7 +9,8 @@ import { slotDays } from "@/lib/courses/sessionChange/model";
 import { updateEmailAudience } from "@/lib/courses/updates/audience";
 import { addDaysToKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { loadGroupHistory } from "@/lib/courses/groupHistory/load";
-import { groupCountOf } from "@/lib/applications/intakes/placing/size";
+import { intakeGroupSizing } from "@/lib/applications/intakes/placing/intakeRun";
+import { courseGroupSizeOf, groupCountOf } from "@/lib/applications/intakes/placing/size";
 import { placesInGroup } from "@/lib/courses/groupArchive/plan";
 import { registerOwed } from "@/lib/courses/groupArchive/restored";
 import { readHeldSeats } from "@/lib/courses/placesAndName/held";
@@ -294,15 +295,18 @@ export async function loadGroupPage(
   // (`placesInGroup`, through `groupCountOf`), and the seats freed places hold in it
   // (`readHeldSeats`), as the places route counts both; and whether "no
   // limit" is allowed, which it never is on an open-enrolment run.
+  // On a run an intake names, what an empty number is there (`intakeGroupSizing`, one read of its settings).
   const placesRead = staff
     ? Promise.all([
         db.collection("courseEnrolments").where("runId", "==", run.id).where("groupId", "==", group.id).get(),
         readHeldSeats(db, run.id, group.id),
-      ]).then(([placeSnap, heldSeats]) => ({
+        intakeGroupSizing(db, run.id),
+      ]).then(([placeSnap, heldSeats, sizing]) => ({
         capacity: group.capacity,
         inGroup: groupCountOf({ holders: placesInGroup({ group, places: placeSnap.docs.map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {})) }).map((place) => place.uid) }),
         heldSeats,
         noLimitAllowed: run.enrolMode !== "open",
+        courseSize: courseGroupSizeOf(sizing),
       }))
     : Promise.resolve(null);
 
@@ -514,6 +518,8 @@ export async function loadGroupPage(
     facilitatorNames: standingFacilitators.map((uid) => names.get(uid)?.full ?? "").filter(Boolean),
     facilitatorFirstNames: standingFacilitators.map((uid) => names.get(uid)?.first ?? "").filter(Boolean),
     peopleCount: fellows.length,
+    // The header's count: everybody who holds a place in it, as its Places row counts them for the page's staff.
+    peopleInGroup: places ? places.inGroup : groupCountOf({ holders: seats.map((seat) => seat.uid) }),
     facilitatorsWithPlaces: staff ? placedFacilitators.map((seat) => nameOf(seat.uid)).filter(Boolean) : [],
     meets: {
       weekday: group.session.weekday,

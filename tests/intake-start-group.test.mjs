@@ -1084,13 +1084,19 @@ describe("8. never without a campus, never anybody held back, never past a warni
     assert.equal(startWords.someInWords(2, 3), "2 of the 3 are in it.");
   });
 
-  test("Places counts the facilitator as the board does; fewer than three is said, never refused", () => {
+  test("Places counts the people who hold a place, as the board does: a facilitator only when starting the group places them; fewer than three is said, never refused", () => {
     const fifteen = Array.from({ length: 15 }, (_, at) => `u${at}`);
-    assert.equal(dialogLib.startCount(fifteen, "claudia"), 16);
-    assert.equal(boardWords.placesLeftWords(dialogLib.startCount(fifteen, "claudia"), 15), "1 over");
-    assert.equal(dialogLib.startCount(["claudia", "iris"], "claudia"), 2, "a facilitator among the people counts once");
-    assert.equal(dialogLib.startCount(["iris"], ""), 1);
-    assert.equal(dialogLib.startCount([], "claudia"), 1, "nobody put in: the facilitator alone");
+    // Claudia facilitates holding no place; Iris holds a place and sits in no group; Rafe is placed in another group.
+    const view = { people: { iris: { groupId: null }, rafe: { groupId: G.tue } } };
+    assert.equal(dialogLib.startCount(view, fifteen, "claudia"), 15, "a facilitator with no place takes none of its places");
+    assert.equal(boardWords.placesLeftWords(dialogLib.startCount(view, fifteen, "claudia"), 15), "0 places left", "so no over");
+    assert.equal(dialogLib.startCount(view, fifteen, "iris"), 16, "a facilitator the start places counts");
+    assert.equal(boardWords.placesLeftWords(dialogLib.startCount(view, fifteen, "iris"), 15), "1 over");
+    assert.equal(dialogLib.startCount(view, fifteen, "rafe"), 15, "a facilitator placed in another group counts there, not here");
+    assert.equal(dialogLib.startCount(view, ["iris", "joel"], "iris"), 2, "a facilitator among the people put in counts once");
+    assert.equal(dialogLib.startCount(view, ["iris"], ""), 1);
+    assert.equal(dialogLib.startCount(view, [], "claudia"), 0, "nobody put in and a facilitator with no place: nobody holds a place");
+    assert.equal(dialogLib.startCount(view, [], "iris"), 1, "nobody put in: the facilitator the start places");
     assert.equal(counts.FEWEST_TO_START, 3);
     assert.equal(startWords.tooFewWords(2), "2 people is too few for a group to run. You can still start it.");
     assert.equal(startWords.tooFewWords(1), "1 person is too few for a group to run. You can still start it.");

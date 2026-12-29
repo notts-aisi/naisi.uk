@@ -12,8 +12,8 @@ import type { BoardGroupSize, MoveFacts } from "./plan";
 /**
  * A GROUP'S SIZE ON THE PATHS BESIDE THE PLACING BOARD, on a run an intake of
  * a per-course term names: a move for good made from the People tab, a
- * member's request to change group approved, and a facilitator appointed by
- * hand. There, as on the intake's placing board, a group's places are no
+ * member's request to change group approved, a facilitator appointed by
+ * hand, and somebody put back on the course. There, as on the intake's placing board, a group's places are no
  * wall: a group at or over its size is offered like any other and nothing is
  * refused for it. Instead the board's own warning is asked, in the board's
  * own words: "{group} already has {n}, the group size for this course." at
@@ -46,6 +46,8 @@ import type { BoardGroupSize, MoveFacts } from "./plan";
  *    the question is asked of those placements, inside the appointment's own
  *    transaction, once it knows who they are; there it also finds the group
  *    unchanged since the board was read (`stillAsAppointed`), or asks again.
+ *    Putting somebody back on the course in the group they left (the
+ *    reinstate route) asks the same, for its one place.
  *
  * On any other run nothing here reads anything. Nothing here writes.
  */

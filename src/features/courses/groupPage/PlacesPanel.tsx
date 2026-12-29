@@ -30,7 +30,7 @@ export default function PlacesPanel({
   onDone,
 }: {
   groupName: string;
-  places: { capacity: number | null; inGroup: number; heldSeats: number; noLimitAllowed: boolean };
+  places: { capacity: number | null; inGroup: number; heldSeats: number; noLimitAllowed: boolean; courseSize: number | null };
   /** The programme's places route for this group. */
   placesPath: string;
   onClose: () => void;
@@ -123,7 +123,7 @@ export default function PlacesPanel({
           </p>
         ) : (
           <p id={hintId} className={styles.fieldHint}>
-            {P.placesHint(groupName, { inGroup: places.inGroup, heldSeats: places.heldSeats }, places.noLimitAllowed)}
+            {P.placesHint(groupName, { inGroup: places.inGroup, heldSeats: places.heldSeats }, places.noLimitAllowed, places.courseSize)}
           </p>
         )}
       </div>

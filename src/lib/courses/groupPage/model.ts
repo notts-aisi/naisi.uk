@@ -143,9 +143,16 @@ export type GroupPageView = {
   /** The group's facilitators by name, and by first name for a week's "with Rahul". */
   facilitatorNames: string[];
   facilitatorFirstNames: string[];
-  /** The group's fellows, never its facilitators. */
+  /** The group's fellows, never its facilitators: what the week's table lists, and whether it has anybody to list. */
   peopleCount: number;
-  /** Facilitators who also hold a place in the group: named apart, never counted. */
+  /**
+   * The header's "{n} people": everybody who holds a place in the group
+   * (`groupCountOf`), a facilitator who holds one among them. For the page's
+   * staff it is the Places row's own number; for a facilitator, the places
+   * Publish has told.
+   */
+  peopleInGroup: number;
+  /** Facilitators who also hold a place in the group: listed apart from the week's table, with the facilitators. */
   facilitatorsWithPlaces: string[];
   meets: {
     weekday: number;
@@ -162,11 +169,15 @@ export type GroupPageView = {
    * as the Groups tab counts them (learner places whose group it is that have
    * not left, `placesInGroup`) and the seats freed places hold in it (offered
    * and not answered, or accepted by somebody not placed yet): the places
-   * can't go below the two together. `noLimitAllowed` is false on an
+   * can't go below the two together. `courseSize`, on a run an intake names,
+   * is the size a group with no number of its own has there (the intake's
+   * people in a group, else 15, as the placing board reads it), so an empty
+   * number reads as that size and never as no limit; null on every other
+   * run. `noLimitAllowed` is false on an
    * open-enrolment run, whose groups always have a number. For admins and
    * the lead; null on the facilitator's page.
    */
-  places: { capacity: number | null; inGroup: number; heldSeats: number; noLimitAllowed: boolean } | null;
+  places: { capacity: number | null; inGroup: number; heldSeats: number; noLimitAllowed: boolean; courseSize: number | null } | null;
   /** Admins, the programme's lead and the run's track leads change the regular time and room. */
   canChangeRegular: boolean;
   /** The programme's lead's first name, for the facilitator's "Claudia or an admin ..." */

@@ -108,6 +108,8 @@ export async function setGroupPlaces(
   groupId: string,
   places: number | null,
   actor: Actor,
+  /** The run is an intake's, where an empty number is the group size for that course, never no limit: said so in the sentence and History. */
+  onIntake = false,
 ): Promise<PlacesSet | Refusal> {
   const groupRef = db.collection("courseGroups").doc(groupId);
   const runRef = db.collection("courseRuns").doc(runId);
@@ -145,7 +147,7 @@ export async function setGroupPlaces(
     if (group.capacity === places) {
       return { ok: true, changed: false, groupId: group.id, groupName: name, places, floor, message: "" };
     }
-    const message = placesSavedWords(name, places);
+    const message = placesSavedWords(name, places, onIntake);
     tx.update(groupRef, { capacity: places, updatedAt: FieldValue.serverTimestamp() });
     tx.set(
       db.collection(COURSE_AUDIT_COLLECTION).doc(),
@@ -154,7 +156,7 @@ export async function setGroupPlaces(
         run: { id: runId },
         group,
         actor,
-        detail: placesHistoryWords(group.capacity, places),
+        detail: placesHistoryWords(group.capacity, places, onIntake),
         before: { places: group.capacity },
         after: { places },
         emailed: 0,

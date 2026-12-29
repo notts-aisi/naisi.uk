@@ -29,6 +29,23 @@ export function groupSizeOf(group: { capacity: number | null }, peoplePerGroup: 
 }
 
 /**
+ * A GROUP'S SIZE ON A PAGE BESIDE THE PLACING BOARD (All groups, the run
+ * editor's group card, the group's own page): on a run an intake names
+ * (`sizing`, the intake's people in a group), the board's own size
+ * (`groupSizeOf`), so a group with no number of its own reads "N of M" and
+ * "Full" exactly when the board says it is at its size; on every other run
+ * the group's own places, null for no limit, exactly as before.
+ */
+export function groupPlacesOf(group: { capacity: number | null }, sizing: { peoplePerGroup: number | null } | null): number | null {
+  return sizing ? groupSizeOf(group, sizing.peoplePerGroup) : group.capacity;
+}
+
+/** On a run an intake names (`sizing`), the size a group with no number of its own has (the intake's people in a group, else 15); null on every other run. */
+export function courseGroupSizeOf(sizing: { peoplePerGroup: number | null } | null): number | null {
+  return sizing ? groupSizeOf({ capacity: null }, sizing.peoplePerGroup) : null;
+}
+
+/**
  * The places held in one group, as a caller has them: each by its holder's
  * uid, where the caller reads each place (the placing board, All groups), or
  * the run's own stored count of them (`courseGroups.memberCount`, the active

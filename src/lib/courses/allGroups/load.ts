@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { groupCountOf } from "@/lib/applications/intakes/placing/size";
+import { intakeGroupSizing } from "@/lib/applications/intakes/placing/intakeRun";
+import { groupCountOf, groupPlacesOf } from "@/lib/applications/intakes/placing/size";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { placesInGroup } from "@/lib/courses/groupArchive/plan";
 import { registerOwed } from "@/lib/courses/groupArchive/restored";
@@ -45,7 +46,10 @@ import { archivedRowWords, weekCellWords } from "./words";
  * rule: staff the full name), or none, marked "No facilitator yet"; how many
  * are in it against its places as the Groups tab counts them (the people
  * who hold a place in it, `placesInGroup` asked through `groupCountOf`: "8 of
- * 8 · Full", "7 of 8"); and, while the run has dates,
+ * 8 · Full", "7 of 8"), its places read as the placing board reads them on a
+ * run an intake names (`groupPlacesOf`: a group with no number of its own has
+ * the intake's people in a group, else 15) and as its own number everywhere
+ * else ("7" with none); and, while the run has dates,
  * its session in the programme's week ("Met Mon 9 Nov", "Today, 1pm",
  * "Tomorrow, 3pm", "Thu 12 Nov"), by the group's own calendar and the state
  * the group's page gives the week (`weekStateOf`).
@@ -57,7 +61,8 @@ import { archivedRowWords, weekCellWords } from "./words";
  * asked, one group at a time (the archive route's GET).
  *
  * WHAT IS READ, and nothing per group: the run's groups and the run's places
- * (one equality each, so no declared index), and in one batch apiece the
+ * (one equality each, so no declared index), whether an intake names the run
+ * and, if one does, its settings by id (`intakeGroupSizing`), and in one batch apiece the
  * registers of the week's sessions and the accounts the rows name (each
  * addressed by id). No address, no link and no account field leaves this
  * module: the rows are words.
@@ -120,9 +125,10 @@ export async function loadAllGroups(
   input: { run: CourseRunDoc; viewer: NameViewer; now: Date },
 ): Promise<AllGroupsView> {
   const { run, viewer, now } = input;
-  const [groupSnap, placeSnap] = await Promise.all([
+  const [groupSnap, placeSnap, sizing] = await Promise.all([
     db.collection("courseGroups").where("runId", "==", run.id).get(),
     db.collection("courseEnrolments").where("runId", "==", run.id).get(),
+    intakeGroupSizing(db, run.id),
   ]);
   const groups = groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {})).filter((group) => group.runId === run.id);
   const places = placeSnap.docs.map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {})).filter((place) => place.runId === run.id);
@@ -218,14 +224,16 @@ export async function loadAllGroups(
     // The people who hold a place in it, the one count set against a group's places (`groupCountOf`):
     // a facilitator with no place in it is named above and not counted.
     const count = groupCountOf({ holders: placesInGroup({ group, places }).map((place) => place.uid) });
-    const full = group.capacity !== null && count >= group.capacity;
+    // Its size as the placing board reads it on a run an intake names; its own number everywhere else.
+    const size = groupPlacesOf(group, sizing);
+    const full = size !== null && count >= size;
     return {
       id: group.id,
       name: nameOf(group),
       meets: group.session.startTimeLocal ? dayAndTimeWords(group.session.weekday, group.session.startTimeLocal, group.session.durationMinutes) : NO_TIME_YET,
       room: room || campus ? roomLine(room, campus) : null,
       facilitators: facilitators.length > 0 ? facilitators.join(", ") : null,
-      people: full ? `${seatsWords(count, group.capacity)} · ${FULL}` : seatsWords(count, group.capacity),
+      people: full ? `${seatsWords(count, size)} · ${FULL}` : seatsWords(count, size),
       week: weekCell(group),
     };
   });
