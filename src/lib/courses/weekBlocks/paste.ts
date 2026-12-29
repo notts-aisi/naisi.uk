@@ -76,7 +76,7 @@ export function readPastedWeek(input: {
   const chosen = applyWhoChooses(parsed.blocks, input.whoChooses ?? []);
   const merged = mergeWeekIds(input.stored, chosen.blocks, input.mint ?? newWeekItemId);
   const unsettled = finishWeekBlocks(merged.blocks);
-  const finished = settleWeekBlocks(unsettled, input.stored);
+  const finished = settleWeekBlocks(unsettled, input.stored ?? null);
   const problems = [...parsed.problems, ...chosen.problems, ...weekBlocksProblems(finished)];
   if (parsed.weekNumber !== null && parsed.weekNumber !== input.weekNumber) {
     problems.unshift(
