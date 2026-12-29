@@ -140,12 +140,12 @@ const SENDERS = {
   "lib/applications/intakes/byHand/add.ts": {
     does: ["stamps"],
     via: ["stampToldByHand"],
-    why: "Not Publish: a place given by hand once the groups have gone out, emailed with its group, is stamped told (with that group, as Publish stamps a seat) only after that one email went. It never moves anybody and sends nothing itself.",
+    why: "Not Publish: a place given by hand once the groups have gone out, emailed with its group, is stamped told (with that group, as Publish stamps a seat) only after that one email went, or after its mail call threw in a way that may have handed it over; a refusal leaves it untold for Publish. It never moves anybody and sends nothing itself.",
   },
   "lib/applications/intakes/byHand/email.ts": {
     does: ["calls"],
     via: ["sendAddedEmail"],
-    why: "Not Publish: the one email of a place given by hand (\"You have a place on …\"), to that person alone, after which the seat it named the group of is stamped told. Its group's facilitators are not emailed.",
+    why: "Not Publish: the one email of a place given by hand (\"You have a place on …\"), to that person alone, after which, once it went or may have gone, the seat it named the group of is stamped told. Its group's facilitators are not emailed.",
   },
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/add/route.ts": {
     does: ["calls"],

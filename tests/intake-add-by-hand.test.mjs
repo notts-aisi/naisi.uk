@@ -36,9 +36,12 @@
  *  3. The email, exactly, in each form, and its button; the seat it names
  *     the group of stamped told only once it went, left untold when it did
  *     not (the sentence the lead reads says when the groups are published,
- *     which only an admin does), and, when its mail call threw, said to be
- *     an email nobody can vouch for, never sent again, its seat stamped told
- *     so the next publish does not tell them twice.
+ *     which only an admin does), a refusal and a throw known to hand nothing
+ *     over among them (a reply code of 550, a connection never made, a stop
+ *     before the message, a throw while the email is built), and, when its
+ *     mail call threw in any other way, said to be an email nobody can vouch
+ *     for, never sent again, its seat stamped told so the next publish does
+ *     not tell them twice.
  *  4. Who may, and every refusal, each writing nothing.
  *  5. The warnings, each a question with its yes; two presses at once.
  *  6. An admin's marker: asked last, for anybody who is not an admin.
@@ -176,6 +179,7 @@ const TabsLayout = (await w.loadTs(join(HUB, "(tabs)", "layout.tsx"))).default;
 const askEmailLib = await w.lib("applications", "intakes", "whenFree", "askEmail.ts");
 const askTestLib = await w.lib("applications", "intakes", "whenFree", "askTest.ts");
 const timesLib = await w.lib("applications", "intakes", "apply", "timesOnFile.ts");
+const byHandEmail = await w.lib("applications", "intakes", "byHand", "email.ts");
 
 // ---------------------------------------------------------------------------
 // The world
@@ -812,9 +816,94 @@ describe("3. \"Add and email {first name}\": the email, exactly, in each form", 
       words.addedNotEmailedUntold("Ines", false),
       "Added Ines. The email didn’t go, so they haven’t been told their group yet: they will be when the groups are published, or tell them yourself.",
     );
-    assert.equal(words.addedMayHaveGone("Ines"), "Added Ines. Nobody can say whether the email to Ines went, so it won’t be sent again.");
+    // CHANGED ON PURPOSE: the sentence for an email nobody can vouch for ends, as the other two do, with what staff can do.
+    assert.equal(
+      words.addedMayHaveGone("Ines"),
+      "Added Ines. Nobody can say whether the email to Ines went, so it won’t be sent again: tell them yourself.",
+    );
   });
 
+  test("a mail call the mail service refused (a reply code of 550) did not go: the seat stays untold, the didn't-go sentence, the claim let go, as the lead and as an admin", async () => {
+    try {
+      for (const [who, admin] of [["tess", false], ["zach", true]]) {
+        fresh();
+        groupsGoOut();
+        world.mailError = Object.assign(new Error("refused"), { responseCode: 550 });
+        const done = await press(who, { uid: "ines", groupId: GROUP_B, email: true });
+        world.mailError = null;
+        assert.equal(done.status, 200, JSON.stringify(done.body));
+        assert.deepEqual(done.body, { ok: true, emailed: false, said: words.addedNotEmailedUntold("Ines", admin) }, who);
+        const stored = read(seatPath("ines"));
+        const seated = enrolmentsLib.normalizeCourseEnrolment(`${SPRING}__ines`, stored);
+        assert.equal(enrolmentsLib.placementIsTold(seated), false, `${who}: untold, so the next publish of the groups tells them`);
+        assert.equal("toldGroupId" in stored, false, who);
+        const marker = read(appPath("ines")).addedEmail ?? {};
+        assert.deepEqual([marker.claimedAt ?? null, marker.outcome ?? null, "threwAt" in marker], [null, null, false], `${who}: the claim is let go, and nothing says it may have gone`);
+        assert.equal(world.mail.length, 0, who);
+      }
+      // Before the groups go out, the same refusal says to tell them yourself, as any email that did not go does.
+      fresh();
+      world.mailError = Object.assign(new Error("refused"), { responseCode: 550 });
+      const done = await press("tess", { uid: "ines", groupId: GROUP_B, email: true });
+      world.mailError = null;
+      assert.deepEqual(done.body, { ok: true, emailed: false, said: words.addedNotEmailed("Ines") });
+      assert.equal("threwAt" in (read(appPath("ines")).addedEmail ?? {}), false);
+    } finally {
+      world.mailError = null;
+    }
+  });
+
+  test("a thrown mail call is placed by the tree's one reading of a failed send: never reached or stopped before the message did not go; a timeout after it may have gone", async () => {
+    const cases = [
+      ["the mail service was never reached", Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED", syscall: "connect" }), "not-sent"],
+      ["the conversation stopped before the message", Object.assign(new Error("recipient refused"), { code: "EENVELOPE" }), "not-sent"],
+      ["a timeout once the message was offered", Object.assign(new Error("Timeout"), { code: "ETIMEDOUT" }), "may-have-gone"],
+    ];
+    try {
+      for (const [what, error, fate] of cases) {
+        fresh();
+        groupsGoOut();
+        world.mailError = error;
+        const done = await press("zach", { uid: "ines", groupId: GROUP_B, email: true });
+        world.mailError = null;
+        const said = fate === "not-sent" ? words.addedNotEmailedUntold("Ines", true) : words.addedMayHaveGone("Ines");
+        assert.deepEqual(done.body, { ok: true, emailed: false, said }, what);
+        const seated = enrolmentsLib.normalizeCourseEnrolment(`${SPRING}__ines`, read(seatPath("ines")));
+        assert.equal(enrolmentsLib.placementIsTold(seated), fate === "may-have-gone", what);
+        assert.equal(Boolean((read(appPath("ines")).addedEmail ?? {}).threwAt), fate === "may-have-gone", what);
+      }
+    } finally {
+      world.mailError = null;
+    }
+  });
+
+  test("a throw while the email's own words are built, after the claim and before the mail call, hands nothing over: it did not go, the claim is let go and the seat stays untold", async () => {
+    fresh();
+    groupsGoOut();
+    // Placed without an email, then emailed through the add's own sender, with facts that cannot be read.
+    assert.equal((await press("tess", { uid: "ines", groupId: GROUP_B, email: false })).status, 200);
+    let claimedWhenBuilt = null;
+    const added = {
+      uid: "ines", to: "ines@example.com", firstName: "Ines", courseName: "AGI Strategy Fellowship", term: "Spring 2027", emailing: true,
+      tells: { runId: SPRING, groupId: GROUP_B },
+      get facts() {
+        claimedWhenBuilt = Boolean(read(appPath("ines")).addedEmail?.claimedAt);
+        throw new TypeError("a fact of the email could not be read");
+      },
+    };
+    const fate = await byHandEmail.sendAddedEmail(world.db, added, { uid: "tess" }, { termId: TERM, intakeId: INTAKE });
+    // Not "may have gone": the mail call never began, so nothing can have reached them. The tree's reading of a failed
+    // send would call this throw unknown (it carries no reply code), which is why the email is built before it.
+    assert.equal(claimedWhenBuilt, true, "it threw after the claim");
+    assert.equal(fate, "not-sent");
+    assert.equal(world.mail.length, 0);
+    const marker = read(appPath("ines")).addedEmail ?? {};
+    assert.deepEqual([marker.claimedAt ?? null, marker.outcome ?? null, "threwAt" in marker], [null, null, false]);
+    const seated = enrolmentsLib.normalizeCourseEnrolment(`${SPRING}__ines`, read(seatPath("ines")));
+    assert.equal(enrolmentsLib.placementIsTold(seated), false, "untold, so the next publish of the groups tells them");
+  });
+
+  // A mail call that threw in a way the tree's reading cannot place (here a plain error with no reply code) is as built.
   test("a mail call that threw may have gone: said so, never sent again, and the seat its email named is stamped told, so the next publish does not tell them twice", async () => {
     for (const who of ["tess", "zach"]) {
       fresh();

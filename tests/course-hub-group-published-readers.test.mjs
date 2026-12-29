@@ -119,16 +119,19 @@ const READERS = {
     why:
       "giving a place by hand reads the person's own seat on the intake's run by id, only to refuse somebody already on it, " +
       "whose place there ended or who facilitates there, and writes a first placement through the one writer; its answer " +
-      "names no group of anybody's, and it shows nobody a placement. Once the email that named their group went, it " +
-      "stamps that seat told, asking placementIsTold first so a seat told already is left as it is",
+      "names no group of anybody's, and it shows nobody a placement. Once the email that named their group went, or its " +
+      "mail call threw in a way that may have handed it over (never for a refusal or a throw known to hand nothing over, " +
+      "which leave the seat for the next publish), it stamps that seat told, asking placementIsTold first so a seat told " +
+      "already is left as it is",
   },
   "lib/applications/intakes/byHand/find.ts": {
     kind: "staff",
     proof: ["const seat = seatStanding(seatDoc && seatDoc.uid === hit.uid ? seatDoc : null);"],
     why:
       "finding an account for Add somebody, for an admin or the intake's lead alone (asked by the route first): each found " +
-      "person's seat on the run, read by id only to say where they stand (\"Already on this course.\", or that their place " +
-      "there has ended), never which group, so no placement is shown",
+      "person's seat on the run, read by id only to say where they stand (\"Already on this course.\", that their place " +
+      "there has ended, or, for a facilitator's own seat, the add's sentence that they facilitate a group on the course), " +
+      "never which group, so no placement is shown",
   },
   "lib/applications/intakes/decide/reverse.ts": {
     kind: "writer",

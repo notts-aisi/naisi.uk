@@ -192,7 +192,7 @@ const WRITERS = {
   },
   "src/lib/applications/intakes/byHand/add.ts#stampToldByHand": {
     asks: false,
-    why: "stamps one seat told once the email that named its group went, after the add's own transaction asked the term; it writes no term, intake, setting or application, only that seat's told stamp, as Publish writes one after its email",
+    why: "stamps one seat told once the email that named its group went, or its mail call threw in a way that may have handed it over (never for a refusal), after the add's own transaction asked the term; it writes no term, intake, setting or application, only that seat's told stamp, as Publish writes one after its email",
   },
   "src/lib/applications/intakes/placing/holdBack.ts#setHeldBack": {
     asks: "in-transaction",

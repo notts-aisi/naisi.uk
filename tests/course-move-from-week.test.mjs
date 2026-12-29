@@ -300,7 +300,7 @@ describe("2. every other writer of a place's group", () => {
     // ADDED (December 2026), with a place given by hand.
     "lib/applications/intakes/byHand/add.ts": {
       changesGroup: false,
-      why: "giving a place by hand writes the group its email told somebody about beside its stamp, as Publish does, once that email went; it never moves anybody (the first placement is the one writer of a first placement's)",
+      why: "giving a place by hand writes the group its email told somebody about beside its stamp, as Publish does, once that email went or its mail call threw in a way that may have handed it over (never for a refusal); it never moves anybody (the first placement is the one writer of a first placement's)",
     },
   };
 
