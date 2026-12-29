@@ -278,12 +278,14 @@ export function handedTaskDone(task: HandedTask, isTicked: (itemId: string) => b
  * ONCE THE SESSION HAS HAPPENED, ONE RULE FOR DONE. Before the session the
  * person is due at that week, a talk's ready mark ("Ready for my talk") is
  * something to do on their own pages, as it always was; the done that staff
- * pages and the reminders read (`weekDone`) never asks it. Once that session
- * has started (`sessionHasStarted`, `weekWork/model.ts`: the one moment late
- * is told against, `weekDueOf`), a mark NOT ticked counts towards done
- * nowhere: a task or a section no longer needs a talk the person did not mark
- * themselves ready for, so a week whose only open item is that mark is done,
- * on the person's own pages as for staff.
+ * pages and the reminders read (`weekDone`) never asks it. Once their
+ * group's session that week has happened (`sessionHeldOf`,
+ * `weekWork/pageFacts.ts`: the session they are due at has started, the one
+ * moment late is told against, `weekDueOf`; or it had started before they
+ * were told their group), a mark NOT ticked counts towards done nowhere: a
+ * task or a section no longer needs a talk the person did not mark themselves
+ * ready for, so a week whose only open item is that mark is done, on the
+ * person's own pages as for staff.
  *
  * A row that needed nothing but that mark then has nothing anybody could
  * finish: it is left out of the count and carries no Done or Next mark, as a
@@ -291,8 +293,8 @@ export function handedTaskDone(task: HandedTask, isTicked: (itemId: string) => b
  * "7 of 7" beside a mark not ticked. A mark that WAS ticked stays counted and
  * Done exactly as before the session, so nobody's Done goes away, and the
  * total after the session can differ between two people. What can be pressed
- * does not change. With no such session (no group yet, joined late, no
- * session to date) it has not happened, and the mark counts as it always did.
+ * does not change. With no session to have happened (no group yet, or no
+ * session to date that week) the mark counts as it always did.
  *
  * Every page that works out a person's own done hands each row's needs
  * through here: the week page, the programme page's This week card and its

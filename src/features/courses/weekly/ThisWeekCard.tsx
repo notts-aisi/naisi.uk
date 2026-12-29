@@ -68,7 +68,7 @@ type Props = {
   countableIds: readonly string[];
   /** A week written as blocks: its tasks, as the overview hands them. Null on any other week. */
   thisWeek?: OverviewThisWeek | null;
-  /** The session the reader is due at that week has started: a talk's ready mark not ticked no longer counts (`handedAfterSession`). */
+  /** The reader's group's session that week has happened (`sessionHeldOf`): a talk's ready mark not ticked no longer counts (`handedAfterSession`). */
   sessionHeld?: boolean;
   /** The week's page is open to the reader: it is published. */
   open: boolean;

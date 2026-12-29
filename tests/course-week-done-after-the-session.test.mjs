@@ -11,30 +11,36 @@
  *
  * Before the session somebody is due at that week, a talk's ready mark
  * ("Ready for my talk") is something to do on their own pages, as it always
- * was. Once that session has started (the moment late is told against), a
- * mark NOT ticked counts towards done nowhere (`neededAfterSession` in
- * `src/lib/courses/weekBlocks/progress.ts`): a week whose only open item is
- * that mark is done on the person's own pages, as staff pages and the
- * reminders have always said. A row that needed nothing but that mark is left
- * out of the count and carries no Done or Next mark. A mark that WAS ticked
- * stays counted and Done. What can be pressed, staff counts and the
- * reminders do not change.
+ * was. Once their group's session that week has happened (`sessionHeldOf`:
+ * the moment late is told against has passed, or the session had started
+ * before they were told their group), a mark NOT ticked counts towards done
+ * nowhere (`neededAfterSession` in `src/lib/courses/weekBlocks/progress.ts`):
+ * a week whose only open item is that mark is done on the person's own
+ * pages, as staff pages and the reminders have always said. A row that needed
+ * nothing but that mark is left out of the count and carries no Done or Next
+ * mark. A mark that WAS ticked stays counted and Done. What can be pressed,
+ * staff counts and the reminders do not change.
  *
  *  0. THE LIST'S ONE LINE, and what finishes a section in its own head, for
  *     a participant, a facilitator taking part as themselves and staff with
  *     no place; a week with its own table as it always was.
- *  1. THE RULE, pure: what a row needs before and after.
+ *  1. THE RULE, pure: what a row needs before and after, and whether the
+ *     session has happened.
  *  2. A WEEK IN SECTIONS whose case study's mark is the only thing left:
  *     before the session not done, as today; after it done, on the week page,
  *     the programme page's card and list of weeks, Home and the progress
  *     page. With another section open, not done. The mark ticked. A section
  *     holding a pitch with something else. Staff counts and what a reminder
  *     lists: as today, before and after.
- *  3. THE SAME WEEK WITH ITS OWN THIS WEEK TABLE covering the case study.
+ *  3. THE SAME WEEK WITH ITS OWN THIS WEEK TABLE covering the case study, and
+ *     a table row holding a pitch beside a reading.
  *  4. WHOSE SESSION DECIDES: a visit to another group's session that week
- *     (the session they go to), a facilitator taking part as themselves, and
- *     somebody with no session that week (the mark counts as today).
- *  5. THE GUARD: every file that works out a person's own done asks the rule.
+ *     (the session they go to), a facilitator taking part as themselves,
+ *     somebody told their group after the session started (it still
+ *     happened), and somebody with no session to date (the mark counts as
+ *     today).
+ *  5. THE GUARD: every file that works out a person's own done asks the rule,
+ *     and asks whether the session has happened in one place.
  *
  * The world is `tests/lib/packsAndCasesWorld.mjs`: AGI Strategy in week 3,
  * Group B (Chloe, Farah, Kofi; Rahul and Sofia facilitating) meets on
@@ -46,7 +52,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, mock, test } from "node:test";
-import { C, NOW, RUN, W3, blockWeekDoc, makePacksAndCasesWorld, packsSeed, textOf, weekBlocksFor } from "./lib/packsAndCasesWorld.mjs";
+import { B, C, NOW, RUN, W3, blockWeekDoc, makePacksAndCasesWorld, packsSeed, textOf, weekBlocksFor } from "./lib/packsAndCasesWorld.mjs";
 import { walkSource } from "./lib/functionScan.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
@@ -61,6 +67,7 @@ const rowsLib = await w.loadTs(join("lib", "courses", "weekBlocks", "thisWeekRow
 const weekEmails = await w.loadTs(join("lib", "courses", "weekEmails", "model.ts"));
 const weekEmailWords = await w.loadTs(join("lib", "courses", "weekEmails", "words.ts"));
 const sectionWords = await w.loadTs(join("lib", "courses", "weekBlocks", "sectionWords.ts"));
+const pageFacts = await w.loadTs(join("lib", "courses", "weekWork", "pageFacts.ts"));
 
 /** The progress page's module, loaded with only the browser's doors stood in, as its own suite loads it. */
 const css = "export default new Proxy({}, { get: (_, name) => String(name) });";
@@ -247,6 +254,24 @@ describe("1. the rule: what a row needs, before and after the session", () => {
     assert.equal(progress.taskDone(after, { isTicked: () => true, isReady: ready }), true);
     // Two talks, one ticked: only the one not ticked goes.
     assert.deepEqual(progress.neededAfterSession({ ...talkOnly, talkIds: ["t1", "t2"] }, true, ready).talkIds, ["t1"]);
+  });
+
+  test("whether the session has happened: the session they are due at has started, or it had before they were told their group", () => {
+    const later = new Date("2027-01-01T00:00:00Z");
+    // No group, or no session to date that week: nothing has happened, however late it is.
+    assert.equal(pageFacts.sessionHeldOf(null, later), false);
+    assert.equal(pageFacts.sessionHeldOf({ dueAt: null, dueBy: "no-group" }, later), false);
+    assert.equal(pageFacts.sessionHeldOf({ dueAt: null, dueBy: "undated" }, later), false);
+    // Told their group after its session that week had started: no moment late is told against, and the
+    // session still happened, before they were told.
+    assert.equal(pageFacts.sessionHeldOf({ dueAt: null, dueBy: "joined-late" }, new Date(NOW)), true);
+    // A session to date: from its start, the very moment `sessionHasStarted` reads, cancelled or not.
+    for (const dueBy of ["session", "cancelled"]) {
+      const work = { dueAt: "2026-11-17T18:00:00.000Z", dueBy };
+      assert.equal(pageFacts.sessionHeldOf(work, new Date("2026-11-17T17:59:59Z")), false, dueBy);
+      assert.equal(pageFacts.sessionHeldOf(work, new Date("2026-11-17T18:00:00Z")), true, dueBy);
+      assert.equal(pageFacts.sessionHeldOf(work, new Date(AFTER)), model.sessionHasStarted(pageFacts.dueOfWire(work), new Date(AFTER)));
+    }
   });
 
   test("tasks as the overview hands them: only their needs change, only after, and by the marks they hand", () => {
@@ -447,18 +472,38 @@ describe("4. the session the person is due at decides, and with none the mark co
     assert.ok(railOf((await w.weekPage("rahul", 3, EVERYTHING_BUT_THE_MARK)).html).includes("2 of 2 sections done"));
   });
 
-  test("somebody with no session that week (told their group once it had started): the mark counts as it always did", async () => {
+  test("somebody told their group once its session had started: the session still happened, so the mark not ticked counts for nothing", async () => {
     seedWeek(sectionsWeek());
     givenPackAndCase("chloe");
     const seat = `courseEnrolments/${RUN.agi}__chloe`;
     w.world.db.seed(seat, { ...w.world.db.read(seat), allocatedEmailAt: new Date("2026-11-17T18:30:00Z") });
     w.at(AFTER);
     const week = (await w.overview("chloe")).body.weeks.find((each) => each.weekNumber === 3);
+    // Nothing of theirs is late that week: no moment late is told against.
     assert.deepEqual([week.work.dueAt, week.work.dueBy], [null, "joined-late"]);
+    // CHANGED ON PURPOSE: it read "2 of 3", with the case study not done, for good. The group's session that
+    // week took place, whenever they were told, so the week is done on their pages as staff pages read it.
+    const rail = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
+    assert.ok(rail.includes("2 of 2 sections done"), rail);
+    assert.ok(!rail.includes("Not done"), rail);
+    assert.doesNotMatch(caseRowOf(rail), /Next|Done/);
+    const home = await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK);
+    assert.match(weekThreeRow(home.text), /Tue 17 Nov · Done/);
+    assert.deepEqual(await progressOf("chloe", EVERYTHING_BUT_THE_MARK), [2, 2]);
+  });
+
+  test("somebody whose group has no session to date that week: the mark counts as it always did", async () => {
+    seedWeek(sectionsWeek());
+    givenPackAndCase("chloe");
+    // Group B's time taken away: no session to date, so nothing has happened, however late it is.
+    const group = `courseGroups/${B}`;
+    w.world.db.seed(group, { ...w.world.db.read(group), session: null });
+    w.at(AFTER);
+    const week = (await w.overview("chloe")).body.weeks.find((each) => each.weekNumber === 3);
+    assert.deepEqual([week.work.dueAt, week.work.dueBy], [null, "undated"]);
     const rail = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
     assert.ok(rail.includes("2 of 3 sections done"), rail);
     assert.ok(rail.includes("Not done yet: Your case study"), rail);
-    assert.match(weekThreeRow((await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK)).text), /Not done/);
   });
 
   test("somebody only reading (an admin with no place) reads no count, before or after", async () => {
@@ -516,6 +561,42 @@ describe("5. the guard: every page that works out a person's own done asks the o
     }
     assert.deepEqual(defined, ["lib/courses/weekBlocks/progress.ts"]);
     const runHome = stripSource(readFileSync(join(SRC, "features", "courses", "RunHome.tsx"), "utf8"));
-    assert.match(runHome, /<ThisWeekCard[^>]*sessionHeld=\{sessionHasStarted\(dueOfWire\(thisDoc\?\.work \?\? null\), now\)\}/s);
+    assert.match(runHome, /<ThisWeekCard[^>]*sessionHeld=\{sessionHeldOf\(thisDoc\?\.work \?\? null, now\)\}/s);
+  });
+
+  /** Files that ask the rule and are handed whether the session has happened by their caller, each with who asks. */
+  const HANDED_THE_FACT = new Map([["features/courses/weekly/ThisWeekCard.tsx", "the programme page (RunHome.tsx) asks sessionHeldOf and hands the card its answer"]]);
+
+  test("whether the session has happened is asked in one place, by every page that asks the rule", () => {
+    const ASKS_HELD = /\bsessionHeldOf\(/;
+    const defined = [];
+    const unasked = [];
+    const asking = new Set();
+    for (const file of walkSource(SRC)) {
+      const raw = readFileSync(file, "utf8");
+      if (/export function sessionHeldOf\b/.test(raw)) defined.push(rel(file));
+      const code = stripSource(raw);
+      // Nobody works the moment out for themselves: that misses somebody told their group after it started.
+      assert.doesNotMatch(code, /sessionHasStarted\(\s*dueOfWire\(/, `${rel(file)} works out whether the session has happened without sessionHeldOf`);
+      if (!ASKS.test(code) || rel(file) === "lib/courses/weekBlocks/progress.ts") continue;
+      asking.add(rel(file));
+      if (!ASKS_HELD.test(code) && !HANDED_THE_FACT.has(rel(file))) unasked.push(rel(file));
+    }
+    assert.deepEqual(defined, ["lib/courses/weekWork/pageFacts.ts"]);
+    assert.deepEqual(unasked, [], "these ask the rule after the session without asking whether it has happened (`sessionHeldOf`)");
+    for (const [path, why] of HANDED_THE_FACT) {
+      assert.ok(asking.has(path), `listed and no longer asks the rule: ${path}`);
+      assert.ok(why.trim().length > 20, `no reason given for ${path}`);
+    }
+    // The week page, the programme page's list of weeks and its card's caller, Home's card and the progress page.
+    for (const path of [
+      "features/courses/weekBlocks/BlockWeek.tsx",
+      "features/courses/weekly/weekRows.ts",
+      "features/courses/RunHome.tsx",
+      "app/(app)/dashboard/HomeProgramme.tsx",
+      "app/(app)/learn/[runId]/progress/ProgressBody.tsx",
+    ]) {
+      assert.match(stripSource(readFileSync(join(SRC, ...path.split("/")), "utf8")), ASKS_HELD, path);
+    }
   });
 });

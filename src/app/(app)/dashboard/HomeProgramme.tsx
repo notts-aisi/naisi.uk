@@ -43,8 +43,7 @@ import { londonDateKey } from "@/lib/courses/weekPlan";
 import { weekDocId } from "@/lib/firestore/courses";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { handedAfterSession, handedTasksDone } from "@/lib/courses/weekBlocks/progress";
-import { sessionHasStarted } from "@/lib/courses/weekWork/model";
-import { dueOfWire } from "@/lib/courses/weekWork/pageFacts";
+import { sessionHeldOf } from "@/lib/courses/weekWork/pageFacts";
 import { sectionsDoneWords } from "@/lib/courses/weekBlocks/sectionWords";
 import { blockTickItemsOf } from "@/features/courses/weekBlocks/tickItems";
 import { ArrowRight } from "./icons";
@@ -204,10 +203,10 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
 
   // A week written as blocks counts This week's tasks; any other week, its
   // readings and checklist, as it always has.
-  // Once the session they are due at that week has started, a talk's ready mark not ticked no longer counts.
+  // Once their group's session that week has happened (`sessionHeldOf`), a talk's ready mark not ticked no longer counts.
   const tasks = handedAfterSession(
     (doc?.thisWeek?.rows ?? []).flatMap((row) => (row.type === "task" ? [row] : [])),
-    sessionHasStarted(dueOfWire(doc?.work ?? null), new Date()),
+    sessionHeldOf(doc?.work ?? null, new Date()),
   );
   const byTasks = doc?.thisWeek ? handedTasksDone(tasks, ticks.isDone) : null;
   const countable = doc?.countableIds ?? [];

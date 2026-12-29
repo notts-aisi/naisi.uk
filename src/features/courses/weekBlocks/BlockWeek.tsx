@@ -128,8 +128,8 @@ import {
 import type { OwnFeedbackCard } from "@/lib/courses/feedback/model";
 import { FEEDBACK_HEADING, feedbackLinkWords } from "@/lib/courses/feedback/words";
 import WeekFeedback, { FEEDBACK_ANCHOR } from "../feedback/WeekFeedback";
-import { sessionHasStarted, weekDone, weekWorkStateOf, weekWritingNeeds, type WeekDue, type WeekWorkWire } from "@/lib/courses/weekWork/model";
-import { dueOfWire, latestOf, restOfWeekOnceSent } from "@/lib/courses/weekWork/pageFacts";
+import { weekDone, weekWorkStateOf, weekWritingNeeds, type WeekDue, type WeekWorkWire } from "@/lib/courses/weekWork/model";
+import { dueOfWire, latestOf, restOfWeekOnceSent, sessionHeldOf } from "@/lib/courses/weekWork/pageFacts";
 import { allTickedWords, ownWorkWords, sessionMetWords, untilWhenWords } from "@/lib/courses/weekWork/words";
 import WeekStatus from "./WeekStatus";
 import { WeekSavesProvider, useWeekSaves } from "./weekSaves";
@@ -503,9 +503,10 @@ export default function BlockWeek({
   // rows of a This week its author wrote, or on a week in sections each section. Done, the box above the week
   // and the line under Send all read it, so the page and every other reader agree.
   const taskNeedsList = weekTaskNeeds(blocks);
-  // Once the session they are due at has started, a talk's ready mark not ticked no longer counts towards done:
-  // every count and mark on this page asks what a row needs through the one rule (`neededAfterSession`).
-  const sessionHeld = sessionHasStarted(due, now);
+  // Once their group's session that week has happened (`sessionHeldOf`), a talk's ready mark not ticked no
+  // longer counts towards done: every count and mark on this page asks what a row needs through the one rule
+  // (`neededAfterSession`).
+  const sessionHeld = sessionHeldOf(work, now);
   const neededNow = (needs: TaskNeeds): TaskNeeds => neededAfterSession(needs, sessionHeld, state.isReady ?? (() => false));
   const counts = tasksDone(taskNeedsList.map(neededNow), state);
 

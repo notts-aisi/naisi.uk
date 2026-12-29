@@ -12,8 +12,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import type { OverviewPayload } from "@/app/api/courses/runs/[runId]/overview/route";
 import { getClientDb } from "@/lib/firebase/client";
 import { handedAfterSession, handedTasksDone } from "@/lib/courses/weekBlocks/progress";
-import { sessionHasStarted } from "@/lib/courses/weekWork/model";
-import { dueOfWire } from "@/lib/courses/weekWork/pageFacts";
+import { sessionHeldOf } from "@/lib/courses/weekWork/pageFacts";
 import { normalizeCourseWeek } from "@/lib/firestore/courses";
 import useRunOverview from "@/features/courses/useRunOverview";
 import useRunProgress from "@/features/courses/useRunProgress";
@@ -209,10 +208,10 @@ export function progressRows(input: {
       for (const itemId of items) {
         if (byItemId.get(itemId)?.completed) completed += 1;
       }
-      // Once the session they are due at that week has started, a talk's ready mark not ticked no longer counts.
+      // Once their group's session that week has happened (`sessionHeldOf`), a talk's ready mark not ticked no longer counts.
       const tasks = handedAfterSession(
         (week.thisWeek?.rows ?? []).flatMap((row) => (row.type === "task" ? [row] : [])),
-        sessionHasStarted(dueOfWire(week.work), now),
+        sessionHeldOf(week.work, now),
       );
       const byTasks = week.thisWeek
         ? handedTasksDone(tasks, (itemId) => byItemId.get(itemId)?.completed === true)
