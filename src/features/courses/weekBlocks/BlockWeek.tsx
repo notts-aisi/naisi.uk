@@ -775,6 +775,7 @@ export default function BlockWeek({
                   openFor: handInOpenFor,
                   readers: handInReaders,
                 },
+                pairs,
               })
             }
           />
@@ -1650,6 +1651,8 @@ type ChildContext = {
   fillInReaders: (title: string) => string;
   /** A task's and a link box's: who the link must open for, and who reads what is left there. */
   handIn: { openFor: readonly string[]; readers: string };
+  /** The reader's own pairs, as the top of the week is handed them: an In the session inside a section draws its own. */
+  pairs: readonly OwnPair[];
 };
 
 type AnswerReaders = { kind: "facilitators"; names: string[]; alsoRead?: string[] } | { kind: "lead"; leadName: string | null };
@@ -1859,9 +1862,9 @@ function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext)
           />
         ),
       };
-    // In the session and Go further inside a section are drawn as at the top of a week; neither asks anything.
+    // In the session and Go further inside a section are drawn as at the top of a week, the reader's own pair with it; neither asks anything.
     case "inTheSession":
-      return { used: 1, node: <InTheSession block={child} pairs={[]} /> };
+      return { used: 1, node: <InTheSession block={child} pairs={ctx.pairs.filter((pair) => pair.blockId === child.id)} /> };
     case "goFurther":
       return { used: 1, node: <GoFurther block={child} /> };
     // Drawn by a later page: a table.
