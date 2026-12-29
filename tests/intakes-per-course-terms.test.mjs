@@ -808,9 +808,12 @@ describe("adding a course to a term", () => {
     );
 
     const run = world.db.read(`courseRuns/${runId}`);
+    // CHANGED ON PURPOSE: the run is made with no first day ("" where it held the term's first day, 2027-04-26):
+    // its first day is the intake's week 1, written onto it when that is saved, and nothing may count from a day
+    // nobody set.
     assert.deepEqual(
       [run.courseId, run.label, run.status, run.startDate, run.academicYear, run.enrolMode, run.authorUid, run.channel],
-      [COURSE.tais, "Summer 2027", "draft", "2027-04-26", "2026/27", "admissions", "zach", `cohort:${runId}`],
+      [COURSE.tais, "Summer 2027", "draft", "", "2026/27", "admissions", "zach", `cohort:${runId}`],
     );
 
     const settings = world.db.read(`intakeSettings/${termId}__${intakeId}`);

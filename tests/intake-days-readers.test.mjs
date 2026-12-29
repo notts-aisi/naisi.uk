@@ -22,6 +22,10 @@
  *    intake's own code that names the run's `startDate` is listed with what
  *    it does with it, both ways, and the one place it is read as a week 1 is
  *    the combined form's, where it is that form's own.
+ *    The places that ACT on such a run for people outside staff (Publish, the
+ *    register reminder, the unmarked-registers card) each ask which runs wait
+ *    for their intake's week 1, and are listed, both ways (2b); a new
+ *    intake's run is made with no first day, never its term's again.
  * 3. THE WORDS, AS A TABLE. Every function a row names as turning one of the
  *    days into words is called with the days missing, and every string it
  *    hands back is read for an empty day, the bad strings above, and today.
@@ -90,8 +94,15 @@ const READERS = {
     days: ["applyBy", "groupsGoOutOn", "groupsOutOn", "resultsBy", "week1"],
     audience: "staff",
     says:
-      "makes a new intake with none of the four, opens it with only the apply-by day, refuses a set week 1 being cleared, and compares only days that are set (daysOutOfOrder); its refusals are a lead's or an admin's to read",
-    why: "the writer of an intake and of the day its groups go out; the run's first day it makes is the term's (the class held in section 2)",
+      "makes a new intake with none of the four and its run with no first day, opens it with only the apply-by day, refuses a set week 1 being cleared, and compares only days that are set (daysOutOfOrder); its refusals are a lead's or an admin's to read",
+    why: "the writer of an intake and of the day its groups go out (the run's first day it makes is held in section 2b)",
+  },
+  "src/lib/applications/intakes/weekOneWait.ts": {
+    days: ["week1"],
+    audience: "none",
+    says:
+      "a run whose intake has no week 1 set is in the set it hands back: Publish reads that run as having no first day and refuses, and the two register jobs skip it",
+    why: "the one place Publish and the register jobs learn which runs wait for their intake's week 1 (section 2 lists who asks it)",
   },
   "src/lib/applications/intakes/dayOrder.ts": {
     days: ["groupsOutOn", "resultsBy", "week1"],
@@ -594,7 +605,7 @@ const INTAKE_TREES = [
 const RUN_START_READERS = {
   "src/lib/applications/intakes/view.ts": "a combined form's week 1 is its run's own first day; a per-course intake's is its own entry's, and the run's is handed in only for its status",
   "src/lib/applications/intakes/stands.ts": "reads the run's calendar only through `dated`, which empties it while the intake's own week 1 is not set",
-  "src/lib/applications/intakes/write.ts": "makes a new intake's run with the term's first day, and writes a saved week 1 onto the run",
+  "src/lib/applications/intakes/write.ts": "makes a new intake's run with no first day (`NEW_INTAKE_RUN_START`), and writes a saved week 1 onto the run",
   "src/lib/applications/intakes/home/standing.ts": "hands the run's first day to the intake's view for its status and to stands.ts, which reads it through `dated`",
   "src/lib/applications/intakes/setUp/load.ts": "hands the run to the intake's view for its status; the view's week 1 is the entry's",
   "src/lib/applications/intakes/load.ts": "hands each run to the intake's view for its status",
@@ -637,6 +648,42 @@ describe("2. the run's first day is never an intake's week 1", () => {
     }
     const weekOne = stands.slice(stands.indexOf("export function weekOneDay("));
     assert.match(weekOne.slice(0, 200), /if \(!isSet\(facts\.week1\)\) return null;/, "week 1 is null while the intake's own is not set");
+  });
+});
+
+/**
+ * EVERY PLACE THAT ACTS ON A RUN FOR PEOPLE OUTSIDE STAFF AND ASKS WHETHER ITS
+ * INTAKE'S WEEK 1 IS SET, by the one question (`readRunsAwaitingWeekOne`),
+ * both ways: a new caller says what it stops, and an entry whose file no
+ * longer asks fails.
+ */
+const WEEK_ONE_STOPS = {
+  "src/lib/courses/allocationPublish.ts":
+    "Publish: a run waiting for its intake's week 1 is read with no first day, so no email names a session, and every press is refused in the sentence that says where week 1 is set",
+  "src/lib/scheduler/jobs/registerReminders.ts":
+    "the register reminder skips a run waiting for its intake's week 1, so no facilitator is chased about a session dated from a day nobody set",
+  "src/lib/scheduler/jobs/unmarkedRegisters.ts":
+    "the unmarked-registers card skips a run waiting for its intake's week 1, so no lead or admin is given a card about such a session",
+};
+
+describe("2b. the stops: a run waiting for its intake's week 1 is acted on by nothing outside staff", () => {
+  test("every file that asks which runs wait is listed, both ways, with what it stops", () => {
+    const asking = [];
+    for (const file of walkSource(SRC)) {
+      const code = stripSource(readFileSync(file, "utf8"));
+      if (/\breadRunsAwaitingWeekOne\s*\(/.test(code) && !rel(file).endsWith("intakes/weekOneWait.ts")) asking.push(rel(file));
+    }
+    assert.deepEqual(asking.sort(), Object.keys(WEEK_ONE_STOPS).sort(), "a file asks which runs wait for their intake's week 1 and says nothing of what it stops, or a listed one no longer asks");
+    for (const [file, why] of Object.entries(WEEK_ONE_STOPS)) assert.ok(why.length > 40, `${file} needs its reason`);
+  });
+
+  test("a new intake's run is made with no first day, and never with the term's again", () => {
+    const write = stripSource(readFileSync(join(REPO_ROOT, "src/lib/applications/intakes/write.ts"), "utf8"), { keepStrings: true });
+    const adding = write.slice(write.indexOf("export async function addCourseToTerm("), write.indexOf("export function shortNameFrom("));
+    assert.ok(adding.length > 500, "addCourseToTerm was not found");
+    assert.match(adding, /startDate:\s*NEW_INTAKE_RUN_START,/, "the run is made with NEW_INTAKE_RUN_START");
+    assert.doesNotMatch(adding, /startDate:\s*[^,\n]*startsOn/, "the run takes the term's first day as its own again");
+    assert.match(write, /export const NEW_INTAKE_RUN_START = "";/, "a new intake's run's first day is none");
   });
 });
 

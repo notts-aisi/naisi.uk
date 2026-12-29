@@ -55,7 +55,8 @@ const COMPOSERS = {
 // Every problem each composer knows
 // ---------------------------------------------------------------------------
 
-const NO_FIRST = ["no-start-date", "no-taught-week", "no-session-time"];
+// "week-one-not-set": an intake's run while the intake has no week 1, said where the day is set.
+const NO_FIRST = ["week-one-not-set", "no-start-date", "no-taught-week", "no-session-time"];
 const ONE = [{ name: "Group C" }];
 const SEVERAL = [{ name: "Group C" }, { name: "Group D" }];
 const UNNAMED = [{ name: "" }];
@@ -162,6 +163,10 @@ describe("1. every sentence that stops a press, for an admin and for a lead", ()
     assert.equal(
       lead("This run has no start date, so nobody can be told when their first session is. Set the start date on the run, then publish again."),
       "This run has no start date, so nobody can be told when their first session is. Ask an admin to set the start date on the run, then to publish.",
+    );
+    assert.equal(
+      lead("Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in Settings under Dates, then publish again."),
+      "Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in Settings under Dates, then ask an admin to publish.",
     );
     assert.equal(
       lead("This run’s plan has no taught week, so there is no first session to tell anybody about. Add a week to the run’s plan, then publish again."),
