@@ -3,7 +3,7 @@
  * `PUT /api/courses/runs/[runId]/weeks/[weekId]/save`, driven as every kind
  * of caller on AGI Strategy's run (`tests/lib/memberPagesWorld.mjs`), with
  * week 3 written as blocks (`tests/lib/weekBlocksFixture.mjs`) and people's
- * work on it: Chloe's tick on Part 1's first source and her reflection,
+ * work on it: Chloe's tick on Part 1's first source and Chloe's reflection,
  * Farah's written answer, sent, and Kofi's pick in Part 5's Choose one. Week
  * 4 is a week in sections whose tasks Kofi has finished one of; week 5 is
  * written as blocks and published to nobody.
@@ -1304,7 +1304,7 @@ describe("12. a Save asks before anything a person made would stop being shown w
     assert.equal(everything(), before, "nothing written");
     const saved = await save("zach", move, { extra: { confirmTakesOut: asked.body.confirm } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    assert.deepEqual(workRows(), rows, "Farah's words, both boxes, kept on her answer's row");
+    assert.deepEqual(workRows(), rows, "Farah's words, both boxes, kept on Farah's answer's row");
   });
 
   test("a written answer in one box turned into labelled boxes once somebody wrote in it is refused in words that say what to do; before anybody has, it saves", async () => {
