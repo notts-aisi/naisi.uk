@@ -7,6 +7,7 @@ import * as W from "@/features/applications/applyIntake/words";
 import { VIEW_AS_NOTICE } from "@/features/applications/viewAsNotice";
 import { loadApplyContext, readerOf } from "@/lib/applications/intakes/apply/context";
 import { loadApplyPage } from "@/lib/applications/intakes/apply/view";
+import { SEE_YOUR_PLACE } from "@/lib/applications/intakes/byHand/words";
 import { termRefusesWrites } from "@/lib/applications/intakes/writable";
 import { intakeTaking } from "@/lib/applications/intakes/apply/window";
 import { formatRoundDate } from "@/lib/admissions/window";
@@ -33,6 +34,11 @@ import form from "@/features/applications/apply/form.module.css";
  *
  * A VIEW-AS SESSION sees the existing notice and nothing of the member's: the
  * check is made before the first read of anything of theirs.
+ *
+ * SOMEBODY HOLDING A PLACE the page shows them (reached in a way
+ * `@/lib/applications/intakes/apply/placeCard` turns on: a place given by
+ * hand) reads that place, "You have a place on {course}, {term}.", and "See
+ * your place" to their own page for it.
  */
 
 export const dynamic = "force-dynamic";
@@ -109,6 +115,8 @@ export default async function ApplyIntakePage({ params }: Params) {
     now,
   );
   if (page.state === "missing") return missing;
+  // Their place, said as the email that gave it says it, and their own page for it: no other sentence.
+  if (page.state === "place") return <ApplyCard title={page.title} actions={[{ href: page.href, label: SEE_YOUR_PLACE }]} />;
   if (page.state === "no-profile") {
     return (
       <ApplyCard title={W.NO_PROFILE_TITLE} actions={[{ href: `/register?next=${next}`, label: W.NO_PROFILE_GO }]}>

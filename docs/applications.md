@@ -3439,7 +3439,13 @@ leaves it out); the places count it, as coming; People reads it as "Coming", nob
 Offers view as Not read, Accepted, Accepted; the placing readers hold it as coming (asking no answer), so "Ask N
 people" reaches them and the page it links to (`/free`) opens, saving into their own availability record from blank;
 the person's own page says email 1's sentences but its last and takes "I can't make it" alone, and their list and Home
-say email 1's subject as a sentence, never "News on your application". The intake's home never counts it as an
+say email 1's subject as a sentence, never "News on your application". The course's apply page (`/apply/<term>/<course>`)
+says the same while the place holds, whatever the course takes: one card, that sentence and "See your place" to their
+own page, decided by one function of how the place was reached (`apply/placeCard.ts`, `applyPageShowsThePlace`; an
+accepted offer and an accepted invitation still read the card about an application, each one line there to turn on).
+Once the place is given back or ended, a course that is a draft or takes no applications answers as for anybody with
+no application; one taking applications answers as before, since the form would refuse their first save (their
+record is at its address). The intake's home never counts it as an
 application started. On a course people apply to it never moves the stage (the stage's "has an offer been sent"
 counts offers and invitations alone); on a course people join by invitation a place given by hand moves it on to
 placing, as an invitation sent does (`placeGiven`, one of the stage's facts, which the tabs read too: Groups is
