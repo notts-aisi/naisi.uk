@@ -570,6 +570,7 @@ describe("2. every reader of a place given by hand", () => {
     "src/lib/applications/intakes/stageEmail/groups.ts#stageFactOf": { asks: "acceptedNoReply" },
     "src/lib/applications/intakes/stageEmail/groups.ts#inGroup": { asks: "acceptedNoReply" },
     "src/lib/applications/intakes/apply/placeCard.ts#placeReachedOf": { asks: "placeReachedOf" },
+    "src/lib/applications/intakes/apply/placeCard.ts#placeGoneOf": { why: "how a place that no longer holds was once reached, for the apply page: it asks holdsAPlace first, so an offer still waiting is never one gone" },
     "src/lib/applications/intakes/apply/model.ts#(module)": { why: "the record's type: `replyWasGiven` is a field of it" },
     "src/lib/applications/intakes/apply/normalise.ts#normaliseIntakeApplication": { why: "reads the stored record into its type" },
     "src/lib/applications/intakes/apply/outcome.ts#storedReplySaysAnswered": { why: "whether a stored reply says an answer was given, readable or not" },
@@ -2202,38 +2203,127 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     assert.equal(normalise.normaliseIntakeApplication(appPath("ines").split("/")[1], read(appPath("ines"))).wasSent, true);
   });
 
-  test("an accepted offer and an accepted invitation read the page as before; the one function says why, and which line turns each on", async () => {
-    fresh();
-    // Amara accepted an offer (the seed); Cora accepted an invitation.
+  /** Cora's own record: an invitation to this course, accepted. */
+  const coraAcceptedAnInvitation = () =>
     world.db.seed(appPath("cora"), sentApp("cora", INTAKE, {
       via: "invitation",
       result: { outcome: "invitation", sentAt: at("2027-01-29T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null },
       reply: { answer: "accepted", at: at("2027-01-30T10:00:00Z"), reason: "" },
     }));
-    for (const who of ["amara", "cora"]) {
-      const drawn = await applyPage(who);
-      assert.ok(drawn.text.includes(applyWords.SENT_ALREADY) && drawn.text.includes(applyWords.SEE_YOUR_APPLICATION), `${who}: ${drawn.text}`);
-      assert.ok(!drawn.text.includes("You have a place on"), who);
+  const recordOf = (uid) => normalise.normaliseIntakeApplication(appPath(uid).split("/")[1], read(appPath(uid)));
+  const ENDED = { how: "taken-off", at: at("2027-02-01T10:00:00Z"), byUid: "tess" };
+
+  // CHANGED ON PURPOSE (the owner's answer of 29 Dec): an accepted offer and an accepted invitation read the place,
+  // as a place given by hand does; before, they read the card about an application.
+  test("an accepted offer and an accepted invitation read their place while it holds, whatever the course takes, and its button opens their own page for it", async () => {
+    fresh();
+    // Amara accepted an offer (the seed); Cora accepted an invitation.
+    coraAcceptedAnInvitation();
+    for (const [label, change] of [["taking applications", null], ["closed", { applications: "closed" }], ["by invitation", { joinMode: "invitation" }], ["a draft", { applications: "draft" }]]) {
+      if (change) setIntake(change);
+      for (const who of ["amara", "cora"]) {
+        const view = await applyView.loadApplyPage(world.db, applicantOf(who), TERM, INTAKE, NOW);
+        assert.deepEqual(view, { state: "place", title: PLACE_TITLE, href: OWN }, `${who}, ${label}`);
+        const drawn = await applyPage(who);
+        assert.equal(drawn.text.replace(/\s+/g, " ").trim(), `${PLACE_TITLE} ${words.SEE_YOUR_PLACE}`, `${who}, ${label}`);
+        for (const line of NOT_ABOUT_AN_APPLICATION) assert.ok(!drawn.text.includes(line), `${who}, ${label}: ${line}`);
+      }
     }
-    const reached = (uid) => placeCardLib.placeReachedOf(normalise.normaliseIntakeApplication(appPath(uid).split("/")[1], read(appPath(uid))));
+    // The button's page is their own: it reads the place of whoever opens it, and says theirs.
+    const amaraOwn = await w.draw(OwnPage, "amara", { roundId: TERM, intakeId: INTAKE });
+    assert.ok(amaraOwn.text.includes("You accepted your place on"), amaraOwn.text);
+    const coraOwn = await w.draw(OwnPage, "cora", { roundId: TERM, intakeId: INTAKE });
+    assert.ok(coraOwn.text.includes("You accepted the invitation on"), coraOwn.text);
+    const strangerOwn = await w.draw(OwnPage, "pat", { roundId: TERM, intakeId: INTAKE });
+    assert.ok(!strangerOwn.text.includes("You accepted") && !strangerOwn.text.includes("Amara") && !strangerOwn.text.includes("Cora"), strangerOwn.text);
+  });
+
+  test("once an accepted offer is given back or ended, or an accepted invitation ended, a course not taking applications or a draft answers as for anybody with no application", async () => {
+    for (const [what, who, end] of [
+      ["an offer given back", "bea", async () => {
+        world.db.seed(appPath("bea"), heldPlace("bea"));
+        assert.equal((await w.call("bea", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } })).status, 200);
+      }],
+      ["an accepted offer ended", "amara", async () => world.db.poke(appPath("amara"), { placeEnded: ENDED })],
+    ]) {
+      fresh();
+      await end();
+      assert.equal(placeCardLib.placeGoneOf(recordOf(who)), "offer-accepted", what);
+      for (const [label, change, state] of [["closed", { applications: "closed" }, "unavailable"], ["by invitation", { joinMode: "invitation", applications: "open" }, "unavailable"], ["a draft", { applications: "draft", joinMode: "form" }, "missing"]]) {
+        setIntake(change);
+        const view = await applyView.loadApplyPage(world.db, applicantOf(who), TERM, INTAKE, NOW);
+        assert.equal(view.state, state, `${what}, ${label}`);
+        const drawn = await applyPage(who);
+        assert.equal(drawn.text, (await applyPage("pat")).text, `${what}, ${label}: as for somebody with no application here`);
+        for (const line of [...NOT_ABOUT_AN_APPLICATION, PLACE_TITLE]) assert.ok(!drawn.text.includes(line), `${what}, ${label}: ${line}`);
+      }
+    }
+    fresh();
+    coraAcceptedAnInvitation();
+    world.db.poke(appPath("cora"), { placeEnded: ENDED });
+    assert.equal(placeCardLib.placeGoneOf(recordOf("cora")), "invitation-accepted");
+    setIntake({ joinMode: "invitation" });
+    assert.equal((await applyPage("cora")).text, (await applyPage("pat")).text, "an accepted invitation ended, on a course joined by invitation");
+  });
+
+  test("on a course taking applications, a place given back or ended reads what it read before, of every kind (stopped: no words of this page are true for them)", async () => {
+    fresh();
+    coraAcceptedAnInvitation();
+    world.db.seed(appPath("bea"), heldPlace("bea"));
+    assert.equal((await w.call("bea", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } })).status, 200);
+    world.db.poke(appPath("amara"), { placeEnded: ENDED });
+    world.db.poke(appPath("cora"), { placeEnded: ENDED });
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    world.db.poke(appPath("ines"), { placeEnded: ENDED });
+    for (const who of ["bea", "amara", "cora", "ines"]) {
+      const drawn = await applyPage(who);
+      assert.ok(drawn.text.includes(applyWords.SENT_ALREADY) && drawn.text.includes(applyWords.WHILE_WE_READ), `${who}: as before`);
+      assert.ok(!drawn.text.includes(PLACE_TITLE), who);
+    }
+  });
+
+  test("an applicant not decided yet, a combined form's course, and the one function's answers", async () => {
+    fresh();
+    // Bea sent an application nobody has decided: the card about it, exactly as before.
+    const bea = await applyPage("bea");
+    assert.equal(bea.text.replace(/\s+/g, " ").trim(), `${applyWords.SENT_ALREADY} ${applyWords.WHILE_WE_READ} ${applyWords.SEE_YOUR_APPLICATION}`);
+    // The combined form's course is no per-course intake: this page's reader answers it as no course, as before.
+    assert.equal((await applyView.loadApplyPage(world.db, applicantOf("amara"), ROUND, AGI, NOW)).state, "missing");
+    coraAcceptedAnInvitation();
+    const reached = (uid) => placeCardLib.placeReachedOf(recordOf(uid));
     assert.equal(reached("amara"), "offer-accepted");
     assert.equal(reached("cora"), "invitation-accepted");
     assert.equal(reached("bea"), null, "an application with no place");
-    assert.equal(placeCardLib.applyPageShowsThePlace("offer-accepted"), false);
-    assert.equal(placeCardLib.applyPageShowsThePlace("invitation-accepted"), false);
+    assert.equal(placeCardLib.placeGoneOf(recordOf("bea")), null, "an application not decided is no place gone");
+    assert.equal(placeCardLib.applyPageShowsThePlace("offer-accepted"), true);
+    assert.equal(placeCardLib.applyPageShowsThePlace("invitation-accepted"), true);
     assert.equal(placeCardLib.applyPageShowsThePlace("given-by-hand"), true);
     assert.equal(placeCardLib.applyPageShowsThePlace(null), false);
+    // Gone, by kind; held, or never held this way, is no place gone.
+    const offer = { via: "form", result: PLACE, reply: { answer: "coming", at: NOW, reason: "" }, placeEnded: null };
+    assert.equal(placeCardLib.placeGoneOf(offer), null, "an accepted offer that holds");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, reply: { answer: "cannot", at: NOW, reason: "" } }), "offer-accepted");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, placeEnded: ENDED }), "offer-accepted");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, reply: null }), null, "an offer not answered yet holds");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, result: null, reply: null }), null, "a reversed decision is an application again");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, result: { ...PLACE, outcome: "not-this-time" }, reply: null }), null, "another outcome is no place");
+    const invitation = { via: "invitation", result: { ...PLACE, outcome: "invitation" }, reply: { answer: "accepted", at: NOW, reason: "" }, placeEnded: null };
+    assert.equal(placeCardLib.placeGoneOf(invitation), null);
+    assert.equal(placeCardLib.placeGoneOf({ ...invitation, placeEnded: ENDED }), "invitation-accepted");
+    assert.equal(placeCardLib.placeGoneOf({ ...invitation, reply: { answer: "declined", at: NOW, reason: "" } }), null, "an invitation said no to held nothing");
     // Given by hand, the place is reached that way whatever else the record says; given back or ended, it is reached by nobody.
     const hand = { via: "hand", result: PLACE, reply: null, placeEnded: null };
     assert.equal(placeCardLib.placeReachedOf(hand), "given-by-hand");
     assert.equal(placeCardLib.placeReachedOf({ ...hand, reply: { answer: "cannot", at: NOW, reason: "" } }), null);
     assert.equal(placeCardLib.placeReachedOf({ ...hand, placeEnded: { at: NOW, byUid: "tess", how: "taken-off" } }), null);
     assert.equal(placeCardLib.placeReachedOf({ via: "form", result: PLACE, reply: null, placeEnded: null }), null, "an offer not answered yet");
-    // The page asks that one function, and nothing else decides it.
+    // The page asks those two functions, and nothing else decides it.
     const viewCode = stripSource(readFileSync(join(ROOT, "src/lib/applications/intakes/apply/view.ts"), "utf8"));
     assert.match(viewCode, /applyPageShowsThePlace\(placeReachedOf\(state\.application\)\)/);
+    assert.match(viewCode, /placeGoneOf\(state\.application\) !== null \? null : state\.application/);
+    // CHANGED ON PURPOSE (the owner's answer of 29 Dec): all three ways show the place.
     const decides = readFileSync(join(ROOT, "src/lib/applications/intakes/apply/placeCard.ts"), "utf8");
-    assert.match(decides, /"given-by-hand": true,\n\s+"offer-accepted": false,\n\s+"invitation-accepted": false,/);
+    assert.match(decides, /"given-by-hand": true,\n\s+"offer-accepted": true,\n\s+"invitation-accepted": true,/);
   });
 
   test("a signed-out visitor and a signed-in stranger read exactly what they read before anybody was given a place", async () => {
@@ -2241,11 +2331,17 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     const before = { out: await applyPage(null), stranger: await applyPage("pat") };
     assert.equal((await press("tess", later("ines"))).status, 200);
     assert.equal((await press("tess", { uid: "cora", groupId: GROUP_B, email: false })).status, 200);
+    // Amara holds an accepted offer before and after; then Bea, offered a place and coming, gives hers back.
+    world.db.seed(appPath("bea"), heldPlace("bea"));
+    const holding = { out: await applyPage(null), stranger: await applyPage("pat") };
+    assert.equal((await w.call("bea", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } })).status, 200);
     const after = { out: await applyPage(null), stranger: await applyPage("pat") };
-    assert.equal(after.out.html, before.out.html, "signed out");
-    assert.equal(after.stranger.html, before.stranger.html, "a signed-in stranger");
+    for (const [now, label] of [[holding, "with places held"], [after, "with a place given back"]]) {
+      assert.equal(now.out.html, before.out.html, `signed out, ${label}`);
+      assert.equal(now.stranger.html, before.stranger.html, `a signed-in stranger, ${label}`);
+    }
     for (const drawn of [after.out, after.stranger]) {
-      for (const line of [PLACE_TITLE, words.SEE_YOUR_PLACE, "Ines", "Cora"]) assert.ok(!drawn.text.includes(line), line);
+      for (const line of [PLACE_TITLE, words.SEE_YOUR_PLACE, "Ines", "Cora", "Amara", "Bea"]) assert.ok(!drawn.text.includes(line), line);
     }
   });
 });
