@@ -175,8 +175,8 @@ describe("1. a week written as blocks counts This week's tasks", () => {
     // Every source and checklist item of the week ticked: still nothing done.
     const everyTick = tasks.flatMap((task) => task.needs.tickIds);
     // CHANGED ON PURPOSE: before Group B's week 2 session (Tue 10 Nov, 6pm) the talk's task is counted, as it
-    // always was; once that session has started a talk's ready mark counts towards done nowhere, so the task
-    // that holds nothing else is left out of the count.
+    // always was; once that session has started a ready mark not ticked counts towards done nowhere, so the
+    // task that holds nothing else is left out of the count.
     mock.timers.setTime(Date.parse("2026-11-10T12:00:00Z"));
     assert.deepEqual(rowOf(await rowsFor("chloe", everyTick), 2), [0, 3, true]);
     mock.timers.setTime(NOW.getTime());
@@ -190,8 +190,8 @@ describe("1. a week written as blocks counts This week's tasks", () => {
       [
         [1, 0, 1, true, false],
         // Week 2's pack and case are not given to Chloe yet: the progress page still counts its pack's task.
-        // CHANGED ON PURPOSE: week 2's session has happened, so its talk's task, which holds nothing but the
-        // ready mark, is no longer counted (it was "0 of 3").
+        // CHANGED ON PURPOSE: week 2's session has happened, so its talk's task, which holds nothing but a
+        // ready mark Chloe never ticked, is no longer counted (it was "0 of 3").
         [2, 0, 2, true, false],
         [3, 0, 1, true, true],
         [4, 0, 2, true, false],

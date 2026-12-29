@@ -438,7 +438,7 @@ describe("4. the guard: every reader of a week's progress asks the one decision"
   test("every member page counts every task, through the base's own count, and only a task's row or a week's state word says Waiting", () => {
     // The count line of each member surface, exactly as before this piece.
     // CHANGED ON PURPOSE: the week page hands each task's needs through the one rule for after the session
-    // (`neededAfterSession`), which takes out a talk's ready mark and nothing a slip waits on.
+    // (`neededAfterSession`), which takes out a ready mark not ticked and nothing a slip waits on.
     assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /const counts = tasksDone\(taskNeedsList\.map\(neededNow\), state\);/);
     assert.match(read("features", "courses", "weekly", "ThisWeekCard.tsx"), /const byTasks = thisWeek \? handedTasksDone\(tasks, ticks\.isDone\) : null;/);
     assert.match(read("features", "courses", "weekly", "weekRows.ts"), /const byTasks = doc\?\.thisWeek \? handedTasksDone\(tasks, isTicked\) : null;/);

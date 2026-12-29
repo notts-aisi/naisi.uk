@@ -781,8 +781,8 @@ describe("4. counts by This week's tasks", () => {
     assert.doesNotMatch(home.html, /role="progressbar"/);
     // A week that is over is Done only once its tasks are (A3): weeks 1 and 2 are over with none done.
     assert.match(home.text, /Week 1 Who keeps the lamps Tue 3 Nov · Not done 0 of 1/);
-    // CHANGED ON PURPOSE: week 2's session is over, so its case study's task, which holds nothing but the
-    // ready mark, is no longer counted (it was "0 of 3"); the week is Not done on what is left.
+    // CHANGED ON PURPOSE: week 2's session is over, so its case study's task, which holds nothing but a
+    // ready mark not ticked, is no longer counted (it was "0 of 3"); the week is Not done on what is left.
     assert.match(home.text, /Week 2 How sure are you\? Tue 10 Nov · Not done 0 of 2/);
     assert.match(home.text, /Week 3 The lamp makers Tonight 0 of 1/);
     await writeAll("chloe", "k3", "w03");
@@ -862,13 +862,23 @@ describe("4. counts by This week's tasks", () => {
     const html = (await w.weekPage("chloe", 3)).html;
     const from = html.indexOf('aria-label="This week’s sections"');
     const rail = textOf(html.slice(from, html.indexOf("</nav>", from)));
+    // CHANGED ON PURPOSE: each row is its title and one line, its time and when it is due (lower case after the
+    // " · ", its capital kept when there is no time); what finishes a section is said in its own head.
     for (const line of [
-      "Start with a base rate About 20 minutes · tick both pieces and write a sentence or two Before your session, Tue 17 Nov",
-      "Your forecast, the week’s written answer About 30 minutes · send your answer By the end of Mon 16 Nov",
-      "Plan and pitch About 40 minutes · tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk At your session, Tue 17 Nov",
-      "Your case study get ready for your talk At your session, Tue 17 Nov",
+      "Start with a base rate About 20 minutes · before your session, Tue 17 Nov",
+      "Your forecast, the week’s written answer About 30 minutes · by the end of Mon 16 Nov",
+      "Plan and pitch About 40 minutes · at your session, Tue 17 Nov",
+      "Your case study At your session, Tue 17 Nov",
     ]) {
       assert.ok(rail.includes(line), `the rail: ${rail}`);
+    }
+    for (const closes of [
+      "tick both pieces and write a sentence or two",
+      "send your answer",
+      "tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk",
+    ]) {
+      assert.ok(!rail.includes(closes), `the rail still says what finishes a section: ${closes}`);
+      assert.ok(html.includes(`<p class="partCloses">${closes}</p>`), `no section's own head says: ${closes}`);
     }
   });
 

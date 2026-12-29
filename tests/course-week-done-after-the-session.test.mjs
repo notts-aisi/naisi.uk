@@ -1,29 +1,39 @@
 /**
- * DONE ONCE THE SESSION HAS HAPPENED: ONE RULE FOR THE PERSON AND FOR STAFF.
+ * A WEEK'S LIST OF SECTIONS ON ONE LINE, AND DONE ONCE THE SESSION HAS
+ * HAPPENED: ONE RULE FOR THE PERSON AND FOR STAFF.
  *
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
+ * The list of a week's sections says each section's title and ONE line: its
+ * time and when it is due ("About 25 minutes · before your session"). What
+ * finishes a section is said once, in the section's own head, for everybody
+ * who reads the week.
+ *
  * Before the session somebody is due at that week, a talk's ready mark
  * ("Ready for my talk") is something to do on their own pages, as it always
- * was. Once that session has started (the moment late is told against), the
- * mark counts towards done nowhere (`neededAfterSession` in
+ * was. Once that session has started (the moment late is told against), a
+ * mark NOT ticked counts towards done nowhere (`neededAfterSession` in
  * `src/lib/courses/weekBlocks/progress.ts`): a week whose only open item is
- * the mark is done on the person's own pages, as staff pages and the
- * reminders have always said. A row that needed nothing but the mark is left
- * out of the count and carries no Done or Next mark. What can be pressed,
- * staff counts and the reminders do not change.
+ * that mark is done on the person's own pages, as staff pages and the
+ * reminders have always said. A row that needed nothing but that mark is left
+ * out of the count and carries no Done or Next mark. A mark that WAS ticked
+ * stays counted and Done. What can be pressed, staff counts and the
+ * reminders do not change.
  *
+ *  0. THE LIST'S ONE LINE, and what finishes a section in its own head, for
+ *     a participant, a facilitator taking part as themselves and staff with
+ *     no place; a week with its own table as it always was.
  *  1. THE RULE, pure: what a row needs before and after.
  *  2. A WEEK IN SECTIONS whose case study's mark is the only thing left:
  *     before the session not done, as today; after it done, on the week page,
  *     the programme page's card and list of weeks, Home and the progress
- *     page. With another section open, not done. A section holding a pitch
- *     with something else. Staff counts and what a reminder lists: as today,
- *     before and after.
+ *     page. With another section open, not done. The mark ticked. A section
+ *     holding a pitch with something else. Staff counts and what a reminder
+ *     lists: as today, before and after.
  *  3. THE SAME WEEK WITH ITS OWN THIS WEEK TABLE covering the case study.
  *  4. WHOSE SESSION DECIDES: a visit to another group's session that week
  *     (the session they go to), a facilitator taking part as themselves, and
- *     somebody with no group (no session, so the mark counts as today).
+ *     somebody with no session that week (the mark counts as today).
  *  5. THE GUARD: every file that works out a person's own done asks the rule.
  *
  * The world is `tests/lib/packsAndCasesWorld.mjs`: AGI Strategy in week 3,
@@ -50,6 +60,7 @@ const readers = await w.loadTs(join("lib", "courses", "weekWork", "readers.ts"))
 const rowsLib = await w.loadTs(join("lib", "courses", "weekBlocks", "thisWeekRows.ts"));
 const weekEmails = await w.loadTs(join("lib", "courses", "weekEmails", "model.ts"));
 const weekEmailWords = await w.loadTs(join("lib", "courses", "weekEmails", "words.ts"));
+const sectionWords = await w.loadTs(join("lib", "courses", "weekBlocks", "sectionWords.ts"));
 
 /** The progress page's module, loaded with only the browser's doors stood in, as its own suite loads it. */
 const css = "export default new Proxy({}, { get: (_, name) => String(name) });";
@@ -149,47 +160,107 @@ async function progressOf(uid, ticked) {
 }
 
 // ---------------------------------------------------------------------------
+// 0. The list's one line, and what finishes a section in its own head
+// ---------------------------------------------------------------------------
+
+/** The section heads' lines that say what finishes each section, in page order. */
+const headLinesOf = (html) => [...html.matchAll(/<p class="partCloses">([^<]*)<\/p>/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
+
+describe("0. the list says each section's time and when it is due on one line; the section says what finishes it", () => {
+  test("the one line: the time, then when it is due with a lower-case first letter; either alone as it is; neither, nothing", () => {
+    assert.equal(sectionWords.sectionListLineWords("About 25 minutes", "Before your session"), "About 25 minutes · before your session");
+    assert.equal(sectionWords.sectionListLineWords("About 25 minutes", "Before your session, Tue 17 Nov"), "About 25 minutes · before your session, Tue 17 Nov");
+    assert.equal(sectionWords.sectionListLineWords("20 to 40 words", "By noon on Mon 9 Nov"), "20 to 40 words · by noon on Mon 9 Nov");
+    assert.equal(sectionWords.sectionListLineWords("25 min", "At your first session"), "25 min · at your first session");
+    assert.equal(sectionWords.sectionListLineWords("About 25 minutes", null), "About 25 minutes");
+    assert.equal(sectionWords.sectionListLineWords("", "At your session, Tue 17 Nov"), "At your session, Tue 17 Nov");
+    assert.equal(sectionWords.sectionListLineWords("", null), "");
+  });
+
+  for (const [who, why] of [
+    ["chloe", "a participant"],
+    ["rahul", "a facilitator taking part as themselves"],
+    ["zach", "staff with no place"],
+  ]) {
+    test(`${why}: the list's rows are the title and one line; each section's own head says what finishes it`, async () => {
+      seedWeek(sectionsWeek());
+      const page = await w.weekPage(who, 3);
+      const rail = railOf(page.html);
+      assert.ok(rail.includes("Start with a base rate About 20 minutes · before your session"), rail);
+      assert.ok(rail.includes("Your pack 20 to 30 minutes · before your session"), rail);
+      assert.ok(rail.includes("Your case study At your session"), rail);
+      assert.doesNotMatch(rail, /tick both pieces|tick your pick’s reading|get ready for your talk/);
+      // Once, in each section's own head, in the words the list used to say them with.
+      assert.deepEqual(headLinesOf(page.html), ["tick both pieces", "tick your pick’s reading"]);
+      // Under the title and before the author's framing.
+      assert.match(page.html, /<h3 id="[^"]+" class="partTitle">Start with a base rate<\/h3><p class="partCloses">tick both pieces<\/p><div class="body">/);
+    });
+  }
+
+  test("a week with its own This week is drawn as it always was: its table, and nothing new in a part's head", async () => {
+    seedWeek(tableWeek());
+    const page = await w.weekPage("chloe", 3);
+    assert.deepEqual(headLinesOf(page.html), []);
+    assert.doesNotMatch(page.html, /This week’s sections/);
+    assert.match(page.text, /This week 0 of 2 done Not done yet: Parts 1 and 2: two readings, then your pack About 40 minutes Before your session, Tue 17 Nov/);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 1. The rule
 // ---------------------------------------------------------------------------
 
 describe("1. the rule: what a row needs, before and after the session", () => {
   const needs = { tickIds: ["r1"], promptIds: ["p1"], answerIds: [], chooseOneIds: ["co"], talkIds: ["t1"], fillInIds: [], handInIds: ["h1"], unseenIds: [] };
+  const notReady = () => false;
+  const ready = (id) => id === "t1";
 
   test("before the session, or with no session at all, a row needs exactly what it always did", () => {
-    assert.equal(progress.neededAfterSession(needs, false), needs);
+    assert.equal(progress.neededAfterSession(needs, false, notReady), needs);
     for (const due of [{ at: null, by: "no-group" }, { at: null, by: "joined-late" }, { at: null, by: "undated" }]) {
       assert.equal(model.sessionHasStarted(due, new Date("2027-01-01T00:00:00Z")), false, due.by);
     }
   });
 
-  test("once it has started, everything but a talk's ready mark, and a row of nothing but the mark is counted for nothing", () => {
-    assert.deepEqual(progress.neededAfterSession(needs, true), { ...needs, talkIds: [] });
+  test("once it has started, a mark not ticked is not asked for, and a row of nothing but that mark is counted for nothing", () => {
+    assert.deepEqual(progress.neededAfterSession(needs, true, notReady), { ...needs, talkIds: [] });
     // Its own copy: the row as handed is not changed.
     assert.deepEqual(needs.talkIds, ["t1"]);
     const talkOnly = { ...progress.noNeeds(), talkIds: ["t1"] };
     assert.equal(progress.isCounted(talkOnly), true);
-    assert.equal(progress.isCounted(progress.neededAfterSession(talkOnly, true)), false);
-    assert.equal(progress.taskDone(progress.neededAfterSession(talkOnly, true), { isTicked: () => true }), false, "never Done beside a mark not ticked");
+    assert.equal(progress.isCounted(progress.neededAfterSession(talkOnly, true, notReady)), false);
+    assert.equal(progress.taskDone(progress.neededAfterSession(talkOnly, true, notReady), { isTicked: () => true }), false, "never Done beside a mark not ticked");
     // A row with no talk is the very row it was.
     const noTalk = { ...needs, talkIds: [] };
-    assert.equal(progress.neededAfterSession(noTalk, true), noTalk);
+    assert.equal(progress.neededAfterSession(noTalk, true, notReady), noTalk);
     // The moment is the start of the session they are due at.
     const due = { at: new Date(AFTER), by: "session" };
     assert.equal(model.sessionHasStarted(due, new Date(Date.parse(AFTER) - 1)), false);
     assert.equal(model.sessionHasStarted(due, new Date(AFTER)), true);
   });
 
-  test("tasks as the overview hands them: only their needs change, and only after", () => {
+  test("a mark that was ticked stays counted and Done after the session: nobody's Done goes away", () => {
+    assert.equal(progress.neededAfterSession(needs, true, ready), needs);
+    const talkOnly = { ...progress.noNeeds(), talkIds: ["t1"] };
+    const after = progress.neededAfterSession(talkOnly, true, ready);
+    assert.equal(progress.isCounted(after), true);
+    assert.equal(progress.taskDone(after, { isTicked: () => true, isReady: ready }), true);
+    // Two talks, one ticked: only the one not ticked goes.
+    assert.deepEqual(progress.neededAfterSession({ ...talkOnly, talkIds: ["t1", "t2"] }, true, ready).talkIds, ["t1"]);
+  });
+
+  test("tasks as the overview hands them: only their needs change, only after, and by the marks they hand", () => {
     const tasks = [
       { needs, written: ["p1"], sent: [], ready: [], label: "One" },
       { needs: { ...progress.noNeeds(), talkIds: ["t2"] }, written: [], sent: [], ready: [], label: "Two" },
+      { needs: { ...progress.noNeeds(), talkIds: ["t3"] }, written: [], sent: [], ready: ["t3"], label: "Three" },
     ];
     assert.deepEqual(progress.handedAfterSession(tasks, false), tasks);
     const later = progress.handedAfterSession(tasks, true);
-    assert.deepEqual(later.map((task) => [task.label, task.needs.talkIds, task.written]), [["One", [], ["p1"]], ["Two", [], []]]);
+    assert.deepEqual(later.map((task) => [task.label, task.needs.talkIds, task.written]), [["One", [], ["p1"]], ["Two", [], []], ["Three", ["t3"], []]]);
     const ticked = (id) => id === "r1";
-    assert.deepEqual(progress.handedTasksDone(tasks, ticked), { done: 0, of: 2 });
-    assert.deepEqual(progress.handedTasksDone(later, ticked), { done: 0, of: 1 });
+    assert.deepEqual(progress.handedTasksDone(tasks, ticked), { done: 1, of: 3 });
+    assert.deepEqual(progress.handedTasksDone(later, ticked), { done: 1, of: 2 });
   });
 });
 
@@ -254,7 +325,7 @@ describe("2. a week in sections whose case study's mark is all that is left", ()
     assert.deepEqual(await progressOf("chloe", ticked), [1, 2]);
   });
 
-  test("the mark ticked: done before the session and after it; after it the talk's row is out of the count, ticked or not", async () => {
+  test("the mark ticked: counted and Done before the session and exactly so after it", async () => {
     const ready = await w.markReady("chloe", W3.caseStudy, "w03", true);
     assert.equal(ready.status, 200, JSON.stringify(ready.body));
     const before = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
@@ -262,10 +333,15 @@ describe("2. a week in sections whose case study's mark is all that is left", ()
     assert.ok(before.includes("Done: Your case study"), before);
     w.at(AFTER);
     const rail = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
-    // The count after the session is the same whether the mark was ticked or not.
-    assert.ok(rail.includes("2 of 2 sections done"), rail);
-    assert.doesNotMatch(caseRowOf(rail), /Done|Next|Not ready yet/);
-    assert.match(weekThreeRow((await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK)).text), /Tue 17 Nov · Done/);
+    // Nobody's Done goes away: the row and the count are what they were.
+    assert.equal(rail, before);
+    const row = weekThreeRow((await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK)).text);
+    assert.match(row, /Tue 17 Nov · Done/);
+    assert.match(row, /3 of 3/);
+    assert.deepEqual(await progressOf("chloe", EVERYTHING_BUT_THE_MARK), [3, 3]);
+    // Two people, after the same session: the total is theirs. Farah, given the same pack and case, never ticked.
+    givenPackAndCase("farah");
+    assert.deepEqual(await progressOf("farah", EVERYTHING_BUT_THE_MARK), [2, 2]);
   });
 
   test("staff counts and what a reminder lists: exactly as today, before and after the session", async () => {

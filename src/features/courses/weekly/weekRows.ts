@@ -98,7 +98,7 @@ export function weekRowsOf(
     // A week written as blocks counts This week's tasks. A tick is done when
     // `doneOf` counts it, so the one predicate both kinds of week read is it.
     // Once the session they are due at that week has started, a talk's ready
-    // mark no longer counts (`handedAfterSession`), as staff pages count it.
+    // mark not ticked no longer counts (`handedAfterSession`), as staff pages count it.
     const tasks = handedAfterSession(
       (doc?.thisWeek?.rows ?? []).flatMap((row) => (row.type === "task" ? [row] : [])),
       sessionHasStarted(dueOfWire(doc?.work ?? null), now),

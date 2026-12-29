@@ -209,7 +209,7 @@ export function progressRows(input: {
       for (const itemId of items) {
         if (byItemId.get(itemId)?.completed) completed += 1;
       }
-      // Once the session they are due at that week has started, a talk's ready mark no longer counts.
+      // Once the session they are due at that week has started, a talk's ready mark not ticked no longer counts.
       const tasks = handedAfterSession(
         (week.thisWeek?.rows ?? []).flatMap((row) => (row.type === "task" ? [row] : [])),
         sessionHasStarted(dueOfWire(week.work), now),

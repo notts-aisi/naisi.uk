@@ -475,10 +475,11 @@ describe("5. done: a section, the week, and This week's count", () => {
   test("the week page: This week lists the sections, the first not done is open, and each saves and finishes count", async () => {
     let page = await w.weekPage("chloe", 3);
     assert.match(page.text, /This week 0 of 4 sections done/);
-    // CHANGED ON PURPOSE: each section of the rail says when it is due, under its time and what finishes it.
+    // CHANGED ON PURPOSE: each section of the rail says its time and when it is due, on one line; what
+    // finishes it is said in the section's own head.
     for (const row of [
-      "Read: two short pieces About 40 minutes · tick both pieces Before your session, Tue 17 Nov Next",
-      "Reflect on what you read About 10 minutes · write a sentence or two Before your session, Tue 17 Nov",
+      "Read: two short pieces About 40 minutes · before your session, Tue 17 Nov Next",
+      "Reflect on what you read About 10 minutes · before your session, Tue 17 Nov",
     ]) {
       assert.ok(page.text.includes(row), row);
     }
@@ -497,7 +498,10 @@ describe("5. done: a section, the week, and This week's count", () => {
     assert.deepEqual([...page.html.matchAll(/data-open="(true|false)"/g)].map((m) => m[1]), ["false", "false", "true", "false"]);
     // CHANGED ON PURPOSE: what finishes it in the order of its blocks.
     // CHANGED ON PURPOSE: and when it is due.
-    assert.ok(page.text.includes("Try the tool 35 min · leave a link and a short answer, leave a link, finish the task and write a short answer Before your session, Tue 17 Nov Next"));
+    // CHANGED ON PURPOSE: the row is its time and when it is due on one line; what finishes the section, in
+    // the order of its blocks, is said once, in the section's own head.
+    assert.ok(page.text.includes("Try the tool 35 min · before your session, Tue 17 Nov Next"));
+    assert.ok(page.html.includes('<p class="partCloses">leave a link and a short answer, leave a link, finish the task and write a short answer</p>'));
 
     // The task's own card, in its own words.
     for (const phrase of ["Task", "Name a pattern", "Link to your notes", "What did you name it, and why?", "Finish the task", "Add your link and your short answer first."]) {

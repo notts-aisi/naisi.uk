@@ -68,7 +68,8 @@ import {
   lookBackWords,
   minutesWords,
   sectionCaptionWords,
-  sectionLineWords,
+  sectionClosesWords,
+  sectionListLineWords,
   sectionTimeWords,
   sectionWords,
   sectionsDoneWords,
@@ -502,10 +503,10 @@ export default function BlockWeek({
   // rows of a This week its author wrote, or on a week in sections each section. Done, the box above the week
   // and the line under Send all read it, so the page and every other reader agree.
   const taskNeedsList = weekTaskNeeds(blocks);
-  // Once the session they are due at has started, a talk's ready mark no longer counts towards done: every
-  // count and mark on this page asks what a row needs through the one rule (`neededAfterSession`).
+  // Once the session they are due at has started, a talk's ready mark not ticked no longer counts towards done:
+  // every count and mark on this page asks what a row needs through the one rule (`neededAfterSession`).
   const sessionHeld = sessionHasStarted(due, now);
-  const neededNow = (needs: TaskNeeds): TaskNeeds => neededAfterSession(needs, sessionHeld);
+  const neededNow = (needs: TaskNeeds): TaskNeeds => neededAfterSession(needs, sessionHeld, state.isReady ?? (() => false));
   const counts = tasksDone(taskNeedsList.map(neededNow), state);
 
   // THE WEEK IN SECTIONS (a Part, in the store): This week worked out from them, each with its own
@@ -1150,7 +1151,7 @@ function ThisWeekBox({
   waiting: readonly WaitingPart[];
   /** "Draft" for a task whose fill-in boxes are started and not done, else null. */
   draftOf: (needs: TaskNeeds, done: boolean) => string | null;
-  /** What a task needs towards done now: without its talks once the session has started (`neededAfterSession`). */
+  /** What a task needs towards done now: without a talk not marked ready once the session has started (`neededAfterSession`). */
   neededNow: (needs: TaskNeeds) => TaskNeeds;
   counts: { done: number; of: number };
   first: boolean;
@@ -1174,7 +1175,7 @@ function ThisWeekBox({
           // line rather than a mark that says done or not done.
           if (row.type === "none" || row.type === "optional") return <UncountedRow key={index} row={row} />;
           const needs = taskNeeds(blocks, row);
-          // What counts towards done: once the session has started, not a talk's ready mark.
+          // What counts towards done: once the session has started, not a talk's ready mark that is not ticked.
           const counting = neededNow(needs);
           // A task waiting on the facilitator's slip (the slip the one thing
           // left in it) says "Waiting" in place of not done. It stays in the
@@ -1262,7 +1263,9 @@ function UncountedRow({ row }: { row: Extract<ThisWeekRow, { type: "none" | "opt
 
 /**
  * THIS WEEK FOR A WEEK IN SECTIONS: each section (and a case study at the top
- * of the week) with its time and what finishes it, a done mark for somebody
+ * of the week) with its title and one line, its time and when it is due
+ * ("About 25 minutes · before your session"; what finishes a section is said
+ * in its own head, `PartView`), a done mark for somebody
  * taking part, "Next" on the first not done, the week's time when every
  * section has its minutes, and the count with its bar. Each row takes the
  * reader to its section (and names it, for a screen reader, by
@@ -1288,7 +1291,7 @@ function SectionsThisWeek({
   /** The count and its words, or null for somebody only reading, or a week that counts nothing. */
   count: { words: string; done: number; of: number } | null;
   learner: boolean;
-  /** The row is in the count now: once the session has started, not for a talk's ready mark alone (`neededAfterSession`). */
+  /** The row is in the count now: once the session has started, not for a talk's ready mark alone that is not ticked (`neededAfterSession`). */
   counted: (row: SectionRow) => boolean;
   done: (row: SectionRow) => boolean;
   next: string | null;
@@ -1315,8 +1318,8 @@ function SectionsThisWeek({
       <ul className={styles.tasks} role="list">
         {rows.map((row, index) => {
           const isDone = learner && done(row);
-          const line = sectionLineWords(row);
-          const dueLine = dueLineOf(row, index);
+          // One line: the time, then when it is due ("About 25 minutes · before your session").
+          const line = sectionListLineWords(sectionTimeWords(row), dueLineOf(row, index));
           return (
             <li key={row.id} className={styles.sectionItem}>
               <HydratedButton
@@ -1335,7 +1338,6 @@ function SectionsThisWeek({
                     {row.title}
                   </span>
                   {line && <span className={styles.taskMeta}>{line}</span>}
-                  {dueLine && <span className={styles.taskWhen}>{dueLine}</span>}
                 </span>
                 {learner && counted(row) && (isDone ? (
                   <Chip tone="success" size="sm">
@@ -1548,6 +1550,11 @@ function PartView({
     if (node) children.push(<Fragment key={part.blocks[index].id}>{node}</Fragment>);
     index += Math.max(1, used);
   }
+  // What finishes a section, said in its own head in the words This week's list used to say it
+  // (`sectionClosesWords`), for everybody who reads the week: under the title on a laptop, and first inside
+  // the open section on a phone, where the head above it is the section's button. A week drawn as it always
+  // was says nothing here.
+  const closes = sectioned ? sectionClosesWords(weekSections([part]).rows[0]?.closes ?? []) : "";
   return (
     <section id={id} className={styles.part} aria-labelledby={`${id}-title`}>
       <div className={styles.partHead}>
@@ -1577,6 +1584,7 @@ function PartView({
       <h3 id={`${id}-title`} className={styles.partTitle}>
         {part.title}
       </h3>
+      {closes && <p className={styles.partCloses}>{closes}</p>}
       <Prose prose={part.framing} className={styles.body} listClassName={styles.list} linkClassName={styles.inlineLink} tableClassName={styles.table} codeClassName={styles.code} />
       {children}
     </section>

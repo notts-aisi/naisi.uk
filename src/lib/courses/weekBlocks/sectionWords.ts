@@ -97,3 +97,16 @@ export function goToSectionWords(n: number, title: string): string {
 
 /** The left column's name, to a screen reader. */
 export const SECTIONS_NAV = "This week’s sections";
+
+/**
+ * A section's one line under its title in This week's list: its time and
+ * when it is due, "About 25 minutes · before your session". What finishes the
+ * section is said in the section's own head, not here. The due line after the
+ * " · " starts lower case; alone it keeps its capital. A time alone is the
+ * time; nothing of either, no line ("").
+ */
+export function sectionListLineWords(time: string, due: string | null): string {
+  if (!due) return time;
+  if (!time) return due;
+  return `${time} · ${due.charAt(0).toLowerCase()}${due.slice(1)}`;
+}

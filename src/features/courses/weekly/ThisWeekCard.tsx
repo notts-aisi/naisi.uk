@@ -68,7 +68,7 @@ type Props = {
   countableIds: readonly string[];
   /** A week written as blocks: its tasks, as the overview hands them. Null on any other week. */
   thisWeek?: OverviewThisWeek | null;
-  /** The session the reader is due at that week has started: a talk's ready mark no longer counts (`handedAfterSession`). */
+  /** The session the reader is due at that week has started: a talk's ready mark not ticked no longer counts (`handedAfterSession`). */
   sessionHeld?: boolean;
   /** The week's page is open to the reader: it is published. */
   open: boolean;
@@ -105,7 +105,7 @@ export default function ThisWeekCard({
   const week = useWeek(runId, listsReadings ? weekDocId(weekNumber) : "", false, weekSource);
   const dates =
     slotStartKey && isValidDateKey(slotStartKey) ? dayRangeWords(slotStartKey, addDaysToKey(slotStartKey, 6)) : "";
-  // Once the session the reader is due at has started, a talk's ready mark no longer counts.
+  // Once the session the reader is due at has started, a talk's ready mark not ticked no longer counts.
   const tasks = handedAfterSession(
     (thisWeek?.rows ?? []).filter(
       (row): row is Extract<OverviewThisWeekRow, { type: "task" }> => row.type === "task",

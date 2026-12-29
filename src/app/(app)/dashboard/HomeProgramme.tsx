@@ -204,7 +204,7 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
 
   // A week written as blocks counts This week's tasks; any other week, its
   // readings and checklist, as it always has.
-  // Once the session they are due at that week has started, a talk's ready mark no longer counts.
+  // Once the session they are due at that week has started, a talk's ready mark not ticked no longer counts.
   const tasks = handedAfterSession(
     (doc?.thisWeek?.rows ?? []).flatMap((row) => (row.type === "task" ? [row] : [])),
     sessionHasStarted(dueOfWire(doc?.work ?? null), new Date()),
