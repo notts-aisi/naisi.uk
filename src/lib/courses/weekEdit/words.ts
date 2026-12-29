@@ -573,6 +573,8 @@ export const SAVE_WORDS = {
     "their words fit the way it was asked. Add a new written answer instead, and take this one out.",
   /** A Save that changes nothing writes nothing. */
   nothing: "Nothing changed, so nothing was saved.",
+  /** A This week block sent for a week with sections that was stored with none: its This week is worked out from its sections. */
+  thisWeekWorkedOut: "This week is worked out from the week’s sections, so a save can’t add one of its own.",
 } as const;
 
 // ---------------------------------------------------------------------------

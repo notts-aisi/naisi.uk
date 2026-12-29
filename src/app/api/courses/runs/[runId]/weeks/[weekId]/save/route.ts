@@ -11,7 +11,6 @@ import {
   SAID_REMINTS,
   blocksChanged,
   changesNothing,
-  dueChangedAfterSent,
   parseSaveBody,
   readSentWeek,
   saveLine,
@@ -25,6 +24,7 @@ import {
 import { answersReshapedBy, writtenAnswerReshaped } from "@/lib/courses/weekEdit/stillShown";
 import { EDIT_REFUSAL, SAVE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -41,7 +41,10 @@ import type { CourseWeekDoc } from "@/lib/firestore/courses";
  * Nothing is stored until Save, and nothing waits: the Save is live the
  * moment it lands, on any week of the run's plan, ready or not, open or not.
  * A week of the plan with no page yet gets its page from its first Save, as
- * the paste gives one. What the Save is, and every rule it is held to, is
+ * the paste gives one. What it stores is settled as every save of a week's
+ * blocks is (`settleWeekBlocks`): times in words follow the minutes set on
+ * the blocks, and a written answer in a section with a Due takes it. What the
+ * Save is, and every rule it is held to, is
  * `src/lib/courses/weekEdit/saveWeek.ts`, and what it would stop showing is
  * `stillShown.ts`; this route reads what those rules need and answers.
  *
@@ -61,8 +64,12 @@ import type { CourseWeekDoc } from "@/lib/firestore/courses";
  *    content (400, the Change panel's sentence: paste it instead), which a
  *    Save would hide;
  *  - a title, a summary or blocks that cannot be stored as sent, a changed
- *    link that does not say which reading it is, facilitator material (400);
- *  - a written answer's due rule changed once anybody has sent it, and a
+ *    link that does not say which reading it is, facilitator material, an
+ *    answer's own due changed where its section sets one, a This week brought
+ *    onto a week with sections (400);
+ *  - what a written answer somebody has sent is due by changed, its own due
+ *    or its section's, a move into a section with another Due included
+ *    (`dueLockedChanges`, the one check every writer of a week asks), and a
  *    written answer somebody has written in changed between one box and
  *    labelled boxes (409), the second checked again inside the save, where
  *    a word typed meanwhile is seen;
@@ -73,6 +80,11 @@ import type { CourseWeekDoc } from "@/lib/firestore/courses";
  *    from what is stored and what people have done, so a list that changed
  *    since the question asks again.
  *
+ * A KNOWN LIMIT: what people have done (the question's counts, and who has
+ * sent each answer) is read just before the save, as the paste and a restore
+ * read theirs, so a tick, a word or a first send landing in that moment is not
+ * counted; only the shape check reads again inside the save.
+ *
  * NOTHING IS DELETED. A Save writes the week and its history's record and
  * nothing else: every tick, answer, pick, note and pair on whatever it stops
  * showing stays where it is stored, kept with the person, and a restore of
@@ -80,7 +92,9 @@ import type { CourseWeekDoc } from "@/lib/firestore/courses";
  *
  * ANSWERS: whether it saved, the record's id and its one line, the week's
  * new mark, its title, summary and blocks as stored, every id given a new
- * one and why (`reminted`, by where it sat in the blocks sent), and whether
+ * one and why (`reminted`, by where it sat in the blocks sent), every time in
+ * words the save wrote from minutes, in the paste's own words
+ * (`timesWritten`: "Part 2 said …; what it holds adds up to …"), and whether
  * the week is live (the page may then offer to tell people, `/tell`, which
  * words this record as the whole week updated). A Save that changes nothing
  * writes nothing and says so. Nobody is emailed.
@@ -176,7 +190,9 @@ export async function PUT(req: Request, ctx: Params) {
   if (loaded.exists && !isBlockWeek(loaded.week) && holdsOlderContent(loaded.week)) {
     return NextResponse.json({ error: EDIT_REFUSAL.notBlocks }, { status: 400 });
   }
-  const stored: WeekBlock[] = isBlockWeek(loaded.week) ? loaded.week.blocks : [];
+  // The week's blocks as stored: null for a week with none, where everything the Save brings is its own setting.
+  const storedOrNone: WeekBlock[] | null = isBlockWeek(loaded.week) ? loaded.week.blocks : null;
+  const stored: WeekBlock[] = storedOrNone ?? [];
 
   // Somebody else is editing it, or it is not the week the editor opened.
   const now = new Date();
@@ -189,14 +205,15 @@ export async function PUT(req: Request, ctx: Params) {
   const [{ work, held }, reach] = await Promise.all([readSaveWork(db, runId, weekId, stored), readWeekReach(db, runId, weekId)]);
   const settled = settleIds(body.blocks, stored, body.readings);
   if (!settled.ok) return NextResponse.json({ error: settled.error }, { status: 400 });
-  const read = readSentWeek(settled.blocks, stored, { weekNumber: loaded.weekNumber, title: settings.title });
+  // Read, then settled against the week as stored: the question, the due check and the mark are all worked out on what will be stored.
+  const read = readSentWeek(settled.blocks, storedOrNone, { weekNumber: loaded.weekNumber, title: settings.title });
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
   const next = read.blocks;
 
-  // A sent answer keeps the due rule it was sent against, and words keep the shape they were written in.
-  const sentFor = (id: string) => work.sent.get(id)?.size ?? 0;
-  const due = dueChangedAfterSent(stored, next, sentFor);
-  if (due) return NextResponse.json({ error: EDIT_REFUSAL.dueAfterSent(due.sent) }, { status: 409 });
+  // A sent answer keeps the rule it was sent against, whether a section's Due or its own sets it: the one check every writer of a week asks.
+  const locked = dueLockedChanges(storedOrNone, next, work.sent);
+  if (locked.length > 0) return NextResponse.json({ error: EDIT_REFUSAL.dueAfterSent(locked[0].sent) }, { status: 409 });
+  // And words keep the shape they were written in.
   const reshaped = writtenAnswerReshaped(stored, next, held);
   if (reshaped) return NextResponse.json({ error: SAVE_WORDS.answerReshaped(reshaped.people) }, { status: 409 });
   const reshapedIds = answersReshapedBy(stored, next);
@@ -275,6 +292,7 @@ export async function PUT(req: Request, ctx: Params) {
     blocks: result.blocks,
     reminted: settled.reminted,
     remintedLine: said > 0 ? SAVE_WORDS.reminted(said) : null,
+    timesWritten: read.timesWritten,
     live: loaded.week.published === true,
   });
 }

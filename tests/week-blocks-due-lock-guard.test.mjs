@@ -45,12 +45,14 @@ const ASKS = {
     "A restore of an earlier version of a run's week. Pinned by tests/course-hub-section-due-and-placement.test.mjs.",
   "src/app/api/courses/groups/[groupId]/weeks/[weekId]/blocks/route.ts":
     "The paste of a group's own copy of a week, counting the group's own people's sent answers. Pinned by tests/course-hub-section-due-and-placement.test.mjs.",
+  "src/app/api/courses/runs/[runId]/weeks/[weekId]/save/route.ts":
+    "The week editor's Save of a whole run's week, asked of the week as it would be stored (settled), before its question; the stored week inside the save must still carry the mark it was asked of. Pinned by tests/course-week-save.test.mjs.",
 };
 
 /** The files that write a week's document and need not ask, each with why no sent answer's rule can change through it. */
 const EXEMPT = {
   "src/lib/courses/weekEdit/save.ts":
-    "The one transaction every save of a run's week goes through: it writes what its caller's build returns, and every caller's build asks (the run's paste, the in-place edit and the restore, in ASKS).",
+    "The one transaction every save of a run's week goes through: it writes what its caller's build returns, and every caller asks before it writes (the run's paste, the in-place edit, the restore and the week editor's Save, in ASKS).",
   "src/app/api/courses/groups/[groupId]/weeks/[weekId]/fork/route.ts":
     "Makes a group's own copy of the run's week with its blocks unchanged (`templateWeekFields`), and never over a copy that exists (`create`): every answer's rule is the one it was sent against.",
   "src/app/api/courses/groups/[groupId]/weeks/[weekId]/route.ts":
@@ -116,7 +118,7 @@ const writers = files.filter((file) => file.reachesWeek && file.writes);
 const writerPaths = new Set(writers.map((file) => file.path));
 
 describe("every writer of a week's blocks asks the one check of a sent answer's due", () => {
-  test("the walk finds the writers it must: the four that save from an edit, and the copies", () => {
+  test("the walk finds the writers it must: the routes that save from an edit, and the copies", () => {
     for (const path of Object.keys(ASKS)) assert.ok(writerPaths.has(path), `${path}: not found as a writer of a week`);
     assert.ok(writers.length >= Object.keys(ASKS).length + 4, `only ${writers.length} writers found: the walk has gone blind`);
   });

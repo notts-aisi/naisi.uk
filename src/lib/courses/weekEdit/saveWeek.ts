@@ -17,7 +17,10 @@ import {
   type SourceBlock,
   type WeekBlock,
 } from "../weekBlocks/model";
+import { timesWorkedOut } from "../weekBlocks/paste";
 import { safeSourceUrl } from "../weekBlocks/prose";
+import { hasSections } from "../weekBlocks/sections";
+import { answerDueSetBySection, settleWeekBlocks } from "../weekBlocks/settle";
 import { SUMMARY_LONG, TITLE_EMPTY, TITLE_LONG } from "../weekSettings/words";
 import { compareWeeks, comparisonLine } from "./compare";
 import { READING_CHOICES, fingerprintOf, linkChanged, weekFingerprint, type ReadingChoice } from "./model";
@@ -62,10 +65,19 @@ import { EDIT_REFUSAL, HISTORY_WORDS, SAVE_WORDS, type TakeOutLine } from "./wor
  *     Change panel uses.
  *  4. WHAT IS STORED (`readSentWeek`) is what the reader of weeks makes of
  *     the blocks, and the Save is refused unless that is exactly what was
- *     sent: nothing the page holds is cut or dropped on the way in. It is
+ *     sent: nothing the page holds is cut or dropped on the way in. Then it
+ *     is settled as every save of a week's blocks is, against the week as
+ *     stored (`settleWeekBlocks`): a reading's and a pack's time in words
+ *     follow their minutes, a section's time and Before the session's follow
+ *     what they add up to where the Save changed that, and a written answer
+ *     in a section with a Due takes the section's. The answer says every time
+ *     in words it wrote, in the paste's own words (`timesWorkedOut`). It is
  *     held to the paste's checks (`weekBlocksProblems`; only a problem the
  *     Save brings refuses it) and the paste's refusal of facilitator
- *     material. Text is the week's typed runs, never HTML.
+ *     material. Text is the week's typed runs, never HTML. A This week of
+ *     the Save's own never goes on a week with sections: such a week's This
+ *     week is worked out from its sections on every read, and only a week
+ *     stored with a This week of its author's own keeps one.
  *  5. THE ONE QUESTION (`takeOutOf`, on `lostOnSave` in `stillShown.ts`). A
  *     Save after which anything a person made in the week would no longer
  *     be shown to them where it was (a block taken out or turned into
@@ -80,12 +92,18 @@ import { EDIT_REFUSAL, HISTORY_WORDS, SAVE_WORDS, type TakeOutLine } from "./wor
  *     deleted: what people did stays where it is stored, no page shows it
  *     while it is not found, and a restore of the version before brings it
  *     back.
- *  6. A WRITTEN ANSWER'S DUE RULE stays as it is once anybody has sent it
- *     (`dueChangedAfterSent`), as it does in the Change panel: it decides
- *     whether the answers already sent were late. And a written answer
- *     somebody has written in never changes between one box and labelled
- *     boxes (`writtenAnswerReshaped`): the answer's own route keeps one
- *     shape at a time, so their words would not survive their next save.
+ *  6. A WRITTEN ANSWER'S DUE RULE (its section's Due where its section has
+ *     one, its own otherwise) stays as it is once anybody has sent it: it
+ *     decides whether the answers already sent were late. The route asks
+ *     the one check every writer of a week's blocks asks
+ *     (`dueLockedChanges`, `weekBlocks/settle.ts`), of the week as it would
+ *     be stored, so moving a sent answer into a section with another Due is
+ *     refused too. An answer's own due is never changed where its section
+ *     sets one (`ownDueOnSection`), as the Change panel refuses it. And a
+ *     written answer somebody has written in never changes between one box
+ *     and labelled boxes (`writtenAnswerReshaped`): the answer's own route
+ *     keeps one shape at a time, so their words would not survive their next
+ *     save.
  *  7. THE HISTORY'S ONE LINE (`saveLine`): the comparison of the week before
  *     and after (`compare.ts`), then a new title or summary.
  *
@@ -442,17 +460,47 @@ function firstNotReadBack(sent: readonly unknown[], read: readonly WeekBlock[]):
 }
 
 /**
- * The blocks as they would be stored, or the sentence that says why they
- * cannot be: a problem the Save brings (`weekBlocksProblems`, read against
- * the week as stored so a block nobody touched never refuses it), a block the
- * reader would cut or drop, or facilitator material.
+ * The first written answer the Save keeps whose own due it changes while the
+ * section it sits in sets one (`answerDueSetBySection`): refused, as the
+ * Change panel refuses it (`EDIT_REFUSAL.dueOnSection`). An answer sent with
+ * its section's Due, or with the due it was stored with, changes nothing of
+ * its own, and the save writes the section's onto it; a new answer has no
+ * due of its own yet, and takes the section's. Null when none.
+ */
+export function ownDueOnSection(stored: readonly WeekBlock[], next: readonly WeekBlock[]): string | null {
+  const before = new Map(allBlocks(stored).map((block) => [block.id, block] as const));
+  for (const block of allBlocks(next)) {
+    if (block.type !== "writtenAnswer") continue;
+    const section = answerDueSetBySection(next, block.id);
+    if (section === null || block.due === section) continue;
+    const was = before.get(block.id);
+    if (was?.type === "writtenAnswer" && was.due !== block.due) return block.id;
+  }
+  return null;
+}
+
+/** Whether the blocks bring a This week onto a week with sections that was not stored with one of its author's own. */
+function bringsThisWeek(stored: readonly WeekBlock[], next: readonly WeekBlock[]): boolean {
+  const hasOne = (blocks: readonly WeekBlock[]) => blocks.some((block) => block.type === "thisWeek");
+  return hasSections(next) && hasOne(next) && !hasOne(stored);
+}
+
+/**
+ * The blocks as they would be stored, settled (`settleWeekBlocks`), with
+ * every time in words settling wrote, in the paste's own words; or the
+ * sentence that says why they cannot be: a problem the Save brings
+ * (`weekBlocksProblems`, read against the week as stored so a block nobody
+ * touched never refuses it), a block the reader would cut or drop, an
+ * answer's own due where its section sets one, a This week brought onto a
+ * week with sections, or facilitator material. `stored` is the week's blocks
+ * as stored, null for a week with none.
  */
 export function readSentWeek(
   settled: readonly unknown[],
-  stored: readonly WeekBlock[],
+  stored: readonly WeekBlock[] | null,
   week: { weekNumber: number; title: string },
-): { ok: true; blocks: WeekBlock[] } | { ok: false; error: string } {
-  const already = new Set(weekBlocksProblems(stored));
+): { ok: true; blocks: WeekBlock[]; timesWritten: string[] } | { ok: false; error: string } {
+  const already = new Set(weekBlocksProblems(stored ?? []));
   // The paste's checks on what was sent, as sent, where its shape lets them run: they say what to change.
   let sentProblems: string[] = [];
   try {
@@ -463,12 +511,16 @@ export function readSentWeek(
   const read = sanitizeWeekBlocks(settled);
   const wrong = firstNotReadBack(settled, read);
   if (wrong !== null) return { ok: false, error: sentProblems[0] ?? EDIT_REFUSAL.wouldNotRead(wrong) };
-  const brought = weekBlocksProblems(read).filter((problem) => !already.has(problem));
+  if (bringsThisWeek(stored ?? [], read)) return { ok: false, error: SAVE_WORDS.thisWeekWorkedOut };
+  if (ownDueOnSection(stored ?? [], read) !== null) return { ok: false, error: EDIT_REFUSAL.dueOnSection };
+  // Settled as every save of a week's blocks is, then read once more, as the paste stores it: what is stored is what the reader gives back.
+  const blocks = sanitizeWeekBlocks(settleWeekBlocks(read, stored));
+  const brought = weekBlocksProblems(blocks).filter((problem) => !already.has(problem));
   if (brought.length > 0) return { ok: false, error: brought[0] };
   // Facilitator material never goes in a week: the paste's own refusal, asked of the week as its Markdown.
-  const material = facilitatorMaterialIn(weekToMarkdown({ weekNumber: week.weekNumber, title: week.title, blocks: read }));
+  const material = facilitatorMaterialIn(weekToMarkdown({ weekNumber: week.weekNumber, title: week.title, blocks }));
   if (material) return { ok: false, error: material };
-  return { ok: true, blocks: read };
+  return { ok: true, blocks, timesWritten: timesWorkedOut(read, blocks) };
 }
 
 // ---------------------------------------------------------------------------
@@ -549,31 +601,6 @@ export function takeOutOf(
 /** Whether the Save must wait for the yes: somebody's work would stop being shown, and the mark sent is not this list's. */
 export function waitsForYes(takeOut: TakeOut, confirmTakesOut: string | null): boolean {
   return takeOut.rows.length > 0 && confirmTakesOut !== takeOut.confirm;
-}
-
-// ---------------------------------------------------------------------------
-// 6. A written answer's due rule, once anybody has sent it
-// ---------------------------------------------------------------------------
-
-/**
- * The first written answer the Save keeps whose due rule it changes while
- * somebody has sent it, with how many have: refused, as the Change panel
- * refuses it. `sentFor` is how many people have sent an answer, by its id.
- */
-export function dueChangedAfterSent(
-  stored: readonly WeekBlock[],
-  next: readonly WeekBlock[],
-  sentFor: (id: string) => number,
-): { id: string; sent: number } | null {
-  const before = new Map(allBlocks(stored).map((block) => [block.id, block] as const));
-  for (const block of allBlocks(next)) {
-    if (block.type !== "writtenAnswer") continue;
-    const was = before.get(block.id);
-    if (!was || was.type !== "writtenAnswer" || was.due === block.due) continue;
-    const sent = sentFor(block.id);
-    if (sent > 0) return { id: block.id, sent };
-  }
-  return null;
 }
 
 // ---------------------------------------------------------------------------

@@ -51,6 +51,13 @@
  *     a written answer somebody wrote in never changes between one box and
  *     labelled boxes; the member's own pick and case show until the yes, stay
  *     stored, and show again after a restore.
+ * 13. Minutes and a section's Due: what a Save stores is settled (a
+ *     section's time follows its blocks' minutes, said in the paste's words;
+ *     an answer takes its section's Due); a sent answer's rule never changes,
+ *     on its section or by a move; an answer's own due is not set where its
+ *     section sets one; a Due or a minute asks nothing; no This week of its
+ *     own on a week drawn in sections; and saved, read and saved again, the
+ *     week is the same document.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -1408,5 +1415,217 @@ describe("12. a Save asks before anything a person made would stop being shown w
     });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.deepEqual(await countsOf("rs-2"), { ticks: 0, answers: 1, sent: 0 }, "Chloe's reflection is with its prompt, in its new block");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 13. Minutes and a section's Due, under a Save
+// ---------------------------------------------------------------------------
+
+describe("13. a Save is settled and held to a sent answer's rule, as every save of a week's blocks is", () => {
+  /** Every `minutes` key in a week's blocks, wherever it sits, by the id of what holds it. */
+  function minutesIn(blocks) {
+    const out = [];
+    const each = (holder) => {
+      if (holder && typeof holder === "object" && "minutes" in holder) out.push([holder.id, holder.type ?? "pack", holder.minutes]);
+    };
+    for (const block of blocks) {
+      each(block);
+      if (block.type === "chooseOne") block.packs.forEach(each);
+      if (block.type === "part") {
+        for (const child of block.blocks) {
+          each(child);
+          if (child.type === "chooseOne") child.packs.forEach(each);
+        }
+      }
+    }
+    return out;
+  }
+
+  test("a section's time and a reading's follow the minutes set on its blocks, and the answer says each in the paste's own words", async () => {
+    const saved = await save(
+      "zach",
+      (held) => {
+        blockIn(held.blocks, "src-s1").minutes = 20;
+        blockIn(held.blocks, "src-s2").minutes = 25;
+      },
+      { weekId: "w04" },
+    );
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const week = stored("w04").blocks;
+    assert.deepEqual(
+      [blockIn(week, "pt-s1").time, blockIn(week, "src-s1").time, blockIn(week, "src-s2").time],
+      ["About 45 minutes", "20 minutes", "About 25 minutes"],
+      "the section follows its sum; a reading's own words stay while they say its number",
+    );
+    assert.deepEqual(saved.body.timesWritten, [
+      "The reading “A second made-up piece” said “20 minutes”; its time mark says 25 minutes, so its time is “About 25 minutes” now.",
+      "Part 1 said “About 40 minutes”; what it holds adds up to “About 45 minutes”, which is its time now.",
+    ]);
+    assert.deepEqual(saved.body.blocks, week, "the answer hands back the week as settled and stored");
+    assert.equal(saved.body.mark, (await open("zach", "w04")).mark);
+  });
+
+  test("a reading taken out of a numbered section changes the section's written time, said in the paste's words; the record's line counts the section as changed", async () => {
+    const numbered = await save(
+      "zach",
+      (held) => {
+        blockIn(held.blocks, "src-s1").minutes = 20;
+        blockIn(held.blocks, "src-s2").minutes = 25;
+      },
+      { weekId: "w04" },
+    );
+    assert.equal(numbered.status, 200, JSON.stringify(numbered.body));
+    const saved = await save("zach", (held) => takeOut(held.blocks, "src-s2"), { weekId: "w04" });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(blockIn(stored("w04").blocks, "pt-s1").time, "About 20 minutes");
+    assert.deepEqual(saved.body.timesWritten, ["Part 1 said “About 45 minutes”; what it holds adds up to “About 20 minutes”, which is its time now."]);
+    assert.equal(saved.body.summary, "Changed: 1 · Removed: 1");
+    assert.equal(historyOf("w04").at(-1).summary, "Changed: 1 · Removed: 1");
+  });
+
+  test("a written answer in a section with a Due takes the section's, whatever due it is sent with; a Save that sets none settles nothing", async () => {
+    const kept = await save("zach", (held) => (blockIn(held.blocks, "pt-s4").due = "atSession"), { weekId: "w04" });
+    assert.equal(kept.status, 200, JSON.stringify(kept.body));
+    assert.deepEqual([blockIn(stored("w04").blocks, "pt-s4").due, blockIn(stored("w04").blocks, "wa-s1").due], ["atSession", "atSession"]);
+    const followed = await save(
+      "zach",
+      (held) => {
+        blockIn(held.blocks, "pt-s4").due = "dayBefore";
+        blockIn(held.blocks, "wa-s1").due = "dayBefore";
+      },
+      { weekId: "w04" },
+    );
+    assert.equal(followed.status, 200, JSON.stringify(followed.body));
+    assert.deepEqual([blockIn(stored("w04").blocks, "pt-s4").due, blockIn(stored("w04").blocks, "wa-s1").due], ["dayBefore", "dayBefore"]);
+    // A Save of words alone leaves every time and due as it was stored.
+    const before = structuredClone(stored("w03").blocks);
+    const words = await save("zach", (held) => (blockIn(held.blocks, "tx-before").heading = "Before you come"));
+    assert.equal(words.status, 200, JSON.stringify(words.body));
+    assert.deepEqual(words.body.timesWritten, []);
+    blockIn(before, "tx-before").heading = "Before you come";
+    assert.deepEqual(stored("w03").blocks, before);
+  });
+
+  test("an answer's own due changed where its section sets one is refused in the Change panel's words, and nothing is written", async () => {
+    const before = everything();
+    const answer = await save(
+      "zach",
+      (held) => {
+        blockIn(held.blocks, "pt-s4").due = "before";
+        blockIn(held.blocks, "wa-s1").due = "atSession";
+      },
+      { weekId: "w04" },
+    );
+    assert.deepEqual([answer.status, answer.body.error], [400, EDIT_REFUSAL.dueOnSection]);
+    assert.equal(everything(), before);
+  });
+
+  test("once anybody has sent a written answer, its section's Due can't change what it is due by: set on its section, or by moving it into a section with another Due", async () => {
+    const before = everything();
+    // Farah has sent the written answer, due by the end of the day before; Part 4 holds it and sets no Due.
+    const onItsSection = await save("zach", (held) => (blockIn(held.blocks, "pt-4").due = "before"));
+    assert.deepEqual([onItsSection.status, onItsSection.body.error], [409, EDIT_REFUSAL.dueAfterSent(1)]);
+    const moveInto = (due) => (held) => {
+      const answer = takeOut(held.blocks, "wa-1");
+      const pt1 = blockIn(held.blocks, "pt-1");
+      pt1.due = due;
+      pt1.blocks.push(answer);
+      blockIn(held.blocks, "pt-4").blocks.push(text("tx-new0000001", "Your answer now sits in Part 1."));
+    };
+    const moved = await save("zach", moveInto("before"));
+    assert.deepEqual([moved.status, moved.body.error], [409, EDIT_REFUSAL.dueAfterSent(1)]);
+    assert.equal(everything(), before, "nothing written by either refusal");
+    // The same Due it was sent against, on its own section or on the one it moves into, keeps its rule: saved.
+    const same = await save("zach", (held) => (blockIn(held.blocks, "pt-4").due = "dayBefore"));
+    assert.equal(same.status, 200, JSON.stringify(same.body));
+    const movedSame = await save("zach", moveInto("dayBefore"));
+    assert.equal(movedSame.status, 200, JSON.stringify(movedSame.body));
+    assert.equal(blockIn(blockIn(stored().blocks, "pt-1").blocks, "wa-1").due, "dayBefore");
+  });
+
+  test("a change to a section's Due, or to minutes, hides nobody's work: the Save asks nothing, and every row stays as it was", async () => {
+    const rows = workRows();
+    const saved = await save("zach", (held) => {
+      // Part 1 holds Chloe's tick and reflection, Part 5 Kofi's pick, Part 4 Farah's sent answer.
+      blockIn(held.blocks, "src-1").minutes = 15;
+      blockIn(held.blocks, "src-7").minutes = 5;
+      blockIn(held.blocks, "rs-1").minutes = 10;
+      blockIn(held.blocks, "pt-1").due = "before";
+      const co2 = blockIn(held.blocks, "co-2");
+      co2.packs[0].minutes = 10;
+      co2.packs[1].minutes = 15;
+      blockIn(held.blocks, "pt-5").due = "atSession";
+      blockIn(held.blocks, "pt-4").due = "dayBefore";
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.saved, true);
+    assert.equal(blockIn(stored().blocks, "pt-1").time, "About 30 minutes");
+    assert.equal(historyOf().at(-1).work.takenOut, 0);
+    assert.deepEqual(workRows(), rows);
+  });
+
+  test("a This week of its own is never brought onto a week drawn in sections; a week stored with its author's own keeps it", async () => {
+    const before = everything();
+    const answer = await save(
+      "zach",
+      (held) => {
+        held.blocks.unshift({
+          id: "tw-new0000001",
+          type: "thisWeek",
+          rows: [{ type: "task", what: "Part 1 below: two readings", time: "About 40 minutes", when: "before", whenText: "", covers: ["pt-s1"] }],
+          total: "",
+          note: [],
+        });
+      },
+      { weekId: "w04" },
+    );
+    assert.deepEqual([answer.status, answer.body.error], [400, SAVE_WORDS.thisWeekWorkedOut]);
+    assert.equal(everything(), before);
+    const own = await save("zach", (held) => (blockIn(held.blocks, "tw-1").rows[0].time = "About 60 minutes"));
+    assert.equal(own.status, 200, JSON.stringify(own.body));
+    assert.equal(blockIn(stored().blocks, "tw-1").rows[0].time, "About 60 minutes");
+  });
+
+  test("the round trip: a week with minutes, a section's Due, and In the session and Go further inside a section, saved, read and saved again, is the same document", async () => {
+    const saved = await save("zach", (held) => {
+      const pt1 = blockIn(held.blocks, "pt-1");
+      pt1.due = "before";
+      blockIn(held.blocks, "src-1").minutes = 15;
+      blockIn(held.blocks, "src-7").minutes = 5;
+      blockIn(held.blocks, "rs-1").minutes = 10;
+      const session = takeOut(held.blocks, "is-1");
+      session.minutes = 20;
+      pt1.blocks.push(session, takeOut(held.blocks, "gf-1"));
+      const co2 = blockIn(held.blocks, "co-2");
+      co2.packs[0].minutes = 10;
+      co2.packs[1].minutes = 15;
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const first = structuredClone(stored());
+    const pt1 = blockIn(first.blocks, "pt-1");
+    assert.deepEqual(
+      [pt1.due, pt1.time, pt1.blocks.map((block) => block.id)],
+      ["before", "About 50 minutes", ["src-1", "src-7", "rs-1", "is-1", "gf-1"]],
+      "stored as sent, settled: In the session and Go further inside the section, its time its sum",
+    );
+    assert.deepEqual(
+      minutesIn(first.blocks).sort(),
+      [
+        ["is-1", "inTheSession", 20],
+        ["pk-4", "pack", 10],
+        ["pk-5", "pack", 15],
+        ["rs-1", "reflection", 10],
+        ["src-1", "source", 15],
+        ["src-7", "source", 5],
+      ],
+      "minutes only where set, never a key for none",
+    );
+    // Read it as the editor does, and save exactly that again.
+    const all = everything();
+    const again = await save("zach");
+    assert.deepEqual([again.status, again.body.saved, again.body.summary], [200, false, SAVE_WORDS.nothing]);
+    assert.equal(everything(), all, "the same document: nothing written, no record added");
+    assert.deepEqual(stored(), first);
   });
 });
