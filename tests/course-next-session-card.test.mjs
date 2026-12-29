@@ -388,7 +388,9 @@ describe("6. Home reads its buttons again after a press", () => {
       assert.match(read(rel), /router\.refresh\(\);\n\s+refreshCard\(\);/, rel);
     }
     const home = read("app/(app)/dashboard/HomeProgramme.tsx");
-    assert.match(home, /const \{ answers, reload \} = useNextSessionAnswers\(entry\.runId, true\);/);
+    // CHANGED ON PURPOSE: asked for every row Home draws, but a place with no group yet on a per-course term,
+    // which has no session to answer about (tests/course-intake-place-no-group-listed.test.mjs).
+    assert.match(home, /const \{ answers, reload \} = useNextSessionAnswers\(entry\.runId, entry\.membership !== "place"\);/);
     assert.match(home, /<CardRefresh\.Provider value=\{reload\}>\s*<NextSessionCards/);
   });
 
