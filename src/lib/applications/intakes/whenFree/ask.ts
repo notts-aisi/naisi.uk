@@ -12,9 +12,10 @@ import { firstWord } from "@/lib/firestore/applicationEmails";
 import { FREE_ASKS_COLLECTION, FREE_ASK_KIND, freeAskAtCap, freeAskCapOf, freeAskId, normalizeFreeAsk } from "@/lib/firestore/courseFreeAsks";
 import { filterSuppressed } from "@/lib/firestore/suppression";
 import { goByNameOf } from "@/lib/names/staffName";
+import { hasTimesOnFile, usualWeekOnFile } from "../apply/freePage";
 import { freeConfirmPath } from "../apply/placing";
-import { isIdPart } from "../collections";
-import { FREE_ASK_SAMPLE, freeAskEmail } from "./askEmail";
+import { AVAILABILITY_COLLECTION, availabilityId, isIdPart } from "../collections";
+import { FREE_ASK_SAMPLE, FREE_ASK_VERSIONS, freeAskEmail } from "./askEmail";
 import type { PlacingReading } from "./read";
 import { ASK_NEEDS_A_DAY, NOBODY_LEFT_OUT, askDayPassed, type LeftOutCounts } from "./words";
 
@@ -50,6 +51,14 @@ import { ASK_NEEDS_A_DAY, NOBODY_LEFT_OUT, askDayPassed, type LeftOutCounts } fr
  * the page it opens cannot name two days. With the run's day to come that
  * function always names one, for everybody a press can email (nobody told
  * their group is asked, and only they see no day on their page).
+ *
+ * ## Which version
+ *
+ * The email has two approved versions (`./askEmail.ts`): for somebody with
+ * times on file and for somebody without. Which one each person gets is
+ * asked of their saved week, read by id just before their email is drawn, by
+ * the one question the page the button opens asks for its title
+ * (`hasTimesOnFile`); never of how they came by their place.
  *
  * ## Twice
  *
@@ -232,7 +241,10 @@ export async function sendFreeAsks(
       ref.update({ count: FieldValue.increment(-1), dayCount: FieldValue.increment(-1), claimedAt: null }).catch(() => {});
     let result: Awaited<ReturnType<typeof sendEmail>>;
     try {
-      const email = freeAskEmail({ firstName: person.firstName, courseName: reading.courseName, day: person.day, link });
+      // Which version: whether they have times on file, read now, as the page the button opens reads it.
+      const stored = await db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(person.uid)).get();
+      const timesOnFile = hasTimesOnFile(usualWeekOnFile(stored.exists ? ((stored.data() ?? {}) as Record<string, unknown>) : null));
+      const email = freeAskEmail({ firstName: person.firstName, courseName: reading.courseName, day: person.day, link, timesOnFile });
       // ONE address. One message. Never an array, never a Cc.
       result = await sendEmail({
         to: person.to,
@@ -275,21 +287,27 @@ export async function sendFreeAsks(
 // ---------------------------------------------------------------------------
 
 /**
- * The test email, its subject marked, to the caller's own address: the
- * course's own name and the confirm page's own address (the sample's on a
- * copy of the site that does not know its address), with the sample's first
- * name and day.
+ * The test, its subject marked, to the caller's own address: BOTH VERSIONS,
+ * with times on file and without, one email each (the fingerprint on record
+ * is of both). The course's own name and the confirm page's own address (the
+ * sample's on a copy of the site that does not know its address), with the
+ * sample's first name and day. `delivered` only when both went; the second is
+ * not sent once the first did not go.
  */
-export async function sendFreeAskTest(input: { to: string; courseName: string; byUid: string; termId: string; intakeId: string }) {
+export async function sendFreeAskTest(input: { to: string; courseName: string; byUid: string; termId: string; intakeId: string }): Promise<{ delivered: boolean }> {
   const link = freeConfirmUrl(input.termId, input.intakeId) || FREE_ASK_SAMPLE.link;
-  const email = freeAskEmail({ ...FREE_ASK_SAMPLE, courseName: input.courseName, link });
-  const subject = `${TEST_SUBJECT_MARK}${email.subject}`;
-  return sendEmail({
-    to: input.to,
-    subject,
-    react: WhenFreeReminderEmail({ email: { ...email, subject } }),
-    kind: "application-test",
-    actorUid: input.byUid,
-    referenceId: `${input.termId}__${input.intakeId}`,
-  });
+  for (const timesOnFile of FREE_ASK_VERSIONS) {
+    const email = freeAskEmail({ ...FREE_ASK_SAMPLE, courseName: input.courseName, link, timesOnFile });
+    const subject = `${TEST_SUBJECT_MARK}${email.subject}`;
+    const result = await sendEmail({
+      to: input.to,
+      subject,
+      react: WhenFreeReminderEmail({ email: { ...email, subject } }),
+      kind: "application-test",
+      actorUid: input.byUid,
+      referenceId: `${input.termId}__${input.intakeId}`,
+    });
+    if (result.delivered.length === 0) return { delivered: false };
+  }
+  return { delivered: true };
 }

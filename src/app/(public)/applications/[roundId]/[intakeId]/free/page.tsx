@@ -4,12 +4,12 @@ import { redirect } from "next/navigation";
 import Card from "@/components/ui/Card";
 import ProgrammeMark from "@/components/ProgrammeMark";
 import ConfirmFree from "@/features/applications/applyIntake/ConfirmFree";
-import { FREE_CONFIRM_TITLE, sessionLine } from "@/features/applications/applyIntake/freeWords";
+import { FREE_CONFIRM_TITLE, FREE_CONFIRM_TITLE_NO_TIMES, sessionLine } from "@/features/applications/applyIntake/freeWords";
 import * as O from "@/features/applications/applyIntake/outcomeWords";
 import * as W from "@/features/applications/applyIntake/words";
 import freeStyles from "@/features/applications/applyIntake/free.module.css";
 import { VIEW_AS_NOTICE } from "@/features/applications/viewAsNotice";
-import { loadFreeConfirmPage } from "@/lib/applications/intakes/apply/freePage";
+import { hasTimesOnFile, loadFreeConfirmPage } from "@/lib/applications/intakes/apply/freePage";
 import { freeConfirmPath } from "@/lib/applications/intakes/apply/placing";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
@@ -19,7 +19,9 @@ import styles from "../../../applications.module.css";
 /**
  * `/applications/<term>/<course>/free`: "Is this still when you're free?",
  * for somebody holding a place on one course of a term, about their own week
- * and the campuses they can get to, before they are placed in a group.
+ * and the campuses they can get to, before they are placed in a group; "When
+ * are you free?" for somebody with no times on file (`hasTimesOnFile`, the
+ * question the email that links here asks too).
  *
  * It is the signed-in person's own, and theirs only while they hold a place
  * on that course for placing (`loadFreeConfirmPage`): anybody else, and
@@ -93,7 +95,7 @@ export default async function ConfirmFreePage({ params }: Params) {
             <ProgrammeMark shown={page.shownCrest} size={28} />
             <span>{O.courseAndTerm(page.courseName, page.term)}</span>
           </p>
-          <h1 className={styles.title}>{FREE_CONFIRM_TITLE}</h1>
+          <h1 className={styles.title}>{hasTimesOnFile(page.usual) ? FREE_CONFIRM_TITLE : FREE_CONFIRM_TITLE_NO_TIMES}</h1>
           {line ? <p className={freeStyles.lede}>{line}</p> : null}
         </header>
         <div className={freeStyles.form}>
