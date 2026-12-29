@@ -24,6 +24,15 @@
  *     it opens in, before and after the session it waits on: Chloe's own card
  *     (nothing answered) and Rahul's, against "See it as" a participant and
  *     a facilitator of Group B. The same, field for field.
+ *  5. A week in sections whose last section is a case study, before its
+ *     session, while it is under way and after it (`tests/lib/packsAndCasesWorld.mjs`):
+ *     Chloe's own week page with nothing done, against "See it as" a
+ *     participant in Group B. The list of sections (each section's time and
+ *     when it is due on one line, the count, each row's mark) and the line in
+ *     each section's own head that says what finishes it are the same, word
+ *     for word: before the session the case study's ready mark is counted;
+ *     once the session has started a mark not ticked counts for nothing, so
+ *     the case study's row leaves the count and carries no mark, in both.
  *
  * A change to what the overview hands a reader, or to how "See it as" builds
  * it, that is not one of the listed fields fails here.
@@ -33,6 +42,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { RUN as GROUP_RUN, groupSeed, makeGroupWorld } from "./lib/groupPublishedWorld.mjs";
 import { COURSE } from "./lib/hubAttendanceWorld.mjs";
+import { blockWeekDoc, makePacksAndCasesWorld, packsSeed, weekBlocksFor, textOf as packsTextOf } from "./lib/packsAndCasesWorld.mjs";
+import { renderToStaticMarkup } from "react-dom/server";
 import { STORED_CARD } from "./lib/sealedPredictionsWorld.mjs";
 import { B, NOW, RUN, makeWeekBlocksPageWorld, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
@@ -240,6 +251,50 @@ describe("4. the sealed predictions card, on its two weeks, and \"See it as\" a 
     // A week that holds neither card holds none in either.
     assert.equal(await view("chloe", 3), null);
     assert.equal(await drawn("participant", 3), null);
+  });
+});
+
+describe("5. a week's list of sections and its sections' heads, before, during and after the session, and \"See it as\" the same", () => {
+  test("word for word: the case study's mark counted before its session, and out of the count once it has started", async () => {
+    const p = await makePacksAndCasesWorld("__seeAsAgreesSections");
+    const full = weekBlocksFor("w3");
+    const blockOf = (id) => structuredClone(full.find((block) => block.id === `w3-${id}`));
+    const reading = { ...blockOf("pt-1"), blocks: blockOf("pt-1").blocks.filter((block) => block.type === "source") };
+    p.reset(packsSeed({ [`courseRuns/${RUN.agi}/weeks/w03`]: blockWeekDoc(3, "How sure are you, again?", [reading, blockOf("pt-3"), blockOf("cs-1")]) }));
+    const SeeAsWeekPage = (await p.loadTs(join("app", "(app)", "see-as", "[runId]", "[role]", "weeks", "[n]", "page.tsx"))).default;
+    const railOf = (html) => {
+      const from = html.indexOf('aria-label="This week’s sections"');
+      assert.ok(from >= 0, "no list of sections");
+      return packsTextOf(html.slice(from, html.indexOf("</nav>", from)));
+    };
+    const headsOf = (html) => [...html.matchAll(/<p class="partCloses">([^<]*)<\/p>/g)].map((m) => m[1]);
+    const seen = async () => {
+      p.world.user = p.sessionFor("zach");
+      p.world.course = true;
+      try {
+        return renderToStaticMarkup(await SeeAsWeekPage({ params: Promise.resolve({ runId: RUN.agi, role: "participant", n: "3" }), searchParams: Promise.resolve({ group: B }) }));
+      } finally {
+        p.world.course = false;
+      }
+    };
+    const rails = {};
+    for (const [moment, at] of [["before", "2026-11-17T12:00:00Z"], ["during", "2026-11-17T19:00:00Z"], ["after", "2026-11-17T21:00:00Z"]]) {
+      p.at(at);
+      const own = (await p.weekPage("chloe", 3)).html;
+      const drawn = await seen();
+      assert.equal(railOf(drawn), railOf(own), moment);
+      assert.deepEqual(headsOf(drawn), headsOf(own), moment);
+      assert.ok(headsOf(drawn).length >= 2, `${moment}: no section says what finishes it`);
+      rails[moment] = railOf(drawn);
+    }
+    assert.ok(rails.before.includes("0 of 3 sections done"), rails.before);
+    // Before it, counted: nobody's case is given yet, so the row waits on it, as Chloe's does.
+    assert.match(rails.before.slice(rails.before.indexOf("Your case study")), /Waiting/);
+    for (const moment of ["during", "after"]) {
+      assert.ok(rails[moment].includes("0 of 2 sections done"), rails[moment]);
+      assert.doesNotMatch(rails[moment].slice(rails[moment].indexOf("Your case study")), /Next|Done|Waiting/, `${moment}: ${rails[moment]}`);
+    }
+    mock.timers.setTime(NOW.getTime());
   });
 });
 
