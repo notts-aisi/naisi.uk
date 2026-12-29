@@ -473,7 +473,8 @@ it is due by stays as it is, whether the answer's own or its section's sets
 it: every route that writes a week's blocks asks one check
 (`dueLockedChanges`) and refuses a save that would change it: the paste of a
 run's week and of a group's own copy (counting the group's own people), the
-in-place edit and a restore. "Read it" says so before the press.
+in-place edit, a restore and the week editor's Save. "Read it" says so before
+the press.
 `tests/week-blocks-due-lock-guard.test.mjs` walks the tree for every writer of
 a week's document and fails one that neither asks nor is listed with why it
 need not (a copy into an empty week, a move with the blocks unchanged).
@@ -1088,6 +1089,20 @@ is `stillShown.ts` beside it.
   link changed says whether it is the same reading at a new address (its id
   and ticks kept) or a different reading (the old one taken out, the new one
   given a new id), so a tick never moves to another reading.
+- **Minutes and a section's Due.** What a Save stores is settled as every
+  save of a week's blocks is (`settleWeekBlocks`), against the week as
+  stored: a reading's and a pack's time in words follow their minutes, a
+  section's time and Before the session's follow what they add up to where
+  the Save changed that, and a written answer in a section with a Due takes
+  the section's. The answer lists every time it wrote, in the paste's own
+  words (`timesWritten`: "Part 1 said “About 45 minutes”; what it holds adds
+  up to “About 20 minutes”, which is its time now."), and the record's line
+  counts such a section as changed. Minutes are a whole number on what takes
+  time, with no key at all for none. A Due or a minute set or changed hides
+  nobody's work, so it adds nothing to the question. A week with sections
+  that was stored with no This week of its own is never given one by a Save:
+  its This week is worked out from its sections on every read. Saved, read
+  and saved again, a week is the same document.
 - **The one question.** A Save after which anything a person made in the
   week would no longer be shown to them where it was is refused (409) until
   it carries the mark the question came with (`confirmTakesOut`). That is a
@@ -1126,13 +1141,22 @@ is `stillShown.ts` beside it.
   content, which is pasted instead; blocks the reader of weeks would not
   store exactly as sent, or that the paste's checks refuse, facilitator
   material among them; a changed link that does not say which reading it is;
-  a written answer's due rule changed once anybody has sent it, because it
-  decides whether the answers already sent were late; and a written answer
+  a change to what a written answer somebody has sent is due by, its own due
+  or its section's, a move into a section with another Due included, because
+  it decides whether the answers already sent were late (`dueLockedChanges`,
+  the check every writer of a week's blocks asks); an answer's own due
+  changed where its section sets one; a This week brought onto a week with
+  sections; and a written answer
   somebody has written in changed between one box and labelled boxes,
   because the answer keeps one shape at a time and their words would not
   survive their next save (add a new written answer and take the old one
   out instead). That one is checked again inside the save's transaction, so
   a first word typed while the Save is on its way is seen. The question's
-  other counts are read just before the save, as the paste reads its own: an
-  answer landing in that moment is kept like everything else and comes back
-  on a restore.
+  other counts, and who has sent each answer, are read just before the save,
+  as the paste and a restore read theirs: an answer landing in that moment is
+  kept like everything else and comes back on a restore.
+- **A restore from History** is held to the same mark: the comparison hands
+  the page the mark of the week as it stands (`restore.base`, its title,
+  summary and blocks), and the restore is refused (409) when any of the
+  three changed since, before the save and again inside it, so it never
+  writes a title or summary over one somebody changed meanwhile.

@@ -82,7 +82,7 @@ const R = {
 };
 const { settingsFingerprint } = await loadTs(join("lib", "courses", "weekSettings", "model.ts"));
 const { weekItems } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
-const { EDIT_REFUSAL, HISTORY_WORDS, LOCK_WORDS, NOTICE_LETTERS, SAVE_WORDS, TELL_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
+const { EDIT_REFUSAL, HISTORY_WORDS, LOCK_WORDS, NOTICE_LETTERS, RESTORE_WORDS, SAVE_WORDS, TELL_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
 const { TITLE_EMPTY } = await loadTs(join("lib", "courses", "weekSettings", "words.ts"));
 const { saveMarkOf } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
 
@@ -847,7 +847,8 @@ describe("5. the one question", () => {
       // And where the paste counts nothing, the Save may still ask (a pick is not in the paste's count).
       if (asked.status === 200) {
         assert.ok(!pasteAsks, id);
-        const back = await ask("zach", R.restore.POST, { ...at(), saveId: historyOf().at(-2).id }, { body: { base: (await open("zach")).view.fingerprint } });
+        // CHANGED ON PURPOSE: a restore's mark is the week's title, summary and blocks, the mark the editor opens with.
+        const back = await ask("zach", R.restore.POST, { ...at(), saveId: historyOf().at(-2).id }, { body: { base: (await open("zach")).mark } });
         assert.equal(back.status, 200, JSON.stringify(back.body));
       }
     }
@@ -1144,6 +1145,39 @@ describe("11. the summary a Save writes is kept in the history, and a restore br
     const count = historyOf().length;
     assert.equal((await save("zach", (held) => (blockIn(held.blocks, "tx-before").heading = "Before you come"))).status, 200);
     assert.equal(historyOf().length, count + 1, "one record, the Save's own");
+  });
+
+  test("a restore is refused when the week's title or summary changed after its history was compared, before the save or inside it, and writes nothing over them", async () => {
+    // A version that brings back a title and a summary of its own.
+    assert.equal((await save("zach", (held) => {
+      held.title = "A title of the editor's";
+      held.summary = "A summary of the editor's.";
+    })).status, 200);
+    for (const [field, value] of [
+      ["title", "How sure are you, really?"],
+      ["summary", "Base rates, then calibration, then a forecast."],
+    ]) {
+      const compared = await ask("zach", R.compare.GET, { ...at(), saveId: "s000001" });
+      assert.equal(compared.status, 200, JSON.stringify(compared.body));
+      // Somebody changes it on the week's settings while the History page is open.
+      const doc = stored();
+      const settings = { title: doc.title, summary: doc.summary, pitching: doc.pitching === true, questions: doc.questions ?? [] };
+      assert.equal((await ask("claudia", R.settings.PUT, at(), { body: { base: settingsFingerprint(settings), ...settings, [field]: value } })).status, 200);
+      const before = everything();
+      const refused = await ask("zach", R.restore.POST, { ...at(), saveId: "s000001" }, { body: { base: compared.body.restore.base } });
+      assert.deepEqual([refused.status, refused.body.error], [409, RESTORE_WORDS.weekChanged], field);
+      assert.equal(everything(), before, `${field}: nothing written`);
+      assert.equal(stored()[field], value, `${field} is still Claudia's`);
+    }
+    // And a change that lands while the restore is being saved is read inside it.
+    const compared = await ask("zach", R.compare.GET, { ...at(), saveId: "s000001" });
+    const records = JSON.stringify(historyOf());
+    world.db.beforeCommit = () => world.db.seed(W3, { ...stored(), summary: "Changed meanwhile." });
+    const refused = await ask("zach", R.restore.POST, { ...at(), saveId: "s000001" }, { body: { base: compared.body.restore.base } });
+    world.db.beforeCommit = null;
+    assert.deepEqual([refused.status, refused.body.error], [409, RESTORE_WORDS.weekChanged]);
+    assert.equal(stored().summary, "Changed meanwhile.");
+    assert.equal(JSON.stringify(historyOf()), records, "no record written");
   });
 });
 

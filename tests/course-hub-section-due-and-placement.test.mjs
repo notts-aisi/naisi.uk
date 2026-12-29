@@ -37,10 +37,11 @@ const R = {
   paste: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "blocks"),
   block: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "blocks", "[blockId]"),
   restore: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "history", "[saveId]", "restore"),
+  compare: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "history", "[saveId]"),
   groupPaste: await courseRoute("groups", "[groupId]", "weeks", "[weekId]", "blocks"),
 };
 const { EDIT_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
-const { blockFingerprint, locateBlock, weekFingerprint } = await loadTs(join("lib", "courses", "weekEdit", "model.ts"));
+const { blockFingerprint, locateBlock } = await loadTs(join("lib", "courses", "weekEdit", "model.ts"));
 const counts = await loadTs(join("lib", "courses", "weekEdit", "counts.ts"));
 const { normalizeCourseWeek } = await loadTs(join("lib", "firestore", "courses.ts"));
 
@@ -290,7 +291,16 @@ const saves = () =>
     .filter((path) => path.startsWith(`${HISTORY}/`) && path.split("/").length === HISTORY.split("/").length + 1)
     .sort()
     .map((path) => path.split("/").pop());
-const restore = (who, saveId) => call(who, R.restore.POST, { ...AT, saveId }, { course: true, body: { base: weekFingerprint(stored()) } });
+/**
+ * Restore one save as the History page does, with the mark its comparison hands over. CHANGED ON PURPOSE: a
+ * restore's mark now covers the week's title and summary as well as its blocks, so it is read where the page
+ * reads it rather than worked out here from the blocks alone.
+ */
+const restore = async (who, saveId) => {
+  const compared = await call(who, R.compare.GET, { ...AT, saveId }, { course: true });
+  assert.equal(compared.status, 200, JSON.stringify(compared.body));
+  return call(who, R.restore.POST, { ...AT, saveId }, { course: true, body: { base: compared.body.restore.base } });
+};
 
 describe("1b. a restore and a group's own copy are held to the same check", () => {
   for (const who of ["claudia", "zach"]) {
