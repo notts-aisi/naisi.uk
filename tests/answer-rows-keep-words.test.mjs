@@ -159,6 +159,8 @@ const STAGING_LINE = {
     ["src/lib/applications/intakes/accountApproval.ts", { updates: 1, "deletes field": 2 }, "an account approved when its holder takes a place an intake offered (`users`); no answer row"],
     ["src/lib/applications/intakes/apply/answerFit.ts", { "sets whole": 2 }, MAPS],
     ["src/lib/applications/intakes/everybody/load.ts", { "sets whole": 1 }, MAPS],
+    ["src/lib/applications/intakes/everybody/model.ts", { "sets whole": 1 }, MAPS],
+    ["src/lib/courses/weekEdit/stillShown.ts", { "sets whole": 2 }, MAPS],
     ["src/lib/applications/intakes/confirmationTest.ts", { updates: 1 }, HASH],
     [
       "src/lib/applications/intakes/decide/assess.ts",
