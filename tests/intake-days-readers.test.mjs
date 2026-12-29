@@ -16,16 +16,18 @@
  *    lists fails. A file that names a day only inside a string (a key looked
  *    up at run time) is what a walk of the code cannot resolve: it is
  *    reported, and its row has to say what the string does.
- * 2. THE RUN'S FIRST DAY IN THE INTAKE'S OWN CODE. A new intake's run is made
- *    with the term's first day, so reading the run's first day as the
+ * 2. THE RUN'S FIRST DAY IN THE INTAKE'S OWN CODE. A run made the old way
+ *    carries its term's first day, so reading the run's first day as the
  *    intake's week 1 is the class this file holds. Every file under the
  *    intake's own code that names the run's `startDate` is listed with what
  *    it does with it, both ways, and the one place it is read as a week 1 is
  *    the combined form's, where it is that form's own.
  *    The places that ACT on such a run for people outside staff (Publish, the
- *    register reminder, the unmarked-registers card) each ask which runs wait
- *    for their intake's week 1, and are listed, both ways (2b); a new
- *    intake's run is made with no first day, never its term's again.
+ *    register reminder, the unmarked-registers card, a lead's Remind press)
+ *    and the move to Running each ask which runs wait for their intake's
+ *    week 1, and are listed, both ways (2b); every job and route that dates a
+ *    run's sessions itself either asks or says why it need not, both ways;
+ *    a new intake's run is made with no first day, never its term's again.
  * 3. THE WORDS, AS A TABLE. Every function a row names as turning one of the
  *    days into words is called with the days missing, and every string it
  *    hands back is read for an empty day, the bad strings above, and today.
@@ -179,7 +181,7 @@ const READERS = {
   "src/lib/applications/intakes/setUp/steps.ts": {
     days: ["applyBy", "groupsOutOn", "resultsBy", "week1"],
     audience: "staff",
-    says: "the Dates step is To do until all four are set, its detail leaves each missing day out (or says No dates are set yet), and opening waits for the apply-by day alone",
+    says: "the Dates step is To do until all four are set, its detail leaves each missing day out (or says No dates are set yet), and opening waits for the apply-by and decisions-by days, each named as a step to do",
     why: "the guided page's steps and the home's checklist",
     words: ["src/lib/applications/intakes/setUp/steps.ts#stepsOf"],
   },
@@ -221,14 +223,14 @@ const READERS = {
   "src/lib/applications/intakes/apply/offerDays.ts": {
     days: ["groupsGoOutOn", "week1"],
     audience: "both",
-    says: "a place is refused without a day for groups to go out, in words naming the day and where to set it; week 1 is \"\" when not set and its sentence is left out",
+    says: "a place is refused without a day for groups to go out, in words naming the day and where to set it; a first send is refused without week 1 (`weekOneFirst`) in the same shape; a reminder's week 1 is \"\" when not set and its sentence is left out",
     why: "the days a place offered names, for the deciding pages, the email and the person's page",
     words: ["src/lib/applications/intakes/apply/offerDays.ts#offerPromise", "src/lib/applications/intakes/apply/offerDays.ts#placeByDay"],
   },
   "src/lib/applications/intakes/decide/placeDays.ts": {
     days: ["groupsGoOutOn", "week1"],
     audience: "staff",
-    says: "asks offerPromise, so with no groups-out day Ready to send says why a place cannot go",
+    says: "a first send asks offerPromise and then weekOneFirst, so with no groups-out day or no week 1 Ready to send says why a place cannot go; a send that may have reached the person keeps the days it stored",
     why: "the days of a place, now and as sent",
   },
   "src/lib/applications/intakes/decide/read.ts": {
@@ -240,7 +242,7 @@ const READERS = {
   "src/lib/applications/intakes/decide/sendOne.ts": {
     days: ["groupsGoOutOn", "week1"],
     audience: "outside",
-    says: "sends no place without a groups-out day, and stores week 1 on the result only when set",
+    says: "sends no place without a groups-out day or without week 1, each refused in the sentence that says where to set it; stores week 1 on the send",
     why: "sends one place; the email is the person's",
   },
   "src/lib/applications/intakes/decide/resend.ts": {
@@ -294,6 +296,27 @@ const READERS = {
     says: "\"Decisions by\" is left out with no decisions day",
     why: "the early round's lines",
     words: ["src/lib/applications/intakes/review/earlyRoundWords.ts#earlyRoundLines"],
+  },
+
+  // ---- A place given by hand: staff refusals, and the person's email and page: outside ----
+  "src/lib/applications/intakes/byHand/add.ts": {
+    days: ["groupsGoOutOn", "week1"],
+    audience: "both",
+    says: "no place is given while week 1 is not set, refused in the sentence that says where to set it; the email and the page name week 1 only while it is to come, and an email before the groups go out needs a groups-out day to come, else it is refused saying where to set it",
+    why: "a place given by hand on an intake's People tab: its refusals to staff, and the facts its email and the person's page say",
+  },
+  "src/lib/applications/intakes/byHand/words.ts": {
+    days: ["week1"],
+    audience: "outside",
+    says: "\"Week 1 starts on {day}.\" is left out when the place carries no day",
+    why: "the sentences of a place given by hand, its email and the person's own page",
+    words: ["src/lib/applications/intakes/byHand/words.ts#addedSentences"],
+  },
+  "src/lib/applications/intakes/byHand/emailTest.ts": {
+    days: ["week1"],
+    audience: "staff",
+    says: "a fixed sample day in the test sent to the sender's own address, never an intake's, so never missing",
+    why: "the test of the email of a place given by hand",
   },
 
   // ---- When people are free: staff refusals, and the person's page and email ----
@@ -481,7 +504,7 @@ const READERS = {
   "src/app/api/courses/runs/[runId]/overview/route.ts": {
     days: ["groupsGoOutOn"],
     audience: "outside",
-    says: "Week 1 is open now, without a day",
+    says: "\"Week 1 is open now.\" and, on a fellowship, \"You’ll hear your group and when it meets once groups go out.\", with no day (`weekOneOpenWords`)",
     why: "the member's course overview before groups go out, a combined form's place",
   },
   "src/lib/applications/status/whenFree.ts": {
@@ -664,6 +687,53 @@ const WEEK_ONE_STOPS = {
     "the register reminder skips a run waiting for its intake's week 1, so no facilitator is chased about a session dated from a day nobody set",
   "src/lib/scheduler/jobs/unmarkedRegisters.ts":
     "the unmarked-registers card skips a run waiting for its intake's week 1, so no lead or admin is given a card about such a session",
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/registers/remind/route.ts":
+    "a lead's or an admin's Remind press is refused on a run waiting for its intake's week 1, so no facilitator is emailed about a session dated from a day nobody set",
+  "src/app/api/courses/runs/[runId]/status/route.ts":
+    "a run waiting for its intake's week 1 is never moved to Running (nor stepped through it), so the intake's Dates never take that week 1 as fixed before anybody set it",
+};
+
+/**
+ * EVERY JOB AND ROUTE THAT DATES A RUN'S SESSIONS ITSELF, both ways: a file
+ * under `src/lib/scheduler/jobs` or `src/app/api` whose code names
+ * `resolveSessions`, `groupSessions` or `sessionInstants` either asks which
+ * runs wait (a key of WEEK_ONE_STOPS) or is listed here with why it need not.
+ * A new job or route that dates sessions and asks nothing fails until it says
+ * which.
+ *
+ * ITS LIMIT, said rather than hidden: the walk sees a file that names one of
+ * the three itself. A job or route that dates sessions only through another
+ * helper (`currentWeekFor`, `runEndOf`, a sender in `src/lib` that dates its
+ * own) is not seen, and neither is a sender in `src/lib` that a route calls
+ * without naming the three. Those are held by the behaviour suites
+ * (`tests/intake-run-no-first-day.test.mjs`), not by this walk.
+ */
+const DATES_SESSIONS_IN = ["src/lib/scheduler/jobs", "src/app/api"];
+const DATES_SESSIONS = /\b(?:resolveSessions|groupSessions|sessionInstants)\b/;
+const NEED_NOT_ASK = {
+  "src/lib/scheduler/jobs/nextWeekEmail.ts":
+    "emails only people Publish told their group, and Publish waits for week 1, so a waiting run has nobody to email; its tasks are staff's",
+  "src/lib/scheduler/jobs/weekReminders.ts": "reminds only seats Publish told, and Publish waits for week 1, so a waiting run has nobody to remind",
+  "src/app/api/courses/groups/[groupId]/attendance/push/route.ts":
+    "a press on a register by its facilitator or a lead; the next week's email it may send reaches only people Publish told",
+  "src/app/api/courses/groups/[groupId]/attendance/cover/route.ts":
+    "a press by somebody running the programme, giving or taking one session's register; what it emails is about the session they chose on its page",
+  "src/app/api/courses/groups/[groupId]/session/change/route.ts":
+    "a press by staff changing one session; its notice names the session they chose, for the group's told people and facilitators",
+  "src/app/api/courses/groups/[groupId]/session/regular/route.ts":
+    "a press by staff changing a group's regular time; its notice goes to the group's told people and facilitators",
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room/route.ts":
+    "a press by staff setting a group's room; its notice goes to the group's told people and facilitators",
+  "src/app/api/courses/groups/[groupId]/attendance/route.ts": "reads and takes a register, by its facilitator or staff; nobody is emailed",
+  "src/app/api/courses/groups/[groupId]/attendance/column/route.ts": "corrects a whole column of a finished register, by staff; nobody is emailed",
+  "src/app/api/courses/groups/[groupId]/attendance/facilitators/route.ts": "changes whether a facilitator was at a session, by staff; nobody is emailed",
+  "src/app/api/courses/groups/[groupId]/draw/route.ts": "types a session's handed-out packs and cases in, by a facilitator or staff; nobody is emailed",
+  "src/app/api/courses/groups/[groupId]/pace/route.ts": "re-paces one group, by its facilitator or an admin; nobody is emailed",
+  "src/app/api/courses/groups/[groupId]/participant-notes/route.ts": "a facilitator's note about one person after one session; nobody is emailed",
+  "src/app/api/courses/groups/[groupId]/summary/route.ts": "a facilitator's read of their own group; nobody is emailed",
+  "src/app/api/courses/runs/[runId]/overview/route.ts": "a member's read of their own course, which dates sessions only for somebody Publish told; nobody is emailed",
+  "src/app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route.ts": "a person's own pick of a pack or a talk; nobody is emailed",
+  "src/app/api/courses/runs/[runId]/weeks/[weekId]/mode/route.ts": "sets how a whole week meets, by staff on the Weeks tab; it sends no email",
 };
 
 describe("2b. the stops: a run waiting for its intake's week 1 is acted on by nothing outside staff", () => {
@@ -675,6 +745,23 @@ describe("2b. the stops: a run waiting for its intake's week 1 is acted on by no
     }
     assert.deepEqual(asking.sort(), Object.keys(WEEK_ONE_STOPS).sort(), "a file asks which runs wait for their intake's week 1 and says nothing of what it stops, or a listed one no longer asks");
     for (const [file, why] of Object.entries(WEEK_ONE_STOPS)) assert.ok(why.length > 40, `${file} needs its reason`);
+  });
+
+  test("every job and route that dates a run's sessions itself asks which runs wait, or says why it need not, both ways", () => {
+    const dating = [];
+    for (const root of DATES_SESSIONS_IN) {
+      for (const file of walkSource(join(REPO_ROOT, root))) {
+        if (DATES_SESSIONS.test(stripSource(readFileSync(file, "utf8")))) dating.push(rel(file));
+      }
+    }
+    assert.ok(dating.length >= 15, `only ${dating.length} jobs and routes date a run's sessions: the walk has stopped seeing them`);
+    const unsaid = dating.filter((file) => !WEEK_ONE_STOPS[file] && !NEED_NOT_ASK[file]);
+    assert.deepEqual(unsaid, [], "a job or route dates a run's sessions and neither asks which runs wait for their intake's week 1 nor says why it need not");
+    const gone = Object.keys(NEED_NOT_ASK).filter((file) => !dating.includes(file));
+    assert.deepEqual(gone, [], "a listed file no longer dates a run's sessions: take its row out");
+    const both = Object.keys(NEED_NOT_ASK).filter((file) => WEEK_ONE_STOPS[file]);
+    assert.deepEqual(both, [], "a file that asks is a stop, not a file that need not ask");
+    for (const [file, why] of Object.entries(NEED_NOT_ASK)) assert.ok(why.length > 40, `${file} needs its reason`);
   });
 
   test("a new intake's run is made with no first day, and never with the term's again", () => {
@@ -702,6 +789,7 @@ const setUpModel = await loadTs("lib/applications/intakes/setUp/model.ts");
 const steps = await loadTs("lib/applications/intakes/setUp/steps.ts");
 const panel = await loadTs("lib/applications/intakes/panel.ts");
 const offerDays = await loadTs("lib/applications/intakes/apply/offerDays.ts");
+const byHandWords = await loadTs("lib/applications/intakes/byHand/words.ts");
 const decideWords = await loadTs("lib/applications/intakes/decide/words.ts");
 const earlyRoundWords = await loadTs("lib/applications/intakes/review/earlyRoundWords.ts");
 const ask = await loadTs("lib/applications/intakes/whenFree/ask.ts");
@@ -854,6 +942,10 @@ const WORDS = {
     panel.intakePanelOf(intakeView(), { applications: "draft", settings: null, leadName: null, termStart: "" }),
   "src/lib/applications/intakes/apply/offerDays.ts#offerPromise": () => offerDays.offerPromise({ week1: null, groupsGoOutOn: null, replyBy: null }, TODAY_KEY),
   "src/lib/applications/intakes/apply/offerDays.ts#placeByDay": () => [offerDays.placeByDay(null, null, TODAY_KEY), offerDays.placeByDay({ outcome: "accept", groupsBy: null }, null, TODAY_KEY)],
+  "src/lib/applications/intakes/byHand/words.ts#addedSentences": () => [
+    byHandWords.addedSentences({ who: "Sam", courseName: "A course", week1: null, group: null, groupsBy: null }),
+    byHandWords.addedSentences({ who: "", courseName: "A course", week1: null, group: { name: "Tuesdays", when: null, campus: null }, groupsBy: null }),
+  ],
   // The promise is drawn as one sentence round its day: read it so.
   "src/lib/applications/intakes/decide/words.ts#outcomeLines": () => {
     const lines = decideWords.outcomeLines("accept", OFFER_VALUES, null);

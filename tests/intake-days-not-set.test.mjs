@@ -92,6 +92,9 @@ const timelineWords = await w.loadTs(join("features", "courses", "perCourse", "t
 const applyWords = await w.loadTs(join("features", "applications", "applyIntake", "words.ts"));
 const outcomeWords = await w.loadTs(join("features", "applications", "applyIntake", "outcomeWords.ts"));
 const outcome = await lib("applications", "intakes", "apply", "outcome.ts");
+const confirmation = await lib("applications", "intakes", "confirmationTest.ts");
+const placeDays = await lib("applications", "intakes", "decide", "placeDays.ts");
+const steps = await lib("applications", "intakes", "setUp", "steps.ts");
 
 /** The term's first day, which a new intake's run is made with: the day nobody set as week 1. */
 const TERM_FIRST_DAY = "2027-01-25";
@@ -545,7 +548,10 @@ describe("6. what waits for the day groups go out names the day and where to set
     }
     assert.deepEqual(offerDays.offerPromise({ week1: null, groupsGoOutOn: null, replyBy: null }, "2027-02-16"), { ok: false, error: offerDays.SET_GROUPS_DAY_FIRST });
     assert.equal(askLib.askDayOf(null, NOW).refusal, whenFreeWords.ASK_NEEDS_A_DAY);
-    // Nothing more waits for a day: a place is sent with no week 1 and no decisions day.
+    // CHANGED ON PURPOSE: a FIRST send of a place waits for week 1 too, in the pair of the groups-out sentence
+    // (`tests/intake-week-one-first.test.mjs`); a reminder's days, through offerPromise, never ask it.
+    assert.deepEqual(placeDays.placeDaysNow({ week1: null, groupsGoOutOn: "2027-03-10", replyBy: null }, NOW), { ok: false, error: offerDays.SET_WEEK_ONE_FIRST });
+    assert.match(offerDays.SET_WEEK_ONE_FIRST, /^Set when week 1 starts, in Settings under Dates, before you send an offer: /);
     assert.deepEqual(offerDays.offerPromise({ week1: null, groupsGoOutOn: "2027-03-10", replyBy: null }, "2027-02-16"), {
       ok: true,
       days: { week1: "", groupsBy: "Wed 10 Mar", replyBy: "" },
@@ -574,5 +580,73 @@ describe("7. Autumn's combined form reads as it always has", () => {
     const answer = await goOut("zach", "2099-12-31", { roundId: ROUND, programmeId: AGI });
     assert.deepEqual([answer.status, answer.body], [200, { ok: true, on: "2099-12-31" }]);
     assert.equal(world.db.read(`courseRuns/${RUN.agi}`).groupsGoOutOn, "2099-12-31");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. Opening waits for the decisions-by date
+// ---------------------------------------------------------------------------
+
+describe("8. opening applications waits for the decisions-by date, as for the apply-by date", () => {
+  /** Everything else a first opening waits for, done: a reviewer, the questions said ready, the confirmation email tested. */
+  function readyButForTheDates() {
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"] });
+    const settings = world.db.read(settingsPath(INTAKE_TWO)) ?? {};
+    const wording = confirmation.confirmationWordingFingerprint({ outcomeWording: settings.outcomeWording ?? {} });
+    world.db.poke(settingsPath(INTAKE_TWO), { emailTests: { confirmation: { byUid: "zach", at: NOW, wording } }, "checked.questions": { byUid: "nadia", at: NOW } });
+  }
+  const foot = async (who) => homeOf(await w.draw(PAGES.home, who, PARAMS)).setUp.waiting.map((item) => `${item.title}: ${item.todo}`);
+
+  test("the foot's list, as an admin and as the lead: the Dates item names which of the two dates to set", async () => {
+    fresh();
+    readyButForTheDates();
+    for (const who of ["zach", "nadia"]) {
+      assert.deepEqual(await foot(who), ["Dates: set the apply-by and decisions-by dates."], who);
+      const drawn = await w.draw(PAGES.home, who, PARAMS);
+      assert.match(drawn.text, /1 step to do before you can open applications/, who);
+      assert.match(drawn.text, /Dates\s*: set the apply-by and decisions-by dates\./, who);
+    }
+    assert.equal((await put("nadia", DAYS.applyBy.body)).status, 200);
+    for (const who of ["zach", "nadia"]) {
+      assert.deepEqual(await foot(who), ["Dates: set the decisions-by date."], who);
+      assert.match((await w.draw(PAGES.home, who, PARAMS)).text, /Dates\s*: set the decisions-by date\./, who);
+    }
+    assert.equal((await put("nadia", DAYS.resultsBy.body)).status, 200);
+    for (const who of ["zach", "nadia"]) assert.deepEqual(await foot(who), [], who);
+  });
+
+  test("the server's refusal: an admin's press names the decisions-by date and opens nothing; the lead's is the admin's alone, as today", async () => {
+    fresh(DAYS.applyBy.body);
+    readyButForTheDates();
+    const before = w.everything();
+    const refused = await put("zach", { applications: "open" });
+    assert.deepEqual([refused.status, refused.body], [409, { error: "1 step to do before you can open applications. Dates: set the decisions-by date." }]);
+    const lead = await put("nadia", { applications: "open" });
+    assert.equal(lead.status, 403, JSON.stringify(lead.body));
+    assert.equal(w.everything(), before, "a refused opening wrote something");
+    assert.equal(entryNow().applications, "draft");
+    assert.deepEqual(world.mail, []);
+  });
+
+  test("with the decisions-by date set it opens as today, nobody emailed; an intake already open is never closed for want of one", async () => {
+    fresh({ ...DAYS.applyBy.body, ...DAYS.resultsBy.body });
+    readyButForTheDates();
+    const opened = await put("zach", { applications: "open" });
+    assert.equal(opened.status, 200, JSON.stringify(opened.body));
+    assert.equal(entryNow().applications, "open");
+    assert.deepEqual(world.mail, []);
+    // Open now, and its decisions-by date cleared: still open, and a save goes on.
+    assert.equal((await put("nadia", { resultsBy: null })).status, 200);
+    assert.equal((await put("nadia", { places: 30 })).status, 200);
+    assert.equal(entryNow().applications, "open");
+  });
+
+  test("an intake people join by invitation waits for neither date, as today", () => {
+    const view = { applyBy: null, resultsBy: null, reviewers: [], checked: { questions: false, dates: false }, confirmation: "none", joinMode: "invitation", startedFrom: null };
+    assert.deepEqual(steps.waitingToOpen(view), []);
+    assert.deepEqual(
+      steps.waitingToOpen({ ...view, joinMode: "form" }).map((item) => `${item.title}: ${item.todo}`)[0],
+      "Dates: set the apply-by and decisions-by dates.",
+    );
   });
 });

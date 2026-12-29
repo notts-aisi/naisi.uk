@@ -22,6 +22,17 @@
  *    each sentence about week 1 left out cleanly and nothing else changed.
  * 4. AUTUMN'S RUN, which no intake names: Publish with its own first day, the
  *    register reminder and the unmarked-registers card, exactly as today.
+ * 5. NO DEAD END: a run an intake names is never moved to Running while it
+ *    waits for week 1 (refused in the reader's words, as an admin and as a
+ *    course approver, and allowed once week 1 is set); a run moved there
+ *    before this rule, with no first day, still takes its week 1 for the
+ *    first time on the intake's Dates, and Publish then goes ahead; a
+ *    combined form's run moves to Running as today. A lead's Remind press is
+ *    refused while the run waits, and goes once week 1 is set.
+ * 6. THE OLDER RUN EDITOR on a run an intake names: its first day is shown
+ *    read only, as the intake's; Save run details sends no day it did not
+ *    change; and somebody who is not an admin is told, before a save and in
+ *    place of the database's refusal, that an admin sets week 1 first.
  *
  * The world is `tests/lib/intakeHubWorld.mjs` (Spring 2027's AGI Strategy
  * intake names the AGI course's Spring run, Tess leads it; Spring Tuesdays
@@ -33,8 +44,10 @@
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
-import { groupDoc } from "./lib/handoverWorld.mjs";
+import { session } from "./lib/applicationsSmallTerm.mjs";
+import { CAST, groupDoc } from "./lib/handoverWorld.mjs";
 import { COURSE, INTAKE, RUN, SPRING, TERM, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 
@@ -66,7 +79,15 @@ const R = {
   register: await courseRoute("groups", "[groupId]", "attendance"),
   preview: await courseRoute("runs", "[runId]", "allocation", "publish", "preview"),
   publish: await courseRoute("runs", "[runId]", "allocation", "publish"),
+  status: await courseRoute("runs", "[runId]", "status"),
+  remind: await formRoute("programmes", "[programmeId]", "registers", "remind"),
 };
+const setUpLoad = await loadTs(join("lib", "applications", "intakes", "setUp", "load.ts"));
+const olderWords = await loadTs(join("lib", "courses", "olderEditor", "words.ts"));
+
+/** A course approver, named on nothing: the older editor's status moves are theirs as well as an admin's. */
+const approver = session("ada", "member", false, "Ada Price");
+CAST.ada = { ...approver, permissions: { ...approver.permissions, approveCourse: true } };
 const write = await loadTs(join("lib", "applications", "intakes", "write.ts"));
 const waits = await loadTs(join("lib", "applications", "intakes", "weekOneWait.ts"));
 const { WEEK_ONE_NOT_SET } = await loadTs(join("lib", "courses", "placementEmail.ts"));
@@ -234,13 +255,15 @@ describe("2. a run made the old way, its intake's week 1 not set, is acted on by
       assert.deepEqual(preview.body.refusals, [WEEK_ONE_NOT_SET], who);
       assert.ok(!JSON.stringify(preview.body).match(SESSION_DAY), `${who}: the preview's emails name a session day`);
     }
+    // CHANGED ON PURPOSE: read on the course's older pages, where there is no Settings of the run's own, it names the
+    // intake's; a reader who does not publish asks an admin, since a run's track lead cannot set the intake's days.
     assert.equal(
       WEEK_ONE_NOT_SET,
-      "Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in Settings under Dates, then publish again.",
+      "Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in the intake’s Settings under Dates, then publish again.",
     );
     assert.equal(
       refusalFor(WEEK_ONE_NOT_SET, "lead"),
-      "Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in Settings under Dates, then ask an admin to publish.",
+      "Week 1 has no day set yet, so nobody can be told when their first session is. Ask an admin to set when week 1 starts, in the intake’s Settings under Dates, then to publish.",
     );
     const before = w.everything();
     const pressed = await call("zach", R.publish.POST, { runId: SPRING }, { body: { emails: 0 }, course: true });
@@ -347,5 +370,161 @@ describe("4. Autumn's run, which no intake names, is acted on exactly as today",
     assert.deepEqual(world.mail.map((message) => message.to), ["grace@example.com"]);
     await runJob(unmarkedRegistersJob, new Date("2026-11-19T09:00:00Z"));
     assert.deepEqual(tasksAbout(RUN.agi).map((task) => task.title), ["Register not finished: Group D, week 3"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. No dead end
+// ---------------------------------------------------------------------------
+
+const SPRING_INTAKE = { roundId: TERM, programmeId: INTAKE };
+const move = (who, runId, status, extra = {}) => call(who, R.status.POST, { runId }, { body: { status, ...extra }, course: true });
+const setUpAs = async (who) => {
+  const loaded = await setUpLoad.loadIntakeSetUp(world.db, w.sessionFor(who), TERM, INTAKE, new Date());
+  assert.equal(loaded.status, "ok", who);
+  return loaded.view;
+};
+
+describe("5. no dead end: a run waiting for week 1 never moves to Running, and one moved there before still takes its week 1", () => {
+  test("the move to Running is refused while the intake's week 1 is not set, in each reader's words, and goes once it is set", async () => {
+    start(springSeed({ week1: null }, { startDate: "" }));
+    for (const [who, admin] of [["zach", true], ["ada", false]]) {
+      const before = w.everything();
+      const refused = await move(who, SPRING, "running");
+      assert.deepEqual([refused.status, refused.body.error], [409, olderWords.runningWaitsForWeekOne(admin)], `${who}: ${JSON.stringify(refused.body)}`);
+      const through = await move(who, SPRING, "completed", { through: "running" });
+      assert.deepEqual([through.status, through.body.error], [409, olderWords.runningWaitsForWeekOne(admin)], `${who}: stepping through Running`);
+      assert.equal(w.everything(), before, `${who}: a refused move wrote something`);
+    }
+    assert.equal(olderWords.runningWaitsForWeekOne(true), "Set when week 1 starts, in the intake’s Settings under Dates, before this run can move to Running.");
+    assert.equal(
+      olderWords.runningWaitsForWeekOne(false),
+      "An admin needs to set when week 1 starts, in the intake’s Settings under Dates, before this run can move to Running.",
+    );
+    // A move that is not to Running is the table's, as ever.
+    assert.equal((await move("zach", SPRING, "applications-closed")).status, 200);
+    // Week 1 set on the intake's Dates, by its lead: the move goes, for a course approver as for an admin.
+    const saved = await call("tess", R.intake.PUT, SPRING_INTAKE, { body: { week1: "2027-02-08" }, course: true });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const moved = await move("ada", SPRING, "running");
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.equal(read(`courseRuns/${SPRING}`).status, "running");
+  });
+
+  test("a run already moved to Running with no first day: week 1 is not fixed, is set for the first time, and Publish then goes ahead", async () => {
+    const seed = springSeed({ week1: null }, { startDate: "", status: "running" });
+    // Everybody holding a place is placed, so Publish reaches its refusals.
+    delete seed[`courseApplications/${SPRING}__pia`];
+    start(seed);
+    // The review's steps: the run is Running, and the intake's Dates do not hold week 1 as fixed.
+    for (const who of ["zach", "tess"]) assert.equal((await setUpAs(who)).week1Fixed, false, `${who}: week 1 reads as fixed on a run with no first day`);
+    assert.deepEqual((await call("zach", R.preview.GET, { runId: SPRING }, { course: true })).body.refusals, [WEEK_ONE_NOT_SET]);
+    // The lead sets it for the first time; the run takes it as its first day.
+    const saved = await call("tess", R.intake.PUT, SPRING_INTAKE, { body: { week1: "2027-02-08" }, course: true });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(read(`courseRuns/${SPRING}`).startDate, "2027-02-08");
+    // From here a running run's week 1 is fixed, as before.
+    assert.equal((await setUpAs("tess")).week1Fixed, true);
+    const changed = await call("zach", R.intake.PUT, SPRING_INTAKE, { body: { week1: "2027-02-15" }, course: true });
+    assert.deepEqual([changed.status, changed.body.error], [409, write.RUN_STARTED]);
+    // And Publish goes ahead.
+    const preview = await call("zach", R.preview.GET, { runId: SPRING }, { course: true });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.deepEqual(preview.body.refusals, []);
+  });
+
+  test("a running run that holds a first day keeps its week 1, as before", async () => {
+    start(springSeed({}, { status: "running" }));
+    assert.equal((await setUpAs("tess")).week1Fixed, true);
+    const changed = await call("tess", R.intake.PUT, SPRING_INTAKE, { body: { week1: "2027-02-15" }, course: true });
+    assert.deepEqual([changed.status, changed.body.error], [409, write.RUN_STARTED]);
+  });
+
+  test("a combined form's run moves to Running as today", async () => {
+    start();
+    world.db.poke(`courseRuns/${RUN.agi}`, { status: "applications-closed" });
+    const moved = await move("zach", RUN.agi, "running");
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.equal(read(`courseRuns/${RUN.agi}`).status, "running");
+  });
+
+  test("a lead's Remind press is refused while the run waits for week 1, nobody emailed; with week 1 set it reminds the facilitator", async () => {
+    process.env.NEXT_PUBLIC_APP_URL ??= "https://naisi.invalid";
+    start(oldWaySeed());
+    await tuesdayTaken();
+    world.mail.length = 0;
+    at("2027-02-11T09:00:00Z");
+    const body = { groupId: TUESDAYS, sessionKey: "w01", emails: 1 };
+    for (const who of ["tess", "zach"]) {
+      const before = w.everything();
+      const refused = await call(who, R.remind.POST, SPRING_INTAKE, { body, course: true });
+      assert.deepEqual(
+        [refused.status, refused.body.error],
+        [409, "Week 1 has no day set yet, so there’s nothing to remind anybody about. Set when week 1 starts, in Settings under Dates."],
+        who,
+      );
+      assert.equal(w.everything(), before, `${who}: a refused press wrote something`);
+      assert.deepEqual(world.mail, [], `${who}: a refused press emailed somebody`);
+    }
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.week1`]: "2027-02-08" });
+    const sent = await call("tess", R.remind.POST, SPRING_INTAKE, { body, course: true });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    await settle();
+    assert.deepEqual(world.mail.map((message) => message.to), ["fern@example.com"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. The older run editor on a run an intake names
+// ---------------------------------------------------------------------------
+
+const EDITOR = readFileSync(new URL("../src/features/courses/RunEditor.tsx", import.meta.url), "utf8");
+const RunPage = (await loadTs(join("app", "(app)", "admin", "courses", "[courseId]", "runs", "[runId]", "page.tsx"))).default;
+
+describe("6. the older run editor: an intake's run's first day is the intake's, and a non-admin is told week 1 comes first", () => {
+
+  test("the page tells the editor an intake names the run; Autumn's run, which no intake names, it does not", async () => {
+    start(springSeed({ week1: null }, { startDate: "" }));
+    world.user = w.sessionFor("zach");
+    world.course = true;
+    try {
+      const spring = await RunPage({ params: Promise.resolve({ courseId: COURSE.agi, runId: SPRING }) });
+      assert.equal(spring.props.namedByIntake, true);
+      const autumn = await RunPage({ params: Promise.resolve({ courseId: COURSE.agi, runId: RUN.agi }) });
+      assert.equal(autumn.props.namedByIntake, false);
+    } finally {
+      world.user = null;
+      world.course = false;
+    }
+    const term = { round: { id: TERM }, programmeIds: ["a", "b"], programmes: { a: { runId: "run-a", week1: null }, b: { runId: "run-b", week1: "2027-02-15" } } };
+    assert.deepEqual(waits.intakeNamingIn([term], "run-a"), { termId: TERM, intakeId: "a", weekOneSet: false });
+    assert.deepEqual(waits.intakeNamingIn([term], "run-b"), { termId: TERM, intakeId: "b", weekOneSet: true });
+    assert.equal(waits.intakeNamingIn([term], "run-c"), null);
+  });
+
+  test("the words, exactly, and a refusal is said in them only on a run that waits", () => {
+    assert.equal(olderWords.START_DATE_ON_INTAKE, "This is when week 1 starts, set in the intake’s Settings under Dates.");
+    assert.equal(olderWords.WEEK_ONE_FIRST_TO_SAVE, "An admin needs to set when week 1 starts, in the intake’s Settings under Dates, before this run can be saved here.");
+    const denied = Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
+    assert.equal(olderWords.weekOneFirstToSave(denied, true).message, olderWords.WEEK_ONE_FIRST_TO_SAVE);
+    assert.equal(olderWords.weekOneFirstToSave(denied, false), denied, "a run that does not wait keeps the database's refusal");
+    const other = new Error("Couldn't reach the database.");
+    assert.equal(olderWords.weekOneFirstToSave(other, true), other, "any other error is said as it was");
+  });
+
+  test("the editor: the first day read only on an intake's run, a day sent only when changed here, and every write of the run said first", () => {
+    // Save run details sends the start date only when it was changed here, never on a run an intake names.
+    assert.match(EDITOR, /const startDateChanged = !groupsGoneOut && !namedByIntake && startDate !== run\?\.startDate;\s*if \(startDateChanged && !isValidDateKey\(startDate\)\)/);
+    assert.match(EDITOR, /\.\.\.\(startDateChanged \? \{ startDate \} : \{\}\),/);
+    assert.doesNotMatch(EDITOR, /\.\.\.\(groupsGoneOut \? \{\} : \{ startDate \}\)/, "the day is sent whether or not it changed");
+    // On a run an intake names the field is words, with the line that says where the day is set.
+    assert.match(EDITOR, /\) : namedByIntake \? \(\s*<>\s*<p id="run-start" className=\{styles\.readOnlyValue\}>\s*\{isValidDateKey\(run\.startDate\) \? formatCivilDate\(run\.startDate\) : NOT_SET\}\s*<\/p>\s*<p className=\{styles\.hint\}>\{START_DATE_ON_INTAKE\}<\/p>/);
+    // Every write of the run document goes through the one runner that says week 1 comes first.
+    assert.match(EDITOR, /const waitsForWeekOne = namedByIntake && !isValidDateKey\(run\.startDate\);\s*const weekOneFirst = waitsForWeekOne && role !== null && role !== "admin";/);
+    assert.match(EDITOR, /if \(weekOneFirst\) throw new Error\(WEEK_ONE_FIRST_TO_SAVE\);\s*try \{\s*await action\(\);\s*\} catch \(err\) \{\s*throw weekOneFirstToSave\(err, waitsForWeekOne\);/);
+    assert.match(EDITOR, /\{weekOneFirst && <p className=\{styles\.warn\}>\{WEEK_ONE_FIRST_TO_SAVE\}<\/p>\}/);
+    assert.match(EDITOR, /runAction=\{runWrite\}/);
+    const writes = [...EDITOR.matchAll(/await (runAction|runWrite)\(\s*async \(\) => \{\s*(?:try \{\s*)?await updateRun\(/g)].map((match) => match[1]);
+    assert.deepEqual(writes, ["runWrite", "runWrite", "runWrite"], "a write of the run document is tried without the week 1 check");
   });
 });

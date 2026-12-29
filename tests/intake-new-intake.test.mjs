@@ -267,9 +267,10 @@ describe("1. the steps, worked out from what is stored", () => {
     });
     assert.deepEqual(steps.doneCount(steps.stepsOf(view)), { done: 2, of: 8 });
     assert.equal(steps.stepsOf(view).find((step) => step.key === "dates").line, "Set the dates");
+    // CHANGED ON PURPOSE: opening waits for the decisions-by date too, said in the one Dates item with the apply-by date.
     assert.deepEqual(
       steps.waitingToOpen(view).map((item) => `${item.title}: ${item.todo}`),
-      ["Dates: set the apply-by date.", "Who: choose at least one reviewer.", "Questions: say they’re ready.", "Emails: test the confirmation email."],
+      ["Dates: set the apply-by and decisions-by dates.", "Who: choose at least one reviewer.", "Questions: say they’re ready.", "Emails: test the confirmation email."],
     );
     assert.equal(steps.stepsFirstWords(4), "Four steps to do first:");
     assert.equal(steps.waitingTitle(3), "3 steps to do before you can open applications");
@@ -338,15 +339,21 @@ describe("1. the steps, worked out from what is stored", () => {
   });
 
   test("what opening waits for is said the same by the server, everything in one sentence", () => {
-    const nothing = { applyBy: null, confirmationTested: false, reviewerUids: [], questionsChecked: false, startedFrom: false, datesChecked: false, first: true };
+    // CHANGED ON PURPOSE: the decisions-by date joins what opening waits for, on both sides, in the apply-by date's form.
+    const nothing = { applyBy: null, resultsBy: null, confirmationTested: false, reviewerUids: [], questionsChecked: false, startedFrom: false, datesChecked: false, first: true };
     const all =
-      "4 steps to do before you can open applications. Dates: set the apply-by date. Who: choose at least one reviewer. " +
+      "4 steps to do before you can open applications. Dates: set the apply-by and decisions-by dates. Who: choose at least one reviewer. " +
       "Questions: say they’re ready. Emails: test the confirmation email.";
     assert.equal(write.openingWaitsFor(nothing), all);
     // The foot lists the same, in the same order, from the same list.
     assert.equal(steps.waitingSentence(steps.waitingToOpen(viewWith())), all);
-    const set = { ...nothing, applyBy: new Date(DATES.applyBy), confirmationTested: true, reviewerUids: ["lloyd"], questionsChecked: true };
+    const set = { ...nothing, applyBy: new Date(DATES.applyBy), resultsBy: DATES.resultsBy, confirmationTested: true, reviewerUids: ["lloyd"], questionsChecked: true };
     assert.equal(write.openingWaitsFor(set), null);
+    // Each of the two dates alone, in the form the list uses for the apply-by date.
+    assert.equal(write.openingWaitsFor({ ...set, resultsBy: null }), "1 step to do before you can open applications. Dates: set the decisions-by date.");
+    assert.equal(write.openingWaitsFor({ ...set, applyBy: null }), "1 step to do before you can open applications. Dates: set the apply-by date.");
+    assert.equal(steps.waitingSentence(steps.waitingToOpen(viewWith({ resultsBy: DATES.resultsBy }))), write.openingWaitsFor({ ...nothing, resultsBy: DATES.resultsBy }));
+    assert.equal(steps.waitingSentence(steps.waitingToOpen(viewWith({ applyBy: DATES.applyBy }))), write.openingWaitsFor({ ...nothing, applyBy: new Date(DATES.applyBy) }));
     // A copy's dates were moved by arithmetic: a first opening waits for somebody to say they are right.
     assert.equal(write.openingWaitsFor({ ...set, startedFrom: true }), "1 step to do before you can open applications. Dates: check these are right.");
     assert.equal(write.openingWaitsFor({ ...set, startedFrom: true, datesChecked: true }), null);
@@ -355,7 +362,7 @@ describe("1. the steps, worked out from what is stored", () => {
       ["dates"],
     );
     // Opened before: only an apply-by date and the confirmation test are asked again.
-    assert.equal(write.openingWaitsFor({ ...nothing, startedFrom: true, first: false }), "2 steps to do before you can open applications. Dates: set the apply-by date. Emails: test the confirmation email.");
+    assert.equal(write.openingWaitsFor({ ...nothing, startedFrom: true, first: false }), "2 steps to do before you can open applications. Dates: set the apply-by and decisions-by dates. Emails: test the confirmation email.");
   });
 
   test("after opening, people can apply from the day it opens, or straight away", () => {
@@ -374,16 +381,27 @@ describe("2. opening applications waits for what the steps say, and nothing else
     fresh();
     const open = () => put("zach", { applications: "open" });
     // CHANGED ON PURPOSE: each refusal names everything still missing, in one sentence, not a thing at a time.
+    // CHANGED ON PURPOSE: the decisions-by date is waited for as the apply-by date is.
     let answer = await open();
     assert.deepEqual([answer.status, answer.body], [
       409,
       {
         error:
-          "4 steps to do before you can open applications. Dates: set the apply-by date. Who: choose at least one reviewer. " +
+          "4 steps to do before you can open applications. Dates: set the apply-by and decisions-by dates. Who: choose at least one reviewer. " +
           "Questions: say they’re ready. Emails: test the confirmation email.",
       },
     ]);
     assert.equal((await put("zach", { applyBy: DATES.applyBy })).status, 200);
+    answer = await open();
+    assert.deepEqual([answer.status, answer.body], [
+      409,
+      {
+        error:
+          "4 steps to do before you can open applications. Dates: set the decisions-by date. Who: choose at least one reviewer. " +
+          "Questions: say they’re ready. Emails: test the confirmation email.",
+      },
+    ]);
+    assert.equal((await put("zach", { resultsBy: DATES.resultsBy })).status, 200);
     answer = await open();
     assert.deepEqual([answer.status, answer.body], [
       409,
@@ -489,6 +507,8 @@ describe("2. opening applications waits for what the steps say, and nothing else
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, {
       [`programmes.${INTAKE_TWO}.applyBy`]: new Date(DATES.applyBy),
+      // CHANGED ON PURPOSE: opening waits for the decisions-by date too.
+      [`programmes.${INTAKE_TWO}.resultsBy`]: DATES.resultsBy,
       [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
     });
     plantTest();
@@ -498,6 +518,8 @@ describe("2. opening applications waits for what the steps say, and nothing else
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, {
       [`programmes.${INTAKE_TWO}.applyBy`]: new Date(DATES.applyBy),
+      // CHANGED ON PURPOSE: opening waits for the decisions-by date too.
+      [`programmes.${INTAKE_TWO}.resultsBy`]: DATES.resultsBy,
       [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
     });
     plantTest();
@@ -911,6 +933,8 @@ describe("5. an intake's home, while it is set up, is the checklist of the same 
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, {
       [`programmes.${INTAKE_TWO}.applyBy`]: new Date("2027-01-29T17:00:00Z"),
+      // CHANGED ON PURPOSE: opening waits for the decisions-by date too.
+      [`programmes.${INTAKE_TWO}.resultsBy`]: "2027-02-04",
       [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
     });
     plantTest();
@@ -927,6 +951,8 @@ describe("5. an intake's home, while it is set up, is the checklist of the same 
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, {
       [`programmes.${INTAKE_TWO}.applyBy`]: new Date("2027-01-29T17:00:00Z"),
+      // CHANGED ON PURPOSE: opening waits for the decisions-by date too.
+      [`programmes.${INTAKE_TWO}.resultsBy`]: "2027-02-04",
       [`programmes.${INTAKE_TWO}.opensAt`]: new Date("2027-01-04T09:00:00Z"),
       [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
     });
