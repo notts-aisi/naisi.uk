@@ -6,6 +6,7 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
+import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { weekFillInBoxes } from "@/lib/courses/weekBlocks/reader";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
@@ -171,7 +172,10 @@ export async function PUT(
   // Archived groups staff nobody, as everywhere else.
   const liveGroups = groupSnap.docs.map((d) => normalizeCourseGroup(d.id, d.data() ?? {})).filter((g) => !g.archived);
   const facilitates = liveGroups.filter((g) => isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
-  if (!takesPart && facilitates.length === 0) {
+  // A place and no group yet, on a course of a per-course term: through its
+  // door, in a week open to them, in the run's own week (they have no group).
+  const placeNoGroup = !takesPart && facilitates.length === 0 && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
+  if (!takesPart && facilitates.length === 0 && !placeNoGroup) {
     return NextResponse.json(
       { error: "Only somebody taking part in this programme can write in its boxes." },
       { status: 403 },

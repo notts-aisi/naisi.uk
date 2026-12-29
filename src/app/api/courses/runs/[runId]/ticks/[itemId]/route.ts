@@ -4,6 +4,7 @@ import { isAddressableId } from "@/lib/addressableId";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
+import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekChecklistItems, weekSources } from "@/lib/courses/weekBlocks/reader";
 import { workClosesAt } from "@/lib/courses/weekWork/closes";
@@ -147,7 +148,10 @@ export async function PUT(req: Request, ctx: Params) {
   const facilitates = liveGroups.filter((g) => isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
   // Week 1 before groups go out: through week 1's door, and in no other week.
   const beforeGroups = !seated && facilitates.length === 0 && weekNumber === 1 && (await weekOneDoorFor(db, actor, runId)).open;
-  if (!seated && facilitates.length === 0 && !beforeGroups) {
+  // A place and no group yet, on a course of a per-course term: through its door, in a week open to them.
+  const placeNoGroup =
+    !seated && facilitates.length === 0 && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
+  if (!seated && facilitates.length === 0 && !beforeGroups && !placeNoGroup) {
     return NextResponse.json({ error: weekNumber === 1 ? WEEK_ONE_NOT_YOURS : NOT_YOURS }, { status: 403 });
   }
 
@@ -159,7 +163,7 @@ export async function PUT(req: Request, ctx: Params) {
   // The copy of the week: the group their place belonged to in THIS week
   // (`copyGroupIdFor`), whether or not that group still meets.
   const copyGroupId = learner?.groupId ? copyGroupIdFor(learner, weekNumber, ownGroup?.id ?? null) : (ownGroup?.id ?? null);
-  const { week } = await resolveWeekDoc(db, runId, beforeGroups ? null : copyGroupId, weekId);
+  const { week } = await resolveWeekDoc(db, runId, beforeGroups || placeNoGroup ? null : copyGroupId, weekId);
   let itemKind: ProgressItemKind | null = null;
   if (week && weekSources(week).some((source) => source.id === itemId)) itemKind = "material";
   else if (week && weekChecklistItems(week).some((item) => item.id === itemId)) itemKind = "checklist";

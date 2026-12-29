@@ -84,6 +84,18 @@ export function lastTaughtWeek(weekPlan: readonly WeekPlanEntry[]): number | nul
 }
 
 /**
+ * "WEEK N OF M"'S M: how many taught weeks the RUN'S OWN plan holds (breaks
+ * left out), whoever is reading, a group's own plan never asked. The one
+ * answer both headers of a week's page read (a week in sections and a week
+ * written before blocks alike), carried by every payload a week's page is
+ * drawn from as `run.planWeekCount`. Elsewhere a payload's `totalWeeks` keeps
+ * its own meaning, the reader's resolved calendar.
+ */
+export function runTaughtWeeks(run: { weekPlan: readonly WeekPlanEntry[] }): number {
+  return run.weekPlan.filter((entry) => entry.kind === "week").length;
+}
+
+/**
  * `en-CA` formats as `YYYY-MM-DD`, which is exactly our civil-date key — no
  * manual part assembly, no locale surprises. Module-scoped because
  * constructing an `Intl.DateTimeFormat` is expensive relative to using one,

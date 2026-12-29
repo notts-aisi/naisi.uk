@@ -6,7 +6,7 @@ import styles from "@/features/courses/seeItAs/seeAs.module.css";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { seeAsPayload } from "@/lib/courses/seeItAs/payload";
 import { seeAsPredictions } from "@/lib/courses/seeItAs/predictions";
-import { opensWeek, placeBeforeGroups, seeAsAccess, seeAsDoor } from "@/lib/courses/seeItAs/reader";
+import { opensWeek, placeOfNobody, seeAsAccess, seeAsDoor } from "@/lib/courses/seeItAs/reader";
 import { seeAsPath, weekNumberOfParam } from "@/lib/courses/seeItAs/roles";
 import { seeAsWeekOf } from "@/lib/courses/seeItAs/week";
 import { NOT_OPEN_YET_LINE, cannotOpenWords, noWeekWords, olderWeekWords } from "@/lib/courses/seeItAs/words";
@@ -55,7 +55,7 @@ export default async function SeeAsWeekPage({
     </>
   );
 
-  const place = role === "no-group" ? await placeBeforeGroups(db, seeAs) : null;
+  const place = role === "no-group" ? await placeOfNobody(db, seeAs) : null;
   const door = seeAsDoor(seeAsAccess(seeAs, role, place));
   if (!opensWeek(door, weekNumber)) return frame(<p className={styles.cannot}>{cannotOpenWords(role)}</p>);
 

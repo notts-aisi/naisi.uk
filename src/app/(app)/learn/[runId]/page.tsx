@@ -80,6 +80,26 @@ export default async function RunHomePage({
   if (!access) redirect("/learn");
 
   if (!access.canLearn) {
+    // Somebody with a place and no group yet, on a course of a per-course
+    // term, through their own door (`placeNoGroup`): the course's home as
+    // somebody with a place, drawn from the overview's own answer for them
+    // ("Your session" with when their group will be confirmed, the weeks,
+    // Start here and the Glossary). Nothing a group, a session or staff
+    // reads is asked for them: they hold no seat that is told, and run nothing.
+    if (access.placeNoGroup) {
+      const placeDb = getAdminDb();
+      const placeGuide = placeDb ? await guideLinksOf(placeDb, access.run.id).catch(() => null) : null;
+      return (
+        <RunHome
+          runId={runId}
+          isAdmin={false}
+          canEmailCohort={false}
+          viewAs={false}
+          uid={access.user.uid}
+          {...(placeGuide ? { guide: placeGuide } : {})}
+        />
+      );
+    }
     // Somebody who left the run themselves reads the page that says so,
     // and nothing else of the run.
     if (access.hasLeft && access.enrolment) {

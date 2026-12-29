@@ -14,6 +14,7 @@ import BlockWeek from "../weekBlocks/BlockWeek";
 import WeekOneLine from "../weekBlocks/WeekOneLine";
 import SeeAsSessionCard from "./SeeAsSessionCard";
 import { seeAsPageLinks } from "./seeAsLinks";
+import YourSessionCard from "../placeNoGroup/YourSessionCard";
 
 /**
  * A WEEK IN "SEE IT AS": the member's own week page (`BlockWeek`), drawn for
@@ -83,7 +84,14 @@ export default function SeeAsWeek({
           leadCards={payload.beforeGroups ? <WeekOneLine line={payload.beforeGroups.line} /> : null}
           guide={guide}
           routes={routes}
-          sessionCard={placed ? <SeeAsSessionCard data={payload} /> : null}
+          sessionCard={
+            placed ? (
+              <SeeAsSessionCard data={payload} />
+            ) : payload.placeNoGroup ? (
+              // As the member's page hands it to somebody with a place and no group yet.
+              <YourSessionCard line={payload.placeNoGroup.sessionLine} />
+            ) : null
+          }
           predictions={predictions}
         />
       </SeeAsWrites>

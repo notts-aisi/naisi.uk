@@ -2,6 +2,7 @@ import "server-only";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
+import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
@@ -66,7 +67,9 @@ const MAX_GROUPS = 50;
  * seat on the run, told its group by Publish, on an account that stands; a
  * facilitator of a live group of the run, as themselves; or, in week 1 alone,
  * somebody holding a place whom Publish has not told yet, once week 1's door
- * is open to them. Null for anybody else. `copyGroupId` is the group whose
+ * is open to them; or, on a course of a per-course term, somebody with a
+ * place and no group yet, in a week open to them, through their own door
+ * (`placeNoGroupTakesPartIn`). Null for anybody else. `copyGroupId` is the group whose
  * copy of the week they read: the group their placement belonged to in THIS
  * week (`copyGroupIdFor`, so somebody moved mid-term writes in the copy they
  * saw, whether or not that group still meets), or the one group they
@@ -78,6 +81,12 @@ export type OwnSeat = {
   /** Their learner seat, when they take part through one. */
   learner: CourseEnrolmentDoc | null;
   beforeGroups: boolean;
+  /**
+   * Somebody with a place and no group yet, on a course of a per-course
+   * term, through their own door (`placeNoGroupTakesPartIn`), in a week open
+   * to them: they write their own work in the run's own week, with no session.
+   */
+  placeNoGroup: boolean;
   copyGroupId: string | null;
   source: SessionSource;
   /** When the programme closes for work, or null when it never closes by the clock. */
@@ -103,7 +112,10 @@ export async function ownSeatOn(db: Firestore, actor: SessionUser, runId: string
   const liveGroups = groupSnap.docs.map((d) => normalizeCourseGroup(d.id, d.data() ?? {})).filter((g) => !g.archived);
   const facilitates = liveGroups.filter((g) => isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
   const beforeGroups = !takesPart && facilitates.length === 0 && weekNumber === 1 && (await weekOneDoorFor(db, actor, runId)).open;
-  if (!takesPart && facilitates.length === 0 && !beforeGroups) return null;
+  // A place and no group yet, on a course of a per-course term, in a week open to them.
+  const placeNoGroup =
+    !takesPart && facilitates.length === 0 && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
+  if (!takesPart && facilitates.length === 0 && !beforeGroups && !placeNoGroup) return null;
   const learner = takesPart ? enrolment : null;
   // Their placement's group while it meets, else the one group they facilitate: the group now, as before.
   const placedId = learner?.groupId && liveGroups.some((group) => group.id === learner.groupId) ? learner.groupId : null;
@@ -114,7 +126,8 @@ export async function ownSeatOn(db: Firestore, actor: SessionUser, runId: string
     liveGroups,
     learner,
     beforeGroups,
-    copyGroupId: beforeGroups ? null : copyGroupId,
+    placeNoGroup,
+    copyGroupId: beforeGroups || placeNoGroup ? null : copyGroupId,
     source: ownSessionSource(run, liveGroups, actor.uid, learner),
     closesAt: run ? workClosesAt(run, liveGroups) : null,
   };

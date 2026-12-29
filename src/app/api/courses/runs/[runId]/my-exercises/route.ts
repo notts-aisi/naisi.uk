@@ -11,6 +11,7 @@ import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { isTaskResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
+import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { instantOf, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
 import { namedIn, writtenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
@@ -219,7 +220,12 @@ export async function GET(
     // Publish has not told reads back what they wrote in week 1's boxes, once
     // week 1's door is open to them (`weekOneDoorFor`), and no other week.
     const beforeGroups = !live && !facilitates && week === 1 && (await weekOneDoorFor(db, actor, runId)).open;
-    if (!live && !facilitates && !beforeGroups) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    // A place and no group yet, on a course of a per-course term: what they
+    // wrote in a week open to them, through its door, and no other week.
+    const placeNoGroup = !live && !facilitates && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, week));
+    if (!live && !facilitates && !beforeGroups && !placeNoGroup) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    // They read the run's own week, never the copy of a group they have not been told.
+    if (placeNoGroup) groupId = null;
   }
 
   // Three equality filters, served by the EXISTING

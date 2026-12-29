@@ -355,8 +355,10 @@ export default function BlockWeek({
     learner === null && payload.access.isFacilitator && payload.groups.some((group) => group.id !== placementGroupId);
   // Somebody holding a place whom Publish has not told yet takes part
   // in week 1 without a group: their ticks and boxes go through week 1's
-  // door, and there is no group, session or rating to draw for them.
-  const beforeGroups = Boolean(payload.beforeGroups);
+  // door, and there is no group, session or rating to draw for them. So does
+  // somebody with a place and no group yet on a course of a per-course term,
+  // in every week open to them, through their own door (`placeNoGroup`).
+  const beforeGroups = Boolean(payload.beforeGroups) || Boolean(payload.placeNoGroup);
   const participant = learner !== null || asFacilitator || beforeGroups;
   const overviewWeek = payload.weeks.find((entry) => entry.weekNumber === weekNumber) ?? null;
   // Where the reader's own week stands: open until the programme closes, then read only.
@@ -621,7 +623,8 @@ export default function BlockWeek({
           kind: payload.programme?.kind ?? null,
           name: payload.programme?.name || payload.run.courseTitle,
           weekNumber,
-          totalWeeks: payload.run.totalWeeks,
+          // M is the run's own plan, whoever reads (`runTaughtWeeks`), never a group's.
+          totalWeeks: payload.run.planWeekCount,
           range,
         })}
       </p>

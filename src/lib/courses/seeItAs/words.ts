@@ -52,14 +52,6 @@ export const CO_FACILITATOR_LINE =
   "A co-facilitator takes part as a participant does, so this is a participant’s page. The facilitators’ side they will also read comes later.";
 
 /**
- * Somebody with a place and no group yet is drawn by today's rules for who
- * can open a week. Those rules are changing; this line goes when they do.
- * Staff only.
- */
-export const NO_GROUP_YET_LINE =
-  "This follows today’s rules for somebody with a place and no group yet. Those rules are changing, and this view will follow them.";
-
-/**
  * On the course home seen as a facilitator: the group's card is drawn with
  * nobody taking part in it, since each of them is a real person; the group's
  * facilitators are named, as everybody in the group reads them. Staff only.

@@ -8,6 +8,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
+import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
 import { weekReflectionPrompts } from "@/lib/courses/weekBlocks/reader";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import {
@@ -180,7 +181,11 @@ export async function PUT(
   // to them (`weekOneDoorFor`, the one answer), and in no other week's.
   const beforeGroups =
     !takesPart && facilitates.length === 0 && weekNumber === 1 && (await weekOneDoorFor(db, actor, runId)).open;
-  if (!takesPart && facilitates.length === 0 && !beforeGroups) {
+  // A place and no group yet, on a course of a per-course term: through its
+  // door, in a week open to them, in the run's own week (they have no group).
+  const placeNoGroup =
+    !takesPart && facilitates.length === 0 && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
+  if (!takesPart && facilitates.length === 0 && !beforeGroups && !placeNoGroup) {
     return NextResponse.json(
       { error: "Only somebody taking part in this programme can write in its reflection boxes." },
       { status: 403 },

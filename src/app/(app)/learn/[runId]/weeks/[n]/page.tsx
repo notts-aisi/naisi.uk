@@ -5,7 +5,7 @@ import WeekView from "@/features/courses/WeekView";
 import { sharedNotesForWeekPage, type WeekSharedNotes } from "@/lib/courses/sharedNotes/readers";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { runSharesGroupNotes } from "@/lib/firestore/courseGroupSharedNotes";
-import { normalizeCourse } from "@/lib/firestore/courses";
+import { normalizeCourse, weekDocId } from "@/lib/firestore/courses";
 import { guideLinksOf } from "@/lib/courses/guide/load";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
 import type { OwnPair } from "@/lib/courses/pairs/model";
@@ -14,6 +14,7 @@ import { beforeSurveyCardFor, type SurveyCard } from "@/lib/surveys/waiting";
 import { ownPredictionsView } from "@/lib/courses/predictions/own";
 import { seeItAsLinkFor } from "@/features/courses/seeItAs/link";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
+import { weeksPath } from "@/lib/courses/weeksTab/paths";
 
 /**
  * Server shell for the member week page. It decides whether this viewer
@@ -73,7 +74,7 @@ export default async function WeekPage({
     const user = await getSessionUser();
     redirect(user ? "/learn" : "/login");
   }
-  if (!access.canLearn && !access.beforeGroups) {
+  if (!access.canLearn && !access.beforeGroups && !access.placeNoGroup && !access.intakeLead) {
     redirect(
       access.isReviewer || access.isTrackLead
         ? `/learn/${encodeURIComponent(runId)}/admissions`
@@ -102,11 +103,45 @@ export default async function WeekPage({
     redirect(`/learn/${encodeURIComponent(runId)}`);
   }
 
+  // A PLACE AND NO GROUP YET, on a course of a per-course term: through
+  // their own door (`placeNoGroup`, asked of `placeNoGroupDoorFor` by the
+  // gate), every week of the run as somebody with a place reads it, from the
+  // run's own week, with no group, no session, no pairs and no group notes.
+  // What each week opens to them is the overview's to say, as for anybody
+  // taking part.
+  if (!access.canLearn && access.placeNoGroup && !access.intakeLead) {
+    const placeDb = getAdminDb();
+    const [placeGuide, placeSurvey] = await Promise.all([
+      placeDb ? guideLinksOf(placeDb, access.run.id).catch(() => null) : Promise.resolve(null),
+      weekOneSurvey(access, weekNumber),
+    ]);
+    return (
+      <WeekView
+        runId={runId}
+        weekNumber={weekNumber}
+        uid={access.user.uid}
+        viewerRole="learner"
+        sharedNotes={null}
+        {...(placeGuide ? { guide: placeGuide } : {})}
+        {...(placeSurvey ? { survey: placeSurvey } : {})}
+      />
+    );
+  }
+
+  // THE COURSE'S LEAD on a per-course term (`intakeLead`) reads every week of
+  // their own course, drafts too, as an admin reads them, with none of an
+  // admin's other powers; place or not, group or not. They take part only
+  // through a seat of their own, as anybody does. With no way into the
+  // course's home, their way back is the intake's Weeks tab.
   const viewerRole = access.isAdmin
     ? "admin"
     : access.isFacilitator
       ? "facilitator"
-      : "learner";
+      : access.intakeLead
+        ? "lead"
+        : "learner";
+  const leadBack =
+    !access.canLearn && access.intakeLead ? weeksPath(access.intakeLead.roundId, access.intakeLead.programmeId, weekDocId(weekNumber)) : null;
 
   // The programme's Start here and Glossary, linked under a block week's
   // title when the run has either; nothing is handed for a run with neither.
@@ -136,6 +171,7 @@ export default async function WeekPage({
       {...(predictions ? { predictions } : {})}
       {...(pairs.length > 0 ? { pairs } : {})}
       {...(seeItAs ? { seeItAsHref: seeItAs } : {})}
+      {...(leadBack ? { backHref: leadBack } : {})}
     />
   );
 }
