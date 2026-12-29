@@ -2,8 +2,9 @@ import "server-only";
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { normaliseIntakeApplication } from "@/lib/applications/intakes/apply/normalise";
 import { holdsAPlace } from "@/lib/applications/intakes/apply/replyRules";
-import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "@/lib/applications/intakes/collections";
-import { isSecondPlaceBeside } from "@/lib/applications/intakes/heldAlongside";
+import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "@/lib/applications/intakes/collections";
+import { alongsideOf, isSecondPlaceBeside } from "@/lib/applications/intakes/heldAlongside";
+import { normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
 import { isId } from "@/lib/applications/keys";
 
 /**
@@ -27,8 +28,9 @@ import { isId } from "@/lib/applications/keys";
  * stood ended, the person may have been given one on another intake of the
  * term. So before the mark is cleared the put-back asks the tree's one
  * second-place question (`isSecondPlaceBeside`, as the invitation, the send
- * and the person's own yes ask it) of the places they hold on the term as
- * the transaction reads them: somebody who is not an admin is refused with
+ * and the person's own yes ask it, with the intakes the course's settings say
+ * a place may be held beside) of the places they hold on the term as the
+ * transaction reads them: somebody who is not an admin is refused with
  * those paths' sentence and nothing is written; an admin's put-back goes
  * through and the place is marked as a second place the way an invitation
  * marks one (`secondPlaceByUid`, the admin who made it so). A place already
@@ -93,11 +95,16 @@ export async function readEndedPlace(tx: Transaction, db: Firestore, at: IntakeO
   // Already a second place an admin made: giving it back makes nothing new.
   if (application.secondPlaceByUid !== null) return { ref, secondPlace: false };
   const { termId, intakeId } = at;
-  const mine = await tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid));
+  // The person's places on the term, and which intakes this one's settings say a place may be held beside.
+  const [mine, settingsSnap] = await Promise.all([
+    tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid)),
+    tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
+  ]);
+  const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
   let secondPlace = false;
   for (const doc of mine.docs) {
     const other = normaliseIntakeApplication(doc.id, doc.data());
-    if (other && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other)) secondPlace = true;
+    if (other && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings))) secondPlace = true;
   }
   return { ref, secondPlace };
 }

@@ -1,5 +1,6 @@
 import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { ADMISSION_ROUND_FIELD_LIMITS } from "@/lib/firestore/admissionRounds";
+import { APPLICATION_LIMITS } from "../model";
 import { isId } from "../normalise";
 import {
   CHECKED_STEPS,
@@ -124,6 +125,12 @@ export type IntakeChange = {
   offerReplyBy?: string | null;
   takeOff?: true;
   /**
+   * The term's other intakes a place on this one may be held beside, as the
+   * whole list of ticks (empty for none). An admin's alone; the writer checks
+   * each is another intake of this term and writes the list on both sides.
+   */
+  heldAlongside?: string[];
+  /**
    * The intake this one is being started from. Never read from a request:
    * only the start-from writer (`./setUp/startFrom.ts`) sets it, beside the
    * values it copied.
@@ -136,7 +143,7 @@ export type IntakeChange = {
  * places, people in a group, sessions, the two checked marks, the weeks) is
  * an admin's or the intake's lead's.
  */
-export const ADMIN_ONLY_KEYS = ["leadUid", "joinMode", "applications", "takeOff", "startedFrom"] as const satisfies readonly (keyof IntakeChange)[];
+export const ADMIN_ONLY_KEYS = ["leadUid", "joinMode", "applications", "takeOff", "startedFrom", "heldAlongside"] as const satisfies readonly (keyof IntakeChange)[];
 
 export const SAY_WHAT_CHANGES = "Say what to change about this intake.";
 export const NOT_AN_INSTANT = "Give the date and time as a real date and time.";
@@ -152,6 +159,7 @@ export const NOT_PEOPLE_PER_GROUP =
 export const NOT_A_SESSIONS_MODE = "Sessions are in person, online, or either.";
 export const NOT_A_CHECK = "Say which step is right, as yes or no.";
 export const NOT_TAKE_OFF = "Taking a course off its term is said as yes.";
+export const NOT_ALONGSIDE = "Choose the courses this one can be held alongside from the term's list.";
 export const WEEK_PLAN_NEEDS_TIMELINE = "Send the weeks with the plan they make.";
 /** An apply-by day at or before the opening, in the two labels the Dates fields carry ("Applications open", "Apply by"). */
 export const APPLY_BY_AFTER_OPEN = "Apply by has to come after applications open.";
@@ -295,6 +303,16 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
   if ("takeOff" in body) {
     if (body.takeOff !== true) return fail(NOT_TAKE_OFF);
     change.takeOff = true;
+  }
+  if ("heldAlongside" in body) {
+    const value = body.heldAlongside;
+    if (!Array.isArray(value) || value.length > APPLICATION_LIMITS.maxProgrammes) return fail(NOT_ALONGSIDE);
+    const ids: string[] = [];
+    for (const each of value) {
+      if (!isId(each) || ids.includes(each)) return fail(NOT_ALONGSIDE);
+      ids.push(each);
+    }
+    change.heldAlongside = ids;
   }
   if ("joinMode" in body) {
     if (!JOIN_MODES.includes(body.joinMode as JoinMode)) return fail(NOT_A_JOIN_MODE);

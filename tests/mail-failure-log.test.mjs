@@ -65,7 +65,7 @@ describe("the places", () => {
     assert.ok(!text.includes(ADDRESS) && !text.includes("rejected"), text);
   });
 
-  test("each of the six log calls passes the codes and never the error", () => {
+  test("each of the eight log calls passes the codes and never the error", () => {
     const ROOT = process.cwd();
     for (const [file, marker] of [
       ["src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts", "the confirmation email did not go"],
@@ -74,6 +74,9 @@ describe("the places", () => {
       ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts", "the outcome test did not go"],
       ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/test/route.ts", "the test did not go"],
       ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts", "the confirmation test did not go"],
+      // A place given by hand: its email to the person, and the link to join sent to an address with no account.
+      ["src/lib/applications/intakes/byHand/email.ts", "the email did not go"],
+      ["src/lib/applications/intakes/byHand/email.ts", "the link to join did not go"],
     ]) {
       const source = readFileSync(join(ROOT, file), "utf8");
       const at = source.indexOf(marker);

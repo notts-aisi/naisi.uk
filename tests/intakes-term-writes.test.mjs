@@ -182,6 +182,18 @@ const WRITERS = {
     asks: false,
     why: "claims one person's ask in courseNudges before their email goes, so a press emails nobody twice and the caps hold; it writes no term, intake, setting or application, only the press's own claim, as an email's marker is written",
   },
+  "src/lib/applications/intakes/byHand/add.ts#addOnce": {
+    asks: "in-transaction",
+    why: "gives somebody a place on an intake by hand: the transaction reads the term and asks termRefusesWrites of that term before it writes the record, the run's row, the seat and an approval",
+  },
+  "src/lib/applications/intakes/byHand/emailTestRecord.ts#recordByHandTest": {
+    asks: false,
+    why: "records a decider's test of one of the two emails of giving a place by hand: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
+  },
+  "src/lib/applications/intakes/byHand/add.ts#stampToldByHand": {
+    asks: false,
+    why: "stamps one seat told once the email that named its group went, or its mail call threw in a way that may have handed it over (never for a refusal), after the add's own transaction asked the term; it writes no term, intake, setting or application, only that seat's told stamp, as Publish writes one after its email",
+  },
   "src/lib/applications/intakes/placing/holdBack.ts#setHeldBack": {
     asks: "in-transaction",
     why: "holds somebody back from placing, or stops, on the intake's settings: the transaction reads the term and the settings and asks termRefusesWrites of that term before it writes",

@@ -1,7 +1,9 @@
 import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import shared from "@/features/applications/editor/editor.module.css";
+import AddSomebody from "@/features/applications/people/AddSomebody";
 import ProgrammePeople from "@/features/applications/people/ProgrammePeople";
 import { peopleFlagColumn } from "@/lib/applications/adminFlags/lists";
+import { loadAddDialog } from "@/lib/applications/intakes/byHand/dialog";
 import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
 import { NOT_YOURS_TITLE, NOT_YOURS_WHY, NOT_YOURS_WHY_INTAKE, notSentWords } from "@/lib/applications/people/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -30,6 +32,10 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * lines and replies, never an email address or anything written under access
  * requirements; an admin is sent the same, and reads those where they always
  * have.
+ *
+ * AN INTAKE'S TAB ALSO OFFERS "ADD SOMEBODY" (`AddSomebody`), to an admin and
+ * the intake's lead (`loadAddDialog`, its own gate), with the groups a place
+ * can be given in as the placing board says them.
  *
  * `?person=<uid>` opens the tab on one person's row, drawn: the filter that
  * holds it, the search set to the name it already carries, and enough pages
@@ -70,5 +76,14 @@ export default async function ProgrammePeoplePage({
   // time" with a tick on each row, which an intake's becomes then too.
   const column = view.viewer === "admin" ? await peopleFlagColumn(db, user, roundId, programmeId) : null;
   const adminFlags = column ? { flags: { forNextTime: column.forNextTime, self: user.uid } } : {};
-  return <ProgrammePeople key={person ?? ""} view={view} person={person} {...adminFlags} />;
+  // An intake's tab offers "Add somebody" to an admin and its lead: the dialog's groups, as the placing board says them.
+  const adding = view.perCourse ? await loadAddDialog(db, user, roundId, programmeId) : null;
+  return (
+    <>
+      {adding ? (
+        <AddSomebody termId={adding.termId} intakeId={adding.intakeId} groups={adding.groups} groupsOut={adding.groupsOut} tested={adding.tested} />
+      ) : null}
+      <ProgrammePeople key={person ?? ""} view={view} person={person} {...adminFlags} />
+    </>
+  );
 }

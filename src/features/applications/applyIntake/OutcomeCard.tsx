@@ -30,7 +30,7 @@ const Chip = ({ kind, children }: { kind: "Accept" | "Interview" | "Suggest" | "
 
 export default function OutcomeCard({ card, termId, intakeId }: Props) {
   // A place staff ended: the first sentence of the email that told them, and nothing to answer or wait for.
-  if ((card.kind === "accept" || card.kind === "invitation") && card.ended) {
+  if ((card.kind === "accept" || card.kind === "invitation" || card.kind === "hand") && card.ended) {
     return (
       <section className={styles.card}>
         <p className={styles.said}>{card.ended}</p>
@@ -49,6 +49,27 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
         </section>
       ) : (
         <p className={styles.closedLine}>{W.CLOSED_LINE}</p>
+      );
+
+    case "hand":
+      // A place given by hand: what its email said, but its last sentence, and "I can't make it", which gives it back
+      // as it gives back any place. Once given back, what they told us, in the words a place given back has.
+      if (card.reply?.answer === "cannot") {
+        return (
+          <section className={styles.card}>
+            <p className={styles.said}>{W.saidCannot(card.reply.label, card.reply.placeGone === true)}</p>
+          </section>
+        );
+      }
+      return (
+        <section className={`${styles.card} ${styles.offer}`} aria-label={W.YOUR_PLACE}>
+          {card.sentences.map((sentence, at) => (
+            <p key={at} className={at === 0 ? styles.lead : styles.body}>
+              {sentence}
+            </p>
+          ))}
+          <OutcomeReply termId={termId} intakeId={intakeId} mode="hand" said={card.reply} />
+        </section>
       );
 
     case "accept": {

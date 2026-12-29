@@ -9,6 +9,8 @@ import type { IntakeApplicationDoc } from "./model";
  * `coming` or `placed` (`../everybody/model.ts`): they said yes to a place,
  * accepted an invitation, or have a seat in one of the run's groups. Somebody
  * offered a place who has not answered is not placed and is not counted. A
+ * place given by hand (`via: "hand"`) asks for no answer, so it holds from the
+ * moment it was given, until "I can't make it" gives it back. A
  * place no offer and no invitation gave (their learner's seat on the run, or
  * their accepted row on it) holds the same way. The seat decides once there
  * is one: a seat they left, were taken off or finished holds nothing. A place
@@ -34,13 +36,26 @@ export type PlacingSeat = {
 /** `coming` (holds a place, in no group that still meets) or `placed` (a seat in one), or null: holds none for placing. */
 export type PlacingHold = "coming" | "placed" | null;
 
-type Sent = "offered" | "invited" | "coming" | "gave-back" | "declined" | "withdrawn";
+/** What was sent on the intake and what the person answered, as the placing readers read it. */
+export type Sent = "offered" | "invited" | "coming" | "gave-back" | "declined" | "withdrawn";
 
-/** What was sent on the intake and what the person answered, as the Everybody list reads it; null when neither a place nor an invitation was sent. */
-function sentOf(application: Pick<IntakeApplicationDoc, "result" | "reply"> | null): Sent | null {
+/** The person's own record on the intake, as much of it as this reads. `via` absent reads as an application. */
+type OwnRecord = Pick<IntakeApplicationDoc, "result" | "reply"> & {
+  placeEnded?: IntakeApplicationDoc["placeEnded"];
+  via?: IntakeApplicationDoc["via"];
+};
+
+/**
+ * What was sent on the intake and what the person answered, as the Everybody list reads it; null when neither a place
+ * nor an invitation was sent. "offered" and "invited" wait for an answer; a place given by hand never does, so it is
+ * asked first. Exported for the test that holds every reader of an offer waiting for an answer to one rule.
+ */
+export function sentOf(application: OwnRecord | null): Sent | null {
   const result = application?.result ?? null;
   if (!result) return null;
   const answer = application?.reply?.answer ?? null;
+  // A place given by hand is no offer: nobody is asked, so it is coming until "I can't make it" gives it back.
+  if (application?.via === "hand") return result.outcome === "accept" ? (answer === "cannot" ? "gave-back" : "coming") : null;
   if (result.outcome === "accept") return answer === "cannot" ? "gave-back" : answer === "coming" ? "coming" : "offered";
   if (result.outcome === "invitation") return answer === "accepted" ? "coming" : answer === "declined" ? "declined" : "invited";
   // A place withdrawn before they answered holds nothing, whatever the run says, as the Everybody list reads it.
@@ -56,7 +71,7 @@ function sentOf(application: Pick<IntakeApplicationDoc, "result" | "reply"> | nu
  * the run (a place handed over or made by hand).
  */
 export function placingHoldOf(
-  application: (Pick<IntakeApplicationDoc, "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] }) | null,
+  application: OwnRecord | null,
   seat: PlacingSeat | null,
   isLiveGroup: (groupId: string) => boolean,
   acceptedRow: boolean,
@@ -91,7 +106,7 @@ export function freeConfirmPath(termId: string, intakeId: string): string {
  * the seat names, so no list of groups is asked.
  */
 export function offersTheWayIn(
-  application: (Pick<IntakeApplicationDoc, "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] }) | null,
+  application: OwnRecord | null,
   seat: PlacingSeat | null,
 ): boolean {
   return placingHoldOf(application, seat, () => false, false) !== null;

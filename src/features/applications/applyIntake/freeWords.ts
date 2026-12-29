@@ -14,6 +14,8 @@ import { lengthWords } from "@/lib/courses/sessionLength";
  */
 
 export const FREE_CONFIRM_TITLE = "Is this still when you’re free?";
+/** The title for somebody with no times on file (`hasTimesOnFile`): nothing to check is "still" when. */
+export const FREE_CONFIRM_TITLE_NO_TIMES = "When are you free?";
 export const YOUR_WEEK = "Your week";
 /** The key beside "Your week": what a filled cell means. */
 export const FREE_KEY = "Free";

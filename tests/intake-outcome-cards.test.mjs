@@ -498,7 +498,9 @@ describe("6. the list and the dashboard say there is news, never what", () => {
     assert.equal((await lines("ines"))[0].news, true);
     assert.equal((await lines("wen"))[0].news, false, "an unreadable result is no news");
     for (const line of [...(await lines("bea")), ...(await lines("ines")), ...(await lines("wen"))]) {
-      assert.deepEqual(Object.keys(line).sort(), ["confirm", "course", "done", "href", "intakeId", "keptBack", "news", "sentLabel", "state", "term", "termId", "toAnswer", "total"]);
+      // CHANGED ON PURPOSE: `placeLine`, the line of a place given by hand (null on every application), joins the list.
+      assert.deepEqual(Object.keys(line).sort(), ["confirm", "course", "done", "href", "intakeId", "keptBack", "news", "placeLine", "sentLabel", "state", "term", "termId", "toAnswer", "total"]);
+      assert.equal(line.placeLine, null);
     }
     assert.equal(JSON.stringify(await lines("ines")).includes("A kind no."), false, "never the outcome");
   });

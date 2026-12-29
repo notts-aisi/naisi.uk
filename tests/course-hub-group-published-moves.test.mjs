@@ -124,7 +124,9 @@ describe("1. the tree: the stamp and the group it was about are cleared and writ
 
   test("every write of the stamp writes the group it was about beside it", () => {
     const writing = files.filter(([, code]) => [...code.matchAll(STAMP_WRITTEN)].length > 0);
-    assert.deepEqual(writing.map(([file]) => file), ["app/api/courses/runs/[runId]/allocation/publish/route.ts"]);
+    // CHANGED ON PURPOSE: a place given by hand once the groups have gone out, with "Add and email", is told by that
+    // email, as Publish tells a seat: the add stamps it, with its group, once that email went.
+    assert.deepEqual(writing.map(([file]) => file), ["app/api/courses/runs/[runId]/allocation/publish/route.ts", "lib/applications/intakes/byHand/add.ts"]);
     for (const [file, code] of writing) {
       assert.equal([...code.matchAll(TOLD_GROUP_WRITTEN)].length, [...code.matchAll(STAMP_WRITTEN)].length, `${file} stamps a seat without the group`);
     }

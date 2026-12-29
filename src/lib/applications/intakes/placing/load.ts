@@ -10,7 +10,7 @@ import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
 import { normaliseIntakeSettings } from "../normalise";
 import type { CampusChoice } from "../whenFree/counts";
-import { readPlacingWeeks, type PlacingReading } from "../whenFree/read";
+import { readPlacingWeeks, type PlacingPersonRead, type PlacingReading } from "../whenFree/read";
 import { elsewhereTestIsCurrent } from "./elsewhereTest";
 import { heldBackOf } from "./heldBack";
 import { placingBoardOf, type PlacingBoardView } from "./model";
@@ -118,10 +118,13 @@ export async function loadPlacingBoard(
   intakeId: string,
   choice: CampusChoice,
   now: Date = new Date(),
+  /** Somebody not holding a place yet, drawn as the board would draw them once they do (a place being given by hand). */
+  adding: PlacingPersonRead | null = null,
 ): Promise<PlacingBoardOutcome> {
   const read = await readPlacingWeeks(db, actor, termId, intakeId, now);
   if (read.status !== "ok") return read;
-  const { reading } = read;
+  const reading =
+    adding && !read.reading.people.some((person) => person.uid === adding.uid) ? { ...read.reading, people: [...read.reading.people, adding] } : read.reading;
   if (!reading.run) return { status: "none" };
 
   const [settingsSnap, otherPlaces] = await Promise.all([

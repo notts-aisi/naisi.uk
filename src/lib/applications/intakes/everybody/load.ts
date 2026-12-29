@@ -83,7 +83,8 @@ import {
  *    (`readRunLead`, the one door: the terms of both kinds and the lead's own
  *    account);
  *  - the accounts named, by id, in one read: the lead, the reviewers, the
- *    facilitators, anybody covering, and the people offered a place;
+ *    facilitators, anybody covering, the people offered a place, and whoever
+ *    gave a place by hand;
  *  - for an intake: the intake's applications sent a place or an invitation
  *    (equalities on its two ids, and the result's outcome among the two),
  *    and which of the places sent were sent as a second place, off those
@@ -305,7 +306,8 @@ const ON_FILE_FIELDS = ["via", "keptBack"];
  * field mask). An invitation's record is no application, so it reads as
  * nothing; an application kept back for a check (by the normaliser's own
  * reading, `readKeptBack`) as kept back; any other document there as an
- * application. Nothing of it is handed on but that.
+ * application (a place given by hand is none either). Nothing of it is handed
+ * on but that.
  */
 function applicationsOnFile(db: Firestore, termId: string, intakeId: string): OnFileOf {
   return async (uids) => {
@@ -318,7 +320,8 @@ function applicationsOnFile(db: Firestore, termId: string, intakeId: string): On
       const uid = byId.get(snap.id);
       if (!uid || !snap.exists) continue;
       const stored = (snap.data() ?? {}) as Record<string, unknown>;
-      if (stored.via === "invitation") continue;
+      // An invitation's record, and a place given by hand, are no application.
+      if (stored.via === "invitation" || stored.via === "hand") continue;
       out.set(uid, readKeptBack(stored.keptBack) !== null ? "kept-back" : "application");
     }
     return out;
@@ -571,6 +574,8 @@ export async function loadEverybodyOnIntake(
     ...groupDocs.flatMap((group) => group.facilitatorUids),
     ...covers.map((cover) => cover.byUid),
     ...participants.map((participant) => participant.uid),
+    // Who gave a place by hand, named on the place's mark for this reader.
+    ...participants.flatMap((participant) => participant.place.marks.byHand?.byUid ?? []),
   ].filter((uid) => uid && !read.has(uid));
   const accounts = new Map([...read, ...(await accountsOf(db, named))]);
 

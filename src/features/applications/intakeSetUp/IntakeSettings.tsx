@@ -6,9 +6,11 @@ import Card from "@/components/ui/Card";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import SavedFlash from "@/components/ui/SavedFlash";
 import Switch from "@/components/ui/Switch";
+import { TickCards } from "@/components/ui/ChoiceCards";
 import { datesBody, datesFormOf, datesOnlyAnAdminChanges, type DatesForm } from "@/lib/applications/intakes/setUp/datesForm";
 import {
   ADMINS_ONLY_TITLE,
+  HELD_ALONGSIDE_LABEL,
   JOIN_ONLINE_HINT,
   JOIN_ONLINE_LABEL,
   LEAD_SEES_THESE,
@@ -40,8 +42,9 @@ import styles from "./setUp.module.css";
  * AN INTAKE'S SETTINGS TAB: everything it is set to, in one place, for an
  * admin and the intake's lead. Each card is saved on its own, with the kit's
  * saved line. What only an admin may change (who leads, how people join, the
- * applications switch, taking the course off its term) is shown to the lead
- * as it is and never offered, each shut button with the words the site says
+ * applications switch, the term's other courses a place may be held
+ * alongside, taking the course off its term) is shown to the lead as it is
+ * and never offered, each shut button with the words the site says
  * a control is an admin's by ("Only an admin changes this."): the server
  * refuses it whatever a page sends.
  *
@@ -110,6 +113,10 @@ export default function IntakeSettings({
   const takeOff = useIntakeSave(view.termId, view.intakeId);
   const [confirmTakeOff, setConfirmTakeOff] = useState(false);
   const appsRow = applicationsRow(view, at);
+  // People can hold this alongside: each tick or untick is saved at once, on both courses, and shown back as stored.
+  const alongsideSave = useIntakeSave(view.termId, view.intakeId);
+  const alongsideOptions = view.alongside?.options ?? [];
+  const [ticked, setTicked] = useState<string[]>(() => view.alongside?.ticked ?? []);
 
   return (
     <div className={styles.settings}>
@@ -300,6 +307,28 @@ export default function IntakeSettings({
             )}
           </div>
           <SavedFlash state={switchSave.line.state} at={switchSave.line.at} errorWords={switchSave.line.error ?? undefined} />
+          {alongsideOptions.length > 0 ? (
+            <>
+              <div className={styles.adminRow}>
+                <div className={styles.adminText}>
+                  <TickCards<string>
+                    name="settings-alongside"
+                    legend={HELD_ALONGSIDE_LABEL}
+                    options={alongsideOptions.map((option) => ({ value: option.intakeId, label: option.name }))}
+                    value={ticked}
+                    onChange={async (next) => {
+                      const was = ticked;
+                      setTicked(next);
+                      if (!(await alongsideSave.save({ heldAlongside: next }))) setTicked(was);
+                    }}
+                    note={admin ? null : ONLY_AN_ADMIN_CHANGES}
+                    disabled={!admin || locked || alongsideSave.line.state === "saving"}
+                  />
+                </div>
+              </div>
+              <SavedFlash state={alongsideSave.line.state} at={alongsideSave.line.at} errorWords={alongsideSave.line.error ?? undefined} />
+            </>
+          ) : null}
           <div className={styles.adminRow}>
             <div className={styles.adminText}>
               <h3 className={styles.rowTitle}>{takeOffTitle(view.termLabel)}</h3>

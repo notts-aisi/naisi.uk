@@ -128,7 +128,7 @@ export async function intakeFrame({
       <IntakeTabs
         base={base}
         groupsOpen={staff}
-        offerSent={standing?.facts.offerSent ?? false}
+        offerSent={standing ? standing.facts.offerSent || standing.facts.placeGiven : false}
         groupsOut={standing?.facts.run?.groupsOutAt != null}
         groups={run ? (standing?.groups.length ?? 0) : null}
         weeks={run ? run.weekPlan.filter((entry) => entry.kind === "week").length : null}

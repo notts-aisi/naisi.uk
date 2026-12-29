@@ -7,7 +7,8 @@ import { HAND_OVER_AUDIT_KIND } from "../../handover/blocker";
 import { RUN_APPLICATIONS_COLLECTION, readRun, runRef, runStanding } from "../../handover/run";
 import { isId, own } from "../../keys";
 import { approveWaiting, inviterStillMay, isWaiting } from "../accountApproval";
-import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
+import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
+import { normaliseIntakeSettings } from "../normalise";
 import { OFFER_MOVES_DRAFT_TO, offerOpening } from "../offerOpening";
 import { readerOf } from "./context";
 import { NO_SUCH_FORM } from "./model";
@@ -15,6 +16,7 @@ import { normaliseIntakeApplication } from "./normalise";
 import { readReply, readResult, storedReplySaysAnswered, type ReplyAnswer } from "./outcome";
 import {
   COULD_NOT_RECORD_REPLY,
+  DOES_NOT_FIT,
   inAGroup,
   noPlaceSentence,
   type NoPlaceWhy,
@@ -25,7 +27,7 @@ import {
   decideReply,
 } from "./replyRules";
 import { ApplyRefusal, openContext, type Applicant } from "./store";
-import { isSecondPlaceBeside } from "../heldAlongside";
+import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
 
 /**
  * A PERSON'S ANSWER TO WHAT THEY WERE SENT, written in one transaction.
@@ -113,20 +115,25 @@ export async function recordIntakeReply(
     const sent = readResult(stored.result);
     const said = readReply(stored.reply);
     const existing: ReplyAnswer | "unreadable" | null = storedReplySaysAnswered(stored.reply) ? (said ? said.answer : "unreadable") : null;
+    // A place given by hand asks for no answer: only "I can't make it", which gives it back as it gives back any place.
+    if (application.via === "hand" && answer !== "cannot") throw new ApplyRefusal(409, DOES_NOT_FIT);
     const decision = decideReply(sent ? sent.outcome : null, existing, answer);
     if (decision.kind === "refuse") throw new ApplyRefusal(decision.status, decision.error);
     if (decision.kind === "same") return { answer, changed: false };
 
     // A SECOND PLACE IN A TERM IS AN ADMIN'S ALONE, wherever the place is taken: an invitation is accepted beside
-    // another place only when an admin's own account made it one. The person's OWN other applications are read.
+    // another place only when an admin's own account made it one, or when the intake's settings say a place on it
+    // may be held beside the other (read here, in this transaction). The person's OWN other applications are read.
     if (answer === "accepted" && application.secondPlaceByUid === null) {
-      const mine = await reader.query(
-        db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", user.uid),
-      );
+      const [mine, settingsSnap] = await Promise.all([
+        reader.query(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", user.uid)),
+        reader.doc(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
+      ]);
+      const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
       for (const doc of mine.docs) {
         const other = normaliseIntakeApplication(doc.id, doc.data());
         if (!other || other.uid !== user.uid) continue;
-        if (holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other)) {
+        if (holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings))) {
           const there = own(ctx.term.programmes, other.intakeId);
           throw new ApplyRefusal(409, alreadyHoldsAPlace(there ? there.name : ""));
         }

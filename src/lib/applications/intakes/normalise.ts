@@ -388,7 +388,8 @@ function asStartedFrom(v: unknown): StartedFrom | null {
  * mode is stored. The fields an intake's setting up added later (people in a
  * group, where sessions are held, where it was started from, the two checked
  * marks) read, when absent, as nothing said, "either", none, and not checked.
- * The day to reply to an offer by reads, when absent, as none.
+ * The day to reply to an offer by reads, when absent, as none, and the
+ * intakes a place may be held beside as none ticked.
  */
 export function normaliseIntakeSettings(id: string, data: unknown): IntakeSettingsDoc {
   const raw = asRecord(data);
@@ -416,6 +417,7 @@ export function normaliseIntakeSettings(id: string, data: unknown): IntakeSettin
     startedFrom: asStartedFrom(raw.startedFrom),
     checked: { dates: asCheckedMark(own(checked, "dates")), questions: asCheckedMark(own(checked, "questions")) },
     offerReplyBy: civilDate(raw.offerReplyBy),
+    heldAlongside: idList(raw.heldAlongside, APPLICATION_LIMITS.maxProgrammes),
     createdAt: tsToDate(raw.createdAt),
     updatedAt: tsToDate(raw.updatedAt),
   };

@@ -69,6 +69,9 @@ export type DecisionStands =
   /** Not this time, another course suggested, or declined (spam or not eligible, which emails nobody). */
   | { state: "turned-down"; tone: "red"; sent: boolean; emailed: boolean };
 
+/** A place given by hand (`via: "hand"`) was decided by whoever gave it: "Accepted", given. */
+export const GIVEN_BY_HAND: DecisionStands = { state: "accepted", tone: "green", sent: true };
+
 /** The Decision pill's words. */
 export const DECISION_PILL: Record<DecisionStands["state"], string> = {
   none: "None yet",
@@ -171,7 +174,7 @@ export const PLACE_PILL: Record<PlaceStands["state"], string> = {
  * withdrawn.
  */
 export function placeStandsOf(
-  app: Pick<IntakeApplicationDoc, "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] },
+  app: Pick<IntakeApplicationDoc, "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"]; via?: IntakeApplicationDoc["via"] },
   todayKey: string,
 ): PlaceStands {
   const result = app.result;
@@ -184,6 +187,8 @@ export function placeStandsOf(
   const on = app.reply?.at ?? null;
   if (answer === "coming" || answer === "accepted") return { state: "accepted", tone: "green", on };
   if (answer === "cannot" || answer === "declined") return { state: "declined", tone: "red", on };
+  // A place given by hand asks for no answer: it is accepted from the moment it was given.
+  if (app.via === "hand") return { state: "accepted", tone: "green", on: result.sentAt };
   const replyBy = result.outcome === "accept" ? result.replyBy : null;
   return { state: "emailed", tone: "amber", sentAt: result.sentAt, replyBy, pastReplyBy: replyBy !== null && replyBy < todayKey };
 }

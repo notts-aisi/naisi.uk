@@ -89,8 +89,8 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
     );
   }
   const title = W.applyingFor(page.course, page.term);
-  if (page.state === "invited") {
-    // An invitation to an intake joined by invitation: there is no application to read back.
+  if (page.state === "invited" || page.state === "added") {
+    // An invitation to an intake joined by invitation, or a place given by hand: there is no application to read back.
     return shell(<OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />, title);
   }
   if (page.state === "none") {

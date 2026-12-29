@@ -179,6 +179,14 @@ export function testSentWords(sentTo: string): string {
   return `Test sent to ${sentTo}. Nobody else was emailed.`;
 }
 
+/**
+ * After the test of "Ask N people", which sends both of its versions under one subject: which is which, in the form the
+ * other two-email tests are said in.
+ */
+export function askTestSentWords(sentTo: string): string {
+  return `Test sent to ${sentTo}, as two emails: one for somebody with times on file, and one for somebody without. Nobody else was emailed.`;
+}
+
 // ---------------------------------------------------------------------------
 // The table
 // ---------------------------------------------------------------------------

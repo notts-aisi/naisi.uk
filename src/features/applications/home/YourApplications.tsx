@@ -25,7 +25,9 @@ import styles from "./YourApplications.module.css";
  * said in one place, on its own page, in words held to each other by a test;
  * nobody should learn a decision from a summary card. The ONE exception is an
  * invitation not yet answered: it has no application to read, so its card,
- * with its two buttons, is drawn here as well as on its own page.
+ * with its two buttons, is drawn here as well as on its own page. A place
+ * given by hand is no application either, and decided nothing: its row says
+ * the subject of the email that told them, as a sentence (`line`).
  *
  * A Server Component with no state of its own: the page reads, this draws.
  */
@@ -40,6 +42,11 @@ export type YourApplicationRow = {
   href?: string;
   /** Something has been sent on it: the row says "News on your application", never what. */
   news?: boolean;
+  /**
+   * A place given by hand, which is no application: the row says this sentence (the subject of the email that told
+   * them, "You have a place on {course}, {term}.") in place of "News on your application" or "Open".
+   */
+  line?: string;
   /** An invitation not yet answered: the card is drawn here, with its two buttons, as on its own page. */
   toAnswer?: { termId: string; intakeId: string; course: string };
 };
@@ -84,7 +91,7 @@ export default function YourApplications({ rows }: { rows: YourApplicationRow[] 
             <li key={row.roundId}>
               <Link href={row.href ?? `${LIST_PATH}/${encodeURIComponent(row.roundId)}`} className={styles.row}>
                 <span className={styles.name}>{row.label}</span>
-                <span className={row.news ? styles.news : styles.open}>{row.news ? NEWS_LINE : "Open"}</span>
+                <span className={row.news || row.line ? styles.news : styles.open}>{row.line ?? (row.news ? NEWS_LINE : "Open")}</span>
               </Link>
             </li>
           ))}

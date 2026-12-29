@@ -633,6 +633,19 @@ const REGISTRY = {
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/test/route.ts#sendElsewhereTest": T(
     "\"Send a test to me\" before Ask if they can get elsewhere: the email a person would get, marked as a test, to the address on the caller's own session and nobody else.",
   ),
+  "src/lib/applications/intakes/byHand/email.ts#sendEmail": T(
+    "Giving somebody a place on an intake by hand with \"Add and email\": one email to that person (\"You have a place on …\"), about their own place, with a button that only opens their own page, as an offer's email is owed to its person by the send. And \"Send them a link\": one email to the one address typed (\"Join NAISI\"), asking its owner to make an account so they can be added, at most once a day for one address and one course. And the test of either, before it can go from an intake: to the caller's own address alone, its subject marked as a test (\"You have a place\" as its two forms, one message each). Three calls.",
+    3,
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/test/route.ts#sendByHandTest": T(
+    "The call site of \"Send me the … test\" in Add somebody: once per press, after who may, to the caller's own session address alone.",
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/add/route.ts#sendAddedEmail": T(
+    "The call site of \"Add and email\": once per press, after the place has been written, to the person given it alone.",
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/join-link/route.ts#sendJoinLink": T(
+    "The call site of \"Send them a link\": once per press, after who may and the limit, to the one address typed.",
+  ),
   "src/lib/courses/getReady/remind.ts#sendEmail": T(
     "Remind on a programme's Overview before its groups have met: one email to each person holding a place who sent the form with no week painted, about their own place (\"Tell us when you’re free for AGI Strategy\"), while that is still theirs to add, pressed by the programme's lead or an admin. Once a person a day, by a marker.",
   ),

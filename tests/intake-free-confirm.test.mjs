@@ -109,6 +109,7 @@ const campusForm = await loadTs(join("lib", "courses", "campusForm.ts"));
 const campusWords = await loadTs(join("lib", "courses", "campusWords.ts"));
 const outcomeLib = await loadTs(join("lib", "applications", "intakes", "apply", "outcome.ts"));
 const enrolments = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
+const normaliseApp = await loadTs(join("lib", "applications", "intakes", "apply", "normalise.ts"));
 
 for (const [uid, name] of [["cora", "Cora Hale"], ["dina", "Dina Ward"], ["ivy", "Ivy Moss"], ["lena", "Lena Ford"]]) {
   CAST[uid] ??= session(uid, "member", false, name);
@@ -306,13 +307,21 @@ describe("1. who gets the page", () => {
       assert.equal(enrolments.normalizeCourseEnrolment("e", { runId: "r", uid: "u", status, role: "learner" }).status, status, status);
     }
 
+    // ADDED: how the record came about is a column of the table too: an application, an invitation, or a place given by
+    // hand, which asks for no answer. Each is held to the normaliser, and a value it does not know reads as an application.
+    const VIAS = ["form", "invitation", "hand"];
+    for (const via of VIAS) assert.equal(normaliseApp.normaliseIntakeApplication(`${TERM}__${INTAKE}__bea`, sentApp("bea", { via })).via, via, via);
+    assert.equal(normaliseApp.normaliseIntakeApplication(`${TERM}__${INTAKE}__bea`, sentApp("bea", { via: "something-new" })).via, "form");
+
     const groups = new Map([["live", { id: "live", name: "A live group" }]]);
     const isLive = (id) => groups.has(id);
     const applications = [
       null,
       { result: null, reply: null },
-      ...outcomeLib.RESULT_OUTCOMES.flatMap((outcome) =>
-        [null, ...outcomeLib.REPLY_ANSWERS].map((answer) => ({ result: { ...accepted(), outcome }, reply: answer ? said(answer) : null })),
+      ...VIAS.flatMap((via) =>
+        outcomeLib.RESULT_OUTCOMES.flatMap((outcome) =>
+          [null, ...outcomeLib.REPLY_ANSWERS].map((answer) => ({ via, result: { ...accepted(), outcome }, reply: answer ? said(answer) : null })),
+        ),
       ),
     ];
     const seats = [
@@ -338,6 +347,10 @@ describe("1. who gets the page", () => {
     }
     assert.equal(cases, applications.length * seats.length * 2);
     assert.ok(cases >= 2 * (2 + 7 * 5) * (1 + 4 * 3), "every outcome with every answer, every seat status with every kind of group");
+    // A place given by hand with no answer and no seat is coming, as the list reads it: never an offer waiting.
+    const byHand = { via: "hand", result: accepted(), reply: null };
+    assert.equal(placing.placingHoldOf(byHand, null, isLive, false), "coming");
+    assert.equal(placing.placingHoldOf({ ...byHand, reply: said("cannot") }, null, isLive, true), null, "given back");
   });
 });
 

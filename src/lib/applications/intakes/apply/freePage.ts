@@ -26,6 +26,7 @@ import { loadApplyContext, readerOf } from "./context";
 import { normaliseIntakeApplication } from "./normalise";
 import { placeByDay } from "./offerDays";
 import { placingHoldOf, type PlacingSeat } from "./placing";
+import { usualWeekOnFile } from "./timesOnFile";
 
 /**
  * THE PAGE THAT ASKS A PERSON WITH A PLACE WHETHER THEIR WEEK IS STILL RIGHT
@@ -159,7 +160,7 @@ export async function loadFreeConfirmPage(db: Firestore, uid: string, termId: st
     term: ctx.term.round.label,
     shownCrest: ctx.view.crest,
     session: { minutes: length.kind === "groups" ? length.minutes : null, mode: settings.sessionsMode },
-    usual: [...record.usualWeek.days],
+    usual: usualWeekOnFile(read(weekSnap)),
     campuses: { mainCampus: record.mainCampus, weekdayCampuses: record.weekdayCampuses, weekendCampuses: record.weekendCampuses },
     applicationWeek: sentWeek(application?.sharedSnapshot?.availability),
     placeBy,

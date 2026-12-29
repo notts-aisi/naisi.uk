@@ -146,6 +146,11 @@ const READERS = new Map([
     proof: ['const name = nameForViewer(viewer, accountNamesOf(data), "");'],
     why: "the admins a lead or a reviewer is told to ask, where an admin decides an application alone, named through `nameForViewer` for the session's own viewer: a lead and a reviewer are the committee or an admin, so they read the full name",
   }],
+  ["src/lib/applications/intakes/byHand/find.ts", {
+    who: "rule",
+    proof: ['const name = nameForViewer(actor, accountNamesOf(data), "");'],
+    why: "the accounts found for Add somebody, named through `nameForViewer` for the session's own viewer, an admin or an intake's lead (the committee or an admin), who already read the member roster",
+  }],
   ["src/lib/applications/intakes/decide/offers.ts", {
     who: "rule",
     proof: ["await staffNamesFor(db, enders, user)"],

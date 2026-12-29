@@ -14,7 +14,9 @@ import { rateLimit } from "@/lib/rateLimit";
  * Send the caller "Ask N people"'s email as a test, and record that they did.
  *
  *   POST - no body is read. The test goes to the address on the CALLER'S
- *          session and nowhere else, its subject marked as a test.
+ *          session and nowhere else, its subject marked as a test: both
+ *          versions, with times on file and without, one email each, and it
+ *          is recorded only when both went.
  *
  * It is what lets "Ask N people" go for this intake: the press is refused
  * until a test of the email as it is worded now is on record
@@ -51,7 +53,7 @@ export async function POST(_req: Request, ctx: Ctx) {
     const where = testAddressFor("me", user.email, ASK_REFUSAL.noOwnAddress);
     if (!where.ok) return NextResponse.json({ error: where.error }, { status: where.status });
     const sent = await sendFreeAskTest({ to: where.address, courseName: prepared.courseName, byUid: user.uid, termId: roundId, intakeId: programmeId });
-    if (sent.delivered.length === 0) return NextResponse.json({ error: NOT_DELIVERED_ME }, { status: 409 });
+    if (!sent.delivered) return NextResponse.json({ error: NOT_DELIVERED_ME }, { status: 409 });
     const recorded = await recordFreeAskTest(db, user, roundId, programmeId, prepared.fingerprint);
     if (!recorded.ok) return NextResponse.json({ error: recorded.error }, { status: recorded.status });
     return NextResponse.json({ ok: true, sentTo: where.address, standing: "fresh" });

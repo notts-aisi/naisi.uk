@@ -102,6 +102,7 @@ async function applicationsOf(uid: string, viewingAs: boolean): Promise<YourAppl
         label: `${line.course} · ${line.term}`,
         href: line.href,
         news: line.news,
+        ...(line.placeLine ? { line: line.placeLine } : {}),
         toAnswer: line.toAnswer ? { termId: line.termId, intakeId: line.intakeId, course: line.toAnswer.course } : undefined,
       })),
       ...autumnRows(rows),

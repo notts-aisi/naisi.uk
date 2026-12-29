@@ -48,7 +48,7 @@ import { outcomeTestStanding } from "./outcomeTest";
 import { firstNameOf } from "./sendOne";
 import { OUTCOME_EMAIL_KINDS, OUTCOME_KIND_LABEL, YOUR_OWN_MESSAGE_GOES_HERE, meetingWhen, type OutcomeEmailKind, type OutcomeLines } from "./words";
 import { own } from "../../keys";
-import { isSecondPlaceBeside } from "../heldAlongside";
+import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
 
 /**
  * THE READS BEHIND READY TO SEND, ON HOLD AND INTERVIEWS: deciders only (an
@@ -162,14 +162,15 @@ export type ReadyView = {
 
 /**
  * Who a place on this intake would be a SECOND place for: everybody holding a place on another intake of the term
- * that a place here is a second place beside (`isSecondPlaceBeside`), from every application of the term.
+ * that a place here is a second place beside (`isSecondPlaceBeside`, with the intakes this one's settings say a place
+ * may be held beside), from every application of the term.
  */
-async function placeHolders(db: Firestore, termId: string, intakeId: string): Promise<Set<string>> {
+async function placeHolders(db: Firestore, termId: string, intakeId: string, settings: IntakeSettingsDoc | null): Promise<Set<string>> {
   const snap = await db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).get();
   const held = new Set<string>();
   for (const doc of snap.docs) {
     const read = normaliseIntakeApplication(doc.id, doc.data());
-    if (read && holdsAPlace(read) && isSecondPlaceBeside({ termId, intakeId }, read)) held.add(read.uid);
+    if (read && holdsAPlace(read) && isSecondPlaceBeside({ termId, intakeId }, read, alongsideOf(settings))) held.add(read.uid);
   }
   return held;
 }
@@ -188,7 +189,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   if (!world) return notFound();
   const role = roleOnIntake(user, world.access);
   if (role !== "admin" && role !== "lead") return notFound();
-  const held = await placeHolders(db, termId, intakeId);
+  const held = await placeHolders(db, termId, intakeId, world.settings);
   const names = await namesFor(db, [...world.decisions.values()].flatMap((d) => [d.decidedByUid ?? ""]));
   const settings = world.settings;
   const sections = reviewSections(world.context.sets, intakeId);
@@ -561,7 +562,7 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
   const app = world.applications.find((each) => each.uid === uid) ?? null;
   const outcome = pending as DecideOutcome;
   const target = outcome === "suggest" ? inviteTarget(world.context.term.programmes, decision.suggestedIntake) : null;
-  const held = outcome === "accept" || target ? await placeHolders(db, termId, intakeId) : new Set<string>();
+  const held = outcome === "accept" || target ? await placeHolders(db, termId, intakeId, world.settings) : new Set<string>();
   const second = (outcome === "accept" || target !== null) && held.has(uid);
   const kind = kindFor(outcome, second, target);
   if (!kind) return notFound();
@@ -685,7 +686,7 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
   const app = world.applications.find((each) => each.uid === uid);
   if (!app || !isReviewable(app)) return notFound();
   const decision = world.decisions.get(uid) ?? null;
-  const held = await placeHolders(db, termId, intakeId);
+  const held = await placeHolders(db, termId, intakeId, world.settings);
   const waiting = decision && !decision.unreadable ? pendingOutcome(decision) : null;
   const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
   const state: PanelView["state"] =

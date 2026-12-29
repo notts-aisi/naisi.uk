@@ -210,15 +210,20 @@ export default async function ApplicationsPage() {
                       <h2 className={styles.rowTitle}>
                         {line.course} · {line.term}
                       </h2>
-                      <p className={styles.rowYear}>
-                        {line.news
-                          ? NEWS_LINE
-                          : line.state === "sent" && line.keptBack
-                            ? W.keptBackSent(line.sentLabel, W.onlyTheCheckLeft(line.confirm))
-                            : line.state === "sent"
-                            ? W.sentLine(line.sentLabel)
-                            : W.startedLine(line.done, line.total)}
-                      </p>
+                      {line.state === "added" ? (
+                        // A place given by hand is no application: its line is the place, while it holds.
+                        line.placeLine ? <p className={styles.rowYear}>{line.placeLine}</p> : null
+                      ) : (
+                        <p className={styles.rowYear}>
+                          {line.news
+                            ? NEWS_LINE
+                            : line.state === "sent" && line.keptBack
+                              ? W.keptBackSent(line.sentLabel, W.onlyTheCheckLeft(line.confirm))
+                              : line.state === "sent"
+                              ? W.sentLine(line.sentLabel)
+                              : W.startedLine(line.done, line.total)}
+                        </p>
+                      )}
                       {line.confirm ? <ConfirmEmailButton target={line.confirm} /> : null}
                     </div>
                   </div>

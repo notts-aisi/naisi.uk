@@ -14,6 +14,11 @@ import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
+import { firstWord } from "@/lib/firestore/applicationEmails";
+import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
+import { goByNameOf } from "@/lib/names/staffName";
+import { groupFactsOf } from "../byHand/groupFacts";
+import { addedSentences } from "../byHand/words";
 
 /**
  * WHAT A PERSON IS TOLD ABOUT THEIR OWN APPLICATION, once something has been
@@ -111,7 +116,12 @@ export type OutcomeCard =
    * own days; null when a day it needs cannot be read, and the card then says only that the application is closed.
    * No buttons: nothing is left to answer here. Were the place also ended by staff, the ended sentence in their place.
    */
-  | { kind: "withdrawn"; said: string | null };
+  | { kind: "withdrawn"; said: string | null }
+  /**
+   * A place given by hand (`via: "hand"`): the sentences of the email that told them, but its last (`addedSentences`),
+   * asking for no answer, and "I can't make it". `reply` is what they said ("cannot" alone fits); `ended` as a place's.
+   */
+  | { kind: "hand"; course: string; reply: ReplySaid | null; sentences: string[]; ended: string | null };
 
 /** The mailing list's form, recording which course it was for: the Apply button's own address. */
 const mailingList = (courseId: string | null) => (courseId ? mailingListPath(courseId) : "/#stay-in-touch");
@@ -200,6 +210,41 @@ export function placeEndedWords(application: Pick<IntakeApplicationDoc, "placeEn
   return `Your place on ${course.trim() || "this course"} has ended${ended.how === "left" ? ", as you asked" : ""}.`;
 }
 
+/**
+ * A PLACE GIVEN BY HAND, as the person's own page says it: what the email that told them said, but its greeting and
+ * its last sentence, as it stands now (`addedSentences`): who gave it (their first name, as staff are named to
+ * applicants), week 1 while it is to come, and their group once they have been told it, else the day their place
+ * promised it by while that is to come. Read from their own record, their own seat, the group it names and the giver's
+ * account, each by id.
+ */
+async function handCard(
+  db: Firestore,
+  application: IntakeApplicationDoc,
+  course: string,
+  runId: string | null,
+  now: Date,
+  week1: string | null,
+  ended: string | null,
+): Promise<OutcomeCard> {
+  const today = londonDateKey(now);
+  const reply = await said(db, application, runId);
+  const mine = reply?.answer === "cannot" ? NO_SEAT : await ownSeat(db, runId, application.uid);
+  const groupId = mine.inAGroup ? mine.seat?.groupId ?? null : null;
+  const [groupSnap, giverSnap] = await Promise.all([
+    groupId && isId(groupId) ? db.collection("courseGroups").doc(groupId).get() : Promise.resolve(null),
+    application.addedByUid ? db.collection("users").doc(application.addedByUid).get() : Promise.resolve(null),
+  ]);
+  const group = groupSnap?.exists ? normalizeCourseGroup(groupSnap.id, groupSnap.data() ?? {}) : null;
+  const sentences = addedSentences({
+    who: giverSnap?.exists ? firstWord(goByNameOf(giverSnap.data()) ?? "") : "",
+    courseName: course,
+    week1: week1 && week1 > today ? dayLabel(week1) : null,
+    group: group && !group.archived ? groupFactsOf(group) : null,
+    groupsBy: group ? null : promisedGroupsDay(application.result?.groupsBy, today),
+  });
+  return { kind: "hand", course, reply, sentences, ended };
+}
+
 /** The first word of the name on the person's own application: what their page greets them by. */
 const firstNameOf = (displayName: string) => displayName.trim().split(/\s+/)[0] ?? "";
 
@@ -221,6 +266,7 @@ export async function readOutcomeCard(
   const result = application.result;
   if (!result) return null;
   const ended = placeEndedWords(application, shortName?.trim() || course);
+  if (application.via === "hand") return result.outcome === "accept" ? handCard(db, application, course, runId, now, week1, ended) : null;
   switch (result.outcome) {
     case "accept": {
       // The days THIS place was sent with, from the person's own result: the day their group was promised by and the

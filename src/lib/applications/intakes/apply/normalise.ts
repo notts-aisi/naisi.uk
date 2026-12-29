@@ -168,7 +168,8 @@ export function normaliseIntakeApplication(id: string, data: unknown): IntakeApp
     uid: key.uid,
     email: str(raw.email, APPLY_LIMITS.email),
     displayName: str(raw.displayName, APPLY_LIMITS.displayName),
-    via: raw.via === "invitation" ? "invitation" : "form",
+    // A value this build does not know reads as an application, as it always has: every reader of `hand` knows it.
+    via: raw.via === "invitation" ? "invitation" : raw.via === "hand" ? "hand" : "form",
     // Sent for SHOWING only when the stored stage says exactly so.
     stage: raw.stage === "sent" ? "sent" : "started",
     wasSent,
@@ -185,6 +186,7 @@ export function normaliseIntakeApplication(id: string, data: unknown): IntakeApp
     secondPlaceByUid: isIdPart(raw.secondPlaceByUid) ? raw.secondPlaceByUid : null,
     keptBack: readKeptBack(raw.keptBack),
     placeEnded: readPlaceEnded(raw.placeEnded),
+    addedByUid: raw.via === "hand" && isIdPart(raw.addedByUid) ? raw.addedByUid : null,
   };
 }
 

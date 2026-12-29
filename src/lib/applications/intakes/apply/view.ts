@@ -10,6 +10,8 @@ import type { AnswerValue } from "./model";
 import type { ApplyProps, QuestionProps, RankItemProps, SectionProps } from "./props";
 import { applySections, askedQuestions, computeProgress } from "./progress";
 import { confirmTargetOf, type ConfirmTarget } from "./confirmTarget";
+import { addedSubject } from "../byHand/words";
+import { applyPageShowsThePlace, placeReachedOf } from "./placeCard";
 import { keptBackFor, needsRanking, rankedIntakes, rankingCovers, readAccount, readOwnState, type Applicant, type OwnState } from "./store";
 import { termRefusesWrites } from "../writable";
 import { intakeTaking, type WhyNot } from "./window";
@@ -53,6 +55,11 @@ function sectionProps(set: FormSet, kind: SectionProps["kind"]): SectionProps {
 
 export type ApplyPage =
   | { state: "missing" }
+  /**
+   * Somebody holding a place the page shows them (`./placeCard.ts`): its one line, "You have a place on {course},
+   * {term}.", and their own page for it. Nothing about an application.
+   */
+  | { state: "place"; title: string; href: string }
   /** Signed in, but the account has no profile yet: it finishes that first. */
   | { state: "no-profile"; course: string; term: string }
   | { state: "unavailable"; course: string; term: string; sentence: string; why: WhyNot | "closed"; opensLabel: string | null; started: boolean; sent: boolean; keptBack: boolean; confirm: ConfirmTarget | null }
@@ -71,8 +78,20 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
   const [state, account] = await Promise.all([readOwnState(db, reader, ctx, user.uid), readAccount(reader, db, user.uid)]);
   const taking = intakeTaking(ctx.view, now);
   const applyPath = `/apply/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
+  // A place the page shows them, whatever the course takes now: the one decision is `applyPageShowsThePlace`.
+  if (state.application && applyPageShowsThePlace(placeReachedOf(state.application))) {
+    return {
+      state: "place",
+      title: `${addedSubject(ctx.entry.name, ctx.term.round.label)}.`,
+      href: `/applications/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`,
+    };
+  }
+  // A place given by hand is no application. Once it is given back or ended, a course that is a draft or takes no
+  // applications now answers as for somebody with no application here. A course taking applications answers as it
+  // did: the form drawn for somebody with none would refuse their first save, since their record is at its address.
+  const application = state.application?.via === "hand" ? null : state.application;
   // An intake that was never switched on is not named to somebody with no application to it.
-  if (ctx.entry.applications === "draft" && !state.application) return { state: "missing" };
+  if (ctx.entry.applications === "draft" && !application) return { state: "missing" };
   // One rule for a term that takes nothing: archived, or being destroyed.
   const closedTerm = termRefusesWrites(ctx.stored) !== null;
   if (!taking.ok || closedTerm) {
@@ -83,10 +102,10 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
       sentence: taking.ok ? "This term is closed." : taking.sentence,
       why: taking.ok ? "closed" : taking.why,
       opensLabel: ctx.view.opensAt ? formatRoundDeadline(ctx.view.opensAt) : null,
-      started: state.application !== null,
-      sent: state.application?.wasSent === true,
-      keptBack: state.application?.keptBack != null,
-      confirm: state.application?.keptBack != null ? confirmTargetOf(account.about, applyPath) : null,
+      started: application !== null,
+      sent: application?.wasSent === true,
+      keptBack: application?.keptBack != null,
+      confirm: application?.keptBack != null ? confirmTargetOf(account.about, applyPath) : null,
     };
   }
   if (state.application?.wasSent) {

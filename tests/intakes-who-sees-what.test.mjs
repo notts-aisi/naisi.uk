@@ -476,12 +476,21 @@ const ROLE_PREDICATES = ["roleOnIntake", "isDecider"];
  */
 const USES_THE_ROLE = new Map([
   [
+    "src/lib/applications/intakes/byHand/add.ts",
+    "asks roleOnIntake whether the caller is an admin or the intake's lead, who may give somebody a place by hand, and whether a second place this term is theirs to give (an admin's alone); no application is read or shown, the caller's own place is refused, and a person who has an application on the intake is refused with the sentence that sends the caller to decide it there",
+  ],
+  [
     "src/lib/applications/intakes/decide/invite.ts",
     "asks roleOnIntake only whether the caller is an admin, to decide who may make an invitation a second place (an admin alone, with their own message); who may invite at all is canDecide, which refuses the caller's own application, and no application is shown",
   ],
   [
     "src/lib/applications/intakes/review/world.ts",
     "asks roleOnIntake what the caller is on the intake from the term alone (readRoleOnIntake), so a caller with no role makes the server read one document and nothing of the intake; every application is then asked of the predicates that refuse the caller's own",
+  ],
+  // ADDED (December 2026), with the test of each email of giving a place by hand.
+  [
+    "src/lib/applications/intakes/byHand/emailTestRecord.ts",
+    "asks isDecider whether the caller may send one of the two emails of giving a place by hand to themselves as a test (an admin or that intake's lead, asked before the send and again inside the transaction that records it); the email is drawn with made-up values for a person, addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
   ],
   [
     "src/lib/applications/intakes/whenFree/askTestRecord.ts",

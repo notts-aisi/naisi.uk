@@ -561,6 +561,22 @@ async function countAtStage(db: Firestore, termId: string, intakeId: string, sta
   return snap.data().count;
 }
 
+/**
+ * How many places were given by hand on the intake, counted by the database: none is read. Such a record is stored
+ * `started` and is no application (`via: "hand"`), so it is taken off the count of people who have started one.
+ */
+async function countStartedByHand(db: Firestore, termId: string, intakeId: string): Promise<number> {
+  const snap = await db
+    .collection(INTAKE_APPLICATIONS_COLLECTION)
+    .where("termId", "==", termId)
+    .where("intakeId", "==", intakeId)
+    .where("stage", "==", "started")
+    .where("via", "==", "hand")
+    .count()
+    .get();
+  return snap.data().count;
+}
+
 /** How many of the intake's sent applications came by its deadline, or after it, counted by the database: none is read. */
 async function countSentBy(db: Firestore, termId: string, intakeId: string, afterDeadline: boolean): Promise<number> {
   const snap = await db
@@ -688,11 +704,13 @@ export async function loadIntakeHome(
   const said: SentenceFacts = {};
   if (setUp) said.setUp = { done: setUp.done.done, of: setUp.done.of, left: setUp.left };
   if (stage === "applying") {
-    const [sent, started] = await Promise.all([
+    const [sent, started, byHand] = await Promise.all([
       countAtStage(db, termId, intakeId, "sent"),
       countAtStage(db, termId, intakeId, "started"),
+      countStartedByHand(db, termId, intakeId),
     ]);
-    said.applications = { sent, started };
+    // A place given by hand is no application started: never in "and M more people have started".
+    said.applications = { sent, started: Math.max(0, started - byHand) };
   } else if (stage === "rolling") {
     const [early, later] = await Promise.all([
       countSentBy(db, termId, intakeId, false),

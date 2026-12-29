@@ -232,7 +232,9 @@ export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
  * their week and campuses before groups go out (`free-confirm`, tested only:
  * it has no wording of the intake's own), and the email that asks somebody
  * with no group possible at their campus whether they could get to another
- * (`free-elsewhere`, tested only, the same way).
+ * (`free-elsewhere`, tested only, the same way), and the two emails of giving
+ * somebody a place by hand: "You have a place on …" (`added-by-hand`) and
+ * "Join NAISI" (`join-link`), each tested only, the same way.
  */
 export type IntakeEmailKind =
   | IntakeOutcome
@@ -243,7 +245,9 @@ export type IntakeEmailKind =
   | "withdrawn"
   | "confirmation"
   | "free-confirm"
-  | "free-elsewhere";
+  | "free-elsewhere"
+  | "added-by-hand"
+  | "join-link";
 
 export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   ...INTAKE_OUTCOMES,
@@ -255,6 +259,8 @@ export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   "confirmation",
   "free-confirm",
   "free-elsewhere",
+  "added-by-hand",
+  "join-link",
 ];
 
 /**
@@ -337,6 +343,13 @@ export type IntakeSettingsDoc = {
    * offers already sent as they were. Nothing lapses on the day.
    */
   offerReplyBy: string | null;
+  /**
+   * The term's other intakes a place on this one may be held beside, by id
+   * (`../heldAlongside.ts`): an admin's ticks on Settings, written on both
+   * intakes in one transaction. Between two intakes ticked that way a place is
+   * an ordinary place. Empty while nothing is ticked.
+   */
+  heldAlongside: string[];
   createdAt: Date | null;
   updatedAt: Date | null;
 };

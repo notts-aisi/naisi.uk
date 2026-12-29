@@ -16,6 +16,8 @@ import { sentLabelOf } from "./view";
 import { termRefusesWrites } from "../writable";
 import { intakeTaking } from "./window";
 import { HAVE_CLOSED } from "./model";
+import { holdsAPlace } from "./replyRules";
+import { addedSubject } from "../byHand/words";
 import type { ShownCrest } from "@/lib/crests/resolve";
 
 /**
@@ -34,13 +36,21 @@ export type MyApplicationLine = {
   intakeId: string;
   course: string;
   term: string;
-  state: "started" | "sent" | "invited";
+  /** `added`: a place given by hand, which is no application (`via: "hand"`). */
+  state: "started" | "sent" | "invited" | "added";
   /**
    * True once a send has written something this person can read (an outcome,
    * or an invitation). The list says "News on your application" and never the
-   * outcome itself: that is only on the application's own page.
+   * outcome itself: that is only on the application's own page. Never for a
+   * place given by hand, which is no application (`placeLine`).
    */
   news: boolean;
+  /**
+   * A place given by hand, while it holds: the email that told them, its subject as a sentence ("You have a place on
+   * {course}, {term}."), said on the line in place of "News on your application". Null for every other line, and once
+   * the place is given back or has ended (the line then says nothing more, and the page says what happened).
+   */
+  placeLine: string | null;
   /** An invitation the person has not yet answered, for the dashboard's card; null for every other line. */
   toAnswer: { course: string; term: string } | null;
   /** "5 Feb 2027" when sent. */
@@ -74,15 +84,18 @@ export async function listOwnIntakeApplications(db: Firestore, uid: string, now:
     const { context } = loaded;
     const progress = progressOf(context, await readOwnState(db, reader, context, uid));
     const invited = application.via === "invitation" && application.result?.outcome === "invitation";
+    // A place given by hand: no application, only the place, said on its line as the email that told them said it.
+    const byHand = application.via === "hand";
     const sent = application.stage === "sent" && application.wasSent;
     lines.push({
       termId: application.termId,
       intakeId: application.intakeId,
       course: context.entry.name,
       term: context.term.round.label,
-      state: invited ? "invited" : application.stage === "sent" ? "sent" : "started",
+      state: invited ? "invited" : byHand ? "added" : application.stage === "sent" ? "sent" : "started",
       // A result that cannot be read is no news: nothing of an outcome is shown for it.
-      news: (sent || invited) && application.result !== null,
+      news: !byHand && (sent || invited) && application.result !== null,
+      placeLine: byHand && holdsAPlace(application) ? `${addedSubject(context.entry.name, context.term.round.label)}.` : null,
       toAnswer: invited && application.reply === null ? { course: context.entry.name, term: context.term.round.label } : null,
       sentLabel: application.stage === "sent" && application.sentAt ? sentLabelOf(application.sentAt) : null,
       keptBack: sent && application.keptBack !== null,
@@ -181,6 +194,13 @@ export type OwnApplicationPage =
       course: string;
       term: string;
       outcome: OutcomeCard;
+    }
+  | {
+      /** A place given by hand: no application, only the place's card. */
+      state: "added";
+      course: string;
+      term: string;
+      outcome: OutcomeCard;
     };
 
 function readOnly(set: FormSet, kind: ReadOnlySection["kind"], valueOf: (id: string) => AnswerValue | undefined, fit?: SetFit): ReadOnlySection {
@@ -240,6 +260,13 @@ export async function loadOwnApplicationPage(
     const outcome = await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now, ctx.entry.week1, ctx.entry.shortName);
     if (!outcome || outcome.kind !== "invitation") return { state: "missing" };
     return { state: "invited", course: ctx.entry.name, term: ctx.term.round.label, outcome };
+  }
+
+  // A place given by hand: no application either, only the place. A result nobody can read is no place shown.
+  if (application.via === "hand") {
+    const outcome = await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now, ctx.entry.week1, ctx.entry.shortName);
+    if (!outcome || outcome.kind !== "hand") return { state: "missing" };
+    return { state: "added", course: ctx.entry.name, term: ctx.term.round.label, outcome };
   }
 
   if (application.stage === "sent" && application.wasSent) {

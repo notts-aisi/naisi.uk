@@ -212,6 +212,37 @@ const RECIPIENT_MARKERS = [
  *                halves of that are checked against the source.
  */
 const RECIPIENT_SOURCES = new Map([
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/add/route.ts#body.uid",
+    {
+      reads: 1,
+      origin: "caller",
+      filteredBy: "if (!(await db.collection(\"users\").doc(uid).get()).exists)",
+      why:
+        "The one person Add somebody gives a place to, named by an admin or the intake's lead (asked before the body is read): " +
+        "an account that exists, and every rule of addByHand after it. The email goes to that account's own address and nobody else.",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/add/route.ts#body.email",
+    {
+      reads: 1,
+      origin: "caller",
+      filteredBy: "typeof email !== \"boolean\"",
+      why: "Whether to email the person given the place: a yes or a no, which names nobody.",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/join-link/route.ts#body.email",
+    {
+      reads: 1,
+      origin: "caller",
+      filteredBy: "typeof typed !== \"string\"",
+      why:
+        "The one address the link to join first goes to, typed by an admin or the intake's lead (asked before the body is " +
+        "read): its shape checked, and at most one link to it for one course a London day, read from the email log.",
+    },
+  ],
   // The AI at Nottingham survey's alert that its hourly ceiling on codes was
   // reached: to the accounts on the survey's own list, and to nobody a
   // request names.

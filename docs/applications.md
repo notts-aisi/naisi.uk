@@ -3064,6 +3064,17 @@ because the email names it. Each person's claim (`courseNudges/freeconfirm__{run
 stops two presses at once emailing anybody twice; it goes with the person's account. Following the
 link records nothing. Guard: `tests/intake-when-free.test.mjs`.
 
+The email has TWO APPROVED VERSIONS, chosen for each person by one question, whether they have times on file for the
+page the button opens (`apply/timesOnFile.ts`, `hasTimesOnFile`, asked of the week that page draws, read by id just
+before their email is drawn), never by how they came by their place: with times, "Please check that the times you
+gave us are still right, …" and "Check my times and campuses"; without, "Please tell us when you’re free …" and "Add
+my times and campuses". The subject is the same. The page asks the same question for its title: "Is this still when
+you're free?" with times on file, "When are you free?" without. The test sends both versions, each marked, the one
+with times first, and its fingerprint is of both, so a test of the first version alone no longer counts and neither
+version goes to anybody until somebody has seen both as they are worded now. After it the presser reads which is which
+(`askTestSentWords`, in the form the other two-email tests are said in). Guard: `tests/intake-add-by-hand.test.mjs`,
+section 11.
+
 ### Reviewing an intake's applications
 
 An intake has a Review page in its hub, at `/admin/admissions/forms/<term>/programmes/<intake>/review`
@@ -3117,7 +3128,11 @@ their day, whose reply is due tomorrow, and how many others wait (`home/offerLin
 ordinary place the person has not answered, readable or not, and still holds (`offerAwaitingAnswer`, which asks
 `holdsAPlace`: a place staff ended awaits no answer, so the three presses refuse it as they refuse an answered offer,
 and Needs you, Remind everyone, the Offers number and the home never name it); a second place and an invitation
-keep their own ways (the admin's reversal; Ready to send's resend). Each is an admin's or the intake's lead's, never on
+keep their own ways (the admin's reversal; Ready to send's resend). A place given by hand is never an offer waiting
+for an answer, whatever else its record says: `offerAwaitingAnswer` asks `via` first, and every other reader of the
+question (the placing readers, the list of everybody, the Offers view's Place pill, the places count, email by
+stage's group of people who have not answered) says the same, held by one table in
+`tests/intake-add-by-hand.test.mjs`, which also walks the tree for every function that reads a person's answer. Each is an admin's or the intake's lead's, never on
 their own application, a view-as session refused first, the term asked whether it takes writes, all asked again in
 the press's own transaction (`readChaseFacts`).
 
@@ -3400,7 +3415,51 @@ for nobody. Nobody is given a seat in a group by any of it.
 
 WHO A SECOND PLACE IS FOR is one question (`intakes/heldAlongside.ts`, `isSecondPlaceBeside`), asked by every place
 that decides it: planning an invitation, the decide panel's and Ready to send's reads, the send (and so "Send n now"),
-and the person's own yes to an invitation. Today it answers yes for any other intake of the term.
+the person's own yes to an invitation, putting somebody back after staff ended their place, and giving a place by hand.
+It answers yes for any other intake of the term UNLESS the place's own intake holds that one in its settings'
+`heldAlongside`: an admin's ticks on Settings ("People can hold this alongside:"), written on both intakes in one
+transaction by `updateIntake` (an admin-only key). Each caller hands in the list from the settings it reads, inside its
+transaction where it has one; a caller with no settings to read answers as before.
+
+A PLACE GIVEN BY HAND ("Add somebody" on an intake's People tab, `intakes/byHand/`, `POST …/people/add`, for an admin
+and the intake's lead) is the person's own record at the intake with `via: "hand"` and `addedByUid`: no answers, never
+sent, and a `result` of a place with no message whose `sentAt` is when it was given (with `groupsBy` while the groups
+have not gone out). It is written with the run's row, count and log line by the accept's own hand-over
+(`decide/handOver.ts`), and with a group the seat by the one first-placement writer (`courses/firstPlacement.ts`), which
+the allocate route calls too; the seat is written untold, and once the groups have gone out "Add and email" stamps it
+told (with its group) only after its email went, behind a claimed marker on the record (`addedEmail`, as every email
+sent after a commit is), so an email that did not go leaves it for the next publish. A mail call that threw is read
+by the tree's one reading of a failed send (`decisionDay/emailState.ts`, `handoverAfter`): one the mail service refused
+(a reply code of 400 or more), never reached, or stopped before the message did not go, and is answered as one that
+did not go; any other throw may have gone: the staff are told nobody can say whether it went and to tell them
+themselves, its marker records it (`threwAt`) and nothing sends it again, and a seat it named the group of is stamped
+told with no word of how it went, so the next publish does not tell them a second time and their own page says the
+group. The email is built whole before its mail call begins, so a throw while it is built did not go either. Review never lists it (`factsOf`
+leaves it out); the places count it, as coming; People reads it as "Coming", nobody asked, marked "Added by hand"; the
+Offers view as Not read, Accepted, Accepted; the placing readers hold it as coming (asking no answer), so "Ask N
+people" reaches them and the page it links to (`/free`) opens, saving into their own availability record from blank;
+the person's own page says email 1's sentences but its last and takes "I can't make it" alone, and their list and Home
+say email 1's subject as a sentence, never "News on your application". The course's apply page (`/apply/<term>/<course>`)
+says the same while the place holds, whatever the course takes: one card, that sentence and "See your place" to their
+own page, decided by one function of how the place was reached (`apply/placeCard.ts`, `applyPageShowsThePlace`; an
+accepted offer and an accepted invitation still read the card about an application, each one line there to turn on).
+Once the place is given back or ended, a course that is a draft or takes no applications answers as for anybody with
+no application; one taking applications answers as before, since the form would refuse their first save (their
+record is at its address). The intake's home never counts it as an
+application started. On a course people apply to it never moves the stage (the stage's "has an offer been sent"
+counts offers and invitations alone); on a course people join by invitation a place given by hand moves it on to
+placing, as an invitation sent does (`placeGiven`, one of the stage's facts, which the tabs read too: Groups is
+offered once anybody holds a place). The add refuses anybody already on the course by any door (their record, a seat,
+or an accepted row on the run), and the found account's card says what the add will do, from the same function
+(`byHand/standing.ts`), and in the add's own sentences for a waiting account whose university email is not confirmed
+and for somebody who facilitates a group on the course. Warnings (the places, and the placing board's own size and two-groups
+rules) are questions answered with `warningsSeen`, every yes kept for the rest of the dialog; a second place is an
+admin's unless held alongside; for anybody but an admin, a person an admin has marked is refused last, inside the add's
+transaction, through the decide routes' recorded refusal. "No account? Send them a link to join first" (`POST
+…/people/join-link`) emails "Join NAISI" at most once a day for one address and one course, read from the email log;
+nothing else is stored. Neither email goes from an intake until somebody has sent themselves its test for that intake,
+as it is worded now (`POST …/people/test`, `byHand/emailTest.ts`): the mechanism every intake email is tested by, its
+record `intakeSettings.emailTests["added-by-hand"]` and `["join-link"]`; "Add without emailing" needs none.
 
 The head of an intake's applications names the early round once the deadline has passed ("Early round: {n} sent by
 {day}. Decisions by {day}." then, only while the intake takes rolling applications by the rule every head asks,

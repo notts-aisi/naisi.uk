@@ -1569,6 +1569,46 @@ const ROUND_SURFACES = {
       "makes a group on the run an intake names, with its campus and room, then sets its facilitator and places people through " +
       "their own routes. It reaches the round only through loadHubProgrammeRun, and refuses a combined form's programme",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/add": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Add somebody on an intake's People tab, through readAddGate and addByHand, which read the round as a per-course term " +
+      "and answer a combined form and a round of the older kind as the one \"Not found\", so nothing is written for either",
+    why:
+      "gives somebody a place on an intake by hand. It reaches the round only through readAddGate and addByHand, which " +
+      "answer anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/find": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "finding an account for Add somebody, through readAddGate, which reads the round as a per-course term and answers a " +
+      "combined form and a round of the older kind as the one \"Not found\", before anybody is read",
+    why:
+      "finds accounts for an intake's lead or an admin to add. It reaches the round only through readAddGate, which answers " +
+      "anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/join-link": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the link to join first in Add somebody, through readAddGate, which reads the round as a per-course term and answers a " +
+      "combined form and a round of the older kind as the one \"Not found\", so nobody is emailed for either",
+    why:
+      "emails an address a link to make an account so its owner can be added to an intake. It reaches the round only through " +
+      "readAddGate, which answers anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "one of the two emails of giving a place by hand as a test to its sender, through readAddGate, prepareByHandTest and " +
+      "recordByHandTest, which read the round as a per-course term and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to the two emails of giving a place by hand as a test. It reaches the round only through " +
+      "readAddGate and readTerm, which answer anything but a per-course term as the one \"Not found\"",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     kind: "form",
     perCourse: "not-found",
@@ -3528,6 +3568,34 @@ const ROUND_READERS = new Map([
       asks: 0,
       proof: ["tx.get(formRef(db, reading.termId))", "termRefusesWrites(stored)"],
       why: "holding somebody back on an intake's placing board: the term is read again inside the write only to refuse a term being destroyed or archived",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/add.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "who may give a place by hand on one intake of a per-course term, read from the term before a route reads its body, and " +
+        "asked again in the transaction that gives it, which reads the term and asks what it is before it writes",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;", "const closed = termRefusesWrites(stored);"],
+      why:
+        "gives somebody a place on an intake by hand. Each read of the round asks what it is first: a combined form and a round " +
+        "of the older kind are no intake, answered as the one \"Not found\" before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/emailTestRecord.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round and one intake's settings to record a test of one of the two emails of giving a place by hand, after asking readTerm what the round is",
+      asks: 0,
+      proof: ['if (!term || term.kind !== "per-course") return null;'],
+      why: "the record of a test of one of the two emails of giving a place by hand, on one intake of a per-course term; anything else is the one \"Not found\"",
     },
   ],
   [
@@ -6123,6 +6191,51 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/placing/intakeRun.ts",
     { doors: [], why: "whether a run is the one an intake names, and which, from every term (listTermsForHub); hands on a yes or no, or the intake's two ids, nothing else of the term" },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/add.ts",
+    {
+      doors: ["readAddGate", "addByHand"],
+      why:
+        "giving somebody a place on an intake by hand: who may, from the term, and the add, which reads the term again in its " +
+        "transaction and the placing board's warnings through loadPlacingBoard's gate; hands on the place's words and counts",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/add/route.ts",
+    { doors: [], why: "a press of Add somebody on an intake's People tab, through readAddGate and addByHand" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/find/route.ts",
+    { doors: [], why: "finding an account in Add somebody, through readAddGate; answers each person found's uid, name, initials and one line" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/join-link/route.ts",
+    { doors: [], why: "the link to join first in Add somebody, through readAddGate; answers the line that says it went" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/test/route.ts",
+    { doors: [], why: "a test of one of the two emails of giving a place by hand to its sender, through readAddGate, prepareByHandTest and recordByHandTest" },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/emailTestRecord.ts",
+    { doors: ["prepareByHandTest", "recordByHandTest"], why: "who may send one of the two emails of giving a place by hand as a test on an intake, and recording it" },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/warnings.ts",
+    {
+      doors: ["placingWarningsOfAdd"],
+      why: "the placing board's two warnings for a place being given by hand, through loadPlacingBoard and its gate; hands on the warnings' kinds and words",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/dialog.ts",
+    {
+      doors: ["loadAddDialog"],
+      why:
+        "what the dialog Add somebody is handed: who may, through readAddGate, and the groups as the placing board says them, " +
+        "through loadPlacingBoard; hands on the groups' ids and words, and whether the groups have gone out",
+    },
   ],
   [
     "src/lib/applications/intakes/placing/warningsAgain.ts",

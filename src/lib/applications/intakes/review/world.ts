@@ -141,9 +141,10 @@ export async function loadWorld(db: Firestore, termId: string, intakeId: string,
     const place = read ? own(read.places, intakeId) : undefined;
     if (read && place !== undefined) places.set(read.uid, place);
   }
-  // A started application's saved shared answers, read for the section count only.
+  // A started application's saved shared answers, read for the section count only. A place given by hand is no
+  // application, so it has none to count.
   const savedShared = new Map<string, Record<string, AnswerValue>>();
-  const started = applications.filter((application) => application.stage !== "sent");
+  const started = applications.filter((application) => application.stage !== "sent" && application.via !== "hand");
   if (started.length > 0) {
     const docs = await db.getAll(...started.map((application) => db.collection(SAVED_ANSWERS_COLLECTION).doc(savedAnswersId(application.uid))));
     docs.forEach((doc, at) => {
@@ -177,8 +178,12 @@ export function gateFor(user: SessionUser, world: Pick<World, "access" | "settin
   };
 }
 
+/**
+ * Every application of the intake as Review reads it. A place given by hand (`via: "hand"`) is no application: never
+ * sent, never read, so it is in no list or count of Review's (the places count reads `world.applications` itself).
+ */
 export function factsOf(world: World): Facts[] {
-  return world.applications.map((application) => {
+  return world.applications.filter((application) => application.via !== "hand").map((application) => {
     const decision = world.decisions.get(application.uid) ?? null;
     return {
       application,
