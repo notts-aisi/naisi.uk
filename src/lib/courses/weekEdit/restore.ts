@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { answersOnRemoved } from "@/lib/courses/weekPaste";
+import { answersOnRemoved, oneBoxesTakenOut } from "@/lib/courses/weekPaste";
 import { weekItems, type WeekBlock, type WeekItem } from "../weekBlocks/model";
 import { compareWeeks, comparisonLine, type WeekComparison, type WeekVersion } from "./compare";
 
@@ -15,10 +15,14 @@ import { compareWeeks, comparisonLine, type WeekComparison, type WeekVersion } f
  * the count first, as a paste does (`unconfirmedAnswers`).
  */
 
-/** The items `current` has that `restored` does not: what a restore would take out. */
+/**
+ * The items `current` has that `restored` does not: what a restore would
+ * take out, with the one box of a written answer it brings back as labelled
+ * boxes (`oneBoxesTakenOut`), as a paste counts it.
+ */
 export function itemsARestoreTakesOut(current: readonly WeekBlock[], restored: readonly WeekBlock[]): WeekItem[] {
   const kept = new Set(weekItems(restored).map((item) => item.id));
-  return weekItems(current).filter((item) => !kept.has(item.id));
+  return [...weekItems(current).filter((item) => !kept.has(item.id)), ...oneBoxesTakenOut(current, restored)];
 }
 
 /** Answers on some items, by id, summed: what the paste counts on what it removes. */

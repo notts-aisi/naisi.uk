@@ -12,6 +12,7 @@ import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
 import { EDIT_REFUSAL, HISTORY_WORDS } from "@/lib/courses/weekEdit/words";
 import {
   answersOnRemoved,
+  answersOutsideBoxes,
   holdersFor,
   pasteAnswer,
   pasteBodyOf,
@@ -265,7 +266,8 @@ export async function PUT(req: Request, ctx: Params) {
       kind: "paste",
       now: new Date(),
       reach: reach.saveReach,
-      work: { ticks: kept.ticks, answers: kept.answers, takenOut: answer.answers },
+      // Words in a written answer's boxes that go are asked about, never counted here: the notice says what it said.
+      work: { ticks: kept.ticks, answers: kept.answers, takenOut: answersOutsideBoxes(read.removed, counts) },
       build: (stored) => {
         // What is saved is what was read: a week made, or changed, since is read again.
         if (stored.exists !== loaded.exists || blocksMark(stored.blocks) !== readAgainstMark) {

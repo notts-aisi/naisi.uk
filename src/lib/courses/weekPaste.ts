@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { COURSE_FIELD_LIMITS } from "@/lib/firestore/courses";
 import { dayBeforeWords } from "@/lib/courses/weekBlocks/markdownWrite";
-import type { WeekBlock, WeekItem } from "@/lib/courses/weekBlocks/model";
+import { allBlocks, blockLabel, type WeekBlock, type WeekItem, type WrittenAnswerBlock } from "@/lib/courses/weekBlocks/model";
 import { packHolders } from "@/lib/courses/weekEdit/counts";
 import { MAX_PASTE_CHARS, readPastedWeek, type PastedWeek } from "@/lib/courses/weekBlocks/paste";
 import {
@@ -59,7 +59,12 @@ export async function pasteBodyOf(req: Request): Promise<PasteBody | { error: st
 /** The week a paste is read against: the blocks stored now (null for a week written before blocks), its number and the course's day-before time. */
 export type PasteTarget = { blocks: WeekBlock[] | null; weekNumber: number; dayBeforeTime: string | null };
 
-/** The paste, read against the week as stored, with the author's changes to who chooses and the title's cap held too. */
+/**
+ * The paste, read against the week as stored, with the author's changes to
+ * who chooses and the title's cap held too. What it takes out includes the
+ * one box of a written answer it turns into labelled boxes
+ * (`oneBoxesTakenOut`), so the words in it are counted with the rest.
+ */
 export function readPasteAgainst(sent: Pick<PasteBody, "markdown" | "whoChooses">, target: PasteTarget): PastedWeek {
   const read = readPastedWeek({
     markdown: sent.markdown,
@@ -71,13 +76,52 @@ export function readPasteAgainst(sent: Pick<PasteBody, "markdown" | "whoChooses"
   if (read.title.length > COURSE_FIELD_LIMITS.weekTitle) {
     read.problems.push(`The title is ${read.title.length} characters; the most is ${COURSE_FIELD_LIMITS.weekTitle}.`);
   }
+  read.removed.push(...oneBoxesTakenOut(target.blocks ?? [], read.blocks));
   return read;
+}
+
+/**
+ * A WRITTEN ANSWER'S SHAPE CHANGED BY A SAVE OF THE WHOLE WEEK. Labelled
+ * boxes that go are items of their own (`answerBox`), taken out like any
+ * other. An answer of one box that becomes labelled boxes loses its one box,
+ * which has no id of its own: it is named here as an `answerBox` item under
+ * the answer's own id, so what people wrote in it is counted as answers on
+ * what the save takes out, and the save asks first. The words are kept
+ * either way (the written answer's route keeps the old shape's words as an
+ * earlier version at the next save).
+ */
+export function oneBoxesTakenOut(before: readonly WeekBlock[], after: readonly WeekBlock[]): WeekItem[] {
+  const was = new Map(writtenAnswersIn(before).map((block) => [block.id, block] as const));
+  return writtenAnswersIn(after).flatMap((block) => {
+    const old = was.get(block.id);
+    return old && old.boxes.length === 0 && block.boxes.length > 0 ? [{ id: block.id, kind: "answerBox" as const, label: ONE_BOX_OF(blockLabel(old)) }] : [];
+  });
+}
+
+/** The one box of a written answer, as the list of what a save takes out names it. */
+const ONE_BOX_OF = (label: string) => `${label} (its one box)`;
+
+function writtenAnswersIn(blocks: readonly WeekBlock[]): WrittenAnswerBlock[] {
+  return allBlocks(blocks).filter((block): block is WrittenAnswerBlock => block.type === "writtenAnswer");
+}
+
+/**
+ * What a save's record counts as taken out (`takenOut`, which picks the
+ * notice's words): the answers on what it takes out, leaving out words in a
+ * written answer's boxes, which its record has never counted, so a notice
+ * says what it said before they were asked about.
+ */
+export function answersOutsideBoxes(removed: readonly WeekItem[], counts: ReadonlyMap<string, number>): number {
+  return removed.filter((item) => item.kind !== "answerBox").reduce((sum, item) => sum + (counts.get(item.id) ?? 0), 0);
 }
 
 /**
  * The answers on the items a paste takes out, by item id: ticks and ratings
  * (`courseProgress`), written answers and reflections (`courseExerciseResponses`,
- * this week's), and facilitators' notes on a source (`courseMaterialNotes`).
+ * this week's), facilitators' notes on a source (`courseMaterialNotes`), and
+ * the words in a written answer's box that goes (`answerBox`: a labelled
+ * box, by its id, or an answer's one box, by the answer's id), one for each
+ * person who has written in it, a draft or a sent answer.
  *
  * `owners` narrows the count to the answers of the people who read the week
  * being pasted: null for the run's own week (every row of the run, which can
@@ -98,6 +142,8 @@ export async function answersOnRemoved(
   const counts = new Map<string, number>();
   const ids = new Set(removed.map((item) => item.id));
   if (ids.size === 0) return counts;
+  // A written answer's boxes that go: their words are counted where they sit, inside the answer's row.
+  const boxes = new Set(removed.filter((item) => item.kind === "answerBox").map((item) => item.id));
   const counted = (row: Record<string, unknown> | undefined) =>
     owners === null || (typeof row?.uid === "string" && owners.has(row.uid));
   const add = (id: unknown) => {
@@ -114,13 +160,31 @@ export async function answersOnRemoved(
   }
   for (const doc of responses.docs) {
     const row = doc.data();
-    if (row?.weekId === weekId && counted(row)) add(row.exerciseId);
+    if (row?.weekId !== weekId || !counted(row)) continue;
+    // A row of an item taken out whole counts once.
+    if (ids.has(row.exerciseId) && !boxes.has(row.exerciseId)) {
+      add(row.exerciseId);
+      continue;
+    }
+    // A written answer that stays: each of its boxes that goes counts once for the words in it.
+    for (const boxId of boxesWrittenIn(row)) if (boxes.has(boxId)) add(boxId);
   }
   for (const doc of notes.docs) {
     const row = doc.data();
     if (counted(row)) add(row?.itemId);
   }
   return counts;
+}
+
+/** The boxes a row holds words in: each labelled box by its id, and an answer's one box by the answer's id. */
+function boxesWrittenIn(row: Record<string, unknown>): string[] {
+  const holds = (value: unknown) => typeof value === "string" && value.trim() !== "";
+  const out: string[] = [];
+  if (row.boxes && typeof row.boxes === "object" && !Array.isArray(row.boxes)) {
+    for (const [id, words] of Object.entries(row.boxes as Record<string, unknown>)) if (holds(words)) out.push(id);
+  }
+  if (holds(row.text) && typeof row.exerciseId === "string") out.push(row.exerciseId);
+  return out;
 }
 
 /**

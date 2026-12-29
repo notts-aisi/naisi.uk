@@ -7,6 +7,7 @@ import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { answersOn, itemsARestoreTakesOut } from "@/lib/courses/weekEdit/restore";
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
 import { saveMarkOf } from "@/lib/courses/weekEdit/saveWeek";
+import { answersOutsideBoxes } from "@/lib/courses/weekPaste";
 import { EDIT_REFUSAL, HISTORY_WORDS, RESTORE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, weekBlocksProblems } from "@/lib/courses/weekBlocks/model";
 import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
@@ -123,7 +124,8 @@ export async function POST(req: Request, ctx: Params) {
     kind: "restore",
     now: new Date(),
     reach: reach.saveReach,
-    work: { ticks: kept.ticks, answers: kept.answers, takenOut: counted.total },
+    // Words in a written answer's boxes that go are asked about, never counted here: the notice says what it said.
+    work: { ticks: kept.ticks, answers: kept.answers, takenOut: answersOutsideBoxes(takesOut, counted.byItem) },
     build: (stored) => {
       // The week as stored now (its title, its summary and its blocks) is the week the page looked at, or nothing is written.
       if (saveMarkOf({ title: stored.doc?.title ?? "", summary: stored.doc?.summary ?? "", blocks: stored.blocks ?? [] }) !== base) {
