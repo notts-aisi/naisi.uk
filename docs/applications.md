@@ -3064,6 +3064,15 @@ because the email names it. Each person's claim (`courseNudges/freeconfirm__{run
 stops two presses at once emailing anybody twice; it goes with the person's account. Following the
 link records nothing. Guard: `tests/intake-when-free.test.mjs`.
 
+The email has TWO APPROVED VERSIONS, chosen for each person by one question, whether they have times on file for the
+page the button opens (`apply/freePage.ts`, `hasTimesOnFile`, asked of the week that page draws, read by id just
+before their email is drawn), never by how they came by their place: with times, "Please check that the times you
+gave us are still right, …" and "Check my times and campuses"; without, "Please tell us when you’re free …" and "Add
+my times and campuses". The subject is the same. The page asks the same question for its title: "Is this still when
+you're free?" with times on file, "When are you free?" without. The test sends both versions, each marked, and its
+fingerprint is of both, so a test of the first version alone no longer counts and neither version goes to anybody
+until somebody has seen both as they are worded now. Guard: `tests/intake-add-by-hand.test.mjs`, section 11.
+
 ### Reviewing an intake's applications
 
 An intake has a Review page in its hub, at `/admin/admissions/forms/<term>/programmes/<intake>/review`
