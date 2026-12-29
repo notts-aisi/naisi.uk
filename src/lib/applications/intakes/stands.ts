@@ -41,13 +41,12 @@ import type { IntakeStatus, JoinMode } from "./model";
  *
  * NO DAY NOBODY SET. A new intake's run is made with the term's first day as
  * its own (`addCourseToTerm` in `./write.ts`), and only a week 1 saved on the
- * intake moves it, so while the intake has no week 1
- * the run's calendar is read as no calendar at all (`dated`): no week 1, no
- * week under way, no next week, no last session, never finished by the
- * clock. What the run's records say (its groups, when they went out, its
- * status) is read as ever. A day that is not set is left out of every
- * sentence here, and the milestone line, which staff alone read, says
- * "Not set" where it would say the day.
+ * intake moves it, so while the intake has no week 1 the run's calendar is
+ * read as no calendar at all (`dated`): no week 1, no week under way, no next
+ * week, no last session, never finished by the clock. What the run's records
+ * say (its groups, when they went out, its status) is read as ever. A day
+ * that is not set is left out of every sentence here, and the milestone
+ * line, which staff alone read, says "Not set" where it would say the day.
  *
  * WHERE THE APPLICATIONS STAND is one answer (`applicationsStandOf`), from
  * the intake's worked-out status alone, which the stage, the milestone line,
@@ -133,7 +132,7 @@ export const DAY_NOT_SET = "Not set";
 const isSet = (key: string | null): key is string => key !== null && isValidDateKey(key);
 
 /** The intake's own week 1 is set. */
-export function hasWeekOne(facts: Pick<StandsFacts, "week1">): boolean {
+function hasWeekOne(facts: Pick<StandsFacts, "week1">): boolean {
   return isSet(facts.week1);
 }
 

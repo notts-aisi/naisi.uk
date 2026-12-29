@@ -1712,6 +1712,10 @@ const USERS = new Map([
     "it renders the confirmation email template and reads its words and fingerprint; only `server-only` is stubbed",
   ],
   [
+    "intake-days-readers.test.mjs",
+    "it calls every function that turns one of an intake's four days into words, across the intake, course and public-page words modules; only `server-only` is stubbed",
+  ],
+  [
     "intakes-deletion.test.mjs",
     "it runs the round destroy and the account cascade over a per-course term's collections, so its graph is both " +
       "cascades, the member-record sweep, the audit rows and every normaliser; the Admin SDK's sentinels come from " +
