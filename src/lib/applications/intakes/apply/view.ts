@@ -11,7 +11,7 @@ import type { ApplyProps, QuestionProps, RankItemProps, SectionProps } from "./p
 import { applySections, askedQuestions, computeProgress } from "./progress";
 import { confirmTargetOf, type ConfirmTarget } from "./confirmTarget";
 import { addedSubject } from "../byHand/words";
-import { applyPageShowsThePlace, placeReachedOf } from "./placeCard";
+import { applyPageShowsThePlace, placeGoneOf, placeReachedOf } from "./placeCard";
 import { keptBackFor, needsRanking, rankedIntakes, rankingCovers, readAccount, readOwnState, type Applicant, type OwnState } from "./store";
 import { termRefusesWrites } from "../writable";
 import { intakeTaking, type WhyNot } from "./window";
@@ -86,10 +86,12 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
       href: `/applications/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`,
     };
   }
-  // A place given by hand is no application. Once it is given back or ended, a course that is a draft or takes no
-  // applications now answers as for somebody with no application here. A course taking applications answers as it
-  // did: the form drawn for somebody with none would refuse their first save, since their record is at its address.
-  const application = state.application?.via === "hand" ? null : state.application;
+  // A place that no longer holds (`placeGoneOf`: given by hand, an offer or an accepted invitation, given back or ended)
+  // is no application waiting to be read. A course that is a draft or takes no applications now answers it as it
+  // answers somebody with no application here, which is true for them. A course taking applications answers as it did:
+  // the form drawn for somebody with none would refuse their first save, since their record is at its address, and
+  // none of the page's other words is true for them.
+  const application = state.application && placeGoneOf(state.application) !== null ? null : state.application;
   // An intake that was never switched on is not named to somebody with no application to it.
   if (ctx.entry.applications === "draft" && !application) return { state: "missing" };
   // One rule for a term that takes nothing: archived, or being destroyed.

@@ -36,9 +36,9 @@ import form from "@/features/applications/apply/form.module.css";
  * check is made before the first read of anything of theirs.
  *
  * SOMEBODY HOLDING A PLACE the page shows them (reached in a way
- * `@/lib/applications/intakes/apply/placeCard` turns on: a place given by
- * hand) reads that place, "You have a place on {course}, {term}.", and "See
- * your place" to their own page for it.
+ * `@/lib/applications/intakes/apply/placeCard` turns on: given by hand, an
+ * accepted offer or an accepted invitation) reads that place, "You have a
+ * place on {course}, {term}.", and "See your place" to their own page for it.
  */
 
 export const dynamic = "force-dynamic";
