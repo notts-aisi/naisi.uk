@@ -3426,10 +3426,13 @@ have not gone out). It is written with the run's row, count and log line by the 
 (`decide/handOver.ts`), and with a group the seat by the one first-placement writer (`courses/firstPlacement.ts`), which
 the allocate route calls too; the seat is written untold, and once the groups have gone out "Add and email" stamps it
 told (with its group) only after its email went, behind a claimed marker on the record (`addedEmail`, as every email
-sent after a commit is), so an email that did not go leaves it for the next publish. An email whose mail call threw
-may have gone: the staff are told nobody can say whether it went, its marker records it (`threwAt`) and nothing sends
-it again, and a seat it named the group of is stamped told with no word of how it went, so the next publish does not
-tell them a second time and their own page says the group. Review never lists it (`factsOf`
+sent after a commit is), so an email that did not go leaves it for the next publish. A mail call that threw is read
+by the tree's one reading of a failed send (`decisionDay/emailState.ts`, `handoverAfter`): one the mail service refused
+(a reply code of 400 or more), never reached, or stopped before the message did not go, and is answered as one that
+did not go; any other throw may have gone: the staff are told nobody can say whether it went and to tell them
+themselves, its marker records it (`threwAt`) and nothing sends it again, and a seat it named the group of is stamped
+told with no word of how it went, so the next publish does not tell them a second time and their own page says the
+group. The email is built whole before its mail call begins, so a throw while it is built did not go either. Review never lists it (`factsOf`
 leaves it out); the places count it, as coming; People reads it as "Coming", nobody asked, marked "Added by hand"; the
 Offers view as Not read, Accepted, Accepted; the placing readers hold it as coming (asking no answer), so "Ask N
 people" reaches them and the page it links to (`/free`) opens, saving into their own availability record from blank;

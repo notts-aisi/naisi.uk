@@ -27,9 +27,10 @@ import { rateLimit } from "@/lib/rateLimit";
  * one transaction (`addByHand`), which asks who may again and every rule, and
  * answers a warning as a question (409 with `warnings`), never a refusal. The
  * email goes after the commit, once, to the person alone, and a seat it names
- * the group of is stamped told once it went, or once its mail call threw (it
- * may have gone, and is never sent again); the group's facilitators are not
- * emailed.
+ * the group of is stamped told once it went, or once its mail call threw in a
+ * way that may have handed it over (it may have gone, and is never sent
+ * again); a refusal, or a throw known to hand nothing over, leaves it untold.
+ * The group's facilitators are not emailed.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
@@ -89,8 +90,9 @@ export async function POST(req: Request, ctx: Ctx) {
   const first = added.firstName || "them";
   if (!added.emailing) return NextResponse.json({ ok: true, emailed: false, said: W.added(first, false) });
   const fate = await sendAddedEmail(db, added, user, { termId: roundId, intakeId: programmeId });
-  // An email that named their group and did not go leaves the seat untold: publishing the groups tells them, which
-  // only an admin does. One whose mail call threw may have gone: nobody can say, and it is not sent again.
+  // An email that named their group and did not go (a refusal included) leaves the seat untold: publishing the groups
+  // tells them, which only an admin does. One whose mail call threw in a way that may have handed it over: nobody can
+  // say, and it is not sent again.
   const said =
     fate === "went"
       ? W.added(first, true)

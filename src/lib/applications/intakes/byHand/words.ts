@@ -198,10 +198,12 @@ export const addedNotEmailedUntold = (first: string, admin = true) =>
     ? `Added ${first}. The email didn’t go, so they haven’t been told their group yet: publishing the groups will tell them, or tell them yourself.`
     : `Added ${first}. The email didn’t go, so they haven’t been told their group yet: they will be when the groups are published, or tell them yourself.`;
 /**
- * The mail call threw, so the email may have gone: said in the words the board that offers freed places uses for an
- * email nobody can vouch for. Nothing sends it again, and a seat it named the group of is stamped told.
+ * The mail call threw in a way that may have handed the email over: said in the words the board that offers freed
+ * places uses for an email nobody can vouch for, then what staff can do, as the add's other failures end. Nothing
+ * sends it again, and a seat it named the group of is stamped told.
  */
-export const addedMayHaveGone = (first: string) => `Added ${first}. Nobody can say whether the email to ${first} went, so it won’t be sent again.`;
+export const addedMayHaveGone = (first: string) =>
+  `Added ${first}. Nobody can say whether the email to ${first} went, so it won’t be sent again: tell them yourself.`;
 
 /** The warning before an add past the places set on the intake: "That’s {n} people with a place, for {m} places." */
 export const overPlacesLead = (holding: number, places: number) =>

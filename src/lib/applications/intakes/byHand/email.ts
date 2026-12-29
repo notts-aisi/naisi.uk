@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import PlaceByHandEmail from "@/emails/PlaceByHandEmail";
+import { handoverAfter } from "@/lib/applications/decisionDay/emailState";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { intakeApplicationUrl } from "@/lib/email/intakeConfirmation";
 import { sendEmail } from "@/lib/email/send";
@@ -37,12 +38,15 @@ import * as W from "./words";
  *    sent after a commit is (`../decide/emailMarker.ts`). Once it went, a seat
  *    whose group it named is stamped told (`stampToldByHand`); an email that
  *    did not go leaves the seat untold, for the next publish of the groups.
- *    A mail call that THREW may still have handed it over: nobody can say
- *    whether it went, its marker says so (`threwAt`), nothing sends it again,
- *    and a seat whose group it named is stamped told all the same, so the
- *    next publish does not tell them a second time. Their own page says their
- *    group from then on, and the staff are told nobody can say it went.
- *    Its one button only opens their own page.
+ *    A mail call that threw and is KNOWN to have handed nothing over (the
+ *    mail service refused it, was never reached, or stopped before the
+ *    message: `handoverAfter`) did not go either, and is answered so. Any
+ *    other throw of the mail call may still have handed it over: nobody can
+ *    say whether it went, its marker says so (`threwAt`), nothing sends it
+ *    again, and a seat whose group it named is stamped told all the same, so
+ *    the next publish does not tell them a second time. Their own page says
+ *    their group from then on, and the staff are told nobody can say it went
+ *    and to tell them themselves. Its one button only opens their own page.
  *  - "Join NAISI" (`sendJoinLink`), to an address with no account, asking its
  *    owner to make one first. At most one to one address for one course in a
  *    London day, read from the email log itself (that kind, that address,
@@ -59,7 +63,7 @@ function registerUrl(): string {
 /** The marker on the person's record that makes the place's email go once. */
 export const ADDED_EMAIL_MARKER = "addedEmail";
 
-/** What became of the place's email: it went; it did not; or its mail call threw, so nobody can say. */
+/** What became of the place's email: it went; it did not (nothing was handed over); or its mail call threw in a way that may have handed it over, so nobody can say. */
 export type AddedEmailFate = "went" | "not-sent" | "may-have-gone";
 
 /**
@@ -83,18 +87,22 @@ export async function sendAddedEmail(
       return record !== null && record.via === "hand" && holdsAPlace(record);
     });
     if (!claimed) return "not-sent";
+    // The email is built whole before the mail call begins, so a throw while it is built hands nothing over and is
+    // answered as an email that did not go.
+    const subject = W.addedSubject(added.courseName, added.term);
+    const react = PlaceByHandEmail({
+      email: {
+        subject,
+        paragraphs: [W.addedParagraph(added.firstName, added.facts)],
+        button: { label: W.SEE_YOUR_PLACE, href: link },
+        after: [],
+      },
+    });
     mailing = true;
     const result = await sendEmail({
       to: added.to,
-      subject: W.addedSubject(added.courseName, added.term),
-      react: PlaceByHandEmail({
-        email: {
-          subject: W.addedSubject(added.courseName, added.term),
-          paragraphs: [W.addedParagraph(added.firstName, added.facts)],
-          button: { label: W.SEE_YOUR_PLACE, href: link },
-          after: [],
-        },
-      }),
+      subject,
+      react,
       kind: "course-added-by-hand",
       actorUid: by.uid,
       referenceId: `${at.termId}__${at.intakeId}`,
@@ -118,13 +126,16 @@ export async function sendAddedEmail(
     // A uid, never an address.
     console.error("[add by hand] the email did not go", at.termId, at.intakeId, added.uid, err);
     if (went) return "went";
-    if (!mailing) {
+    // Nothing reached the mail call, or the mail call handed nothing over: the mail service refused it, was never
+    // reached, or the conversation stopped before the message (`handoverAfter`, the tree's one reading of a failed
+    // send). The claim is let go and a seat its email named stays untold, so the next publish of the groups tells them.
+    if (!mailing || handoverAfter(err) === "not-handed-over") {
       await releaseEmail(ref, ADDED_EMAIL_MARKER);
       return "not-sent";
     }
-    // A mail call that threw may still have handed the email over: its marker says so, and nothing sends it again.
-    // A seat whose group it named is stamped told, with no word of how it went, so the next publish of the groups
-    // does not tell them a second time; their own page says their group from then on.
+    // Any other throw of the mail call may still have handed the email over: its marker says so, and nothing sends it
+    // again. A seat whose group it named is stamped told, with no word of how it went, so the next publish of the
+    // groups does not tell them a second time; their own page says their group from then on.
     await releaseEmailMayHaveGone(ref, ADDED_EMAIL_MARKER);
     if (added.tells) {
       await stampToldByHand(db, added.tells, added.uid, null).catch((stampErr) =>

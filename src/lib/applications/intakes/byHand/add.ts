@@ -382,9 +382,10 @@ async function addOnce(
  * once the groups have gone out, emailed with its group, is stamped as
  * Publish stamps a seat it told (`allocatedEmailAt`, how it went, and the
  * group it was about, `toldGroupId`), and only when that email went, or when
- * its mail call threw and so it may have gone (`delivery` null: how it went is
- * not written, since nobody can say), so the next Publish does not tell them a
- * second time. Asked again in its own transaction: a seat that is no longer
+ * its mail call threw in a way that may have handed it over (`delivery` null:
+ * how it went is not written, since nobody can say), so the next Publish does
+ * not tell them a second time. A refusal, or a throw known to hand nothing
+ * over, stamps nothing. Asked again in its own transaction: a seat that is no longer
  * active in that group, or was told already, is left as it is. False when
  * nothing was stamped. The caller is the add's own email (`./email.ts`),
  * after its claim.
