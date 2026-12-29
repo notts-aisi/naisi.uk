@@ -56,10 +56,14 @@ import {
  * question, with the key and what the member's page needs to find a row
  * again. `read: false`: why a Save can never stop one of its rows being shown
  * where it was. `tests/course-week-save-stores.test.mjs` walks the tree for
- * every such store (the week plan's lists, every store module naming a week
- * and an id inside one, every id builder taking one) and holds this table to
- * it both ways, and holds the stores marked `read: true` to exactly the ones
- * `readSaveWork` in `counts.ts` reads and folds.
+ * every such store (the week plan's lists, every store module naming an id a
+ * week mints, every address, query and write naming one, read by the
+ * compiler's parser, and every id builder taking one) and holds this table to
+ * it both ways, fails on an address it cannot read, and holds the stores
+ * marked `read: true` to exactly the ones `readSaveWork` in `counts.ts` reads
+ * and folds. A name another part of the site also uses (the committee task
+ * board's `tasks`, `activity`, `comments` and `attachments`) is here too, with
+ * why it is not a week's.
  */
 export const SAVE_STORES: Readonly<Record<string, { read: boolean; why: string }>> = {
   courseProgress: {
@@ -203,6 +207,34 @@ export const SAVE_STORES: Readonly<Record<string, { read: boolean; why: string }
   surveyAnswers: {
     read: false,
     why: "answers to a survey, keyed by the survey and its own questions; a check-in names a week only by its number, never by an id inside it",
+  },
+  activity: {
+    read: false,
+    why: "the committee task board's log under one of its tasks (`tasks/{id}/activity`): the task, block and subtask ids it names are the board's own, never ids a course's week mints",
+  },
+  attachments: {
+    read: false,
+    why: "files attached to one of the committee task board's tasks (`tasks/{id}/attachments`), keyed by that task's own id, never by anything inside a course's week",
+  },
+  comments: {
+    read: false,
+    why: "comments on one of the committee task board's tasks (`tasks/{id}/comments`), keyed by that task's own id, never by anything inside a course's week",
+  },
+  history: {
+    read: false,
+    why: "a run's week's own saved versions (`courseRuns/{runId}/weeks/{weekId}/history`), keyed by save number: they hold the week's blocks and the words its questions had, never a person's work",
+  },
+  responses: {
+    read: false,
+    why: "one recipient's answers to a circulated worksheet (`circulations/{id}/responses/{uid}`), keyed by the worksheet's own item ids, never a week's",
+  },
+  courseEmailTemplates: {
+    read: false,
+    why: "the admins' designs for a course's emails, built of blocks with ids of the design's own (`newBlockId` there), never anything a week mints; nobody's work is kept against them",
+  },
+  sourceSheets: {
+    read: false,
+    why: "the bibliography behind a printed poster or flyer (`/sources`): its numbered rows carry ids of the sheet's own (`newSourceItemId`), never a week's, and nobody's work is kept against them",
   },
 };
 
