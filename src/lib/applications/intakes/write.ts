@@ -14,7 +14,7 @@ import { normalizeCourse, normalizeCourseRun, type CourseRunDoc } from "@/lib/fi
 import { sanitizeWeeklyThemes } from "@/lib/firestore/coursePages";
 import { slugify } from "@/lib/firestore/slugId";
 import { currentAcademicYear } from "@/lib/firestore/users";
-import { londonDateKey } from "@/lib/courses/weekPlan";
+import { isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { startDateRefusal } from "@/lib/courses/runStands/saveDetails";
 import { pressLockId } from "@/lib/courses/publishLock";
 import { canRunTerm } from "../access";
@@ -667,14 +667,15 @@ export const REPLY_BY_PASSED = "Choose a day to reply by that is today or later.
 /**
  * EVERYTHING OPENING APPLICATIONS STILL WAITS FOR, named in one refusal, in
  * the words the guided page's foot and the home's checklist use
- * (`waitingToOpen` in `./setUp/steps.ts`): an apply-by date and the
- * confirmation email tested as it is worded now; and on a FIRST opening
+ * (`waitingToOpen` in `./setUp/steps.ts`): an apply-by date, a decisions-by
+ * date and the confirmation email tested as it is worded now; and on a FIRST opening
  * (`first`, from a draft) a reviewer, the questions said to be ready and, on
  * an intake started from another term, the dates said to be right. Null when
  * nothing does.
  */
 export function openingWaitsFor(intake: {
   applyBy: Date | null;
+  resultsBy: string | null;
   confirmationTested: boolean;
   reviewerUids: readonly string[];
   questionsChecked: boolean;
@@ -686,6 +687,7 @@ export function openingWaitsFor(intake: {
     waitingToOpen(
       {
         applyBy: intake.applyBy,
+        resultsBy: intake.resultsBy,
         reviewers: intake.reviewerUids,
         checked: { questions: intake.questionsChecked, dates: intake.datesChecked },
         confirmation: intake.confirmationTested ? "fresh" : "none",
@@ -1023,6 +1025,7 @@ export async function updateIntake(
         // reviewer, the questions and, on a copy, the dates; an intake opened before is never held to them.
         const waiting = openingWaitsFor({
           applyBy,
+          resultsBy: results,
           confirmationTested: confirmationTestIsCurrent(settings),
           reviewerUids: entry.reviewerUids,
           questionsChecked: settings.checked.questions !== null,
@@ -1042,7 +1045,11 @@ export async function updateIntake(
       if (!runData) return refuse(409, NO_RUN_FOR_START);
       if (runData.destroying === true) return refuse(409, RUN_BEING_DESTROYED);
       if (change.week1 !== runData.startDate) {
-        if (["running", "completed", "cancelled"].includes(runData.status)) return refuse(409, RUN_STARTED);
+        // A run with no first day has nothing that started from one: week 1 can always be set the first time, whatever
+        // the run's status (a run moved to Running from the older editor before its week 1 was set). Once the run holds
+        // a whole first day, a running, completed or cancelled run keeps it.
+        const started = typeof runData.startDate === "string" && isValidDateKey(runData.startDate);
+        if (started && ["running", "completed", "cancelled"].includes(runData.status)) return refuse(409, RUN_STARTED);
         const held = startDateRefusal(runData, lockSnap.exists ? (lockSnap.data() ?? {}) : undefined);
         if (held) return refuse(409, held);
         runUpdates.startDate = change.week1;

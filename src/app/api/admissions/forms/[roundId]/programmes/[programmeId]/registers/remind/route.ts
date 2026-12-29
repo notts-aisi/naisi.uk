@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { readRunsAwaitingWeekOne } from "@/lib/applications/intakes/weekOneWait";
 import { dayLabel, didNotHappenLine, groupSessions, readRunRecords } from "@/lib/courses/programmeAttendance";
 import { readReminderState, sendReminders } from "@/lib/courses/registerRemind";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -23,15 +24,18 @@ import { notOwedWords } from "@/lib/courses/groupArchive/words";
  *     admin and the programme's lead. A reviewer is refused; a form, a
  *     programme or a role that is not there is answered as nothing being
  *     there.
- *  4. The group must be one of the run's groups that still meet, the session
+ *  4. A run waiting for its intake's week 1 is refused (`readRunsAwaitingWeekOne`,
+ *     the question Publish and the register jobs ask): its sessions are dated
+ *     from no day anybody set, so nobody is reminded about one.
+ *  5. The group must be one of the run's groups that still meet, the session
  *     one of its own, over, held, owed (`registerOwed`: not one that passed
  *     while the group was archived) and its register not finished.
- *  5. Who it emails is worked out the way the reminder's job works it out
+ *  6. Who it emails is worked out the way the reminder's job works it out
  *     (`readReminderState`), never the person pressing, and must be the
  *     number the button showed; a
  *     different number is refused, so nobody is emailed by a count they did
  *     not see.
- *  6. Each facilitator's send claims the job's own marker, so nobody is
+ *  7. Each facilitator's send claims the job's own marker, so nobody is
  *     reminded twice about one register, by a press or by the job.
  *
  * The answer is built field by field: how many were emailed, how many sends
@@ -47,6 +51,10 @@ const SESSION_KEY = /^w\d{2,3}(?:-\d)?$/;
 const MOST_EMAILS = 20;
 
 type Body = { groupId: string; sessionKey: string; emails: number };
+
+/** An intake's run while the intake's week 1 is not set: its sessions are dated from no day anybody set. */
+const REMIND_WAITS_FOR_WEEK_ONE =
+  "Week 1 has no day set yet, so there’s nothing to remind anybody about. Set when week 1 starts, in Settings under Dates.";
 
 function parseBody(raw: unknown): { ok: true; value: Body } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -105,6 +113,10 @@ export async function POST(req: Request, ctx: Ctx) {
       { error: `${view.programmeName} doesn’t name a course run, so it has no registers.` },
       { status: 409 },
     );
+  }
+
+  if ((await readRunsAwaitingWeekOne(db)).has(view.run.id)) {
+    return NextResponse.json({ error: REMIND_WAITS_FOR_WEEK_ONE }, { status: 409 });
   }
 
   const records = await readRunRecords(db, view.run.id);

@@ -24,7 +24,14 @@ import { normalisePerCourseTerm } from "./normalise";
  *    (`loadPublishPlan` in `src/lib/courses/allocationPublish.ts`);
  *  - the register reminder and the unmarked-registers card skip the run
  *    (`src/lib/scheduler/jobs/registerReminders.ts`,
- *    `src/lib/scheduler/jobs/unmarkedRegisters.ts`).
+ *    `src/lib/scheduler/jobs/unmarkedRegisters.ts`), and a lead's own
+ *    "Remind" press is refused (the register Remind route);
+ *  - the run is never moved to Running (the run status route), so the
+ *    intake's Dates never take its week 1 as fixed before anybody set it.
+ *
+ * The older run editor asks which intake names a run (`readIntakeNaming`),
+ * to show the run's first day as the intake's and to say, before a write the
+ * database would refuse, that week 1 is set first.
  *
  * ONE READ, whoever asks: every per-course term (one equality on one field,
  * so no declared index), a handful of documents that each hold all of their
@@ -47,8 +54,25 @@ export function runsAwaitingWeekOneIn(terms: readonly PerCourseTerm[]): Set<stri
   return out;
 }
 
-/** Every run waiting for its intake's week 1, read now. */
-export async function readRunsAwaitingWeekOne(db: Firestore): Promise<Set<string>> {
+/** The intake that names a run, as the older run editor needs it: whether its week 1 is set. */
+export type IntakeNaming = { termId: string; intakeId: string; weekOneSet: boolean };
+
+/** The one intake of these terms that names this run, or null when none does (or more than one does). Pure. */
+export function intakeNamingIn(terms: readonly PerCourseTerm[], runId: string): IntakeNaming | null {
+  if (!runId) return null;
+  const found: IntakeNaming[] = [];
+  for (const term of terms) {
+    for (const intakeId of term.programmeIds) {
+      const entry = own(term.programmes, intakeId);
+      if (!entry || entry.runId !== runId) continue;
+      found.push({ termId: term.round.id, intakeId, weekOneSet: entry.week1 !== null && isValidDateKey(entry.week1) });
+    }
+  }
+  return found.length === 1 ? found[0] : null;
+}
+
+/** Every per-course term, read now: one equality on one field. */
+async function readPerCourseTerms(db: Firestore): Promise<PerCourseTerm[]> {
   const snap = await db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get();
   const terms: PerCourseTerm[] = [];
   for (const doc of snap.docs) {
@@ -56,5 +80,15 @@ export async function readRunsAwaitingWeekOne(db: Firestore): Promise<Set<string
     // The query asks the database for per-course terms; each stored document is read by its own reader, which asks again.
     if (isPerCourseTerm(data)) terms.push(normalisePerCourseTerm(doc.id, data));
   }
-  return runsAwaitingWeekOneIn(terms);
+  return terms;
+}
+
+/** Every run waiting for its intake's week 1, read now. */
+export async function readRunsAwaitingWeekOne(db: Firestore): Promise<Set<string>> {
+  return runsAwaitingWeekOneIn(await readPerCourseTerms(db));
+}
+
+/** The intake that names this run, read now, or null when none does. */
+export async function readIntakeNaming(db: Firestore, runId: string): Promise<IntakeNaming | null> {
+  return intakeNamingIn(await readPerCourseTerms(db), runId);
 }

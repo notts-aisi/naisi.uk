@@ -1,5 +1,6 @@
 import RunEditor from "@/features/courses/RunEditor";
 import { isAddressableId } from "@/lib/addressableId";
+import { readIntakeNaming } from "@/lib/applications/intakes/weekOneWait";
 import { runStarted } from "@/lib/courses/olderEditor/runStarted";
 import { namingProgrammeOf } from "@/lib/courses/olderEditor/naming";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -18,6 +19,12 @@ import { requireCourseAuthorPage } from "@/lib/firebase/pageGates";
  * out the run's start date and week plan are read only and each group's day,
  * time and length are words with the way to that page.
  *
+ * And whether an intake names the run (`readIntakeNaming`, one read of the
+ * per-course terms): its first day is then the intake's week 1, set on the
+ * intake's Dates and never here, and while it has none the database refuses
+ * a browser write of the run by anybody but an admin, so the editor says so
+ * first.
+ *
  * And whether anybody has started the run: one count each of its
  * `courseProgress` and `courseExerciseResponses` rows (`runStarted`), so the
  * copy section can say before the press that Replace is refused. Only the
@@ -35,16 +42,19 @@ export default async function AdminCourseRunPage({
   let groupPagesAt: { roundId: string; programmeId: string } | null = null;
   let programmeName: string | null = null;
   let peopleStarted = false;
+  let namedByIntake = false;
   if (db && isAddressableId(runId)) {
-    const [runSnap, naming, started] = await Promise.all([
+    const [runSnap, naming, started, intake] = await Promise.all([
       db.collection("courseRuns").doc(runId).get(),
       namingProgrammeOf(runId),
       runStarted(db, runId).catch(() => false),
+      readIntakeNaming(db, runId).catch(() => null),
     ]);
     groupsGoneOut = Boolean(runSnap.exists && runSnap.data()?.allocationPublishedAt);
     groupPagesAt = naming ? { roundId: naming.roundId, programmeId: naming.programmeId } : null;
     programmeName = naming?.shortName ?? null;
     peopleStarted = started;
+    namedByIntake = intake !== null;
   }
   return (
     <RunEditor
@@ -54,6 +64,7 @@ export default async function AdminCourseRunPage({
       groupPagesAt={groupPagesAt}
       programmeName={programmeName}
       peopleStarted={peopleStarted}
+      namedByIntake={namedByIntake}
     />
   );
 }

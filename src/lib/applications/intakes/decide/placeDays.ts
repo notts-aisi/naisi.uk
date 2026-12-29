@@ -1,6 +1,6 @@
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
-import { groupsDayGone, offerPromise, type OfferDays } from "../apply/offerDays";
+import { groupsDayGone, offerPromise, weekOneFirst, type OfferDays } from "../apply/offerDays";
 import { ownReplyByGone } from "./chaseWords";
 import { replyByGone, replyByGoneResend } from "./model";
 
@@ -11,7 +11,8 @@ import { replyByGone, replyByGoneResend } from "./model";
  *
  * `placeDaysNow` is what a FIRST send uses: the intake's day to reply by as
  * it is set now (never one already gone), then the day its groups go out as
- * its run stores it (`offerPromise`). Ready to send, the decide panel, the
+ * its run stores it (`offerPromise`), then the intake's week 1, which a first
+ * send waits for (`weekOneFirst`). Ready to send, the decide panel, the
  * preview, the send itself and an email sent again that never reached the
  * person all ask it.
  *
@@ -32,7 +33,10 @@ const said = (key: string) => formatRunStartShort(key) ?? key;
 export function placeDaysNow(input: { replyBy: string | null; week1: string | null; groupsGoOutOn: string | null }, now: Date): PlaceDays {
   const today = londonDateKey(now);
   if (input.replyBy && input.replyBy < today) return { ok: false, error: replyByGone(said(input.replyBy)) };
-  return offerPromise({ week1: input.week1, groupsGoOutOn: input.groupsGoOutOn, replyBy: input.replyBy }, today);
+  const promise = offerPromise({ week1: input.week1, groupsGoOutOn: input.groupsGoOutOn, replyBy: input.replyBy }, today);
+  if (!promise.ok) return promise;
+  const noWeekOne = weekOneFirst(input.week1);
+  return noWeekOne ? { ok: false, error: noWeekOne } : promise;
 }
 
 /**

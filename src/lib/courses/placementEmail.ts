@@ -1013,10 +1013,12 @@ export type NoFirstSession = "week-one-not-set" | "no-start-date" | "no-taught-w
 /**
  * The sentence a press is refused with on an intake's run while the intake has
  * no week 1 set, in the place of "This run has no start date": the day is the
- * intake's, set where its other days are. Every composer says this one.
+ * intake's, set where its other days are. Every composer says this one. It is
+ * read on the course's older pages, where there is no Settings of the run's
+ * own, so it names the intake's.
  */
 export const WEEK_ONE_NOT_SET =
-  "Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in Settings under Dates, then publish again.";
+  "Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in the intake’s Settings under Dates, then publish again.";
 
 /** One group whose people cannot be emailed, and why. */
 export type RefusedGroup = {

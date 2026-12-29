@@ -17,9 +17,10 @@ import { dayLabel, groupSizeWords, londonDayOf, NO_LIMIT, partsOf, SESSIONS_WORD
  *
  * WHAT OPENING WAITS FOR is the server's to decide (`updateIntake`), from this
  * same list (`waitingToOpen`), so the page never offers a press the server
- * would refuse without saying why first: an apply-by date, the dates said to
- * be right on an intake started from another term, a reviewer, the questions
- * said to be ready, and the confirmation email tested as it is worded now.
+ * would refuse without saying why first: an apply-by date and a decisions-by
+ * date, the dates said to be right on an intake started from another term, a
+ * reviewer, the questions said to be ready, and the confirmation email tested
+ * as it is worded now.
  */
 
 export type StepKey = "course" | "dates" | "places" | "joining" | "who" | "questions" | "emails" | "page";
@@ -180,7 +181,10 @@ export type Waiting = { key: StepKey; title: string; todo: string };
  * EVERYTHING OPENING APPLICATIONS STILL WAITS FOR, in the order of the steps.
  * The server asks the same of the intake it reads (`openingWaitsFor` in
  * `../write.ts` names all of it in one sentence, in these words). An apply-by
- * date and the confirmation email tested as it is worded now, always; on a
+ * date, a decisions-by date (the day everybody who applied in time hears by,
+ * which the public page and the apply page promise) and the confirmation
+ * email tested as it is worded now, always, each a date set on the Dates
+ * step, said in one item when both are missing; on a
  * FIRST opening (`first`) also a reviewer, the questions said to be ready
  * and, on an intake started from another term, whose dates were moved by
  * arithmetic, the dates said to be right. An intake that has been open before
@@ -189,6 +193,7 @@ export type Waiting = { key: StepKey; title: string; todo: string };
 export function waitingToOpen(
   view: {
     applyBy: unknown;
+    resultsBy: unknown;
     reviewers: readonly unknown[];
     checked: { questions: boolean; dates: boolean };
     confirmation: SetUpView["confirmation"];
@@ -199,7 +204,11 @@ export function waitingToOpen(
 ): Waiting[] {
   if (view.joinMode === "invitation") return [];
   const out: Waiting[] = [];
-  if (view.applyBy === null) out.push({ key: "dates", title: "Dates", todo: "set the apply-by date." });
+  const noApplyBy = view.applyBy === null;
+  const noResultsBy = view.resultsBy === null;
+  if (noApplyBy && noResultsBy) out.push({ key: "dates", title: "Dates", todo: "set the apply-by and decisions-by dates." });
+  else if (noApplyBy) out.push({ key: "dates", title: "Dates", todo: "set the apply-by date." });
+  else if (noResultsBy) out.push({ key: "dates", title: "Dates", todo: "set the decisions-by date." });
   else if (first && view.startedFrom !== null && !view.checked.dates) out.push({ key: "dates", title: "Dates", todo: "check these are right." });
   if (first && view.reviewers.length === 0) out.push({ key: "who", title: "Who", todo: "choose at least one reviewer." });
   if (first && !view.checked.questions) out.push({ key: "questions", title: "Questions", todo: "say they’re ready." });

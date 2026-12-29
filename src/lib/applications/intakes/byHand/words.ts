@@ -176,6 +176,12 @@ export const NO_RUN = "This course has no run on the site yet, so nobody can be 
 export const NOT_A_GROUP = "That group isn’t one of this course’s groups now. Reload and choose again.";
 /** Once the groups have gone out, the email says their group: so it needs one. */
 export const GROUP_TO_EMAIL = "The groups have gone out, so choose their group to email them, or add them without emailing.";
+/**
+ * A place given by hand, with or without its email, while the intake's week 1 is not set: the place says the day week
+ * 1 starts, to the email and the person's own page. The pair of DAY_TO_EMAIL, and of the refusal an offer meets.
+ */
+export const WEEK_ONE_TO_ADD =
+  "Set when week 1 starts, in Settings under Dates, before you add somebody: a place tells them the day week 1 starts.";
 /** Before the groups have gone out, the email promises a day: so it needs one. */
 export const DAY_TO_EMAIL =
   "Set when groups go out, in Settings under Dates, to email them: the email tells them when they’ll hear about their group. Or add them without emailing.";

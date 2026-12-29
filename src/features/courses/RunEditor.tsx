@@ -39,13 +39,17 @@ import {
   ADD_GROUPS_ON_TIMES,
   COPY_CANT_REPLACE,
   NOBODY_IS_EMAILED,
+  NOT_SET,
   OPEN_TIMES,
   OPEN_WEEKS,
+  START_DATE_ON_INTAKE,
+  WEEK_ONE_FIRST_TO_SAVE,
   WEEK_PLAN_ON_WEEKS,
   keepStatusWords,
   moveStatusWords,
   statusQuestionBody,
   statusQuestionTitle,
+  weekOneFirstToSave,
 } from "@/lib/courses/olderEditor/words";
 import {
   COURSE_FIELD_LIMITS,
@@ -111,6 +115,14 @@ type Props = {
   groupPagesAt?: { roundId: string; programmeId: string } | null;
   /** That programme's short name ("AGI Strategy"), for the question before a status move; null when none. */
   programmeName?: string | null;
+  /**
+   * An intake of a per-course term names the run (read by the page on the
+   * server). The run's first day is then the intake's week 1, set on the
+   * intake's Dates and shown here read only; and while the run has none, the
+   * database refuses every browser write of the run by anybody but an admin,
+   * which the page says before a save is tried.
+   */
+  namedByIntake?: boolean;
   /**
    * Somebody has ticked or written anything on this run (a `courseProgress`
    * or `courseExerciseResponses` row with its id), counted by the page on the
@@ -269,6 +281,7 @@ export default function RunEditor({
   groupPagesAt = null,
   programmeName = null,
   peopleStarted = false,
+  namedByIntake = false,
 }: Props) {
   const { toast, run: runAction, dismiss } = useActionToast();
   // Who is looking. The admissions and allocation ROUTES answer to a narrower
@@ -470,6 +483,20 @@ export default function RunEditor({
     (s) => s !== "cancelled" || currentStatus === "cancelled",
   );
   const saving = toast?.phase === "saving";
+  // A RUN AN INTAKE NAMES, WAITING FOR ITS WEEK 1: no first day yet, and the database refuses every browser write of
+  // the run by anybody but an admin until the intake's week 1 is set. For a reader known not to be an admin it is said
+  // before a save is tried (on the page and as the save's answer); a refusal met anyway is said the same way.
+  const waitsForWeekOne = namedByIntake && !isValidDateKey(run.startDate);
+  const weekOneFirst = waitsForWeekOne && role !== null && role !== "admin";
+  const runWrite: ToastRun = (action, opts) =>
+    runAction(async () => {
+      if (weekOneFirst) throw new Error(WEEK_ONE_FIRST_TO_SAVE);
+      try {
+        await action();
+      } catch (err) {
+        throw weekOneFirstToSave(err, waitsForWeekOne);
+      }
+    }, opts);
   // Everything the groups-and-roles section needs except the roster itself,
   // built once so the two mount forms below cannot drift apart.
   const groupsAndRoles: GroupsAndRolesProps = {
@@ -615,11 +642,14 @@ export default function RunEditor({
       setMetaError("Academic year must look like 2026/27.");
       return;
     }
-    // Every run has a start date from the moment it is created (`createRun`
-    // insists), and a garbled one poisons every derived week number for the
-    // whole cohort — so this is a hard requirement, not a nicety. `updateRun`
-    // re-checks it and the rules check it again.
-    if (!groupsGoneOut && !isValidDateKey(startDate)) {
+    // The start date is sent only when it was changed here, and never on a run
+    // an intake names (its first day is the intake's week 1, set on the
+    // intake's Dates), so a run's label, year and cohort save without a day.
+    // A day sent is a hard requirement: a garbled one poisons every derived
+    // week number for the whole cohort. `updateRun` re-checks it and the rules
+    // check it again.
+    const startDateChanged = !groupsGoneOut && !namedByIntake && startDate !== run?.startDate;
+    if (startDateChanged && !isValidDateKey(startDate)) {
       setMetaError("Start date must be a real date — every run needs one.");
       return;
     }
@@ -660,20 +690,19 @@ export default function RunEditor({
       cohort = { term: cohortTerm as CohortTerm, year, number };
     }
     setMetaError(null);
-    // A page opened before the groups went out still offers the start date;
-    // the rules refuse a new one once they have, and the toast says why.
-    const startDateChanged = !groupsGoneOut && startDate !== run?.startDate;
 
     let ok = false;
-    await runAction(
+    await runWrite(
       async () => {
         try {
           await updateRun(runId, {
             label: trimmedLabel,
             academicYear: trimmedYear,
-            // Once the groups have gone out the start date is never written from
-            // here: the field is read only, and a stale copy must not move weeks.
-            ...(groupsGoneOut ? {} : { startDate }),
+            // Only a start date changed here is written. Once the groups have gone
+            // out the field is read only, and a stale copy must not move weeks: a
+            // page opened before they went out still offers it, the rules refuse
+            // a new one once they have, and the toast says why.
+            ...(startDateChanged ? { startDate } : {}),
             cohort,
           });
         } catch (err) {
@@ -700,7 +729,7 @@ export default function RunEditor({
     setApplicationsError(null);
 
     let ok = false;
-    await runAction(
+    await runWrite(
       async () => {
         await updateRun(runId, {
           applicationsOpenAt: openAt,
@@ -736,7 +765,7 @@ export default function RunEditor({
     const cleaned = sanitizeSignupForm(tidied);
 
     let ok = false;
-    await runAction(
+    await runWrite(
       async () => {
         await updateRun(runId, { applicationForm: cleaned });
         ok = true;
@@ -934,6 +963,8 @@ export default function RunEditor({
         </p>
       )}
 
+      {weekOneFirst && <p className={styles.warn}>{WEEK_ONE_FIRST_TO_SAVE}</p>}
+
       {/* ---- Run details ---- */}
       <Card padding="lg">
         <h3 className={styles.sectionTitle}>Run details</h3>
@@ -1050,6 +1081,13 @@ export default function RunEditor({
                   {formatCivilDate(run.startDate)}
                 </p>
                 <p className={styles.hint}>{START_DATE_READ_ONLY}</p>
+              </>
+            ) : namedByIntake ? (
+              <>
+                <p id="run-start" className={styles.readOnlyValue}>
+                  {isValidDateKey(run.startDate) ? formatCivilDate(run.startDate) : NOT_SET}
+                </p>
+                <p className={styles.hint}>{START_DATE_ON_INTAKE}</p>
               </>
             ) : (
               <Input
@@ -1497,7 +1535,7 @@ export default function RunEditor({
         teamsFrom={run.teamsFrom}
         weekPlan={run.weekPlan}
         weeks={weeks}
-        runAction={runAction}
+        runAction={runWrite}
         onSaved={reload}
       />
 

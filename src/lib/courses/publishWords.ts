@@ -147,8 +147,15 @@ export type PublishReader = "admin" | "lead";
 /** How every sentence that stops a press ends, as the three emails' composers write it. */
 const PUBLISH_AGAIN = ", then publish again.";
 
-/** What the run panel, which is an admin's, holds: the start date, and the weeks of the run's plan. */
-const RUN_FIXES = new Set(["Set the start date on the run", "Add a week to the run’s plan"]);
+/**
+ * What a reader who does not publish asks an admin to do: the run panel's (the start date, and the weeks of the
+ * run's plan), and an intake's week 1, which a run's track lead cannot set.
+ */
+const RUN_FIXES = new Set([
+  "Set the start date on the run",
+  "Add a week to the run’s plan",
+  "Set when week 1 starts, in the intake’s Settings under Dates",
+]);
 
 /**
  * A SENTENCE THAT STOPS A PRESS, AS ITS READER READS IT. The three emails'
@@ -162,7 +169,10 @@ const RUN_FIXES = new Set(["Set the start date on the run", "Add a week to the r
  *  - something they do themselves (a day and time, a name, a room):
  *    "Set its day and time, then ask an admin to publish.";
  *  - the run's start date or its plan, which is the run panel's: "Ask an
- *    admin to set the start date on the run, then to publish.";
+ *    admin to set the start date on the run, then to publish."; and an
+ *    intake's week 1, which the run's track lead cannot set: "Ask an admin
+ *    to set when week 1 starts, in the intake’s Settings under Dates, then
+ *    to publish.";
  *  - the email's wording, which is Email designs': "Ask an admin to change
  *    the email’s wording, then to publish.", and where the sentence offered
  *    them a thing of their own first: "Set its room, or ask an admin to

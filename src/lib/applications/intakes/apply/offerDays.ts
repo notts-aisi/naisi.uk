@@ -11,7 +11,14 @@ import { formatRunStartShort } from "@/lib/courses/window";
  *
  * The day groups go out IS THE PROMISE. An offer is never sent without it,
  * and never with one already gone: `offerPromise` says so in one sentence,
- * and every writer that sends a place asks it. The day a send promised is
+ * and every writer that sends a place asks it.
+ *
+ * WEEK 1'S FIRST DAY IS SET BEFORE A PLACE IS FIRST SENT, so the place's email
+ * always says "Week 1 starts on {day}.": a first send asks `weekOneFirst`
+ * after `offerPromise` (`../decide/placeDays.ts` and the send itself), and a
+ * place given by hand asks it too (`../byHand/add.ts`, in its own words). A
+ * reminder or more time for an offer already sent is never stopped by it,
+ * and leaves the sentence out for a day not set, as it always did. The day a send promised is
  * kept on the person's own result (`result.groupsBy`) and on the send's entry;
  * the person's page asks `promisedGroupsDay` of the one on their result,
  * which reads a day that has gone as none, as every sentence naming that day
@@ -33,6 +40,18 @@ export type OfferDays = {
 /** What a send of a place is refused with when the intake has no day for its groups to go out. */
 export const SET_GROUPS_DAY_FIRST =
   "Set when groups go out, in Settings under Dates, before you send an offer: the email promises people their group by that day.";
+
+/**
+ * What a first send of a place is refused with while the intake's week 1 is not set: the pair of the sentence above,
+ * read where it is.
+ */
+export const SET_WEEK_ONE_FIRST =
+  "Set when week 1 starts, in Settings under Dates, before you send an offer: the email tells people the day week 1 starts.";
+
+/** The sentence a first send of a place is refused with while week 1 is not a whole date, or null once it is. */
+export function weekOneFirst(week1: string | null | undefined): string | null {
+  return week1 && isValidDateKey(week1) ? null : SET_WEEK_ONE_FIRST;
+}
 
 /**
  * What a send of a place is refused with when that day has gone, on every path that sends one (the first send, Send n
