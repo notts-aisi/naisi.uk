@@ -386,10 +386,10 @@ From the news or a film. Leave a link to it here.
   `a link and a short answer`, with the words its answer takes after `of`
   (each at most 300): `of up to 80 words` (its most), `of 50 to 80 words`
   (its fewest and its most), `of at least 50 words` (its fewest), or nothing
-  for neither. A short answer no longer has to say its most. On an intake's
-  course Finish waits for the fewest and over the most is a suggestion; on
-  every other course Finish is refused over the most, as always, and a
-  fewest stops nothing. Then `Google Drive or Docs only` when only those two sites are
+  for neither. On an intake's course Finish waits for the fewest and over
+  the most is a suggestion; on every other course Finish is refused over the
+  most, as always, and a fewest stops nothing.
+  Then `Google Drive or Docs only` when only those two sites are
   taken (`any site` otherwise, on a link box), and its minutes.
 - What follows a task's settings, up to the next block, is what to do.
   What follows a link box's is the one line under its label. Only a block's
