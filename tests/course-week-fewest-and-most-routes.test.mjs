@@ -8,7 +8,7 @@
  *
  * Driven through the real routes and the real week page on the week page
  * world (`tests/lib/weekBlocksPageWorld.mjs`): Chloe takes part in Group B,
- * told; Rahul facilitates Group B and writes his own answer as himself; Zach
+ * told; Rahul facilitates Group B and writes an answer as a facilitator taking part; Zach
  * is an admin reading the week. Week 3 is `sectionedWeekBlocks` (made-up
  * words): a written answer in its fourth section and a task with a short
  * answer in its third, each set as a test asks.
