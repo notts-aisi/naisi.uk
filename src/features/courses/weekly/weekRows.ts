@@ -2,7 +2,8 @@ import type { OverviewPayload, OverviewWeekSchedule } from "@/app/api/courses/ru
 import { WEEK_STATE_WORDS, sessionDayWords } from "@/lib/courses/memberPageWords";
 import { dayWords } from "@/lib/courses/sessionChange/words";
 import { londonDateKey } from "@/lib/courses/weekPlan";
-import { handedTasksDone } from "@/lib/courses/weekBlocks/progress";
+import { handedAfterSession, handedTasksDone } from "@/lib/courses/weekBlocks/progress";
+import { sessionHeldOf } from "@/lib/courses/weekWork/pageFacts";
 import { onlyWaitingTasksLeft } from "@/lib/courses/weekWork/waiting";
 
 /**
@@ -95,7 +96,12 @@ export function weekRowsOf(
     const countable = doc?.countableIds ?? [];
     // A week written as blocks counts This week's tasks. A tick is done when
     // `doneOf` counts it, so the one predicate both kinds of week read is it.
-    const tasks = (doc?.thisWeek?.rows ?? []).flatMap((row) => (row.type === "task" ? [row] : []));
+    // Once their group's session that week has happened (`sessionHeldOf`), a
+    // talk's ready mark not ticked no longer counts (`handedAfterSession`), as staff pages count it.
+    const tasks = handedAfterSession(
+      (doc?.thisWeek?.rows ?? []).flatMap((row) => (row.type === "task" ? [row] : [])),
+      sessionHeldOf(doc?.work ?? null, now),
+    );
     const isTicked = (id: string) => doneOf([id]) > 0;
     const byTasks = doc?.thisWeek ? handedTasksDone(tasks, isTicked) : null;
     const of = byTasks ? (byTasks.of > 0 ? byTasks : null) : countable.length > 0 ? { done: doneOf(countable), of: countable.length } : null;

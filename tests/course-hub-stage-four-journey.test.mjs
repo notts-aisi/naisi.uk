@@ -1446,14 +1446,20 @@ describe("8. after the end (Group C's last session ends at 3pm on Wed 9 Dec)", (
     // has no count of their own, so every week whose session is over is Done for Rahul.
     // Week 2's case was never given to Amara, but "Parts 1 to 3" still has her unticked readings, so the week
     // is Not done, never Waiting or Done, beside every task counted, as it always was.
+    // CHANGED ON PURPOSE: every one of these sessions is over, and once the session somebody is due at has
+    // started a ready mark NOT ticked counts towards done nowhere, so a task holding nothing but a talk she
+    // never marked ready for (week 2's case study, week 6's pitch) leaves the count: 1 of 3 and 1 of 4 were.
+    // Week 3's case study, which she did mark ready for, stays counted and Done: 3 of 3, as it was.
     assert.match(
       amara.text,
-      /The 6 weeks Week 1 Who keeps the lamps Tue 3 Nov · Done 1 of 1 Week 2 How sure are you\? Tue 10 Nov · Not done 1 of 3 Week 3 How sure are you, again\? Tue 17 Nov · Done 3 of 3 Week 4 The lamp makers Tue 24 Nov · Not done 0 of 1 Week 5 Lamps in pairs Tue 1 Dec · Not done 0 of 1 Week 6 Your next lamp Tue 8 Dec · Not done 1 of 4 /,
+      /The 6 weeks Week 1 Who keeps the lamps Tue 3 Nov · Done 1 of 1 Week 2 How sure are you\? Tue 10 Nov · Not done 1 of 2 Week 3 How sure are you, again\? Tue 17 Nov · Done 3 of 3 Week 4 The lamp makers Tue 24 Nov · Not done 0 of 1 Week 5 Lamps in pairs Tue 1 Dec · Not done 0 of 1 Week 6 Your next lamp Tue 8 Dec · Not done 1 of 3 /,
     );
     // Bea's the same way: week 2's readings are not ticked, so Not done, and every task counted.
+    // CHANGED ON PURPOSE: as for Amara, each task holding nothing but a talk she never marked ready for leaves
+    // the count once its session is over (1 of 3, 1 of 3 and 0 of 4 were); her weeks stay Not done on what is left.
     assert.match(
       bea.text,
-      /The 6 weeks Week 1 Who keeps the lamps Tue 3 Nov · Done 1 of 1 Week 2 How sure are you\? Tue 10 Nov · Not done 1 of 3 Week 3 How sure are you, again\? Tue 17 Nov · Not done 1 of 3 Week 4 The lamp makers Tue 24 Nov · Not done 0 of 1 Week 5 Lamps in pairs Tue 1 Dec · Not done 0 of 1 Week 6 Your next lamp Tue 8 Dec · Not done 0 of 4 /,
+      /The 6 weeks Week 1 Who keeps the lamps Tue 3 Nov · Done 1 of 1 Week 2 How sure are you\? Tue 10 Nov · Not done 1 of 2 Week 3 How sure are you, again\? Tue 17 Nov · Not done 1 of 2 Week 4 The lamp makers Tue 24 Nov · Not done 0 of 1 Week 5 Lamps in pairs Tue 1 Dec · Not done 0 of 1 Week 6 Your next lamp Tue 8 Dec · Not done 0 of 3 /,
     );
     // A4: What you keep offers the action plan only to somebody who wrote in its boxes, counted by the reader
     // that counts filled boxes ("6 of 12 filled"): Amara (all 12) and Bea (a draft of 6) keep it; Tariq, who

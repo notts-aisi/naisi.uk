@@ -437,7 +437,9 @@ describe("4. the guard: every reader of a week's progress asks the one decision"
 
   test("every member page counts every task, through the base's own count, and only a task's row or a week's state word says Waiting", () => {
     // The count line of each member surface, exactly as before this piece.
-    assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /const counts = tasksDone\(taskNeedsList, state\);/);
+    // CHANGED ON PURPOSE: the week page hands each task's needs through the one rule for after the session
+    // (`neededAfterSession`), which takes out a ready mark not ticked and nothing a slip waits on.
+    assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /const counts = tasksDone\(taskNeedsList\.map\(neededNow\), state\);/);
     assert.match(read("features", "courses", "weekly", "ThisWeekCard.tsx"), /const byTasks = thisWeek \? handedTasksDone\(tasks, ticks\.isDone\) : null;/);
     assert.match(read("features", "courses", "weekly", "weekRows.ts"), /const byTasks = doc\?\.thisWeek \? handedTasksDone\(tasks, isTicked\) : null;/);
     for (const rel of [join("app", "(app)", "dashboard", "HomeProgramme.tsx"), join("app", "(app)", "learn", "[runId]", "progress", "ProgressBody.tsx")]) {
@@ -446,7 +448,9 @@ describe("4. the guard: every reader of a week's progress asks the one decision"
     }
     assert.match(read("lib", "courses", "weekBlocks", "progress.ts"), /const counted = tasks\.filter\(\(task\) => isCounted\(task\.needs\)\);/);
     // A task's row asks the one rule; the overview hands every waiting part of a task.
-    assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /taskWaitsOn\(needs, waiting, state\)/);
+    // CHANGED ON PURPOSE: with what the task needs after the session (`neededNow`, the one rule for done).
+    assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /taskWaitsOn\(counting, waiting, state\)/);
+    assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /const counting = neededNow\(needs\);/);
     assert.match(read("features", "courses", "weekly", "ThisWeekCard.tsx"), /handedTaskWaitsOn\(task, ticks\.isDone\)/);
     assert.match(read("app", "api", "courses", "runs", "[runId]", "overview", "route.ts"), /waitingPartsIn\(needs, waiting\)/);
     // No file in the tree names a count that leaves a waiting task out.

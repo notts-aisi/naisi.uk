@@ -1,0 +1,666 @@
+/**
+ * A WEEK'S LIST OF SECTIONS ON ONE LINE, AND DONE ONCE THE SESSION HAS
+ * HAPPENED: ONE RULE FOR THE PERSON AND FOR STAFF.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * The list of a week's sections says each section's title and ONE line: its
+ * time as the section's button says it, and when it is due ("25 min · before
+ * your session"). What finishes a section is said once, in the section's own
+ * head, as a line of its own with a capital, for everybody who reads the week.
+ *
+ * Before the session somebody is due at that week, a talk's ready mark
+ * ("Ready for my talk") is something to do on their own pages, as it always
+ * was. Once their group's session that week has happened (`sessionHeldOf`:
+ * the moment late is told against has passed, or the session had started
+ * before they were told their group), a mark NOT ticked counts towards done
+ * nowhere (`neededAfterSession` in `src/lib/courses/weekBlocks/progress.ts`):
+ * a week whose only open item is that mark is done on the person's own
+ * pages, as staff pages and the reminders have always said. A row that needed
+ * nothing but that mark is left out of the count and carries no Done or Next
+ * mark. A mark that WAS ticked stays counted and Done. What can be pressed,
+ * staff counts and the reminders do not change.
+ *
+ *  0. THE LIST'S ONE LINE, and what finishes a section in its own head, for
+ *     a participant, a facilitator taking part as themselves and staff with
+ *     no place; a week with its own table as it always was.
+ *  1. THE RULE, pure: what a row needs before and after, and whether the
+ *     session has happened.
+ *  2. A WEEK IN SECTIONS whose case study's mark is the only thing left:
+ *     before the session not done, as today; after it done, on the week page,
+ *     the programme page's card and list of weeks, Home and the progress
+ *     page. With another section open, not done. The mark ticked. A section
+ *     holding a pitch with something else. Staff counts and what a reminder
+ *     lists: as today, before and after.
+ *  3. THE SAME WEEK WITH ITS OWN THIS WEEK TABLE covering the case study, and
+ *     a table row holding a pitch beside a reading.
+ *  4. WHOSE SESSION DECIDES: a visit to another group's session that week
+ *     (the session they go to), a facilitator taking part as themselves,
+ *     somebody told their group after the session started (it still
+ *     happened), and somebody with no session to date (the mark counts as
+ *     today).
+ *  5. THE GUARD: every file that works out a person's own done asks the rule,
+ *     and asks whether the session has happened in one place.
+ *
+ * The world is `tests/lib/packsAndCasesWorld.mjs`: AGI Strategy in week 3,
+ * Group B (Chloe, Farah, Kofi; Rahul and Sofia facilitating) meets on
+ * Tuesdays at 6pm for two hours, tonight for week 3; Group C on Wednesdays
+ * at 1pm. The clock is pinned. Every word in the weeks is made up.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { after, before, beforeEach, describe, mock, test } from "node:test";
+import { B, C, NOW, RUN, W3, blockWeekDoc, makePacksAndCasesWorld, packsSeed, textOf, weekBlocksFor } from "./lib/packsAndCasesWorld.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+
+const w = await makePacksAndCasesWorld("__doneAfterTheSession");
+const progress = await w.loadTs(join("lib", "courses", "weekBlocks", "progress.ts"));
+const model = await w.loadTs(join("lib", "courses", "weekWork", "model.ts"));
+const readers = await w.loadTs(join("lib", "courses", "weekWork", "readers.ts"));
+const rowsLib = await w.loadTs(join("lib", "courses", "weekBlocks", "thisWeekRows.ts"));
+const weekEmails = await w.loadTs(join("lib", "courses", "weekEmails", "model.ts"));
+const weekEmailWords = await w.loadTs(join("lib", "courses", "weekEmails", "words.ts"));
+const sectionWords = await w.loadTs(join("lib", "courses", "weekBlocks", "sectionWords.ts"));
+const pageFacts = await w.loadTs(join("lib", "courses", "weekWork", "pageFacts.ts"));
+
+/** The progress page's module, loaded with only the browser's doors stood in, as its own suite loads it. */
+const css = "export default new Proxy({}, { get: (_, name) => String(name) });";
+const { progressRows } = await createLoader({
+  stubs: [
+    ["next/link", "export default function Link() { return null; }"],
+    ["firebase/firestore", "export function collection() { return {}; }\nexport async function getDocs() { return { docs: [] }; }"],
+    ["@/lib/firebase/client", "export function getClientDb() { return {}; }"],
+    ["@/features/courses/useRunOverview", "export default function useRunOverview() { return { data: null, loading: true, error: null, reload() {} }; }"],
+    ["@/features/courses/useRunProgress", "export default function useRunProgress() { return { byItemId: new Map(), loading: true, error: null }; }"],
+    ["@/components/motion/PageEnter", "export default function PageEnter({ children }) { return children; }"],
+    ...["./ProgressBody.module.css", "./Card.module.css", "./Chip.module.css", "./EmptyState.module.css", "./ProgressBar.module.css", "./Skeleton.module.css"].map((name) => [name, css]),
+  ],
+}).loadTs(join("app", "(app)", "learn", "[runId]", "progress", "ProgressBody.tsx"));
+
+before(() => mock.timers.enable({ apis: ["Date"], now: NOW }));
+after(() => mock.timers.reset());
+
+/** Tue 17 Nov at 7pm: Group B's week 3 session is under way. */
+const DURING = "2026-11-17T19:00:00Z";
+/** Tue 17 Nov at 9pm: Group B's week 3 session is over. */
+const AFTER = "2026-11-17T21:00:00Z";
+
+// ---------------------------------------------------------------------------
+// The week: a reading, the pack given out, and the case study at the top
+// ---------------------------------------------------------------------------
+
+const full = weekBlocksFor("w3");
+const blockOf = (id) => structuredClone(full.find((block) => block.id === `w3-${id}`));
+const READINGS = ["w3-src-1", "w3-src-7"];
+/** Section 1: part 1's two readings alone. */
+const reading = () => ({ ...blockOf("pt-1"), blocks: blockOf("pt-1").blocks.filter((block) => block.type === "source") });
+/** A section holding a reading and the 2-minute pitch. */
+function pitchSection() {
+  const part = blockOf("pt-5");
+  const source = blockOf("pt-1").blocks.find((block) => block.id === "w3-src-1");
+  return { ...part, blocks: [{ ...source, id: "w3-src-9" }, part.blocks.find((block) => block.type === "cases")] };
+}
+/** The week's own This week: the reading and the pack, then the case study at the session. */
+const TABLE = {
+  id: "w3-tw-1",
+  type: "thisWeek",
+  rows: [
+    { type: "task", what: "Parts 1 and 2: two readings, then your pack", time: "About 40 minutes", when: "before", whenText: "", covers: ["w3-pt-1", "w3-pt-3"] },
+    { type: "task", what: "Your case study: a 3-minute talk", time: "About 30 minutes", when: "atSession", whenText: "", covers: ["w3-cs-1"] },
+  ],
+  total: "",
+  note: [],
+};
+
+const sectionsWeek = () => [reading(), blockOf("pt-3"), blockOf("cs-1")];
+const tableWeek = () => [structuredClone(TABLE), ...sectionsWeek()];
+
+function seedWeek(blocks, over = {}) {
+  w.reset(packsSeed({ [`courseRuns/${RUN.agi}/weeks/w03`]: blockWeekDoc(3, "How sure are you, again?", blocks), ...over }));
+}
+
+/** Everything of week 3 done but the case study's ready mark: the pack and the case given, every reading ticked. */
+const EVERYTHING_BUT_THE_MARK = [...READINGS, W3.elections];
+function givenPackAndCase(uid) {
+  w.seedDraw(uid, "w3", { pack: W3.elections, caseId: W3.surprise });
+}
+
+/** The week page's list of sections (its rail), alone, as words. */
+function railOf(html) {
+  const from = html.indexOf('aria-label="This week’s sections"');
+  assert.ok(from >= 0, "the page draws no list of sections");
+  return textOf(html.slice(from, html.indexOf("</nav>", from)));
+}
+
+/** The case study's row in a list of sections, as words: from its title to the end of the list. */
+const caseRowOf = (rail) => rail.slice(rail.indexOf("Your case study"));
+
+/** Week 3's row of the programme page's list of weeks, as words. */
+function weekThreeRow(text) {
+  const at = text.lastIndexOf("How sure are you, again?");
+  assert.ok(at >= 0, `no week 3 row: ${text}`);
+  return text.slice(at, at + 80);
+}
+
+/** The staff count and what a reminder would list for `uid` on week 3, as staff pages and the reminders read them. */
+async function staffSay(uid) {
+  const blocks = w.world.db.read(`courseRuns/${RUN.agi}/weeks/w03`).blocks;
+  const found = await readers.loadPeopleWeekProgress(w.world.courseDb, { runId: RUN.agi, weekNumber: 3, blocks, uids: [uid], submittedAt: () => null });
+  const facts = await readers.loadPeopleWeekFacts(w.world.courseDb, { runId: RUN.agi, weekNumber: 3, blocks, uids: [uid] });
+  const left = weekEmails.weekLeft({ blocks, tasks: rowsLib.weekTaskNeeds(blocks), state: facts.get(uid).state });
+  const person = found.get(uid);
+  return { done: person.done, of: person.of, weekDone: person.weekDone, started: person.started, left: weekEmailWords.weekLeftWords(left) };
+}
+
+/** The progress page's row for week 3, as [completed, total]. */
+async function progressOf(uid, ticked) {
+  const body = (await w.overview(uid)).body;
+  const byItemId = new Map(ticked.map((id) => [id, { completed: true }]));
+  const row = progressRows({ weeks: body.weeks, currentWeekNumber: 3, byWeek: new Map(), byItemId, joinedWeek: 1 }).find((each) => each.weekNumber === 3);
+  return [row.completed, row.total];
+}
+
+// ---------------------------------------------------------------------------
+// 0. The list's one line, and what finishes a section in its own head
+// ---------------------------------------------------------------------------
+
+/** The section heads' lines that say what finishes each section, in page order. */
+const headLinesOf = (html) => [...html.matchAll(/<p class="partCloses">([^<]*)<\/p>/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
+
+describe("0. the list says each section's time and when it is due on one line; the section says what finishes it", () => {
+  test("the one line: the time, then when it is due with a lower-case first letter; either alone as it is; neither, nothing", () => {
+    assert.equal(sectionWords.sectionListLineWords("About 25 minutes", "Before your session"), "About 25 minutes · before your session");
+    assert.equal(sectionWords.sectionListLineWords("About 25 minutes", "Before your session, Tue 17 Nov"), "About 25 minutes · before your session, Tue 17 Nov");
+    assert.equal(sectionWords.sectionListLineWords("20 to 40 words", "By noon on Mon 9 Nov"), "20 to 40 words · by noon on Mon 9 Nov");
+    assert.equal(sectionWords.sectionListLineWords("25 min", "At your first session"), "25 min · at your first session");
+    assert.equal(sectionWords.sectionListLineWords("About 25 minutes", null), "About 25 minutes");
+    assert.equal(sectionWords.sectionListLineWords("", "At your session, Tue 17 Nov"), "At your session, Tue 17 Nov");
+    assert.equal(sectionWords.sectionListLineWords("", null), "");
+  });
+
+  for (const [who, why] of [
+    ["chloe", "a participant"],
+    ["rahul", "a facilitator taking part as themselves"],
+    ["zach", "staff with no place"],
+  ]) {
+    test(`${why}: the list's rows are the title and one line; each section's own head says what finishes it`, async () => {
+      seedWeek(sectionsWeek());
+      const page = await w.weekPage(who, 3);
+      const rail = railOf(page.html);
+      assert.ok(rail.includes("Start with a base rate About 20 minutes · before your session"), rail);
+      assert.ok(rail.includes("Your pack 20 to 30 minutes · before your session"), rail);
+      assert.ok(rail.includes("Your case study At your session"), rail);
+      assert.doesNotMatch(rail, /tick both pieces|tick your pick’s reading|get ready for your talk/i);
+      // Once, in each section's own head, in the words the list used to say them with: a line of its own, so
+      // its first letter is a capital.
+      assert.deepEqual(headLinesOf(page.html), ["Tick both pieces", "Tick your pick’s reading"]);
+      // Under the title and before the author's framing.
+      assert.match(page.html, /<h3 id="[^"]+" class="partTitle">Start with a base rate<\/h3><p class="partCloses">Tick both pieces<\/p><div class="body">/);
+    });
+  }
+
+  test("the list says a section's time as the section's own button does: its minutes, short, where they are added up; else the author's words", async () => {
+    const share = {
+      id: "w3-pt-9",
+      type: "part",
+      title: "Share what you found",
+      time: "",
+      framing: [],
+      blocks: [{ id: "w3-lb-9", type: "linkBox", label: "Link to your notes", hint: "", driveOnly: false, minutes: 25 }],
+    };
+    seedWeek([reading(), share]);
+    const page = await w.weekPage("chloe", 3);
+    const rail = railOf(page.html);
+    assert.ok(rail.includes("Share what you found 25 min · before your session, Tue 17 Nov"), rail);
+    assert.ok(rail.includes("Start with a base rate About 20 minutes · before your session, Tue 17 Nov"), rail);
+    // The very words on each section's button, which a phone shows.
+    const captions = [...page.html.matchAll(/class="sectionToggleCaption">([^<]*)</g)].map((m) => m[1]);
+    assert.deepEqual(captions, ["About 20 minutes", "25 min"]);
+  });
+
+  test("beside the sections the list scrolls inside its own box, and every row keeps its focus ring whatever marks it", () => {
+    const css = readFileSync(join(SRC, "features", "courses", "weekBlocks", "blockWeek.module.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const wide = css.slice(css.indexOf("@container blockweek (min-width: 60rem)"), css.indexOf("@container blockweek (min-width: 70rem)"));
+    assert.ok(wide.length > 0, "no rule for the width where the list sits beside the sections");
+    // Never taller than the window less the space above and below it; what does not fit scrolls inside.
+    assert.match(wide, /\.sectionsNav > \.thisWeek \{[^}]*max-height: calc\(100dvh - 2 \* var\(--space-6\)\);[^}]*overflow-y: auto;[^}]*\}/);
+    // Only there: on a phone the list sits above the sections, whole, as before.
+    const narrow = css.replace(wide, "");
+    assert.doesNotMatch(narrow, /\.thisWeek[^{]*\{[^}]*(?:max-height|overflow-y)/);
+    // A row state that draws its own box-shadow would cover the focus ring: each has a later rule giving it back.
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m, at) => ({ at, selector: m[1].trim(), body: m[2] }));
+    const states = rules.filter((rule) => /\.sectionRow\b/.test(rule.selector) && !/:focus-visible/.test(rule.selector) && /box-shadow:/.test(rule.body));
+    assert.ok(states.some((rule) => rule.selector === '.sectionRow[aria-current="true"]'), "the row of the section on show no longer draws its line");
+    for (const state of states) {
+      const ring = rules.find((rule) => rule.at > state.at && rule.selector === `${state.selector}:focus-visible`);
+      assert.ok(ring && /var\(--focus-ring\)/.test(ring.body), `${state.selector} covers the focus ring with its own box-shadow and nothing later gives it back`);
+    }
+  });
+
+  test("a week with its own This week is drawn as it always was: its table, and nothing new in a part's head", async () => {
+    seedWeek(tableWeek());
+    const page = await w.weekPage("chloe", 3);
+    assert.deepEqual(headLinesOf(page.html), []);
+    assert.doesNotMatch(page.html, /This week’s sections/);
+    assert.match(page.text, /This week 0 of 2 done Not done yet: Parts 1 and 2: two readings, then your pack About 40 minutes Before your session, Tue 17 Nov/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 1. The rule
+// ---------------------------------------------------------------------------
+
+describe("1. the rule: what a row needs, before and after the session", () => {
+  const needs = { tickIds: ["r1"], promptIds: ["p1"], answerIds: [], chooseOneIds: ["co"], talkIds: ["t1"], fillInIds: [], handInIds: ["h1"], unseenIds: [] };
+  const notReady = () => false;
+  const ready = (id) => id === "t1";
+
+  test("before the session, or with no session at all, a row needs exactly what it always did", () => {
+    assert.equal(progress.neededAfterSession(needs, false, notReady), needs);
+    for (const due of [{ at: null, by: "no-group" }, { at: null, by: "joined-late" }, { at: null, by: "undated" }]) {
+      assert.equal(model.sessionHasStarted(due, new Date("2027-01-01T00:00:00Z")), false, due.by);
+    }
+  });
+
+  test("once it has started, a mark not ticked is not asked for, and a row of nothing but that mark is counted for nothing", () => {
+    assert.deepEqual(progress.neededAfterSession(needs, true, notReady), { ...needs, talkIds: [] });
+    // Its own copy: the row as handed is not changed.
+    assert.deepEqual(needs.talkIds, ["t1"]);
+    const talkOnly = { ...progress.noNeeds(), talkIds: ["t1"] };
+    assert.equal(progress.isCounted(talkOnly), true);
+    assert.equal(progress.isCounted(progress.neededAfterSession(talkOnly, true, notReady)), false);
+    assert.equal(progress.taskDone(progress.neededAfterSession(talkOnly, true, notReady), { isTicked: () => true }), false, "never Done beside a mark not ticked");
+    // A row with no talk is the very row it was.
+    const noTalk = { ...needs, talkIds: [] };
+    assert.equal(progress.neededAfterSession(noTalk, true, notReady), noTalk);
+    // The moment is the start of the session they are due at.
+    const due = { at: new Date(AFTER), by: "session" };
+    assert.equal(model.sessionHasStarted(due, new Date(Date.parse(AFTER) - 1)), false);
+    assert.equal(model.sessionHasStarted(due, new Date(AFTER)), true);
+  });
+
+  test("a mark that was ticked stays counted and Done after the session: nobody's Done goes away", () => {
+    assert.equal(progress.neededAfterSession(needs, true, ready), needs);
+    const talkOnly = { ...progress.noNeeds(), talkIds: ["t1"] };
+    const after = progress.neededAfterSession(talkOnly, true, ready);
+    assert.equal(progress.isCounted(after), true);
+    assert.equal(progress.taskDone(after, { isTicked: () => true, isReady: ready }), true);
+    // Two talks, one ticked: only the one not ticked goes.
+    assert.deepEqual(progress.neededAfterSession({ ...talkOnly, talkIds: ["t1", "t2"] }, true, ready).talkIds, ["t1"]);
+  });
+
+  test("whether the session has happened: the session they are due at has started, or it had before they were told their group", () => {
+    const later = new Date("2027-01-01T00:00:00Z");
+    // No group, or no session to date that week: nothing has happened, however late it is.
+    assert.equal(pageFacts.sessionHeldOf(null, later), false);
+    assert.equal(pageFacts.sessionHeldOf({ dueAt: null, dueBy: "no-group" }, later), false);
+    assert.equal(pageFacts.sessionHeldOf({ dueAt: null, dueBy: "undated" }, later), false);
+    // Told their group after its session that week had started: no moment late is told against, and the
+    // session still happened, before they were told.
+    assert.equal(pageFacts.sessionHeldOf({ dueAt: null, dueBy: "joined-late" }, new Date(NOW)), true);
+    // A session to date: from its start, the very moment `sessionHasStarted` reads, cancelled or not.
+    for (const dueBy of ["session", "cancelled"]) {
+      const work = { dueAt: "2026-11-17T18:00:00.000Z", dueBy };
+      assert.equal(pageFacts.sessionHeldOf(work, new Date("2026-11-17T17:59:59Z")), false, dueBy);
+      assert.equal(pageFacts.sessionHeldOf(work, new Date("2026-11-17T18:00:00Z")), true, dueBy);
+      assert.equal(pageFacts.sessionHeldOf(work, new Date(AFTER)), model.sessionHasStarted(pageFacts.dueOfWire(work), new Date(AFTER)));
+    }
+  });
+
+  test("tasks as the overview hands them: only their needs change, only after, and by the marks they hand", () => {
+    const tasks = [
+      { needs, written: ["p1"], sent: [], ready: [], label: "One" },
+      { needs: { ...progress.noNeeds(), talkIds: ["t2"] }, written: [], sent: [], ready: [], label: "Two" },
+      { needs: { ...progress.noNeeds(), talkIds: ["t3"] }, written: [], sent: [], ready: ["t3"], label: "Three" },
+    ];
+    assert.deepEqual(progress.handedAfterSession(tasks, false), tasks);
+    const later = progress.handedAfterSession(tasks, true);
+    assert.deepEqual(later.map((task) => [task.label, task.needs.talkIds, task.written]), [["One", [], ["p1"]], ["Two", [], []], ["Three", ["t3"], []]]);
+    const ticked = (id) => id === "r1";
+    assert.deepEqual(progress.handedTasksDone(tasks, ticked), { done: 1, of: 3 });
+    assert.deepEqual(progress.handedTasksDone(later, ticked), { done: 1, of: 2 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. A week in sections
+// ---------------------------------------------------------------------------
+
+describe("2. a week in sections whose case study's mark is all that is left", () => {
+  beforeEach(() => {
+    seedWeek(sectionsWeek());
+    givenPackAndCase("chloe");
+  });
+
+  test("before the session: not done, as today, on every page", async () => {
+    const page = await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK);
+    const rail = railOf(page.html);
+    assert.ok(rail.includes("2 of 3 sections done"), rail);
+    assert.ok(caseRowOf(rail).startsWith("Your case study"), rail);
+    assert.ok(rail.includes("Not done yet: Your case study"), rail);
+    assert.ok(caseRowOf(rail).includes("Your case: The surprise result, 2016 Not ready yet"), rail);
+    assert.match(caseRowOf(rail), /Next/);
+    const home = await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK);
+    assert.ok(home.text.includes("This week 2 of 3 sections done"), home.text);
+    assert.match(weekThreeRow(home.text), /2 of 3/);
+    assert.ok((await w.homeCard("chloe", EVERYTHING_BUT_THE_MARK)).text.includes("2 of 3 sections done"));
+    assert.deepEqual(await progressOf("chloe", EVERYTHING_BUT_THE_MARK), [2, 3]);
+  });
+
+  test("once the session has started: done, everywhere the person reads it, and the case study's row carries no mark", async () => {
+    w.at(DURING);
+    const page = await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK);
+    const rail = railOf(page.html);
+    assert.ok(rail.includes("2 of 2 sections done"), rail);
+    // No Done or Next on the case study's row, and no "Not done" for a screen reader: it is out of the count.
+    assert.ok(!rail.includes("Not done"), rail);
+    assert.doesNotMatch(caseRowOf(rail), /Next|Done/);
+    assert.match(page.html, /<li class="sectionItem"><button[^>]*>(?:(?!<\/button>).)*markNone(?:(?!<\/button>).)*Your case study/);
+    // What it says of the talk is what its control says: the case, and the mark not ticked.
+    assert.ok(caseRowOf(rail).includes("Your case: The surprise result, 2016 Not ready yet"), rail);
+    // The control is offered as it was.
+    assert.match(page.text, /Ready for my talk/);
+    // The programme page's card and Home's card, while the session is under way.
+    assert.ok((await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK)).text.includes("This week 2 of 2 sections done"));
+    assert.ok((await w.homeCard("chloe", EVERYTHING_BUT_THE_MARK)).text.includes("2 of 2 sections done"));
+    // Once it is over, the list of weeks says Done beside the same count, and so does the progress page.
+    w.at(AFTER);
+    const row = weekThreeRow((await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK)).text);
+    assert.match(row, /Tue 17 Nov · Done/);
+    assert.doesNotMatch(row, /Not done/);
+    assert.match(row, /2 of 2/);
+    assert.deepEqual(await progressOf("chloe", EVERYTHING_BUT_THE_MARK), [2, 2]);
+  });
+
+  test("with a reading still open after the session: not done, and the count says so", async () => {
+    w.at(AFTER);
+    const ticked = [READINGS[0], W3.elections];
+    const rail = railOf((await w.weekPage("chloe", 3, ticked)).html);
+    assert.ok(rail.includes("1 of 2 sections done"), rail);
+    const row = weekThreeRow((await w.programmeHome("chloe", ticked)).text);
+    assert.match(row, /Not done/);
+    assert.match(row, /1 of 2/);
+    assert.deepEqual(await progressOf("chloe", ticked), [1, 2]);
+  });
+
+  test("the mark ticked: counted and Done before the session and exactly so after it", async () => {
+    const ready = await w.markReady("chloe", W3.caseStudy, "w03", true);
+    assert.equal(ready.status, 200, JSON.stringify(ready.body));
+    const before = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
+    assert.ok(before.includes("3 of 3 sections done"), before);
+    assert.ok(before.includes("Done: Your case study"), before);
+    w.at(AFTER);
+    const rail = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
+    // Nobody's Done goes away: the row and the count are what they were.
+    assert.equal(rail, before);
+    const row = weekThreeRow((await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK)).text);
+    assert.match(row, /Tue 17 Nov · Done/);
+    assert.match(row, /3 of 3/);
+    assert.deepEqual(await progressOf("chloe", EVERYTHING_BUT_THE_MARK), [3, 3]);
+    // Two people, after the same session: the total is theirs. Farah, given the same pack and case, never ticked.
+    givenPackAndCase("farah");
+    assert.deepEqual(await progressOf("farah", EVERYTHING_BUT_THE_MARK), [2, 2]);
+  });
+
+  test("staff counts and what a reminder lists: exactly as today, before and after the session", async () => {
+    const today = {
+      done: 2,
+      of: 3,
+      weekDone: true,
+      started: true,
+      left: ["You haven’t said you’re ready for your talk yet."],
+    };
+    // The readings ticked as the page ticks them: the person's own rows.
+    for (const id of EVERYTHING_BUT_THE_MARK) {
+      w.world.db.seed(`courseProgress/${RUN.agi}__chloe__${id}`, { runId: RUN.agi, uid: "chloe", itemId: id, itemKind: "material", weekNumber: 3, completed: true, completedAt: NOW });
+    }
+    assert.deepEqual(await staffSay("chloe"), today);
+    w.at(AFTER);
+    assert.deepEqual(await staffSay("chloe"), today);
+  });
+
+  test("a section holding a pitch beside a reading: after the session done on its reading, with no Not ready yet beside Done", async () => {
+    seedWeek([pitchSection()]);
+    const before = railOf((await w.weekPage("chloe", 3, ["w3-src-9"])).html);
+    assert.ok(before.includes("0 of 1 section done"), before);
+    assert.ok(before.includes("Not ready yet"), before);
+    w.at(AFTER);
+    const page = await w.weekPage("chloe", 3, ["w3-src-9"]);
+    const rail = railOf(page.html);
+    assert.ok(rail.includes("1 of 1 section done"), rail);
+    assert.ok(rail.includes("Done: Plan and pitch"), rail);
+    assert.ok(!rail.includes("Not ready yet"), rail);
+    // The section's own control is the person's to press, as before.
+    assert.match(page.text, /Ready for my pitch/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. A week with its own This week table
+// ---------------------------------------------------------------------------
+
+describe("3. the same week with its own This week, its table covering the case study", () => {
+  beforeEach(() => {
+    seedWeek(tableWeek());
+    givenPackAndCase("chloe");
+  });
+
+  test("before the session: 1 of 2 done, the case study's row open, as today", async () => {
+    const page = await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK);
+    assert.match(page.text, /This week 1 of 2 done/);
+    assert.match(page.text, /Not done yet: Your case study: a 3-minute talk/);
+    const home = await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK);
+    assert.match(home.text, /This week 1 of 2 done/);
+    assert.deepEqual(await progressOf("chloe", EVERYTHING_BUT_THE_MARK), [1, 2]);
+  });
+
+  test("after it: 1 of 1 done, the case study's row out of the count, the list of weeks Done", async () => {
+    w.at(AFTER);
+    const page = await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK);
+    assert.match(page.text, /This week 1 of 1 done/);
+    assert.doesNotMatch(page.text, /Not done yet: Your case study/);
+    // Its line about the talk is what the control says.
+    assert.match(page.text, /Your case study: a 3-minute talk[^.]*Your case: The surprise result, 2016 Not ready yet/);
+    const home = await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK);
+    assert.match(home.text, /This week 1 of 1 done/);
+    assert.match(weekThreeRow(home.text), /Tue 17 Nov · Done/);
+    assert.deepEqual(await progressOf("chloe", EVERYTHING_BUT_THE_MARK), [1, 1]);
+  });
+
+  test("a row of the table holding a pitch beside a reading: after the session Done on its reading, with no Not ready yet beside Done", async () => {
+    const table = {
+      ...structuredClone(TABLE),
+      rows: [{ type: "task", what: "Plan and pitch: a reading, then your pitch", time: "About 40 minutes", when: "before", whenText: "", covers: ["w3-pt-5"] }],
+    };
+    seedWeek([table, pitchSection()]);
+    /** The table's own box, as words. */
+    const boxOf = (html) => {
+      const from = html.indexOf('id="block-w3-tw-1"');
+      assert.ok(from >= 0, "the page draws no table");
+      return textOf(html.slice(from, html.indexOf("</section>", from)));
+    };
+    const before = boxOf((await w.weekPage("chloe", 3, ["w3-src-9"])).html);
+    assert.match(before, /This week 0 of 1 done Not done yet: Plan and pitch: a reading, then your pitch/);
+    assert.match(before, /Not ready yet/);
+    w.at(AFTER);
+    const page = await w.weekPage("chloe", 3, ["w3-src-9"]);
+    const box = boxOf(page.html);
+    assert.match(box, /This week 1 of 1 done Done: Plan and pitch: a reading, then your pitch/);
+    // Done says the row is finished; a line under it saying the pitch is not ready would contradict it.
+    assert.ok(!box.includes("Not ready yet"), box);
+    // The section's own control is the person's to press, as before.
+    assert.match(page.text, /Ready for my pitch/);
+  });
+
+  test("staff counts and what a reminder lists: exactly as today, before and after", async () => {
+    for (const id of EVERYTHING_BUT_THE_MARK) {
+      w.world.db.seed(`courseProgress/${RUN.agi}__chloe__${id}`, { runId: RUN.agi, uid: "chloe", itemId: id, itemKind: "material", weekNumber: 3, completed: true, completedAt: NOW });
+    }
+    const today = { done: 1, of: 2, weekDone: true, started: true, left: ["You haven’t said you’re ready for your talk yet."] };
+    assert.deepEqual(await staffSay("chloe"), today);
+    w.at(AFTER);
+    assert.deepEqual(await staffSay("chloe"), today);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Whose session decides
+// ---------------------------------------------------------------------------
+
+describe("4. the session the person is due at decides, and with none the mark counts as today", () => {
+  test("a visit to Group C's session that week: its session (Wed 1pm) decides, never Group B's", async () => {
+    seedWeek(sectionsWeek());
+    givenPackAndCase("chloe");
+    const seat = `courseEnrolments/${RUN.agi}__chloe`;
+    w.world.db.seed(seat, { ...w.world.db.read(seat), visits: [{ weekNumber: 3, groupId: C, arrangedByUid: "zach", arrangedAt: NOW }] });
+    w.at(AFTER);
+    const week = (await w.overview("chloe")).body.weeks.find((each) => each.weekNumber === 3);
+    assert.equal(week.work.dueAt, "2026-11-18T13:00:00.000Z");
+    // After Group B's session and before Group C's: the mark is still something to do.
+    assert.ok(railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html).includes("2 of 3 sections done"));
+    w.at("2026-11-18T13:30:00Z");
+    assert.ok(railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html).includes("2 of 2 sections done"));
+  });
+
+  test("a facilitator taking part as themselves: their own session that week decides", async () => {
+    seedWeek(sectionsWeek());
+    givenPackAndCase("rahul");
+    assert.ok(railOf((await w.weekPage("rahul", 3, EVERYTHING_BUT_THE_MARK)).html).includes("2 of 3 sections done"));
+    w.at(AFTER);
+    assert.ok(railOf((await w.weekPage("rahul", 3, EVERYTHING_BUT_THE_MARK)).html).includes("2 of 2 sections done"));
+  });
+
+  test("somebody told their group once its session had started: the session still happened, so the mark not ticked counts for nothing", async () => {
+    seedWeek(sectionsWeek());
+    givenPackAndCase("chloe");
+    const seat = `courseEnrolments/${RUN.agi}__chloe`;
+    w.world.db.seed(seat, { ...w.world.db.read(seat), allocatedEmailAt: new Date("2026-11-17T18:30:00Z") });
+    w.at(AFTER);
+    const week = (await w.overview("chloe")).body.weeks.find((each) => each.weekNumber === 3);
+    // Nothing of theirs is late that week: no moment late is told against.
+    assert.deepEqual([week.work.dueAt, week.work.dueBy], [null, "joined-late"]);
+    // CHANGED ON PURPOSE: it read "2 of 3", with the case study not done, for good. The group's session that
+    // week took place, whenever they were told, so the week is done on their pages as staff pages read it.
+    const rail = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
+    assert.ok(rail.includes("2 of 2 sections done"), rail);
+    assert.ok(!rail.includes("Not done"), rail);
+    assert.doesNotMatch(caseRowOf(rail), /Next|Done/);
+    const home = await w.programmeHome("chloe", EVERYTHING_BUT_THE_MARK);
+    assert.match(weekThreeRow(home.text), /Tue 17 Nov · Done/);
+    assert.deepEqual(await progressOf("chloe", EVERYTHING_BUT_THE_MARK), [2, 2]);
+  });
+
+  test("somebody whose group has no session to date that week: the mark counts as it always did", async () => {
+    seedWeek(sectionsWeek());
+    givenPackAndCase("chloe");
+    // Group B's time taken away: no session to date, so nothing has happened, however late it is.
+    const group = `courseGroups/${B}`;
+    w.world.db.seed(group, { ...w.world.db.read(group), session: null });
+    w.at(AFTER);
+    const week = (await w.overview("chloe")).body.weeks.find((each) => each.weekNumber === 3);
+    assert.deepEqual([week.work.dueAt, week.work.dueBy], [null, "undated"]);
+    const rail = railOf((await w.weekPage("chloe", 3, EVERYTHING_BUT_THE_MARK)).html);
+    assert.ok(rail.includes("2 of 3 sections done"), rail);
+    assert.ok(rail.includes("Not done yet: Your case study"), rail);
+  });
+
+  test("somebody only reading (an admin with no place) reads no count, before or after", async () => {
+    seedWeek(sectionsWeek());
+    const before = railOf((await w.weekPage("zach", 3)).html);
+    w.at(AFTER);
+    assert.equal(railOf((await w.weekPage("zach", 3)).html), before);
+    assert.doesNotMatch(before, /sections done/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. The guard
+// ---------------------------------------------------------------------------
+
+/** Files that count a person's week and do not ask the rule, each with why. Paths are relative to `src`. */
+const NOT_A_PERSONS_OWN_PAGE = new Map([
+  ["lib/courses/weekBlocks/progress.ts", "where the counts and the rule after the session are both written"],
+  [
+    "lib/courses/weekWork/model.ts",
+    "staff's count of one person's week (`personWeekProgress`): its done is `weekDone`, which never asks a talk's ready mark, and its N of M is kept exactly as staff read it",
+  ],
+  [
+    "lib/courses/weekWork/waiting.ts",
+    "whether a task waits on the facilitator's slip, asked of the needs its caller hands it; a person's own page hands them after the rule",
+  ],
+]);
+
+describe("5. the guard: every page that works out a person's own done asks the one rule", () => {
+  const COUNTS = /\b(?:handedTasksDone|handedTaskDone|tasksDone|taskDone)\(/;
+  const ASKS = /\b(?:neededAfterSession|handedAfterSession)\(/;
+  const rel = (file) => file.slice(SRC.length + 1).split("\\").join("/");
+
+  test("each file that counts a person's own week asks it, or is listed with why", () => {
+    const unasked = [];
+    const counting = new Set();
+    for (const file of walkSource(SRC)) {
+      const code = stripSource(readFileSync(file, "utf8"));
+      if (!COUNTS.test(code)) continue;
+      counting.add(rel(file));
+      if (!ASKS.test(code) && !NOT_A_PERSONS_OWN_PAGE.has(rel(file))) unasked.push(rel(file));
+    }
+    assert.deepEqual(unasked, [], "these count a person's week without asking what it needs after the session (`neededAfterSession`)");
+    for (const [path, why] of NOT_A_PERSONS_OWN_PAGE) {
+      assert.ok(counting.has(path), `listed and no longer counts a week: ${path}`);
+      assert.ok(why.trim().length > 20, `no reason given for ${path}`);
+    }
+    assert.ok(counting.size >= 8, `only ${counting.size} files count a week: the pattern has stopped matching`);
+  });
+
+  test("the rule is written once, and the programme page hands its card whether the session has happened", () => {
+    const defined = [];
+    for (const file of walkSource(SRC)) {
+      if (/export function neededAfterSession\b/.test(readFileSync(file, "utf8"))) defined.push(rel(file));
+    }
+    assert.deepEqual(defined, ["lib/courses/weekBlocks/progress.ts"]);
+    const runHome = stripSource(readFileSync(join(SRC, "features", "courses", "RunHome.tsx"), "utf8"));
+    assert.match(runHome, /<ThisWeekCard[^>]*sessionHeld=\{sessionHeldOf\(thisDoc\?\.work \?\? null, now\)\}/s);
+  });
+
+  /** Files that ask the rule and are handed whether the session has happened by their caller, each with who asks. */
+  const HANDED_THE_FACT = new Map([["features/courses/weekly/ThisWeekCard.tsx", "the programme page (RunHome.tsx) asks sessionHeldOf and hands the card its answer"]]);
+
+  test("whether the session has happened is asked in one place, by every page that asks the rule", () => {
+    const ASKS_HELD = /\bsessionHeldOf\(/;
+    const defined = [];
+    const unasked = [];
+    const asking = new Set();
+    for (const file of walkSource(SRC)) {
+      const raw = readFileSync(file, "utf8");
+      if (/export function sessionHeldOf\b/.test(raw)) defined.push(rel(file));
+      const code = stripSource(raw);
+      // Nobody works the moment out for themselves: that misses somebody told their group after it started.
+      assert.doesNotMatch(code, /sessionHasStarted\(\s*dueOfWire\(/, `${rel(file)} works out whether the session has happened without sessionHeldOf`);
+      if (!ASKS.test(code) || rel(file) === "lib/courses/weekBlocks/progress.ts") continue;
+      asking.add(rel(file));
+      if (!ASKS_HELD.test(code) && !HANDED_THE_FACT.has(rel(file))) unasked.push(rel(file));
+    }
+    assert.deepEqual(defined, ["lib/courses/weekWork/pageFacts.ts"]);
+    assert.deepEqual(unasked, [], "these ask the rule after the session without asking whether it has happened (`sessionHeldOf`)");
+    for (const [path, why] of HANDED_THE_FACT) {
+      assert.ok(asking.has(path), `listed and no longer asks the rule: ${path}`);
+      assert.ok(why.trim().length > 20, `no reason given for ${path}`);
+    }
+    // The week page, the programme page's list of weeks and its card's caller, Home's card and the progress page.
+    for (const path of [
+      "features/courses/weekBlocks/BlockWeek.tsx",
+      "features/courses/weekly/weekRows.ts",
+      "features/courses/RunHome.tsx",
+      "app/(app)/dashboard/HomeProgramme.tsx",
+      "app/(app)/learn/[runId]/progress/ProgressBody.tsx",
+    ]) {
+      assert.match(stripSource(readFileSync(join(SRC, ...path.split("/")), "utf8")), ASKS_HELD, path);
+    }
+  });
+});

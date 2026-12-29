@@ -332,15 +332,21 @@ describe("4. the rail of sections says when each is due, in the words a table sa
     twin(2);
     w.at(BEFORE_DUE_2);
     const rail = railOf((await w.weekPage("chloe", 2)).html);
-    assert.ok(rail.includes("A keeper's diary About 20 minutes · tick the piece Before your session, Tue 10 Nov"), rail);
-    assert.ok(rail.includes("Your lamp plan, the week’s written answer 20 to 40 words · send your answer By noon on Mon 9 Nov"), rail);
+    // CHANGED ON PURPOSE: each row is its title and one line, the time and when it is due, the due line in lower
+    // case after the " · "; what finishes a section is said in the section's own head instead.
+    assert.ok(rail.includes("A keeper's diary About 20 minutes · before your session, Tue 10 Nov"), rail);
+    assert.ok(rail.includes("Your lamp plan, the week’s written answer 20 to 40 words · by noon on Mon 9 Nov"), rail);
+    assert.doesNotMatch(rail, /tick the piece|send your answer/);
     // On the day itself, and with no time set on the course.
     w.at("2026-11-09T08:00:00Z");
-    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("By noon today, Mon 9 Nov"));
+    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("20 to 40 words · by noon today, Mon 9 Nov"));
     w.world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
-    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("By the end of today, Mon 9 Nov"));
+    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("20 to 40 words · by the end of today, Mon 9 Nov"));
     w.at(BEFORE_DUE_2);
-    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("send your answer By the end of Mon 9 Nov"));
+    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("20 to 40 words · by the end of Mon 9 Nov"));
+    // A course's own time that is not noon, as the house says a time.
+    w.world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "17:30" });
+    assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("20 to 40 words · by 5:30pm on Mon 9 Nov"));
   });
 
   test("the same lines as the same week's own table said them, where it covered every section", async () => {
@@ -349,15 +355,17 @@ describe("4. the rail of sections says when each is due, in the words a table sa
     for (const line of ["Before your session, Tue 10 Nov", "By noon on Mon 9 Nov"]) assert.ok(box.includes(line), `the table says: ${box}`);
     twin(2);
     const rail = railOf((await w.weekPage("chloe", 2)).html);
-    for (const line of ["Before your session, Tue 10 Nov", "By noon on Mon 9 Nov"]) assert.ok(rail.includes(line), `the rail says: ${rail}`);
+    // CHANGED ON PURPOSE: the same words, after the row's time and a " · ", with a lower-case first letter.
+    for (const line of ["before your session, Tue 10 Nov", "by noon on Mon 9 Nov"]) assert.ok(rail.includes(line), `the rail says: ${rail}`);
   });
 
   test("a reader with no place and no group reads each rule with no day, never a blank", async () => {
     twin(2);
     w.at(BEFORE_DUE_2);
     const rail = railOf((await w.weekPage("zach", 2)).html);
-    assert.ok(rail.includes("tick the piece Before your session"), rail);
-    assert.ok(rail.includes("send your answer By noon the day before your session"), rail);
+    // CHANGED ON PURPOSE: one line, the time and the rule; what finishes each section is in its own head.
+    assert.ok(rail.includes("About 20 minutes · before your session"), rail);
+    assert.ok(rail.includes("20 to 40 words · by noon the day before your session"), rail);
     assert.doesNotMatch(rail, /Nov/);
   });
 });

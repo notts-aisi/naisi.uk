@@ -39,7 +39,8 @@ import {
  *    person's own pack, `DoneState.packOf`);
  *  - a TALK (the case study, or a talk inside a part): the person marked
  *    themselves ready for it, their own mark and nobody else's (`talkIds`,
- *    `DoneState.isReady`);
+ *    `DoneState.isReady`); once the session they are due at that week has
+ *    started, a mark not ticked is no longer asked for (`neededAfterSession`);
  *  - every box of a FILL-IN block (week 6's action plan), with something
  *    written in it: "A part is done when you’ve ticked what’s in it and
  *    written in its boxes", so a plan with some boxes
@@ -271,6 +272,43 @@ export function handedTaskDone(task: HandedTask, isTicked: (itemId: string) => b
     isReady: (talkId) => task.ready?.includes(talkId) ?? false,
     isHandedIn: (blockId) => task.handedIn?.includes(blockId) ?? false,
   });
+}
+
+/**
+ * ONCE THE SESSION HAS HAPPENED, ONE RULE FOR DONE. Before the session the
+ * person is due at that week, a talk's ready mark ("Ready for my talk") is
+ * something to do on their own pages, as it always was; the done that staff
+ * pages and the reminders read (`weekDone`) never asks it. Once their
+ * group's session that week has happened (`sessionHeldOf`,
+ * `weekWork/pageFacts.ts`: the session they are due at has started, the one
+ * moment late is told against, `weekDueOf`; or it had started before they
+ * were told their group), a mark NOT ticked counts towards done nowhere: a
+ * task or a section no longer needs a talk the person did not mark themselves
+ * ready for, so a week whose only open item is that mark is done, on the
+ * person's own pages as for staff.
+ *
+ * A row that needed nothing but that mark then has nothing anybody could
+ * finish: it is left out of the count and carries no Done or Next mark, as a
+ * row with nothing to do never does, so the count reads "6 of 6" and never
+ * "7 of 7" beside a mark not ticked. A mark that WAS ticked stays counted and
+ * Done exactly as before the session, so nobody's Done goes away, and the
+ * total after the session can differ between two people. What can be pressed
+ * does not change. With no session to have happened (no group yet, or no
+ * session to date that week) the mark counts as it always did.
+ *
+ * Every page that works out a person's own done hands each row's needs
+ * through here: the week page, the programme page's This week card and its
+ * list of weeks, Home's card and the progress page.
+ */
+export function neededAfterSession(needs: TaskNeeds, sessionHeld: boolean, isReady: (talkId: string) => boolean): TaskNeeds {
+  if (!sessionHeld || needs.talkIds.length === 0) return needs;
+  const talkIds = needs.talkIds.filter((talkId) => isReady(talkId));
+  return talkIds.length === needs.talkIds.length ? needs : { ...needs, talkIds };
+}
+
+/** Tasks as the overview hands them, each needing what `neededAfterSession` says, by the marks it hands (`ready`). */
+export function handedAfterSession<T extends HandedTask>(tasks: readonly T[], sessionHeld: boolean): T[] {
+  return tasks.map((task) => ({ ...task, needs: neededAfterSession(task.needs, sessionHeld, (talkId) => task.ready?.includes(talkId) ?? false) }));
 }
 
 /** "N of M done" for tasks as the overview hands them. */

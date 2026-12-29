@@ -21,7 +21,7 @@ import type { OverviewThisWeek, OverviewThisWeekRow } from "@/app/api/courses/ru
 import { TASK_DONE, TASK_MARK_WORDS } from "@/lib/courses/memberPageWords";
 import { draftStateWords, feedbackFromWords, sentOnWords } from "@/lib/courses/writtenAnswerWords";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
-import { handedTaskDone, handedTasksDone, isCounted } from "@/lib/courses/weekBlocks/progress";
+import { handedAfterSession, handedTaskDone, handedTasksDone, isCounted } from "@/lib/courses/weekBlocks/progress";
 import { sectionLineWords, sectionsDoneWords } from "@/lib/courses/weekBlocks/sectionWords";
 import { handedTaskWaitsOn } from "@/lib/courses/weekWork/waiting";
 import { WAITING, waitingForWords } from "@/lib/courses/weekWork/waitingWords";
@@ -68,6 +68,8 @@ type Props = {
   countableIds: readonly string[];
   /** A week written as blocks: its tasks, as the overview hands them. Null on any other week. */
   thisWeek?: OverviewThisWeek | null;
+  /** The reader's group's session that week has happened (`sessionHeldOf`): a talk's ready mark not ticked no longer counts (`handedAfterSession`). */
+  sessionHeld?: boolean;
   /** The week's page is open to the reader: it is published. */
   open: boolean;
   /** A break slot's own name ("Reading week"): no reading of its own. */
@@ -88,6 +90,7 @@ export default function ThisWeekCard({
   slotStartKey,
   countableIds,
   thisWeek = null,
+  sessionHeld = false,
   open,
   breakLabel = null,
   weekSource,
@@ -102,8 +105,12 @@ export default function ThisWeekCard({
   const week = useWeek(runId, listsReadings ? weekDocId(weekNumber) : "", false, weekSource);
   const dates =
     slotStartKey && isValidDateKey(slotStartKey) ? dayRangeWords(slotStartKey, addDaysToKey(slotStartKey, 6)) : "";
-  const tasks = (thisWeek?.rows ?? []).filter(
-    (row): row is Extract<OverviewThisWeekRow, { type: "task" }> => row.type === "task",
+  // Once the session the reader is due at has started, a talk's ready mark not ticked no longer counts.
+  const tasks = handedAfterSession(
+    (thisWeek?.rows ?? []).filter(
+      (row): row is Extract<OverviewThisWeekRow, { type: "task" }> => row.type === "task",
+    ),
+    sessionHeld,
   );
   const byTasks = thisWeek ? handedTasksDone(tasks, ticks.isDone) : null;
   const done = byTasks ? byTasks.done : countableIds.filter((id) => ticks.isDone(id)).length;

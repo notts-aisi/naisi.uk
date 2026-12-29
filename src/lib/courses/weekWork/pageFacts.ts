@@ -1,21 +1,36 @@
 import { handInIdsOf, isCounted, type DoneState, type TaskNeeds } from "../weekBlocks/progress";
-import { weekDone, type WeekDue, type WeekWorkWire } from "./model";
+import { sessionHasStarted, weekDone, type WeekDue, type WeekWorkWire } from "./model";
 import type { RestOfWeek } from "./words";
 
 /**
- * WHAT THE PERSON'S OWN WEEK PAGE WORKS OUT FROM WHAT IT WAS HANDED, for its
- * words (`./words.ts`): the session they are due at, back from the wire, and
- * what the rest of the week needs beside one written answer, for the line
- * under Send. Nothing here decides done, late or who reads what: done is
- * `weekDone`, asked as it is everywhere.
+ * WHAT THE PERSON'S OWN PAGES WORK OUT FROM WHAT THEY WERE HANDED, for their
+ * words (`./words.ts`): the session they are due at, back from the wire;
+ * whether their group's session that week has happened, for the one rule of
+ * done after the session (`neededAfterSession`); and what the rest of the
+ * week needs beside one written answer, for the line under Send. Nothing here
+ * decides late or who reads what: done is `weekDone`, asked as it is
+ * everywhere.
  *
- * Pure: no reads, no clock. The page in the browser imports it.
+ * Pure: no reads; the clock is handed in. The pages in the browser import it.
  */
 
 /** The session they are due at, from the week's wire; no session for somebody not taking part. */
 export function dueOfWire(work: WeekWorkWire | null): WeekDue {
   if (!work) return { at: null, by: "no-group" };
   return { at: work.dueAt ? new Date(work.dueAt) : null, by: work.dueBy };
+}
+
+/**
+ * WHETHER THE GROUP'S SESSION THAT WEEK HAS HAPPENED, as the person's own
+ * pages count done after it: the session they are due at has started, or it
+ * had started before they were told their group (joined late: nothing of
+ * theirs is late that week, and the session still took place). With no group,
+ * or no session to date that week, nothing has happened yet. Every page of
+ * theirs that counts a week asks here, never `sessionHasStarted` on its own.
+ */
+export function sessionHeldOf(work: WeekWorkWire | null, now: Date): boolean {
+  const due = dueOfWire(work);
+  return sessionHasStarted(due, now) || due.by === "joined-late";
 }
 
 /** Every id of one kind the tasks count, each once. */
