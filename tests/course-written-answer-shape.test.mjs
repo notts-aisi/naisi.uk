@@ -10,20 +10,32 @@
  *     emptying the new box, keep the old shape's words as an earlier version
  *     (`shape`) in the same write, whichever way the shape went and whatever
  *     changed it.
- *  2. The paste and the restore ask first: the boxes a change of shape takes
- *     out (labelled boxes, or an answer's one box) are counted, one answer
- *     for each person who wrote in each, a draft or a sent answer, in the
- *     question each already asks; a press without the yes writes nothing; a
- *     group's own copy counts its own people. The save's record counts what
- *     it always counted, so a notice about it says what it said.
+ *  2. The paste and the restore ask first: each person who wrote, a draft or
+ *     a sent answer, somewhere the answer as saved no longer asks, is counted
+ *     once, in the question each already asks; a press without the yes
+ *     writes nothing; a group's own copy counts its own people. The save's
+ *     record counts what it always counted, so a notice about it says what
+ *     it said.
  *  3. The person sees their words: their week page draws what they wrote in
  *     the shape before above the box, before their next save and after it;
  *     somebody who never wrote sees nothing. Their readers read what they
  *     read before (as last sent, before the session; a draft, never), and a
  *     piece of feedback still finds the version it was about.
- *  4. The same on a run a term's intake names: not a change of one term.
- *  5. The rule itself: a version is owed for a shape only where the words
- *     are in the other one, and at the cap it is the last to give way.
+ *  4. Wherever the words sit: labelled boxes brought back under new ids (one
+ *     box, then the original Markdown pasted back), or a labelled box dropped,
+ *     each emptied as the person's first act and each with an earlier version
+ *     already on the row. The stored words are asserted at every step. Back
+ *     in a shape written in before, with its box empty, its kept words show.
+ *  5. The rule itself: a version is owed only where words sit where the
+ *     block no longer asks, and at the cap it is the last to give way.
+ *  6. The older exercises: switched between a text and a link answer, the
+ *     person's next save leaves the other kind on the row, and every reader
+ *     sends only the kind the row's type names.
+ *  7. The store these suites run on writes a merged empty map as the field,
+ *     as Firestore does.
+ *
+ * The same on a run a term's intake names is held by
+ * `tests/course-written-answer-shape-intake.test.mjs`.
  *
  * Driven through the real routes: the paste (Read it, then Save, as the
  * week's page sends them), the history's compare and its restore, and the
@@ -35,9 +47,7 @@
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { TERM } from "./lib/perCourseTermWorld.mjs";
-import { SPRING, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
-import { B, BOXES, NOW, ONE_BOX, RUN, makeWrittenAnswersWorld, writtenSeed } from "./lib/writtenAnswersWorld.mjs";
+import { B, BOXES, NOW, ONE_BOX, RUN, makeWrittenAnswersWorld } from "./lib/writtenAnswersWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -238,7 +248,7 @@ describe("2. a paste or a restore that changes the shape of an answer people hav
     assert.equal(read.body.answers, 2);
     assert.deepEqual(
       read.body.removed.filter((item) => item.answers > 0),
-      [{ id: ONE_BOX.id, kind: "answerBox", label: "Who should keep the lamps lit, and why? (its one box)", answers: 2 }],
+      [{ id: ONE_BOX.id, kind: "answerBox", label: "Who should keep the lamps lit, and why? (in a box it no longer has)", answers: 2 }],
     );
 
     // A press without the yes writes nothing, and says what it asks.
@@ -263,21 +273,21 @@ describe("2. a paste or a restore that changes the shape of an answer people hav
     assertKept(2, SENDABLE, "after the paste", "farah");
   });
 
-  test("labelled boxes to one box: each box taken out counts the people who wrote in it", async () => {
+  test("labelled boxes to one box: each person who wrote in a box it no longer has is counted once, however many boxes", async () => {
     await save(3, { boxes: BOX_WORDS });
     await save(3, { boxes: { "wb-who": "My neighbour on the quay" } }, "farah");
     const markdown = markdownWith(3, intoOneBox);
     const read = await w.call("zach", R.paste.POST, params(3), { course: true, body: { markdown } });
     assert.equal(read.status, 200, JSON.stringify(read.body));
-    assert.deepEqual(
-      read.body.removed.map((item) => [item.id, item.kind, item.label, item.answers]),
-      BOXES.boxes.map((box) => [box.id, "answerBox", box.label, box.id === "wb-who" ? 2 : 1]),
-    );
-    assert.equal(read.body.answers, 4);
+    assert.deepEqual(read.body.removed.map((item) => [item.id, item.kind, item.label, item.answers]), [
+      ...BOXES.boxes.map((box) => [box.id, "answerBox", box.label, 0]),
+      [BOXES.id, "answerBox", "Your plan for the lighthouse, in three parts. (in a box it no longer has)", 2],
+    ]);
+    assert.equal(read.body.answers, 2, "Chloe and Farah, once each");
     const before = w.everything();
     const refused = await w.call("zach", R.paste.PUT, params(3), { course: true, body: { markdown } });
     assert.equal(refused.status, 409);
-    assert.equal(refused.body.error, "This paste takes out items with 4 answers. Confirm to save it anyway.");
+    assert.equal(refused.body.error, "This paste takes out an item with 2 answers. Confirm to save it anyway.");
     assert.equal(w.everything(), before, "nothing written without the yes");
     await paste(3, markdown);
     assert.equal(answerOf(3).boxes.length, 0);
@@ -303,12 +313,12 @@ describe("2. a paste or a restore that changes the shape of an answer people hav
     const at = { ...params(2), saveId: found };
     const compared = await w.call("zach", R.compare.GET, at, { course: true, query: "?against=now" });
     assert.equal(compared.status, 200, JSON.stringify(compared.body));
-    assert.equal(compared.body.restore.answers, 2, "both boxes Chloe wrote in");
+    assert.equal(compared.body.restore.answers, 1, "Chloe, once, for the two boxes she wrote in");
     const before = w.everything();
     const refused = await w.call("zach", R.restore.POST, at, { course: true, body: { base: compared.body.restore.base } });
     assert.equal(refused.status, 409);
-    assert.equal(refused.body.error, RESTORE_WORDS.takesOut(2, 2));
-    assert.equal(refused.body.answers, 2);
+    assert.equal(refused.body.error, RESTORE_WORDS.takesOut(1, 1));
+    assert.equal(refused.body.answers, 1);
     assert.equal(w.everything(), before, "nothing written without the yes");
     await restore(2, found);
     assert.equal(answerOf(2).boxes.length, 0);
@@ -335,13 +345,13 @@ describe("2. a paste or a restore that changes the shape of an answer people hav
     const at = { groupId: B, weekId: "w03" };
     const read = await w.call("zach", R.groupPaste.POST, at, { course: true, body: { markdown } });
     assert.equal(read.status, 200, JSON.stringify(read.body));
-    assert.equal(read.body.answers, 3, "Chloe's three boxes");
+    assert.equal(read.body.answers, 1, "Chloe, once for her three boxes");
     const before = w.everything();
     const refused = await w.call("zach", R.groupPaste.PUT, at, { course: true, body: { markdown } });
     assert.equal(refused.status, 409);
-    assert.equal(refused.body.error, "This paste takes out items with 3 answers. Confirm to save it anyway.");
+    assert.equal(refused.body.error, "This paste takes out an item with 1 answer. Confirm to save it anyway.");
     assert.equal(w.everything(), before, "nothing written without the yes");
-    const saved = await w.call("zach", R.groupPaste.PUT, at, { course: true, body: { markdown, confirmAnswers: 3 } });
+    const saved = await w.call("zach", R.groupPaste.PUT, at, { course: true, body: { markdown, confirmAnswers: 1 } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.equal(answerOf(3, copyPath(3)).boxes.length, 0, "Group B's copy is one box");
     assert.equal(answerOf(3).boxes.length, 3, "the run's week keeps its boxes");
@@ -452,60 +462,132 @@ describe("3. the person sees the words they wrote before the boxes changed, and 
     const [first] = answerOf(2).boxes;
     await save(2, { boxes: { [first.id]: "K" } });
     const reading = await w.readingPage("rahul", "chloe", { week: "2" });
+    assert.equal(reading.to, null, "Rahul's reading view is drawn");
+    assert.ok(reading.text.includes("Written answer Answer started"), "it shows Chloe's answer as started");
     assert.ok(!reading.html.includes("shore should keep"), "Rahul reads no word of a draft before the session");
   });
 });
 
 // ---------------------------------------------------------------------------
-// 4. The same on a run a term's intake names
+// 4. Wherever the words sit: boxes the block no longer has
 // ---------------------------------------------------------------------------
 
-/** Tue 2 Feb 2027, noon: Spring Tuesdays told on 1 Feb, its week 1 session on Tue 9 Feb at 6pm. */
-const BEFORE_SPRING_WEEK_ONE = "2027-02-02T12:00:00Z";
+/** Wed 18 Nov, noon: after Group B's week 3 session (Tue 17 Nov, 6pm), so the first change after it keeps the version at the session. */
+const AFTER_WEEK_THREE = "2026-11-18T12:00:00Z";
 
-/** The world, with Spring 2027 beside it: the AGI Strategy intake names the Spring run, Mo is told a place in Spring Tuesdays, and week 1 has a written answer of one box. */
-function springSeed() {
-  const seed = writtenSeed();
-  const spring = intakeHubSeed();
-  for (const path of [`admissionRounds/${TERM}`, `courseRuns/${SPRING}`, `courseGroups/${TUESDAYS}`, `courseEnrolments/${SPRING}__mo`, "users/mo", "users/fern"]) {
-    seed[path] = spring[path];
-  }
-  seed[`courseRuns/${SPRING}/weeks/w01`] = { ...structuredClone(seed[weekPath(2)]), weekNumber: 1 };
-  return seed;
-}
+/** Chloe's row for week 3, its boxes as stored (none when it holds none). */
+const rowBoxes = () => w.world.db.read(w.rowPath("chloe", 3))?.boxes ?? null;
 
-describe("4. a run a term's intake names: the same", () => {
-  test("the paste asks with the count, Mo's next keystroke keeps the words, and Mo's own rows carry them", async () => {
-    w.reset(springSeed());
-    w.at(BEFORE_SPRING_WEEK_ONE);
-    const at = { runId: SPRING, weekId: "w01" };
-    const wrote = await w.call("mo", w.routes.write.PUT, { runId: SPRING, answerId: ONE_BOX.id }, { course: true, body: { weekId: "w01", text: ONE_BOX_WORDS } });
-    assert.equal(wrote.status, 200, JSON.stringify(wrote.body));
-    const stored = w.world.db.read(`courseRuns/${SPRING}/weeks/w01`);
-    const swap = (block) => (block.type === "writtenAnswer" ? intoBoxes(block) : block);
-    const blocks = stored.blocks.map((block) => (block.type === "part" ? { ...block, blocks: block.blocks.map(swap) } : swap(block)));
-    const markdown = weekToMarkdown({ weekNumber: 1, title: stored.title, blocks }, { dayBeforeTime: "12:00" });
-    const read = await w.call("zach", R.paste.POST, at, { course: true, body: { markdown } });
-    assert.equal(read.status, 200, JSON.stringify(read.body));
-    assert.equal(read.body.answers, 1, "Mo, who wrote in the one box");
-    const before = w.everything();
-    assert.equal((await w.call("zach", R.paste.PUT, at, { course: true, body: { markdown } })).status, 409);
-    assert.equal(w.everything(), before, "nothing written without the yes");
-    assert.equal((await w.call("zach", R.paste.PUT, at, { course: true, body: { markdown, confirmAnswers: 1 } })).status, 200);
-    const [first] = answerOf(1, `courseRuns/${SPRING}/weeks/w01`).boxes;
-    const typed = await w.call("mo", w.routes.write.PUT, { runId: SPRING, answerId: ONE_BOX.id }, { course: true, body: { weekId: "w01", boxes: { [first.id]: "K" } } });
-    assert.equal(typed.status, 200, JSON.stringify(typed.body));
-    const row = w.world.db.read(`courseExerciseResponses/${SPRING}__mo__w01__${ONE_BOX.id}`);
-    assert.ok(storedWords(row).includes(ONE_BOX_WORDS), JSON.stringify(row));
-    // The write's own answer, and Mo's rows as the week page reads them, carry the words kept.
-    assert.deepEqual(typed.body.response.written.keptShape, { text: ONE_BOX_WORDS, boxes: null, savedAt: new Date(BEFORE_SPRING_WEEK_ONE).toISOString() });
-    w.world.user = w.sessionOf("mo");
-    w.world.course = true;
-    const own = await w.routes.myExercises.GET(new Request("https://naisi.invalid/api?week=1"), { params: Promise.resolve({ runId: SPRING }) });
-    w.world.course = false;
-    assert.equal(own.status, 200);
-    const mine = own.body.responses.find((each) => each.exerciseId === ONE_BOX.id);
-    assert.equal(mine.written.keptShape.text, ONE_BOX_WORDS);
+/** Week 3's Markdown with the box `id` dropped from its written answer, the rest as stored. */
+const dropping = (id) => markdownWith(3, (answer) => ({ ...answer, boxes: answer.boxes.filter((box) => box.id !== id) }));
+
+/** Week 3's own Markdown as it is stored now, box ids and all: what an admin would paste back. */
+const asStored = () => markdownWith(3, (answer) => answer);
+
+/** Every box week 3's answer asks for now, emptied: what the page sends when the person empties all they can see. */
+const emptiedBoxes = () => Object.fromEntries(answerOf(3).boxes.map((box) => [box.id, ""]));
+
+describe("4. wherever the words sit: boxes the block no longer has are asked about, kept and shown", () => {
+  test("labelled boxes, one box, and labelled boxes again from the original Markdown: asked at each paste, every word kept, shown, and kept when the new boxes are emptied", async () => {
+    await save(3, { boxes: BOX_WORDS });
+    const original = asStored();
+    const first = await paste(3, markdownWith(3, intoOneBox));
+    assert.equal(first.read.answers, 1, "the first paste asks: Chloe, once");
+    assert.deepEqual(rowBoxes(), BOX_WORDS, "after the first paste the words are where they were");
+    const second = await paste(3, original);
+    assert.equal(second.read.answers, 1, "the second paste asks too: her words sit in boxes it no longer has");
+    assert.deepEqual(
+      second.read.removed.filter((item) => item.answers > 0).map((item) => [item.id, item.label, item.answers]),
+      [[BOXES.id, "Your plan for the lighthouse, in three parts. (in a box it no longer has)", 1]],
+    );
+    const fresh = answerOf(3).boxes.map((box) => box.id);
+    assert.equal(fresh.length, 3);
+    assert.ok(fresh.every((id) => !(id in BOX_WORDS)), "the boxes came back under new ids");
+    assert.deepEqual(rowBoxes(), BOX_WORDS, "after the second paste the words are still where they were");
+    shownAbove((await w.weekPage("chloe", 3)).text, Object.values(BOX_WORDS), "before the next save");
+    // Her first act: she empties every box she can see.
+    await save(3, { boxes: emptiedBoxes() });
+    const row = assertKept(3, Object.values(BOX_WORDS), "the new boxes emptied as the first act");
+    assert.equal(row.words, 0);
+    assert.deepEqual(row.boxes ?? {}, {}, "the old boxes are taken off once kept");
+    assert.deepEqual(row.earlierVersions.map((version) => [version.boxes, version.reasons]), [[BOX_WORDS, ["shape"]]]);
+    shownAbove((await w.weekPage("chloe", 3)).text, Object.values(BOX_WORDS), "after emptying");
+  });
+
+  test("the same round trip typed in and then emptied: the old boxes are kept at the keystroke, and stay kept when the new box is emptied", async () => {
+    await save(3, { boxes: BOX_WORDS });
+    const original = asStored();
+    await paste(3, markdownWith(3, intoOneBox));
+    await paste(3, original);
+    const [first] = answerOf(3).boxes;
+    await save(3, { boxes: { [first.id]: "Z" } });
+    assert.deepEqual(rowBoxes(), { [first.id]: "Z" }, "the old boxes are taken off once kept, the new one written");
+    assertKept(3, [...Object.values(BOX_WORDS), "Z"], "the keystroke");
+    shownAbove((await w.weekPage("chloe", 3)).text, Object.values(BOX_WORDS), "after the keystroke");
+    await save(3, { boxes: emptiedBoxes() });
+    assertKept(3, Object.values(BOX_WORDS), "the new box emptied");
+    shownAbove((await w.weekPage("chloe", 3)).text, Object.values(BOX_WORDS), "after emptying");
+  });
+
+  test("a box dropped from labelled boxes: emptying every box they can see as their first act keeps the row, the dropped box's words, and shows them", async () => {
+    await save(3, { boxes: BOX_WORDS });
+    const { read } = await paste(3, dropping("wb-next"));
+    assert.equal(read.answers, 1, "Chloe, once: her words sit in a box it no longer has");
+    assert.deepEqual(rowBoxes(), BOX_WORDS, "after the paste the words are where they were");
+    shownAbove((await w.weekPage("chloe", 3)).text, BOX_WORDS["wb-next"], "before the next save");
+    await save(3, { boxes: emptiedBoxes() });
+    const row = assertKept(3, Object.values(BOX_WORDS), "the boxes she can see emptied as the first act");
+    assert.deepEqual(row.boxes ?? {}, {});
+    shownAbove((await w.weekPage("chloe", 3)).text, BOX_WORDS["wb-next"], "after emptying");
+  });
+
+  test("a box dropped, with an earlier version already on the row: the words saved since are kept when the boxes they can see are emptied", async () => {
+    await save(3, { boxes: BOX_WORDS });
+    // After the session, a change keeps the version at the session; the box later dropped holds words only the row has.
+    w.at(AFTER_WEEK_THREE);
+    await save(3, { boxes: { ...BOX_WORDS, "wb-next": "Write to the harbour office today" } });
+    assert.equal(w.world.db.read(w.rowPath("chloe", 3)).earlierVersions.length, 1, "the version at the session");
+    await paste(3, dropping("wb-next"));
+    await save(3, { boxes: emptiedBoxes() });
+    const row = assertKept(3, ["Write to the harbour office today", ...Object.values(BOX_WORDS)], "the boxes she can see emptied");
+    assert.deepEqual(row.earlierVersions.map((version) => version.reasons), [["session"], ["shape"]]);
+  });
+
+  test("labelled boxes, one box and labelled boxes again, with an earlier version already on the row: the words saved since are kept when the new boxes are emptied", async () => {
+    await save(3, { boxes: BOX_WORDS });
+    w.at(AFTER_WEEK_THREE);
+    await save(3, { boxes: { ...BOX_WORDS, "wb-what": "Mending the old lens twice" } });
+    const original = asStored();
+    await paste(3, markdownWith(3, intoOneBox));
+    await paste(3, original);
+    await save(3, { boxes: emptiedBoxes() });
+    assertKept(3, ["Mending the old lens twice", ...Object.values(BOX_WORDS)], "the new boxes emptied");
+  });
+
+  test("labelled boxes to one box, emptied as the first act: the row stays, every box's words are kept and shown", async () => {
+    await save(3, { boxes: BOX_WORDS });
+    await paste(3, markdownWith(3, intoOneBox));
+    await save(3, { text: "" });
+    const row = assertKept(3, Object.values(BOX_WORDS), "the one box emptied as the first act");
+    assert.equal("boxes" in row, false, "the labelled boxes go once kept");
+    assert.equal(row.text, "");
+    shownAbove((await w.weekPage("chloe", 3)).text, Object.values(BOX_WORDS), "after emptying");
+  });
+
+  test("back in the first shape with its box empty, the words kept from it are drawn above as well", async () => {
+    w.at(BEFORE_WEEK_TWO);
+    await save(2, { text: ONE_BOX_WORDS });
+    await paste(2, markdownWith(2, intoBoxes));
+    const boxes = Object.fromEntries(answerOf(2).boxes.map((box, i) => [box.id, `Box ${i + 1}: a keeper by the shore`]));
+    await save(2, { boxes });
+    await restore(2, await saveOf(2, "found"));
+    // The one box is empty: the boxes still on the row, and the one box's words kept from before, both above it.
+    shownAbove((await w.weekPage("chloe", 2)).text, [...Object.values(boxes), ONE_BOX_WORDS], "back in one box");
+    await save(2, { text: "Back in one box" });
+    const page = await w.weekPage("chloe", 2);
+    shownAbove(page.text, Object.values(boxes), "with words in the box again");
+    const above = page.text.slice(page.text.indexOf(BEFORE_THE_CHANGE), page.text.indexOf("Your answer"));
+    assert.ok(!above.includes(ONE_BOX_WORDS), "the one box's earlier words are drawn only while it is empty");
   });
 });
 
@@ -513,21 +595,22 @@ describe("4. a run a term's intake names: the same", () => {
 // 5. The rule itself: when a version is owed for a shape, and the cap
 // ---------------------------------------------------------------------------
 
-describe("5. a version is owed for a shape only where the words are in the other one, and is the last to give way at the cap", () => {
-  test("owed to a written answer whose words are in the other shape; never to a reflection or a fill-in box, nor with nothing written", async () => {
+describe("5. a version is owed only where words sit where the block no longer asks, and is the last to give way at the cap", () => {
+  test("owed to a written answer whose words sit where its block no longer asks; never to a reflection or a fill-in box, nor with nothing written", async () => {
     const { versionOwed } = await w.loadTs("lib/courses/weekWork/versions.ts");
     const savedAt = new Date("2026-11-08T12:00:00Z");
     const piece = (over) => ({ text: "", boxes: null, words: 0, savedAt, firstSentAt: null, sentAt: null, earlierVersions: [], ...over });
     const owed = (prior, asked) => versionOwed({ prior, dueAt: null, reviewedSavedAt: null, now: new Date("2026-11-08T13:00:00Z"), asked });
     const inOneBox = piece({ text: "Words in one box.", words: 4 });
     const inBoxes = piece({ boxes: { "wb-a": "Words in a box." }, words: 4 });
-    assert.deepEqual(owed(inOneBox, "boxes"), ["shape"]);
-    assert.deepEqual(owed(inBoxes, "oneBox"), ["shape"]);
-    assert.deepEqual(owed(inOneBox, "oneBox"), [], "the same shape owes nothing");
-    assert.deepEqual(owed(inBoxes, "boxes"), []);
-    assert.deepEqual(owed(inOneBox, undefined), [], "a reflection or a fill-in box never says what it asks for");
-    assert.deepEqual(owed(piece({ boxes: {} }), "oneBox"), [], "nothing written is nothing to keep");
-    assert.deepEqual(owed(null, "boxes"), []);
+    assert.deepEqual(owed(inOneBox, ["wb-a"]), ["shape"], "one box, where labelled boxes are asked");
+    assert.deepEqual(owed(inBoxes, []), ["shape"], "labelled boxes, where one box is asked");
+    assert.deepEqual(owed(inBoxes, ["wb-b"]), ["shape"], "a box the block no longer has");
+    assert.deepEqual(owed(inOneBox, []), [], "where it asks, nothing is owed");
+    assert.deepEqual(owed(inBoxes, ["wb-a", "wb-b"]), []);
+    assert.deepEqual(owed(inOneBox, undefined), [], "a reflection or a fill-in box never says where it asks");
+    assert.deepEqual(owed(piece({ boxes: { "wb-a": "  " } }), ["wb-b"]), [], "nothing written is nothing to keep");
+    assert.deepEqual(owed(null, ["wb-a"]), []);
   });
 
   test("at the cap, a version kept for a shape stays and the oldest other version gives way", async () => {
@@ -542,5 +625,78 @@ describe("5. a version is owed for a shape only where the words are in the other
     // An ordinary oldest version gives way itself, as it always has.
     const plain = withEarlierVersion(full(["sent"]), version(MAX_EARLIER_VERSIONS, ["sent"]));
     assert.equal(plain[0].text, "Version 1");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. The older exercises: switched between a text and a link answer
+// ---------------------------------------------------------------------------
+
+/** Chloe's answer to week 1's older exercise, `x1` (seeded as text, sent and not yet given a verdict). */
+const X1 = `courseExerciseResponses/${RUN.agi}__chloe__w01__x1`;
+
+/** An author switches week 1's exercise `x1` to `type`, as the older week editor does. */
+function switchExercise(type) {
+  const week = w.world.db.read(weekPath(1));
+  w.world.db.seed(weekPath(1), { ...week, exercises: week.exercises.map((exercise) => (exercise.id === "x1" ? { ...exercise, responseType: type } : exercise)) });
+}
+
+/** Chloe saves `x1` as she types, as the week page sends it. */
+async function saveExercise(body) {
+  const answer = await w.call("chloe", w.routes.submit.POST, { runId: RUN.agi, exerciseId: "x1" }, { course: true, body: { weekId: "w01", ...body } });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  return answer.body.response;
+}
+
+/** What every reader of `x1` sends: Chloe's own rows, her group's queue, and the review's answer. */
+async function readersOfX1() {
+  const own = (await w.ownRowsOf("chloe", 1)).body.responses.find((row) => row.exerciseId === "x1");
+  const queue = await w.call("rahul", w.routes.queue.GET, { groupId: B }, { course: true, query: "?week=1" });
+  assert.equal(queue.status, 200, JSON.stringify(queue.body));
+  const queued = queue.body.rows.flatMap((person) => person.responses).find((row) => row.id === X1.split("/")[1]);
+  const verdict = await w.call("rahul", w.routes.verdict.POST, { responseId: X1.split("/")[1] }, { course: true, body: { reviewStatus: "seen" } });
+  assert.equal(verdict.status, 200, JSON.stringify(verdict.body));
+  return [own, queued, verdict.body.response].map((row) => ({ text: row.text, linkUrl: row.linkUrl }));
+}
+
+describe("6. an older exercise switched between a text and a link answer keeps the other kind, and sends only the kind asked", () => {
+  test("an older exercise switched from a text to a link answer: the next save keeps the text on the row, and every reader sends only the link", async () => {
+    assert.equal(w.world.db.read(X1).text, "chloe wrote this.");
+    switchExercise("link");
+    const echo = await saveExercise({ linkUrl: "https://example.com/lamp-notes" });
+    assert.deepEqual([echo.text, echo.linkUrl], [null, "https://example.com/lamp-notes"]);
+    const row = w.world.db.read(X1);
+    assert.equal(row.text, "chloe wrote this.", "her written answer stays on the row");
+    assert.equal(row.linkUrl, "https://example.com/lamp-notes");
+    assert.equal(row.responseType, "link");
+    for (const read of await readersOfX1()) assert.deepEqual(read, { text: null, linkUrl: "https://example.com/lamp-notes" });
+  });
+
+  test("an older exercise switched from a link to a text answer: the next save keeps the link on the row, and every reader sends only the text", async () => {
+    switchExercise("link");
+    const asLink = { ...w.world.db.read(X1), responseType: "link", linkUrl: "https://example.com/first-notes" };
+    delete asLink.text;
+    w.world.db.seed(X1, asLink);
+    switchExercise("text");
+    const echo = await saveExercise({ text: "Lamps need keepers who stay." });
+    assert.deepEqual([echo.text, echo.linkUrl], ["Lamps need keepers who stay.", null]);
+    const row = w.world.db.read(X1);
+    assert.equal(row.linkUrl, "https://example.com/first-notes", "her link stays on the row");
+    assert.equal(row.text, "Lamps need keepers who stay.");
+    for (const read of await readersOfX1()) assert.deepEqual(read, { text: "Lamps need keepers who stay.", linkUrl: null });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The store these suites run on
+// ---------------------------------------------------------------------------
+
+describe("7. the store these suites run on writes a merged empty map as Firestore does", () => {
+  test("a merged empty map replaces the field; a merged map with keys goes into it key by key", async () => {
+    w.world.db.seed("probe/one", { boxes: { a: "One", b: "Two" }, kept: "Untouched" });
+    await w.world.db.collection("probe").doc("one").set({ boxes: { c: "Three" } }, { merge: true });
+    assert.deepEqual(w.world.db.read("probe/one"), { boxes: { a: "One", b: "Two", c: "Three" }, kept: "Untouched" });
+    await w.world.db.collection("probe").doc("one").set({ boxes: {} }, { merge: true });
+    assert.deepEqual(w.world.db.read("probe/one"), { boxes: {}, kept: "Untouched" }, "an empty map overwrites every key under it");
   });
 });

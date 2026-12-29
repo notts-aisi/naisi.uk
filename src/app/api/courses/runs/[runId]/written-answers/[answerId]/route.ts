@@ -46,7 +46,7 @@ import {
   weekStateIn,
 } from "@/lib/courses/weekWork/own";
 import { workClosesAt } from "@/lib/courses/weekWork/closes";
-import { sameWords } from "@/lib/courses/weekWork/versions";
+import { holdsAny, sameWords, wordsElsewhere } from "@/lib/courses/weekWork/versions";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
 
@@ -88,15 +88,22 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
  * answer emptied when a version is owed keeps its row, empty, for that
  * version. A save that changes nothing writes nothing.
  *
- * A BLOCK THAT CHANGED SHAPE UNDER THE WORDS. A paste or a restore of the
- * week can turn an answer of one box into labelled boxes, or back, after
- * people have written in it. Their words stay in the field of the old shape
- * until they next save, and that save writes the other field: so the first
- * save in the new shape keeps the old shape's words as an earlier version
- * (`shape`) in the same write, an emptied box included, and only then does
- * the old field go. The words are never dropped by the person's next save
- * or by emptying the new box. Their writer sees them above the box
- * (`keptShape` on the wire); who else reads an earlier version is unchanged.
+ * A BLOCK THAT CHANGED UNDER THE WORDS. A paste or a restore of the week can
+ * turn an answer of one box into labelled boxes or back, drop a labelled
+ * box, or bring labelled boxes back under new ids, after people have written
+ * in it. Their words stay where they were until they next save, and that
+ * save writes only where the block asks now. So when the row holds words
+ * anywhere else (`wordsElsewhere`: the one box while it asks for boxes, any
+ * box while it asks for one, a box id it no longer has), the save keeps the
+ * row's words as an earlier version (`shape`) in the same write, an emptied
+ * box included, and only then takes those places off: each place goes only
+ * when it holds no words or the version this write keeps holds them. No
+ * empty map is ever written over boxes, and the row is never deleted while
+ * it holds words nobody has kept. Such a version is the last to go at the
+ * cap: the bound that can still drop it is the row's size, reached only
+ * after about a dozen such versions on one answer. Their writer sees the
+ * words above the box (`keptShapes` on the wire); who else reads an earlier
+ * version is unchanged.
  *
  * THE LOG: the first save of a writing spell, and an emptied answer, go in
  * the work log (`courseWorkLog`).
@@ -115,6 +122,16 @@ function holdsWords(value: unknown): boolean {
   if (typeof value === "string") return value.trim() !== "";
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   return Object.values(value as Record<string, unknown>).some((words) => typeof words === "string" && words.trim() !== "");
+}
+
+/** A row's stored boxes, box id to words, or none. */
+function storedBoxesOf(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** `boxes` without `ids`. */
+function withoutIds(boxes: Record<string, unknown>, ids: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(boxes).filter(([boxId]) => !ids.includes(boxId)));
 }
 
 /** Thrown out of the transaction to refuse with a status. */
@@ -241,9 +258,8 @@ export async function PUT(
   }
   const words = answerWords(text, boxes);
   const limit = answer.words?.max ?? null;
-  // The shape the block asks for now, which the row's words may not be in, and the field of the other.
-  const asked = answer.boxes.length > 0 ? "boxes" : "oneBox";
-  const otherField: "text" | "boxes" = boxes ? "text" : "boxes";
+  // Where the block asks for words now: its labelled boxes' ids, none for an answer of one box.
+  const asked = answer.boxes.map((box) => box.id);
 
   const id = exerciseResponseId(runId, actor.uid, weekId, answerId);
   const ref = db.collection("courseExerciseResponses").doc(id);
@@ -272,18 +288,26 @@ export async function PUT(
       const alreadySent = record?.firstSentAt != null;
       // A save that changes nothing writes nothing: the words' last save stays their version's mark.
       if (record && sameWords(record, { text, boxes, words })) return prior;
-      // The first change across a line keeps the words it replaces, and so does the first in a shape they are not in.
+      // The first change across a line keeps the words it replaces, and so does the first while words sit where the block no longer asks.
       const kept = versionsToKeep({ prior: record ? answerPiece(record) : null, itemId: answerId, standing: week, now: clock, asked });
       const keptList = kept?.list ?? record?.earlierVersions ?? [];
-      // The other shape's field goes only when nothing in it is lost: its words kept by this write, or none.
-      const otherGoes = prior !== null && otherField in prior && (kept?.reasons.includes("shape") === true || !holdsWords(prior[otherField]));
+      // A place on the row goes only when nothing in it is lost: it holds no words, or the version this write keeps holds them.
+      const version = kept ? kept.list[kept.list.length - 1] : null;
+      const goes = (stored: unknown, inVersion: string | undefined) => !holdsWords(stored) || inVersion === stored;
+      const storedBoxes = storedBoxesOf(prior?.boxes);
+      const textGoes = prior !== null && "text" in prior && goes(prior.text, version && !version.boxes ? version.text : undefined);
+      const boxIdsGo = Object.keys(storedBoxes).filter((boxId) => goes(storedBoxes[boxId], version?.boxes?.[boxId]));
+      // The boxes the block no longer has, each taken off once its words are kept; for an answer of one box, all of them.
+      const goneIds = boxIdsGo.filter((boxId) => !asked.includes(boxId));
+      const boxesGo = prior !== null && "boxes" in prior && boxIdsGo.length === Object.keys(storedBoxes).length;
+      const heldElsewhere = prior !== null && holdsAny(wordsElsewhere(prior, asked));
 
       if (words === 0) {
         if (alreadySent) throw new AnswerError(ANSWER_SENT_CANNOT_EMPTY, 400);
         if (!prior) return null;
         logWork(tx, db, { ...logged, kind: "cleared" });
-        // Nothing written is nothing stored, unless an earlier version is kept on the row.
-        if (keptList.length === 0) {
+        // Nothing written is nothing stored, unless an earlier version is kept on the row, or words sit where nothing could keep them.
+        if (keptList.length === 0 && !heldElsewhere) {
           tx.delete(ref);
           return null;
         }
@@ -292,12 +316,17 @@ export async function PUT(
           earlierVersions: storedEarlierVersions(keptList),
           updatedAt: FieldValue.serverTimestamp(),
         };
-        if (boxes) emptied.boxes = {};
-        else emptied.text = "";
-        if (otherGoes) emptied[otherField] = FieldValue.delete();
+        // Their own boxes emptied, and the boxes the block no longer has once kept: each by its id, never an empty map.
+        const emptiedIds = boxes ? Object.keys(storedBoxes).filter((boxId) => asked.includes(boxId) || goneIds.includes(boxId)) : [];
+        if (emptiedIds.length > 0) emptied.boxes = Object.fromEntries(emptiedIds.map((boxId) => [boxId, FieldValue.delete()]));
+        if (!boxes) emptied.text = "";
+        if (boxes && textGoes) emptied.text = FieldValue.delete();
+        if (!boxes && boxesGo) emptied.boxes = FieldValue.delete();
         tx.set(ref, emptied, { merge: true });
         const after: Record<string, unknown> = { ...prior, ...emptied, updatedAt: new Date() };
-        if (otherGoes) delete after[otherField];
+        if ("boxes" in prior) after.boxes = withoutIds(storedBoxes, emptiedIds);
+        if (boxes && textGoes) delete after.text;
+        if (!boxes && boxesGo) delete after.boxes;
         return after;
       }
       // The top of the range is a limit for what was sent, and for every change to it after.
@@ -320,13 +349,13 @@ export async function PUT(
         reviewStatus: "unreviewed",
         updatedAt: FieldValue.serverTimestamp(),
       };
-      // One shape at a time: the other field goes, where the row holds it and nothing in it is lost.
+      // Only where the block asks: the other field, and each box it no longer has, go once nothing in them is lost.
       if (boxes) {
-        write.boxes = boxes;
-        if (otherGoes) write.text = FieldValue.delete();
+        write.boxes = { ...boxes, ...Object.fromEntries(goneIds.map((boxId) => [boxId, FieldValue.delete()])) };
+        if (textGoes) write.text = FieldValue.delete();
       } else {
         write.text = text;
-        if (otherGoes) write.boxes = FieldValue.delete();
+        if (boxesGo) write.boxes = FieldValue.delete();
       }
       if (kept) write.earlierVersions = storedEarlierVersions(kept.list);
       if (alreadySent) {
@@ -342,7 +371,9 @@ export async function PUT(
       tx.set(ref, write, { merge: true });
       // What the row holds once written, for the echo: the stamps are this moment's.
       const after: Record<string, unknown> = { ...(prior ?? {}), ...write, updatedAt: now };
-      if (otherGoes) delete after[otherField];
+      if (boxes) after.boxes = { ...withoutIds(storedBoxes, goneIds), ...boxes };
+      if (boxes && textGoes) delete after.text;
+      if (!boxes && boxesGo) delete after.boxes;
       if (write.editedAt) after.editedAt = now;
       if (kept) after.earlierVersions = kept.list;
       if (!alreadySent && !prior) after.submittedAt = null;

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { answersOnRemoved, oneBoxesTakenOut } from "@/lib/courses/weekPaste";
+import { answersOnRemoved, answersTakenOut } from "@/lib/courses/weekPaste";
 import { weekItems, type WeekBlock, type WeekItem } from "../weekBlocks/model";
 import { compareWeeks, comparisonLine, type WeekComparison, type WeekVersion } from "./compare";
 
@@ -15,19 +15,26 @@ import { compareWeeks, comparisonLine, type WeekComparison, type WeekVersion } f
  * the count first, as a paste does (`unconfirmedAnswers`).
  */
 
-/**
- * The items `current` has that `restored` does not: what a restore would
- * take out, with the one box of a written answer it brings back as labelled
- * boxes (`oneBoxesTakenOut`), as a paste counts it.
- */
+/** The items `current` has that `restored` does not: what a restore would take out. */
 export function itemsARestoreTakesOut(current: readonly WeekBlock[], restored: readonly WeekBlock[]): WeekItem[] {
   const kept = new Set(weekItems(restored).map((item) => item.id));
-  return [...weekItems(current).filter((item) => !kept.has(item.id)), ...oneBoxesTakenOut(current, restored)];
+  return weekItems(current).filter((item) => !kept.has(item.id));
 }
 
-/** Answers on some items, by id, summed: what the paste counts on what it removes. */
-export async function answersOn(db: Firestore, runId: string, weekId: string, items: readonly WeekItem[]): Promise<{ total: number; byItem: Map<string, number> }> {
-  const byItem = await answersOnRemoved(db, runId, weekId, items);
+/**
+ * Answers on some items, by id, summed: what the paste counts on what it
+ * removes. With `after` (the week as a restore would leave it), also what
+ * people wrote where its written answers no longer ask, each added to
+ * `items` as one item per answer, as a paste counts it (`answersTakenOut`).
+ */
+export async function answersOn(
+  db: Firestore,
+  runId: string,
+  weekId: string,
+  items: WeekItem[],
+  after: readonly WeekBlock[] | null = null,
+): Promise<{ total: number; byItem: Map<string, number> }> {
+  const byItem = after ? await answersTakenOut(db, runId, weekId, items, after) : await answersOnRemoved(db, runId, weekId, items);
   return { total: [...byItem.values()].reduce((sum, n) => sum + n, 0), byItem };
 }
 

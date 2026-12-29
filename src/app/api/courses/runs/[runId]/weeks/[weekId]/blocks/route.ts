@@ -11,8 +11,8 @@ import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
 import { EDIT_REFUSAL, HISTORY_WORDS } from "@/lib/courses/weekEdit/words";
 import {
-  answersOnRemoved,
-  answersOutsideBoxes,
+  answersOnRemovedItems,
+  answersTakenOut,
   holdersFor,
   pasteAnswer,
   pasteBodyOf,
@@ -194,7 +194,7 @@ export async function POST(req: Request, ctx: Params) {
   const read = readAgainst(sent, loaded);
   // Who holds a pack is counted among every row of the run, as the answers are.
   const [counts, holders, sentBy] = await Promise.all([
-    answersOnRemoved(db, gated.runId, gated.weekId, read.removed),
+    answersTakenOut(db, gated.runId, gated.weekId, read.removed, read.blocks),
     holdersFor(db, gated.runId, read, null),
     readSentAnswers(db, gated.runId, gated.weekId),
   ]);
@@ -214,7 +214,8 @@ export async function POST(req: Request, ctx: Params) {
     ...answer,
     kinds: kindsIn(read.blocks),
     comparison,
-    comparisonLine: comparisonLine(comparison, answer.answers),
+    // The line's "kept with the people who wrote them" counts the answers on what it removes, nothing else.
+    comparisonLine: comparisonLine(comparison, answersOnRemovedItems(read.removed, counts)),
   });
 }
 
@@ -239,7 +240,7 @@ export async function PUT(req: Request, ctx: Params) {
   const read = readAgainst(sent, loaded);
   // The save is decided by the paste and the answers it takes out alone; a
   // refusal, which the page shows as its check, counts who holds a pack too.
-  const counts = await answersOnRemoved(db, gated.runId, gated.weekId, read.removed);
+  const counts = await answersTakenOut(db, gated.runId, gated.weekId, read.removed, read.blocks);
   let answer = pasteAnswer(read, counts, loaded.dayBeforeTime, new Map(), true);
   const unconfirmed = unconfirmedAnswers(answer, sent.confirmAnswers);
   if (read.problems.length > 0 || unconfirmed) {
@@ -266,8 +267,8 @@ export async function PUT(req: Request, ctx: Params) {
       kind: "paste",
       now: new Date(),
       reach: reach.saveReach,
-      // Words in a written answer's boxes that go are asked about, never counted here: the notice says what it said.
-      work: { ticks: kept.ticks, answers: kept.answers, takenOut: answersOutsideBoxes(read.removed, counts) },
+      // What people wrote where a written answer no longer asks is asked about, never counted here: the notice says what it said.
+      work: { ticks: kept.ticks, answers: kept.answers, takenOut: answersOnRemovedItems(read.removed, counts) },
       build: (stored) => {
         // What is saved is what was read: a week made, or changed, since is read again.
         if (stored.exists !== loaded.exists || blocksMark(stored.blocks) !== readAgainstMark) {

@@ -177,9 +177,13 @@ export type CourseExerciseResponseDoc = {
    * the review queue renders without re-reading the week doc.
    */
   responseType: "text" | "link";
-  /** Present iff responseType === "text". Plain text (see module comment). */
+  /**
+   * The answer of a "text" exercise. Plain text (see module comment). Kept as
+   * it was when the exercise is switched to a link answer: read only through
+   * `exerciseAnswerFields`, which sends it only while the row is "text".
+   */
   text?: string;
-  /** Present iff responseType === "link". Passed `validateSubmissionUrl`. */
+  /** The answer of a "link" exercise. Passed `validateSubmissionUrl`. Kept, and read, the same way. */
   linkUrl?: string;
   submittedAt: Date | null;
   reviewStatus: ExerciseReviewStatus;
@@ -193,6 +197,23 @@ export type CourseExerciseResponseDoc = {
   reviewedAt?: Date | null;
   updatedAt?: Date | null;
 };
+
+/**
+ * The answer fields a row sends to anybody: for an exercise's answer, only
+ * the kind its row's type names (`responseType`), so the other kind's words,
+ * left on the row when an author switches the exercise between a text and a
+ * link answer, travel nowhere; every other kind of row (a reflection, a
+ * fill-in box, a task, a link box) as stored.
+ */
+export function exerciseAnswerFields(
+  doc: Pick<CourseExerciseResponseDoc, "kind" | "responseType" | "text" | "linkUrl">,
+): { text: string | null; linkUrl: string | null } {
+  if (doc.kind !== "exercise") return { text: doc.text ?? null, linkUrl: doc.linkUrl ?? null };
+  return {
+    text: doc.responseType === "text" ? (doc.text ?? null) : null,
+    linkUrl: doc.responseType === "link" ? (doc.linkUrl ?? null) : null,
+  };
+}
 
 /**
  * Deterministic doc id — one response per (run, member, week, exercise),

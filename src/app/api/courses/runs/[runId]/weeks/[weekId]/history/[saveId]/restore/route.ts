@@ -7,7 +7,7 @@ import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { answersOn, itemsARestoreTakesOut } from "@/lib/courses/weekEdit/restore";
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
 import { saveMarkOf } from "@/lib/courses/weekEdit/saveWeek";
-import { answersOutsideBoxes } from "@/lib/courses/weekPaste";
+import { answersOnRemovedItems } from "@/lib/courses/weekPaste";
 import { EDIT_REFUSAL, HISTORY_WORDS, RESTORE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, weekBlocksProblems } from "@/lib/courses/weekBlocks/model";
 import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
@@ -104,7 +104,7 @@ export async function POST(req: Request, ctx: Params) {
   if (problems.length > 0) return NextResponse.json({ error: problems[0] }, { status: 400 });
 
   const takesOut = itemsARestoreTakesOut(nowBlocks, version.blocks);
-  const counted = await answersOn(db, runId, weekId, takesOut);
+  const counted = await answersOn(db, runId, weekId, takesOut, version.blocks);
   if (counted.total > 0 && confirm !== counted.total) {
     const items = takesOut.filter((item) => (counted.byItem.get(item.id) ?? 0) > 0).length;
     return NextResponse.json({ error: RESTORE_WORDS.takesOut(counted.total, items), answers: counted.total }, { status: 409 });
@@ -124,8 +124,8 @@ export async function POST(req: Request, ctx: Params) {
     kind: "restore",
     now: new Date(),
     reach: reach.saveReach,
-    // Words in a written answer's boxes that go are asked about, never counted here: the notice says what it said.
-    work: { ticks: kept.ticks, answers: kept.answers, takenOut: answersOutsideBoxes(takesOut, counted.byItem) },
+    // What people wrote where a written answer no longer asks is asked about, never counted here: the notice says what it said.
+    work: { ticks: kept.ticks, answers: kept.answers, takenOut: answersOnRemovedItems(takesOut, counted.byItem) },
     build: (stored) => {
       // The week as stored now (its title, its summary and its blocks) is the week the page looked at, or nothing is written.
       if (saveMarkOf({ title: stored.doc?.title ?? "", summary: stored.doc?.summary ?? "", blocks: stored.blocks ?? [] }) !== base) {

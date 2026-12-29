@@ -7,7 +7,7 @@ import {
   normalizeCourseEnrolment,
   placementIsShownTo,
 } from "@/lib/firestore/courseEnrolments";
-import { isOwnBoxResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
+import { exerciseAnswerFields, isOwnBoxResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import {
   facilitatesOnRun,
@@ -355,8 +355,8 @@ export async function GET(
       weekNumber: week,
       exerciseId: doc.exerciseId,
       responseType: doc.responseType,
-      text: doc.text ?? null,
-      linkUrl: doc.linkUrl ?? null,
+      // The kind the exercise asks for alone: the other kind's words, kept on the row, travel nowhere.
+      ...exerciseAnswerFields(doc),
       submittedAt: iso(doc.submittedAt),
       reviewStatus: doc.reviewStatus,
       reviewerName: doc.reviewerUid

@@ -37,9 +37,11 @@ import type { WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
  * the URL check (`validateSubmissionUrl`) is string parsing rules cannot do at
  * all. So the definition is read here, the type is ASSERTED onto the stored doc
  * from the definition, and a client-sent type is never consulted. The field
- * belonging to the other type is deleted on every write, so an author flipping
- * an exercise from text to link cannot leave a stale answer of the wrong kind
- * behind.
+ * belonging to the other type is left on the row as it is: an author flipping
+ * an exercise from text to link (or back) never deletes what the person wrote
+ * under the other kind. Every reader sends and shows one field, the kind the
+ * row's type names (`exerciseAnswerFields` in `courseExercises.ts`), so the
+ * other kind's words travel nowhere: kept, read by nobody.
  *
  * WHICH week doc is the MEMBER's, resolved group-first through
  * `groupResolve.ts` (V2-3) — their group's fork when their facilitator has
@@ -458,12 +460,11 @@ export async function POST(
         reviewStatus: "unreviewed",
         updatedAt: FieldValue.serverTimestamp(),
       };
+      // Only the kind the exercise asks for: the other kind's words stay on the row, as they are.
       if (exercise.responseType === "text") {
         write.text = text ? text : FieldValue.delete();
-        write.linkUrl = FieldValue.delete();
       } else {
         write.linkUrl = linkUrl ? linkUrl : FieldValue.delete();
-        write.text = FieldValue.delete();
       }
       if (submit) {
         // Re-submitting an already-submitted-but-unreviewed row restamps it:

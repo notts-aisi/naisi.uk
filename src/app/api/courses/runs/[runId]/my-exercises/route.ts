@@ -9,7 +9,7 @@ import {
 } from "@/lib/firestore/courseEnrolments";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
-import { isTaskResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
+import { exerciseAnswerFields, isTaskResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { instantOf, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
@@ -293,8 +293,8 @@ export async function GET(
       // When their task was first finished: their own, to them alone.
       ...(doc.kind === "task" ? { finishedAt: iso(finishedById.get(doc.id) ?? null) } : {}),
       responseType: doc.responseType,
-      text: doc.text ?? null,
-      linkUrl: doc.linkUrl ?? null,
+      // An exercise's answer in the kind it asks for alone; every other row as stored.
+      ...exerciseAnswerFields(doc),
       submittedAt: iso(doc.submittedAt),
       reviewStatus: doc.reviewStatus,
       reviewerName: doc.reviewerUid

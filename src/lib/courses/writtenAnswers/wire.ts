@@ -42,13 +42,15 @@ export type WrittenAnswerWire = {
     sentAt: string | null;
   } | null;
   /**
-   * The writer's own words in a shape the answer was asked in before (one
-   * box, or labelled boxes), kept when their first save in a new shape
-   * replaced them (`shape` in `src/lib/courses/weekWork/versions.ts`): the
-   * newest such version, or null. Their own words, to them alone; the week
-   * page draws them above the box while the answer asks for another shape.
+   * The writer's own words kept because the block changed under them
+   * (`shape` in `src/lib/courses/weekWork/versions.ts`: their first save after
+   * a paste or a restore moved where the answer asks for words), each with
+   * when it was saved, oldest first; empty with none. Their own words, to
+   * them alone: the week page draws, above the box, the newest that sits
+   * where the answer no longer asks, and, while the box is empty, the newest
+   * that sits where it asks again.
    */
-  keptShape: { text: string; boxes: Record<string, string> | null; savedAt: string } | null;
+  keptShapes: Array<{ text: string; boxes: Record<string, string> | null; savedAt: string }>;
 };
 
 function iso(value: Date | null): string | null {
@@ -61,8 +63,6 @@ function iso(value: Date | null): string | null {
  */
 export function writtenAnswerWire(record: WrittenAnswerRecord, firstNames: ReadonlyMap<string, string>): WrittenAnswerWire {
   const nameOf = (uid: string) => (uid && firstNames.get(uid)) || "Your facilitator";
-  const shapes = record.earlierVersions.filter((version) => version.reasons.includes("shape"));
-  const shape = shapes[shapes.length - 1] ?? null;
   return {
     boxes: record.boxes,
     words: record.words,
@@ -80,7 +80,9 @@ export function writtenAnswerWire(record: WrittenAnswerRecord, firstNames: Reado
           sentAt: iso(record.feedback.sentAt),
         }
       : null,
-    keptShape: shape ? { text: shape.text, boxes: shape.boxes, savedAt: shape.savedAt.toISOString() } : null,
+    keptShapes: record.earlierVersions
+      .filter((version) => version.reasons.includes("shape"))
+      .map((version) => ({ text: version.text, boxes: version.boxes, savedAt: version.savedAt.toISOString() })),
   };
 }
 
