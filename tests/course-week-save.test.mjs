@@ -717,7 +717,7 @@ describe("5. the one question", () => {
   }
 
   test("several at once: the list in page order, the people on each, the total; nothing deleted; a restore brings every count back", async () => {
-    // Kofi has also ticked the pack he picked, and written in Part 5's plan.
+    // Kofi has also ticked the pack Kofi picked, and written in Part 5's plan.
     world.db.seed(`courseProgress/${RUN.agi}__kofi__pk-4`, { runId: RUN.agi, uid: "kofi", weekNumber: 3, itemKind: "material", itemId: "pk-4", completed: true, completedAt: T_WROTE });
     world.db.seed(`courseExerciseResponses/${RUN.agi}__kofi__w03__fb-1`, { runId: RUN.agi, uid: "kofi", weekId: "w03", exerciseId: "fb-1", kind: "fillIn", text: "Rain tomorrow." });
     const counts = {};
@@ -1353,7 +1353,7 @@ describe("12. a Save asks before anything a person made would stop being shown w
     world.db.beforeCommit = null;
     assert.deepEqual([refused.status, refused.body.error], [409, SAVE_WORDS.answerReshaped(1)]);
     assert.equal(pageAndHistory(), before, "nothing written");
-    assert.equal(world.db.read(typed).text, "Because it can lie.", "and Kofi's words are there, in the shape he wrote them");
+    assert.equal(world.db.read(typed).text, "Because it can lie.", "and Kofi's words are there, in the shape they were written");
   });
 
   test("a pick taken out of a Choose one that stays is warned about as a move is; a pack moved that nobody picked has no warning", async () => {
