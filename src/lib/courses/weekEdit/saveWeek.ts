@@ -21,6 +21,7 @@ import { timesWorkedOut } from "../weekBlocks/paste";
 import { safeSourceUrl } from "../weekBlocks/prose";
 import { hasSections } from "../weekBlocks/sections";
 import { answerDueSetBySection, settleWeekBlocks } from "../weekBlocks/settle";
+import { weekShape } from "../weekBlocks/thisWeekRows";
 import { SUMMARY_LONG, TITLE_EMPTY, TITLE_LONG } from "../weekSettings/words";
 import { compareWeeks, comparisonLine } from "./compare";
 import { READING_CHOICES, fingerprintOf, linkChanged, weekFingerprint, type ReadingChoice } from "./model";
@@ -479,10 +480,13 @@ export function ownDueOnSection(stored: readonly WeekBlock[], next: readonly Wee
   return null;
 }
 
-/** Whether the blocks bring a This week onto a week with sections that was not stored with one of its author's own. */
+/**
+ * Whether the blocks bring a This week onto a week with sections that was not
+ * stored with one of its author's own. Which shape a week is, the one reader
+ * of This week says (`weekShape`): "table" for a week carrying its own.
+ */
 function bringsThisWeek(stored: readonly WeekBlock[], next: readonly WeekBlock[]): boolean {
-  const hasOne = (blocks: readonly WeekBlock[]) => blocks.some((block) => block.type === "thisWeek");
-  return hasSections(next) && hasOne(next) && !hasOne(stored);
+  return hasSections(next) && weekShape(next) === "table" && weekShape(stored) !== "table";
 }
 
 /**

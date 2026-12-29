@@ -56,6 +56,10 @@ const READS_THE_TABLE = new Map([
   ["lib/courses/weekBlocks/found.ts", "the paste report's line for This week: a table found, worked out from the sections, or not in the Markdown"],
   ["lib/courses/weekEdit/compare.ts", "the history comparison of two versions of a week, which says when an author's table changed"],
   ["lib/courses/weekEdit/model.ts", "the in-place edit, which keeps an author's table as it is and follows a changed answer's range into its line (`followRange`)"],
+  [
+    "lib/courses/weekEdit/saveWeek.ts",
+    "the week editor's Save, which follows an id it gives anew into what an author's own table's rows cover (`followRenamed`), as the paste's merge does; whether a week carries its own table it asks `weekShape`",
+  ],
   ["features/applications/weeks/edit/WeekBlockView.tsx", "the lead's read-only view of one block, which draws an author's table as it is stored"],
   ["features/courses/weekBlocks/BlockWeek.tsx", "the week page drawing an author's own table row by row (`ThisWeekBox`); its counts ask the one function"],
   ["lib/applications/intakes/home/load.ts", "a different function of the same name: its own `thisWeekOf` is the staff home's sessions this week, not a week's table"],
