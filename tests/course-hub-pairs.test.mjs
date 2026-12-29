@@ -860,6 +860,10 @@ describe("6. who sees what, and every file that addresses the record", () => {
         ["src/lib/firestore/courseDeletion.ts", "destroying a run counts and deletes its records, by `runId`"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every record of that person's, by `uid`"],
+        [
+          "src/lib/courses/weekEdit/counts.ts",
+          "the week editor's Save counts how many people have a pair on a session in pairs it would stop showing, by one equality on the run: a number for the programme's lead or an admin, never whose, and nothing written",
+        ],
       ]),
       "addressing the pairs recorded for a session in pairs",
     );

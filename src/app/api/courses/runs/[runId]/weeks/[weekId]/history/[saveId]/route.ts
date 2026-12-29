@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { whenWords } from "@/lib/courses/weekEdit/editor";
 import { loadEditWeek, weekEditGate } from "@/lib/courses/weekEdit/gate";
 import { isSaveId, readWeekSaveById } from "@/lib/courses/weekEdit/history";
-import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { answersOn, compareWithAnswers, itemsARestoreTakesOut } from "@/lib/courses/weekEdit/restore";
+import { saveMarkOf } from "@/lib/courses/weekEdit/saveWeek";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -16,8 +16,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *            words (`compareWeeks`), the earlier of the two first, with the
  *            answers kept on whatever the later one took out. Against now it
  *            also says what restoring this save would take out and the
- *            answers on it, and the week's fingerprint a restore echoes
- *            (`restore`). Writes nothing.
+ *            answers on it, and the mark of the week as it stands now (its
+ *            title, its one-line summary and its blocks, `saveMarkOf`) that
+ *            a restore echoes (`restore.base`). Writes nothing.
  *
  * WHO: an admin or the lead of the programme that names the run
  * (`weekEditGate`). A save the week does not have is a 404.
@@ -61,7 +62,7 @@ export async function GET(req: Request, ctx: Params) {
     const takesOut = itemsARestoreTakesOut(nowBlocks, version.blocks);
     const counted = await answersOn(db, runId, weekId, takesOut);
     restore = {
-      base: weekFingerprint(nowBlocks),
+      base: saveMarkOf({ title: loaded.week.title, summary: loaded.week.summary, blocks: nowBlocks }),
       takesOut: takesOut.map((item) => ({ id: item.id, kind: item.kind, label: item.label, answers: counted.byItem.get(item.id) ?? 0 })),
       answers: counted.total,
     };

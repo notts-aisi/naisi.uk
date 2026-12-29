@@ -8,7 +8,8 @@ import type { AskedMap, AskedVersion, AskedWords } from "./wordsThen";
 
 /**
  * A WEEK'S HISTORY: one record for every save of a run's week, by the
- * in-place editor, the paste, and a restore, at
+ * in-place editor, the paste, a restore, and a Save of the whole week from
+ * the week editor (kind `editor`, `saveWeek.ts`), at
  * `courseRuns/{runId}/weeks/{weekId}/history/{saveId}`.
  *
  * SERVER-ONLY. Written and read through the Admin SDK by the routes under
@@ -47,7 +48,14 @@ import type { AskedMap, AskedVersion, AskedWords } from "./wordsThen";
 
 export { WEEK_HISTORY_SUBCOLLECTION };
 
-export type WeekSaveKind = "found" | "edit" | "paste" | "restore";
+/**
+ * How a save came: the week as the server found it, one block changed in
+ * place (or a week's settings), a paste, a restore, or a Save of the whole
+ * week from the week editor. Every reader reads each kind the same way; only
+ * the notice's letter asks which (an `edit` names the block it changed, every
+ * other kind is told as the whole week updated).
+ */
+export type WeekSaveKind = "found" | "edit" | "paste" | "restore" | "editor";
 
 /** Who a save is for: every group reading the run's week, less those with their own copy. */
 export type SaveReach = {
@@ -60,11 +68,11 @@ export type SaveReach = {
 
 /** What a save did to people's work, by count. Nothing is ever deleted: these are all kept. */
 export type SaveWork = {
-  /** Ticks on what the save changed (an edit: the block; a paste or restore: the whole week). */
+  /** Ticks on what the save changed (an edit: the block; a paste or restore: the whole week; the editor's Save: the blocks it changed). */
   ticks: number;
   /** Answers (reflections, written answers, boxes) on the same. */
   answers: number;
-  /** Answers on items a paste or a restore took out: kept with the people who wrote them, no longer shown. */
+  /** Answers on items a paste, a restore or the editor's Save took out: kept with the people who wrote them, no longer shown. */
   takenOut: number;
 };
 
@@ -100,6 +108,13 @@ export type WeekSaveDoc = {
   restoredFrom: number | null;
   told: SaveTold | null;
   title: string;
+  /**
+   * The week's one-line summary after the save, kept by a save that writes
+   * it (the editor's Save, and the week as found that such a Save stores
+   * first); null on every other record, whose restore leaves the summary as
+   * it is.
+   */
+  weekSummary: string | null;
   blockCount: number;
   fingerprint: string;
   asked: AskedMap;
@@ -131,6 +146,15 @@ export function saveHeadsQuery(db: Firestore, runId: string, weekId: string): Qu
   return weekHistoryRef(db, runId, weekId).select("seq", "fingerprint");
 }
 
+/**
+ * Every record of a week by number and fingerprint, with the title and the
+ * summary each kept: what the one save reads to know whether the history
+ * already holds the title and summary a save replaces. No order, no index.
+ */
+export function saveHeadsWithSettingsQuery(db: Firestore, runId: string, weekId: string): Query {
+  return weekHistoryRef(db, runId, weekId).select("seq", "fingerprint", "title", "weekSummary");
+}
+
 /** The newest of some records, by number; null for none. */
 export function newestOf<T extends { seq: number }>(records: readonly T[]): T | null {
   let newest: T | null = null;
@@ -140,7 +164,7 @@ export function newestOf<T extends { seq: number }>(records: readonly T[]): T | 
 
 type Raw = Record<string, unknown>;
 
-const KINDS: readonly WeekSaveKind[] = ["found", "edit", "paste", "restore"];
+const KINDS: readonly WeekSaveKind[] = ["found", "edit", "paste", "restore", "editor"];
 
 function num(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
@@ -207,6 +231,7 @@ export function readWeekSave(id: string, data: Raw): WeekSaveDoc {
     restoredFrom: typeof data.restoredFrom === "number" ? data.restoredFrom : null,
     told: readTold(data.told),
     title: str(data.title),
+    weekSummary: typeof data.weekSummary === "string" ? data.weekSummary : null,
     blockCount: num(data.blockCount),
     fingerprint: str(data.fingerprint),
     asked: readAsked(data.asked),

@@ -1774,6 +1774,11 @@ const USERS = new Map([
       "hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link and navigation, the browser's database and every " +
       "stylesheet stood in, so a box is typed in, a reading ticked, an answer sent and a task finished by the page's own handlers",
   ],
+  [
+    "course-week-save-stores.test.mjs",
+    "loads the week editor's Save table of stores (stillShown.ts) and the week plan's lists of stores (kept.ts), .ts " +
+      "modules, to hold the table to every store the tree keeps a week's rows in; only `server-only` is stubbed",
+  ],
 ]);
 
 /**

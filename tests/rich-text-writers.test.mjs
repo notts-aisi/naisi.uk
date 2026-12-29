@@ -782,7 +782,7 @@ const WRITERS = {
     none: "writes, on one saved version of a run's week, who its change was told to and how that email went",
   },
   "src/lib/courses/weekEdit/save.ts": {
-    none: "writes a run's week's own Markdown blocks and title, and each saved version of them; never the week's guide",
+    none: "writes a run's week's own Markdown blocks, title and one-line summary, and each saved version of them; never the week's guide",
     notAsked: {
       blocks: "a week's own Markdown blocks (`weekBlocks`), where HTML is refused and nothing is drawn through the rich text cleaner",
     },

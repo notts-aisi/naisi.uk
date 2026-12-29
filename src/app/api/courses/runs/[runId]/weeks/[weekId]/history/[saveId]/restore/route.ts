@@ -6,6 +6,7 @@ import { isSaveId, readWeekSaveById } from "@/lib/courses/weekEdit/history";
 import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { answersOn, itemsARestoreTakesOut } from "@/lib/courses/weekEdit/restore";
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
+import { saveMarkOf } from "@/lib/courses/weekEdit/saveWeek";
 import { EDIT_REFUSAL, HISTORY_WORDS, RESTORE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, weekBlocksProblems } from "@/lib/courses/weekBlocks/model";
 import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
@@ -16,8 +17,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
 /**
  * BRINGING A VERSION OF A WEEK BACK, AS A NEW SAVE.
  *
- *   POST ...  { base, confirmAnswers? }: the chosen save's blocks (and title)
- *             written back as the week, through the same transaction as an
+ *   POST ...  { base, confirmAnswers? }: the chosen save's blocks (and title,
+ *             and the week's one-line summary when the save kept one: a
+ *             Save from the week editor does, and a save made before that
+ *             or of another kind does not, which leaves the summary as it
+ *             is) written back as the week, through the same transaction as an
  *             edit or a paste (`saveWeekBlocks`): refused while somebody else
  *             holds the week's lock, and recorded in the history as a restore
  *             of that version. Nothing earlier is overwritten: the history
@@ -30,9 +34,12 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * them; a restore that takes out answered items is refused (409, with the
  * count) until the body confirms that count, as a paste is.
  *
- * `base` is the week's fingerprint as the page looked at it (`history/
- * [saveId]` hands it over as `restore.base`): a week changed since is
- * refused (409), so a restore never lands on a week nobody looked at.
+ * `base` is the mark of the week as the page looked at it: its title, its
+ * one-line summary and its blocks (`saveMarkOf`, the week editor's own mark;
+ * `history/[saveId]` hands it over as `restore.base`). A week whose blocks,
+ * title or summary changed since is refused (409), checked before the save
+ * and again inside it, so a restore never lands on a week nobody looked at,
+ * nor writes a title or summary over one somebody changed meanwhile.
  *
  * A SENT ANSWER KEEPS ITS RULE. A version that would change what a written
  * answer somebody has sent is due by, its own due or its section's, is
@@ -78,8 +85,14 @@ export async function POST(req: Request, ctx: Params) {
   if (!version) return NextResponse.json({ error: "That save isn’t in this week’s history." }, { status: 404 });
 
   const nowBlocks = isBlockWeek(loaded.week) ? loaded.week.blocks : [];
-  if (weekFingerprint(nowBlocks) !== base) return NextResponse.json({ error: RESTORE_WORDS.weekChanged }, { status: 409 });
-  if (weekFingerprint(version.blocks) === base && (version.title === "" || version.title === loaded.week.title)) {
+  if (saveMarkOf({ title: loaded.week.title, summary: loaded.week.summary, blocks: nowBlocks }) !== base) {
+    return NextResponse.json({ error: RESTORE_WORDS.weekChanged }, { status: 409 });
+  }
+  if (
+    weekFingerprint(version.blocks) === weekFingerprint(nowBlocks) &&
+    (version.title === "" || version.title === loaded.week.title) &&
+    (version.weekSummary === null || version.weekSummary === loaded.week.summary)
+  ) {
     return NextResponse.json({ saved: false, saveId: null, summary: RESTORE_WORDS.same });
   }
   // The paste's own checks on the version as read. The history's reader has
@@ -112,7 +125,8 @@ export async function POST(req: Request, ctx: Params) {
     reach: reach.saveReach,
     work: { ticks: kept.ticks, answers: kept.answers, takenOut: counted.total },
     build: (stored) => {
-      if (weekFingerprint(stored.blocks ?? []) !== base) {
+      // The week as stored now (its title, its summary and its blocks) is the week the page looked at, or nothing is written.
+      if (saveMarkOf({ title: stored.doc?.title ?? "", summary: stored.doc?.summary ?? "", blocks: stored.blocks ?? [] }) !== base) {
         return { ok: false, status: 409, body: { error: RESTORE_WORDS.weekChanged } };
       }
       // A sent answer keeps the rule it was sent against, whether a section's Due or its own sets it.
@@ -122,6 +136,8 @@ export async function POST(req: Request, ctx: Params) {
         ok: true,
         blocks: version.blocks,
         ...(version.title ? { title: version.title } : {}),
+        // A version that kept the week's summary brings it back; one that kept none leaves it as it is.
+        ...(version.weekSummary !== null ? { weekSummary: version.weekSummary } : {}),
         summary,
         restoredFrom: version.seq,
       };

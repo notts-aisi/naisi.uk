@@ -114,9 +114,10 @@ export function readPastedWeek(input: {
  * unseen: a section's and Before the session's that give way to what they
  * add up to ("Part 2 said “About 25 minutes”; what it holds adds up to
  * “About 22 minutes”, which is its time now"), or that had none, and a
- * reading's or a pack's that give way to its own time mark.
+ * reading's or a pack's that give way to its own time mark. The week
+ * editor's Save says the same lines for what it settles (`saveWeek.ts`).
  */
-function timesWorkedOut(read: readonly WeekBlock[], settled: readonly WeekBlock[]): string[] {
+export function timesWorkedOut(read: readonly WeekBlock[], settled: readonly WeekBlock[]): string[] {
   const out: string[] = [];
   let part = 0;
   const ownTimes = (block: WeekBlock, now: WeekBlock | undefined) => {

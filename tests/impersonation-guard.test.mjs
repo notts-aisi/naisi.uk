@@ -299,6 +299,7 @@ const MUST_GUARD = [
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/history/[saveId]/restore/route.ts", "writes an earlier version of a week back over it, in the editor's name, and can take out items people have answered"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/lock/route.ts", "takes, keeps or gives back the hold on a week that stops anybody else saving it, named as its holder"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/tell/route.ts", "emails the people on a programme a notice about a change to a week, in the presser's name"],
+  ["src/app/api/courses/runs/[runId]/weeks/[weekId]/save/route.ts", "saves a whole week from the week editor, live at once, in the editor's name in the week's history, and can take out items people have answered"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/ready/route.ts", "stores a week's Ready, which opens week 1 to everybody holding a place"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/published/route.ts", "takes a published week back, once it is checked that nobody has started it"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/owner/route.ts", "chooses who owns a week of a run on its programme's Weeks tab"],

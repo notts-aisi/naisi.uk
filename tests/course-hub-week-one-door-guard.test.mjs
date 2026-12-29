@@ -153,13 +153,15 @@ const READS_READY = {
     "the body of a person marking themselves ready for a talk, never a week's ready",
   "lib/courses/weekWork/readers.ts":
     "a talk's ready on a person's packs and cases record, read for how far each person has got with a week, never a week's",
+  "lib/courses/weekEdit/counts.ts":
+    "a talk's ready on a person's packs and cases record, counted as something of theirs on the talk before the week editor's Save takes it out, never a week's",
 };
 
 describe("whether a week is ready is one answer", () => {
   test("a stored week's ready is read by its normaliser and weekIsReady alone", () => {
     assert.deepEqual(filesWhere(/\.ready\s*===\s*true/), Object.keys(READS_READY).sort());
     for (const [file, why] of Object.entries(READS_READY)) assert.ok(why.length > 40, `${file} needs its reason`);
-    for (const file of ["lib/firestore/coursePacksAndCases.ts", "app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route.ts", "lib/courses/weekWork/readers.ts"]) {
+    for (const file of ["lib/firestore/coursePacksAndCases.ts", "app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route.ts", "lib/courses/weekWork/readers.ts", "lib/courses/weekEdit/counts.ts"]) {
       assert.doesNotMatch(read(file), /\bweek\w*\.ready\b/, `${file} reads a week's ready`);
     }
     assert.match(read("lib/firestore/courses.ts"), /ready: data\.ready === true && data\.published === true,/);

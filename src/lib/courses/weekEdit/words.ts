@@ -1,4 +1,4 @@
-import type { SourceKind, TaskCloses, When, WordRange } from "../weekBlocks/model";
+import type { BlockType, SourceKind, TaskCloses, When, WordRange } from "../weekBlocks/model";
 
 /**
  * EVERY SENTENCE THE IN-PLACE EDITOR'S SERVER SAYS: refusals, the history's
@@ -169,6 +169,8 @@ export const HISTORY_WORDS = {
   firstFound: "The week before its first change here",
   /** A week changed somewhere that keeps no history, found before the next save. */
   drifted: "The week as it stood, changed where no history is kept",
+  /** The week as it stood before a save that changes its title or summary, when no record holds the ones it replaces. */
+  settingsFound: "The week as it stood, with the title and summary this save replaced",
   /** "Every group", "Every group except Group K", "No group: every group has its own copy". */
   reaches: (groups: number, except: readonly string[]) =>
     except.length === 0
@@ -185,6 +187,13 @@ export const HISTORY_WORDS = {
       .join(" · "),
   /** "told 9 people". */
   told: (count: number) => `told ${plural(count, "person", "people")}`,
+  /**
+   * A Save of the whole week from the week editor: the comparison's line for
+   * its blocks ("Changed: 2 · Added: 1"), then its title and summary when
+   * they changed ("New title and summary").
+   */
+  editor: (blocksLine: string, settings: ReadonlyArray<"title" | "summary">) =>
+    [blocksLine, settings.length > 0 ? `New ${settings.join(" and ")}` : ""].filter(Boolean).join(" · "),
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -367,6 +376,205 @@ export const RESTORE_WORDS = {
   takesOut: (answers: number, items: number) =>
     `Restoring takes out ${items === 1 ? "an item" : "items"} with ${plural(answers, "answer", "answers")}. They stay with the people who wrote them. Confirm to restore it anyway.`,
   same: "The week already says what that version says.",
+} as const;
+
+// ---------------------------------------------------------------------------
+// Saving the whole week from the week editor
+// ---------------------------------------------------------------------------
+
+/** "a reflection", "a task": a kind of block with its article, for "now a task". */
+const A_BLOCK: Record<BlockType, string> = {
+  thisWeek: "This week",
+  text: "a text",
+  outcomes: "a list of outcomes",
+  contentNote: "a content note",
+  part: "a section",
+  source: "a source",
+  reflection: "a reflection",
+  chooseOne: "a choice of packs",
+  table: "a table",
+  writtenAnswer: "a written answer",
+  cases: "a talk",
+  fillIn: "fill-in boxes",
+  checklist: "a checklist",
+  inTheSession: "In the session",
+  goFurther: "Go further",
+  handsOn: "a hands-on route",
+  task: "a task",
+  linkBox: "a link box",
+};
+
+/** "the reflection", "the reading": a block the Save takes out, as its line names it. */
+function theBlock(type: BlockType, sourceKind: SourceKind | null): string {
+  if (type === "source" && sourceKind) return `the ${sourceNoun(sourceKind)}`;
+  const named = A_BLOCK[type];
+  if (named.startsWith("a ")) return `the ${named.slice(2)}`;
+  // "This week", "In the session" and "Go further" are names, and take no "the".
+  return /^[a-z]/.test(named) ? `the ${named}` : named;
+}
+
+/** "a reading", "a task": what a block became. */
+function aBlock(type: BlockType, sourceKind: SourceKind | null): string {
+  return type === "source" && sourceKind ? `a ${sourceNoun(sourceKind)}` : A_BLOCK[type];
+}
+
+/** "a prompt", "2 packs": the parts of a block a Save takes out while the block stays. */
+const ITEM_NOUN: Partial<Record<BlockType, [string, string, string]>> = {
+  reflection: ["a", "prompt", "prompts"],
+  chooseOne: ["a", "pack", "packs"],
+  writtenAnswer: ["a", "box", "boxes"],
+  fillIn: ["a", "box", "boxes"],
+  checklist: ["an", "item", "items"],
+  cases: ["a", "case", "cases"],
+};
+
+function itemsWords(type: BlockType, items: number): string {
+  const [article, one, many] = ITEM_NOUN[type] ?? ["a", "part", "parts"];
+  return items === 1 ? `${article} ${one}` : `${items} ${many}`;
+}
+
+/** A block's words in a line: its title or its first words, cut short at a word. */
+export function firstWords(label: string, max = 50): string {
+  const line = label.replace(/\s+/g, " ").trim();
+  if (line.length <= max) return line;
+  const cut = line.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, "")}…`;
+}
+
+/**
+ * How a Save changes a block somebody has answered: takes it out, turns it
+ * into another kind of block, puts a different reading in its place, takes
+ * out some of what is inside it (a prompt, a pack, a box), moves some of it
+ * to a block where it is not found, changes how it is answered so what is
+ * stored no longer fits, or more than one of the last three.
+ */
+export type TakeOutChange = "removed" | "kind" | "reading" | "items" | "moved" | "shape" | "changed";
+
+/** For "shape": what about how a block is answered changes (`ShapeChange` in `stillShown.ts`). */
+export type TakeOutShape = "link" | "answer" | "linkAndAnswer" | "boxes" | "oneBox" | "pairs";
+
+export type TakeOutLine = {
+  type: BlockType;
+  sourceKind: SourceKind | null;
+  label: string;
+  people: number;
+  change: TakeOutChange;
+  /** For a change of kind: what the block is now. */
+  now: { type: BlockType; sourceKind: SourceKind | null } | null;
+  /** For "items": how many of the things inside it that people answered go. For "moved": how many move away. */
+  items: number;
+  /** For "shape": what about how it is answered changes. */
+  shape: TakeOutShape | null;
+  /** A pick or a case given stops showing in a block that stays, where a new one would replace it: the line says so. */
+  repick: boolean;
+};
+
+/** ", which no longer asks for a link": how a block's way of being answered changed, as a line says it. */
+const SHAPE_WORDS: Record<TakeOutShape, string> = {
+  link: "which no longer asks for a link",
+  answer: "which no longer asks for a short answer",
+  linkAndAnswer: "which no longer asks for a link or a short answer",
+  boxes: "now in labelled boxes",
+  oneBox: "now in one box",
+  pairs: "which no longer pairs people",
+};
+
+export const SAVE_WORDS = {
+  body: "Send the week as JSON: its blocks, its title, its summary and the mark of the week as you opened it.",
+  mark: "Load the week again: the save doesn’t say which version of the week it changes.",
+  blocks: "Send the week’s blocks as a list.",
+  confirm: "To save anyway, send back the mark the question came with.",
+  /** A body longer than a week could ever be, refused before it is read. */
+  tooBig: (max: number) => `That’s more than one week can hold: a save can be at most ${max} characters.`,
+  /** "Nothing was saved: Sam changed this week at 4:05pm on Mon 2 Mar, after you opened it." */
+  changedBy: (name: string, clock: string, day: string) =>
+    `Nothing was saved: ${name === "Somebody" ? "somebody" : name} changed this week at ${clock} on ${day}, after you opened it.`,
+  /** The same, when the newest version in the history is not what the week holds now (it was changed where no history is kept). */
+  changed: "Nothing was saved: this week has changed since you opened it.",
+  /**
+   * One line of the question: "the reflection “Name one risk.” (3 people)",
+   * "the reflection “Name one risk.”, now a task (3 people)", "the reading
+   * “An overview”, now a different reading (2 people)", "a prompt of the
+   * reflection “Name one risk.” (1 person)", "a pack of the choice of packs
+   * “Pathways”, now in another block (2 people; a new pick in this block
+   * replaces theirs)", "the task “Share your notes”, which no longer asks
+   * for a link (4 people)". A block named by its kind alone ("In the
+   * session") is said without its words again. Where a pick or a case given
+   * stops showing in a block that stays, the count says a new one there
+   * replaces it, so nobody is promised it comes back if they choose again.
+   */
+  takeOutLine: (line: TakeOutLine) => {
+    const named = theBlock(line.type, line.sourceKind);
+    const label = firstWords(line.label);
+    const what = label && label !== named ? `${named} “${label}”` : named;
+    const replaced = !line.repick ? "" : line.type === "cases" ? "; a case given again in this talk replaces theirs" : "; a new pick in this block replaces theirs";
+    const people = `(${plural(line.people, "person", "people")}${replaced})`;
+    switch (line.change) {
+      case "kind":
+        return `${what}, now ${line.now ? aBlock(line.now.type, line.now.sourceKind) : "another kind of block"} ${people}`;
+      case "reading":
+        return `${what}, now a different ${line.sourceKind ? sourceNoun(line.sourceKind) : "source"} ${people}`;
+      case "items":
+        return `${itemsWords(line.type, line.items)} of ${what} ${people}`;
+      case "moved":
+        return `${itemsWords(line.type, line.items)} of ${what}, now in another block ${people}`;
+      case "shape":
+        return `${what}, ${line.shape ? SHAPE_WORDS[line.shape] : "now answered another way"} ${people}`;
+      case "changed":
+        return `part of ${what} ${people}`;
+      default:
+        return `${what} ${people}`;
+    }
+  },
+  /**
+   * THE ONE QUESTION, asked before a Save stops showing anything somebody
+   * has done in the week where it was: "Saving takes out 2 blocks people
+   * have answered: the reflection “Name one risk.” (3 people) and the task
+   * “Share your notes” (2 people). Their answers are kept and come back if
+   * you restore the version before this save from History." When a block
+   * stays and only something in it stops showing (a prompt taken out, a
+   * pack moved, a pairing that ends), nothing was necessarily answered: it
+   * says what stops being shown instead.
+   */
+  question: (lines: readonly TakeOutLine[]) => {
+    const people = lines.reduce((sum, line) => sum + line.people, 0);
+    const who = people === 1 ? "somebody has" : "people have";
+    const listed = lines.map((line) => SAVE_WORDS.takeOutLine(line));
+    const list = listed.length <= 1 ? (listed[0] ?? "") : `${listed.slice(0, -1).join(", ")} and ${listed[listed.length - 1]}`;
+    const whole = lines.every((line) => line.change === "removed" || line.change === "kind" || line.change === "reading");
+    const opening = whole
+      ? `Saving takes out ${lines.length === 1 ? "a block" : `${lines.length} blocks`} ${who} answered`
+      : `Saving stops showing what ${who} done or been given in ${lines.length === 1 ? "one block" : `${lines.length} blocks`}`;
+    const kept = !whole
+      ? "It is all kept, and comes back if you restore the version before this save from History."
+      : people === 1
+        ? "Their answer is kept and comes back if you restore the version before this save from History."
+        : "Their answers are kept and come back if you restore the version before this save from History.";
+    return `${opening}: ${list}. ${kept}`;
+  },
+  /** The answers on what a Save takes out changed between the question and the yes: asked again, with the list as it is now. */
+  countChanged: "Nothing was saved: the answers on what this save takes out have changed since you were asked. Here is the list as it stands now.",
+  /** The question's presses. */
+  takeOut: (blocks: number) => (blocks === 1 ? "Save and take it out" : "Save and take them out"),
+  keep: (blocks: number) => (blocks === 1 ? "Keep it" : "Keep them"),
+  /** After a Save that gave some items new ids because the ids they came with were wrong, which the page follows. */
+  reminted: (n: number) =>
+    n === 1
+      ? "One item got a new id: the id it came with was unusable, used twice in the week, or already used in this week for another kind of thing."
+      : `${n} items got new ids: the ids they came with were unusable, used twice in the week, or already used in this week for another kind of thing.`,
+  /**
+   * A written answer somebody has written in, turned from one box into
+   * labelled boxes or back: refused, because their words are kept in the
+   * shape they were written in and would not survive their next save.
+   */
+  answerReshaped: (people: number) =>
+    `A written answer can’t change between one box and labelled boxes once somebody has written in it, and ${plural(people, "person has", "people have")}: ` +
+    "their words fit the way it was asked. Add a new written answer instead, and take this one out.",
+  /** A Save that changes nothing writes nothing. */
+  nothing: "Nothing changed, so nothing was saved.",
+  /** A This week block sent for a week with sections that was stored with none: its This week is worked out from its sections. */
+  thisWeekWorkedOut: "This week is worked out from the week’s sections, so a save can’t add one of its own.",
 } as const;
 
 // ---------------------------------------------------------------------------
