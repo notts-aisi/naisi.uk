@@ -72,7 +72,7 @@ export async function seeAsPayload(
   now: Date = new Date(),
 ): Promise<OverviewPayload | null> {
   const { run } = seeAs;
-  const course = thisWeekCourseOf(seeAs.course);
+  const thisWeekCourse = thisWeekCourseOf(seeAs.courseDoc);
 
   if (role === "no-group") {
     if (!place) return null;
@@ -89,7 +89,7 @@ export async function seeAsPayload(
       programme: seeAs.programme,
       leadFirstName: seeAs.leadFirstName,
       shownCrest: seeAs.shownCrest,
-      course,
+      thisWeekCourse,
       work: NO_OWN_WORK,
       weekWork,
       place,
@@ -154,7 +154,7 @@ export async function seeAsPayload(
       learnerGroupFacilitators: !facilitator && ownGroup ? ownGroup.facilitatorUids : [],
       hasGroup: ownGroup !== null,
       dueSessions: ownSessionsAll,
-      course,
+      thisWeekCourse,
       answersReadBy: facilitator ? "lead" : "facilitators",
       now,
     });

@@ -33,7 +33,8 @@ export type SeeAsRun = {
   run: CourseRunDoc;
   /** The run's live groups, the first to start first. */
   groups: CourseGroupDoc[];
-  course: CourseDoc | null;
+  /** The run's course. */
+  courseDoc: CourseDoc | null;
   programme: RunProgramme | null;
   /** Whoever leads the programme or intake that names the run, while they stand, or null. */
   leadFirstName: string | null;
@@ -91,7 +92,7 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
   return {
     run,
     groups: firstToStart(run, live),
-    course,
+    courseDoc: course,
     programme,
     leadFirstName,
     shownCrest: crests.get(run.id) ?? null,

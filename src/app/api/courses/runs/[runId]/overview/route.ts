@@ -1269,7 +1269,7 @@ async function beforeGroupsPayload(
     programme,
     leadFirstName: await runLeadFirstName(db, run.id, programme),
     shownCrest: shownCrests.get(run.id) ?? null,
-    course,
+    thisWeekCourse: course,
     work,
     weekWork,
     place,
@@ -1290,14 +1290,14 @@ export function beforeGroupsPayloadOf(input: {
   programme: { shortName: string; kind: ProgrammeKind; leadFirstName: string | null } | null;
   leadFirstName: string | null;
   shownCrest: ShownCrest;
-  course: ThisWeekCourse;
+  thisWeekCourse: ThisWeekCourse;
   work: OwnWork;
   weekWork: WeekWorkWire | null;
   place: PlaceBeforeGroups;
   roles: { isReviewer: boolean; isTrackLead: boolean };
   now: Date;
 }): OverviewPayload {
-  const { run, week, programme, course, work, weekWork, place, roles } = input;
+  const { run, week, programme, thisWeekCourse, work, weekWork, place, roles } = input;
   const taught = run.weekPlan.filter((entry) => entry.kind === "week").length;
   return {
     run: {
@@ -1330,7 +1330,7 @@ export function beforeGroupsPayloadOf(input: {
             // own rule below, feedback on their written answer is their
             // group's facilitators' to give.
             thisWeek: Array.isArray(week.blocks)
-              ? thisWeekPayload(week.blocks, week.id, course, work, NO_PICKS, "facilitators", () => null)
+              ? thisWeekPayload(week.blocks, week.id, thisWeekCourse, work, NO_PICKS, "facilitators", () => null)
               : null,
             // A pack is given out at a session and picked until one starts,
             // and nobody through week 1's door has a group or a session yet.
@@ -1837,7 +1837,7 @@ export async function GET(
       learnerGroupFacilitators: ownLearnerGroupFacilitators,
       hasGroup: ownGroup !== null,
       dueSessions: ownDueSessions,
-      course,
+      thisWeekCourse: course,
       answersReadBy: facilitates.length > 0 ? "lead" : "facilitators",
       now,
     });
@@ -2062,7 +2062,7 @@ export function weekEntryFacts(
     /** The caller has a group of their own to be due at. */
     hasGroup: boolean;
     dueSessions: readonly ResolvedSession[];
-    course: ThisWeekCourse;
+    thisWeekCourse: ThisWeekCourse;
     answersReadBy: OverviewThisWeek["answersReadBy"];
     now: Date;
   },
@@ -2085,11 +2085,11 @@ export function weekEntryFacts(
   entry.thisWeek = thisWeekPayload(
     blocks,
     entry.id,
-    ctx.course,
+    ctx.thisWeekCourse,
     ctx.ownWork,
     ctx.picks,
     ctx.answersReadBy,
-    (when) => (ctx.hasGroup ? dueMoment(ctx.dueSessions, entry.weekNumber, when, ctx.course.dayBeforeTime) : null),
+    (when) => (ctx.hasGroup ? dueMoment(ctx.dueSessions, entry.weekNumber, when, ctx.thisWeekCourse.dayBeforeTime) : null),
     waiting,
   );
 }
