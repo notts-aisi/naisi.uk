@@ -8,6 +8,7 @@ import { sendEmail } from "@/lib/email/send";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
 import { normaliseEmail } from "@/lib/firestore/emailDocId";
+import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { goByNameOf } from "@/lib/names/staffName";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { holdsAPlace } from "../apply/replyRules";
@@ -124,7 +125,7 @@ export async function sendAddedEmail(
     return "went";
   } catch (err) {
     // A uid, never an address.
-    console.error("[add by hand] the email did not go", at.termId, at.intakeId, added.uid, err);
+    console.error("[add by hand] the email did not go", at.termId, at.intakeId, added.uid, mailFailureCodes(err));
     if (went) return "went";
     // Nothing reached the mail call, or the mail call handed nothing over: the mail service refused it, was never
     // reached, or the conversation stopped before the message (`handoverAfter`, the tree's one reading of a failed
@@ -201,7 +202,7 @@ export async function sendJoinLink(
     if (result.suppressed.length > 0 || result.held.length > 0) return { ok: false, status: 409, error: W.LINK_NOT_SENT };
     return { ok: true, to };
   } catch (err) {
-    console.error("[add by hand] the link to join did not go", at.termId, at.intakeId, err);
+    console.error("[add by hand] the link to join did not go", at.termId, at.intakeId, mailFailureCodes(err));
     return { ok: false, status: 502, error: W.LINK_NOT_SENT };
   }
 }
