@@ -328,11 +328,14 @@ export type SourceFields = {
 
 /**
  * How long a block takes, in whole minutes (0 to `maxBlockMinutes`). ABSENT
- * (or null) when nobody has said: the kinds that gained it after weeks were
- * stored keep no key at all until a save gives them one, so a week stored
- * before reads back exactly as it was. Read through `blockMinutes`.
+ * when nobody has said: the kinds that gained it after weeks were stored keep
+ * no key at all until a save gives them one, so a week stored before reads
+ * back exactly as it was. ONE "NONE": the reader takes a stored `null`, or a
+ * number it cannot trust, as no key at all (`minutesKey`), and every writer,
+ * comparison and fingerprint reads the week as the reader gives it, so null
+ * and a missing key never differ anywhere. Read through `blockMinutes`.
  */
-export type BlockMinutes = { minutes?: number | null };
+export type BlockMinutes = { minutes?: number };
 
 /**
  * One source on the path. Its id is what a tick and a rating key on. Its
@@ -366,8 +369,8 @@ export type Pack = {
   note: Run[];
   /** What to read, as written: its links and the words around them. */
   read: Run[];
-  /** How long this pack takes, when said: the Choose one counts as its longest (`blockMinutes`). */
-  minutes?: number | null;
+  /** How long this pack takes, when said (no key for none): the Choose one counts as its longest (`blockMinutes`). */
+  minutes?: number;
 };
 
 /**

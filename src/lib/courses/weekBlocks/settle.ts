@@ -1,15 +1,16 @@
-import { takesTime, type PartChild, type When, type WeekBlock } from "./model";
-import { timeTextFor } from "./minutes";
+import { WEEK_BLOCK_LIMITS as L } from "./limits";
+import { blockMinutes, partsOf, takesTime, type PartBlock, type PartChild, type When, type WeekBlock } from "./model";
+import { timeTextFor, timeWordsKeeping } from "./minutes";
 import { wholeMinutesOf } from "./sections";
 import { sectionWhen } from "./thisWeekRows";
 
 /**
- * WHAT THE SERVER WRITES AT EVERY SAVE OF A WEEK'S BLOCKS, FROM THE NUMBERS
- * AND THE DUES SET ON THEM, so that every reader of the words reads the same
+ * WHAT THE SERVER WRITES AT A SAVE OF A WEEK'S BLOCKS, FROM THE NUMBERS AND
+ * THE DUES SET ON THEM, so that every reader of the words reads the same
  * thing as every reader of the numbers. One function, `settleWeekBlocks`,
- * which every route that saves a week's blocks runs on what it is about to
- * store (the paste reads it in, `readPastedWeek`; the in-place edit runs it
- * on the edited week):
+ * which every route that saves a week's blocks from somebody's edit runs on
+ * what it is about to store, against the week as stored (the paste reads it
+ * in, `readPastedWeek`; the in-place edit runs it on the edited week):
  *
  *  1. A source's and a pack's time in words from its minutes
  *     (`timeTextFor`): its own words while they already say that number, the
@@ -19,27 +20,39 @@ import { sectionWhen } from "./thisWeekRows";
  *     Due, so the card, "late", the reading view and the reminders, which all
  *     read the answer's due, read the section's.
  *  3. A section's time in words from its minutes, once every block of it
- *     that takes time carries them (`wholeMinutesOf`): nobody types a
- *     section's total. A sum with a block left out of it is never written.
- *  4. Before the session's time in words from the sections it is before:
- *     when every section due before the session that takes any time carries
- *     its minutes, their sum; otherwise its written time stands.
+ *     that takes time carries them (`wholeMinutesOf`), and ONLY where the
+ *     save itself set or changed a minute or the Due in that section, or the
+ *     time it was stored with already said its minutes: never merely because
+ *     the numbers happen to be there, so a section nobody touched keeps its
+ *     words. Every word that is not the time stays ("200 to 300 words, about
+ *     45 minutes": `timeWordsKeeping`). A sum with a block left out of it is
+ *     never written.
+ *  4. Before the session's time in words from the sections it is before,
+ *     under the same rule: when every section due before the session that
+ *     takes any time carries its minutes, and the save set or changed a
+ *     minute or a Due in any section (or its stored time already said the
+ *     sum).
  *
- * A week stored before minutes and Dues existed has neither, so settling it
- * changes nothing: it is written back exactly as it was. Nothing here is run
- * over stored weeks by itself; a week is settled when it is next saved.
+ * A week stored before minutes and Dues existed has neither, and a save that
+ * sets none leaves every word of it as it was. Nothing here is run over
+ * stored weeks by itself; a week is settled when somebody next saves it.
  *
  * And `dueLockedChanges`: once anybody has sent a written answer, the rule it
  * is due by stays as it is, whether it is the answer's own or its section's,
- * because it is what their answer was sent against. Every route that saves a
- * week's blocks asks it before it writes, and refuses with
- * `EDIT_REFUSAL.dueAfterSent` (`src/lib/courses/weekEdit/words.ts`).
+ * because it is what their answer was sent against. EVERY route that writes
+ * a week's blocks asks it before it writes, and refuses with
+ * `EDIT_REFUSAL.dueAfterSent` (`src/lib/courses/weekEdit/words.ts`);
+ * `tests/week-blocks-due-lock-guard.test.mjs` walks the tree for them.
  *
  * Pure: no reads, no clock.
  */
 
-/** Steps 1 to 4, on a copy: `blocks` is not changed. */
-export function settleWeekBlocks(blocks: readonly WeekBlock[]): WeekBlock[] {
+/**
+ * Steps 1 to 4, on a copy: neither list is changed. `stored` is the week as
+ * stored when the save was read (null for a week with no blocks yet, where
+ * everything the save brings is its own setting).
+ */
+export function settleWeekBlocks(blocks: readonly WeekBlock[], stored: readonly WeekBlock[] | null): WeekBlock[] {
   // 1 and 2: each block's own words, and each answer's due.
   const own = blocks.map((block): WeekBlock => {
     if (block.type !== "part") return settleOwnTime(block);
@@ -49,21 +62,28 @@ export function settleWeekBlocks(blocks: readonly WeekBlock[]): WeekBlock[] {
     });
     return { ...block, blocks: children };
   });
-  // 3: each section's time, from what it now holds.
+  // 3: each section's time, where the save moved its numbers.
+  const was = new Map(partsOf(stored ?? []).map((part) => [part.id, part]));
   const sectioned = own.map((block): WeekBlock => {
     if (block.type !== "part") return block;
-    const time = timeTextFor(wholeMinutesOf(block), block.time);
-    return time === block.time ? block : { ...block, time };
+    const before = was.get(block.id) ?? null;
+    if (numbersOf(block) === (before ? numbersOf(before) : "") && !saysItsMinutes(before)) return block;
+    const time = timeWordsKeeping(wholeMinutesOf(block), block.time);
+    return time === block.time || time.length > L.partTime ? block : { ...block, time };
   });
-  // 4: Before the session, from the sections it is before.
+  // 4: Before the session, from the sections it is before, where the save moved any section's numbers.
   const sum = beforeMinutes(sectioned);
   if (sum === null) return sectioned;
+  const storedBefore = stored?.find((block) => block.type === "text" && block.role === "before") ?? null;
+  const beforeSaid =
+    storedBefore?.type === "text" && beforeMinutes(stored ?? []) !== null && timeWordsKeeping(beforeMinutes(stored ?? []), storedBefore.time) === storedBefore.time;
+  if (weekNumbersOf(sectioned) === weekNumbersOf(stored ?? []) && !beforeSaid) return sectioned;
   let done = false;
   return sectioned.map((block): WeekBlock => {
     if (done || block.type !== "text" || block.role !== "before") return block;
     done = true;
-    const time = timeTextFor(sum, block.time);
-    return time === block.time ? block : { ...block, time };
+    const time = timeWordsKeeping(sum, block.time);
+    return time === block.time || time.length > L.textTime ? block : { ...block, time };
   });
 }
 
@@ -84,6 +104,40 @@ function settleOwnTime(block: WeekBlock): WeekBlock {
     return changed ? { ...block, packs } : block;
   }
   return block;
+}
+
+/**
+ * What a save can set in a section that its time follows: its Due, and the
+ * minutes of each block (and pack) of it that carries them, by id, in one
+ * line. Two saves of a section with the same line set nothing new in it.
+ */
+function numbersOf(part: PartBlock): string {
+  const each: string[] = [];
+  for (const child of part.blocks) {
+    if (child.type === "chooseOne") {
+      for (const pack of child.packs) if (typeof pack.minutes === "number") each.push(`${pack.id}=${pack.minutes}`);
+      continue;
+    }
+    const minutes = blockMinutes(child);
+    if (minutes !== null) each.push(`${child.id}=${minutes}`);
+  }
+  return `${part.due ?? ""}|${each.sort().join(",")}`;
+}
+
+/** Every section's line (`numbersOf`), by id: what Before the session's time follows. */
+function weekNumbersOf(blocks: readonly WeekBlock[]): string {
+  return partsOf(blocks)
+    .map((part) => `${part.id}:${numbersOf(part)}`)
+    .filter((line) => !line.endsWith(":|"))
+    .sort()
+    .join(";");
+}
+
+/** Whether a stored section's time already said its minutes as the save writes them: then it keeps saying them. */
+function saysItsMinutes(part: PartBlock | null): boolean {
+  if (!part) return false;
+  const minutes = wholeMinutesOf(part);
+  return minutes !== null && timeWordsKeeping(minutes, part.time) === part.time;
 }
 
 /**

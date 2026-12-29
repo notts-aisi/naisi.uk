@@ -16,23 +16,21 @@ import { WEEK_BLOCK_LIMITS as L } from "./limits";
  *    ("About 20 minutes", "About 1 hour 30 minutes");
  *  - `timeTextFor` is the time a block's words say once it carries minutes:
  *    its own words while they already say that number, the house's words
- *    otherwise, and its own words when it carries none.
+ *    otherwise, and its own words when it carries none;
+ *  - `timeWordsKeeping` is the same for a section's time (and Before the
+ *    session's), keeping every word that is not the time ("200 to 300
+ *    words, about 45 minutes").
+ *
+ * The Markdown never carries minutes as words: a block's minutes are a mark
+ * beside its id ("{20 min}", `markdownRead.ts` and `markdownWrite.ts`).
  *
  * Pure, with nothing but the caps: the week model imports it, so it imports
  * nothing that model does not.
  */
 
-/** "30 minutes", "1 minute": how a line of the Markdown writes a block's minutes. */
+/** "30 minutes", "1 minute": a number of minutes in words (a task's Settings line, the house's words). */
 export function minutesWritten(minutes: number): string {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
-}
-
-/** "30 minutes" exactly, as `minutesWritten` writes it: the number, or null. */
-export function minutesWrittenIn(text: string): number | null {
-  const found = /^(\d{1,3})\s+minutes?$/i.exec(text.trim());
-  if (!found) return null;
-  const minutes = Number(found[1]);
-  return minutes <= L.maxBlockMinutes ? minutes : null;
 }
 
 const FRACTIONS: Record<string, number> = { "¼": 0.25, "½": 0.5, "¾": 0.75 };
@@ -90,6 +88,38 @@ export function aboutMinutesWords(minutes: number): string {
 export function timeTextFor(minutes: number | null | undefined, written: string): string {
   if (minutes === null || minutes === undefined) return written;
   return minutesInTime(written) === minutes ? written : aboutMinutesWords(minutes);
+}
+
+/**
+ * The time a phrase of words says, wherever it sits in a longer time ("200 to
+ * 300 words, about 30 minutes", "About 70 minutes, plus your forecast", "20
+ * to 30 minutes", "An hour or more"): a number, perhaps a range, then a unit
+ * of minutes or hours, perhaps with the minutes after the hours.
+ */
+const TIME_PHRASE =
+  /(?:\b(?:about|nearly|around|roughly|under|over|at least|up to|less than|more than)\s+)?(?:\d[\d.,]*[¼½¾]?|[¼½¾]|\bhalf an\b|\ban?\b|\bone\b|\btwo\b|\bthree\b)(?:\s*(?:to|or|-|\u2013)\s*\d[\d.,]*[¼½¾]?)?\s*(?:minutes?|mins?|hours?|hrs?)\b(?:,?\s*(?:and\s+)?\d{1,2}\s*(?:minutes?|mins?)\b)?/i;
+
+/**
+ * A SECTION'S (OR BEFORE THE SESSION'S) TIME IN WORDS ONCE IT CARRIES
+ * MINUTES, keeping every word that is not the time: its own words while they
+ * already say that number; otherwise its words with the phrase that says a
+ * time replaced by the house's ("200 to 300 words, about 45 minutes"), and
+ * the house's words added after its own when none of them says a time
+ * ("250 to 350 words, about 45 minutes"). Its words as they are with none.
+ */
+export function timeWordsKeeping(minutes: number | null | undefined, written: string): string {
+  if (minutes === null || minutes === undefined) return written;
+  if (minutesInTime(written) === minutes) return written;
+  const house = aboutMinutesWords(minutes);
+  const found = TIME_PHRASE.exec(written);
+  if (!found) return written.trim() ? `${written.trimEnd()}, ${lowerFirst(house)}` : house;
+  if (minutesInTime(found[0]) === minutes) return written;
+  const words = found.index === 0 ? house : lowerFirst(house);
+  return `${written.slice(0, found.index)}${words}${written.slice(found.index + found[0].length)}`;
+}
+
+function lowerFirst(text: string): string {
+  return /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 }
 
 /** A stored `minutes`: a whole number from 0 to the cap, or null for none (or one that cannot be trusted). */

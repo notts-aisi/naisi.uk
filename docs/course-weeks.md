@@ -392,27 +392,43 @@ whole number from 0 to 600: a source, a reflection, each pack of a Choose
 one (the block counts as its longest pack), a written answer, a talk, fill-in
 boxes, a checklist, a task, a link box and In the session. `blockMinutes` is
 the one reader, for every kind. A section's minutes are never typed or
-stored: they are its blocks' added up (`minutesOf`), and once every block of
-it that takes time carries them, the server writes the section's time in
-words from the sum at each save, as it writes a source's or a pack's time
-from its own minutes ("About 20 minutes"), keeping the author's words where
-they already say that number. Before the session adds up the same way: once
-every section due before the session carries its minutes, its time is their
-sum. The paste's check says where a time written in the Markdown gives way to
-a sum. Copied out, minutes end the line that opens their block, and only a
-block that has them says them:
+stored: they are its blocks' added up (`minutesOf`). At a save, a source's or
+a pack's time in words follows its own minutes ("About 20 minutes", keeping
+the author's words where they already say that number), and a section's time
+follows its blocks' sum once every block of it that takes time carries
+minutes, but only where that save set or changed a minute or the Due in that
+section (or its time already said the sum): a section nobody set a number in
+keeps its words, whatever its blocks carry. Every word that is not the time
+stays ("200 to 300 words, about 45 minutes"). Before the session adds up the
+sections due before the session under the same rule. The paste's check says
+every time in words it writes.
+
+In the Markdown a block's minutes are a mark, never words: "{20 min}" (a
+whole number of minutes and "min", in braces), at the end of the line that
+opens the block, beside its id and in either order with it, and only on a
+block that has them. A task's and a link box's stay on their Settings line.
 
 ```
-**Reflect** · 10 minutes {#rs-k3j9x2ab4c}
+**Reflect** {10 min} {#rs-k3j9x2ab4c}
 
-1. **Read:** [A hopeful view](https://example.com/hopeful), Ada Example, 2025. About 20 minutes. · 20 minutes {#src-0m2kq81bza}
+1. **Read:** [A hopeful view](https://example.com/hopeful), Ada Example, 2025. About 20 minutes. {20 min} {#src-0m2kq81bza}
 
-## In the session (10 minutes) {#is-k3j9x2ab4c}
+| Pathway | Read | Time |
+| --- | --- | --- |
+| Markets {15 min} {#pk-k3j9x2ab4c} | [A short guide](https://example.com/guide) | 15 minutes |
+
+## In the session {10 min} {#is-k3j9x2ab4c}
 ```
 
-A time written in words ("20 minutes") is never read as minutes: only the
-mark is. So a week stored before minutes existed gains none from being copied
-and pasted back, and reads exactly as it always has.
+A time in words ("20 minutes", "· 10 minutes") is never read as minutes, so a
+week stored before minutes existed gains none from being copied and pasted
+back. Anything else in braces at the end of a line ("{20 mins}", a second id),
+and anything in braces that opens like a mark ("{#", "{25") anywhere else on
+a line, is a problem that stops the save, so a slip never makes a new id or
+leaves braces on a member's page; a time mark on a line that takes none (a
+section's heading, a prompt, Go further) is a problem too. To write a brace
+as words, escape it ("\{"); "Copy as Markdown" does that for every brace a
+week's words hold.
 
 A section's Due. A section may be due before the session, by the end of the
 day before (by the course's time, when it has one) or at the session, set
@@ -428,15 +444,23 @@ written answer in it says no due of its own:
 
 **Due:** by the end of the day before the session
 
-**Written answer** · 200 to 300 words {#wa-k3j9x2ab4c}
+**Written answer** · 200 to 300 words {30 min} {#wa-k3j9x2ab4c}
 ```
 
-A "Due:" line that says none of the three stays as words, and the check says
-so; a due on an answer's own line that differs from its section's gives way,
+The "Due:" line is read only when its words are exactly one of those
+phrases ("before the session", "by the end of the day before the session",
+"by noon the day before the session" or another time of day, "at the
+session"); any other words keep the whole line as words, and the check says
+so. A due on an answer's own line that differs from its section's gives way,
 and the check says that too. Once anybody has sent a written answer, the rule
 it is due by stays as it is, whether the answer's own or its section's sets
-it: the paste and the in-place edit both refuse a save that would change it
-(`dueLockedChanges`).
+it: every route that writes a week's blocks asks one check
+(`dueLockedChanges`) and refuses a save that would change it: the paste of a
+run's week and of a group's own copy (counting the group's own people), the
+in-place edit and a restore. "Read it" says so before the press.
+`tests/week-blocks-due-lock-guard.test.mjs` walks the tree for every writer of
+a week's document and fails one that neither asks nor is listed with why it
+need not (a copy into an empty week, a move with the blocks unchanged).
 
 What a section holds. A section may hold text of its own, sources,
 reflections, a Choose one, a table, a written answer, a talk, fill-in boxes,
@@ -444,13 +468,14 @@ a checklist, a task, a link box, In the session and Go further
 (`PART_CHILD_TYPES`), and nothing else: no section inside a section, This
 week, Why this week, Before the session, outcomes, content note, case study
 with its cases, hands-on route or section of routes. In the session and Go
-further sit in a section or at the top of a week, and ask nothing either way; In the session's minutes count
-toward the section that holds it, and Go further's sources are never counted
-or public. Inside a section each opens with a bold line carrying its id,
-since a heading would end the section:
+further sit in a section or at the top of a week, and ask nothing either way;
+In the session's minutes count toward the section that holds it, its
+person's own pair is drawn under it wherever it sits, and Go further's
+sources are never counted or public. Inside a section each opens with a bold
+line carrying its id, since a heading would end the section:
 
 ```
-**In the session** · 5 minutes {#is-k3j9x2ab4c}
+**In the session** {5 min} {#is-k3j9x2ab4c}
 
 You'll try the tool in pairs.
 
@@ -461,9 +486,13 @@ You'll try the tool in pairs.
 - **Read:** [A longer view](https://example.org/longer), Example Press. The whole story.
 ```
 
-In the session's words run to the next block's own line; Go further's run to
-the end of its list of sources, so the section's own sources after it stay
-the section's.
+Their words run to the next block's own line, a heading, or a list of
+readings whose every line carries its id mark (the section's own, as "Copy as
+Markdown" writes them). A list of readings with no id marks is the block's
+own words: In the session's (the check says so), or Go further's, whose last
+list is its sources. So nothing written under either becomes one of the
+section's readings, counted and public, by where it sits; a reading of the
+section goes before that line, or carries its id mark.
 
 ### Your case study
 

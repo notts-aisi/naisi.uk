@@ -55,6 +55,7 @@ const reader = await loadTs("lib/courses/weekBlocks/reader.ts");
 const pairs = await loadTs("lib/courses/pairs/model.ts");
 const edit = await loadTs("lib/courses/weekEdit/model.ts");
 const compare = await loadTs("lib/courses/weekEdit/compare.ts");
+const { runsText } = await loadTs("lib/courses/weekBlocks/prose.ts");
 
 const run = (text, marks = {}) => ({ text, ...marks });
 const p = (...runs) => ({ type: "p", runs });
@@ -73,10 +74,14 @@ const source = (id, over = {}) => ({
   note: [],
   ...over,
 });
-const settled = (blocks) => model.sanitizeWeekBlocks(settleLib.settleWeekBlocks(blocks));
+/** A week as a save stores it: settled against the week as stored (none: everything it carries is the save's own). */
+const settled = (blocks, stored = null) => model.sanitizeWeekBlocks(settleLib.settleWeekBlocks(blocks, stored));
 const copy = (blocks, n = 5, options = {}) => weekToMarkdown({ weekNumber: n, title: "A made-up week", blocks }, options);
 const paste = (markdown, stored, n = 5, dayBeforeTime = null) => readPastedWeek({ markdown, weekNumber: n, stored, dayBeforeTime });
 const find = (blocks, id) => model.allBlocks(blocks).find((block) => block.id === id);
+/** The check when a section's "Due:" line is not one of the writer's phrases alone. */
+const DUE_WORDS = (n) =>
+  `Part ${n}: the “Due:” line under its heading isn’t “before the session”, “by the end of the day before the session” or “at the session” and nothing more, so it stays as words.`;
 
 /**
  * A week in sections with every kind of block that takes time carrying its
@@ -276,16 +281,19 @@ describe("1. minutes on every kind that takes time", () => {
   test("written out and pasted back, every kind's minutes come back, and the Markdown says them once each", () => {
     const blocks = settled(minutesWeek());
     const markdown = copy(blocks);
-    assert.match(markdown, /^\*\*Reflect\*\* · 5 minutes \{#rs-m1\}$/m);
-    assert.match(markdown, /^\*\*Checklist\*\* · 5 minutes \{#ck-m1\}$/m);
-    assert.match(markdown, /^\*\*Written answer\*\* · 100 to 200 words · 45 minutes \{#wa-m1\}$/m);
-    assert.match(markdown, /^\*\*Fill in: My plan\*\* · 10 minutes \{#fi-m1\}$/m);
-    assert.match(markdown, /^\*\*Talk:\*\* a 2-minute pitch · picked by each person · 15 minutes \{#cs-m1\}$/m);
-    assert.match(markdown, /^\*\*In the session\*\* · 5 minutes \{#is-m2\}$/m);
-    assert.match(markdown, /^## In the session \(10 minutes\) \{#is-m1\}$/m);
-    assert.match(markdown, /\*\*Read:\*\* \[A made-up piece src-m1\]\(https:\/\/example\.com\/src-m1\), Ada Example, 2025\. About 20 minutes\. · 20 minutes \{#src-m1\}/);
-    assert.match(markdown, /\| Pack one \| \[One\]\(https:\/\/example\.com\/one\) \| 15 minutes · 15 minutes \{#pk-m1\}|\| Pack one \{#pk-m1\} \| \[One\]\(https:\/\/example\.com\/one\) \| 15 minutes · 15 minutes \|/);
-    assert.match(markdown, /- \[Review A\]\(https:\/\/example\.com\/a\), if you like numbers · 20 minutes \{#pk-m3\}/);
+    // Each block's minutes are a mark beside its id, never words: "{5 min}".
+    assert.match(markdown, /^\*\*Reflect\*\* \{5 min\} \{#rs-m1\}$/m);
+    assert.match(markdown, /^\*\*Checklist\*\* \{5 min\} \{#ck-m1\}$/m);
+    assert.match(markdown, /^\*\*Written answer\*\* · 100 to 200 words \{45 min\} \{#wa-m1\}$/m);
+    assert.match(markdown, /^\*\*Fill in: My plan\*\* \{10 min\} \{#fi-m1\}$/m);
+    assert.match(markdown, /^\*\*Talk:\*\* a 2-minute pitch · picked by each person \{15 min\} \{#cs-m1\}$/m);
+    assert.match(markdown, /^\*\*In the session\*\* \{5 min\} \{#is-m2\}$/m);
+    assert.match(markdown, /^## In the session \{10 min\} \{#is-m1\}$/m);
+    assert.match(markdown, /\*\*Read:\*\* \[A made-up piece src-m1\]\(https:\/\/example\.com\/src-m1\), Ada Example, 2025\. About 20 minutes\. \{20 min\} \{#src-m1\}/);
+    assert.match(markdown, /\| Pack one \{15 min\} \{#pk-m1\} \| \[One\]\(https:\/\/example\.com\/one\) \| 15 minutes \|/);
+    assert.match(markdown, /- \[Review A\]\(https:\/\/example\.com\/a\), if you like numbers \{20 min\} \{#pk-m3\}/);
+    const prose = markdown.split("\n").filter((line) => !line.startsWith("**Settings:**"));
+    assert.deepEqual(prose.filter((line) => / · \d+ minutes?( \{|$)/.test(line)), [], "no time in words is written as a mark");
     const read = paste(markdown, blocks);
     assert.deepEqual(read.problems, []);
     assert.equal(read.minted, 0);
@@ -301,7 +309,7 @@ describe("1. minutes on every kind that takes time", () => {
       "",
       "### Part 1: Read (about 30 minutes)",
       "",
-      "1. **Read:** [A piece](https://example.com/piece), Ada Example, 2025. 20 minutes. · 20 minutes",
+      "1. **Read:** [A piece](https://example.com/piece), Ada Example, 2025. 20 minutes. {20 min}",
       "2. **Read:** [Another piece](https://example.org/another), Ada Example, 2025. 10 minutes.",
       "",
     ].join("\n");
@@ -343,14 +351,14 @@ describe("1. minutes on every kind that takes time", () => {
     find(blocks, "src-m1").time = "About 15 minutes";
     find(blocks, "src-m2").time = "15 to 35 minutes";
     find(blocks, "co-m1").packs[0].time = "";
-    const out = settleLib.settleWeekBlocks(blocks);
+    const out = settleLib.settleWeekBlocks(blocks, null);
     assert.equal(find(out, "src-m1").time, "About 20 minutes");
     assert.equal(find(out, "src-m2").time, "About 10 minutes");
     assert.equal(find(out, "co-m1").packs[0].time, "About 15 minutes");
     assert.equal(find(out, "co-m1").packs[1].time, "25 minutes", "its own words say its minutes");
     assert.equal(find(out, "co-m2").packs[0].time, "About 20 minutes", "an option written as a list gains its time in words");
     const plain = sectionedWeekBlocks();
-    assert.deepEqual(settleLib.settleWeekBlocks(plain), plain, "nothing carries minutes: nothing is written");
+    assert.deepEqual(settleLib.settleWeekBlocks(plain, null), plain, "nothing carries minutes: nothing is written");
   });
 });
 
@@ -397,7 +405,7 @@ describe("2. a section's minutes are its blocks', and Before the session adds up
       "",
       "### Part 1: Read (about 30 minutes)",
       "",
-      "1. **Read:** [A piece](https://example.com/piece), Ada Example, 2025. 20 minutes. · 20 minutes",
+      "1. **Read:** [A piece](https://example.com/piece), Ada Example, 2025. 20 minutes. {20 min}",
       "",
     ].join("\n");
     const read = paste(markdown, null);
@@ -477,11 +485,11 @@ describe("3. when a section is due, set once on the section", () => {
   test("a written answer in a section with a Due takes the section's at the save; one in a section with none keeps its own", () => {
     const blocks = minutesWeek();
     find(blocks, "pt-m2").due = "atSession";
-    const out = settleLib.settleWeekBlocks(blocks);
+    const out = settleLib.settleWeekBlocks(blocks, null);
     assert.equal(find(out, "wa-m1").due, "atSession");
     assert.equal(settleLib.answerDueSetBySection(out, "wa-m1"), "atSession");
     delete find(blocks, "pt-m2").due;
-    assert.equal(find(settleLib.settleWeekBlocks(blocks), "wa-m1").due, "dayBefore");
+    assert.equal(find(settleLib.settleWeekBlocks(blocks, null), "wa-m1").due, "dayBefore");
     assert.equal(settleLib.answerDueSetBySection(blocks, "wa-m1"), null);
   });
 
@@ -497,7 +505,7 @@ describe("3. when a section is due, set once on the section", () => {
       const week = settled(blocks);
       const markdown = copy(week, 5, { dayBeforeTime });
       assert.match(markdown, new RegExp(`### Part 2: Write it down \\(about 55 minutes\\) \\{#pt-m2\\}\\n\\n\\*\\*Due:\\*\\* ${words}\\n`));
-      assert.match(markdown, /^\*\*Written answer\*\* · 100 to 200 words · 45 minutes \{#wa-m1\}$/m, "the answer in it says no due of its own");
+      assert.match(markdown, /^\*\*Written answer\*\* · 100 to 200 words \{45 min\} \{#wa-m1\}$/m, "the answer in it says no due of its own");
       const read = paste(markdown, week, 5, dayBeforeTime);
       assert.deepEqual(read.problems, []);
       assert.deepEqual(read.blocks, week, `${due}, ${dayBeforeTime}`);
@@ -535,7 +543,7 @@ describe("3. when a section is due, set once on the section", () => {
     assert.deepEqual(words.problems, []);
     assert.ok(!("due" in model.partsOf(words.blocks)[0]));
     assert.deepEqual(model.partsOf(words.blocks)[0].framing, [p(run("Due:", { bold: true }), run(" on Friday"))]);
-    assert.ok(words.checks.includes("Part 1: the “Due:” line under its heading says neither before the session, by the end of the day before, nor at the session, so it stays as words."));
+    assert.ok(words.checks.includes(DUE_WORDS(1)), words.checks.join("\n"));
   });
 
   test("once anybody has sent an answer, the rule it is due by stays: changed by its section's Due or its own", () => {
@@ -637,7 +645,7 @@ describe("4. In the session and Go further inside a section, through every reade
 
   test("in the Markdown, read and written where they stand: a list in its words and the section's own sources after it stay apart", () => {
     const markdown = copy(blocks);
-    assert.match(markdown, /\*\*In the session\*\* · 5 minutes \{#is-m2\}\n\nYou will try the tool in pairs\.\n\n1\. Open it\.\n2\. Swap notes\.\n\nBefore you come/);
+    assert.match(markdown, /\*\*In the session\*\* \{5 min\} \{#is-m2\}\n\nYou will try the tool in pairs\.\n\n1\. Open it\.\n2\. Swap notes\.\n\nBefore you come/);
     assert.match(markdown, /\*\*Go further \(optional\)\*\* \{#gf-m2\}\n\nFor anyone who wants more\.\n\n- \*\*Watch:\*\* \[A made-up talk\]/);
     // In the session's own words end on a numbered list: a list of sources straight after starts a list of its own.
     const sourcesAfter = minutesWeek();
@@ -678,6 +686,96 @@ const guideWeek = () => {
 };
 
 /**
+ * A WEEK AS DEV HOLDS ONE SINCE TASKS AND LINK BOXES CARRY MINUTES: sections
+ * holding only numbered tasks and link boxes (and words), one with no time of
+ * its own, one with a range, one with a word range beside its time, and
+ * Before the session with a time that is not their sum. Nothing in it is a
+ * minute set by this step, so no save that sets none may change a word.
+ */
+function numberedTasksWeek() {
+  const task = (id, minutes) => ({
+    id,
+    type: "task",
+    title: `A made-up task ${id}`,
+    what: [p(run("Do the made-up thing."))],
+    closes: "tick",
+    linkLabel: "",
+    question: "",
+    answerWords: null,
+    driveOnly: false,
+    minutes,
+  });
+  const box = (id, minutes) => ({ id, type: "linkBox", label: `A made-up link ${id}`, hint: "", driveOnly: false, minutes });
+  return [
+    { id: "tx-n0", type: "text", role: "before", heading: "Before the session", time: "About 2 hours", body: [p(run("Work through the sections in order."))] },
+    { id: "pt-n1", type: "part", title: "Try the tool", time: "", framing: [], blocks: [task("tk-n1", 25), box("lb-n1", 5), task("tk-n2", 15)] },
+    { id: "pt-n2", type: "part", title: "Two more", time: "20 to 30 minutes", framing: [], blocks: [task("tk-n3", 10), task("tk-n4", 15)] },
+    { id: "pt-n3", type: "part", title: "Leave a link", time: "200 to 300 words, about 30 minutes", framing: [p(run("Then a short note."))], blocks: [box("lb-n2", 20)] },
+  ];
+}
+
+/**
+ * A WEEK WHOSE WORDS LOOK LIKE MARKS AND ARE NOT: notes, prompts, items and
+ * words that end " · 10 minutes" in plain words, braces written as words
+ * ("{25 percent}", "{a, b}", "{#this}", "{5 min}"), and a section with no Due
+ * whose framing opens with a bold "Due:" line of exactly the writer's words.
+ * Copied and pasted back it is the same week, with no minutes and no Due.
+ */
+function wordsLikeMarksWeek() {
+  return [
+    {
+      id: "pt-w1",
+      type: "part",
+      title: "Read and reflect",
+      time: "About 30 minutes",
+      framing: [p(run("Due:", { bold: true }), run(" before the session"))],
+      blocks: [
+        source("src-w1", { time: "20 minutes", note: [run("Only the first half · 10 minutes")] }),
+        source("src-w2", { time: "", note: [run("About {25 percent} of it, the set {a, b}")] }),
+        source("src-w3", { time: "15 minutes · 10 minutes", note: [run("Then write {#this} down, in {5 min}")] }),
+        { id: "rs-w1", type: "reflection", prompts: [{ id: "rp-w1", text: "What stayed with you · 10 minutes" }, { id: "rp-w2", text: "Ends in {5 min}" }] },
+        { id: "ck-w1", type: "checklist", items: [{ id: "ci-w1", title: "Install it · 10 minutes", mirrorToMyWork: false }] },
+        {
+          id: "co-w1",
+          type: "chooseOne",
+          form: "list",
+          title: "one made-up review that fits you",
+          givenBy: "fellow",
+          kind: "read",
+          time: "",
+          noteHeading: "",
+          questions: [],
+          packs: [
+            { id: "pk-w1", name: "Review A", time: "", note: [run("if you like numbers · 10 minutes")], read: [run("Review A", { href: "https://example.com/a" })] },
+            { id: "pk-w2", name: "Review B", time: "", note: [run("or {10 min}")], read: [run("Review B", { href: "https://example.org/b" })] },
+          ],
+        },
+      ],
+    },
+    {
+      id: "pt-w2",
+      type: "part",
+      title: "Write it down",
+      time: "",
+      framing: [],
+      blocks: [
+        {
+          id: "wa-w1",
+          type: "writtenAnswer",
+          prompt: [p(run("What would change your mind · 10 minutes"))],
+          boxes: [],
+          guidance: [p(run("A strong answer names one thing {#not-an-id}."))],
+          words: { min: 100, max: 200 },
+          due: "dayBefore",
+        },
+        { id: "tx-w1", type: "text", role: "plain", heading: "", time: "", body: [p(run("Words that end · 10 minutes"))] },
+      ],
+    },
+    { id: "is-w1", type: "inTheSession", body: [p(run("We compare notes · 10 minutes"))], beforeYouCome: [] },
+  ];
+}
+
+/**
  * EVERY WEEK WRITTEN AS BLOCKS THAT THE TREE'S SUITES AND BROWSER WORLDS
  * BUILD, each with its This week where it has one and taken out where the
  * suites draw it in sections: the synthetic week, the week in sections with a
@@ -685,7 +783,9 @@ const guideWeek = () => {
  * week 1's shape (as weeks 1 and 3 of the page world), week 6's shape, the
  * Remind suites' two weeks, the written answers world's weeks 2 and 3, the
  * browser world's coursework weeks with and without This week (one giving out
- * slips), and the coursework notes journey's week of one reflection.
+ * slips), and the coursework notes journey's week of one reflection. And two
+ * of this suite's own: a week as dev holds them, of numbered tasks and link
+ * boxes, and a week whose words look like marks.
  */
 const FIXTURES = [
   ["the synthetic week", syntheticWeekBlocks()],
@@ -714,6 +814,8 @@ const FIXTURES = [
       },
     ],
   ],
+  ["a week of numbered tasks and link boxes, as dev holds one", numberedTasksWeek()],
+  ["a week whose words look like marks", wordsLikeMarksWeek()],
 ];
 /**
  * The one thing a copy has always changed, before minutes or Dues: a This
@@ -739,9 +841,44 @@ const TWINS = FIXTURES.filter(([, blocks]) => blocks.some((block) => block.type 
   blocks.filter((block) => block.type !== "thisWeek"),
 ]);
 
+/** Every block (and pack) of a week that carries minutes, by id: what a copy and paste may never add to. */
+function minutesIn(blocks) {
+  const out = {};
+  for (const block of model.allBlocks(blocks)) {
+    if (block.type === "chooseOne") for (const pack of block.packs) if (pack.minutes !== undefined) out[pack.id] = pack.minutes;
+    if (block.minutes !== undefined && block.minutes !== null) out[block.id] = block.minutes;
+  }
+  return out;
+}
+
+/** What every reader of a week's times and dues reads of it: each section's row and words, This week's rows and time, each answer's due, the public page. */
+function readings(blocks) {
+  const sectionRows = sections.weekSections(blocks).rows.map((row) => ({ id: row.id, minutes: row.minutes, words: sectionWords.sectionTimeWords(row) }));
+  const rows = rowsLib.thisWeekRows(blocks);
+  return {
+    sectionRows,
+    parts: model.partsOf(blocks).map((part) => [part.id, part.time, part.due ?? null]),
+    before: blocks.filter((block) => block.type === "text" && block.role === "before").map((block) => block.time),
+    rows: rows.rows.map((row) => [row.key, row.when]),
+    time: rowsLib.weekTimeOf(blocks),
+    dues: model.allBlocks(blocks).flatMap((block) => (block.type === "writtenAnswer" ? [[block.id, block.due]] : [])),
+    public: publicBlockWeek(blocks),
+  };
+}
+
+/** The week with one word of its first reading (or its first text) changed: a save that sets no minute and no Due. */
+function oneWordChanged(blocks) {
+  const out = structuredClone(blocks);
+  const first = model.allBlocks(out).find((block) => block.type === "source" || block.type === "text" || block.type === "task");
+  if (first?.type === "source") first.title = `${first.title} (changed)`;
+  else if (first?.type === "task") first.title = `${first.title} (changed)`;
+  else if (first?.type === "text") first.body = [...first.body, p(run("One more line."))];
+  return out;
+}
+
 describe("5. every week the tree builds, copied as Markdown and pasted back, is the same week", () => {
   test("block for block, id for id and word for word, with nothing minted, filled or taken out", () => {
-    assert.ok(FIXTURES.length >= 17, "the tree's weeks are all here");
+    assert.ok(FIXTURES.length >= 19, "the tree's weeks are all here");
     // Each week as the store reads it back (a browser world writes some fields as it likes; every reader reads this).
     for (const [what, stored] of [...FIXTURES, ...TWINS].map(([name, blocks]) => [name, model.sanitizeWeekBlocks(blocks)])) {
       for (const dayBeforeTime of [null, "12:00"]) {
@@ -756,29 +893,40 @@ describe("5. every week the tree builds, copied as Markdown and pasted back, is 
         const again = paste(copy(read.blocks, 5, { dayBeforeTime }), read.blocks, 5, dayBeforeTime);
         assert.deepEqual(again.blocks, read.blocks, `${what}: a second copy changed it`);
         assert.equal(copy(again.blocks, 5, { dayBeforeTime }), copy(read.blocks, 5, { dayBeforeTime }), `${what}: not a fixed point`);
-        // Nothing new is written for a week stored before minutes and Dues: no minutes mark, no Due line.
+        // Nothing new is written for a week stored before minutes and Dues: no time mark, no Due line, no minutes gained.
         assert.doesNotMatch(markdown, /^\*\*Due:\*\*/m, what);
-        const marked = markdown.split("\n").filter((line) => !line.startsWith("**Settings:**") && / · \d+ minutes?( \{#[^}]+\})?$/.test(line));
-        assert.deepEqual(marked, [], `${what}: a minutes mark nobody set`);
-        assert.ok(!read.checks.some((line) => line.includes("which is its time now")), `${what}: a time rewritten`);
+        assert.doesNotMatch(markdown, /(?<!\\)\{\d+ min\}/, `${what}: a time mark nobody set`);
+        assert.deepEqual(minutesIn(read.blocks), minutesIn(stored), `${what}: minutes gained or lost`);
+        assert.ok(!read.checks.some((line) => line.includes("its time now") || line.includes("time is now")), `${what}: a time rewritten`);
       }
     }
   });
 
-  test("settling any of them at a save writes nothing new: every week stored today is written back as it was", () => {
-    for (const [what, stored] of [...FIXTURES, ...TWINS]) {
-      assert.deepEqual(settleLib.settleWeekBlocks(stored), stored, what);
-      const asRead = model.sanitizeWeekBlocks(stored);
-      assert.deepEqual(settleLib.settleWeekBlocks(asRead), asRead, `${what}, as the store reads it`);
-      assert.deepEqual(settleLib.dueLockedChanges(stored, stored, new Map(model.allBlocks(stored).map((block) => [block.id, 5]))), [], what);
+  test("a save that sets no minute and no Due changes no word of any of them: tasks and link boxes that carry minutes included", () => {
+    for (const [what, blocks] of [...FIXTURES, ...TWINS]) {
+      const stored = model.sanitizeWeekBlocks(blocks);
+      // Saved again as it is, and saved with one word of something else changed: every time and due reads as before.
+      assert.deepEqual(settleLib.settleWeekBlocks(stored, stored), stored, what);
+      const edited = model.sanitizeWeekBlocks(oneWordChanged(stored));
+      const saved = settled(edited, stored);
+      assert.deepEqual(saved, edited, `${what}: a save of one word changed more`);
+      assert.deepEqual(readings(saved), readings(edited), what);
+      assert.deepEqual(settleLib.dueLockedChanges(stored, saved, new Map(model.allBlocks(stored).map((block) => [block.id, 5]))), [], what);
     }
+    // The dev-shaped week is the case that needs it: every block of each section carries minutes, and no section's words follow them.
+    const dev = model.sanitizeWeekBlocks(numberedTasksWeek());
+    assert.equal(sections.weekSections(dev).rows.find((row) => row.id === "pt-n1").minutes, 45, "the page adds them up as ever");
+    assert.equal(find(settled(oneWordChanged(dev), dev), "pt-n1").time, "");
+    assert.equal(find(settled(oneWordChanged(dev), dev), "pt-n2").time, "20 to 30 minutes");
+    assert.equal(find(settled(oneWordChanged(dev), dev), "tx-n0").time, "About 2 hours");
   });
 
-  test("and every reader of a stored week's time and due reads what it read before: nothing in them carries minutes or a Due", () => {
-    for (const [what, stored] of [...FIXTURES, ...TWINS]) {
-      const all = model.allBlocks(stored);
-      assert.ok(!all.some((block) => block.type !== "task" && block.type !== "linkBox" && "minutes" in block), `${what}: a block carries minutes`);
-      assert.ok(!model.partsOf(stored).some((part) => "due" in part), `${what}: a section carries a Due`);
+  test("and every reader of a week's times and dues reads, after a copy and paste and after a save, what it read before", () => {
+    for (const [what, blocks] of [...FIXTURES, ...TWINS]) {
+      const stored = model.sanitizeWeekBlocks(blocks);
+      const read = paste(copy(stored), stored);
+      assert.deepEqual(readings(asCopiedBefore(read.blocks, stored)), readings(stored), what);
+      assert.deepEqual(readings(settled(stored, stored)), readings(stored), what);
     }
   });
 });
@@ -826,5 +974,289 @@ describe("6. the in-place editor keeps a block's minutes, and a comparison shows
     const added = compare.compareWeeks({ title: "x", blocks: [] }, { title: "x", blocks: week }).rows;
     assert.equal(added.find((row) => row.blockId === "is-m2").place, "Part 3’s In the session");
     assert.equal(added.find((row) => row.blockId === "gf-m2").place, "Part 3’s Go further");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The time mark
+// ---------------------------------------------------------------------------
+
+describe("7. a block's minutes are a mark that sits where its id sits, and nothing brace-shaped slips by", () => {
+  const week = () => model.sanitizeWeekBlocks(sectionedWeekBlocks());
+  const withLine = (markdown, id, change) => markdown.split("\n").map((line) => (line.includes(`{#${id}}`) ? change(line) : line)).join("\n");
+  const slipOf = (read, slip) => read.problems.some((problem) => problem.includes(`has “${slip}”, which isn’t a mark`));
+
+  test("beside the id, before it or after it, the mark gives the block its minutes and keeps its id and its words", () => {
+    const stored = week();
+    const markdown = copy(stored);
+    for (const change of [(line) => line.replace(" {#src-s1}", " {20 min} {#src-s1}"), (line) => `${line} {20 min}`]) {
+      const read = paste(withLine(markdown, "src-s1", change), stored);
+      assert.deepEqual(read.problems, []);
+      assert.equal(read.minted, 0);
+      assert.deepEqual(read.removed, []);
+      assert.equal(find(read.blocks, "src-s1").minutes, 20);
+      const { minutes, ...rest } = find(read.blocks, "src-s1");
+      assert.equal(minutes, 20);
+      assert.deepEqual(rest, find(stored, "src-s1"), "nothing of the mark is left in its words");
+    }
+  });
+
+  test("a mark typed after the id as words, a mis-typed mark or a second id never mints an id or leaves braces: the paste says so and is not saved", () => {
+    const stored = week();
+    const markdown = copy(stored);
+    for (const [typed, slip, minted] of [
+      [" · 20 minutes", "{#src-s1}", 1],
+      [" {20 mins}", "{20 mins}", 0],
+      [" {20min}", "{20min}", 0],
+      [" { 20 min}", "{ 20 min}", 0],
+      [" {min: 20}", "{min: 20}", 0],
+      [" {20 min} {25 min}", "{25 min}", 0],
+      [" {#src-s9}", "{#src-s9}", 0],
+    ]) {
+      const read = paste(withLine(markdown, "src-s1", (line) => `${line}${typed}`), stored);
+      assert.ok(slipOf(read, slip), `${typed}: ${read.problems.join(" ")}`);
+      assert.equal(read.minted, minted, typed);
+    }
+    // A mark-shaped brace in the middle of a line is one too.
+    const middle = paste(withLine(markdown, "src-s1", (line) => line.replace(" 20 minutes.", " {20 min} 20 minutes.")), stored);
+    assert.ok(slipOf(middle, "{20 min}"), middle.problems.join(" "));
+    // The review's probe: the old mark typed after a reading's id, as the docs once said.
+    assert.ok(paste(withLine(markdown, "src-s1", (line) => `${line} · 20 minutes`), stored).problems.length > 0);
+  });
+
+  test("a time mark where nothing takes minutes is said, never dropped", () => {
+    const stored = week();
+    const markdown = copy(stored);
+    const nowhere = "A time mark (“{25 min}”) sits where nothing takes minutes.";
+    for (const id of ["rp-s1", "tx-s1"]) {
+      const read = paste(withLine(markdown, id, (line) => line.replace(` {#${id}}`, ` {5 min} {#${id}}`)), stored);
+      assert.ok(read.problems.some((problem) => problem.startsWith(nowhere)), `${id}: ${read.problems.join(" ")}`);
+    }
+    const heading = paste(withLine(markdown, "pt-s2", (line) => line.replace(" {#pt-s2}", " {5 min} {#pt-s2}")), stored);
+    assert.ok(heading.problems.includes("Part 2: a section’s time is its blocks’ minutes added up, so its heading carries no time mark. Put each block’s minutes beside its own id."));
+    const further = paste(copy(settled(minutesWeek())).replace("**Go further (optional)** {#gf-m2}", "**Go further (optional)** {10 min} {#gf-m2}"), settled(minutesWeek()));
+    assert.ok(further.problems.some((problem) => problem.startsWith(nowhere)), further.problems.join(" "));
+  });
+
+  test("braces written as words are escaped by Copy as Markdown and come back as words, with no minutes", () => {
+    const stored = model.sanitizeWeekBlocks(wordsLikeMarksWeek());
+    const markdown = copy(stored);
+    assert.match(markdown, /About \\\{25 percent\} of it, the set \\\{a, b\}/);
+    assert.match(markdown, /Then write \\\{#this\} down, in \\\{5 min\}/);
+    assert.match(markdown, /Only the first half · 10 minutes \{#src-w1\}/, "plain words, never a mark");
+    const read = paste(markdown, stored);
+    assert.deepEqual(read.problems, []);
+    assert.deepEqual(read.blocks, stored);
+    assert.deepEqual(minutesIn(read.blocks), {});
+  });
+
+  test("the same words in a guide's own Markdown, pasted fresh, are words and give no minutes", () => {
+    const markdown = [
+      "# Week 5: A made-up week",
+      "",
+      "### Part 1: Read (about 30 minutes)",
+      "",
+      "1. **Read:** [A piece](https://example.com/piece), Ada Example, 2025. 20 minutes. Only the first half · 10 minutes",
+      "",
+      "**Reflect** · 10 minutes",
+      "",
+      "- What stayed with you?",
+      "",
+    ].join("\n");
+    const read = paste(markdown, null);
+    assert.deepEqual(read.problems, []);
+    assert.deepEqual(minutesIn(read.blocks), {});
+    assert.deepEqual(model.partsOf(read.blocks)[0].blocks[0].note, [run("Only the first half · 10 minutes")]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. A section's words change only with its numbers
+// ---------------------------------------------------------------------------
+
+describe("8. a section's time follows its minutes only where a save sets or changes one, and keeps every other word", () => {
+  test("the time words keep what is not the time", () => {
+    const keep = minutesLib.timeWordsKeeping;
+    assert.equal(keep(45, ""), "About 45 minutes");
+    assert.equal(keep(45, "20 to 30 minutes"), "About 45 minutes");
+    assert.equal(keep(45, "200 to 300 words, about 30 minutes"), "200 to 300 words, about 45 minutes");
+    assert.equal(keep(30, "200 to 300 words, about 30 minutes"), "200 to 300 words, about 30 minutes", "its own words say it");
+    assert.equal(keep(45, "250 to 350 words"), "250 to 350 words, about 45 minutes");
+    assert.equal(keep(90, "About 70 minutes, plus your forecast"), "About 1 hour 30 minutes, plus your forecast");
+    assert.equal(keep(45, "An hour or more"), "About 45 minutes or more");
+    assert.equal(keep(0, "About 10 minutes"), "0 minutes");
+    assert.equal(keep(null, "200 to 300 words"), "200 to 300 words");
+  });
+
+  test("a minute set or changed in a section writes its time, keeping a word range; sections nobody touched keep theirs", () => {
+    const stored = model.sanitizeWeekBlocks(numberedTasksWeek());
+    const next = structuredClone(stored);
+    find(next, "tk-n1").minutes = 30;
+    find(next, "lb-n2").minutes = 25;
+    const out = settled(next, stored);
+    assert.equal(find(out, "pt-n1").time, "About 50 minutes");
+    assert.equal(find(out, "pt-n2").time, "20 to 30 minutes", "nothing changed there");
+    assert.equal(find(out, "pt-n3").time, "200 to 300 words, about 25 minutes");
+    assert.equal(find(out, "tx-n0").time, "About 1 hour 40 minutes", "a minute changed: Before the session follows the sections before it (50, 25 and 25)");
+    // A Due set on a section is a change there too.
+    const due = structuredClone(stored);
+    find(due, "pt-n2").due = "before";
+    assert.equal(find(settled(due, stored), "pt-n2").time, "About 25 minutes");
+  });
+
+  test("a section whose time already says its minutes keeps saying them, and the check says when a time is written", () => {
+    const stored = settled(model.sanitizeWeekBlocks(numberedTasksWeek()), null);
+    assert.equal(find(stored, "pt-n1").time, "About 45 minutes", "a first paste of numbers is the author's own");
+    const markdown = copy(stored).replace("### Part 1: Try the tool (about 45 minutes)", "### Part 1: Try the tool (about 50 minutes)");
+    const read = paste(markdown, stored);
+    assert.deepEqual(read.problems, []);
+    assert.equal(find(read.blocks, "pt-n1").time, "About 45 minutes", "nobody types a section's total");
+    assert.ok(read.checks.includes("Part 1 said “About 50 minutes”; what it holds adds up to “About 45 minutes”, which is its time now."), read.checks.join("\n"));
+    // A section with no time of its own gaining one is said too.
+    const fresh = paste(copy(model.sanitizeWeekBlocks(numberedTasksWeek())), null);
+    assert.ok(fresh.checks.includes("Part 1’s time is now “About 45 minutes”, what it holds adds up to."), fresh.checks.join("\n"));
+  });
+
+  test("the in-place edit of one block leaves every other section's words as they were", () => {
+    const stored = model.sanitizeWeekBlocks(numberedTasksWeek());
+    const edited = structuredClone(stored);
+    find(edited, "tk-n3").title = "A renamed made-up task";
+    assert.deepEqual(settled(edited, stored), edited);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. A section's Due line
+// ---------------------------------------------------------------------------
+
+describe("9. a section's Due line is one of the writer's phrases and nothing more; anything else stays words, every one", () => {
+  const sectionWith = (line) => ["# Week 5: A made-up week", "", "### Part 1: Write it down", "", line, "", "**Written answer** · 100 to 200 words", "", "What would change your mind?", ""].join("\n");
+
+  for (const line of ["**Due:** before the session on Tuesday", "**Due:** before the session, so bring it along.", "**Due:** at the session, or the day after"]) {
+    test(`“${line}” keeps its words and sets no Due`, () => {
+      const read = paste(sectionWith(line), null);
+      assert.deepEqual(read.problems, []);
+      const part = model.partsOf(read.blocks)[0];
+      assert.ok(!("due" in part));
+      assert.equal(runsText(part.framing[0].runs), line.replace(/\*\*/g, ""));
+      assert.ok(read.checks.includes(DUE_WORDS(1)), read.checks.join("\n"));
+    });
+  }
+
+  test("a section with no Due whose words open with a bold Due line of the writer's own words keeps them as words through a copy", () => {
+    const stored = model.sanitizeWeekBlocks(wordsLikeMarksWeek());
+    const markdown = copy(stored);
+    assert.match(markdown, /\{#pt-w1\}\n\n\*\*Due\\:\*\* before the session\n/);
+    const read = paste(markdown, stored);
+    assert.ok(!("due" in find(read.blocks, "pt-w1")));
+    assert.deepEqual(find(read.blocks, "pt-w1").framing, find(stored, "pt-w1").framing);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. A list under In the session inside a section
+// ---------------------------------------------------------------------------
+
+describe("10. nothing written under In the session inside a section becomes a public reading by where it sits", () => {
+  const markdown = (marked) =>
+    [
+      "# Week 5: A made-up week",
+      "",
+      "### Part 1: Get ready",
+      "",
+      "**In the session** {#is-new}",
+      "",
+      "You will try the made-up tool together, with these to hand:",
+      "",
+      `1. **Read:** [The made-up handout](https://example.com/handout), Ada Example, 2025.${marked ? " {#src-h1}" : ""}`,
+      `2. **Watch:** [The made-up slides](https://example.org/slides).${marked ? " {#src-h2}" : ""}`,
+      "",
+    ].join("\n");
+
+  test("a list of readings with no id marks stays In the session's words, off the public page, and the check says so", () => {
+    const read = paste(markdown(false), null);
+    assert.deepEqual(read.problems, []);
+    const part = model.partsOf(read.blocks)[0];
+    assert.deepEqual(part.blocks.map((block) => block.type), ["inTheSession"]);
+    assert.match(JSON.stringify(part.blocks[0].body), /The made-up handout/);
+    const view = JSON.stringify(publicBlockWeek(read.blocks));
+    assert.ok(!view.includes("The made-up handout") && !view.includes("The made-up slides"), view);
+    assert.ok(read.checks.some((line) => line.startsWith("Part 1: the list of readings under its In the session line is read as part of In the session")), read.checks.join("\n"));
+  });
+
+  test("the same list with its id marks is the section's own readings, as Copy as Markdown writes them", () => {
+    const read = paste(markdown(true), null);
+    assert.deepEqual(read.problems, []);
+    assert.deepEqual(model.partsOf(read.blocks)[0].blocks.map((block) => block.type), ["inTheSession", "source", "source"]);
+    assert.match(JSON.stringify(publicBlockWeek(read.blocks)), /The made-up handout/);
+  });
+
+  test("Go further's own list of sources and a list in its words stay Go further's, off the public page", () => {
+    const further = [
+      "# Week 5: A made-up week",
+      "",
+      "### Part 1: More",
+      "",
+      "**Go further (optional)** {#gf-new}",
+      "",
+      "1. **Read:** [A made-up first extra](https://example.com/extra-one).",
+      "",
+      "- **Read:** [A made-up second extra](https://example.org/extra-two).",
+      "",
+    ].join("\n");
+    const read = paste(further, null);
+    assert.deepEqual(read.problems, []);
+    assert.deepEqual(model.partsOf(read.blocks)[0].blocks.map((block) => block.type), ["goFurther"]);
+    assert.ok(!JSON.stringify(publicBlockWeek(read.blocks)).includes("extra"));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. One "none"
+// ---------------------------------------------------------------------------
+
+describe("11. minutes null and no minutes key are one none: to the reader, the writer, the comparison and the history", () => {
+  test("a week whose blocks say null reads, writes, compares and fingerprints as the same week with no key", () => {
+    const none = model.sanitizeWeekBlocks(minutesWeek()).map((block) => structuredClone(block));
+    for (const block of model.allBlocks(none)) {
+      if (block.type === "task" || block.type === "linkBox") continue;
+      if (block.type === "chooseOne") for (const pack of block.packs) delete pack.minutes;
+      else delete block.minutes;
+    }
+    const nulls = structuredClone(none);
+    for (const block of model.allBlocks(nulls)) {
+      if (block.type === "task" || block.type === "linkBox") continue;
+      if (block.type === "chooseOne") for (const pack of block.packs) pack.minutes = null;
+      if (model.takesTime(block) && block.type !== "chooseOne") block.minutes = null;
+    }
+    assert.deepEqual(model.sanitizeWeekBlocks(nulls), model.sanitizeWeekBlocks(none), "the reader");
+    assert.equal(copy(nulls), copy(none), "the writer");
+    assert.deepEqual(model.weekBlocksProblems(nulls), model.weekBlocksProblems(none));
+    assert.deepEqual(compare.compareWeeks({ title: "x", blocks: none }, { title: "x", blocks: nulls }).rows.filter((row) => row.state !== "same"), [], "the comparison");
+    assert.equal(edit.weekFingerprint(model.sanitizeWeekBlocks(nulls)), edit.weekFingerprint(model.sanitizeWeekBlocks(none)), "the history");
+    for (const block of model.allBlocks(nulls)) assert.equal(model.blockMinutes(block), model.blockMinutes(find(none, block.id)), block.id);
+    assert.deepEqual(settled(nulls, none), settled(none, none), "a save");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 12. A block's own line straight under a section's heading
+// ---------------------------------------------------------------------------
+
+describe("12. with no time on a section's heading, a block's own line straight under it is that block, never the section's time", () => {
+  test("a written answer's line, a Reflect line with its mark, and a Due line", () => {
+    const answer = paste(
+      ["# Week 5: A made-up week", "", "### Part 1: Write it down", "", "**Written answer** · 250 to 350 words · due by the end of the day before the session", "", "What would change your mind?", ""].join("\n"),
+      null,
+    );
+    assert.deepEqual(answer.problems, []);
+    const part = model.partsOf(answer.blocks)[0];
+    assert.equal(part.time, "");
+    assert.deepEqual([part.blocks[0].type, part.blocks[0].words, part.blocks[0].due], ["writtenAnswer", { min: 250, max: 350 }, "dayBefore"]);
+    const reflect = paste(["# Week 5: A made-up week", "", "### Part 1: Stop and think", "", "**Reflect** {5 min}", "", "- What stayed with you?", ""].join("\n"), null);
+    assert.deepEqual(reflect.problems, []);
+    assert.equal(model.partsOf(reflect.blocks)[0].blocks[0].minutes, 5);
+    const due = paste(["# Week 5: A made-up week", "", "### Part 1: Write", "", "**Due:** by the end of the day before the session", "", "**Written answer**", "", "Why?", ""].join("\n"), null);
+    assert.deepEqual([model.partsOf(due.blocks)[0].time, model.partsOf(due.blocks)[0].due], ["", "dayBefore"]);
   });
 });

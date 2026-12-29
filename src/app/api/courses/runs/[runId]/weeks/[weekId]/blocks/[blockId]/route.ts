@@ -114,7 +114,7 @@ export async function PATCH(req: Request, ctx: Params) {
       if (applied.change.type === "writtenAnswer" && applied.change.changed.includes("due") && answerDueSetBySection(applied.blocks, blockId)) {
         return { ok: false, status: 400, body: { error: EDIT_REFUSAL.dueOnSection } };
       }
-      const settled = settleWeekBlocks(applied.blocks);
+      const settled = settleWeekBlocks(applied.blocks, stored.blocks);
       const locked = dueLockedChanges(stored.blocks, settled, work.sent);
       if (locked.length > 0) return { ok: false, status: 409, body: { error: EDIT_REFUSAL.dueAfterSent(locked[0].sent) } };
       const at = locateBlock(settled, blockId) ?? located;
