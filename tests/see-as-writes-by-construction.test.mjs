@@ -1,5 +1,5 @@
 /**
- * "SEE IT AS" CANNOT WRITE, BY CONSTRUCTION.
+ * "SEE IT AS" CANNOT WRITE, AND READS NOBODY, BY CONSTRUCTION.
  *
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
@@ -10,51 +10,65 @@
  * somebody with a place and no group yet), for an admin or the course's lead,
  * with the member's own components. Typing, ticking, sending and finishing
  * work there, held in the page: nothing may reach a route or the database,
- * and no person's answers may be read for it. Three ways that could quietly
- * stop being true:
+ * and nothing of a real person may be read for it. Each way that could
+ * quietly stop being true is a class, held here as a class, not as the one
+ * shape a write had the day this was written:
  *
- *  1. A CARD THAT WRITES FOR ITSELF. Every write a member's week page makes
- *     goes through one interface (`src/features/courses/memberWrites.tsx`),
- *     and the functions behind it live in the modules listed below, reached
- *     only through the live provider (`memberWritesLive.tsx`). A card that
- *     sends a request of its own, or a new card the "See it as" pages draw
- *     that does, puts a write in reach of a page that must have none.
- *  2. A "SEE IT AS" PAGE THAT REACHES THE LIVE WRITES, through any import at
- *     any depth: the walk below fails on the live provider and on every
- *     listed write module, wherever it is met, with the chain that met it.
- *  3. A SESSION CHANGE: signing in as somebody, a cookie or a view-as marker.
+ *  1. ANYTHING IN THE BROWSER THAT CAN SEND OR READ. Every module a "See it
+ *     as" page runs in the browser (each `"use client"` module it reaches,
+ *     and everything that one imports, at any depth) is failed on: any import
+ *     of the Firebase client (database, storage, sign-in) or of the Admin SDK,
+ *     however it is named; the app's own client handle
+ *     (`src/lib/firebase/client.ts`); the name `fetch` in any form
+ *     (`fetch(`, `fetch.call`, `globalThis["fetch"]`), `XMLHttpRequest`,
+ *     `sendBeacon`, `WebSocket` and `EventSource`; and a `<form action=`.
+ *     Every module the pages reach, server or browser, is failed on carrying
+ *     `"use server"`: a server action is a write any card could call.
+ *  2. THE LIVE WRITES. Every write a member's week page makes goes through
+ *     one interface (`src/features/courses/memberWrites.tsx`); the functions
+ *     behind it live in the modules listed in `WRITE_MODULES`, reached only
+ *     through the live provider (`memberWritesLive.tsx`), the one module
+ *     allowed to write, which no "See it as" page reaches at any depth.
+ *  3. A PERSON'S DATA, ON THE SERVER OR IN THE BROWSER. The "See it as" pages,
+ *     `src/features/courses/seeItAs/` and `src/lib/courses/seeItAs/` are
+ *     walked together, with everything they import, at any depth, but for the
+ *     overview route (whose named pieces are pinned, `OVERVIEW_PIECES`) and
+ *     the rules it asks whose other half reads a person (pinned,
+ *     `PINNED_RULES`). Every import of a
+ *     store listed in `PER_PERSON`, from any module anywhere below, fails,
+ *     unless it is one of the `PURE_IMPORTS`: a named limit, id or pure
+ *     function taken from a store's module by one named module, each with why
+ *     it reads nobody.
+ *  4. A SESSION CHANGE: signing in as somebody, a cookie or a view-as marker.
  *     The staff member stays signed in as themselves.
  *
- * ## What it walks
+ * Every registry here is checked both ways (a listed module that no longer
+ * writes, a pure import or a pinned name nobody takes any more, fails), and a
+ * specifier the walk cannot resolve fails rather than passes quietly.
  *
- * Every module the "See it as" pages reach (`src/app/(app)/see-as/**`, and
- * the client modules they draw), through value imports, at any depth
- * (`tests/lib/clientGraph.mjs`, the walk the client and server boundary guard
- * shares). Of those, every module that runs in the browser (a `"use client"`
- * module and everything it imports) is read for a request or a database
- * write: `fetch(`, `sendBeacon`, `XMLHttpRequest`, a write from
- * `firebase/firestore` (`setDoc`, `updateDoc`, `addDoc`, `deleteDoc`,
- * `writeBatch`, `runTransaction`) or a `<form action=`. The pages and their
- * own modules are read for a server action as well. A specifier the walk
- * cannot resolve fails, never passes quietly.
+ * ## Its own self-test
  *
- * The registry is checked both ways: every listed write module must still
- * write (a listed file that no longer matches fails), and the live provider
- * must draw its writes from exactly the listed modules.
- *
- * No real person's answers: `src/lib/courses/seeItAs/` reads the run, its
- * course, its weeks and its groups, and imports none of the per-person stores
- * listed in `PER_PERSON` below (each with what it holds).
+ * `RED_CASES` puts each way round a guard back, in memory, over the real tree
+ * (`walkEachFrom`'s `overrides`), and holds that the guard finds it: a write
+ * from the Firebase client imported under another name, a `"use server"`
+ * module reached from a card, `fetch.call`, a live read as the signed-in
+ * person, a person's store one import away from the payload and straight in a
+ * page, the staff member's own seat read into the payload, and a stream
+ * opened from a card.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { SRC, isClientModule, repoPath, walkEachFrom, walkModulesFrom } from "./lib/clientGraph.mjs";
+import { SRC, isClientModule, repoPath, resolveSpecifier, stripComments, walkEachFrom } from "./lib/clientGraph.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
+
+const ROOT = join(SRC, "..");
+const abs = (path) => join(ROOT, path);
 
 const LIVE_PROVIDER = "src/features/courses/memberWritesLive.tsx";
 const SEAM = "src/features/courses/memberWrites.tsx";
+const OVERVIEW_ROUTE = "src/app/api/courses/runs/[runId]/overview/route.ts";
 
 /**
  * WHERE A MEMBER'S WEEK PAGE'S WRITES LIVE: each module the live provider
@@ -71,10 +85,31 @@ const WRITE_MODULES = {
   "src/features/courses/weekly/sharedNotesWrites.ts": "a note shared with a group, added or deleted through the shared notes routes",
 };
 
+/** The app's own handles on the Firebase client: reaching one is reaching the database, storage or sign-in. */
+const CLIENT_HANDLES = {
+  "src/lib/firebase/client.ts": "the app's Firebase client: its database, its storage and its sign-in, as the signed-in person",
+};
+
+/** Packages no module in the browser may import, under any name: the Firebase client (database, storage, sign-in) and the Admin SDK. */
+const SENDING_PACKAGES = /^(?:@?firebase|firebase-admin)(?:\/|$)/;
+
+/** Each way a module in the browser can send or read, by what it looks like in code with its strings kept. */
+const SENDS = [
+  ["a request (the name fetch)", /\bfetch\b/],
+  ["a request (XMLHttpRequest)", /\bXMLHttpRequest\b/],
+  ["a beacon", /\bsendBeacon\b/],
+  ["a socket", /\bWebSocket\b/],
+  ["a stream from the server", /\bEventSource\b/],
+  ["a form posting to an action", /<form\b[^>]*\baction\s*=/],
+];
+
+/** A server action, as its directive. */
+const USE_SERVER = /["']use server["']/;
+
 /**
- * THE PER-PERSON STORES `src/lib/courses/seeItAs/` NEVER IMPORTS, by module,
- * each with what it holds. "See it as" reads the run, its course, its weeks
- * and its groups; a reader with no account has none of these.
+ * THE PER-PERSON STORES, by module, each with what it holds. "See it as"
+ * reads the run, its course, its weeks and its groups; a reader with no
+ * account has none of these, and nothing of a real person is read for it.
  */
 const PER_PERSON = {
   "src/lib/firestore/courseExercises.ts": "a person's reflections, fill-in boxes, tasks, link boxes and written answers",
@@ -104,8 +139,89 @@ const PER_PERSON = {
   "src/lib/surveys/answer.ts": "a person's survey answers",
 };
 
+/**
+ * THE NAMES A MODULE TAKES FROM A STORE'S MODULE THAT READ NOBODY: a length
+ * limit, the id a row would have, or a pure function of what it is handed,
+ * by importer and store, each with why.
+ * Any other import of a listed store, from any module the walk reaches,
+ * fails; and every entry here must still be imported, with exactly these
+ * names, or it is stale.
+ */
+const PURE_IMPORTS = {
+  "src/features/courses/weekBlocks/ReflectStop.tsx -> src/lib/firestore/courseExercises.ts": {
+    names: ["REFLECTION_MAX_CHARS"],
+    why: "the most characters a reflection box takes, a number the box counts down from; it reads nobody",
+  },
+  "src/features/courses/weekBlocks/FillInCard.tsx -> src/lib/firestore/courseExercises.ts": {
+    names: ["FILL_IN_MAX_CHARS"],
+    why: "the most characters a fill-in box takes, a number the box counts down from; it reads nobody",
+  },
+  "src/features/courses/weekBlocks/TaskCard.tsx -> src/lib/firestore/courseExercises.ts": {
+    names: ["TASK_ANSWER_MAX_CHARS"],
+    why: "the most characters a task's short answer takes, a number the box counts down from; it reads nobody",
+  },
+  "src/features/courses/weekBlocks/SourceCard.tsx -> src/lib/firestore/courseProgress.ts": {
+    names: ["PROGRESS_LIMITS"],
+    why: "the longest private note under a reading, a number the box counts down from; it reads nobody",
+  },
+  "src/features/courses/memberWrites.tsx -> src/lib/firestore/courseProgress.ts": {
+    names: ["courseProgressId"],
+    why: "the id a person's row of ticks would have, worked out from the run and the uid, so the page's own store lays a note over the tick it is under; it reads nobody",
+  },
+  "src/features/courses/weekly/GroupSharedNotes.tsx -> src/lib/firestore/courseGroupSharedNotes.ts": {
+    names: ["COURSE_GROUP_SHARED_NOTE_LIMITS"],
+    why: "the longest note shared with a group, a number the box counts down from; \"See it as\" never draws the notes",
+  },
+  "src/components/ui/StarRating.tsx -> src/lib/firestore/courseProgress.ts": {
+    names: ["RATING_MAX", "RATING_MIN"],
+    why: "the fewest and the most stars a reading takes, two numbers the stars are drawn from; they read nobody",
+  },
+  "src/lib/courses/handIns/model.ts -> src/lib/firestore/courseExercises.ts": {
+    names: ["EXERCISE_LIMITS", "TASK_ANSWER_MAX_CHARS"],
+    why: "the longest answer a box and a task take, numbers a hand-in's own limits are built from; they read nobody",
+  },
+  "src/lib/courses/weekCopy.ts -> src/lib/firestore/courseEnrolments.ts": {
+    names: ["ownGroupForWeek"],
+    why: "which group's copy of a week a seat reads, worked out from a seat handed to it; it reads no seat itself, and \"See it as\" hands it none",
+  },
+};
+
+/**
+ * THE RULES "SEE IT AS" ASKS THAT LIVE BESIDE A PERSON'S READS: modules whose
+ * other half reads a person's seat or register row for the member pages,
+ * of which "See it as" takes only the named functions, each of which reads
+ * nobody but the signed-in staff member. The walk records each and does not
+ * enter it; its importers in the walk, and the names each takes, are exactly
+ * these, both ways.
+ */
+const PINNED_RULES = {
+  "src/features/courses/runAccess.ts": {
+    importers: {
+      "src/features/courses/seeItAs/open.ts": ["getRunAccess", "getSessionUser"],
+      "src/lib/courses/seeItAs/reader.ts": ["canLearnWith"],
+    },
+    why: "the member pages' gate: the signed-in staff member's own access, read only to choose where Back to my view goes and never drawn, and its pure rule of who may learn, asked of a reader who is nobody",
+  },
+  "src/lib/courses/weekOne/door.ts": {
+    importers: { "src/lib/courses/seeItAs/reader.ts": ["weekOneDoorForAPlace"] },
+    why: "week 1's door, asked for a place with every personal step skipped: it reads the run, its forms and its week 1, and nobody's seat or application",
+  },
+  "src/lib/applications/handover/run.ts": {
+    importers: {
+      "src/lib/courses/programmeLead.ts": ["listTermsForHub"],
+      "src/lib/applications/handover/runProgramme.ts": ["listForms"],
+      "src/lib/crests/runs.ts": ["listForms"],
+    },
+    why: "the application forms and the programmes on them, which say who leads the programme or intake naming a run, its name and its crest; its reader of one person's seat is not called",
+  },
+  "src/lib/courses/registerAccess.ts": {
+    importers: { "src/features/courses/guide/door.ts": ["displayNameOf"] },
+    why: "a person's name as their user document gives it, a pure function the guide's door takes to name a group's facilitators; the module's readers of a seat and a register row are not called",
+  },
+};
+
 /** The overview route's pieces "See it as" builds its page from: each pure, none reads anybody. */
-const OVERVIEW_PIECES_ALLOWED = new Set([
+const OVERVIEW_PIECES = new Set([
   "NO_OWN_WORK",
   "beforeGroupsPayloadOf",
   "displayNameOf",
@@ -132,109 +248,249 @@ function filesUnder(dir) {
   return out.sort();
 }
 
-/** A module's code with comments and string bodies gone: what a write is looked for in. */
-const codeOf = (source) => stripSource(source, { keepStrings: false });
-/** A module's code with its strings kept, for the imports it names. */
-const importsOf = (source) => stripSource(source, { keepStrings: true });
+/** A module's code with comments gone and its strings kept: what a send or a directive is looked for in. */
+const codeOf = (source) => stripComments(source);
+/** A module's code with comments and string bodies gone. */
+const bareCodeOf = (source) => stripSource(source, { keepStrings: false });
 
-/** Each kind of write, by what it looks like in code. */
-const WRITES = [
-  ["a request (fetch)", /\bfetch\s*\(/],
-  ["a beacon", /\bsendBeacon\b/],
-  ["a request (XMLHttpRequest)", /\bXMLHttpRequest\b/],
-  ["a database write", /\b(?:setDoc|updateDoc|addDoc|deleteDoc|writeBatch|runTransaction)\s*\(/],
-  ["a form posting to an action", /<form\b[^>]*\baction\s*=/],
-];
-
-function writesIn(source) {
+function sendsIn(source) {
   const code = codeOf(source);
-  return WRITES.filter(([, pattern]) => pattern.test(code)).map(([kind]) => kind);
+  return SENDS.filter(([, pattern]) => pattern.test(code)).map(([kind]) => kind);
+}
+
+/** What the live provider's write modules do, read as before: a request, or a write from the Firebase client. */
+function writesIn(source) {
+  const code = bareCodeOf(source);
+  const found = sendsIn(source);
+  if (/\b(?:setDoc|updateDoc|addDoc|deleteDoc|writeBatch|runTransaction)\s*\(/.test(code)) found.push("a database write");
+  return found;
 }
 
 /**
- * The entries of the walk: the "See it as" pages and the modules of their own, the seam (whose store "See it
- * as" draws from), and the member's week page, which every "See it as" week page draws.
+ * Every value import of a module: its specifier and the names it takes
+ * ("default", "*" for a namespace, a re-export of everything, a dynamic or a
+ * bare import). Type-only imports carry nothing and are left out, as the walk
+ * leaves them out.
  */
-const entries = [
+function importsOf(source) {
+  const clean = stripComments(source);
+  const out = [];
+  for (const [, statement, specifier] of clean.matchAll(/(?:^|\n)[ \t]*((?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["'])/g)) {
+    if (/^(?:import|export)\s+type\b/.test(statement)) continue;
+    const names = [];
+    const open = statement.indexOf("{");
+    const close = statement.lastIndexOf("}");
+    const head = (open === -1 ? statement.slice(0, statement.lastIndexOf("from")) : statement.slice(0, open)).replace(/^(?:import|export)\s*/, "");
+    if (/\*/.test(head)) names.push("*");
+    else if (/^[A-Za-z_$][\w$]*/.test(head.trim())) names.push("default");
+    if (open !== -1 && close > open) {
+      for (const part of statement.slice(open + 1, close).split(",")) {
+        const name = part.trim();
+        if (!name || /^type\s/.test(name)) continue;
+        names.push(name.split(/\s+as\s+/)[0].trim());
+      }
+    }
+    if (names.length === 0) continue; // `import {} from`, or every name a type: erased
+    out.push({ specifier, names });
+  }
+  for (const [, specifier] of clean.matchAll(/(?:^|\n)[ \t]*import\s*["']([^"']+)["']/g)) out.push({ specifier, names: ["*"] });
+  for (const [, specifier] of clean.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) out.push({ specifier, names: ["*"] });
+  return out;
+}
+
+const merged = (walks) => {
+  const reached = new Map();
+  const packages = new Map();
+  for (const { reached: one, packages: theirs } of walks.values()) {
+    for (const [file, chain] of one) if (!reached.has(file)) reached.set(file, chain);
+    for (const [specifier, chain] of theirs) if (!packages.has(specifier)) packages.set(specifier, chain);
+  }
+  return { reached, packages };
+};
+
+const chainWords = (chain) => chain.map(repoPath).join(" > ");
+
+/** The entries the pages' graph starts from: the pages, their own modules, the seam and the member's week page. */
+const PAGE_ENTRIES = () => [
   ...filesUnder(SEE_AS_TREE),
   ...filesUnder(SEE_AS_FEATURE),
-  join(SRC, "features", "courses", "memberWrites.tsx"),
+  abs(SEAM),
   join(SRC, "features", "courses", "weekBlocks", "BlockWeek.tsx"),
 ];
 
-/** Everything the entries reach, and of that what runs in the browser. */
-function seeAsGraph() {
-  const { sources, unresolved, walks } = walkEachFrom(entries);
-  const reached = new Map();
-  for (const { reached: one } of walks.values()) for (const [file, chain] of one) if (!reached.has(file)) reached.set(file, chain);
-  // In the browser: every client module reached, and everything it reaches in turn.
-  const clientEntries = [...reached.keys()].filter((file) => isClientModule(sources.get(file) ?? ""));
-  const client = walkModulesFrom(clientEntries);
-  return { sources, unresolved: [...unresolved, ...client.unresolved], reached, client: client.reached };
+/** Everything the pages reach, and of that what runs in the browser, with the packages each part imports. */
+function pagesGraph(overrides = new Map()) {
+  const entries = PAGE_ENTRIES();
+  const all = walkEachFrom(entries, { overrides });
+  const { reached, packages } = merged(all.walks);
+  const clientEntries = [...reached.keys()].filter((file) => isClientModule(all.sources.get(file) ?? ""));
+  const browser = walkEachFrom(clientEntries, { overrides });
+  const client = merged(browser.walks);
+  return {
+    entries,
+    sources: all.sources,
+    unresolved: [...all.unresolved, ...browser.unresolved],
+    reached,
+    packages,
+    client: client.reached,
+    clientPackages: client.packages,
+  };
 }
 
-describe("a \"See it as\" page reaches no write", () => {
-  const graph = seeAsGraph();
+/** What the browser half of the pages could send or read, each with the chain that reaches it. */
+function browserFindings(graph) {
+  const found = [];
+  for (const [specifier, chain] of graph.clientPackages) {
+    if (SENDING_PACKAGES.test(specifier)) found.push(`${specifier}, imported by ${chainWords(chain)}`);
+  }
+  for (const [file, chain] of graph.client) {
+    const path = repoPath(file);
+    if (CLIENT_HANDLES[path]) found.push(`${path} (${CLIENT_HANDLES[path]}), reached by ${chainWords(chain)}`);
+    const kinds = sendsIn(graph.sources.get(file) ?? "");
+    if (kinds.length > 0) found.push(`${path} (${kinds.join(", ")}), reached by ${chainWords(chain)}`);
+  }
+  return found;
+}
+
+/** Any module the pages reach, server or browser, that carries a server action. */
+function serverActionFindings(graph) {
+  const found = [];
+  for (const [file, chain] of new Map([...graph.reached, ...graph.client])) {
+    if (USE_SERVER.test(codeOf(graph.sources.get(file) ?? ""))) found.push(`${repoPath(file)} carries "use server", reached by ${chainWords(chain)}`);
+  }
+  return found;
+}
+
+/** The live provider and its write modules, wherever the pages meet them. */
+function liveWriteFindings(graph) {
+  const forbidden = new Set([LIVE_PROVIDER, ...Object.keys(WRITE_MODULES)]);
+  const found = [];
+  for (const [file, chain] of new Map([...graph.reached, ...graph.client])) {
+    if (forbidden.has(repoPath(file))) found.push(`${repoPath(file)}, reached by ${chainWords(chain)}`);
+  }
+  return found;
+}
+
+/**
+ * The pages, the feature and the reader walked together with everything they
+ * import, the overview route and the pinned rules recorded and not
+ * entered (their imports are pinned instead); then every import edge out of
+ * every module reached, read for the names it takes.
+ */
+function personGraph(overrides = new Map()) {
+  const entries = [...filesUnder(SEE_AS_TREE), ...filesUnder(SEE_AS_FEATURE), ...filesUnder(SEE_AS_LIB)];
+  const stops = new Set([abs(OVERVIEW_ROUTE), ...Object.keys(PINNED_RULES).map(abs)]);
+  const walked = walkEachFrom(entries, { overrides, stopAt: (file) => stops.has(file) });
+  const { reached } = merged(walked.walks);
+  const edges = [];
+  const unresolved = [...walked.unresolved];
+  for (const [file, chain] of reached) {
+    if (stops.has(file)) continue;
+    for (const { specifier, names } of importsOf(walked.sources.get(file) ?? "")) {
+      if (!specifier.startsWith(".") && !specifier.startsWith("@/")) continue;
+      if (/\.(css|scss|json|png|svg|md)$/i.test(specifier)) continue;
+      const target = resolveSpecifier(specifier, file);
+      if (!target) {
+        unresolved.push(`${repoPath(file)} -> ${specifier}`);
+        continue;
+      }
+      edges.push({ from: repoPath(file), to: repoPath(target), names, chain });
+    }
+  }
+  return { entries, reached, edges, unresolved };
+}
+
+/** Every import of a person's store, of the overview route or of a pinned rule that is not pinned. */
+function personFindings(graph) {
+  const found = [];
+  for (const edge of graph.edges) {
+    const at = `${edge.from} takes ${edge.names.join(", ")} from ${edge.to}, reached by ${chainWords(edge.chain)}`;
+    if (PER_PERSON[edge.to]) {
+      const pure = PURE_IMPORTS[`${edge.from} -> ${edge.to}`];
+      if (!pure || edge.names.some((name) => !pure.names.includes(name))) found.push(`${at} (${PER_PERSON[edge.to]})`);
+    }
+    if (PINNED_RULES[edge.to]) {
+      const allowed = PINNED_RULES[edge.to].importers[edge.from];
+      if (!allowed || edge.names.some((name) => !allowed.includes(name))) found.push(`${at} (a rule whose other half reads a person's seat or register: pinned)`);
+    }
+    if (edge.to === OVERVIEW_ROUTE && edge.names.some((name) => !OVERVIEW_PIECES.has(name))) found.push(`${at} (the overview route's own reads)`);
+  }
+  return found;
+}
+
+// ---------------------------------------------------------------------------
+// The real tree
+// ---------------------------------------------------------------------------
+
+describe("a \"See it as\" page reaches nothing that sends or reads", () => {
+  const graph = pagesGraph();
 
   test("the walk is reading: it starts from the pages and the seam, and reaches the member's week page", () => {
-    assert.ok(entries.length >= 1, "nothing to walk from");
+    assert.ok(graph.entries.length >= 1, "nothing to walk from");
     assert.ok(
       [...graph.client.keys()].map(repoPath).includes("src/features/courses/weekBlocks/BlockWeek.tsx"),
       "the walk does not reach the member's week page, which every \"See it as\" week page draws",
     );
-    assert.ok(graph.client.size > 40, `only ${graph.client.size} modules reached: the walk is not reading`);
+    assert.ok(graph.client.size > 40, `only ${graph.client.size} modules reached in the browser: the walk is not reading`);
+    assert.ok(graph.clientPackages.has("react"), "the browser half imports no package at all: the walk is not reading its packages");
     assert.deepEqual(graph.unresolved, [], "a specifier the walk cannot resolve is a module it cannot read");
   });
 
-  test("no module that runs in the browser makes a request or a database write", () => {
-    const found = [];
-    for (const [file, chain] of graph.client) {
-      const kinds = writesIn(graph.sources.get(file) ?? "");
-      if (kinds.length > 0) found.push(`${repoPath(file)} (${kinds.join(", ")}), reached by ${chain.map(repoPath).join(" > ")}`);
-    }
-    assert.deepEqual(found, [], "a \"See it as\" page reaches a write. Put it behind MemberWrites, in a module only the live provider imports.");
+  test("nothing in the browser imports the Firebase client or the Admin SDK, reaches the app's client handle, or sends", () => {
+    assert.deepEqual(
+      browserFindings(graph),
+      [],
+      "a \"See it as\" page reaches something that can send or read. Put a write behind MemberWrites, in a module only the live provider imports.",
+    );
+  });
+
+  test("no module the pages reach, server or browser, carries a server action", () => {
+    assert.deepEqual(serverActionFindings(graph), []);
   });
 
   test("neither the live provider nor any module it writes through is reached, at any depth", () => {
-    const forbidden = new Set([LIVE_PROVIDER, ...Object.keys(WRITE_MODULES)]);
-    const met = [];
-    for (const [file, chain] of [...graph.reached, ...graph.client]) {
-      if (forbidden.has(repoPath(file))) met.push(`${repoPath(file)}, reached by ${chain.map(repoPath).join(" > ")}`);
-    }
-    assert.deepEqual([...new Set(met)], []);
-  });
-
-  test("the pages and their own modules define no server action", () => {
-    for (const file of entries) {
-      assert.doesNotMatch(importsOf(readFileSync(file, "utf8")), /["']use server["']/, `${repoPath(file)} defines a server action`);
-    }
+    assert.deepEqual(liveWriteFindings(graph), []);
   });
 });
 
 describe("the writes live in one place, both ways", () => {
-  const read = (path) => readFileSync(join(SRC, "..", path), "utf8");
+  const read = (path) => readFileSync(abs(path), "utf8");
 
   test("every listed module still writes, and says what", () => {
     for (const [file, why] of Object.entries(WRITE_MODULES)) {
-      assert.ok(existsSync(join(SRC, "..", file)), `${file} is listed and does not exist`);
-      assert.ok(writesIn(read(file)).length > 0, `${file} is listed as where a write lives and no longer writes: take it off the list`);
+      assert.ok(existsSync(abs(file)), `${file} is listed and does not exist`);
+      const imports = importsOf(read(file)).map((each) => each.specifier);
+      const writes = writesIn(read(file)).length > 0 || imports.some((specifier) => SENDING_PACKAGES.test(specifier) || specifier === "@/lib/firebase/client");
+      assert.ok(writes, `${file} is listed as where a write lives and no longer writes: take it off the list`);
       assert.ok(why.length > 40, `${file} needs its reason`);
     }
   });
 
+  test("every listed client handle exists, and the package rule names the Firebase client and the Admin SDK", () => {
+    for (const [file, why] of Object.entries(CLIENT_HANDLES)) {
+      assert.ok(existsSync(abs(file)), `${file} is listed and does not exist`);
+      assert.ok(importsOf(read(file)).some((each) => SENDING_PACKAGES.test(each.specifier)), `${file} no longer imports the Firebase client`);
+      assert.ok(why.length > 30, file);
+    }
+    for (const specifier of ["firebase/firestore", "firebase/storage", "firebase/auth", "firebase/app", "@firebase/firestore", "firebase-admin/firestore"]) {
+      assert.match(specifier, SENDING_PACKAGES, specifier);
+    }
+    for (const specifier of ["react", "next/link", "marked"]) assert.doesNotMatch(specifier, SENDING_PACKAGES, specifier);
+  });
+
   test("the live provider draws its writes from exactly the listed modules", () => {
-    const code = importsOf(read(LIVE_PROVIDER));
+    const code = stripSource(read(LIVE_PROVIDER), { keepStrings: true });
     const local = [...code.matchAll(/\bfrom\s*"(\.[^"]+)"/g)]
       .map(([, specifier]) => specifier)
       .filter((specifier) => specifier !== "./memberWrites")
       .map((specifier) => join("src/features/courses", specifier).split("\\").join("/"));
-    const resolved = local.map((path) => [`${path}.ts`, `${path}.tsx`].find((candidate) => existsSync(join(SRC, "..", candidate))) ?? path).sort();
+    const resolved = local.map((path) => [`${path}.ts`, `${path}.tsx`].find((candidate) => existsSync(abs(candidate))) ?? path).sort();
     assert.deepEqual(resolved, Object.keys(WRITE_MODULES).sort());
     assert.match(code, /keeps: true,/, "the live provider keeps what is written");
   });
 
   test("the seam itself imports no write, and \"See it as\" keeps nothing", () => {
-    const code = importsOf(read(SEAM));
+    const code = stripSource(read(SEAM), { keepStrings: true });
     assert.deepEqual(writesIn(read(SEAM)), []);
     for (const file of Object.keys(WRITE_MODULES)) {
       const name = file.split("/").pop().replace(/\.tsx?$/, "");
@@ -248,51 +504,155 @@ describe("the writes live in one place, both ways", () => {
 
   test("no session changes: nothing in \"See it as\" signs in, sets a cookie or marks a view-as session", () => {
     for (const file of [...filesUnder(SEE_AS_TREE), ...filesUnder(SEE_AS_FEATURE), ...filesUnder(SEE_AS_LIB)]) {
-      const code = importsOf(readFileSync(file, "utf8"));
+      const code = stripSource(readFileSync(file, "utf8"), { keepStrings: true });
       assert.doesNotMatch(
         code,
-        /createCustomToken|signInWithCustomToken|signInWith|\bcookies\(\)\.set|cookies\(\)\.delete|__impersonator|setImpersonator|clearSessionCookie/,
+        /createCustomToken|signInWith|\bcookies\(\)\.set|cookies\(\)\.delete|__impersonator|setImpersonator|clearSessionCookie/,
         `${repoPath(file)} touches the session`,
       );
     }
   });
 });
 
-describe("no real person's answers: the see-as reader imports none of the per-person stores", () => {
-  const files = filesUnder(SEE_AS_LIB);
+describe("nothing of a real person: the pages, the feature and the reader import no person's store, at any depth", () => {
+  const graph = personGraph();
+
+  test("the walk is reading: it enters the pages, the member's week page and the reader, and resolves every import", () => {
+    const paths = new Set([...graph.reached.keys()].map(repoPath));
+    for (const path of ["src/features/courses/weekBlocks/BlockWeek.tsx", "src/lib/courses/seeItAs/payload.ts", OVERVIEW_ROUTE, ...Object.keys(PINNED_RULES)]) {
+      assert.ok(paths.has(path), `the walk does not reach ${path}`);
+    }
+    assert.ok(graph.edges.length > 300, `only ${graph.edges.length} imports read: the walk is not reading`);
+    assert.deepEqual(graph.unresolved, []);
+  });
 
   test("every listed store exists and says what it holds", () => {
     for (const [file, why] of Object.entries(PER_PERSON)) {
-      assert.ok(existsSync(join(SRC, "..", file)), `${file} is listed and does not exist: list the module that holds it now`);
+      assert.ok(existsSync(abs(file)), `${file} is listed and does not exist: list the module that holds it now`);
       assert.ok(why.length > 20, `${file} needs its reason`);
     }
   });
 
-  test("no module of the see-as reader imports one, directly or through a module of its own", () => {
-    const { walks, unresolved } = walkEachFrom(files, {
-      // The reader's own modules are walked; any other module it imports is checked by name and not entered.
-      stopAt: (file) => !file.startsWith(SEE_AS_LIB),
-    });
-    assert.deepEqual(unresolved, []);
-    const met = [];
-    for (const { reached } of walks.values()) {
-      for (const [file, chain] of reached) if (PER_PERSON[repoPath(file)]) met.push(`${repoPath(file)} (${PER_PERSON[repoPath(file)]}), by ${chain.map(repoPath).join(" > ")}`);
-    }
-    assert.deepEqual([...new Set(met)], []);
+  test("no module anywhere below imports a person's store, but for the listed pure names; the overview route and the pinned rules only as pinned", () => {
+    assert.deepEqual(personFindings(graph), []);
   });
 
-  test("what it takes from the overview route is its pure pieces, and never the route's own reads", () => {
-    for (const file of files) {
-      const code = importsOf(readFileSync(file, "utf8"));
-      for (const [statement] of code.matchAll(/import\s+(?!type\b)\{[^}]*\}\s*from\s*"@\/app\/api\/courses\/runs\/\[runId\]\/overview\/route"/g)) {
-        const names = statement
-          .slice(statement.indexOf("{") + 1, statement.indexOf("}"))
-          .split(",")
-          .map((name) => name.trim())
-          .filter((name) => name && !name.startsWith("type "));
-        for (const name of names) assert.ok(OVERVIEW_PIECES_ALLOWED.has(name), `${repoPath(file)} takes ${name} from the overview route`);
-      }
-      assert.doesNotMatch(code, /\bGET\b\s*\(/, `${repoPath(file)} calls a route's handler`);
+  test("every pure import, and every pinned name of a rule, is still taken, exactly: none is stale", () => {
+    for (const [key, { names, why }] of Object.entries(PURE_IMPORTS)) {
+      const [from, to] = key.split(" -> ");
+      assert.ok(PER_PERSON[to], `${key}: ${to} is not a listed store`);
+      assert.ok(why.length > 40, `${key} needs its reason`);
+      const taken = graph.edges.filter((edge) => edge.from === from && edge.to === to).flatMap((edge) => edge.names);
+      assert.deepEqual([...new Set(taken)].sort(), [...names].sort(), `${key}: the walk no longer takes exactly these names; mend or delete the entry`);
     }
+    for (const [module, { importers, why }] of Object.entries(PINNED_RULES)) {
+      assert.ok(why.length > 40, `${module} needs its reason`);
+      for (const [from, names] of Object.entries(importers)) {
+        const taken = graph.edges.filter((edge) => edge.from === from && edge.to === module).flatMap((edge) => edge.names);
+        assert.deepEqual([...new Set(taken)].sort(), [...names].sort(), `${from}: no longer takes exactly these names from ${module}`);
+      }
+    }
+    const pieces = graph.edges.filter((edge) => edge.to === OVERVIEW_ROUTE).flatMap((edge) => edge.names);
+    assert.deepEqual([...new Set(pieces)].sort(), [...OVERVIEW_PIECES].sort(), "a pinned piece of the overview route is no longer taken");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The guards' own self-test: each way round them, put back in memory
+// ---------------------------------------------------------------------------
+
+const SOURCE_CARD = "src/features/courses/weekBlocks/SourceCard.tsx";
+const withTop = (path, top) => readFileSync(abs(path), "utf8").replace(/^("use client";\n)?/, (directive) => `${directive}${top}\n`);
+const withEnd = (path, top, end) => `${withTop(path, top)}\n${end}\n`;
+
+/**
+ * Each way round a guard, as the change that would bring it, and the guard
+ * that must find it. Every case changes files that exist, in memory only.
+ */
+const RED_CASES = [
+  {
+    name: "a write from the Firebase client, imported under another name, in a card every week page draws",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, 'import { setDoc as keep } from "firebase/firestore";', "export const keepIt = (ref: never) => keep(ref, {});") },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /firebase\/firestore, imported by .*SourceCard\.tsx/,
+  },
+  {
+    name: "a module carrying \"use server\", writing with the Admin SDK, reached from a card",
+    files: {
+      "src/lib/courses/weekWork/words.ts": `"use server";\nimport { getAdminDb } from "@/lib/firebase/admin";\nexport async function keepIt() { await getAdminDb()?.collection("courseProgress").doc("x").set({}); }\n${readFileSync(abs("src/lib/courses/weekWork/words.ts"), "utf8")}`,
+    },
+    finds: (overrides) => serverActionFindings(pagesGraph(overrides)),
+    expect: /src\/lib\/courses\/weekWork\/words\.ts carries "use server"/,
+  },
+  {
+    name: "fetch.call, the name fetch in another form, from a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", 'export const sendIt = () => globalThis.fetch.call(globalThis, "/api/courses/x", { method: "POST" });') },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(a request \(the name fetch\)\)/,
+  },
+  {
+    name: "a live read as the signed-in person: onSnapshot on the app's client database, from a card",
+    files: {
+      [SOURCE_CARD]: withEnd(
+        SOURCE_CARD,
+        'import { doc, onSnapshot } from "firebase/firestore";\nimport { getClientDb } from "@/lib/firebase/client";',
+        'export const watchIt = () => onSnapshot(doc(getClientDb(), "courseProgress/x"), () => {});',
+      ),
+    },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /src\/lib\/firebase\/client\.ts \(the app's Firebase client/,
+  },
+  {
+    name: "a person's store one import away: the payload taking who finished, which reads everybody's boxes",
+    files: {
+      "src/lib/courses/seeItAs/payload.ts": withEnd("src/lib/courses/seeItAs/payload.ts", 'import { whoFinished } from "@/lib/courses/finishing/whoFinished";', "export const finishedIt = whoFinished;"),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /src\/lib\/courses\/finishing\/whoFinished\.ts takes .* from src\/lib\/firestore\/courseExercises\.ts/,
+  },
+  {
+    name: "a person's store straight in a \"See it as\" page",
+    files: {
+      "src/app/(app)/see-as/[runId]/[role]/weeks/[n]/page.tsx": withEnd(
+        "src/app/(app)/see-as/[runId]/[role]/weeks/[n]/page.tsx",
+        'import { normalizeExerciseResponse } from "@/lib/firestore/courseExercises";',
+        "export const readIt = normalizeExerciseResponse;",
+      ),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /see-as\/\[runId\]\/\[role\]\/weeks\/\[n\]\/page\.tsx takes normalizeExerciseResponse from src\/lib\/firestore\/courseExercises\.ts/,
+  },
+  {
+    name: "the staff member's own seat read into the payload, through the member pages' gate",
+    files: {
+      "src/lib/courses/seeItAs/payload.ts": withEnd("src/lib/courses/seeItAs/payload.ts", 'import { getRunAccess } from "@/features/courses/runAccess";', "export const ownSeat = getRunAccess;"),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /src\/lib\/courses\/seeItAs\/payload\.ts takes getRunAccess from src\/features\/courses\/runAccess\.ts/,
+  },
+  {
+    name: "a stream from the server opened from a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", 'export const listen = () => new EventSource("/api/courses/x");') },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(a stream from the server\)/,
+  },
+];
+
+describe("the guards' self-test: each way round them, put back in memory, is found", () => {
+  for (const red of RED_CASES) {
+    test(red.name, () => {
+      const overrides = new Map(Object.entries(red.files).map(([path, text]) => [abs(path), text]));
+      for (const path of overrides.keys()) assert.ok(existsSync(path), `${repoPath(path)}: a red case changes a file that exists`);
+      const found = red.finds(overrides);
+      assert.ok(
+        found.some((line) => red.expect.test(line)),
+        `the guard passed what it exists to fail:\n${found.join("\n") || "(nothing found)"}`,
+      );
+    });
+  }
+
+  test("with nothing put back, every guard the cases use finds nothing", () => {
+    const pages = pagesGraph();
+    assert.deepEqual([...browserFindings(pages), ...serverActionFindings(pages), ...liveWriteFindings(pages), ...personFindings(personGraph())], []);
   });
 });

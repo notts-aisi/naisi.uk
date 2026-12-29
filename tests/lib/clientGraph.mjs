@@ -304,14 +304,18 @@ export function walkModulesFrom(entries) {
  * not walk into: a `"use client"` module, whose imports run in the browser,
  * or a module the caller has already accounted for. An entry is always walked.
  *
+ * `overrides` (a Map of absolute path to text) stands in for what is on disk
+ * for the files it names, so a guard can show, in its own self-test, that it
+ * fails when the thing it guards is put back, without touching a file.
+ *
  * Returns `sources`, `unresolved` (each `file -> specifier` a walk could not
  * resolve) and `walks`: for each entry, `reached` (every module, with the
  * shortest chain from the entry) and `packages` (each package specifier a
  * walked module pulls values from, with the chain to the module importing it).
  */
-export function walkEachFrom(entries, { stopAt = () => false } = {}) {
+export function walkEachFrom(entries, { stopAt = () => false, overrides = new Map() } = {}) {
   const allFiles = sourceFilesUnder(SRC);
-  const sources = new Map(allFiles.map((file) => [file, readFileSync(file, "utf8")]));
+  const sources = new Map(allFiles.map((file) => [file, overrides.has(file) ? overrides.get(file) : readFileSync(file, "utf8")]));
   const unresolved = new Set();
   const walks = new Map();
   for (const entry of entries) {
@@ -395,6 +399,12 @@ export function importersOf(targets) {
 
 /** A module's text with its comments taken out, strings kept: what a guard reads code from. */
 export { stripComments };
+
+/**
+ * Where a relative or `@/` specifier in `fromFile` resolves, read the way the
+ * walk reads it, or null when it resolves to nothing.
+ */
+export { resolveLocal as resolveSpecifier };
 
 /** Whether a module opens with the client directive, read the way the walk reads it. */
 export { isClientModule };
