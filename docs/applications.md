@@ -3069,9 +3069,11 @@ page the button opens (`apply/timesOnFile.ts`, `hasTimesOnFile`, asked of the we
 before their email is drawn), never by how they came by their place: with times, "Please check that the times you
 gave us are still right, …" and "Check my times and campuses"; without, "Please tell us when you’re free …" and "Add
 my times and campuses". The subject is the same. The page asks the same question for its title: "Is this still when
-you're free?" with times on file, "When are you free?" without. The test sends both versions, each marked, and its
-fingerprint is of both, so a test of the first version alone no longer counts and neither version goes to anybody
-until somebody has seen both as they are worded now. Guard: `tests/intake-add-by-hand.test.mjs`, section 11.
+you're free?" with times on file, "When are you free?" without. The test sends both versions, each marked, the one
+with times first, and its fingerprint is of both, so a test of the first version alone no longer counts and neither
+version goes to anybody until somebody has seen both as they are worded now. After it the presser reads which is which
+(`askTestSentWords`, in the form the other two-email tests are said in). Guard: `tests/intake-add-by-hand.test.mjs`,
+section 11.
 
 ### Reviewing an intake's applications
 

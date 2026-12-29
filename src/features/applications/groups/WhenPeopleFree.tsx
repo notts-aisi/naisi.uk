@@ -26,10 +26,10 @@ import {
   WHO_HAS_CONFIRMED,
   askAfterTestWords,
   askLabel,
+  askTestSentWords,
   askTitle,
   askedWords,
   showingLine,
-  testSentWords,
 } from "@/lib/applications/intakes/whenFree/words";
 import { emailsFact } from "@/lib/words/emails";
 import CampusSwitch from "./CampusSwitch";
@@ -138,7 +138,8 @@ export default function WhenPeopleFree({ view }: { view: WhenFreeView }) {
     const answer = await post(`${api}/test`, {});
     setBusy(null);
     if (!answer.ok) return setProblem(problemOf(answer.body));
-    setTestNote(testSentWords(String(answer.body.sentTo ?? "")));
+    // Both versions of the email went, under one subject: say which is which.
+    setTestNote(askTestSentWords(String(answer.body.sentTo ?? "")));
     router.refresh();
   };
 
