@@ -57,6 +57,9 @@ import { weeksPath } from "@/lib/courses/weeksTab/paths";
 
 export const dynamic = "force-dynamic";
 
+/** Notes shared with a group, for somebody with no group: none, which keeps the run's comments off the page too. */
+const NO_SHARED_NOTES: WeekSharedNotes = { sections: [] };
+
 /** Matches the rules' weekNumber bound and COURSE_FIELD_LIMITS.maxWeekPlanEntries. */
 const MAX_WEEK_NUMBER = 60;
 
@@ -121,7 +124,8 @@ export default async function WeekPage({
         weekNumber={weekNumber}
         uid={access.user.uid}
         viewerRole="learner"
-        sharedNotes={null}
+        // No group's notes, and never the run's comments under a reading (a null here would draw those): none at all.
+        sharedNotes={NO_SHARED_NOTES}
         {...(placeGuide ? { guide: placeGuide } : {})}
         {...(placeSurvey ? { survey: placeSurvey } : {})}
       />

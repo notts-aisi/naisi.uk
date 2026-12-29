@@ -71,7 +71,7 @@ import { MEMBER_PAGE_LINKS, PageLinksProvider } from "./pageLinks";
 import BlockWeek from "./weekBlocks/BlockWeek";
 import WeekSessionCard from "./weekBlocks/WeekSessionCard";
 import WeekOneLine from "./weekBlocks/WeekOneLine";
-import YourSessionCard from "./placeNoGroup/YourSessionCard";
+import YourSessionCard from "./YourSessionCard";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import type { OwnPair } from "@/lib/courses/pairs/model";
@@ -573,7 +573,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
                     onOpen={() => setPanel(item.id, true)}
                     onClose={() => setPanel(item.id, false)}
                     comments={comments}
-                    cohortNotes={sharedNotes === null && !noGroupYet}
+                    cohortNotes={sharedNotes === null && !beforeGroups}
                     canModerate={isAdmin}
                     onModerate={moderate}
                   />

@@ -272,9 +272,8 @@ export const getRunAccess = cache(
     // Week 1's door and the door for a place with no group yet, asked only of
     // somebody with no other way in. They never both open: week 1's answers
     // on a combined form alone, the other on an intake alone.
-    const [door, placeDoor] = canLearn || hasLeft
-      ? [null, null]
-      : await Promise.all([weekOneDoorFor(db, user, run.id), placeNoGroupDoorFor(db, user, run.id)]);
+    const door = canLearn || hasLeft ? null : await weekOneDoorFor(db, user, run.id);
+    const placeDoor = canLearn || hasLeft ? null : await placeNoGroupDoorFor(db, user, run.id);
     // The course's lead on a per-course term: asked of everybody but an admin,
     // and read only for somebody who meets the lead's bar.
     const intakeLead = isAdmin ? null : await intakeLedBy(db, user, run.id);

@@ -14,7 +14,7 @@ import BlockWeek from "../weekBlocks/BlockWeek";
 import WeekOneLine from "../weekBlocks/WeekOneLine";
 import SeeAsSessionCard from "./SeeAsSessionCard";
 import { seeAsPageLinks } from "./seeAsLinks";
-import YourSessionCard from "../placeNoGroup/YourSessionCard";
+import YourSessionCard from "../YourSessionCard";
 
 /**
  * A WEEK IN "SEE IT AS": the member's own week page (`BlockWeek`), drawn for
