@@ -247,6 +247,28 @@ const WRITERS = {
     asks: "in-transaction",
     why: "changes how an intake's applications are shared between its reviewers: the mode, reviews needed, split evenly, a batch from a filter, or one reviewer's batch",
   },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "src/lib/applications/intakes/decide/remind.ts#remindOffer": {
+    asks: false,
+    why: "claims the offer's chase record before a reminder goes: inside its own transaction, readChaseFacts reads the term first and refuses with termRefusesWrites of it before this writes",
+  },
+  "src/lib/applications/intakes/decide/remind.ts#deliverReminder": {
+    asks: false,
+    why: "counts a reminder that went on the offer's chase record, with who and when, or lets its claim go; it writes only that record, and a term closing after an email went does not unsend it",
+  },
+  // ADDED (December 2026): a reminder's claim given back, once the offer is read again before its email.
+  "src/lib/applications/intakes/decide/remind.ts#letClaimGo": {
+    asks: false,
+    why: "gives a reminder's claim back on the offer's chase record when its email did not go or the offer no longer waits; it deletes only the claim's moment, which lets a press be made again, and writes nothing a closing term guards",
+  },
+  "src/lib/applications/intakes/decide/moreTime.ts#giveMoreTime": {
+    asks: false,
+    why: "moves the day an offer asks to be answered by on the person's own result, with who and when, and keeps it on the chase record: inside its own transaction, readChaseFacts reads the term first and refuses with termRefusesWrites of it before this writes",
+  },
+  "src/lib/applications/intakes/decide/withdraw.ts#withdrawOffer": {
+    asks: false,
+    why: "withdraws an offer nobody answered: a further send on the decision, a withdrawn result and the run's row closed, together; inside its own transaction, readChaseFacts reads the term first and refuses with termRefusesWrites of it before this writes",
+  },
   "src/lib/applications/intakes/write.ts#createPerCourseTerm": {
     asks: false,
     why:

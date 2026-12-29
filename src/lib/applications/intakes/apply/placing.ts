@@ -34,7 +34,7 @@ export type PlacingSeat = {
 /** `coming` (holds a place, in no group that still meets) or `placed` (a seat in one), or null: holds none for placing. */
 export type PlacingHold = "coming" | "placed" | null;
 
-type Sent = "offered" | "invited" | "coming" | "gave-back" | "declined";
+type Sent = "offered" | "invited" | "coming" | "gave-back" | "declined" | "withdrawn";
 
 /** What was sent on the intake and what the person answered, as the Everybody list reads it; null when neither a place nor an invitation was sent. */
 function sentOf(application: Pick<IntakeApplicationDoc, "result" | "reply"> | null): Sent | null {
@@ -43,6 +43,8 @@ function sentOf(application: Pick<IntakeApplicationDoc, "result" | "reply"> | nu
   const answer = application?.reply?.answer ?? null;
   if (result.outcome === "accept") return answer === "cannot" ? "gave-back" : answer === "coming" ? "coming" : "offered";
   if (result.outcome === "invitation") return answer === "accepted" ? "coming" : answer === "declined" ? "declined" : "invited";
+  // A place withdrawn before they answered holds nothing, whatever the run says, as the Everybody list reads it.
+  if (result.outcome === "withdrawn") return "withdrawn";
   return null;
 }
 

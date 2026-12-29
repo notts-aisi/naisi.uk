@@ -51,6 +51,12 @@ import {
 } from "./offersWords";
 import { countPlaces } from "./places";
 import { interviewIsOpen, pendingOutcome, waitingListOrder } from "./state";
+import { namesFor } from "../../editor/people";
+import { NO_NAME } from "../review/project";
+import { namedBy } from "./chaseHistory";
+import { readWaiting } from "./chaseRead";
+import { withdrawnByLine } from "./chaseWords";
+import { offersChaseOf, type OffersChaseView } from "./offersChase";
 
 /**
  * THE OFFERS VIEW OF ONE INTAKE: everybody whose application the committee
@@ -78,12 +84,19 @@ import { interviewIsOpen, pendingOutcome, waitingListOrder } from "./state";
  * each person's own place promised them (`result.groupsBy`), never the run's
  * day as it is now, so the run is not asked for it. Only when a place staff
  * ended is on the page: the names of whoever recorded each, one read of those
- * accounts (`staffNamesFor`, as this reader may see them).
+ * accounts (`staffNamesFor`, as this reader may see them). Then, for Needs you
+ * and its buttons (`./offersChase.ts`): the chase records of the offers
+ * waiting for an answer, by id, in one read; the names of whoever chased or
+ * withdrew one, in one read; and, only when somebody could be reminded, one
+ * range read of the email log over the last 72 hours, of which nothing leaves
+ * but who each window of "Remind everyone" reaches.
  *
  * WHAT IS HANDED ON. Names, the words of each pill and its line, an
  * application page's address under the intake's own, and numbers. Never an
  * address, an answer, a review's words, a score but the waiting list's
- * average, a reply's reason or anything kept apart. Nothing is written.
+ * average, a reply's reason or anything kept apart, and nothing of the email
+ * log but who a reminder would reach. Nothing is written: the buttons press
+ * the deciding routes.
  */
 
 /** A pill as the screen draws it: the kit's tone, its words, the line under it, and whether that line is said strongly. */
@@ -116,8 +129,12 @@ export type OffersView = {
   filters: OffersFilter[];
   /** The waiting list, in its order, first first. */
   waiting: WaitingRow[];
-  /** The row of views' numbers. */
-  counts: ApplicationsCounts;
+  /** The row of views' numbers, Offers' own among them: how many lines Needs you has. */
+  counts: ApplicationsCounts & { offers: number | null };
+  /** Needs you, its dialogs and Remind everyone (`./offersChase.ts`). */
+  chase: OffersChaseView;
+  /** The intake's deciding routes, which the buttons press: `/api/admissions/forms/{term}/programmes/{intake}/decide`. */
+  api: string;
 };
 
 export type OffersOutcome = { status: "ok"; view: OffersView } | { status: "reviewer" } | { status: "none" };
@@ -137,11 +154,16 @@ function decisionPill(stands: DecisionStands): OfferPill {
   return { state: stands.state, label: DECISION_PILL[stands.state], tone: TONE[stands.tone], line, strong: false };
 }
 
-/** `nameOf`: the name of whoever recorded a place staff ended, as this reader sees it, or null. */
-function placePill(stands: PlaceStands, nameOf: (uid: string | null) => string | null): OfferPill {
+/**
+ * `nameOf`: the name of whoever recorded a place staff ended, as this reader sees it, or null. `withdrawnBy`: the name
+ * of whoever withdrew an offer, or null.
+ */
+function placePill(stands: PlaceStands, nameOf: (uid: string | null) => string | null, withdrawnBy: string | null): OfferPill {
   let line: string | null = null;
   let strong = false;
-  if (stands.state === "emailed" && stands.replyBy) {
+  // Withdrawn: who did it, by the name staff see for each other, and the day.
+  if (stands.state === "withdrawn") line = withdrawnByLine(withdrawnBy ?? NO_NAME, stands.on ? londonDayLabel(stands.on) : null);
+  else if (stands.state === "emailed" && stands.replyBy) {
     const day = civilDay(stands.replyBy) ?? stands.replyBy;
     line = stands.pastReplyBy ? wasDueLine(day) : replyByLine(day);
     strong = stands.pastReplyBy;
@@ -167,6 +189,8 @@ function lastSentAt(decision: IntakeDecisionDoc | null): Date | null {
 function nameLine(app: IntakeApplicationDoc, decision: IntakeDecisionDoc | null, stands: DecisionStands, waitingAt: number | null): string {
   // A place (or an invitation) was sent: every place is sent before the groups are made for now.
   if (app.result && (app.result.outcome === "accept" || app.result.outcome === "invitation")) return earlyDecision(dayOf(app.result.sentAt));
+  // A place withdrawn before it was answered was an early decision too: the day it was offered.
+  if (app.result && app.result.outcome === "withdrawn") return earlyDecision(civilDay(app.result.offeredOn));
   if (decision && !decision.unreadable && pendingOutcome(decision) !== null) return IN_READY_TO_SEND;
   if (waitingAt !== null) return onTheWaitingList(waitingAt);
   if (decision && interviewIsOpen(decision)) return invitedOn(dayOf(decision.interview.invitedAt ?? lastSentAt(decision)));
@@ -188,7 +212,7 @@ type Ordered = { row: OfferRow; key: (number | string)[] };
  *  3. an interview still open (the soonest first), then the waiting list (in its order);
  *  4. nothing decided, the earliest sent first;
  *  5. accepted their place, the earliest answer first;
- *  6. declined their place, a place staff ended (left or taken off), or turned down.
+ *  6. declined their place, a place staff ended (left or taken off), had it withdrawn, or turned down.
  *
  * Then by name, then by account id, so the order never changes between reads.
  */
@@ -206,8 +230,12 @@ function orderKey(
   if (stands.state === "interview" && stands.sent) return [3, "0", time(stands.at)];
   if (waitingAt !== null) return [3, "1", waitingAt];
   if (place.state === "accepted") return [5, "", time(place.on)];
-  if (place.state === "declined" || place.state === "left" || place.state === "taken-off" || stands.state === "turned-down") {
-    return [6, "", time(place.state === "declined" || place.state === "left" || place.state === "taken-off" ? place.on : lastSentAt(decision))];
+  if (place.state === "declined" || place.state === "left" || place.state === "taken-off" || place.state === "withdrawn" || stands.state === "turned-down") {
+    return [
+      6,
+      "",
+      time(place.state === "declined" || place.state === "left" || place.state === "taken-off" || place.state === "withdrawn" ? place.on : lastSentAt(decision)),
+    ];
   }
   return [4, "", time(app.sentAt)];
 }
@@ -268,6 +296,16 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
   const names: ReadonlyMap<string, { name: string }> = enders.length > 0 ? await staffNamesFor(db, enders, user) : new Map();
   const nameOf = (uid: string | null) => (uid ? (names.get(uid)?.name ?? null) : null);
 
+  // Offers waiting for an answer, with their chase records (by id), and the names of who chased or withdrew one.
+  const waiting = await readWaiting(db, user, world);
+  const withdrawnBy = new Map<string, string>();
+  for (const app of mine) {
+    const decision = decisionOf(app.uid);
+    const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
+    if (app.result?.outcome === "withdrawn" && last?.outcome === "withdrawn" && last.byUid) withdrawnBy.set(app.uid, last.byUid);
+  }
+  const chaseNames = await namesFor(db, [...waiting.flatMap((each) => namedBy(each.record)), ...withdrawnBy.values()]);
+
   const ordered: Ordered[] = mine.map((app) => {
     const decision = decisionOf(app.uid);
     const reviews = reviewsOf.get(app.uid) ?? [];
@@ -281,7 +319,12 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
       name: app.displayName,
       href: pageOf(app.uid),
       line: nameLine(app, decision, decided, waitingAt),
-      pills: { review: reviewPill(courseReviewStandsOf(reviews)), decision: decisionPill(decided), place: placePill(place, nameOf), group: groupPill(group) },
+      pills: {
+        review: reviewPill(courseReviewStandsOf(reviews)),
+        decision: decisionPill(decided),
+        place: placePill(place, nameOf, chaseNames.get(withdrawnBy.get(app.uid) ?? "") ?? null),
+        group: groupPill(group),
+      },
     };
     return { row, key: [...orderKey(place, decided, decision, app, waitingAt), app.displayName.toLocaleLowerCase("en-GB"), app.uid] };
   });
@@ -289,12 +332,15 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
   const rows = ordered.map((each) => each.row);
 
   // The head: who has not answered about their place, and the places left counting those waiting in Ready to send.
-  // Places held are every place on the intake, the reader's own included (they know their own); what waits in Ready
-  // to send is what the reader's own Ready to send lists, never their own application, as the row beside it counts.
+  // The places left are one number for every reader: every place held and every place waiting to be sent, the reader's
+  // own included. Only the number said ready to send is the reader's own Ready to send's, never their own application,
+  // as the row beside it counts.
   const unanswered = rows.filter((row) => row.pills.place.state === "emailed").length;
   const held = countPlaces(entry.places, world.applications, { termId, intakeId }).held;
-  const ready = mine.filter((app) => pendingOutcome(decisionOf(app.uid)) === "accept").length;
-  const head = offersHead(unanswered, entry.places === null ? null : { left: entry.places - held - ready, ready });
+  const placeWaits = (app: IntakeApplicationDoc) => isReviewable(app) && pendingOutcome(decisionOf(app.uid)) === "accept";
+  const ready = mine.filter(placeWaits).length;
+  const left = entry.places === null ? null : entry.places - held - world.applications.filter(placeWaits).length;
+  const head = offersHead(unanswered, left === null ? null : { left, ready });
 
   // Each filter lists its pill's states, in the order of the pill's own words.
   const filters: OffersFilter[] = OFFER_COLUMNS.map(({ key, label }) => {
@@ -302,7 +348,7 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
     return { key, label, options: Object.entries(words).map(([value, word]) => ({ value, label: word })) };
   });
 
-  const waiting: WaitingRow[] = waitingList.map((each, at) => {
+  const waitingRows: WaitingRow[] = waitingList.map((each, at) => {
     const reviews = (reviewsOf.get(each.uid) ?? []).filter((review) => review.submittedAt !== null);
     const score = applicationScoreOf(reviews, sections);
     return {
@@ -314,5 +360,20 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
     };
   });
 
-  return { status: "ok", view: { head, rows, filters, waiting, counts } };
+  const chase = await offersChaseOf(db, {
+    waiting,
+    names: chaseNames,
+    admin: role === "admin",
+    course: entry.name,
+    settings: world.settings,
+    // A place withdrawn goes back to those left: said as a count only while one is left to count from.
+    placesLeft: left !== null && left >= 0 ? left : null,
+    waitingFirst: waitingList.length > 0 ? waitingList[0].app.displayName.trim() || null : null,
+    now,
+  });
+  const api = `/api/admissions/forms/${encodeURIComponent(termId)}/programmes/${encodeURIComponent(intakeId)}/decide`;
+  return {
+    status: "ok",
+    view: { head, rows, filters, waiting: waitingRows, counts: { ...counts, offers: chase.lines.length > 0 ? chase.lines.length : null }, chase, api },
+  };
 }

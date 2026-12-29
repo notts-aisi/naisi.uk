@@ -2081,6 +2081,42 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to sending a sent decision's email again. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "reminding one person of the offer they have not answered, through remindOffer, which reads the round through the per-course term's own readers and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to reminding one person of the offer they have not answered. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "giving one person more time to answer their offer, through giveMoreTime, which reads the round through the per-course term's own readers and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to giving one person more time to answer their offer. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/withdraw": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "withdrawing an offer nobody answered, through withdrawOffer, which reads the round through the per-course term's own readers and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to withdrawing an offer nobody answered. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "reminding everybody whose offer waits for an answer, through remindEveryone, which reads the round through the per-course term's own readers and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to reminding everybody whose offer waits for an answer. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     kind: "form",
     perCourse: "serves",
@@ -3310,6 +3346,33 @@ const ROUND_READERS = new Map([
       proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
       why:
         "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is written",
+    },
+  ],
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  [
+    "src/lib/applications/intakes/decide/chaseFacts.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads what a chase of one offer on an intake of a per-course term asks first, handing the term it read in the chase's transaction to readDecisionFacts, which asks what it is",
+      asks: 0,
+      proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
+      why:
+        "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/remind.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reminds everybody whose offer on an intake of a per-course term waits for an answer: the caller's role from the term alone (readRoleOnIntake), which has none for a combined form, before the term is read again to ask whether it takes writes",
+      asks: 0,
+      proof: ["const opened = await readRoleOnIntake(db, actor, termId, intakeId);", "const read = await readChaseFacts(db, tx, actor, termId, intakeId, uid);"],
+      why:
+        "reads a round only after readRoleOnIntake has answered it as an intake of a per-course term the caller decides, and one person's offer only through readChaseFacts and readDecisionFacts, which answer a combined form and a round of the older kind as no intake",
     },
   ],
   [
@@ -5983,6 +6046,42 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend/route.ts",
     { doors: [], why: "a decider's request to send a sent decision's email again, through resendDecisionEmail" },
+  ],
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  [
+    "src/lib/applications/intakes/decide/chaseFacts.ts",
+    { doors: ["readChaseFacts"], why: "what a chase of one offer reads and asks first, in its own transaction, through readDecisionFacts" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/remind.ts",
+    {
+      doors: ["remindOffer", "remindEveryone"],
+      why: "a reminder of one offer, through readChaseFacts, and Remind everyone, through readRoleOnIntake and loadWorld, each person then through remindOffer",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/moreTime.ts",
+    { doors: ["giveMoreTime"], why: "a later day for one offer, through readChaseFacts, and its email after the commit" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/withdraw.ts",
+    { doors: ["withdrawOffer"], why: "an offer nobody answered withdrawn, through readChaseFacts, and its email after the commit through deliverSentDecision" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind/route.ts",
+    { doors: [], why: "a decider's press of Remind for one person, through remindOffer" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time/route.ts",
+    { doors: [], why: "a decider's press of Give more time for one person, through giveMoreTime" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/withdraw/route.ts",
+    { doors: [], why: "a decider's press of Withdraw the offer for one person, through withdrawOffer" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone/route.ts",
+    { doors: [], why: "a decider's press of Remind everyone who hasn't answered, through remindEveryone" },
   ],
   [
     "src/lib/applications/intakes/decide/facts.ts",

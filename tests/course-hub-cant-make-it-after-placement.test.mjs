@@ -739,6 +739,12 @@ const WITHDRAWN_WRITERS = {
     proof: 'tx.update(rowRef, { status: "withdrawn", updatedAt: FieldValue.serverTimestamp() });',
     why: "giving a place back, for an intake of a per-course term, closes the person's own row on the run's list (never a seat: the seat is only read, to refuse somebody who is already in a group, who leaves through the one leave)",
   },
+  // ADDED (December 2026): an offer nobody answered, withdrawn by a decider.
+  "lib/applications/intakes/decide/withdraw.ts": {
+    writes: 1,
+    proof: 'tx.update(rowRef, { status: "withdrawn", updatedAt: FieldValue.serverTimestamp() });',
+    why: "withdrawing an offer the person never answered closes their row on the run's list, as their own Decline does (never a seat: the seat is only read, to refuse somebody who is already in a group)",
+  },
   "lib/courses/moveRequest/decide.ts": {
     // The write, and the withdraw's answer and its type, which name the same status.
     writes: 3,

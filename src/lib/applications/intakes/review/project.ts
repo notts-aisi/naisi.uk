@@ -75,9 +75,9 @@ export type Facts = {
     unreadable: boolean;
     /** A chosen outcome that is not what was last sent (a final outcome after an interview). */
     pendingSend?: boolean;
-    /** A final decision has been sent, so reviews of it are locked: `reviewsLocked` (`../decide/state.ts`), asked by the loader. */
+    /** A final decision has been sent (or an offer withdrawn), so reviews of it are locked: `reviewsLocked` (`../decide/state.ts`), asked by the loader. */
     reviewsLocked: boolean;
-    /** The outcome sent and still open, one of `NOT_FINAL_OUTCOMES`, or null: `openOutcome` (`../decide/state.ts`). */
+    /** The outcome sent and still open that reviews stay open after (`REVIEWS_STAY_OPEN_AFTER`), or null: `openOutcome` (`../decide/state.ts`). */
     openOutcome: DecideOutcome | null;
     suggestedIntake: { termId: string; intakeId: string } | null;
     interview: { metAt: Date | null };
@@ -313,13 +313,15 @@ function outcomeWord(decision: NonNullable<Facts["decision"]>): string | null {
     : decision.outcome === "waiting-list" ? "Waiting list"
     : decision.outcome === "not-this-time" ? "Not this time"
     : decision.outcome === "decline" ? "Declined"
+    : decision.outcome === "withdrawn" ? "Offer withdrawn"
     : null;
 }
 
 /**
  * A row's Stage. Once something is sent, "Decision sent" is for a final one:
- * the waiting list and an interview are decided on again later, so the row
- * says the outcome's own short words, as its Decision pill does.
+ * the waiting list, an interview and a withdrawn offer are decided on again
+ * later, so the row says the outcome's own short words, as its Decision pill
+ * does.
  */
 function stageLabelOf(stage: StageName, decision: Facts["decision"]): string {
   if (stage === "decision-sent" && decision && !decision.unreadable && NOT_FINAL_OUTCOMES.includes(decision.outcome as DecideOutcome)) {
@@ -334,7 +336,9 @@ function decisionOf(decision: Facts["decision"], stage: StageName): AllRow["deci
   const word = outcomeWord(decision);
   if (!word) return null;
   if (stage === "ready-to-send") return { label: `Ready to send · ${word}`, tone: "accent" };
-  if (stage === "decision-sent") return { label: word, tone: decision.outcome === "suggest" || decision.outcome === "waiting-list" ? "warn" : "accent" };
+  if (stage === "decision-sent") {
+    return { label: word, tone: decision.outcome === "suggest" || decision.outcome === "waiting-list" || decision.outcome === "withdrawn" ? "warn" : "accent" };
+  }
   return null;
 }
 
@@ -558,7 +562,7 @@ export type ReviewerApplicationView = {
   mine: MyReviewView;
   /** The application has been sent. A started one shows no answers and takes no review. */
   sent: boolean;
-  /** Reviews can change until a FINAL decision on this application is sent: the loader's `reviewsLocked`. */
+  /** Reviews can change until a FINAL decision on this application is sent, and not after an offer withdrawn: the loader's `reviewsLocked`. */
   canChange: boolean;
   /** Something has been sent about it, final or not. */
   decisionSent: boolean;
@@ -584,7 +588,7 @@ export type DeciderApplicationView = ReviewerApplicationView & {
   others: OtherReviewView[];
   decision: { label: string; tone: DecisionTone } | null;
   /**
-   * The outcome sent and still open (one of `NOT_FINAL_OUTCOMES`), for the line above a review that stays open
+   * The outcome sent and still open that reviews stay open after (`REVIEWS_STAY_OPEN_AFTER`), for the line above a review that stays open
    * after it, or null. A decider's alone: a reviewer's payload says nothing of a decision but that one was sent.
    */
   openOutcome: DecideOutcome | null;

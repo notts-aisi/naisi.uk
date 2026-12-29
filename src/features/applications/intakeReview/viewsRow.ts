@@ -52,13 +52,16 @@ export function rowViewOfReview(view: ReviewView): ApplicationsView {
   return view === "batches" ? "all" : view;
 }
 
-/** The numbers some views carry; null draws none. Offers carries none yet. */
-export type ApplicationsViewCounts = { toReview: number | null; ready: number | null };
+/**
+ * The numbers some views carry; null draws none. Offers carries how many lines its Needs you has, drawn on the Offers
+ * page itself, where they are worked out (the other pages draw it with no number: it reads the email log).
+ */
+export type ApplicationsViewCounts = { toReview: number | null; ready: number | null; offers?: number | null };
 
 /** The six as links: their words, their addresses under `base` (the intake's own, no trailing slash), and their numbers. */
 export function applicationsViewLinks(base: string, counts: ApplicationsViewCounts): { key: ApplicationsView; label: string; href: string; count?: number }[] {
   return APPLICATIONS_VIEWS.map(({ view, label, path }) => {
-    const count = view === "mine" ? counts.toReview : view === "ready" ? counts.ready : null;
+    const count = view === "mine" ? counts.toReview : view === "ready" ? counts.ready : view === "offers" ? (counts.offers ?? null) : null;
     return { key: view, label, href: `${base}/${path}`, ...(typeof count === "number" ? { count } : {}) };
   });
 }

@@ -20,6 +20,7 @@ import {
 import { reversalTemplate } from "@/lib/applications/intakes/decide/words";
 import Notice from "@/components/ui/Notice";
 import { AN_ADMIN_DECIDES, askAbout } from "@/lib/applications/intakes/decide/adminFirstWords";
+import { HISTORY } from "@/lib/applications/intakes/decide/chaseWords";
 import AssessmentBlock from "./AssessmentBlock";
 import InterviewDialog from "./InterviewDialog";
 import type { AdminFirst } from "./useAdminFirst";
@@ -42,8 +43,11 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  * so nothing here decides who may. After an interview has gone it shows
  * "Invited" with its day, time and place, a Met tick and notes, and offers
  * what happens next once they have met. On the waiting list it says since
- * when, and offers what happens next, an interview included. After a final
- * outcome has gone it shows what was sent, and to an admin alone, a reversal:
+ * when, and offers what happens next, an interview included. After an offer
+ * was withdrawn before it was answered it says so, with who and why, and
+ * offers what happens next the same way. A place that was sent says what has
+ * happened since (each reminder, each more time, with who and when). After a
+ * final outcome has gone it shows what was sent, and to an admin alone, a reversal:
  * a reason, and a message to the person, pre-filled for the admin to edit,
  * that goes only when the admin presses send.
  *
@@ -74,6 +78,23 @@ import { HydratedButton } from "@/components/ui/Hydrated";
 const FIRST_FOUR: DecideOutcome[] = ["accept", "waiting-list", "suggest", "not-this-time"];
 const AFTER_INTERVIEW: DecideOutcome[] = ["accept", "waiting-list", "suggest", "not-this-time"];
 const AFTER_WAITING_LIST: DecideOutcome[] = ["accept", "suggest", "not-this-time"];
+/** After an offer was withdrawn before it was answered: anything they can be told, the waiting list among it. */
+const AFTER_WITHDRAWAL: DecideOutcome[] = ["accept", "waiting-list", "suggest", "not-this-time"];
+
+/** What happened to the latest offer since it was sent, each with who and when, as the server said it. */
+function History({ lines }: { lines: string[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <div className={styles.stack} aria-label={HISTORY.title}>
+      <strong>{HISTORY.title}</strong>
+      <ul className={styles.history}>
+        {lines.map((line, at) => (
+          <li key={at}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export default function DecidePanel({
   api,
@@ -229,9 +250,16 @@ export default function DecidePanel({
   const wasDecline = panel.outcome === "decline";
   // What became of the last send's email, said as the other sends on these screens say it.
   const emailLine = panel.lastEmailWent === false ? `${NOT_DELIVERED_PREFIX}: send it again from Ready to send.` : panel.lastEmailWent ? "They were emailed." : "";
-  const choices = panel.state === "interview-sent" ? AFTER_INTERVIEW : panel.state === "waiting-list" ? AFTER_WAITING_LIST : FIRST_FOUR;
+  const choices =
+    panel.state === "interview-sent"
+      ? AFTER_INTERVIEW
+      : panel.state === "waiting-list"
+        ? AFTER_WAITING_LIST
+        : panel.state === "withdrawn"
+          ? AFTER_WITHDRAWAL
+          : FIRST_FOUR;
   const met = panel.interview.metOn !== null;
-  const canChoose = panel.state === "open" || panel.state === "waiting-list" || (panel.state === "interview-sent" && met);
+  const canChoose = panel.state === "open" || panel.state === "waiting-list" || panel.state === "withdrawn" || (panel.state === "interview-sent" && met);
   const meetingLine = panel.meeting ? (
     <p className={review.note}>
       {panel.meeting.when}, {panel.meeting.mode === "in-person" ? `in person: ${panel.meeting.place}` : `remote: ${panel.meeting.link}`}
@@ -280,6 +308,7 @@ export default function DecidePanel({
               ) : null}
             </div>
           ) : null}
+          <History lines={panel.history} />
           {panel.role === "admin" ? (
             <div className={styles.stack}>
               <strong>Reverse this decision</strong>
@@ -331,6 +360,17 @@ export default function DecidePanel({
               On the waiting list since {panel.waitingListOn ?? "they were told"}. {emailLine}
               {decides ? " Choose what happens next, or invite them to interview." : null}
             </p>
+          ) : null}
+          {panel.state === "withdrawn" ? (
+            <>
+              <History lines={panel.history} />
+              {emailLine || decides ? (
+                <p>
+                  {emailLine}
+                  {decides ? " Choose what happens next, or invite them to interview." : null}
+                </p>
+              ) : null}
+            </>
           ) : null}
           {panel.state === "interview-sent" && !decides ? (
             <div className={styles.stack}>

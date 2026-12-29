@@ -6,7 +6,7 @@ import { loadApplyContext, readerOf } from "./context";
 import type { IntakeApplicationDoc } from "./model";
 import { mailingListPath } from "@/features/courses/perCourse/applyState";
 import { courseApplicationId } from "@/lib/firestore/courseApplications";
-import { bookingLinkTarget, meetingWhen, readResult, type ReplyAnswer } from "./outcome";
+import { bookingLinkTarget, meetingWhen, readResult, withdrawnOfferSaid, type ReplyAnswer } from "./outcome";
 import { promisedGroupsDay } from "./offerDays";
 import { freeConfirmPath, offersTheWayIn, type PlacingSeat } from "./placing";
 import { sentLabelOf } from "./view";
@@ -105,7 +105,13 @@ export type OutcomeCard =
   | { kind: "invitation"; course: string; reply: ReplySaid | null; checkFree: string | null; ended: string | null }
   | { kind: "waiting-list"; message: string }
   | { kind: "not-this-time"; message: string }
-  | { kind: "decline" };
+  | { kind: "decline" }
+  /**
+   * A place withdrawn before they answered: the first two sentences of the email that told them, with the offer's
+   * own days; null when a day it needs cannot be read, and the card then says only that the application is closed.
+   * No buttons: nothing is left to answer here. Were the place also ended by staff, the ended sentence in their place.
+   */
+  | { kind: "withdrawn"; said: string | null };
 
 /** The mailing list's form, recording which course it was for: the Apply button's own address. */
 const mailingList = (courseId: string | null) => (courseId ? mailingListPath(courseId) : "/#stay-in-touch");
@@ -279,5 +285,13 @@ export async function readOutcomeCard(
       return { kind: "not-this-time", message: result.message };
     case "decline":
       return { kind: "decline" };
+    case "withdrawn": {
+      // An ended place's sentence wins, as on a place's own card. A withdrawn result and an ended place are never on one
+      // application (a place is ended only while it is held, and an ended place is never withdrawn): this holds if they were.
+      if (ended) return { kind: "withdrawn", said: ended };
+      const offered = dayLabel(result.offeredOn);
+      const due = dayLabel(result.replyBy);
+      return { kind: "withdrawn", said: offered && due ? withdrawnOfferSaid(course, offered, due) : null };
+    }
   }
 }

@@ -1299,6 +1299,27 @@ describe("5. the Courses page", () => {
     assert.equal(other.open.href, `${TWO_PATH}/home`);
   });
 
+  test("a course people join by invitation sends its reviewer nowhere: no card, and its address and home show no programme", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"] });
+    const reviewerCards = async () => cardsOf(await w.draw(CoursesPage, "lloyd", {})).flatMap((term) => term.cards.map((card) => card.intakeId));
+    // A course people apply to: its reviewer's card opens their queue, and its address and home send them there.
+    assert.ok((await reviewerCards()).includes(INTAKE_TWO), "a reviewer's card on a course people apply to");
+    assert.equal((await w.draw(AddressPage, "lloyd", on(INTAKE_TWO))).to, `${TWO_PATH}/review`);
+    assert.equal((await drawHome("lloyd", on(INTAKE_TWO))).to, `${TWO_PATH}/review`);
+    // Made a course people join by invitation: it has no Review, so nothing sends them to one.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "invitation" });
+    assert.ok(!(await reviewerCards()).includes(INTAKE_TWO), "a card that opens nothing of theirs");
+    assert.ok((await reviewerCards()).includes(INTAKE), "the course they review, people applying to it, keeps its card");
+    for (const drawn of [await w.draw(AddressPage, "lloyd", on(INTAKE_TWO)), await drawHome("lloyd", on(INTAKE_TWO))]) {
+      assert.equal(drawn.to, null);
+      assert.match(drawn.text, /There is no programme here/);
+    }
+    // Its admin and its lead land on its home as before; the course people apply to still sends its reviewer to Review.
+    for (const who of ["zach", "nadia"]) assert.equal((await w.draw(AddressPage, who, on(INTAKE_TWO))).to, `${TWO_PATH}/home`, who);
+    assert.equal((await w.draw(AddressPage, "lloyd", on(INTAKE))).to, `${INTAKE_PATH}/review`);
+  });
+
   test("a reviewer's card opens their queue, with the applications' line and no numbers", async () => {
     fresh();
     const [card] = cardsOf(await w.draw(CoursesPage, "lloyd", {}))[0].cards;

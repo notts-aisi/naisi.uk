@@ -11,19 +11,21 @@ import { useHydrated } from "@/hooks/useHydrated";
 import type { OfferPill, OffersView } from "@/lib/applications/intakes/decide/offers";
 import { OFFER_COLUMNS, OFFERS_PAGE_SIZE, OFFERS_WORDS, showingOffers, type OfferColumn } from "@/lib/applications/intakes/decide/offersWords";
 import { NOTHING_CHOSEN, offerRowShows, type OffersChosen } from "./offersFilter";
+import OffersNeedsYou from "./OffersNeedsYou";
 import styles from "./offers.module.css";
 
 /**
  * AN INTAKE'S OFFERS, drawn from what the server worked out
- * (`loadOffersView`): the head's sentence, "Find a person", a filter for each
- * of the four pills, the table in the order "what needs you first", "Show
- * more", and the waiting list under it.
+ * (`loadOffersView`): Needs you above the table, with its buttons and their
+ * dialogs (`OffersNeedsYou`), the head's sentence, "Find a person", a filter
+ * for each of the four pills, the table in the order "what needs you first",
+ * "Show more", and the waiting list under it.
  *
  * Everything here is the server's: each row's words, each pill's tone and
  * line, each filter's states. The browser only chooses which rows to draw: by
- * the four filters and by name. Nothing is written from here; a name and the
- * waiting list's two buttons open the person's application, where the decide
- * panel and the interview dialog are.
+ * the four filters and by name. Needs you's buttons press the deciding
+ * routes; a name and the waiting list's two buttons open the person's
+ * application, where the decide panel and the interview dialog are.
  *
  * Until the page is live the filters and "Show more" are drawn and not
  * pressable, since nothing would be listening; a name typed into the search
@@ -75,6 +77,7 @@ export default function OffersScreen({ view }: { view: OffersView }) {
 
   return (
     <div className={styles.page}>
+      <OffersNeedsYou chase={view.chase} api={view.api} />
       <section className={styles.card} aria-labelledby="offers-title">
         <div className={styles.head}>
           <div className={styles.headText}>

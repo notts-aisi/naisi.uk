@@ -1,6 +1,7 @@
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
 import { groupsDayGone, offerPromise, type OfferDays } from "../apply/offerDays";
+import { ownReplyByGone } from "./chaseWords";
 import { replyByGone, replyByGoneResend } from "./model";
 
 /**
@@ -32,6 +33,15 @@ export function placeDaysNow(input: { replyBy: string | null; week1: string | nu
   const today = londonDateKey(now);
   if (input.replyBy && input.replyBy < today) return { ok: false, error: replyByGone(said(input.replyBy)) };
   return offerPromise({ week1: input.week1, groupsGoOutOn: input.groupsGoOutOn, replyBy: input.replyBy }, today);
+}
+
+/**
+ * A place's email sent again with the person's OWN day to reply by, one a more time gave them: the sentence it is
+ * refused with once that day has passed, which points to Give more time and never to the intake's day (it is not
+ * theirs), or null while it is still to come.
+ */
+export function ownDayGone(replyBy: string | null, now: Date): string | null {
+  return replyBy && replyBy < londonDateKey(now) ? ownReplyByGone(said(replyBy)) : null;
 }
 
 /**

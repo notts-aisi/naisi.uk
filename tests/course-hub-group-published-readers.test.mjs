@@ -113,6 +113,12 @@ const READERS = {
     proof: ['db.collection("courseEnrolments")'],
     why: "an admin's reversal of a sent decision reads whether the person has a seat on the run, to refuse while they are in a group, and writes no seat",
   },
+  // ADDED (December 2026): an offer nobody answered, withdrawn.
+  "lib/applications/intakes/decide/withdraw.ts": {
+    kind: "writer",
+    proof: ['db.collection("courseEnrolments")'],
+    why: "a decider's withdrawal of an offer nobody answered reads whether the person has a seat on the run, to refuse while they are in a group, and writes no seat",
+  },
   "app/api/courses/me/route.ts": {
     kind: "shown",
     asks: 1,

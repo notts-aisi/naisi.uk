@@ -110,6 +110,17 @@ export type EmailSendKind =
   // legacy rows. Its `referenceId` is the ROUND id, not a run id: one round
   // feeds several runs and an appointment round feeds none.
   | "admissions"
+  // An offer of a place on a course nobody has answered, chased by hand: the
+  // offer sent again to one person with a line above it, a reminder
+  // (`offer-reminder`) or more time with a new day (`offer-more-time`); and
+  // the email that withdraws it (`offer-withdrawn`). Their own kinds, apart
+  // from `application`, so "was Bea reminded, and how often" and "was Bea told
+  // the offer was withdrawn" are answerable without reading subject lines. The
+  // `referenceId` is the intake's (`{termId}__{intakeId}`), as every email
+  // about an application to an intake has. Never the team's reason.
+  | "offer-reminder"
+  | "offer-more-time"
+  | "offer-withdrawn"
   // The NOTICE LANE (the notification grid's third class). A person
   // responsible for an audience addressing that audience about something they
   // signed up for: an event's organiser, a group's facilitator, a run's staff.

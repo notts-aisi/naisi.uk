@@ -8,8 +8,10 @@
  * again who may and whether a decision has been sent, and writes only the
  * caller's own review or an intake-wide setting by field. A lease on them
  * would turn reviewers away from the very pages they are appointed to use.
- * Offers writes nothing at all: a lease on it would only turn the intake's
- * lead away while an admin reads it.
+ * Offers' only writes are its Needs you buttons (Remind, Give more time,
+ * Withdraw the offer, Remind everyone), each a route whose transaction asks
+ * everything again and claims before it emails: a lease on it would only turn
+ * the intake's lead away while an admin reads it.
  *
  * Pure, so a test holds both halves: these paths are exempt, and every other
  * page under `src/app/(app)/admin` still takes the lease.

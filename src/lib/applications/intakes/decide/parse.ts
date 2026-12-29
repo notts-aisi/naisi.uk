@@ -3,6 +3,7 @@ import { isId } from "../../keys";
 import { bookingLinkTarget } from "../apply/outcome";
 import { isIdPart } from "../collections";
 import { parseTestTo, type TestTo } from "../testDestination";
+import { WITHDRAW_REASON_TOO_LONG } from "./chaseWords";
 import {
   BODY_NOT_READ,
   CHOOSE_THE_DAY,
@@ -196,3 +197,35 @@ export function parseSendAll(body: unknown): Parsed<{ uids: string[]; confirmOve
 
 /** Send a sent decision's email again: who. */
 export const parseResend = parseInvite;
+
+/** Remind one person of the offer they have not answered: who. */
+export const parseRemind = parseInvite;
+
+/** Give one person more time: who, and the new day to reply by ("2027-03-12"). Whether it is to come is the writer's to ask. */
+export function parseMoreTime(body: unknown): Parsed<{ uid: string; replyBy: string }> {
+  if (!isRecord(body) || !isIdPart(body.uid)) return bad();
+  if (typeof body.replyBy !== "string" || !isCivilDate(body.replyBy)) return bad(CHOOSE_THE_DAY);
+  return { ok: true, value: { uid: body.uid, replyBy: body.replyBy } };
+}
+
+/**
+ * Withdraw one person's offer: who, the team's reason and the message to them. A reason past its limit is refused,
+ * never cut; whether each is there is the writer's to ask.
+ */
+export function parseWithdraw(body: unknown): Parsed<{ uid: string; reason: string; message: string }> {
+  if (!isRecord(body) || !isIdPart(body.uid)) return bad();
+  if (typeof body.reason === "string" && body.reason.trim().length > DECIDE_LIMITS.withdrawalReason) return bad(WITHDRAW_REASON_TOO_LONG);
+  const reason = text(body.reason, DECIDE_LIMITS.withdrawalReason);
+  const message = text(body.message, DECIDE_LIMITS.message);
+  if (reason === null || message === null) return bad();
+  return { ok: true, value: { uid: body.uid, reason, message } };
+}
+
+/** Remind everyone who hasn't answered: the hours chosen (24, 48 or 72) and how many people the dialog said it emails. */
+export function parseRemindEveryone(body: unknown): Parsed<{ hours: number; emails: number }> {
+  if (!isRecord(body)) return bad();
+  const { hours, emails } = body;
+  if (typeof hours !== "number" || ![24, 48, 72].includes(hours)) return bad();
+  if (typeof emails !== "number" || !Number.isInteger(emails) || emails < 1 || emails > DECIDE_LIMITS.maxSendAll) return bad();
+  return { ok: true, value: { hours, emails } };
+}

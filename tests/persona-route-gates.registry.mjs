@@ -1518,6 +1518,38 @@ export const ROUTES = {
         "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-decide-routes.test.mjs.",
     },
   },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-offer-chase.test.mjs.",
+    },
+  },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-offer-chase.test.mjs.",
+    },
+  },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/withdraw": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-offer-chase.test.mjs.",
+    },
+  },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-offer-chase.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       expect: signedIn(400),
@@ -7410,6 +7442,14 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/interview": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess": { POST: bodyFirst("Then an admin alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/withdraw": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       realDrive: {

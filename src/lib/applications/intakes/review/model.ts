@@ -162,7 +162,8 @@ export const DECISION_SENT_REVIEW =
   "A decision on this application has been sent, so reviews of it can no longer change.";
 /**
  * THE QUIET LINE ABOVE A REVIEW THAT STAYS OPEN after something not final was sent, for the application's deciders:
- * one sentence for each outcome in `NOT_FINAL_OUTCOMES` (`../decide/model.ts`), and "They" when there is no first
+ * one sentence for each outcome reviews stay open after (`REVIEWS_STAY_OPEN_AFTER`, `../decide/state.ts`: the waiting
+ * list and an interview, never an offer withdrawn, which keeps them locked), and "They" when there is no first
  * name to hand. Asked of any other outcome, or of none, it answers null, so no line is drawn.
  */
 const STILL_OPEN_FIRST: Partial<Record<DecideOutcome, { named: (firstName: string) => string; unnamed: string }>> = {

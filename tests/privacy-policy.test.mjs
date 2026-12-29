@@ -13674,6 +13674,11 @@ describe("Messages' Sent: who reads the email log and the record of a send", () 
         ["src/lib/firestore/courseDeletion.ts", "the manifest an admin reads before destroying a course run: how many rows of the log mention it, which are kept, counted and never read"],
         ["src/lib/worksheets/destroy.ts", "the manifest before a circulation is destroyed: how many rows of the log mention it, which are kept, counted and never read"],
         ["src/lib/admissions/destroy.ts", "the manifest an admin reads before destroying a round: how many rows of the log mention it, which are kept, counted and never read"],
+        // ADDED (December 2026): Remind everyone who hasn't answered.
+        [
+          "src/lib/applications/intakes/decide/lastEmailed.ts",
+          "when each person whose offer waits for an answer was last emailed, for an intake's deciders' Remind everyone: one range read of the log over the last 72 hours on the server, matched there against the addresses the offers went to; only who each window reaches leaves, never a row, an address, a subject or a moment",
+        ],
       ]),
       "places that address the email log",
       "The log holds who was emailed and at which address: decide who reads it, and say so here.",

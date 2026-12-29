@@ -184,6 +184,8 @@ export async function loadIntakeCards(db: Firestore, user: SessionUser, now: Dat
       const staff = opensProgrammeGroups(role);
       const standing = await loadIntakeStanding(db, form, intakeId, staff ? (role === "admin" ? "admin" : "lead") : "reviewer", now);
       if (!standing) continue;
+      // A course people join by invitation takes no applications: its reviewer is given no card that opens nothing of theirs.
+      if (!staff && standing.facts.joinMode === "invitation") continue;
       const base = `${applicationFormPath(form.round.id)}/programmes/${encodeURIComponent(intakeId)}`;
       // The lead by the name staff see for them everywhere else on the hub, the head over the intake's pages included.
       const leadName = await leadNameFor(db, user, standing.view.leadUid);

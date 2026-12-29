@@ -1791,6 +1791,14 @@ const BUILT = new Map([
       from: "the term's own page, from the term's id (applicationFormPath), never from anything typed",
     },
   ],
+  [
+    "src/lib/applications/intakes/home/offerLines.ts",
+    // ADDED (December 2026): the home's lines about offers nobody has answered.
+    {
+      built: ["offersHref", "offersHref", "offersHref"],
+      from: "the intake's own Offers view, handed in by the home's loader as the intake's own path (the term's and the intake's ids in the address) and `/offers`. Nothing anybody typed",
+    },
+  ],
 ]);
 
 describe("no other file under the form's folders makes an address out of stored text", () => {

@@ -4,6 +4,7 @@ import { opensProgrammeGroups, roleOnProgramme } from "@/lib/applications/access
 import { loadHubFormForStaff } from "@/lib/applications/editor/load";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
+import { joinsByInvitation } from "@/lib/applications/intakes/review/world";
 import { own } from "@/lib/applications/keys";
 import { isId } from "@/lib/applications/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -28,7 +29,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * applications on Review, which the tabs draw in the place of the combined
  * form's Applications (`programmeTabs`), so that is where they are sent, and
  * an intake's admin and lead are sent to its home, which takes Overview's
- * place for an intake.
+ * place for an intake. A course people join by invitation has no Review, so
+ * its reviewer is shown "there is no programme here", as its pages show them.
  */
 export default async function ProgrammeAddressPage({
   params,
@@ -43,6 +45,10 @@ export default async function ProgrammeAddressPage({
   if (!loaded || !programme || !role) return <NoProgrammeHere roundId={roundId} />;
   const base = `${applicationFormPath(loaded.form.round.id)}/programmes/${programme.id}`;
   const perCourse = isPerCourseReading(loaded.form);
+  // A course people join by invitation has no Review: its reviewer is shown what every page of it shows them.
+  if (perCourse && db && !opensProgrammeGroups(role) && (await joinsByInvitation(db, loaded.form.round.id, programme.id))) {
+    return <NoProgrammeHere roundId={roundId} />;
+  }
   const applications = perCourse ? "review" : "applications";
   // An intake's first page is its home; a programme on a combined form's is its Overview.
   redirect(opensProgrammeGroups(role) ? `${base}/${perCourse ? "home" : "overview"}` : `${base}/${applications}`);

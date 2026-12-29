@@ -26,7 +26,9 @@ import { loadWorld, readRoleOnIntake } from "../review/world";
 import type { Answer } from "../review/read";
 import { drawOutcome } from "@/lib/email/intakeOutcome";
 import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
-import { finalWasSent, holdsAPlace, interviewIsOpen, lastSentOutcome, onWaitingListSince, pendingOutcome, waitingListIsOpen } from "./state";
+import { finalWasSent, holdsAPlace, interviewIsOpen, lastSentOutcome, onWaitingListSince, pendingOutcome, waitingListIsOpen, withdrawalIsOpen } from "./state";
+import { offerHistory } from "./chaseHistory";
+import { chaseRefOf, offerReach, sendMarkOf } from "./chaseFacts";
 import {
   ANSWERED_NO_RESEND,
   ENDED_NO_RESEND,
@@ -199,6 +201,17 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   // Whether a place can go now: the day groups go out, as the intake's run stores it, and the day to reply by.
   const placeDays = daysNow(world.settings, world.context.entry.week1, await groupsGoOutOf(db, world.context.entry.runId), new Date());
   const placesBlocked = placeDays.ok ? null : placeDays.error;
+  // The chase records of the places whose own email did not go, by id in one read (only when there is one): a place a
+  // reminder or a more time has since reached is not offered again (`offerReach`, the resend's own answer).
+  const chased = await chasedPlaces(db, world.context.entry.runId, world.applications.flatMap((app) => {
+    const decision = world.decisions.get(app.uid);
+    if (!decision || decision.unreadable || decision.sent.length === 0) return [];
+    const at = decision.sent.length - 1;
+    if (decision.sent[at].outcome !== "accept") return [];
+    const send = `s${decision.reversals.length}_${at}`;
+    const mark = sendMarkOf(own(rawDecisions, app.uid) ?? null, send);
+    return mark && (mark.doneAt || mark.outcome === "went") ? [] : [{ uid: app.uid, send, mark }];
+  }));
   for (const app of world.applications) {
     const decision = world.decisions.get(app.uid);
     if (!decision || !isReviewable(app) || !canDecide(user, world.access, { termId, intakeId, uid: app.uid })) continue;
@@ -250,13 +263,16 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       const lastOutcome = decision.sent[at].outcome;
       const invited = lastOutcome === "suggest" ? inviteTarget(world.context.term.programmes, app.result?.suggestedIntake ?? null) : null;
       // An interview sent with a day and a time went as the Interview email; one sent with a booking link, the Let’s talk.
+      // A withdrawal went as its own kind, "Offer withdrawn".
       const sentKind =
-        lastOutcome === "interview" && app.result?.meeting
+        lastOutcome === "withdrawn"
+          ? "withdrawn"
+          : lastOutcome === "interview" && app.result?.meeting
           ? "interview"
           : lastOutcome
             ? kindFor(lastOutcome as DecideOutcome, entry?.second === true, inviteTarget(world.context.term.programmes, app.result?.suggestedIntake ?? null))
             : null;
-      if (sentKind && !(mark && typeof mark === "object" && ((mark as Record<string, unknown>).doneAt || (mark as Record<string, unknown>).outcome === "went"))) {
+      if (sentKind && !(mark && typeof mark === "object" && ((mark as Record<string, unknown>).doneAt || (mark as Record<string, unknown>).outcome === "went")) && !chased.has(app.uid)) {
         // An invitation a suggestion made is sent again by whoever may invite to that course, as it was sent at first.
         const invitedEntry = invited ? own(world.context.term.programmes, invited.intakeId) : undefined;
         const mayResend =
@@ -582,8 +598,8 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
 export type PanelView = {
   /** Decide, hold, clear and send: an admin or this intake's lead. Reversal and a second place's send: admins alone. */
   role: "admin" | "lead";
-  /** Nothing sent; an interview sent and open; on the waiting list and open; something final sent. */
-  state: "open" | "interview-sent" | "waiting-list" | "sent";
+  /** Nothing sent; an interview sent and open; on the waiting list and open; an offer withdrawn and open; something final sent. */
+  state: "open" | "interview-sent" | "waiting-list" | "withdrawn" | "sent";
   /** What is chosen and waiting, or what was last sent when nothing waits. */
   outcome: DecideOutcome | null;
   waiting: boolean;
@@ -599,6 +615,11 @@ export type PanelView = {
   meeting: { when: string; day: string; time: string; mode: "in-person" | "remote"; place: string; link: string } | null;
   /** The day they were put on the waiting list, while they are on it; null otherwise. */
   waitingListOn: string | null;
+  /**
+   * What happened to the latest offer since it was sent, each with who and when: each reminder, each more time, and
+   * its withdrawal with the team's reason. Empty for anything else.
+   */
+  history: string[];
   /**
    * Whether the last send's email went: true when the address took it, false when it did not (held, suppressed or
    * refused, or not yet finished), null when nothing has been sent.
@@ -668,7 +689,15 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
   const waiting = decision && !decision.unreadable ? pendingOutcome(decision) : null;
   const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
   const state: PanelView["state"] =
-    !decision || !decision.wasSent ? "open" : finalWasSent(decision) ? "sent" : waitingListIsOpen(decision) ? "waiting-list" : "interview-sent";
+    !decision || !decision.wasSent
+      ? "open"
+      : finalWasSent(decision)
+        ? "sent"
+        : waitingListIsOpen(decision)
+          ? "waiting-list"
+          : withdrawalIsOpen(decision)
+            ? "withdrawn"
+            : "interview-sent";
   const meeting = decision && interviewIsOpen(decision) ? decision.meeting : null;
   const since = onWaitingListSince(decision);
   const raw = decision ? (await db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid)).get()).data() : undefined;
@@ -688,7 +717,7 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
   }
   const outcome = (waiting ?? (decision?.wasSent ? lastSentOutcome(decision) : decision?.outcome ?? null)) as DecideOutcome | null;
   // Offering a place, where one could be chosen: as the panel's own choices allow it.
-  const mayOffer = state === "open" || state === "waiting-list" || (state === "interview-sent" && decision?.interview.metAt != null);
+  const mayOffer = state === "open" || state === "waiting-list" || state === "withdrawn" || (state === "interview-sent" && decision?.interview.metAt != null);
   let offer: PanelView["offer"] = null;
   if (mayOffer) {
     const entry = world.context.entry;
@@ -745,8 +774,9 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
         ? { when: meetingWhen(meeting.at), day: londonWallClockOf(meeting.at).dateKey, time: londonWallClockOf(meeting.at).hhmm, mode: meeting.mode, place: meeting.place, link: meeting.link }
         : null,
       waitingListOn: since ? day(since) : null,
+      history: decision ? await offerHistory(db, world.context.entry.runId, uid, decision) : [],
       lastEmailWent,
-      mayInvite: state === "open" || state === "waiting-list" || (state === "interview-sent" && !decision?.interview.metAt),
+      mayInvite: state === "open" || state === "waiting-list" || state === "withdrawn" || (state === "interview-sent" && !decision?.interview.metAt),
       sends: decision?.sent.length ?? 0,
       interviewTested: world.settings !== null && outcomeTestStanding("interview", world.settings).state === "fresh",
       sharedInbox: sharedInboxAddress(),
@@ -870,4 +900,24 @@ export async function readSentOffer(db: Firestore, user: SessionUser, termId: st
     needsDay ? await groupsGoOutOf(db, entry.runId) : null,
   );
   return shown ? { ok: true, value: shown } : notFound();
+}
+
+/**
+ * Of places whose own email did not go, the account ids a reminder or a more time has since reached (`offerReach`
+ * "chased"), from their chase records read by id in one read. None read when there is none to ask about.
+ */
+async function chasedPlaces(
+  db: Firestore,
+  runId: string | null,
+  places: readonly { uid: string; send: string; mark: Record<string, unknown> | null }[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!runId || !isId(runId) || places.length === 0) return out;
+  const snaps = await db.getAll(...places.map((place) => chaseRefOf(db, runId, place.uid, place.send)));
+  snaps.forEach((snap, at) => {
+    const place = places.at(at);
+    const stored = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;
+    if (place && offerReach(place.mark, stored) === "chased") out.add(place.uid);
+  });
+  return out;
 }

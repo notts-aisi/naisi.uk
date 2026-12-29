@@ -116,10 +116,13 @@ export type OpenDecision = "interview" | "interview-done" | "waiting-list";
  * Whether a sent decision is still open is the decide package's own question
  * (`interviewIsOpen` and `waitingListIsOpen`, each through `openAfterSend`,
  * which reads `NOT_FINAL_OUTCOMES`); which of the two it is, this names: the
- * two not-final outcomes there are, each with its words on the strip, and an
- * interview split as the row splits it (`interviewHeld`). A third not-final
- * outcome would be open and named by neither, so `tests/admin-flag-columns`
- * fails the moment `NOT_FINAL_OUTCOMES` holds one, until it has a part on the
+ * two not-final outcomes the strip counts, each with its words on the strip,
+ * and an interview split as the row splits it (`interviewHeld`). The third
+ * not-final outcome, an offer withdrawn before it was answered, is named by
+ * neither on purpose: the person was offered a place, and the strip counts
+ * those not offered one yet. Any other not-final outcome would be open and
+ * named by neither, so `tests/admin-flag-columns` fails the moment
+ * `NOT_FINAL_OUTCOMES` holds one it does not list, until it has a part on the
  * strip and its words. For the admins' flag column beside All applications,
  * which counts a prioritised person not yet offered a place.
  */

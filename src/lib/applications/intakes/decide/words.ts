@@ -20,7 +20,7 @@ import { paragraphsOf } from "../confirmationWords";
 /**
  * EVERY WORD OF THE EMAILS A DECISION SENDS, in one place.
  *
- * Nine kinds, each a template in `src/emails/` that draws its sentences from
+ * Ten kinds, each a template in `src/emails/` that draws its sentences from
  * {@link outcomeLines} and writes none of its own
  * (`tests/intake-decide-emails.test.mjs` holds the template to that). That is
  * what lets the test an intake needs before a kind may go
@@ -39,6 +39,7 @@ import { paragraphsOf } from "../confirmationWords";
  * | `not-this-time` | the applicant | the intake's own kind no |
  * | `reversal` | the applicant | the admin's own message |
  * | `second-place` | the person | the admin's own message |
+ * | `withdrawn` | the person | that their offer, never answered, is withdrawn: the sender's message, from approved words |
  *
  * NOTHING AN APPLICANT TYPED GOES INTO ONE. The words applicants never see
  * (waitlist, rejected, pool, on hold, score, lean) appear in none, and "waiting
@@ -70,7 +71,8 @@ export type OutcomeEmailKind =
   | "waiting-list"
   | "not-this-time"
   | "reversal"
-  | "second-place";
+  | "second-place"
+  | "withdrawn";
 
 export const OUTCOME_EMAIL_KINDS: readonly OutcomeEmailKind[] = [
   "accept",
@@ -82,6 +84,7 @@ export const OUTCOME_EMAIL_KINDS: readonly OutcomeEmailKind[] = [
   "not-this-time",
   "reversal",
   "second-place",
+  "withdrawn",
 ];
 
 /** What a person (a decider) reads for each kind: "the Accepted email". */
@@ -95,6 +98,7 @@ export const OUTCOME_KIND_LABEL: Record<OutcomeEmailKind, string> = {
   "not-this-time": "Not this time",
   reversal: "Reversal",
   "second-place": "Second place",
+  withdrawn: "Offer withdrawn",
 };
 
 export type OutcomeValues = {
@@ -124,6 +128,12 @@ export type OutcomeValues = {
    * day to answer by ("" when none was set). Read by the Accepted email alone, which is never drawn without the second.
    */
   offer?: { week1: string; groupsBy: string; replyBy: string } | null;
+  /**
+   * One line above a place's email when it is sent again to chase an answer: the reminder's
+   * (`OFFER_REMINDER_LINE`) or more time's (`moreTimeLine`). Read by the Accepted email alone; never in the sample a
+   * test is fingerprinted with, so the Accepted email's test stands for both.
+   */
+  above?: string;
 };
 
 export type OutcomeLines = {
@@ -140,6 +150,8 @@ export type OutcomeLines = {
   linkLabel: string;
   /** "Hi Bea,": set by the waiting list and the interview alone. */
   greeting?: string;
+  /** A place's email sent again to chase an answer: the one line above it, drawn before the first line. */
+  above?: string;
   /** The interview's day and time, how it is held and where (the link's own address when remote, with `href` to open it). */
   card?: { when: string; how: string; where: string; href: string | null };
   /** A sentence whose first words are bold, after the paragraphs: the interview's. */
@@ -206,6 +218,26 @@ export { ACCEPT_MY_PLACE, DECLINE_THE_PLACE, OFFER_CONFIRMED_BY, OFFER_WELCOME, 
 /** "Hi Bea,", or "Hi there," with no name. */
 export const greetingOf = (firstName: string | undefined) => `Hi ${(firstName ?? "").trim() || "there"},`;
 
+/** The line above a place's email when one person is reminded of it, sent again with its days unchanged. */
+export const OFFER_REMINDER_LINE = "A reminder: we haven’t had your answer yet.";
+/** The line above a place's email when they are given more time, sent again with the new day. */
+export const moreTimeLine = (day: string) => `We’ve given you a little longer: please answer by ${day}.`;
+
+/** The subject of the email that withdraws an offer: "Your place on {course}". */
+export const withdrawnSubject = (course: string) => `Your place on ${course}`;
+
+/**
+ * The message box of a withdrawal, filled in for the sender to edit, in the approved words: the person's first name,
+ * the course, the day the place was offered and the day it asked to be answered by, as the site says them.
+ */
+export function withdrawnMessageTemplate(input: { firstName: string; course: string; offeredOn: string; replyBy: string }): string {
+  const name = input.firstName.trim() || "there";
+  return `Hi ${name}, we offered you a place on ${input.course} on ${input.offeredOn} and asked for an answer by ${input.replyBy}. We haven’t heard from you, so we have withdrawn the offer. If you’d still like a place, reply to this email and tell us.`;
+}
+
+/** What the withdrawal's test is drawn with, and its fingerprint is taken over: fixed, never a person's. */
+export const WITHDRAWN_SAMPLE = { firstName: "Sample", course: "Sample course", offeredOn: "Mon 31 Dec", replyBy: "Fri 4 Jan" } as const;
+
 export { meetingWhen };
 
 /** The email's sentences for these values. Wording the intake wrote of its own is added under the first line. */
@@ -238,10 +270,13 @@ function outcomeLinesRaw(
       const offer = v.offer ?? null;
       const week1 = offer?.week1.trim() ?? "";
       const replyBy = offer?.replyBy.trim() ?? "";
+      // Sent again to chase an answer: the one line above it, which a mail app shows beside the subject.
+      const above = v.above?.trim() ?? "";
       return {
         ...base,
         subject: ownSubject || offerSubject(v.course, v.term),
         greeting: greetingOf(v.firstName),
+        ...(above ? { above, preheader: above } : {}),
         received: week1 ? `${OFFER_WELCOME} ${weekOneStartsOn(week1)}` : OFFER_WELCOME,
         paragraphs: [...own, ...said],
         offer: {
@@ -322,6 +357,11 @@ function outcomeLinesRaw(
     case "second-place": {
       const [first = "", ...rest] = said;
       return { ...base, subject: ownSubject || `A second place on ${v.course}, ${v.term}`, received: first, preheader: rest[0] ?? first, paragraphs: rest };
+    }
+    case "withdrawn": {
+      // The sender's own message, written from the approved words and edited before it went, then the sign-off.
+      const [first = "", ...rest] = said;
+      return { ...base, subject: ownSubject || withdrawnSubject(v.course), received: first, paragraphs: rest, signOff: SIGN_OFF };
     }
   }
 }

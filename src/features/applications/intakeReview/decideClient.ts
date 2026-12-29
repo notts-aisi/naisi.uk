@@ -22,7 +22,7 @@ export class DecideError extends Error {
 }
 
 /** The marker a refusal carries, as the route answered it (`{ admins: string[] }`), or null. */
-function adminFirstOf(raw: unknown): { admins: string[] } | null {
+export function adminFirstOf(raw: unknown): { admins: string[] } | null {
   if (!raw || typeof raw !== "object") return null;
   const { admins } = raw as Record<string, unknown>;
   return Array.isArray(admins) && admins.every((name) => typeof name === "string") ? { admins: admins as string[] } : null;

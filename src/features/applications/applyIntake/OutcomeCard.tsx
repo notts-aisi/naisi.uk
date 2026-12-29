@@ -8,8 +8,9 @@ import styles from "./outcome.module.css";
 
 /**
  * ONE OUTCOME, DRAWN AS THE CARD A PERSON MEETS: a place, a meeting, another
- * course, an invitation, the waiting list, not this time, or (with no card at
- * all) closed. A place given back is the line that says so, and nothing
+ * course, an invitation, the waiting list, not this time, a place withdrawn
+ * before they answered (what its email said, and no buttons), or (with no
+ * card at all) closed. A place given back is the line that says so, and nothing
  * more. A meeting with a day and a time shows them, in London time, with the
  * place or the link; the waiting list says what its email says, and nothing
  * more.
@@ -39,6 +40,16 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
   switch (card.kind) {
     case "decline":
       return <p className={styles.closedLine}>{W.CLOSED_LINE}</p>;
+
+    case "withdrawn":
+      // A place withdrawn before they answered: what its email told them, and no buttons. Nothing is left to answer here.
+      return card.said ? (
+        <section className={styles.card} aria-label={W.YOUR_PLACE}>
+          <p className={styles.lead}>{card.said}</p>
+        </section>
+      ) : (
+        <p className={styles.closedLine}>{W.CLOSED_LINE}</p>
+      );
 
     case "accept": {
       // A place given back says what they told us and what became of the place, in the words that answer has always

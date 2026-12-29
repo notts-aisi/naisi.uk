@@ -2359,10 +2359,11 @@ send draw nothing that decides or sends for an application until the POST
 has answered for it (a Ready to send read again keeps the rows already
 answered for). A
 decision by anybody who is not an admin (an outcome, on hold, clear, met, an
-interview, a send, Offer and send now) is refused inside its own
-transaction, after who may decide, the term's own refusal and the check that
-the application is there and sent, by reading the flags through that
-transaction, with the marker's words and the marker itself, so the screen
+interview, a send, Offer and send now, and withdrawing an offer nobody has
+answered) is refused inside its own transaction, after who may decide, the
+term's own refusal and the check that the application is there and sent (for
+a withdrawal, once `readChaseFacts` has also found the offer still waiting
+for an answer), by reading the flags through that transaction, with the marker's words and the marker itself, so the screen
 turns to it at once; the refusal records its showing first and writes
 nothing else. Refused presses are throttled for one caller and one person
 at a time (the limiter's own 429, nothing recorded), so a press about
@@ -2384,7 +2385,8 @@ held and nothing decided since, on the waiting list, or decided and not yet
 sent (an interview or the waiting list by the decide package's own rule of
 what a sent decision leaves open, an interview held by the row's own
 "Interview done"; a test fails if that rule gains an outcome the strip has no
-words for). Never
+words for and does not list as left off it with why: an offer withdrawn before it
+was answered is left off, as the person was offered a place). Never
 a reason, who set one, a day or how many. Each is read by its own POST under
 `/api/admin/flags/courses/`, which works its list out on the server from the
 admin's own reading of the intake (`readAllWithOpenDecisions`, the list's
@@ -3077,7 +3079,10 @@ Its number is the menu's "Review N" for the reader, and so is the To review numb
 three come from ONE KEPT READING, the copy the menu keeps for a minute per reader and intake
 (`keptIntakeWaiting`, through `reviewCountFor` in `review/applicationsCounts.ts`), asked only while the intake
 takes applications (`reviewIsCounted`). Neither the head nor a page reads the intake's applications for that
-number outside that reading. Each number stays as it was drawn until the page, or the head, is drawn again:
+number outside that reading. The head does read applications for its line, as it did before the tab was one:
+past the day to apply by and before the early decisions go out (the stage `rolling`), it reads the applications
+that hold a place (`readPlaceHolders`, in `home/standing.ts`) to say how many places are offered, and the early
+round's count. Each number stays as it was drawn until the page, or the head, is drawn again:
 moving between the intake's pages draws the page again and not the head. Each of the four pages draws one row of
 views for the intake's deciders (`ApplicationsViews`, the kit's `ViewLinks`): To review (`review?view=mine`), All
 applications (`review?view=all`), Ready to send, Offers, Email by stage (`review?view=emails`) and Questions
@@ -3100,6 +3105,91 @@ course's day as it is now), the line under each name, "what needs you first" as 
 the waiting list under it in its order (`waitingListOrder`). It writes nothing; a name and the waiting list's
 two buttons open the person's application. Its reviewer is sent to Review; anybody else, a view-as session, a
 combined form and a course joined by invitation are told there is no programme here.
+
+**Chasing an offer nobody has answered** (`decide/chase*.ts`, `decide/remind.ts`, `decide/moreTime.ts`,
+`decide/withdraw.ts`, `decide/offersChase.ts`). NOTHING LAPSES OR MOVES BY ITSELF: past the day to reply by, an
+offer stands until somebody presses something. Needs you sits above Offers' table, for the intake's deciders: each
+person past their day ("Remind", "Give more time", "Withdraw the offer"), each person who has had three reminders,
+past their day or not (the last two), and "Remind everyone who hasn't answered". Offers' number in the row of views is
+how many lines Needs you has, drawn on the Offers page alone (working it out reads the email log, so the other pages
+draw Offers with no number). The intake's home says the same from the list of everybody it already reads: who is past
+their day, whose reply is due tomorrow, and how many others wait (`home/offerLines.ts`). Every chase acts on an
+ordinary place the person has not answered, readable or not, and still holds (`offerAwaitingAnswer`, which asks
+`holdsAPlace`: a place staff ended awaits no answer, so the three presses refuse it as they refuse an answered offer,
+and Needs you, Remind everyone, the Offers number and the home never name it); a second place and an invitation
+keep their own ways (the admin's reversal; Ready to send's resend). Each is an admin's or the intake's lead's, never on
+their own application, a view-as session refused first, the term asked whether it takes writes, all asked again in
+the press's own transaction (`readChaseFacts`).
+
+- **Remind** sends the person their offer again, drawn from today's words with the days this offer named (a day to
+  reply by that has passed is kept; a promised day for the group that has passed refuses, as a new offer does), with
+  one line above it: "A reminder: we haven’t had your answer yet." At most three for one offer, counted on the offer's
+  chase record, `courseNudges/offerremind__{run}__{uid}__{send}` (`src/lib/firestore/offerReminders.ts`: the term,
+  the intake, the run, the person, which send it chases, the count, each reminder's who and when, and the press's
+  claim; never an address or a word of the email). The claim is taken in the transaction that asks everything, so two
+  presses send one email; an email that did not go gives its claim back and is not counted. Between the claim and the
+  email the application and the decision are read once more: an offer answered, withdrawn or ended in the meantime gives
+  its claim back, and nothing is sent or counted. A later offer to the same person is another send, so another record.
+  A single Remind has no rule about hours.
+- **Give more time** moves the person's own `result.replyBy` to a later day (today or later, and later than the day
+  they have now when they have one: the same day is "They already have that day", an earlier one is refused; the
+  dialog's date starts the day after theirs, or today once theirs has passed or when they have none), with
+  who and when on their application (`moreTimeByUid`, `moreTimeAt`, the latest; the person's readers never hand them
+  on) and each one on the chase record, and sends the offer again with the new day and the line "We’ve given you a
+  little longer: please answer by [new day]." Its email goes after the commit behind a claim on the chase record
+  (`claims.t{n}`). It is not a reminder. The send's own entry keeps the day it went with, so "Read the email" stays the
+  email as it went.
+- **Withdraw the offer**, the lead's as well as an admin's, only for an offer that asked for a day to reply by (the email
+  names it), that has reached the person (its own email went or may have gone, or a reminder or a more time for it
+  went: its email says we offered a place and heard nothing back) and a person in no group of the run: a reason for the team (needed, at most 500 characters, kept on the
+  decision and never sent, with "Write this as if the person may read it." beside it) and the email, from the approved
+  words, for the sender to edit. Its own email kind, "Offer withdrawn", needs its test as every kind does. ONE
+  TRANSACTION: a further entry on the decision's `sent` (outcome `withdrawn`, who, when, the reason, the message and its
+  copy) with the decision's `outcome` saying the same, as the waiting list's does; the person's `result` a withdrawn one
+  (its day, the day it was offered and the day it asked for, never a staff id); their row on the run closed
+  (`withdrawn`, the counts moved) exactly as their own Decline closes it, never deleted. It is NOT FINAL
+  (`NOT_FINAL_OUTCOMES`): any decider can decide them again, never on hold or declined, and a new place reopens the
+  row. Reviews of the application stay locked, as the offer locked them (`reviewsLocked` opens them again only after
+  the waiting list or an interview, `REVIEWS_STAY_OPEN_AFTER`), and a reviewer is handed exactly what they were handed
+  for the offer. It is not the reversal, which is an admin's alone, empties `sent` and deletes the row. The email goes after the
+  commit behind the decision's own marker; one that did not go is on Ready to send's "the email did not go" row and goes
+  again with the message as it was sent. After it, Decision stays "Accepted", Place reads red "Withdrawn" with who and
+  when, and the person's page says the email's first two sentences and offers nothing to press. A withdrawal changes
+  a decision that was sent, so where an admin decides the application alone it is refused for anybody else as every
+  other deciding press is (see "Some applications an admin decides alone"), asked in its own transaction once the
+  chase's own checks have answered, its showing recorded first, nothing written and nobody emailed. For the lead, each
+  person's dialog asks the same recorded POST their application's page asks as it opens, draws no choice until it has
+  answered, and with the marker draws it in place of Withdraw. Remind, Give more time and Remind everyone decide
+  nothing and never ask it.
+- **Remind everyone who hasn't answered** reaches everybody waiting to answer, the reader's own left out, less anybody
+  last emailed within the 24, 48 or 72 hours chosen (48 first), less anybody with three reminders for this offer, less
+  anybody whose promised day for the group has passed; the dialog says how many are left out and why, and each person
+  gets exactly what Remind sends them, through its claim and cap. "Last emailed" is read from the email log
+  (`decide/lastEmailed.ts`): one range read on `sentAt` over 72 hours, matched on the server against the addresses the
+  offers went to and every address the person's account has on file (read by id), an email held or suppressed not
+  counted. Only who each window reaches leaves the server; the table's
+  "Last sent" and "When" come from the offer's own records. The press reads everything again and refuses a number that
+  is not the one the dialog showed.
+
+The decide panel says, under a place that was sent, each reminder and each more time with who and when, and after a
+withdrawal who withdrew it, when and why, with the choices of what happens next. The three emails are the Accepted
+email with one line above it (logged `offer-reminder` and `offer-more-time`) and the withdrawal's own kind (logged
+`offer-withdrawn`), each transactional, with the site's reply address; a reminder's and more time's buttons only open
+the person's own page.
+
+**What of an offer has reached the person** is one answer (`offerReach`, `decide/chaseFacts.ts`): its own email went,
+or it did not but a reminder or a more time for it did, or its email may have gone, or nothing reached them. Ready to
+send's "the email did not go" row leaves out an offer a reminder or a more time has reached, and its resend is refused
+as for an email that went; a resend after a more time whose own email did not go sends the person's own day, whether
+the offer's own email told them nothing or may have gone, keeps that day on the send's entry (so "Read the email" is
+the email that went) and never writes it over with the intake's or the day the send first stored; once that day has
+passed it is refused with a sentence that points to Give more time, never to the intake's day. Withdraw is refused for
+an offer that reached nobody: while its email can still be sent, the refusal points to Ready to send; where the address
+is held back from sending (the do-not-email list, or a copy of the site that does not write to it, asked as the mail
+door asks every message), it says the email could not be sent to that address and that an admin can change the
+decision. A staff account deleted is taken off the chase records (who claimed, the latest, each reminder and each more
+time) and off the application's `moreTimeByUid`, as off the intake's other asks; a withdrawal keeps who withdrew it, as
+every decision keeps who decided and sent it.
 
 **Who sees what** is `intakes/access.ts` and nothing else. A reviewer reads the sent applications in their
 batch (every sent one when the intake is stored as "everyone"), sees names and not addresses, and reads
@@ -3134,7 +3224,9 @@ takes writes, and whether every person named still clears the bar):
   transaction; the page's loader asks the same function, and the screen draws its answer). The waiting list
   and an interview are not final, so a review can be added or changed after either, with the same checks of
   who may; a deciders' page says so in one line above the review, and a reviewer's page says nothing of the
-  outcome. A record that says something was sent and cannot be read locks.
+  outcome. An offer withdrawn before it was answered is not final either, but keeps the reviews locked, as the offer
+  did: reviews stay open only after the waiting list or an interview (`REVIEWS_STAY_OPEN_AFTER`). A record that says
+  something was sent and cannot be read locks.
 - `setIntakeReviewers` and `changeReviewSettings` (`review/settingsWrite.ts`): the intake's reviewers (the
   same bar as `setProgrammeRoles`, through `cannotBeNamed`), the mode, reviews needed, "Split evenly" (the
   reviewers are dealt into groups of at least `reviewsNeeded`, the applications dealt to the groups, and an
@@ -3182,7 +3274,8 @@ either, any decider chooses what happens next with no reversal, and it goes thro
 entry of `sent[]`; it is PENDING because it is not what was last sent (`pendingOutcome`), and `stageOf` reads
 it as ready to send. Neither is chosen twice in a row, and neither is followed by a hold or a decline, because
 the person has been told something. A decision keeps twelve sends, and a thirteenth is refused. Reviews of
-the application stay open after either and lock on a final send (`reviewsLocked`, beside them); none of the
+the application stay open after either and lock on a final send (`reviewsLocked`, beside them; an offer withdrawn
+before it was answered is a third not-final outcome, and keeps them locked); none of the
 review counts changes, because an application something has been sent about is in nobody's queue.
 
 - **Invite to interview** (`decide/interview.ts`, `POST …/decide/interview`) is not chosen and left waiting:

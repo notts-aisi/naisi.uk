@@ -251,6 +251,27 @@ describe("2. each outcome draws its own card and nothing of another", () => {
   });
 });
 
+// ADDED (December 2026): a place withdrawn before it was answered, drawn.
+describe("2b. a place withdrawn before it was answered", () => {
+  test("the card says what the withdrawal's email said, and offers nothing to press; with a day it needs missing, the closed line alone", async () => {
+    fresh();
+    plant("bea", result("withdrawn", { offeredOn: "2027-01-17", replyBy: "2027-01-22" }));
+    const html = decoded(await markup("bea"));
+    assert.ok(
+      html.includes("We offered you a place on AGI Strategy Fellowship on Sun 17 Jan and asked for an answer by Fri 22 Jan. We haven’t heard from you, so we have withdrawn the offer."),
+      html,
+    );
+    assert.ok(!/<button/.test(html) && !html.includes("Accept my place") && !html.includes(">Decline<"), "a button is drawn after a withdrawal");
+    assert.ok(!html.includes("This application is closed."));
+    // A day the sentences need cannot be read: the closed line, and nothing else.
+    fresh();
+    plant("bea", result("withdrawn", { offeredOn: "2027-01-17", replyBy: null }));
+    const closed = decoded(await markup("bea"));
+    assert.ok(closed.includes("This application is closed."));
+    assert.ok(!closed.includes("withdrawn the offer") && !/<button/.test(closed));
+  });
+});
+
 describe("3. the suggested course's button follows its state, read live", () => {
   const suggest = (over = {}) => plant("bea", result("suggest", { message: "Worth a look.", suggestedIntake: { termId: TERM, intakeId: INTAKE_TWO }, ...over }));
   const setIntake = (patch) => world.db.poke(`admissionRounds/${TERM}`, Object.fromEntries(Object.entries(patch).map(([k, v]) => [`programmes.${INTAKE_TWO}.${k}`, v])));
@@ -432,6 +453,37 @@ describe("5b. the days a place promised, on the person's own page", () => {
     html = decoded(await markup("bea"));
     assert.ok(html.includes("Your group’s day, time and campus will be confirmed by Tue 10 Feb"));
     assert.ok(html.includes("We’ll email your group. You can accept it or ask for a different one."));
+  });
+
+  test("somebody who accepted and has been told their group: no promise, no steps, and one link to check when they are free while that page is theirs", async () => {
+    fresh();
+    const seat = { runId: "agi-strategy-spring-2027__run00002", uid: "bea", courseId: "c", groupId: "agi-strategy-spring-2027__grp00021", role: "learner" };
+    const FREE = `href="/applications/${TERM}/${INTAKE}/free"`;
+    const CHECK = "Check when you’re free";
+    const count = (html, what) => html.split(what).length - 1;
+    plant("bea", result("accept", { groupsBy: "2099-02-10" }), { over: { reply: { answer: "coming", at: AT, reason: "" } } });
+    world.db.seed(SEAT, { ...seat, status: "active", allocatedEmailAt: AT });
+    let html = decoded(await markup("bea"));
+    assert.ok(!html.includes("will be confirmed by"), "no promise heading");
+    assert.ok(!html.includes("<ol"), "no steps list");
+    for (const step of ["Accept, then check when you’re free.", "We’ll email your group. You can accept it or ask for a different one."]) {
+      assert.ok(!html.includes(step), `a step: ${step}`);
+    }
+    assert.equal(count(html, FREE), 1, "one link to the page that checks their week");
+    assert.equal(count(html, CHECK), 1);
+    assert.ok(html.includes("You accepted your place"), "the day they accepted");
+    // Their place finished: the page is no longer theirs to open, so nothing points to it, and still no promise or steps.
+    world.db.seed(SEAT, { ...seat, status: "completed", allocatedEmailAt: AT });
+    html = decoded(await markup("bea"));
+    assert.equal(count(html, FREE), 0, "no way to a page that does not open for them");
+    assert.ok(!html.includes(CHECK));
+    assert.ok(!html.includes("will be confirmed by") && !html.includes("<ol"));
+    // Accepted and placed but not told yet: the heading, the steps, and the first step the link.
+    world.db.seed(SEAT, { ...seat, status: "active", allocatedEmailAt: null });
+    html = decoded(await markup("bea"));
+    assert.ok(html.includes("Your group’s day, time and campus will be confirmed by Tue 10 Feb"));
+    assert.ok(html.includes("<ol"));
+    assert.equal(count(html, FREE), 1);
   });
 });
 

@@ -516,6 +516,11 @@ const USES_THE_ROLE = new Map([
     "src/lib/applications/intakes/decide/offers.ts",
     "asks roleOnIntake what the caller is on the intake (an admin or the lead may read Offers; a reviewer is told it is not theirs; anybody else is told nothing), after readRoleOnIntake asked it of the term alone; every application it then lists is asked of canDecide, which refuses the caller's own",
   ],
+  // ADDED (December 2026): Remind everyone who hasn't answered.
+  [
+    "src/lib/applications/intakes/decide/remind.ts",
+    "asks roleOnIntake what the caller is on the intake before Remind everyone reads anyone (an admin or the lead; anybody else is told Not found), after readRoleOnIntake asked it of the term alone; everybody it then reaches is asked of canDecide, which refuses the caller's own, and each reminder asks it again in its own transaction",
+  ],
   // ADDED (December 2026): a second place's email sent again.
   [
     "src/lib/applications/intakes/decide/resend.ts",

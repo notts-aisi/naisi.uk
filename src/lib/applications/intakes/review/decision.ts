@@ -24,9 +24,13 @@ import { parseIntakeApplicationId } from "../collections";
  *    for a document nobody can read.
  */
 
-export type DecisionOutcome = "accept" | "interview" | "suggest" | "waiting-list" | "not-this-time" | "decline";
+/**
+ * What a decision says. `withdrawn` is never chosen by a decider: it is what an offer withdrawn before the person
+ * answered leaves, on the decision and on its send, as the waiting list leaves its own.
+ */
+export type DecisionOutcome = "accept" | "interview" | "suggest" | "waiting-list" | "not-this-time" | "decline" | "withdrawn";
 
-export const DECISION_OUTCOMES: readonly DecisionOutcome[] = ["accept", "interview", "suggest", "waiting-list", "not-this-time", "decline"];
+export const DECISION_OUTCOMES: readonly DecisionOutcome[] = ["accept", "interview", "suggest", "waiting-list", "not-this-time", "decline", "withdrawn"];
 
 export const DECISION_LIMITS = {
   holdReason: 200,
@@ -36,6 +40,8 @@ export const DECISION_LIMITS = {
   maxSent: 12,
   maxReversals: 12,
   reversalReason: 500,
+  /** The team's reason for withdrawing an offer. */
+  withdrawalReason: 500,
 } as const;
 
 export type DecisionHold = { reason: string; lookAgainOn: string | null };
@@ -60,8 +66,10 @@ export type DecisionMeeting = ResultMeeting & { byUid: string };
  * went (`groupsBy`, the day the group was promised by; `week1`, when week 1 starts, null when none was set), so it
  * can be sent again with the days the person was told. A second place names none of the three: its email is the
  * admin's own message. Every place's send also keeps its email's subject and plain-text part as it went (`copy`), so
- * "Read the email" shows that email and not today's words; a place sent before the site kept a copy has none. Every
- * other send carries none of these.
+ * "Read the email" shows that email and not today's words; a place sent before the site kept a copy has none. A
+ * withdrawal (`outcome: "withdrawn"`) keeps the day the place asked to be answered by, its email's copy, and
+ * `withdrawal`: the team's reason (staff only, never sent) and the message as it was sent. Every other send carries
+ * none of these.
  */
 export type DecisionSend = {
   at: Date | null;
@@ -73,6 +81,9 @@ export type DecisionSend = {
   groupsBy: string | null;
   week1: string | null;
   copy: { subject: string; text: string } | null;
+  withdrawal: { reason: string; message: string } | null;
+  /** A place sent as a second place in the term (an admin's, with their own message, naming no day). */
+  second: boolean;
 };
 
 /**
@@ -152,16 +163,22 @@ function readSends(v: unknown): DecisionSend[] {
   return v.slice(0, DECISION_LIMITS.maxSent).map((entry) => {
     const raw = asRecord(entry);
     const outcome = readOutcome(raw.outcome);
+    const kept = outcome === "accept" || outcome === "withdrawn";
     return {
       at: tsToDate(raw.at),
       byUid: isId(raw.byUid) ? raw.byUid : "",
       outcome,
       meeting: readMeeting(raw.meeting),
       moved: raw.moved === true,
-      replyBy: outcome === "accept" ? readReplyBy(raw.replyBy) : null,
+      replyBy: kept ? readReplyBy(raw.replyBy) : null,
       groupsBy: outcome === "accept" ? readReplyBy(raw.groupsBy) : null,
       week1: outcome === "accept" ? readReplyBy(raw.week1) : null,
-      copy: outcome === "accept" && typeof raw.subject === "string" && typeof raw.text === "string" ? { subject: raw.subject, text: raw.text } : null,
+      copy: kept && typeof raw.subject === "string" && typeof raw.text === "string" ? { subject: raw.subject, text: raw.text } : null,
+      withdrawal:
+        outcome === "withdrawn"
+          ? { reason: str(raw.reason, DECISION_LIMITS.withdrawalReason), message: str(raw.message, DECISION_LIMITS.message) }
+          : null,
+      second: raw.second === true,
     };
   });
 }

@@ -5,9 +5,10 @@
  * with sent applications (`tests/lib/handoverWorld.mjs`). Every email door records what it is handed and sends
  * nothing. Held here:
  *
- * 1. ONE RULE, `reviewsLocked` (`decide/state.ts`): locked once a FINAL decision has been sent, final being every
- *    sent outcome that is not one of `NOT_FINAL_OUTCOMES`, asked through that list alone. A record that says
- *    something was sent and cannot say what locks. The writer, the loader and the screen ask it and nothing else.
+ * 1. ONE RULE, `reviewsLocked` (`decide/state.ts`): locked once anything has been sent but an outcome reviews stay
+ *    open after (`REVIEWS_STAY_OPEN_AFTER`: the waiting list and an interview), asked through that list alone, so a
+ *    FINAL decision locks them and an offer withdrawn keeps them locked. A record that says something was sent and
+ *    cannot say what locks. The writer, the loader and the screen ask it and nothing else.
  * 2. ON THE WAITING LIST, and 3. INVITED TO AN INTERVIEW: the intake's reviewer, its lead and an admin each write a
  *    first review and change it, both saved, through the same route and the same checks as before anything was sent.
  * 4. THE FINAL DECISION SENT after either: locked with today's sentence, and the reviews the deciders read are the
@@ -20,7 +21,7 @@
  * 8. The averages and leans the deciders read are the reviews as they are now.
  * 9. A marked person's application on the waiting list: a reviewer adds their review, and nothing else about the
  *    marker moves.
- * 10. The line a decider's page draws above such a review: one sentence for each outcome that is not final.
+ * 10. The line a decider's page draws above such a review: one sentence for each outcome reviews stay open after.
  * 11. A combined form: its own review route and its lock exactly as today, and the intake's writer answers its
  *     round "Not found".
  *
@@ -145,12 +146,19 @@ describe("1. one rule: locked once a FINAL decision has been sent", () => {
   const read = (stored) => decisionLib.normaliseIntakeDecision(id, stored);
   const sentOf = (...outcomes) => ({ termId: TERM, intakeId: INTAKE, uid: "bea", outcome: outcomes.at(-1), sentAt: t(5), sentByUid: "tess", sent: outcomes.map((each, at) => ({ at: t(5 + at), byUid: "tess", outcome: each })) });
 
-  test("each sent outcome locks exactly when it is not one of NOT_FINAL_OUTCOMES, the one list", () => {
-    assert.deepEqual([...decideModel.NOT_FINAL_OUTCOMES].sort(), ["interview", "waiting-list"]);
+  // CHANGED ON PURPOSE: the list reviews stay open after is its own, `REVIEWS_STAY_OPEN_AFTER`: the waiting list and an
+  // interview. `NOT_FINAL_OUTCOMES` also holds an offer withdrawn before it was answered, which keeps them locked.
+  test("each sent outcome locks exactly when it is not one of REVIEWS_STAY_OPEN_AFTER, the one list; an offer withdrawn locks", () => {
+    assert.deepEqual([...stateLib.REVIEWS_STAY_OPEN_AFTER].sort(), ["interview", "waiting-list"]);
+    for (const each of stateLib.REVIEWS_STAY_OPEN_AFTER) assert.ok(decideModel.NOT_FINAL_OUTCOMES.includes(each), `${each} is not an outcome a sent decision stays open after`);
     for (const each of decideModel.DECIDE_OUTCOMES) {
-      const notFinal = decideModel.NOT_FINAL_OUTCOMES.includes(each);
-      assert.equal(stateLib.reviewsLocked(read(sentOf(each))), !notFinal, each);
-      assert.equal(stateLib.openOutcome(read(sentOf(each))), notFinal ? each : null, each);
+      const open = stateLib.REVIEWS_STAY_OPEN_AFTER.includes(each);
+      assert.equal(stateLib.reviewsLocked(read(sentOf(each))), !open, each);
+      assert.equal(stateLib.openOutcome(read(sentOf(each))), open ? each : null, each);
+    }
+    for (const outcomes of [["accept", "withdrawn"], ["waiting-list", "accept", "withdrawn"], ["interview", "accept", "withdrawn"]]) {
+      assert.equal(stateLib.reviewsLocked(read(sentOf(...outcomes))), true, outcomes.join(", "));
+      assert.equal(stateLib.openOutcome(read(sentOf(...outcomes))), null, outcomes.join(", "));
     }
   });
 
@@ -167,7 +175,7 @@ describe("1. one rule: locked once a FINAL decision has been sent", () => {
   });
 
   test("after the waiting list or an interview, open; a final outcome chosen and not yet sent leaves it open; sent, it locks", () => {
-    for (const first of decideModel.NOT_FINAL_OUTCOMES) {
+    for (const first of stateLib.REVIEWS_STAY_OPEN_AFTER) {
       assert.equal(stateLib.reviewsLocked(read(sentOf(first))), false, first);
       assert.equal(stateLib.reviewsLocked(read({ ...sentOf(first), outcome: "accept" })), false, `${first}, then a place chosen`);
       for (const last of ["accept", "suggest", "not-this-time"]) assert.equal(stateLib.reviewsLocked(read(sentOf(first, last))), true, `${first} then ${last}`);
@@ -204,10 +212,14 @@ describe("1. one rule: locked once a FINAL decision has been sent", () => {
     const screen = src("features/applications/intakeReview/OneApplication.tsx");
     assert.match(screen, /const locked = !application\.canChange;/);
     assert.match(screen, /\{application\.decisionSent && locked \? <p className=\{styles\.note\}>\{DECISION_SENT_REVIEW\}<\/p> : null\}/);
-    // The rule itself is the not-final list's: openAfterSend, which reads NOT_FINAL_OUTCOMES and nothing else.
+    // The rule itself is the list reviews stay open after: openOutcome, which reads REVIEWS_STAY_OPEN_AFTER after
+    // openAfterSend, and nothing else (CHANGED ON PURPOSE: it was openAfterSend alone).
     const state = src("lib/applications/intakes/decide/state.ts");
     const rule = state.slice(state.indexOf("export function reviewsLocked"), state.indexOf("}", state.indexOf("export function reviewsLocked")));
-    assert.match(rule, /return decision !== null && decision\.wasSent && !openAfterSend\(decision\);/);
+    assert.match(rule, /return decision !== null && decision\.wasSent && openOutcome\(decision\) === null;/);
+    const outcome = state.slice(state.indexOf("export function openOutcome"), state.indexOf("}", state.indexOf("export function openOutcome")));
+    assert.match(outcome, /if \(!openAfterSend\(decision\)\) return null;/);
+    assert.match(outcome, /return REVIEWS_STAY_OPEN_AFTER\.find\(\(each\) => each === last\) \?\? null;/);
     for (const [path, code] of [["store.ts", store], ["world.ts", loader], ["reviewsLocked", rule]]) {
       assert.ok(!/"waiting-list"|"interview"/.test(code), `${path} names an outcome`);
     }
@@ -489,10 +501,12 @@ describe("9. a marked person's application on the waiting list", () => {
 });
 
 // ---------------------------------------------------------------------------
-describe("10. the line above a review that stays open: one sentence for each outcome that is not final", () => {
+describe("10. the line above a review that stays open: one sentence for each outcome reviews stay open after", () => {
   const SECOND = "You can still add to your review or change it.";
-  test("each outcome in NOT_FINAL_OUTCOMES has its sentence, with a first name and without; no other outcome has one", () => {
-    for (const each of decideModel.NOT_FINAL_OUTCOMES) {
+  // CHANGED ON PURPOSE: asked of every outcome reviews stay open after (`REVIEWS_STAY_OPEN_AFTER`), not of every
+  // not-final one: an offer withdrawn keeps the reviews locked, so it has no line.
+  test("each outcome in REVIEWS_STAY_OPEN_AFTER has its sentence, with a first name and without; no other outcome has one", () => {
+    for (const each of stateLib.REVIEWS_STAY_OPEN_AFTER) {
       for (const name of ["Bea", "", "   "]) {
         const line = reviewModel.stillOpenReviewLine(each, name);
         assert.equal(typeof line, "string", `${each} has no sentence`);
@@ -500,7 +514,7 @@ describe("10. the line above a review that stays open: one sentence for each out
         assert.ok(name.trim() ? line.startsWith("Bea ") : line.startsWith("They "), line);
       }
     }
-    for (const each of [...decideModel.DECIDE_OUTCOMES.filter((one) => !decideModel.NOT_FINAL_OUTCOMES.includes(one)), null]) {
+    for (const each of [...decideModel.DECIDE_OUTCOMES.filter((one) => !stateLib.REVIEWS_STAY_OPEN_AFTER.includes(one)), "withdrawn", null]) {
       assert.equal(reviewModel.stillOpenReviewLine(each, "Bea"), null, String(each));
     }
   });

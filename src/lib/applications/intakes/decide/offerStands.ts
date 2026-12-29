@@ -92,6 +92,9 @@ function decisionOf(outcome: string | null, sent: boolean, at: Date | null): Dec
       return { state: "turned-down", tone: "red", sent, emailed: true };
     case "decline":
       return { state: "turned-down", tone: "red", sent, emailed: false };
+    // A place withdrawn before they answered was still decided a place: the Place pill says it ended.
+    case "withdrawn":
+      return { state: "accepted", tone: "green", sent };
     default:
       return null;
   }
@@ -135,7 +138,12 @@ export type PlaceStands =
    * Staff ended the place they held (`placeEnded`): recorded as having left at their request ("They've left"), or
    * taken off by the team's choice. When, and the account of whoever recorded it, as their application keeps them.
    */
-  | { state: "left" | "taken-off"; tone: "red"; on: Date | null; byUid: string | null };
+  | { state: "left" | "taken-off"; tone: "red"; on: Date | null; byUid: string | null }
+  /**
+   * A decider withdrew it before they answered: `on` is when. Who did is on the decision, never on the person's own
+   * record, so the Offers view adds the name. It holds no place.
+   */
+  | { state: "withdrawn"; tone: "red"; on: Date | null };
 
 /** The Place pill's words, as the Offers view draws each state: an ended place in the People list's own words. */
 export const PLACE_PILL: Record<PlaceStands["state"], string> = {
@@ -143,6 +151,7 @@ export const PLACE_PILL: Record<PlaceStands["state"], string> = {
   emailed: "Emailed, no answer",
   accepted: "Accepted",
   declined: "Declined",
+  withdrawn: "Withdrawn",
   left: "Left",
   "taken-off": "Taken off",
 };
@@ -154,12 +163,20 @@ export const PLACE_PILL: Record<PlaceStands["state"], string> = {
  * "Accepted"). It agrees with `holdsAPlace`: a reply that cannot be read is
  * no reply, so the place is still waiting. `todayKey` is London's day,
  * "YYYY-MM-DD", for whether the day to reply by has gone.
+ *
+ * A place withdrawn before they answered is "Withdrawn", by its own result.
+ * A withdrawn result and an ended place are never on one application: a
+ * place is ended only while the application holds it, which a withdrawn
+ * result does not, and an ended place awaits no answer, so it is never
+ * withdrawn.
  */
 export function placeStandsOf(
   app: Pick<IntakeApplicationDoc, "result" | "reply"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] },
   todayKey: string,
 ): PlaceStands {
   const result = app.result;
+  // Withdrawn before they answered: the moment it was withdrawn is the result's own.
+  if (result && result.outcome === "withdrawn") return { state: "withdrawn", tone: "red", on: result.sentAt };
   if (!result || (result.outcome !== "accept" && result.outcome !== "invitation")) return { state: "not-emailed", tone: "grey" };
   const ended = app.placeEnded ?? null;
   if (ended) return { state: ended.how, tone: "red", on: ended.at, byUid: ended.byUid };

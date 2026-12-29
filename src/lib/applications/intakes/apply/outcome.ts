@@ -31,9 +31,20 @@ import { isIdPart } from "../collections";
  * Pure.
  */
 
-export type ResultOutcome = "accept" | "interview" | "suggest" | "invitation" | "waiting-list" | "not-this-time" | "decline";
+/**
+ * What a person was last sent. `withdrawn` is a place they never answered, withdrawn by a decider: it holds no place,
+ * there is nothing to answer, and it is not final (the next decision can be anything, with no reversal).
+ */
+export type ResultOutcome = "accept" | "interview" | "suggest" | "invitation" | "waiting-list" | "not-this-time" | "decline" | "withdrawn";
 
-export const RESULT_OUTCOMES: readonly ResultOutcome[] = ["accept", "interview", "suggest", "invitation", "waiting-list", "not-this-time", "decline"];
+export const RESULT_OUTCOMES: readonly ResultOutcome[] = ["accept", "interview", "suggest", "invitation", "waiting-list", "not-this-time", "decline", "withdrawn"];
+
+/**
+ * WHAT A PERSON WHOSE OFFER WAS WITHDRAWN READS on their own page: the first two sentences of the email that told them,
+ * exactly, with the greeting left off (a page greets nobody). The days are the offer's own, said in London.
+ */
+export const withdrawnOfferSaid = (course: string, offeredOn: string, replyBy: string) =>
+  `We offered you a place on ${course.trim() || "this course"} on ${offeredOn} and asked for an answer by ${replyBy}. We haven’t heard from you, so we have withdrawn the offer.`;
 
 /**
  * THE SENTENCE A PERSON PUT ON THE WAITING LIST READS, in the email and on
@@ -113,11 +124,18 @@ export type ApplicationResult = {
   meeting: ResultMeeting | null;
   /**
    * The day a place was sent asking to be answered by, a London civil date
-   * ("2027-01-22"), copied from the intake's setting when it was sent. Null
-   * for every other outcome, for a place sent with no such day set, and for
-   * one sent before places carried a day. Nothing lapses on it.
+   * ("2027-01-22"), copied from the intake's setting when it was sent (or the
+   * later day a decider gave when they gave more time). Null for every other
+   * outcome, for a place sent with no such day set, and for one sent before
+   * places carried a day. Nothing lapses on it. A withdrawn place keeps the
+   * day it asked for, which its sentences name.
    */
   replyBy: string | null;
+  /**
+   * A withdrawn place alone: the London day the place was offered on ("2027-01-17"), which its sentences name. Null
+   * for every other outcome.
+   */
+  offeredOn: string | null;
   /**
    * The day a place promised the person their group's day, time and campus
    * by, a London civil date: the intake's day for its groups to go out as it
@@ -224,8 +242,9 @@ export function readResult(v: unknown): ApplicationResult | null {
     bookingLink: readBookingLink(v.bookingLink),
     suggestedIntake: outcome === "suggest" ? readSuggestion(v.suggestedIntake) : null,
     meeting: outcome === "interview" ? readMeeting(v.meeting) : null,
-    replyBy: outcome === "accept" ? readReplyBy(v.replyBy) : null,
+    replyBy: outcome === "accept" || outcome === "withdrawn" ? readReplyBy(v.replyBy) : null,
     groupsBy: outcome === "accept" ? readReplyBy(v.groupsBy) : null,
+    offeredOn: outcome === "withdrawn" ? readReplyBy(v.offeredOn) : null,
   };
 }
 

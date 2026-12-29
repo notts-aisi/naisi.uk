@@ -11,7 +11,7 @@ import { plainOutcomeText, OUTCOME_LIMITS, REPLY_ANSWERS, type ReplyAnswer, type
  *  - A PLACE (`accept`): "coming" or "cannot".
  *  - AN INVITATION (`invitation`): "accepted" or "declined".
  *  - Everything else (a meeting, another course, the waiting list, not this
- *    time, closed) has nothing to answer.
+ *    time, closed, a place withdrawn) has nothing to answer.
  *
  * ## What is final
  *
@@ -29,6 +29,8 @@ export const REPLIES_THAT_FIT: Readonly<Record<ResultOutcome, readonly ReplyAnsw
   "waiting-list": [],
   "not-this-time": [],
   decline: [],
+  // A place withdrawn before they answered: nothing is left to answer on the page. They can reply to the email.
+  withdrawn: [],
 };
 
 /** The answers that give something back or take something: they write the place. */

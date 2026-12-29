@@ -435,12 +435,15 @@ export function sendHistory(decision: Pick<IntakeDecisionDoc, "sent"> | null): R
     at: each.at,
     byUid: each.byUid,
     outcome: each.outcome,
+    ...(each.second ? { second: true } : {}),
     ...(each.meeting ? { meeting: { at: each.meeting.at, mode: each.meeting.mode, place: each.meeting.place, link: each.meeting.link } } : {}),
     ...(each.moved ? { moved: true } : {}),
     ...(each.replyBy ? { replyBy: each.replyBy } : {}),
     ...(each.groupsBy ? { groupsBy: each.groupsBy } : {}),
     ...(each.week1 ? { week1: each.week1 } : {}),
     ...(each.copy ? { subject: each.copy.subject, text: each.copy.text } : {}),
+    // A withdrawal keeps the team's reason and the message as it went.
+    ...(each.withdrawal ? { reason: each.withdrawal.reason, message: each.withdrawal.message } : {}),
   }));
 }
 

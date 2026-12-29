@@ -14,6 +14,8 @@ import { readRunIn } from "../../handover/run";
 import { outcomeCopy } from "@/lib/email/intakeOutcome";
 import { accessOfIntake } from "../review/world";
 import { readDecisionFacts } from "./facts";
+import { chaseRefOf, offerReach } from "./chaseFacts";
+import { normalizeOfferReminder } from "@/lib/firestore/offerReminders";
 import {
   ANSWERED_NO_RESEND,
   ENDED_NO_RESEND,
@@ -25,7 +27,7 @@ import {
   SECOND_PLACE_ADMIN_ONLY,
   type DecideOutcome,
 } from "./model";
-import { placeDaysNow, placeDaysSent } from "./placeDays";
+import { ownDayGone, placeDaysNow, placeDaysSent } from "./placeDays";
 import { mayHaveGone } from "./emailMarker";
 import { deliverSentDecision, firstNameOf, type Delivery, type SentDecision } from "./sendOne";
 import type { Done, Refusal } from "./store";
@@ -49,6 +51,10 @@ import type { OutcomeEmailKind } from "./words";
  * with its sender's first name as their account reads now, and refused once
  * its time has passed; one sent the older way is the Let’s talk email.
  *
+ * A withdrawal's email goes again with the message it was sent with, kept on
+ * its entry (`./withdraw.ts`), to whoever may send one: a decider of this
+ * intake.
+ *
  * Two of a send's own checks are asked again: a second place's email goes
  * again only from an admin, as it went at first (the intake's lead is told
  * `SECOND_PLACE_ADMIN_ONLY`); and a place's email is not sent again once the
@@ -62,12 +68,25 @@ import type { OutcomeEmailKind } from "./words";
  * the press was cut off, and a mail call that threw (`threwAt`) may have
  * handed it over before its answer was lost (an email that went is never sent
  * again). Such an email is sent
- * with the days stored on its send, never today's settings, and refused once
+ * with the days stored on its send (less a day a more time gave the person
+ * since: below), never today's settings, and refused once
  * its day to reply by or its promised day has passed (`placeDaysSent`). One
  * whose claim was let go, or never made, told the person nothing, so it is
  * sent with the days a first send would use today (`placeDaysNow`), refused as
  * a first send is, and those days become the days stored on it and on the
  * person's result. A place keeps its email as it goes again (`outcomeCopy`).
+ *
+ * A PLACE A CHASE HAS REACHED is never sent again: when its own email did not
+ * go but a reminder or a more time for it did (`offerReach`, the one answer
+ * Ready to send's row asks too), the person has had the offer, and it is
+ * refused as an email that went is. And when the offer's chase record holds a
+ * more time (whose own email did not go), the person's own day to reply by is
+ * the day it goes with, whether the offer's email told them nothing or may
+ * have gone: it is the day the send's entry keeps, so "Read the email" is the
+ * email that went, and it is never written over with the intake's or the one
+ * the send first stored. Once that day has passed the email is not sent again,
+ * and the refusal points to Give more time (`ownDayGone`), never to the
+ * intake's day, which is not theirs.
  * Apart from those, it writes only the email's own marker.
  */
 
@@ -129,6 +148,14 @@ export async function resendDecisionEmail(
     const markRecord = mark && typeof mark === "object" ? (mark as Record<string, unknown>) : null;
     const markerDone = Boolean(markRecord && (markRecord.doneAt || markRecord.outcome === "went"));
     if (markerDone || !last.outcome) return refuse(409, NOTHING_TO_SEND_AGAIN);
+    // A place whose email did not go but which a reminder or a more time has since reached: the person has had the offer
+    // (and a day they were told since), so it is not sent again, as an email that went is not. Its chase record, by id.
+    const chaseSnap =
+      last.outcome === "accept" && entry.runId && isId(entry.runId) ? await tx.get(chaseRefOf(db, entry.runId, uid, `s${decision.reversals.length}_${at}`)) : null;
+    const chaseStored = chaseSnap && chaseSnap.exists ? ((chaseSnap.data() ?? {}) as Record<string, unknown>) : null;
+    if (offerReach(markRecord, chaseStored) === "chased") return refuse(409, NOTHING_TO_SEND_AGAIN);
+    // A more time given since (its email did not go, or it would have reached them): their own day stands.
+    const movedOn = chaseStored !== null && normalizeOfferReminder(chaseStored).moreTime.length > 0;
     const rawSent = Array.isArray(facts.decisionRaw.sent) ? (facts.decisionRaw.sent[at] as Record<string, unknown> | undefined) : undefined;
     const outcome = last.outcome as DecideOutcome;
     const suggested = app.result.suggestedIntake;
@@ -140,8 +167,17 @@ export async function resendDecisionEmail(
     }
     // An interview sent with a day and a time is the Interview email; one sent with a booking link, the Let’s talk.
     const meeting = outcome === "interview" ? app.result.meeting : null;
-    const kind: OutcomeEmailKind | null =
-      rawSent?.second === true ? "second-place" : invites ? "invitation" : meeting ? "interview" : EMAIL_KIND_OF[outcome];
+    // A withdrawal goes again as it went: its own kind, with the message it was sent with.
+    const withdrawn = last.outcome === "withdrawn";
+    const kind: OutcomeEmailKind | null = withdrawn
+      ? "withdrawn"
+      : rawSent?.second === true
+        ? "second-place"
+        : invites
+          ? "invitation"
+          : meeting
+            ? "interview"
+            : (EMAIL_KIND_OF[outcome] ?? null);
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
     // A second place is an admin's alone to send, again as at first.
     if (kind === "second-place" && roleOnIntake(actor, facts.access) !== "admin") return refuse(403, SECOND_PLACE_ADMIN_ONLY);
@@ -155,20 +191,30 @@ export async function resendDecisionEmail(
     if (meeting && meeting.at.getTime() <= now.getTime()) return refuse(409, INTERVIEW_TIME_GONE_RESEND);
     // A place: the days of the email the person may have had, or, when it told them nothing, the days of a first send.
     let offer: OfferDays | null = null;
-    let restore: { replyBy: string | null; groupsBy: string; week1: string | null } | null = null;
+    let restore: { replyBy: string | null; groupsBy: string; week1: string | null; ownDay: boolean } | null = null;
+    // The days the send's entry keeps when an email that may have gone goes again with their own day, not the stored one.
+    let ownDays: { replyBy: string | null; groupsBy: string; week1: string | null } | null = null;
     if (kind === "accept") {
-      // A claim never let go, or a mail call that threw, may have reached the person: their days, never today's.
+      // Their own day, which a more time gave them, has passed: Give more time is the way on, never the intake's day.
+      const ownGone = movedOn ? ownDayGone(app.result.replyBy, now) : null;
+      if (ownGone) return refuse(409, ownGone);
+      // A claim never let go, or a mail call that threw, may have reached the person: their days, never today's; and
+      // a day a more time gave them since is theirs, so it is the day this one names (never written on their result).
       if (mayHaveGone(markRecord) && last.groupsBy) {
-        const days = placeDaysSent({ replyBy: last.replyBy, groupsBy: last.groupsBy, week1: last.week1 }, now);
+        const replyBy = movedOn ? app.result.replyBy : last.replyBy;
+        const days = placeDaysSent({ replyBy, groupsBy: last.groupsBy, week1: last.week1 }, now);
         if (!days.ok) return refuse(409, days.error);
         offer = days.days;
+        if (movedOn) ownDays = { replyBy, groupsBy: last.groupsBy, week1: last.week1 };
       } else {
         const run = entry.runId ? await readRunIn(tx, db, entry.runId) : null;
         const groupsGoOutOn = run?.run.groupsGoOutOn ?? null;
-        const days = placeDaysNow({ replyBy: settings?.offerReplyBy ?? null, week1: entry.week1, groupsGoOutOn }, now);
+        // Their day to reply by is the intake's, unless a more time gave them their own: then it is theirs, never written over.
+        const replyBy = movedOn ? app.result.replyBy : (settings?.offerReplyBy ?? null);
+        const days = placeDaysNow({ replyBy, week1: entry.week1, groupsGoOutOn }, now);
         if (!days.ok) return refuse(409, days.error);
         offer = days.days;
-        restore = { replyBy: settings?.offerReplyBy ?? null, groupsBy: groupsGoOutOn as string, week1: entry.week1 };
+        restore = { replyBy, groupsBy: groupsGoOutOn as string, week1: entry.week1, ownDay: movedOn };
       }
     }
     // Whoever sent the interview signs it again, by the name their account gives now.
@@ -180,7 +226,8 @@ export async function resendDecisionEmail(
     }
     let wording = settings ? (settings.outcomeWording[kind] ?? null) : null;
     // An invitation a suggestion made, as a second place, carries the admin's own message on the invitation's record.
-    let message = invites ? "" : app.result.message;
+    let message = withdrawn ? (last.withdrawal?.message ?? "") : invites ? "" : app.result.message;
+    if (withdrawn && !message) return refuse(409, NOTHING_TO_SEND_AGAIN);
     if (invites && suggested) {
       const [there, invitationSnap] = await Promise.all([
         tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, suggested.intakeId))),
@@ -232,7 +279,7 @@ export async function resendDecisionEmail(
         firstName: value.firstName,
         offer,
       });
-      const days = restore ?? { replyBy: last.replyBy, groupsBy: last.groupsBy, week1: last.week1 };
+      const days = restore ?? ownDays ?? { replyBy: last.replyBy, groupsBy: last.groupsBy, week1: last.week1 };
       const changed =
         days.replyBy !== last.replyBy ||
         days.groupsBy !== last.groupsBy ||
@@ -253,7 +300,8 @@ export async function resendDecisionEmail(
         tx.update(facts.decisionRef, { sent: list, updatedAt: FieldValue.serverTimestamp() });
         if (restore) {
           tx.update(facts.appRef, {
-            "result.replyBy": restore.replyBy ?? FieldValue.delete(),
+            // A day a more time gave them is never written over.
+            ...(restore.ownDay ? {} : { "result.replyBy": restore.replyBy ?? FieldValue.delete() }),
             "result.groupsBy": restore.groupsBy,
             updatedAt: FieldValue.serverTimestamp(),
           });

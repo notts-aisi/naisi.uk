@@ -488,8 +488,10 @@ describe("3. what the Offers view says", () => {
     // An admin decides the lead's own application as a place, not yet sent.
     assert.equal((await storeLib.changeDecision(world.db, as("zach"), TERM, INTAKE, "tess", outcome("accept"), t(4))).ok, true);
     // The lead: Eli's place alone, as their own Ready to send and its number in the row count it.
+    // CHANGED ON PURPOSE (December 2026): the places left are one number for every reader, the lead's own place waiting
+    // counted (it was 20 for the lead and 19 for an admin); only the number said ready to send is the reader's own.
     const lead = (await load("tess")).view;
-    assert.equal(lead.head, "2 people haven’t answered about their place. 20 places are left, counting the 1 ready to send.");
+    assert.equal(lead.head, "2 people haven’t answered about their place. 19 places are left, counting the 1 ready to send.");
     assert.equal(lead.counts.ready, 1);
     // An admin: Eli's and the lead's.
     const admin = (await load("zach")).view;
@@ -507,7 +509,8 @@ describe("3. what the Offers view says", () => {
         ["Decision", ["None yet", "Waiting list", "Interview", "Accepted", "Turned down"]],
         // A place staff ended (taken off the course, or recorded as having left it) is a state of its own: see
         // `tests/intake-take-off.test.mjs`, section 10.
-        ["Place", ["Not emailed", "Emailed, no answer", "Accepted", "Declined", "Left", "Taken off"]],
+        // CHANGED ON PURPOSE (December 2026): an offer withdrawn before it was answered is a state of the Place pill.
+        ["Place", ["Not emailed", "Emailed, no answer", "Accepted", "Declined", "Withdrawn", "Left", "Taken off"]],
         ["Group", ["Not emailed"]],
       ],
     );
@@ -564,8 +567,12 @@ describe("3. what the Offers view says", () => {
     assert.equal(view.counts.ready, ready);
     // Dev and Yusuf still to be read or decided, the lead's own application aside.
     assert.equal(view.counts.toReview, 2);
-    assert.deepEqual(await countsLib.readApplicationsCounts(world.db, as("tess"), TERM, INTAKE, {}, NOW), view.counts);
-    assert.deepEqual(await countsLib.readApplicationsCounts(world.db, as("tess"), TERM, INTAKE, { ready }, NOW), view.counts);
+    // CHANGED ON PURPOSE (December 2026): the Offers view carries its own number too, how many lines its Needs you has,
+    // worked out on this page alone; the other pages' counts are the two they were.
+    const { offers: offersCount, ...two } = view.counts;
+    assert.equal(offersCount, view.chase.lines.length > 0 ? view.chase.lines.length : null);
+    assert.deepEqual(await countsLib.readApplicationsCounts(world.db, as("tess"), TERM, INTAKE, {}, NOW), two);
+    assert.deepEqual(await countsLib.readApplicationsCounts(world.db, as("tess"), TERM, INTAKE, { ready }, NOW), two);
     // Its reviewer, and anybody else, is handed no numbers.
     for (const who of ["lloyd", "nadia", "bea"]) assert.equal(await countsLib.readApplicationsCounts(world.db, as(who), TERM, INTAKE, {}, NOW), null, who);
     // Once applications are switched off, To review is not counted, as the menu does not count it.
@@ -598,7 +605,15 @@ describe("3. what the Offers view says", () => {
     // CHANGED ON PURPOSE (December 2026): 12 became 11. The run's day for its groups to go out is no longer read: the
     // Group pill says the day each person's own place promised them, which their result keeps. To review was worked
     // out over the load's own read, and is now the menu's kept copy.
-    assert.equal(reads, 11);
+    // CHANGED ON PURPOSE (December 2026), for Needs you: one more document for each person whose offer waits for
+    // their answer (their chase record, read by id: two here, Bea and Ines), and ONE range read of the email log over
+    // 72 hours, because somebody could be reminded. Names are read only for somebody who chased or withdrew an offer:
+    // nobody here. These grow with the offers waiting for an answer, never with the applications.
+    // CHANGED ON PURPOSE (December 2026): and one more document for each person who could be reminded (their account,
+    // read by id, so an email to any address it has on file counts as their last email). Still never the applications.
+    const waiting = answer.view.rows.filter((row) => row.pills.place.state === "emailed").length;
+    assert.equal(waiting, 2);
+    assert.equal(reads, 11 + waiting + waiting + 1);
   });
 });
 
@@ -634,8 +649,11 @@ describe("4. the page, drawn", () => {
     const base = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
     // The row of views, Offers on screen, with To review's and Ready to send's numbers.
     const row = /<nav[^>]*aria-label="Views"[^>]*>([\s\S]*?)<\/nav>/.exec(html)[1];
-    assert.equal(textOf(row), "To review 2 All applications Ready to send 1 Offers Email by stage Questions");
-    assert.match(row, new RegExp(`<a href="${base}/offers"[^>]*aria-current="page"[^>]*>Offers</a>`));
+    // CHANGED ON PURPOSE (December 2026): Offers carries how many lines its Needs you has.
+    const needs = (await load("tess")).view.chase.lines.length;
+    assert.ok(needs > 0);
+    assert.equal(textOf(row), `To review 2 All applications Ready to send 1 Offers ${needs} Email by stage Questions`);
+    assert.match(row, new RegExp(`<a href="${base}/offers"[^>]*aria-current="page"[^>]*>Offers<span class="count">${needs}</span></a>`));
     for (const words of [
       "Where everybody stands",
       "2 people haven’t answered about their place. 20 places are left, counting the 1 ready to send.",

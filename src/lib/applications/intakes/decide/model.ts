@@ -27,6 +27,13 @@ import type { OutcomeEmailKind } from "./words";
  *    is not final: the same person can then be offered a place, told there
  *    is none, pointed to another course or invited to interview, by any
  *    decider, with no reversal. Somebody on it holds no place.
+ *  - AN OFFER WITHDRAWN: a place the person never answered, withdrawn by a
+ *    decider (the intake's lead as well as an admin) with a reason for the
+ *    team and an email to the person (`./withdraw.ts`). It is a further entry
+ *    in `sent` (outcome `withdrawn`), and the decision's `outcome` says the
+ *    same, as the waiting list's does. Like the waiting list it is not final:
+ *    the same person can be decided again by any decider, with no reversal.
+ *    The person holds no place. Nothing in `sent` is taken away.
  *  - REVERSED: an admin takes a sent decision back with a reason and a message
  *    to the person. The decision returns to unsent and blank, and the person's
  *    `result` is cleared.
@@ -41,8 +48,11 @@ export type DecideOutcome = "accept" | "interview" | "suggest" | "waiting-list" 
  */
 export const DECIDE_OUTCOMES: readonly DecideOutcome[] = ["accept", "interview", "suggest", "waiting-list", "not-this-time", "decline"];
 
-/** The outcomes a sent decision stays open after: the same person can be decided again with no reversal. */
-export const NOT_FINAL_OUTCOMES: readonly DecideOutcome[] = ["interview", "waiting-list"];
+/**
+ * The outcomes a sent decision stays open after: the same person can be decided again with no reversal. A withdrawn
+ * offer is one: it is never chosen here, and is a send of its own (`./withdraw.ts`).
+ */
+export const NOT_FINAL_OUTCOMES: readonly (DecideOutcome | "withdrawn")[] = ["interview", "waiting-list", "withdrawn"];
 
 /** The email kind each outcome sends, or null for the one that never emails. */
 export const EMAIL_KIND_OF: Record<DecideOutcome, OutcomeEmailKind | null> = {
@@ -71,6 +81,8 @@ export const DECIDE_LIMITS = {
   bookingLink: 500,
   holdReason: 200,
   reversalReason: 500,
+  /** The team's reason for withdrawing an offer nobody answered: kept, never sent. */
+  withdrawalReason: 500,
   interviewNotes: 4_000,
   /** Where an interview in person is held. */
   meetingPlace: 200,

@@ -21,7 +21,7 @@ import {
   SUGGESTED_COURSE_NOT_HERE,
   type DecideChange,
 } from "./model";
-import { finalWasSent, interviewIsOpen, readDecisionFacts, waitingListIsOpen } from "./facts";
+import { finalWasSent, interviewIsOpen, readDecisionFacts, waitingListIsOpen, withdrawalIsOpen } from "./facts";
 import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFirst";
 
 /**
@@ -43,11 +43,12 @@ import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFi
  * ever. What a person sees is changed by a send (`./sendOne.ts`) and nowhere
  * else.
  *
- * A decision can be changed or cleared until it is sent. After an interview
- * or the waiting list has been sent it stays open: what happens next is
- * chosen here and goes through Ready to send (after an interview, once they
- * have met). Neither is chosen twice in a row, and neither is followed by a
- * decline or a hold: the person has been told something. An interview is never
+ * A decision can be changed or cleared until it is sent. After an interview,
+ * the waiting list or an offer withdrawn before it was answered has been sent
+ * it stays open: what happens next is chosen here and goes through Ready to
+ * send (after an interview, once they have met). The first two are not chosen
+ * twice in a row, and none is followed by a decline or a hold: the person has
+ * been told something. An interview is never
  * chosen here: it has its own dialog, which sends it at once
  * (`./interview.ts`).
  *
@@ -94,6 +95,8 @@ export async function changeDecision(
     if (finalWasSent(decision)) return refuse(409, ALREADY_SENT_NO_CHANGE);
     const afterInterview = interviewIsOpen(decision);
     const onWaitingList = waitingListIsOpen(decision);
+    // An offer withdrawn before it was answered is open as the waiting list is: they were told, so never a hold or a decline.
+    const afterWithdrawal = withdrawalIsOpen(decision);
 
     const base = {
       termId,
@@ -127,7 +130,7 @@ export async function changeDecision(
     }
 
     if (change.kind === "hold") {
-      if (afterInterview || onWaitingList) return refuse(409, ALREADY_SENT_NO_CHANGE);
+      if (afterInterview || onWaitingList || afterWithdrawal) return refuse(409, ALREADY_SENT_NO_CHANGE);
       tx.set(
         facts.decisionRef,
         { ...fresh, ...base, ...blank, hold: { reason: change.reason, lookAgainOn: change.lookAgainOn }, decidedByUid: actor.uid, decidedAt: now },
@@ -138,8 +141,8 @@ export async function changeDecision(
 
     if (change.kind === "clear") {
       if (!decision) return { ok: true, value: { outcome: null, onHold: false } };
-      // After an interview or the waiting list there is nothing to clear to but what was sent, still waiting for what next.
-      const back = afterInterview ? "interview" : onWaitingList ? "waiting-list" : null;
+      // After an interview, the waiting list or a withdrawal there is nothing to clear to but what was sent, still waiting for what next.
+      const back = afterInterview ? "interview" : onWaitingList ? "waiting-list" : afterWithdrawal ? "withdrawn" : null;
       const cleared = back ? { ...blank, outcome: back } : blank;
       tx.set(facts.decisionRef, { ...base, ...cleared }, { merge: true });
       return { ok: true, value: { outcome: back, onHold: false } };
@@ -155,6 +158,7 @@ export async function changeDecision(
       if (change.outcome === "waiting-list") return refuse(409, ON_THE_WAITING_LIST_ALREADY);
       if (change.outcome === "decline") return refuse(409, ALREADY_SENT_NO_CHANGE);
     }
+    if (afterWithdrawal && change.outcome === "decline") return refuse(409, ALREADY_SENT_NO_CHANGE);
     let suggestedIntake: { termId: string; intakeId: string } | null = null;
     if (change.outcome === "suggest") {
       if (change.suggestedIntakeId === intakeId) return refuse(400, SUGGESTED_COURSE_IS_THIS);
