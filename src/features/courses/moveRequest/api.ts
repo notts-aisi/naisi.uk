@@ -2,7 +2,8 @@ import { send, type Answer } from "../excused/api";
 
 /**
  * THE PRESSES ABOUT CHANGING GROUP FOR GOOD, from the browser: the person's
- * ask, withdraw and dismiss, and an admin's approve, decline, reply and take
+ * ask, withdraw and dismiss, and the approve, decline, reply and take of
+ * whoever decides it (an admin; on a run an intake names, its lead too)
  * (`POST /api/courses/requests/[requestId]/move/<action>`). Every route
  * decides everything again; the page only says what the route answered.
  * Nothing here logs a body.
@@ -23,6 +24,15 @@ export function withdrawMoveRequest(requestId: string): Promise<Answer> {
 
 export function dismissMoveRequest(requestId: string): Promise<Answer> {
   return send(path(requestId, "dismiss"), {});
+}
+
+/**
+ * Whether a refusal is the placing board's size warning asked (a 409 with
+ * `warnings`, the group filled since the page was drawn): the page redrawn
+ * then says the sentence over the button, so its problem line says nothing.
+ */
+export function asksTheSize(answer: Answer): boolean {
+  return !answer.ok && Array.isArray(answer.body?.warnings);
 }
 
 /** Approve, with the week and the count the page showed, and whether it showed the placing board's size warning over the button. */

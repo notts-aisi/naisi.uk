@@ -16,9 +16,11 @@ import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { EXCUSED_REFUSAL } from "../excused/words";
 import { saveMove } from "../staffMove/save";
 import { personEmailWords } from "../staffMove/words";
-import { Refused, caught, fail, firstNameOf, forAdmin, forAsker, groupNames, kindInTransaction, takeMemberRequest, type Outcome } from "../visitRequest/decide";
-import { parseReplyBody } from "../visitRequest/model";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { Refused, caught, fail, firstNameOf, forAsker, groupNames, kindInTransaction, takeMemberRequest, type Outcome } from "../visitRequest/decide";
+import { REPLY_REFUSAL, parseReplyBody } from "../visitRequest/model";
 import { NOTHING_TO_DISMISS, WITHDRAW_REFUSAL, approvedPersonEmailParts, notWaitingWords } from "../visitRequest/words";
+import { couldDecideMoveRequests, decidesMoveRequestsOn } from "./decider";
 import { parseMoveApprove } from "./model";
 import { moveRequestStandingOf, type MoveRequestStanding } from "./standing";
 import { ALREADY_WITHDRAWN, moveDeclinedEmailWords, moveGoneStaffWords, moveReplyEmailWords } from "./words";
@@ -27,10 +29,21 @@ import { isAddressableId } from "@/lib/courses/registerAccess";
 /**
  * DECIDING, REPLYING TO, TAKING, WITHDRAWING AND DISMISSING A REQUEST TO
  * CHANGE GROUP FOR GOOD: the routes' work, so each route is its gate's answer
- * and nothing more. The same gates as a request to go to another session
- * (`../visitRequest/decide.ts`, whose `forAdmin` and `forAsker` these ask).
+ * and nothing more.
  *
- *  - APPROVE: ADMINS ONLY, never the person who asked. Makes the move through
+ * WHO DECIDES (`forDecider`, which asks `decidesMoveRequestsOn`, the one
+ * answer): an admin, on any run; on a run an intake of a per-course term
+ * names, that intake's lead too, while they stand as one. Never the person
+ * who asked. Approving, declining, replying and taking all ask it, so the
+ * lead does on their own course exactly what an admin does, and is emailed
+ * nothing new: each press emails what an admin's would. Everybody else is
+ * answered as before: anybody below the lead's bar is one 403 before anything
+ * is read; anybody else but an admin one 403 once the request is read,
+ * whether or not it is there; an admin is told a missing request is missing.
+ * Withdrawing and dismissing are the asker's (`forAsker`), as a request to
+ * go to another session's are.
+ *
+ *  - APPROVE: whoever decides it, never the person who asked. Makes the move through
  *    the staff move's own writer (`saveMove`, through `moveFromWeek`), whose
  *    transaction reads this request again after every other check and writes
  *    its decision (with the week the move was made from) beside the move's
@@ -44,15 +57,16 @@ import { isAddressableId } from "@/lib/courses/registerAccess";
  *    placing board's size warning (409 with `warnings`, nothing written) and
  *    the same press naming it approves (`../staffMove/size.ts`). The person's
  *    words go into NEITHER group's history: the rows are the staff move's own
- *    with no reason, so they are read only on the request's page, by admins.
+ *    with no reason, so they are read only on the request's page, by whoever
+ *    decides it.
  *    The person is sent the staff move's email with the approved first
  *    sentence and the reply; both groups' facilitators exactly what a staff
  *    move sends.
- *  - DECLINE: admins only, with a reply. Writes the decision, no move.
+ *  - DECLINE: whoever decides it, with a reply. Writes the decision, no move.
  *    Emails the person.
- *  - REPLY WITHOUT DECIDING: admins only. The request keeps waiting; the
- *    reply is kept on it and emailed to the person. More than once.
- *  - TAKE IT: admins only. Says who is dealing with it. Emails nobody.
+ *  - REPLY WITHOUT DECIDING: whoever decides it. The request keeps waiting;
+ *    the reply is kept on it and emailed to the person. More than once.
+ *  - TAKE IT: whoever decides it. Says who is dealing with it. Emails nobody.
  *  - WITHDRAW: the person who asked, while it waits. Emails nobody.
  *  - DISMISS: the person who asked, on a decline's message. Emails nobody.
  *
@@ -63,6 +77,22 @@ import { isAddressableId } from "@/lib/courses/registerAccess";
  */
 
 const appUrl = (): string => process.env.NEXT_PUBLIC_APP_URL ?? "";
+
+/**
+ * The request, for whoever decides it (`decidesMoveRequestsOn`), and never
+ * for the person who asked it; anybody else learns nothing of it. An admin
+ * is told a missing request is missing, as before.
+ */
+export async function forDecider(db: Firestore, actor: SessionUser, requestId: string): Promise<Outcome<MoveRequestDoc>> {
+  // Nobody who could never decide one reads anything.
+  if (!couldDecideMoveRequests(actor)) return fail(403, "Forbidden");
+  const snap = isAddressableId(requestId) && requestId.length <= 128 ? await db.collection(COURSE_REQUESTS_COLLECTION).doc(requestId).get() : null;
+  const request = snap?.exists ? normalizeMoveRequest(snap.id, snap.data() ?? {}) : null;
+  if (!request) return actor.role === "admin" ? fail(404, EXCUSED_REFUSAL.notFound) : fail(403, "Forbidden");
+  if (!(await decidesMoveRequestsOn(db, actor, request.runId))) return fail(403, "Forbidden");
+  if (request.askedByUid === actor.uid) return fail(403, EXCUSED_REFUSAL.ownRequest);
+  return { ok: true, value: request };
+}
 
 /** Where a move request stands now, read in `tx`: its run, the run's groups (one equality) and the person's place. */
 async function standingIn(tx: Transaction, db: Firestore, request: MoveRequestDoc): Promise<{ standing: MoveRequestStanding; groups: CourseGroupDoc[] }> {
@@ -112,9 +142,14 @@ export type MoveApproveAnswer = {
 };
 
 export async function approveMoveRequest(db: Firestore, actor: SessionUser, requestId: string, body: unknown, now: Date): Promise<Outcome<MoveApproveAnswer>> {
-  const found = await forAdmin(db, actor, requestId, normalizeMoveRequest);
+  const found = await forDecider(db, actor, requestId);
   if (!found.ok) return found;
   const request = found.value;
+  // The placing board's warnings are said back on a run an intake names alone: on any other run a body
+  // naming them is refused whole, as a body with any field this press does not know always was.
+  if (body && typeof body === "object" && !Array.isArray(body) && Object.hasOwn(body, "warningsSeen") && (await intakeNamingRun(db, request.runId)) === null) {
+    return fail(400, REPLY_REFUSAL.body);
+  }
   const parsed = parseMoveApprove(body);
   if (!parsed.ok) return fail(400, parsed.error);
   const press = parsed.value;
@@ -191,7 +226,7 @@ export async function approveMoveRequest(db: Firestore, actor: SessionUser, requ
 export type MoveDeclineAnswer = { status: "declined"; emailed: { person: ExcusedEmailOutcome | "no-address" } };
 
 export async function declineMoveRequest(db: Firestore, actor: SessionUser, requestId: string, body: unknown, now: Date): Promise<Outcome<MoveDeclineAnswer>> {
-  const found = await forAdmin(db, actor, requestId, normalizeMoveRequest);
+  const found = await forDecider(db, actor, requestId);
   if (!found.ok) return found;
   const request = found.value;
   const parsed = parseReplyBody(body, "decline");
@@ -236,7 +271,7 @@ export async function declineMoveRequest(db: Firestore, actor: SessionUser, requ
 export type MoveReplyAnswer = { status: "waiting"; replied: true; emailed: { person: ExcusedEmailOutcome | "no-address" } };
 
 export async function replyToMoveRequest(db: Firestore, actor: SessionUser, requestId: string, body: unknown, now: Date): Promise<Outcome<MoveReplyAnswer>> {
-  const found = await forAdmin(db, actor, requestId, normalizeMoveRequest);
+  const found = await forDecider(db, actor, requestId);
   if (!found.ok) return found;
   const request = found.value;
   const parsed = parseReplyBody(body, "reply");
@@ -280,15 +315,12 @@ export async function replyToMoveRequest(db: Firestore, actor: SessionUser, requ
 // ---------------------------------------------------------------------------
 
 export async function takeMoveRequest(db: Firestore, actor: SessionUser, requestId: string, now: Date): Promise<Outcome<{ handlingUid: string }>> {
-  // The person's first name, for a refusal's sentence, read once before the transaction (an admin's call alone reads it).
-  let personFirstName = "";
-  if (actor.role === "admin") {
-    const snap = isAddressableId(requestId) && requestId.length <= 128 ? await db.collection(COURSE_REQUESTS_COLLECTION).doc(requestId).get() : null;
-    const request = snap?.exists ? normalizeMoveRequest(snap.id, snap.data() ?? {}) : null;
-    if (request) personFirstName = (await firstNameOf(db, request.subjectUid)).firstName;
-  }
+  // Who decides it, asked once; then the person's first name, for a refusal's sentence, read before the transaction.
+  const found = await forDecider(db, actor, requestId);
+  const personFirstName = found.ok ? (await firstNameOf(db, found.value.subjectUid)).firstName : "";
   return takeMemberRequest(db, actor, requestId, now, {
     reader: normalizeMoveRequest,
+    gate: async () => found,
     stillWaiting: async (tx, request) => {
       const { standing, groups } = await standingIn(tx, db, request);
       stillWaiting(request, standing, personFirstName, groups);

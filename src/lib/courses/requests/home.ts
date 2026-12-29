@@ -12,6 +12,7 @@ import { normalizeExcusedRequest, type ExcusedRequestDoc } from "@/lib/firestore
 import { normalizeVisitRequest, type VisitRequestDoc } from "@/lib/firestore/courseMemberRequests";
 import { liveWaitingVisitRequests } from "@/lib/courses/visitRequest/page";
 import { normalizeMoveRequest, type MoveRequestDoc } from "@/lib/firestore/courseMemberRequests";
+import { decidesMoveRequestsOn } from "@/lib/courses/moveRequest/decider";
 import { liveWaitingMoveRequests } from "@/lib/courses/moveRequest/page";
 import { openByKind } from "./kinds";
 import { loadRequestsPage, requestShownTo } from "./load";
@@ -53,7 +54,8 @@ export async function requestsWaitingFor(db: Firestore, user: SessionUser, now: 
  * How many requests wait for somebody, and how many of each kind, each
  * counted by itself: register corrections, requests to be excused, to go to
  * another session and to change group, and messages to the team (those four
- * an admin's alone), and access asks to the team, an admin's alone too, which
+ * an admin's alone, but a request to change group on a run an intake names,
+ * which its lead decides too), and access asks to the team, an admin's alone too, which
  * Home's line counts as messages to the team, so it never says "access
  * needs". A kind with no count here is in `count` and in no line of Home's
  * words until it brings its own.
@@ -69,8 +71,10 @@ export const NO_REQUESTS_WAITING: RequestsWaiting = { count: 0, corrections: 0, 
  * they facilitate or an archived group; to anybody else, a run's track lead
  * among them, none. Requests to be excused are decided by
  * admins only, so they are counted only when the caller says the reader is an
- * admin (`excused: true`). One read by `runId`, and the groups the waiting
- * ones name, by id.
+ * admin (`excused: true`). Requests to change group are counted for whoever
+ * decides them (`decidesMoveRequestsOn`, the list's own answer): an admin,
+ * and on a run an intake names, its lead. One read by `runId`, and the groups
+ * the waiting ones name, by id.
  */
 export async function requestsWaitingOnRun(
   db: Firestore,
@@ -107,9 +111,10 @@ export async function requestsWaitingOnRun(
             )
           ).length
         : 0;
-    // Requests to change group, still waiting, live (not gone by themselves): an admin's alone, likewise.
+    // Requests to change group, still waiting, live (not gone by themselves): for whoever decides them,
+    // as the list shows them (an admin; on a run an intake names, its lead too).
     const moves =
-      opts.excused === true
+      opts.excused === true || (await decidesMoveRequestsOn(db, user, runId))
         ? (
             await liveWaitingMoveRequests(
               db,

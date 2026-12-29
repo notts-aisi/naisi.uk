@@ -5,17 +5,23 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 
 /**
- * APPROVE A REQUEST TO CHANGE GROUP FOR GOOD: admins only, never the person
- * who asked; a programme's lead sees nothing of these. The body is
- * `{ weekNumber, emailCount, reply? }`: the week and the count of emails the
- * page showed. Makes the move through the staff move's own writer, the
- * decision written in the same transaction; then emails the person (the
- * staff move's email, with the approved first sentence and the reply) and
- * both groups' facilitators (exactly what a staff move sends). Anybody but an
- * admin is one 403 before anything is read; an admin is told a missing
- * request is missing, before the body is read. Everything the staff move
- * refuses is refused in its own sentence with nothing written; a 409 from its
- * own check carries the week and the count as they now are.
+ * APPROVE A REQUEST TO CHANGE GROUP FOR GOOD: whoever decides it, never the
+ * person who asked (`decidesMoveRequestsOn`: an admin on any run; on a run an
+ * intake of a per-course term names, that intake's lead too; a combined
+ * form's programme lead decides none). The body is
+ * `{ weekNumber, emailCount, reply?, warningsSeen? }`: the week and the count
+ * of emails the page showed, and on a run an intake names whether it showed
+ * the placing board's size warning over the button (`warningsSeen`, on any
+ * other run a field this press does not know: 400). Makes the move through
+ * the staff move's own writer, the decision written in the same transaction;
+ * then emails the person (the staff move's email, with the approved first
+ * sentence and the reply) and both groups' facilitators (exactly what a
+ * staff move sends). Anybody below the lead's bar is one 403 before anything
+ * is read; anybody else who does not decide it is one 403 whether or not it
+ * is there; an admin is told a missing request is missing, before the body is
+ * read. Everything the staff move refuses is refused in its own sentence with
+ * nothing written; a 409 from its own check carries the week and the count as
+ * they now are, and one that asks the size warning carries `warnings`.
  *
  * View-as is refused first, then the session. The work is
  * `src/lib/courses/moveRequest/decide.ts`.

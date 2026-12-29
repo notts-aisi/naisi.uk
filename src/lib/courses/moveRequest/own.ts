@@ -14,7 +14,7 @@ import type { OwnVisitRow } from "../visitRequest/own";
 import { approvedByWords, replyLineWords, rowLineWords, sentWhenWords, type OwnVisitRowState } from "../visitRequest/words";
 import { groupsWithAPlace, readChangeFacts, type ChangeFacts, type ChangeGroupChoice } from "./facts";
 import type { MoveRequestStanding } from "./standing";
-import { CHANGE_GROUP_INTRO, GROUPS_WITH_A_PLACE, MOVE_TO, moveDeclinedMessageWords, moveRowTitleWords, movedInWords, movingWaitingWords } from "./words";
+import { GROUPS_WITH_A_PLACE, MOVE_TO, changeGroupIntroWords, moveDeclinedMessageWords, moveRowTitleWords, movedInWords, movingWaitingWords } from "./words";
 
 /**
  * A PERSON'S OWN REQUESTS TO CHANGE GROUP FOR GOOD, for the programme page's
@@ -125,7 +125,8 @@ export async function changeGroupOf(db: Firestore, facts: ChangeFacts, now: Date
             requestId: live.id,
             toName: groupName(live.change.toGroupId),
             sent: sentWhenWords(live.askedAt, now),
-            line: movingWaitingWords(groupName(live.change.toGroupId)),
+            // Who decides it: an admin, and on a run an intake names its lead too.
+            line: movingWaitingWords(groupName(live.change.toGroupId), facts.intake !== null),
             reply: lastReply ? replyLineWords(firstName(lastReply.byUid), lastReply.text) : null,
           }
         : null,
@@ -216,7 +217,13 @@ export async function changeGroupPageFor(
   return {
     runId: input.run.id,
     // A list with a full group in it is no list of groups with a place.
-    form: { intro: CHANGE_GROUP_INTRO, legend: choices.some((choice) => choice.full) ? MOVE_TO : GROUPS_WITH_A_PLACE, choices, noneWithAPlace: choices.length === 0 },
+    form: {
+      // Who decides it: an admin, and on a run an intake names its lead too.
+      intro: changeGroupIntroWords(read.facts.intake !== null),
+      legend: choices.some((choice) => choice.full) ? MOVE_TO : GROUPS_WITH_A_PLACE,
+      choices,
+      noneWithAPlace: choices.length === 0,
+    },
     card,
   };
 }

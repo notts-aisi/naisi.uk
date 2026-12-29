@@ -64,8 +64,9 @@ export type RequestPerson = { uid: string; name: string };
 export type RequestRow = {
   id: string;
   /**
-   * `excused`, `visit` and `move` rows are admins' only (`src/lib/courses/excused/page.ts`,
-   * `src/lib/courses/visitRequest/page.ts`, `src/lib/courses/moveRequest/page.ts`). A later kind widens this union
+   * `excused` and `visit` rows are admins' only (`src/lib/courses/excused/page.ts`,
+   * `src/lib/courses/visitRequest/page.ts`); a `move` row is for whoever decides it, an
+   * admin or, on a run an intake names, its lead (`src/lib/courses/moveRequest/page.ts`). A later kind widens this union
    * and brings its own row builder and its own section of the page. A
    * message to the team (`team-message`, `src/lib/courses/teamAsk/page.ts`)
    * is admins' only too, belongs to no run and is `replied` once answered.
@@ -254,8 +255,9 @@ export async function loadRequestsPage(
   const weekStartsAt = weekStartOf(now);
 
   let requests: CourseRequestDoc[] = [];
-  // Requests to be excused, to go to another session and to change group: admins' only, read
-  // from the same two lists, each through its own kind's normaliser.
+  // Requests to be excused and to go to another session: admins' only, read from the same two
+  // lists, each through its own kind's normaliser. Requests to change group: an admin's from those
+  // lists; a lead's from their runs' own reads below, for the runs whose requests they decide.
   let excused: ExcusedRequestDoc[] = [];
   let visits: VisitRequestDoc[] = [];
   // Messages to the team: admins' only, from the same two lists, through their own normaliser.
@@ -310,6 +312,11 @@ export async function loadRequestsPage(
     );
     const allowed = new Set(led.runIds);
     requests = snaps.flatMap(read).filter((each) => allowed.has(each.runId));
+    // Requests to change group, from the same reads: the rows keep those this lead decides
+    // (`decidesMoveRequestsOn`: on a run an intake names, its lead), and none of any other run.
+    const movesById = new Map<string, MoveRequestDoc>();
+    for (const each of snaps.flatMap(readMoves)) if (allowed.has(each.runId)) movesById.set(each.id, each);
+    moves = [...movesById.values()];
   }
   requests = requests.filter(
     (each) =>
@@ -322,7 +329,8 @@ export async function loadRequestsPage(
     excusedRequestRows(db, excused, led.naming, actor),
     // Live waiting ones and those decided this week: one closed by itself or gone with the place is on no list.
     visitRequestRows(db, visits, led.naming, actor, weekStartsAt, now),
-    // Likewise for requests to change group: one that went by itself is on no list.
+    // Likewise for requests to change group: one that went by itself is on no list, and each is
+    // for whoever decides it (an admin; on a run an intake names, its lead too).
     moveRequestRows(db, moves, led.naming, actor, weekStartsAt),
     // Waiting ones, and those replied to this week.
     teamMessageRows(db, messages, actor, weekStartsAt),

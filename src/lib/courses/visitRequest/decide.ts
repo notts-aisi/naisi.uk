@@ -377,16 +377,22 @@ export async function replyToVisitRequest(
 /**
  * TAKE IT, over any kind's own reader: an admin says they are dealing with a
  * request still waiting. A later kind passes its own reader and its own
- * check of whether it still waits. Emails nobody.
+ * check of whether it still waits, and may pass its own gate for who decides
+ * it (a request to change group for good does); with none, `forAdmin`.
+ * Emails nobody.
  */
 export async function takeMemberRequest<T extends MemberRequestBase>(
   db: Firestore,
   actor: SessionUser,
   requestId: string,
   now: Date,
-  kind: { reader: KindReader<T>; stillWaiting: (tx: Transaction, request: T) => Promise<void> },
+  kind: {
+    reader: KindReader<T>;
+    stillWaiting: (tx: Transaction, request: T) => Promise<void>;
+    gate?: (db: Firestore, actor: SessionUser, requestId: string) => Promise<Outcome<T>>;
+  },
 ): Promise<Outcome<{ handlingUid: string }>> {
-  const found = await forAdmin(db, actor, requestId, kind.reader);
+  const found = kind.gate ? await kind.gate(db, actor, requestId) : await forAdmin(db, actor, requestId, kind.reader);
   if (!found.ok) return found;
   try {
     await db.runTransaction(async (tx) => {
