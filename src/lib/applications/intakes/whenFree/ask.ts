@@ -12,7 +12,7 @@ import { firstWord } from "@/lib/firestore/applicationEmails";
 import { FREE_ASKS_COLLECTION, FREE_ASK_KIND, freeAskAtCap, freeAskCapOf, freeAskId, normalizeFreeAsk } from "@/lib/firestore/courseFreeAsks";
 import { filterSuppressed } from "@/lib/firestore/suppression";
 import { goByNameOf } from "@/lib/names/staffName";
-import { hasTimesOnFile, usualWeekOnFile } from "../apply/freePage";
+import { hasTimesOnFile, usualWeekOnFile } from "../apply/timesOnFile";
 import { freeConfirmPath } from "../apply/placing";
 import { AVAILABILITY_COLLECTION, availabilityId, isIdPart } from "../collections";
 import { FREE_ASK_SAMPLE, FREE_ASK_VERSIONS, freeAskEmail } from "./askEmail";

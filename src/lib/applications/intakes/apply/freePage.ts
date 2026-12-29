@@ -1,6 +1,6 @@
 import "server-only";
 import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
-import { AVAILABILITY_GRID, normaliseAvailability, readDays, usualConfirmedSince, weekHasTime } from "@/lib/applications/availability/model";
+import { AVAILABILITY_GRID, normaliseAvailability, readDays, usualConfirmedSince } from "@/lib/applications/availability/model";
 import { lengthFromGroups } from "@/lib/applications/handover/times";
 import { isId } from "@/lib/applications/keys";
 import type { CampusAnswer } from "@/lib/courses/campus";
@@ -26,6 +26,7 @@ import { loadApplyContext, readerOf } from "./context";
 import { normaliseIntakeApplication } from "./normalise";
 import { placeByDay } from "./offerDays";
 import { placingHoldOf, type PlacingSeat } from "./placing";
+import { usualWeekOnFile } from "./timesOnFile";
 
 /**
  * THE PAGE THAT ASKS A PERSON WITH A PLACE WHETHER THEIR WEEK IS STILL RIGHT
@@ -79,21 +80,6 @@ export type FreeConfirmPage =
     };
 
 const MISSING: FreeConfirmPage = { state: "missing" };
-
-/** The week this page draws (`usual`): the person's saved usual week, from their stored record, seven days of the grid. */
-export function usualWeekOnFile(stored: Record<string, unknown> | null): string[] {
-  return [...normaliseAvailability(stored).usualWeek.days];
-}
-
-/**
- * THE ONE QUESTION of whether somebody has times on file, asked of the week this page draws: some hour of it marked.
- * The page's title asks it (`/free`), and "Ask N people" asks it of each person to choose which version of its email
- * they get (`../whenFree/ask.ts`), so the email and the page it opens always agree. Never asked of how they came by
- * their place.
- */
-export function hasTimesOnFile(usual: readonly string[]): boolean {
-  return weekHasTime(usual);
-}
 
 const read = (snap: DocumentSnapshot | null): Record<string, unknown> | null =>
   snap && snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;

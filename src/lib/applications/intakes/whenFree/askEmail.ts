@@ -9,7 +9,7 @@ import type { FreeReminderEmail } from "@/lib/courses/getReady/words";
  * The words are the approved email's, exactly, with the person's first name,
  * the course and the day filled in. TWO VERSIONS of it, both approved, chosen
  * for each person by one question, whether they have times on file for the
- * page the button opens (`hasTimesOnFile`, `../apply/freePage.ts`, asked of
+ * page the button opens (`hasTimesOnFile`, `../apply/timesOnFile.ts`, asked of
  * the week that page draws), never by how they came by their place: with
  * times, "Please check that the times you gave us are still right, …" and
  * "Check my times and campuses"; without, "Please tell us when you’re free

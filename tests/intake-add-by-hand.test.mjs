@@ -175,6 +175,7 @@ const decideWords = await w.lib("applications", "intakes", "decide", "words.ts")
 const TabsLayout = (await w.loadTs(join(HUB, "(tabs)", "layout.tsx"))).default;
 const askEmailLib = await w.lib("applications", "intakes", "whenFree", "askEmail.ts");
 const askTestLib = await w.lib("applications", "intakes", "whenFree", "askTest.ts");
+const timesLib = await w.lib("applications", "intakes", "apply", "timesOnFile.ts");
 
 // ---------------------------------------------------------------------------
 // The world
@@ -1560,7 +1561,7 @@ describe("11. somebody added by hand is asked when they are free, and the page t
       assert.ok(coraPage.text.includes(freeWords.FREE_CONFIRM_TITLE) && !coraPage.text.includes(freeWords.FREE_CONFIRM_TITLE_NO_TIMES), who);
       assert.ok(inesPage.text.includes(freeWords.FREE_CONFIRM_TITLE_NO_TIMES) && !inesPage.text.includes(freeWords.FREE_CONFIRM_TITLE), who);
       assert.deepEqual(
-        [freePageLib.hasTimesOnFile((await free("cora")).usual), freePageLib.hasTimesOnFile((await free("ines")).usual)],
+        [timesLib.hasTimesOnFile((await free("cora")).usual), timesLib.hasTimesOnFile((await free("ines")).usual)],
         [true, false],
         `${who}: the question the email asked, asked of the week each page draws`,
       );
