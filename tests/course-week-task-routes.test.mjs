@@ -367,13 +367,15 @@ describe("5. done: a section, the week, and This week's count", () => {
     const { rows, totalMinutes } = sectionsLib.weekSections(sectionedWeekBlocks());
     assert.deepEqual(
       rows.map((row) => [row.number, row.title, sectionWords.sectionLineWords(row), row.counted]),
+      // CHANGED ON PURPOSE: a section's time is said short wherever it is one number of minutes, written or
+      // added up ("About 40 minutes" is "40 min"), as This week's list and the phone's section button say it.
       [
-        [1, "Read: two short pieces", "About 40 minutes · tick both pieces", true],
-        [2, "Reflect on what you read", "About 10 minutes · write a sentence or two", true],
+        [1, "Read: two short pieces", "40 min · tick both pieces", true],
+        [2, "Reflect on what you read", "10 min · write a sentence or two", true],
         // CHANGED ON PURPOSE: what finishes a section is said in the order of its blocks (the link box is its
         // second), each kind once.
         [3, "Try the tool", "35 min · leave a link and a short answer, leave a link, finish the task and write a short answer", true],
-        [4, "Your written answer", "About 30 minutes · send your answer", true],
+        [4, "Your written answer", "30 min · send your answer", true],
       ],
     );
     // Not every section carries its minutes as a number, so the week has no total yet.
@@ -410,14 +412,15 @@ describe("5. done: a section, the week, and This week's count", () => {
     const rowOf = () => sectionsLib.weekSections(blocks).rows.find((row) => row.id === "pt-s3");
 
     // Written "About 40 minutes", holding a reading with no number and a 20-minute task: the time it was written with.
+    // CHANGED ON PURPOSE: said short, since it is one number of minutes ("40 min"), never the 20 of the task.
     tool.time = "About 40 minutes";
     tool.blocks = [reading, { ...task, minutes: 20 }];
     assert.equal(rowOf().minutes, null);
-    assert.equal(sectionWords.sectionTimeWords(rowOf()), "About 40 minutes");
-    assert.equal(sectionWords.sectionLineWords(rowOf()), "About 40 minutes · tick the piece and leave a link and a short answer");
+    assert.equal(sectionWords.sectionTimeWords(rowOf()), "40 min");
+    assert.equal(sectionWords.sectionLineWords(rowOf()), "40 min · tick the piece and leave a link and a short answer");
     // A task with no number beside one with a number: the written time again.
     tool.blocks = [{ ...task, minutes: 20 }, { ...box, minutes: null }];
-    assert.equal(sectionWords.sectionTimeWords(rowOf()), "About 40 minutes");
+    assert.equal(sectionWords.sectionTimeWords(rowOf()), "40 min");
     // Every block that takes time carries a number (words alone take none): their sum.
     tool.blocks = [words, { ...task, minutes: 20 }, { ...box, minutes: 5 }];
     assert.equal(rowOf().minutes, 25);
@@ -476,10 +479,11 @@ describe("5. done: a section, the week, and This week's count", () => {
     let page = await w.weekPage("chloe", 3);
     assert.match(page.text, /This week 0 of 4 sections done/);
     // CHANGED ON PURPOSE: each section of the rail says its time and when it is due, on one line; what
-    // finishes it is said in the section's own head.
+    // finishes it is said in the section's own head. CHANGED ON PURPOSE again: the time short wherever it is one
+    // number of minutes ("About 40 minutes" is "40 min").
     for (const row of [
-      "Read: two short pieces About 40 minutes · before your session, Tue 17 Nov Next",
-      "Reflect on what you read About 10 minutes · before your session, Tue 17 Nov",
+      "Read: two short pieces 40 min · before your session, Tue 17 Nov Next",
+      "Reflect on what you read 10 min · before your session, Tue 17 Nov",
     ]) {
       assert.ok(page.text.includes(row), row);
     }

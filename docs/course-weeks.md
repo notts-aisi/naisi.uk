@@ -382,8 +382,14 @@ From the news or a film. Leave a link to it here.
   refused nor stored, and what was saved for it stays as it was.
 - A section's time on the page is its blocks' minutes added up only when
   every block of it that takes time carries a number, or the section was
-  written with no time; otherwise the time it was written with. See
-  "Minutes, a section's Due, and what a section holds" below.
+  written with no time; otherwise the time it was written with. This week's
+  list, the phone's section button and the programme page's card say it short
+  ("25 min", "1 hour", `sectionTimeWords`): the sum, or the written time where
+  that is one simple time of a whole number of minutes with nothing beside it
+  ("About 25 minutes"); any other written time ("20 to 30 minutes", "200 to
+  300 words, about 30 minutes", "A full day") as written. The section's head
+  on a laptop keeps the time in words. See "Minutes, a section's Due, and what
+  a section holds" below.
 
 ### Minutes, a section's Due, and what a section holds
 

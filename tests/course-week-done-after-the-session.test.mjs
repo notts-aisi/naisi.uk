@@ -193,7 +193,9 @@ describe("0. the list says each section's time and when it is due on one line; t
       seedWeek(sectionsWeek());
       const page = await w.weekPage(who, 3);
       const rail = railOf(page.html);
-      assert.ok(rail.includes("Start with a base rate About 20 minutes · before your session"), rail);
+      // CHANGED ON PURPOSE: the time short wherever it is one number of minutes ("About 20 minutes" is "20 min");
+      // "20 to 30 minutes" is not one number and stays as written.
+      assert.ok(rail.includes("Start with a base rate 20 min · before your session"), rail);
       assert.ok(rail.includes("Your pack 20 to 30 minutes · before your session"), rail);
       assert.ok(rail.includes("Your case study At your session"), rail);
       assert.doesNotMatch(rail, /tick both pieces|tick your pick’s reading|get ready for your talk/i);
@@ -205,7 +207,7 @@ describe("0. the list says each section's time and when it is due on one line; t
     });
   }
 
-  test("the list says a section's time as the section's own button does: its minutes, short, where they are added up; else the author's words", async () => {
+  test("the list says a section's time as the section's own button does: its minutes, short, where they are added up or written as one number; else the author's words", async () => {
     const share = {
       id: "w3-pt-9",
       type: "part",
@@ -218,10 +220,11 @@ describe("0. the list says each section's time and when it is due on one line; t
     const page = await w.weekPage("chloe", 3);
     const rail = railOf(page.html);
     assert.ok(rail.includes("Share what you found 25 min · before your session, Tue 17 Nov"), rail);
-    assert.ok(rail.includes("Start with a base rate About 20 minutes · before your session, Tue 17 Nov"), rail);
+    // CHANGED ON PURPOSE: a time its author wrote as one number of minutes is said the same short way.
+    assert.ok(rail.includes("Start with a base rate 20 min · before your session, Tue 17 Nov"), rail);
     // The very words on each section's button, which a phone shows.
     const captions = [...page.html.matchAll(/class="sectionToggleCaption">([^<]*)</g)].map((m) => m[1]);
-    assert.deepEqual(captions, ["About 20 minutes", "25 min"]);
+    assert.deepEqual(captions, ["20 min", "25 min"]);
   });
 
   test("beside the sections the list scrolls inside its own box, and every row keeps its focus ring whatever marks it", () => {

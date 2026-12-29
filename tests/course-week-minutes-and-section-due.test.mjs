@@ -388,7 +388,9 @@ describe("2. a section's minutes are its blocks', and Before the session adds up
     delete find(blocks, "rs-m1").minutes;
     const out = settled(blocks);
     assert.equal(rowOf(out, "pt-m1").minutes, null);
-    assert.equal(sectionWords.sectionTimeWords(rowOf(out, "pt-m1")), "About 40 minutes");
+    // CHANGED ON PURPOSE: the list says the written time short, as it is one number of minutes; the section's words
+    // are not rewritten.
+    assert.equal(sectionWords.sectionTimeWords(rowOf(out, "pt-m1")), "40 min");
     assert.equal(find(out, "pt-m1").time, "About 40 minutes");
     // With no time written, the page still adds up what carries a number, as it always has; the words are left empty.
     find(blocks, "pt-m1").time = "";
