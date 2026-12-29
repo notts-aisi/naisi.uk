@@ -5,14 +5,16 @@ import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { coveredWeeks } from "@/lib/courses/sessionChange/model";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
-import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { allBlocks, isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { TaskNeeds } from "@/lib/courses/weekBlocks/progress";
 import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
+import type { WordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { WEEK_REMINDER_DAYS, nothingLeftButSlips, weekEmailSendAt, weekLeft, type WeekLeft } from "@/lib/courses/weekEmails/model";
 import { weekDone, weekWritingNeeds, workIsClosed, type WeekDue } from "@/lib/courses/weekWork/model";
 import { waitingOf, type WaitingPart } from "@/lib/courses/weekWork/waiting";
 import { waitingCountWords } from "@/lib/courses/weekWork/waitingWords";
 import { loadPeopleWeekFacts, loadRunWeekStates, readWeekRows, type RunWeekStates } from "@/lib/courses/weekWork/readers";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { facilitatingOnRunOf, liveGroupsOf } from "@/lib/courses/writtenAnswers/access";
 import { resolveNoticeAudience } from "@/lib/email/courseFacilitatorEmails";
 import { weekDocId, type CourseRunDoc } from "@/lib/firestore/courses";
@@ -119,6 +121,11 @@ export type GroupWeekRead = {
    * such people are in it, so with no visit and no record it is empty.
    */
   copies: Map<string, WeekCopyRead>;
+  /**
+   * The course's word rule (`wordRuleOfRun`): what is left of a week lists an
+   * answer over its most only on a combined form's course.
+   */
+  wordRule: WordRule;
 };
 
 /** One copy of the week, read for the people who work in it. */
@@ -160,7 +167,8 @@ export async function readGroupWeek(
     loadPeopleWeekFacts(db, { runId: run.id, weekNumber, blocks, uids }),
   ]);
   const copies = await visitorCopiesOf(db, { runId: run.id, group, weekNumber, weekId, states, uids });
-  return { ok: true, read: groupWeekReadOf({ group, weekNumber, weekId, blocks, sessions, own, liveGroups, states, facts, now, copies }) };
+  const wordRule = holdsARange(blocks, copies) ? await wordRuleOfRun(db, run.id) : "combined";
+  return { ok: true, read: groupWeekReadOf({ group, weekNumber, weekId, blocks, sessions, own, liveGroups, states, facts, now, copies, wordRule }) };
 }
 
 /**
@@ -198,6 +206,17 @@ async function visitorCopiesOf(
   return copies;
 }
 
+/**
+ * Whether the week, or a visitor's own copy of it, has a written answer with
+ * a fewest or a most: only then does the course's word rule change what is
+ * left of anybody's week, so only then is it read.
+ */
+function holdsARange(blocks: readonly WeekBlock[], copies: ReadonlyMap<string, WeekCopyRead>): boolean {
+  return [blocks, ...[...copies.values()].map((copy) => copy.blocks)].some((each) =>
+    allBlocks(each).some((block) => block.type === "writtenAnswer" && block.words !== null),
+  );
+}
+
 /** One group's week, put together from what was read for it: the one shape both readers below hand back. */
 function groupWeekReadOf(input: {
   group: CourseGroupDoc;
@@ -212,8 +231,9 @@ function groupWeekReadOf(input: {
   now: Date;
   /** A visitor's own copy of the week, by uid (`visitorCopiesOf`). */
   copies: Map<string, WeekCopyRead>;
+  wordRule: WordRule;
 }): GroupWeekRead {
-  const { group, weekNumber, weekId, blocks, sessions, own, liveGroups, states, facts, now, copies } = input;
+  const { group, weekNumber, weekId, blocks, sessions, own, liveGroups, states, facts, now, copies, wordRule } = input;
   const tasks = weekTaskNeeds(blocks);
   const asks = weekWritingNeeds(blocks);
   return {
@@ -233,6 +253,7 @@ function groupWeekReadOf(input: {
     groupFacilitatorUids: [...group.facilitatorUids],
     belongs: (uid) => states.belongsTo(uid, group.id, weekNumber),
     copies,
+    wordRule,
   };
 }
 
@@ -314,12 +335,15 @@ export async function readGroupsWeek(
       ),
     ),
   );
+  // The course's word rule: read at most once for the run, and only when a copy of the week holds a range.
+  let ruleRead: Promise<WordRule> | null = null;
   for (const { group, sessions, own, blocks, copy } of ready) {
     const facts = factsByCopy.get(copy) ?? new Map();
     const copies = await visitorCopiesOf(db, { runId: run.id, group, weekNumber, weekId, states, uids: input.uidsOf(group.id) });
+    const wordRule = holdsARange(blocks, copies) ? await (ruleRead ??= wordRuleOfRun(db, run.id)) : "combined";
     out.set(group.id, {
       ok: true,
-      read: groupWeekReadOf({ group, weekNumber, weekId, blocks, sessions, own, liveGroups, states, facts, now, copies }),
+      read: groupWeekReadOf({ group, weekNumber, weekId, blocks, sessions, own, liveGroups, states, facts, now, copies, wordRule }),
     });
   }
   return out;
@@ -364,7 +388,7 @@ export function nothingLeftButSlipsOf(read: GroupWeekRead, uid: string): boolean
 /** What is left of one person's week, as the automatic reminders list it, on the copy they work in. */
 export function leftOf(read: GroupWeekRead, uid: string): WeekLeft {
   const copy = copyOf(read, uid);
-  return weekLeft({ blocks: copy.blocks, tasks: copy.tasks, state: factsOf(read, uid).state });
+  return weekLeft({ blocks: copy.blocks, tasks: copy.tasks, state: factsOf(read, uid).state, wordRule: read.wordRule });
 }
 
 // ---------------------------------------------------------------------------

@@ -9,6 +9,8 @@ import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
+import { stopsChangeToSent, wordsAgainst } from "@/lib/courses/weekBlocks/wordRule";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import {
   WRITTEN_ANSWER_LIMITS,
   answerPiece,
@@ -77,10 +79,12 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
  * closed, asked inside the transaction that writes, with when it closed. An
  * answer already sent saves as they type ("Change my answer"), each change
  * stamping `editedAt`; its readers go on reading it as last sent until it is
- * sent again (or the session starts). It is held to its word range's top,
- * which is a limit (the guides: "Word limits are limits, not targets"), and
- * can no longer be emptied. While it is a draft its length is checked only
- * when it is sent.
+ * sent again (or the session starts). It can no longer be emptied. On a
+ * combined form's course it is held to its word range's top, which is a
+ * limit there (the guides: "Word limits are limits, not targets"); on an
+ * intake's course typing always saves, over the most or under the fewest
+ * (`weekBlocks/wordRule.ts`, `wordRuleOfRun`). While it is a draft its length
+ * is checked only when it is sent.
  *
  * EARLIER VERSIONS (`src/lib/courses/weekWork/versions.ts`): the first change
  * after the session started, after a send before it, or after feedback or a
@@ -258,9 +262,20 @@ export async function PUT(
     return NextResponse.json({ error: "This answer is one box: send it as text." }, { status: 400 });
   }
   const words = answerWords(text, boxes);
-  const limit = answer.words?.max ?? null;
   // Where the block asks for words now: its labelled boxes' ids, none for an answer of one box.
   const asked = answer.boxes.map((box) => box.id);
+  // A change to an answer already sent, over its most, is not saved on a combined form's course; on an
+  // intake's it is. The course's rule is read only for a count over the most, the one case it decides here.
+  const stand = wordsAgainst(words, answer.words);
+  let overStopsChange = false;
+  if (stand.kind === "over") {
+    try {
+      overStopsChange = stopsChangeToSent(stand, await wordRuleOfRun(db, runId));
+    } catch (err) {
+      console.error("[courses written answer] word rule unread", runId, weekId, answerId, err);
+      return NextResponse.json({ error: ANSWER_NOT_SAVED }, { status: 500 });
+    }
+  }
 
   const id = exerciseResponseId(runId, actor.uid, weekId, answerId);
   const ref = db.collection("courseExerciseResponses").doc(id);
@@ -330,9 +345,9 @@ export async function PUT(
         if (!boxes && boxesGo) delete after.boxes;
         return after;
       }
-      // The top of the range is a limit for what was sent, and for every change to it after.
-      if (alreadySent && limit !== null && words > limit) {
-        throw new AnswerError(overLimitWords(words, limit, true), 400);
+      // On a combined form's course the top of the range is a limit for what was sent, and for every change to it after.
+      if (alreadySent && overStopsChange && stand.kind === "over") {
+        throw new AnswerError(overLimitWords(words, stand.most, true), 400);
       }
       logSave(tx, db, { ...logged, lastSavedAt: prior ? instantOf(prior.updatedAt) : null, now: clock });
 

@@ -4,6 +4,7 @@ import { onlineForRooms } from "../sessionChange/room";
 import type { ResolvedSession } from "../sessions";
 import { allBlocks, type WeekBlock } from "../weekBlocks/model";
 import { isCounted, type TaskNeeds } from "../weekBlocks/progress";
+import type { WordRule } from "../weekBlocks/wordRule";
 import { packNameOf, weekCheck, type CheckState, type NotDone } from "../weekWork/model";
 import { waitingOf, withoutWaiting, type WaitingPart } from "../weekWork/waiting";
 import { addDaysToKey, isValidDateKey, londonWallClockToInstant } from "../weekPlan";
@@ -154,7 +155,8 @@ export function legacyWeekAsks(week: {
 /**
  * WHAT IS LEFT OF ONE PERSON'S WEEK, as a reminder lists it: everything the
  * check names (`weekCheck`: readings and steps not ticked, the pack, empty
- * reflections and boxes, an empty written answer, one over its limit), and
+ * reflections and boxes, an empty written answer, one over its limit on a
+ * combined form's course, by the course's word rule `wordRule`), and
  * whether a written answer with words in it has not been sent yet (`notSent`),
  * which the check does not name. Asked only of a week that is not done, so
  * it is never empty unless a part waits on the facilitator
@@ -171,10 +173,10 @@ export function legacyWeekAsks(week: {
  */
 export type WeekLeft = { items: NotDone[]; notSent: boolean };
 
-export function weekLeft(input: { blocks: readonly WeekBlock[]; tasks: readonly TaskNeeds[]; state: CheckState }): WeekLeft {
+export function weekLeft(input: { blocks: readonly WeekBlock[]; tasks: readonly TaskNeeds[]; state: CheckState; wordRule?: WordRule }): WeekLeft {
   const answers = allBlocks(input.blocks).filter((block) => block.type === "writtenAnswer");
   return {
-    items: weekCheck(input.blocks, withoutWaiting(input.tasks, waitingOf(input.blocks, input.state)), input.state),
+    items: weekCheck(input.blocks, withoutWaiting(input.tasks, waitingOf(input.blocks, input.state)), input.state, input.wordRule),
     notSent: answers.some((block) => input.state.answerOf(block.id).words > 0 && !input.state.isSent(block.id)),
   };
 }

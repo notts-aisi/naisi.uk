@@ -88,6 +88,7 @@ export async function seeAsPayload(
       week,
       programme: seeAs.programme,
       leadFirstName: seeAs.leadFirstName,
+      wordRule: seeAs.wordRule,
       shownCrest: seeAs.shownCrest,
       thisWeekCourse,
       work: NO_OWN_WORK,
@@ -147,6 +148,7 @@ export async function seeAsPayload(
   for (const entry of weeks) {
     const blocks = blocksByWeekId.get(entry.id);
     weekEntryFacts(entry, blocks, {
+      wordRule: seeAs.wordRule,
       work: blocks ? weekWorkWire(weekWorkState({ due: weekDueOf(source, entry.weekNumber), closesAt, facts: null, now }), now) : null,
       takesPart: true,
       ownWork: NO_OWN_WORK,
@@ -184,6 +186,7 @@ export async function seeAsPayload(
     askToSwapPicked: facilitator ? [] : askToSwap,
     programme: seeAs.programme ? { name: seeAs.programme.shortName, kind: seeAs.programme.kind, leadFirstName: seeAs.programme.leadFirstName } : null,
     leadFirstName: seeAs.leadFirstName,
+    wordRule: seeAs.wordRule,
     shownCrest: seeAs.shownCrest,
     forkedWeekIds,
     enrolment: facilitator

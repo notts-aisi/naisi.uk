@@ -414,7 +414,15 @@ export type TableBlock = {
   rows: { cells: TableCell[] }[];
 };
 
-export type WordRange = { min: number; max: number };
+/**
+ * HOW MANY WORDS A WRITTEN ANSWER ASKS FOR: its fewest (`min`) and its most
+ * (`max`), either of which may be left out (null), never both (no range is
+ * `null` on the answer). Each a whole number from 1 to the cap, the fewest no
+ * more than the most when both are set. A range stored before either end
+ * could be left out has both. What a count against it means, and on which
+ * course an end refuses a send, is one rule (`./wordRule.ts`).
+ */
+export type WordRange = { min: number | null; max: number | null };
 
 /**
  * One labelled box of a written answer made of several (Technical AI Safety
@@ -611,8 +619,14 @@ export type TaskBlock = {
   linkLabel: string;
   /** The question the short answer answers; "" when it asks for none. */
   question: string;
-  /** The most words the short answer takes (1 to 300), or null when it asks for none. */
+  /** The most words the short answer takes (1 to 300), or null when it says no most. */
   answerWords: number | null;
+  /**
+   * The fewest words the short answer takes (1 to 300, no more than its most
+   * when it has one). No key when it says no fewest, as on every task stored
+   * before a fewest could be set.
+   */
+  answerFewest?: number;
   /** Only a Google Drive or Google Docs address is taken for its link. */
   driveOnly: boolean;
   /** How long it takes, in whole minutes, or null when nobody has said. */
@@ -1009,14 +1023,45 @@ function readTable(raw: Raw, id: string): TableBlock | null {
   return { id, type: "table", header, rows };
 }
 
+/**
+ * A stored word range: each end a whole number from 1 to the cap, or left
+ * out (absent or null). An end stored as anything else, both ends left out,
+ * or a fewest above the most reads as no range at all, as a range that could
+ * not be read always did.
+ */
 function readWords(value: unknown): WordRange | null {
   const range = asRaw(value);
   if (!range) return null;
-  const whole = (n: unknown) =>
-    typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= L.maxAnswerWords ? n : null;
-  const min = whole(range.min);
-  const max = whole(range.max);
-  return min !== null && max !== null && min <= max ? { min, max } : null;
+  const end = (n: unknown): number | null | undefined =>
+    n === undefined || n === null
+      ? null
+      : typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= L.maxAnswerWords
+        ? n
+        : undefined;
+  const min = end(range.min);
+  const max = end(range.max);
+  if (min === undefined || max === undefined || (min === null && max === null)) return null;
+  if (min !== null && max !== null && min > max) return null;
+  return { min, max };
+}
+
+/** A task's fewest, as stored: a whole number from 1 to the cap, no more than its most; null for none. */
+function readTaskFewest(value: unknown, most: number | null): number | null {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > L.maxTaskAnswerWords) return null;
+  return most !== null && value > most ? null : value;
+}
+
+/**
+ * What is wrong with a word range, or null: at least one end, each a whole
+ * number from 1 to `cap`, the fewest no more than the most. One check for the
+ * week's paste, its in-place edit and a task's short answer.
+ */
+export function wordRangeProblem(range: WordRange, cap: number): "empty" | "outside" | "backwards" | null {
+  const whole = (n: number | null) => n === null || (Number.isInteger(n) && n >= 1 && n <= cap);
+  if (range.min === null && range.max === null) return "empty";
+  if (!whole(range.min) || !whole(range.max)) return "outside";
+  if (range.min !== null && range.max !== null && range.min > range.max) return "backwards";
+  return null;
 }
 
 function readWrittenAnswer(raw: Raw, id: string, seen: Seen): WrittenAnswerBlock | null {
@@ -1179,6 +1224,8 @@ function readTask(raw: Raw, id: string): TaskBlock | null {
   const closes = TASK_CLOSES.includes(raw.closes as TaskCloses) ? (raw.closes as TaskCloses) : null;
   if (!title || !closes) return null;
   const words = raw.answerWords;
+  const most = typeof words === "number" && Number.isInteger(words) && words >= 1 && words <= L.maxTaskAnswerWords ? words : null;
+  const fewest = readTaskFewest(raw.answerFewest, most);
   return {
     id,
     type: "task",
@@ -1187,8 +1234,9 @@ function readTask(raw: Raw, id: string): TaskBlock | null {
     closes,
     linkLabel: oneLine(raw.linkLabel, L.taskLinkLabel),
     question: oneLine(raw.question, L.taskQuestion),
-    answerWords:
-      typeof words === "number" && Number.isInteger(words) && words >= 1 && words <= L.maxTaskAnswerWords ? words : null,
+    answerWords: most,
+    // No key for none, as every task stored before a fewest could be set reads.
+    ...(fewest !== null ? { answerFewest: fewest } : {}),
     driveOnly: raw.driveOnly === true,
     minutes: readMinutes(raw.minutes),
   };
@@ -1678,7 +1726,7 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
       }
       if (block.boxes.length > 0 && block.words) out.push(`${where}: a word range is counted over one box, so an answer in boxes has none.`);
       proseProblems(where, block.guidance, out);
-      if (block.words && (block.words.min < 1 || block.words.min > block.words.max || block.words.max > L.maxAnswerWords)) {
+      if (block.words && wordRangeProblem(block.words, L.maxAnswerWords) !== null) {
         out.push(`${where}: the word range has to run from a smaller number to a larger one, at most ${L.maxAnswerWords}.`);
       }
       minutesProblems(where, block.minutes ?? null, out);
@@ -1773,12 +1821,17 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
       tooLong(where, "the words over its link", block.linkLabel, L.taskLinkLabel, out);
       tooLong(where, "the question for its short answer", block.question, L.taskQuestion, out);
       if (closesWithLink(block.closes) && !block.linkLabel) out.push(`${where} asks for a link: give the box a label.`);
-      if (closesWithAnswer(block.closes)) {
-        if (!block.question) out.push(`${where} asks for a short answer: give it a question.`);
-        if (block.answerWords === null) out.push(`${where} asks for a short answer: say the most words it takes.`);
-      }
+      // A short answer may say its fewest words, its most, both or neither.
+      if (closesWithAnswer(block.closes) && !block.question) out.push(`${where} asks for a short answer: give it a question.`);
       if (block.answerWords !== null && (!Number.isInteger(block.answerWords) || block.answerWords < 1 || block.answerWords > L.maxTaskAnswerWords)) {
         out.push(`${where}: a short answer takes at most 1 to ${L.maxTaskAnswerWords} words.`);
+      }
+      if (block.answerFewest !== undefined) {
+        const fewest = wordRangeProblem({ min: block.answerFewest, max: null }, L.maxTaskAnswerWords);
+        if (fewest !== null) out.push(`${where}: a short answer’s fewest words are 1 to ${L.maxTaskAnswerWords}.`);
+        else if (block.answerWords !== null && block.answerFewest > block.answerWords) {
+          out.push(`${where}: a short answer’s fewest words can’t be more than its most.`);
+        }
       }
       minutesProblems(where, block.minutes, out);
       break;

@@ -15,6 +15,9 @@ import type { WeekDue } from "@/lib/courses/weekWork/model";
 import { savedLineWords } from "@/lib/courses/weekWork/words";
 import { YOU_ANSWERED_AN_EARLIER_WORDING, earlierQuestionWords, type AskedWords } from "@/lib/courses/weekEdit/wordsThen";
 import type { ReflectionBlock, ReflectionPrompt } from "@/lib/courses/weekBlocks/model";
+import { wordRuleOf, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { countWords } from "@/lib/courses/writtenAnswers/model";
+import { plainCountWords } from "@/lib/courses/writtenAnswerWords";
 import { REFLECTION_MAX_CHARS } from "@/lib/firestore/courseExercises";
 import styles from "./blockWeek.module.css";
 import { useMemberWrites } from "../memberWrites";
@@ -38,6 +41,11 @@ import EarlierWording from "./EarlierWording";
  * would write over the stored words with the first keystroke. Until the
  * person's own rows have loaded (`loaded`), the stop says so instead, with a
  * way to try again.
+ *
+ * ITS WORDS, ON AN INTAKE'S COURSE (`wordRule`): a count under each box once
+ * something is typed ("12 words"), counted as a written answer is. It is
+ * never stored and never stops anything. On any other course, no count, as
+ * it always was.
  *
  * AN EARLIER WORDING. Where a prompt has been reworded since the person
  * first wrote to it (`askedThen`, from their own rows' route), "You answered
@@ -79,6 +87,8 @@ type Props = {
   askedThen?: Readonly<Record<string, AskedWords>>;
   /** Hands each stored row back to the page, so its counts move as the box saves. */
   onSaved: (row: ExerciseResponseWire) => void;
+  /** The course's word rule, from the page's payload; the combined form's when none is given. */
+  wordRule?: WordRule;
 };
 
 export default function ReflectStop({
@@ -96,8 +106,10 @@ export default function ReflectStop({
   now,
   askedThen,
   onSaved,
+  wordRule,
 }: Props) {
   const showBoxes = ownBoxes && loaded;
+  const counted = wordRuleOf(wordRule) === "intake";
   return (
     <section className={styles.reflect} aria-label={REFLECT}>
       <p className={styles.reflectLabel} aria-hidden="true">
@@ -124,6 +136,7 @@ export default function ReflectStop({
             now={now}
             canWrite={canWrite}
             earlier={earlierQuestionWords(askedThen?.[prompt.id], prompt.text)}
+            counted={counted}
             onSaved={onSaved}
           />
         ) : (
@@ -152,6 +165,7 @@ function ReflectionBox({
   now,
   canWrite,
   earlier,
+  counted,
   onSaved,
 }: {
   prompt: ReflectionPrompt;
@@ -165,6 +179,8 @@ function ReflectionBox({
   canWrite: boolean;
   /** The prompt's words when the person first wrote to it, where they differ from today's; else null. */
   earlier: string | null;
+  /** A count of words under the box once something is typed (an intake's course). */
+  counted: boolean;
   onSaved: (row: ExerciseResponseWire) => void;
 }) {
   const fieldId = useId();
@@ -219,6 +235,8 @@ function ReflectionBox({
   const pending = touched && value.trim() !== stored.trim();
   // Nothing is kept in "See it as", so nothing there says it was saved.
   const showSaved = writes.keeps && saver.state !== "error" && !pending && stored.trim() !== "";
+  // A count, in words, never stored and never stopping anything: shown once something is typed.
+  const words = counted ? countWords(value) : 0;
 
   return (
     <div className={styles.prompt}>
@@ -250,6 +268,7 @@ function ReflectionBox({
           </span>
         ) : null}
       </p>
+      {words > 0 && <p className={styles.boxCount}>{plainCountWords(words)}</p>}
       {/* When it was saved, and once the session has started whether that was before it or how long after. */}
       {writes.keeps && !pending && stored.trim() && savedAt && <p className={styles.boxWhen}>{savedLineWords(new Date(savedAt), due, now)}</p>}
       {stored.trim() && <EarlierWording label={YOU_ANSWERED_AN_EARLIER_WORDING} words={earlier} />}

@@ -133,13 +133,16 @@ describe("2. a save sends only the fields whose boxes changed", () => {
     });
   });
 
-  test("a written answer: a new range as two numbers, none as null, and a range that isn't two whole numbers is refused before anything is sent", () => {
+  // CHANGED ON PURPOSE: a word range may now hold one end alone, so a box left empty beside a whole number is
+  // that end alone and no longer refused (it pinned ["200", ""] as refused).
+  test("a written answer: a new range as two numbers or one end alone, none as null, and a box that isn't a whole number is refused before anything is sent", () => {
     const stored = fieldsOf("wa-1");
     const draft = page.draftOf(stored);
     assert.deepEqual([draft.fields.min, draft.fields.max], ["200", "300"]);
     assert.deepEqual(page.changesOf(stored, { ...draft, fields: { ...draft.fields, max: "400" } }), { fields: { words: { min: 200, max: 400 } } });
     assert.deepEqual(page.changesOf(stored, { ...draft, fields: { ...draft.fields, min: "", max: "" } }), { fields: { words: null } });
-    for (const [min, max] of [["200", ""], ["two hundred", "300"], ["200.5", "300"], ["-1", "300"]]) {
+    assert.deepEqual(page.changesOf(stored, { ...draft, fields: { ...draft.fields, max: "" } }), { fields: { words: { min: 200, max: null } } });
+    for (const [min, max] of [["two hundred", "300"], ["200.5", "300"], ["-1", "300"], ["200", "lots"]]) {
       assert.deepEqual(page.changesOf(stored, { ...draft, fields: { ...draft.fields, min, max } }), { error: EDIT_REFUSAL.wordsShape }, `${min} to ${max}`);
     }
     assert.deepEqual(page.changesOf(stored, { ...draft, fields: { ...draft.fields, due: "before", question: "Will it?" } }), {

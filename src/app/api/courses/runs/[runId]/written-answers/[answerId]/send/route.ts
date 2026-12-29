@@ -7,7 +7,9 @@ import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
 import { weekWorkWire, type WeekWorkWire } from "@/lib/courses/weekWork/model";
 import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, weekStateIn } from "@/lib/courses/weekWork/own";
 import { lastSentAt } from "@/lib/courses/weekWork/versions";
-import { NOTHING_TO_SEND, SEND_FAILED, closedWords, notDoneWords } from "@/lib/courses/weekWork/words";
+import { stopsSending, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { NOTHING_TO_SEND, SEND_FAILED, closedWords, stoppedSendWords } from "@/lib/courses/weekWork/words";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { answerPiece, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
 import { writtenAnswerWire, type WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
 import { ANSWER_NOT_HERE } from "@/lib/courses/writtenAnswerWords";
@@ -28,7 +30,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * Nobody sends for anybody else.
  *
  * WHAT (the week stays open, privacy v17's "Changing your work"): the
- * answer's words as they stand, with words in it and within its word limit.
+ * answer's words as they stand, with words in it, held to its words by the
+ * course's rule (`weekBlocks/wordRule.ts`, `wordRuleOfRun`): on an intake's
+ * course at least its fewest, and over its most is sent; on any other course
+ * no more than its most, as always.
  * Sending stamps `firstSentAt` the first time, with `submittedAt` (as every
  * reader of answers sent reads), and `sentAt` every time. It closes nothing:
  * the writer may change it and send it again until the programme closes.
@@ -108,6 +113,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   const ref = db.collection("courseExerciseResponses").doc(exerciseResponseId(runId, actor.uid, weekId, answerId));
   const now = new Date();
   const logged = { runId, uid: actor.uid, weekId, weekNumber, itemKind: "writtenAnswer" as const, itemId: answerId };
+  // The course's word rule, read only for an answer with a fewest or a most to be held to.
+  let rule: WordRule = "combined";
+  if (answer.words) {
+    try {
+      rule = await wordRuleOfRun(db, runId);
+    } catch (err) {
+      console.error("[courses send answer] word rule unread", runId, err);
+      return NextResponse.json({ error: SEND_FAILED }, { status: 500 });
+    }
+  }
 
   let sent: SendAnswerAnswer;
   try {
@@ -124,9 +139,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       }
       const record = readWrittenAnswer(data);
       if (record.words === 0) throw new SendRefusal(NOTHING_TO_SEND, 409);
-      // An answer over its word limit cannot be sent.
-      if (answer.words && record.words > answer.words.max) {
-        throw new SendRefusal(notDoneWords({ kind: "overLimit", words: record.words, limit: answer.words.max }), 409);
+      // Its words, by the course's rule: under the fewest on an intake's course, over the most on any other.
+      const stand = wordsAgainst(record.words, answer.words);
+      if ((stand.kind === "under" || stand.kind === "over") && stopsSending(stand, rule)) {
+        throw new SendRefusal(stoppedSendWords(stand), 409);
       }
       const work = weekWorkWire(standing.state, now);
       const last = lastSentAt(answerPiece(record));

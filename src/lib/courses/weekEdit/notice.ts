@@ -97,8 +97,14 @@ export function tellChoices(audiences: TellAudiences, weekNumber: number, progra
  * for a paste or a restore, that the week was updated: that everything
  * ticked or written is kept, and, when the save's record shows it took out
  * items people had ticked or answered, that what was on them no longer shows.
+ *
+ * NONE (null) for a save that changed a written answer's word range alone
+ * and left it with one end (only a fewest, or only a most): a notice has
+ * words for a range with both ends ("now asks for 200 to 300 words") and for
+ * none, and no others yet. Telling about such a save offers nobody
+ * (`TELL_REFUSAL.oneEnd`).
  */
-export function letterFor(save: WeekSaveDoc, weekNumber: number): NoticeLetter {
+export function letterFor(save: WeekSaveDoc, weekNumber: number): NoticeLetter | null {
   const change = save.change;
   const part = save.partNumber;
   if (save.kind === "edit" && change) {
@@ -112,7 +118,12 @@ export function letterFor(save: WeekSaveDoc, weekNumber: number): NoticeLetter {
         return NOTICE_LETTERS.reflection(weekNumber, part, reworded?.after ?? "");
       }
       case "writtenAnswer":
-        if (change.changed.length === 1 && change.changed[0] === "words") return NOTICE_LETTERS.range(weekNumber, part, change.words.after);
+        if (change.changed.length === 1 && change.changed[0] === "words") {
+          const after = change.words.after;
+          if (after === null) return NOTICE_LETTERS.range(weekNumber, part, null);
+          if (after.min === null || after.max === null) return null;
+          return NOTICE_LETTERS.range(weekNumber, part, { min: after.min, max: after.max });
+        }
         return NOTICE_LETTERS.question(weekNumber, part);
       default:
         return NOTICE_LETTERS.week(weekNumber, part);

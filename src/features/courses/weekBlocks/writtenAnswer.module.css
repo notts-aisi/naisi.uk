@@ -124,6 +124,28 @@
   font-weight: 700;
 }
 
+/* Over the most on an intake's course: a suggestion, so amber, never the
+   danger colour. The words say it ("340 words, aim for 300 or fewer"), so the
+   colour is never the only signal; they may wrap. */
+.countAmber {
+  margin: 6px 0 0;
+  font-family: var(--font-meta);
+  font-size: var(--text-xs);
+  letter-spacing: 0.01em;
+  color: var(--color-warning);
+  font-weight: 700;
+  text-align: end;
+}
+
+/* The answer's word range, drawn once by the page ("200 to 300 words"). */
+.range {
+  margin: 0;
+  font-family: var(--font-meta);
+  font-size: var(--text-xs);
+  letter-spacing: 0.01em;
+  color: var(--color-text-soft);
+}
+
 .line,
 .lineStrong {
   margin: 0;

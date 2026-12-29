@@ -1,6 +1,7 @@
 import { allBlocks, partsOf, type ChooseOneBlock, type WeekBlock } from "../weekBlocks/model";
 import { handInIdsOf, handInsOf, isCounted, noNeeds, taskDone, type DoneState, type TaskNeeds } from "../weekBlocks/progress";
 import { drawnInSections } from "../weekBlocks/sections";
+import { stopsSending, wordsAgainst, type WordRule } from "../weekBlocks/wordRule";
 import type { DueBy, WeekDue } from "./sessionDue";
 import { asIfGiven, type WaitingPart } from "./waiting";
 
@@ -426,12 +427,18 @@ export function packNameOf(block: ChooseOneBlock): string {
  * WHAT ISN'T DONE, in page order: readings and steps This week's tasks count
  * that are not ticked, the person's pack, each reflection, the fill-in boxes
  * and the written answer left empty, a talk they have not marked themselves
- * ready for, a task not finished, a link box with no link, and an answer over
- * its word limit. Empty when everything is
+ * ready for, a task not finished, a link box with no link, and, on a combined
+ * form's course, an answer over its word limit. Empty when everything is
  * done. A week's Submit sends everything else as it is ("Submit anyway"), but
- * never an answer over its limit.
+ * never an answer over its limit there.
+ *
+ * BY THE COURSE'S WORD RULE (`rule`, `weekBlocks/wordRule.ts`; the combined
+ * form's when none is given). On an intake's course over the most stops
+ * nothing, so it is never listed; an answer under its fewest is an answer
+ * not sent yet, which is what the reminders already say of it
+ * (`WeekLeft.notSent`), so nothing new is listed for it either.
  */
-export function weekCheck(blocks: readonly WeekBlock[], tasks: readonly TaskNeeds[], state: CheckState): NotDone[] {
+export function weekCheck(blocks: readonly WeekBlock[], tasks: readonly TaskNeeds[], state: CheckState, rule: WordRule = "combined"): NotDone[] {
   const everything = allBlocks(blocks);
   const counted = tasks.filter(isCounted);
   const ticks = new Set(counted.flatMap((needs) => needs.tickIds));
@@ -474,7 +481,8 @@ export function weekCheck(blocks: readonly WeekBlock[], tasks: readonly TaskNeed
       const boxes = block.boxes.length;
       if (answer.words === 0) out.push({ kind: "answer", emptyBoxes: boxes, boxes });
       else if (boxes > 0 && answer.emptyBoxes > 0) out.push({ kind: "answer", emptyBoxes: answer.emptyBoxes, boxes });
-      if (block.words !== null && answer.words > block.words.max) out.push({ kind: "overLimit", words: answer.words, limit: block.words.max });
+      const stand = wordsAgainst(answer.words, block.words);
+      if (stand.kind === "over" && stopsSending(stand, rule)) out.push({ kind: "overLimit", words: answer.words, limit: stand.most });
     } else if (block.type === "cases" && talks.has(block.id) && !(state.isReady ? state.isReady(block.id) : false)) {
       out.push({ kind: "talk" });
     } else if (block.type === "task" && !state.isHandedIn(block.id)) {

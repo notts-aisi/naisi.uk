@@ -1,6 +1,8 @@
 import { namesAnd } from "@/lib/courses/writtenAnswerWords";
 import { minutesInTime, simpleTime } from "./minutes";
+import { closesWithAnswer, type PartBlock, type WeekBlock } from "./model";
 import type { SectionCloses, SectionRow } from "./sections";
+import { taskWordRange, type WordRule } from "./wordRule";
 
 /**
  * THE WORDS OF A WEEK IN SECTIONS, as a participant reads them: "Section 2",
@@ -126,4 +128,60 @@ export function sectionListLineWords(time: string, due: string | null): string {
   if (!due) return time;
   if (!time) return due;
   return `${time} · ${due.charAt(0).toLowerCase()}${due.slice(1)}`;
+}
+
+// ---------------------------------------------------------------------------
+// A word range said once
+// ---------------------------------------------------------------------------
+
+const DASH = String.fromCharCode(0x2013);
+const RANGE = `(?:\\d+\\s*(?:to|-|${DASH})\\s*\\d+|at\\s+least\\s+\\d+|up\\s+to\\s+\\d+)\\s*words?`;
+const RANGE_FIRST = new RegExp(`^${RANGE}(?:\\s*[,;·]\\s*(.*))?$`, "i");
+const RANGE_LAST = new RegExp(`^(.*?)\\s*[,;·]\\s*${RANGE}$`, "i");
+
+/**
+ * A section's written time with the word range it opens or ends with left
+ * out, for a page that says the range on the answer itself: "200 to 300
+ * words, about 30 minutes" is "About 30 minutes"; "About 20 minutes · up to
+ * 300 words" is "About 20 minutes"; "200 to 300 words" alone is "". Words with
+ * no range at either end are kept exactly as written.
+ */
+export function timeWithoutWordRange(time: string): string {
+  const text = time.trim();
+  const first = RANGE_FIRST.exec(text);
+  const rest = first ? (first[1] ?? "") : (RANGE_LAST.exec(text)?.[1] ?? null);
+  if (rest === null) return time;
+  const kept = rest.trim();
+  return kept ? kept.charAt(0).toUpperCase() + kept.slice(1) : "";
+}
+
+/** Whether a section holds a written answer with a word range, or a task whose short answer has a fewest or a most. */
+export function carriesWordSetting(part: PartBlock): boolean {
+  return part.blocks.some(
+    (child) =>
+      (child.type === "writtenAnswer" && child.words !== null) ||
+      (child.type === "task" && closesWithAnswer(child.closes) && taskWordRange(child) !== null),
+  );
+}
+
+/**
+ * THE WEEK AS ITS PAGE DRAWS A SECTION'S TIME, ON AN INTAKE'S COURSE: where
+ * a section holds an answer that carries its words (`carriesWordSetting`),
+ * the page says the range on the answer, so the section's time leaves it out
+ * (`timeWithoutWordRange`) wherever it is drawn: This week's list, the
+ * section's head, the phone's section button, the programme page's card.
+ * Nothing stored is rewritten: this is how the page reads the stored words.
+ * On any other course (`rule` "combined") the week as stored, the same array.
+ */
+export function rangeSaidOnce(blocks: WeekBlock[], rule: WordRule): WeekBlock[] {
+  if (rule !== "intake") return blocks;
+  let changed = false;
+  const out = blocks.map((block) => {
+    if (block.type !== "part" || !block.time || !carriesWordSetting(block)) return block;
+    const time = timeWithoutWordRange(block.time);
+    if (time === block.time) return block;
+    changed = true;
+    return { ...block, time };
+  });
+  return changed ? out : blocks;
 }

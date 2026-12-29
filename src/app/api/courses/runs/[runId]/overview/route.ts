@@ -43,7 +43,7 @@ import type { When } from "@/lib/courses/weekBlocks/model";
 import { taskSubject, type TaskNeeds } from "@/lib/courses/weekBlocks/progress";
 import { thisWeekRows, type ThisWeekEntry } from "@/lib/courses/weekBlocks/thisWeekRows";
 import type { SectionCloses } from "@/lib/courses/weekBlocks/sections";
-import { sectionTimeWords } from "@/lib/courses/weekBlocks/sectionWords";
+import { rangeSaidOnce, sectionTimeWords } from "@/lib/courses/weekBlocks/sectionWords";
 import { taskLabelWords } from "@/lib/courses/memberPageWords";
 import { findCase, talksOf } from "@/lib/courses/packsAndCases/model";
 import { NO_PICKS, readOwnPacksAndCases, type OwnPicks } from "@/lib/courses/packsAndCases/readers";
@@ -51,6 +51,8 @@ import { handOutOf } from "@/lib/courses/weekWork/handOut";
 import { NOTHING_GIVEN_OUT, givenOutOf, waitingParts, waitingPartsIn, type WaitingPart } from "@/lib/courses/weekWork/waiting";
 import type { HandOut } from "@/lib/courses/weekWork/waitingWords";
 import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import type { WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { NO_GROUP } from "@/lib/courses/weekWork/sessionDue";
 import type { WeekWorkWire } from "@/lib/courses/weekWork/model";
 import { sessionSourceFor, ownWeekWires } from "@/lib/courses/weekWork/readers";
@@ -708,6 +710,14 @@ export type OverviewPayload = {
    */
   leadFirstName: string | null;
   /**
+   * The course's word rule (`wordRuleOfRun`, `weekBlocks/wordRule.ts`): on an
+   * intake's course a written answer's and a task's short answer's fewest
+   * stops a send and their most is a suggestion, and the page says a range
+   * once, on the answer; on any other course, the rule there always was. A
+   * read that fails answers the combined form's.
+   */
+  wordRule: WordRule;
+  /**
    * The crest the run's page shows beside its name: `crestForRun`'s answer
    * (the programme that names the run, else its course's), or null for the
    * NAISI emblem. Only the key travels.
@@ -1256,6 +1266,8 @@ async function beforeGroupsPayload(
   const course = thisWeekCourseOf(courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null);
   const week = weekSnap.exists ? normalizeCourseWeek(weekSnap.id, weekSnap.data() ?? {}) : null;
   const work = await ownWorkOf(db, ownAnswerSnap.docs, actor.uid, run.id, true);
+  // The course's word rule. A read that fails answers the combined form's.
+  const wordRule = await wordRuleOfRun(db, run.id).catch((): WordRule => "combined");
   // Where their week 1 stands: with no group there is no session, and nothing of theirs is late; it closes with the programme.
   const weekWork =
     week && Array.isArray(week.blocks)
@@ -1268,6 +1280,7 @@ async function beforeGroupsPayload(
     week,
     programme,
     leadFirstName: await runLeadFirstName(db, run.id, programme),
+    wordRule,
     shownCrest: shownCrests.get(run.id) ?? null,
     thisWeekCourse: course,
     work,
@@ -1289,6 +1302,7 @@ export function beforeGroupsPayloadOf(input: {
   week: ReturnType<typeof normalizeCourseWeek> | null;
   programme: { shortName: string; kind: ProgrammeKind; leadFirstName: string | null } | null;
   leadFirstName: string | null;
+  wordRule: WordRule;
   shownCrest: ShownCrest;
   thisWeekCourse: ThisWeekCourse;
   work: OwnWork;
@@ -1330,7 +1344,7 @@ export function beforeGroupsPayloadOf(input: {
             // own rule below, feedback on their written answer is their
             // group's facilitators' to give.
             thisWeek: Array.isArray(week.blocks)
-              ? thisWeekPayload(week.blocks, week.id, thisWeekCourse, work, NO_PICKS, "facilitators", () => null)
+              ? thisWeekPayload(rangeSaidOnce(week.blocks, input.wordRule), week.id, thisWeekCourse, work, NO_PICKS, "facilitators", () => null)
               : null,
             // A pack is given out at a session and picked until one starts,
             // and nobody through week 1's door has a group or a session yet.
@@ -1346,6 +1360,7 @@ export function beforeGroupsPayloadOf(input: {
     askToSwapPicked: [],
     programme: programme ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName } : null,
     leadFirstName: input.leadFirstName,
+    wordRule: input.wordRule,
     shownCrest: input.shownCrest,
     forkedWeekIds: [],
     enrolment: null,
@@ -1640,6 +1655,8 @@ export async function GET(
   // and only their own: `uid` is the session's.
   // Equalities on (uid, runId), the existing composite.
   const readsOwnAnswers = liveEnrolment?.role === "learner";
+  // The course's word rule, read beside everything below. A read that fails answers the combined form's.
+  const wordRuleRead = wordRuleOfRun(db, runId).catch((): WordRule => "combined");
   const [userDocs, weekEntries, ownRegisterDocs, programme, ownAnswerSnap, courseSnap, shownCrests] = await Promise.all([
     facilitatorUids.length
       ? db.getAll(...facilitatorUids.map((uid) => db.collection("users").doc(uid)))
@@ -1828,8 +1845,10 @@ export async function GET(
   const ownLearnerGroupFacilitators =
     (liveEnrolment?.role === "learner" && liveEnrolment.groupId ? groups.find((g) => g.id === liveEnrolment.groupId) : null)
       ?.facilitatorUids ?? [];
+  const wordRule = await wordRuleRead;
   for (const entry of weeks) {
     weekEntryFacts(entry, blocksByWeekId.get(entry.id), {
+      wordRule,
       work: ownWork.get(entry.id) ?? null,
       takesPart: readsOwnPicks,
       ownWork: work,
@@ -1959,6 +1978,7 @@ export async function GET(
       ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName }
       : null,
     leadFirstName: await runLeadFirstName(db, run.id, programme),
+    wordRule,
     shownCrest: shownCrests.get(run.id) ?? null,
     forkedWeekIds,
     ...(forkedWeekGroups ? { forkedWeekGroups } : {}),
@@ -2050,6 +2070,8 @@ export function weekEntryFacts(
   entry: OverviewPayload["weeks"][number],
   blocks: WeekBlock[] | undefined,
   ctx: {
+    /** The course's word rule: on an intake's course, a section's drawn time leaves out a range its answer says (`rangeSaidOnce`). */
+    wordRule: WordRule;
     /** Where the caller's own week stands, or null. */
     work: WeekWorkWire | null;
     /** The caller takes part: a learner on the run, or a facilitator of one of its live groups. */
@@ -2083,7 +2105,7 @@ export function weekEntryFacts(
   if (given.packs.length + given.cases.length > 0) entry.handOut = handOutOf(ctx.hasGroup ? ctx.dueSessions : [], entry.weekNumber, now);
   if (!blocks) return;
   entry.thisWeek = thisWeekPayload(
-    blocks,
+    rangeSaidOnce(blocks, ctx.wordRule),
     entry.id,
     ctx.thisWeekCourse,
     ctx.ownWork,

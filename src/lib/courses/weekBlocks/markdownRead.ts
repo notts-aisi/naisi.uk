@@ -32,11 +32,14 @@ import {
   type TopBlock,
   type When,
   type WeekBlock,
+  type WordRange,
   type WrittenAnswerBlock,
+  wordRangeProblem,
 } from "./model";
 import { dueLineWhen, isMarkAttempt } from "./markdownWrite";
 import { canonicalRuns, runsText, safeLinkUrl, safeSourceUrl, type CodeEnds, type Prose, type Run, type TableCell } from "./prose";
 import { choiceBlocks, type ChooserRule } from "./whoChooses";
+import { rangeIn } from "./wordRule";
 
 /**
  * READING A WEEK'S MARKDOWN INTO BLOCKS. The contract is
@@ -420,13 +423,10 @@ function isTime(text: string): boolean {
   return /\b(?:minutes?|mins?|hours?|hrs?|days?|weeks?)\b/i.test(text) && text.length <= L.partTime;
 }
 
-/** A word range ("250 to 350 words"). */
-function wordsIn(text: string): { min: number; max: number } | null {
-  const found = new RegExp(`(\\d+)\\s*(?:to|-|${String.fromCharCode(0x2013)})\\s*(\\d+)\\s*words`, "i").exec(text);
-  if (!found) return null;
-  const min = Number(found[1]);
-  const max = Number(found[2]);
-  return min >= 1 && min <= max && max <= L.maxAnswerWords ? { min, max } : null;
+/** A word range a written answer can have ("250 to 350 words", "at least 200 words", "up to 300 words"; `rangeIn`). */
+function wordsIn(text: string): WordRange | null {
+  const found = rangeIn(text);
+  return found && wordRangeProblem(found, L.maxAnswerWords) === null ? found : null;
 }
 
 /** A date as a source line writes it: a year, perhaps with a month. */
@@ -839,8 +839,12 @@ function endsNewKindWords(token: Token): boolean {
 /** The lines under a Task or a Link box line that set it, each opened by its bold label. */
 const NEW_KIND_SETTING = /^(settings|label on the link box|question for the short answer)\s*:$/i;
 
-/** "a link and a short answer of up to 80 words": what finishes a task, and the most words its answer takes. */
-const CLOSES_WORDS = /^(a tick|a link|a short answer|a link and a short answer)(?:\s+of\s+up\s+to\s+(\d+)\s+words?)?$/i;
+/**
+ * "a link and a short answer of up to 80 words": what finishes a task, and the
+ * words its answer takes, after "of" in a word range's three shapes ("of 50 to
+ * 80 words", "of at least 50 words", "of up to 80 words"; `rangeIn`).
+ */
+const CLOSES_WORDS = /^(a tick|a link|a short answer|a link and a short answer)(?:\s+of\s+((?:\d+\s*(?:to|-|\u2013)\s*\d+|at\s+least\s+\d+|up\s+to\s+\d+)\s+words?))?$/i;
 
 const CLOSES_OF: Record<string, TaskCloses> = {
   "a tick": "tick",
@@ -1384,6 +1388,7 @@ class Reader {
     const what = opened.kind === "task" ? "A Task" : "A Link box";
     let closes: TaskCloses | null = null;
     let answerWords: number | null = null;
+    let answerFewest: number | null = null;
     let driveOnly = false;
     let minutes: number | null = null;
     let linkLabel = "";
@@ -1406,7 +1411,9 @@ class Reader {
         const time = /^(\d{1,3})\s+minutes?$/i.exec(segment);
         if (closing && opened.kind === "task") {
           closes = CLOSES_OF[closing[1].toLowerCase()];
-          answerWords = closing[2] ? Number(closing[2]) : null;
+          const range = closing[2] ? rangeIn(closing[2]) : null;
+          answerWords = range ? range.max : null;
+          answerFewest = range ? range.min : null;
         } else if (/^google drive or docs only$/i.test(segment)) {
           driveOnly = true;
         } else if (/^any site$/i.test(segment)) {
@@ -1455,6 +1462,8 @@ class Reader {
         linkLabel,
         question,
         answerWords,
+        // No key for none, as the store reads a task with no fewest.
+        ...(answerFewest !== null ? { answerFewest } : {}),
         driveOnly,
         minutes,
       },
@@ -1866,7 +1875,7 @@ class Reader {
    * Boxes that carry ids are boxes whatever else is said, so a word range
    * beside them is kept, for the check to refuse.
    */
-  writtenAnswerFrom(question: readonly Token[], guidance: readonly Token[], words: { min: number; max: number } | null, where: string): WrittenAnswerBlock {
+  writtenAnswerFrom(question: readonly Token[], guidance: readonly Token[], words: WordRange | null, where: string): WrittenAnswerBlock {
     let boxes: AnswerBox[] = [];
     let promptTokens = [...question];
     for (let listAt = question.length - 1; listAt >= 0; listAt -= 1) {

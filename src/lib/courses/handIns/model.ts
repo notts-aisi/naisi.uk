@@ -3,6 +3,7 @@ import { answerLinkTarget } from "@/lib/answers/answerLink";
 import { linkProblem as applicationLinkProblem } from "@/lib/applications/intakes/apply/answers";
 import { EXERCISE_LIMITS, TASK_ANSWER_MAX_CHARS } from "@/lib/firestore/courseExercises";
 import { closesWithAnswer, closesWithLink, type LinkBoxBlock, type TaskBlock } from "../weekBlocks/model";
+import { stopsSending, taskWordRange, wordsAgainst, type WordRule } from "../weekBlocks/wordRule";
 
 /**
  * A PERSON'S OWN TASK AND LINK BOX, AS ARITHMETIC: whether a link is one the
@@ -66,15 +67,25 @@ export type FinishProblem =
   | { kind: "missing"; link: boolean; answer: boolean }
   | { kind: "link"; problem: LinkProblem }
   | { kind: "overWords"; words: number; most: number }
+  /** Under the fewest, on an intake's course. */
+  | { kind: "underWords"; words: number; fewest: number }
   /** An answer longer than the store keeps. */
   | { kind: "tooLong" };
 
 /**
  * Whether a task, holding this link and this answer, can be finished: a tick
  * asks for nothing; a link asks for a link the box takes; a short answer asks
- * for words, no more than the task's most. Null when it can be.
+ * for words, held to the task's fewest and most by the course's word rule
+ * (`weekBlocks/wordRule.ts`; the combined form's when none is given): on an
+ * intake's course at least its fewest, and over its most finishes; on any
+ * other course no more than its most, as always. Null when it can be.
  */
-export function finishProblem(task: Pick<TaskBlock, "closes" | "driveOnly" | "answerWords">, linkUrl: string, text: string): FinishProblem | null {
+export function finishProblem(
+  task: Pick<TaskBlock, "closes" | "driveOnly" | "answerWords" | "answerFewest">,
+  linkUrl: string,
+  text: string,
+  rule: WordRule = "combined",
+): FinishProblem | null {
   const wantsLink = closesWithLink(task.closes);
   const wantsAnswer = closesWithAnswer(task.closes);
   const link = linkUrl.trim();
@@ -88,8 +99,9 @@ export function finishProblem(task: Pick<TaskBlock, "closes" | "driveOnly" | "an
   }
   if (wantsAnswer) {
     if (answer.length > TASK_ANSWER_MAX_CHARS) return { kind: "tooLong" };
-    const words = countAnswerWords(answer);
-    if (task.answerWords !== null && words > task.answerWords) return { kind: "overWords", words, most: task.answerWords };
+    const stand = wordsAgainst(countAnswerWords(answer), taskWordRange(task));
+    if (stand.kind === "under" && stopsSending(stand, rule)) return { kind: "underWords", words: stand.words, fewest: stand.fewest };
+    if (stand.kind === "over" && stopsSending(stand, rule)) return { kind: "overWords", words: stand.words, most: stand.most };
   }
   return null;
 }

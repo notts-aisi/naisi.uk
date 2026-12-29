@@ -34,7 +34,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *
  * Only about a save to a published week, only about the newest save (what
  * the week says now), only once per save, never to the person pressing and
- * never with a meeting link. A notice (docs/notifications.md): the
+ * never with a meeting link. Never about a save that left a written answer's
+ * word range with one end alone, which a notice has no words for
+ * (`letterFor` gives none): the preview offers nobody, with why, and a press
+ * for a notice or a test is refused. A notice (docs/notifications.md): the
  * `course-run` surface's marker and receipt, no unsubscribe link, under the
  * lane's caps (3 an hour per presser and choice, 10 a day per week, and 10 a
  * day for the run across every week for the two choices that reach everyone
@@ -92,15 +95,18 @@ export async function GET(req: Request, ctx: Params) {
   const programme = await programmeNameOf(db, loaded);
   const audiences = await tellAudiences(db, runId, weekId, blocks, actor.uid);
   const letter = letterFor(save, loaded.weekNumber);
+  // A save a notice has no words for offers nobody, and says why.
+  const choices = tellChoices(audiences, loaded.weekNumber, programme);
   return NextResponse.json({
     save: { id: save.id, summary: save.summary, line: TELL_WORDS.savedLine(save.summary) },
     live: loaded.week.published === true,
-    // Only the newest save of a published week, not told yet, can be told about.
-    canTell: latest && save.told === null && !audiences.refused,
+    // Only the newest save of a published week, not told yet, that a notice has words for, can be told about.
+    canTell: latest && save.told === null && !audiences.refused && letter !== null,
     told: save.told ? HISTORY_WORDS.told(save.told.count) : null,
     refused: audiences.refused,
-    choices: tellChoices(audiences, loaded.weekNumber, programme),
-    letter: { subject: letter.subject, lines: letter.lines },
+    nobodyOnly: letter === null ? TELL_REFUSAL.oneEnd : null,
+    choices: letter === null ? choices.filter((choice) => choice.audience === "nobody") : choices,
+    letter: letter ? { subject: letter.subject, lines: letter.lines } : { subject: "", lines: [] },
   });
 }
 
@@ -148,6 +154,8 @@ export async function POST(req: Request, ctx: Params) {
   const senderName = actorSnap.exists ? displayNameOf(actorData) : actor.displayName?.trim() || "NAISI member";
   const programme = await programmeNameOf(db, loaded);
   const letter = letterFor(save, loaded.weekNumber);
+  // No words for this save: nobody is told, not even in a test.
+  if (letter === null) return NextResponse.json({ error: TELL_REFUSAL.oneEnd }, { status: 400 });
   const message = letterBody(letter, loaded.weekNumber, weekPageUrl(appUrl(), runId, loaded.weekNumber));
   const blocks = staffMessageBlocks(message, senderName, TELL_WORDS.context(loaded.weekNumber, programme));
   const preheader = staffPreheader(message);

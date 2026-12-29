@@ -220,7 +220,8 @@ Most questions have happened before, in some form.
 ```
 
 - A part's brackets hold its time, or for the written answer's part its word
-  range ("250 to 350 words").
+  range ("250 to 350 words", or one end alone: "at least 250 words", "up to
+  350 words").
 - A source line opens with its kind in bold: Read, Watch, Listen, Watch or
   listen, Watch or read, Explore, Notebook. Words before the link are its
   lead. After the link: who, and when, then the time, then a note. A
@@ -303,6 +304,26 @@ Send it to your facilitator by the end of the day before your session.
   `1. **What I bring:** your subject, skills, and anything you've made.`
 - Copied out, it opens with its own line:
   `**Written answer** · 200 to 300 words · due by the end of the day before the session`.
+- A word range has a fewest and a most, either of which may be left out:
+  `200 to 300 words` (both), `at least 200 words` (the fewest alone), `up to
+  300 words` (the most alone). Copy as Markdown writes whichever the answer
+  has, and the paste reads all three back, on the answer's own line and in
+  the part's brackets. A range stored with both ends copies out and pastes
+  back as it always did.
+- WHAT A RANGE DOES depends on the course (`src/lib/courses/weekBlocks/wordRule.ts`,
+  and `wordRuleOfRun` for which rule a run takes). On a course an intake of a
+  per-course term names, the page says the range on the answer itself ("200
+  to 300 words"), so a part's time leaves out a range written there ("200 to
+  300 words, about 30 minutes" reads "About 30 minutes"; nothing stored is
+  rewritten); under the fewest the count says so ("120 of at least 200
+  words") and the answer can't be sent; over the most the count turns amber
+  in words ("340 words, aim for 300 or fewer") and it can still be sent;
+  typing always saves. On every other course (a combined form's), exactly
+  the rule there always was: over the most an answer can't be sent, a week
+  can't be submitted and a sent answer's change isn't saved; under the
+  fewest nothing is refused; no range line, and the count reads "241 words ·
+  250 to 350". On an intake's course a reflection box shows its count too
+  ("12 words"), never stored and never stopping anything.
 
 What each person writes in it, who reads it and "Late" are
 `src/lib/courses/writtenAnswers/`: `access.ts` is the one gate and `model.ts`
@@ -362,8 +383,13 @@ From the news or a film. Leave a link to it here.
 ```
 
 - What finishes a task is one of four: `a tick`, `a link`, `a short answer`,
-  `a link and a short answer`, with `of up to N words` (at most 300) for an
-  answer. Then `Google Drive or Docs only` when only those two sites are
+  `a link and a short answer`, with the words its answer takes after `of`
+  (each at most 300): `of up to 80 words` (its most), `of 50 to 80 words`
+  (its fewest and its most), `of at least 50 words` (its fewest), or nothing
+  for neither. A short answer no longer has to say its most. On an intake's
+  course Finish waits for the fewest and over the most is a suggestion; on
+  every other course Finish is refused over the most, as always, and a
+  fewest stops nothing. Then `Google Drive or Docs only` when only those two sites are
   taken (`any site` otherwise, on a link box), and its minutes.
 - What follows a task's settings, up to the next block, is what to do.
   What follows a link box's is the one line under its label. Only a block's

@@ -7,7 +7,9 @@ import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
 import { weekAsksForWriting, weekWorkState, weekWorkWire, type WeekWorkWire } from "@/lib/courses/weekWork/model";
 import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, weekStateIn, weekWorkRef } from "@/lib/courses/weekWork/own";
 import { lastSentAt } from "@/lib/courses/weekWork/versions";
-import { NOTHING_TO_SUBMIT, NOT_A_SUBMIT_WEEK, closedWords, notDoneWords } from "@/lib/courses/weekWork/words";
+import { stopsSending, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { NOTHING_TO_SUBMIT, NOT_A_SUBMIT_WEEK, closedWords, stoppedSendWords } from "@/lib/courses/weekWork/words";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { isReflectionResponse, exerciseResponseId } from "@/lib/firestore/courseExercises";
 import { answerPiece, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -32,9 +34,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * It SENDS every written answer of the week that has words and has not been
  * sent as it stands (never sent, or changed since it was last sent), as the
  * answer's own Send would: `firstSentAt` (with `submittedAt`) the first time,
- * `sentAt` every time, each logged as a send. An answer over the top of its
- * word range stops it, and nothing is written. It CLOSES NOTHING: the week
- * takes work until the programme closes, which alone refuses it.
+ * `sentAt` every time, each logged as a send. An answer its words stop by the
+ * course's rule (`weekBlocks/wordRule.ts`: under its fewest on an intake's
+ * course, over its most on any other) stops it, and nothing is written. It
+ * CLOSES NOTHING: the week takes work until the programme closes, which alone
+ * refuses it.
  *
  * It still stamps the week (`courseWeekWork`: `submittedAt` when, the first
  * time once, how many times) and logs the submit, so `submittedAt` keeps the
@@ -113,6 +117,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
     db.collection("courseExerciseResponses").doc(exerciseResponseId(runId, actor.uid, weekId, answer.id)),
   );
   const now = new Date();
+  // The course's word rule, read only when an answer has a fewest or a most to be held to.
+  let rule: WordRule = "combined";
+  if (answers.some((answer) => answer.words)) {
+    try {
+      rule = await wordRuleOfRun(db, runId);
+    } catch (err) {
+      console.error("[courses submit week] word rule unread", runId, err);
+      return NextResponse.json({ error: "That didn’t submit. Check your connection and try again." }, { status: 500 });
+    }
+  }
 
   let sent: Array<{ id: string; at: string }>;
   let work: WeekWorkWire;
@@ -125,15 +139,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       // Only a closed programme refuses.
       assertWeekTakesWork(standing.state);
       const record = standing.record;
-      // The written answers as they stand: an answer over its word limit stops Submit.
+      // The written answers as they stand: an answer its words stop, by the course's rule, stops Submit.
       const toSend: Array<{ index: number; first: boolean }> = [];
       answers.forEach((answer, index) => {
         const snap = rows[index];
         const data = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;
         if (!data || isReflectionResponse(data) || !isWordCountedAnswer(data) || data.uid !== actor.uid) return;
         const written = readWrittenAnswer(data);
-        if (answer.words && written.words > answer.words.max) {
-          throw new SubmitRefusal(notDoneWords({ kind: "overLimit", words: written.words, limit: answer.words.max }), 409);
+        const stand = wordsAgainst(written.words, answer.words);
+        if ((stand.kind === "under" || stand.kind === "over") && stopsSending(stand, rule)) {
+          throw new SubmitRefusal(stoppedSendWords(stand), 409);
         }
         const last = lastSentAt(answerPiece(written));
         const unsent = last === null || (written.savedAt !== null && written.savedAt.getTime() > last.getTime());

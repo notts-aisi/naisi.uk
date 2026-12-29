@@ -4,8 +4,10 @@ import { isAddressableId } from "@/lib/addressableId";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { finishProblem } from "@/lib/courses/handIns/model";
 import { FINISH_FAILED, ONLY_TAKING_PART, TASK_NOT_HERE, finishProblemWords } from "@/lib/courses/handIns/words";
-import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
+import { closesWithAnswer, isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekTaskBlocks } from "@/lib/courses/weekBlocks/reader";
+import { taskWordRange, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, weekStateIn } from "@/lib/courses/weekWork/own";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import { instantOf } from "@/lib/courses/writtenAnswers/model";
@@ -26,7 +28,9 @@ import { firstWrittenFor } from "@/lib/legal/courseworkUseStamp";
  *
  * WHAT: the task as it stands on the person's row must hold what the task
  * asks for (`finishProblem`): a link the box takes, an answer with words in
- * it and no more than the task's most. A task finished by a tick alone needs
+ * it held to the task's fewest and most by the course's word rule
+ * (`wordRuleOfRun`): at least its fewest on an intake's course, no more than
+ * its most on any other. A task finished by a tick alone needs
  * no row: this makes one, holding nothing but when it was finished. The
  * first finish stamps `firstSentAt` and every finish `sentAt`, as a written
  * answer's Send does, so "handed in" is one read for every kind of task
@@ -96,6 +100,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   const ref = db.collection("courseExerciseResponses").doc(exerciseResponseId(runId, actor.uid, weekId, taskId));
   const now = new Date();
   const logged = { runId, uid: actor.uid, weekId, weekNumber, itemKind: "task" as const, itemId: taskId };
+  // The course's word rule, read only for a short answer with a fewest or a most to be held to.
+  let rule: WordRule = "combined";
+  if (closesWithAnswer(task.closes) && taskWordRange(task) !== null) {
+    try {
+      rule = await wordRuleOfRun(db, runId);
+    } catch (err) {
+      console.error("[courses finish task] word rule unread", runId, err);
+      return NextResponse.json({ error: FINISH_FAILED }, { status: 500 });
+    }
+  }
 
   let finishedAt: string;
   try {
@@ -110,7 +124,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       if (prior && (!isTaskResponse(prior) || prior.uid !== actor.uid)) throw new FinishRefusal("That task holds something else.", 409);
       const linkUrl = typeof prior?.linkUrl === "string" ? prior.linkUrl : "";
       const text = typeof prior?.text === "string" ? prior.text : "";
-      const problem = finishProblem(task, linkUrl, text);
+      const problem = finishProblem(task, linkUrl, text, rule);
       if (problem) throw new FinishRefusal(finishProblemWords(problem), 409);
       const first = prior ? instantOf(prior.firstSentAt) : null;
       const last = prior ? instantOf(prior.sentAt) : null;

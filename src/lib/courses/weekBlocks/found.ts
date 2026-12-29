@@ -7,6 +7,7 @@ import {
 } from "./model";
 import { proseLinks, proseText, runsLinks, type Prose } from "./prose";
 import { drawnInSections } from "./sections";
+import { rangePhrase } from "./wordRule";
 
 /**
  * WHAT A PASTED WEEK WAS READ AS, AND WHAT TO CHECK (the Weeks tab's paste,
@@ -81,7 +82,7 @@ function partDetail(part: PartBlock, fromTable: boolean): string {
   const answer = part.blocks.find((block) => block.type === "writtenAnswer");
   if (answer && answer.type === "writtenAnswer") {
     if (answer.boxes.length > 0) return `The written answer, in ${plural(answer.boxes.length, "box", "boxes")}`;
-    return answer.words ? `The written answer, ${answer.words.min} to ${answer.words.max} words` : "The written answer";
+    return answer.words ? `The written answer, ${rangePhrase(answer.words)}` : "The written answer";
   }
   const count = (type: WeekBlock["type"]) => part.blocks.filter((block) => block.type === type).length;
   const contents: string[] = [];

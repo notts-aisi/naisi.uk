@@ -6,7 +6,7 @@ import { Field, Input, Textarea } from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { EditorItem } from "@/lib/courses/weekEdit/editor";
-import { changesOf, countLine, draftOf, hostOf, rangeWords, saveScope, type Draft, type Reach } from "@/lib/courses/weekEdit/pageModel";
+import { changesOf, countLine, draftOf, hostOf, rangeBoxesWords, rangeWords, saveScope, type Draft, type Reach } from "@/lib/courses/weekEdit/pageModel";
 import { DUE_CHOICE, PANEL_WORDS, SOURCE_KIND_ORDER } from "@/lib/courses/weekEdit/pageWords";
 import { EDIT_REFUSAL, KIND_LABEL } from "@/lib/courses/weekEdit/words";
 import { SOURCE_KIND_LABEL, WHENS, type SourceKind, type When } from "@/lib/courses/weekBlocks/model";
@@ -376,8 +376,8 @@ export default function BlockPanel({
                 </Field>
               </div>
               {was(
-                stored.fields.words ? `${stored.fields.words.min} to ${stored.fields.words.max}` : "",
-                draft.fields.min.trim() || draft.fields.max.trim() ? `${draft.fields.min.trim()} to ${draft.fields.max.trim()}` : "",
+                rangeBoxesWords(String(stored.fields.words?.min ?? ""), String(stored.fields.words?.max ?? "")),
+                rangeBoxesWords(draft.fields.min, draft.fields.max),
               )}
               <p className={styles.quiet}>{PANEL_WORDS.wordsHint}</p>
             </>

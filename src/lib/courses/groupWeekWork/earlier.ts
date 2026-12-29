@@ -2,8 +2,10 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { resolveSessions } from "@/lib/courses/sessions";
-import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { allBlocks, isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
+import type { WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { nothingLeftButSlips, weekLeft } from "@/lib/courses/weekEmails/model";
 import { weekDone, weekWritingNeeds, workIsClosed } from "@/lib/courses/weekWork/model";
 import { waitingOf } from "@/lib/courses/weekWork/waiting";
@@ -67,6 +69,12 @@ export async function earlierWeeksNotDone(
     }
     return found;
   };
+  // The course's word rule, read at most once, and only for a week with a written answer that has a range.
+  let ruleRead: Promise<WordRule> | null = null;
+  const ruleFor = (blocks: readonly WeekBlock[]): Promise<WordRule> =>
+    allBlocks(blocks).some((block) => block.type === "writtenAnswer" && block.words !== null)
+      ? (ruleRead ??= wordRuleOfRun(db, run.id))
+      : Promise.resolve("combined");
   for (const n of earlier) {
     const due = uids.filter((uid) => {
       const at = states.dueOf(uid, n);
@@ -85,11 +93,12 @@ export async function earlierWeeksNotDone(
       const facts = await loadPeopleWeekFacts(db, { runId: run.id, weekNumber: n, blocks, uids: people });
       const tasks = weekTaskNeeds(blocks);
       const asks = weekWritingNeeds(blocks);
+      const wordRule = await ruleFor(blocks);
       for (const uid of people) {
         const own = facts.get(uid) ?? NOTHING_DONE;
         const done = weekDone({ tasks, state: own.state, submitted: states.submittedOf(uid, n) !== null, asks });
         // A week where a part waits on the facilitator's slip and nothing else is left is chased by nobody: not named.
-        const onlySlips = !done && nothingLeftButSlips(weekLeft({ blocks, tasks, state: own.state }), waitingOf(blocks, own.state));
+        const onlySlips = !done && nothingLeftButSlips(weekLeft({ blocks, tasks, state: own.state, wordRule }), waitingOf(blocks, own.state));
         if (!done && !onlySlips) out.get(uid)?.push(n);
       }
     }

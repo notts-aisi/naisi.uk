@@ -153,6 +153,15 @@
   color: var(--color-danger-text, var(--color-danger));
 }
 
+/* A short answer over its most on an intake's course: a suggestion, in amber, and the words say it. */
+.amber {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--color-warning);
+}
+
 .between {
   display: flex;
   align-items: baseline;
