@@ -679,7 +679,7 @@ async function saveExercise(body) {
   return answer.body.response;
 }
 
-/** What staff read of `x1`: her group's queue, then the review's answer (a verdict, which freezes the row, so last). */
+/** What staff read of `x1`: Chloe's group's queue, then the review's answer (a verdict, which freezes the row, so last). */
 async function staffReadsOfX1() {
   const queue = await w.call("rahul", w.routes.queue.GET, { groupId: B }, { course: true, query: "?week=1" });
   assert.equal(queue.status, 200, JSON.stringify(queue.body));
@@ -696,9 +696,9 @@ function storedX1() {
 }
 
 /**
- * Chloe's card for `x1` as her week page draws it: the real card, handed the
- * exercise as the stored week names it now and her own read's row. Answers
- * what her own read sent, and what the box she types in is seeded with.
+ * Chloe's card for `x1` as Chloe's week page draws it: the real card, handed the
+ * exercise as the stored week names it now and Chloe's own read's row. Answers
+ * what that read sent, and what the box Chloe types in is seeded with.
  */
 async function cardOfX1() {
   const week = w.lib.courses.normalizeCourseWeek("w01", w.world.db.read(weekPath(1)));
@@ -716,7 +716,7 @@ async function cardOfX1() {
 const NOTES = "https://example.com/lamp-notes";
 const FIRST_NOTES = "https://example.com/first-notes";
 
-/** Chloe's row for `x1` as a link answer, her text gone: as the base left a row once it was switched and saved. */
+/** Chloe's row for `x1` as a link answer, the text gone: as the base left a row once it was switched and saved. */
 function seedAsLink(linkUrl) {
   const asLink = { ...w.world.db.read(X1), responseType: "link", linkUrl };
   delete asLink.text;
@@ -729,7 +729,7 @@ describe("6. an older exercise switched between a text and a link answer keeps t
     switchExercise("link");
     const echo = await saveExercise({ linkUrl: NOTES });
     assert.deepEqual([echo.text, echo.linkUrl], [null, NOTES]);
-    assert.deepEqual(storedX1(), { responseType: "link", text: "chloe wrote this.", linkUrl: NOTES }, "her written answer stays on the row");
+    assert.deepEqual(storedX1(), { responseType: "link", text: "chloe wrote this.", linkUrl: NOTES }, "Chloe's written answer stays on the row");
     assert.deepEqual(await cardOfX1(), { asks: "link", seeded: NOTES, own: { text: "chloe wrote this.", linkUrl: NOTES } });
     for (const read of await staffReadsOfX1()) assert.deepEqual(read, { text: null, linkUrl: NOTES });
   });
@@ -740,18 +740,18 @@ describe("6. an older exercise switched between a text and a link answer keeps t
     switchExercise("text");
     const echo = await saveExercise({ text: "Lamps need keepers who stay." });
     assert.deepEqual([echo.text, echo.linkUrl], ["Lamps need keepers who stay.", null]);
-    assert.deepEqual(storedX1(), { responseType: "text", text: "Lamps need keepers who stay.", linkUrl: FIRST_NOTES }, "her link stays on the row");
+    assert.deepEqual(storedX1(), { responseType: "text", text: "Lamps need keepers who stay.", linkUrl: FIRST_NOTES }, "Chloe's link stays on the row");
     assert.deepEqual(await cardOfX1(), { asks: "text", seeded: "Lamps need keepers who stay.", own: { text: "Lamps need keepers who stay.", linkUrl: FIRST_NOTES } });
     for (const read of await staffReadsOfX1()) assert.deepEqual(read, { text: "Lamps need keepers who stay.", linkUrl: null });
   });
 
-  test("text, a link saved, and text again: the text is in the box she types in, and her first keystroke edits it rather than replacing it", async () => {
+  test("text, a link saved, and text again: the text is in the box they type in, and their first keystroke edits it rather than replacing it", async () => {
     const before = { responseType: "text", text: "chloe wrote this.", linkUrl: null };
     assert.deepEqual(storedX1(), before);
     assert.deepEqual((await cardOfX1()).seeded, "chloe wrote this.");
 
     switchExercise("link");
-    assert.deepEqual(storedX1(), before, "a switch writes nothing to her row");
+    assert.deepEqual(storedX1(), before, "a switch writes nothing to Chloe's row");
     assert.deepEqual(await cardOfX1(), { asks: "link", seeded: "", own: { text: "chloe wrote this.", linkUrl: null } });
 
     await saveExercise({ linkUrl: NOTES });
@@ -759,18 +759,18 @@ describe("6. an older exercise switched between a text and a link answer keeps t
     assert.deepEqual(await cardOfX1(), { asks: "link", seeded: NOTES, own: { text: "chloe wrote this.", linkUrl: NOTES } });
 
     switchExercise("text");
-    assert.deepEqual(storedX1(), { responseType: "link", text: "chloe wrote this.", linkUrl: NOTES }, "a switch back writes nothing to her row");
+    assert.deepEqual(storedX1(), { responseType: "link", text: "chloe wrote this.", linkUrl: NOTES }, "a switch back writes nothing to Chloe's row");
     const back = await cardOfX1();
-    assert.deepEqual(back, { asks: "text", seeded: "chloe wrote this.", own: { text: "chloe wrote this.", linkUrl: NOTES } }, "her text is in the box she types in");
+    assert.deepEqual(back, { asks: "text", seeded: "chloe wrote this.", own: { text: "chloe wrote this.", linkUrl: NOTES } }, "Chloe's text is in the box Chloe types in");
 
     const typed = `${back.seeded} Lamps need keepers.`;
     await saveExercise({ text: typed });
-    assert.deepEqual(storedX1(), { responseType: "text", text: "chloe wrote this. Lamps need keepers.", linkUrl: NOTES }, "her words are edited, not lost, and the link stays");
+    assert.deepEqual(storedX1(), { responseType: "text", text: "chloe wrote this. Lamps need keepers.", linkUrl: NOTES }, "Chloe's words are edited, not lost, and the link stays");
     assert.deepEqual((await cardOfX1()).seeded, "chloe wrote this. Lamps need keepers.");
     for (const read of await staffReadsOfX1()) assert.deepEqual(read, { text: "chloe wrote this. Lamps need keepers.", linkUrl: null });
   });
 
-  test("a link, text saved, and a link again: the link is in the box she types in, and her first keystroke edits it rather than replacing it", async () => {
+  test("a link, text saved, and a link again: the link is in the box they type in, and their first keystroke edits it rather than replacing it", async () => {
     switchExercise("link");
     seedAsLink(FIRST_NOTES);
     const before = { responseType: "link", text: null, linkUrl: FIRST_NOTES };
@@ -778,7 +778,7 @@ describe("6. an older exercise switched between a text and a link answer keeps t
     assert.deepEqual((await cardOfX1()).seeded, FIRST_NOTES);
 
     switchExercise("text");
-    assert.deepEqual(storedX1(), before, "a switch writes nothing to her row");
+    assert.deepEqual(storedX1(), before, "a switch writes nothing to Chloe's row");
     assert.deepEqual(await cardOfX1(), { asks: "text", seeded: "", own: { text: null, linkUrl: FIRST_NOTES } });
 
     await saveExercise({ text: "Lamps need keepers who stay." });
@@ -786,13 +786,13 @@ describe("6. an older exercise switched between a text and a link answer keeps t
     assert.deepEqual(await cardOfX1(), { asks: "text", seeded: "Lamps need keepers who stay.", own: { text: "Lamps need keepers who stay.", linkUrl: FIRST_NOTES } });
 
     switchExercise("link");
-    assert.deepEqual(storedX1(), { responseType: "text", text: "Lamps need keepers who stay.", linkUrl: FIRST_NOTES }, "a switch back writes nothing to her row");
+    assert.deepEqual(storedX1(), { responseType: "text", text: "Lamps need keepers who stay.", linkUrl: FIRST_NOTES }, "a switch back writes nothing to Chloe's row");
     const back = await cardOfX1();
-    assert.deepEqual(back, { asks: "link", seeded: FIRST_NOTES, own: { text: "Lamps need keepers who stay.", linkUrl: FIRST_NOTES } }, "her link is in the box she types in");
+    assert.deepEqual(back, { asks: "link", seeded: FIRST_NOTES, own: { text: "Lamps need keepers who stay.", linkUrl: FIRST_NOTES } }, "Chloe's link is in the box Chloe types in");
 
     const typed = `${back.seeded}-2`;
     await saveExercise({ linkUrl: typed });
-    assert.deepEqual(storedX1(), { responseType: "link", text: "Lamps need keepers who stay.", linkUrl: `${FIRST_NOTES}-2` }, "her link is edited, not lost, and the text stays");
+    assert.deepEqual(storedX1(), { responseType: "link", text: "Lamps need keepers who stay.", linkUrl: `${FIRST_NOTES}-2` }, "Chloe's link is edited, not lost, and the text stays");
     assert.deepEqual((await cardOfX1()).seeded, `${FIRST_NOTES}-2`);
     for (const read of await staffReadsOfX1()) assert.deepEqual(read, { text: null, linkUrl: `${FIRST_NOTES}-2` });
   });
