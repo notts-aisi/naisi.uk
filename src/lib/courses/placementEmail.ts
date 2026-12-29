@@ -1003,8 +1003,20 @@ const LACKS: Record<string, { lacks: string; fill: boolean }> = {
   naisiSignOff: { lacks: "is on a run whose programme’s lead signs the email", fill: false },
 };
 
-/** Why a group has no first session to tell its people about. */
-export type NoFirstSession = "no-start-date" | "no-taught-week" | "no-session-time";
+/**
+ * Why a group has no first session to tell its people about. `week-one-not-set`:
+ * the run is an intake's whose week 1 is not set, so it has no first day
+ * anybody set, and the day is set on the intake's Dates, never on the run.
+ */
+export type NoFirstSession = "week-one-not-set" | "no-start-date" | "no-taught-week" | "no-session-time";
+
+/**
+ * The sentence a press is refused with on an intake's run while the intake has
+ * no week 1 set, in the place of "This run has no start date": the day is the
+ * intake's, set where its other days are. Every composer says this one.
+ */
+export const WEEK_ONE_NOT_SET =
+  "Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in Settings under Dates, then publish again.";
 
 /** One group whose people cannot be emailed, and why. */
 export type RefusedGroup = {
@@ -1032,7 +1044,9 @@ export function placementRefusal(groups: readonly RefusedGroup[]): string[] {
     groups.filter((group) => group.problems.some((problem) => test(problem, group)));
 
   const noSession = withProblem((problem) => problem.kind === "no-first-session");
-  if (noSession.some((group) => group.noFirstSession === "no-start-date")) {
+  if (noSession.some((group) => group.noFirstSession === "week-one-not-set")) {
+    said.push(WEEK_ONE_NOT_SET);
+  } else if (noSession.some((group) => group.noFirstSession === "no-start-date")) {
     said.push(
       "This run has no start date, so nobody can be told when their first session is. Set the start date on the run, then publish again.",
     );

@@ -10,6 +10,7 @@ import {
   type ComposedEmail,
   type EmailValue,
   type NoFirstSession,
+  WEEK_ONE_NOT_SET,
   type PlacementTemplate,
   type PlacementTokenRule,
   type PlacementWhere,
@@ -245,7 +246,9 @@ export function incubatorStartRefusal(groups: readonly RefusedIncubatorGroup[]):
   }
 
   const undated = missing("firstSession").filter((group) => !noSlot.includes(group));
-  if (undated.some((group) => group.noFirstSession === "no-start-date")) {
+  if (undated.some((group) => group.noFirstSession === "week-one-not-set")) {
+    said.push(WEEK_ONE_NOT_SET);
+  } else if (undated.some((group) => group.noFirstSession === "no-start-date")) {
     said.push(
       "This run has no start date, so nobody can be told when their first session is. Set the start date on the run, then publish again.",
     );

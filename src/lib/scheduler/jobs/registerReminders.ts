@@ -1,6 +1,7 @@
 import "server-only";
 import { registerOwed } from "@/lib/courses/groupArchive/restored";
 import type { Firestore } from "firebase-admin/firestore";
+import { readRunsAwaitingWeekOne } from "@/lib/applications/intakes/weekOneWait";
 import { firstNameOfUser, readNamingProgramme, readRunLead, standingUserOf, type RunLead } from "@/lib/courses/programmeLead";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import {
@@ -61,7 +62,10 @@ import type { JobContext, JobRegistration, JobResult } from "../registry";
  * END is between the hours and the hours plus 24, on live runs, in groups that
  * are not archived. "Not finished" is the task job's own predicate
  * (`isRegisterUnmarked`): not pushed, unless the facilitator has said the
- * session did not happen. A finished register is never reminded about.
+ * session did not happen. A finished register is never reminded about. A run
+ * an intake names while the intake has no week 1 set is skipped whole: its
+ * sessions are dated from a day nobody set on the intake
+ * (`readRunsAwaitingWeekOne`, one read a pass).
  *
  * ── WHO ─────────────────────────────────────────────────────────────────────
  * `chasedUids`: once somebody took the register in a facilitator's place,
@@ -418,12 +422,16 @@ async function handler(ctx: JobContext): Promise<JobResult> {
   };
   const pass: Pass = { sent: 0, skipped: 0, failed: 0 };
   let hasMore = false;
+  // A run its intake's week 1 has not dated yet: its sessions count from a day nobody set, so nobody is chased
+  // about one. One read of the per-course terms a pass (`readRunsAwaitingWeekOne`).
+  const awaitingWeekOne = await readRunsAwaitingWeekOne(db);
 
   runs: for (const runId of await readCandidateRunIds(db)) {
     if (Date.now() >= state.deadlineMs || pass.sent >= ctx.maxPerTick) {
       hasMore = true;
       break;
     }
+    if (awaitingWeekOne.has(runId)) continue;
     try {
       const runSnap = await db.collection("courseRuns").doc(runId).get();
       if (!runSnap.exists) continue;

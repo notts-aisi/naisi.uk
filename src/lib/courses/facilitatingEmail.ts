@@ -12,6 +12,7 @@ import {
   type ComposedEmail,
   type EmailValue,
   type NoFirstSession,
+  WEEK_ONE_NOT_SET,
   type PlacementTemplate,
   type PlacementTokenRule,
   type PlacementWhere,
@@ -436,7 +437,9 @@ export function facilitatingRefusal(groups: readonly RefusedFacilitatorGroup[]):
       !noSlot.includes(group) &&
       group.problems.some((problem) => problem.kind === "missing" && (problem.token === "firstSession" || problem.token === "lastSession")),
   );
-  if (undated.some((group) => group.noFirstSession === "no-start-date")) {
+  if (undated.some((group) => group.noFirstSession === "week-one-not-set")) {
+    said.push(WEEK_ONE_NOT_SET);
+  } else if (undated.some((group) => group.noFirstSession === "no-start-date")) {
     said.push(
       "This run has no start date, so its facilitators cannot be told when their groups meet. Set the start date on the run, then publish again.",
     );

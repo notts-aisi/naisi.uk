@@ -244,6 +244,9 @@ const NEW_INTAKE: Omit<IntakeEntryFields, "rollingEndsAt"> = {
   applications: "draft",
 };
 
+/** A new intake's run's first day: none, until the intake's own week 1 is saved. */
+export const NEW_INTAKE_RUN_START = "";
+
 /** A phase's id: the one phase a new timeline holds. */
 const FIRST_PHASE_ID = "course-weeks";
 
@@ -378,7 +381,9 @@ async function setsOfIntake(
  *    applications a draft and joining by its form, and the intake's id added
  *    to the end of `programmeIds` as it is stored;
  *  - its run, a draft named for the term, made exactly as a programme's new
- *    run is made (`newDraftRun`), and named on the intake;
+ *    run is made (`newDraftRun`) but with no first day (`NEW_INTAKE_RUN_START`:
+ *    the intake's week 1 is set on its Dates, and nothing on the run may count
+ *    from a day nobody set), and named on the intake;
  *  - `intakeSettings/{termId}__{intakeId}`, empty: reviewed by everybody, once
  *    each, with no timeline yet;
  *  - when `startFromLastIntake`, a copy of every question set scoped to the
@@ -488,7 +493,10 @@ export async function addCourseToTerm(
         label,
         academicYear: term.startsOn ? academicYearOf(term.startsOn) : term.round.academicYear,
         cohort: null,
-        startDate: term.startsOn ?? "",
+        // NO FIRST DAY NOBODY SET: the run's first day is the intake's week 1, written onto the run when it is saved
+        // on the intake's Dates (`updateIntake`), and none until then. Never the term's first day, which every
+        // session, register and email on the run would count from.
+        startDate: NEW_INTAKE_RUN_START,
       },
       actor.uid,
     );

@@ -39,14 +39,15 @@ import type { IntakeStatus, JoinMode } from "./model";
  * way, as the run is what people are on. Nothing here locks anything: a
  * milestone being done or to come changes no rule anywhere else.
  *
- * NO DAY NOBODY SET. A new intake's run is made with the term's first day as
- * its own (`addCourseToTerm` in `./write.ts`), and only a week 1 saved on the
- * intake moves it, so while the intake has no week 1 the run's calendar is
- * read as no calendar at all (`dated`): no week 1, no week under way, no next
- * week, no last session, never finished by the clock. What the run's records
- * say (its groups, when they went out, its status) is read as ever. A day
- * that is not set is left out of every sentence here, and the milestone
- * line, which staff alone read, says "Not set" where it would say the day.
+ * NO DAY NOBODY SET. An intake's run takes its first day from the intake's
+ * week 1 when that is saved. A new one is made with none (`addCourseToTerm`
+ * in `./write.ts`), but one made before that was given its term's first day,
+ * so while the intake has no week 1 the run's calendar is read as no calendar
+ * at all (`dated`): no week 1, no week under way, no next week, no last
+ * session, never finished by the clock. What the run's records say (its
+ * groups, when they went out, its status) is read as ever. A day that is not
+ * set is left out of every sentence here, and the milestone line, which staff
+ * alone read, says "Not set" where it would say the day.
  *
  * WHERE THE APPLICATIONS STAND is one answer (`applicationsStandOf`), from
  * the intake's worked-out status alone, which the stage, the milestone line,

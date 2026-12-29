@@ -49,6 +49,7 @@ import {
   composePlacementEmail,
   placementRefusal,
   placementWhere,
+  WEEK_ONE_NOT_SET,
   type NoFirstSession,
   type PlacementFacts,
   type PlacementWhere,
@@ -67,6 +68,7 @@ import { noteStandingFor, withPlacementNote, type NoteStanding } from "./placeme
 import { withTimeQuestion } from "./timeAnswer/emailSection";
 import { readPlacementNotes } from "./placementNotes/store";
 import { readNamingProgramme, readRunLead, type RunLead } from "./programmeLead";
+import { readRunsAwaitingWeekOne } from "@/lib/applications/intakes/weekOneWait";
 import { resolveSessions, sessionRange, type ResolvedSession } from "./sessions";
 import { COURSE_TZ, daysBetween, isValidDateKey, londonDateKey } from "./weekPlan";
 import { weekReadingTime } from "./weekTime";
@@ -1140,10 +1142,30 @@ async function readUsers(db: Firestore, uids: Iterable<string>): Promise<Map<str
  * the caller is an admin, one of the run's track leads or the lead of the
  * programme that names it (`doesTrackLeadWork`), and has read the run's rows
  * (see `PlanInput`).
+ *
+ * A RUN WAITING FOR ITS INTAKE'S WEEK 1 (`readRunsAwaitingWeekOne`): an
+ * intake of a per-course term names it and has no week 1 set, so whatever
+ * first day the run holds is one nobody set on the intake (a run made before
+ * intakes' runs were made with none holds its term's first day). The plan
+ * reads it as having no first day, so no email in it names a session; every
+ * group it cannot date is refused for `week-one-not-set`, which each email's
+ * composer says in the one sentence that names where the day is set
+ * (`WEEK_ONE_NOT_SET`), in the place of the run editor's "set the start date
+ * on the run"; and the plan carries that sentence whatever its groups hold,
+ * so a press is refused while the week 1 is not set. A run no intake names is
+ * read as it always was.
  */
-export async function loadPublishPlan(db: Firestore, run: CourseRunDoc, input: PlanInput): Promise<PublishPlan> {
-  const runId = run.id;
+export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input: PlanInput): Promise<PublishPlan> {
+  const runId = given.id;
   const now = new Date();
+  const awaitingWeekOne = (await readRunsAwaitingWeekOne(db)).has(runId);
+  const run: CourseRunDoc = awaitingWeekOne ? { ...given, startDate: "" } : given;
+  // Why a group has no first session, said for this run: with no first day because its intake's week 1 is not set,
+  // the day is the intake's to set.
+  const whyNoFirst = (group: CourseGroupDoc): NoFirstSession => {
+    const why = whyNoFirstSession(run, group);
+    return awaitingWeekOne && why === "no-start-date" ? "week-one-not-set" : why;
+  };
   const templatesRead = Promise.all([
     loadCourseEmailTemplate("course-allocated"),
     loadCourseEmailTemplate("course-allocated-incubator"),
@@ -1484,7 +1506,7 @@ export async function loadPublishPlan(db: Firestore, run: CourseRunDoc, input: P
         name: group.name.trim(),
         problems: written.problems,
         ...(written.problems.some((problem) => problem.kind === "missing" && problem.token === "firstSession")
-          ? { noFirstSession: whyNoFirstSession(run, group) }
+          ? { noFirstSession: whyNoFirst(group) }
           : {}),
       });
     }
@@ -1498,7 +1520,7 @@ export async function loadPublishPlan(db: Firestore, run: CourseRunDoc, input: P
         name: group.name.trim(),
         problems: written.problems,
         ...(written.problems.some((problem) => problem.kind === "no-first-session")
-          ? { noFirstSession: whyNoFirstSession(run, group) }
+          ? { noFirstSession: whyNoFirst(group) }
           : {}),
       });
     }
@@ -1669,7 +1691,7 @@ export async function loadPublishPlan(db: Firestore, run: CourseRunDoc, input: P
         ...(written.problems.some(
           (problem) => problem.kind === "missing" && (problem.token === "firstSession" || problem.token === "lastSession"),
         )
-          ? { noFirstSession: whyNoFirstSession(run, group) }
+          ? { noFirstSession: whyNoFirst(group) }
           : {}),
       });
     }
@@ -1911,7 +1933,7 @@ export async function loadPublishPlan(db: Firestore, run: CourseRunDoc, input: P
     incubator,
     unplaced,
     gaveBack: givenBack,
-    refusals: [...new Set(refusals)],
+    refusals: [...new Set(awaitingWeekOne ? [WEEK_ONE_NOT_SET, ...refusals] : refusals)],
     people,
     moved,
     facilitators,

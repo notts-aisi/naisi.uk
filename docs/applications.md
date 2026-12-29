@@ -2691,16 +2691,26 @@ by invitation, and without an apply-by date. A new intake's timeline starts as a
 copy of the course page's weekly themes in one phase named for the course. A
 combined form is refused with a 409 and never written to.
 
-A new intake's run is made with the term's first day as its own first day, and
-only a week 1 saved on the intake moves it. So until the intake's week 1 is
+A new intake's run is made with no first day (`NEW_INTAKE_RUN_START`); a
+week 1 saved on the intake sets it, and a week 1 changed moves it. A run made
+before that was given its term's first day, so until the intake's week 1 is
 set, nothing that says where the intake stands reads the run's calendar
 (`dated` in `intakes/stands.ts`): no "Week 1 starts", no week under way, no
 last session; the stage moves on the run's records alone, and the milestone
 line, which staff read, says "Not set" where it would say a missing day. With
 no decisions day, an intake past its apply-by day is placing people once a
-place has been sent or the run has a group, as a closed one is. The run's own
-pages (its weeks, sessions, registers and Publish) still read its stored first
-day.
+place has been sent or the run has a group, as a closed one is.
+
+Nothing that acts for people outside staff acts on a run while the intake that
+names it has no week 1 (`readRunsAwaitingWeekOne` in
+`intakes/weekOneWait.ts`, one read of the per-course terms): Publish reads the
+run as having no first day and refuses, saying "Week 1 has no day set yet, so
+nobody can be told when their first session is. Set when week 1 starts, in
+Settings under Dates, then publish again." (`WEEK_ONE_NOT_SET`), and the
+register reminder and the unmarked-registers card skip the run. The hub's run
+pages read a run with no first day as they always have: "No session set yet"
+on the Weeks tab, and no session day anywhere. A run no intake names is
+untouched.
 
 `tests/intakes-per-course-terms.test.mjs` runs all of this as an admin, the
 intake's lead and reviewer, the lead of another programme, committee and a
