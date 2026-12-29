@@ -7,7 +7,7 @@ import { EDIT_REFUSAL } from "@/lib/courses/weekEdit/words";
 import { weekToMarkdown } from "@/lib/courses/weekBlocks/markdownWrite";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import {
-  answersOnRemoved,
+  answersTakenOut,
   holdersFor,
   pasteAnswer,
   pasteBodyOf,
@@ -238,7 +238,7 @@ export async function POST(req: Request, ctx: Params) {
   const owners = await readersOf(db, gated.group);
   // Who holds a pack is counted among the group's people and facilitators, as the answers are.
   const [counts, holders] = await Promise.all([
-    answersOnRemoved(db, gated.run.id, gated.weekId, read.removed, owners),
+    answersTakenOut(db, gated.run.id, gated.weekId, read.removed, read.blocks, owners),
     holdersFor(db, gated.run.id, read, owners),
   ]);
   return NextResponse.json(pasteAnswer(read, counts, loaded.dayBeforeTime, holders));
@@ -261,7 +261,7 @@ export async function PUT(req: Request, ctx: Params) {
   const owners = await readersOf(db, gated.group);
   // The save is decided by the paste and the answers it takes out alone; a
   // refusal, shown as the check, counts who holds a pack too.
-  const counts = await answersOnRemoved(db, gated.run.id, gated.weekId, read.removed, owners);
+  const counts = await answersTakenOut(db, gated.run.id, gated.weekId, read.removed, read.blocks, owners);
   let answer = pasteAnswer(read, counts, loaded.dayBeforeTime);
   const unconfirmed = unconfirmedAnswers(answer, sent.confirmAnswers);
   if (read.problems.length > 0 || unconfirmed) {

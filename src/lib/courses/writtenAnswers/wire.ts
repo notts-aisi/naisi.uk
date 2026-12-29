@@ -41,6 +41,16 @@ export type WrittenAnswerWire = {
     byName: string;
     sentAt: string | null;
   } | null;
+  /**
+   * The writer's own words kept because the block changed under them
+   * (`shape` in `src/lib/courses/weekWork/versions.ts`: their first save after
+   * a paste or a restore moved where the answer asks for words), each with
+   * when it was saved, oldest first; empty with none. Their own words, to
+   * them alone: the week page draws, above the box, the newest that sits
+   * where the answer no longer asks, and, while the box is empty, the newest
+   * that sits where it asks again.
+   */
+  keptShapes: Array<{ text: string; boxes: Record<string, string> | null; savedAt: string }>;
 };
 
 function iso(value: Date | null): string | null {
@@ -70,6 +80,9 @@ export function writtenAnswerWire(record: WrittenAnswerRecord, firstNames: Reado
           sentAt: iso(record.feedback.sentAt),
         }
       : null,
+    keptShapes: record.earlierVersions
+      .filter((version) => version.reasons.includes("shape"))
+      .map((version) => ({ text: version.text, boxes: version.boxes, savedAt: version.savedAt.toISOString() })),
   };
 }
 

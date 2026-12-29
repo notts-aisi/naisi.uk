@@ -59,7 +59,7 @@ export async function GET(req: Request, ctx: Params) {
   let restore: { base: string; takesOut: Array<{ id: string; kind: string; label: string; answers: number }>; answers: number } | null = null;
   if (against === "now") {
     const takesOut = itemsARestoreTakesOut(nowBlocks, version.blocks);
-    const counted = await answersOn(db, runId, weekId, takesOut);
+    const counted = await answersOn(db, runId, weekId, takesOut, version.blocks);
     restore = {
       base: weekFingerprint(nowBlocks),
       takesOut: takesOut.map((item) => ({ id: item.id, kind: item.kind, label: item.label, answers: counted.byItem.get(item.id) ?? 0 })),

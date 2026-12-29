@@ -47,7 +47,8 @@ function mergeInto(target, source, now) {
   for (const [key, value] of Object.entries(source)) {
     const plainMap = value !== null && typeof value === "object" && !Array.isArray(value) && value.constructor === Object;
     if (plainMap) {
-      if (target[key] === null || typeof target[key] !== "object" || Array.isArray(target[key])) target[key] = {};
+      // An empty map is written as the field, replacing what was under it, as Firestore does.
+      if (target[key] === null || typeof target[key] !== "object" || Array.isArray(target[key]) || Object.keys(value).length === 0) target[key] = {};
       mergeInto(target[key], value, now);
     } else {
       applyValue(target, key, value, now);
