@@ -891,11 +891,12 @@ describe("long hostile wording and rooms are answered in step with their length"
    * again from every unit, the quickest of them takes several seconds, and
    * most take tens of seconds.
    *
-   * THE BOUND IS THREE SECONDS OF CPU TIME for each case, for work that
-   * costs a few hundredths of one here, so a core many times slower passes
-   * and a wrong shape does not. It is the CPU time the work used, not how
-   * long the clock ran, so a machine busy with other work adds nothing to it
-   * (tests/lib/workCost.mjs). Nothing here prints what it was handed.
+   * THE BOUND IS THREE SECONDS for each case, for work that costs a few
+   * hundredths of one here, so a core many times slower passes and a wrong
+   * shape does not. It is what the work cost its own thread, read from the
+   * CPU time it used, not how long the clock ran alone, so a machine busy
+   * with other work adds nothing to it (tests/lib/workCost.mjs). Nothing here
+   * prints what it was handed.
    */
   const N = 300_000;
   const BOUND_MS = 3_000;
@@ -2631,7 +2632,7 @@ describe("a link to an address token is the token's own address, in every email 
   test("mended in a long wording in step with its length", () => {
     const { seed, sample } = emailOf(SERVED["lib/courses/facilitatingEmail.ts"]);
     const facts = facilitating.facilitatingFactsFromSample(sample);
-    // About 300,000 characters each, held to three seconds of CPU time (as above).
+    // About 300,000 characters each, held to three seconds of what they cost (as above).
     for (const hostile of ['<a href="https://{groupUrl}">x</a>'.repeat(9000), 'href="'.repeat(50000), "href=://{".repeat(33000), 'href="https://{'.repeat(20000)]) {
       const template = { ...seed, blocks: [...seed.blocks, { id: "h", type: "richText", html: `<p>${hostile}</p>` }] };
       const cost = costOf(() => facilitating.composeFacilitatingEmail(template, facts));

@@ -12,22 +12,31 @@
  * counts only the moments the work was actually being done, so a machine
  * running many other things cannot add to it.
  *
- * WHAT CPU TIME STILL DEPENDS ON. How fast the core is. A slower core, or the
- * same core shared with another thread, does the same work in more CPU time,
- * by a factor (a core two or three times slower spends two or three times as
+ * WHOSE CPU TIME. The thread's own where Node can read it
+ * (`process.threadCpuUsage`, from Node 23.9), and the whole process's before
+ * that (`process.cpuUsage`). The process's is the thread's plus whatever its
+ * other threads did meanwhile: in a test file, whose tests run one at a time,
+ * that is the engine collecting garbage and compiling the call's code in the
+ * background, which on the first call in a fresh worker can be several times
+ * the call's own time.
+ *
+ * WHAT IS HELD: the most the work's own thread can have spent, which is the
+ * smaller of the CPU time read and how long the clock ran. The thread the
+ * call ran on cannot have used more than either: not more than the clock ran,
+ * being one thread, and not more than the CPU time read, which is its own or
+ * more. On a busy machine the CPU time is the smaller; on a quiet one reading
+ * the whole process's, the clock can be. So work that costs its own thread
+ * more than the bound fails on any machine, busy or quiet, and a busy machine
+ * cannot fail work that is cheap.
+ *
+ * WHAT IT STILL DEPENDS ON. How fast the core is. A slower core, or the same
+ * core shared with another thread, does the same work in more CPU time, by a
+ * factor (a core two or three times slower spends two or three times as
  * long), never by the open-ended amount a wait adds. So a bound is set from
  * what the work is measured to cost, with room for a core several times
  * slower, and far under what the wrong shape costs: a pattern that backtracks
  * spends seconds, or never returns and is stopped by the time box
  * (`tests/lib/timeBox.mjs`).
- *
- * WHOSE CPU TIME. The thread's own where Node can read it
- * (`process.threadCpuUsage`, from Node 23.9), and the whole process's before
- * that (`process.cpuUsage`). The process's is the thread's plus whatever its
- * other threads did meanwhile (the engine collecting garbage or compiling in
- * the background, and in a test file nothing else, because its tests run one
- * at a time), so it is never less than the thread's: it can only make a
- * bound fail sooner, never let work that costs more through.
  */
 import assert from "node:assert/strict";
 
@@ -74,17 +83,17 @@ export async function costOfAsync(call) {
 }
 
 /**
- * Hold what a piece of work cost under `boundMs` of CPU time. `cost` is what
- * `costOf`, `costOfAsync` or the time box handed back. The message says both
- * numbers, so a failure shows whether the work grew or the machine was busy.
+ * Hold what a piece of work cost its own thread under `boundMs`: it fails
+ * only when both the CPU time and the clock are over. `cost` is what
+ * `costOf`, `costOfAsync` or the time box handed back. The message gives both
+ * numbers.
  */
 export function assertCostUnder(cost, boundMs, what) {
+  const measured = (value) => typeof value === "number" && Number.isFinite(value);
+  assert.ok(measured(cost?.cpu), `${what}: no CPU time was measured, so nothing here can say what the work cost`);
+  assert.ok(measured(cost.took), `${what}: the clock was not read, so nothing here can say what the work cost`);
   assert.ok(
-    typeof cost?.cpu === "number" && Number.isFinite(cost.cpu),
-    `${what}: no CPU time was measured, so nothing here can say what the work cost`,
-  );
-  assert.ok(
-    cost.cpu < boundMs,
-    `${what}: used ${Math.round(cost.cpu)} ms of CPU time (${CPU_TIME_OF}), over ${boundMs} ms; the clock ran ${Math.round(cost.took)} ms`,
+    Math.min(cost.cpu, cost.took) < boundMs,
+    `${what}: ${Math.round(cost.cpu)} ms of CPU time (${CPU_TIME_OF}) and ${Math.round(cost.took)} ms on the clock, both over ${boundMs} ms`,
   );
 }

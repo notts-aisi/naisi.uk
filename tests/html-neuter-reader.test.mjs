@@ -20,12 +20,12 @@
  *     bounds (`RICH_TEXT_BOUNDS`: how many characters, how many elements open
  *     at once and how many images), and an email keeps a style only up to the
  *     length there. Every family of input that could make a reader slow,
- *     built just under the bounds, costs less CPU time than a bound a slower
- *     core meets with room to spare; the same families at twice and ten times
- *     a bound come back empty at once, because nothing reads them. What is
- *     bounded is the CPU time the work used, never how long the clock ran, so
- *     a busy machine cannot fail a reader that is fast
- *     (`tests/lib/workCost.mjs`).
+ *     built just under the bounds, costs less than a bound a slower core
+ *     meets with room to spare; the same families at twice and ten times a
+ *     bound come back empty at once, because nothing reads them. What is
+ *     bounded is what the work cost its own thread, read from its CPU time,
+ *     never how long the clock ran alone, so a busy machine cannot fail a
+ *     reader that is fast (`tests/lib/workCost.mjs`).
  *  4. THE EDGES, written down so each answer is a decision.
  */
 import { test, describe } from "node:test";
@@ -266,10 +266,10 @@ describe("the output is safe whatever the input", () => {
 
 describe("a block is read in time that grows with its length, and one longer or deeper than the cleaner reads is not drawn", () => {
   const { characters: MOST, open: DEEPEST, images: MOST_IMAGES, styleCharacters: LONGEST_STYLE } = RICH_TEXT_BOUNDS;
-  // CPU time, with room for a core several times slower: the slowest block
-  // inside both bounds costs some tens of milliseconds on its first call in a
-  // fresh worker, and a block outside them is turned away before anything
-  // reads it. Each family inside the bounds runs in a worker that is stopped
+  // What the work cost, with room for a core several times slower: the
+  // slowest block inside both bounds costs some tens of milliseconds of its
+  // own thread's time on its first call in a fresh worker, and a block
+  // outside them is turned away before anything reads it. Each family inside the bounds runs in a worker that is stopped
   // at the limit (tests/lib/timeBox.mjs), so a reader that has gone slow fails
   // here by name instead of hanging the suite.
   const BOUND_MS = 1000;

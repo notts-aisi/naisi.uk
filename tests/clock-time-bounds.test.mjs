@@ -1,7 +1,8 @@
 /**
- * A test that says "this is quick" bounds what the work COST in CPU time,
- * never how long the clock ran, so a busy machine or a slower one cannot fail
- * work that is fast; and the bound sits under the cost of the wrong shape.
+ * A test that says "this is quick" bounds what the work COST its own thread,
+ * never how long the clock ran alone, so a busy machine cannot fail work that
+ * is fast; and the bound sits far under the cost of the wrong shape, with
+ * room for a slower core.
  *
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
@@ -13,9 +14,11 @@
  * the machine is, so it fails now and then with nothing wrong, and widening
  * it until it stops failing stops it catching what it is there for. Every
  * such bound in the unit suite now goes through one helper,
- * `tests/lib/workCost.mjs`, which measures the CPU time the work used and
- * holds that (`assertCostUnder`); a wait that must end at its limit is raced
- * against a timer of the test's own, whose order a busy machine cannot change.
+ * `tests/lib/workCost.mjs`, which measures the CPU time the work used beside
+ * the clock and fails only when both are over the ceiling (`assertCostUnder`:
+ * the work's own thread cannot have spent more than either); a wait that must
+ * end at its limit is raced against a timer of the test's own, whose order a
+ * busy machine cannot change.
  *
  * WHAT IS READ (tests/lib/clockReadings.mjs, on TypeScript's parser): every
  * `.mjs`, `.cjs`, `.js`, `.ts` and `.tsx` file under `tests/`, except the two
@@ -24,7 +27,7 @@
  *  - a MEASUREMENT of how long the clock ran (`performance.now() - started`,
  *    `Date.now() < until`): only the helper may make one;
  *  - a CEILING on something named `took`, `cpu` or `elapsed`: only the
- *    helper's own, on CPU time, and one listed below that is not a time;
+ *    helper's own, and one listed below that is not a time;
  *  - every `assertCostUnder`, whose ceiling must be written as a number, or as
  *    a name the file sets once to one, and must not be under `FLOOR_MS`;
  *  - every mention of `process.cpuUsage`, `threadCpuUsage` or `resourceUsage`:
@@ -41,8 +44,9 @@
  * (also in tests/lib/clockReadings.mjs): a `Date` object's arithmetic
  * (`new Date() - started`), `performance.mark` and `measure`,
  * `console.time`, `hrtime` or `now` imported as a bare name, a measured time
- * renamed as it is taken out (`const { took: t } = …`) and then compared,
- * and `assertCostUnder` imported under another name.
+ * renamed as it is taken out (`const { took: t } = …`) or copied into a name
+ * of another kind (`const t = run.took`) and then compared, and
+ * `assertCostUnder` imported under another name.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -71,13 +75,14 @@ const MEASUREMENTS = [
   {
     file: HELPER,
     count: 2,
-    reason: "costOf and costOfAsync time the call beside its CPU time, so a failure can say both; neither number on the clock is ever held to a ceiling.",
+    reason:
+      "costOf and costOfAsync time the call beside its CPU time. The clock is held to a ceiling only with the CPU time, in assertCostUnder, which fails only when both are over, so a busy machine cannot fail it.",
   },
 ];
 
 /** Ceilings on something named for a time, and why each is not a ceiling on the clock. */
 const CEILINGS = [
-  { file: HELPER, count: 1, reason: "assertCostUnder's own ceiling, on CPU time: the one ceiling every other goes through." },
+  { file: HELPER, count: 1, reason: "assertCostUnder's own ceiling, on the smaller of the CPU time and the clock: the one ceiling every other goes through." },
   {
     file: "tests/course-deletion.test.mjs",
     count: 1,
@@ -144,7 +149,7 @@ function judge(file, read) {
 
 const read = (source) => clockReadings(source, "probe.test.mjs");
 
-test("the helper counts the work and not the waiting, in milliseconds, and says both numbers when it fails", () => {
+test("the helper counts the work and not the waiting, in milliseconds, fails only when the CPU time and the clock are both over, and says both", () => {
   // A wait costs nothing, however long the clock runs.
   const waited = costOf(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300));
   assert.equal(waited.result, "timed-out");
@@ -159,14 +164,19 @@ test("the helper counts the work and not the waiting, in milliseconds, and says 
   });
   assert.ok(worked.cpu >= 100, `a hundred milliseconds of work was measured as ${worked.cpu}`);
   assertCostUnder(worked, 1000, "a hundred milliseconds of work");
-  // A failure says what was spent, whose time it was, the ceiling and how long the clock ran.
+  // Over on the CPU time and on the clock: the work's own thread spent at least the smaller, and it fails, saying both.
   assert.throws(
     () => assertCostUnder({ cpu: 120.4, took: 900.2, result: "" }, 100, "a call"),
-    { message: `a call: used 120 ms of CPU time (${CPU_TIME_OF}), over 100 ms; the clock ran 900 ms` },
+    { message: `a call: 120 ms of CPU time (${CPU_TIME_OF}) and 900 ms on the clock, both over 100 ms` },
   );
-  // A cost with no CPU time in it cannot pass.
+  // Over on the clock alone: the machine was busy, and the thread cannot have spent more than 40 ms.
+  assertCostUnder({ cpu: 40, took: 900 }, 100, "a call on a busy machine");
+  // Over on the CPU time alone: the process's other threads were busy beside a call that ran 40 ms.
+  assertCostUnder({ cpu: 900, took: 40 }, 100, "a call beside the engine's background work");
+  // A cost with either number missing cannot pass.
   assert.throws(() => assertCostUnder({ took: 1 }, 100, "a bare clock reading"), /a bare clock reading: no CPU time was measured/);
   assert.throws(() => assertCostUnder({ cpu: Number.NaN, took: 1 }, 100, "nothing"), /no CPU time was measured/);
+  assert.throws(() => assertCostUnder({ cpu: 1 }, 100, "a bare CPU reading"), /a bare CPU reading: the clock was not read/);
 });
 
 test("a call that returns a promise is costed until it settles, and its waiting is not counted", async () => {

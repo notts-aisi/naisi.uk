@@ -18,7 +18,8 @@
  *
  * Every clock reading here is held to a FLOOR, never a ceiling: a busy
  * machine can only make the clock run longer, so it can never fail one. What
- * the work cost is held to a ceiling in CPU time (`tests/lib/workCost.mjs`).
+ * the work cost is held to a ceiling through `tests/lib/workCost.mjs`, which
+ * reads it from the CPU time the work used.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,7 +48,7 @@ describe("the limit counts the work, not the load", () => {
     assert.equal(run.result, "hello");
     // The work's own time is the call alone, never the load: the clock ran
     // the whole load outside it, however busy the machine.
-    assert.ok(took - run.took >= LOAD_MS, `the call's own ${Math.round(run.took)} ms of ${Math.round(took)} in all took in the load`);
+    assert.ok(took - run.took >= LOAD_MS, `the call was timed at ${Math.round(run.took)} of the ${Math.round(took)} ms in all, so its time took in the load`);
     // And what it cost is next to nothing.
     assertCostUnder(run, 50, "an echo");
   });

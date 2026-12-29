@@ -7,10 +7,12 @@
  *
  * WHAT COUNTS AS READING THE CLOCK: `performance.now()`, `Date.now()`,
  * `process.hrtime()`, `process.hrtime.bigint()`, and `new Date().getTime()`
- * or `.valueOf()`. A CLOCK NAME is a name the file sets to one of those, or
- * to one of those plus or minus something (a deadline), by `const`, `let`,
- * `var` or a plain `=`. Names are matched across the whole file, whatever
- * function they are in.
+ * or `.valueOf()`. A CLOCK NAME is a name the file sets, by `const`, `let`,
+ * `var` or a plain `=`, to one of those, to one of those plus something (a
+ * deadline), or to one of those minus something that is not itself a reading
+ * (a moment before now). A reading minus a reading is a length of time, not a
+ * moment, and does not make a clock name. Names are matched across the whole
+ * file, whatever function they are in.
  *
  * What it hands back, each with the line it is on and the code as written:
  *  - `measurements`: a subtraction whose two sides are both a clock reading
@@ -36,8 +38,9 @@
  * arithmetic (`new Date() - started`, `+new Date()`); `performance.mark` and
  * `measure`, `performance.timeOrigin`, `console.time`; `hrtime` or `now`
  * imported as a bare name; a measured time renamed as it is taken out
- * (`const { took: t } = …`) and then compared; `assertCostUnder` imported
- * under another name.
+ * (`const { took: t } = …`) or copied into a name of another kind
+ * (`const t = run.took`) and then compared; `assertCostUnder` imported under
+ * another name.
  */
 import ts from "typescript";
 

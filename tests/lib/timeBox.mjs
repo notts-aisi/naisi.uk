@@ -26,8 +26,8 @@
  * busy machine cannot make it fail work that finishes inside it with room to
  * spare. A bound on how much the work cost is a different thing: `cpu` is the
  * CPU time the call used (`tests/lib/workCost.mjs` says why), and a test
- * bounds that through `assertCostUnder`, never `took`, which a busy machine
- * can stretch without limit.
+ * bounds the cost through `assertCostUnder`, never through `took` alone,
+ * which a busy machine can stretch without limit.
  *
  * `work` is one of:
  *   { kind: "call", module, fn, input, args? }      call an export of a module under src
