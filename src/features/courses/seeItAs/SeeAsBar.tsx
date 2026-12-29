@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Select from "@/components/ui/Select";
@@ -17,8 +18,13 @@ import styles from "./seeAs.module.css";
  * and the Glossary. Every choice is a link to the same page for the other
  * reader, group or page, so the page is drawn again from nothing: what was
  * typed is gone, as it is on reload. Staff lines, each one sentence, sit
- * under the first line.
+ * under the first line. When the reader or the group is changed from here,
+ * focus goes to the first line, which names the new reader, so a keyboard or
+ * a screen reader is not left at the top of a page drawn again.
  */
+
+/** Whether the reader or the group was just changed from the bar: read once by the bar the page draws next. */
+let readerChanged = false;
 
 export type SeeAsBarProps = {
   runId: string;
@@ -40,6 +46,12 @@ export type SeeAsBarProps = {
 export default function SeeAsBar({ runId, role, page, groupId, backHref, groups, weeks, guide, staffLines }: SeeAsBarProps) {
   const router = useRouter();
   const hydrated = useHydrated();
+  const lineRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!readerChanged) return;
+    readerChanged = false;
+    lineRef.current?.focus();
+  }, [role, groupId]);
   const keepGroup = (next: SeeAsRole) => (readsAsAGroup(next) ? groupId : null);
   const samePage = (a: SeeAsPage, b: SeeAsPage) => a.kind === b.kind && (a.kind !== "week" || (b.kind === "week" && a.weekNumber === b.weekNumber));
   const pages: Array<{ key: string; page: SeeAsPage; label: string }> = [
@@ -50,7 +62,7 @@ export default function SeeAsBar({ runId, role, page, groupId, backHref, groups,
   return (
     <section className={styles.bar} aria-label={SEE_IT_AS_WHO}>
       <div className={styles.lineRow}>
-        <p className={styles.line} role="status">
+        <p ref={lineRef} className={styles.line} role="status" tabIndex={-1}>
           {seeingAsWords(role)}
         </p>
         <Link href={backHref} className={styles.back}>
@@ -74,6 +86,9 @@ export default function SeeAsBar({ runId, role, page, groupId, backHref, groups,
                   href={seeAsPath(runId, each, page, keepGroup(each))}
                   className={styles.choice}
                   aria-current={each === role ? "page" : undefined}
+                  onClick={() => {
+                    readerChanged = each !== role;
+                  }}
                 >
                   {ROLE_CHOICE_WORDS[each]}
                 </Link>
@@ -88,7 +103,10 @@ export default function SeeAsBar({ runId, role, page, groupId, backHref, groups,
               className={styles.groupSelect}
               value={groupId ?? groups[0].id}
               disabled={!hydrated}
-              onChange={(event) => router.push(seeAsPath(runId, role, page, event.currentTarget.value))}
+              onChange={(event) => {
+                readerChanged = true;
+                router.push(seeAsPath(runId, role, page, event.currentTarget.value));
+              }}
             >
               {groups.map((group) => (
                 <option key={group.id} value={group.id}>

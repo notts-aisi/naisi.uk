@@ -1373,15 +1373,16 @@
   outline-offset: 2px;
 }
 
-.otherWeekNumber {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
+/* The title carries the weight, the number the quiet line under it, as the board draws them. */
 .otherWeekTitle {
   font-size: var(--text-sm);
-  color: var(--color-text-soft);
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.otherWeekNumber {
+  font-size: var(--text-xs);
+  color: var(--color-text-soft);
 }
 
 .twTotal {
@@ -1664,6 +1665,14 @@
     grid-area: side;
     position: sticky;
     top: var(--space-6);
+  }
+
+  /* A reader who takes no part, with nothing for the right-hand column: no column, rather than a blank one. */
+  .sectioned.noSide {
+    grid-template-columns: minmax(13rem, 15rem) minmax(0, 1fr);
+    grid-template-areas:
+      "head head"
+      "nav main";
   }
 }
 

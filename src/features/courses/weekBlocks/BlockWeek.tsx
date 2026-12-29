@@ -330,7 +330,6 @@ export default function BlockWeek({
   sessionCard = null,
   seeItAsHref = null,
 }: Props) {
-  const runHomeHref = `/learn/${encodeURIComponent(runId)}`;
   const todayKey = londonDateKey(new Date());
   const blocks = week.blocks;
   // Every box's waiting save, written before anything on the page sends.
@@ -339,6 +338,7 @@ export default function BlockWeek({
   const { keeps } = useMemberWrites();
   // Where the page's own links go: the member's own pages, or the same pages in "See it as".
   const links = usePageLinks();
+  const homeHref = links.home(runId, Boolean(payload.beforeGroups));
 
   // Who is reading. Somebody placed in a group takes part: an active
   // enrolment writes, a finished one reads what it wrote. A facilitator of a
@@ -414,16 +414,18 @@ export default function BlockWeek({
   const at = taught.findIndex((entry) => entry.weekNumber === weekNumber);
   const prev = at > 0 ? taught[at - 1] : null;
   const next = at >= 0 && at < taught.length - 1 ? taught[at + 1] : null;
-  // "Other weeks", on the right of a week in sections: the week before and the week after, each only when the page's
-  // own read says it is open to this reader, with its title from the same read.
-  const otherWeeks = [prev, next].flatMap((entry) =>
-    entry && entry.open
-      ? [{ weekNumber: entry.weekNumber, title: payload.weeks.find((each) => each.weekNumber === entry.weekNumber)?.title ?? "" }]
-      : [],
-  );
+  // "Other weeks", on the right of a week in sections: the week before and the week after, with its title from the
+  // page's own read. For somebody taking part, each only when that read says it is open to them. For a reader who
+  // takes no part (staff, who open every week there is), each that exists, marked when it is not published.
+  const otherWeeks = [prev, next].flatMap((entry) => {
+    const row = entry ? (payload.weeks.find((each) => each.weekNumber === entry.weekNumber) ?? null) : null;
+    if (!entry || (participant ? !entry.open : row === null)) return [];
+    return [{ weekNumber: entry.weekNumber, title: row?.title ?? "", unpublished: !participant && row !== null && !row.published }];
+  });
   // Somebody reading the week who does not take part in it is told, in one line, what the page leaves out for them:
-  // a facilitator of the run whose group is not made yet, or anybody else (an admin, a course's lead) with no place.
-  const staffLine = participant ? null : payload.access.isFacilitator && !payload.access.isAdmin ? STAFF_NO_GROUP_LINE : STAFF_NO_PLACE_LINE;
+  // a facilitator of the run whose group is not made yet (an admin among them), or anybody else (an admin, a
+  // course's lead) with no place.
+  const staffLine = participant ? null : payload.access.isFacilitator ? STAFF_NO_GROUP_LINE : STAFF_NO_PLACE_LINE;
 
   // Names from records, for who reads what: the group's facilitators, and in
   // a week of a one-week visit the host's facilitators the reading rule lets
@@ -945,24 +947,24 @@ export default function BlockWeek({
     />
   ) : null;
 
+  // The right-hand column, on a laptop: the session card and Other weeks. A reader who takes no part with neither (a
+  // course of one week) has no column there at all, rather than a blank one.
+  const hasSide = Boolean(sessionCard) || otherWeeks.length > 0;
+  const sectionedClass = hasSide || participant ? styles.sectioned : `${styles.sectioned} ${styles.noSide}`;
+
   if (sectioned) {
     return (
       <div className={styles.page}>
         <div className={`${weekly.bar} ${styles.phoneBar}`}>
           <div className={weekly.barStart}>
-            <Link href={payload.beforeGroups ? "/learn" : runHomeHref} className={weekly.back}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={weekly.icon}>
-                <path d="M15 6l-6 6 6 6" />
-              </svg>
-              <span>{payload.programme?.name || payload.run.courseTitle || "Your programme"}</span>
-            </Link>
+            <BackHome href={homeHref} name={payload.programme?.name || payload.run.courseTitle || "Your programme"} />
           </div>
           <div className={weekly.barTitle}>Week {weekNumber}</div>
           <div className={weekly.barEnd} />
         </div>
 
         <WeekSavesProvider registry={saves.registry}>
-          <PageEnter direction="up" className={styles.sectioned}>
+          <PageEnter direction="up" className={sectionedClass}>
             <div className={styles.headArea}>{header}</div>
             {/* Busy until the person's own work has loaded and the section that starts open is settled. */}
             <nav className={styles.sectionsNav} aria-label={SECTIONS_NAV} aria-busy={chosen === null ? true : undefined}>
@@ -991,13 +993,11 @@ export default function BlockWeek({
               <WeekWays runId={runId} prev={prev?.weekNumber ?? null} next={next} landmark />
               {learner && (
                 <div>
-                  <Link href={`${runHomeHref}/progress`} className={styles.progressLink}>
-                    See your progress week by week
-                  </Link>
+                  <ProgressLink href={links.progress(runId)} />
                 </div>
               )}
             </div>
-            {(sessionCard || otherWeeks.length > 0) && (
+            {hasSide && (
               <aside className={styles.side}>
                 {sessionCard}
                 <OtherWeeks runId={runId} weeks={otherWeeks} />
@@ -1015,12 +1015,7 @@ export default function BlockWeek({
       <div className={`${weekly.bar} ${styles.phoneBar}`}>
         <div className={weekly.barStart}>
           {/* Before groups go out the run's home is not theirs yet: back is My programmes. */}
-          <Link href={payload.beforeGroups ? "/learn" : runHomeHref} className={weekly.back}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={weekly.icon}>
-              <path d="M15 6l-6 6 6 6" />
-            </svg>
-            <span>{payload.programme?.name || payload.run.courseTitle || "Your programme"}</span>
-          </Link>
+          <BackHome href={homeHref} name={payload.programme?.name || payload.run.courseTitle || "Your programme"} />
         </div>
         <div className={weekly.barTitle}>Week {weekNumber}</div>
         <div className={weekly.barEnd} />
@@ -1052,9 +1047,7 @@ export default function BlockWeek({
           {learner && (
             // The progress page is the learner's own, as on every week page.
             <div>
-              <Link href={`${runHomeHref}/progress`} className={styles.progressLink}>
-                See your progress week by week
-              </Link>
+              <ProgressLink href={links.progress(runId)} />
             </div>
           )}
         </PageEnter>
@@ -1089,14 +1082,45 @@ function StaffLine({ line, seeItAsHref }: { line: string; seeItAsHref: string | 
   );
 }
 
+/** The way back from the week, under the course's name: words that lead nowhere where the page has no link for it ("See it as"). */
+function BackHome({ href, name }: { href: string | null; name: string }) {
+  const inner = (
+    <>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={weekly.icon}>
+        <path d="M15 6l-6 6 6 6" />
+      </svg>
+      <span>{name}</span>
+    </>
+  );
+  return href ? (
+    <Link href={href} className={weekly.back}>
+      {inner}
+    </Link>
+  ) : (
+    <span className={weekly.back}>{inner}</span>
+  );
+}
+
+/** The way to the progress page, the learner's own: words that lead nowhere where the page has no link for it ("See it as"). */
+function ProgressLink({ href }: { href: string | null }) {
+  return href ? (
+    <Link href={href} className={styles.progressLink}>
+      See your progress week by week
+    </Link>
+  ) : (
+    <span className={styles.progressLink}>See your progress week by week</span>
+  );
+}
+
 /**
  * "OTHER WEEKS", on the right of a week in sections on a laptop, under the
  * session card for somebody who has one: the week before and the week after,
- * each "Week N" and its title as a link, each only when this reader can open
- * it. No week is listed with a day it opens: no date opens a week. With
- * neither, nothing.
+ * each its title and "Week N" as a link, each only when this reader can open
+ * it, a week staff open before it is published marked as the page's own head
+ * marks it. No week is listed with a day it opens: no date opens a week.
+ * With neither, nothing.
  */
-function OtherWeeks({ runId, weeks }: { runId: string; weeks: Array<{ weekNumber: number; title: string }> }) {
+function OtherWeeks({ runId, weeks }: { runId: string; weeks: Array<{ weekNumber: number; title: string; unpublished: boolean }> }) {
   const links = usePageLinks();
   if (weeks.length === 0) return null;
   return (
@@ -1108,8 +1132,18 @@ function OtherWeeks({ runId, weeks }: { runId: string; weeks: Array<{ weekNumber
         {weeks.map((week) => (
           <li key={week.weekNumber}>
             <Link href={links.week(runId, week.weekNumber)} className={styles.otherWeek}>
-              <span className={styles.otherWeekNumber}>{`Week ${week.weekNumber}`}</span>
               {week.title && <span className={styles.otherWeekTitle}>{week.title}</span>}
+              <span className={styles.otherWeekNumber}>
+                {`Week ${week.weekNumber}`}
+                {week.unpublished && (
+                  <>
+                    {" "}
+                    <Chip tone="warning" size="sm">
+                      Unpublished
+                    </Chip>
+                  </>
+                )}
+              </span>
             </Link>
           </li>
         ))}
