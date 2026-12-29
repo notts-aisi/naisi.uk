@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import CountedTextarea from "@/components/ui/CountedTextarea";
 import { Field, Input } from "@/components/ui/Input";
+import Notice from "@/components/ui/Notice";
 import PersonSelector from "@/components/ui/PersonSelector";
 import Switch from "@/components/ui/Switch";
 import type { UserDoc } from "@/lib/firestore/users";
@@ -47,6 +48,7 @@ import {
   type GroupSession,
 } from "@/lib/firestore/courseGroups";
 import {
+  GroupSizeAsked,
   createGroup,
   setGroupArchived,
   setGroupFacilitators,
@@ -87,6 +89,12 @@ import styles from "./GroupEditor.module.css";
  * the people in the group and writing no History, as before; for anybody
  * else they are words, since firestore.rules keeps both from every browser
  * writer but an admin.
+ *
+ * ON A RUN AN INTAKE NAMES the facilitators route may ask the placing
+ * board's size warning before it saves a change of facilitators (the group
+ * would go over its size): the toast says the sentence, it stays over "Save
+ * group", nothing of the facilitators is saved, and the next save says it
+ * was shown and goes through.
  */
 
 type ToastRun = (
@@ -192,6 +200,8 @@ export default function GroupEditor({
     group.facilitatorUids,
   );
   const [error, setError] = useState<string | null>(null);
+  // The placing board's size warning the facilitators route asked for this change, over "Save group": the next save says it was shown.
+  const [sizeAsked, setSizeAsked] = useState<string | null>(null);
   const [syncedGroup, setSyncedGroup] = useState<CourseGroupDoc>(group);
 
   // Reseed from the saved doc whenever it changes identity (a reload after a
@@ -206,6 +216,7 @@ export default function GroupEditor({
     setCampus(group.campus);
     setFacilitatorUids(group.facilitatorUids);
     setError(null);
+    setSizeAsked(null);
   }
 
   const meetingUrlValue = session.meetingUrl ?? "";
@@ -292,7 +303,13 @@ export default function GroupEditor({
           throw goneOutSinceOpened(err, slotChanged);
         }
         if (facilitatorsChanged) {
-          await setGroupFacilitators(group.id, facilitatorUids);
+          try {
+            await setGroupFacilitators(group.id, facilitatorUids, sizeAsked !== null);
+          } catch (err) {
+            if (err instanceof GroupSizeAsked) setSizeAsked(err.message);
+            throw err;
+          }
+          setSizeAsked(null);
         }
         ok = true;
       },
@@ -515,7 +532,10 @@ export default function GroupEditor({
         <PersonSelector
           users={members}
           selected={facilitatorUids}
-          onChange={setFacilitatorUids}
+          onChange={(uids) => {
+            setSizeAsked(null);
+            setFacilitatorUids(uids);
+          }}
           label="Facilitators"
           role="facilitator"
           max={GROUP_FIELD_LIMITS.maxFacilitators}
@@ -543,6 +563,7 @@ export default function GroupEditor({
       </div>
 
       {error && <p className={styles.error}>{error}</p>}
+      {sizeAsked && <Notice tone="warning">{sizeAsked}</Notice>}
 
       <div className={styles.actions}>
         <Button type="button" onClick={save} disabled={disabled}>

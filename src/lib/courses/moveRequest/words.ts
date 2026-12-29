@@ -13,8 +13,9 @@ import { couldBeFollowed } from "../followable";
  *
  * The person's words are the approved ones, word for word; where a fact is
  * missing, a sentence changes only by leaving that fact out. First names on
- * the person's own page. "An admin decides." and never a promise about how
- * soon. Times go through the house clock (`londonLabels`). No dash of either
+ * the person's own page. Who decides is said by one function
+ * (`whoDecidesWords`), never a promise about how soon. Times go through the
+ * house clock (`londonLabels`). No dash of either
  * kind. Pure, with no server import, so the browser draws the same words.
  */
 
@@ -46,9 +47,31 @@ export const NEED_A_DIFFERENT_GROUP = "Need a different group every week?";
 // The form's page
 // ---------------------------------------------------------------------------
 
-export const CHANGE_GROUP_INTRO = "From the next week whose session hasn’t happened. An admin decides. Your work, its feedback and your attendance come with you.";
+/**
+ * WHO DECIDES, as the person reads it, the one place it is said: "An admin
+ * decides." wherever only an admin does; on a course an intake names, whose
+ * lead decides too (`decidesMoveRequestsOn`), "Your course’s lead or an
+ * admin decides."
+ */
+export function whoDecidesWords(leadDecidesToo: boolean): string {
+  return leadDecidesToo ? "Your course’s lead or an admin decides." : "An admin decides.";
+}
+
+/** The form's first line, with who decides (`whoDecidesWords`). */
+export function changeGroupIntroWords(leadDecidesToo: boolean): string {
+  return `From the next week whose session hasn’t happened. ${whoDecidesWords(leadDecidesToo)} Your work, its feedback and your attendance come with you.`;
+}
+
+/** The form's first line where only an admin decides. */
+export const CHANGE_GROUP_INTRO = changeGroupIntroWords(false);
 export const GROUPS_WITH_A_PLACE = "Groups with a place";
+/** The list's name in place of "Groups with a place" when it offers a full group (a run an intake names). */
+export const MOVE_TO = "Move to";
 export const WHY_NEEDED = "Why (needed)";
+
+/** A full group, offered where somebody decides the request: its mark, and the line under it. */
+export const FULL = "Full";
+export const TICK_IT_AND_WE_ASK = "Tick it and we’ll ask";
 
 /** One group offered: "Group I · Wednesdays, 6pm to 8pm", from its usual time. */
 export function groupChoiceTitleWords(name: string, session: { weekday: number; startTimeLocal: string; durationMinutes: number }): string {
@@ -81,9 +104,9 @@ export const MOVE_ASK_REFUSAL = {
 // The card, and "Your requests"
 // ---------------------------------------------------------------------------
 
-/** While it waits: "You asked to move to Group I for good. An admin decides." */
-export function movingWaitingWords(toName: string): string {
-  return `You asked to move to ${groupName(toName)} for good. An admin decides.`;
+/** While it waits: "You asked to move to Group I for good. An admin decides.", with who decides (`whoDecidesWords`). */
+export function movingWaitingWords(toName: string, leadDecidesToo = false): string {
+  return `You asked to move to ${groupName(toName)} for good. ${whoDecidesWords(leadDecidesToo)}`;
 }
 
 /** Declined, at the top: "Your request to move to Group I wasn’t approved. Zach: “…”" */
@@ -132,7 +155,7 @@ export function moveGoneStaffWords(gone: { why: "over" | "place" | "moved" | "gr
 
 /** Under the list, for an admin: who reads these, and who is emailed. */
 export const MOVES_WHO_SEES =
-  "Requests to change group are for admins only. Asking emails the admins unless they switch it off above. Approving emails the person and both groups’ facilitators; declining or replying emails the person.";
+  "Requests to change group are for admins and, on an intake, its lead. Asking emails the admins unless they switch it off above. Approving emails the person and both groups’ facilitators; declining or replying emails the person.";
 
 // ---------------------------------------------------------------------------
 // The emails

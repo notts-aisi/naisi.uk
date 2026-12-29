@@ -2278,6 +2278,14 @@ longer meets (it is archived) is refused in its own sentence ("Group C no
 longer meets, so there is nothing to move Leo from."). Moves made before groups go out are still made in
 Arrange and told at Publish.
 
+On a run an intake of a per-course term names, a group's places are no wall,
+as on its placing board: a group at or over its size is offered and never
+refused, its choice and the move's group line count its people as the board
+counts them (every facilitator and every seat, each once, the one count on
+the page), and the board's own sentence for it sits over the button; a press
+that did not see it is asked it (409, nothing written) and the same press
+with the yes moves (`src/lib/courses/staffMove/size.ts`).
+
 **The week is the server's** (`src/lib/courses/staffMove/week.ts`): a move
 takes effect from the week of the old group's next session still to come
 (week N; a session that has started counts as met, and a week counts as met
@@ -3517,9 +3525,19 @@ for itself when nothing can be asked.
 
 The person asks from their programme page ("Change group for good", with the
 card's buttons, and a line at the foot of the one-week form); an admin
-decides. Only admins decide, and a programme's lead sees nothing of these: no
-row, no page, no count. Every sentence the person reads says "An admin
-decides." The form is at `/learn/[runId]/change-group`.
+decides. On a combined form's run only admins decide, and a programme's lead
+sees nothing of these: no row, no page, no count, and every sentence the
+person reads says "An admin decides." On a run an intake of a per-course term
+names, that intake's lead decides too, while they stand as one, exactly as an
+admin does: the row on the Requests page, its count on their Home, the
+intake's head and its home's "Needs you", the request's page, and approving,
+declining, replying and taking it. The lead of another course, a track lead,
+a reviewer and a facilitator decide none. One function says who decides
+(`decidesMoveRequestsOn`, `src/lib/courses/moveRequest/decider.ts`), and every
+gate asks it; the person's sentence about who decides comes from one function
+too (`whoDecidesWords`). Nobody is emailed anything new: the lead is not told
+of a new request, and each press of theirs emails what an admin's would. The
+form is at `/learn/[runId]/change-group`.
 
 **The record.** One `courseRequests` document of kind `move`, read only by its
 own normaliser (`normalizeMoveRequest`, `src/lib/firestore/courseMemberRequests.ts`),
@@ -3528,9 +3546,9 @@ in when they ask; `sessionKey` and `weekId` are empty; `change` holds the
 group they ask for, the week the move was made from once approved
 (`fromWeek`), and the place's record of groups by week as it read when they
 asked (`recordAsked`). Their reason ("Why (needed)", one line, no link) is
-kept on the request alone and read only by admins on the request's page:
-never in a row, a count, an email, a group's history or a log line. It goes
-with the account and with the run like every request.
+kept on the request alone and read only by whoever decides it, on the
+request's page: never in a row, a count, an email, a group's history or a log
+line. It goes with the account and with the run like every request.
 
 **What can be asked.** Only somebody the staff move could move (an active
 learner's told place in a group that still meets, a run that takes a move
@@ -3542,7 +3560,11 @@ asked by both kinds' asks and both ways in). Requests to be excused keep
 their own rules. "Groups with a place" is the staff move's own count (its
 capacity less its people now), full ones left out, each with the one-week
 form's "Why:" line from the times the person gave (`whyOfferedFor`, by the
-group's usual weekly slot), never read in a view-as session. The week is never asked:
+group's usual weekly slot), never read in a view-as session. On a run an
+intake names, a full group is offered too, as the placing board counts it
+(every facilitator and every seat, each once, against the group's size), with
+the pill "Full" and "Tick it and we’ll ask" under its line, and the list is
+called "Move to"; its places left are the board's too. The week is never asked:
 the staff move's rule decides it at the approval, and the request's page shows
 what it gives now, or its refusal.
 
@@ -3568,6 +3590,8 @@ own transaction after every other check, and the move and the decision (with
 `fromWeek`) are written together or not at all. Everything the staff move
 refuses is refused in its own sentence (a full group, the week rule, the
 limits on a move's emails, a week or a count that changed since the page).
+On a run an intake names a full group is never refused: the approval meets
+the placing board's size warning, as a staff move does, and goes on a yes.
 The rows on both groups' history are the staff move's own with no reason.
 
 **What the person sees** (the programme page only, never Home): while it
@@ -4001,6 +4025,14 @@ appointment, by an answer or by hand, asks where the person sits first
   their own group. Asking them for another group is refused before any
   email, with both groups named;
 - a group with no room left for somebody it would place saves nothing;
+  except on a run an intake of a per-course term names, where a group's
+  places are no wall, as on its placing board: by hand, an admin or the
+  intake's lead is asked the board's size warning instead when the
+  appointment adds somebody to a group that then goes over its size (the
+  board counts every facilitator, a place or not), and the same press with
+  the yes goes through (`askAppointmentSize`,
+  `src/lib/courses/staffMove/size.ts`); a track lead, who cannot read the
+  board, is asked nothing;
 - holding no place on the run: a facilitator's row, as before.
 
 The person asked is never told where staff have placed them: a yes that

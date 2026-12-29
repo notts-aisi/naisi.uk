@@ -15,15 +15,16 @@ import * as P from "@/lib/courses/registerCorrection/pageWords";
 import { REQUESTS_PATH } from "@/lib/courses/requests/paths";
 import * as V from "@/lib/courses/visitRequest/words";
 import { MEMBER_REQUEST_LIMITS } from "@/lib/firestore/courseMemberRequests";
-import { approveMoveRequest, declineMoveRequest, replyToMoveRequest, takeMoveRequest } from "../moveRequest/api";
+import { approveMoveRequest, asksTheSize, declineMoveRequest, replyToMoveRequest, takeMoveRequest } from "../moveRequest/api";
 import { HandlingBlock, HistoryBlock } from "./Blocks";
 import styles from "./Requests.module.css";
 
 const TONE: Record<string, ChipTone> = { waiting: "warning", approved: "success", declined: "neutral", withdrawn: "neutral", gone: "neutral" };
 
 /**
- * ONE REQUEST TO CHANGE GROUP FOR GOOD, FOR AN ADMIN (`loadMoveRequestPage`,
- * which answers nobody else): who asks, their own words, what for ("Asks
+ * ONE REQUEST TO CHANGE GROUP FOR GOOD, FOR WHOEVER DECIDES IT (an admin; on
+ * a run an intake names, its lead too: `loadMoveRequestPage`, which answers
+ * nobody else): who asks, their own words, what for ("Asks
  * for": the group as it is now, with the places left), what approving will
  * do and who is told, with the count (the staff move's own preview: the week
  * its rule gives now, and its lines); a reply; "Approve and email 3 people",
@@ -32,7 +33,11 @@ const TONE: Record<string, ChipTone> = { waiting: "warning", approved: "success"
  *
  * The person who asked never decides it, and the routes ask again who the
  * caller is and check the week and the count on the button at the press. A
- * request that went by itself says so and offers nothing.
+ * request that went by itself says so and offers nothing. On a run an intake
+ * names, the group asked for is counted as the placing board counts it, one
+ * at or over its size carries the board's sentence over the button, and
+ * approving says it was shown; a 409 that asks it (the group filled
+ * meanwhile) reloads the page with the sentence in place, said once.
  */
 export default function MoveRequestPage({ view }: { view: MoveRequestPageView }) {
   const router = useRouter();
@@ -41,6 +46,8 @@ export default function MoveRequestPage({ view }: { view: MoveRequestPageView })
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  // The placing board's size warning, asked by a 409 at the press (the group filled meanwhile): said, so the next press says it was shown.
+  const [sizeAsked, setSizeAsked] = useState(false);
   const now = new Date();
   const first = R.firstOf(view.subject.name);
   const off = !hydrated || busy !== null;
@@ -52,7 +59,7 @@ export default function MoveRequestPage({ view }: { view: MoveRequestPageView })
     setSaid(null);
     const answer =
       action === "approve" && approving?.ok
-        ? await approveMoveRequest(view.id, approving.preview.weekNumber, approving.preview.emails, reply)
+        ? await approveMoveRequest(view.id, approving.preview.weekNumber, approving.preview.emails, reply, Boolean(approving.preview.sizeWarning) || sizeAsked)
         : action === "decline"
           ? await declineMoveRequest(view.id, reply)
           : action === "reply"
@@ -60,7 +67,10 @@ export default function MoveRequestPage({ view }: { view: MoveRequestPageView })
             : await takeMoveRequest(view.id);
     setBusy(null);
     if (!answer.ok) {
-      setProblem(answer.error);
+      // The size warning asked is said once, by the redrawn preview over the button; anything else here.
+      const sizeAskedNow = action === "approve" && asksTheSize(answer);
+      setProblem(sizeAskedNow ? null : answer.error);
+      if (sizeAskedNow) setSizeAsked(true);
       router.refresh();
       return;
     }
@@ -136,6 +146,8 @@ export default function MoveRequestPage({ view }: { view: MoveRequestPageView })
                   </p>
                   {approving.preview.weeksStay && <p className={styles.line}>{approving.preview.weeksStay}</p>}
                   {approving.preview.skipsOld && <p className={styles.line}>{approving.preview.skipsOld}</p>}
+                  {/* On a run an intake names: the placing board's sentence for a group at or over its size, said yes to by approving. */}
+                  {approving.preview.sizeWarning && <p className={styles.warn}>{approving.preview.sizeWarning}</p>}
                   <dl className={styles.before}>
                     {approving.preview.lines.map((each, index) => (
                       <div key={`${each.label}-${index}`} className={styles.beforeRow}>

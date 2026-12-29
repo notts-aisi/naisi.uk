@@ -1,5 +1,6 @@
 import "server-only";
 import type { DocumentReference, DocumentSnapshot, Firestore, Transaction } from "firebase-admin/firestore";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { readOwnFeedback } from "@/lib/courses/feedback/readers";
 import { ownRequestsIn } from "@/lib/courses/excused/ask";
 import { firstNameOfUser, fullNameOfUser, readNamingProgramme, standingUserOf } from "@/lib/courses/programmeLead";
@@ -86,6 +87,16 @@ import {
  * role and has an address, never the person moved and never whoever pressed.
  * Somebody who facilitates both groups is told once, as one of the new
  * group's. The button counts exactly those.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES (`intakeNamingRun`, read
+ * with the facts as `intake`) a group's places are no wall, as on its
+ * placing board: a group at or over its size is offered like any other and
+ * never refused, and the board's own sentence for it is asked before the
+ * press goes (`./size.ts`). There a group is counted once, as the board
+ * counts it (`BoardGroupSize`, handed in by the caller that read the board):
+ * the choice's "{n} people" and the group line's "which then has {n}" say
+ * the board's count, never the run's own seats beside it. On every other run
+ * a full group is refused, and every count is the run's, exactly as before.
  */
 
 /** A refusal: the status a route answers with and its one sentence. */
@@ -101,7 +112,21 @@ export type MoveFacts = {
   person: { uid: string; name: string; firstName: string; email: string };
   /** The accounts read: the person's and every group's facilitators'. */
   accounts: Map<string, Record<string, unknown>>;
+  /**
+   * The intake of a per-course term that names the run (`intakeNamingRun`),
+   * or null. On its run a group's places are no wall: the placing board's
+   * size warning is asked instead (`./size.ts`).
+   */
+  intake: { termId: string; intakeId: string } | null;
 };
+
+/**
+ * One group as the intake's placing board counts it, on a run an intake
+ * names (`./size.ts`, from one read of the board): its count (everybody its
+ * column lists, facilitators first, each once), its size, and the board's
+ * own sentence for it when it is at or over that size.
+ */
+export type BoardGroupSize = { count: number; size: number; sentence: string | null };
 
 /** One choice under "Move to": a group of the run that still meets, other than theirs. */
 export type MoveChoice = { groupId: string; name: string; words: string; full: boolean };
@@ -292,23 +317,42 @@ export async function readMoveFacts(db: Firestore, runId: string, uid: string): 
   if (facilitated) return { ok: false, status: 409, error: facilitatesWords(person.firstName, facilitated.name) };
   // The group they are in now no longer meets: there is no week of it to move them from.
   if (from.archived) return { ok: false, status: 409, error: oldNoLongerMeetsWords(person.firstName, from.name) };
-  return { ok: true, facts: { run, groups, place, from, person, accounts } };
+  const intake = await intakeNamingRun(db, run.id);
+  return { ok: true, facts: { run, groups, place, from, person, accounts, intake } };
 }
 
-/** The choices under "Move to": every group of the run that still meets but theirs, Monday first. */
-export function moveChoices(facts: MoveFacts): MoveChoice[] {
+/**
+ * The choices under "Move to": every group of the run that still meets but
+ * theirs, Monday first. A full group is listed so and cannot be chosen,
+ * except on a run an intake names, where every group can be chosen, its
+ * people are counted as the placing board counts them, and one at or over
+ * its size ends with the board's own sentence for it (`sizes`, from
+ * `./size.ts`; a group the board was not read for keeps the run's count).
+ */
+export function moveChoices(facts: MoveFacts, sizes: ReadonlyMap<string, BoardGroupSize> = new Map()): MoveChoice[] {
   return facts.groups
     .filter((group) => !group.archived && group.id !== facts.from.id)
     .sort(compareGroupsByMeeting)
     .map((group) => {
-      const full = group.capacity !== null && group.memberCount >= group.capacity;
+      const full = facts.intake === null && group.capacity !== null && group.memberCount >= group.capacity;
+      const sentence = facts.intake === null ? null : (sizes.get(group.id)?.sentence ?? null);
       return {
         groupId: group.id,
         name: group.name.trim() || "Untitled group",
-        words: groupChoiceWords(lineFacts(group, facts.accounts, facts.person.uid), group.memberCount, full),
+        words: groupChoiceWords(lineFacts(group, facts.accounts, facts.person.uid), peopleNow(facts, group, sizes), full, sentence),
         full,
       };
     });
+}
+
+/**
+ * How many people `group` has, as the page beside it counts them: on a run
+ * an intake names, the placing board's count when the board was read for it;
+ * otherwise, and on every other run, the run's own count of seats.
+ */
+function peopleNow(facts: Pick<MoveFacts, "intake">, group: Pick<CourseGroupDoc, "id" | "memberCount">, sizes: ReadonlyMap<string, BoardGroupSize> | null): number {
+  const board = facts.intake === null ? null : (sizes?.get(group.id) ?? null);
+  return board ? board.count : group.memberCount;
 }
 
 /**
@@ -417,14 +461,16 @@ export function weekRefusalWords(week: Extract<MoveWeek, { ok: false }>, firstNa
  * The group a move to `toGroupId` would go to, or why there is none. The
  * route's 404 for a group that is not the run's; 409 for one that no longer
  * meets, is theirs already, or is full (HARD, as the allocation board is:
- * reaching the limit is allowed, passing it is not).
+ * reaching the limit is allowed, passing it is not). Never full on a run an
+ * intake names, whose placing board warns at a group's size and never
+ * blocks: the warning is asked before the press instead (`./size.ts`).
  */
 export function targetOf(facts: MoveFacts, toGroupId: string): { ok: true; to: CourseGroupDoc } | MoveRefusal {
   const to = facts.groups.find((group) => group.id === toGroupId) ?? null;
   if (!to) return { ok: false, status: 404, error: MOVE_REFUSAL.noGroup };
   if (to.archived) return { ok: false, status: 409, error: archivedWords(to.name) };
   if (to.id === facts.from.id) return { ok: false, status: 409, error: alreadyInWords(facts.person.firstName, to.name) };
-  if (to.capacity !== null && to.memberCount >= to.capacity) return { ok: false, status: 409, error: fullWords(to.name, to.memberCount, to.capacity) };
+  if (facts.intake === null && to.capacity !== null && to.memberCount >= to.capacity) return { ok: false, status: 409, error: fullWords(to.name, to.memberCount, to.capacity) };
   return { ok: true, to };
 }
 
@@ -576,6 +622,8 @@ export async function planMove(
   toGroupId: string,
   actorUid: string,
   now: Date,
+  /** On a run an intake names, each group as the placing board counts it (`./size.ts`), for the group line's count. */
+  sizes: ReadonlyMap<string, BoardGroupSize> | null = null,
 ): Promise<MoveOutcome> {
   const target = targetOf(facts, toGroupId);
   if (!target.ok) return target;
@@ -627,7 +675,9 @@ export async function planMove(
   const lines: MoveLine[] = [
     {
       label: LINE_LABEL.group,
-      text: groupLineWords({ firstName: person.firstName, weekNumber, toName: to.name, then: to.memberCount + 1, capacity: to.capacity }),
+      // On a run an intake names a group's places are no limit: its size is the warning's to say (`./size.ts`),
+      // and its count is the board's, the one the warning beside it says.
+      text: groupLineWords({ firstName: person.firstName, weekNumber, toName: to.name, then: peopleNow(facts, to, sizes) + 1, capacity: facts.intake === null ? to.capacity : null }),
     },
     {
       label: LINE_LABEL.work,
@@ -696,10 +746,16 @@ export async function accountsIn(tx: Transaction, db: Firestore, uids: Iterable<
   return accountsOf((refs) => tx.getAll(...refs), db, uids);
 }
 
-/** What the page and the route's preview draw of a plan: never an address. */
-export function previewOf(plan: MovePlan): MovePreviewView {
+/**
+ * What the page and the route's preview draw of a plan: never an address.
+ * `sizeWarning` is the placing board's sentence for the group chosen, at or
+ * over its size on a run an intake names (`./size.ts`); with none, the
+ * preview carries no such field, as it never did.
+ */
+export function previewOf(plan: MovePlan, sizeWarning: string | null = null): MovePreviewView {
   return {
     toGroupId: plan.toGroupId,
+    ...(sizeWarning ? { sizeWarning } : {}),
     weekNumber: plan.weekNumber,
     weekStated: plan.weekStated,
     weeksStay: plan.weeksStay,

@@ -41,8 +41,10 @@ import styles from "./Requests.module.css";
  * group to which and the day, when, who has it), then register corrections,
  * then requests to be excused. A later kind adds its own section. The tabs'
  * counts are worked out over every row. Requests to change group for good
- * share "Moves and visits" (an admin's alone: who, "Change group for good",
- * from which group to which, when, who has it), each row its own kind's.
+ * share "Moves and visits" (for whoever decides them: an admin, and on a
+ * course an intake names, its lead, whose list then has this section with
+ * those rows alone; who, "Change group for good", from which group to which,
+ * when, who has it), each row its own kind's.
  *
  * MESSAGES TO THE TEAM are an admin's alone too, in their own section after
  * requests to be excused ("Something’s wrong, something else"): who, the
@@ -147,8 +149,10 @@ export default function RequestsList({
   const anyExcused = view.viewer === "admin" && rowsOfKind(view.rows, REQUEST_KINDS.excused).length > 0;
   const visitsShown = rowsOfKind(inTab, REQUEST_KINDS.visits);
   const movesShown = rowsOfKind(inTab, REQUEST_KINDS.moves);
-  // "Moves and visits" holds both kinds, each row its own kind's.
-  const anyVisits = view.viewer === "admin" && (rowsOfKind(view.rows, REQUEST_KINDS.visits).length > 0 || rowsOfKind(view.rows, REQUEST_KINDS.moves).length > 0);
+  // "Moves and visits" holds both kinds, each row its own kind's. A lead is sent requests to change group
+  // they decide (on a course an intake names) and never a visit.
+  const anyVisits =
+    (view.viewer === "admin" && rowsOfKind(view.rows, REQUEST_KINDS.visits).length > 0) || rowsOfKind(view.rows, REQUEST_KINDS.moves).length > 0;
   const accessShown = rowsOfKind(inTab, REQUEST_KINDS.access);
   const anyAccess = view.viewer === "admin" && rowsOfKind(view.rows, REQUEST_KINDS.access).length > 0;
   const messagesShown = rowsOfKind(inTab, REQUEST_KINDS.messages);

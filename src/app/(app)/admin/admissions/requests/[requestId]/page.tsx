@@ -6,6 +6,7 @@ import TeamMessagePage from "@/features/courses/requests/TeamMessagePage";
 import AccessNeedsPage from "@/features/courses/requests/AccessNeedsPage";
 import VisitRequestPage from "@/features/courses/requests/VisitRequestPage";
 import { loadMoveRequestPage } from "@/lib/courses/moveRequest/page";
+import { boardSizesOf } from "@/lib/courses/staffMove/size";
 import { loadAccessNeedsPage, loadTeamMessagePage } from "@/lib/courses/teamAsk/page";
 import { loadVisitRequestPage } from "@/lib/courses/visitRequest/page";
 import { loadExcusedRequestPage } from "@/lib/courses/excused/page";
@@ -25,11 +26,12 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * which answers everybody else `none`): its reason, how often the person has
  * been excused and its decisions are never drawn for a programme's lead. So
  * is a REQUEST TO GO TO ANOTHER SESSION (`loadVisitRequestPage`), and a
- * REQUEST TO CHANGE GROUP FOR GOOD (`loadMoveRequestPage`), and a
  * MESSAGE TO THE TEAM (`loadTeamMessagePage`), and an ACCESS ASK
  * (`loadAccessNeedsPage`), whose first render never holds what was written:
- * the page opens it by a press that records the opening. The loaders
- * are tried in turn, each answering `none` for a kind it does not read.
+ * the page opens it by a press that records the opening. A REQUEST TO CHANGE
+ * GROUP FOR GOOD (`loadMoveRequestPage`) is for whoever decides it: an admin,
+ * and on a run an intake names, that intake's lead. The loaders are tried in
+ * turn, each answering `none` for a kind it does not read.
  *
  * Anybody else, and an id that names nothing, is shown the same calm "not
  * here" with a 200, never told whether such a request exists. The routes
@@ -48,7 +50,8 @@ export default async function OneRequestPage({ params }: { params: Promise<{ req
     if (excused.status === "ok") return <ExcusedRequestPage view={excused.view} />;
     const visit = await loadVisitRequestPage(db, user, requestId, new Date());
     if (visit.status === "ok") return <VisitRequestPage view={visit.view} />;
-    const move = await loadMoveRequestPage(db, user, requestId, new Date());
+    // On a run an intake names, the page counts each group as the placing board does, with its sentence at or over its size.
+    const move = await loadMoveRequestPage(db, user, requestId, new Date(), boardSizesOf);
     if (move.status === "ok") return <MoveRequestPage view={move.view} />;
     const message = await loadTeamMessagePage(db, user, requestId);
     if (message.status === "ok") return <TeamMessagePage view={message.view} />;

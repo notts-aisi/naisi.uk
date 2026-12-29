@@ -12,6 +12,13 @@ export type MoveLineView = { label: string; text: string };
 /** What a move to one group would do. */
 export type MovePreviewView = {
   toGroupId: string;
+  /**
+   * On a run an intake names, the placing board's sentence for a group at
+   * or over its size ("Group F already has 15, the group size for this
+   * course."): shown over the button, and the press says it was
+   * (`warningsSeen`). Absent otherwise.
+   */
+  sizeWarning?: string;
   /** Week N, as the press sends it back. */
   weekNumber: number;
   /** "Week 3 · Group F meets Thu 19 Nov". */

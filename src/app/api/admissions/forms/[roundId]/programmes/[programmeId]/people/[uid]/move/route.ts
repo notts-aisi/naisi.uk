@@ -8,6 +8,7 @@ import { parseMoveBody } from "@/lib/courses/staffMove/parse";
 import { planMove, previewOf, readMoveFacts } from "@/lib/courses/staffMove/plan";
 import type { MovePreviewView } from "@/lib/courses/staffMove/view";
 import { saveMove } from "@/lib/courses/staffMove/save";
+import { boardSizesOf } from "@/lib/courses/staffMove/size";
 import { MOVE_REFUSAL } from "@/lib/courses/staffMove/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
@@ -17,8 +18,8 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * MOVING ONE PERSON TO ANOTHER GROUP FOR GOOD, MID-TERM, from their page
  * under the programme (`.../programmes/[programmeId]/people/[uid]/move`).
  *
- *   POST { toGroupId, preview: true }                    what it would do
- *   POST { toGroupId, weekNumber, emailCount, reason? }  the press
+ *   POST { toGroupId, preview: true }                                    what it would do
+ *   POST { toGroupId, weekNumber, emailCount, reason?, warningsSeen? }   the press
  *
  * WHO MAY is the programme's lead or an admin, decided from the term once a
  * valid body has arrived and before the run is read (`loadHubProgrammeRun`,
@@ -39,8 +40,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * group on the run; a place not told its group yet (that is Arrange's move,
  * told at Publish); somebody who facilitates a group of the run; a group that
  * is missing, of another run, archived, theirs already, or full (hard, as
- * the allocation board is); a run with one group (an incubator included), a
- * run that is over or being destroyed; and the week rule's three refusals
+ * the allocation board is; never on a run an intake names, see below); a
+ * run with one group (an incubator included), a run that is over or being
+ * destroyed; and the week rule's three refusals
  * (`src/lib/courses/staffMove/week.ts`): the new group has met that week
  * already, the old group has no session left, the new group has no session
  * for that week. And a move past its limits (`src/lib/courses/staffMove/limits.ts`:
@@ -53,6 +55,19 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * facts when either differs. On save the person, the new group's
  * facilitators and the old group's are emailed after the move commits; a
  * failed send never fails the move, and the answer says what went.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES a group's places are no wall,
+ * as on its placing board (`src/lib/courses/staffMove/size.ts`): a group at
+ * or over its size is never refused. The preview carries the board's own
+ * sentence for it (`sizeWarning`), and a press that does not name it
+ * (`warningsSeen: ["size"]`) when it applies, worked out again from what is
+ * stored then, writes nothing and is answered 409 `{ error, warnings }`,
+ * the sentence being the question; the same press naming it goes through.
+ * The page counts each group there as the board does, so the count beside
+ * the sentence is the board's. `warningsSeen` is a field only a term of
+ * separate courses takes: under any other term's address a body naming it
+ * is refused (400) before anything else is asked, as every field this route
+ * does not know is.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string; uid: string }> };
@@ -84,6 +99,12 @@ export async function POST(req: Request, ctx: Ctx) {
   } catch {
     raw = null;
   }
+  // The placing board's warnings are said back under a per-course term alone: under any other, a body naming
+  // them is refused whole, first, as a body with any field this route does not know always was.
+  if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw, "warningsSeen")) {
+    const termDb = getAdminDb();
+    if (!termDb || !(await termIsPerCourse(termDb, roundId))) return NextResponse.json({ error: MOVE_REFUSAL.body }, { status: 400 });
+  }
   const parsed = parseMoveBody(raw);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   if (!isId(roundId) || !isId(programmeId)) return NextResponse.json({ error: MOVE_REFUSAL.noProgramme }, { status: 404 });
@@ -114,9 +135,11 @@ export async function POST(req: Request, ctx: Ctx) {
   if (parsed.value.preview) {
     const read = await readMoveFacts(db, runId, uid);
     if (!read.ok) return NextResponse.json({ error: read.error }, { status: read.status });
-    const planned = await planMove(db, read.facts, parsed.value.toGroupId, user.uid, now);
+    // On a run an intake names, each group as the placing board counts it, with its sentence at or over its size.
+    const sizes = await boardSizesOf(db, user, read.facts, now);
+    const planned = await planMove(db, read.facts, parsed.value.toGroupId, user.uid, now, sizes);
     if (!planned.ok) return NextResponse.json({ error: planned.error }, { status: planned.status });
-    const answer: MovePreviewAnswer = { ok: true, preview: previewOf(planned.plan) };
+    const answer: MovePreviewAnswer = { ok: true, preview: previewOf(planned.plan, sizes.get(parsed.value.toGroupId)?.sentence ?? null) };
     return NextResponse.json(answer);
   }
 
@@ -129,6 +152,7 @@ export async function POST(req: Request, ctx: Ctx) {
     reason: parsed.value.reason,
     actor: user,
     now,
+    warningsSeen: parsed.value.warningsSeen,
   });
   if (!saved.ok) {
     const body: Record<string, unknown> = { error: saved.error };
@@ -136,6 +160,8 @@ export async function POST(req: Request, ctx: Ctx) {
       body.weekNumber = saved.weekNumber;
       body.emails = saved.emails;
     }
+    // The placing board's warning, asked: the same press naming it goes through.
+    if ("warnings" in saved) body.warnings = saved.warnings;
     return NextResponse.json(body, { status: saved.status });
   }
   const answer: MoveSavedAnswer = {

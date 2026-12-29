@@ -1,0 +1,821 @@
+/**
+ * A GROUP'S SIZE ON AN INTAKE'S RUN, ON THE PATHS BESIDE THE PLACING BOARD
+ * (run via `npm test`).
+ *
+ * On a run an intake of a per-course term names, a group's places are no
+ * wall: the placing board warns at a group's size and never blocks, so
+ * groups there go over their size. Run for real against an in-memory Spring
+ * 2027 AGI Strategy intake, held here:
+ *
+ * 1. THE PEOPLE TAB'S MOVE FOR GOOD: a group at or over its size is offered
+ *    like any other, ending with the placing board's own sentence for it;
+ *    the preview carries the sentence; a press that does not say it was
+ *    shown is asked (409, nothing written) and the same press saying so
+ *    moves; a warning said that no longer applies moves; two staff into the
+ *    last place at once: one moves, the other is asked; as an admin and as
+ *    the intake's lead, and every other caller as before. One count for a
+ *    group: the count beside the board's sentence is the board's (a
+ *    facilitator with no place counted), on the page and in the group line.
+ *    On a combined form's run a full group is still refused
+ *    (`course-staff-move`).
+ * 2. A FACILITATOR: asking somebody to facilitate is refused on an intake
+ *    before anything is read, so no ask, and no yes to one, meets a group's
+ *    size there. Appointing one by hand into a group the appointment takes
+ *    over its size is never refused for it: the board's sentence is asked
+ *    (409, nothing written) and the same press saying it was shown goes
+ *    through, as an admin and as the lead, whether they hold a place or not;
+ *    a track lead, who cannot read the board, is asked nothing; on a
+ *    combined form's run a full group is refused as before.
+ * 3. A HOLD ENDS WITH AN APPOINTMENT: somebody held back and made a
+ *    facilitator of a group that still meets comes off the intake's list in
+ *    the same transaction; another hold, and another intake's, stay; on a
+ *    combined form's run nothing of any intake's holds is written.
+ * 4. A MEMBER'S OWN REQUEST TO CHANGE GROUP FOR GOOD: a full group is offered
+ *    with its mark and line, can be chosen and asked for; the person's own
+ *    card says it waits; an admin's approval is asked the board's sentence
+ *    and moves on yes; so is the course's lead's, who finds it on the
+ *    Requests page and its counts, reads what an admin reads of it, and
+ *    approves, declines, replies and takes it as an admin does; every other
+ *    caller is refused as before, the lead of another course included. Full
+ *    means what it means on the board, for the member too. On a combined
+ *    form's run a full group is still left out and only admins decide
+ *    (`course-move-request`).
+ * 5. WHAT A MEMBER DOES WITH NOBODY'S APPROVAL never takes a full group:
+ *    taking a seat and changing session on a course open to sign-ups refuse
+ *    a full group on an intake's run too.
+ * 6. A COMBINED FORM'S RUN, EXACTLY AS BEFORE: a press naming the board's
+ *    warnings is refused whole there, on the move and on an approval.
+ */
+import { describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { AGI, CAST, GROUP, ROUND, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+globalThis.__groupSizeReact = { h: createElement };
+const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+const STYLESHEETS = new Set();
+for (const file of walkSource(SRC)) {
+  for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) STYLESHEETS.add(specifier);
+}
+const FIRESTORE = FIELD_VALUE_STUB.replace(
+  "export class Timestamp {}",
+  "export class Timestamp { static now() { return new Date(); } static fromDate(date) { return date; } static fromMillis(ms) { return new Date(ms); } }" +
+    " export class FieldPath { static documentId() { return '__name__'; } }",
+);
+const made = makeWorld("__intakeGroupSize", [
+  ["firebase-admin/firestore", FIRESTORE],
+  ...[...STYLESHEETS].map((path) => [path, CLASS_NAMES]),
+  ["next/link", "export default ({ href, className, children }) => globalThis.__groupSizeReact.h('a', { href, className }, children);"],
+  [
+    "next/navigation",
+    "export const useRouter = () => ({ refresh() {}, push() {}, replace() {} });\n" +
+      "export function redirect(to) { throw Object.assign(new Error('NEXT_REDIRECT'), { redirectTo: to }); }\n" +
+      "export function notFound() { throw new Error('NEXT_NOT_FOUND'); }\n" +
+      "export const usePathname = () => '/';\nexport const useSearchParams = () => new URLSearchParams();",
+  ],
+]);
+const { world, reset, loadTs, call, everything, formRoute, courseRoute } = made;
+
+const PERSON = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "people", "[uid]");
+const { default: MovePageServer } = await loadTs(join(PERSON, "move", "page.tsx"));
+const placingWords = await loadTs(join("lib", "applications", "intakes", "placing", "words.ts"));
+const moveWords = await loadTs(join("lib", "courses", "staffMove", "words.ts"));
+const requestWords = await loadTs(join("lib", "courses", "moveRequest", "words.ts"));
+const askWords = await loadTs(join("lib", "courses", "facilitatorAsks", "words.ts"));
+const { changeGroupFor, changeGroupPageFor } = await loadTs(join("lib", "courses", "moveRequest", "own.ts"));
+const { loadMoveRequestPage } = await loadTs(join("lib", "courses", "moveRequest", "page.ts"));
+const { boardSizesOf, appointmentSizeWords } = await loadTs(join("lib", "courses", "staffMove", "size.ts"));
+const { loadPlacingBoard } = await loadTs(join("lib", "applications", "intakes", "placing", "load.ts"));
+const { loadRequestsPage } = await loadTs(join("lib", "courses", "requests", "load.ts"));
+const { requestsWaitingOnRun } = await loadTs(join("lib", "courses", "requests", "home.ts"));
+const { asksTheSize } = await loadTs(join("features", "courses", "moveRequest", "api.ts"));
+const { default: RequestsList } = await loadTs(join("features", "courses", "requests", "RequestsList.tsx"));
+const visitModel = await loadTs(join("lib", "courses", "visitRequest", "model.ts"));
+const { default: ChangeGroupForm } = await loadTs(join("features", "courses", "moveRequest", "ChangeGroupForm.tsx"));
+const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts"));
+const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
+const R = {
+  move: await formRoute("programmes", "[programmeId]", "people", "[uid]", "move"),
+  hold: await formRoute("programmes", "[programmeId]", "placing", "hold"),
+  ask: await formRoute("programmes", "[programmeId]", "facilitators", "ask"),
+  askTest: await formRoute("programmes", "[programmeId]", "facilitators", "ask", "test"),
+  facilitators: await courseRoute("groups", "[groupId]", "facilitators"),
+  askToMove: await courseRoute("runs", "[runId]", "requests", "move"),
+  approve: await courseRoute("requests", "[requestId]", "move", "approve"),
+  decline: await courseRoute("requests", "[requestId]", "move", "decline"),
+  reply: await courseRoute("requests", "[requestId]", "move", "reply"),
+  take: await courseRoute("requests", "[requestId]", "move", "take"),
+  enrol: await courseRoute("runs", "[runId]", "enrol"),
+};
+
+// ---------------------------------------------------------------------------
+// The world
+// ---------------------------------------------------------------------------
+
+const PEOPLE = { ada: "Ada Finch", ben: "Ben Holt", eli: "Eli Shaw", fay: "Fay Wren", hal: "Hal Rook" };
+for (const [uid, name] of Object.entries(PEOPLE)) CAST[uid] ??= session(uid, "member", false, name);
+
+/** Wed 17 Feb 2027 at noon: Group Mon met on Monday 15 February, its week 1; Group Thu meets on Thursday. */
+const AFTER_WEEK_ONE = new Date("2027-02-17T12:00:00Z");
+/** Fri 19 Feb 2027 at noon: both groups have met for week 1, so a move from Group Thu to Group Mon is from week 2. */
+const AFTER_BOTH_MET = new Date("2027-02-19T12:00:00Z");
+const SPRING = RUN.agiSpring;
+const G = { mon: "agi-spring-mon__grp00051", thu: "agi-spring-thu__grp00052" };
+const slot = (weekday, startTimeLocal, location = "") => ({ weekday, startTimeLocal, durationMinutes: 120, location, meetingUrl: null, notes: "" });
+const PARAMS = { roundId: TERM, programmeId: INTAKE };
+const TOLD = new Date("2027-02-03T10:00:00Z");
+
+const sentApp = (uid) => ({
+  termId: TERM,
+  intakeId: INTAKE,
+  uid,
+  courseId: null,
+  email: `${uid}@example.com`,
+  displayName: PEOPLE[uid],
+  via: "form",
+  stage: "sent",
+  answers: {},
+  sharedSnapshot: null,
+  sentAt: new Date("2027-01-12T10:00:00Z"),
+  afterDeadline: false,
+  createdAt: new Date("2027-01-12T10:00:00Z"),
+  updatedAt: new Date("2027-01-13T10:00:00Z"),
+  result: { outcome: "accept", sentAt: new Date("2027-01-13T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null, replyBy: null, groupsBy: GROUPS_OUT },
+  reply: { answer: "coming", at: new Date("2027-01-14T10:00:00Z"), reason: "" },
+});
+const seat = (uid, groupId, extra = {}) => ({ runId: SPRING, uid, courseId: "c", groupId, status: "active", role: "learner", allocatedEmailAt: TOLD, ...extra });
+const row = (uid) => ({
+  runId: SPRING,
+  courseId: "c",
+  uid,
+  displayName: PEOPLE[uid],
+  status: "accepted",
+  fromForm: { roundId: TERM, programmeId: INTAKE },
+  createdAt: new Date("2027-01-12T10:00:00Z"),
+  updatedAt: new Date("2027-01-12T10:00:00Z"),
+});
+
+/**
+ * Spring 2027's AGI Strategy with two groups, each two hours: Mondays 10am
+ * (Claudia facilitates) with Eli and Fay, told their group; Thursdays 2pm,
+ * one place, with Hal in it. Ada and Ben hold a place and sit in no group.
+ */
+function seed() {
+  const base = applySeed({ intake: { week1: "2027-02-15" } });
+  base[`courseRuns/${SPRING}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-15", trackLeadUids: ["yusuf"], groupsGoOutOn: GROUPS_OUT });
+  base[`courseGroups/${G.mon}`] = groupDoc({ runId: SPRING, name: "Group Mon", session: slot(1, "10:00", "Room 1"), campus: "jubilee", facilitatorUids: ["claudia"], capacity: 4, memberCount: 2 });
+  base[`courseGroups/${G.thu}`] = groupDoc({ runId: SPRING, name: "Group Thu", session: slot(4, "14:00", "Room 2"), campus: "jubilee", facilitatorUids: [], capacity: 1, memberCount: 1 });
+  for (const uid of Object.keys(PEOPLE)) {
+    base[`users/${uid}`] = userDoc(CAST[uid]);
+    base[appPath(uid)] = sentApp(uid);
+    base[`courseApplications/${SPRING}__${uid}`] = row(uid);
+  }
+  for (const uid of ["tess", "lloyd", "nadia"]) base[`users/${uid}`] = { ...base[`users/${uid}`], admissionsReviewer: true };
+  base[`courseEnrolments/${SPRING}__eli`] = seat("eli", G.mon);
+  base[`courseEnrolments/${SPRING}__fay`] = seat("fay", G.mon);
+  base[`courseEnrolments/${SPRING}__hal`] = seat("hal", G.thu);
+  return base;
+}
+
+/** Start from the world on Wed 17 Feb 2027, or at `at`. */
+function begin(over = {}, at = AFTER_WEEK_ONE) {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ["Date"], now: at });
+  reset({ ...seed(), ...over }, { now: () => new Date() });
+}
+
+const read = (path) => world.db.read(path);
+const seatOf = (uid) => read(`courseEnrolments/${SPRING}__${uid}`);
+const groupOf = (id) => read(`courseGroups/${id}`);
+const heldOf = (intakeId = INTAKE) => read(settingsPath(intakeId))?.heldBack ?? {};
+const text = (html) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, "\"")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const about = (uid) => ({ ...PARAMS, uid });
+const move = (who, uid, body, options = {}) => call(who, R.move.POST, about(uid), { body, ...options });
+const preview = (who, uid, toGroupId) => move(who, uid, { toGroupId, preview: true });
+/** A press as the page makes one: the preview's week and count, and whether it showed the board's sentence. */
+async function press(who, uid, toGroupId, { seen } = {}) {
+  const shown = await preview(who, uid, toGroupId);
+  assert.equal(shown.status, 200, JSON.stringify(shown.body));
+  const said = seen ?? (shown.body.preview.sizeWarning ? ["size"] : undefined);
+  const body = { toGroupId, weekNumber: shown.body.preview.weekNumber, emailCount: shown.body.preview.emails, ...(said ? { warningsSeen: said } : {}) };
+  return { shown: shown.body.preview, saved: await move(who, uid, body) };
+}
+const drawMove = async (who, uid, to) => {
+  world.user = who ? made.sessionOf(who) : null;
+  const element = await MovePageServer({ params: Promise.resolve(about(uid)), searchParams: Promise.resolve(to ? { to } : {}) });
+  return text(renderToStaticMarkup(element));
+};
+const AT_ITS_SIZE = "Group Thu already has 1, the group size for this course.";
+const boardOf = async (who = "tess") => (await loadPlacingBoard(world.db, made.sessionOf(who), TERM, INTAKE, "all", new Date())).view;
+/** Group Mon at its size as the board counts it: Claudia, who facilitates it and holds no place, with Eli and Fay. */
+const MON_AT_ITS_SIZE = "Group Mon already has 3, the group size for this course.";
+
+// ---------------------------------------------------------------------------
+// 1. The People tab's move for good
+// ---------------------------------------------------------------------------
+
+describe("1. the People tab's move: a group at or over its size is offered, warned and never refused", () => {
+  test("the page offers it like any other group, ending with the board's own sentence, and the preview carries it", async () => {
+    for (const who of ["zach", "tess"]) {
+      begin();
+      const page = await drawMove(who, "eli", G.thu);
+      assert.ok(page.includes(`Group Thu · Thursdays, 2pm to 4pm · Room 2 · 1 person · ${AT_ITS_SIZE}`), `${who}: ${page}`);
+      assert.ok(!page.includes("· Full"), `${who}: no group is listed as full`);
+      assert.ok(!page.includes("is full:"), `${who}: and none is refused for it`);
+      assert.ok(page.includes(`From week 2, Eli is in Group Thu, which then has 2.`), `${who}: the group line names no limit`);
+      const shown = await preview(who, "eli", G.thu);
+      assert.equal(shown.status, 200, JSON.stringify(shown.body));
+      assert.equal(shown.body.preview.sizeWarning, AT_ITS_SIZE, who);
+      assert.equal(AT_ITS_SIZE, placingWords.sizeBar("Group Thu", 1, 1).lead, "the placing board's own words");
+      // A group with room: no sentence at all.
+      world.db.poke(`courseGroups/${G.thu}`, { capacity: 5 });
+      const roomy = await preview(who, "eli", G.thu);
+      assert.equal("sizeWarning" in roomy.body.preview, false, who);
+    }
+  });
+
+  test("over its size, the board's sentence for over it", async () => {
+    begin();
+    world.db.seed(`courseEnrolments/${SPRING}__ada`, seat("ada", G.thu));
+    world.db.poke(`courseGroups/${G.thu}`, { memberCount: 2 });
+    const shown = await preview("tess", "eli", G.thu);
+    assert.equal(shown.body.preview.sizeWarning, "Group Thu already has 2, over its size of 1.");
+    assert.equal(moveWords.groupChoiceWords({ name: "Group Thu", session: slot(4, "14:00", "Room 2"), facilitatorFirstNames: [] }, 2, false, shown.body.preview.sizeWarning), "Group Thu · Thursdays, 2pm to 4pm · Room 2 · 2 people · Group Thu already has 2, over its size of 1.");
+  });
+
+  test("a press that does not say it was shown is asked, writing nothing; the same press saying so moves, as the admin and as the lead", async () => {
+    for (const who of ["zach", "tess"]) {
+      begin();
+      const shown = await preview(who, "eli", G.thu);
+      const before = everything();
+      const asked = await move(who, "eli", { toGroupId: G.thu, weekNumber: shown.body.preview.weekNumber, emailCount: shown.body.preview.emails });
+      assert.deepEqual([asked.status, asked.body], [409, { error: AT_ITS_SIZE, warnings: ["size"] }], who);
+      assert.equal(everything(), before, `${who}: nothing written`);
+      assert.equal(world.mail.length, 0, `${who}: nobody emailed`);
+      const yes = await move(who, "eli", { toGroupId: G.thu, weekNumber: shown.body.preview.weekNumber, emailCount: shown.body.preview.emails, warningsSeen: ["size"] });
+      assert.equal(yes.status, 200, `${who}: ${JSON.stringify(yes.body)}`);
+      assert.equal(seatOf("eli").groupId, G.thu, who);
+      assert.deepEqual(seatOf("eli").groupsByWeek, [{ groupId: G.mon, fromWeek: 1 }, { groupId: G.thu, fromWeek: 2 }], who);
+      assert.deepEqual([groupOf(G.mon).memberCount, groupOf(G.thu).memberCount], [1, 2], `${who}: over its places, as the board warns and never blocks`);
+      assert.equal(world.mail.length, shown.body.preview.emails, `${who}: the move's own emails, as on any run`);
+    }
+  });
+
+  test("a warning said that no longer applies moves; a list that is not one is refused before anything is read", async () => {
+    begin();
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 6 });
+    const { saved } = await press("tess", "eli", G.thu, { seen: ["size"] });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(seatOf("eli").groupId, G.thu);
+    begin();
+    const before = everything();
+    for (const body of [
+      { toGroupId: G.thu, weekNumber: 2, emailCount: 2, warningsSeen: "size" },
+      { toGroupId: G.thu, weekNumber: 2, emailCount: 2, warningsSeen: ["nope"] },
+      { toGroupId: G.thu, preview: true, warningsSeen: [] },
+    ]) {
+      const refused = await move("tess", "eli", body);
+      assert.deepEqual([refused.status, refused.body.error], [400, moveWords.MOVE_REFUSAL.body], JSON.stringify(body));
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("two staff moving two people into the last place at once: one moves, the other is asked, then moves on yes", async () => {
+    begin();
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 2 });
+    const [eli, fay] = await Promise.all([press("tess", "eli", G.thu), press("zach", "fay", G.thu)]);
+    assert.equal(eli.shown.sizeWarning, undefined, "neither page showed a warning");
+    assert.equal(fay.shown.sizeWarning, undefined);
+    const answers = [eli.saved, fay.saved];
+    assert.deepEqual(answers.map((each) => each.status).sort(), [200, 409], JSON.stringify(answers.map((each) => each.body)));
+    const asked = eli.saved.status === 409 ? { who: "tess", uid: "eli", answer: eli.saved } : { who: "zach", uid: "fay", answer: fay.saved };
+    assert.deepEqual(asked.answer.body, { error: "Group Thu already has 2, the group size for this course.", warnings: ["size"] });
+    assert.equal(seatOf(asked.uid).groupId, G.mon, "nothing written for the one asked");
+    assert.equal(groupOf(G.thu).memberCount, 2);
+    const yes = await press(asked.who, asked.uid, G.thu);
+    assert.equal(yes.shown.sizeWarning, "Group Thu already has 2, the group size for this course.");
+    assert.equal(yes.saved.status, 200, JSON.stringify(yes.saved.body));
+    assert.equal(groupOf(G.thu).memberCount, 3);
+  });
+
+  test("a change inside the move's own transaction is found there and asked about", async () => {
+    begin();
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 2 });
+    const shown = await preview("tess", "eli", G.thu);
+    assert.equal(shown.body.preview.sizeWarning, undefined);
+    // Somebody seats Ada in Group Thu's last place just as Eli's move is written.
+    world.db.beforeCommit = () => {
+      world.db.seed(`courseEnrolments/${SPRING}__ada`, seat("ada", G.thu));
+      world.db.poke(`courseGroups/${G.thu}`, { memberCount: 2 });
+    };
+    const asked = await move("tess", "eli", { toGroupId: G.thu, weekNumber: shown.body.preview.weekNumber, emailCount: shown.body.preview.emails });
+    assert.deepEqual([asked.status, asked.body.warnings], [409, ["size"]], JSON.stringify(asked.body));
+    assert.equal(seatOf("eli").groupId, G.mon, "nothing written");
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("one count for a group: beside the board's sentence the page and the group line count as the board does, a facilitator with no place included", async () => {
+    for (const who of ["zach", "tess"]) {
+      begin({}, AFTER_BOTH_MET);
+      world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+      const board = await boardOf();
+      assert.deepEqual([board.groups[G.mon].count, board.groups[G.mon].size, groupOf(G.mon).memberCount], [3, 3, 2], "the board counts Claudia; the run's seats do not");
+      const page = await drawMove(who, "hal", G.mon);
+      assert.ok(page.includes(`· 3 people · ${MON_AT_ITS_SIZE}`), `${who}: ${page}`);
+      assert.ok(!page.includes("· 2 people ·"), `${who}: never the run's own count beside it`);
+      assert.ok(page.includes("From week 2, Hal is in Group Mon, which then has 4."), `${who}: ${page}`);
+      const shown = await preview(who, "hal", G.mon);
+      assert.equal(shown.status, 200, JSON.stringify(shown.body));
+      assert.equal(shown.body.preview.sizeWarning, MON_AT_ITS_SIZE, who);
+      assert.equal(shown.body.preview.lines[0].text, "From week 2, Hal is in Group Mon, which then has 4.", who);
+      assert.equal(MON_AT_ITS_SIZE, placingWords.sizeBar("Group Mon", board.groups[G.mon].count, board.groups[G.mon].size).lead);
+    }
+  });
+
+  test("every other caller and refusal is as it was: a reviewer, the other intake's lead, a facilitator, the track lead, a member, nobody, a view-as session", async () => {
+    begin();
+    const before = everything();
+    const body = { toGroupId: G.thu, weekNumber: 2, emailCount: 2, warningsSeen: ["size"] };
+    assert.equal((await move("lloyd", "eli", body)).status, 403, "the intake's reviewer");
+    for (const who of ["nadia", "claudia", "yusuf", "ada", "nobody"]) assert.equal((await move(who, "eli", body)).status, 404, who);
+    assert.equal((await move(null, "eli", body)).status, 401, "signed out");
+    assert.equal((await move("tess", "eli", body, { viewAs: true })).status, 403, "a view-as session");
+    // Theirs already, a place not told: refused as on any run, a warning said or not.
+    assert.equal((await move("tess", "eli", { ...body, toGroupId: G.mon })).body.error, moveWords.alreadyInWords("Eli", "Group Mon"));
+    world.db.poke(`courseEnrolments/${SPRING}__fay`, { allocatedEmailAt: null });
+    assert.equal((await move("tess", "fay", body)).body.error, moveWords.notToldWords("Fay"));
+    world.db.poke(`courseEnrolments/${SPRING}__fay`, { allocatedEmailAt: TOLD });
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. A facilitator
+// ---------------------------------------------------------------------------
+
+describe("2. asking somebody to facilitate never reaches a group's size on an intake", () => {
+  test("the ask and its test are refused on an intake before anything is read, for an admin and the lead", async () => {
+    begin();
+    const before = everything();
+    for (const who of ["zach", "tess"]) {
+      for (const route of [R.ask, R.askTest]) {
+        const answer = await call(who, route.POST, PARAMS, { body: { uid: "ada", groupId: G.thu, replyBy: { dateKey: "2027-02-19", time: "12:00" }, emails: 1 } });
+        assert.deepEqual([answer.status, answer.body.error], [404, askWords.NO_PROGRAMME], `${who}: ${JSON.stringify(answer.body)}`);
+      }
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+});
+
+describe("2b. appointing a facilitator by hand on an intake's run: asked the board's size warning, never refused for it", () => {
+  const appoint = (who, groupId, uids, extra = {}, options = {}) => call(who, R.facilitators.POST, { groupId }, { body: { uids, ...extra }, course: true, ...options });
+  const facilitatorsOf = (groupId) => groupOf(groupId).facilitatorUids;
+
+  test("one who holds no place, into a group the appointment takes over its size: asked, nothing written; the same press saying so goes through", async () => {
+    for (const who of ["zach", "tess"]) {
+      begin();
+      const board = await boardOf();
+      assert.deepEqual([board.groups[G.thu].count, board.groups[G.thu].size], [1, 1], "Group Thu is at its size");
+      const before = everything();
+      const asked = await appoint(who, G.thu, ["claudia"]);
+      assert.deepEqual([asked.status, asked.body], [409, { error: AT_ITS_SIZE, warnings: ["size"] }], who);
+      assert.equal(everything(), before, `${who}: nothing written`);
+      assert.equal(world.mail.length, 0, who);
+      const yes = await appoint(who, G.thu, ["claudia"], { warningsSeen: ["size"] });
+      assert.equal(yes.status, 200, `${who}: ${JSON.stringify(yes.body)}`);
+      assert.deepEqual(facilitatorsOf(G.thu), ["claudia"], who);
+      assert.equal(world.mail.length, 0, `${who}: an appointment by hand emails nobody`);
+    }
+  });
+
+  test("one who holds a place and sits in no group: asked, then placed in it over its places, never told the group is full", async () => {
+    for (const who of ["zach", "tess"]) {
+      begin();
+      const before = everything();
+      const asked = await appoint(who, G.thu, ["ada"]);
+      assert.deepEqual([asked.status, asked.body], [409, { error: AT_ITS_SIZE, warnings: ["size"] }], who);
+      assert.equal(everything(), before, who);
+      const yes = await appoint(who, G.thu, ["ada"], { warningsSeen: ["size"] });
+      assert.equal(yes.status, 200, `${who}: ${JSON.stringify(yes.body)}`);
+      assert.deepEqual(yes.body.placed, ["Ada Finch"], who);
+      assert.equal(seatOf("ada").groupId, G.thu, who);
+      assert.equal(groupOf(G.thu).memberCount, 2, `${who}: over its places, as the board warns and never blocks`);
+      for (const answer of [asked, yes]) assert.ok(!JSON.stringify(answer.body).includes("People in groups"), `${who}: a tab an intake does not have is never named`);
+    }
+  });
+
+  test("with room, or a warning said that no longer applies, nothing is asked; a swap that adds nobody to the count asks nothing", async () => {
+    begin();
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 5 });
+    const roomy = await appoint("tess", G.thu, ["claudia"]);
+    assert.equal(roomy.status, 200, JSON.stringify(roomy.body));
+    begin();
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 5 });
+    const said = await appoint("tess", G.thu, ["claudia"], { warningsSeen: ["size"] });
+    assert.equal(said.status, 200, JSON.stringify(said.body));
+    // Group Mon at its size, with Claudia: putting Nadia in Claudia's place leaves the board's count as it was.
+    begin();
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    const swap = await appoint("tess", G.mon, ["nadia"]);
+    assert.equal(swap.status, 200, JSON.stringify(swap.body));
+    assert.deepEqual(facilitatorsOf(G.mon), ["nadia"]);
+  });
+
+  test("the sentence is the board's own for the group as the appointment leaves it", async () => {
+    begin();
+    const board = await boardOf();
+    const thu = board.groups[G.thu];
+    assert.equal(appointmentSizeWords(board, thu, [], ["claudia"]), thu.sizeBar.lead, "one added to a group at its size: the column's own bar");
+    assert.equal(appointmentSizeWords(board, thu, [], ["claudia", "yusuf"]), "Group Thu already has 2, over its size of 1.", "the last of two");
+    assert.equal(appointmentSizeWords(board, { ...thu, size: 3 }, [], ["claudia", "yusuf"]), null, "within its size");
+    assert.equal(appointmentSizeWords(board, thu, [], ["hal"]), null, "somebody the column lists already adds nobody");
+  });
+
+  test("a change inside the appointment's own transaction is found there and asked about, nothing written", async () => {
+    begin();
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 2 });
+    // Somebody seats Ada in Group Thu's last place just as Claudia is appointed.
+    world.db.beforeCommit = () => {
+      world.db.seed(`courseEnrolments/${SPRING}__ada`, seat("ada", G.thu));
+      world.db.poke(`courseGroups/${G.thu}`, { memberCount: 2 });
+    };
+    const asked = await appoint("tess", G.thu, ["claudia"]);
+    assert.deepEqual([asked.status, asked.body], [409, { error: "Group Thu already has 2, the group size for this course.", warnings: ["size"] }]);
+    assert.deepEqual(facilitatorsOf(G.thu), [], "nothing written");
+  });
+
+  test("a run's track lead, who cannot read the board, is asked nothing and refused nothing for size", async () => {
+    begin();
+    const saved = await appoint("yusuf", G.thu, ["claudia"]);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(facilitatorsOf(G.thu), ["claudia"]);
+  });
+
+  test("a list that is not one is refused before anything is written; everybody refused before is refused the same", async () => {
+    begin();
+    const before = everything();
+    const bad = await appoint("tess", G.thu, ["claudia"], { warningsSeen: "size" });
+    assert.equal(bad.status, 400, JSON.stringify(bad.body));
+    for (const who of ["lloyd", "nadia", "claudia", "ada"]) assert.equal((await appoint(who, G.thu, ["claudia"], { warningsSeen: ["size"] })).status, 403, who);
+    assert.equal((await appoint(null, G.thu, ["claudia"])).status, 401);
+    assert.equal((await appoint("tess", G.thu, ["claudia"], { warningsSeen: ["size"] }, { viewAs: true })).status, 403, "a view-as session");
+    assert.equal(everything(), before);
+  });
+
+  test("on a combined form's run a full group is refused as before, a warning said or not", async () => {
+    begin();
+    world.db.seed(`courseApplications/${RUN.agi}__ada`, { ...row("ada"), runId: RUN.agi, fromForm: { roundId: ROUND, programmeId: AGI } });
+    // Group Monday with one place, taken.
+    world.db.poke(`courseGroups/${GROUP.monday}`, { capacity: 1, memberCount: 1 });
+    const monday = groupOf(GROUP.monday);
+    const before = everything();
+    const refusal = askWords.byHandFullWords("Ada Finch", monday.name.trim());
+    for (const extra of [{}, { warningsSeen: ["size"] }, { warningsSeen: "anything" }]) {
+      const refused = await appoint("zach", GROUP.monday, [...monday.facilitatorUids, "ada"], extra);
+      assert.deepEqual([refused.status, refused.body], [409, { error: refusal }], JSON.stringify(extra));
+    }
+    assert.equal(everything(), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. A hold ends with an appointment
+// ---------------------------------------------------------------------------
+
+describe("3. a hold ends when the person is made a facilitator of a group that still meets", () => {
+  const hold = (who, uid) => call(who, R.hold.POST, PARAMS, { body: { uid, held: true } });
+  const appoint = (who, groupId, uids) => call(who, R.facilitators.POST, { groupId }, { body: { uids }, course: true });
+
+  test("in the appointment's own transaction, as the admin and as the lead; another hold and another intake's stay", async () => {
+    for (const who of ["zach", "tess"]) {
+      begin({
+        [settingsPath(INTAKE_TWO)]: {
+          ...seed()[settingsPath(INTAKE_TWO)],
+          heldBack: { ada: { byUid: "nadia", at: new Date("2027-02-10T10:00:00Z") } },
+        },
+      });
+      world.db.poke(`courseGroups/${G.thu}`, { capacity: 5 });
+      assert.equal((await hold("tess", "ada")).status, 200);
+      assert.equal((await hold("tess", "ben")).status, 200);
+      const otherIntake = JSON.stringify(read(settingsPath(INTAKE_TWO)));
+      world.db.beforeCommit = () => assert.ok(heldOf().ada, "not before the appointment's own write");
+      const saved = await appoint(who, G.thu, ["ada"]);
+      assert.equal(saved.status, 200, `${who}: ${JSON.stringify(saved.body)}`);
+      assert.deepEqual(saved.body.placed, ["Ada Finch"], who);
+      assert.deepEqual(Object.keys(heldOf()), ["ben"], `${who}: Ada's hold has gone, Ben's stays`);
+      assert.equal(JSON.stringify(read(settingsPath(INTAKE_TWO))), otherIntake, `${who}: another intake's holds untouched`);
+      assert.equal(seatOf("ada").groupId, G.thu, who);
+      // So it never comes back: no longer named, Ada is not held back.
+      assert.equal((await appoint(who, G.thu, [])).status, 200);
+      assert.deepEqual(Object.keys(heldOf()), ["ben"], who);
+    }
+  });
+
+  test("on a combined form's run nothing of any intake's holds is read into a write", async () => {
+    begin();
+    assert.equal((await hold("tess", "ada")).status, 200);
+    world.db.seed(`courseApplications/${RUN.agi}__ada`, { ...row("ada"), runId: RUN.agi, fromForm: { roundId: ROUND, programmeId: AGI } });
+    const holds = JSON.stringify(read(settingsPath(INTAKE)));
+    const saved = await appoint("zach", GROUP.monday, ["claudia", "ada"]);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(JSON.stringify(read(settingsPath(INTAKE))), holds, "the intake's holds untouched");
+    assert.equal(read(`intakeSettings/${ROUND}__${AGI}`), undefined, "no settings written for a combined form's programme");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. A member's own request to change group for good
+// ---------------------------------------------------------------------------
+
+describe("4. a member's own request to change group for good, on an intake's run", () => {
+  const runOf = () => normalizeCourseRun(SPRING, read(`courseRuns/${SPRING}`));
+  const placeOf = (uid) => normalizeCourseEnrolment(`${SPRING}__${uid}`, seatOf(uid));
+  const pageFor = (uid) => changeGroupPageFor(world.db, { user: made.sessionOf(uid), run: runOf(), enrolment: placeOf(uid), now: new Date(), viewingAs: false });
+  const ask = (who, toGroupId) => call(who, R.askToMove.POST, { runId: SPRING }, { body: { toGroupId, reason: "My Monday lab runs all term." }, course: true });
+  const press = (action) => (who, requestId, body, options = {}) => call(who, R[action].POST, { requestId }, { body, course: true, ...options });
+  const approve = press("approve");
+  const requestIds = () => world.db.paths().filter((path) => path.startsWith("courseRequests/")).map((path) => path.slice("courseRequests/".length));
+  const LEAD_DECIDES = "Your course’s lead or an admin decides.";
+  /** A request to change group on Autumn's combined form, from somebody seated there. */
+  const AUTUMN_REQUEST = "autumn-move-request";
+  const seedAutumnRequest = () =>
+    world.db.seed(`courseRequests/${AUTUMN_REQUEST}`, {
+      kind: "move",
+      status: "waiting",
+      runId: RUN.agi,
+      groupId: GROUP.monday,
+      roundId: ROUND,
+      programmeId: AGI,
+      subjectUid: "amara",
+      askedByUid: "amara",
+      askedAt: new Date("2027-02-16T10:00:00Z"),
+      reason: "Thursdays suit me better.",
+      change: { toGroupId: GROUP.thursday },
+      history: [],
+    });
+
+  test("a full group is offered with the warning pill Full and the line under it, chosen, and asked for; the form and the card say the lead decides too", async () => {
+    begin();
+    const page = await pageFor("eli");
+    assert.equal(page.form.legend, requestWords.MOVE_TO, "no list of groups with a place, once a full one is in it");
+    assert.equal(page.form.intro, `From the next week whose session hasn’t happened. ${LEAD_DECIDES} Your work, its feedback and your attendance come with you.`);
+    assert.deepEqual(page.form.choices.map((choice) => [choice.groupId, choice.full === true, choice.detail]), [[G.thu, true, "Jubilee · Room 2"]]);
+    const markup = renderToStaticMarkup(createElement(ChangeGroupForm, { runId: SPRING, form: page.form }));
+    const html = text(markup);
+    assert.ok(html.includes("Group Thu · Thursdays, 2pm to 4pm Full Jubilee · Room 2 Tick it and we’ll ask"), html);
+    assert.match(markup, /<span class="chip sm warning"[^>]*>(?:<[^>]+>)*Full</, "the kit's own warning pill");
+    assert.equal(requestWords.TICK_IT_AND_WE_ASK, "Tick it and we’ll ask");
+    assert.equal(requestWords.FULL, "Full");
+    assert.equal(requestWords.whoDecidesWords(true), LEAD_DECIDES);
+    assert.equal(requestWords.whoDecidesWords(false), "An admin decides.");
+    assert.equal(requestWords.CHANGE_GROUP_INTRO, "From the next week whose session hasn’t happened. An admin decides. Your work, its feedback and your attendance come with you.");
+    const asked = await ask("eli", G.thu);
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    assert.equal(requestIds().length, 1);
+    const card = await changeGroupFor(world.db, { user: made.sessionOf("eli"), run: runOf(), enrolment: placeOf("eli"), now: new Date() });
+    assert.equal(card.waiting.line, `You asked to move to Group Thu for good. ${LEAD_DECIDES}`);
+  });
+
+  test("with room in every group, the list and its words are as they always were", async () => {
+    begin();
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 3 });
+    const page = await pageFor("eli");
+    assert.equal(page.form.legend, requestWords.GROUPS_WITH_A_PLACE);
+    assert.deepEqual(page.form.choices.map((choice) => [choice.groupId, "full" in choice, choice.detail]), [[G.thu, false, "Jubilee · Room 2 · 2 places left"]]);
+  });
+
+  test("full means what it means on the board: a facilitator with no place counts, so a group the approval would warn about never offers room", async () => {
+    begin();
+    const board = await boardOf();
+    assert.deepEqual([board.groups[G.mon].count, board.groups[G.mon].size], [3, 4], "Claudia, Eli and Fay, of 4");
+    const roomy = await pageFor("hal");
+    assert.deepEqual(roomy.form.choices.map((choice) => [choice.groupId, "full" in choice, choice.detail]), [[G.mon, false, "Jubilee · Room 1 · Claudia · 1 place left"]], "the board's places left, never the run's seats' 2");
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    const full = await pageFor("hal");
+    assert.deepEqual(full.form.choices.map((choice) => [choice.groupId, choice.full === true, choice.detail]), [[G.mon, true, "Jubilee · Room 1 · Claudia"]]);
+    assert.equal(full.form.legend, requestWords.MOVE_TO);
+  });
+
+  test("the admin's approval is asked the board's sentence, writes nothing, and moves on yes", async () => {
+    begin();
+    assert.equal((await ask("eli", G.thu)).status, 200);
+    world.mail.length = 0;
+    const [id] = requestIds();
+    const page = await loadMoveRequestPage(world.db, made.sessionOf("zach"), id, new Date(), boardSizesOf);
+    assert.equal(page.view.approving.ok, true, JSON.stringify(page.view.approving));
+    assert.equal(page.view.approving.preview.sizeWarning, AT_ITS_SIZE);
+    assert.ok(page.view.asksFor.detail.endsWith("Full"), page.view.asksFor.detail);
+    const { weekNumber, emails } = page.view.approving.preview;
+    const before = everything();
+    const asked = await approve("zach", id, { weekNumber, emailCount: emails });
+    assert.deepEqual([asked.status, asked.body], [409, { error: AT_ITS_SIZE, warnings: ["size"] }]);
+    assert.equal(everything(), before, "nothing written");
+    assert.equal(world.mail.length, 0);
+    const yes = await approve("zach", id, { weekNumber, emailCount: emails, warningsSeen: ["size"] });
+    assert.equal(yes.status, 200, JSON.stringify(yes.body));
+    assert.equal(seatOf("eli").groupId, G.thu);
+    assert.equal(read(`courseRequests/${id}`).status, "approved");
+    assert.equal(groupOf(G.thu).memberCount, 2, "over its places, as the board warns and never blocks");
+  });
+
+  test("the request's page counts the group as the board does, beside the board's sentence", async () => {
+    begin({}, AFTER_BOTH_MET);
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    assert.equal((await ask("hal", G.mon)).status, 200);
+    const [id] = requestIds();
+    const page = await loadMoveRequestPage(world.db, made.sessionOf("tess"), id, new Date(), boardSizesOf);
+    assert.equal(page.view.approving.preview.sizeWarning, MON_AT_ITS_SIZE);
+    assert.equal(page.view.approving.preview.lines[0].text, "From week 2, Hal is in Group Mon, which then has 4.");
+    assert.ok(page.view.asksFor.detail.endsWith("Full"), `no place left by the board's count, never the run's "1 place left": ${page.view.asksFor.detail}`);
+  });
+
+  test("the course's lead finds it where they work, reads exactly what an admin reads, and approves it on a yes", async () => {
+    begin();
+    assert.equal((await ask("eli", G.thu)).status, 200);
+    world.mail.length = 0;
+    const [id] = requestIds();
+    // Found: the Requests page (Home's count is its count) and the count on the intake's head and home.
+    const list = await loadRequestsPage(world.db, made.sessionOf("tess"), new Date());
+    assert.equal(list.status, "ok");
+    assert.deepEqual(list.view.rows.filter((row) => row.kind === "move").map((row) => [row.id, row.subject.uid, row.state]), [[id, "eli", "waiting"]]);
+    assert.equal(await requestsWaitingOnRun(world.db, made.sessionOf("tess"), SPRING), 1);
+    const drawn = text(renderToStaticMarkup(createElement(RequestsList, { view: list.view, emailMe: null, emailMeTeam: null })));
+    assert.ok(drawn.includes("Moves and visits") && drawn.includes("Change group for good"), drawn);
+    // Read: what an admin is handed for this request, and nothing more.
+    const theirs = await loadMoveRequestPage(world.db, made.sessionOf("tess"), id, new Date(), boardSizesOf);
+    const admins = await loadMoveRequestPage(world.db, made.sessionOf("zach"), id, new Date(), boardSizesOf);
+    assert.equal(theirs.status, "ok");
+    assert.deepEqual(theirs.view, admins.view);
+    assert.equal(theirs.view.canDecide, true);
+    // Decided: asked the board's sentence, then moved on the yes, emailing what an admin's approval emails.
+    const { weekNumber, emails } = theirs.view.approving.preview;
+    const asked = await approve("tess", id, { weekNumber, emailCount: emails });
+    assert.deepEqual([asked.status, asked.body], [409, { error: AT_ITS_SIZE, warnings: ["size"] }]);
+    const yes = await approve("tess", id, { weekNumber, emailCount: emails, warningsSeen: ["size"] });
+    assert.equal(yes.status, 200, JSON.stringify(yes.body));
+    assert.equal(seatOf("eli").groupId, G.thu);
+    assert.deepEqual([read(`courseRequests/${id}`).status, read(`courseRequests/${id}`).decidedByUid], ["approved", "tess"]);
+    assert.equal(world.mail.length, emails, "the move's own emails, as an admin's approval sends");
+  });
+
+  test("the course's lead takes it, replies to it and declines it as an admin does", async () => {
+    begin();
+    assert.equal((await ask("eli", G.thu)).status, 200);
+    world.mail.length = 0;
+    const [id] = requestIds();
+    const taken = await press("take")("tess", id, {});
+    assert.deepEqual([taken.status, taken.body.handlingUid], [200, "tess"], JSON.stringify(taken.body));
+    assert.equal(world.mail.length, 0, "taking it emails nobody");
+    const replied = await press("reply")("tess", id, { reply: "Is Thursday the only day you can do?" });
+    assert.equal(replied.status, 200, JSON.stringify(replied.body));
+    assert.equal(world.mail.length, 1, "the person, as an admin's reply emails");
+    const declined = await press("decline")("tess", id, { reply: "Group Thu is too big already." });
+    assert.equal(declined.status, 200, JSON.stringify(declined.body));
+    assert.deepEqual([read(`courseRequests/${id}`).status, read(`courseRequests/${id}`).decidedByUid], ["declined", "tess"]);
+    assert.equal(world.mail.length, 2, "the person, as an admin's decline emails");
+  });
+
+  test("every other caller is refused as before: another course's lead, a reviewer, a facilitator, the track lead, the person, another member, nobody, a view-as session", async () => {
+    begin();
+    assert.equal((await ask("eli", G.thu)).status, 200);
+    const [id] = requestIds();
+    world.mail.length = 0;
+    const before = everything();
+    const bodies = { approve: { weekNumber: 2, emailCount: 2, warningsSeen: ["size"] }, decline: { reply: "No." }, reply: { reply: "Why?" }, take: {} };
+    for (const [action, body] of Object.entries(bodies)) {
+      for (const who of ["nadia", "lloyd", "claudia", "yusuf", "eli", "fay", "nobody"]) assert.equal((await press(action)(who, id, body)).status, 403, `${action}: ${who}`);
+      assert.equal((await press(action)(null, id, body)).status, 401, `${action}: signed out`);
+      assert.equal((await press(action)("tess", id, body, { viewAs: true })).status, 403, `${action}: a view-as session`);
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+    for (const who of ["nadia", "lloyd", "claudia", "yusuf", "eli", "fay"]) {
+      assert.equal((await loadMoveRequestPage(world.db, made.sessionOf(who), id, new Date())).status, "none", who);
+      assert.equal(await requestsWaitingOnRun(world.db, made.sessionOf(who), SPRING), 0, who);
+      const list = await loadRequestsPage(world.db, made.sessionOf(who), new Date());
+      if (list.status === "ok") assert.equal(list.view.rows.filter((row) => row.kind === "move").length, 0, who);
+    }
+  });
+
+  test("the lead of this course decides nothing on another course: a request on Autumn's combined form is refused, unlisted and uncounted", async () => {
+    begin();
+    seedAutumnRequest();
+    const before = everything();
+    for (const [action, body] of Object.entries({ approve: { weekNumber: 2, emailCount: 2 }, decline: { reply: "No." }, reply: { reply: "Why?" }, take: {} })) {
+      assert.equal((await press(action)("tess", AUTUMN_REQUEST, body)).status, 403, action);
+    }
+    assert.equal(everything(), before);
+    assert.equal((await loadMoveRequestPage(world.db, made.sessionOf("tess"), AUTUMN_REQUEST, new Date())).status, "none");
+    assert.equal(await requestsWaitingOnRun(world.db, made.sessionOf("tess"), RUN.agi), 0);
+    const list = await loadRequestsPage(world.db, made.sessionOf("tess"), new Date());
+    assert.equal(list.view.rows.filter((row) => row.kind === "move").length, 0);
+    assert.equal((await loadMoveRequestPage(world.db, made.sessionOf("zach"), AUTUMN_REQUEST, new Date())).status, "ok", "an admin reads it, as ever");
+  });
+
+  test("after a 409 that asks the size, the request's page says the sentence once, over the button", () => {
+    assert.equal(asksTheSize({ ok: false, status: 409, body: { error: AT_ITS_SIZE, warnings: ["size"] }, error: AT_ITS_SIZE }), true);
+    assert.equal(asksTheSize({ ok: false, status: 409, body: { error: "Something changed." }, error: "Something changed." }), false);
+    assert.equal(asksTheSize({ ok: true, status: 200, body: { ok: true }, error: null }), false);
+    const source = readFileSync(join(SRC, "features", "courses", "requests", "MoveRequestPage.tsx"), "utf8");
+    assert.match(source, /setProblem\(sizeAskedNow \? null : answer\.error\)/, "the problem line is empty when the size was asked");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. A combined form's run, exactly as before
+// ---------------------------------------------------------------------------
+
+describe("6. a combined form's run answers exactly as before, the board's warnings named or not", () => {
+  test("a press of the move naming warningsSeen under a term that is not per-course is refused whole, before anything else", async () => {
+    begin();
+    const before = everything();
+    const body = { toGroupId: GROUP.thursday, weekNumber: 2, emailCount: 1, warningsSeen: ["size"] };
+    for (const roundId of [ROUND, "no-such-term"]) {
+      for (const who of ["zach", "fay"]) {
+        const refused = await call(who, R.move.POST, { roundId, programmeId: AGI, uid: "amara" }, { body });
+        assert.deepEqual([refused.status, refused.body.error], [400, moveWords.MOVE_REFUSAL.body], `${roundId}: ${who}`);
+      }
+      const junk = await call("zach", R.move.POST, { roundId, programmeId: AGI, uid: "amara" }, { body: { ...body, toGroupId: "", warningsSeen: "size" } });
+      assert.deepEqual([junk.status, junk.body.error], [400, moveWords.MOVE_REFUSAL.body], `${roundId}: refused whole, as any field it does not know`);
+    }
+    // Under a per-course term the field is read, and the body's other checks speak.
+    const intake = await call("tess", R.move.POST, about("eli"), { body: { ...body, toGroupId: G.thu, weekNumber: 0 } });
+    assert.equal(intake.status, 400);
+    assert.notEqual(intake.body.error, moveWords.MOVE_REFUSAL.body);
+    assert.equal(everything(), before);
+  });
+
+  test("an approval naming warningsSeen on a combined form's run is refused whole, after the gate, as before", async () => {
+    begin();
+    world.db.seed("courseRequests/autumn-move-request", {
+      kind: "move",
+      status: "waiting",
+      runId: RUN.agi,
+      groupId: GROUP.monday,
+      roundId: ROUND,
+      programmeId: AGI,
+      subjectUid: "amara",
+      askedByUid: "amara",
+      askedAt: new Date("2027-02-16T10:00:00Z"),
+      reason: "Thursdays suit me better.",
+      change: { toGroupId: GROUP.thursday },
+      history: [],
+    });
+    const before = everything();
+    for (const warningsSeen of [["size"], [], "size"]) {
+      const refused = await call("zach", R.approve.POST, { requestId: "autumn-move-request" }, { body: { weekNumber: 2, emailCount: 1, warningsSeen }, course: true });
+      assert.deepEqual([refused.status, refused.body.error], [400, visitModel.REPLY_REFUSAL.body], JSON.stringify(warningsSeen));
+    }
+    // Anybody who does not decide it is refused by the gate first, as ever.
+    assert.equal((await call("tess", R.approve.POST, { requestId: "autumn-move-request" }, { body: { weekNumber: 2, emailCount: 1, warningsSeen: ["size"] }, course: true })).status, 403);
+    assert.equal(everything(), before);
+    const plain = await call("zach", R.approve.POST, { requestId: "autumn-move-request" }, { body: { weekNumber: 2, emailCount: 1 }, course: true });
+    assert.notEqual(plain.body.error, visitModel.REPLY_REFUSAL.body, "without the field the body is read as ever");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. With nobody's approval, never a full group
+// ---------------------------------------------------------------------------
+
+describe("5. what a member does with nobody's approval never takes a full group, on an intake's run too", () => {
+  const open = { enrolMode: "open", applicationsOpenAt: null, applicationsCloseAt: null };
+
+  test("taking a seat in a full session is refused, and nothing is written", async () => {
+    begin();
+    world.db.poke(`courseRuns/${SPRING}`, open);
+    const before = everything();
+    const taken = await call("ada", R.enrol.POST, { runId: SPRING }, { body: { groupId: G.thu }, course: true });
+    assert.deepEqual([taken.status, taken.body.error], [409, "Group Thu is full. Pick another session, or email the team and we'll let you know if a place opens up."]);
+    assert.equal(everything(), before);
+  });
+
+  test("changing session into a full one is refused, and nothing is written", async () => {
+    begin();
+    world.db.poke(`courseRuns/${SPRING}`, open);
+    world.db.poke(`courseEnrolments/${SPRING}__eli`, { selfEnrolled: true });
+    const before = everything();
+    const changed = await call("eli", R.enrol.PATCH, { runId: SPRING }, { body: { groupId: G.thu }, course: true });
+    assert.deepEqual([changed.status, changed.body.error], [409, "Group Thu is full. Pick another session, or email the team and we'll let you know if a place opens up."]);
+    assert.equal(everything(), before);
+  });
+});

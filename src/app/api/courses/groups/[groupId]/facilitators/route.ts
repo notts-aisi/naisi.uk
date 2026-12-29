@@ -1,4 +1,11 @@
 import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "@/lib/applications/intakes/collections";
+import { heldBackOf } from "@/lib/applications/intakes/placing/heldBack";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import type { PlacingWarningKind } from "@/lib/applications/intakes/placing/model";
+import { parseWarningsSeen } from "@/lib/applications/intakes/placing/warningsAgain";
+import { isId } from "@/lib/applications/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
@@ -13,6 +20,8 @@ import { byHandElsewhereWords, byHandFullWords, byHandNotYoursWords } from "@/li
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
 import { facilitatorAddedHeadline, facilitatorRemovedHeadline, historyDetail } from "@/lib/courses/groupChange/words";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
+import { SIZE_WARNING, askAppointmentSize, stillAsAppointed, type AppointmentChecked } from "@/lib/courses/staffMove/size";
+import { MOVE_REFUSAL } from "@/lib/courses/staffMove/words";
 import { FACILITATORS_ARCHIVED } from "@/lib/courses/groupArchive/words";
 import { isAddressableId } from "@/lib/addressableId";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
@@ -41,6 +50,32 @@ import type { Firestore } from "firebase-admin/firestore";
  * wrote is the business of an admin and of the lead of the programme that
  * names the run (`rowIsServedTo`), so anybody else adding that person saves
  * nothing either.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES (`intakeNamingRun`) a
+ * group's places are no wall, as on its placing board: nobody is refused for
+ * them (`placementsFor` with `placesNoWall`), and the "no room" sentence,
+ * which sends a lead to a tab an intake does not have, is never said there.
+ * Instead, for the board's readers (an admin or the intake's lead), the
+ * board's size warning is asked of the GROUP, as the board counts it once the
+ * appointment is made, every facilitator counted, a place or not
+ * (`askAppointmentSize` in `src/lib/courses/staffMove/size.ts`). When the
+ * appointment adds somebody to a group that then goes over its size, a press
+ * that does not say it was shown it (`warningsSeen: ["size"]`) writes
+ * nothing and is answered 409 `{ error, warnings: ["size"] }`, the board's
+ * sentence being the question; the same press saying so goes through. The
+ * group the question was worked out from is read again in the transaction:
+ * changed, nothing is written and it is asked again (three times at most,
+ * then "Something changed while you were looking."). Anybody else who staffs
+ * the run (a track lead) cannot read the board, so nothing is asked of them,
+ * as the allocate route answers them. On any other run `warningsSeen` is a
+ * field this route does not read, and everything is as before.
+ *
+ * A HOLD ENDS WITH THE APPOINTMENT. Somebody an intake held back from
+ * placing (`intakeSettings.heldBack`, the intake whose form wrote their row
+ * on the run's list) who is made a facilitator of this group, a group that
+ * still meets, is in a group: they come off that list in the same
+ * transaction, as the allocate route takes them off with a seat. Nothing of
+ * anybody else's hold, or of another intake's, is touched.
  *
  * AN ARCHIVED GROUP'S FACILITATORS CHANGE FOR NOBODY, an admin included: one
  * sentence (409), read in the transaction, and nothing written. Restoring it
@@ -89,7 +124,12 @@ type Outcome =
   | { kind: "archived" }
   | { kind: "not-yours" }
   | { kind: "seat"; problem: SeatProblem; groupName: string }
-  | { kind: "saved"; placed: string[] };
+  | { kind: "saved"; placed: string[] }
+  /** What the size question was worked out from has changed: nothing written, and it is asked again. */
+  | { kind: "again" };
+
+/** How many times the size question is asked again before the page is out of date. */
+const ASKED_AT_MOST = 3;
 
 export async function POST(
   req: Request,
@@ -150,17 +190,29 @@ export async function POST(
     .filter((uid) => eligible.has(uid))
     .slice(0, GROUP_FIELD_LIMITS.maxFacilitators);
 
+  // On a run an intake names, the placing board's size warning the page showed (see the note at the top).
+  const intake = await intakeNamingRun(db, runId);
+  let seen: readonly PlacingWarningKind[] = [];
+  if (intake) {
+    const said = parseWarningsSeen(body);
+    if (!said.ok) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    seen = said.seen ?? [];
+  }
+
   // One transaction: the group, the rows of everybody the change touches and
   // the run's list rows of everybody it adds are read, the places decided,
   // and every write made, so a placement cannot overfill the group while the
-  // board fills it too.
-  const outcome = await db.runTransaction(async (tx): Promise<Outcome> => {
+  // board fills it too. `checked` is what the size question was worked out
+  // from, on a run an intake names, or null when nothing was asked.
+  const appoint = (checked: AppointmentChecked | null): Promise<Outcome> => db.runTransaction(async (tx): Promise<Outcome> => {
     const fresh = await tx.get(groupRef);
     if (!fresh.exists) return { kind: "gone" };
     const stored = normalizeCourseGroup(fresh.id, fresh.data() ?? {});
     // An archived group's facilitators change for nobody: restoring it is the
     // one change it takes, and a restore takes off anybody who now sits elsewhere.
     if (stored.archived) return { kind: "archived" };
+    // What the size question was worked out from, as this transaction read it: changed, ask again.
+    if (checked !== null && !stillAsAppointed(checked, stored)) return { kind: "again" };
     const current = asUidList(fresh.data()?.facilitatorUids);
     const { added, removed } = facilitatorChange(current, next);
     const touched = [...added, ...removed];
@@ -174,10 +226,14 @@ export async function POST(
 
     // Where each person added sits on the run, as this caller may see it.
     const seats = new Map<string, SeatFacts>();
+    // The intake settings each added person's row names, for the hold that ends with the appointment.
+    const settingsIdOf = new Map<string, string>();
     for (const [i, uid] of added.entries()) {
       const snap = listed[i];
       const row = snap?.exists ? normalizeCourseApplication(snap.id, snap.data() ?? {}) : null;
       if (row && !rowIsServedTo(row, staffing)) return { kind: "not-yours" };
+      const from = row?.uid === uid ? row.fromForm : null;
+      if (from && isId(from.roundId) && isIdPart(from.programmeId)) settingsIdOf.set(uid, intakeSettingsId(from.roundId, from.programmeId));
       const enrolment = enrolmentByUid.get(uid);
       seats.set(uid, {
         row: enrolment?.exists ? (enrolment.data() ?? {}) : null,
@@ -189,12 +245,22 @@ export async function POST(
       added,
       seats,
       joinedWeekNumber: joinedWeekFor(normalizeCourseRun(runSnap.id, run), stored),
+      // On a run an intake names a group's places are no wall (see the note at the top).
+      placesNoWall: intake !== null,
     });
     if (!places.ok) return { kind: "seat", problem: places.problem, groupName: stored.name.trim() || "This group" };
     // The names the history rows give, read before anything is written: the
     // name each goes by, which anybody who reads the group's history may be
     // shown (`nameForViewer` with no committee role).
     const accounts = touched.length ? await tx.getAll(...touched.map((uid) => db.collection("users").doc(uid))) : [];
+    // Still before any write: who the intakes their rows name hold back (see the note at the top).
+    const settingsIds = [...new Set(settingsIdOf.values())];
+    const settingsSnaps = settingsIds.length > 0 ? await tx.getAll(...settingsIds.map((id) => db.collection(INTAKE_SETTINGS_COLLECTION).doc(id))) : [];
+    const heldIn = new Map(settingsIds.map((id, at) => [id, heldBackOf(settingsSnaps[at]?.exists ? (settingsSnaps[at].data() ?? {}).heldBack : undefined)] as const));
+    const holdsEnding = new Map<string, string[]>();
+    for (const [uid, id] of settingsIdOf) {
+      if (heldIn.get(id)?.has(uid)) holdsEnding.set(id, [...(holdsEnding.get(id) ?? []), uid]);
+    }
     const nameOfTouched = new Map(
       accounts.map((account) => [account.id, account.exists ? nameForViewer(null, accountNamesOf(account.data() ?? {}), "That person") : "That person"] as const),
     );
@@ -213,6 +279,13 @@ export async function POST(
       placing: places.placing,
     });
     wordsGo();
+    // And each hold on somebody made a facilitator here ends, in the same transaction (see the note at the top).
+    for (const [id, uids] of holdsEnding) {
+      tx.update(db.collection(INTAKE_SETTINGS_COLLECTION).doc(id), {
+        ...Object.fromEntries(uids.map((uid) => [`heldBack.${uid}`, FieldValue.delete()])),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
     for (const [uid, kind] of [
       ...added.map((each) => [each, "facilitator-appointed"] as const),
       ...removed.map((each) => [each, "facilitator-removed"] as const),
@@ -234,6 +307,24 @@ export async function POST(
     }
     return { kind: "saved", placed: [...places.placing.keys()] };
   });
+
+  // The board's size warning, from what is stored now, for its readers, then the appointment; asked
+  // again when the group changed in between (see the note at the top).
+  const settle = async (): Promise<Exclude<Outcome, { kind: "again" }> | { kind: "answer"; response: NextResponse }> => {
+    for (let round = 1; ; round += 1) {
+      let checked: AppointmentChecked | null = null;
+      if (intake) {
+        if (round > ASKED_AT_MOST) return { kind: "answer", response: NextResponse.json({ error: MOVE_REFUSAL.changed }, { status: 409 }) };
+        const asked = await askAppointmentSize(db, actor, intake, runId, groupId, next, seen, new Date());
+        if (asked.kind === "ask") return { kind: "answer", response: NextResponse.json({ error: asked.sentence, warnings: [SIZE_WARNING] }, { status: 409 }) };
+        if (asked.kind === "clear") checked = asked.checked;
+      }
+      const tried = await appoint(checked);
+      if (tried.kind !== "again") return tried;
+    }
+  };
+  const outcome = await settle();
+  if (outcome.kind === "answer") return outcome.response;
 
   if (outcome.kind === "gone") return NextResponse.json({ error: "Group not found" }, { status: 404 });
   if (outcome.kind === "archived") return NextResponse.json({ error: FACILITATORS_ARCHIVED }, { status: 409 });

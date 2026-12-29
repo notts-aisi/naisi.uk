@@ -13,27 +13,31 @@ import { COURSE_REQUESTS_COLLECTION, type CourseRequestStatus } from "@/lib/fire
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { approveButtonWords } from "../excused/words";
-import { planMove, previewOf, readMoveFacts } from "../staffMove/plan";
+import { planMove, previewOf, readMoveFacts, type BoardGroupSize, type MoveFacts } from "../staffMove/plan";
 import type { MovePreviewView } from "../staffMove/view";
 import { FULL } from "../staffMove/words";
 import { rowAboutWords } from "../visitRequest/words";
+import { couldDecideMoveRequests, decidesMoveRequestsOn } from "./decider";
 import { placesLeftNow } from "./facts";
 import { moveRequestStandingOf, type MoveRequestStanding } from "./standing";
 import { groupChoiceDetailWords, groupChoiceTitleWords, moveGoneStaffWords } from "./words";
 
 /**
- * A REQUEST TO CHANGE GROUP FOR GOOD, AS ADMINS READ IT: its row on the
- * Requests page (in "Moves and visits"), its own page, and how many wait
- * (Home and a programme's head). ADMINS ONLY, everywhere here, as requests to
- * go to another session: anybody else, a programme's lead included, is
- * answered `none`, as for a page that is not there, and sent no row.
+ * A REQUEST TO CHANGE GROUP FOR GOOD, AS THE PEOPLE WHO DECIDE IT READ IT:
+ * its row on the Requests page (in "Moves and visits"), its own page, and how
+ * many wait (Home and a programme's head). FOR WHOEVER DECIDES IT
+ * (`decidesMoveRequestsOn`, the one answer): an admin, on any run; on a run
+ * an intake of a per-course term names, that intake's lead too. Anybody else,
+ * a combined form's programme lead and another course's lead included, is
+ * answered `none`, as for a page that is not there, and sent no row. A lead
+ * is handed exactly what an admin is handed for the same request.
  *
  * Where each stands is `moveRequestStandingOf`, the one rule: a request that
  * went by itself is on no list and in no count, and its page says so with no
  * button.
  *
  * THE PERSON'S OWN WORDS ("Why (needed)") are drawn on the request's page
- * alone, for the admin reading it: never on a row, in a count, an email, a
+ * alone, for whoever decides it: never on a row, in a count, an email, a
  * group's history or a log line.
  *
  * NAMES ONLY, by the names rule for the reader: never an address.
@@ -109,8 +113,9 @@ export type MoveRow = {
 };
 
 /**
- * The rows of these move requests, for an admin: the live waiting ones and
- * those decided since `since`. Never the person's own words.
+ * The rows of these move requests, for whoever decides each
+ * (`decidesMoveRequestsOn`): the live waiting ones and those decided since
+ * `since`. Never the person's own words.
  */
 export async function moveRequestRows(
   db: Firestore,
@@ -119,9 +124,15 @@ export async function moveRequestRows(
   viewer: SessionUser,
   since: Date,
 ): Promise<MoveRow[]> {
-  if (viewer.role !== "admin" || requests.length === 0) return [];
-  const facts = await standingFacts(db, requests);
-  const shown = requests.filter((request) => {
+  if (!couldDecideMoveRequests(viewer) || requests.length === 0) return [];
+  // Only the runs this reader decides requests on, each asked once.
+  const runIds = [...new Set(requests.map((request) => request.runId))];
+  const decided = new Set<string>();
+  for (const runId of runIds) if (await decidesMoveRequestsOn(db, viewer, runId)) decided.add(runId);
+  const theirs = requests.filter((request) => decided.has(request.runId));
+  if (theirs.length === 0) return [];
+  const facts = await standingFacts(db, theirs);
+  const shown = theirs.filter((request) => {
     const standing = facts.standingOf(request);
     if (standing.state === "waiting") return true;
     return (standing.state === "approved" || standing.state === "declined") && request.decidedAt !== null && request.decidedAt.getTime() >= since.getTime();
@@ -206,12 +217,28 @@ export type MoveRequestPageView = {
   yours: boolean;
 };
 
-export async function loadMoveRequestPage(db: Firestore, actor: SessionUser, requestId: string, now: Date): Promise<Loaded<MoveRequestPageView>> {
-  if (actor.role !== "admin") return { status: "none" };
+/**
+ * Each group a move could go to as the placing board counts it, on a run an
+ * intake names (`boardSizesOf` in `../staffMove/size.ts`). Handed in by the
+ * page that draws one request, so the rows and counts this file also gives
+ * (the Requests page, Home, a programme's head) never load the placing board.
+ */
+export type BoardSizesOf = (db: Firestore, actor: SessionUser, facts: MoveFacts, now: Date) => Promise<Map<string, BoardGroupSize>>;
+
+export async function loadMoveRequestPage(
+  db: Firestore,
+  actor: SessionUser,
+  requestId: string,
+  now: Date,
+  boardSizesOf: BoardSizesOf | null = null,
+): Promise<Loaded<MoveRequestPageView>> {
+  if (!couldDecideMoveRequests(actor)) return { status: "none" };
   if (!isAddressableId(requestId) || requestId.length > 128) return { status: "none" };
   const snap = await db.collection(COURSE_REQUESTS_COLLECTION).doc(requestId).get();
   const request = snap.exists ? normalizeMoveRequest(snap.id, snap.data() ?? {}) : null;
   if (!request) return { status: "none" };
+  // Whoever decides it reads it, and nobody else (`decidesMoveRequestsOn`).
+  if (!(await decidesMoveRequestsOn(db, actor, request.runId))) return { status: "none" };
   const facts = await standingFacts(db, [request]);
   const run = facts.runs.get(request.runId)?.run;
   if (!run) return { status: "none" };
@@ -228,7 +255,7 @@ export async function loadMoveRequestPage(db: Firestore, actor: SessionUser, req
   const [userSnaps, forms, facilitators] = await Promise.all([
     wanted.length ? db.getAll(...wanted.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
     listTermsForHub(db),
-    from ? standingFacilitators(db, from, { isAdmin: true, role: actor.role }) : Promise.resolve([]),
+    from ? standingFacilitators(db, from, { isAdmin: actor.role === "admin", role: actor.role }) : Promise.resolve([]),
   ]);
   const names = new Map<string, string>();
   const firstNames = new Map<string, string>();
@@ -243,8 +270,15 @@ export async function loadMoveRequestPage(db: Firestore, actor: SessionUser, req
   const named = (uid: string): Named => ({ uid, name: names.get(uid) ?? "NAISI member" });
   const naming = namingProgrammeIn(forms, run.id);
 
-  // The group asked for as it is now, with the staff move's own count of places.
-  const left = to ? placesLeftNow(to) : null;
+  // What approving would do: the staff move's own facts, read as the press will read them, and on a run an
+  // intake names each group as the placing board counts it (one read, handed to the plan and to the lines below).
+  const read = standing.state === "waiting" ? await readMoveFacts(db, run.id, request.subjectUid) : null;
+  const sizes = read?.ok && boardSizesOf ? await boardSizesOf(db, actor, read.facts, now) : new Map<string, BoardGroupSize>();
+  const board = to ? (sizes.get(to.id) ?? null) : null;
+
+  // The group asked for as it is now: its places left by the staff move's own count, or by the
+  // board's where the board's sentence may be drawn beside it, so the page says one count.
+  const left = board ? board.size - board.count : to ? placesLeftNow(to) : null;
   const asksFor = to
     ? {
         words: groupChoiceTitleWords(to.name, to.session),
@@ -262,13 +296,14 @@ export async function loadMoveRequestPage(db: Firestore, actor: SessionUser, req
       }
     : { words: "another group", detail: "" };
 
-  // What approving would do: the staff move's own facts and plan, read as the press will read them.
+  // With the placing board's sentence for a group at or over its size on a run an intake names.
   let approving: MoveRequestPageView["approving"] = null;
-  if (standing.state === "waiting") {
-    const read = await readMoveFacts(db, run.id, request.subjectUid);
+  if (read) {
     if (read.ok) {
-      const planned = await planMove(db, read.facts, request.change.toGroupId, actor.uid, now);
-      approving = planned.ok ? { ok: true, preview: previewOf(planned.plan), button: approveButtonWords(planned.plan.emails, "") } : { ok: false, error: planned.error };
+      const planned = await planMove(db, read.facts, request.change.toGroupId, actor.uid, now, sizes);
+      approving = planned.ok
+        ? { ok: true, preview: previewOf(planned.plan, sizes.get(request.change.toGroupId)?.sentence ?? null), button: approveButtonWords(planned.plan.emails, "") }
+        : { ok: false, error: planned.error };
     } else {
       approving = { ok: false, error: read.error };
     }

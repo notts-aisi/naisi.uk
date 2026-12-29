@@ -1,5 +1,9 @@
 import "server-only";
 import type { DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "@/lib/applications/intakes/collections";
+import { normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { groupSizeOf } from "@/lib/applications/intakes/placing/size";
 import { campusLabel } from "@/lib/courses/campus";
 import { MAX_OWN } from "@/lib/courses/excused/ask";
 import { firstNameOfUser, readNamingProgramme } from "@/lib/courses/programmeLead";
@@ -38,6 +42,18 @@ import { groupChoiceDetailWords, groupChoiceTitleWords } from "./words";
  * places (its capacity less its people now; no limit, no number), the full
  * ones left out, in the order of their usual meeting, Monday first. The week
  * is never asked: it is the staff move's rule at the approval's press.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES (`intakeNamingRun`, read here
+ * as `intake`) a full group is offered too, marked full: somebody decides the
+ * request, and a group's places are no wall there (the staff move asks the
+ * placing board's size warning at the approval instead). And FULL MEANS WHAT
+ * IT MEANS ON THE BOARD: a group is full at the board's size with the board's
+ * count (`intakeGroupCount`, every facilitator and every seat in it, each
+ * once, against `groupSizeOf`), so a group the approval would warn about is
+ * never offered as having room, and its places left are the board's. The
+ * board itself is staff's, so the two are worked out here from what the run
+ * stores. On every other run a full group is left out, by the run's own
+ * count, exactly as before.
  */
 
 export type ChangeFacts = {
@@ -60,10 +76,23 @@ export type ChangeFacts = {
    * could ever be approved and nothing is offered.
    */
   movable: boolean;
+  /**
+   * On a run an intake of a per-course term names (`intakeNamingRun`): each
+   * other group that still meets, counted and sized as its placing board
+   * counts it (`intakeGroupCount`), by id. A full group is offered there too,
+   * marked full, and the course's lead decides with the admins. Null on every
+   * other run.
+   */
+  intake: { sizes: Map<string, { count: number; size: number }> } | null;
 };
 
-/** One group offered, as the form draws it. `why` is the line under it, filled by the form's page (`changeGroupPageFor`); null here. */
-export type ChangeGroupChoice = { groupId: string; name: string; words: string; detail: string; why: string | null };
+/**
+ * One group offered, as the form draws it. `why` is the line under it, filled
+ * by the form's page (`changeGroupPageFor`); null here. `full` is there, true,
+ * only for a full group on a run that offers full groups, a run an intake
+ * names (`ChangeFacts.intake`).
+ */
+export type ChangeGroupChoice = { groupId: string; name: string; words: string; detail: string; why: string | null; full?: true };
 
 export async function readChangeFacts(
   reader: Reader,
@@ -123,7 +152,56 @@ export async function readChangeFacts(
     const snaps = await reader.getAll(uids.map((each) => db.collection("users").doc(each)));
     for (const snap of snaps) if (snap.exists) firstNames.set(snap.id, firstNameOfUser(snap.data() ?? {}));
   }
-  return { ok: true, facts: { run, destroying, groups, place, from, firstNames, visitRequests, moveRequests, visitStandings, moveStandings, movable } };
+  // Read as the run's naming programme is above: whether an intake names the run is no fact of this transaction.
+  const namedBy = await intakeNamingRun(db, run.id);
+  const intake = namedBy ? { sizes: await intakeSizesOf(reader, db, namedBy, run.id, live.filter((group) => group.id !== from.id)) } : null;
+  return { ok: true, facts: { run, destroying, groups, place, from, firstNames, visitRequests, moveRequests, visitStandings, moveStandings, movable, intake } };
+}
+
+/**
+ * A group's count as its intake's placing board counts it (everybody its
+ * column lists: every facilitator, and everybody placed in it, each once),
+ * from what the run stores: its count of seats, with each facilitator whose
+ * own seat is not one of them. `seatedHere` holds those of its facilitators
+ * whose seat on the run is an active learner's in this group. Pure.
+ */
+export function intakeGroupCount(group: Pick<CourseGroupDoc, "memberCount" | "facilitatorUids">, seatedHere: ReadonlySet<string>): number {
+  return group.memberCount + [...new Set(group.facilitatorUids)].filter((uid) => !seatedHere.has(uid)).length;
+}
+
+/**
+ * Each of these groups, counted and sized as the intake's placing board
+ * counts it: `intakeGroupCount` against `groupSizeOf` (the group's own places,
+ * else the intake's people in a group, else 15). Reads the intake's settings
+ * by id and each facilitator's seat on the run by id, through `reader`.
+ */
+async function intakeSizesOf(
+  reader: Reader,
+  db: Firestore,
+  intake: { termId: string; intakeId: string },
+  runId: string,
+  groups: readonly CourseGroupDoc[],
+): Promise<Map<string, { count: number; size: number }>> {
+  const facilitators = [...new Set(groups.flatMap((group) => group.facilitatorUids))].filter((uid) => uid && !uid.includes("/"));
+  const [settingsSnap, ...seatSnaps] = await reader.getAll([
+    db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(intake.termId, intake.intakeId)),
+    ...facilitators.map((uid) => db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid))),
+  ]);
+  const settings = normaliseIntakeSettings(settingsSnap?.id ?? "", settingsSnap?.exists ? settingsSnap.data() : {});
+  // Where each facilitator's own seat is: an active learner's, in which group.
+  const seatedIn = new Map<string, string>();
+  facilitators.forEach((uid, at) => {
+    const snap = seatSnaps[at];
+    if (!snap?.exists) return;
+    const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
+    if (seat.runId === runId && seat.uid === uid && seat.role === "learner" && seat.status === "active" && seat.groupId) seatedIn.set(uid, seat.groupId);
+  });
+  const out = new Map<string, { count: number; size: number }>();
+  for (const group of groups) {
+    const seatedHere = new Set(group.facilitatorUids.filter((uid) => seatedIn.get(uid) === group.id));
+    out.set(group.id, { count: intakeGroupCount(group, seatedHere), size: groupSizeOf(group, settings.peoplePerGroup) });
+  }
+  return out;
 }
 
 /** The staff move's own count of places in a group now: its capacity less its people; null with no limit. */
@@ -131,22 +209,32 @@ export function placesLeftNow(group: Pick<CourseGroupDoc, "capacity" | "memberCo
   return group.capacity === null ? null : group.capacity - group.memberCount;
 }
 
-/** Every other group that still meets, with whether it is full now (the staff move's own `targetOf` rule). */
-function otherLiveGroups(facts: Pick<ChangeFacts, "groups" | "from">): Array<{ group: CourseGroupDoc; full: boolean }> {
+/**
+ * Every other group that still meets, with its places left and whether it is
+ * full now: by the staff move's own `targetOf` rule (the run's count against
+ * the group's own places), or on a run an intake names by the placing
+ * board's (`ChangeFacts.intake`, its count against its size).
+ */
+function otherLiveGroups(facts: Pick<ChangeFacts, "groups" | "from" | "intake">): Array<{ group: CourseGroupDoc; left: number | null; full: boolean }> {
   return facts.groups
     .filter((group) => !group.archived && group.id !== facts.from.id)
     .sort(compareGroupsByMeeting)
     .map((group) => {
-      const left = placesLeftNow(group);
-      return { group, full: left !== null && left <= 0 };
+      const board = facts.intake?.sizes.get(group.id) ?? null;
+      const left = board ? board.size - board.count : placesLeftNow(group);
+      return { group, left, full: left !== null && left <= 0 };
     });
 }
 
-/** "Groups with a place": the groups the form offers, full ones left out. */
-export function groupsWithAPlace(facts: Pick<ChangeFacts, "groups" | "from" | "firstNames">): ChangeGroupChoice[] {
+/**
+ * "Groups with a place": the groups the form offers, full ones left out; on
+ * a run an intake names (`intake`), every group, a full one marked full with
+ * no count of places.
+ */
+export function groupsWithAPlace(facts: Pick<ChangeFacts, "groups" | "from" | "firstNames" | "intake">): ChangeGroupChoice[] {
   return otherLiveGroups(facts)
-    .filter((each) => !each.full)
-    .map(({ group }) => ({
+    .filter((each) => facts.intake !== null || !each.full)
+    .map(({ group, left, full }) => ({
       groupId: group.id,
       name: group.name.trim() || "Untitled group",
       words: groupChoiceTitleWords(group.name, group.session),
@@ -154,15 +242,21 @@ export function groupsWithAPlace(facts: Pick<ChangeFacts, "groups" | "from" | "f
         campus: campusLabel(group.campus),
         room: group.session.location ?? "",
         facilitatorFirstNames: group.facilitatorUids.map((each) => facts.firstNames.get(each) ?? "").filter(Boolean),
-        placesLeft: placesLeftNow(group),
+        // A full group says so by its mark, never by a count of nought or less.
+        placesLeft: full ? null : left,
       }),
       why: null,
+      ...(full ? { full: true as const } : {}),
     }));
 }
 
-/** What an ask for `toGroupId` would meet now: offered, full, or not offered at all. */
-export function choiceStateOf(facts: Pick<ChangeFacts, "groups" | "from">, toGroupId: string): "offered" | "full" | "not-offered" {
+/**
+ * What an ask for `toGroupId` would meet now: offered, full, or not offered
+ * at all. A full group is offered too on a run an intake names (`intake`):
+ * there it can be asked for, and the approval asks the size.
+ */
+export function choiceStateOf(facts: Pick<ChangeFacts, "groups" | "from" | "intake">, toGroupId: string): "offered" | "full" | "not-offered" {
   const found = otherLiveGroups(facts).find((each) => each.group.id === toGroupId);
   if (!found) return "not-offered";
-  return found.full ? "full" : "offered";
+  return found.full && facts.intake === null ? "full" : "offered";
 }

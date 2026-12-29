@@ -220,8 +220,13 @@ export const LINE_LABEL = {
   visits: "Visits",
 } as const;
 
-/** "Group F · Thursdays, 5pm to 7pm · George Green B06 · Harriet · 5 people": one choice under "Move to". */
-export function groupChoiceWords(group: GroupLineFacts, people: number, full: boolean): string {
+/**
+ * "Group F · Thursdays, 5pm to 7pm · George Green B06 · Harriet · 5 people":
+ * one choice under "Move to". A full one ends "Full". On a run an intake
+ * names, one at or over its size ends with the placing board's own sentence
+ * for it instead (`sizeSentence`, from the board's words, never written here).
+ */
+export function groupChoiceWords(group: GroupLineFacts, people: number, full: boolean, sizeSentence: string | null = null): string {
   const parts = [groupName(group.name)];
   const when = sessionWhenLabel(group.session);
   if (when) parts.push(when);
@@ -231,6 +236,7 @@ export function groupChoiceWords(group: GroupLineFacts, people: number, full: bo
   if (names) parts.push(names);
   parts.push(people === 1 ? "1 person" : `${people} people`);
   if (full) parts.push(FULL);
+  else if (sizeSentence) parts.push(sizeSentence);
   return parts.join(" · ");
 }
 

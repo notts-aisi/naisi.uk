@@ -628,10 +628,19 @@ export async function unpublishWeek(runId: string, weekId: string): Promise<void
 // ---- Route-backed helpers ----
 
 /**
+ * The placing board's size warning, asked by the facilitators route on a run
+ * an intake names (a 409 with `warnings`): nothing was saved, and the same
+ * change sent again saying it was shown (`sizeShown`) goes through. The
+ * message is the board's sentence, drawn over the button that sends it again.
+ */
+export class GroupSizeAsked extends Error {}
+
+/**
  * House shape: read `{ error }` off a failed response, else a generic fallback.
  * The parsed body is returned so the handful of routes that answer with a
  * result (clone-weeks' counts) don't need a second, near-identical helper;
- * callers that ignore it leave `T` at its `void` default.
+ * callers that ignore it leave `T` at its `void` default. The size warning
+ * the facilitators route asks is thrown as `GroupSizeAsked`.
  */
 async function postJson<T = void>(
   url: string,
@@ -643,8 +652,10 @@ async function postJson<T = void>(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const parsed = (await res.json().catch(() => ({}))) as { error?: string };
+  const parsed = (await res.json().catch(() => ({}))) as { error?: string; warnings?: unknown };
   if (!res.ok) {
+    // The placing board's size warning asked (only the facilitators route asks one): nothing saved, said yes to by sending again.
+    if (res.status === 409 && Array.isArray(parsed.warnings)) throw new GroupSizeAsked(parsed.error ?? fallback);
     throw new Error(parsed.error ?? fallback);
   }
   return parsed as unknown as T;
@@ -678,14 +689,17 @@ export async function assignRunRoles(
  * matching `role: "facilitator"` enrolment rows, and places in this group
  * anybody added who holds a place on the run and sits in no group yet, which
  * is why this can't be a client write. Answers the names of those it placed.
+ * On a run an intake names it may ask the placing board's size warning first
+ * (`GroupSizeAsked`); `sizeShown` says it was shown.
  */
 export async function setGroupFacilitators(
   groupId: string,
   uids: string[],
+  sizeShown = false,
 ): Promise<{ placed: string[] }> {
   const answered = await postJson<{ placed?: unknown }>(
     `/api/courses/groups/${groupId}/facilitators`,
-    { uids },
+    { uids, ...(sizeShown ? { warningsSeen: ["size"] } : {}) },
     "Couldn't update this group's facilitators.",
   );
   const placed = Array.isArray(answered?.placed)

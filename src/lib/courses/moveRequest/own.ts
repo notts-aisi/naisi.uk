@@ -14,7 +14,7 @@ import type { OwnVisitRow } from "../visitRequest/own";
 import { approvedByWords, replyLineWords, rowLineWords, sentWhenWords, type OwnVisitRowState } from "../visitRequest/words";
 import { groupsWithAPlace, readChangeFacts, type ChangeFacts, type ChangeGroupChoice } from "./facts";
 import type { MoveRequestStanding } from "./standing";
-import { CHANGE_GROUP_INTRO, GROUPS_WITH_A_PLACE, moveDeclinedMessageWords, moveRowTitleWords, movedInWords, movingWaitingWords } from "./words";
+import { GROUPS_WITH_A_PLACE, MOVE_TO, changeGroupIntroWords, moveDeclinedMessageWords, moveRowTitleWords, movedInWords, movingWaitingWords } from "./words";
 
 /**
  * A PERSON'S OWN REQUESTS TO CHANGE GROUP FOR GOOD, for the programme page's
@@ -125,7 +125,8 @@ export async function changeGroupOf(db: Firestore, facts: ChangeFacts, now: Date
             requestId: live.id,
             toName: groupName(live.change.toGroupId),
             sent: sentWhenWords(live.askedAt, now),
-            line: movingWaitingWords(groupName(live.change.toGroupId)),
+            // Who decides it: an admin, and on a run an intake names its lead too.
+            line: movingWaitingWords(groupName(live.change.toGroupId), facts.intake !== null),
             reply: lastReply ? replyLineWords(firstName(lastReply.byUid), lastReply.text) : null,
           }
         : null,
@@ -199,7 +200,8 @@ export async function changeGroupPageFor(
   const offered = groupsWithAPlace(read.facts);
   // "Why:" under each group, from the times they gave, by its usual weekly
   // slot (the one-week form's own reader, `whyOfferedFor`): every group
-  // offered has a place. Never in a view-as session; a read that fails says nothing.
+  // offered has a place but a full one (offered only on a run an intake
+  // names). Never in a view-as session; a read that fails says nothing.
   const why = input.viewingAs !== false
     ? new Map<string, string>()
     : await whyOfferedFor(db, {
@@ -208,13 +210,20 @@ export async function changeGroupPageFor(
         sessions: offered.map((choice) => {
           const group = read.facts.groups.find((each) => each.id === choice.groupId);
           const slot = group && group.session.startTimeLocal ? { weekday: group.session.weekday, startTimeLocal: group.session.startTimeLocal, durationMinutes: group.session.durationMinutes } : null;
-          return { key: choice.groupId, slot, hasRoom: true };
+          return { key: choice.groupId, slot, hasRoom: !choice.full };
         }),
       }).catch(() => new Map<string, string>());
   const choices = offered.map((choice) => ({ ...choice, why: why.get(choice.groupId) ?? null }));
   return {
     runId: input.run.id,
-    form: { intro: CHANGE_GROUP_INTRO, legend: GROUPS_WITH_A_PLACE, choices, noneWithAPlace: choices.length === 0 },
+    // A list with a full group in it is no list of groups with a place.
+    form: {
+      // Who decides it: an admin, and on a run an intake names its lead too.
+      intro: changeGroupIntroWords(read.facts.intake !== null),
+      legend: choices.some((choice) => choice.full) ? MOVE_TO : GROUPS_WITH_A_PLACE,
+      choices,
+      noneWithAPlace: choices.length === 0,
+    },
     card,
   };
 }

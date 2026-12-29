@@ -16,10 +16,11 @@
  *
  * A HOLD COUNTS ONLY WHILE THE PERSON IS IN NO GROUP THAT STILL MEETS.
  * Placing or moving somebody held back into a group ends the hold in the
- * same write as their seat (the run's allocate route). A door that puts them
- * in a group without that write (named a group's facilitator) leaves it
- * stored, and it is read as no hold while they are there: the one rule is
- * `heldNow` in `./model.ts`.
+ * same write as their seat (the run's allocate route), and so does naming
+ * them a facilitator of a group by hand (the group's facilitators route), in
+ * the same write as the appointment. A hold still stored on somebody in a
+ * group by any other door is read as no hold while they are there: the one
+ * rule is `heldNow` in `./model.ts`.
  *
  * TAKEN OUT WITH THE PERSON'S ACCOUNT (`clearIntakeHeldBack` in
  * `src/lib/firestore/accountDeletion.ts`): their key goes from every intake,

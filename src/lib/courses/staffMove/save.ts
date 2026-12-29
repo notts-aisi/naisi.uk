@@ -1,5 +1,7 @@
 import "server-only";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
+import type { PlacingWarningKind } from "@/lib/applications/intakes/placing/model";
+import { stillAsChecked, type WarningsChecked } from "@/lib/applications/intakes/placing/warningsAgain";
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
 import { moveFromWeek, type MoveFromWeekRead } from "@/lib/courses/moveFromWeek";
 import { moveGroupUrl, movePersonUrl, sendMoveEmail, type MoveEmailOutcome } from "@/lib/email/moveEmail";
@@ -7,7 +9,8 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import { weekDocId } from "@/lib/firestore/courses";
 import { moveLimitsIn } from "./limits";
-import { accountsIn, emailFor, moveRecipients, moveWeekFor, planMove, readMoveFacts, readNotHeld, runMoveRefusal, type MovePlan, type MoveRecipient, type MoveRefusal } from "./plan";
+import { accountsIn, emailFor, moveRecipients, moveWeekFor, planMove, readMoveFacts, readNotHeld, runMoveRefusal, type MoveFacts, type MovePlan, type MoveRecipient, type MoveRefusal } from "./plan";
+import { SIZE_WARNING, askSizeAgain } from "./size";
 import { MOVE_REFUSAL, changedWords, moveReasonForm, movedInDetail, movedOutDetail, movedWords, type MoveEmailFacts, type MoveEmailWords } from "./words";
 
 /**
@@ -39,6 +42,17 @@ import { MOVE_REFUSAL, changedWords, moveReasonForm, movedInDetail, movedOutDeta
  * THE THREE EMAILS GO AFTER THE COMMIT, to exactly the people the
  * transaction counted: a failed send never fails the move, and the answer
  * says what went. The reason is in none of them.
+ *
+ * ON A RUN AN INTAKE NAMES (`MoveFacts.intake`) a group's places are no
+ * wall: the move is never refused for a group's size. Instead the placing
+ * board's size warning is worked out again from what is stored now
+ * (`askSizeAgain` in `./size.ts`), and a press that does not say it was
+ * shown it (`warningsSeen` naming `size`) writes nothing and is answered 409
+ * with the board's sentence as the question (`warnings: ["size"]`); the same
+ * press naming it goes through. The group and the place the warning was
+ * worked out from are read again inside the move's own transaction; if
+ * either has changed, nothing is written and the warning is asked again
+ * (three times at most, then the page is out of date: `changed`).
  */
 
 export type MoveSaveInput = {
@@ -52,6 +66,12 @@ export type MoveSaveInput = {
   reason: string;
   actor: SessionUser;
   now: Date;
+  /**
+   * The placing board's warnings the page showed over the button, on a run
+   * an intake names (`MovePreviewView.sizeWarning`): absent or null reads as
+   * none shown. Not read on any other run.
+   */
+  warningsSeen?: readonly PlacingWarningKind[] | null;
   /**
    * The person's own request this press approves (`../moveRequest/decide.ts`).
    * `inTransaction` reads it again IN THIS TRANSACTION, after every other
@@ -85,12 +105,19 @@ export type MoveSaveAnswer = {
 /** 409 with the facts as they now are: the week the move would be from, and its count. */
 export type MoveChanged = { ok: false; status: 409; error: string; weekNumber: number | null; emails: number | null };
 
+/** 409 on a run an intake names: the placing board's warning the press did not say it was shown, as the question. Nothing written. */
+export type MoveAsked = { ok: false; status: 409; error: string; warnings: PlacingWarningKind[] };
+
 type Stop =
   | { kind: "changed"; weekNumber: number | null; emails: number | null; error: string }
   | { kind: "limit"; error: string }
-  | { kind: "request"; status: number; error: string };
+  | { kind: "request"; status: number; error: string }
+  | { kind: "again" };
 
-export async function saveMove(db: Firestore, input: MoveSaveInput): Promise<MoveSaveAnswer | MoveRefusal | MoveChanged> {
+/** How many times the size warning is asked again before the page is out of date. */
+const ASKED_AT_MOST = 3;
+
+export async function saveMove(db: Firestore, input: MoveSaveInput): Promise<MoveSaveAnswer | MoveRefusal | MoveChanged | MoveAsked> {
   const read = await readMoveFacts(db, input.runId, input.uid);
   if (!read.ok) return read;
   const { facts } = read;
@@ -98,6 +125,28 @@ export async function saveMove(db: Firestore, input: MoveSaveInput): Promise<Mov
   if (!planned.ok) return planned;
   const plan: MovePlan = planned.plan;
 
+  for (let round = 1; ; round += 1) {
+    // On a run an intake names: the board's size warning, from what is stored now (see the note at the top).
+    let checked: WarningsChecked | null = null;
+    if (facts.intake !== null) {
+      if (round > ASKED_AT_MOST) return { ok: false, status: 409, error: MOVE_REFUSAL.changed, weekNumber: null, emails: null };
+      const asked = await askSizeAgain(db, input.actor, facts, input.toGroupId, input.warningsSeen ?? [], input.now);
+      if (asked.kind === "ask") return { ok: false, status: 409, error: asked.sentence, warnings: [SIZE_WARNING] };
+      if (asked.kind === "clear") checked = asked.checked;
+    }
+    const outcome = await saveOnce(db, input, facts, plan, checked);
+    if (outcome !== "again") return outcome;
+  }
+}
+
+/** One try at the move's transaction and, once it commits, its emails; "again" when the size warning's facts changed. */
+async function saveOnce(
+  db: Firestore,
+  input: MoveSaveInput,
+  facts: MoveFacts,
+  plan: MovePlan,
+  checked: WarningsChecked | null,
+): Promise<MoveSaveAnswer | MoveRefusal | MoveChanged | "again"> {
   // Filled inside the transaction: who it counted, so the send goes to them and nobody else.
   let counted: MoveRecipient[] = [];
   // Claims the limits on how often a move emails, once the move is going to be written.
@@ -106,9 +155,12 @@ export async function saveMove(db: Firestore, input: MoveSaveInput): Promise<Mov
   let writeDecision: () => void = () => {};
   const result = await moveFromWeek<Stop>(
     db,
-    { runId: input.runId, uid: input.uid, toGroupId: input.toGroupId, fromWeek: plan.weekNumber },
+    // On a run an intake names a group's places are no wall (see the note at the top).
+    { runId: input.runId, uid: input.uid, toGroupId: input.toGroupId, fromWeek: plan.weekNumber, placesNoWall: facts.intake !== null },
     {
       async confirm(tx, seen: MoveFromWeekRead) {
+        // What the size warning was worked out from, as this transaction read it: changed, ask again.
+        if (checked !== null && !stillAsChecked(checked, seen.to, seen.place)) return { kind: "again" };
         // The run's state again, as this transaction read it: it may have ended,
         // been archived or begun to be destroyed since the facts were read.
         const runRefusal = runMoveRefusal(seen.run, seen.destroying);
@@ -174,6 +226,7 @@ export async function saveMove(db: Firestore, input: MoveSaveInput): Promise<Mov
 
   if (!result.ok) {
     if (result.refusal === "stopped") {
+      if (result.stop.kind === "again") return "again";
       if (result.stop.kind === "limit") return { ok: false, status: 429, error: result.stop.error };
       if (result.stop.kind === "request") return { ok: false, status: result.stop.status, error: result.stop.error };
       return { ok: false, status: 409, error: result.stop.error, weekNumber: result.stop.weekNumber, emails: result.stop.emails };
