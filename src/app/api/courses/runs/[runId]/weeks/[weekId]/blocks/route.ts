@@ -6,7 +6,7 @@ import { weekToMarkdown } from "@/lib/courses/weekBlocks/markdownWrite";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
 import { compareWeeks, comparisonLine, kindsIn } from "@/lib/courses/weekEdit/compare";
-import { readWeekReach, readWeekWork, weekCounts } from "@/lib/courses/weekEdit/counts";
+import { readSentAnswers, readWeekReach, readWeekWork, weekCounts } from "@/lib/courses/weekEdit/counts";
 import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
 import { EDIT_REFUSAL, HISTORY_WORDS } from "@/lib/courses/weekEdit/words";
@@ -30,8 +30,8 @@ import { emptyWeekFields, normalizeCourse, normalizeCourseRun, normalizeCourseWe
  *
  *   GET  ...  "Copy as Markdown": the stored block week, ids written in.
  *   POST ...  "Read it": what the Markdown holds, what to check, what stops a
- *             save, and the answers on whatever the paste would take out.
- *             Writes nothing.
+ *             save (a sent answer's due rule changed among them), and the
+ *             answers on whatever the paste would take out. Writes nothing.
  *   PUT  ...  "Save": the same read, then the blocks and the title written.
  *
  * WHY A ROUTE AND NOT THE EDITOR'S OWN WRITES. The rest of the week editor
@@ -192,8 +192,15 @@ export async function POST(req: Request, ctx: Params) {
   if (loaded instanceof NextResponse) return loaded;
   const read = readAgainst(sent, loaded);
   // Who holds a pack is counted among every row of the run, as the answers are.
-  const [counts, holders] = await Promise.all([answersOnRemoved(db, gated.runId, gated.weekId, read.removed), holdersFor(db, gated.runId, read, null)]);
+  const [counts, holders, sentBy] = await Promise.all([
+    answersOnRemoved(db, gated.runId, gated.weekId, read.removed),
+    holdersFor(db, gated.runId, read, null),
+    readSentAnswers(db, gated.runId, gated.weekId),
+  ]);
   const answer = pasteAnswer(read, counts, loaded.dayBeforeTime, holders, true);
+  // What Save would refuse for a sent answer's rule, said before the press.
+  const locked = dueLockedChanges(loaded.week.blocks ?? null, read.blocks, sentBy);
+  if (locked.length > 0) answer.problems.push(EDIT_REFUSAL.dueAfterSent(locked[0].sent));
   // What it holds by kind, and what it changes in the live week, block by block.
   const compared = compareWeeks(
     { title: loaded.week.title, blocks: loaded.week.blocks ?? [] },

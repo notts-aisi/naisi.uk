@@ -10,8 +10,10 @@
  *
  *  1. The paste ("Save"): a section's Due set or changed before anybody sent
  *     the answer it sets is saved, and the answer takes it; after somebody
- *     sent it, refused with today's sentence, as the lead and as an admin;
- *     a Due that keeps the rule the answer was sent against is saved.
+ *     sent it, refused with today's sentence, as the lead and as an admin,
+ *     and "Read it" says so first; a Due that keeps the rule the answer was
+ *     sent against is saved. A restore and the paste of a group's own copy
+ *     are held to the same check, the group's counting its own people.
  *  2. The in-place edit: an answer's due where its section sets it is
  *     refused; any other edit to such a week saves; a source's time changed
  *     in a section whose every block carries minutes writes the section's
@@ -25,7 +27,7 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { NOW, RUN, makeWeekBlocksPageWorld } from "./lib/weekBlocksPageWorld.mjs";
+import { B, NOW, RUN, makeWeekBlocksPageWorld } from "./lib/weekBlocksPageWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -34,9 +36,12 @@ const { world, call, courseRoute, loadTs } = w;
 const R = {
   paste: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "blocks"),
   block: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "blocks", "[blockId]"),
+  restore: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "history", "[saveId]", "restore"),
+  groupPaste: await courseRoute("groups", "[groupId]", "weeks", "[weekId]", "blocks"),
 };
 const { EDIT_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
-const { blockFingerprint, locateBlock } = await loadTs(join("lib", "courses", "weekEdit", "model.ts"));
+const { blockFingerprint, locateBlock, weekFingerprint } = await loadTs(join("lib", "courses", "weekEdit", "model.ts"));
+const counts = await loadTs(join("lib", "courses", "weekEdit", "counts.ts"));
 const { normalizeCourseWeek } = await loadTs(join("lib", "firestore", "courses.ts"));
 
 const W4 = `courseRuns/${RUN.agi}/weeks/w04`;
@@ -146,11 +151,11 @@ function seedWeek(options = {}) {
   });
 }
 
-/** Chloe has sent the written answer. */
-function seedSent() {
-  world.db.seed(`courseExerciseResponses/${RUN.agi}__chloe__w04__wa-d1`, {
+/** Chloe (Group B) has sent the written answer; or `uid`, of another group. */
+function seedSent(uid = "chloe") {
+  world.db.seed(`courseExerciseResponses/${RUN.agi}__${uid}__w04__wa-d1`, {
     runId: RUN.agi,
-    uid: "chloe",
+    uid,
     weekId: "w04",
     weekNumber: 4,
     exerciseId: "wa-d1",
@@ -229,6 +234,29 @@ describe("1. a section's Due through the paste", () => {
     });
   }
 
+  test("Read it says a save would be refused before the press, as the lead and as an admin, and nothing is written", async () => {
+    seedSent();
+    const before = JSON.stringify(world.db.read(W4));
+    for (const who of ["claudia", "zach"]) {
+      const read = await call(who, R.paste.POST, AT, { course: true, body: { markdown: await markdownWithDue(who, "at the session") } });
+      assert.equal(read.status, 200, JSON.stringify(read.body));
+      assert.ok(read.body.problems.includes(EDIT_REFUSAL.dueAfterSent(1)), JSON.stringify(read.body.problems));
+      // A Due that keeps the rule is no problem.
+      const kept = await call(who, R.paste.POST, AT, { course: true, body: { markdown: await markdownWithDue(who, "by the end of the day before the session") } });
+      assert.deepEqual(kept.body.problems, []);
+    }
+    assert.equal(JSON.stringify(world.db.read(W4)), before);
+  });
+
+  test("who has sent an answer is read as the work a save keeps reads it, from the answers alone", async () => {
+    seedSent();
+    seedSent("amara");
+    const sent = await counts.readSentAnswers(world.db, RUN.agi, "w04");
+    const work = await counts.readWeekWork(world.db, RUN.agi, "w04", stored());
+    assert.deepEqual(sent, work.sent);
+    assert.deepEqual([...(await counts.readSentAnswers(world.db, RUN.agi, "w04", new Set(["chloe", "rahul"]))).get("wa-d1")], ["chloe"]);
+  });
+
   test("a week stored before a Due existed, copied and saved back as it is, is saved unchanged", async () => {
     seedSent();
     const before = stored();
@@ -237,6 +265,79 @@ describe("1. a section's Due through the paste", () => {
     const saved = await save("claudia", copied.body.markdown);
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.deepEqual(stored(), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 1b. A restore and a group's own copy
+// ---------------------------------------------------------------------------
+
+const HISTORY = `${W4}/history`;
+/** The saves of week 4, oldest first: their ids and whether their section sets a Due. */
+const saves = () =>
+  world.db
+    .paths()
+    .filter((path) => path.startsWith(`${HISTORY}/`) && path.split("/").length === HISTORY.split("/").length + 1)
+    .sort()
+    .map((path) => path.split("/").pop());
+const restore = (who, saveId) => call(who, R.restore.POST, { ...AT, saveId }, { course: true, body: { base: weekFingerprint(stored()) } });
+
+describe("1b. a restore and a group's own copy are held to the same check", () => {
+  for (const who of ["claudia", "zach"]) {
+    test(`a restore that would change a sent answer's rule is refused for ${who === "zach" ? "an admin" : "the programme's lead"}; one that keeps it goes through`, async () => {
+      // Saved with a Due at the session, then its words changed, before anybody sent it.
+      assert.equal((await save(who, await markdownWithDue(who, "at the session"))).status, 200);
+      const changedWords = (await markdownWithDue(who, "at the session")).replace("What would change your mind?", "What would you change?");
+      assert.equal((await save(who, changedWords)).status, 200);
+      const [found, atSession] = saves();
+      seedSent();
+      const before = JSON.stringify(world.db.read(W4));
+      // The week as first found: no Due, the answer due the day before. Chloe sent hers against "at the session".
+      const refused = await restore(who, found);
+      assert.equal(refused.status, 409, JSON.stringify(refused.body));
+      assert.equal(refused.body.error, EDIT_REFUSAL.dueAfterSent(1));
+      assert.equal(JSON.stringify(world.db.read(W4)), before, "nothing written");
+      // The version with the same Due and other words: the rule stays, so it is restored.
+      const kept = await restore(who, atSession);
+      assert.equal(kept.status, 200, JSON.stringify(kept.body));
+      assert.equal(find(stored(), "wa-d1").due, "atSession");
+    });
+  }
+
+  const groupAt = { groupId: B, weekId: "w04" };
+  const groupMarkdownWithDue = async (words) => {
+    const copied = await call("claudia", R.groupPaste.GET, groupAt, { course: true });
+    assert.equal(copied.status, 200, JSON.stringify(copied.body));
+    return copied.body.markdown.replace(/(### Part 2: Write it down \{#pt-d2\})/, `$1\n\n**Due:** ${words}`);
+  };
+  const COPY = `courseGroups/${B}/weeks/w04`;
+
+  for (const who of ["claudia", "zach"]) {
+    test(`a group's copy that would change the rule a person of the group sent against: Read it says so and Save refuses, for ${who === "zach" ? "an admin" : "the programme's lead"}`, async () => {
+      seedSent();
+      const markdown = await groupMarkdownWithDue("at the session");
+      const read = await call(who, R.groupPaste.POST, groupAt, { course: true, body: { markdown } });
+      assert.equal(read.status, 200, JSON.stringify(read.body));
+      assert.ok(read.body.problems.includes(EDIT_REFUSAL.dueAfterSent(1)), JSON.stringify(read.body.problems));
+      const refused = await call(who, R.groupPaste.PUT, groupAt, { course: true, body: { markdown } });
+      assert.equal(refused.status, 409, JSON.stringify(refused.body));
+      assert.equal(refused.body.error, EDIT_REFUSAL.dueAfterSent(1));
+      assert.equal(world.db.read(COPY) ?? null, null, "no copy made");
+    });
+  }
+
+  test("an answer sent by somebody of another group never holds this group's copy back", async () => {
+    seedSent("amara");
+    const markdown = await groupMarkdownWithDue("at the session");
+    const read = await call("claudia", R.groupPaste.POST, groupAt, { course: true, body: { markdown } });
+    assert.deepEqual(read.body.problems, []);
+    const saved = await call("claudia", R.groupPaste.PUT, groupAt, { course: true, body: { markdown } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(normalizeCourseWeek("w04", world.db.read(COPY)).blocks.find((block) => block.id === "pt-d2").due, "atSession");
+    // And once the copy is there, somebody of the group sending holds it.
+    seedSent();
+    const again = await call("claudia", R.groupPaste.PUT, groupAt, { course: true, body: { markdown: await groupMarkdownWithDue("before the session") } });
+    assert.equal(again.status, 409, JSON.stringify(again.body));
   });
 });
 

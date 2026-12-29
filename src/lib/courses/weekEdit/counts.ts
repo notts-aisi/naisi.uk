@@ -99,6 +99,27 @@ export async function readWeekWork(db: Firestore, runId: string, weekId: string,
   return work;
 }
 
+/**
+ * WHO HAS SENT EACH WRITTEN ANSWER OF A WEEK, by its id, read exactly as
+ * `readWeekWork`'s `sent` is (a row of this week with a first send or a
+ * submission), from the answers alone: no ticks, no picks. What a save of a
+ * week's blocks, and Read it before it, ask `dueLockedChanges` with.
+ * `owners` narrows it to the people who read the week being saved (a group's
+ * own copy: its people and its facilitators); null for everybody on the run.
+ */
+export async function readSentAnswers(db: Firestore, runId: string, weekId: string, owners: ReadonlySet<string> | null = null): Promise<ByItem> {
+  const sent: ByItem = new Map();
+  const responses = await db.collection("courseExerciseResponses").where("runId", "==", runId).get();
+  for (const doc of responses.docs) {
+    const row = doc.data() ?? {};
+    const uid = typeof row.uid === "string" ? row.uid : "";
+    const itemId = typeof row.exerciseId === "string" ? row.exerciseId : "";
+    if (!uid || row.weekId !== weekId || !itemId || !(instantOf(row.firstSentAt) || instantOf(row.submittedAt))) continue;
+    if (owners === null || owners.has(uid)) add(sent, itemId, uid);
+  }
+  return sent;
+}
+
 /** How many people hold a pack in one Choose one. */
 export type PackHolders = { people: number };
 

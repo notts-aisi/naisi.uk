@@ -8,6 +8,7 @@ import { answersOn, itemsARestoreTakesOut } from "@/lib/courses/weekEdit/restore
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
 import { EDIT_REFUSAL, HISTORY_WORDS, RESTORE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, weekBlocksProblems } from "@/lib/courses/weekBlocks/model";
+import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -32,6 +33,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * `base` is the week's fingerprint as the page looked at it (`history/
  * [saveId]` hands it over as `restore.base`): a week changed since is
  * refused (409), so a restore never lands on a week nobody looked at.
+ *
+ * A SENT ANSWER KEEPS ITS RULE. A version that would change what a written
+ * answer somebody has sent is due by, its own due or its section's, is
+ * refused (409), as a paste or an edit is (`dueLockedChanges`).
  *
  * WHO: an admin or the lead of the programme that names the run
  * (`weekEditGate`); a view-as session is refused first.
@@ -110,6 +115,9 @@ export async function POST(req: Request, ctx: Params) {
       if (weekFingerprint(stored.blocks ?? []) !== base) {
         return { ok: false, status: 409, body: { error: RESTORE_WORDS.weekChanged } };
       }
+      // A sent answer keeps the rule it was sent against, whether a section's Due or its own sets it.
+      const locked = dueLockedChanges(stored.blocks, version.blocks, work.sent);
+      if (locked.length > 0) return { ok: false, status: 409, body: { error: EDIT_REFUSAL.dueAfterSent(locked[0].sent) } };
       return {
         ok: true,
         blocks: version.blocks,
