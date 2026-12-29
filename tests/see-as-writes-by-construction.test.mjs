@@ -14,16 +14,21 @@
  * quietly stop being true is a class, held here as a class, not as the one
  * shape a write had the day this was written:
  *
- *  1. ANYTHING IN THE BROWSER THAT CAN SEND OR READ. Every module a "See it
- *     as" page runs in the browser (each `"use client"` module it reaches,
- *     and everything that one imports, at any depth) is failed on: any import
- *     of the Firebase client (database, storage, sign-in) or of the Admin SDK,
- *     however it is named; the app's own client handle
- *     (`src/lib/firebase/client.ts`); the name `fetch` in any form
- *     (`fetch(`, `fetch.call`, `globalThis["fetch"]`), `XMLHttpRequest`,
- *     `sendBeacon`, `WebSocket` and `EventSource`; and a `<form action=`.
- *     Every module the pages reach, server or browser, is failed on carrying
- *     `"use server"`: a server action is a write any card could call.
+ *  1. ANYTHING IN THE BROWSER THAT CAN SEND, READ OR KEEP. Every module a
+ *     "See it as" page runs in the browser (each `"use client"` module it
+ *     reaches, and everything that one imports, at any depth) is failed on:
+ *     any import of the Firebase client (database, storage, sign-in) or of
+ *     the Admin SDK, however it is named; the app's own client handle
+ *     (`src/lib/firebase/client.ts`); and each kind in `SENDS`, read with the
+ *     strings kept: the name `fetch` in any form (`fetch(`, `fetch.call`,
+ *     `globalThis["fetch"]`), `XMLHttpRequest`, `sendBeacon`, `WebSocket`,
+ *     `EventSource`, a `<form action=`, an image or a frame the browser
+ *     loads, a ping, a prefetch, a navigation built in code, a window opened,
+ *     a worker, `postMessage`, the browser's lasting and tab storage, and a
+ *     dynamic import the walk cannot read. One module is let do one of
+ *     those, with why (`SEND_EXCEPTIONS`). Every module the pages reach,
+ *     server or browser, is failed on carrying `"use server"`: a server
+ *     action is a write any card could call.
  *  2. THE LIVE WRITES. Every write a member's week page makes goes through
  *     one interface (`src/features/courses/memberWrites.tsx`); the functions
  *     behind it live in the modules listed in `WRITE_MODULES`, reached only
@@ -34,17 +39,30 @@
  *     walked together, with everything they import, at any depth, but for the
  *     overview route (whose named pieces are pinned, `OVERVIEW_PIECES`) and
  *     the rules it asks whose other half reads a person (pinned,
- *     `PINNED_RULES`). Every import of a
- *     store listed in `PER_PERSON`, from any module anywhere below, fails,
- *     unless it is one of the `PURE_IMPORTS`: a named limit, id or pure
- *     function taken from a store's module by one named module, each with why
- *     it reads nobody.
+ *     `PINNED_RULES`). Two things are read of every module it enters:
+ *      - ITS IMPORTS. Every module under `src/lib/firestore/` is classified a
+ *        person's or nobody's (`STORE_MODULES`, checked against the folder,
+ *        so a new one cannot arrive unclassified), and with `PERSON_READERS`
+ *        that makes `PER_PERSON`. An import of any of them, from any module
+ *        below, fails, unless it is one of the `PURE_IMPORTS`: a named limit,
+ *        id or pure function taken by one named module, each with why it
+ *        reads nobody. So does an import of another route (whose handler
+ *        reads as its caller), a call of a route's handler, and a dynamic
+ *        import the walk cannot read.
+ *      - ITS READS. The argument of every `.collection(` and
+ *        `.collectionGroup(`, and the first segment of a `.doc("a/b")` path,
+ *        in every module entered but a person's store (held by its imports).
+ *        A collection not listed for that module in `COLLECTION_READS` fails;
+ *        so does a read the guard cannot name, unless listed with the
+ *        collection its words name (`UNREADABLE_READS`).
  *  4. A SESSION CHANGE: signing in as somebody, a cookie or a view-as marker.
  *     The staff member stays signed in as themselves.
  *
  * Every registry here is checked both ways (a listed module that no longer
- * writes, a pure import or a pinned name nobody takes any more, fails), and a
- * specifier the walk cannot resolve fails rather than passes quietly.
+ * writes, a pure import, a pinned name or a read nobody makes any more, a
+ * store module unclassified or gone, fails), and a specifier the walk cannot
+ * resolve, or one that resolves to a file the walk does not read, fails
+ * rather than passes quietly.
  *
  * ## Its own self-test
  *
@@ -53,8 +71,12 @@
  * from the Firebase client imported under another name, a `"use server"`
  * module reached from a card, `fetch.call`, a live read as the signed-in
  * person, a person's store one import away from the payload and straight in a
- * page, the staff member's own seat read into the payload, and a stream
- * opened from a card.
+ * page, the staff member's own seat read into the payload, a stream opened
+ * from a card, a read written by collection name in the payload, a store no
+ * older list named, another route's handler, a dynamic import by a template
+ * literal (in the payload and in a card), an image address built from typed
+ * words, a type alias with no semicolon hiding the import under it, and an
+ * import of a file the walk does not read.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -101,42 +123,163 @@ const SENDS = [
   ["a socket", /\bWebSocket\b/],
   ["a stream from the server", /\bEventSource\b/],
   ["a form posting to an action", /<form\b[^>]*\baction\s*=/],
+  ["an image the browser fetches", /<img\b|\bnew\s+Image\b/],
+  ["a frame the browser loads", /<iframe\b/],
+  ["a ping on a link", /\bping\s*=\s*[{"']/],
+  ["a prefetch the browser makes", /\brel\s*=\s*\{?\s*["'`]prefetch/],
+  ["a navigation built in code", /\blocation\.(?:assign|replace|href)\b/],
+  ["a window opened", /\bwindow\.open\s*\(/],
+  ["a worker", /\bnew\s+(?:Shared)?Worker\b/],
+  ["a message to another window or a worker", /\bpostMessage\b/],
+  ["the browser's lasting storage", /\b(?:localStorage|indexedDB)\b/],
+  ["the browser's tab storage", /\bsessionStorage\b/],
+  ["a dynamic import the walk cannot read", /\bimport\s*\(\s*(?!["'])/],
 ];
+
+/**
+ * THE ONE MODULE IN THE BROWSER HALF ALLOWED A KIND OF `SENDS`, with why:
+ * it keeps nothing typed, ticked or sent and leaves the page with nothing.
+ * Checked both ways: it is still reached, and still does it.
+ */
+const SEND_EXCEPTIONS = {
+  "src/features/courses/PacingBanner.tsx": {
+    kinds: ["the browser's tab storage"],
+    why: "whether the reader closed the banner that says they are looking ahead, kept for the tab and nothing else: it holds no word anybody typed and is read by nobody but the banner",
+  },
+};
 
 /** A server action, as its directive. */
 const USE_SERVER = /["']use server["']/;
 
+const PERSON = "a person's";
+const NOBODYS = "nobody's";
+
 /**
- * THE PER-PERSON STORES, by module, each with what it holds. "See it as"
- * reads the run, its course, its weeks and its groups; a reader with no
- * account has none of these, and nothing of a real person is read for it.
+ * EVERY MODULE UNDER `src/lib/firestore/`, CLASSIFIED: whether it holds
+ * something of a person, or by a person (`PERSON`), or nothing of anybody's
+ * (`NOBODYS`), each with why. Checked both ways against the folder, so a new
+ * store module cannot arrive unclassified: classify it here before "See it
+ * as" can reach it. "See it as" reads the run, its course, its weeks and its
+ * groups; a reader with no account has none of a person's.
  */
-const PER_PERSON = {
-  "src/lib/firestore/courseExercises.ts": "a person's reflections, fill-in boxes, tasks, link boxes and written answers",
-  "src/lib/firestore/courseProgress.ts": "a person's ticks, ratings and private notes",
+const STORE_MODULES = {
+  "src/lib/firestore/accountDeletion.ts": [PERSON, "deleting an account: it addresses every record a person has"],
+  "src/lib/firestore/admissionApplicationPrivate.ts": [PERSON, "a person's access-requirements answer"],
+  "src/lib/firestore/admissionApplications.ts": [PERSON, "a person's application to an intake"],
+  "src/lib/firestore/admissionAssessments.ts": [PERSON, "what was made of one person's application"],
+  "src/lib/firestore/admissionReviews.ts": [PERSON, "a reviewer's scored assessment of one applicant"],
+  "src/lib/firestore/admissionRounds.ts": [NOBODYS, "an intake: its dates, programmes and questions"],
+  "src/lib/firestore/applicationEmails.ts": [NOBODYS, "the application emails' templates"],
+  "src/lib/firestore/calendarLinks.ts": [PERSON, "a person's private calendar link"],
+  "src/lib/firestore/checkInWeeks.ts": [PERSON, "a programme's check-ins as they first showed its lead: people's answers"],
+  "src/lib/firestore/circulations.ts": [PERSON, "a worksheet sent to people, and their answers"],
+  "src/lib/firestore/collaborators.ts": [PERSON, "a collaborator's application and profile"],
+  "src/lib/firestore/comments.ts": [PERSON, "comments people write on tasks"],
+  "src/lib/firestore/conductFlagMarker.ts": [PERSON, "whether a person's record holds a flag"],
+  "src/lib/firestore/config.ts": [NOBODYS, "the courses feature's runtime settings"],
+  "src/lib/firestore/courseAccessNeedsWords.ts": [PERSON, "what a member wrote in an access-needs ask"],
+  "src/lib/firestore/courseApplications.ts": [PERSON, "a member's application to a course run"],
+  "src/lib/firestore/courseAttendance.ts": [PERSON, "a group's registers: everybody's marks and the facilitators' notes"],
+  "src/lib/firestore/courseAudit.ts": [PERSON, "the log of what the team did, naming whom they did it to"],
+  "src/lib/firestore/courseDeletion.ts": [PERSON, "destroying a run: it addresses every person's records on it"],
+  "src/lib/firestore/courseElsewhereAsks.ts": [PERSON, "asking one person whether they can get to another campus"],
+  "src/lib/firestore/courseEmails.ts": [NOBODYS, "the course emails' templates"],
+  "src/lib/firestore/courseEnrolments.ts": [PERSON, "a person's seat on a run"],
+  "src/lib/firestore/courseExcusedRequests.ts": [PERSON, "a person's word that they will miss a week"],
+  "src/lib/firestore/courseExercises.ts": [PERSON, "a person's reflections, fill-in boxes, tasks, link boxes and written answers"],
+  "src/lib/firestore/courseExplainers.ts": [NOBODYS, "an explainer the team scheduled for a session: its topic and minutes, and on the staff side who gives it; nothing a person on the course wrote or did"],
+  "src/lib/firestore/courseFacilitatorGuide.ts": [NOBODYS, "a course's facilitator guide"],
+  "src/lib/firestore/courseFeedback.ts": [PERSON, "the feedback on a person's work"],
+  "src/lib/firestore/courseFreeAsks.ts": [PERSON, "asking one person to check their week and campuses"],
+  "src/lib/firestore/courseGroupNotes.ts": [PERSON, "a group's facilitators' notes about the people in it"],
+  "src/lib/firestore/courseGroupSharedNotes.ts": [PERSON, "the notes a group's people share"],
+  "src/lib/firestore/courseGroups.ts": [NOBODYS, "a group: its name, session, room, campus and facilitators, the facts every member of it reads"],
+  "src/lib/firestore/courseHandReminders.ts": [PERSON, "a reminder by hand about one person's week"],
+  "src/lib/firestore/courseMaterialNotes.ts": [PERSON, "a facilitator's own note on a piece of material"],
+  "src/lib/firestore/courseMemberRequests.ts": [PERSON, "a person's requests of the team"],
+  "src/lib/firestore/courseNoteDrafts.ts": [PERSON, "a draft note about one person's week"],
+  "src/lib/firestore/coursePacksAndCases.ts": [PERSON, "a person's packs, cases and ready marks"],
+  "src/lib/firestore/coursePages.ts": [NOBODYS, "a course's public page"],
+  "src/lib/firestore/coursePairs.ts": [PERSON, "who a group's people are paired with"],
+  "src/lib/firestore/coursePredictions.ts": [PERSON, "a person's sealed predictions"],
+  "src/lib/firestore/courseProgress.ts": [PERSON, "a person's ticks, ratings and private notes"],
+  "src/lib/firestore/courseRequests.ts": [PERSON, "a person's requests: a visit to another group, a move"],
+  "src/lib/firestore/courseSessionReports.ts": [PERSON, "a facilitator's report on a session, about its people"],
+  "src/lib/firestore/courseTasks.ts": [PERSON, "a person's course weeks on their own task board"],
+  "src/lib/firestore/courseTeamAsks.ts": [PERSON, "a person's message to the team"],
+  "src/lib/firestore/courseTemplates.ts": [NOBODYS, "frozen curriculum, and the counts a retrospective carries"],
+  "src/lib/firestore/courseUpdates.ts": [PERSON, "the messages a run's people are sent"],
+  "src/lib/firestore/courseWeekReviews.ts": [PERSON, "what was said of one week's work, the people's"],
+  "src/lib/firestore/courseWeekWork.ts": [PERSON, "a person's stored weeks: when they pressed Submit"],
+  "src/lib/firestore/courseWorkLog.ts": [PERSON, "what a person did to their own week, and when"],
+  "src/lib/firestore/courseWorkRatings.ts": [PERSON, "the team's ratings of a person's written work"],
+  "src/lib/firestore/courses.ts": [NOBODYS, "a course, its runs and their weeks"],
+  "src/lib/firestore/dataExports.ts": [PERSON, "the record of each export, naming who made it"],
+  "src/lib/firestore/destroyAudit.ts": [PERSON, "the record of each destroy, naming who made it"],
+  "src/lib/firestore/emailDocId.ts": [NOBODYS, "a document id worked out from an address handed to it; it stores nothing"],
+  "src/lib/firestore/emailSends.ts": [PERSON, "every email sent, by address"],
+  "src/lib/firestore/eventAudiences.ts": [NOBODYS, "who an event is for, as a choice and never a list"],
+  "src/lib/firestore/eventCheckIns.ts": [PERSON, "a person who came to an event"],
+  "src/lib/firestore/eventInvitations.ts": [PERSON, "a person invited to an event"],
+  "src/lib/firestore/events.ts": [PERSON, "events, and the sign-ups people make to them"],
+  "src/lib/firestore/linksPage.ts": [NOBODYS, "what the links page says"],
+  "src/lib/firestore/memberConductFlags.ts": [PERSON, "the flags on a person's record"],
+  "src/lib/firestore/memberRecords.ts": [PERSON, "what the committee keeps about a person"],
+  "src/lib/firestore/membershipImports.ts": [PERSON, "the membership list, one row per person"],
+  "src/lib/firestore/memberships.ts": [PERSON, "membership periods and each member's tier"],
+  "src/lib/firestore/messageSends.ts": [PERSON, "each message sent, and to whom"],
+  "src/lib/firestore/newsletterBlocks.ts": [NOBODYS, "the blocks a newsletter or an event page is written in"],
+  "src/lib/firestore/newsletterDrafts.ts": [NOBODYS, "newsletter drafts the committee writes for everybody"],
+  "src/lib/firestore/notifications.ts": [PERSON, "a person's notification settings"],
+  "src/lib/firestore/offerReminders.ts": [PERSON, "chasing one person's offer"],
+  "src/lib/firestore/projects.ts": [PERSON, "a project and the people on it"],
+  "src/lib/firestore/recordOpenings.ts": [PERSON, "each opening of a person's confidential record"],
+  "src/lib/firestore/registrationProfiles.ts": [PERSON, "whether an account has a profile behind it"],
+  "src/lib/firestore/registrationWrites.ts": [PERSON, "the sign-up tracker's writes about an account"],
+  "src/lib/firestore/registrations.ts": [PERSON, "the sign-up tracker: one row per account made"],
+  "src/lib/firestore/schedulerConfig.ts": [NOBODYS, "the scheduler's switch and settings"],
+  "src/lib/firestore/schedulerCursors.ts": [NOBODYS, "where a scheduled job left its place"],
+  "src/lib/firestore/schedulerMarkers.ts": [PERSON, "what each scheduled job claimed to send, to whom"],
+  "src/lib/firestore/schedulerRuns.ts": [NOBODYS, "one receipt per run of the scheduler"],
+  "src/lib/firestore/slugId.ts": [NOBODYS, "a readable document id; it stores nothing"],
+  "src/lib/firestore/sourceSheets.ts": [NOBODYS, "the sources behind printed material"],
+  "src/lib/firestore/subscriptions.ts": [PERSON, "who is subscribed to what, by address"],
+  "src/lib/firestore/suppression.ts": [PERSON, "the addresses mail is not sent to"],
+  "src/lib/firestore/surveyQuestionSets.ts": [NOBODYS, "the questions each kind of survey starts with"],
+  "src/lib/firestore/surveys.ts": [PERSON, "surveys and people's answers to them"],
+  "src/lib/firestore/taskActivity.ts": [PERSON, "what people did on a task"],
+  "src/lib/firestore/taskAttachments.ts": [PERSON, "what people attached to a task"],
+  "src/lib/firestore/taskEmailConfig.ts": [NOBODYS, "the task emails' switch"],
+  "src/lib/firestore/taskTemplates.ts": [NOBODYS, "the templates tasks start from"],
+  "src/lib/firestore/tasks.ts": [PERSON, "tasks, assigned to people"],
+  "src/lib/firestore/trackedLinks.ts": [NOBODYS, "short links and where they go"],
+  "src/lib/firestore/uniEmailOwnership.ts": [PERSON, "which account owns a university address"],
+  "src/lib/firestore/users.ts": [PERSON, "a person's account and profile"],
+  "src/lib/firestore/worksheets.ts": [NOBODYS, "a worksheet in the library: its questions; the answers are circulations'"],
+};
+
+/**
+ * THE READERS OF A PERSON OUTSIDE `src/lib/firestore/`: the modules that read
+ * a person's own record for the member's pages, each with what it reads.
+ */
+const PERSON_READERS = {
   "src/features/courses/progressMutations.ts": "the writer of a person's own ratings and notes",
-  "src/lib/firestore/courseGroupSharedNotes.ts": "the notes a group's people share",
   "src/lib/courses/sharedNotes/readers.ts": "the reader of a group's shared notes, for a person",
-  "src/lib/firestore/courseGroupNotes.ts": "a group's facilitators' notes about the people in it",
-  "src/lib/firestore/courseAttendance.ts": "a group's registers: everybody's marks and the facilitators' notes",
   "src/lib/courses/ownAttendance.ts": "a person's own row out of their group's registers",
-  "src/lib/firestore/coursePacksAndCases.ts": "a person's packs, cases and ready marks",
   "src/lib/courses/packsAndCases/readers.ts": "the reader of a person's own packs, cases and ready marks",
-  "src/lib/firestore/coursePredictions.ts": "a person's sealed predictions",
   "src/lib/courses/predictions/own.ts": "the reader of a person's own predictions card",
-  "src/lib/firestore/coursePairs.ts": "who a group's people are paired with",
   "src/lib/courses/pairs/readers.ts": "the reader of a person's own pairs",
-  "src/lib/firestore/courseRequests.ts": "a person's requests: a visit to another group, a move",
-  "src/lib/firestore/courseExcusedRequests.ts": "a person's word that they will miss a week",
   "src/lib/courses/certificates/record.ts": "a person's certificate",
-  "src/lib/firestore/courseUpdates.ts": "the messages a run's people are sent",
-  "src/lib/firestore/courseFeedback.ts": "the feedback on a person's work",
   "src/lib/courses/feedback/readers.ts": "the reader of the feedback on a person's own work",
-  "src/lib/firestore/courseWeekWork.ts": "a person's stored weeks: when they pressed Submit",
   "src/lib/courses/weekWork/readers.ts": "the reader of a person's own stored weeks and everybody's counts",
-  "src/lib/firestore/courseEnrolments.ts": "a person's seat on a run",
   "src/lib/surveys/waiting.ts": "the survey card waiting for a person, the before survey's among them",
   "src/lib/surveys/answer.ts": "a person's survey answers",
+};
+
+/** Every module "See it as" may take nothing from but the `PURE_IMPORTS`: each store holding a person's, and each reader of one. */
+const PER_PERSON = {
+  ...Object.fromEntries(Object.entries(STORE_MODULES).flatMap(([file, [kind, why]]) => (kind === PERSON ? [[file, why]] : []))),
+  ...PERSON_READERS,
 };
 
 /**
@@ -180,6 +323,26 @@ const PURE_IMPORTS = {
     names: ["EXERCISE_LIMITS", "TASK_ANSWER_MAX_CHARS"],
     why: "the longest answer a box and a task take, numbers a hand-in's own limits are built from; they read nobody",
   },
+  "src/lib/events/reach.ts -> src/lib/firestore/users.ts": {
+    names: ["canApproveEvent", "canDraftEvent"],
+    why: "two permission rules of an account handed to them (the staff member's own, in the gate); they read nobody",
+  },
+  "src/lib/firebase/eligibility.ts -> src/lib/firestore/users.ts": {
+    names: ["canCirculateWorksheet", "canDraftCourse", "isEligibleAdmissionsReviewer"],
+    why: "three permission rules of an account handed to them (the staff member's own, in the gate); they read nobody",
+  },
+  "src/lib/firebase/session.ts -> src/lib/firestore/users.ts": {
+    names: ["accountNameOf"],
+    why: "the name an account document handed to it gives, for the signed-in staff member's own session; it reads nobody",
+  },
+  "src/lib/firestore/applicationEmails.ts -> src/lib/firestore/users.ts": {
+    names: ["STATUS_LABELS"],
+    why: "the words for each status a profile can name, a table of labels; it reads nobody",
+  },
+  "src/lib/firestore/courses.ts -> src/lib/firestore/events.ts": {
+    names: ["sanitizeSignupForm"],
+    why: "cleans the questions of a sign-up form handed to it, the form and never anybody's answers; it reads nobody",
+  },
   "src/lib/courses/weekCopy.ts -> src/lib/firestore/courseEnrolments.ts": {
     names: ["ownGroupForWeek"],
     why: "which group's copy of a week a seat reads, worked out from a seat handed to it; it reads no seat itself, and \"See it as\" hands it none",
@@ -221,6 +384,44 @@ const PINNED_RULES = {
   "src/lib/courses/registerAccess.ts": {
     importers: { "src/features/courses/guide/door.ts": ["displayNameOf"] },
     why: "a person's name as their user document gives it, a pure function the guide's door takes to name a group's facilitators; the module's readers of a seat and a register row are not called",
+  },
+};
+
+/**
+ * WHAT EACH MODULE THE PERSON HALF ENTERS READS, BY COLLECTION, with why:
+ * the run, its weeks, its course, its groups, and the names of its staff.
+ * Any other read, in any module the walk enters (but a person's store, whose
+ * imports are held instead, and the stops), fails; and every entry here must
+ * still be read there, or it is stale.
+ */
+const COLLECTION_READS = {
+  "src/lib/courses/seeItAs/run.ts": {
+    names: ["courseRuns", "courseGroups", "courses", "users"],
+    why: "the run, its live groups and its course, and the names of its groups' facilitators, by uid, as a group's people read them",
+  },
+  "src/lib/courses/seeItAs/payload.ts": { names: ["courseRuns", "weeks"], why: "the run's weeks, for the week index and each week's own facts" },
+  "src/lib/courses/groupResolve.ts": { names: ["courseRuns", "weeks", "courseGroups"], why: "a week as a group reads it: the run's own week, or the group's own copy of it" },
+  "src/lib/courses/guide/load.ts": { names: ["courseRuns"], why: "the run's Start here and Glossary, stored on the run" },
+  "src/lib/crests/load.ts": { names: ["courses"], why: "the crest a course carries beside its name" },
+  "src/features/courses/guide/door.ts": { names: ["users"], why: "the first names of a group's facilitators, as the group's own people read them" },
+  "src/lib/courses/explainers/readers.ts": {
+    names: ["users"],
+    why: "the names of the committee members who give a session's explainer, as the team's own card names them; See it as's facts carry its minutes and topic",
+  },
+  "src/lib/courses/programmeLead.ts": { names: ["users"], why: "the first name of the lead of the programme or intake naming the run" },
+  "src/lib/firebase/session.ts": { names: ["users", "collaborators"], why: "the signed-in staff member's own account, to know who is asking" },
+};
+
+/**
+ * A READ WHOSE COLLECTION THE GUARD CANNOT NAME, by the module and the words
+ * it is written in, with the collection those words name and why. The words
+ * are checked to still name that collection.
+ */
+const UNREADABLE_READS = {
+  "src/lib/courses/explainers/readers.ts": {
+    tokens: ["COURSE_EXPLAINERS_COLLECTION"],
+    names: { COURSE_EXPLAINERS_COLLECTION: ["src/lib/firestore/courseExplainers.ts", "courseExplainers"] },
+    why: "the run's scheduled explainers, by the collection's own constant: the team's schedule, classified nobody's above",
   },
 };
 
@@ -302,6 +503,28 @@ function importsOf(source) {
   return out;
 }
 
+/**
+ * Every collection a module reads by name: the argument of each
+ * `.collection(` and `.collectionGroup(`, and the first segment of a
+ * `.doc("a/b")` path. A quoted name (a template literal with no `${}` too) is
+ * `{ name }`; anything else is `{ name: null, token }`, a read the guard
+ * cannot name. A `.doc(` with no path in it (an id in a collection already
+ * named) is no read of its own.
+ */
+function readsIn(source) {
+  const code = codeOf(source);
+  const out = [];
+  for (const [, arg] of code.matchAll(/\.(?:collection|collectionGroup)\s*\(\s*([^),]*)/g)) {
+    const literal = /^(["'`])([\w-]+)\1$/.exec(arg.trim());
+    out.push(literal ? { name: literal[2] } : { name: null, token: arg.trim() });
+  }
+  for (const [, , path] of code.matchAll(/\.doc\s*\(\s*(["'`])([^"'`]*\/[^"'`]*)\1/g)) {
+    const first = path.split("/")[0];
+    out.push(/^[\w-]+$/.test(first) ? { name: first } : { name: null, token: path });
+  }
+  return out;
+}
+
 const merged = (walks) => {
   const reached = new Map();
   const packages = new Map();
@@ -333,7 +556,8 @@ function pagesGraph(overrides = new Map()) {
   return {
     entries,
     sources: all.sources,
-    unresolved: [...all.unresolved, ...browser.unresolved],
+    // A specifier that resolves to nothing, and one that resolves to a file the walk does not read: both reported.
+    unresolved: [...all.unresolved, ...all.unread, ...browser.unresolved, ...browser.unread],
     reached,
     packages,
     client: client.reached,
@@ -350,7 +574,8 @@ function browserFindings(graph) {
   for (const [file, chain] of graph.client) {
     const path = repoPath(file);
     if (CLIENT_HANDLES[path]) found.push(`${path} (${CLIENT_HANDLES[path]}), reached by ${chainWords(chain)}`);
-    const kinds = sendsIn(graph.sources.get(file) ?? "");
+    const allowed = SEND_EXCEPTIONS[path]?.kinds ?? [];
+    const kinds = sendsIn(graph.sources.get(file) ?? "").filter((kind) => !allowed.includes(kind));
     if (kinds.length > 0) found.push(`${path} (${kinds.join(", ")}), reached by ${chainWords(chain)}`);
   }
   return found;
@@ -387,10 +612,18 @@ function personGraph(overrides = new Map()) {
   const walked = walkEachFrom(entries, { overrides, stopAt: (file) => stops.has(file) });
   const { reached } = merged(walked.walks);
   const edges = [];
-  const unresolved = [...walked.unresolved];
+  const reads = [];
+  const unreadable = [];
+  const unresolved = [...walked.unresolved, ...walked.unread];
   for (const [file, chain] of reached) {
     if (stops.has(file)) continue;
-    for (const { specifier, names } of importsOf(walked.sources.get(file) ?? "")) {
+    const source = walked.sources.get(file) ?? "";
+    const code = codeOf(source);
+    // A person's store is held by its imports (`PURE_IMPORTS`); every other module entered is read for what it reads.
+    if (!PER_PERSON[repoPath(file)]) for (const read of readsIn(source)) reads.push({ from: repoPath(file), ...read, chain });
+    if (/\bimport\s*\(\s*(?!["'])/.test(code)) unreadable.push(`${repoPath(file)} (a dynamic import the walk cannot read), reached by ${chainWords(chain)}`);
+    if (/\b(?:GET|POST|PUT|PATCH|DELETE)\s*\(/.test(code)) unreadable.push(`${repoPath(file)} (calls a route's handler), reached by ${chainWords(chain)}`);
+    for (const { specifier, names } of importsOf(source)) {
       if (!specifier.startsWith(".") && !specifier.startsWith("@/")) continue;
       if (/\.(css|scss|json|png|svg|md)$/i.test(specifier)) continue;
       const target = resolveSpecifier(specifier, file);
@@ -401,7 +634,7 @@ function personGraph(overrides = new Map()) {
       edges.push({ from: repoPath(file), to: repoPath(target), names, chain });
     }
   }
-  return { entries, reached, edges, unresolved };
+  return { entries, reached, edges, reads, unreadable, unresolved };
 }
 
 /** Every import of a person's store, of the overview route or of a pinned rule that is not pinned. */
@@ -418,7 +651,17 @@ function personFindings(graph) {
       if (!allowed || edge.names.some((name) => !allowed.includes(name))) found.push(`${at} (a rule whose other half reads a person's seat or register: pinned)`);
     }
     if (edge.to === OVERVIEW_ROUTE && edge.names.some((name) => !OVERVIEW_PIECES.has(name))) found.push(`${at} (the overview route's own reads)`);
+    if (edge.to !== OVERVIEW_ROUTE && /^src\/app\/api\/.*\/route\.tsx?$/.test(edge.to)) found.push(`${at} (another route, whose handler reads as its caller)`);
   }
+  for (const read of graph.reads) {
+    const at = `${read.from} reads ${read.name ?? `by ${read.token}`}, reached by ${chainWords(read.chain)}`;
+    if (read.name !== null) {
+      if (!(COLLECTION_READS[read.from]?.names ?? []).includes(read.name)) found.push(`${at} (a collection read not listed for this module)`);
+    } else if (!(UNREADABLE_READS[read.from]?.tokens ?? []).includes(read.token)) {
+      found.push(`${at} (a read the guard cannot name)`);
+    }
+  }
+  found.push(...graph.unreadable);
   return found;
 }
 
@@ -470,6 +713,16 @@ describe("the writes live in one place, both ways", () => {
     }
   });
 
+  test("the one exception to what the browser half fails on is still reached, still does it, and says why", () => {
+    const graph = pagesGraph();
+    for (const [file, { kinds, why }] of Object.entries(SEND_EXCEPTIONS)) {
+      assert.ok([...graph.client.keys()].map(repoPath).includes(file), `${file} is no longer reached in the browser: take it off`);
+      const found = sendsIn(readFileSync(abs(file), "utf8"));
+      for (const kind of kinds) assert.ok(found.includes(kind), `${file} no longer does ${kind}: take it off`);
+      assert.ok(why.length > 40, file);
+    }
+  });
+
   test("every listed client handle exists, and the package rule names the Firebase client and the Admin SDK", () => {
     for (const [file, why] of Object.entries(CLIENT_HANDLES)) {
       assert.ok(existsSync(abs(file)), `${file} is listed and does not exist`);
@@ -518,7 +771,7 @@ describe("the writes live in one place, both ways", () => {
   });
 });
 
-describe("nothing of a real person: the pages, the feature and the reader import no person's store, at any depth", () => {
+describe("nothing of a real person: the pages, the feature and the reader read and import nothing of anybody's, at any depth", () => {
   const graph = personGraph();
 
   test("the walk is reading: it enters the pages, the member's week page and the reader, and resolves every import", () => {
@@ -530,15 +783,50 @@ describe("nothing of a real person: the pages, the feature and the reader import
     assert.deepEqual(graph.unresolved, []);
   });
 
-  test("every listed store exists and says what it holds", () => {
-    for (const [file, why] of Object.entries(PER_PERSON)) {
-      assert.ok(existsSync(abs(file)), `${file} is listed and does not exist: list the module that holds it now`);
+  test("every module under src/lib/firestore/ is classified a person's or nobody's, with why, both ways", () => {
+    const folder = join(SRC, "lib", "firestore");
+    const onDisk = filesUnder(folder).map(repoPath);
+    assert.ok(onDisk.length > 50, `only ${onDisk.length} store modules found`);
+    assert.deepEqual(onDisk.filter((file) => !STORE_MODULES[file]), [], "a store module nobody has classified: say here whether it holds something of a person, and why");
+    assert.deepEqual(Object.keys(STORE_MODULES).filter((file) => !onDisk.includes(file)), [], "a classified store module that is gone: take it off");
+    for (const [file, [kind, why]] of Object.entries(STORE_MODULES)) {
+      assert.ok(kind === PERSON || kind === NOBODYS, `${file}: ${kind} is neither`);
+      assert.ok(why.length > 15, `${file} needs its reason`);
+    }
+    for (const [file, why] of Object.entries(PERSON_READERS)) {
+      assert.ok(existsSync(abs(file)), `${file} is listed and does not exist: list the module that reads it now`);
       assert.ok(why.length > 20, `${file} needs its reason`);
     }
   });
 
-  test("no module anywhere below imports a person's store, but for the listed pure names; the overview route and the pinned rules only as pinned", () => {
+  test("no module anywhere below imports a person's store or reader, but for the listed pure names; the overview route and the pinned rules only as pinned", () => {
     assert.deepEqual(personFindings(graph), []);
+  });
+
+  test("every collection read below is listed for the module that reads it, and every listed read is still made: none is stale", () => {
+    assert.ok(graph.reads.length >= 10, `only ${graph.reads.length} reads found: the guard is not reading them`);
+    for (const [module, { names, why }] of Object.entries(COLLECTION_READS)) {
+      assert.ok(why.length > 30, `${module} needs its reason`);
+      const made = graph.reads.filter((read) => read.from === module && read.name !== null).map((read) => read.name);
+      assert.deepEqual([...new Set(made)].sort(), [...names].sort(), `${module}: no longer reads exactly these; mend or delete the entry`);
+    }
+    for (const [module, { tokens, names, why }] of Object.entries(UNREADABLE_READS)) {
+      assert.ok(why.length > 30, `${module} needs its reason`);
+      const made = graph.reads.filter((read) => read.from === module && read.name === null).map((read) => read.token);
+      assert.deepEqual([...new Set(made)].sort(), [...tokens].sort(), `${module}: no longer reads by exactly these words`);
+      // Each such word still names the collection it is listed as, and that collection's module is nobody's.
+      for (const token of tokens) {
+        const [home, collection] = names[token];
+        assert.match(readFileSync(abs(home), "utf8"), new RegExp(`export const ${token} = "${collection}";`), `${token} no longer names ${collection}`);
+        assert.equal(STORE_MODULES[home]?.[0], NOBODYS, `${home} is not classified nobody's`);
+      }
+    }
+  });
+
+  test("nothing the see-as server path reaches calls another route's handler, imports one, or imports what the walk cannot read", () => {
+    const handlers = personFindings(graph).filter((line) => /route's handler|another route|dynamic import/.test(line));
+    assert.deepEqual(handlers, []);
+    assert.deepEqual(graph.unreadable, []);
   });
 
   test("every pure import, and every pinned name of a rule, is still taken, exactly: none is stale", () => {
@@ -566,6 +854,7 @@ describe("nothing of a real person: the pages, the feature and the reader import
 // ---------------------------------------------------------------------------
 
 const SOURCE_CARD = "src/features/courses/weekBlocks/SourceCard.tsx";
+const PAYLOAD = "src/lib/courses/seeItAs/payload.ts";
 const withTop = (path, top) => readFileSync(abs(path), "utf8").replace(/^("use client";\n)?/, (directive) => `${directive}${top}\n`);
 const withEnd = (path, top, end) => `${withTop(path, top)}\n${end}\n`;
 
@@ -639,6 +928,62 @@ const RED_CASES = [
     files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", 'export const listen = () => new EventSource("/api/courses/x");') },
     finds: (overrides) => browserFindings(pagesGraph(overrides)),
     expect: /SourceCard\.tsx \(a stream from the server\)/,
+  },
+  {
+    name: "a read written by collection name in the payload: everybody's boxes, with no import to see",
+    files: {
+      [PAYLOAD]: withEnd(
+        PAYLOAD,
+        "",
+        'export const everybodys = async (db: Firestore, runId: string) => (await db.collection("courseExerciseResponses").where("runId", "==", runId).get()).docs.map((d) => d.data());',
+      ),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /src\/lib\/courses\/seeItAs\/payload\.ts reads courseExerciseResponses/,
+  },
+  {
+    name: "a store no older list named, imported into the payload: the team's ratings of a person's work",
+    files: { [PAYLOAD]: withEnd(PAYLOAD, 'import * as ratings from "@/lib/firestore/courseWorkRatings";', "export const rated = ratings;") },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /payload\.ts takes \* from src\/lib\/firestore\/courseWorkRatings\.ts/,
+  },
+  {
+    name: "another route's handler called from the payload",
+    files: {
+      [PAYLOAD]: withEnd(PAYLOAD, 'import { GET as predictionsOf } from "@/app/api/courses/runs/[runId]/predictions/route";', "export const asked = () => predictionsOf;"),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /payload\.ts takes GET from src\/app\/api\/courses\/runs\/\[runId\]\/predictions\/route\.ts/,
+  },
+  {
+    name: "a dynamic import the walk cannot read, in the payload: a template literal",
+    files: { [PAYLOAD]: withEnd(PAYLOAD, "", "export const late = async () => await import(`@/lib/firestore/courseExercises`);") },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /payload\.ts \(a dynamic import the walk cannot read\)/,
+  },
+  {
+    name: "an image address built from typed words, in a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", 'export const preview = (typed: string) => { const shown = new Image(); shown.src = "/api/courses/x?q=" + encodeURIComponent(typed); return shown; };') },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(an image the browser fetches\)/,
+  },
+  {
+    name: "a dynamic import the walk cannot read, in a card: the Firebase client by a template literal",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", "export const late = async () => (await import(`firebase/firestore`)).setDoc;") },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(a dynamic import the walk cannot read\)/,
+  },
+  {
+    name: "a type alias with no semicolon hiding the import under it, in a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, 'export type Kept = "a" | "b"\nimport { setDoc } from "firebase/firestore";', "export const keepIt = setDoc;") },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /firebase\/firestore, imported by .*SourceCard\.tsx/,
+  },
+  {
+    name: "an import of a file the walk does not read, from a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, 'import "@/features/hero/engine.js";', "") },
+    finds: (overrides) => pagesGraph(overrides).unresolved,
+    expect: /SourceCard\.tsx -> @\/features\/hero\/engine\.js \(resolves to a file the walk does not read\)/,
   },
 ];
 
