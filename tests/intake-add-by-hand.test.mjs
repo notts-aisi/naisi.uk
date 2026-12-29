@@ -27,15 +27,25 @@
  *     outline mark, the words where the link would be); the list's mark with
  *     who gave it and the day; the Offers view; email by stage; the person's
  *     own page, their list and their Home line (the place, never news on an
- *     application); the answers their page takes.
+ *     application); the answers their page takes. NEVER AN OFFER WAITING FOR
+ *     AN ANSWER: one table holds every reader of that question to one rule,
+ *     a walk of the tree fails on a reader nobody has classified, and with
+ *     and without a group, past any day to reply by, a place given by hand is
+ *     under no Needs you, reached by no Remind everyone, and refused by
+ *     Remind, Give more time and Withdraw, as the lead and as an admin.
  *  3. The email, exactly, in each form, and its button; the seat it names
- *     the group of stamped told only once it went, and left untold when it
- *     did not.
+ *     the group of stamped told only once it went, left untold when it did
+ *     not (the sentence the lead reads says when the groups are published,
+ *     which only an admin does), and, when its mail call threw, said to be
+ *     an email nobody can vouch for, never sent again, its seat stamped told
+ *     so the next publish does not tell them twice.
  *  4. Who may, and every refusal, each writing nothing.
  *  5. The warnings, each a question with its yes; two presses at once.
  *  6. An admin's marker: asked last, for anybody who is not an admin.
  *  7. Finding an account, as every reader; each card's line is what the add
- *     will do, and the add refuses each in the same words.
+ *     will do, and the add refuses each in the same words (a waiting account
+ *     whose university email is not confirmed, and a facilitator of a group
+ *     on the course, in the add's own sentences).
  *  8. The link to join first.
  *  9. Taken off and put back; the placing board and When people are free.
  * 10. The dialog's words and its presses; every yes remembered; a combined
@@ -44,7 +54,9 @@
  *     saves a week and campuses from blank, is the button of "Ask N people",
  *     and closes once they say "I can't make it".
  * 12. The intake's home: never "started", never an offer sent, so the stage
- *     does not move.
+ *     of a course people apply to does not move; a course people join by
+ *     invitation moves on to placing, as an invitation sent moves it; the
+ *     tabs offer Groups once a place is given, drawn.
  * 13. Each email's test to yourself for the intake first, by the mechanism
  *     every intake email is tested by: refused before, the test's own words,
  *     recorded for that intake and kind only, then allowed; "Add without
@@ -53,7 +65,7 @@
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "@react-email/render";
 import { createElement } from "react";
@@ -65,6 +77,7 @@ import { AGI, ROUND, RUN, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { makePeopleWorld } from "./lib/peopleWorld.mjs";
 import { textOf } from "./lib/facilitatorPagesWorld.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
+import { scanModule, walkSource } from "./lib/functionScan.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -112,6 +125,9 @@ const R = {
   ask: await w.formRoute("programmes", "[programmeId]", "when-free", "ask"),
   usualRight: await w.loadTs(join("app", "api", "availability", "usual", "right", "route.ts")),
   test: await w.formRoute("programmes", "[programmeId]", "people", "test"),
+  remind: await w.formRoute("programmes", "[programmeId]", "decide", "remind"),
+  moreTime: await w.formRoute("programmes", "[programmeId]", "decide", "more-time"),
+  withdraw: await w.formRoute("programmes", "[programmeId]", "decide", "withdraw"),
 };
 const words = await w.lib("applications", "intakes", "byHand", "words.ts");
 const findLib = await w.lib("applications", "intakes", "byHand", "find.ts");
@@ -140,6 +156,18 @@ const standingLib = await w.lib("applications", "intakes", "home", "standing.ts"
 const enrolmentsLib = await w.lib("firestore", "courseEnrolments.ts");
 const emailTestLib = await w.lib("applications", "intakes", "byHand", "emailTest.ts");
 const decideModel = await w.lib("applications", "intakes", "decide", "model.ts");
+const placingLib = await w.lib("applications", "intakes", "apply", "placing.ts");
+const outcomeLib = await w.lib("applications", "intakes", "apply", "outcome.ts");
+const everybodyModel = await w.lib("applications", "intakes", "everybody", "model.ts");
+const offerStands = await w.lib("applications", "intakes", "decide", "offerStands.ts");
+const chaseLib = await w.lib("applications", "intakes", "decide", "chase.ts");
+const chaseRead = await w.lib("applications", "intakes", "decide", "chaseRead.ts");
+const chaseWords = await w.lib("applications", "intakes", "decide", "chaseWords.ts");
+const decideStore = await w.lib("applications", "intakes", "decide", "store.ts");
+const decideSend = await w.lib("applications", "intakes", "decide", "sendOne.ts");
+const outcomeTest = await w.lib("applications", "intakes", "decide", "outcomeTest.ts");
+const decideWords = await w.lib("applications", "intakes", "decide", "words.ts");
+const TabsLayout = (await w.loadTs(join(HUB, "(tabs)", "layout.tsx"))).default;
 
 // ---------------------------------------------------------------------------
 // The world
@@ -465,6 +493,208 @@ describe("2. every reader of a place given by hand", () => {
     const lines = await mine.listOwnIntakeApplications(world.db, "ines", NOW);
     assert.deepEqual(lines.map((line) => [line.state, line.news, line.placeLine]), [["added", false, null]]);
   });
+
+  // -------------------------------------------------------------------------
+  // NEVER AN OFFER WAITING FOR AN ANSWER: every reader of the question, held to one rule.
+  // -------------------------------------------------------------------------
+
+  /**
+   * Each reader of "is this an offer waiting for the person's answer", asked of one record as its loader hands it
+   * on (`read`, the normaliser's), the stored document (`raw`) and the decision on it. Each answers whether the
+   * record waits. A new reader joins here, or the walk below fails.
+   */
+  const TODAY = "2027-02-01";
+  const READERS = {
+    sentOf: ({ read }) => ["offered", "invited"].includes(placingLib.sentOf(read)),
+    intakeSentPlace: ({ read }) => ["offered", "invited"].includes(everybodyModel.intakeSentPlace(read)?.status),
+    placeStandsOf: ({ read }) => offerStands.placeStandsOf(read, TODAY).state === "emailed",
+    // `saysComing` is private to the places count: a place held that is not coming waits for an answer.
+    countPlaces: ({ read }) => {
+      const count = places.countPlaces(null, [read], { termId: TERM, intakeId: INTAKE });
+      return count.held === 1 && count.coming === 0;
+    },
+    offerAwaitingAnswer: ({ read, decision }) => chaseLib.offerAwaitingAnswer(read, decision) !== null,
+    acceptedNoReply: ({ read, raw }) => stageGroups.inGroup("accepted-no-reply", stageGroups.stageFactOf(read, raw, null), true),
+  };
+
+  /**
+   * EVERY FUNCTION IN THE TREE THAT READS A PERSON'S ANSWER (their `reply`, whether one was given at all, or a fact
+   * made of it), with what it does with it. "asks" names the reader above that puts it to the table; every other
+   * entry says why it is not a question of an offer waiting for an answer. Checked both ways: a function found and
+   * not listed fails, and so does one listed and not found.
+   */
+  const REPLY_READERS = {
+    "src/lib/applications/intakes/apply/placing.ts#sentOf": { asks: "sentOf" },
+    "src/lib/applications/intakes/everybody/model.ts#intakeSentPlace": { asks: "intakeSentPlace" },
+    "src/lib/applications/intakes/decide/offerStands.ts#placeStandsOf": { asks: "placeStandsOf" },
+    "src/lib/applications/intakes/decide/places.ts#saysComing": { asks: "countPlaces" },
+    "src/lib/applications/intakes/decide/chase.ts#offerAwaitingAnswer": { asks: "offerAwaitingAnswer" },
+    "src/lib/applications/intakes/stageEmail/groups.ts#stageFactOf": { asks: "acceptedNoReply" },
+    "src/lib/applications/intakes/stageEmail/groups.ts#inGroup": { asks: "acceptedNoReply" },
+    "src/lib/applications/intakes/apply/model.ts#(module)": { why: "the record's type: `replyWasGiven` is a field of it" },
+    "src/lib/applications/intakes/apply/normalise.ts#normaliseIntakeApplication": { why: "reads the stored record into its type" },
+    "src/lib/applications/intakes/apply/outcome.ts#storedReplySaysAnswered": { why: "whether a stored reply says an answer was given, readable or not" },
+    "src/lib/applications/intakes/apply/replyRules.ts#holdsAPlace": { why: "whether a place is held, never whether it waits for an answer" },
+    "src/lib/applications/intakes/apply/replyStore.ts#recordIntakeReply": { why: "the person's own answer: a place given by hand takes \"I can't make it\" alone" },
+    "src/lib/applications/intakes/apply/store.ts#isDeadInvitation": { why: "an invitation said no to, on the person's own application" },
+    "src/lib/applications/intakes/apply/mine.ts#listOwnIntakeApplications": { why: "the person's own list: only an invitation is left to answer there, and a place given by hand says its place" },
+    "src/lib/applications/intakes/apply/ownOutcome.ts#said": { why: "what the person said, for their own page" },
+    "src/lib/applications/intakes/apply/ownOutcome.ts#handCard": { why: "the person's own card for a place given by hand, which asks for no answer" },
+    "src/lib/applications/intakes/apply/ownOutcome.ts#readOutcomeCard": { why: "the person's own card, a place given by hand's built first" },
+    "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx#OwnIntakeApplicationPage": { why: "draws the person's own card as it was built" },
+    "src/features/applications/applyIntake/OutcomeCard.tsx#OutcomeCard": { why: "draws the person's own card as it was built" },
+    "src/lib/applications/intakes/byHand/standing.ts#recordStanding": { why: "where somebody stands for giving a place by hand, which refuses anybody already answered" },
+    "src/lib/applications/intakes/decide/invite.ts#planInvitation": { why: "whether an invitation nobody answered can be given afresh" },
+    "src/lib/applications/intakes/decide/read.ts#readReadyToSend": { why: "whether a decision's sent offer was answered, for its own email; a place given by hand has no decision" },
+    "src/lib/applications/intakes/decide/resend.ts#resendDecisionEmail": { why: "a decision's email sent again; a place given by hand has no decision" },
+    "src/lib/applications/intakes/decide/reverse.ts#reverseDecision": { why: "an admin reversing a decision's send; a place given by hand has no decision" },
+    "src/lib/courses/personPage/load.ts#reasonWhenTheirPlaceEnded": { why: "the reason somebody gave when they gave their place back" },
+    "src/lib/courses/excused/model.ts#parseDecision": { why: "an answer to a request to be excused a week, not an application's" },
+    "src/lib/courses/moveRequest/model.ts#parseMoveApprove": { why: "an answer to a request to move, not an application's" },
+    "src/lib/courses/teamAsk/model.ts#parseReply": { why: "an answer to the team's ask, not an application's" },
+    "src/features/courses/timeAnswer/TimeAnswerCard.tsx#TimeAnswerCard": { why: "an answer about a group's time, not an application's" },
+  };
+  const READS_A_REPLY = /\breply\??\.answer\b|\breplyWasGiven\b|\breply\s*[!=]==\s*null\b|\bstoredReplySaysAnswered\s*\(|\breplyGiven\b/;
+
+  test("every function in the tree that reads a person's answer is listed, each reader of an offer waiting for an answer is put to the table", () => {
+    const found = [];
+    for (const file of walkSource(join(ROOT, "src"))) {
+      const scanned = scanModule(file);
+      const path = relative(ROOT, file).split("\\").join("/");
+      const hits = [...scanned.functions.values()].filter((fn) => READS_A_REPLY.test(stripSource(fn.text))).map((fn) => `${path}#${fn.name}`);
+      found.push(...hits);
+      // A read outside every function (a type, a constant) is listed for the file as a whole.
+      if (hits.length === 0 && READS_A_REPLY.test(stripSource(scanned.text))) found.push(`${path}#(module)`);
+    }
+    assert.deepEqual(found.sort(), Object.keys(REPLY_READERS).sort());
+    for (const [key, entry] of Object.entries(REPLY_READERS)) {
+      if ("asks" in entry) assert.ok(entry.asks in READERS, `${key} asks through ${entry.asks}, which the table does not hold`);
+      else assert.ok(entry.why.length > 20, `${key} needs its reason`);
+    }
+    for (const name of Object.keys(READERS)) assert.ok(Object.values(REPLY_READERS).some((entry) => entry.asks === name), `${name} is no listed reader's`);
+  });
+
+  test("one rule, held by every reader: a place given by hand is never an offer waiting for an answer, whatever else its record says", () => {
+    const sentAt = at("2027-01-25T10:00:00Z");
+    const reply = (answer) => ({ answer, at: at("2027-01-27T10:00:00Z"), reason: "" });
+    const decisionOf = (second) => ({ sent: [{ outcome: "accept", at: sentAt, byUid: "tess", second, groupsBy: GROUPS_DAY, week1: "2027-02-08" }], reversals: [], unreadable: false });
+    const recordOf = (via, extra) => {
+      const raw = { ...sentApp("ines"), via, ...extra };
+      return { raw, read: normalise.normaliseIntakeApplication(`${TERM}__${INTAKE}__ines`, raw) };
+    };
+    const results = outcomeLib.RESULT_OUTCOMES.map((outcome) => ({ ...PLACE, outcome, sentAt, replyBy: "2027-01-29", groupsBy: GROUPS_DAY }));
+    const replies = [null, ...outcomeLib.REPLY_ANSWERS.map(reply), { answer: "something-new", at: sentAt }];
+    const asks = (record, decision) => Object.fromEntries(Object.entries(READERS).map(([name, ask]) => [name, ask({ ...record, decision })]));
+    let rows = 0;
+
+    // Every reader can say yes: an ordinary offer sent, not answered, past its day, waits for every one of them; once
+    // answered, for none. That is the agreement, and the rule below is not met by readers that never say yes.
+    for (const answer of [null, reply("coming"), reply("cannot")]) {
+      const record = recordOf("form", { stage: "sent", result: results[0], reply: answer });
+      const said = asks(record, decisionOf(false));
+      for (const [name, waits] of Object.entries(said)) assert.equal(waits, answer === null, `${name}, answered ${answer?.answer ?? "nothing"}`);
+    }
+
+    // The same record given by hand, in every shape a record can be stored in: no reader says it waits.
+    for (const result of results) {
+      for (const answer of replies) {
+        for (const stage of ["started", "sent"]) {
+          for (const placeEnded of [null, { how: "left", at: sentAt, byUid: "tess" }]) {
+            for (const decision of [null, decisionOf(false), decisionOf(true)]) {
+              const record = recordOf("hand", { stage, result, reply: answer, addedByUid: "tess", ...(placeEnded ? { placeEnded } : {}) });
+              assert.equal(record.read.via, "hand");
+              const said = asks(record, decision);
+              const shape = JSON.stringify({ outcome: result.outcome, reply: answer?.answer ?? null, stage, ended: placeEnded !== null, decision: decision?.sent[0].second ?? null });
+              for (const [name, waits] of Object.entries(said)) assert.equal(waits, false, `${name}: ${shape}`);
+              assert.equal(chaseLib.neverAnOfferHere(record.read, decision), true, shape);
+              rows += 1;
+            }
+          }
+        }
+      }
+    }
+    assert.equal(rows, results.length * replies.length * 2 * 2 * 3);
+
+    // By `via` alone: the one waiting record above, given by hand and nothing else changed, waits for no reader.
+    const waiting = { stage: "sent", result: results[0], reply: null };
+    assert.ok(Object.values(asks(recordOf("form", waiting), decisionOf(false))).every(Boolean));
+    assert.ok(Object.values(asks(recordOf("hand", waiting), decisionOf(false))).every((waits) => !waits));
+  });
+
+  test("with and without a group, past any day to reply by: in no Needs you, reached by no Remind everyone, and refused by Remind, Give more time and Withdraw, writing nothing", async () => {
+    fresh();
+    // Bea is offered a place the ordinary way and does not answer: past her day, she is under Needs you, so every
+    // reader below is seen to name somebody.
+    const settings = read(settingsPath(INTAKE));
+    const outcomeTests = Object.fromEntries(
+      decideWords.OUTCOME_EMAIL_KINDS.map((kind) => [kind, { byUid: "zach", at: at("2027-01-20T10:00:00Z"), wording: outcomeTest.outcomeWordingFingerprint(kind, { outcomeWording: {} }) }]),
+    );
+    world.db.seed(settingsPath(INTAKE), { ...settings, outcomeWording: {}, offerReplyBy: "2027-01-29", emailTests: { ...settings.emailTests, ...outcomeTests } });
+    const offeredAt = at("2027-01-25T10:00:00Z");
+    const decided = await decideStore.changeDecision(world.db, as("tess"), TERM, INTAKE, "bea", { kind: "decide", outcome: "accept", message: "", bookingLink: "", suggestedIntakeId: null }, offeredAt);
+    assert.equal(decided.ok, true, JSON.stringify(decided));
+    const sent = await decideSend.sendDecision(world.db, as("tess"), TERM, INTAKE, "bea", { message: "" }, offeredAt);
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    await decideSend.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", sent.value);
+
+    // Ines is given a place with Place later, Cora with Group A, both before the groups go out.
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    assert.equal((await press("zach", { uid: "cora", groupId: GROUP_A, email: false })).status, 200);
+    assert.ok(read(seatPath("cora")), "Cora has a seat in Group A");
+    // And Ines's record is made to look as like an offer nobody answered as a record can: sent, a day to reply by
+    // that has passed, and a decision whose last send is an ordinary place. Only `via` still says given by hand.
+    world.db.poke(appPath("ines"), { stage: "sent", "result.replyBy": "2027-01-29" });
+    const beaDecision = read(`intakeDecisions/${TERM}__${INTAKE}__bea`);
+    world.db.seed(`intakeDecisions/${TERM}__${INTAKE}__ines`, { ...beaDecision, uid: "ines" });
+    world.mail.length = 0;
+
+    const HAND = ["ines", "cora"];
+    for (const who of ["tess", "zach"]) {
+      // The one list every chase begins from, and Remind everyone's candidates.
+      const loaded = await reviewWorld.loadWorld(world.db, TERM, INTAKE);
+      assert.deepEqual(chaseRead.waitingOf(as(who), loaded).map((each) => each.app.uid), ["bea"], who);
+      const candidates = await chaseRead.remindCandidates(world.db, await chaseRead.readWaiting(world.db, as(who), loaded), NOW);
+      assert.deepEqual(candidates.map((each) => each.uid), ["bea"], who);
+
+      // The Offers view: Needs you, Remind everyone at every window, the dialogs and the head's count.
+      const offers = await offersLib.loadOffersView(world.db, as(who), TERM, INTAKE, NOW);
+      assert.equal(offers.status, "ok", who);
+      const { chase, rows } = offers.view;
+      assert.deepEqual(chase.lines.filter((line) => line.kind === "person").map((line) => line.uid), ["bea"], `${who}: Needs you`);
+      assert.deepEqual(Object.keys(chase.dialogs), ["bea"], who);
+      for (const window of chase.everyone.windows) {
+        assert.deepEqual(window.rows.map((row) => row.uid), ["bea"], `${who}: Remind everyone at ${window.hours} hours`);
+        assert.equal(window.leftOut, null, `${who}: nobody is left out at ${window.hours} hours, so nobody given by hand is counted there`);
+      }
+      assert.deepEqual(rows.filter((row) => row.pills.place.state === "emailed").map((row) => row.uid), ["bea"], `${who}: the head counts Bea alone`);
+      for (const uid of HAND) assert.equal(rows.find((row) => row.uid === uid).pills.place.label, "Accepted", `${who}: ${uid}`);
+
+      // The intake's home: its Needs you names Bea and nobody given by hand.
+      const { home } = await homeLib.loadIntakeHome(world.db, as(who), TERM, INTAKE, NOW);
+      const offerLines = home.needsYou.filter((line) => line.key.startsWith("offer"));
+      assert.deepEqual(offerLines.map((line) => line.key), ["offer-past:bea"], who);
+      for (const uid of HAND) assert.ok(!JSON.stringify(home.needsYou).includes(CAST[uid].displayName), `${who}: ${uid} under the home's Needs you`);
+
+      // Remind, Give more time and Withdraw each refuse them, writing nothing and emailing nobody.
+      for (const uid of HAND) {
+        const presses = [
+          ["remind", () => w.call(who, R.remind.POST, P(), { body: { uid } })],
+          ["more time", () => w.call(who, R.moreTime.POST, P(), { body: { uid, replyBy: "2027-02-12" } })],
+          ["withdraw", () => w.call(who, R.withdraw.POST, P(), { body: { uid, reason: "No answer after the day.", message: "Hi, we have withdrawn the offer." } })],
+        ];
+        for (const [what, pressIt] of presses) {
+          const before = everything();
+          const refused = await pressIt();
+          // The record that looks like an offer is refused by the rule itself; the plain one is never sent, so it
+          // is refused before the rule is asked.
+          const expected = uid === "ines" ? chaseWords.NOT_AN_OFFER_HERE : decideModel.NOT_SENT_APPLICATION;
+          assert.deepEqual([refused.status, refused.body.error], [409, expected], `${who}: ${what} ${uid}`);
+          assert.equal(everything(), before, `${who}: ${what} ${uid} wrote something`);
+          assert.equal(world.mail.length, 0, `${who}: ${what} ${uid} emailed`);
+        }
+      }
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -541,23 +771,76 @@ describe("3. \"Add and email {first name}\": the email, exactly, in each form", 
     assert.ok(marker.doneAt, "the claim is finished, so nothing sends it again");
   });
 
-  for (const fate of ["held", "suppressed", "fail"]) {
+  // CHANGED ON PURPOSE: a mail call that threw ("fail") has a test of its own below, since it may have gone; and the
+  // sentence is pressed as the lead and as an admin, since only an admin publishes the groups.
+  for (const fate of ["held", "suppressed"]) {
     test(`once the groups have gone out, an email that did not go (${fate}) leaves the seat untold for the next publish, and the staff are told so`, async () => {
-      fresh();
-      groupsGoOut();
-      world.mailFate = () => fate;
-      const done = await press("tess", { uid: "ines", groupId: GROUP_B, email: true });
-      world.mailFate = null;
-      assert.equal(done.status, 200, JSON.stringify(done.body));
-      assert.deepEqual(done.body, { ok: true, emailed: false, said: words.addedNotEmailedUntold("Ines") });
-      const seated = enrolmentsLib.normalizeCourseEnrolment(`${SPRING}__ines`, read(seatPath("ines")));
-      assert.equal(enrolmentsLib.placementIsTold(seated), false, "untold: the next publish of the groups tells them");
-      assert.equal("toldGroupId" in read(seatPath("ines")), false);
-      const marker = read(appPath("ines")).addedEmail ?? {};
-      assert.equal(marker.claimedAt ?? null, null, "the claim is let go");
-      assert.equal(marker.outcome ?? null, null);
+      for (const [who, admin] of [["tess", false], ["zach", true]]) {
+        fresh();
+        groupsGoOut();
+        world.mailFate = () => fate;
+        const done = await press(who, { uid: "ines", groupId: GROUP_B, email: true });
+        world.mailFate = null;
+        assert.equal(done.status, 200, JSON.stringify(done.body));
+        assert.deepEqual(done.body, { ok: true, emailed: false, said: words.addedNotEmailedUntold("Ines", admin) }, who);
+        const seated = enrolmentsLib.normalizeCourseEnrolment(`${SPRING}__ines`, read(seatPath("ines")));
+        assert.equal(enrolmentsLib.placementIsTold(seated), false, "untold: the next publish of the groups tells them");
+        assert.equal("toldGroupId" in read(seatPath("ines")), false);
+        const marker = read(appPath("ines")).addedEmail ?? {};
+        assert.equal(marker.claimedAt ?? null, null, "the claim is let go");
+        assert.equal(marker.outcome ?? null, null);
+      }
     });
   }
+
+  test("the sentence for a seat the email did not tell: an admin publishes the groups; a lead is told they will be told when the groups are published", () => {
+    assert.equal(
+      words.addedNotEmailedUntold("Ines", true),
+      "Added Ines. The email didn’t go, so they haven’t been told their group yet: publishing the groups will tell them, or tell them yourself.",
+    );
+    assert.equal(
+      words.addedNotEmailedUntold("Ines", false),
+      "Added Ines. The email didn’t go, so they haven’t been told their group yet: they will be when the groups are published, or tell them yourself.",
+    );
+    assert.equal(words.addedMayHaveGone("Ines"), "Added Ines. Nobody can say whether the email to Ines went, so it won’t be sent again.");
+  });
+
+  test("a mail call that threw may have gone: said so, never sent again, and the seat its email named is stamped told, so the next publish does not tell them twice", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      groupsGoOut();
+      world.mailFate = () => "fail";
+      const done = await press(who, { uid: "ines", groupId: GROUP_B, email: true });
+      world.mailFate = null;
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+      assert.deepEqual(done.body, { ok: true, emailed: false, said: words.addedMayHaveGone("Ines") }, who);
+      // Told, with the group it named and no word of how it went: Publish never sends a seat that is told its first
+      // email about a group again, and their own page says their group from now on.
+      const stored = read(seatPath("ines"));
+      const seated = enrolmentsLib.normalizeCourseEnrolment(`${SPRING}__ines`, stored);
+      assert.deepEqual([enrolmentsLib.placementIsTold(seated), stored.toldGroupId, "allocatedEmailDelivery" in stored], [true, GROUP_B, false], who);
+      const page = await mine.loadOwnApplicationPage(world.db, applicantOf("ines"), TERM, INTAKE, NOW);
+      assert.ok(page.outcome.sentences.includes("Your group is Group B, Wednesdays at 6pm, Jubilee."), who);
+      // The marker says it may have gone, and holds no claim: nothing sends this email again.
+      const marker = read(appPath("ines")).addedEmail;
+      assert.deepEqual([marker.claimedAt ?? null, marker.outcome ?? null, Boolean(marker.threwAt)], [null, null, true], who);
+      const again = await press(who, { uid: "ines", groupId: GROUP_B, email: true });
+      assert.deepEqual([again.status, again.body.error], [409, words.alreadyHere("Ines")], `${who}: a second press gives nothing and emails nobody`);
+      assert.equal(world.mail.length, 0, who);
+    }
+  });
+
+  test("before the groups go out, a mail call that threw is said the same way, and no seat is told", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      world.mailFate = () => "fail";
+      const done = await press(who, { uid: "ines", groupId: GROUP_B, email: true });
+      world.mailFate = null;
+      assert.deepEqual(done.body, { ok: true, emailed: false, said: words.addedMayHaveGone("Ines") }, who);
+      assert.equal("allocatedEmailAt" in read(seatPath("ines")), false, `${who}: the groups tell them when they go out`);
+      assert.ok(read(appPath("ines")).addedEmail.threwAt, who);
+    }
+  });
 
   test("before the groups go out, an email that did not go says to tell them yourself, as it always did", async () => {
     fresh();
@@ -935,6 +1218,35 @@ describe("7. finding an account, for an admin and the intake's lead alone", () =
     }
   });
 
+  test("a waiting account whose university email is not confirmed, and a facilitator of a group here: the card says the add's own sentence, and the add does it", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      // Wen waits for approval with the university address not confirmed: the add refuses, in the words the card says.
+      const wen = await find(who, "wen zhao");
+      assert.deepEqual(wen.body.found.map((each) => each.line), [words.waitingUnconfirmed("Wen")], who);
+      let before = everything();
+      const refused = await press(who, later("wen"));
+      assert.deepEqual([refused.status, refused.body.error], [409, words.waitingUnconfirmed("Wen")], who);
+      assert.equal(everything(), before, `${who}: wrote something for Wen`);
+      // Pat waits too, the address confirmed: the add approves them, and the card says only that they wait.
+      assert.deepEqual((await find(who, "pat nolan")).body.found.map((each) => each.line), [words.FOUND_LINE.waiting], who);
+      // Rahul facilitates Group A here: a group is refused, Place later gives the place, as the card says.
+      world.db.seed(seatPath("rahul"), seat("rahul", GROUP_A, SPRING, { role: "facilitator", allocatedEmailAt: null }));
+      const rahul = await find(who, "rahul mehta");
+      assert.deepEqual(rahul.body.found.map((each) => each.line), [words.facilitatesHere("Rahul")], who);
+      before = everything();
+      const grouped = await press(who, { uid: "rahul", groupId: GROUP_B, email: false });
+      assert.deepEqual([grouped.status, grouped.body.error], [409, words.facilitatesHere("Rahul")], who);
+      assert.equal(everything(), before, `${who}: wrote something for a group`);
+      const placed = await press(who, later("rahul"));
+      assert.equal(placed.status, 200, `${who}: ${JSON.stringify(placed.body)}`);
+      assert.equal(read(appPath("rahul")).via, "hand");
+      assert.equal(read(seatPath("rahul")).role, "facilitator", "their own seat is left as it is");
+      assert.deepEqual((await find(who, "rahul mehta")).body.found.map((each) => each.line), [words.FOUND_LINE.here], `${who}: on the course now`);
+      assert.equal(world.mail.length, 0);
+    }
+  });
+
   test("one letter, a broken address and nothing typed are refused; everybody else is told Not found; signed out 401", async () => {
     fresh();
     for (const q of ["a", "", "not@an", "x@"]) assert.equal((await find("tess", q)).status, 400, q);
@@ -1197,6 +1509,15 @@ const DAY = 24 * 60 * 60 * 1000;
 const homeOf = async (who = "tess") => (await homeLib.loadIntakeHome(world.db, as(who), TERM, INTAKE, new Date())).home;
 const standingOf = () => standingLib.loadIntakeStanding(world.db, { round: { id: TERM } }, INTAKE, "lead", new Date());
 
+/** The tabs across the intake's pages, drawn for `who`: the label of each tab, in order. */
+async function tabsOf(who) {
+  const drawn = await w.draw(({ params }) => TabsLayout({ children: null, params }), who, P());
+  const base = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}/`;
+  return [...drawn.html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)]
+    .filter((match) => match[1].startsWith(base))
+    .map((match) => match[1].slice(base.length));
+}
+
 describe("12. the intake's home: a place given by hand is no application started and no offer sent", () => {
   test("an intake not open yet stays Setting up, with its checklist, with one place given by hand and with several", async () => {
     fresh();
@@ -1213,9 +1534,53 @@ describe("12. the intake's home: a place given by hand is no application started
         assert.ok(home.setUp, "its checklist is still drawn");
       }
       const standing = await standingOf();
-      assert.deepEqual([standing.facts.offerSent, standing.placeGiven], [false, true], "no offer sent, a place given: the tabs still offer Groups");
+      // CHANGED ON PURPOSE: a place given is one of the stage's facts now (it moves a course people join by invitation).
+      assert.deepEqual([standing.facts.offerSent, standing.facts.placeGiven], [false, true], "no offer sent, a place given: the tabs still offer Groups");
       assert.equal((await places.readIntakePlaces(world.db, TERM, INTAKE)).held, n, "counted wherever places are counted");
     }
+  });
+
+  test("with only places given by hand and no group made, the tabs offer Groups, drawn, as the lead and as an admin", async () => {
+    fresh();
+    // Nothing offered and no group on the run: Groups is offered only once somebody holds a place to place.
+    await world.db.collection("intakeApplications").doc(`${TERM}__${INTAKE}__amara`).delete();
+    for (const id of [GROUP_A, GROUP_B]) await world.db.collection("courseGroups").doc(id).delete();
+    await world.db.collection("courseEnrolments").doc(`${SPRING}__amara`).delete();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applications`]: "draft" });
+    for (const who of ["tess", "zach"]) assert.ok(!(await tabsOf(who)).includes("groups"), `${who}: no Groups before anybody holds a place`);
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    for (const who of ["tess", "zach"]) {
+      const tabs = await tabsOf(who);
+      assert.ok(tabs.includes("groups"), `${who}: ${tabs.join(", ")}`);
+      assert.equal((await homeOf(who)).stage, "setting-up", `${who}: a course people apply to does not move on a place given by hand`);
+    }
+  });
+
+  test("a course people join by invitation moves on to placing once a place is given by hand, as an invitation sent moves it", async () => {
+    fresh();
+    // Nobody invited and no group on the run yet: Amara's place, row and seat are taken away.
+    await world.db.collection("intakeApplications").doc(`${TERM}__${INTAKE}__amara`).delete();
+    for (const id of [GROUP_A, GROUP_B]) await world.db.collection("courseGroups").doc(id).delete();
+    await world.db.collection("courseEnrolments").doc(`${SPRING}__amara`).delete();
+    await world.db.collection("courseApplications").doc(`${SPRING}__amara`).delete();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.joinMode`]: "invitation" });
+    for (const who of ["tess", "zach"]) {
+      const home = await homeOf(who);
+      assert.deepEqual([home.stage, home.sentence.lead], ["setting-up", "Setting up."], who);
+      assert.ok(home.sentence.rest.endsWith("Nobody has been invited yet."), home.sentence.rest);
+    }
+    for (const [n, uid] of [[1, "ines"], [2, "cora"]]) {
+      assert.equal((await press("tess", later(uid))).status, 200, uid);
+      for (const who of ["tess", "zach"]) {
+        const home = await homeOf(who);
+        assert.equal(home.stage, "placing", `${who}, ${n} given by hand`);
+        assert.equal(home.sentence.lead, n === 1 ? "1 person is coming." : `${n} people are coming.`, who);
+        assert.ok(!home.sentence.rest.includes("Nobody has been invited yet."), home.sentence.rest);
+      }
+      const standing = await standingOf();
+      assert.deepEqual([standing.facts.offerSent, standing.facts.placeGiven, standing.stage], [false, true, "placing"]);
+    }
+    for (const who of ["tess", "zach"]) assert.ok((await tabsOf(who)).includes("groups"), who);
   });
 
   test("an intake taking applications: the sentence never counts a place given by hand as somebody who has started, with one and with several", async () => {
