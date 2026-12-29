@@ -257,21 +257,46 @@ describe("2. each reader, as the member's own page draws them", () => {
     assert.ok((await drawn("zach", "participant", 4)).text.includes(words.olderWeekWords(4)));
   });
 
-  test("the session card is the member's own card as drawn, but for what can be pressed, now and the morning after", async () => {
+  test("the session card, and a notice over it, are the member's own as drawn, but for what can be pressed: ordinary, moved to another room, and cancelled", async () => {
     // The card in "See it as" is drawn apart from the member's (whose parts send their own requests); this holds the
     // two to one drawing, so a change to the member's card that "See it as" does not follow fails here.
-    const card = (html) => {
-      const found = html.match(/<section class="ticket[^"]*" aria-label="Your next session">[\s\S]*?<\/section>/);
-      assert.ok(found, "no session card");
-      return found[0].replace(/<div class="ticketActions">[\s\S]*?<\/div>/, "").replace(/<div class="ticketFoot">[\s\S]*?<\/div>/, "");
+    const drawing = (html) => {
+      const card = html.match(/<section class="ticket[^"]*" aria-label="Your next session">[\s\S]*?<\/section>/);
+      assert.ok(card, "no session card");
+      const notice = html.match(/<section style="[^"]*" role="status">[\s\S]*?<\/section>/);
+      return {
+        card: card[0].replace(/<div class="ticketActions">[\s\S]*?<\/div>/, "").replace(/<div class="ticketFoot">[\s\S]*?<\/div>/, ""),
+        notice: notice ? notice[0] : null,
+      };
+    };
+    const compare = async (label, { notice = false } = {}) => {
+      const own = drawing((await w.weekPage("chloe", 5)).html);
+      const seen = drawing((await drawn("zach", "participant", 5, { group: B })).html);
+      assert.equal(seen.card, own.card, label);
+      assert.equal(seen.notice, own.notice, `${label}: the notice`);
+      assert.equal(seen.notice !== null, notice, `${label}: a notice ${notice ? "is not" : "is"} drawn`);
+      assert.ok(!/<button|<a /.test(seen.card), `${label}: something on the card in See it as can be pressed`);
+      return seen;
     };
     for (const at of [NOW, new Date("2026-11-18T09:00:00Z")]) {
       mock.timers.setTime(at.getTime());
-      const own = card((await w.weekPage("chloe", 5)).html);
-      const seen = card((await drawn("zach", "participant", 5, { group: B })).html);
-      assert.equal(seen, own, at.toISOString());
-      assert.ok(!/<button|<a /.test(seen), "something on the card in See it as can be pressed");
+      await compare(at.toISOString());
     }
+    mock.timers.setTime(NOW.getTime());
+    // Tonight's session moved to another room, with what the group was told.
+    world.db.poke(`courseGroups/${B}`, {
+      sessionOverrides: { w03: { location: "Room C21" } },
+      sessionChanges: { w03: { kind: "moved", reason: "The usual room is being painted.", dateKey: "2026-11-17", byUid: "rahul", at: NOW } },
+    });
+    const moved = await compare("moved to another room");
+    assert.ok(moved.card.includes("Room C21"), moved.card);
+    // Tonight's session cancelled: the notice over the card, and the card for the next one.
+    world.db.poke(`courseGroups/${B}`, {
+      sessionOverrides: {},
+      sessionChanges: { w03: { kind: "cancelled", reason: "Rahul and Sofia are both away.", dateKey: "2026-11-17", byUid: "rahul", at: NOW } },
+    });
+    const cancelled = await compare("cancelled", { notice: true });
+    assert.ok(cancelled.notice.includes("Rahul and Sofia are both away."), cancelled.notice);
   });
 
   test("a group with its own copy of the week is drawn its copy; another group, the run's week", async () => {

@@ -1373,7 +1373,7 @@
   outline-offset: 2px;
 }
 
-/* The title carries the weight, the number the quiet line under it, as the board draws them. */
+/* The title carries the weight, the number the quiet line under it. */
 .otherWeekTitle {
   font-size: var(--text-sm);
   font-weight: 600;
