@@ -29,14 +29,22 @@
  *    rating exists, which they are never shown. A rating keeps its own
  *    pointer (`aboutSavedAt`), and staff are told when the answer has changed
  *    since it.
+ *  - `shape`: a written answer's block now asks for its words in the other
+ *    shape (one box, or labelled boxes) from the one the row holds them in,
+ *    which a paste or a restore of the week can do. The first save in the new
+ *    shape writes a different field, so the words in the old one are kept
+ *    whatever else is (`asked`, the shape the block asks for now; a
+ *    reflection or a fill-in box has one shape and never passes it).
  * One change that crosses several lines keeps one version with every reason.
  *
  * THE CAP: at most `MAX_EARLIER_VERSIONS` versions, and at most
  * `MAX_EARLIER_VERSION_CHARS` characters across them, so the row stays far
  * inside a document's size. At the cap the oldest kept version that is not
- * the one at the session gives way (the version at the session is what late
- * is told against); feedback that pointed at a version that gave way reads
- * as about an earlier version no longer kept (`versionAbout` answers null).
+ * the one at the session, nor one kept for a change of shape, gives way (the
+ * version at the session is what late is told against; one kept for a shape
+ * is the only place words in a shape the answer no longer asks for are);
+ * feedback that pointed at a version that gave way reads as about an
+ * earlier version no longer kept (`versionAbout` answers null).
  *
  * WHICH WORDS ARE READ (`readableAnswer`, privacy v17, "Changing your work"):
  *  - a reflection or a fill-in box: its latest words, as they are typed;
@@ -51,8 +59,11 @@
  * Pure: no reads, no clock. The pages in the browser import it.
  */
 
-export const VERSION_REASONS = ["session", "sent", "reviewed"] as const;
+export const VERSION_REASONS = ["session", "sent", "reviewed", "shape"] as const;
 export type VersionReason = (typeof VERSION_REASONS)[number];
+
+/** A written answer's shape: one box (`text`), or labelled boxes (`boxes`). */
+export type PieceShape = "oneBox" | "boxes";
 
 /** The most earlier versions a piece keeps. */
 export const MAX_EARLIER_VERSIONS = 12;
@@ -188,11 +199,17 @@ export function sameWords(a: PieceWords, b: PieceWords): boolean {
   return [...new Set([...Object.keys(one), ...Object.keys(other)])].every((id) => (one[id] ?? "") === (other[id] ?? ""));
 }
 
+/** The shape a piece's words are in: labelled boxes when it holds boxes, one box otherwise. */
+export function shapeOf(piece: Pick<PieceWords, "boxes">): PieceShape {
+  return piece.boxes ? "boxes" : "oneBox";
+}
+
 /**
  * THE LINES A CHANGE AT `now` CROSSES: what an earlier version is kept for,
  * or nothing. `dueAt` is the start of the session the person is due at that
  * week (null with none); `reviewedSavedAt` the mark of the version feedback
- * was last about (from their `courseWeekWork` record), or null.
+ * was last about (from their `courseWeekWork` record), or null; `asked`, for
+ * a written answer, the shape its block asks for now.
  * Only a piece with words saved before has anything to keep.
  */
 export function versionOwed(input: {
@@ -200,6 +217,7 @@ export function versionOwed(input: {
   dueAt: Date | null;
   reviewedSavedAt: Date | null;
   now: Date;
+  asked?: PieceShape;
 }): VersionReason[] {
   const { prior, dueAt, reviewedSavedAt, now } = input;
   if (!prior || !prior.savedAt) return [];
@@ -215,6 +233,8 @@ export function versionOwed(input: {
   if (!started && sent !== null && saved <= sent.getTime()) reasons.push("sent");
   // The first change after feedback on these very words.
   if (reviewedSavedAt !== null && reviewedSavedAt.getTime() >= saved) reasons.push("reviewed");
+  // The first change in a shape the words are not in: the save writes another field.
+  if (input.asked !== undefined && shapeOf(prior) !== input.asked) reasons.push("shape");
   return reasons;
 }
 
@@ -239,14 +259,15 @@ function charsOf(version: PieceWords): number {
 
 /**
  * The list with `entry` added at its end, held to the cap: while it is over
- * either bound, the oldest version that is not the one at the session gives
- * way (and, should every one be, the oldest).
+ * either bound, the oldest version that is not the one at the session, nor
+ * one kept for a change of shape, gives way (and, should every one be, the
+ * oldest).
  */
 export function withEarlierVersion(list: readonly EarlierVersion[], entry: EarlierVersion): EarlierVersion[] {
   const out = [...list, entry];
   const over = () => out.length > MAX_EARLIER_VERSIONS || out.reduce((sum, version) => sum + charsOf(version), 0) > MAX_EARLIER_VERSION_CHARS;
   while (out.length > 1 && over()) {
-    const goes = out.findIndex((version, index) => index < out.length - 1 && !version.reasons.includes("session"));
+    const goes = out.findIndex((version, index) => index < out.length - 1 && !version.reasons.includes("session") && !version.reasons.includes("shape"));
     out.splice(goes === -1 ? 0 : goes, 1);
   }
   return out;

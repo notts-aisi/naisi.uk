@@ -6375,7 +6375,7 @@ describe("the course hub passage", () => {
     assert.doesNotMatch(writer, /openedAt/, "the writer's route locks an opened answer again");
     // "If you change something after it's been read or given feedback, we may keep the earlier
     // version": the first change across a line keeps it, in the same write.
-    assert.ok(writer.includes("const kept = versionsToKeep({ prior: record ? answerPiece(record) : null, itemId: answerId, standing: week, now: clock });"));
+    assert.ok(writer.includes("const kept = versionsToKeep({ prior: record ? answerPiece(record) : null, itemId: answerId, standing: week, now: clock, asked });"));
     assert.ok(writer.includes("if (kept) write.earlierVersions = storedEarlierVersions(kept.list);"));
 
     // "A written answer is yours until you send it: until then they see only that you've started

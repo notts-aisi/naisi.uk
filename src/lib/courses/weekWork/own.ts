@@ -36,6 +36,7 @@ import {
   withEarlierVersion,
   type EarlierVersion,
   type PieceFacts,
+  type PieceShape,
   type VersionReason,
 } from "./versions";
 
@@ -178,15 +179,18 @@ export function assertWeekTakesWork(state: WeekWorkState): void {
  * WHAT A CHANGE TO A PIECE KEEPS (`./versions.ts`): the row's list of earlier
  * versions with the version this change replaces added, when the change is
  * the first after the session started, after a send before it, or after
- * feedback on these words (`reviewed`); null when it keeps nothing new. Asked
- * inside the save's transaction with the row as it stood and the week's
- * record (`reviewedVersions`).
+ * feedback on these words (`reviewed`), or, for a written answer (`asked`, the
+ * shape its block asks for now), the first in a shape its words are not in
+ * (`shape`); null when it keeps nothing new. Asked inside the save's
+ * transaction with the row as it stood and the week's record
+ * (`reviewedVersions`).
  */
 export function versionsToKeep(input: {
   prior: PieceFacts | null;
   itemId: string;
   standing: WeekStanding;
   now: Date;
+  asked?: PieceShape;
 }): { list: EarlierVersion[]; reasons: VersionReason[] } | null {
   const { prior, itemId, standing, now } = input;
   const reasons = versionOwed({
@@ -194,6 +198,7 @@ export function versionsToKeep(input: {
     dueAt: standing.due.at,
     reviewedSavedAt: standing.record?.reviewedVersions[itemId] ?? null,
     now,
+    asked: input.asked,
   });
   if (!prior || reasons.length === 0) return null;
   return { list: withEarlierVersion(prior.earlierVersions, earlierVersionOf(prior, reasons, now)), reasons };

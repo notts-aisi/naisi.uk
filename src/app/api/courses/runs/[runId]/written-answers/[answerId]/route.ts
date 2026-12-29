@@ -88,6 +88,16 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
  * answer emptied when a version is owed keeps its row, empty, for that
  * version. A save that changes nothing writes nothing.
  *
+ * A BLOCK THAT CHANGED SHAPE UNDER THE WORDS. A paste or a restore of the
+ * week can turn an answer of one box into labelled boxes, or back, after
+ * people have written in it. Their words stay in the field of the old shape
+ * until they next save, and that save writes the other field: so the first
+ * save in the new shape keeps the old shape's words as an earlier version
+ * (`shape`) in the same write, an emptied box included, and only then does
+ * the old field go. The words are never dropped by the person's next save
+ * or by emptying the new box. Their writer sees them above the box
+ * (`keptShape` on the wire); who else reads an earlier version is unchanged.
+ *
  * THE LOG: the first save of a writing spell, and an emptied answer, go in
  * the work log (`courseWorkLog`).
  *
@@ -99,6 +109,13 @@ const MAX_GROUPS = 50;
 /** Week doc ids are "w01".."w60" (`weekDocId`). */
 const WEEK_ID = /^w(\d{2})$/;
 const MAX_WEEK_NUMBER = 60;
+
+/** Whether a stored field holds any words: an answer's text, or any box of its boxes. */
+function holdsWords(value: unknown): boolean {
+  if (typeof value === "string") return value.trim() !== "";
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.values(value as Record<string, unknown>).some((words) => typeof words === "string" && words.trim() !== "");
+}
 
 /** Thrown out of the transaction to refuse with a status. */
 class AnswerError extends Error {
@@ -224,6 +241,9 @@ export async function PUT(
   }
   const words = answerWords(text, boxes);
   const limit = answer.words?.max ?? null;
+  // The shape the block asks for now, which the row's words may not be in, and the field of the other.
+  const asked = answer.boxes.length > 0 ? "boxes" : "oneBox";
+  const otherField: "text" | "boxes" = boxes ? "text" : "boxes";
 
   const id = exerciseResponseId(runId, actor.uid, weekId, answerId);
   const ref = db.collection("courseExerciseResponses").doc(id);
@@ -252,9 +272,11 @@ export async function PUT(
       const alreadySent = record?.firstSentAt != null;
       // A save that changes nothing writes nothing: the words' last save stays their version's mark.
       if (record && sameWords(record, { text, boxes, words })) return prior;
-      // The first change across a line keeps the words it replaces.
-      const kept = versionsToKeep({ prior: record ? answerPiece(record) : null, itemId: answerId, standing: week, now: clock });
+      // The first change across a line keeps the words it replaces, and so does the first in a shape they are not in.
+      const kept = versionsToKeep({ prior: record ? answerPiece(record) : null, itemId: answerId, standing: week, now: clock, asked });
       const keptList = kept?.list ?? record?.earlierVersions ?? [];
+      // The other shape's field goes only when nothing in it is lost: its words kept by this write, or none.
+      const otherGoes = prior !== null && otherField in prior && (kept?.reasons.includes("shape") === true || !holdsWords(prior[otherField]));
 
       if (words === 0) {
         if (alreadySent) throw new AnswerError(ANSWER_SENT_CANNOT_EMPTY, 400);
@@ -272,8 +294,11 @@ export async function PUT(
         };
         if (boxes) emptied.boxes = {};
         else emptied.text = "";
+        if (otherGoes) emptied[otherField] = FieldValue.delete();
         tx.set(ref, emptied, { merge: true });
-        return { ...prior, ...emptied, updatedAt: new Date() };
+        const after: Record<string, unknown> = { ...prior, ...emptied, updatedAt: new Date() };
+        if (otherGoes) delete after[otherField];
+        return after;
       }
       // The top of the range is a limit for what was sent, and for every change to it after.
       if (alreadySent && limit !== null && words > limit) {
@@ -295,13 +320,13 @@ export async function PUT(
         reviewStatus: "unreviewed",
         updatedAt: FieldValue.serverTimestamp(),
       };
-      // One shape at a time: the other field goes, where the row holds it.
+      // One shape at a time: the other field goes, where the row holds it and nothing in it is lost.
       if (boxes) {
         write.boxes = boxes;
-        if (prior && "text" in prior) write.text = FieldValue.delete();
+        if (otherGoes) write.text = FieldValue.delete();
       } else {
         write.text = text;
-        if (prior && "boxes" in prior) write.boxes = FieldValue.delete();
+        if (otherGoes) write.boxes = FieldValue.delete();
       }
       if (kept) write.earlierVersions = storedEarlierVersions(kept.list);
       if (alreadySent) {
@@ -317,8 +342,7 @@ export async function PUT(
       tx.set(ref, write, { merge: true });
       // What the row holds once written, for the echo: the stamps are this moment's.
       const after: Record<string, unknown> = { ...(prior ?? {}), ...write, updatedAt: now };
-      if (boxes) delete after.text;
-      else delete after.boxes;
+      if (otherGoes) delete after[otherField];
       if (write.editedAt) after.editedAt = now;
       if (kept) after.earlierVersions = kept.list;
       if (!alreadySent && !prior) after.submittedAt = null;
