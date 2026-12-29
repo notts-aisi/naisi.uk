@@ -36,7 +36,8 @@ export type PlacingSeat = {
 /** `coming` (holds a place, in no group that still meets) or `placed` (a seat in one), or null: holds none for placing. */
 export type PlacingHold = "coming" | "placed" | null;
 
-type Sent = "offered" | "invited" | "coming" | "gave-back" | "declined" | "withdrawn";
+/** What was sent on the intake and what the person answered, as the placing readers read it. */
+export type Sent = "offered" | "invited" | "coming" | "gave-back" | "declined" | "withdrawn";
 
 /** The person's own record on the intake, as much of it as this reads. `via` absent reads as an application. */
 type OwnRecord = Pick<IntakeApplicationDoc, "result" | "reply"> & {
@@ -44,8 +45,12 @@ type OwnRecord = Pick<IntakeApplicationDoc, "result" | "reply"> & {
   via?: IntakeApplicationDoc["via"];
 };
 
-/** What was sent on the intake and what the person answered, as the Everybody list reads it; null when neither a place nor an invitation was sent. */
-function sentOf(application: OwnRecord | null): Sent | null {
+/**
+ * What was sent on the intake and what the person answered, as the Everybody list reads it; null when neither a place
+ * nor an invitation was sent. "offered" and "invited" wait for an answer; a place given by hand never does, so it is
+ * asked first. Exported for the test that holds every reader of an offer waiting for an answer to one rule.
+ */
+export function sentOf(application: OwnRecord | null): Sent | null {
   const result = application?.result ?? null;
   if (!result) return null;
   const answer = application?.reply?.answer ?? null;

@@ -6,14 +6,12 @@ import { own } from "../../keys";
 import { withoutOwnApplication, type IntakeAccess } from "../access";
 import { loadApplyContext, readerOf, type ApplyContext, type Reader } from "../apply/context";
 import { normaliseIntakeApplication } from "../apply/normalise";
-import { storedReplySaysAnswered } from "../apply/outcome";
 import { intakeTaking } from "../apply/window";
 import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
-import { pendingOutcome } from "../decide/state";
 import { normaliseIntakeDecision } from "../review/decision";
 import { accessOfIntake } from "../review/world";
 import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
-import { inGroup, type StageFact } from "./groups";
+import { inGroup, stageFactOf, type StageFact } from "./groups";
 import { STAGE_GROUPS, type StageGroup } from "./model";
 
 /**
@@ -98,30 +96,7 @@ export async function readPeople(db: Firestore, reader: Reader, open: StageOpen,
     if (!read || read.termId !== termId || read.intakeId !== intakeId || !isIdPart(read.uid)) continue;
     const decision = decisionByUid.get(read.uid) ?? null;
     const raw = (doc.data() ?? {}) as Record<string, unknown>;
-    rows.push({
-      email: read.email.trim(),
-      at: (read.sentAt ?? read.createdAt)?.getTime() ?? 0,
-      fact: {
-        uid: read.uid,
-        stage: read.stage,
-        keptBack: read.keptBack !== null,
-        wasSent: read.wasSent,
-        resultOutcome: read.result?.outcome ?? null,
-        resultWasSent: read.resultWasSent,
-        invited: read.via === "invitation" && read.result?.outcome === "invitation",
-        replyGiven: storedReplySaysAnswered(raw.reply),
-        placeEnded: read.placeEnded !== null,
-        decision: decision
-          ? {
-              outcome: decision.outcome,
-              hold: decision.hold,
-              wasSent: decision.wasSent,
-              unreadable: decision.unreadable,
-              pendingSend: decision.wasSent && pendingOutcome(decision) !== null,
-            }
-          : null,
-      },
-    });
+    rows.push({ email: read.email.trim(), at: (read.sentAt ?? read.createdAt)?.getTime() ?? 0, fact: stageFactOf(read, raw, decision) });
   }
   // Nobody is emailed as an applicant to their own intake: the caller's own is left out before anything else.
   const allowed = new Set(withoutOwnApplication(caller, rows.map((row) => row.fact.uid)));

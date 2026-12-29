@@ -15,7 +15,10 @@ import type { IntakeDecisionDoc } from "../review/decision";
  * is a place (`accept`) with no answer given, readable or not; the decision's
  * last send is that place and not a second place (a second place, and an
  * invitation, keep their own ways: an admin's reversal, and Ready to send's
- * resend). The three chases act on nothing else. A place that ended by any
+ * resend). The three chases act on nothing else. A PLACE GIVEN BY HAND
+ * (`via: "hand"`) is never one, whatever else its record says: nobody offered
+ * it and nobody is asked to answer it, so it is asked first and answered
+ * "no" before anything else is read. A place that ended by any
  * other road (given back, withdrawn, or ended by staff: taken off the course,
  * or recorded as having left it) is never one. Whether a place ended by staff
  * is asked through the one function that says whether a place is held
@@ -47,15 +50,20 @@ export type AwaitedOffer = {
 };
 
 /**
- * The offer waiting for this person's answer, or null: their own result a place with no answer given (an answer that
- * cannot be read is an answer), a place they still hold (`holdsAPlace`: one staff ended is held by nobody), and the
- * decision's last send that place, readable, and not a second place.
+ * The offer waiting for this person's answer, or null: never a place given by hand (`via: "hand"`), asked first; else
+ * their own result a place with no answer given (an answer that cannot be read is an answer), a place they still hold
+ * (`holdsAPlace`: one staff ended is held by nobody), and the decision's last send that place, readable, and not a
+ * second place.
  */
 export function offerAwaitingAnswer(
-  app: (Pick<IntakeApplicationDoc, "result" | "reply" | "replyWasGiven"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] }) | null,
+  app:
+    | (Pick<IntakeApplicationDoc, "result" | "reply" | "replyWasGiven" | "via"> & { placeEnded?: IntakeApplicationDoc["placeEnded"] })
+    | null,
   decision: Pick<IntakeDecisionDoc, "sent" | "reversals" | "unreadable"> | null,
 ): AwaitedOffer | null {
-  if (!app || !app.result || app.result.outcome !== "accept") return null;
+  // A place given by hand asks nobody for an answer: never an offer waiting for one, whatever else is stored.
+  if (!app || app.via === "hand") return null;
+  if (!app.result || app.result.outcome !== "accept") return null;
   if (app.reply !== null || app.replyWasGiven) return null;
   // A place staff ended awaits no answer: the one function that says whether a place is held says so.
   if (!holdsAPlace(app)) return null;
@@ -75,13 +83,16 @@ export function offerAwaitingAnswer(
 }
 
 /**
- * Whether nothing of this application is an ordinary offer that could wait for an answer here at all: nothing offered,
- * an invitation, or a second place. Anything else no longer waits (answered, withdrawn, ended, or changed).
+ * Whether nothing of this application is an ordinary offer that could wait for an answer here at all: a place given by
+ * hand (asked first), nothing offered, an invitation, or a second place. Anything else no longer waits (answered,
+ * withdrawn, ended, or changed).
  */
 export function neverAnOfferHere(
-  app: Pick<IntakeApplicationDoc, "result"> | null,
+  app: Pick<IntakeApplicationDoc, "result" | "via"> | null,
   decision: Pick<IntakeDecisionDoc, "sent"> | null,
 ): boolean {
+  // A place given by hand was never offered: there is no offer here to wait for an answer.
+  if (app?.via === "hand") return true;
   const outcome = app?.result?.outcome ?? null;
   if (outcome === "withdrawn") return false;
   if (outcome !== "accept") return true;
