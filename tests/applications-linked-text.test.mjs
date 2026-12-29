@@ -852,8 +852,8 @@ const BUILT = new Map([
   [
     "src/app/(public)/apply/[roundId]/[intakeId]/page.tsx",
     {
-      built: ["startedHref", "there"],
-      from: "the link to an application's own page, built on the server from the term and course ids in the address (encoded) and a fixed path, never from stored text",
+      built: ["page.href", "startedHref", "there"],
+      from: "the link to an application's own page, or (page.href, from loadApplyPage) to the person's own page for a place the apply page shows them, each built on the server from the term and course ids in the address (encoded) and a fixed path, never from stored text",
     },
   ],
   [
