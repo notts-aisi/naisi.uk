@@ -1496,6 +1496,23 @@
     margin: 0;
   }
 
+  /* Beside the sections the list is never taller than the window less the
+     space above and below it: a long week scrolls inside the list's own box,
+     so once the list has reached the top of the window no row of it is off
+     the screen. Its rows are buttons, so the keyboard reaches every one, and
+     the box (and the page, before the list has reached the top) scrolls it
+     into view clear of the edges, so its focus ring shows whole; a wheel that
+     reaches either end goes on to the page. */
+  .sectionsNav > .thisWeek {
+    max-height: calc(100vh - 2 * var(--space-6));
+    max-height: calc(100dvh - 2 * var(--space-6));
+    overflow-y: auto;
+  }
+
+  .sectionsNav .sectionRow {
+    scroll-margin-block: var(--space-3);
+  }
+
   .sectioned > .main {
     grid-area: main;
     margin: 0;
@@ -1541,6 +1558,12 @@
   .sectionRow[aria-current="true"] {
     background: var(--color-surface-hover, var(--color-bg));
     box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+
+  /* The row of the section on show keeps the focus ring when it has focus:
+     the line above would otherwise take its place. */
+  .sectionRow[aria-current="true"]:focus-visible {
+    box-shadow: var(--focus-ring), inset 0 0 0 1px var(--color-border-strong);
   }
 }
 
