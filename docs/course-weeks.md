@@ -1025,12 +1025,16 @@ from the Weeks tab's "See it as" (where the old preview address forwards).
   the page and gone on reload, and nothing says it was saved.
   `tests/see-as-writes-by-construction.test.mjs` holds the class: nothing the
   pages run in the browser imports the Firebase client or the Admin SDK,
-  reaches the app's client handle, names `fetch`, `XMLHttpRequest`,
-  `sendBeacon`, `WebSocket` or `EventSource`, or carries `"use server"`; and
-  nothing the pages, `src/features/courses/seeItAs/` or
-  `src/lib/courses/seeItAs/` import, at any depth, imports a person's store,
-  but for named limits and ids. Its own self-test puts each way round it back
-  in memory and holds that it is found.
+  reaches the app's client handle, sends, loads or keeps anything (`fetch`
+  in any form, a beacon, a socket, an image or a frame, a navigation built
+  in code, a worker, the browser's storage but one banner's dismissal, a
+  dynamic import it cannot read), or carries `"use server"`; and nothing the
+  pages, `src/features/courses/seeItAs/` or `src/lib/courses/seeItAs/`
+  import, at any depth, imports a person's store (every module under
+  `src/lib/firestore/` is classified a person's or nobody's there) but for
+  named limits and ids, calls another route's handler, or reads a collection
+  not listed for the module that reads it. Its own self-test puts each way
+  round it back in memory and holds that it is found.
 - **The sealed predictions card** is the one a reader who has sealed nothing
   meets on the week (`src/lib/courses/seeItAs/predictions.ts`, through the
   member's own `viewFor` and the card's own clock for the chosen group);
