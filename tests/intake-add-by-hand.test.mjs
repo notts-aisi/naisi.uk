@@ -652,6 +652,8 @@ describe("2. every reader of a place given by hand", () => {
     for (const who of ["tess", "zach"]) {
       // The one list every chase begins from, and Remind everyone's candidates.
       const loaded = await reviewWorld.loadWorld(world.db, TERM, INTAKE);
+      const tempted = loaded.applications.find((app) => app.uid === "ines");
+      assert.deepEqual([applyModel.isReviewable(tempted), tempted.result.replyBy, loaded.decisions.get("ines")?.sent.at(-1)?.outcome], [true, "2027-01-29", "accept"], "read as an offer nobody answered, but for via");
       assert.deepEqual(chaseRead.waitingOf(as(who), loaded).map((each) => each.app.uid), ["bea"], who);
       const candidates = await chaseRead.remindCandidates(world.db, await chaseRead.readWaiting(world.db, as(who), loaded), NOW);
       assert.deepEqual(candidates.map((each) => each.uid), ["bea"], who);
