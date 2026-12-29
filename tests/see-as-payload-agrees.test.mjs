@@ -20,6 +20,10 @@
  *  3. Somebody with a place before groups go out, on a course whose week 1
  *     opens to them: a holder through week 1's door, against "See it as"
  *     somebody with a place and no group yet.
+ *  4. The sealed predictions card, on the week it is sealed in and the week
+ *     it opens in, before and after the session it waits on: Chloe's own card
+ *     (nothing answered) and Rahul's, against "See it as" a participant and
+ *     a facilitator of Group B. The same, field for field.
  *
  * A change to what the overview hands a reader, or to how "See it as" builds
  * it, that is not one of the listed fields fails here.
@@ -28,6 +32,8 @@ import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { RUN as GROUP_RUN, groupSeed, makeGroupWorld } from "./lib/groupPublishedWorld.mjs";
+import { COURSE } from "./lib/hubAttendanceWorld.mjs";
+import { STORED_CARD } from "./lib/sealedPredictionsWorld.mjs";
 import { B, NOW, RUN, makeWeekBlocksPageWorld, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
@@ -37,6 +43,8 @@ const w = await makeWeekBlocksPageWorld("__seeAsAgrees");
 const { world, call, loadTs, routes } = w;
 const { readSeeAsRun } = await loadTs(join("lib", "courses", "seeItAs", "run.ts"));
 const { seeAsPayload } = await loadTs(join("lib", "courses", "seeItAs", "payload.ts"));
+const { seeAsPredictions } = await loadTs(join("lib", "courses", "seeItAs", "predictions.ts"));
+const { ownPredictionsView } = await loadTs(join("lib", "courses", "predictions", "own.ts"));
 
 /** Week 5, written in sections and published, so the payload carries a week in sections beside the others. */
 function seed() {
@@ -102,9 +110,12 @@ const PARTICIPANT_DIFFERS = {
   "groups.*.calendar.nextSession.meetingUrl": "the next session's link on the list of the reader's groups, never handed over",
 };
 
+/**
+ * A facilitator's seat is compared whole (its role, status, group and the week it began are the same as "See it
+ * as" draws them); what differs is what names them among the group's facilitators.
+ */
 const FACILITATOR_DIFFERS = {
-  ...PARTICIPANT_DIFFERS,
-  enrolment: "their own seat on the run, as the facilitators' route wrote it for them",
+  ...Object.fromEntries(Object.entries(PARTICIPANT_DIFFERS).filter(([field]) => !field.startsWith("enrolment."))),
   "group.facilitatorNames": "their own name is left out of their own group's facilitators; \"See it as\" is nobody, so it names them all",
   "groups.*.facilitatorNames": "the same names on the list of the reader's groups, their own left out of theirs",
   askToSwap: "who they ask to swap a pack or a case leaves themselves out; \"See it as\" names every facilitator of the group",
@@ -145,6 +156,7 @@ describe("2. a facilitator with nothing done, and \"See it as\" a facilitator of
     const real = await overviewOf("rahul");
     assert.ok(real.access.isFacilitator && real.groups.length === 1 && real.groups[0].id === B, "Rahul does not run Group B alone");
     const drawn = await seeAs("facilitator", B);
+    assert.equal(drawn.enrolment?.role, "facilitator");
     assert.deepEqual(without(drawn, Object.keys(FACILITATOR_DIFFERS)), without(real, Object.keys(FACILITATOR_DIFFERS)));
     // "See it as" names every facilitator of the group; Rahul's own page leaves him out, and names the rest the same.
     assert.equal(drawn.group.facilitatorNames.length, real.group.facilitatorNames.length + 1);
@@ -189,3 +201,45 @@ describe("3. somebody holding a place before groups go out, and \"See it as\" a 
     }
   });
 });
+
+describe("4. the sealed predictions card, on its two weeks, and \"See it as\" a participant and a facilitator of the same group", () => {
+  const view = async (who, n) => {
+    world.course = true;
+    try {
+      return structuredClone(await ownPredictionsView(world.courseDb, w.sessionOf(who), RUN.agi, n, new Date()));
+    } finally {
+      world.course = false;
+    }
+  };
+  const drawn = async (role, n) => {
+    world.course = true;
+    try {
+      const run = await readSeeAsRun(world.courseDb, RUN.agi);
+      return structuredClone(await seeAsPredictions(world.courseDb, run, role, run.groups.find((each) => each.id === B), n, new Date()));
+    } finally {
+      world.course = false;
+    }
+  };
+
+  test("the same card, field for field, sealed in week 5 and opened in week 6, before and after Group B's session", async () => {
+    world.db.poke(`courses/${COURSE.agi}`, { predictionCard: { ...structuredClone(STORED_CARD), sealWeek: 5, openWeek: 6 } });
+    world.db.poke(`courseRuns/${RUN.agi}/weeks/w06`, { published: true });
+    let compared = 0;
+    for (const at of [NOW, new Date("2026-12-08T21:00:00Z")]) {
+      mock.timers.setTime(at.getTime());
+      for (const n of [5, 6]) {
+        for (const [who, role] of [["chloe", "participant"], ["rahul", "facilitator"]]) {
+          const real = await view(who, n);
+          assert.ok(real, `${who} has no card on week ${n}`);
+          assert.deepEqual(await drawn(role, n), real, `${role}, week ${n}, ${at.toISOString()}`);
+          compared += 1;
+        }
+      }
+    }
+    assert.equal(compared, 8);
+    // A week that holds neither card holds none in either.
+    assert.equal(await view("chloe", 3), null);
+    assert.equal(await drawn("participant", 3), null);
+  });
+});
+

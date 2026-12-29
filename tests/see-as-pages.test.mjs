@@ -25,12 +25,19 @@
  *     course, week 1 is not open to them before groups go out: one line).
  *  3. NOTHING LEAVES THE PAGE: each page drawn and pressed with `fetch`
  *     failing the test on any call and the browser's database writes
- *     recorded: a box typed in, a reading ticked, the written answer sent and
- *     a task finished. Each shows as it would; nothing is called, nothing is
- *     written, nothing says "Saved"; drawn again from nothing, it is all gone.
+ *     recorded: a box typed in, a reading ticked, the written answer sent, a
+ *     task finished and the sealed predictions card sealed. Each shows as it
+ *     would; nothing is called, nothing is written, nothing says "Saved";
+ *     drawn again from nothing, it is all gone.
  *  4. A COURSE WITH NO GROUPS YET: every reader in a group still opens, with
  *     the group's facts empty, one staff line where the session would be, and
  *     each section due in its words with no day, by the course's own time.
+ *  5. START HERE AND THE GLOSSARY, for each reader, behind the same gate.
+ *  6. THE WAYS IN: "See it as" on the member's own pages, for an admin and the
+ *     course's lead only.
+ *  7. ON A STAFF MEMBER'S OWN WEEK PAGE: the line that says what it leaves
+ *     out, and "Other weeks" (for staff, every week either side there is).
+ *  8. THE SEALED PREDICTIONS CARD, as a reader who has sealed nothing meets it.
  */
 import { after, before, beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -46,6 +53,7 @@ import { COURSE } from "./lib/hubAttendanceWorld.mjs";
 import { B, NOW, RUN, makeWeekBlocksPageWorld, textOf } from "./lib/weekBlocksPageWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 import { glossaryDoc, startHereDoc } from "./lib/guideFixture.mjs";
+import { STORED_CARD } from "./lib/sealedPredictionsWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -62,6 +70,11 @@ const SeeAs = {
 const guideWords = await loadTs(join("lib", "courses", "guide", "words.ts"));
 const words = await loadTs(join("lib", "courses", "seeItAs", "words.ts"));
 const memberWords = await loadTs(join("lib", "courses", "memberPageWords.ts"));
+const predictionWords = await loadTs(join("lib", "courses", "predictions", "words.ts"));
+
+/** The course's sealed predictions card, filled in and sealed in week 5, opened in week 6. */
+const sealedInWeekFive = () =>
+  world.db.poke(`courses/${COURSE.agi}`, { predictionCard: { ...structuredClone(STORED_CARD), title: "MY LAMP CARD (sealed until week 6)", sealWeek: 5, openWeek: 6 } });
 
 const ROLES = ["participant", "facilitator", "co-facilitator", "no-group"];
 
@@ -243,6 +256,43 @@ describe("2. each reader, as the member's own page draws them", () => {
   test("a week written before blocks is not drawn here, and says so", async () => {
     assert.ok((await drawn("zach", "participant", 4)).text.includes(words.olderWeekWords(4)));
   });
+
+  test("the session card is the member's own card as drawn, but for what can be pressed, now and the morning after", async () => {
+    // The card in "See it as" is drawn apart from the member's (whose parts send their own requests); this holds the
+    // two to one drawing, so a change to the member's card that "See it as" does not follow fails here.
+    const card = (html) => {
+      const found = html.match(/<section class="ticket[^"]*" aria-label="Your next session">[\s\S]*?<\/section>/);
+      assert.ok(found, "no session card");
+      return found[0].replace(/<div class="ticketActions">[\s\S]*?<\/div>/, "").replace(/<div class="ticketFoot">[\s\S]*?<\/div>/, "");
+    };
+    for (const at of [NOW, new Date("2026-11-18T09:00:00Z")]) {
+      mock.timers.setTime(at.getTime());
+      const own = card((await w.weekPage("chloe", 5)).html);
+      const seen = card((await drawn("zach", "participant", 5, { group: B })).html);
+      assert.equal(seen, own, at.toISOString());
+      assert.ok(!/<button|<a /.test(seen), "something on the card in See it as can be pressed");
+    }
+  });
+
+  test("a group with its own copy of the week is drawn its copy; another group, the run's week", async () => {
+    const copy = { ...world.db.read(`courseRuns/${RUN.agi}/weeks/w05`), title: "Group B's own week five", forkedAt: NOW, forkedByUid: "rahul" };
+    world.db.seed(`courseGroups/${B}/weeks/w05`, copy);
+    for (const role of ["participant", "facilitator"]) {
+      const own = await drawn("zach", role, 5, { group: B });
+      assert.ok(own.text.includes("Group B's own week five"), `${role}: ${own.text.slice(0, 400)}`);
+    }
+    const other = await drawn("zach", "participant", 5);
+    assert.ok(other.text.includes("Week five in sections") && !other.text.includes("Group B's own week five"), other.text.slice(0, 400));
+  });
+
+  test("the course's name at the top and the way to progress are drawn and lead nowhere: those pages have no See it as", async () => {
+    const { text, html } = await drawn("zach", "participant", 5, { group: B });
+    assert.ok(text.includes("See your progress week by week"), "the way to progress is not drawn");
+    for (const href of [`href="/learn/${RUN.agi}"`, `href="/learn/${RUN.agi}/progress"`, 'href="/learn"']) assert.ok(!html.includes(href), `${href} leaves See it as`);
+    // The member's own page keeps both links.
+    const own = await w.weekPage("chloe", 5);
+    assert.ok(own.html.includes(`href="/learn/${RUN.agi}"`) && own.html.includes(`href="/learn/${RUN.agi}/progress"`));
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -423,6 +473,36 @@ describe("3. nothing typed, ticked, sent or finished in See it as leaves the pag
     });
   }
 
+  test("the sealed predictions card: an answer typed and the card sealed, all in the page", async () => {
+    sealedInWeekFive();
+    const before = everything();
+    const page = await handDrawn("participant", 5);
+    const number = page.elements().find((el) => el.type === "input" && el.props.type === "number");
+    assert.ok(number, "no number box on the card");
+    number.props.onChange({ currentTarget: { value: "35" }, target: { value: "35" } });
+    await page.settle();
+    page.elements().find((el) => el.type === "input" && el.props.type === "number").props.onBlur();
+    await page.settle();
+    const press = (words) => {
+      const button = page.elements().find((el) => el.type === "button" && JSON.stringify(el.children).includes(words));
+      assert.ok(button && !button.props.disabled, `no ${words} to press`);
+      button.props.onClick();
+    };
+    press(predictionWords.SEAL_BUTTON);
+    await page.settle();
+    press(predictionWords.SEAL_YES);
+    await page.settle();
+    assert.ok(page.text().includes("Sealed on") && !page.text().includes(predictionWords.SEAL_BUTTON), page.text());
+    assert.ok(!page.text().includes("35%"), "a sealed card hands its answers back");
+    assert.deepEqual(fetched, [], "a request was made");
+    assert.deepEqual(browser.writes, [], "the browser's database was reached");
+    assert.equal(everything(), before, "the database changed");
+    // Drawn again from nothing: unsealed, and empty.
+    const again = await handDrawn("participant", 5);
+    assert.ok(again.text().includes(predictionWords.SEAL_BUTTON), "the seal survived a reload");
+    assert.equal(again.elements().find((el) => el.type === "input" && el.props.type === "number").props.value, "");
+  });
+
   test("the bar's choices are links, and the group is chosen by going to its address; nothing is fetched", async () => {
     const page = await handDrawn("participant", 3);
     const select = page.elements().find((el) => el.type === "select");
@@ -592,9 +672,8 @@ describe("7. on the member's own week page: one line for staff who do not take p
       assert.ok(!text.includes(words.STAFF_NO_GROUP_LINE));
     }
     const sections = await w.weekPage("zach", 5);
-    // Week 4 is published; week 6 has no page: only week 4 is listed, by its number and title.
-    assert.ok(sections.text.includes(`${words.OTHER_WEEKS} Week 4 Week 4 readings`), sections.text);
-    assert.ok(!/Other weeks[^]*Week 6/.test(sections.text.slice(sections.text.indexOf(words.OTHER_WEEKS), sections.text.indexOf(words.OTHER_WEEKS) + 80)));
+    // Week 4 is published; week 6 is not, and staff open it: both are listed, by title and number, week 6 marked.
+    assert.ok(sections.text.includes(`${words.OTHER_WEEKS} Week 4 readings Week 4 Week 6 readings Week 6 Unpublished`), sections.text);
     // A week with its own This week keeps its old layout: no column on the right.
     assert.ok(!(await w.weekPage("zach", 3)).text.includes(words.OTHER_WEEKS));
   });
@@ -619,11 +698,67 @@ describe("7. on the member's own week page: one line for staff who do not take p
     for (const line of [words.STAFF_NO_PLACE_LINE, words.STAFF_NO_GROUP_LINE]) assert.ok(!rahul.text.includes(line));
   });
 
-  test("Other weeks lists only a week the reader can open, by the page's own read of it", async () => {
+  test("Other weeks: for somebody taking part, only a week open to them; for staff, every week either side there is, marked when unpublished", async () => {
+    // CHANGED ON PURPOSE: staff open every week there is, so a week not published yet is listed for them, marked as
+    // the page's own head marks it, rather than left out and the column left blank.
     world.db.poke(`courseRuns/${RUN.agi}/weeks/w04`, { published: false });
-    for (const who of ["chloe", "zach"]) {
-      const { text } = await w.weekPage(who, 5);
-      assert.ok(!text.includes(words.OTHER_WEEKS), `${who}: ${text.slice(text.indexOf("Other"), text.indexOf("Other") + 60)}`);
+    const chloe = await w.weekPage("chloe", 5);
+    assert.ok(!chloe.text.includes(words.OTHER_WEEKS), chloe.text.slice(chloe.text.indexOf("Other"), chloe.text.indexOf("Other") + 60));
+    const zach = await w.weekPage("zach", 5);
+    assert.ok(zach.text.includes(`${words.OTHER_WEEKS} Week 4 readings Week 4 Unpublished Week 6 readings Week 6 Unpublished`), zach.text);
+    assert.ok(zach.html.includes(`href="/learn/${RUN.agi}/weeks/4"`), "the unpublished week is not a way to it");
+  });
+
+  test("staff with no week either side and no session card: no right-hand column at all, rather than a blank one", async () => {
+    // Weeks 4 and 6 taken away: week 5 has no week either side.
+    for (const id of ["w04", "w06"]) {
+      await world.db.collection("courseRuns").doc(RUN.agi).collection("weeks").doc(id).delete();
+      assert.equal(world.db.read(`courseRuns/${RUN.agi}/weeks/${id}`), undefined);
     }
+    const zach = await w.weekPage("zach", 5);
+    assert.ok(!zach.text.includes(words.OTHER_WEEKS), zach.text);
+    assert.match(zach.html, /class="sectioned noSide"/, "a blank right-hand column");
+    // Somebody taking part keeps the page as it was.
+    assert.doesNotMatch((await w.weekPage("chloe", 5)).html, /noSide/);
+  });
+
+  test("an admin who is also named a facilitator of the run, with no group: the facilitator's line, carrying See it as", async () => {
+    world.db.poke(`courseRuns/${RUN.agi}`, { runFacilitatorUids: ["zach"] });
+    const { text, html } = await w.weekPage("zach", 5);
+    assert.equal(count(text, words.STAFF_NO_GROUP_LINE), 1, text);
+    assert.ok(!text.includes(words.STAFF_NO_PLACE_LINE), text);
+    assert.equal(count(html, `href="/see-as/${RUN.agi}/participant/weeks/5"`), 1);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 8. The sealed predictions card
+// ---------------------------------------------------------------------------
+
+describe("8. the sealed predictions card, as a reader who has sealed nothing meets it", () => {
+  test("on the week it is sealed in: drawn open to fill in for a participant, a co-facilitator and a facilitator of the group", async () => {
+    sealedInWeekFive();
+    for (const role of ["participant", "co-facilitator", "facilitator"]) {
+      const { text } = await drawn("zach", role, 5, { group: B });
+      for (const words of [predictionWords.PREDICTIONS_HEADING, "MY LAMP CARD", predictionWords.SEAL_BUTTON]) assert.ok(text.includes(words), `${role}: no ${words}`);
+    }
+  });
+
+  test("not on a week that holds no card, not for a place with no group yet, and not on a course with none", async () => {
+    sealedInWeekFive();
+    assert.ok(!(await drawn("zach", "participant", 3, { group: B })).text.includes(predictionWords.PREDICTIONS_HEADING));
+    world.db.poke(`courseRuns/${RUN.agi}`, { groupsGoOutOn: "2026-12-31" });
+    const none = await drawn("zach", "no-group", 5);
+    assert.ok(!none.text.includes(predictionWords.PREDICTIONS_HEADING), none.text);
+    world.db.poke(`courses/${COURSE.agi}`, { predictionCard: null });
+    assert.ok(!(await drawn("zach", "participant", 5, { group: B })).text.includes(predictionWords.PREDICTIONS_HEADING));
+  });
+
+  test("on a course with no groups: a participant meets it by the run's own calendar; a facilitator with no group runs none and has none", async () => {
+    sealedInWeekFive();
+    for (const path of world.db.paths()) if (path.startsWith("courseGroups/") && path.split("/").length === 2) world.db.poke(path, { archived: true });
+    assert.ok((await drawn("zach", "participant", 5)).text.includes(predictionWords.SEAL_BUTTON));
+    assert.ok(!(await drawn("zach", "facilitator", 5)).text.includes(predictionWords.PREDICTIONS_HEADING));
+  });
+});
+

@@ -257,7 +257,7 @@ const READS_WITHOUT_A_LIST = new Map([
       why:
         "Reads the run's groups only to find the ones the caller facilitates, for whether a written answer is theirs to " +
         "write and who gives feedback on it: it answers one answer, never a list of groups. A programme's page reaches " +
-        "it through Preview as a fellow, which draws the member's week page with nothing that can be pressed.",
+        "it through the week page's live writes (memberWritesLive.tsx), which the Attendance tab draws a group's shared notes inside, and which name every route the week page sends.",
     },
   ],
   [
@@ -265,8 +265,8 @@ const READS_WITHOUT_A_LIST = new Map([
     {
       why:
         "Week 1's door reads the run's groups only to ask whether the caller facilitates a live one: it answers whether " +
-        "week 1 is open to one person, never a list of groups. A programme's page reaches it through Preview as a " +
-        "fellow, by way of the routes the member's week page sends.",
+        "week 1 is open to one person, never a list of groups. A programme's page reaches it by way of the routes " +
+        "named by the week page's live writes (memberWritesLive.tsx), which the Attendance tab draws a group's shared notes inside, and which name every route the week page sends.",
     },
   ],
   [
@@ -275,7 +275,7 @@ const READS_WITHOUT_A_LIST = new Map([
       why:
         "Reads the run's groups only to find the ones the caller facilitates and the caller's own, for whether a fill-in " +
         "box is theirs to write and who reads it: it answers one box, never a list of groups. A programme's page reaches " +
-        "it through Preview as a fellow, which draws the member's week page with nothing that can be pressed.",
+        "it through the week page's live writes (memberWritesLive.tsx), which the Attendance tab draws a group's shared notes inside, and which name every route the week page sends.",
     },
   ],
   [
@@ -284,7 +284,7 @@ const READS_WITHOUT_A_LIST = new Map([
       why:
         "Reads the run's groups only to find the ones the caller facilitates and the caller's own, whose session says " +
         "whether a pick is still open: it answers one person's pick or ready mark, never a list of groups. A programme's " +
-        "page reaches it through Preview as a fellow, which draws the member's week page with nothing that can be pressed.",
+        "page reaches it through the week page's live writes (memberWritesLive.tsx), which the Attendance tab draws a group's shared notes inside, and which name every route the week page sends.",
     },
   ],
   [
@@ -293,7 +293,7 @@ const READS_WITHOUT_A_LIST = new Map([
       why:
         "Reads the run's groups only to find the caller's own group and the ones they facilitate, for whether they have " +
         "a predictions card and when its two weeks open to them: it answers one person's own card, never a list of " +
-        "groups. A programme's page reaches it through Preview as a fellow, by way of the member's week page's shell.",
+        "groups. A programme's page reaches it by way of the predictions route, named by the week page's live writes (memberWritesLive.tsx), which the Attendance tab draws a group's shared notes inside, and which name every route the week page sends.",
     },
   ],
   [
@@ -302,7 +302,7 @@ const READS_WITHOUT_A_LIST = new Map([
       why:
         "Reads the run's groups only to find the ones the caller facilitates, for whether a reflection box is theirs " +
         "and who reads it: it answers one reflection, never a list of groups. A programme's page reaches it through " +
-        "Preview as a fellow, which draws the member's week page with nothing that can be pressed.",
+        "the week page's live writes (memberWritesLive.tsx), which the Attendance tab draws a group's shared notes inside, and which name every route the week page sends.",
     },
   ],
   [
