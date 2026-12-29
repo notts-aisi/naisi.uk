@@ -1063,10 +1063,13 @@ is `stillShown.ts` beside it.
   answers kept with the people who wrote them", then "New title" when the
   title changed). History lists it, compares it and restores the week before
   it as for any other save. The record keeps the week's summary
-  (`weekSummary`), and so does the week as found that the Save stores first,
-  so a restore of either brings the summary back; a record without one (made
-  before this, or by an edit in place, a paste, or the week's settings)
-  leaves the summary as it is. A week of the plan with no page gets its page
+  (`weekSummary`). A Save that changes the title or the summary keeps the
+  ones it replaces too, whatever saved the week before: the newest record
+  holds them, or the week as it stood is stored first with them ("The week
+  as it stood, with the title and summary this save replaced"), so a restore
+  of the record before the Save always brings them back. A record without a
+  summary (made before this, or by an edit in place, a paste, or the week's
+  settings) leaves the summary as it is. A week of the plan with no page gets its page
   from its first Save, unpublished. Nobody is emailed: the page may offer
   "Tell people about it?" afterwards, which words an editor's record as the
   whole week updated. Who may: an admin, or the lead of the programme or
@@ -1097,9 +1100,13 @@ is `stillShown.ts` beside it.
   (any tick, rating, comment or note on a source, any answer, any
   facilitator's note), and picks, cases, ready marks and pairs besides. The
   question lists each block with its kind, its title or first words and how
-  many people, never who; the mark is made from exactly that list, and the
-  server works it out again at every Save, so a list that changed meanwhile,
-  or a different set of blocks with the same total, asks again. Moving a
+  many people, never who; the mark is made from exactly that list (and which
+  things inside each block, by id), and the server works it out again at
+  every Save, so a list that changed meanwhile, or another set of blocks or
+  things with the same counts, asks again. Where a pick or a case given stops
+  showing in a block that stays, its line says a new pick (or a case given
+  again) there replaces theirs, since a restore would then bring back the new
+  one. Moving a
   block, a source, a prompt, a fill-in box or a checklist item loses
   nothing (each is found by its own id) and asks nothing.
 - **What is kept.** Nothing is deleted. Ticks, ratings, comments and notes
@@ -1111,7 +1118,7 @@ is `stillShown.ts` beside it.
   them; a restore of the version before the Save brings the week back with
   its ids, and everything shows and counts again. One thing can change in
   between: a person (or the draw) can set a new pick or case in a block that
-  stayed, which replaces the one held there.
+  stayed, which replaces the one held there, and the question says so.
 - **What is refused,** and nothing written: a week somebody else holds
   (naming them); a week whose blocks, title or summary changed since the
   editor opened it (naming who changed it and when, from the newest record of
@@ -1124,4 +1131,8 @@ is `stillShown.ts` beside it.
   somebody has written in changed between one box and labelled boxes,
   because the answer keeps one shape at a time and their words would not
   survive their next save (add a new written answer and take the old one
-  out instead).
+  out instead). That one is checked again inside the save's transaction, so
+  a first word typed while the Save is on its way is seen. The question's
+  other counts are read just before the save, as the paste reads its own: an
+  answer landing in that moment is kept like everything else and comes back
+  on a restore.
