@@ -75,7 +75,7 @@ const R = {
 };
 const { settingsFingerprint } = await loadTs(join("lib", "courses", "weekSettings", "model.ts"));
 const { weekItems } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
-const { EDIT_REFUSAL, LOCK_WORDS, NOTICE_LETTERS, SAVE_WORDS, TELL_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
+const { EDIT_REFUSAL, HISTORY_WORDS, LOCK_WORDS, NOTICE_LETTERS, SAVE_WORDS, TELL_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
 const { TITLE_EMPTY } = await loadTs(join("lib", "courses", "weekSettings", "words.ts"));
 const { saveMarkOf } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
 
@@ -874,9 +874,23 @@ describe("5. the one question", () => {
     assert.equal(asked.status, 409, JSON.stringify(asked.body));
     assert.equal(
       asked.body.error,
-      "Saving takes out what somebody has answered in one block: a prompt of the reflection “Pick a question you care about. What is its base…” (1 person). " +
-        "Their answer is kept and comes back if you restore the version before this save from History.",
+      "Saving stops showing what somebody has done or been given in one block: a prompt of the reflection “Pick a question you care about. What is its base…” (1 person). " +
+        "It is all kept, and comes back if you restore the version before this save from History.",
     );
+  });
+
+  test("a yes for one thing inside a block never carries a Save that takes out another with the same count", async () => {
+    // Somebody also wrote in the reflection's second prompt: each prompt has one person.
+    world.db.seed(`courseExerciseResponses/${RUN.agi}__kofi__w03__rp-2`, { runId: RUN.agi, uid: "kofi", weekId: "w03", exerciseId: "rp-2", kind: "reflection", text: "It is rarer." });
+    const first = await save("zach", (held) => blockIn(held.blocks, "rs-1").prompts.splice(0, 1));
+    assert.deepEqual([first.status, first.body.total], [409, 1]);
+    const before = everything();
+    const second = await save("zach", (held) => blockIn(held.blocks, "rs-1").prompts.splice(1, 1), { extra: { confirmTakesOut: first.body.confirm } });
+    assert.equal(second.status, 409, "a yes to the first prompt takes out the second");
+    assert.equal(second.body.error, SAVE_WORDS.countChanged);
+    assert.deepEqual(second.body.takesOut.map((row) => [row.blockId, row.change, row.people]), [["rs-1", "items", 1]]);
+    assert.notEqual(second.body.confirm, first.body.confirm);
+    assert.equal(everything(), before);
   });
 });
 
@@ -1009,7 +1023,10 @@ describe("9. the paste, the Change panel and restore keep working after a Save",
     const compared = await ask("zach", R.compare.GET, { ...at(), saveId: "s000002" });
     const restore = await ask("zach", R.restore.POST, { ...at(), saveId: "s000002" }, { body: { base: compared.body.restore.base, confirmAnswers: compared.body.restore.answers } });
     assert.equal(restore.status, 200, JSON.stringify(restore.body));
-    assert.deepEqual(historyOf().map((row) => row.kind), ["found", "editor", "edit", "paste", "restore"]);
+    // The restore brings back the editor's title and summary; the paste's record kept no summary, so the
+    // week as it stood (the paste's title, the summary then) is stored first, where a restore finds it.
+    assert.deepEqual(historyOf().map((row) => row.kind), ["found", "editor", "edit", "paste", "found", "restore"]);
+    assert.equal(historyOf().at(-2).summary, HISTORY_WORDS.settingsFound);
   });
 });
 
@@ -1081,17 +1098,45 @@ describe("11. the summary a Save writes is kept in the history, and a restore br
       blockIn(held.blocks, "tx-before").heading = "Before you come";
     });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    assert.deepEqual(historyOf().map((row) => [row.kind, row.weekSummary ?? null]), [
-      ["found", null],
-      ["edit", null],
-      ["editor", "The editor's own summary."],
+    // The edit's record kept no summary, so the Save stores the week as it stood first, with the
+    // summary it replaces, though its blocks are the edit's: that summary is never in no record.
+    assert.deepEqual(historyOf().map((row) => [row.kind, row.weekSummary ?? null, row.summary]), [
+      ["found", null, HISTORY_WORDS.firstFound],
+      ["edit", null, historyOf()[1].summary],
+      ["found", "Base rates and calibration.", HISTORY_WORDS.settingsFound],
+      ["editor", "The editor's own summary.", historyOf()[3].summary],
     ]);
+    assert.equal(historyOf()[2].fingerprint, historyOf()[1].fingerprint, "the same blocks as the edit's record");
     const back = await restore("s000002");
     assert.equal(back.status, 200, JSON.stringify(back.body));
     assert.equal(blockIn(stored().blocks, "tx-before").heading, "Before the session", "the blocks of the version, back");
-    assert.equal(stored().summary, "The editor's own summary.", "the summary left as it is");
+    assert.equal(stored().summary, "The editor's own summary.", "a version with no summary leaves the summary as it is");
+    assert.equal((await restore("s000003")).status, 200);
+    assert.equal(stored().summary, "Base rates and calibration.", "the summary the editor's Save replaced, back");
     assert.equal((await restore("s000001")).status, 200);
-    assert.equal(stored().summary, "The editor's own summary.");
+    assert.equal(stored().summary, "Base rates and calibration.", "and a version with none leaves it");
+  });
+
+  test("whatever saved the week before (its settings, a paste), the title and summary an editor's Save replaces are always in a record a restore brings back", async () => {
+    // The week's settings change the summary: their records keep no summary.
+    const doc = stored();
+    const settings = { title: doc.title, summary: "Set on the week's settings.", pitching: doc.pitching === true, questions: doc.questions ?? [] };
+    const base = settingsFingerprint({ ...settings, summary: doc.summary });
+    assert.equal((await ask("claudia", R.settings.PUT, at(), { body: { base, ...settings } })).status, 200);
+    const saved = await save("zach", (held) => {
+      held.title = "A title of the editor's";
+      held.summary = "A summary of the editor's.";
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const before = historyOf().at(-2);
+    assert.deepEqual([before.kind, before.title, before.weekSummary], ["found", "How sure are you?", "Set on the week's settings."]);
+    const back = await restore(before.id);
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.deepEqual([stored().title, stored().summary], ["How sure are you?", "Set on the week's settings."]);
+    // A Save that leaves the title and summary as they are stores no such record.
+    const count = historyOf().length;
+    assert.equal((await save("zach", (held) => (blockIn(held.blocks, "tx-before").heading = "Before you come"))).status, 200);
+    assert.equal(historyOf().length, count + 1, "one record, the Save's own");
   });
 });
 
@@ -1129,12 +1174,13 @@ describe("12. a Save asks before anything a person made would stop being shown w
     const asked = await save("zach", move);
     assert.equal(asked.status, 409, JSON.stringify(asked.body));
     assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.people, row.line]), [
-      ["co-2", "moved", 1, "a pack of the choice of packs “one short guide that fits you”, now in another block (1 person)"],
+      ["co-2", "moved", 1, "a pack of the choice of packs “one short guide that fits you”, now in another block (1 person; a new pick in this block replaces theirs)"],
     ]);
     assert.equal(
       asked.body.error,
-      "Saving takes out what somebody has answered in one block: a pack of the choice of packs “one short guide that fits you”, now in another block (1 person). " +
-        "Their answer is kept and comes back if you restore the version before this save from History.",
+      "Saving stops showing what somebody has done or been given in one block: " +
+        "a pack of the choice of packs “one short guide that fits you”, now in another block (1 person; a new pick in this block replaces theirs). " +
+        "It is all kept, and comes back if you restore the version before this save from History.",
     );
     assert.deepEqual((await picksOf("kofi")).packs, { "co-2": "pk-4" }, "Keep: Kofi's pick still shows");
     const outside = outsideTheWeek();
@@ -1176,7 +1222,7 @@ describe("12. a Save asks before anything a person made would stop being shown w
     const asked = await save("zach", move);
     assert.equal(asked.status, 409, JSON.stringify(asked.body));
     assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.people, row.line]), [
-      ["cs-1", "moved", 1, "a case of the talk “Your case study”, now in another block (1 person)"],
+      ["cs-1", "moved", 1, "a case of the talk “Your case study”, now in another block (1 person; a case given again in this talk replaces theirs)"],
     ]);
     const saved = await save("zach", move, { extra: { confirmTakesOut: asked.body.confirm } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
@@ -1241,6 +1287,50 @@ describe("12. a Save asks before anything a person made would stop being shown w
     const saved = await save("zach", (held) => boxes(held, "wa-s1"), { weekId: "w04" });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.equal(blockIn(stored("w04").blocks, "wa-s1").boxes.length, 2);
+  });
+
+  test("a first word typed into a written answer while a Save changing its shape is being saved is read inside the save, which is refused", async () => {
+    const week = await open("zach", "w04");
+    const typed = `courseExerciseResponses/${RUN.agi}__kofi__w04__wa-s1`;
+    // Kofi's first words land after the question was worked out, while the save is in progress.
+    world.db.beforeCommit = () =>
+      world.db.seed(typed, { runId: RUN.agi, uid: "kofi", weekId: "w04", weekNumber: 4, exerciseId: "wa-s1", responseType: "text", text: "Because it can lie.", words: 4 });
+    const pageAndHistory = () => JSON.stringify([stored("w04"), historyOf("w04")]);
+    const before = pageAndHistory();
+    const refused = await save(
+      "zach",
+      (held) => {
+        const answer = blockIn(held.blocks, "wa-s1");
+        answer.boxes = [
+          { id: "wb-new0000001", label: "Your reason", hint: "" },
+          { id: "wb-new0000002", label: "What would change it", hint: "" },
+        ];
+        answer.words = null;
+      },
+      { weekId: "w04", opened: week },
+    );
+    world.db.beforeCommit = null;
+    assert.deepEqual([refused.status, refused.body.error], [409, SAVE_WORDS.answerReshaped(1)]);
+    assert.equal(pageAndHistory(), before, "nothing written");
+    assert.equal(world.db.read(typed).text, "Because it can lie.", "and Kofi's words are there, in the shape he wrote them");
+  });
+
+  test("a pick taken out of a Choose one that stays is warned about as a move is; a pack moved that nobody picked has no warning", async () => {
+    const asked = await save("zach", (held) => {
+      const co2 = blockIn(held.blocks, "co-2");
+      co2.packs = [co2.packs[1], { ...structuredClone(co2.packs[1]), id: "pk-new0000005", name: "Forecasting in teams" }];
+    });
+    assert.equal(asked.status, 409, JSON.stringify(asked.body));
+    assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.line]), [
+      ["co-2", "items", "a pack of the choice of packs “one short guide that fits you” (1 person; a new pick in this block replaces theirs)"],
+    ]);
+    // Ticked but never picked: nothing a new pick would replace.
+    world.db.seed(`courseProgress/${RUN.agi}__chloe__pk-5`, { runId: RUN.agi, uid: "chloe", weekNumber: 3, itemKind: "material", itemId: "pk-5", completed: true, completedAt: T_WROTE });
+    const ticked = await save("zach", (held) => {
+      const co2 = blockIn(held.blocks, "co-2");
+      co2.packs = [co2.packs[0], { ...structuredClone(co2.packs[1]), id: "pk-new0000006", name: "Forecasting in teams" }];
+    });
+    assert.deepEqual(ticked.body.takesOut.map((row) => row.line), ["a pack of the choice of packs “one short guide that fits you” (1 person)"]);
   });
 
   test("a task that no longer asks for a link, or for a short answer, asks by the people who left one; the row is kept", async () => {

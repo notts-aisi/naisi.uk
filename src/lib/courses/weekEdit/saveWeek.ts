@@ -495,12 +495,13 @@ function sourceKindOf(block: { type: string; kind?: unknown }) {
 
 /**
  * The mark of one question's list: each block, how it changes, how many
- * people and how many things inside it. A yes carries it back, so a Save
- * that would now stop showing a different set of blocks, or different
- * counts, is asked again even when the total is the same.
+ * people, and exactly which things inside it (their ids, never shown). A yes
+ * carries it back, so a Save that would now stop showing a different set of
+ * blocks, different things inside one, or different counts, is asked again
+ * even when the total is the same.
  */
-export function confirmMarkOf(rows: ReadonlyArray<Pick<LostRow, "blockId" | "change" | "people" | "items" | "shape">>): string {
-  return fingerprintOf(rows.map((row) => [row.blockId, row.change, row.people, row.items, row.shape]));
+export function confirmMarkOf(rows: ReadonlyArray<Pick<LostRow, "blockId" | "change" | "people" | "items" | "shape" | "ids">>): string {
+  return fingerprintOf(rows.map((row) => [row.blockId, row.change, row.people, row.items, row.shape, row.ids]));
 }
 
 /**
@@ -537,6 +538,7 @@ export function takeOutOf(
       now,
       items: row.items,
       shape: row.shape,
+      repick: row.repick,
     };
     rows.push({ ...line, blockId: block.id, line: SAVE_WORDS.takeOutLine(line) });
   }

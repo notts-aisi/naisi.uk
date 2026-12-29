@@ -1,5 +1,5 @@
 import "server-only";
-import type { Firestore } from "firebase-admin/firestore";
+import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { groupWeekRef } from "@/lib/courses/groupResolve";
 import { liveGroupsOfRun } from "@/lib/courses/weeksTab/load";
 import { instantOf } from "@/lib/courses/writtenAnswers/model";
@@ -201,6 +201,29 @@ export async function readSaveWork(db: Firestore, runId: string, weekId: string,
     work: weekWorkOf(rows.courseProgress, rows.courseExerciseResponses, rows.coursePacksAndCases, weekId, blocks),
     held: heldWorkOf(rows, weekId),
   };
+}
+
+/**
+ * What people have written in some written answers of the week, read INSIDE
+ * a save's transaction (`tx`), for the one check where a word typed after the
+ * question was worked out would be lost: a written answer changed between
+ * one box and labelled boxes (`writtenAnswerReshaped`). One query per answer,
+ * on the run and the answer's id, filtered here to the week; nothing is read
+ * when no answer is asked about. A word that lands meanwhile makes the
+ * transaction run again, or is read. Sets of people; never whose words.
+ */
+export async function heldOnAnswersIn(
+  tx: Transaction,
+  db: Firestore,
+  runId: string,
+  weekId: string,
+  answerIds: readonly string[],
+): Promise<HeldWork> {
+  const snaps = await Promise.all(
+    answerIds.map((id) => tx.get(db.collection("courseExerciseResponses").where("runId", "==", runId).where("exerciseId", "==", id))),
+  );
+  const rows = snaps.flatMap((snap) => rowsOf(snap));
+  return heldWorkOf({ courseProgress: [], courseExerciseResponses: rows, coursePacksAndCases: [], courseMaterialNotes: [], coursePairs: [] }, weekId);
 }
 
 /** Each store the Save's question reads, its rows as stored, by the store's name. */

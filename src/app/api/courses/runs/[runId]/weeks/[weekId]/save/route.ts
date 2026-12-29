@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
-import { blockCounts, readSaveWork, readWeekReach } from "@/lib/courses/weekEdit/counts";
+import { blockCounts, heldOnAnswersIn, readSaveWork, readWeekReach } from "@/lib/courses/weekEdit/counts";
 import { loadEditWeek, weekEditGate } from "@/lib/courses/weekEdit/gate";
 import { listWeekSaves, newestOf } from "@/lib/courses/weekEdit/history";
 import { heldByAnother, heldRefusal, holderNameOf, readHold, weekLockRef } from "@/lib/courses/weekEdit/lock";
@@ -22,7 +22,7 @@ import {
   waitsForYes,
   type TakeOut,
 } from "@/lib/courses/weekEdit/saveWeek";
-import { writtenAnswerReshaped } from "@/lib/courses/weekEdit/stillShown";
+import { answersReshapedBy, writtenAnswerReshaped } from "@/lib/courses/weekEdit/stillShown";
 import { EDIT_REFUSAL, SAVE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -64,7 +64,8 @@ import type { CourseWeekDoc } from "@/lib/firestore/courses";
  *    link that does not say which reading it is, facilitator material (400);
  *  - a written answer's due rule changed once anybody has sent it, and a
  *    written answer somebody has written in changed between one box and
- *    labelled boxes (409);
+ *    labelled boxes (409), the second checked again inside the save, where
+ *    a word typed meanwhile is seen;
  *  - THE ONE QUESTION: anything a person made in the week that would no
  *    longer be shown to them where it was, without the mark the question
  *    came with (409, with the list, the total, the mark and the sentence
@@ -198,6 +199,7 @@ export async function PUT(req: Request, ctx: Params) {
   if (due) return NextResponse.json({ error: EDIT_REFUSAL.dueAfterSent(due.sent) }, { status: 409 });
   const reshaped = writtenAnswerReshaped(stored, next, held);
   if (reshaped) return NextResponse.json({ error: SAVE_WORDS.answerReshaped(reshaped.people) }, { status: 409 });
+  const reshapedIds = answersReshapedBy(stored, next);
 
   // The one question, worked out again from what is stored and what people have done now.
   const takeOut = takeOutOf(stored, next, settled.reminted, held);
@@ -234,6 +236,15 @@ export async function PUT(req: Request, ctx: Params) {
       now,
       reach: reach.saveReach,
       work: { ticks, answers, takenOut },
+      // Words typed into a written answer after the question was worked out would be lost by a change
+      // of its shape: read again inside the transaction, and refused there (a query per such answer).
+      check:
+        reshapedIds.length === 0
+          ? undefined
+          : async (tx) => {
+              const inside = writtenAnswerReshaped(stored, next, await heldOnAnswersIn(tx, db, runId, weekId, reshapedIds));
+              return inside ? { status: 409, body: { error: SAVE_WORDS.answerReshaped(inside.people) } } : null;
+            },
       build: (inside) => {
         // The week as stored now (its title, its summary and its blocks) is the week the Save was worked out on, or nothing is written.
         const asStored = { title: inside.doc?.title ?? "", summary: inside.doc?.summary ?? "", blocks: inside.blocks ?? [] };

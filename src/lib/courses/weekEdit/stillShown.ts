@@ -188,6 +188,22 @@ export const SAVE_STORES: Readonly<Record<string, { read: boolean; why: string }
     read: false,
     why: "a course's saved weeks, copied into a run when it starts; nobody's work is kept against them",
   },
+  worksheets: {
+    read: false,
+    why: "a worksheet in the committee's library, whose items carry ids of the worksheet's own, never ids a course's week mints",
+  },
+  worksheetFolders: {
+    read: false,
+    why: "a folder of the worksheet library, declared beside the worksheets; nothing in it is keyed on an id inside a week",
+  },
+  circulations: {
+    read: false,
+    why: "one sending of a worksheet with its own copy of the worksheet's items and its recipients' answers, keyed by the worksheet's ids, never a week's",
+  },
+  surveyAnswers: {
+    read: false,
+    why: "answers to a survey, keyed by the survey and its own questions; a check-in names a week only by its number, never by an id inside it",
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -272,6 +288,14 @@ export type LostRow = {
   now: BlockType | null;
   /** For "shape" (and "changed" when it is one of them): what changes about how it is answered. */
   shape: ShapeChange | null;
+  /**
+   * A pick or a case given stops showing in a block that stays: the person
+   * (or the draw) can choose again there, and the new choice replaces the
+   * one kept, so a restore would not bring the old one back for them.
+   */
+  repick: boolean;
+  /** Exactly what inside the block is affected (the ids that go or move; the block's own for the rest), for the mark the yes carries. Never shown. */
+  ids: string[];
 };
 
 /** An id the Save gave a new one, by the id it came with: why, and what it now names. */
@@ -347,7 +371,7 @@ export function lostOnSave(
         change = "kind";
         now = swap.kind.slice("block:".length) as BlockType;
       }
-      rows.push({ blockId: block.id, type: block.type, change, people: people.size, items: 0, now, shape: null });
+      rows.push({ blockId: block.id, type: block.type, change, people: people.size, items: 0, now, shape: null, repick: false, ids: [block.id] });
       continue;
     }
     // The block stays: what inside it goes, moves away from it, or no longer fits how it is answered.
@@ -372,18 +396,29 @@ export function lostOnSave(
     const stillHere = new Set(ownIds(after));
     // A written answer between one box and labelled boxes: its boxes are the change of shape, below.
     const answerReshaped = block.type === "writtenAnswer" && after.type === "writtenAnswer" && (block.boxes.length === 0) !== (after.boxes.length === 0);
+    const affected: string[] = [];
+    let repick = false;
     for (const id of ownIds(block)) {
       if (id === block.id || answerReshaped) continue;
+      const onlyHere = inThisBlock(id);
       if (!nextIds.has(id)) {
         // 2. It leaves the week: everything found by it goes with it.
         const people: People = new Set();
         addAll(people, held.byId.get(id));
-        addAll(people, inThisBlock(id));
-        if (count(gone, people)) goneItems += 1;
+        addAll(people, onlyHere);
+        if (count(gone, people)) {
+          goneItems += 1;
+          affected.push(id);
+        }
       } else if (!stillHere.has(id)) {
         // 3. It moves to another block: what is found only in this one stays behind.
-        if (count(moved, inThisBlock(id))) movedItems += 1;
-      }
+        if (count(moved, onlyHere)) {
+          movedItems += 1;
+          affected.push(id);
+        }
+      } else continue;
+      // A pick or a case kept by this block, which stays: whoever holds it can be given or choose another here.
+      if ((block.type === "chooseOne" || block.type === "cases") && onlyHere && onlyHere.size > 0) repick = true;
     }
     if (answerReshaped && block.type === "writtenAnswer") {
       // 4. One box turned into labelled boxes, or back: the words held in the old shape no longer fit.
@@ -418,9 +453,22 @@ export function lostOnSave(
       items: change === "items" ? goneItems : change === "moved" ? movedItems : 0,
       now: null,
       shape,
+      repick,
+      ids: [...affected, ...(reshaped.size > 0 ? [block.id] : [])].sort(),
     });
   }
   return rows;
+}
+
+/** The written answers a Save keeps (same id) and turns from one box into labelled boxes, or back: what the check inside the save reads again. */
+export function answersReshapedBy(stored: readonly WeekBlock[], next: readonly WeekBlock[]): string[] {
+  const after = new Map(allBlocks(next).map((block) => [block.id, block] as const));
+  return allBlocks(stored)
+    .filter((block) => {
+      const now = after.get(block.id);
+      return block.type === "writtenAnswer" && now?.type === "writtenAnswer" && (block.boxes.length === 0) !== (now.boxes.length === 0);
+    })
+    .map((block) => block.id);
 }
 
 /**

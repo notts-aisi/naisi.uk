@@ -146,6 +146,15 @@ export function saveHeadsQuery(db: Firestore, runId: string, weekId: string): Qu
   return weekHistoryRef(db, runId, weekId).select("seq", "fingerprint");
 }
 
+/**
+ * Every record of a week by number and fingerprint, with the title and the
+ * summary each kept: what the one save reads to know whether the history
+ * already holds the title and summary a save replaces. No order, no index.
+ */
+export function saveHeadsWithSettingsQuery(db: Firestore, runId: string, weekId: string): Query {
+  return weekHistoryRef(db, runId, weekId).select("seq", "fingerprint", "title", "weekSummary");
+}
+
 /** The newest of some records, by number; null for none. */
 export function newestOf<T extends { seq: number }>(records: readonly T[]): T | null {
   let newest: T | null = null;

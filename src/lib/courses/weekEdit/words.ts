@@ -169,6 +169,8 @@ export const HISTORY_WORDS = {
   firstFound: "The week before its first change here",
   /** A week changed somewhere that keeps no history, found before the next save. */
   drifted: "The week as it stood, changed where no history is kept",
+  /** The week as it stood before a save that changes its title or summary, when no record holds the ones it replaces. */
+  settingsFound: "The week as it stood, with the title and summary this save replaced",
   /** "Every group", "Every group except Group K", "No group: every group has its own copy". */
   reaches: (groups: number, except: readonly string[]) =>
     except.length === 0
@@ -464,6 +466,8 @@ export type TakeOutLine = {
   items: number;
   /** For "shape": what about how it is answered changes. */
   shape: TakeOutShape | null;
+  /** A pick or a case given stops showing in a block that stays, where a new one would replace it: the line says so. */
+  repick: boolean;
 };
 
 /** ", which no longer asks for a link": how a block's way of being answered changed, as a line says it. */
@@ -493,15 +497,19 @@ export const SAVE_WORDS = {
    * "the reflection “Name one risk.”, now a task (3 people)", "the reading
    * “An overview”, now a different reading (2 people)", "a prompt of the
    * reflection “Name one risk.” (1 person)", "a pack of the choice of packs
-   * “Pathways”, now in another block (2 people)", "the task “Share your
-   * notes”, which no longer asks for a link (4 people)". A block named by
-   * its kind alone ("In the session") is said without its words again.
+   * “Pathways”, now in another block (2 people; a new pick in this block
+   * replaces theirs)", "the task “Share your notes”, which no longer asks
+   * for a link (4 people)". A block named by its kind alone ("In the
+   * session") is said without its words again. Where a pick or a case given
+   * stops showing in a block that stays, the count says a new one there
+   * replaces it, so nobody is promised it comes back if they choose again.
    */
   takeOutLine: (line: TakeOutLine) => {
     const named = theBlock(line.type, line.sourceKind);
     const label = firstWords(line.label);
     const what = label && label !== named ? `${named} “${label}”` : named;
-    const people = `(${plural(line.people, "person", "people")})`;
+    const replaced = !line.repick ? "" : line.type === "cases" ? "; a case given again in this talk replaces theirs" : "; a new pick in this block replaces theirs";
+    const people = `(${plural(line.people, "person", "people")}${replaced})`;
     switch (line.change) {
       case "kind":
         return `${what}, now ${line.now ? aBlock(line.now.type, line.now.sourceKind) : "another kind of block"} ${people}`;
@@ -524,7 +532,10 @@ export const SAVE_WORDS = {
    * has done in the week where it was: "Saving takes out 2 blocks people
    * have answered: the reflection “Name one risk.” (3 people) and the task
    * “Share your notes” (2 people). Their answers are kept and come back if
-   * you restore the version before this save from History."
+   * you restore the version before this save from History." When a block
+   * stays and only something in it stops showing (a prompt taken out, a
+   * pack moved, a pairing that ends), nothing was necessarily answered: it
+   * says what stops being shown instead.
    */
   question: (lines: readonly TakeOutLine[]) => {
     const people = lines.reduce((sum, line) => sum + line.people, 0);
@@ -534,9 +545,10 @@ export const SAVE_WORDS = {
     const whole = lines.every((line) => line.change === "removed" || line.change === "kind" || line.change === "reading");
     const opening = whole
       ? `Saving takes out ${lines.length === 1 ? "a block" : `${lines.length} blocks`} ${who} answered`
-      : `Saving takes out what ${who} answered in ${lines.length === 1 ? "one block" : `${lines.length} blocks`}`;
-    const kept =
-      people === 1
+      : `Saving stops showing what ${who} done or been given in ${lines.length === 1 ? "one block" : `${lines.length} blocks`}`;
+    const kept = !whole
+      ? "It is all kept, and comes back if you restore the version before this save from History."
+      : people === 1
         ? "Their answer is kept and comes back if you restore the version before this save from History."
         : "Their answers are kept and come back if you restore the version before this save from History.";
     return `${opening}: ${list}. ${kept}`;
