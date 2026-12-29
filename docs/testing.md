@@ -575,6 +575,24 @@ The same shape, older:
   lists the place with how often and why nobody reads it as a time (a sort
   key, an id, a stored label compared byte for byte). Both directions, and
   the formatter and the scanner are executed.
+- `tests/clock-time-bounds.test.mjs`, with `tests/lib/workCost.mjs` and its
+  reader `tests/lib/clockReadings.mjs`: no unit test holds work to how long
+  the clock ran, because a busy machine stretches the clock without limit
+  and a bound on it fails now and then with nothing wrong. A test that says
+  "this is quick" costs the work with `costOf` and holds it with
+  `assertCostUnder`, which fails only when both the CPU time and the clock
+  are over the ceiling. Where a slower core could reach the ceiling, the
+  time box also costs the work on a tenth of its input and
+  `assertCostInStep` fails only when the work is over the ceiling AND grew
+  from the tenth by more than a written multiple, which no core changes. The
+  guard reads every unit test file with the compiler's parser, the clock
+  under whatever name it was imported or taken out as, and lists both ways:
+  where the clock's run is measured (the helper only), every comparison of a
+  measured time either way round (ceilings and floors), every read of CPU
+  time, every ceiling a slower core multiplies with what its work costs,
+  every wall-clock limit a test can fail by with why load cannot, and every
+  reading it cannot account for. A ceiling or a multiple must be a number
+  written in the file, the ceiling at least 50 ms and the multiple at most 30.
 - `tests/member-conduct-flag.test.mjs` holds who reaches a flag.
   `FLAG_READERS` lists, both ways and each with a reason, every file under
   `src` that names the collection (as a string or a constant), imports a
