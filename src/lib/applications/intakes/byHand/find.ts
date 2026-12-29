@@ -29,7 +29,7 @@ import { FOUND_LINE, facilitatesHere, waitingUnconfirmed, type FoundState } from
  * through (`./standing.ts`), so the card says what the add will do. A row is
  * read only where it is served to the caller (`rowIsServedTo`, with their own
  * standing on the run). For a waiting account among them, whether its
- * university email is confirmed (two fields, by id): the add refuses one that
+ * university email is confirmed (its profile, by id): the add refuses one that
  * is not, and the card says so in the add's own words, as it says a
  * facilitator of a group on the course in the add's own words. Refused
  * accounts are not listed, nor is the caller.
@@ -127,15 +127,14 @@ export async function findForAdd(
 }
 
 /**
- * Which of these waiting accounts have no confirmed university email, by id, two fields each: the add refuses to
- * approve one (`waitingUnconfirmed`). Only whether, never the address.
+ * Which of these waiting accounts have no confirmed university email, by id, the profile alone: the add refuses to
+ * approve one (`waitingUnconfirmed`), asked as the add asks it (`aboutYouFromAccount`). Only whether leaves, never the
+ * address or anything else of the profile.
  */
 async function unconfirmedAmong(db: Firestore, uids: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (uids.length === 0) return out;
-  const snaps: DocumentSnapshot[] = await db.getAll(...uids.map((uid) => db.collection("users").doc(uid)), {
-    fieldMask: ["profile.universityEmail", "profile.uniEmailVerifiedAt"],
-  });
+  const snaps: DocumentSnapshot[] = await db.getAll(...uids.map((uid) => db.collection("users").doc(uid)), { fieldMask: ["profile"] });
   snaps.forEach((snap, at) => {
     if (snap.exists && !aboutYouFromAccount(snap.data()).universityEmailVerified) out.add(uids[at]);
   });
