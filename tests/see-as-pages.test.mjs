@@ -71,6 +71,7 @@ const guideWords = await loadTs(join("lib", "courses", "guide", "words.ts"));
 const words = await loadTs(join("lib", "courses", "seeItAs", "words.ts"));
 const memberWords = await loadTs(join("lib", "courses", "memberPageWords.ts"));
 const predictionWords = await loadTs(join("lib", "courses", "predictions", "words.ts"));
+const { WRITTEN_BEFORE_THE_BOXES_CHANGED } = await loadTs(join("lib", "courses", "writtenAnswerWords.ts"));
 
 /** The course's sealed predictions card, filled in and sealed in week 5, opened in week 6. */
 const sealedInWeekFive = () =>
@@ -466,6 +467,8 @@ describe("3. nothing typed, ticked, sent or finished in See it as leaves the pag
       send.props.onClick();
       await page.settle();
       assert.ok(page.text().includes("Sent"), "the answer is not shown as sent");
+      // Nobody's rows and a week that cannot change under it: no words are ever kept from before a box changed, so none are drawn.
+      assert.ok(!page.text().includes(WRITTEN_BEFORE_THE_BOXES_CHANGED), `${role}: words kept from before the boxes changed are drawn in See it as`);
 
       // A task finished: its short answer, then Finish.
       const finishes = page.elements().filter((el) => el.type === "button" && /Finish the task/.test(JSON.stringify(el.children)));
