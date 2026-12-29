@@ -814,7 +814,7 @@ const READERS = {
   },
   "lib/courses/placesAndName/set.ts": {
     kind: "writer",
-    proof: ['const placesQuery = db.collection("courseEnrolments").where("runId", "==", runId);', "inGroup: placesInGroup({ group, places: enrolments }).length,"],
+    proof: ['const placesQuery = db.collection("courseEnrolments").where("runId", "==", runId);', "inGroup: groupCountOf({ holders: placesInGroup({ group, places: enrolments }).map((place) => place.uid) }),"],
     why:
       "what changing a group's places reads: every place on the run, told or not, because an untold seat still " +
       "holds a place in the group (the Groups tab and the archive check count it too), so the places can't go below " +

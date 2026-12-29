@@ -35,7 +35,7 @@ export function groupSizeOf(group: { capacity: number | null }, peoplePerGroup: 
  * places in the group) where it reads the group alone (a member's request to
  * change group, the run editor's group card).
  */
-export type PlacesHeld = { holders: Iterable<string> } | { memberCount: number };
+export type PlacesHeld = { holders: Iterable<string>; memberCount?: never } | { memberCount: number; holders?: never };
 
 /**
  * HOW MANY PEOPLE A GROUP OF AN INTAKE HAS, the number set against its size
@@ -53,6 +53,6 @@ export type PlacesHeld = { holders: Iterable<string> } | { memberCount: number }
  * The one rule for the count: a caller works no count out of its own.
  */
 export function groupCountOf(places: PlacesHeld): number {
-  if ("holders" in places) return new Set(places.holders).size;
+  if (places.holders !== undefined) return new Set(places.holders).size;
   return Number.isInteger(places.memberCount) && places.memberCount > 0 ? places.memberCount : 0;
 }
