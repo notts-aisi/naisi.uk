@@ -6089,9 +6089,10 @@ here.
   every reason. At most 12 versions and 120,000 characters between them: at
   the cap the oldest that is neither the one at the session nor one kept
   because the block changed gives way, so a version kept because the block
-  changed is the last to go, and the bound that can still drop it is the
-  row's size, reached only after about a dozen such versions on one
-  answer. A box emptied when a version is owed keeps its row, empty, with
+  changed is the last to go: what can still drop it is that cap (12
+  versions, or 120,000 characters between them), reached only after many
+  such changes on one answer, fewer for very long answers. A box emptied
+  when a version is owed keeps its row, empty, with
   `emptiedAt`, which reads as nothing written (`boxIsWritten`). A save that
   changes nothing writes nothing, so a version's mark (its last save) stays
   exact.

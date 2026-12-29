@@ -100,8 +100,9 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
  * when it holds no words or the version this write keeps holds them. No
  * empty map is ever written over boxes, and the row is never deleted while
  * it holds words nobody has kept. Such a version is the last to go at the
- * cap: the bound that can still drop it is the row's size, reached only
- * after about a dozen such versions on one answer. Their writer sees the
+ * cap on earlier versions (12 of them, or 120,000 characters between them),
+ * reached only after many such changes on one answer, fewer for very long
+ * answers. Their writer sees the
  * words above the box (`keptShapes` on the wire); who else reads an earlier
  * version is unchanged.
  *

@@ -47,8 +47,9 @@
  * gives way (the version at the session is what late is told against; one
  * kept because the block changed holds the only copy of words the answer no
  * longer asks for). So a version kept because the block changed is the last
- * to go, and the bound that can still drop it is the row's size, reached
- * only after about a dozen such versions on one answer. Feedback that
+ * to go, and what can still drop it is the cap itself (12 versions, or
+ * 120,000 characters between them), reached only after many such changes on
+ * one answer, fewer for very long answers. Feedback that
  * pointed at a version that gave way reads as about an earlier version no
  * longer kept (`versionAbout` answers null).
  *
