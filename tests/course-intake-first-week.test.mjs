@@ -239,9 +239,10 @@ describe("1. a correction request on the intake's run reaches the intake's lead'
     await tuesdayFinished();
     await fernAsksToCorrect();
     assert.deepEqual(await adminSees(), [1, 1, 0, 1]);
-    // The intake's lead is counted and listed the corrections alone: the other three kinds are an admin's.
+    // The intake's lead is counted and listed the corrections and the request to change group, which they
+    // decide on their own intake's run: the other two kinds are an admin's.
     const asLead = await requestsLoad.loadRequestsPage(world.courseDb, sessionOf("tess"), new Date(), { runId: SPRING });
-    assert.deepEqual(asLead.view.rows.map((row) => row.kind), ["register-correction"]);
+    assert.deepEqual(asLead.view.rows.map((row) => row.kind), ["register-correction", "move"]);
     assert.equal(await requestsHome.requestsWaitingOnRun(world.courseDb, sessionOf("tess"), SPRING, { excused: false }), asLead.view.rows.length);
   });
 
@@ -584,7 +585,7 @@ describe("7. Gwen asks to change to Spring Thursdays for good, and an admin appr
     assert.deepEqual(mailed(), ["zach"], "the admins alone");
   });
 
-  test("approving, as every kind of reader: an admin alone; Gwen's place moves to Spring Thursdays and the emails the page counts go out", async () => {
+  test("approving, as every kind of reader: an admin or the intake's lead; Gwen's place moves to Spring Thursdays and the emails the page counts go out", async () => {
     const asked = await ask("gwen", R.move.POST, { runId: SPRING }, { body: MOVE_ASK });
     const id = asked.body.request.id;
     await settle();
@@ -594,8 +595,10 @@ describe("7. Gwen asks to change to Spring Thursdays for good, and an admin appr
     assert.equal(page.view.programme.name, "AGI Strategy", "the intake's short name");
     assert.ok(page.view.approving.ok, JSON.stringify(page.view.approving));
     const { emails, weekNumber } = page.view.approving.preview;
-    for (const who of ["tess", "nadia", "fern", "kai"]) assert.equal((await loadMoveRequestPage(world.courseDb, sessionOf(who), id, new Date())).status, "none", who);
-    for (const [who, what] of everybodyBut("zach")) {
+    // The intake's lead decides it on their own intake's run, and reads it; nobody else does.
+    assert.equal((await loadMoveRequestPage(world.courseDb, sessionOf("tess"), id, new Date())).status, "ok", "tess");
+    for (const who of ["nadia", "fern", "kai"]) assert.equal((await loadMoveRequestPage(world.courseDb, sessionOf(who), id, new Date())).status, "none", who);
+    for (const [who, what] of everybodyBut("zach", "tess")) {
       const before = everything();
       const answer = await ask(who, R.moveApprove.POST, { requestId: id }, { body: { weekNumber, emailCount: emails } });
       assert.ok([401, 403, 404].includes(answer.status), `${what}: ${answer.status} ${JSON.stringify(answer.body)}`);

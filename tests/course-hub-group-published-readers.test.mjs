@@ -598,19 +598,25 @@ const READERS = {
   },
   "lib/courses/moveRequest/page.ts": {
     kind: "staff",
-    proof: ['if (actor.role !== "admin") return { status: "none" };', 'if (viewer.role !== "admin" || requests.length === 0) return [];'],
+    proof: [
+      'if (!couldDecideMoveRequests(actor)) return { status: "none" };',
+      'if (!(await decidesMoveRequestsOn(db, actor, request.runId))) return { status: "none" };',
+      "if (!couldDecideMoveRequests(viewer) || requests.length === 0) return [];",
+    ],
     why:
-      "A request to change group for good, for admins alone (its page, its row, and the counts Home and a programme's " +
-      "head ask only for an admin): the person's seat is read by its address only to say whether the request still " +
-      "waits (an active learner's place in the group they asked from, unmoved since); it shows no member a placement " +
-      "and names nobody to a facilitator",
+      "A request to change group for good, for whoever decides it (decidesMoveRequestsOn: an admin, or on a run an " +
+      "intake names its lead, who reads that run's placements on its placing board already): its page, its row, and " +
+      "the counts Home and a programme's head ask for them alone. The person's seat is read by its address only to " +
+      "say whether the request still waits (an active learner's place in the group they asked from, told by Publish, " +
+      "unmoved since); it shows no member a placement and names nobody to a facilitator",
   },
   "lib/courses/moveRequest/decide.ts": {
     kind: "staff",
-    proof: ["const found = await forAdmin(db, actor, requestId, normalizeMoveRequest);"],
+    proof: ["const found = await forDecider(db, actor, requestId);"],
     why:
-      "Deciding, replying to or taking a request to change group for good, for admins alone (forAdmin refuses anybody " +
-      "else first), and its asker withdrawing it: the person's seat is read by its address only to say whether the " +
+      "Deciding, replying to or taking a request to change group for good, for whoever decides it (forDecider refuses " +
+      "anybody else first: an admin, or on a run an intake names its lead), and its asker withdrawing it: the " +
+      "person's seat is read by its address only to say whether the " +
       "request still waits; approving moves them through the staff move's own writer, behind its own refusals (a seat " +
       "Publish has not told never reaches a write); it shows no member a placement and names nobody to a facilitator",
   },

@@ -340,6 +340,12 @@ const HELD = new Map([
     },
   ],
   [
+    "src/lib/courses/staffMove/size.ts",
+    {
+      why: "a group's size beside the placing board, on a move, a request's approval and an appointment on an intake's run: it reads the board's groups by the id of a group of the run it read itself or the group the address names, and the board's people by the uid of a facilitator the appointment takes off, to say who the column still lists",
+    },
+  ],
+  [
     "src/lib/firestore/memberRecords.ts",
     {
       why: "builds the kept member record: it reads a form's programmes by a programme id off the application, and a review's scores by a criterion id off the round",

@@ -215,6 +215,7 @@ const HANDED_TO = new Map([
   ["out.set", "weekRooms/load.ts keeps registers by id, from courseAttendance"],
   ["accounts.set", "visit/plan.ts keeps accounts by id, from users"],
   ["registers.set", "visit/plan.ts keeps registers by id, from courseAttendance"],
+  ["normaliseIntakeSettings", "moveRequest/facts.ts hands it an intake's settings, from intakeSettings, for its people in a group"],
 ]);
 
 /** What a listed file does to another collection's raw documents that would fail here, and why. */
