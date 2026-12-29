@@ -1,6 +1,6 @@
 import { WEEK_BLOCK_LIMITS as L } from "./limits";
 import { blockMinutes, partsOf, takesTime, type PartBlock, type PartChild, type When, type WeekBlock } from "./model";
-import { timeTextFor, timeWordsKeeping } from "./minutes";
+import { saysMinutes, timeTextFor, timeWordsKeeping } from "./minutes";
 import { wholeMinutesOf } from "./sections";
 import { sectionWhen } from "./thisWeekRows";
 
@@ -21,17 +21,23 @@ import { sectionWhen } from "./thisWeekRows";
  *     read the answer's due, read the section's.
  *  3. A section's time in words from its minutes, once every block of it
  *     that takes time carries them (`wholeMinutesOf`), and ONLY where the
- *     save itself set or changed a minute or the Due in that section, or the
- *     time it was stored with already said its minutes: never merely because
- *     the numbers happen to be there, so a section nobody touched keeps its
- *     words. Every word that is not the time stays ("200 to 300 words, about
- *     45 minutes": `timeWordsKeeping`). A sum with a block left out of it is
- *     never written.
- *  4. Before the session's time in words from the sections it is before,
- *     under the same rule: when every section due before the session that
- *     takes any time carries its minutes, and the save set or changed a
- *     minute or a Due in any section (or its stored time already said the
- *     sum).
+ *     save changed what the section adds up to (`numbersOf`: a block's or a
+ *     pack's minutes set, changed or taken off; a block that takes time put
+ *     in or taken out, with minutes or without, a move in or out included; a
+ *     pack put in or taken out; the section's Due set, changed or taken off),
+ *     or where the time it was stored with already said its sum. Never
+ *     merely because the numbers happen to be there, and never for a change
+ *     of words, links, order, or a block that takes no time: a section
+ *     nobody touched keeps its words. And only where its words are one
+ *     simple time, a word range beside it kept ("200 to 300 words, about 45
+ *     minutes": `timeWordsKeeping`); any other words stay exactly as written.
+ *     A sum with a block left out of it is never written.
+ *  4. Before the session's time in words from the sections it adds up, under
+ *     the same rule: when every section due before the session that takes
+ *     any time carries its minutes, and the save changed what one of THOSE
+ *     sections adds up to (a Due moving a section into or out of them
+ *     included), or its stored time already said their sum. A change in a
+ *     section due at the session never touches it.
  *
  * A week stored before minutes and Dues existed has neither, and a save that
  * sets none leaves every word of it as it was. Nothing here is run over
@@ -71,13 +77,12 @@ export function settleWeekBlocks(blocks: readonly WeekBlock[], stored: readonly 
     const time = timeWordsKeeping(wholeMinutesOf(block), block.time);
     return time === block.time || time.length > L.partTime ? block : { ...block, time };
   });
-  // 4: Before the session, from the sections it is before, where the save moved any section's numbers.
+  // 4: Before the session, from the sections it adds up, where the save moved their numbers.
   const sum = beforeMinutes(sectioned);
   if (sum === null) return sectioned;
   const storedBefore = stored?.find((block) => block.type === "text" && block.role === "before") ?? null;
-  const beforeSaid =
-    storedBefore?.type === "text" && beforeMinutes(stored ?? []) !== null && timeWordsKeeping(beforeMinutes(stored ?? []), storedBefore.time) === storedBefore.time;
-  if (weekNumbersOf(sectioned) === weekNumbersOf(stored ?? []) && !beforeSaid) return sectioned;
+  const beforeSaid = storedBefore?.type === "text" && saysMinutes(storedBefore.time, beforeMinutes(stored ?? []));
+  if (beforeNumbersOf(sectioned) === beforeNumbersOf(stored ?? []) && !beforeSaid) return sectioned;
   let done = false;
   return sectioned.map((block): WeekBlock => {
     if (done || block.type !== "text" || block.role !== "before") return block;
@@ -107,37 +112,39 @@ function settleOwnTime(block: WeekBlock): WeekBlock {
 }
 
 /**
- * What a save can set in a section that its time follows: its Due, and the
- * minutes of each block (and pack) of it that carries them, by id, in one
- * line. Two saves of a section with the same line set nothing new in it.
+ * WHAT A SECTION ADDS UP TO, in one line: its Due, and every block of it
+ * that takes time (each pack of a Choose one) by id, with its minutes or "?"
+ * for none. Two saves of a section with the same line changed nothing its
+ * time follows; a minute set, changed or taken off, a block that takes time
+ * put in or taken out (the last one with no minutes among them, say), a pack
+ * put in or taken out, or the Due changed, each changes the line. Words,
+ * links, order and blocks that take no time never do.
  */
 function numbersOf(part: PartBlock): string {
   const each: string[] = [];
   for (const child of part.blocks) {
     if (child.type === "chooseOne") {
-      for (const pack of child.packs) if (typeof pack.minutes === "number") each.push(`${pack.id}=${pack.minutes}`);
+      for (const pack of child.packs) each.push(`${pack.id}=${typeof pack.minutes === "number" ? pack.minutes : "?"}`);
       continue;
     }
-    const minutes = blockMinutes(child);
-    if (minutes !== null) each.push(`${child.id}=${minutes}`);
+    if (!takesTime(child)) continue;
+    each.push(`${child.id}=${blockMinutes(child) ?? "?"}`);
   }
   return `${part.due ?? ""}|${each.sort().join(",")}`;
 }
 
-/** Every section's line (`numbersOf`), by id: what Before the session's time follows. */
-function weekNumbersOf(blocks: readonly WeekBlock[]): string {
+/** The sections Before the session adds up (any but those due at the session), each by its line (`numbersOf`): what its time follows. */
+function beforeNumbersOf(blocks: readonly WeekBlock[]): string {
   return partsOf(blocks)
+    .filter((part) => sectionWhen(part) !== "atSession")
     .map((part) => `${part.id}:${numbersOf(part)}`)
-    .filter((line) => !line.endsWith(":|"))
     .sort()
     .join(";");
 }
 
-/** Whether a stored section's time already said its minutes as the save writes them: then it keeps saying them. */
+/** Whether a stored section's time already said its sum, as one simple time: then it keeps saying it. */
 function saysItsMinutes(part: PartBlock | null): boolean {
-  if (!part) return false;
-  const minutes = wholeMinutesOf(part);
-  return minutes !== null && timeWordsKeeping(minutes, part.time) === part.time;
+  return part !== null && saysMinutes(part.time, wholeMinutesOf(part));
 }
 
 /**

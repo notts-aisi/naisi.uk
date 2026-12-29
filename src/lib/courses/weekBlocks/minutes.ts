@@ -99,23 +99,62 @@ export function timeTextFor(minutes: number | null | undefined, written: string)
 const TIME_PHRASE =
   /(?:\b(?:about|nearly|around|roughly|under|over|at least|up to|less than|more than)\s+)?(?:\d[\d.,]*[¼½¾]?|[¼½¾]|\bhalf an\b|\ban?\b|\bone\b|\btwo\b|\bthree\b)(?:\s*(?:to|or|-|\u2013)\s*\d[\d.,]*[¼½¾]?)?\s*(?:minutes?|mins?|hours?|hrs?)\b(?:,?\s*(?:and\s+)?\d{1,2}\s*(?:minutes?|mins?)\b)?/i;
 
+/** A word range as a section's time writes it ("200 to 300 words"). */
+const WORD_RANGE = "\\d+\\s*(?:to|-|\\u2013)\\s*\\d+\\s*words";
+const RANGE_FIRST = new RegExp(`^(${WORD_RANGE})(?:(\\s*[,;·]\\s*)(.*))?$`, "i");
+const RANGE_LAST = new RegExp(`^(.*?)(\\s*[,;·]\\s*)(${WORD_RANGE})$`, "i");
+
+/**
+ * A time in words that is ONE SIMPLE TIME, which the house's words can stand
+ * in for whole: nothing, or one phrase that says a time ("About 30 minutes",
+ * "20 to 30 minutes", "1 hour 30 minutes"), with perhaps a word range before
+ * or after it ("200 to 300 words, about 30 minutes"). Null for anything else
+ * ("30 minutes reading, 15 minutes writing", "An hour or more", "About 70
+ * minutes, plus your forecast", "Ten minutes"): such words are the author's,
+ * and stay exactly as written.
+ */
+export function simpleTime(written: string): { range: string; rangeFirst: boolean; join: string; time: string } | null {
+  const text = written.trim();
+  let range = "";
+  let rangeFirst = false;
+  let join = "";
+  let time = text;
+  const first = RANGE_FIRST.exec(text);
+  const last = first ? null : RANGE_LAST.exec(text);
+  if (first) {
+    [range, join, time] = [first[1], first[2] ?? "", first[3] ?? ""];
+    rangeFirst = true;
+  } else if (last) {
+    [time, join, range] = [last[1], last[2], last[3]];
+  }
+  if (time === "") return { range, rangeFirst, join, time };
+  const found = TIME_PHRASE.exec(time);
+  return found && found.index === 0 && found[0] === time ? { range, rangeFirst, join, time } : null;
+}
+
+/** Whether words say a number of minutes as their one simple time (`simpleTime`): what a section or Before the session settled says. */
+export function saysMinutes(written: string, minutes: number | null): boolean {
+  const shape = simpleTime(written);
+  return minutes !== null && shape !== null && shape.time !== "" && minutesInTime(shape.time) === minutes;
+}
+
 /**
  * A SECTION'S (OR BEFORE THE SESSION'S) TIME IN WORDS ONCE IT CARRIES
- * MINUTES, keeping every word that is not the time: its own words while they
- * already say that number; otherwise its words with the phrase that says a
- * time replaced by the house's ("200 to 300 words, about 45 minutes"), and
- * the house's words added after its own when none of them says a time
- * ("250 to 350 words, about 45 minutes"). Its words as they are with none.
+ * MINUTES, only where its words are one simple time (`simpleTime`): its own
+ * words while they already say that number; otherwise the house's words in
+ * place of the time, a word range kept beside them ("200 to 300 words,
+ * about 45 minutes", "250 to 350 words, about 45 minutes"). Words that are
+ * anything else stay exactly as written: the section's minutes still add up
+ * for every reader that asks for the number.
  */
 export function timeWordsKeeping(minutes: number | null | undefined, written: string): string {
   if (minutes === null || minutes === undefined) return written;
-  if (minutesInTime(written) === minutes) return written;
+  const shape = simpleTime(written);
+  if (!shape) return written;
+  if (shape.time && minutesInTime(shape.time) === minutes) return written;
   const house = aboutMinutesWords(minutes);
-  const found = TIME_PHRASE.exec(written);
-  if (!found) return written.trim() ? `${written.trimEnd()}, ${lowerFirst(house)}` : house;
-  if (minutesInTime(found[0]) === minutes) return written;
-  const words = found.index === 0 ? house : lowerFirst(house);
-  return `${written.slice(0, found.index)}${words}${written.slice(found.index + found[0].length)}`;
+  if (!shape.range) return house;
+  return shape.rangeFirst ? `${shape.range}${shape.join || ", "}${lowerFirst(house)}` : `${house}${shape.join}${shape.range}`;
 }
 
 function lowerFirst(text: string): string {

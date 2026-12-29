@@ -148,16 +148,28 @@ const GIVEN_WORDS: Record<GivenBy, string> = {
 // ---------------------------------------------------------------------------
 
 /**
+ * Words in braces plainly meant as a block's mark: an id's ("#…"), or a
+ * time's number or word ("25", "25 mins", "min 25"). At the end of a line,
+ * such braces that are not a mark the reader knows stop a paste
+ * (`markdownRead.ts`); "Copy as Markdown" escapes them in a week's words.
+ */
+export function isMarkAttempt(inner: string): boolean {
+  return /^\s*(?:#|\d{1,4}\s*(?:m|mins?|minutes?)?\.?\s*$|(?:m|mins?|minutes?)\b)/i.test(inner);
+}
+
+/**
  * Text with every character Markdown would read as markup escaped, and every
- * brace a week's reader could take for a mark: one that opens an id or a
- * number ("{#", "{2"), and one whose braces close at the end of the text,
- * where a line's marks sit. Each reads back as the brace it was.
+ * brace a week's reader could take for a mark: one that opens a mark's shape
+ * ("{#", "{25 min"), and a token at the end of the text plainly meant as one
+ * ("{25}"). Each reads back as the brace it was; every other brace is
+ * written as it is ("$x^{2}$", "{A, B}").
  */
 export function escapeMarkdownText(text: string, inTable = false): string {
   let out = text
     .replace(/\\/g, "\\\\")
     .replace(/([*_`[\]<>~])/g, "\\$1")
-    .replace(/\{(?=\s*[#\d]|[^{}]*\}\s*$)/g, "\\{")
+    .replace(/\{(?=\s*(?:#|\d{1,4}\s*min))/gi, "\\{")
+    .replace(/(^|\s)\{([^{}\n]*)\}(\s*)$/, (whole, space: string, inner: string, end: string) => (isMarkAttempt(inner) ? `${space}\\{${inner}}${end}` : whole))
     .replace(/&(?=#?[A-Za-z0-9]+;)/g, "\\&");
   if (inTable) out = out.replace(/\|/g, "\\|");
   return out;
@@ -557,16 +569,28 @@ function inTheSessionInPart(block: InTheSessionBlock): { lines: string[]; last: 
   return { lines, last: turn.mark() };
 }
 
-/** Go further inside a section: its heading in bold with its id, its introduction, then its list. */
+/** A source's kind as its bold label opens a line ("Read:", "Watch or listen:", "Listen, after the session:"). */
+const KIND_LABELS = /^(?:watch or listen|watch or read|read|watch|listen|explore|notebook)(?:,[^:]{1,60})?:$/i;
+
+/**
+ * Go further inside a section: its heading in bold with its id, its
+ * introduction, then its list. It ends with its own list of sources, each
+ * opening with its kind in bold, so an item of a list in its introduction
+ * that opens that way has the label's colon escaped ("**Read\\:** …"): it
+ * reads back the same, and never ends Go further early.
+ */
 function goFurtherInPart(block: GoFurtherBlock): { lines: string[]; last: ListMark | null } {
   const turn = inTurn();
-  const lines = [
-    `**${escapeMarkdownText(block.heading || "Go further (optional)")}**${idMark(block.id)}`,
-    ...turn.prose(block.intro),
-    turn.list("ul", block.items.map(goFurtherItem)),
-  ];
+  const intro = turn.prose(block.intro).map((chunk) =>
+    chunk
+      .split("\n")
+      .map((line) => line.replace(/^(\s*(?:[-*]|\d+[.)])\s+\*\*)([^*\n]+?):\*\*/, (whole, start: string, label: string) => (KIND_LABELS.test(`${label}:`) ? `${start}${label}\\:**` : whole)))
+      .join("\n"),
+  );
+  const lines = [`**${escapeMarkdownText(block.heading || "Go further (optional)")}**${idMark(block.id)}`, ...intro, turn.list("ul", block.items.map(goFurtherItem))];
   return { lines, last: turn.mark() };
 }
+
 
 function partChildren(blocks: readonly PartChild[], options: WriteOptions, before: ListMark | null = null, sectionDue: When | null = null): string[] {
   const out: string[] = [];

@@ -248,6 +248,16 @@ describe("1. a section's Due through the paste", () => {
     assert.equal(JSON.stringify(world.db.read(W4)), before);
   });
 
+  test("a time typed as words after a reading's id stops the save: no new id, no braces on the page, nothing written", async () => {
+    const copied = await call("claudia", R.paste.GET, AT, { course: true });
+    const typed = copied.body.markdown.replace("{#src-d1}", "{#src-d1} · 20 minutes");
+    const before = JSON.stringify(world.db.read(W4));
+    const refused = await save("claudia", typed);
+    assert.equal(refused.status, 400, JSON.stringify(refused.body));
+    assert.match(refused.body.error, /has “\{#src-d1\}”, which reads as a mark and isn’t one/);
+    assert.equal(JSON.stringify(world.db.read(W4)), before);
+  });
+
   test("who has sent an answer is read as the work a save keeps reads it, from the answers alone", async () => {
     seedSent();
     seedSent("amara");

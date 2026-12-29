@@ -34,7 +34,7 @@ import {
   type WeekBlock,
   type WrittenAnswerBlock,
 } from "./model";
-import { dueLineWhen } from "./markdownWrite";
+import { dueLineWhen, isMarkAttempt } from "./markdownWrite";
 import { canonicalRuns, runsText, safeLinkUrl, safeSourceUrl, type CodeEnds, type Prose, type Run, type TableCell } from "./prose";
 import { choiceBlocks, type ChooserRule } from "./whoChooses";
 
@@ -214,49 +214,56 @@ function joinLines(lines: readonly RawRun[][]): RawRun[] {
  * THE MARKS AT THE END OF A LINE: tokens in braces that sit where a block's
  * id sits, in either order, never inside its words. Two kinds, each at most
  * once: the id, "{#src-abc123}", and the minutes, "{25 min}" (a whole number
- * of minutes, the only way the Markdown carries a block's minutes). Ordinary
- * writing never ends a line in braces, and a brace written as words is
- * escaped ("\{") by "Copy as Markdown", so nothing a person wrote is read as
- * a mark.
+ * of minutes, the only way the Markdown carries a block's minutes). Every
+ * other brace is words, as it always was ("$x^{2}$", "one of {A, B}"): only
+ * braces plainly meant as a mark and not one (`isMarkAttempt`, "{25}",
+ * "{25 mins}", "{#a b}", a second id) are a slip, and so is a mark's shape
+ * anywhere but at the end ("{#src-1} · 20 minutes"). "Copy as Markdown"
+ * escapes ("\{") any brace of a week's words a mark could be read from.
  */
-/** The groups in braces that end a line, one or more, with only spaces between. */
-const GROUPS_AT_END = /(?:\s*\{[^{}\n]*\})+\s*$/;
+const GROUP_AT_END = /\{([^{}\n]*)\}\s*$/;
 const ID_MARK = /^#([A-Za-z0-9][A-Za-z0-9_-]*)$/;
 const MINUTES_MARK = /^(\d{1,3}) min$/;
-/** Braces a mark could be meant by: an id's "{#", a number's "{25". */
-const MARK_SHAPED = /\{\s*[#\d][^{}\n]*\}/;
+/** A mark's shape inside a line's words: an id's "{#…}", a time's "{25 min…}". */
+const MARK_SHAPED = /\{\s*(?:#|\d{1,4}\s*min)[^{}\n]*\}?/i;
 
 type LineMarks = {
   id: string;
   minutes: number | null;
-  /** The line without the braces that end it. */
+  /** The line without its marks (and without braces that were plainly meant as one). */
   runs: RawRun[];
-  /** The first braces on the line that are not a mark the reader knows, at its end or anywhere else; null when none. */
+  /** The first braces on the line plainly meant as a mark that are not one, at its end or anywhere else; null when none. */
   slip: string | null;
 };
 
 /**
- * The marks at the end of a line, the line without them, and the first
- * braces that end the line and are not a mark (or a second id or time), or
- * that look like a mark anywhere else on it. Never an escaped brace, and
- * never a link's words.
+ * The marks at the end of a line, the line without them, and the first slip:
+ * braces at its end plainly meant as a mark and not one (or a second id or
+ * time), or a mark's shape anywhere else on it. Braces that are words stay
+ * words. Never an escaped brace, and never a link's words. A time is a token
+ * of its own (after a space, or opening the run); an id may close up to the
+ * words before it, as it always could.
  */
 function takeMarks(lineRuns: readonly RawRun[]): LineMarks {
   const runs = [...lineRuns];
   let id = "";
   let minutes: number | null = null;
   let slip: string | null = null;
-  const last = runs[runs.length - 1];
-  const tail = last && !last.literal && !last.href ? GROUPS_AT_END.exec(last.text) : null;
-  if (last && tail) {
-    for (const group of tail[0].matchAll(/\{([^{}\n]*)\}/g)) {
-      const idMark = ID_MARK.exec(group[1]);
-      const minutesMark = MINUTES_MARK.exec(group[1]);
-      if (idMark && !id) id = idMark[1];
-      else if (minutesMark && minutes === null) minutes = Number(minutesMark[1]);
-      else slip ??= group[0];
-    }
-    runs[runs.length - 1] = { ...last, text: last.text.slice(0, tail.index) };
+  for (;;) {
+    const last = runs[runs.length - 1];
+    if (!last || last.literal || last.href) break;
+    const found = GROUP_AT_END.exec(last.text);
+    if (!found) break;
+    const before = last.text.slice(0, found.index);
+    const token = before === "" || /\s$/.test(before);
+    const inner = found[1];
+    const idMark = ID_MARK.exec(inner);
+    const minutesMark = token ? MINUTES_MARK.exec(inner) : null;
+    if (idMark && !id) id = idMark[1];
+    else if (minutesMark && minutes === null) minutes = Number(minutesMark[1]);
+    else if (idMark || minutesMark || /^\s*#/.test(inner) || (token && isMarkAttempt(inner))) slip ??= found[0].trim();
+    else break;
+    runs[runs.length - 1] = { ...last, text: before.replace(/\s+$/, "") };
   }
   const inWords = runs.find((run) => !run.literal && !run.href && MARK_SHAPED.test(run.text));
   if (inWords) slip ??= (MARK_SHAPED.exec(inWords.text) as RegExpExecArray)[0];
@@ -775,6 +782,26 @@ function placedLine(token: Token): PlacedLine | null {
 /** A list whose every item opens with a kind ("Read:", "Watch or listen:"): Go further's list of sources. */
 function isSourceList(list: Tokens.List): boolean {
   return list.items.length > 0 && list.items.every((item) => kindAt(rawText(readItem(item, { images: 0, refused: [] }).first)) !== null);
+}
+
+/**
+ * GO FURTHER'S OWN LIST OF SOURCES: every item opens with its kind as a bold
+ * label alone ("**Read:**", "**Listen, after the session:**"), as the guide
+ * and "Copy as Markdown" write a source. Inside a section Go further ends
+ * with the first such list, so a reading of the section after it is the
+ * section's, as it is when the same lines are pasted with no Go further
+ * line. (A list in Go further's introduction is written with the label's
+ * colon escaped, `markdownWrite.ts`, so it is never taken for this.)
+ */
+function isSourcesList(list: Tokens.List): boolean {
+  return (
+    list.items.length > 0 &&
+    list.items.every((item) => {
+      const first = trimStart(readItem(item, { images: 0, refused: [] }).first)[0];
+      const kind = first && first.bold && !first.href && !first.literal ? kindAt(first.text) : null;
+      return kind !== null && first.text.slice(kind.length).trim() === "";
+    })
+  );
 }
 
 /**
@@ -1442,12 +1469,12 @@ class Reader {
    * {#gf-...}" inside a section, and what follows it, up to the next block's
    * own line (as a task's words end), a heading, or a list of readings that
    * carry their id marks (the section's own, as "Copy as Markdown" writes
-   * them). A list of readings with no marks is the block's own words: In the
-   * session's, split at "Before you come" as at the top of a week; Go
-   * further's, whose last list is its sources. So nothing written under
-   * either becomes one of the section's readings, public and counted, by
-   * where it sits; the check says when such a list is read as In the
-   * session's words.
+   * them). In the session: a list of readings with no marks is its own
+   * words, split at "Before you come" as at the top of a week, and the check
+   * says so, so nothing written under it becomes one of the section's
+   * readings, public and counted, by where it sits. Go further: its
+   * introduction, then its own list of sources (`isSourcesList`), where it
+   * ends, so a reading of the section after it stays the section's.
    */
   placedBlock(opened: PlacedLine, tokens: readonly Token[], from: number, where: string): { block: InTheSessionBlock | GoFurtherBlock | null; used: number } {
     const taken: Token[] = [];
@@ -1459,6 +1486,10 @@ class Reader {
       if (token.type === "list" && isMarkedSourceList(token as Tokens.List)) break;
       if (token.type === "list" && isSourceList(token as Tokens.List)) readingsKept = true;
       taken.push(token);
+      if (opened.kind === "goFurther" && token.type === "list" && isSourcesList(token as Tokens.List)) {
+        used += 1;
+        break;
+      }
     }
     if (opened.kind === "inTheSession") {
       const session = this.inTheSession(opened.id, taken);
@@ -2247,11 +2278,12 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
  * EVERY LINE OF THE MARKDOWN'S TEXT HELD TO THE MARKS THE READER KNOWS: each
  * line of every paragraph, heading, list item and table cell (code is never
  * text here, and an escaped brace or a link's words are never a mark). A
- * line may end with its id and its minutes, in either order; anything else
- * in braces at its end, and anything in braces that opens like a mark ("{#",
- * "{25") anywhere else on it, is a problem that stops a save, so a typing
- * slip never becomes a new id, a lost time or braces on the page. Also how
- * many time marks the Markdown holds, for `minutesCarried` to account for.
+ * line may end with its id and its minutes, in either order; braces at its
+ * end plainly meant as a mark and not one, and a mark's shape ("{#…",
+ * "{25 min") anywhere else on it, are a problem that stops a save, so a
+ * typing slip never becomes a new id, a lost time or braces on the page.
+ * Every other brace is words, as it always was. Also how many time marks the
+ * Markdown holds, for `minutesCarried` to account for.
  */
 function marksOnEveryLine(tokens: readonly Token[]): { slips: string[]; minutes: number } {
   const slips: string[] = [];
@@ -2264,7 +2296,7 @@ function marksOnEveryLine(tokens: readonly Token[]): { slips: string[]; minutes:
       const words = lineText(runs);
       const start = words.length > 60 ? `${words.slice(0, 60).trimEnd()}…` : words;
       slips.push(
-        `The line “${start}” has “${read.slip}”, which isn’t a mark: a line ends with its id (“{#…}”) and its minutes (“{25 min}”), in either order, and nothing else in braces. To keep a brace as words, write “\\{”.`,
+        `The line “${start}” has “${read.slip}”, which reads as a mark and isn’t one: a block’s line ends with its id (“{#…}”) and its minutes (“{25 min}”), in either order. To keep it as words, write “\\{”.`,
       );
     }
   };

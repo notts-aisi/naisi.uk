@@ -392,16 +392,24 @@ whole number from 0 to 600: a source, a reflection, each pack of a Choose
 one (the block counts as its longest pack), a written answer, a talk, fill-in
 boxes, a checklist, a task, a link box and In the session. `blockMinutes` is
 the one reader, for every kind. A section's minutes are never typed or
-stored: they are its blocks' added up (`minutesOf`). At a save, a source's or
-a pack's time in words follows its own minutes ("About 20 minutes", keeping
-the author's words where they already say that number), and a section's time
-follows its blocks' sum once every block of it that takes time carries
-minutes, but only where that save set or changed a minute or the Due in that
-section (or its time already said the sum): a section nobody set a number in
-keeps its words, whatever its blocks carry. Every word that is not the time
-stays ("200 to 300 words, about 45 minutes"). Before the session adds up the
-sections due before the session under the same rule. The paste's check says
-every time in words it writes.
+stored: they are its blocks' added up (`minutesOf`), and every reader that
+asks for the number gets the sum. At a save, a source's or a pack's time in
+words follows its own minutes ("About 20 minutes", keeping the author's words
+where they already say that number). A section's time in words follows its
+blocks' sum once every block of it that takes time carries minutes, and only
+where the save changed what the section adds up to: a block's or a pack's
+minutes set, changed or taken off; a block that takes time put in or taken
+out, with minutes or without (taking out its last block with none counts),
+a move in or out included; a pack put in or taken out; the section's Due set,
+changed or taken off. Words, links, order and blocks that take no time are
+no such change, so a section nobody set a number in keeps its words,
+whatever its blocks carry. And only where its time is one simple time ("About
+30 minutes", "20 to 30 minutes", perhaps beside a word range, which stays:
+"200 to 300 words, about 45 minutes"); any other words ("30 minutes reading,
+15 minutes writing", "An hour or more") are left exactly as written. Before
+the session's time follows the same rule for the sections it adds up (those
+not due at the session): a change in a section due at the session never
+touches it. The paste's check says every time in words it writes.
 
 In the Markdown a block's minutes are a mark, never words: "{20 min}" (a
 whole number of minutes and "min", in braces), at the end of the line that
@@ -422,13 +430,15 @@ block that has them. A task's and a link box's stay on their Settings line.
 
 A time in words ("20 minutes", "· 10 minutes") is never read as minutes, so a
 week stored before minutes existed gains none from being copied and pasted
-back. Anything else in braces at the end of a line ("{20 mins}", a second id),
-and anything in braces that opens like a mark ("{#", "{25") anywhere else on
-a line, is a problem that stops the save, so a slip never makes a new id or
-leaves braces on a member's page; a time mark on a line that takes none (a
-section's heading, a prompt, Go further) is a problem too. To write a brace
-as words, escape it ("\{"); "Copy as Markdown" does that for every brace a
-week's words hold.
+back. Braces in a week's words are words, as they always were ("$x^{2}$",
+"one of {A, B}"). Only braces plainly meant as a mark and not one stop the
+save: at the end of a line, one that opens with "#" and is not an id, or one
+shaped like a time ("{25}", "{25 mins}", "{min 25}"), or a second id or time;
+and a mark's shape ("{#…", "{25 min") anywhere but at the end of a line. So a
+slip never makes a new id or leaves braces on a member's page. A time mark on
+a line that takes none (a section's heading, a prompt, Go further) is a
+problem too. To write such braces as words, escape them ("\{"); "Copy as
+Markdown" escapes every brace of a week's words a mark could be read from.
 
 A section's Due. A section may be due before the session, by the end of the
 day before (by the course's time, when it has one) or at the session, set
@@ -486,13 +496,16 @@ You'll try the tool in pairs.
 - **Read:** [A longer view](https://example.org/longer), Example Press. The whole story.
 ```
 
-Their words run to the next block's own line, a heading, or a list of
-readings whose every line carries its id mark (the section's own, as "Copy as
-Markdown" writes them). A list of readings with no id marks is the block's
-own words: In the session's (the check says so), or Go further's, whose last
-list is its sources. So nothing written under either becomes one of the
-section's readings, counted and public, by where it sits; a reading of the
-section goes before that line, or carries its id mark.
+In the session's words run to the next block's own line, a heading, or a list
+of readings whose every line carries its id mark (the section's own, as "Copy
+as Markdown" writes them). A list of readings with no id marks under it is In
+the session's own words, and the check says so: nothing written under In the
+session becomes one of the section's readings, counted and public, by where
+it sits. A reading of the section goes before that line, or carries its id
+mark. Go further takes its introduction and ends with its own list of
+sources, each opening with its kind in bold ("**Read:**"), so a reading of
+the section written after it stays the section's, counted and public, exactly
+as it would be with no Go further line.
 
 ### Your case study
 

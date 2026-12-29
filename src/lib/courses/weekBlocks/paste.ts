@@ -3,6 +3,7 @@ import { foundRows, thingsToCheck, type FoundRow } from "./found";
 import { readWeekMarkdown } from "./markdownRead";
 import { finishWeekBlocks, mergeWeekIds } from "./merge";
 import { dayBeforeWords } from "./markdownWrite";
+import { minutesWritten } from "./minutes";
 import { settleWeekBlocks } from "./settle";
 import { applyWhoChooses, whoChoosesRows, type WhoChoosesOverride, type WhoChoosesRow } from "./whoChooses";
 import {
@@ -120,13 +121,13 @@ function timesWorkedOut(read: readonly WeekBlock[], settled: readonly WeekBlock[
   let part = 0;
   const ownTimes = (block: WeekBlock, now: WeekBlock | undefined) => {
     if (block.type === "source" && now?.type === "source" && block.time && block.time !== now.time) {
-      out.push(`The reading “${block.title}” said “${block.time}”; its time mark says ${now.minutes} minutes, so its time is “${now.time}” now.`);
+      out.push(`The reading “${block.title}” said “${block.time}”; its time mark says ${minutesWritten(now.minutes ?? 0)}, so its time is “${now.time}” now.`);
     }
     if (block.type === "chooseOne" && now?.type === "chooseOne") {
       block.packs.forEach((pack, p) => {
         const after = now.packs[p];
         if (after && pack.time && pack.time !== after.time) {
-          out.push(`The pack “${pack.name}” said “${pack.time}”; its time mark says ${after.minutes} minutes, so its time is “${after.time}” now.`);
+          out.push(`The pack “${pack.name}” said “${pack.time}”; its time mark says ${minutesWritten(after.minutes ?? 0)}, so its time is “${after.time}” now.`);
         }
       });
     }
