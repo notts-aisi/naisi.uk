@@ -102,9 +102,9 @@ import { EDIT_REFUSAL, HISTORY_WORDS, SAVE_WORDS, type TakeOutLine } from "./wor
  *     refused too. An answer's own due is never changed where its section
  *     sets one (`ownDueOnSection`), as the Change panel refuses it. And a
  *     written answer somebody has written in never changes between one box
- *     and labelled boxes (`writtenAnswerReshaped`): the answer's own route
- *     keeps one shape at a time, so their words would not survive their next
- *     save.
+ *     and labelled boxes (`writtenAnswerReshaped`): their words fit the way
+ *     it was asked. (The answer's own route would keep them, as an earlier
+ *     version at the person's next save.)
  *  7. THE HISTORY'S ONE LINE (`saveLine`): the comparison of the week before
  *     and after (`compare.ts`), then a new title or summary.
  *

@@ -506,10 +506,11 @@ export function answersReshapedBy(stored: readonly WeekBlock[], next: readonly W
 /**
  * A written answer the Save keeps whose way of being answered it turns from
  * one box into labelled boxes, or back, while somebody has words in it, with
- * how many people: refused, because the answer's own route stores one shape
- * at a time, and the next save in the new shape takes away the words held in
- * the old one (`written-answers/[answerId]`, "one shape at a time"), so their
- * words could not be kept. Null when there is none.
+ * how many people: refused, because their words fit the way it was asked.
+ * Nothing would be lost if it were not: the answer's own route keeps the old
+ * shape's words as an earlier version at the person's next save
+ * (`written-answers/[answerId]`), and shows them above the box. Null when
+ * there is none.
  */
 export function writtenAnswerReshaped(stored: readonly WeekBlock[], next: readonly WeekBlock[], held: HeldWork): { id: string; people: number } | null {
   for (const row of lostOnSave(stored, next, held)) {

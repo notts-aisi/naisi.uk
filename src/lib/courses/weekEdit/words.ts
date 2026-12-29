@@ -565,8 +565,9 @@ export const SAVE_WORDS = {
       : `${n} items got new ids: the ids they came with were unusable, used twice in the week, or already used in this week for another kind of thing.`,
   /**
    * A written answer somebody has written in, turned from one box into
-   * labelled boxes or back: refused, because their words are kept in the
-   * shape they were written in and would not survive their next save.
+   * labelled boxes or back: refused, because their words fit the way it was
+   * asked. (Their words would be kept: the answer's own route keeps the old
+   * shape's words as an earlier version at their next save.)
    */
   answerReshaped: (people: number) =>
     `A written answer can’t change between one box and labelled boxes once somebody has written in it, and ${plural(people, "person has", "people have")}: ` +
