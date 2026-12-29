@@ -23,6 +23,7 @@ import {
   type CourseGroupDoc,
 } from "@/lib/firestore/courseGroups";
 import { slotWords } from "@/lib/courses/sessionChange/words";
+import { placesWithNoGroupFor } from "@/lib/courses/placeNoGroup/door";
 import {
   normalizeCourseRun,
   type CourseRunDoc,
@@ -78,6 +79,18 @@ import {
  * from an application), and the hub renders an offer as a card that does not
  * link — there is no enrolment, so `/learn/[runId]` would bounce them straight
  * back (runAccess.ts: `canLearn` needs a live enrolment). See MyRunEntry.
+ *
+ * ── A PLACE AND NO GROUP YET, ON A COURSE OF A PER-COURSE TERM ─────────────
+ * Somebody holding an accepted place on the intake that names a run, whom
+ * Publish has told no group, opens that course's home, its weeks, Start here
+ * and the Glossary through one door (`src/lib/courses/placeNoGroup/door.ts`).
+ * So the run is listed for them, as a row of its own kind (`membership:
+ * "place"`, no role), exactly when that door opens: `placesWithNoGroupFor`
+ * asks the door's own rule of every run that could be one, and is the one
+ * thing this route asks of the application system. It reads nothing in a
+ * view-as session, where the door opens nothing, and nothing of a combined
+ * form's applications: on a combined form's run the door never opens, so
+ * everything below is as it was for every row there.
  *
  * PII: names never travel at all (nobody but the caller is named), and the one
  * cross-collection lookup is a group NAME. No emails, no cohort rosters. The
@@ -140,10 +153,16 @@ export type MyRunRole = "learner" | "facilitator" | "reviewer" | "lead";
  *   offered     — accepted, not yet allocated. They have been told they are in
  *                 and there is no seat document anywhere yet.
  *   waitlisted  — waitlisted, same absence of a seat.
+ *   place       — on a course of a per-course term: an accepted place on the
+ *                 intake that names the run and no group told yet, while the
+ *                 door for such a place opens to them
+ *                 (`placesWithNoGroupFor`). No role, and yet a door: the
+ *                 course's home, its weeks, Start here and the Glossary open
+ *                 to them through it.
  *   none        — reached the hub some other way (reviewer, track lead), or
  *                 their seat was withdrawn/removed after the offer.
  */
-export type MyRunMembership = "enrolled" | "offered" | "waitlisted" | "none";
+export type MyRunMembership = "enrolled" | "offered" | "waitlisted" | "place" | "none";
 
 export type MyRunEntry = {
   runId: string;
@@ -161,6 +180,10 @@ export type MyRunEntry = {
    * come from a live enrolment and the other two come from the run's own
    * arrays. An offer contributes no role, so an offer-only row has none — and
    * a card the member cannot open must not pretend to be a door.
+   *
+   * The one row that opens with no role is `membership: "place"`: the run's
+   * layout lets such a person in through the door for a place with no group
+   * yet, which is a door of its own and never a role (`runAccess.ts`).
    */
   roles: MyRunRole[];
   /** Enrolled, offered a place, waitlisted, or here by role alone. */
@@ -301,6 +324,12 @@ const ROLE_ORDER: MyRunRole[] = ["learner", "facilitator", "reviewer", "lead"];
  *      definition still open, so that card is still reachable); `rejected` and
  *      `withdrawn` are answers the member already has and must not be
  *      re-announced on the hub every time they open it.
+ *
+ *   A PLACE WITH NO GROUP YET comes after the first rule and before the
+ *   second: the door for such a place opens only to somebody with no live
+ *   seat on the run who facilitates none of its groups, and never to a seat
+ *   they left or were taken off, so it cannot meet either; and the course
+ *   opens to them, which an offer's card does not.
  */
 export function membershipFor(signals: {
   /** An `active` or `completed` enrolment on this run. */
@@ -310,6 +339,12 @@ export function membershipFor(signals: {
    * with a row of their own on the run (told or not). Absent reads as false.
    */
   facilitatesLiveGroup?: boolean;
+  /**
+   * The door for a place with no group yet opens this run to them
+   * (`placesWithNoGroupFor`), on a course of a per-course term. Absent reads
+   * as false.
+   */
+  placeNoGroup?: boolean;
   /** ANY enrolment doc at (run, uid) — including withdrawn / removed. */
   hasEnrolmentDoc: boolean;
   /** The caller's own application status, or null if they never applied. */
@@ -317,6 +352,7 @@ export function membershipFor(signals: {
 }): MyRunMembership {
   if (signals.hasLiveEnrolment) return "enrolled";
   if (signals.facilitatesLiveGroup === true) return "enrolled";
+  if (signals.placeNoGroup === true) return "place";
   if (signals.hasEnrolmentDoc) return "none";
   if (signals.applicationStatus === "accepted") return "offered";
   if (signals.applicationStatus === "waitlisted") return "waitlisted";
@@ -474,6 +510,20 @@ export async function GET() {
     applicationStatusByRun.set(app.runId, app.status);
   }
 
+  // A PLACE AND NO GROUP YET, on a course of a per-course term: every run
+  // the door for such a place opens to the caller (see the note at the top),
+  // asked of the runs their own seats nobody has told them about and their
+  // own rows are on, and of the intakes their own per-course applications
+  // were sent a place on. (A seat they were told about is the run's own
+  // gate's.) Neither the status of a row nor where it came from is looked at
+  // here: the door asks.
+  const ownRowRunIds = applicationSnap.docs
+    .map((doc) => normalizeCourseApplication(doc.id, doc.data() ?? {}))
+    .filter((app) => app.uid === actor.uid && Boolean(app.runId))
+    .map((app) => app.runId);
+  const places = await placesWithNoGroupFor(db, actor, { runIds: [...new Set([...untoldRunIds, ...ownRowRunIds])] });
+  const placeRunIds = new Set(places.map((place) => place.runId));
+
   // Offers worth CHASING: a decided application with no live enrolment behind
   // it. When allocation has already published, the enrolment is present and
   // there is nothing extra to read at all — the common case costs nothing.
@@ -493,7 +543,7 @@ export async function GET() {
   }
   const missingRunIds = [
     ...new Set(
-      [...enrolments.map((e) => e.runId), ...offerRunIds, ...facilitatedRunIds].filter(
+      [...enrolments.map((e) => e.runId), ...offerRunIds, ...facilitatedRunIds, ...placeRunIds].filter(
         (id) => id && !runById.has(id),
       ),
     ),
@@ -599,6 +649,11 @@ export async function GET() {
     const run = runById.get(runId);
     if (run) ensure(run);
   }
+  // A place and no group yet: a row of its own, with no role, and a door.
+  for (const runId of placeRunIds) {
+    const run = runById.get(runId);
+    if (run) ensure(run);
+  }
 
   // One `getAll` for every group name the hub needs — the caller's own
   // placements and nothing else.
@@ -669,6 +724,7 @@ export async function GET() {
         membership: membershipFor({
           hasLiveEnrolment: Boolean(enrolment),
           facilitatesLiveGroup: facilitatedRunIds.has(run.id),
+          placeNoGroup: placeRunIds.has(run.id),
           hasEnrolmentDoc: Boolean(enrolment) || supersededOfferRunIds.has(run.id),
           applicationStatus: applicationStatusByRun.get(run.id) ?? null,
         }),

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { guideDoor, type GuideDoor } from "@/features/courses/guide/door";
+import { guideDoor, opensWeekThrough, type GuideDoor } from "@/features/courses/guide/door";
 import { canLearnWith, type RunAccess } from "@/features/courses/runAccess";
 import { placeNoGroupDoorForAPlace, type PlaceNoGroup } from "@/lib/courses/placeNoGroup/door";
 import { weekOneDoorForAPlace, type PlaceBeforeGroups } from "@/lib/courses/weekOne/door";
@@ -88,12 +88,12 @@ export function seeAsDoor(access: RunAccess): GuideDoor {
 }
 
 /**
- * Whether the reader opens week `weekNumber`: the week page's own lines
- * (`src/app/(app)/learn/[runId]/weeks/[n]/page.tsx`): anybody the run is open
- * to, somebody with a place and no group yet, and the course's lead on a
- * per-course term, opens any week; somebody
+ * Whether the reader opens week `weekNumber`: the week page's own answer
+ * (`opensWeekThrough`, which `src/app/(app)/learn/[runId]/weeks/[n]/page.tsx`
+ * asks): anybody the run is open to, somebody with a place and no group yet,
+ * and the course's lead on a per-course term, opens any week; somebody
  * through week 1's door opens week 1 and is sent there from every other.
  */
 export function opensWeek(door: GuideDoor, weekNumber: number): boolean {
-  return door === "run" || door === "lead" || (door === "week-one" && weekNumber === 1);
+  return opensWeekThrough(door, weekNumber);
 }

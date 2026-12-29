@@ -6666,8 +6666,10 @@ const PER_COURSE_READERS = new Map([
       doors: [],
       why:
         "the door for somebody with a place and no group yet: every term (listTermsForHub) for the intake of a per-course term " +
-        "that names the run, its course for the run's standing, and the person's own application on it by address; hands on " +
-        "the intake's two ids, its kind and short name, and nothing else of the term",
+        "that names the run, its course for the run's standing, and the person's own application on it by address; for the " +
+        "list of a person's courses, the runs the intakes of per-course terms name, asked only when the person's own " +
+        "per-course applications, seats or rows point at one; hands on the intake's two ids, its kind and short name, and " +
+        "nothing else of the term",
     },
   ],
   [

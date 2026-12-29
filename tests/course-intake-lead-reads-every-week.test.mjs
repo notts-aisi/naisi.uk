@@ -73,6 +73,7 @@ const Learn = {
   startHere: await learnPage("start-here", "page.tsx"),
   glossary: await learnPage("glossary", "page.tsx"),
 };
+const SeeAsWeek = (await loadTs(join("app", "(app)", "see-as", "[runId]", "[role]", "weeks", "[n]", "page.tsx"))).default;
 
 const W = (n) => `courseRuns/${SPRING}/weeks/w0${n}`;
 
@@ -175,6 +176,18 @@ describe("2. every week, drafts too, Start here and the Glossary; the way back i
       assert.equal(drawn.to, null);
       assert.ok(drawn.html.includes(`href="${weeksPath(TERM, INTAKE)}"`), drawn.html.slice(0, 600));
     }
+  });
+
+  test("See it as is offered to her on every week, and its way back is the member's own week, which opens to her now", async () => {
+    for (const n of [1, 2, 3]) {
+      const week = await draw("tess", Learn.week, { runId: SPRING, n: String(n) });
+      assert.equal(week.element.props.seeItAsHref, `/see-as/${SPRING}/participant/weeks/${n}`, `week ${n}`);
+    }
+    // The member's pages and See it as ask one function for which weeks a reader opens.
+    const seeAs = await draw("tess", SeeAsWeek, { runId: SPRING, role: "participant", n: "2" });
+    assert.equal(seeAs.to, null);
+    assert.match(seeAs.html, new RegExp(`href="/learn/${SPRING}/weeks/2"[^>]*>Back to my view<`));
+    // A combined form's lead is still sent back to the Weeks tab: see tests/see-as-pages.test.mjs.
   });
 
   test("the course's home is not hers: the layout lets her in, the page sends her to My programmes", async () => {

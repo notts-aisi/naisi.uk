@@ -16,8 +16,9 @@
  *     lead, committee recognised and not, a facilitator, a participant and a
  *     member on nothing are sent to My programmes; signed out, to sign in; a
  *     view-as session, to the member's own page. Nothing is written by any of
- *     it. And the lead who holds no place still cannot open the member's own
- *     week page: "See it as" widens nothing.
+ *     it. And this combined form's lead, who holds no place, still cannot open
+ *     the member's own week page: "See it as" widens nothing. (A per-course
+ *     term's lead opens them: tests/course-intake-lead-reads-every-week.test.mjs.)
  *  2. EACH READER, DRAWN: a participant (boxes, ticks, who reads them by the
  *     group's names, the session card locked), a facilitator (their own
  *     work's lines, no session card), a co-facilitator (a participant's page
@@ -175,7 +176,11 @@ describe("1. who reaches See it as", () => {
     assert.equal((await open("zach", SeeAs.week, at("facilitator", "03"))).to, `/see-as/${RUN.agi}/facilitator/weeks/1`);
   });
 
-  test("the lead who holds no place still cannot open the member's own week page, Start here or the Glossary: See it as widens nothing", async () => {
+  // CHANGED ON PURPOSE: the course's lead on a per-course term now opens every week of their own course, Start
+  // here and the Glossary, and See it as's way back leads them to the member's own page
+  // (tests/course-intake-lead-reads-every-week.test.mjs). This world is Autumn's combined form, whose lead
+  // keeps today's access exactly: this test now holds that, and that See it as still widens nothing.
+  test("a combined form's lead who holds no place still cannot open the member's own week page, Start here or the Glossary: See it as widens nothing", async () => {
     const shell = await w.weekShell("claudia", 3);
     assert.notEqual(shell.to, null, "the lead opened the member's own week page");
     assert.equal(shell.component, null);

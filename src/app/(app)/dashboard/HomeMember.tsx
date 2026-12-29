@@ -23,7 +23,9 @@ import styles from "./home.module.css";
  *
  *   - they facilitate a live run: the facilitator's Home, for the group that
  *     meets next of every live run they facilitate on;
- *   - otherwise they are a learner on one: the programme Home, for that run;
+ *   - otherwise they are a learner on one: the programme Home, for that run
+ *     (or, failing that, for a course of a per-course term on which they
+ *     hold a place and no group yet, `membership: "place"`);
  *   - otherwise: the Home of a member who is not on a programme.
  *
  * Somebody on two live runs sees the first of them in full and the other in
@@ -114,7 +116,10 @@ export default function HomeMember({
   // Every live run they facilitate on: Home shows the group that meets next of all of them.
   const facilitating = live.filter((entry) => entry.roles.includes("facilitator"));
   const facilitated = facilitating[0] ?? null;
-  const learning = live.find((entry) => entry.roles.includes("learner")) ?? null;
+  // A course they learn on; else one on which they hold a place and no group
+  // yet, on a course of a per-course term, which opens to them all the same.
+  const learning =
+    live.find((entry) => entry.roles.includes("learner")) ?? live.find((entry) => entry.membership === "place") ?? null;
   const featured = facilitated ?? learning;
   // Somebody with an offer, or who leads or reviews a programme, is not on
   // one in the sense this page means, and is not somebody to tell "You're not

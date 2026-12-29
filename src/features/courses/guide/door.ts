@@ -43,6 +43,19 @@ export function guideDoor(access: RunAccess): GuideDoor {
 }
 
 /**
+ * WHETHER A READER WHO CAME IN BY `door` (`guideDoor`'s answer) OPENS THE
+ * PAGE OF WEEK `weekNumber`: "run" and "lead" every week of the run,
+ * "week-one" week 1 alone, null none. The one answer the member's week page
+ * asks (`/learn/[runId]/weeks/[n]`), and "See it as" with it
+ * (`src/lib/courses/seeItAs/reader.ts`), so what staff are shown a reader
+ * opens is what that reader opens. What a week then shows them is the
+ * overview's to say.
+ */
+export function opensWeekThrough(door: GuideDoor, weekNumber: number): boolean {
+  return door === "run" || door === "lead" || (door === "week-one" && weekNumber === 1);
+}
+
+/**
  * Who reads this person's reflections, as Start here's box names them: a facilitator of one of the run's live groups takes part as
  * themselves, read by the programme's lead and admins only (Zach, Mon 26
  * Oct); somebody placed in a group and told it, by that group's

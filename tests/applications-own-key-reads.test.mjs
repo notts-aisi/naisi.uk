@@ -270,7 +270,10 @@ const HELD = new Map([
   [
     "src/lib/courses/placeNoGroup/door.ts",
     {
-      why: "the door for somebody with a place and no group yet: it reads the one intake that namingProgrammeIn finds naming the run, by the ids that function hands back, for its course, kind and short name",
+      why:
+        "the door for somebody with a place and no group yet: it reads the one intake that namingProgrammeIn finds naming the run, by the ids " +
+        "that function hands back, for its course, kind and short name; and, for the list of a person's courses, each intake of a per-course " +
+        "term by the term's own list of its intake ids, for the run it names",
     },
   ],
   [

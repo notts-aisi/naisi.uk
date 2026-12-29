@@ -30,8 +30,11 @@
  *    it), so the words of the run's own form ("offered", "Waitlisted") are
  *    never drawn for somebody who never used that form.
  *  - NOTHING OF THE APPLICATION IS READ. The route reads the collections it
- *    read before forms existed and none of the application system's, for
- *    the member and for an admin viewing the site as them alike.
+ *    read before forms existed, for the member and for an admin viewing the
+ *    site as them alike; of the application system, only what the door for
+ *    a place with no group yet on a per-course term reads (the person's own
+ *    per-course applications and the terms), and nothing in a view-as
+ *    session.
  *  - THEN THEIR GROUP, ONCE PUBLISH HAS TOLD THEM. An admin putting them in a
  *    group shows them nothing: the member area reads as it did before, and
  *    the run stays shut. Once Publish has emailed them their group, the run
@@ -231,35 +234,50 @@ describe("the member area reads nothing of the application form", () => {
     return reads;
   }
 
-  test("it opens the collections it always did, and none of the application system's", async () => {
+  // CHANGED ON PURPOSE: on a course of a per-course term, somebody with an accepted place and no group yet
+  // opens the course through a door of its own, and the member area lists it for them exactly when that door
+  // opens (`placesWithNoGroupFor`). That door is the one thing the member area asks of the application system:
+  // the person's own per-course applications, by their uid, and the terms, read only when something of their
+  // own points at a place. This test used to hold that nothing of the application system was opened at all;
+  // it now holds that exactly those two are, and nothing of the combined form's applications or decisions.
+  // On this combined form's run the door never opens, so every answer below is as it was.
+  const COURSE_SIDE = ["courseEnrolments", "courseRuns", "courseApplications", "courseGroups"];
+  const THE_PLACE_DOOR = ["intakeApplications", "admissionRounds"];
+
+  test("it opens the collections it always did, and of the application system only what the door for a place with no group yet reads", async () => {
     await press();
     await place("zach", [{ uid: "dev", groupId: GROUP.monday }]);
     for (const who of ["amara", "dev", "nobody"]) {
       const reads = await collectionsRead(who);
       assert.ok(reads.includes("courseApplications") && reads.includes("courseEnrolments"), who);
       for (const path of reads) {
-        assert.ok(!/^admission/.test(path), `${who}: the member area read ${path}`);
-        assert.ok(["courseEnrolments", "courseRuns", "courseApplications", "courseGroups"].includes(path), `${who}: ${path}`);
+        assert.ok(!/^admission(Applications|Decisions)/.test(path), `${who}: the member area read ${path}`);
+        assert.ok([...COURSE_SIDE, ...THE_PLACE_DOOR].includes(path), `${who}: ${path}`);
       }
     }
+    // Nothing of theirs points at a place: their own per-course applications are asked, and no term is read.
+    assert.ok(!(await collectionsRead("nobody")).includes("admissionRounds"), "the terms were read for somebody on nothing");
   });
 
-  test("in a view-as session it reads what it reads for the member, and answers the same", async () => {
+  test("in a view-as session it reads what it reads for the member on the course side, the door reads nothing, and it answers the same", async () => {
     await press();
     await place("zach", [{ uid: "dev", groupId: GROUP.monday }]);
     for (const who of ["amara", "dev"]) {
       const own = await collectionsRead(who);
       const borrowed = await collectionsRead(who, { viewAs: true });
-      assert.deepEqual(borrowed, own, who);
+      assert.deepEqual(borrowed, own.filter((path) => !THE_PLACE_DOOR.includes(path)), who);
       assert.deepEqual(await me(who, { viewAs: true }), await me(who), who);
     }
   });
 
-  test("the route asks nothing of the application system, and passes a row from the form over before its status", () => {
+  test("the route asks nothing of the application system but the one door, and passes a row from the form over before its status", () => {
     const file = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "app", "api", "courses", "me", "route.ts");
     const code = stripSource(readFileSync(file, "utf8"), { keepStrings: true });
     const imports = [...code.matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1]);
     assert.deepEqual(imports.filter((from) => /applications\//.test(from) || /impersonation/.test(from)), []);
+    // CHANGED ON PURPOSE (see above): the door for a place with no group yet, by its one function for a list.
+    assert.match(code, /import \{ placesWithNoGroupFor \} from "@\/lib\/courses\/placeNoGroup\/door";/);
+    assert.deepEqual(imports.filter((from) => /placeNoGroup/.test(from)), ["@/lib/courses/placeNoGroup/door"]);
     const passedOver = code.indexOf("if (app.fromForm !== null) continue;");
     const status = code.indexOf('if (app.status !== "accepted" && app.status !== "waitlisted") continue;');
     assert.ok(passedOver !== -1 && status !== -1 && passedOver < status, "the status of a row from the form is looked at");

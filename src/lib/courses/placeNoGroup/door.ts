@@ -62,6 +62,10 @@ import { normalizeCourseWeek, weekDocId } from "@/lib/firestore/courses";
  * each kind), the run, their own seat on it, the run's groups (one equality
  * on the run), their own application on the intake and their own row on the
  * run's list, each by its address. Nothing of anybody else's.
+ *
+ * The list of a person's courses (the menu, My programmes and Home) asks the
+ * same rule of every run that could be one (`placesWithNoGroupFor`), so a
+ * course is listed for them exactly when its pages open to them.
  */
 
 export type PlaceNoGroup = {
@@ -118,6 +122,56 @@ export async function placeNoGroupDoorFor(
   // A place on a run is a seat for an account in standing, as an enrolment is.
   if (!person.uid || !holdsStanding(person, "courseEnrolments.uid")) return shut("no-standing");
   return doorFor(db, person, runId, options);
+}
+
+/** A person's own per-course applications read for the list of their courses: one an intake, a handful at most. */
+const MAX_OWN_APPLICATIONS = 50;
+
+/**
+ * EVERY COURSE THIS DOOR OPENS TO `person`, for the member area's list of
+ * their courses (`GET /api/courses/me`, which the menu, My programmes and
+ * Home draw from): the place on each, by the door's own rule (`doorFor`)
+ * asked of each run that could be one, in no particular order.
+ *
+ * A run could be one when an intake of a per-course term names it and
+ * something of the person's own points at a place on it: their application
+ * on that intake with a place or an invitation sent on it, or (handed in as
+ * `runIds`, which the caller has read already) a seat of theirs on the run or
+ * a row of theirs on its list, which is how a place no offer gave is held.
+ * Nothing is read in a view-as session, as the door reads nothing there, nor
+ * for an account that does not stand. When nothing of theirs points at a
+ * place, the one thing read is their own per-course applications (an
+ * equality on their uid): never the terms.
+ */
+export async function placesWithNoGroupFor(
+  db: Firestore,
+  person: SessionUser,
+  options: { runIds?: readonly string[] } = {},
+): Promise<PlaceNoGroup[]> {
+  if (markerIsLive(await getImpersonator(), person.uid)) return [];
+  if (!person.uid || !isIdPart(person.uid) || !holdsStanding(person, "courseEnrolments.uid")) return [];
+  const uid = person.uid;
+  const applied = await db.collection(INTAKE_APPLICATIONS_COLLECTION).where("uid", "==", uid).limit(MAX_OWN_APPLICATIONS).get();
+  // The intakes a place or an invitation was sent on to them, as "termId/intakeId".
+  const sentOn = new Set<string>();
+  for (const doc of applied.docs) {
+    const read = normaliseIntakeApplication(doc.id, doc.data());
+    if (read && read.uid === uid && read.result) sentOn.add(`${read.termId}/${read.intakeId}`);
+  }
+  const pointed = new Set((options.runIds ?? []).filter((runId) => typeof runId === "string" && runId !== "" && !runId.includes("/")));
+  if (sentOn.size === 0 && pointed.size === 0) return [];
+
+  const terms = await listTermsForHub(db);
+  const runIds = new Set<string>();
+  for (const term of terms) {
+    if (!isPerCourseReading(term)) continue;
+    for (const intakeId of term.programmeIds) {
+      const runId = own(term.programmes, intakeId)?.runId ?? null;
+      if (runId && (pointed.has(runId) || sentOn.has(`${term.round.id}/${intakeId}`))) runIds.add(runId);
+    }
+  }
+  const doors = await Promise.all([...runIds].map((runId) => doorFor(db, person, runId, { terms })));
+  return doors.flatMap((door) => (door.open ? [door.place] : []));
 }
 
 /**

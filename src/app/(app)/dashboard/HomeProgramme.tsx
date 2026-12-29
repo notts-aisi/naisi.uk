@@ -89,6 +89,12 @@ import styles from "./home.module.css";
  * week 1, `src/lib/courses/weekBlocks/progress.ts`) and lists the sources on
  * its path to tick, with no bar: the boards draw no percentages for it.
  *
+ * A PLACE AND NO GROUP YET, on a course of a per-course term (`membership:
+ * "place"`): there is no session yet, so the card says when their group will
+ * be confirmed, in the course's own sentence (`placeNoGroup.sessionLine` on
+ * the overview), with the way to the course; nothing is asked about a
+ * session.
+ *
  * WHAT IS NOT HERE: the member's own requests, and their marks, which are on
  * their programme's own page, with no count, and not on Home, which the board
  * draws without them.
@@ -142,7 +148,8 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
   const { user } = useAuth();
   const { data, error } = useRunOverview(entry.runId);
   // Asked beside the overview: Home draws this form for somebody taking part.
-  const { answers, reload } = useNextSessionAnswers(entry.runId, true);
+  // Somebody with a place and no group yet has no session to answer about.
+  const { answers, reload } = useNextSessionAnswers(entry.runId, entry.membership !== "place");
   const [tickFailed, setTickFailed] = useState(false);
   const head = headLine(entry, data?.programme?.name || entry.courseTitle);
 
@@ -272,9 +279,13 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
       {data && !(group && facts) && !cardSession && (
         <section className={styles.card}>
           <p className={styles.quiet}>
-            {!group
-              ? "You’ll be placed in a group soon. Your sessions appear here after that."
-              : "No more sessions are planned for your group."}
+            {data.placeNoGroup
+              ? // A place and no group yet, on a course of a per-course term: the course's
+                // own sentence for when their group will be confirmed (`yourSessionLine`).
+                data.placeNoGroup.sessionLine
+              : !group
+                ? "You’ll be placed in a group soon. Your sessions appear here after that."
+                : "No more sessions are planned for your group."}
           </p>
           <div>
             <Link href={runHref} className={styles.textLink}>

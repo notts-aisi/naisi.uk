@@ -13,6 +13,7 @@ import { readOwnPairs } from "@/lib/courses/pairs/readers";
 import { beforeSurveyCardFor, type SurveyCard } from "@/lib/surveys/waiting";
 import { ownPredictionsView } from "@/lib/courses/predictions/own";
 import { seeItAsLinkFor } from "@/features/courses/seeItAs/link";
+import { guideDoor, opensWeekThrough } from "@/features/courses/guide/door";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
 
@@ -77,7 +78,10 @@ export default async function WeekPage({
     const user = await getSessionUser();
     redirect(user ? "/learn" : "/login");
   }
-  if (!access.canLearn && !access.beforeGroups && !access.placeNoGroup && !access.intakeLead) {
+  // WHICH WEEKS THIS READER OPENS is one answer, which "See it as" asks too:
+  // the door they came in by (`guideDoor`) and `opensWeekThrough`.
+  const door = guideDoor(access);
+  if (door === null) {
     redirect(
       access.isReviewer || access.isTrackLead
         ? `/learn/${encodeURIComponent(runId)}/admissions`
@@ -91,7 +95,7 @@ export default async function WeekPage({
   // run: every other week sends them to week 1, and there is no group, no
   // session and no group notes. What it draws is the overview's week 1 alone.
   if (!access.canLearn && access.beforeGroups) {
-    if (n !== "1") redirect(`/learn/${encodeURIComponent(runId)}/weeks/1`);
+    if (!opensWeekThrough(door, /^[1-9]\d?$/.test(n) ? Number(n) : NaN)) redirect(`/learn/${encodeURIComponent(runId)}/weeks/1`);
     // Week 1's page before groups go out shows "Start here · Glossary" for exactly this reader.
     const holderDb = getAdminDb();
     const holderGuide = holderDb ? await guideLinksOf(holderDb, access.run.id).catch(() => null) : null;

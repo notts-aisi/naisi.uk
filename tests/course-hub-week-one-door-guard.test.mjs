@@ -206,7 +206,12 @@ describe("the pages under the run that open to somebody holding a place", () => 
 
   test("the week page sends a holder from every other week to week 1, and draws week 1 as somebody taking part", () => {
     const page = read("app/(app)/learn/[runId]/weeks/[n]/page.tsx").replace(/\s+/g, " ");
-    assert.ok(page.includes('if (!access.canLearn && access.beforeGroups) { if (n !== "1") redirect(`/learn/${encodeURIComponent(runId)}/weeks/1`);'));
+    // CHANGED ON PURPOSE: which weeks a reader opens is now one function, which "See it as" asks too
+    // (`opensWeekThrough`, beside `guideDoor`): through week 1's door, week 1 alone, spelt "1" and nothing else.
+    assert.ok(page.includes("const door = guideDoor(access);"));
+    assert.ok(page.includes('if (!access.canLearn && access.beforeGroups) { if (!opensWeekThrough(door, /^[1-9]\\d?$/.test(n) ? Number(n) : NaN)) redirect(`/learn/${encodeURIComponent(runId)}/weeks/1`);'));
+    const door = read("features/courses/guide/door.ts").replace(/\s+/g, " ");
+    assert.ok(door.includes('return door === "run" || door === "lead" || (door === "week-one" && weekNumber === 1);'));
     // The holder's week 1 also hands the Start here and Glossary links, as week 1's page before groups go out draws them for this
     // reader, and the before survey's card while it waits for them (week 1's first card).
     assert.ok(page.includes('return <WeekView runId={runId} weekNumber={1} uid={access.user.uid} viewerRole="learner" sharedNotes={null} {...(holderGuide ? { guide: holderGuide } : {})} {...(holderSurvey ? { survey: holderSurvey } : {})} />;'));
