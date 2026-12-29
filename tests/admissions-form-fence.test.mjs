@@ -6714,12 +6714,32 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
   ],
   [
+    "src/lib/courses/moveRequest/decider.ts",
+    {
+      doors: [],
+      why:
+        "who decides a member's request to change group for good: an admin, or on a run an intake names (intakeNamingRun) that intake's lead, " +
+        "held to programmeLedBy and compared with the intake's two ids; hands on a yes or a no, nothing of the term",
+    },
+  ],
+  [
     "src/lib/courses/moveRequest/facts.ts",
-    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+    {
+      doors: [],
+      why:
+        "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; " +
+        "on a run an intake names (intakeNamingRun) it reads that intake's settings by the two ids for its people in a group, so a full group " +
+        "means what it means on the placing board, and hands on only each group's count and size",
+    },
   ],
   [
     "src/lib/courses/moveRequest/page.ts",
-    { doors: [], why: "listTermsForHub for the short name a request's row and its page show, from the programme or intake that names the run, else the course's title; admins alone read the page, and nothing addresses the term by its id" },
+    {
+      doors: [],
+      why:
+        "listTermsForHub for the short name a request's row and its page show, from the programme or intake that names the run, else the course's title; " +
+        "whoever decides the request reads the page (an admin, or on a run an intake names its lead: decider.ts), and nothing addresses the term by its id",
+    },
   ],
   [
     "src/lib/courses/programmeOverview.ts",
@@ -6781,16 +6801,23 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/staffMove/plan.ts",
-    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+    {
+      doors: [],
+      why:
+        "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; " +
+        "the move's facts carry the intake's two ids from intakeNamingRun (MoveFacts.intake), handed only to size.ts to read the placing board; " +
+        "nothing else addresses the term by its id",
+    },
   ],
   [
     "src/lib/courses/staffMove/size.ts",
     {
       doors: [],
       why:
-        "a move for good on an intake's run (the People tab's, or an approved request) asks the placing board's size warning, " +
-        "through loadPlacingBoard and askWarningsAgain behind the board's own gate, with the intake's ids intakeNamingRun gave the move's facts; " +
-        "hands on the board's sentence for a group at or over its size, or what it was worked out from, nothing else of the term",
+        "a move for good on an intake's run (the People tab's, or an approved request) and an appointment by hand there ask the placing " +
+        "board's size warning, through loadPlacingBoard and askWarningsAgain behind the board's own gate, with the intake's ids intakeNamingRun " +
+        "gave; hands on each group's count and size as the board counts it, the board's sentence for a group at or over its size, or what it " +
+        "was worked out from, nothing else of the term",
     },
   ],
   [

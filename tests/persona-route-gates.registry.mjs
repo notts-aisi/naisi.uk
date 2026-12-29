@@ -2037,7 +2037,9 @@ export const ROUTES = {
         "the body (the group, and either preview or the week and the count the page was shown) is checked before " +
         "anything is read, then the role from the term. Only the programme's lead and admins move people; a preview " +
         "answers ok and preview, a press ok, the groups, the week, the message and what the emails did, and a 409 " +
-        "the error with the week and the count as they now are.",
+        "the error with the week and the count as they now are, or on a run an intake names the placing board's size " +
+        "warning as the error with warnings, nothing written. A body naming warningsSeen under a term that is not " +
+        "per-course is the same 400 as any field the route does not know, before anything else.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/visit": {
@@ -3154,35 +3156,41 @@ export const ROUTES = {
     POST: {
       expect: adminOnly(404),
       why:
-        "Approving a request to change group for good: view-as first, then anybody but an admin is one 403 before " +
-        "anything is read, and an admin is told a missing request is missing, before the body is read. Its answer " +
-        "is { ok, status, toGroupId, fromGroupId, weekNumber, message, emails }.",
+        "Approving a request to change group for good: view-as first, then anybody below the lead's bar is one 403 " +
+        "before anything is read, and anybody else who does not decide the request (decidesMoveRequestsOn: an admin, " +
+        "or on a run an intake names its lead) one 403 whether or not it is there, so the battery's missing id is a " +
+        "403 for every persona but an admin, who is told a missing request is missing, before the body is read. Its " +
+        "answer is { ok, status, toGroupId, fromGroupId, weekNumber, message, emails }.",
     },
   },
   "/api/courses/requests/[requestId]/move/decline": {
     POST: {
       expect: adminOnly(404),
       why:
-        "Declining a request to change group for good: view-as first, then anybody but an admin is one 403 before " +
-        "anything is read, and an admin is told a missing request is missing, before the reply is checked. Its " +
-        "answer is { ok, status, emailed }.",
+        "Declining a request to change group for good: view-as first, then anybody below the lead's bar is one 403 " +
+        "before anything is read, and anybody else who does not decide the request (an admin, or on a run an intake " +
+        "names its lead) one 403 whether or not it is there; an admin is told a missing request is missing, before " +
+        "the reply is checked. Its answer is { ok, status, emailed }.",
     },
   },
   "/api/courses/requests/[requestId]/move/reply": {
     POST: {
       expect: adminOnly(404),
       why:
-        "Replying to a request to change group for good without deciding it: view-as first, then anybody but an " +
-        "admin is one 403 before anything is read, and an admin is told a missing request is missing, before the " +
-        "reply is checked. Its answer is { ok, status, replied, emailed }.",
+        "Replying to a request to change group for good without deciding it: view-as first, then anybody below the " +
+        "lead's bar is one 403 before anything is read, and anybody else who does not decide the request (an admin, " +
+        "or on a run an intake names its lead) one 403 whether or not it is there; an admin is told a missing request " +
+        "is missing, before the reply is checked. Its answer is { ok, status, replied, emailed }.",
     },
   },
   "/api/courses/requests/[requestId]/move/take": {
     POST: {
       expect: adminOnly(404),
       why:
-        "Taking a request to change group for good: view-as first, then anybody but an admin is one 403 before " +
-        "anything is read, and an admin is told a missing request is missing. Its answer is { ok, handlingUid }.",
+        "Taking a request to change group for good: view-as first, then anybody below the lead's bar is one 403 " +
+        "before anything is read, and anybody else who does not decide the request (an admin, or on a run an intake " +
+        "names its lead) one 403 whether or not it is there; an admin is told a missing request is missing. Its " +
+        "answer is { ok, handlingUid }.",
     },
   },
   "/api/courses/requests/[requestId]/move/withdraw": {
@@ -5814,7 +5822,8 @@ export const PAGES = {
       "register gate; and for a request to be excused loadExcusedRequestPage, a request to go to another session " +
       "loadVisitRequestPage, a message to the team loadTeamMessagePage and an access-needs ask loadAccessNeedsPage, whose " +
       "first render never holds what was written, each an admin's alone, so a lead is drawn the " +
-      "same not-here). The address names no request the world writes, so everybody the tree admits is drawn the same " +
+      "same not-here; a request to change group loadMoveRequestPage, for whoever decides it, an admin or on a run an " +
+      "intake names its lead). The address names no request the world writes, so everybody the tree admits is drawn the same " +
       "calm 'that request isn't here' with a 200, never told whether one exists; everybody else is sent to the dashboard.",
   },
   "/(app)/admin/admissions/programmes": {
