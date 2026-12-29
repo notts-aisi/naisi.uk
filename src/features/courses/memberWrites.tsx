@@ -257,7 +257,7 @@ export function useSeeAsStore(runId: string, weekNumber: number, predictions: Pr
         const answers = { ...card.current[args.stage] };
         if (args.value === null) delete answers[args.questionId];
         else answers[args.questionId] = args.value;
-        card.current = { ...card.current, [args.stage]: answers };
+        card.current = args.stage === "start" ? { ...card.current, start: answers } : { ...card.current, now: answers };
         return args.value;
       },
       sealOrOpen: async ({ action }) => {
