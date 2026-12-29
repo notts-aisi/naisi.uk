@@ -1265,8 +1265,9 @@ function UncountedRow({ row }: { row: Extract<ThisWeekRow, { type: "none" | "opt
 /**
  * THIS WEEK FOR A WEEK IN SECTIONS: each section (and a case study at the top
  * of the week) with its title and one line, its time and when it is due
- * ("About 25 minutes · before your session"; what finishes a section is said
- * in its own head, `PartView`), a done mark for somebody
+ * ("25 min · before your session": the time as the phone's section button
+ * says it, `sectionTimeWords`; what finishes a section is said in its own
+ * head, `PartView`), a done mark for somebody
  * taking part, "Next" on the first not done, the week's time when every
  * section has its minutes, and the count with its bar. Each row takes the
  * reader to its section (and names it, for a screen reader, by
@@ -1319,7 +1320,7 @@ function SectionsThisWeek({
       <ul className={styles.tasks} role="list">
         {rows.map((row, index) => {
           const isDone = learner && done(row);
-          // One line: the time, then when it is due ("About 25 minutes · before your session").
+          // One line: the time as the section's button says it, then when it is due ("25 min · before your session").
           const line = sectionListLineWords(sectionTimeWords(row), dueLineOf(row, index));
           return (
             <li key={row.id} className={styles.sectionItem}>
@@ -1553,9 +1554,11 @@ function PartView({
   }
   // What finishes a section, said in its own head in the words This week's list used to say it
   // (`sectionClosesWords`), for everybody who reads the week: under the title on a laptop, and first inside
-  // the open section on a phone, where the head above it is the section's button. A week drawn as it always
-  // was says nothing here.
-  const closes = sectioned ? sectionClosesWords(weekSections([part]).rows[0]?.closes ?? []) : "";
+  // the open section on a phone, where the head above it is the section's button. Standing as a line of its
+  // own it starts with a capital ("Tick both pieces"); the shared words stay lower case for the programme
+  // card's " · " line. A week drawn as it always was says nothing here.
+  const closesWords = sectioned ? sectionClosesWords(weekSections([part]).rows[0]?.closes ?? []) : "";
+  const closes = closesWords ? `${closesWords.charAt(0).toUpperCase()}${closesWords.slice(1)}` : "";
   return (
     <section id={id} className={styles.part} aria-labelledby={`${id}-title`}>
       <div className={styles.partHead}>

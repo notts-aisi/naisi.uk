@@ -68,7 +68,7 @@ export function sectionClosesWords(closes: readonly SectionCloses[]): string {
   return namesAnd([...new Set(closes.map(closeWords))]);
 }
 
-/** A section's line under its title in This week: "40 min · tick both pieces". */
+/** A section's line under its title on the programme page's This week card: "40 min · tick both pieces". */
 export function sectionLineWords(row: Pick<SectionRow, "minutes" | "time" | "closes">): string {
   return [sectionTimeWords(row), sectionClosesWords(row.closes)].filter(Boolean).join(" · ");
 }
@@ -100,7 +100,7 @@ export const SECTIONS_NAV = "This week’s sections";
 
 /**
  * A section's one line under its title in This week's list: its time and
- * when it is due, "About 25 minutes · before your session". What finishes the
+ * when it is due, "25 min · before your session". What finishes the
  * section is said in the section's own head, not here. The due line after the
  * " · " starts lower case; alone it keeps its capital. A time alone is the
  * time; nothing of either, no line ("").

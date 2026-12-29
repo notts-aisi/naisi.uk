@@ -501,7 +501,7 @@ describe("5. done: a section, the week, and This week's count", () => {
     // CHANGED ON PURPOSE: the row is its time and when it is due on one line; what finishes the section, in
     // the order of its blocks, is said once, in the section's own head.
     assert.ok(page.text.includes("Try the tool 35 min · before your session, Tue 17 Nov Next"));
-    assert.ok(page.html.includes('<p class="partCloses">leave a link and a short answer, leave a link, finish the task and write a short answer</p>'));
+    assert.ok(page.html.includes('<p class="partCloses">Leave a link and a short answer, leave a link, finish the task and write a short answer</p>'));
 
     // The task's own card, in its own words.
     for (const phrase of ["Task", "Name a pattern", "Link to your notes", "What did you name it, and why?", "Finish the task", "Add your link and your short answer first."]) {

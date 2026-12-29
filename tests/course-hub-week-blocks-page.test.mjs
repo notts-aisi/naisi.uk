@@ -878,7 +878,9 @@ describe("4. counts by This week's tasks", () => {
       "tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk",
     ]) {
       assert.ok(!rail.includes(closes), `the rail still says what finishes a section: ${closes}`);
-      assert.ok(html.includes(`<p class="partCloses">${closes}</p>`), `no section's own head says: ${closes}`);
+      // A line of its own in the head, so it starts with a capital.
+      const head = `${closes.charAt(0).toUpperCase()}${closes.slice(1)}`;
+      assert.ok(html.includes(`<p class="partCloses">${head}</p>`), `no section's own head says: ${head}`);
     }
   });
 

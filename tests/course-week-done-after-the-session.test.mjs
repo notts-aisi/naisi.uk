@@ -5,9 +5,9 @@
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
  * The list of a week's sections says each section's title and ONE line: its
- * time and when it is due ("About 25 minutes · before your session"). What
- * finishes a section is said once, in the section's own head, for everybody
- * who reads the week.
+ * time as the section's button says it, and when it is due ("25 min · before
+ * your session"). What finishes a section is said once, in the section's own
+ * head, as a line of its own with a capital, for everybody who reads the week.
  *
  * Before the session somebody is due at that week, a talk's ready mark
  * ("Ready for my talk") is something to do on their own pages, as it always
@@ -196,13 +196,33 @@ describe("0. the list says each section's time and when it is due on one line; t
       assert.ok(rail.includes("Start with a base rate About 20 minutes · before your session"), rail);
       assert.ok(rail.includes("Your pack 20 to 30 minutes · before your session"), rail);
       assert.ok(rail.includes("Your case study At your session"), rail);
-      assert.doesNotMatch(rail, /tick both pieces|tick your pick’s reading|get ready for your talk/);
-      // Once, in each section's own head, in the words the list used to say them with.
-      assert.deepEqual(headLinesOf(page.html), ["tick both pieces", "tick your pick’s reading"]);
+      assert.doesNotMatch(rail, /tick both pieces|tick your pick’s reading|get ready for your talk/i);
+      // Once, in each section's own head, in the words the list used to say them with: a line of its own, so
+      // its first letter is a capital.
+      assert.deepEqual(headLinesOf(page.html), ["Tick both pieces", "Tick your pick’s reading"]);
       // Under the title and before the author's framing.
-      assert.match(page.html, /<h3 id="[^"]+" class="partTitle">Start with a base rate<\/h3><p class="partCloses">tick both pieces<\/p><div class="body">/);
+      assert.match(page.html, /<h3 id="[^"]+" class="partTitle">Start with a base rate<\/h3><p class="partCloses">Tick both pieces<\/p><div class="body">/);
     });
   }
+
+  test("the list says a section's time as the section's own button does: its minutes, short, where they are added up; else the author's words", async () => {
+    const share = {
+      id: "w3-pt-9",
+      type: "part",
+      title: "Share what you found",
+      time: "",
+      framing: [],
+      blocks: [{ id: "w3-lb-9", type: "linkBox", label: "Link to your notes", hint: "", driveOnly: false, minutes: 25 }],
+    };
+    seedWeek([reading(), share]);
+    const page = await w.weekPage("chloe", 3);
+    const rail = railOf(page.html);
+    assert.ok(rail.includes("Share what you found 25 min · before your session, Tue 17 Nov"), rail);
+    assert.ok(rail.includes("Start with a base rate About 20 minutes · before your session, Tue 17 Nov"), rail);
+    // The very words on each section's button, which a phone shows.
+    const captions = [...page.html.matchAll(/class="sectionToggleCaption">([^<]*)</g)].map((m) => m[1]);
+    assert.deepEqual(captions, ["About 20 minutes", "25 min"]);
+  });
 
   test("a week with its own This week is drawn as it always was: its table, and nothing new in a part's head", async () => {
     seedWeek(tableWeek());
@@ -432,6 +452,31 @@ describe("3. the same week with its own This week, its table covering the case s
     assert.match(home.text, /This week 1 of 1 done/);
     assert.match(weekThreeRow(home.text), /Tue 17 Nov · Done/);
     assert.deepEqual(await progressOf("chloe", EVERYTHING_BUT_THE_MARK), [1, 1]);
+  });
+
+  test("a row of the table holding a pitch beside a reading: after the session Done on its reading, with no Not ready yet beside Done", async () => {
+    const table = {
+      ...structuredClone(TABLE),
+      rows: [{ type: "task", what: "Plan and pitch: a reading, then your pitch", time: "About 40 minutes", when: "before", whenText: "", covers: ["w3-pt-5"] }],
+    };
+    seedWeek([table, pitchSection()]);
+    /** The table's own box, as words. */
+    const boxOf = (html) => {
+      const from = html.indexOf('id="block-w3-tw-1"');
+      assert.ok(from >= 0, "the page draws no table");
+      return textOf(html.slice(from, html.indexOf("</section>", from)));
+    };
+    const before = boxOf((await w.weekPage("chloe", 3, ["w3-src-9"])).html);
+    assert.match(before, /This week 0 of 1 done Not done yet: Plan and pitch: a reading, then your pitch/);
+    assert.match(before, /Not ready yet/);
+    w.at(AFTER);
+    const page = await w.weekPage("chloe", 3, ["w3-src-9"]);
+    const box = boxOf(page.html);
+    assert.match(box, /This week 1 of 1 done Done: Plan and pitch: a reading, then your pitch/);
+    // Done says the row is finished; a line under it saying the pitch is not ready would contradict it.
+    assert.ok(!box.includes("Not ready yet"), box);
+    // The section's own control is the person's to press, as before.
+    assert.match(page.text, /Ready for my pitch/);
   });
 
   test("staff counts and what a reminder lists: exactly as today, before and after", async () => {

@@ -679,7 +679,7 @@ describe("7. week 1's page, drawn for somebody holding a place before groups go 
     assert.doesNotMatch(rail, /write a sentence or two|send your answer/);
     assert.doesNotMatch(rail, /Oct|Nov/);
     // Each section's own head says what finishes it, for somebody holding a place before groups go out.
-    for (const closes of ["write a sentence or two", "send your answer"]) assert.ok(drawn.html.includes(`<p class="partCloses">${closes}</p>`), closes);
+    for (const closes of ["Write a sentence or two", "Send your answer"]) assert.ok(drawn.html.includes(`<p class="partCloses">${closes}</p>`), closes);
     world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
     rail = railOf((await drawWeekOne()).html);
     assert.ok(rail.includes("About 30 minutes · by the end of the day before your first session"), rail);
