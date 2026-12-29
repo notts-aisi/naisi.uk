@@ -93,7 +93,11 @@ import own from "./writtenAnswer.module.css";
  * boxes changed" and when it was saved. From the row until they next save,
  * and after that from the version that save kept (`keptShapes`), so the
  * words stay in view while they write. Back in a shape they wrote in before,
- * while the box is empty, the words kept from it are drawn the same way.
+ * the words kept from it are drawn the same way, box by box: for each box it
+ * asks for that was empty when the page opened, the newest words kept for
+ * that box. They are read from the row as the page opened it, so they stay
+ * in view while the person types in that box; after a reload, a box they
+ * have written in no longer draws them, and every box still empty does.
  *
  * THE WRITE is `PUT /api/courses/runs/[runId]/written-answers/[answerId]`
  * through `useDebouncedWrite` (one writer, newest value wins, flushed on
@@ -169,23 +173,37 @@ function wordsHere(piece: { text?: string | null; boxes?: Record<string, string>
  * What the writer wrote before this answer's boxes changed: the words the
  * row still holds where the answer no longer asks (nothing saved since the
  * change), else the newest version kept because the block changed that
- * holds such words (`keptShapes`); and, while nothing is in the boxes it
- * asks for now, the newest kept words that sit where it asks again.
+ * holds such words (`keptShapes`); and, box by box, for each place it asks
+ * for now that was empty on the row as the page opened it (`opened`), the
+ * newest words kept for that place, one entry per version they come from.
  */
-function wordsBeforeTheChange(block: WrittenAnswerBlock, row: ExerciseResponseWire | null): WordsBefore[] {
+export function wordsBeforeTheChange(block: WrittenAnswerBlock, row: ExerciseResponseWire | null, opened: ExerciseResponseWire | null): WordsBefore[] {
   const written = row?.written ?? null;
   if (!written) return [];
   const asked = block.boxes.map((box) => box.id);
-  const kept = [...(written.keptShapes ?? [])].reverse();
   const out: WordsBefore[] = [];
   const onRow = { text: row?.text ?? "", boxes: written.boxes };
   const elsewhere = wordsElsewhere(onRow, asked);
-  const keptElsewhere = kept.find((version) => holdsAny(wordsElsewhere(version, asked)));
+  const keptElsewhere = [...(written.keptShapes ?? [])].reverse().find((version) => holdsAny(wordsElsewhere(version, asked)));
   if (holdsAny(elsewhere)) out.push({ ...elsewhere, savedAt: written.savedAt, labelled: false });
   else if (keptElsewhere) out.push({ ...wordsElsewhere(keptElsewhere, asked), savedAt: keptElsewhere.savedAt, labelled: false });
-  if (!holdsAny(wordsHere(onRow, asked))) {
-    const back = kept.find((version) => holdsAny(wordsHere(version, asked)));
+  const then = opened?.written ?? null;
+  if (!then) return out;
+  const kept = [...(then.keptShapes ?? [])].reverse();
+  const atOpening = { text: opened?.text ?? "", boxes: then.boxes };
+  if (asked.length === 0) {
+    const back = holdsAny(wordsHere(atOpening, asked)) ? undefined : kept.find((version) => holdsAny(wordsHere(version, asked)));
     if (back) out.push({ ...wordsHere(back, asked), savedAt: back.savedAt, labelled: true });
+    return out;
+  }
+  let open = asked.filter((id) => !(atOpening.boxes?.[id] ?? "").trim());
+  for (const version of kept) {
+    if (open.length === 0) break;
+    const here = wordsHere(version, open);
+    const ids = Object.keys(here.boxes);
+    if (ids.length === 0) continue;
+    out.push({ ...here, savedAt: version.savedAt, labelled: true });
+    open = open.filter((id) => !ids.includes(id));
   }
   return out;
 }
@@ -255,6 +273,9 @@ function AnswerForm({
     setSeeded(storedKey);
     setValue(stored);
   }
+  // The first row this page was handed: the words kept from before the boxes changed are read against it, so they stay in view while the person writes.
+  const [rowAtOpening, setRowAtOpening] = useState(row);
+  if (rowAtOpening === null && row !== null) setRowAtOpening(row);
 
   const written = row?.written ?? null;
   const sentAt = at(written?.sentAt ?? written?.firstSentAt);
@@ -349,7 +370,7 @@ function AnswerForm({
       <p className={own.line}>{savedLineWords(savedAt, due, now)}</p>
     ) : null;
 
-  const before = wordsBeforeTheChange(block, row);
+  const before = wordsBeforeTheChange(block, row, rowAtOpening);
 
   return (
     <div className={own.form}>

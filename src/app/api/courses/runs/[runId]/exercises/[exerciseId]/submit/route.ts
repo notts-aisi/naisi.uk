@@ -39,9 +39,13 @@ import type { WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
  * from the definition, and a client-sent type is never consulted. The field
  * belonging to the other type is left on the row as it is: an author flipping
  * an exercise from text to link (or back) never deletes what the person wrote
- * under the other kind. Every reader sends and shows one field, the kind the
- * row's type names (`exerciseAnswerFields` in `courseExercises.ts`), so the
- * other kind's words travel nowhere: kept, read by nobody.
+ * under the other kind. The writer's own read (my-exercises) sends both fields
+ * as stored, and their card shows only the field the exercise asks for now,
+ * so after a switch back their earlier words are in the box they type in and
+ * their next save edits them rather than replacing words they cannot see.
+ * Staff readers send one field, the kind the row's type names
+ * (`exerciseAnswerFields` in `courseExercises.ts`), so the other kind's words
+ * go to nobody but their writer.
  *
  * WHICH week doc is the MEMBER's, resolved group-first through
  * `groupResolve.ts` (V2-3) — their group's fork when their facilitator has
@@ -123,9 +127,14 @@ export type ExerciseResponseWire = {
   finishedAt?: string | null;
   /** Server-asserted from the exercise definition — never the client's word. */
   responseType: "text" | "link";
-  /** Non-null only on a `"text"` exercise. Plain text, rendered as text nodes. */
+  /**
+   * The answer of a `"text"` exercise. Plain text, rendered as text nodes.
+   * Only the writer's own read (my-exercises) sends it on a `"link"` row too,
+   * as stored from before the exercise was switched; every other reader
+   * sends it only on a `"text"` row.
+   */
   text: string | null;
-  /** Non-null only on a `"link"` exercise. Passed `validateSubmissionUrl`. */
+  /** The answer of a `"link"` exercise. Passed `validateSubmissionUrl`. Sent the same way. */
   linkUrl: string | null;
   /** ISO 8601. Null while the row is still an autosaved draft. */
   submittedAt: string | null;

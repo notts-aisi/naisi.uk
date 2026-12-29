@@ -179,8 +179,11 @@ export type CourseExerciseResponseDoc = {
   responseType: "text" | "link";
   /**
    * The answer of a "text" exercise. Plain text (see module comment). Kept as
-   * it was when the exercise is switched to a link answer: read only through
-   * `exerciseAnswerFields`, which sends it only while the row is "text".
+   * it was when the exercise is switched to a link answer. Its writer's own
+   * read (my-exercises) sends it as stored, and their card shows only the
+   * field the exercise asks for now, so after a switch back the words are in
+   * the box they type in. Staff read it only through `exerciseAnswerFields`,
+   * which sends it only while the row is "text".
    */
   text?: string;
   /** The answer of a "link" exercise. Passed `validateSubmissionUrl`. Kept, and read, the same way. */
@@ -199,11 +202,13 @@ export type CourseExerciseResponseDoc = {
 };
 
 /**
- * The answer fields a row sends to anybody: for an exercise's answer, only
- * the kind its row's type names (`responseType`), so the other kind's words,
- * left on the row when an author switches the exercise between a text and a
- * link answer, travel nowhere; every other kind of row (a reflection, a
- * fill-in box, a task, a link box) as stored.
+ * The answer fields a row sends to STAFF (the group's queue, the review's
+ * answer): for an exercise's answer, only the kind its row's type names
+ * (`responseType`), so the other kind's words, left on the row when an author
+ * switches the exercise between a text and a link answer, go to nobody but
+ * their writer; every other kind of row (a reflection, a fill-in box, a task,
+ * a link box) as stored. The writer's own read does not use this: it sends
+ * both fields as stored, and the card shows the one the exercise asks for.
  */
 export function exerciseAnswerFields(
   doc: Pick<CourseExerciseResponseDoc, "kind" | "responseType" | "text" | "linkUrl">,

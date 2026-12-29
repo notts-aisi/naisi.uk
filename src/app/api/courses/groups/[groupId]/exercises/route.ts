@@ -355,7 +355,7 @@ export async function GET(
       weekNumber: week,
       exerciseId: doc.exerciseId,
       responseType: doc.responseType,
-      // The kind the exercise asks for alone: the other kind's words, kept on the row, travel nowhere.
+      // The kind the row's type names alone: the other kind's words, kept on the row, go to their writer alone.
       ...exerciseAnswerFields(doc),
       submittedAt: iso(doc.submittedAt),
       reviewStatus: doc.reviewStatus,

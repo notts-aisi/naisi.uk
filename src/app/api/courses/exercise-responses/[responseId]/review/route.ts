@@ -293,7 +293,7 @@ export async function POST(
     weekNumber: weekNumberOf(data, existing.weekId),
     exerciseId: existing.exerciseId,
     responseType: existing.responseType,
-    // The kind the exercise asks for alone: the other kind's words, kept on the row, travel nowhere.
+    // The kind the row's type names alone: the other kind's words, kept on the row, go to their writer alone.
     ...exerciseAnswerFields(existing),
     submittedAt: iso(existing.submittedAt),
     reviewStatus,
