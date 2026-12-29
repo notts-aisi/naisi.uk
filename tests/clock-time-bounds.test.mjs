@@ -87,10 +87,10 @@ const FLOOR_MS = 50;
 /**
  * The most a test may let work grow from a tenth of its input to the whole.
  * A reader in step with its length grows about ten times (measured on the
- * course page's cleaner, warmed first: at most 16.9, on efficiency cores
- * under load); one that reads every character again from a fortieth of the
- * others grew 41 times and more. A multiple over this would let such a
- * reader through.
+ * course page's cleaner, warmed first: at most 16.9, on slow cores with the
+ * machine kept busy); one that reads every character again from a fortieth
+ * of the others grew 41 times and more. A multiple over this would let such
+ * a reader through.
  */
 const MOST_GROWTH = 30;
 
@@ -206,9 +206,9 @@ const LIMITS = [
 
 /**
  * Ceilings a slower core multiplies (`assertCostUnder`), each with the most
- * its work was seen to cost: the worst of twenty runs at a load average of
- * 10 to 30, quiet runs, and runs held to efficiency cores at 45 to 57.
- * Three times that is still well under every ceiling here.
+ * its work was seen to cost: the worst of many runs, quiet, with the machine
+ * kept busy, and held to its slowest cores while busy. Three times that is
+ * still well under every ceiling here.
  */
 const PLAIN_CEILINGS = [
   {

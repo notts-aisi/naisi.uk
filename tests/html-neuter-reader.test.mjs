@@ -279,9 +279,9 @@ describe("a block is read in time that grows with its length, and one longer or 
   // length, in the same worker, and a family over BOUND_MS (as on a core far
   // slower than this one) passes only if it grew by no more than this from
   // the tenth to the whole. Measured on every family, the reader warmed
-  // first: at most 9.8 when quiet and at most 16.9 on efficiency cores under
-  // a load average of up to 43, the most on families whose tenth costs under
-  // a millisecond. A reader made to read every character again from a
+  // first: at most 9.8 when quiet and at most 16.9 on slow cores with the
+  // machine kept busy, the most on families whose tenth costs under a
+  // millisecond. A reader made to read every character again from a
   // fortieth of the others grew 41 to 82 times; one that backtracks grows far
   // more, or never returns.
   const IN_STEP = 25;
