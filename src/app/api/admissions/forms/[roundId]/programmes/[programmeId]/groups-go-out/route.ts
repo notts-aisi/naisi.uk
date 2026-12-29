@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
+import { setIntakeGroupsOut } from "@/lib/applications/intakes/write";
 import { isId } from "@/lib/applications/normalise";
 import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -24,7 +26,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * An intake of a per-course term is served the same way (`loadHubProgrammeRun`,
  * the loader for a term of either kind), for its lead and an admin. On an
  * intake's run the day is read by the hub's head alone: the sentences that
- * name it to people holding a place read combined forms.
+ * name it to people holding a place read combined forms. An intake's day
+ * keeps its place among the intake's other days: a day out of order with the
+ * apply-by day, decisions or week 1 is refused (400) in the words the
+ * intake's Dates say it in, and nothing is written (`setIntakeGroupsOut`).
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
@@ -71,7 +76,12 @@ export async function PUT(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: view.blank === "run-gone" ? RUN_GONE : NO_RUN }, { status: 409 });
   }
 
-  await db.collection("courseRuns").doc(view.run.id).update({ groupsGoOutOn: on });
+  if (isPerCourseReading(outcome.form)) {
+    const set = await setIntakeGroupsOut(db, roundId, programmeId, view.run.id, on);
+    if (!set.ok) return NextResponse.json({ error: set.error }, { status: set.status });
+  } else {
+    await db.collection("courseRuns").doc(view.run.id).update({ groupsGoOutOn: on });
+  }
   const answer: GroupsGoOutAnswer = { ok: true, on };
   return NextResponse.json(answer);
 }

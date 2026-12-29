@@ -3725,16 +3725,19 @@ const ROUND_READERS = new Map([
       perCourseWhy:
         "the two writers of a per-course term: making one, and adding a course to one inside a " +
         "transaction that reads the term and asks what it is before it writes; and the question a route " +
-        "asks before it reads a body, whether the caller leads an intake of a per-course term",
-      asks: 3,
-      asksPerCourse: 3,
+        "asks before it reads a body, whether the caller leads an intake of a per-course term; and the day " +
+        "an intake's groups go out, set from the Groups tab inside a transaction that reads the term and " +
+        "compares the day with the intake's own days only when the term is a per-course one",
+      asks: 4,
+      asksPerCourse: 4,
       proof: ["if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);", "formVersion: PER_COURSE_FORM_VERSION"],
       why:
         "makes a term of the second kind, adds a course to one and configures one of its intakes. Adding " +
         "and configuring each read the round in their transaction and ask first: a combined form is " +
         "refused with its own sentence, and a round of the older kind is no term. Before a route reads a " +
         "body it asks whether the caller leads the intake (mayConfigureIntake), and a combined form or a " +
-        "round of the older kind answers no",
+        "round of the older kind answers no. Setting the day groups go out reads the round again and, for " +
+        "a combined form or a round of the older kind, compares nothing and writes the run as before",
     },
   ],
   [

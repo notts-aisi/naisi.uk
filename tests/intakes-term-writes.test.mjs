@@ -118,6 +118,10 @@ const WRITERS = {
     asks: "in-transaction",
     why: "configures one intake of a stored term: its dates, places, people in a group, sessions, checked marks, lead, join mode, switch, timeline, taking it off its term, and its run's first day, groups-out day and week plan",
   },
+  "src/lib/applications/intakes/write.ts#setIntakeGroupsOut": {
+    asks: "in-transaction",
+    why: "writes the day an intake's groups go out on its run from the Groups tab, after asking the order of the intake's four days of the term the same transaction read",
+  },
   "src/lib/applications/intakes/formWrite.ts#createFormSet": {
     asks: "in-transaction",
     why: "makes a section of a stored term's questions, shared or one intake's, and adds it to the term's order",
