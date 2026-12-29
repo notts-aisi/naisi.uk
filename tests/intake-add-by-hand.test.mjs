@@ -73,7 +73,7 @@ import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "@react-email/render";
 import { createElement } from "react";
@@ -85,7 +85,7 @@ import { AGI, ROUND, RUN, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { makePeopleWorld } from "./lib/peopleWorld.mjs";
 import { textOf } from "./lib/facilitatorPagesWorld.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
-import { scanModule, walkSource } from "./lib/functionScan.mjs";
+import { resolveImport, scanModule, walkSource } from "./lib/functionScan.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -563,20 +563,40 @@ describe("2. every reader of a place given by hand", () => {
     "src/lib/courses/personPage/load.ts#reasonWhenTheirPlaceEnded": { why: "the reason somebody gave when they gave their place back" },
     "src/lib/courses/excused/model.ts#parseDecision": { why: "an answer to a request to be excused a week, not an application's" },
     "src/lib/courses/moveRequest/model.ts#parseMoveApprove": { why: "an answer to a request to move, not an application's" },
+    // Found by the widened pattern: this module imports the intake tree only to find the intake that names a run.
+    "src/lib/courses/moveRequest/decide.ts#approveMoveRequest": { why: "the reply a decider writes to a request to change group, not an application's answer" },
+    "src/lib/courses/moveRequest/decide.ts#declineMoveRequest": { why: "the reply a decider writes to a request to change group, not an application's answer" },
+    "src/lib/courses/moveRequest/decide.ts#replyToMoveRequest": { why: "the reply a decider writes to a request to change group, not an application's answer" },
     "src/lib/courses/teamAsk/model.ts#parseReply": { why: "an answer to the team's ask, not an application's" },
     "src/features/courses/timeAnswer/TimeAnswerCard.tsx#TimeAnswerCard": { why: "an answer about a group's time, not an application's" },
   };
+  /** The ways of naming an answer anywhere in the tree: its answer, whether one was given, a fact made of it. */
   const READS_A_REPLY = /\breply\??\.answer\b|\breplyWasGiven\b|\breply\s*[!=]==\s*null\b|\bstoredReplySaysAnswered\s*\(|\breplyGiven\b/;
+  /**
+   * Any read of a `reply` at all (`!app.reply`, `app.reply == null`, `Boolean(app.reply)`, `app.reply ?? {}`,
+   * `readReply(raw.reply)`, `const { reply } = app`, a parameter `{ reply }: …`), asked of every module that handles
+   * intake applications, where a `reply` is the person's answer.
+   */
+  const READS_REPLY_AT_ALL = /\.reply\b|\{[^}]*\breply\b[^}]*\}\s*[=:]/;
+  const SRC_ROOT = join(ROOT, "src");
+  const INTAKE_TREE = join(SRC_ROOT, "lib", "applications", "intakes") + sep;
+  /** A module that handles intake applications: it is in the intake tree, imports a module of it, or names the collection. */
+  const handlesIntakeApplications = (scanned) =>
+    scanned.file.startsWith(INTAKE_TREE) ||
+    /\bINTAKE_APPLICATIONS_COLLECTION\b|["']intakeApplications["']/.test(scanned.text) ||
+    [...new Set(scanned.imports.values())].some((specifier) => resolveImport(scanned.file, specifier, SRC_ROOT)?.startsWith(INTAKE_TREE) ?? false);
+  const readsAReply = (text, handles) => READS_A_REPLY.test(text) || (handles && READS_REPLY_AT_ALL.test(text));
 
   test("every function in the tree that reads a person's answer is listed, each reader of an offer waiting for an answer is put to the table", () => {
     const found = [];
-    for (const file of walkSource(join(ROOT, "src"))) {
+    for (const file of walkSource(SRC_ROOT)) {
       const scanned = scanModule(file);
+      const handles = handlesIntakeApplications(scanned);
       const path = relative(ROOT, file).split("\\").join("/");
-      const hits = [...scanned.functions.values()].filter((fn) => READS_A_REPLY.test(stripSource(fn.text))).map((fn) => `${path}#${fn.name}`);
+      const hits = [...scanned.functions.values()].filter((fn) => readsAReply(stripSource(fn.text), handles)).map((fn) => `${path}#${fn.name}`);
       found.push(...hits);
       // A read outside every function (a type, a constant) is listed for the file as a whole.
-      if (hits.length === 0 && READS_A_REPLY.test(stripSource(scanned.text))) found.push(`${path}#(module)`);
+      if (hits.length === 0 && readsAReply(stripSource(scanned.text), handles)) found.push(`${path}#(module)`);
     }
     assert.deepEqual(found.sort(), Object.keys(REPLY_READERS).sort());
     for (const [key, entry] of Object.entries(REPLY_READERS)) {
@@ -584,6 +604,41 @@ describe("2. every reader of a place given by hand", () => {
       else assert.ok(entry.why.length > 20, `${key} needs its reason`);
     }
     for (const name of Object.keys(READERS)) assert.ok(Object.values(REPLY_READERS).some((entry) => entry.asks === name), `${name} is no listed reader's`);
+  });
+
+  test("the walk sees a new reader that forgets how the place was given, whichever way it reads the answer", () => {
+    // A module beside the readers, importing the record's type as each of them does: what the walk is handed for it.
+    const file = join(INTAKE_TREE, "decide", "aNewReader.ts");
+    const elsewhere = join(SRC_ROOT, "lib", "courses", "aNewReader.ts");
+    const moduleOf = (at, imports) => ({ file: at, text: "", imports: new Map(imports) });
+    const intakeModule = moduleOf(file, [["IntakeApplication", "../apply/model"]]);
+    const importsTheTree = moduleOf(elsewhere, [["IntakeApplication", "@/lib/applications/intakes/apply/model"]]);
+    const unrelated = moduleOf(elsewhere, [["CourseRequest", "@/lib/firestore/courseRequests"]]);
+    assert.equal(handlesIntakeApplications(intakeModule), true);
+    assert.equal(handlesIntakeApplications(importsTheTree), true);
+    assert.equal(handlesIntakeApplications(unrelated), false);
+    const shapes = [
+      "app.result?.outcome === \"accept\" && !app.reply",
+      "app.result?.outcome === \"accept\" && app.reply == null",
+      "Boolean(app.reply)",
+      "(app.reply ?? {}).at === undefined",
+      "readReply(raw.reply) === null",
+    ];
+    for (const shape of shapes) {
+      const reader = stripSource(`export function waits(app: IntakeApplication, raw: Record<string, unknown>) { return ${shape}; }`);
+      assert.equal(readsAReply(reader, true), true, shape);
+      assert.equal(readsAReply(reader, handlesIntakeApplications(importsTheTree)), true, `${shape}, imported from outside the tree`);
+      // A request of another kind, outside the intake tree, is asked only the narrow ways, as before.
+      assert.equal(readsAReply(reader, handlesIntakeApplications(unrelated)), false, `${shape}, in an unrelated module`);
+    }
+    for (const reader of [
+      "export function waits(app: IntakeApplication) { const { reply } = app; return reply === undefined; }",
+      "export function waits({ result, reply }: IntakeApplication) { return result !== null && !reply; }",
+    ]) {
+      assert.equal(readsAReply(stripSource(reader), true), true, reader);
+    }
+    // The narrow ways are still asked of every module.
+    assert.equal(readsAReply(stripSource("export function f(r: X) { return r.reply?.answer === \"coming\"; }"), false), true);
   });
 
   test("one rule, held by every reader: a place given by hand is never an offer waiting for an answer, whatever else its record says", () => {
