@@ -21,6 +21,14 @@
  * as work that ran slowly. `took`, the time the work itself took, is measured
  * in the worker around the call alone.
  *
+ * THE LIMIT IS A WALL CLOCK; WHAT THE WORK COST IS NOT. The limit stops work
+ * that never ends. It fails a test only when the work is still running, so a
+ * busy machine cannot make it fail work that finishes inside it with room to
+ * spare. A bound on how much the work cost is a different thing: `cpu` is the
+ * CPU time the call used (`tests/lib/workCost.mjs` says why), and a test
+ * bounds that through `assertCostUnder`, never `took`, which a busy machine
+ * can stretch without limit.
+ *
  * `work` is one of:
  *   { kind: "call", module, fn, input, args? }      call an export of a module under src
  *                                                  with the input, then `args` if given
@@ -41,13 +49,13 @@ function nameOf(work) {
 }
 
 /**
- * Resolves `{ finished: true, took, result }` when the work returned, or
+ * Resolves `{ finished: true, cpu, took, result }` when the work returned, or
  * `{ finished: false, limitMs }` when it was still running `limitMs` after
  * the worker said it was ready, and was stopped. Rejects, by the work's
  * name, when the worker was not ready within `loadLimitMs` of being made,
  * when the work threw, or when the worker stopped without a word.
  *
- * @returns {Promise<{ finished: true, took: number, result: string } | { finished: false, limitMs: number }>}
+ * @returns {Promise<{ finished: true, cpu: number, took: number, result: string } | { finished: false, limitMs: number }>}
  */
 export function timeBoxed(work, limitMs, { loadLimitMs = LOAD_LIMIT_MS } = {}) {
   return new Promise((resolve, reject) => {
@@ -77,7 +85,7 @@ export function timeBoxed(work, limitMs, { loadLimitMs = LOAD_LIMIT_MS } = {}) {
         if (!settled) runTimer = setTimeout(() => stop(() => resolve({ finished: false, limitMs })), limitMs);
         return;
       }
-      stop(() => resolve({ finished: true, took: message.took, result: message.result }));
+      stop(() => resolve({ finished: true, cpu: message.cpu, took: message.took, result: message.result }));
     });
     worker.once("error", (err) => settle(() => reject(err)));
     worker.once("exit", (code) =>

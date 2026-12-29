@@ -43,6 +43,7 @@ import ts from "typescript";
 import { walkSource } from "./lib/functionScan.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { assertCostUnder, costOf } from "./lib/workCost.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => readFileSync(join(REPO_ROOT, file), "utf8");
@@ -541,11 +542,9 @@ describe("how long a line can be", () => {
       "real links, thousands of them": fill(`[the briefs](${A}) and ${A}. `),
     };
     for (const [name, line] of Object.entries(lines)) {
-      const before = performance.now();
-      const parts = linkedParts(line);
-      const took = performance.now() - before;
-      assert.ok(took < 3000, `${name}: ${Math.round(took)} ms for ${line.length} characters`);
-      for (const part of parts) {
+      const cost = costOf(() => linkedParts(line));
+      assertCostUnder(cost, 3000, `${name}, ${line.length} characters`);
+      for (const part of cost.result) {
         if (part.kind === "link") assert.ok(part.href.startsWith("https://example.org/"), name);
       }
     }

@@ -911,9 +911,18 @@ describe("the public routes when things go wrong", () => {
           init.signal.addEventListener("abort", () => reject(new DOMException("given up", "AbortError")));
         });
       };
-      const started = Date.now();
-      assert.deepEqual(await callSurvey("save", { pass: "p" }, 40), { ok: false, error: "failed" });
-      assert.ok(Date.now() - started < 2000, "the call waited far past its limit");
+      // Raced against a clock of this test's own, started in the same turn:
+      // timers fire in the order they are due, so the answer is the same on
+      // a machine however busy, and a limit that is not kept fails by name.
+      let clock;
+      const answered = await Promise.race([
+        callSurvey("save", { pass: "p" }, 40),
+        new Promise((resolve) => {
+          clock = setTimeout(() => resolve("still waiting"), 2000);
+        }),
+      ]);
+      clearTimeout(clock);
+      assert.deepEqual(answered, { ok: false, error: "failed" }, "the call waited far past its limit");
       assert.ok(CALL_LIMIT_MS >= 10_000 && CALL_LIMIT_MS <= 30_000, "the usual limit is not one a slow phone can live with");
 
       // One that answers: the answer comes through, and the limit's timer is gone with it.

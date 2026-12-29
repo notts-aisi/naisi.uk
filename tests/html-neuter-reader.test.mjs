@@ -20,15 +20,19 @@
  *     bounds (`RICH_TEXT_BOUNDS`: how many characters, how many elements open
  *     at once and how many images), and an email keeps a style only up to the
  *     length there. Every family of input that could make a reader slow,
- *     built just under the bounds, comes back inside a limit a loaded machine
- *     meets with room to spare; the same families at twice and ten times a
- *     bound come back empty at once, because nothing reads them.
+ *     built just under the bounds, costs less CPU time than a bound a slower
+ *     core meets with room to spare; the same families at twice and ten times
+ *     a bound come back empty at once, because nothing reads them. What is
+ *     bounded is the CPU time the work used, never how long the clock ran, so
+ *     a busy machine cannot fail a reader that is fast
+ *     (`tests/lib/workCost.mjs`).
  *  4. THE EDGES, written down so each answer is a decision.
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { timeBoxed } from "./lib/timeBox.mjs";
+import { assertCostUnder, costOf } from "./lib/workCost.mjs";
 
 const { loadTs } = createLoader();
 const { neuterRichTextHtml } = await loadTs("lib/firestore/coursePages.ts");
@@ -262,14 +266,20 @@ describe("the output is safe whatever the input", () => {
 
 describe("a block is read in time that grows with its length, and one longer or deeper than the cleaner reads is not drawn", () => {
   const { characters: MOST, open: DEEPEST, images: MOST_IMAGES, styleCharacters: LONGEST_STYLE } = RICH_TEXT_BOUNDS;
-  // Generous for a loaded machine or a slow runner: the slowest block inside
-  // both bounds takes some tens of milliseconds on its first call in a fresh
-  // worker, and a block outside them is turned away before anything reads it.
-  // Each family inside the bounds runs in a worker that is stopped at the
-  // limit (tests/lib/timeBox.mjs), so a reader that has gone slow fails here
-  // by name instead of hanging the suite.
+  // CPU time, with room for a core several times slower: the slowest block
+  // inside both bounds costs some tens of milliseconds on its first call in a
+  // fresh worker, and a block outside them is turned away before anything
+  // reads it. Each family inside the bounds runs in a worker that is stopped
+  // at the limit (tests/lib/timeBox.mjs), so a reader that has gone slow fails
+  // here by name instead of hanging the suite.
   const BOUND_MS = 1000;
   const LIMIT_MS = 6000;
+  // Sixty characters cost a millisecond or two of CPU time on the first call
+  // in a fresh worker. The tag pattern below that backtracks spends about 40
+  // ms on fourteen pairs of quotes, 280 ms on sixteen and 1.7 seconds on
+  // eighteen, and about two and a half times as long for every pair after
+  // that, so on the twenty-nine here it would run for hours.
+  const AT_ONCE_MS = 50;
   const MODULE = { kind: "call", module: "lib/firestore/coursePages.ts", fn: "neuterRichTextHtml" };
   const CLEANER = (list) => ({ kind: "call", module: "lib/html/cleanRichText.ts", fn: "cleanRichText", args: [list] });
 
@@ -277,13 +287,6 @@ describe("a block is read in time that grows with its length, and one longer or 
   const upTo = ([prefix, unit, suffix], most) => [prefix, unit, Math.max(1, most - prefix.length - suffix.length - unit.length + 1), suffix];
   /** The input the worker builds from `[prefix, unit, total, suffix]`. */
   const built = ([prefix, unit, total, suffix]) => prefix + unit.repeat(Math.ceil(total / unit.length)) + suffix;
-  /** How long one call takes here, with what it returned. */
-  const timed = (call) => {
-    const started = performance.now();
-    const result = call();
-    return { took: performance.now() - started, result };
-  };
-
   // [prefix, repeated unit, suffix]
   const families = {
     'a tag followed by pairs of quotes ("" repeated)': ["<a", '""', ""],
@@ -319,7 +322,7 @@ describe("a block is read in time that grows with its length, and one longer or 
       assert.ok(built(repeat).length <= MOST);
       const run = await timeBoxed({ ...MODULE, repeat }, LIMIT_MS);
       assert.ok(run.finished, `still running after ${LIMIT_MS} ms and was stopped: the reader no longer reads this once`);
-      assert.ok(run.took < BOUND_MS, `took ${Math.round(run.took)} ms`);
+      assertCostUnder(run, BOUND_MS, name);
       assertSafe(run.result, `${shape[0]}${shape[1]}${shape[1]}${shape[1]}...${shape[2]}`);
     });
   }
@@ -329,9 +332,9 @@ describe("a block is read in time that grows with its length, and one longer or 
       for (const times of [2, 10]) {
         const html = built(upTo(shape, times * MOST));
         assert.ok(html.length > MOST, name);
-        const run = timed(() => neuterRichTextHtml(html));
+        const run = costOf(() => neuterRichTextHtml(html));
         assert.equal(run.result, "", `${name} at ${times} times`);
-        assert.ok(run.took < BOUND_MS, `${name} at ${times} times took ${Math.round(run.took)} ms`);
+        assertCostUnder(run, BOUND_MS, `${name} at ${times} times`);
       }
     }
   });
@@ -422,7 +425,7 @@ describe("a block is read in time that grows with its length, and one longer or 
       assert.ok(imagesIn(html) <= MOST_IMAGES, "the family holds more images than a block may");
       const run = await timeBoxed({ ...CLEANER(list), repeat }, LIMIT_MS);
       assert.ok(run.finished, `still running after ${LIMIT_MS} ms and was stopped`);
-      assert.ok(run.took < BOUND_MS, `took ${Math.round(run.took)} ms`);
+      assertCostUnder(run, BOUND_MS, name);
       assert.equal(run.result, cleanRichText(html, list));
       if (list === "web") assertSafe(run.result, name);
     });
@@ -442,9 +445,9 @@ describe("a block is read in time that grows with its length, and one longer or 
           html.length > MOST || mostOpenAtOnce(html) > DEEPEST || imagesIn(html) > MOST_IMAGES,
           `${name}, ${over}: inside every bound`,
         );
-        const run = timed(() => cleanRichText(html, list));
+        const run = costOf(() => cleanRichText(html, list));
         assert.equal(run.result, "", `${name}, ${over}`);
-        assert.ok(run.took < BOUND_MS, `${name}, ${over}: took ${Math.round(run.took)} ms`);
+        assertCostUnder(run, BOUND_MS, `${name}, ${over}`);
       }
     }
   });
@@ -453,16 +456,16 @@ describe("a block is read in time that grows with its length, and one longer or 
     for (const list of ["web", "email"]) {
       const html = built(upTo(["", "a<img>", ""], MOST));
       assert.ok(html.length <= MOST && mostOpenAtOnce(html) <= DEEPEST && imagesIn(html) > MOST_IMAGES);
-      const run = timed(() => cleanRichText(html, list));
+      const run = costOf(() => cleanRichText(html, list));
       assert.equal(run.result, "", list);
-      assert.ok(run.took < BOUND_MS, `${list}: took ${Math.round(run.took)} ms`);
+      assertCostUnder(run, BOUND_MS, list);
     }
   });
 
   test("sixty characters of quotes return at once", async () => {
     const run = await timeBoxed({ ...MODULE, input: `<A${'""'.repeat(29)}` }, LIMIT_MS);
     assert.ok(run.finished, "sixty characters of quotes did not return");
-    assert.ok(run.took < 50, `took ${Math.round(run.took)} ms`);
+    assertCostUnder(run, AT_ONCE_MS, "sixty characters of quotes");
   });
 
   test("the time limit itself works: a pattern that does backtrack is stopped and reported", async () => {
