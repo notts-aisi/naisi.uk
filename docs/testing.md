@@ -590,7 +590,8 @@ The same shape, older:
   where the clock's run is measured (the helper only), every comparison of a
   measured time either way round (ceilings and floors), every read of CPU
   time, every ceiling a slower core multiplies with what its work costs,
-  every wall-clock limit a test can fail by with why load cannot, and every
+  every wall-clock limit a test can fail by with what load alone would need
+  to reach it (the time box's two limits are plain wall clocks), and every
   reading it cannot account for. A ceiling or a multiple must be a number
   written in the file, the ceiling at least 50 ms and the multiple at most 30.
 - `tests/member-conduct-flag.test.mjs` holds who reaches a flag.

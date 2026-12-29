@@ -46,7 +46,8 @@
  *  - every read of CPU time: only the helper reads it, so no ceiling escapes
  *    the floor;
  *  - every wall-clock LIMIT a test can fail by (the time box's, a `timeout`
- *    option, a timer race): listed with why load cannot make it fail;
+ *    option, a timer race): listed with what it would take for load alone
+ *    to make it fail;
  *  - a `performance.now()` or `process.hrtime` reading it cannot account for,
  *    listed with what it is for.
  * Each registry is checked in both directions: an entry whose count is not
@@ -148,10 +149,12 @@ const UNRESOLVED = [
 ];
 
 /**
- * Wall-clock limits a test can fail by, and why load cannot make each one
- * fail. A limit fails a test only when the clock runs past it, so each is
- * either far past what the work costs or decided by the order timers are
- * due in.
+ * Wall-clock limits a test can fail by, and what it would take for load
+ * alone to make each one fail. A limit fails a test only when the clock runs
+ * past it, so each is either far past what the work costs or decided by the
+ * order timers are due in. The time box's two limits are wall clocks with no
+ * way to tell a starved call from a hung one: a process held off its cores
+ * for most of the limit reaches them.
  */
 const LIMITS = [
   {
@@ -159,13 +162,13 @@ const LIMITS = [
     kind: "time box",
     count: 4,
     reason:
-      "6,000 ms behind work that costs at most a few hundred ms of CPU time on efficiency cores under load (the tenth, warmed, included), so it stops only a reader that does not end; and 400 ms behind a pattern that must NOT finish, which load only makes later.",
+      "6,000 ms behind work that costs at most a few hundred ms, the warm call and the tenth included: it stops a reader that does not end, and honest work reaches it only if the process is held off its cores for most of six seconds (or of the box's minute to load); and 400 ms behind a pattern that must NOT finish, which load only makes later.",
   },
   {
     file: "tests/input-pattern-bounds.test.mjs",
     kind: "time box",
     count: 1,
-    reason: "6,000 ms behind a pattern that costs at most 9 ms here; it stops only a pattern that does not end.",
+    reason: "6,000 ms behind a pattern that costs at most 9 ms: it stops a pattern that does not end, and an honest one reaches it only if the process is held off its cores for most of six seconds.",
   },
   {
     file: "tests/time-box.test.mjs",
@@ -270,7 +273,7 @@ function judge(file, read) {
     offences.push(...lines(read.unresolved, file).map((line) => `${line}: a clock reading the guard cannot account for; name it, measure through ${HELPER}, or list it with what it is for`));
   }
   for (const limit of read.limits) {
-    if (!listed(LIMITS, limit.kind)) offences.push(`${file}:${limit.line} ${limit.text}: a wall-clock limit (${limit.kind}); list it under LIMITS with why load cannot make it fail`);
+    if (!listed(LIMITS, limit.kind)) offences.push(`${file}:${limit.line} ${limit.text}: a wall-clock limit (${limit.kind}); list it under LIMITS with what it would take for load alone to make it fail`);
   }
   const plain = read.costBounds.filter((bound) => bound.check === "assertCostUnder");
   if (plain.length > 0 && !listed(PLAIN_CEILINGS)) {
