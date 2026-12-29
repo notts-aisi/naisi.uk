@@ -645,6 +645,29 @@ describe("5. telling people about a change", () => {
     assert.ok(!letter.lines.join(" ").includes("What you’ve already ticked or written is kept."), "never the whole promise after a save that took something out");
   });
 
+  test("a word range left with one end alone has no letter: the preview offers nobody, with why, and a press for a notice or a test is refused", async () => {
+    seedWeek();
+    const saved = await change("zach", "wa-1", { words: { min: 250, max: null } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const preview = await ask("zach", R.tell.GET, AT, { query: `?save=${saved.body.saveId}` });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.equal(preview.body.canTell, false);
+    assert.equal(preview.body.nobodyOnly, TELL_REFUSAL.oneEnd);
+    assert.deepEqual(preview.body.choices.map((choice) => choice.audience), ["nobody"]);
+    assert.deepEqual(preview.body.letter, { subject: "", lines: [] });
+    for (const body of [{ save: saved.body.saveId, audience: "programme", count: 1 }, { save: saved.body.saveId, test: true }]) {
+      const refused = await ask("zach", R.tell.POST, AT, { body });
+      assert.deepEqual([refused.status, refused.body.error], [400, TELL_REFUSAL.oneEnd], JSON.stringify(body));
+    }
+    assert.equal(world.mail.length, 0);
+    // Both ends again: the letter it always had, and the choices with it.
+    const both = await change("zach", "wa-1", { words: { min: 250, max: 400 } });
+    const again = await ask("zach", R.tell.GET, AT, { query: `?save=${both.body.saveId}` });
+    assert.equal(again.body.nobodyOnly, null);
+    assert.ok(again.body.choices.length > 1);
+    assert.equal(again.body.letter.lines[0], "The written answer in week 3’s part 4 now asks for 250 to 400 words.");
+  });
+
   test("only the newest save can be told about", async () => {
     const saveId = await savedLink();
     await change("zach", "tx-before", { body: "Rest first." });
