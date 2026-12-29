@@ -224,6 +224,25 @@ describe("0. the list says each section's time and when it is due on one line; t
     assert.deepEqual(captions, ["About 20 minutes", "25 min"]);
   });
 
+  test("beside the sections the list scrolls inside its own box, and every row keeps its focus ring whatever marks it", () => {
+    const css = readFileSync(join(SRC, "features", "courses", "weekBlocks", "blockWeek.module.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const wide = css.slice(css.indexOf("@container blockweek (min-width: 60rem)"), css.indexOf("@container blockweek (min-width: 70rem)"));
+    assert.ok(wide.length > 0, "no rule for the width where the list sits beside the sections");
+    // Never taller than the window less the space above and below it; what does not fit scrolls inside.
+    assert.match(wide, /\.sectionsNav > \.thisWeek \{[^}]*max-height: calc\(100dvh - 2 \* var\(--space-6\)\);[^}]*overflow-y: auto;[^}]*\}/);
+    // Only there: on a phone the list sits above the sections, whole, as before.
+    const narrow = css.replace(wide, "");
+    assert.doesNotMatch(narrow, /\.thisWeek[^{]*\{[^}]*(?:max-height|overflow-y)/);
+    // A row state that draws its own box-shadow would cover the focus ring: each has a later rule giving it back.
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m, at) => ({ at, selector: m[1].trim(), body: m[2] }));
+    const states = rules.filter((rule) => /\.sectionRow\b/.test(rule.selector) && !/:focus-visible/.test(rule.selector) && /box-shadow:/.test(rule.body));
+    assert.ok(states.some((rule) => rule.selector === '.sectionRow[aria-current="true"]'), "the row of the section on show no longer draws its line");
+    for (const state of states) {
+      const ring = rules.find((rule) => rule.at > state.at && rule.selector === `${state.selector}:focus-visible`);
+      assert.ok(ring && /var\(--focus-ring\)/.test(ring.body), `${state.selector} covers the focus ring with its own box-shadow and nothing later gives it back`);
+    }
+  });
+
   test("a week with its own This week is drawn as it always was: its table, and nothing new in a part's head", async () => {
     seedWeek(tableWeek());
     const page = await w.weekPage("chloe", 3);
