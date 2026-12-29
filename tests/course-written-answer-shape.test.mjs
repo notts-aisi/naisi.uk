@@ -22,6 +22,8 @@
  *     read before (as last sent, before the session; a draft, never), and a
  *     piece of feedback still finds the version it was about.
  *  4. The same on a run a term's intake names: not a change of one term.
+ *  5. The rule itself: a version is owed for a shape only where the words
+ *     are in the other one, and at the cap it is the last to give way.
  *
  * Driven through the real routes: the paste (Read it, then Save, as the
  * week's page sends them), the history's compare and its restore, and the
@@ -504,5 +506,41 @@ describe("4. a run a term's intake names: the same", () => {
     assert.equal(own.status, 200);
     const mine = own.body.responses.find((each) => each.exerciseId === ONE_BOX.id);
     assert.equal(mine.written.keptShape.text, ONE_BOX_WORDS);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. The rule itself: when a version is owed for a shape, and the cap
+// ---------------------------------------------------------------------------
+
+describe("5. a version is owed for a shape only where the words are in the other one, and is the last to give way at the cap", () => {
+  test("owed to a written answer whose words are in the other shape; never to a reflection or a fill-in box, nor with nothing written", async () => {
+    const { versionOwed } = await w.loadTs("lib/courses/weekWork/versions.ts");
+    const savedAt = new Date("2026-11-08T12:00:00Z");
+    const piece = (over) => ({ text: "", boxes: null, words: 0, savedAt, firstSentAt: null, sentAt: null, earlierVersions: [], ...over });
+    const owed = (prior, asked) => versionOwed({ prior, dueAt: null, reviewedSavedAt: null, now: new Date("2026-11-08T13:00:00Z"), asked });
+    const inOneBox = piece({ text: "Words in one box.", words: 4 });
+    const inBoxes = piece({ boxes: { "wb-a": "Words in a box." }, words: 4 });
+    assert.deepEqual(owed(inOneBox, "boxes"), ["shape"]);
+    assert.deepEqual(owed(inBoxes, "oneBox"), ["shape"]);
+    assert.deepEqual(owed(inOneBox, "oneBox"), [], "the same shape owes nothing");
+    assert.deepEqual(owed(inBoxes, "boxes"), []);
+    assert.deepEqual(owed(inOneBox, undefined), [], "a reflection or a fill-in box never says what it asks for");
+    assert.deepEqual(owed(piece({ boxes: {} }), "oneBox"), [], "nothing written is nothing to keep");
+    assert.deepEqual(owed(null, "boxes"), []);
+  });
+
+  test("at the cap, a version kept for a shape stays and the oldest other version gives way", async () => {
+    const { withEarlierVersion, MAX_EARLIER_VERSIONS } = await w.loadTs("lib/courses/weekWork/versions.ts");
+    const at = (n) => new Date(Date.UTC(2026, 10, 1, 9, n));
+    const version = (n, reasons) => ({ text: `Version ${n}`, boxes: null, words: 2, savedAt: at(n), replacedAt: at(n), sentAt: null, reasons });
+    const full = (oldest) => [version(0, oldest), ...Array.from({ length: MAX_EARLIER_VERSIONS - 1 }, (_, i) => version(i + 1, ["sent"]))];
+    const kept = withEarlierVersion(full(["shape"]), version(MAX_EARLIER_VERSIONS, ["sent"]));
+    assert.equal(kept.length, MAX_EARLIER_VERSIONS);
+    assert.equal(kept[0].text, "Version 0", "the version kept for a shape stays");
+    assert.ok(!kept.some((each) => each.text === "Version 1"), "the oldest other version gives way");
+    // An ordinary oldest version gives way itself, as it always has.
+    const plain = withEarlierVersion(full(["sent"]), version(MAX_EARLIER_VERSIONS, ["sent"]));
+    assert.equal(plain[0].text, "Version 1");
   });
 });

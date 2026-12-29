@@ -42,7 +42,7 @@
  * inside a document's size. At the cap the oldest kept version that is not
  * the one at the session, nor one kept for a change of shape, gives way (the
  * version at the session is what late is told against; one kept for a shape
- * is the only place words in a shape the answer no longer asks for are);
+ * holds the only copy of words in a shape the answer no longer asks for);
  * feedback that pointed at a version that gave way reads as about an
  * earlier version no longer kept (`versionAbout` answers null).
  *
