@@ -5826,7 +5826,11 @@ and only ever added. Server-only, shut to every browser in `firestore.rules`;
 another, block by block in words (`compareWeeks`), and `POST
 history/[saveId]/restore` brings it back as a new save with its ids as they
 were: anything removed since comes back with its answers, and a restore that
-takes out answered items asks for the count first, as a paste does.
+takes out answered items asks for the count first, as a paste does. Words in
+a written answer's boxes count too: each labelled box that goes counts the
+people who wrote in it, and an answer of one box that becomes labelled boxes
+has its one box counted the same way; the save's record (`takenOut`, which
+picks the notice's words) counts what it always did.
 
 **The words a question had when it was answered.** Each record also keeps the
 words of every prompt and written answer after that save (`asked`). The
@@ -6073,9 +6077,14 @@ here.
   that changes the words, in the same transaction, only at the first change
   after the session started (`session`), after a send before it (`sent`), or
   after feedback or a rating on these very words (`reviewed`, one word for
-  both, so the writer's own row never says a rating was given); one change
-  crossing several lines keeps one version with every reason. At most 12 versions and 120,000 characters
-  between them: at the cap the oldest that is not the one at the session
+  both, so the writer's own row never says a rating was given), or, on a
+  written answer, at the first save in a shape its words are not in
+  (`shape`: a paste or a restore turned one box into labelled boxes, or
+  back; that save writes the other field, so the old shape's words are kept
+  first, an emptied box included, and its writer sees them above the box);
+  one change crossing several lines keeps one version with every reason. At
+  most 12 versions and 120,000 characters between them: at the cap the
+  oldest that is neither the one at the session nor one kept for a shape
   gives way. A box emptied when a version is owed keeps its row, empty, with
   `emptiedAt`, which reads as nothing written (`boxIsWritten`). A save that
   changes nothing writes nothing, so a version's mark (its last save) stays
