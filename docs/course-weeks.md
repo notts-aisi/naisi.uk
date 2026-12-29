@@ -1049,8 +1049,11 @@ from the Weeks tab's "See it as" (where the old preview address forwards).
 The week editor holds a week as blocks while somebody types, and stores
 nothing until they press Save. Then the whole week goes through
 `PUT /api/courses/runs/[runId]/weeks/[weekId]/save`, with its title, its
-one-line summary and the mark of the week the editor opened (the editor's
-read's `fingerprint`). The rules are `src/lib/courses/weekEdit/saveWeek.ts`.
+one-line summary and the mark of the week the editor opened (`saveMarkOf`:
+the title, the summary and the blocks as stored, worked out by the page from
+the week it loaded, and handed back by every Save). The rules are
+`src/lib/courses/weekEdit/saveWeek.ts`, and what a Save would stop showing
+is `stillShown.ts` beside it.
 
 - **What a Save does.** It lands at once, on any week of the run's plan,
   ready or not, open or not: nothing waits and nothing is approved. It goes
@@ -1059,42 +1062,66 @@ read's `fingerprint`). The rules are `src/lib/courses/weekEdit/saveWeek.ts`.
   the comparison of the week before and after ("Changed: 2 · Removed: 1, 3
   answers kept with the people who wrote them", then "New title" when the
   title changed). History lists it, compares it and restores the week before
-  it as for any other save. A week of the plan with no page gets its page
+  it as for any other save. The record keeps the week's summary
+  (`weekSummary`), and so does the week as found that the Save stores first,
+  so a restore of either brings the summary back; a record without one (made
+  before this, or by an edit in place, a paste, or the week's settings)
+  leaves the summary as it is. A week of the plan with no page gets its page
   from its first Save, unpublished. Nobody is emailed: the page may offer
   "Tell people about it?" afterwards, which words an editor's record as the
   whole week updated. Who may: an admin, or the lead of the programme or
   intake that names the run.
-- **Ids.** An edit and a move keep every id, so every tick and answer stays
-  with its block. Each id sent is checked: well formed, used once in the
-  week, and never used in the week as stored, or in any version in its
-  history, for another kind of thing. One that fails gets a new id with its
-  kind's prefix, the answer says which (`reminted`, with where it sat in the
-  blocks sent), and This week's covers and a talk's pack follow it. An id
-  stored as one kind that arrives as another is a change of kind: the old
-  thing is taken out and the new one gets its own id. A reading whose link
-  changed says whether it is the same reading at a new address (its id and
-  ticks kept) or a different reading (the old one taken out, the new one
+- **Ids.** An edit and a move keep every id the week holds. An id is kept
+  only when the week as stored holds it now, for the same kind of thing; any
+  other id sent (one the page made for something new, one copied from
+  another week, another run or a group's own copy, one this week held only in
+  an earlier version) gets a new id with its kind's prefix, as one that is
+  missing, unusable or used twice does, so a tick or a note keyed on an id
+  from elsewhere is never read against this week. The answer says which
+  (`reminted`, with where it sat in the blocks sent, and a line only for the
+  ids that came wrong), and This week's covers and a talk's pack follow it.
+  An id stored as one kind that arrives as another is a change of kind: the
+  old thing is taken out and the new one gets its own id. A reading whose
+  link changed says whether it is the same reading at a new address (its id
+  and ticks kept) or a different reading (the old one taken out, the new one
   given a new id), so a tick never moves to another reading.
-- **The one question.** A Save that would take out, or change the kind of,
-  anything somebody has ticked, written in, sent, finished, left a link in,
-  picked or been given is refused (409) until it carries the total the
-  question showed (`confirmTakesOut`). The question lists each block with its
-  kind, its title or first words and how many people, and the server works
-  it out again at every Save from what is stored and what people have done,
-  so a total that changed meanwhile asks again with the new list. Taking out
-  nothing anybody answered asks nothing.
-- **What is kept.** Nothing is deleted. Ticks (`courseProgress`), answers,
-  links and finished tasks (`courseExerciseResponses`) and picks, cases given
-  and ready marks (`coursePacksAndCases`) on whatever a Save takes out stay
-  where they are stored. While the block is gone no page shows them and no
-  count counts them; a restore of the version before the Save brings the
-  block back with its ids, and everything shows and counts again.
+- **The one question.** A Save after which anything a person made in the
+  week would no longer be shown to them where it was is refused (409) until
+  it carries the mark the question came with (`confirmTakesOut`). That is a
+  block taken out or turned into another kind, a different reading in a
+  source's place, something inside a block taken out, a pack, a case or a
+  written answer's box moved to another block (a pick, a case given and a
+  box's words are kept by the block they were in), a task that no longer
+  asks for the link or the short answer people left, and a session in pairs
+  whose words no longer pair people. It counts every row the paste counts
+  (any tick, rating, comment or note on a source, any answer, any
+  facilitator's note), and picks, cases, ready marks and pairs besides. The
+  question lists each block with its kind, its title or first words and how
+  many people, never who; the mark is made from exactly that list, and the
+  server works it out again at every Save, so a list that changed meanwhile,
+  or a different set of blocks with the same total, asks again. Moving a
+  block, a source, a prompt, a fill-in box or a checklist item loses
+  nothing (each is found by its own id) and asks nothing.
+- **What is kept.** Nothing is deleted. Ticks, ratings, comments and notes
+  (`courseProgress`), answers, links and finished tasks
+  (`courseExerciseResponses`), picks, cases given and ready marks
+  (`coursePacksAndCases`), facilitators' notes (`courseMaterialNotes`) and
+  pairs (`coursePairs`) on whatever a Save stops showing stay where they are
+  stored. While they are not found no page shows them and no count counts
+  them; a restore of the version before the Save brings the week back with
+  its ids, and everything shows and counts again. One thing can change in
+  between: a person (or the draw) can set a new pick or case in a block that
+  stayed, which replaces the one held there.
 - **What is refused,** and nothing written: a week somebody else holds
-  (naming them); a week that changed since the editor opened it (naming who
-  changed it and when, from the newest record of its history); a page not
-  written as blocks that holds the older kind of content, which is pasted
-  instead; blocks the reader of weeks would not store exactly as sent, or
-  that the paste's checks refuse, facilitator material among them; a changed
-  link that does not say which reading it is; and a written answer's due
-  rule changed once anybody has sent it, because it decides whether the
-  answers already sent were late.
+  (naming them); a week whose blocks, title or summary changed since the
+  editor opened it (naming who changed it and when, from the newest record of
+  its history); a page not written as blocks that holds the older kind of
+  content, which is pasted instead; blocks the reader of weeks would not
+  store exactly as sent, or that the paste's checks refuse, facilitator
+  material among them; a changed link that does not say which reading it is;
+  a written answer's due rule changed once anybody has sent it, because it
+  decides whether the answers already sent were late; and a written answer
+  somebody has written in changed between one box and labelled boxes,
+  because the answer keeps one shape at a time and their words would not
+  survive their next save (add a new written answer and take the old one
+  out instead).
