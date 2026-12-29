@@ -43,7 +43,9 @@
  *     for, never sent again, its seat stamped told so the next publish does
  *     not tell them twice.
  *  4. Who may, and every refusal, each writing nothing.
- *  5. The warnings, each a question with its yes; two presses at once.
+ *  5. The warnings, each a question with its yes; two presses at once. A
+ *     group reaches its size through the people who hold a place in it (a
+ *     place given by hand among them), never its facilitator who holds none.
  *  6. An admin's marker: asked last, for anybody who is not an admin.
  *  7. Finding an account, as every reader; each card's line is what the add
  *     will do, and the add refuses each in the same words (a waiting account
@@ -253,6 +255,19 @@ function seed() {
   const settings = base[settingsPath(INTAKE)];
   base[settingsPath(INTAKE)] = { ...settings, emailTests: { ...(settings.emailTests ?? {}), "added-by-hand": tested("added"), "join-link": tested("join-link") } };
   return base;
+}
+
+/**
+ * Omar holds a place on the course and sits in Group B, as Amara does in
+ * Group A: a participant there, so Group B holds 1. Sofia facilitates Group B
+ * holding no place in it, and is never counted against its size.
+ */
+function omarInGroupB() {
+  world.db.seed("users/omar", userDoc(CAST.omar));
+  world.db.seed(appPath("omar"), heldPlace("omar"));
+  world.db.seed(rowPath("omar"), { runId: SPRING, courseId: "agi-strategy__c0urse01", uid: "omar", displayName: "Omar Haddad", status: "accepted", fromForm: { roundId: TERM, programmeId: INTAKE } });
+  world.db.seed(seatPath("omar"), seat("omar", GROUP_B));
+  world.db.poke(`courseGroups/${GROUP_B}`, { memberCount: 1 });
 }
 
 /** A test on record of one of the two emails, as worded now. */
@@ -1195,14 +1210,40 @@ describe("5. the warnings, each a question answered before anything is written, 
 
   test("past a group's size, as the placing board says it", async () => {
     fresh();
+    // CHANGED ON PURPOSE (December 2026): a group's size is its participants. Group B for 1 is at its
+    // size because Omar holds a place in it; Sofia, who facilitates it holding none, no longer fills it.
     world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 1 });
+    omarInGroupB();
     const before = everything();
     const asked = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
     const bar = placingWords.sizeBar("Group B", 1, 1);
     assert.deepEqual([asked.status, asked.body], [409, { error: `${bar.lead} Add anyway?`, warnings: [{ kind: "size", words: bar.lead }] }]);
+    assert.equal(asked.body.error, "Group B already has 1, the group size for this course. Add anyway?");
     assert.equal(everything(), before);
     const yes = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["size"] });
     assert.equal(yes.status, 200, JSON.stringify(yes.body));
+    assert.equal(read(seatPath("ines")).groupId, GROUP_B);
+  });
+
+  test("a group's size is its participants, a place given by hand among them: never its facilitator who holds no place", async () => {
+    fresh();
+    // Group B for 2: Omar holds a place in it, and Sofia facilitates it holding none. One participant of two: nothing to ask.
+    world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 2 });
+    omarInGroupB();
+    const roomy = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
+    assert.equal(roomy.status, 200, JSON.stringify(roomy.body));
+    assert.equal("warnings" in roomy.body, false, "no question");
+    assert.deepEqual([read(seatPath("ines")).groupId, read(`courseGroups/${GROUP_B}`).memberCount], [GROUP_B, 2]);
+    // Ines's place given by hand makes 2 of 2: the next is asked the board's sentence, nothing written before the yes.
+    const before = everything();
+    const asked = await press("tess", { uid: "cora", groupId: GROUP_B, email: false });
+    const bar = placingWords.sizeBar("Group B", 2, 2);
+    assert.deepEqual([asked.status, asked.body], [409, { error: `${bar.lead} Add anyway?`, warnings: [{ kind: "size", words: bar.lead }] }]);
+    assert.equal(asked.body.error, "Group B already has 2, the group size for this course. Add anyway?");
+    assert.equal(everything(), before);
+    const yes = await press("tess", { uid: "cora", groupId: GROUP_B, email: false, warningsSeen: ["size"] });
+    assert.equal(yes.status, 200, JSON.stringify(yes.body));
+    assert.deepEqual([read(seatPath("cora")).groupId, read(`courseGroups/${GROUP_B}`).memberCount], [GROUP_B, 3]);
   });
 
   test("a group meeting at the same time as their group on another course this term, as the placing board says it", async () => {
@@ -1220,11 +1261,15 @@ describe("5. the warnings, each a question answered before anything is written, 
   test("several at once are asked together, and a yes to some is asked again for the rest", async () => {
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: 1 });
+    // CHANGED ON PURPOSE (December 2026): Group B for 1 is filled by Omar, who holds a place in it, not by its facilitator.
     world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 1 });
+    omarInGroupB();
+    const before = everything();
     const asked = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
-    assert.deepEqual(asked.body.warnings.map((warning) => warning.kind), ["places", "size"]);
+    assert.deepEqual([asked.status, asked.body.warnings.map((warning) => warning.kind)], [409, ["places", "size"]]);
     const half = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places"] });
     assert.deepEqual([half.status, half.body.warnings.map((warning) => warning.kind)], [409, ["size"]]);
+    assert.equal(everything(), before, "nothing written before the yes to both");
     assert.equal((await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places", "size"] })).status, 200);
   });
 });
@@ -1534,6 +1579,7 @@ describe("9. somebody added by hand is taken off, put back and placed as anybody
 describe("10. the dialog \"Add somebody\"", () => {
   test("the People tab of an intake offers it to its lead and an admin, with the groups as the placing board says them", async () => {
     fresh();
+    omarInGroupB();
     for (const who of ["tess", "zach"]) {
       const drawn = await w.draw(PeoplePage, who, P());
       assert.match(drawn.html, /<button[^>]*><span>Add somebody<\/span><\/button>/, who);
@@ -1543,7 +1589,9 @@ describe("10. the dialog \"Add somebody\"", () => {
         if (node.props && Array.isArray(node.props.groups) && "groupsOut" in node.props) return node.props;
         return find(node.props?.children);
       })(drawn.element);
-      assert.deepEqual(dialog.groups.map((group) => group.label), ["Group A · Mondays 6pm to 7:30pm · 10 places left", "Group B · Wednesdays 6pm to 8pm · 11 places left"]);
+      // CHANGED ON PURPOSE (December 2026): places left are 12 less the people who hold a place in the group.
+      // Group A: Amara (Rahul facilitates holding none); Group B: Omar (Sofia likewise). Each facilitator was counted before.
+      assert.deepEqual(dialog.groups.map((group) => group.label), ["Group A · Mondays 6pm to 7:30pm · 11 places left", "Group B · Wednesdays 6pm to 8pm · 11 places left"]);
       assert.equal(dialog.groupsOut, false);
     }
   });
@@ -1573,10 +1621,15 @@ describe("10. the dialog \"Add somebody\"", () => {
   test("a new warning appearing between two presses is asked once, and the press that says yes to both then goes", async () => {
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: 1 });
-    const first = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
-    assert.deepEqual(first.body.warnings.map((warning) => warning.kind), ["places"]);
-    // Somebody else's press fills the group meanwhile: a second warning appears.
+    // CHANGED ON PURPOSE (December 2026): Group B is for 1 from the start, and Sofia, who facilitates it holding
+    // no place, does not fill it, so the first press is asked about the course's places alone.
     world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 1 });
+    const before = everything();
+    const first = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
+    assert.deepEqual([first.status, first.body.warnings.map((warning) => warning.kind)], [409, ["places"]]);
+    assert.equal(everything(), before);
+    // Somebody else's press fills the group meanwhile, placing Omar there: a second warning appears.
+    omarInGroupB();
     const second = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places"] });
     assert.deepEqual([second.status, second.body.warnings.map((warning) => warning.kind)], [409, ["size"]], "only the new one is asked");
     const third = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places", "size"] });
