@@ -153,7 +153,13 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   }, [unsaved]);
 
   // The browser's Back (a swipe, a mouse's back button) while something is typed asks the same question first.
-  useBackGuard(unsaved, onPurpose, (go) => setLeaving({ go }));
+  // On a tab opened on the editor, where Back has nowhere to go, leaving goes to the Weeks tab instead.
+  useBackGuard(
+    unsaved,
+    onPurpose,
+    (go) => setLeaving({ go }),
+    () => router.replace(data.weeksHref),
+  );
 
   /** Leave, asking first when something is not saved. */
   const leave = useCallback(
@@ -223,9 +229,19 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   // What the public page would draw of the week as typed, asked of its own function, on every change.
   const publicIds = useMemo(() => new Set(publicMarksOf(data.publicPage, published, blocks)), [data.publicPage, published, blocks]);
 
-  /** The space where a block can be added, between two blocks or at the foot. */
+  /** The space where a block can be added: between two blocks, at a foot, or in the gap between cards. */
   const addLine = (sectionId: string | null, index: number, at: "between" | "foot" | "gap") => (
-    <AddLine sectionId={sectionId} index={index} at={at} blocks={blocks} replaceBlocks={replaceBlocks} select={pick} readOnly={readOnly} />
+    <AddLine
+      sectionId={sectionId}
+      index={index}
+      at={at}
+      blocks={blocks}
+      stored={state.stored.blocks}
+      countsOf={countsOf}
+      replaceBlocks={replaceBlocks}
+      select={pick}
+      readOnly={readOnly}
+    />
   );
 
   const ctx: KindContext = {
@@ -237,6 +253,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     select: (id) => dispatch({ type: "select", id }),
     setBlock,
     blocks,
+    stored: state.stored.blocks,
     replaceBlocks,
     publicIds,
     countsOf,
@@ -276,6 +293,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     select: pick,
     setStored: (week) => dispatch({ type: "storedElsewhere", week }),
     reopen,
+    leave,
   };
   const cards = cardsOf(blocks);
   const held = lock.heldBy;
@@ -345,15 +363,19 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             {held && <CalmNotice words={LOCK_NOTICE.title(held.name, weekNumber)} lines={[LOCK_NOTICE.line(held.name, held.since)]} />}
             {notHolding && <CalmNotice tone="warn" words={EDITOR_WORDS.notHolding} />}
             {lock.lost && unsaved && <CalmNotice tone="warn" words={PANEL_WORDS.lost} />}
-            <SaveNotice data={data} said={said} reopen={reopen} />
+            <SaveNotice data={data} said={said} unsaved={unsaved} reopen={reopen} />
           </div>
           <ThisWeekBox blocks={blocks} selected={state.selected === THIS_WEEK} onSelect={() => dispatch({ type: "select", id: THIS_WEEK })} />
+          {/* An empty sheet: the one place a first block can be added. */}
+          {cards.length === 0 && addLine(null, 0, "gap")}
           {cards.map((each, at) => {
             const previous = cards[at - 1];
-            // Between a section and the card after it: the place a block added there takes. After a run of
-            // blocks at the week's top, that run's own foot is the place.
+            // Before a first card that is a section, and between a section and the card after it: the place a
+            // block added there takes. After a run of blocks at the week's top, that run's own foot is the place.
             const gap =
-              previous?.kind === "section" ? addLine(null, each.kind === "section" ? blocks.indexOf(each.block) : each.blocks[0].index, "gap") : null;
+              previous === undefined ? (each.kind === "section" ? addLine(null, 0, "gap") : null)
+              : previous.kind === "section" ? addLine(null, each.kind === "section" ? blocks.indexOf(each.block) : each.blocks[0].index, "gap")
+              : null;
             const drawn =
               each.kind === "section"
               ? card(each.block.id, <EditorBlock block={each.block} ctx={ctx} sectionNumber={each.number} />)
@@ -381,6 +403,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
 
       <Panel
         blocks={blocks}
+        stored={state.stored.blocks}
         selected={state.selected}
         setBlock={setBlock}
         replaceBlocks={replaceBlocks}

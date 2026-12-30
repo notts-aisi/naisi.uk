@@ -91,6 +91,7 @@ const WeeksTab = await tabsPage("weeks", "page.tsx");
 const R = {
   save: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "save"),
   lock: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "lock"),
+  owner: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "owner"),
 };
 const store = await loadTs(join("lib", "courses", "weekEditor", "store.ts"));
 const { EDITOR_WORDS, PANEL_LINES } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
@@ -470,7 +471,8 @@ describe("3. the week as the page holds it (the store, alone)", () => {
     assert.deepEqual(noticeOf(signedOut), { words: "Not signed in", lines: [EDITOR_WORDS.signedOut], tone: "warn", reopen: false });
     const gone = store.saveOutcomeOf(403, { error: "Forbidden" });
     assert.deepEqual(gone, { kind: "stopped", error: "Forbidden", signedOut: false });
-    assert.deepEqual(noticeOf(gone), { words: "Forbidden", lines: [EDITOR_WORDS.notAllowed], tone: "warn", reopen: false });
+    // The gate's own sentence is a bare code: the page says what happened in its own words, and the way on.
+    assert.deepEqual(noticeOf(gone), { words: EDITOR_WORDS.notAllowed, lines: [], tone: "warn", reopen: false });
     assert.deepEqual(store.saveOutcomeOf(401, {}), { kind: "failed" }, "with no sentence of the route's, the general line");
   });
 
@@ -895,6 +897,52 @@ describe("6. the lock", () => {
   });
 });
 
+describe("4c. what the stylesheets and the kinds' types hold", () => {
+  const source = (...parts) => readFileSync(join(SRC, ...parts), "utf8");
+  /** A rule's body, written outside every @media block (comments set aside). */
+  const ruleOf = (css, selector) => {
+    const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    let depth = 0;
+    let start = 0;
+    for (let at = 0; at < code.length; at += 1) {
+      if (code[at] === "{") {
+        if (depth === 0 && code.slice(start, at).trim() === selector) return code.slice(at + 1, code.indexOf("}", at));
+        depth += 1;
+      } else if (code[at] === "}") {
+        depth -= 1;
+        if (depth === 0) start = at + 1;
+      } else if (depth === 0 && code[at] === ";") start = at + 1;
+    }
+    assert.fail(`no rule for ${selector} outside @media`);
+  };
+
+  test("Save is the kit's 44px button, at every width", () => {
+    assert.match(source("features", "courses", "weekEditor", "WeekEditor.tsx"), /<HydratedUiButton size="md" onClick=\{\(\) => void save\(\)\}/);
+    assert.match(ruleOf(source("components", "ui", "Button.module.css"), ".md"), /min-height: 2\.75rem/);
+  });
+
+  test("the view-as banner sits flush on a page that draws its own frame, at every width", () => {
+    assert.match(ruleOf(source("layout", "AppShell.module.css"), ".ownFrame .impersonationBanner"), /^\s*margin: 0;\s*$/);
+  });
+
+  test("the top bar keeps clear of the status bar in the installed app, growing by the inset", () => {
+    const top = ruleOf(source("components", "ui", "EditorParts.module.css"), ".top");
+    assert.match(top, /min-height: calc\(3\.5rem \+ env\(safe-area-inset-top, 0px\)\);/);
+    assert.match(top, /padding: calc\(var\(--space-2\) \+ env\(safe-area-inset-top, 0px\)\) max\(var\(--space-4\), env\(safe-area-inset-right, 0px\)\)/);
+  });
+
+  test("a kind's fields are declared against one type the kinds' file gives, every key with where it is set and why", () => {
+    const types = source("features", "courses", "weekEditor", "kinds", "types.tsx");
+    assert.match(types, /export type FieldPlace = "page" \| "panel" \| "worked out" \| "not in cut 1";/);
+    assert.match(types, /export type KindFields<B extends WeekBlock> = \{\n\s*readonly \[K in Exclude<keyof B, "id" \| "type">\]-\?: \{ readonly place: FieldPlace; readonly why: string \};\n\};/);
+    // No kind declares a type of its own for it: each imports this one.
+    for (const file of walkSource(join(SRC, "features", "courses", "weekEditor", "kinds"))) {
+      if (file.endsWith("types.tsx")) continue;
+      assert.ok(!/\btype\s+KindFields\b\s*[=<]/.test(readFileSync(file, "utf8")), file);
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 7. The page in a browser that is no browser
 // ---------------------------------------------------------------------------
@@ -904,14 +952,14 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
 const sheets = new Set();
 for (const file of walkSource(SRC)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) sheets.add(specifier);
-const browser = { h: createElement, pushed: [] };
+const browser = { h: createElement, pushed: [], replaced: [], refreshed: 0 };
 globalThis.__weekEditorBrowser = browser;
 const HAND_STUBS = [
     ["react", stubSource(HAND)],
     ["next/link", "export default function Link({ href, children, prefetch, scroll, ...rest }) { return globalThis.__weekEditorBrowser.h('a', { href, ...rest }, children); }"],
     [
       "next/navigation",
-      "export function useRouter() { return { push(to) { globalThis.__weekEditorBrowser.pushed.push(to); }, replace() {}, refresh() {}, back() {} }; }\n" +
+      "export function useRouter() { const b = globalThis.__weekEditorBrowser; return { push(to) { b.pushed.push(to); }, replace(to) { b.replaced.push(to); }, refresh() { b.refreshed += 1; }, back() {} }; }\n" +
         "export function usePathname() { return '/edit'; }\nexport function useSearchParams() { return new URLSearchParams(); }",
     ],
     // The kit's dialog is held by its own suite (tests/ui-kit.test.mjs); here it is its title, its words and its two presses.
@@ -921,6 +969,9 @@ const HAND_STUBS = [
         "  return h('div', { role: 'dialog' }, h('h2', null, p.title), p.body, h('button', { type: 'button', onClick: p.onClose }, p.cancelLabel || 'Cancel'), h('button', { type: 'button', onClick: () => p.onConfirm('', p.onClose) }, p.confirmLabel)); }",
     ],
     ["@/lib/firebase/client", "export function getClientDb() { throw new Error('the editor reached the browser database'); }"],
+    // Words with marks, read only: whatever a typeable ProseSlot later loads (a package with React of its own) never
+    // runs under these hand-drawn hooks. Section 7 types only into the titles; the seams' test below types here.
+    ["../ProseSlot", "export default function ProseSlot(p) { return globalThis.__weekEditorBrowser.h('div', { 'data-slot': p.label }); }"],
     ...[...sheets].map((specifier) => [specifier, CLASS_NAMES]),
   ];
 const hand = createLoader({ stubs: new Map(HAND_STUBS) });
@@ -938,7 +989,7 @@ const standIn = (name, draws = "null", more = "") =>
   `${more}export default function ${name}(p) { ${SEAMS}.last.${name} = p; (${SEAMS}.all.${name} ??= []).push(p); const h = globalThis.__weekEditorBrowser.h; return ${draws}; }`;
 const STAND_INS = [
   // The one line that makes words typeable: every caller's words, handed back through its own onChange.
-  ["../ProseSlot", standIn("ProseSlot", "h('textarea', { 'aria-label': p.label, value: JSON.stringify(p.value), readOnly: p.readOnly, onChange: (e) => p.onChange(JSON.parse(e.target.value)) })")],
+  ["../ProseSlot", standIn("ProseSlot", "h('textarea', { 'aria-label': p.label, 'data-line': p.line ? 'line' : 'prose', value: JSON.stringify(p.value), readOnly: p.readOnly, onChange: (e) => p.onChange(JSON.parse(e.target.value)) })")],
   ["./AddLine", standIn("AddLine")],
   ["./BlockMenu", standIn("BlockMenu")],
   ["./RailFoot", standIn("RailFoot")],
@@ -992,6 +1043,9 @@ describe("7. the page in a browser that is no browser", () => {
         get state() {
           return past.entries[past.at];
         },
+        get length() {
+          return past.entries.length;
+        },
         pushState: (state) => {
           past.entries.splice(past.at + 1);
           past.entries.push(state ?? {});
@@ -1016,10 +1070,10 @@ describe("7. the page in a browser that is no browser", () => {
       requests.push(`${method} ${path}`);
       // A request the site is made unreachable for, once: the browser's own failure, nothing answered.
       if (unreachable.delete(`${method} ${path.split("/").at(-1)}`)) throw new TypeError("Failed to fetch");
-      const handler = path.endsWith("/save") ? R.save[method] : path.endsWith("/lock") ? R.lock[method] : null;
+      const handler = path.endsWith("/save") ? R.save[method] : path.endsWith("/lock") ? R.lock[method] : path.endsWith("/owner") ? R.owner[method] : null;
       if (!handler) throw new Error(`the page asked for ${method} ${path}`);
       const answer = await call(who, handler, AT, { body: init.body ? JSON.parse(init.body) : undefined, course: true });
-      return { status: answer.status, json: async () => answer.body };
+      return { status: answer.status, ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
     };
   });
   after(() => {
@@ -1031,8 +1085,11 @@ describe("7. the page in a browser that is no browser", () => {
   beforeEach(() => {
     requests = [];
     moved = [];
-    past.entries = [{}];
-    past.at = 0;
+    // A page before the editor, then the editor's own entry.
+    past.entries = [{ before: true }, {}];
+    past.at = 1;
+    browser.replaced = [];
+    browser.refreshed = 0;
     unreachable.clear();
     listeners.window.clear();
     listeners.document.clear();
@@ -1180,10 +1237,54 @@ describe("7. the page in a browser that is no browser", () => {
       backOne();
       await renderer.settle();
       assert.deepEqual(moved.at(-1), ["go", -2]);
-      assert.equal(past.at, -1, "where Back would have gone: before the editor");
+      assert.equal(past.at, 0, "where Back would have gone: the page before the editor");
+      assert.deepEqual(browser.replaced, []);
     } finally {
       stopTimers();
     }
+  });
+
+  test("on a tab opened on the editor, where Back has nowhere to go, leaving by Back goes to the Weeks tab instead of nowhere", async () => {
+    who = "tess";
+    past.entries = [{}];
+    past.at = 0;
+    const data = await dataFor("tess");
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(HandEditor, { data }));
+    try {
+      inputNamed(renderer, "Section 1’s title").props.onChange({ target: { value: "Read three short pieces" }, currentTarget: { value: "Read three short pieces" } });
+      await renderer.settle();
+      backOne();
+      await renderer.settle();
+      assert.equal(dialogOpen(renderer), true);
+      dialogEntryOn();
+      await buttonSaying(renderer, EDITOR_WORDS.leaveWithout).props.onClick();
+      backOne();
+      await renderer.settle();
+      assert.ok(!moved.some(([what]) => what === "go"), "no move past the start of the history, which would go nowhere");
+      assert.deepEqual(browser.replaced, [data.weeksHref], "the page's own way out, over its own entry");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("the Owner field drawn alone hands the editor the owner as stored, and on the Weeks tab reads the page again as before", async () => {
+    who = "tess";
+    const data = await dataFor("tess");
+    const { WeekOwnerField } = await hand.loadTs(join("features", "applications", "weeks", "WeekOwnerField.tsx"));
+    // The Weeks tab draws the very same field, re-exported.
+    assert.equal((await loadTs(join("features", "applications", "weeks", "WeekControls.tsx"))).WeekOwnerField, (await loadTs(join("features", "applications", "weeks", "WeekOwnerField.tsx"))).WeekOwnerField);
+    const chose = [];
+    for (const onChosen of [(uid) => chose.push(uid), undefined]) {
+      const renderer = makeHandRenderer(HAND);
+      await renderer.mount(createElement(WeekOwnerField, { runId: SPRING, weekId: "w01", owners: data.owners, value: "tess", onChosen }));
+      const select = renderer.elements().find((el) => el.props?.id === "week-owner-w01" && typeof el.props.onChange === "function");
+      await select.props.onChange({ target: { value: "tess" } });
+      await renderer.settle();
+    }
+    assert.ok(requests.some((line) => line === `PUT /api/courses/runs/${SPRING}/weeks/w01/owner`));
+    assert.deepEqual(chose, [null], "the course's lead, stored as nobody chosen: handed to the editor, nothing read again");
+    assert.equal(browser.refreshed, 1, "without onChosen, the Weeks tab reads the page again, as it always has");
   });
 
   test("once what was typed is saved, the page takes its entry off the history, so Back leaves at the first press", async () => {
@@ -1202,7 +1303,7 @@ describe("7. the page in a browser that is no browser", () => {
         ["push", "back"],
         "the page's own entry is taken off once nothing is unsaved",
       );
-      assert.equal(past.at, 0);
+      assert.equal(past.at, 1);
       // The move that takes it off is not a person leaving: nothing is asked, nothing put back.
       fire("popstate");
       await renderer.settle();
@@ -1277,10 +1378,12 @@ describe("7. the page in a browser that is no browser", () => {
       for (const label of labels) {
         const slot = renderer.elements().find((el) => el.type === "textarea" && el.props["aria-label"] === label);
         assert.equal(slot.props.readOnly, false, label);
-        slot.props.onChange({ target: { value: JSON.stringify(typeProse(`Typed into ${label}`)) } });
+        // A slot for one line (a reading's note) is handed a line of runs; any other, paragraphs.
+        const typed = slot.props["data-line"] === "line" ? [{ text: `Typed into ${label}` }] : typeProse(`Typed into ${label}`);
+        slot.props.onChange({ target: { value: JSON.stringify(typed) } });
         await renderer.settle();
         const after = renderer.elements().find((el) => el.type === "textarea" && el.props["aria-label"] === label);
-        assert.equal(after.props.value, JSON.stringify(typeProse(`Typed into ${label}`)), `${label}: the store holds what was typed`);
+        assert.equal(after.props.value, JSON.stringify(typed), `${label}: the store holds what was typed`);
       }
       assert.ok(renderer.text().includes("Not saved yet"));
       await press(renderer, buttonSaying(renderer, "Save"));
@@ -1347,6 +1450,12 @@ describe("7. the page in a browser that is no browser", () => {
       lb.replaceBlocks(lb.blocks.map((block) => (block.type === "part" ? { ...block, blocks: block.blocks.filter((child) => child.id !== "lb-s1") } : block)));
       await renderer.settle();
       assert.ok(!renderer.elements().some((el) => el.props?.id === frameIdOf("lb-s1")), "taken off the page");
+      // Where it stood, the add line knows: in the week as stored, not as typed, with how many people did something with it.
+      const ids = (list) => list.flatMap((block) => [block.id, ...(block.type === "part" ? block.blocks.map((child) => child.id) : [])]);
+      const line = seen.last.AddLine;
+      assert.ok(ids(line.stored).includes("lb-s1") && !ids(line.blocks).includes("lb-s1"), "taken out here, not saved yet");
+      assert.equal(typeof line.countsOf("lb-s1").answers, "number");
+      assert.equal(line.countsOf("src-s1").ticks, 1);
 
       // The rail's foot adds a section and chooses it.
       const railFoot = seen.last.RailFoot;
@@ -1360,6 +1469,23 @@ describe("7. the page in a browser that is no browser", () => {
       assert.ok(chosen(renderer, "rs-s1"), "the rail's foot can choose a block");
     } finally {
       stopTimers();
+    }
+    // A week that opens with a section has a place above it; an empty week has one place.
+    for (const [what, blocks] of [
+      ["a first card that is a section", data.stored.blocks.filter((block) => block.type === "part")],
+      ["an empty sheet", []],
+    ]) {
+      forget();
+      const drawn = makeHandRenderer(HAND);
+      await drawn.mount(createElement(SeamEditor, { data: { ...data, stored: { ...data.stored, blocks } } }));
+      try {
+        assert.ok(
+          seen.all.AddLine.some((p) => p.sectionId === null && p.index === 0 && p.at === "gap"),
+          `${what}: a place at the top of the week`,
+        );
+      } finally {
+        stopTimers();
+      }
     }
   });
 
@@ -1386,11 +1512,28 @@ describe("7. the page in a browser that is no browser", () => {
       seen.last.WeekMenu.select("rs-s1");
       await renderer.settle();
       assert.ok(chosen(renderer, "rs-s1"));
+      // Leaving from a tool, with nothing unsaved: at once.
+      let went = 0;
+      seen.last.WeekMenu.leave(() => {
+        went += 1;
+      });
+      await renderer.settle();
+      assert.equal(went, 1);
       // See it as is handed the week as typed.
       inputNamed(renderer, "The week’s title").props.onChange({ target: { value: "A week typed again" }, currentTarget: { value: "A week typed again" } });
       await renderer.settle();
       assert.equal(seen.last.SeeItAsTool.title, "A week typed again");
       assert.equal(seen.last.SeeItAsTool.unsaved, true);
+      // With something unsaved, a tool's way out asks the page's own question first.
+      seen.last.WeekMenu.leave(() => {
+        went += 1;
+      });
+      await renderer.settle();
+      assert.ok(dialogOpen(renderer) && renderer.text().includes(EDITOR_WORDS.leaveTitle));
+      await buttonSaying(renderer, EDITOR_WORDS.leaveWithout).props.onClick();
+      await renderer.settle();
+      assert.equal(went, 2, "and goes once the person says so");
+      assert.equal(seen.last.SaveNotice.unsaved, true, "the save notice knows something is typed since");
 
       // This week, chosen from the rail: its own panel.
       await press(renderer, buttonSaying(renderer, "This week"));
@@ -1409,6 +1552,7 @@ describe("7. the page in a browser that is no browser", () => {
       assert.equal(reading.sectionNumber, 1);
       assert.deepEqual(reading.ids, { runId: SPRING, weekId: "w01", weekNumber: 1 });
       assert.equal(typeof reading.limits.partTitle, "number");
+      assert.deepEqual(reading.stored, reading.blocks, "the week as stored, beside the week as typed");
 
       // The save notice is handed the Save's whole answer: the record's id and whether people read the week.
       await press(renderer, buttonSaying(renderer, "Save"));
@@ -1417,6 +1561,7 @@ describe("7. the page in a browser that is no browser", () => {
       assert.equal(said.outcome.kind, "saved");
       assert.equal(typeof said.outcome.saveId, "string");
       assert.equal(said.outcome.live, false);
+      assert.equal(seen.last.SaveNotice.unsaved, false);
     } finally {
       stopTimers();
     }

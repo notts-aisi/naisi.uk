@@ -313,6 +313,23 @@ describe("the guard's own red cases", () => {
       assert.ok(problems.some((problem) => finds.test(problem)), `${what}: ${JSON.stringify(problems)}`);
     });
   }
+  test("the telling dialog and the Owner field, drawn from the page's own files, break no rule but the routes they call", () => {
+    // In memory, as the step that brings telling and the owner draws them: from the save notice and the week's menu.
+    const notice = "src/features/courses/weekEditor/SaveNotice.tsx";
+    const menu = "src/features/courses/weekEditor/WeekMenu.tsx";
+    const overrides = new Map([
+      [abs(notice), `import TellDialog from "@/features/applications/weeks/edit/TellDialog";\nexport const Tell = TellDialog;\n${read(notice)}`],
+      [abs(menu), `import { WeekOwnerField } from "@/features/applications/weeks/WeekOwnerField";\nexport const Owner = WeekOwnerField;\n${read(menu)}`],
+    ]);
+    const { problems, half } = findings(overrides);
+    assert.ok(half.modules.has(abs("src/features/applications/weeks/edit/TellDialog.tsx")), "the dialog is reached");
+    assert.ok(half.modules.has(abs("src/features/applications/weeks/WeekOwnerField.tsx")), "the field is reached");
+    assert.ok(!half.modules.has(abs("src/features/applications/weeks/WeekControls.tsx")), "and nothing else of the Weeks tab's controls");
+    const others = problems.filter((problem) => !/, which is not a route the editor may call$/.test(problem));
+    assert.deepEqual(others, [], "only the routes they call, which that step lists in ROUTES");
+    assert.ok(problems.some((problem) => problem.includes("/tell?save=[x]")));
+    assert.ok(problems.some((problem) => problem.includes("/weeks/[x]/owner")));
+  });
   test("a module listed as marking the history that no longer does is found", () => {
     const guard = "src/features/courses/weekEditor/backGuard.ts";
     const text = read(guard).replace("window.history.pushState({ ...stateNow(), [OWN_ENTRY]: true }, \"\")", "undefined");

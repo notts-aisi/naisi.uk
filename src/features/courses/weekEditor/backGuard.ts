@@ -20,7 +20,11 @@ import { overlayEntryOnTop } from "@/hooks/useHistoryDismiss";
  *
  * `ask(leave)` opens the page's question; `leave` is what its "Leave without
  * saving" does. `onPurpose` is the page's own: true once the person chose to
- * leave, so nothing is asked again on the way out.
+ * leave, so nothing is asked again on the way out. `elsewhere()` is where to
+ * go when the history holds nothing before the editor (a tab opened on it):
+ * Back has nowhere to go there, so leaving goes to the page's own way out
+ * rather than nowhere, and the close-tab warning is never left off with the
+ * typing still on the page.
  */
 const OWN_ENTRY = "__naisiWeekEditor";
 
@@ -34,14 +38,16 @@ const onOwnEntry = () => stateNow()[OWN_ENTRY] === true;
 /** The page's own entry, on top of the history. */
 const putOwnEntry = () => window.history.pushState({ ...stateNow(), [OWN_ENTRY]: true }, "");
 
-export function useBackGuard(unsaved: boolean, onPurpose: RefObject<boolean>, ask: (leave: () => void) => void): void {
+export function useBackGuard(unsaved: boolean, onPurpose: RefObject<boolean>, ask: (leave: () => void) => void, elsewhere: () => void): void {
   const guard = useRef<"none" | "held" | "dropping">("none");
   const unsavedNow = useRef(unsaved);
-  // Leaving by Back, waiting for the question's own entry to come off first.
-  const leaving = useRef(false);
+  // Leaving, waiting for the question's own entry to come off first: back where Back would have gone, or elsewhere.
+  const leaving = useRef<"back" | "elsewhere" | null>(null);
   const askNow = useRef(ask);
+  const elsewhereNow = useRef(elsewhere);
   useEffect(() => {
     askNow.current = ask;
+    elsewhereNow.current = elsewhere;
   });
 
   useEffect(() => {
@@ -60,8 +66,10 @@ export function useBackGuard(unsaved: boolean, onPurpose: RefObject<boolean>, as
       if (leaving.current) {
         // The question's entry is off: back past the page's own entry and the page, where Back would have gone.
         if (onOwnEntry()) {
-          leaving.current = false;
-          window.history.go(-2);
+          const where = leaving.current;
+          leaving.current = null;
+          if (where === "back") window.history.go(-2);
+          else elsewhereNow.current();
         }
         return;
       }
@@ -78,9 +86,13 @@ export function useBackGuard(unsaved: boolean, onPurpose: RefObject<boolean>, as
       }
       if (guard.current !== "held" || onPurpose.current) return;
       putOwnEntry();
+      // With the page's own entry back on (nothing after it), the history holds the editor's two entries and
+      // whatever came before: with nothing before, Back has nowhere to go.
+      const where = window.history.length > 2 ? "back" : "elsewhere";
       askNow.current(() => {
-        if (overlayEntryOnTop()) leaving.current = true;
-        else window.history.go(-2);
+        if (overlayEntryOnTop()) leaving.current = where;
+        else if (where === "back") window.history.go(-2);
+        else elsewhereNow.current();
       });
     };
     window.addEventListener("popstate", onMove);

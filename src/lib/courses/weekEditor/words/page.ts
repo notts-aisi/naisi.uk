@@ -46,8 +46,8 @@ export const EDITOR_WORDS = {
   failed: "Not saved: something went wrong. What you typed is still on this page. Press Save to try again.",
   /** After the Save route's own "Not signed in": the way on that keeps what was typed. */
   signedOut: "What you typed is still on this page. Sign in again in another tab, then come back to this one and press Save.",
-  /** After the Save route's refusal of somebody who is no longer an admin or the course's lead. */
-  notAllowed: "What you typed is still on this page, but only an admin or the course’s lead can save it. Copy it before you close.",
+  /** In place of the Save route's bare refusal of somebody who is no longer an admin or the course's lead. */
+  notAllowed: "Not saved: only an admin or the course’s lead can save this week. What you typed is still on this page: copy it before you close.",
   /** The week could not be taken as the page opened, because the site could not be reached: the page tries again. */
   notHolding: "This page doesn’t hold the week yet: it couldn’t reach the site, so somebody else could start editing it. It’s trying again.",
   /** Before the page is left with something not saved. */

@@ -37,6 +37,7 @@ function sectionNumberOf(blocks: readonly WeekBlock[], id: string): number | nul
 
 export default function Panel({
   blocks,
+  stored,
   selected,
   setBlock,
   replaceBlocks,
@@ -50,6 +51,7 @@ export default function Panel({
   tools,
 }: {
   blocks: readonly WeekBlock[];
+  stored: readonly WeekBlock[];
   selected: string | null;
   setBlock: (id: string, next: WeekBlock) => void;
   replaceBlocks: (next: WeekBlock[], select?: string | null) => void;
@@ -73,6 +75,7 @@ export default function Panel({
           <KindPanel
             block={block}
             blocks={blocks}
+            stored={stored}
             setBlock={setBlock}
             replaceBlocks={replaceBlocks}
             select={select}
@@ -92,6 +95,7 @@ export default function Panel({
       return (
         <ThisWeekPanel
           blocks={blocks}
+          stored={stored}
           setBlock={setBlock}
           replaceBlocks={replaceBlocks}
           select={select}

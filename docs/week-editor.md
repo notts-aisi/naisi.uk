@@ -63,10 +63,10 @@ the page before anything is sent. Its answers:
 - A week saved elsewhere meanwhile, a week somebody else holds, and a week
   refused for what was sent: the Save's own sentence, the typing kept, with
   "Open it as it is now".
-- Signed out, or no longer an admin or the course's lead: the Save's own
-  sentence and a way on that keeps the typing (sign in again in another
-  tab, or copy what was typed), never "Open it as it is now", which would
-  lose it.
+- Signed out: the Save's own sentence and a way on that keeps the typing
+  (sign in again in another tab, then press Save here). No longer an admin
+  or the course's lead: the page says so in its own words, and to copy what
+  was typed. Never "Open it as it is now", which would lose it.
 - Not reaching the site: the typing kept, and said.
 
 ## Leaving, and one editor at a time
@@ -77,7 +77,8 @@ the page before anything is sent. Its answers:
   now" leaves it, and before the browser's Back does: while anything is
   unsaved the page keeps one entry of its own on the history, holding a mark
   and nothing typed (`backGuard.ts`), takes it off once everything is saved,
-  and leaving by Back goes where Back would have gone.
+  and leaving by Back goes where Back would have gone; on a tab opened on the
+  editor, where Back has nowhere to go, it goes to the Weeks tab.
 - **One editor at a time.** The week's lock is taken when the page opens and
   kept and given back as the Weeks tab's own (`useWeekLock`). While somebody
   else holds it the page reads, with the lock's own words, and nothing can be
@@ -102,6 +103,8 @@ Each part a later change fills is a file of its own, handed what it needs:
 each kind's drawing and panel (one list, `kindList.ts`, with each panel
 saying whether it has a form yet), the panel at rest and This week's, the
 top bar's tools, the save notice, the space where a block can be added
-(between two blocks and at a foot), the block's menu and handle, and the
-rail's foot. `tests/week-editor-page.test.mjs` fills each with a stand-in
+(between two blocks, at a foot, before a first section, after a section, and
+in an empty week), the block's menu and handle, and the rail's foot. A
+kind's file declares where each of its fields is set (`KindFields` in
+`kinds/types.tsx`) once its panel has a form. `tests/week-editor-page.test.mjs` fills each with a stand-in
 and holds that it works without any other file changing.

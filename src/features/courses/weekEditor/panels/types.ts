@@ -14,6 +14,8 @@ export type PanelProps<B extends WeekBlock = WeekBlock> = {
   block: B;
   /** The week's blocks as typed. */
   blocks: readonly WeekBlock[];
+  /** The week's blocks as stored (opened, or last saved): what a block was before it was changed or taken out. */
+  stored: readonly WeekBlock[];
   /** One block replaced where it stands (the store's `setBlock`). */
   setBlock: (id: string, next: WeekBlock) => void;
   /** The whole list replaced, and optionally a block of the new list chosen (the store's `replaceBlocks`). */

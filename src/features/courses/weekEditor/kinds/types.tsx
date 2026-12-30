@@ -29,6 +29,8 @@ export type KindContext = {
   setBlock: (id: string, next: WeekBlock) => void;
   /** The week's blocks as typed. */
   blocks: readonly WeekBlock[];
+  /** The week's blocks as stored (opened, or last saved): what a block was before it was changed or taken out. */
+  stored: readonly WeekBlock[];
   /** The whole list replaced, and optionally a block of the new list chosen (the store's `replaceBlocks`). */
   replaceBlocks: (next: WeekBlock[], select?: string | null) => void;
   /** The blocks the course's public page shows too, worked out from the week as typed. */
@@ -63,6 +65,20 @@ export type KindProps<B extends WeekBlock = WeekBlock> = {
   sectionNumber?: number | null;
   /** The block sits inside a section (a text there is drawn with a small heading). */
   inSection?: boolean;
+};
+
+/** Where each of a kind's own fields is set: typed on the page, set in the panel, worked out from others, or not settable yet. */
+export type FieldPlace = "page" | "panel" | "worked out" | "not in cut 1";
+
+/**
+ * A kind's fields, each accounted for: every key of its block's type but
+ * `id` and `type`, each with where it is set and why. A kind's file exports
+ * one as `FIELDS` once its panel has a form (`export const FIELDS:
+ * KindFields<TextBlock> = { … }`), and the compiler holds it to the type: a
+ * key left out, or one the type no longer has, fails the typecheck.
+ */
+export type KindFields<B extends WeekBlock> = {
+  readonly [K in Exclude<keyof B, "id" | "type">]-?: { readonly place: FieldPlace; readonly why: string };
 };
 
 /** The id a block's frame carries on the page, so the rail can bring it into view. */

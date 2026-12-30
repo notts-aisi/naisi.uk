@@ -36,4 +36,10 @@ export type ToolProps = {
   setStored: (week: { title: string; summary: string; mark: string }) => void;
   /** Read the week again from the site ("Open it as it is now"), asking first when something is unsaved. */
   reopen: () => void;
+  /**
+   * Leave the page by `go` (History, another page of the site), asking the
+   * page's own "Leave without saving?" first when something is unsaved, and
+   * with the browser's close-tab warning off once the person chose to go.
+   */
+  leave: (go: () => void) => void;
 };

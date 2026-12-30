@@ -34,8 +34,11 @@ export function noticeOf(outcome: SaveOutcome): Notice | null {
     case "refused":
       return { words: outcome.error, lines: [], tone: "warn", reopen: true };
     case "stopped":
-      // Reading the week again would lose what was typed, and would not save it: the way on keeps it.
-      return { words: outcome.error, lines: [outcome.signedOut ? EDITOR_WORDS.signedOut : EDITOR_WORDS.notAllowed], tone: "warn", reopen: false };
+      // Reading the week again would lose what was typed, and would not save it: the way on keeps it. Signed out,
+      // the route's own sentence says so; refused by the gate, its sentence is a bare code, so the page's own says it.
+      return outcome.signedOut
+        ? { words: outcome.error, lines: [EDITOR_WORDS.signedOut], tone: "warn", reopen: false }
+        : { words: EDITOR_WORDS.notAllowed, lines: [], tone: "warn", reopen: false };
     case "offline":
       return { words: EDITOR_WORDS.offline, lines: [], tone: "warn", reopen: false };
     case "failed":
@@ -51,7 +54,13 @@ export function noticeOfSaid(said: Said): Notice | null {
   return { words: said.problems[0] ?? "", lines: said.problems.slice(1), tone: "warn", reopen: false };
 }
 
-export default function SaveNotice({ said, reopen }: { data: WeekEditorData; said: Said | null; reopen: () => void }) {
+/**
+ * Props: `data` (the page's), `said` (the Save's answer, or the problems that
+ * stopped it), `unsaved` (something has been typed since: an offer about the
+ * Save just made no longer holds), `reopen()` (read the week again, asking
+ * first when something is unsaved).
+ */
+export default function SaveNotice({ said, reopen }: { data: WeekEditorData; said: Said | null; unsaved: boolean; reopen: () => void }) {
   const notice = said ? noticeOfSaid(said) : null;
   if (!notice) return null;
   return (
