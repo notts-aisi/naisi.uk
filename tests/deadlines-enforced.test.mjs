@@ -640,6 +640,13 @@ const DEADLINE_NAMES = new Map([
         "src/lib/courses/weekWork/model.ts",
         "src/lib/courses/weekWork/own.ts",
         "src/lib/courses/weekWork/versions.ts",
+        // The same session, handed in to the one function for where a
+        // piece of somebody's week stands, which tells late against it.
+        "src/lib/courses/coursework/pieceState.ts",
+        // The one builder of a piece's facts carries the session as the state reads it, and the
+        // person's one door to the team's marks hands it on.
+        "src/lib/courses/coursework/pieceFacts.ts",
+        "src/lib/courses/coursework/newVersionRead.ts",
       ],
       promises: [
         {

@@ -233,6 +233,14 @@ const READERS = {
     treats: "every-row",
     why: "destroying a run counts and deletes every answer and every reflection on it",
   },
+  "app/api/courses/runs/[runId]/work-read/route.ts": {
+    treats: "tells",
+    why: "the team's read marks: each named piece's row is read by its id and handed with its kind to pieceFactsOf, which tells a reflection, a fill-in box, a task, a link box and a written answer apart; the boxes behind their own gate, never a word kept or sent back",
+  },
+  "lib/courses/coursework/newVersionRead.ts": {
+    treats: "by-id",
+    why: "the person's one door to the team's marks: reads the row of one piece asked for again by its id, a written answer, a task or a link box and never a reflection's prompt, and hands it with its kind to pieceFactsOf",
+  },
 };
 
 const KINDS = new Set(["tells", "every-row", "by-id"]);

@@ -1890,6 +1890,26 @@ const USERS = new Map([
     "besides the member pages world's loader, it draws the copy to another week's dialog (.tsx) with React's hooks drawn by " +
       "hand, the kit's dialog, Next's navigation and every stylesheet stood in, so the copy is read and saved through the real routes",
   ],
+  [
+    "course-piece-state.test.mjs",
+    "runs the one function for where a piece of somebody's week stands and its words, .ts modules, as plain functions, " +
+      "with nothing stubbed",
+  ],
+  [
+    "course-piece-facts.test.mjs",
+    "runs the one builder of a piece's facts and the state it feeds, .ts modules, as plain functions, with only server-only " +
+      "stubbed",
+  ],
+  [
+    "course-save-and-next.test.mjs",
+    "runs Save and next, a .ts module, against a recorder handed in place of the browser's fetch, beside the three routes' " +
+      "words it falls back to; nothing stubbed",
+  ],
+  [
+    "rating-scale.test.mjs",
+    "renders the kit's ten-button rating scale, a .tsx component, to HTML with its stylesheet stubbed, and runs its two key " +
+      "rules as plain functions",
+  ],
 ]);
 
 /**

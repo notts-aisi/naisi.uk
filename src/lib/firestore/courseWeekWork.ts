@@ -40,6 +40,25 @@
  *    `normalizeCourseWeekWork` below, through which every reader of a
  *    person's own record goes, so nothing the person is sent can name it.
  *
+ * THE TEAM'S READ MARKS AND POINT-OUTS, on a course of a per-course term
+ * alone (a combined form's keeps `firstReadAt`), each written by
+ * `/api/courses/runs/[runId]/work-read`:
+ *  - `teamRead`: piece id (a written answer's block, a task's, a link box's,
+ *    a reflection's prompt, a fill-in box) to `{ at, byUid, version }`, the
+ *    last time somebody on the team said they had read it, who, and the
+ *    version of the piece they read: one mark for the whole team,
+ *    overwritten by the next reader. Changed since is worked out, never
+ *    stored.
+ *  - `pointOuts`: a writer's uid to piece id to `{ kind ("standout" |
+ *    "needs-a-hand"), role ("facilitator" | "lead" | "admin"), at }`, one a
+ *    writer a piece.
+ *  - `pointOutByUids`: those writers as a flat list, written in the same
+ *    write as every change to `pointOuts`, so an account's deletion finds
+ *    its entries on other people's records with one `array-contains`.
+ *  Read and written only through `src/lib/courses/coursework/readMarks.ts`,
+ *  and left out of `normalizeCourseWeekWork` below, so nothing the person is
+ *  sent can name them.
+ *
  * WEEKS NO LONGER LOCK (the week stays open): nothing reopens a week now, and
  * `submittedAt` is written only by the old Submit route, kept for a page open
  * since before. The reopen facts already stored stay as they are and change

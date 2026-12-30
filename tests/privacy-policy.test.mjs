@@ -6058,6 +6058,10 @@ describe("the course hub passage", () => {
           "src/lib/courses/weekWork/firstRead.ts",
           "when a box was first read: kept only where the gate answers for the caller, and nothing of the box read out",
         ],
+        [
+          "src/app/api/courses/runs/[runId]/work-read/route.ts",
+          "the team's read marks: a box is marked read only where the gate answers for the caller, and nothing of the box read out",
+        ],
       ]),
       "deciding who reads somebody's fill-in boxes",
       "The policy says a person's boxes are read by them, their group's " +

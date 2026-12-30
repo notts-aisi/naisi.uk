@@ -243,6 +243,13 @@ export type AccountDeletionSummary = {
   courseWeekWorkDeleted: number;
   courseWorkLogDeleted: number;
   /**
+   * How many other people's weeks carried this account's own point-out to
+   * the team ("Standout", "Needs a hand", on `courseWeekWork.pointOuts`),
+   * each taken out with its name in `pointOutByUids`. The rest of each record
+   * is about its own person and stays.
+   */
+  coursePointOutsCleared: number;
+  /**
    * When this account was last reminded by hand about each of its weeks, and
    * who pressed (`courseNudges`, kind `week-remind-by-hand`); and how often it
    * was asked to check its week and campuses before groups went out (kind
@@ -1272,6 +1279,34 @@ export async function deleteCourseWeekWork(db: Firestore, uid: string): Promise<
     weeks: await deleteOwnedCourseRows(db, COURSE_WEEK_WORK_COLLECTION, uid),
     log: await deleteOwnedCourseRows(db, COURSE_WORK_LOG_COLLECTION, uid),
   };
+}
+
+/**
+ * Take this account's own point-outs to the team ("Standout", "Needs a
+ * hand", on each piece) off other people's weeks (`courseWeekWork.pointOuts`,
+ * described in `src/lib/courses/coursework/readMarks.ts`): found by the one
+ * `array-contains` on `pointOutByUids`, its entry taken out by its key and its
+ * uid out of the list in the same write, so the two never disagree. An
+ * update, never a merge: a record deleted since the query (its person's
+ * account, or the run) is refused and skipped, never brought back as a stub
+ * no later sweep would find. The rest of each record is about its own person
+ * and stays; a read mark naming this account (`teamRead`, `byUid`) stays as
+ * an id.
+ */
+export async function clearPointOutsBy(db: Firestore, uid: string): Promise<number> {
+  const snap = await db.collection(COURSE_WEEK_WORK_COLLECTION).where("pointOutByUids", "array-contains", uid).get();
+  let cleared = 0;
+  for (const doc of snap.docs) {
+    try {
+      await doc.ref.update({ [`pointOuts.${uid}`]: FieldValue.delete(), pointOutByUids: FieldValue.arrayRemove(uid) });
+      cleared += 1;
+    } catch (err) {
+      // Gone since the query: nothing of this account is left on it.
+      if ((err as { code?: unknown })?.code === 5) continue;
+      throw err;
+    }
+  }
+  return cleared;
 }
 
 /**
@@ -2453,6 +2488,7 @@ export async function deleteAccountCascade(
     coursePacksAndCasesDeleted: 0,
     courseWeekWorkDeleted: 0,
     courseWorkLogDeleted: 0,
+    coursePointOutsCleared: 0,
     courseHandRemindersDeleted: 0,
     intakeAsksUnnamed: 0,
     courseWeekEmailClaimsDeleted: 0,
@@ -2957,6 +2993,16 @@ export async function deleteAccountCascade(
     summary.courseWorkLogDeleted = removed.log;
   } catch (err) {
     console.error("[deleteAccount] courseWeekWork delete failed:", uid, err);
+    partialFailure = true;
+  }
+
+  // 5c. POINT-OUTS. This account's own point-outs to the team on other
+  //      people's weeks are its words about them, and go with it; the rest
+  //      of each record is about its own person (see readMarks.ts).
+  try {
+    summary.coursePointOutsCleared = await clearPointOutsBy(db, uid);
+  } catch (err) {
+    console.error("[deleteAccount] course point-outs clear failed:", uid, err);
     partialFailure = true;
   }
 

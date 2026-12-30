@@ -3004,6 +3004,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the emulator suite opens a course's Glossary, so a spec can open it from See it as as an admin and a lead.",
   },
+  "/api/courses/runs/[runId]/work-read": {
+    reason:
+      "The team's read marks and point-outs: no page calls it yet, so no browser can press it; tests/course-read-marks.test.mjs drives it as every reader, on a course of a per-course term and on a combined form's.",
+    coverWhen:
+      "When the reading view of a person's week or the page of one question presses Save and next on a course of a per-course term.",
+  },
 };
 
 /* -------------------------------------------------------------------------
