@@ -117,13 +117,15 @@ export async function readOtherPlaces(
 /**
  * The offers that name a group and are not answered yet, by group (`openOffersByGroup`, the one function that counts
  * them): read from the applications of the people offered a place and not answered, by id in one read. Each is one of
- * its group's places taken on the board, never one of its people.
+ * its group's places taken on the board, never one of its people. The seat wins: somebody staff seated in another group
+ * before they answered holds that seat on the board, and no place in the group their offer named.
  */
 async function readOpenOffers(db: Firestore, reading: PlacingReading): Promise<Map<string, number>> {
   const uids = reading.offered.map((person) => person.uid).filter((uid) => isIdPart(uid));
   if (uids.length === 0) return new Map();
   const snaps = await db.getAll(...uids.map((uid) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(reading.termId, reading.intakeId, uid))));
-  return openOffersByGroup(snaps.filter((snap) => snap.exists).flatMap((snap) => normaliseIntakeApplication(snap.id, snap.data()) ?? []));
+  const seatedIn = new Map(reading.people.flatMap((person) => (person.group ? [[person.uid, person.group.id] as const] : [])));
+  return openOffersByGroup(snaps.filter((snap) => snap.exists).flatMap((snap) => normaliseIntakeApplication(snap.id, snap.data()) ?? []), seatedIn);
 }
 
 export async function loadPlacingBoard(

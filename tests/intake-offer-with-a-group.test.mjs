@@ -958,6 +958,20 @@ describe("17. a group that unanswered offers name is not empty, and cannot be cl
     assert.equal((await reply("bea", { answer: "coming", groupId: SPRING_GROUP })).status, 200);
     assert.notEqual((await refusalNow())?.error, refused.error);
   });
+
+  test("an offer whose person staff have since seated in another group names it no more: no open offer, and staff may archive it", async () => {
+    await offeredInA("tess", { replyBy: REPLY_LATER });
+    const facts = () => archiveRead.readGroupArchiveFacts(world.db, SPRING_GROUP, LATER);
+    assert.equal((await facts()).openOffers, 1);
+    world.db.seed(seatPath("bea"), { runId: RUN.agiSpring, courseId: read(runPath()).courseId, uid: "bea", groupId: OTHER_GROUP, status: "active", role: "learner" });
+    assert.equal((await facts()).openOffers, 0, "the seat wins in the count");
+    assert.equal(archivePlan.archiveRefusal(await facts(), LATER)?.error ?? null, null, "the offered group may be archived");
+    // The places count: the same rule, wherever the run's seats were read.
+    const offer = { uid: "bea", result: { outcome: "accept", group: { id: SPRING_GROUP } }, reply: null };
+    assert.deepEqual([...sizeLib.openOffersByGroup([offer])], [[SPRING_GROUP, 1]]);
+    assert.deepEqual([...sizeLib.openOffersByGroup([offer], new Map([["bea", OTHER_GROUP]]))], []);
+    assert.deepEqual([...sizeLib.openOffersByGroup([offer], new Map([["bea", SPRING_GROUP]]))], [[SPRING_GROUP, 1]], "seated in the group it names: its own count, as before");
+  });
 });
 
 const chaseLib = await lib("applications", "intakes", "decide", "chase.ts");

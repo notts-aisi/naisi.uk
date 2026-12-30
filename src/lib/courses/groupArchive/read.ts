@@ -39,12 +39,13 @@ export function freedOffersIn(snap: QuerySnapshot, groupId: string): number {
  * THE PLACES OFFERED THAT NAME THE GROUP AND ARE NOT ANSWERED YET, on a course's own intake: the intake applications
  * whose result names it (one equality on `result.group.id`, the caller's query), each counted by the one function
  * that says an offer still holds one of a group's places (`openOfferGroupOf`). Archiving waits on these: closing the
- * group would leave each of them an offer of a group that no longer meets.
+ * group would leave each of them an offer of a group that no longer meets. `seatedIn` is each person's group on the
+ * run, from the places the caller read: an offer whose person staff have since seated in another group is not one.
  */
-export function openOffersIn(snap: QuerySnapshot, groupId: string): number {
+export function openOffersIn(snap: QuerySnapshot, groupId: string, seatedIn: ReadonlyMap<string, string> = new Map()): number {
   return snap.docs.filter((doc) => {
     const application = normaliseIntakeApplication(doc.id, doc.data());
-    return application !== null && openOfferGroupOf(application) === groupId;
+    return application !== null && openOfferGroupOf(application, seatedIn.get(application.uid) ?? null) === groupId;
   }).length;
 }
 
@@ -113,7 +114,6 @@ export async function readGroupArchiveFacts(
     readNamingProgramme(db, runId).catch(() => null),
   ]);
   const freedOffers = freedOffersIn(offersSnap, group.id);
-  const openOffers = openOffersIn(offeredSnap, group.id);
   const run = runSnap.exists ? normalizeCourseRun(runSnap.id, runSnap.data() ?? {}) : null;
   const destroying = runSnap.exists && runSnap.data()?.destroying === true;
   const runGroups = groupsSnap.docs
@@ -123,6 +123,9 @@ export async function readGroupArchiveFacts(
   const places = placesSnap.docs
     .map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {}))
     .filter((place) => place.runId === runId);
+  // The seat wins: an offer whose person staff have since seated in another group of the run holds no place here.
+  const seatedIn = new Map(places.flatMap((place) => (place.role === "learner" && place.status === "active" && place.groupId ? [[place.uid, place.groupId] as const] : [])));
+  const openOffers = openOffersIn(offeredSnap, group.id, seatedIn);
 
   const registers = new Map<string, RegisterState>();
   const covers = new Map<string, RegisterCover>();

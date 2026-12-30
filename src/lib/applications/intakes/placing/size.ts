@@ -84,21 +84,35 @@ export function groupCountOf(places: PlacesHeld): number {
  * The group an application's offer holds a place in while it is not answered: a place sent that named a group, with
  * no reply yet and not ended. Null for everything else (a yes seats them, so the seat counts from then on; a no gives
  * the place back).
+ *
+ * THE SEAT WINS: `seatedIn` is the group of the person's active seat on the run, where the caller has read it. An offer
+ * whose person staff have since seated in ANOTHER group names its group no more: their page offers the place alone and
+ * their yes keeps the seat staff made, so the offered group holds no place for them and is free to close.
  */
-export function openOfferGroupOf(app: {
-  result: { outcome: string; group: { id: string } | null } | null;
-  reply: unknown;
-  placeEnded?: unknown;
-}): string | null {
+export function openOfferGroupOf(
+  app: {
+    result: { outcome: string; group: { id: string } | null } | null;
+    reply: unknown;
+    placeEnded?: unknown;
+  },
+  seatedIn: string | null = null,
+): string | null {
   if (app.placeEnded || app.reply) return null;
-  return app.result?.outcome === "accept" ? (app.result.group?.id ?? null) : null;
+  const groupId = app.result?.outcome === "accept" ? (app.result.group?.id ?? null) : null;
+  return groupId !== null && seatedIn !== null && seatedIn !== groupId ? null : groupId;
 }
 
-/** Every open offer naming a group, by the group's id: what `groupPlacesTaken` adds to each group's count. */
-export function openOffersByGroup(apps: Iterable<Parameters<typeof openOfferGroupOf>[0]>): Map<string, number> {
+/**
+ * Every open offer naming a group, by the group's id: what `groupPlacesTaken` adds to each group's count. `seatedIn`,
+ * where the caller has read the run's seats: each person's group by their uid, for the seat-wins rule above.
+ */
+export function openOffersByGroup(
+  apps: Iterable<Parameters<typeof openOfferGroupOf>[0] & { uid?: string }>,
+  seatedIn: ReadonlyMap<string, string> = new Map(),
+): Map<string, number> {
   const by = new Map<string, number>();
   for (const app of apps) {
-    const groupId = openOfferGroupOf(app);
+    const groupId = openOfferGroupOf(app, (app.uid && seatedIn.get(app.uid)) || null);
     if (groupId) by.set(groupId, (by.get(groupId) ?? 0) + 1);
   }
   return by;
