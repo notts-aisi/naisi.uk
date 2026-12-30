@@ -1829,6 +1829,12 @@ const USERS = new Map([
       "hand (tests/lib/handRenderer.mjs), Next's link and navigation, the kit's dialog and every stylesheet stood in, so the " +
       "page takes the week's lock, is typed in and saves through the real routes",
   ],
+  [
+    "week-editor-adding-and-moving.test.mjs",
+    "runs the week editor's moves (.ts) over every week fixture, reads the kinds' own list (.tsx, every stylesheet and " +
+      "Next's link stood in), and draws the add line, the block's menu and the rail's foot (.tsx) with React's hooks drawn " +
+      "by hand, to press them",
+  ],
 ]);
 
 /**

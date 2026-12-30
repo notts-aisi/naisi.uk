@@ -1,0 +1,507 @@
+/**
+ * ADDING, MOVING, DUPLICATING AND REMOVING ON THE WEEK EDITOR'S PAGE: the
+ * pure moves (`src/lib/courses/weekEditor/moves.ts`), the add menu, and the
+ * add line, the block's menu and the rail's foot drawn and pressed.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * Held:
+ *  1. THE MOVES, ALONE, over every week fixture in the tree
+ *     (`tests/lib/weekBlocksFixture.mjs`, each export read as a week, a
+ *     week's Markdown as the Weeks tab's paste reads it):
+ *     every block moved to every other section, up and down at every place,
+ *     duplicated and taken out. Each move the menu offers gives a week the
+ *     model accepts (its checks find nothing, and its reader keeps the week
+ *     as it is), and each it does not offer is one the model refuses: both
+ *     ways. A move keeps every id; a duplicate shares no id with anything in
+ *     the week; taking anything out and putting it back gives the week
+ *     exactly as it was, This week's covers and a talk's pack included; the
+ *     line saying something was taken out is always at an add line the page
+ *     draws. Limits near and at; a written answer people have sent offered
+ *     only to a section due the same way.
+ *  2. THE ADD MENU: every kind of block is in the menu or named as never
+ *     added, once; the menu offers a kind in a place exactly when the model
+ *     lets it sit there, its panel has a form (the kinds' own list) and it
+ *     has a shape to start from, both ways; a kind given a form with no
+ *     shape to start from fails here until one is decided.
+ *  3. DRAWN AND PRESSED (React's hooks drawn by hand,
+ *     `tests/lib/handRenderer.mjs`): the add line, the block's menu and the
+ *     rail's foot each change the week through the store's one way, choose
+ *     what they add, and say a limit before it is reached; a removal says
+ *     where an answered block stood and puts it back; nothing is offered
+ *     while somebody else holds the week.
+ */
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
+import { join } from "node:path";
+import * as FIXTURES from "./lib/weekBlocksFixture.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
+
+const { loadTs } = createLoader();
+const M = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
+const { WEEK_BLOCK_LIMITS: L } = await loadTs(join("lib", "courses", "weekBlocks", "limits.ts"));
+const { readPastedWeek } = await loadTs(join("lib", "courses", "weekBlocks", "paste.ts"));
+const moves = await loadTs(join("lib", "courses", "weekEditor", "moves.ts"));
+const { ADD_GROUPS, KIND_LINES, MOVE_WORDS, NOT_IN_THE_ADD_MENU } = await loadTs(join("lib", "courses", "weekEditor", "words", "moves.ts"));
+const { KIND_NAMES } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
+
+// ---------------------------------------------------------------------------
+// The fixtures, and what the model accepts
+// ---------------------------------------------------------------------------
+
+/** Every week fixture in the tree: each export of the fixtures' module, read as a week. One it cannot read fails. */
+function fixtureWeeks() {
+  const out = [];
+  for (const [name, make] of Object.entries(FIXTURES)) {
+    const made = typeof make === "function" ? make() : make;
+    if (Array.isArray(made)) out.push([name, made]);
+    else if (made && Array.isArray(made.blocks)) out.push([name, made.blocks]);
+    // A week's Markdown, read as the Weeks tab's paste reads it, ids given.
+    else if (typeof made === "string") out.push([`${name}, pasted`, readPastedWeek({ markdown: made, weekNumber: 3, stored: null }).blocks]);
+    else throw new Error(`${name}: an export of the week fixtures this suite cannot read as a week`);
+  }
+  return out;
+}
+const WEEKS = fixtureWeeks();
+
+/** The model accepts a week: its checks find nothing, and its reader keeps it exactly as it is. */
+const accepts = (blocks) => M.weekBlocksProblems(blocks).length === 0 && isDeepStrictEqual(M.sanitizeWeekBlocks(blocks), blocks);
+const why = (blocks) => JSON.stringify({ problems: M.weekBlocksProblems(blocks), keeps: isDeepStrictEqual(M.sanitizeWeekBlocks(blocks), blocks) });
+/** Every id in a week with what it names, sorted. */
+const idsOf = (blocks) => M.weekItems(blocks).map((item) => `${item.kind}:${item.id}`).sort();
+const NO_SENT = () => 0;
+
+/** The same move done by hand, with no check of its own: the block taken out of its list and put at the end of the section. */
+function rawMoveTo(blocks, id, sectionId) {
+  const next = structuredClone(blocks);
+  let block = null;
+  const top = next.findIndex((each) => each.id === id);
+  if (top >= 0) block = next.splice(top, 1)[0];
+  for (const each of next) {
+    if (block || each.type !== "part") continue;
+    const at = each.blocks.findIndex((child) => child.id === id);
+    if (at >= 0) block = each.blocks.splice(at, 1)[0];
+  }
+  next.find((each) => each.id === sectionId).blocks.push(block);
+  return next;
+}
+
+/** The same swap done by hand: with the neighbour in its list, or a section with the neighbouring section. */
+function rawSwap(blocks, id, step) {
+  const next = structuredClone(blocks);
+  const lists = [next, ...next.filter((each) => each.type === "part").map((each) => each.blocks)];
+  for (const list of lists) {
+    const at = list.findIndex((each) => each.id === id);
+    if (at < 0) continue;
+    let other = at + step;
+    if (list === next && list[at].type === "part") {
+      const parts = list.flatMap((each, index) => (each.type === "part" ? [index] : []));
+      other = parts[parts.indexOf(at) + step] ?? -1;
+    }
+    if (other < 0 || other >= list.length) return null;
+    [list[at], list[other]] = [list[other], list[at]];
+    return next;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// 1. The moves, alone
+// ---------------------------------------------------------------------------
+
+describe("1. the moves, alone", () => {
+  test("every week fixture in the tree is one the model accepts, and there is more than one", () => {
+    assert.ok(WEEKS.length >= 3, WEEKS.map(([name]) => name).join(", "));
+    for (const [name, blocks] of WEEKS) assert.ok(accepts(blocks), `${name}: ${why(blocks)}`);
+  });
+
+  test("Move to: every block to every other section is offered exactly where the model accepts it, and keeps every id", () => {
+    let offered = 0;
+    let refused = 0;
+    for (const [name, blocks] of WEEKS) {
+      const sections = blocks.filter((block) => block.type === "part");
+      for (const block of M.allBlocks(blocks)) {
+        if (block.type === "part") {
+          assert.equal(moves.moveTargets(blocks, block.id, NO_SENT), null, `${name}: a section has no Move to`);
+          continue;
+        }
+        const targets = moves.moveTargets(blocks, block.id, NO_SENT) ?? [];
+        const own = moves.findBlock(blocks, block.id).sectionId;
+        for (const section of sections) {
+          if (section.id === own) continue;
+          const target = targets.find((each) => each.sectionId === section.id);
+          const modelSays = accepts(rawMoveTo(blocks, block.id, section.id));
+          const on = target !== undefined && target.off === null;
+          assert.equal(on, modelSays, `${name}: ${block.id} to ${section.id}: the menu says ${on}, the model ${modelSays}`);
+          if (on) {
+            const moved = moves.moveToSection(blocks, block.id, section.id);
+            assert.ok(accepts(moved), `${name}: ${block.id} to ${section.id}: ${why(moved)}`);
+            assert.deepEqual(idsOf(moved), idsOf(blocks), "every id kept");
+            assert.equal(moves.findBlock(moved, block.id).sectionId, section.id);
+            assert.equal(section.blocks.length, moved.find((each) => each.id === section.id).blocks.length - 1, "at the end of it");
+            offered += 1;
+          } else {
+            assert.equal(moves.moveToSection(blocks, block.id, section.id) !== null && target?.off === null, false);
+            refused += 1;
+          }
+        }
+        // Numbered as the page numbers its sections.
+        for (const target of targets) assert.equal(target.number, sections.findIndex((each) => each.id === target.sectionId) + 1);
+      }
+    }
+    assert.ok(offered > 20 && refused > 20, `${offered} offered, ${refused} refused: both kinds are exercised`);
+  });
+
+  test("Move up and Move down: offered exactly where the model accepts the swap, off at the ends, every id kept", () => {
+    let both = 0;
+    for (const [name, blocks] of WEEKS) {
+      for (const block of M.allBlocks(blocks)) {
+        for (const step of [-1, 1]) {
+          const moved = moves.moveBy(blocks, block.id, step);
+          const raw = rawSwap(blocks, block.id, step);
+          const modelSays = raw !== null && accepts(raw);
+          assert.equal(moved !== null, modelSays, `${name}: ${block.id} by ${step}`);
+          if (moved) {
+            assert.ok(isDeepStrictEqual(moved, raw), `${name}: ${block.id} by ${step} is the swap`);
+            assert.deepEqual(idsOf(moved), idsOf(blocks));
+            both += 1;
+          }
+        }
+      }
+      // At the ends, inside a section and among sections: off.
+      for (const part of blocks.filter((block) => block.type === "part")) {
+        if (part.blocks.length === 0) continue;
+        assert.equal(moves.moveBy(blocks, part.blocks[0].id, -1), null, `${name}: ${part.blocks[0].id} is first in its section`);
+        assert.equal(moves.moveBy(blocks, part.blocks.at(-1).id, 1), null, `${name}: ${part.blocks.at(-1).id} is last in its section`);
+      }
+      const parts = blocks.filter((block) => block.type === "part");
+      assert.equal(moves.moveBy(blocks, parts[0].id, -1), null, "the first section goes no higher");
+      assert.equal(moves.moveBy(blocks, parts.at(-1).id, 1), null, "the last section goes no lower");
+    }
+    assert.ok(both > 40, `${both}`);
+  });
+
+  test("a section moves among sections: it changes places with the next section, the blocks at the top between them staying put", () => {
+    const blocks = FIXTURES.syntheticWeekBlocks();
+    const order = (list) => list.map((block) => block.id);
+    const before = order(blocks);
+    const moved = moves.moveBy(blocks, "pt-1", 1);
+    const after = order(moved);
+    assert.equal(after.indexOf("pt-2"), before.indexOf("pt-1"));
+    assert.equal(after.indexOf("pt-1"), before.indexOf("pt-2"));
+    for (const id of ["tw-1", "tx-why", "oc-1", "cn-1", "tx-before", "cs-1", "is-1"]) assert.equal(after.indexOf(id), before.indexOf(id), id);
+  });
+
+  test("Duplicate: a copy straight after the block, sharing no id with anything in the week, for every block of every fixture", () => {
+    let copies = 0;
+    for (const [name, blocks] of WEEKS) {
+      const before = new Set(M.weekItems(blocks).map((item) => item.id));
+      for (const block of M.allBlocks(blocks)) {
+        const off = moves.duplicateOff(blocks, block.id);
+        const made = moves.duplicate(blocks, block.id);
+        if (block.type === "part") {
+          assert.equal(off, "section", "a section's menu has no Duplicate");
+          continue;
+        }
+        const once = block.type === "thisWeek" || block.type === "outcomes" || (block.type === "text" && ["why", "before"].includes(block.role));
+        if (once) {
+          assert.equal(off, "heldOnce", `${name}: ${block.id}`);
+          assert.equal(made, null);
+          continue;
+        }
+        assert.equal(off, null, `${name}: ${block.id}`);
+        assert.ok(accepts(made.blocks), `${name}: ${block.id}: ${why(made.blocks)}`);
+        const found = moves.findBlock(made.blocks, made.id);
+        const original = moves.findBlock(blocks, block.id);
+        assert.equal(found.sectionId, original.sectionId);
+        assert.equal(found.index, original.index + 1, "straight after it");
+        const copied = M.weekItems([found.block]).map((item) => item.id);
+        assert.equal(copied.length, M.weekItems([block]).length, "everything inside it is copied");
+        for (const id of copied) assert.ok(!before.has(id), `${name}: ${block.id}'s copy reuses ${id}`);
+        const all = M.weekItems(made.blocks).map((item) => item.id);
+        assert.equal(new Set(all).size, all.length, "no id twice");
+        // Nothing else changed, the original included.
+        assert.deepEqual(moves.remove(made.blocks, made.id), blocks);
+        // The copy says what the block says.
+        const strip = (value) => JSON.stringify(value, (key, each) => (key === "id" ? undefined : each));
+        assert.equal(strip(found.block), strip(block));
+        copies += 1;
+      }
+    }
+    assert.ok(copies > 30, `${copies}`);
+  });
+
+  test("Remove, then Put it back: the week the model accepts, then exactly the week as it was, for everything in every fixture", () => {
+    let count = 0;
+    for (const [name, blocks] of WEEKS) {
+      for (const block of M.allBlocks(blocks)) {
+        const removed = moves.remove(blocks, block.id);
+        assert.ok(accepts(removed), `${name}: without ${block.id}: ${why(removed)}`);
+        const gone = new Set(M.weekItems([block]).map((item) => item.id));
+        assert.ok(M.weekItems(removed).every((item) => !gone.has(item.id)), `${name}: ${block.id} and everything in it taken out`);
+        const out = moves.takenOut(removed, blocks);
+        assert.deepEqual(out.map((each) => each.id), [block.id], `${name}: ${block.id} is what was taken out`);
+        // The line saying so is at an add line the page draws.
+        const places = moves.addLinePlaces(removed);
+        assert.ok(places.some((place) => place.sectionId === out[0].line.sectionId && place.index === out[0].line.index), `${name}: ${block.id}'s line at ${JSON.stringify(out[0].line)}`);
+        const back = moves.putBack(removed, blocks, block.id);
+        assert.deepEqual(back, blocks, `${name}: ${block.id} put back exactly`);
+        assert.deepEqual(moves.takenOut(back, blocks), []);
+        count += 1;
+      }
+    }
+    assert.ok(count > 40, `${count}`);
+  });
+
+  test("two taken out of one section, put back in either order: the section exactly as it was", () => {
+    for (const [name, blocks] of WEEKS) {
+      for (const part of blocks.filter((block) => block.type === "part" && block.blocks.length >= 2)) {
+        const [a, b] = part.blocks.slice(0, 2).map((block) => block.id);
+        const without = moves.remove(moves.remove(blocks, a), b);
+        assert.deepEqual(moves.takenOut(without, blocks).map((each) => each.id), [a, b], "in the stored week's order");
+        assert.deepEqual(moves.putBack(moves.putBack(without, blocks, a), blocks, b), blocks, `${name}: ${part.id}, a then b`);
+        assert.deepEqual(moves.putBack(moves.putBack(without, blocks, b), blocks, a), blocks, `${name}: ${part.id}, b then a`);
+      }
+    }
+  });
+
+  test("a pointer at what is taken out goes with it and comes back with it: This week's covers and a talk's pack", () => {
+    const blocks = FIXTURES.syntheticWeekBlocks();
+    const covers = (list) => list.find((block) => block.type === "thisWeek").rows.map((row) => row.covers ?? null);
+    const without = moves.remove(blocks, "pt-2");
+    assert.ok(!covers(without).flat().includes("pt-2"));
+    assert.deepEqual(covers(moves.putBack(without, blocks, "pt-2")), covers(blocks));
+    const packs = (list) => list.find((block) => block.id === "cs-1").groups.map((group) => group.packId);
+    const noPacks = moves.remove(blocks, "pt-3");
+    assert.deepEqual(packs(noPacks), [null, null], "a talk names no pack the week no longer has");
+    assert.deepEqual(packs(moves.putBack(noPacks, blocks, "pt-3")), packs(blocks));
+    // A block moved out of a section before the section is taken out stays where it was moved; the section comes back without it.
+    const moved = moves.moveToSection(blocks, "src-2", "pt-1");
+    const sectionGone = moves.remove(moved, "pt-2");
+    const back = moves.putBack(sectionGone, blocks, "pt-2");
+    assert.equal(moves.findBlock(back, "src-2").sectionId, "pt-1");
+    assert.deepEqual(
+      back.find((block) => block.id === "pt-2").blocks.map((block) => block.id),
+      blocks.find((block) => block.id === "pt-2").blocks.map((block) => block.id).filter((id) => id !== "src-2"),
+    );
+    assert.ok(accepts(back), why(back));
+  });
+
+  test("what cannot be put back is not: nothing of that id taken out, or its place full", () => {
+    const blocks = FIXTURES.sectionedWeekBlocks();
+    assert.equal(moves.putBack(blocks, blocks, "src-s1"), null, "nothing taken out");
+    const without = moves.remove(blocks, "src-s1");
+    let full = without;
+    for (let n = full.find((block) => block.id === "pt-s1").blocks.length; n < L.maxPartBlocks; n += 1) full = moves.addBlock(full, { sectionId: "pt-s1", index: n }, "source").blocks;
+    assert.equal(moves.putBack(full, blocks, "src-s1"), null, "its section is full");
+  });
+
+  test("the line where something was taken out: a block only when people did something with it, in the words its kind counts in; a section always", () => {
+    const blocks = FIXTURES.sectionedWeekBlocks();
+    const counts = { "src-s1": { ticks: 3, answers: 0, sent: 0 }, "rs-s1": { ticks: 0, answers: 1, sent: 0 }, "tk-s1": { ticks: 0, answers: 2, sent: 2 } };
+    const countsOf = (id) => counts[id] ?? { ticks: 0, answers: 0, sent: 0 };
+    const lineOf = (id) => {
+      const without = moves.remove(blocks, id);
+      return moves.takenOutLine(moves.takenOut(without, blocks)[0], without, countsOf);
+    };
+    assert.equal(lineOf("src-s1"), "“A first made-up piece” comes out when you save. 3 people have ticked it; the Save will ask first.");
+    assert.equal(lineOf("rs-s1"), "“What would change your mind?” comes out when you save. 1 answer is written in it; the Save will ask first.");
+    assert.equal(lineOf("tk-s1"), "“Name a pattern” comes out when you save. 2 people have answered it; the Save will ask first.");
+    assert.equal(lineOf("lb-s1"), null, "nobody did anything with it: no line");
+    assert.equal(lineOf("pt-s3"), "“Try the tool” and its 4 blocks come out when you save. People have answered some of them, so the Save will ask first.");
+    assert.equal(lineOf("pt-s4"), "“Your written answer” and its 1 block come out when you save.");
+    for (const [name, value] of Object.entries(MOVE_WORDS)) {
+      const words = typeof value === "function" ? value("x", 2) : value;
+      assert.ok(!/[–—]/.test(words), `${name}: no dashes`);
+    }
+  });
+
+  test("a limit that is near is said a few blocks before it, and at the limit adding there is off", () => {
+    let blocks = [{ id: "pt-near", type: "part", title: "Near the limit", time: "", framing: [], blocks: [] }];
+    const room = () => moves.roomIn(blocks, "pt-near");
+    while (room().count < L.maxPartBlocks - 4) blocks = moves.addBlock(blocks, { sectionId: "pt-near", index: 0 }, "linkBox").blocks;
+    assert.equal(room().near, false);
+    blocks = moves.addBlock(blocks, { sectionId: "pt-near", index: 0 }, "linkBox").blocks;
+    assert.deepEqual(room(), { count: L.maxPartBlocks - 3, max: L.maxPartBlocks, near: true, full: false });
+    while (room().count < L.maxPartBlocks) blocks = moves.addBlock(blocks, { sectionId: "pt-near", index: 0 }, "linkBox").blocks;
+    assert.equal(room().full, true);
+    assert.equal(moves.addBlock(blocks, { sectionId: "pt-near", index: 0 }, "linkBox"), null, "a full section takes nothing more");
+    const someId = blocks[0].blocks[0].id;
+    assert.equal(moves.duplicateOff(blocks, someId), "full");
+    // A block in another section offered this one off, as full.
+    blocks = [...blocks, { id: "pt-other", type: "part", title: "Another", time: "", framing: [], blocks: [] }];
+    blocks = moves.addBlock(blocks, { sectionId: "pt-other", index: 0 }, "linkBox").blocks;
+    const other = blocks[1].blocks[0].id;
+    assert.deepEqual(moves.moveTargets(blocks, other, NO_SENT), [{ sectionId: "pt-near", number: 1, off: "full" }]);
+    assert.equal(moves.moveToSection(blocks, other, "pt-near"), null);
+    // The top of the week.
+    let top = [];
+    while (moves.roomIn(top, null).count < L.maxWeekBlocks) top = moves.addSection(top).blocks;
+    assert.equal(moves.roomIn(top, null).full, true);
+    assert.equal(moves.addSection(top), null);
+    assert.equal(MOVE_WORDS.nearSection(28, 30), "28 of 30 blocks in this section");
+  });
+
+  test("a written answer people have sent is offered only to a section due the same way, said why; with nobody sent, anywhere", () => {
+    const blocks = structuredClone(FIXTURES.sectionedWeekBlocks());
+    blocks.find((block) => block.id === "pt-s1").due = "before";
+    blocks.find((block) => block.id === "pt-s2").due = "atSession";
+    assert.ok(accepts(blocks), why(blocks));
+    const sent = (id) => (id === "wa-s1" ? 4 : 0);
+    const targets = moves.moveTargets(blocks, "wa-s1", sent);
+    assert.deepEqual(
+      targets.map((target) => [target.number, target.off]),
+      [
+        [1, null],
+        [2, "due"],
+        [3, null],
+      ],
+      "due before the session as sent; section 2 is due at the session",
+    );
+    assert.ok(moves.moveTargets(blocks, "wa-s1", NO_SENT).every((target) => target.off === null));
+  });
+
+  test("a new section goes after the week's last section, untitled and empty; titled, the model accepts it", () => {
+    for (const [name, blocks] of WEEKS) {
+      const { blocks: next, id } = moves.addSection(blocks);
+      const last = blocks.findLastIndex((block) => block.type === "part");
+      assert.equal(next.findIndex((block) => block.id === id), last + 1, name);
+      const section = next.find((block) => block.id === id);
+      assert.deepEqual({ ...section, id: "x" }, { id: "x", type: "part", title: "", time: "", framing: [], blocks: [] });
+      assert.match(id, /^pt-[a-z0-9]{10}$/);
+      assert.ok(!accepts(next), "untitled, it is missing its title");
+      assert.ok(accepts(next.map((block) => (block.id === id ? { ...block, title: "A section added" } : block))), name);
+    }
+    assert.deepEqual(moves.addSection([]).blocks.length, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. The add menu
+// ---------------------------------------------------------------------------
+
+/** Each kind with a starting shape, filled as its form fills it: what the model needs of it. */
+const FILLED = {
+  source: (block) => ({ ...block, title: "A made-up piece", url: "https://example.com/added" }),
+  reflection: (block) => ({ ...block, prompts: block.prompts.map((prompt) => ({ ...prompt, text: "What surprised you?" })) }),
+  task: (block) => ({ ...block, title: "Try it once" }),
+  linkBox: (block) => ({ ...block, label: "A link to your notes" }),
+  writtenAnswer: (block) => ({ ...block, prompt: [{ type: "p", runs: [{ text: "Why does it matter?" }] }] }),
+  text: (block) => ({ ...block, heading: "A heading", body: [{ type: "p", runs: [{ text: "Some words." }] }] }),
+};
+
+const EVERY_KIND = Object.keys(KIND_NAMES);
+const fits = (type, where) => (where === "top" ? M.TOP_LEVEL_TYPES : M.PART_CHILD_TYPES).includes(type);
+
+describe("2. the add menu", () => {
+  test("every kind of block is in the add menu or named as never added, once each, with why", () => {
+    const listed = ADD_GROUPS.flatMap((group) => group.kinds);
+    assert.equal(new Set(listed).size, listed.length, "a kind listed twice");
+    for (const type of EVERY_KIND) {
+      const inMenu = listed.includes(type);
+      const never = Object.hasOwn(NOT_IN_THE_ADD_MENU, type);
+      assert.ok(inMenu !== never, `${type}: decide its place in the add menu (a group of ADD_GROUPS), or say why it is never added (NOT_IN_THE_ADD_MENU)`);
+      if (inMenu) assert.ok(KIND_LINES[type], `${type}: its line under its name`);
+      if (never) assert.ok(NOT_IN_THE_ADD_MENU[type].length > 20);
+    }
+    for (const type of [...listed, ...Object.keys(NOT_IN_THE_ADD_MENU)]) assert.ok(EVERY_KIND.includes(type), `${type} is no kind of block`);
+  });
+
+  test("the menu offers a kind in a place exactly when the model lets it sit there, it has a form and a shape to start from: both ways", () => {
+    for (const forms of [() => true, () => false, (type) => type === "source" || type === "text", (type) => type === "outcomes"]) {
+      for (const where of ["top", "section"]) {
+        const offered = moves.offeredKinds(where, forms);
+        for (const type of EVERY_KIND) {
+          const expected = fits(type, where) && forms(type) && moves.hasStart(type) && ADD_GROUPS.some((group) => group.kinds.includes(type));
+          assert.equal(offered.includes(type), expected, `${type} at the ${where}`);
+        }
+        const grouped = moves.addMenuOf(where, forms);
+        assert.deepEqual(grouped.flatMap((group) => group.offers.map((offer) => offer.type)), offered, "grouped in the menu's order");
+        assert.ok(grouped.every((group) => group.offers.length > 0), "an empty group is not drawn");
+      }
+    }
+    // Cut 1's kinds, with every kind given a form: a section offers six, the top a Text alone.
+    assert.deepEqual(moves.offeredKinds("section", () => true), ["source", "reflection", "task", "writtenAnswer", "linkBox", "text"]);
+    assert.deepEqual(moves.offeredKinds("top", () => true), ["text"]);
+  });
+
+  test("every kind the kinds' own list gives a form, wherever it may sit, has a shape to start from", async () => {
+    const { kindHasForm, EDITOR_KINDS } = await loadKindList();
+    for (const type of EVERY_KIND) {
+      if (!kindHasForm(type)) continue;
+      if (Object.hasOwn(NOT_IN_THE_ADD_MENU, type)) continue;
+      assert.ok(moves.hasStart(type), `${type} has a form now: decide what it starts as when it is added (STARTS in moves.ts)`);
+    }
+    assert.ok(Object.keys(EDITOR_KINDS).length >= 7);
+  });
+
+  test("what each kind starts as: new ids, empty, filled as its form fills it the model accepts it, in a section and at the top", () => {
+    for (const where of ["section", "top"]) {
+      for (const type of EVERY_KIND) {
+        if (!moves.hasStart(type) || !fits(type, where)) {
+          assert.equal(moves.startingBlock(type, where), null, `${type} at the ${where}`);
+          continue;
+        }
+        const section = { id: "pt-start", type: "part", title: "Where it is added", time: "", framing: [], blocks: [], due: "dayBefore" };
+        const block = moves.startingBlock(type, where, where === "section" ? section : null);
+        assert.equal(block.type, type);
+        for (const item of M.weekItems([block])) assert.match(item.id, new RegExp(`^${item.kind === "prompt" ? M.ID_PREFIX.prompt : M.ID_PREFIX[type]}-[a-z0-9]{10}$`));
+        const week = where === "section" ? [{ ...section, blocks: [block] }] : [block];
+        // Empty, the model does not take it yet: its checks say what is missing, or its reader would not keep it.
+        assert.ok(!accepts(week), `${type}: empty, it is not a block the week can store yet`);
+        const filled = FILLED[type](block);
+        const filledWeek = where === "section" ? [{ ...section, blocks: [filled] }] : [filled];
+        assert.ok(accepts(filledWeek), `${type} at the ${where}: ${why(filledWeek)}`);
+      }
+    }
+    const inSection = { id: "pt-due", type: "part", title: "Due", time: "", framing: [], blocks: [], due: "atSession" };
+    assert.equal(moves.startingBlock("writtenAnswer", "section", inSection).due, "atSession", "a written answer is due as its section is");
+    assert.equal(moves.startingBlock("writtenAnswer", "section", { ...inSection, due: undefined }).due, "before", "or before the session");
+    assert.equal(moves.startingBlock("source", "section").kind, "read");
+    assert.equal(moves.startingBlock("reflection", "section").prompts.length, 1, "one empty question");
+    assert.equal(moves.startingBlock("task", "section").closes, "tick");
+    assert.deepEqual(moves.startingBlock("writtenAnswer", "section", inSection).boxes, [], "one box");
+    assert.equal(moves.startingBlock("writtenAnswer", "section", inSection).words, null);
+    assert.equal(moves.startingBlock("text", "section").role, "plain");
+    assert.equal(moves.startingBlock("text", "top").role, "section", "never a second Why this week or Before the session");
+  });
+
+  test("a block added goes exactly where it was asked for, every other block as it was", () => {
+    for (const [name, blocks] of WEEKS) {
+      for (const place of moves.addLinePlaces(blocks)) {
+        const where = place.sectionId === null ? "top" : "section";
+        for (const type of moves.offeredKinds(where, () => true)) {
+          const { blocks: next, id } = moves.addBlock(blocks, place, type);
+          const found = moves.findBlock(next, id);
+          assert.equal(found.sectionId, place.sectionId, `${name}: ${type} at ${JSON.stringify(place)}`);
+          assert.equal(found.index, place.index);
+          assert.deepEqual(moves.remove(next, id), blocks);
+        }
+      }
+    }
+  });
+});
+
+let kindListModule = null;
+/** The kinds' own list, with the kinds' and panels' stylesheets stood in. */
+async function loadKindList() {
+  if (kindListModule) return kindListModule;
+  const { readFileSync } = await import("node:fs");
+  const { walkSource } = await import("./lib/functionScan.mjs");
+  const { dirname } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+  const sheets = new Set();
+  for (const file of walkSource(SRC)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) sheets.add(specifier);
+  const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+  const loader = createLoader({
+    stubs: new Map([
+      ["next/link", "export default function Link() { return null; }"],
+      ["next/navigation", "export function useRouter() { return {}; }\nexport function usePathname() { return '/'; }\nexport function useSearchParams() { return new URLSearchParams(); }"],
+      ...[...sheets].map((specifier) => [specifier, CLASS_NAMES]),
+    ]),
+  });
+  kindListModule = await loader.loadTs(join("features", "courses", "weekEditor", "kindList.ts"));
+  return kindListModule;
+}
