@@ -83,4 +83,9 @@ export const STEPS = {
     "an approval made while a second admin session has the queue open leaves no card for that account on the second session after its own refresh, and leaves the other waiting account there",
   ],
   smoke: ["a seeded member signs in through the login form and reaches the member area"],
+  editor: [
+    "the intake's lead opens week 1 from Edit on the intake's Weeks tab, and the editor draws it on a page of its own",
+    "a section's title typed in place is not stored until Save, and after Save the saved line reads Saved at and the week holds the new title",
+    "after a reload the section's title is the one saved",
+  ],
 };
