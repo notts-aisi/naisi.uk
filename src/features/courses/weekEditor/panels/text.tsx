@@ -28,9 +28,9 @@ function chosenRole(block: TextBlock): TopTextRole | null {
  * THE PANEL FOR A CHOSEN TEXT: what it is. At the top of a week, one of
  * three: Why this week, Before the session, or a heading and words. A week
  * has one Why this week, so on a second Text that choice is off and says
- * why. Before the session's time is added up by the Save, never typed. A
- * text inside a section is always words; the panel says so. Nothing here
- * is sent until Save.
+ * why. Before the session's time is never typed; the panel says exactly
+ * when Save writes it. A text inside a section is always words; the panel
+ * says so. Nothing here is sent until Save.
  */
 export default function TextPanel({ block, blocks, setBlock, readOnly }: PanelProps<TextBlock>) {
   // Inside a section (not one of the week's own blocks), a Text is always words.
@@ -56,7 +56,7 @@ export default function TextPanel({ block, blocks, setBlock, readOnly }: PanelPr
         disabled={readOnly}
       />
       <PanelHint>{TEXT_WORDS.oneWhy}</PanelHint>
-      <PanelHint>{TEXT_WORDS.beforeAddsUp}</PanelHint>
+      <PanelHint>{TEXT_WORDS.beforeTime}</PanelHint>
     </PanelPart>
   );
 }

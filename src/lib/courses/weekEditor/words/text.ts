@@ -8,7 +8,7 @@
  * read the same ones.
  */
 
-/** "1,950": a whole number with a comma between each three figures, as the site writes one. */
+/** "7,250": a whole number with a comma between each three figures, as the site writes one. */
 function counted(n: number): string {
   return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
@@ -34,8 +34,10 @@ export const LINK_WORDS = {
   change: "Change the link",
   /** For words that have no link yet. */
   add: "Add the link",
-  /** An address the reader of weeks would not keep as a link. */
+  /** An address the reader of weeks would not keep as a link, by why (`whyNotALink`). */
   notALink: "A link starts https:// or mailto:.",
+  tooLong: "A link holds at most 500 characters.",
+  cannotLink: "That address cannot be a link.",
 } as const;
 
 /** Inside a table, the table press opens these. */
@@ -49,8 +51,25 @@ export const TABLE_WORDS = {
 } as const;
 
 export const FIELD_WORDS = {
-  /** "1,950 of 2,000 characters": a limit that is near, said before it is reached. */
+  /** "7,250 of 8,000 characters": a limit that is near, said before it is reached. */
   nearLimit: (used: number, max: number) => `${counted(used)} of ${counted(max)} characters`,
+} as const;
+
+/**
+ * WHAT A FIELD SAYS WHEN IT DID NOT TAKE A CHANGE, at that moment: a paste,
+ * a press or a key that would have taken its words past a limit. Nothing of
+ * what was there changes. Each says what the change would have made, in the
+ * reader of weeks' own words for a limit ("…; the most is 40.").
+ */
+export const LIMIT_WORDS = {
+  chars: (n: number, max: number) => `Not added: that would make ${counted(n)} characters; the most is ${counted(max)}.`,
+  blocks: (n: number, max: number) => `Not added: that would make ${counted(n)} paragraphs, lists, tables and code blocks; the most is ${counted(max)}.`,
+  listItems: (n: number, max: number) => `Not added: that would make ${counted(n)} items in a list; the most is ${counted(max)}.`,
+  columns: (n: number, max: number) => `Not added: that would make ${counted(n)} columns in a table; the most is ${counted(max)}.`,
+  rows: (n: number, max: number) => `Not added: that would make ${counted(n)} rows in a table under its headings; the most is ${counted(max)}.`,
+  cellChars: (n: number, max: number) => `Not added: that would make ${counted(n)} characters in one cell of a table; the most is ${counted(max)}.`,
+  runs: (n: number, max: number) => `Not added: that would make ${counted(n)} changes of style in one line; the most is ${counted(max)}.`,
+  codeChars: (n: number, max: number) => `Not added: that would make ${counted(n)} characters in one block of code; the most is ${counted(max)}.`,
 } as const;
 
 export const TEXT_WORDS = {
@@ -65,7 +84,7 @@ export const TEXT_WORDS = {
   /** The heading's name, to assistive technology. */
   headingLabel: "The text’s heading",
   /** Its words' name, to assistive technology, when it has no heading. */
-  wordsLabel: "Text",
+  wordsLabel: "The text’s words",
   /** The heading Why this week and Before the session carry, when the week stored none. */
   whyHeading: "Why this week",
   beforeHeading: "Before the session",
@@ -76,7 +95,12 @@ export const TEXT_WORDS = {
   before: "Before the session",
   headingAndWords: "A heading and words",
   oneWhy: "A week has one Why this week, and it is the only text that is public.",
-  beforeAddsUp: "Before the session also shows the week’s minutes, added up from its blocks.",
+  /**
+   * What Save does with Before the session's time, exactly: nothing is added
+   * by itself (`settleWeekBlocks`, step 4), and minutes are set on each block.
+   */
+  beforeTime:
+    "Before the session’s time is never typed, and nothing fills it in by itself. Save writes it from the minutes set on the blocks due before the session, once every one of them has its minutes and one of those minutes has changed. Choose a block to see where its minutes are set.",
   /** Why this week, off on a second Text. */
   whyTaken: "This week already has a Why this week.",
   /** A Text inside a section, which is always words. */

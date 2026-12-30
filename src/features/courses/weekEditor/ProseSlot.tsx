@@ -17,21 +17,44 @@ import {
   proseToEditor,
   runsOut,
   runsToEditor,
+  whyNotALink,
   type EditorNode,
+  type Refusal,
 } from "@/lib/courses/weekEditor/proseDoc";
-import { FIELD_WORDS, LINK_WORDS, TABLE_WORDS, TOOLBAR_WORDS } from "@/lib/courses/weekEditor/words/text";
-import { LINK_KEY_EVENT, proseExtensions, TOOLBAR_KEY_EVENT, VALUE_META, type ProseClasses } from "./proseSchema";
+import { FIELD_WORDS, LIMIT_WORDS, LINK_WORDS, TABLE_WORDS, TOOLBAR_WORDS } from "@/lib/courses/weekEditor/words/text";
+import { LIMIT_EVENT, LINK_KEY_EVENT, proseExtensions, TOOLBAR_KEY_EVENT, VALUE_META, type ProseClasses } from "./proseSchema";
 import styles from "./ProseSlot.module.css";
 
 /** The member page's classes, so words typed read as they will be read. */
 const CLASSES: ProseClasses = { list: blockStyles.list, link: blockStyles.inlineLink, code: blockStyles.code };
 
-/** The typed field's attributes: its name, whether it is one line, its class, and what it asks for when empty. */
-function attributesOf(label: string, line: boolean, className: string | undefined, placeholder: string | undefined): Record<string, string> {
+/**
+ * The typed field's attributes: its name, whether it is one line, its class,
+ * what it asks for (only while it is empty, so it is never read over words),
+ * and the lines that describe it (a limit near, a change not taken).
+ */
+function attributesOf(label: string, line: boolean, className: string | undefined, asks: string | undefined, describedBy: string): Record<string, string> {
   const words = line ? `${className ?? ""} ${styles.words} ${styles.lineWords}` : `${className ?? blockStyles.body} ${styles.words}`;
-  const attributes: Record<string, string> = { role: "textbox", "aria-label": label, "aria-multiline": line ? "false" : "true", class: words.trim() };
-  if (placeholder) attributes["aria-placeholder"] = placeholder;
+  const attributes: Record<string, string> = {
+    role: "textbox",
+    "aria-label": label,
+    "aria-multiline": line ? "false" : "true",
+    "aria-describedby": describedBy,
+    class: words.trim(),
+  };
+  if (asks) attributes["aria-placeholder"] = asks;
   return attributes;
+}
+
+/** What the field says when it did not take a change: the limit, in the reader of weeks' words. */
+export function refusalWords(refusal: Refusal): string {
+  return LIMIT_WORDS[refusal.limit](refusal.count, refusal.max);
+}
+
+/** Why an address was not set as a link, in a line. */
+export function linkRefusalWords(raw: string): string {
+  const why = whyNotALink(raw);
+  return why === "long" ? LINK_WORDS.tooLong : why === "other" ? LINK_WORDS.cannotLink : LINK_WORDS.notALink;
 }
 
 /**
@@ -52,8 +75,10 @@ function attributesOf(label: string, line: boolean, className: string | undefine
  *  - `readOnly`: somebody else holds the week, or a Save is on its way:
  *    it reads, and cannot be typed in.
  *  - `max`: the most it holds, in characters (none: the week's own limit
- *    for its shape). It stops taking more at the limit, and says how near it
- *    is before it gets there.
+ *    for its shape). It says how near it is before it gets there; a change
+ *    that would go past this or any other limit of a week's words (a paste,
+ *    a press, a key) is not taken, and the field says so at that moment, in
+ *    a line tied to it, with what was there left as it was.
  *  - `placeholder`: what to write, shown when nothing is.
  *  - `holds`: what the field may hold beyond paragraphs and marks: `lists`,
  *    `table` (never with `line`). Words already stored in a shape the field
@@ -87,11 +112,16 @@ export default function ProseSlot(
   const { label, readOnly, max, placeholder, className, value } = props;
   const line = props.line === true;
   const cap = capOf(line, max);
-  const held = line ? { lists: false, table: false } : proseHolds(value as ProseData);
   const offersLists = !line && Boolean(props.holds?.lists);
   const offersTable = !line && Boolean(props.holds?.table);
-  const lists = offersLists || held.lists;
-  const table = offersTable || held.table;
+  // What the stored words hold that the field does not offer: it only ever grows while the field is drawn, so
+  // taking out the last stored list or table never rebuilds the editor mid-typing; words put in from outside
+  // that hold more widen it (what is typed can never hold more than the editor already does).
+  const [held, setHeld] = useState(() => (line ? { lists: false, table: false } : proseHolds(value as ProseData)));
+  const holdsNow = line ? held : proseHolds(value as ProseData);
+  if ((holdsNow.lists && !held.lists) || (holdsNow.table && !held.table)) setHeld({ lists: held.lists || holdsNow.lists, table: held.table || holdsNow.table });
+  const lists = offersLists || held.lists || holdsNow.lists;
+  const table = offersTable || held.table || holdsNow.table;
   const valueKey = JSON.stringify(value);
   const chars = charsOf(value, line);
 
@@ -99,11 +129,16 @@ export default function ProseSlot(
   const slotRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
-  const [link, setLink] = useState<{ address: string; existing: boolean; refused: boolean } | null>(null);
+  const [link, setLink] = useState<{ address: string; existing: boolean; refused: string | null } | null>(null);
   const [tableMenu, setTableMenu] = useState(false);
+  const [notTaken, setNotTaken] = useState<string | null>(null);
   const linkId = useId();
+  const linesId = useId();
+  const nearId = `${linesId}-near`;
+  const notTakenId = `${linesId}-not-taken`;
+  const describedBy = `${nearId} ${notTakenId}`;
 
-  const extensions = useMemo(() => proseExtensions({ line, lists, table }, cap, CLASSES), [line, lists, table, cap]);
+  const extensions = useMemo(() => proseExtensions({ line, lists, table, offersLists }, cap, CLASSES), [line, lists, table, offersLists, cap]);
 
   const editor = useEditor(
     {
@@ -113,8 +148,10 @@ export default function ProseSlot(
       immediatelyRender: false,
       enableInputRules: false,
       enablePasteRules: false,
-      editorProps: { attributes: attributesOf(label, line, className, placeholder) },
+      editorProps: { attributes: attributesOf(label, line, className, value.length === 0 ? placeholder : undefined, describedBy) },
       onUpdate: ({ editor: typed }) => {
+        // A change was taken: the line about the last one not taken has done its work.
+        setNotTaken(null);
         const doc = typed.getJSON() as EditorNode;
         const next = props.line ? runsOut(doc, cap) : proseOut(doc, cap);
         const key = JSON.stringify(next);
@@ -160,9 +197,10 @@ export default function ProseSlot(
     if (editor && !editor.isDestroyed) editor.setEditable(!readOnly, false);
   }, [editor, readOnly]);
 
+  const asks = at?.empty ?? value.length === 0 ? placeholder : undefined;
   useEffect(() => {
-    if (editor && !editor.isDestroyed) editor.setOptions({ editorProps: { attributes: attributesOf(label, line, className, placeholder) } });
-  }, [editor, label, line, className, placeholder]);
+    if (editor && !editor.isDestroyed) editor.setOptions({ editorProps: { attributes: attributesOf(label, line, className, asks, describedBy) } });
+  }, [editor, label, line, className, asks, describedBy]);
 
   const openLink = () => {
     if (!editor || readOnly) return;
@@ -171,7 +209,7 @@ export default function ProseSlot(
     if (!existing && editor.state.selection.empty) return;
     if (existing) editor.chain().extendMarkRange("link").run();
     setTableMenu(false);
-    setLink({ address: existing ? href : "", existing, refused: false });
+    setLink({ address: existing ? href : "", existing, refused: null });
   };
   const backToWords = () => {
     setLink(null);
@@ -183,11 +221,14 @@ export default function ProseSlot(
     const slot = slotRef.current;
     if (!slot) return;
     const toToolbar = () => toolbarRef.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+    const refused = (event: Event) => setNotTaken(refusalWords((event as CustomEvent<Refusal>).detail));
     slot.addEventListener(LINK_KEY_EVENT, openLink);
     slot.addEventListener(TOOLBAR_KEY_EVENT, toToolbar);
+    slot.addEventListener(LIMIT_EVENT, refused);
     return () => {
       slot.removeEventListener(LINK_KEY_EVENT, openLink);
       slot.removeEventListener(TOOLBAR_KEY_EVENT, toToolbar);
+      slot.removeEventListener(LIMIT_EVENT, refused);
     };
   });
 
@@ -225,7 +266,7 @@ export default function ProseSlot(
     if (!link) return;
     const href = safeLinkUrl(link.address.trim());
     if (!href) {
-      setLink({ ...link, refused: true });
+      setLink({ ...link, refused: linkRefusalWords(link.address) });
       return;
     }
     editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
@@ -296,9 +337,9 @@ export default function ProseSlot(
     <EditorLinkPopover
       id={`${linkId}-link`}
       address={link.address}
-      onAddress={(address) => setLink({ ...link, address, refused: false })}
+      onAddress={(address) => setLink({ ...link, address, refused: null })}
       existing={link.existing}
-      refusal={link.refused ? LINK_WORDS.notALink : null}
+      refusal={link.refused}
       newTab={!/^mailto:/i.test(link.address.trim())}
       words={LINK_WORDS}
       onSet={setLinkTo}
@@ -345,7 +386,11 @@ export default function ProseSlot(
           {placeholder}
         </span>
       )}
-      {!readOnly && limitIsNear(chars, cap) && <NearLimit words={FIELD_WORDS.nearLimit(chars, cap)} />}
+      <div id={nearId}>{!readOnly && limitIsNear(chars, cap) && <NearLimit words={FIELD_WORDS.nearLimit(chars, cap)} />}</div>
+      {/* Always drawn, so a screen reader hears the line the moment it is put in. */}
+      <p id={notTakenId} className={styles.notTaken} role="status">
+        {notTaken}
+      </p>
     </div>
   );
 }

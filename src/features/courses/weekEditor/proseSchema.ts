@@ -9,10 +9,11 @@ import {
   measureProse,
   measureRuns,
   proseFromEditor,
+  refusedBy,
   runsFromEditor,
-  takesChange,
   type EditorNode,
   type ProseMeasure,
+  type Refusal,
 } from "@/lib/courses/weekEditor/proseDoc";
 
 /**
@@ -25,7 +26,9 @@ import {
  *    strike, underline, inline code, rule or line break.
  *  - Lists of one line an item, when the field holds lists; a table of one
  *    line a cell, when it holds a table; code kept exactly, in any field of
- *    paragraphs (there is no way to start a new block of code).
+ *    paragraphs. No press or key starts a block of code; one pasted (from a
+ *    code editor, or a page's code) comes in as a block of code, kept
+ *    exactly, which a week's words can hold.
  *  - A one-line field (`line`) holds one paragraph and takes no Enter.
  *
  * Nothing is turned into anything as it is typed or pasted (no Markdown
@@ -34,15 +37,22 @@ import {
  *
  * The limits: a change that takes the words past any limit of the field
  * (`capsFor`) is not taken, unless nothing already past its limit grows, so
- * the field stops taking more at a limit and words can always be cut. The
- * words put in from outside (`VALUE_META`) are always taken.
+ * the field stops taking more at a limit and words can always be cut. A
+ * change not taken is said to the slot round the field (`LIMIT_EVENT`, its
+ * `detail` the `Refusal`), which says so in words at that moment; what was
+ * there stays as it was. The words put in from outside (`VALUE_META`) are
+ * always taken.
  *
  * The editor's document leaves only through `proseFromEditor` and
  * `runsFromEditor`; never as HTML.
  */
 
-/** The shape of a field: one line, or paragraphs with lists and a table where it holds them. */
-export type ProseShape = { line: boolean; lists: boolean; table: boolean };
+/**
+ * The shape of a field: one line, or paragraphs with lists and a table where
+ * it holds them; `offersLists` is whether its toolbar offers lists (a field
+ * can hold a stored list it does not offer, and then no key makes one).
+ */
+export type ProseShape = { line: boolean; lists: boolean; table: boolean; offersLists: boolean };
 
 /** Classes the member's page draws words with, so typed words read as they will. */
 export type ProseClasses = { list: string; link: string; code: string };
@@ -54,6 +64,8 @@ export type ProseClasses = { list: string; link: string; code: string };
  */
 export const LINK_KEY_EVENT = "week-editor-link-key";
 export const TOOLBAR_KEY_EVENT = "week-editor-toolbar-key";
+/** A change the field did not take, said to the slot round it: its `detail` is the `Refusal`. */
+export const LIMIT_EVENT = "week-editor-limit";
 
 /** A change marked with this is the stored words put in from outside: always taken. */
 export const VALUE_META = "weekEditorValue";
@@ -86,8 +98,12 @@ export function measureDoc(doc: DocNode, line: boolean): ProseMeasure {
   return line ? measureRuns(runsFromEditor(json)) : measureProse(proseFromEditor(json));
 }
 
-/** The plugin that stops a field taking more at a limit. */
-export function limitPlugin(cap: number, line: boolean): Plugin {
+/**
+ * The plugin that stops a field taking more at a limit, and says which limit
+ * to `onRefused` (the field's slot, through `LIMIT_EVENT`, once the field is
+ * drawn).
+ */
+export function limitPlugin(cap: number, line: boolean, onRefused: (refusal: Refusal) => void = () => {}): Plugin {
   const caps = capsFor(cap);
   const seen = new WeakMap<DocNode, ProseMeasure>();
   const measured = (doc: DocNode) => {
@@ -102,7 +118,9 @@ export function limitPlugin(cap: number, line: boolean): Plugin {
     key: new PluginKey("weekEditorLimits"),
     filterTransaction(tr, state) {
       if (!tr.docChanged || tr.getMeta(VALUE_META)) return true;
-      return takesChange(measured(state.doc), measured(tr.doc), caps);
+      const refusal = refusedBy(measured(state.doc), measured(tr.doc), caps);
+      if (refusal) onRefused(refusal);
+      return refusal === null;
     },
   });
 }
@@ -146,13 +164,21 @@ export function proseExtensions(shape: ProseShape, cap: number, classes: ProseCl
         return {
           "Mod-k": () => say(LINK_KEY_EVENT),
           "Alt-F10": () => say(TOOLBAR_KEY_EVENT),
-          // No new block of code: a week's code comes in with the words it was written in.
+          // No key starts a block of code; one pasted is kept (see above).
           "Mod-Alt-c": () => true,
+          // No key makes a list where the toolbar offers none.
+          ...(shape.offersLists ? {} : { "Mod-Shift-8": () => true, "Mod-Shift-7": () => true }),
           ...(shape.line ? { Enter: () => true, "Shift-Enter": () => true } : {}),
         };
       },
       addProseMirrorPlugins() {
-        return [limitPlugin(cap, shape.line)];
+        const editor = this.editor;
+        return [
+          limitPlugin(cap, shape.line, (refusal) => {
+            const dom = editor.isDestroyed ? null : (editor.view?.dom as HTMLElement | undefined);
+            if (dom && typeof dom.dispatchEvent === "function") dom.dispatchEvent(new CustomEvent(LIMIT_EVENT, { bubbles: true, detail: refusal }));
+          }),
+        ];
       },
     }),
   ];

@@ -16,13 +16,18 @@
  *  2. THE WEEK EDITOR'S MODULES WRITE NO MARKUP. They sit in the week editor's
  *     own folder; they never name `getHTML`, `generateHTML`, `innerHTML`,
  *     `outerHTML`, `insertAdjacentHTML`, `DOMParser`, `parseFromString`,
- *     `createContextualFragment`, `setHTMLUnsafe`, `dangerouslySetInnerHTML`
- *     or `insertContent` (which reads a string as HTML); the document they
- *     put in (`content:` and `setContent(`) is the converter's own
- *     (`proseToEditor` / `runsToEditor`), and what they take out of it
- *     (`getJSON()`) goes to the converter's `proseOut` / `runsOut`, nowhere
- *     else. They import nothing of the HTML editors' (`@/components/blocks`,
- *     `@/lib/html`), and the HTML editors import nothing of a week's.
+ *     `createContextualFragment`, `setHTMLUnsafe`, `dangerouslySetInnerHTML`,
+ *     `insertContent` or `insertContentAt` (which read a string as HTML),
+ *     `pasteHTML`, `pasteText`, `createDocument`, `createNodeFromContent`,
+ *     `generateHTML` or `generateJSON`: no module in the week editor's two
+ *     folders does, whether it imports the editor or not. In the editor's own
+ *     users, the document put in (`content:` and `setContent(`) is exactly
+ *     the converter's own (`proseToEditor` / `runsToEditor`, imported from
+ *     the converter and never declared beside it, and nothing more in the
+ *     argument), and what they take out of it (`getJSON()`) goes to the
+ *     converter's `proseOut` / `runsOut`, nowhere else. They import nothing
+ *     of the HTML editors' (`@/components/blocks`, `@/lib/html`), and the
+ *     HTML editors import nothing of a week's.
  *  3. WHAT THE CONVERTER RETURNS IS WHAT THE STORE KEEPS. Over every week the
  *     tree's fixtures build, read as the store reads it (`sanitizeWeekBlocks`):
  *     every `Prose` and every line of `Run`s, to the editor's document and
@@ -87,10 +92,18 @@ const HTML_EDITORS = new Map([
 /** The week editor's folder: its users of the editor sit here and nowhere else. */
 const WEEK_FOLDER = "src/features/courses/weekEditor/";
 
-/** Names that write or read markup, or read a string as HTML, never named by the week editor's modules. */
+/** Every module of the week editor, the editor's users or not: none of them names a way to markup. */
+const WEEK_FOLDERS = [WEEK_FOLDER, "src/lib/courses/weekEditor/"];
+
+/**
+ * Names that write or read markup, or read a string as HTML, never named by
+ * the week editor's modules: each a pattern, so `insertContentAt` is caught
+ * with `insertContent`.
+ */
 const MARKUP_NAMES = [
   "getHTML",
   "generateHTML",
+  "generateJSON",
   "innerHTML",
   "outerHTML",
   "insertAdjacentHTML",
@@ -99,8 +112,19 @@ const MARKUP_NAMES = [
   "createContextualFragment",
   "setHTMLUnsafe",
   "dangerouslySetInnerHTML",
-  "insertContent",
+  "insertContent\\w*",
+  "pasteHTML",
+  "pasteText",
+  "createDocument",
+  "createNodeFromContent",
 ];
+
+/** The converter's names a week module may hand the editor or the store: imported from the converter, never its own. */
+const CONVERTER = "@/lib/courses/weekEditor/proseDoc";
+const CONVERTER_NAMES = ["proseToEditor", "runsToEditor", "proseOut", "runsOut"];
+
+/** Exactly the converter's document: `line ? runsToEditor(x) : proseToEditor(y)`, or one of the two alone, and nothing else. */
+const CONVERTER_DOCUMENT = /^(?:line\s*\?\s*runsToEditor\([^()]*\)\s*:\s*proseToEditor\([^()]*\)|runsToEditor\([^()]*\)|proseToEditor\([^()]*\))$/;
 
 /** The import specifiers of a source: static, re-exported, dynamic. Comments set aside, strings kept. */
 function specifiersOf(source) {
@@ -110,6 +134,30 @@ function specifiersOf(source) {
   for (const [, spec] of code.matchAll(/\bimport\s*["']([^"']+)["']/g)) out.push(spec);
   for (const [, spec] of code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) out.push(spec);
   return out;
+}
+
+/** The first argument in some call's arguments: up to the first comma outside brackets and strings. */
+function firstOf(args) {
+  let depth = 0;
+  let quote = null;
+  for (let i = 0; i < args.length; i += 1) {
+    const ch = args[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+    else if ("([{".includes(ch)) depth += 1;
+    else if (")]}".includes(ch)) depth -= 1;
+    else if (ch === "," && depth === 0) return args.slice(0, i).trim();
+  }
+  return args.trim();
+}
+
+/** The value of `key:` in an object's text: up to the next comma outside brackets and strings. */
+function valueOf(objectText, key) {
+  const found = new RegExp(`\\b${key}\\s*:`).exec(objectText);
+  return found ? firstOf(objectText.slice(found.index + found[0].length)) : null;
 }
 
 /** The text after `start` up to its matching close bracket. */
@@ -126,38 +174,49 @@ function argumentAfter(code, start) {
 
 /**
  * Every problem in a tree: `files` maps a path under the repository to its
- * source. Empty when the tree keeps every rule.
+ * source, `lists` the two registries. Empty when the tree keeps every rule.
  */
-function problemsOf(files) {
+function problemsOf(files, { week = WEEK_EDITOR, html = HTML_EDITORS } = {}) {
   const problems = [];
   const users = new Set();
   for (const [path, source] of files) {
     const specs = specifiersOf(source);
     if (specs.some((spec) => spec.startsWith("@tiptap/"))) users.add(path);
   }
-  const listed = new Set([...WEEK_EDITOR.keys(), ...HTML_EDITORS.keys()]);
+  const listed = new Set([...week.keys(), ...html.keys()]);
   for (const path of users) if (!listed.has(path)) problems.push(`${path} uses the text editor and is not listed: add it to WEEK_EDITOR or HTML_EDITORS with why`);
   for (const path of listed) if (!users.has(path)) problems.push(`${path} is listed but no longer uses the text editor: take it off`);
 
-  for (const path of WEEK_EDITOR.keys()) {
+  // Every module of the week editor's own, whether it uses the editor or not.
+  for (const [path, source] of files) {
+    if (!WEEK_FOLDERS.some((folder) => path.startsWith(folder)) && !week.has(path)) continue;
+    const code = stripSource(source);
+    for (const name of MARKUP_NAMES) {
+      const found = new RegExp(`\\b${name}\\b`).exec(code);
+      if (found) problems.push(`${path} names ${found[0]}: a week's words are never markup`);
+    }
+  }
+
+  for (const path of week.keys()) {
     const source = files.get(path);
     if (source === undefined) continue;
     if (!path.startsWith(WEEK_FOLDER)) problems.push(`${path}: the week editor's use of the text editor sits in ${WEEK_FOLDER}`);
     const code = stripSource(source);
-    for (const name of MARKUP_NAMES) if (new RegExp(`\\b${name}\\b`).test(code)) problems.push(`${path} names ${name}: a week's words are never markup`);
     const withStrings = stripSource(source, { keepStrings: true });
+    // The converter's names are the converter's: imported from it, never declared here.
+    const imported = new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*"${CONVERTER.replace(/[/@]/g, "\\$&")}"`).exec(withStrings)?.[1] ?? "";
+    for (const name of CONVERTER_NAMES) {
+      if (!new RegExp(`\\b${name}\\b`).test(code)) continue;
+      if (!new RegExp(`\\b${name}\\b`).test(imported)) problems.push(`${path} uses ${name} without importing it from ${CONVERTER}`);
+      if (new RegExp(`\\b(?:function|const|let|var|class)\\s+${name}\\b`).test(code)) problems.push(`${path} declares a ${name} of its own`);
+    }
     for (const match of withStrings.matchAll(/\bsetContent\s*\(/g)) {
-      const argument = argumentAfter(withStrings, match.index + match[0].length).trim();
-      if (!/^(?:line\s*\?\s*runsToEditor\([\s\S]*\)\s*:\s*proseToEditor\(|runsToEditor\(|proseToEditor\()/.test(argument)) {
-        problems.push(`${path}: setContent is handed ${argument.slice(0, 60)}, not the converter's own document`);
-      }
+      const argument = firstOf(argumentAfter(withStrings, match.index + match[0].length));
+      if (!CONVERTER_DOCUMENT.test(argument)) problems.push(`${path}: setContent is handed ${argument.slice(0, 60)}, not exactly the converter's own document`);
     }
     for (const match of withStrings.matchAll(/\buseEditor\s*\(/g)) {
-      const options = argumentAfter(withStrings, match.index + match[0].length);
-      const content = /\bcontent\s*:\s*([^\n]+)/.exec(options);
-      if (!content || !/^(?:line\s*\?\s*runsToEditor\(|runsToEditor\(|proseToEditor\()/.test(content[1].trim())) {
-        problems.push(`${path}: the editor's first document is not the converter's own`);
-      }
+      const content = valueOf(argumentAfter(withStrings, match.index + match[0].length), "content");
+      if (content === null || !CONVERTER_DOCUMENT.test(content)) problems.push(`${path}: the editor's first document is not exactly the converter's own`);
     }
     if (/\bgetJSON\s*\(/.test(code)) {
       if (!/\bproseOut\s*\(/.test(code) || !/\brunsOut\s*\(/.test(code)) problems.push(`${path} reads the editor's document without handing it to proseOut and runsOut`);
@@ -167,7 +226,7 @@ function problemsOf(files) {
       if (spec.startsWith("@/components/blocks") || spec.startsWith("@/lib/html")) problems.push(`${path} imports ${spec}, an HTML editor's`);
     }
   }
-  for (const path of HTML_EDITORS.keys()) {
+  for (const path of html.keys()) {
     const source = files.get(path);
     if (source === undefined) continue;
     for (const spec of specifiersOf(source)) {
@@ -226,7 +285,7 @@ describe("1 and 2. every user of the text editor is listed, and the week editor'
     });
     test("setContent handed a string, and a first document that is not the converter's", () => {
       fails(with_(SLOT, (s) => s.replace(".setContent(line ?", '.setContent("<p>x</p>", { emitUpdate: false }).setContent(line ?')), /setContent is handed "<p>x<\/p>"/);
-      fails(with_(SLOT, (s) => s.replace("content: line ? runsToEditor(", 'content: "<p></p>" || runsToEditor(')), /first document is not the converter's own/);
+      fails(with_(SLOT, (s) => s.replace("content: line ? runsToEditor(", 'content: "<p></p>" || runsToEditor(')), /first document is not exactly the converter's own/);
     });
     test("the document read without the converter, or as text", () => {
       fails(with_(SLOT, (s) => s.replace(/proseOut\(doc, cap\)/g, "doc")), /without handing it to proseOut and runsOut/);
@@ -234,6 +293,24 @@ describe("1 and 2. every user of the text editor is listed, and the week editor'
     });
     test("a week module outside the week editor's folder, or importing an HTML editor's", () => {
       fails(with_(SLOT, (s) => `import { cleanRichText } from "@/lib/html/cleanRichText";\n${s}`), /imports @\/lib\/html\/cleanRichText, an HTML editor's/);
+      const files = tree();
+      files.set("src/features/elsewhere/Words.tsx", files.get(SLOT));
+      const week = new Map([...WEEK_EDITOR, ["src/features/elsewhere/Words.tsx", "a week's words typed somewhere else"]]);
+      fails(problemsOf(files, { week }), /elsewhere\/Words\.tsx: the week editor's use of the text editor sits in/);
+    });
+    test("the ways round the names: insertContentAt, pasteHTML, createDocument, generateJSON, pasteText, createNodeFromContent", () => {
+      for (const name of ["insertContentAt", "pasteHTML", "createDocument", "generateJSON", "pasteText", "createNodeFromContent"]) {
+        fails(with_(SLOT, (s) => `${s}\nexport const leak = (e) => e.${name};\n`), new RegExp(`names ${name}`));
+      }
+    });
+    test("a converter call with more after it, or a converter of the module's own", () => {
+      fails(with_(SLOT, (s) => s.replace(".setContent(line ?", '.setContent(proseToEditor(value) && "<img src=x>", { emitUpdate: false }).setContent(line ?')), /not exactly the converter's own document/);
+      fails(with_(SLOT, (s) => `${s}\nfunction proseToEditor(html) { return html; }\n`), /declares a proseToEditor of its own/);
+      fails(with_(SLOT, (s) => s.replace("  proseToEditor,\n", "")), /uses proseToEditor without importing it/);
+    });
+    test("a helper in the week editor's folders that uses no editor import, and names a way to markup", () => {
+      fails(with_("src/features/courses/weekEditor/helper.ts", () => "export const html = (editor) => editor.getHTML();\n"), /helper\.ts names getHTML/);
+      fails(with_("src/lib/courses/weekEditor/helper.ts", () => "export const put = (editor, html) => editor.commands.insertContent(html);\n"), /helper\.ts names insertContent/);
     });
     test("an HTML editor that imports a week's words", () => {
       fails(with_("src/components/blocks/RichTextEditor.tsx", (s) => `import { proseOut } from "@/lib/courses/weekEditor/proseDoc";\n${s}`), /an HTML editor's output never reaches a week/);

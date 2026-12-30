@@ -15,8 +15,10 @@ import { TEXT_WORDS } from "./words/text";
  * Why this week and Before the session carry their own heading: the role
  * names them, and the Markdown a week is copied out as reads a text back by
  * that heading. So their heading is never typed. Before the session's time
- * is never typed either: the Save adds it up from the sections due before
- * the session. Only a heading and words has a heading typed in place.
+ * is never typed either, and nothing fills it in when the role is chosen:
+ * Save writes it from the minutes set on the blocks due before the session
+ * (`settleWeekBlocks`). Only a heading and words has a heading typed in
+ * place.
  */
 
 /** The three a Text at the top of a week can be, in the panel's order. */

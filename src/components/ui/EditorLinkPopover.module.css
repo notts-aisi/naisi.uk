@@ -40,6 +40,10 @@
   line-height: 1.5;
 }
 
+.refusal:empty {
+  display: none;
+}
+
 .presses {
   display: flex;
   align-items: center;

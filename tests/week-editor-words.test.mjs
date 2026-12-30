@@ -56,17 +56,19 @@ const P = await loadTs(join("lib", "courses", "weekBlocks", "prose.ts"));
 const { WEEK_BLOCK_LIMITS: L } = await loadTs(join("lib", "courses", "weekBlocks", "limits.ts"));
 const S = await loadTs(join("features", "courses", "weekEditor", "proseSchema.ts"));
 const { getSchema } = await import("@tiptap/react");
-const { Node: PMNode } = await import("@tiptap/pm/model");
+const { Fragment, Node: PMNode, Slice } = await import("@tiptap/pm/model");
+const { addColumnAfter, addRowAfter } = await import("@tiptap/pm/tables");
 const { EditorState, TextSelection } = await import("@tiptap/pm/state");
 const W = await loadTs(join("lib", "courses", "weekEditor", "words", "text.ts"));
 const T = await loadTs(join("lib", "courses", "weekEditor", "textBlock.ts"));
 const MemberProse = (await loadTs(join("features", "courses", "weekBlocks", "Prose.tsx"))).default;
+const Slot = await loadTs(join("features", "courses", "weekEditor", "ProseSlot.tsx"));
 
 const CLASSES = { list: "list", link: "inlineLink", code: "code" };
 const schemaOf = (shape) => getSchema(S.proseExtensions(shape, shape.line ? L.inlineChars : L.proseChars, CLASSES));
-const PROSE = schemaOf({ line: false, lists: true, table: true });
-const PLAIN = schemaOf({ line: false, lists: false, table: false });
-const LINE = schemaOf({ line: true, lists: false, table: false });
+const PROSE = schemaOf({ line: false, lists: true, table: true, offersLists: true });
+const PLAIN = schemaOf({ line: false, lists: false, table: false, offersLists: false });
+const LINE = schemaOf({ line: true, lists: false, table: false, offersLists: false });
 
 const run = (text, marks = {}) => ({ text, ...marks });
 const p = (...runs) => ({ type: "p", runs });
@@ -187,6 +189,34 @@ describe("1. the converter, pure", () => {
     ]);
   });
 
+  test("a table with cells merged down rows keeps every word in its own column", () => {
+    const cell = (type, words, attrs = {}) => ({ type, attrs, content: [para(...(words ? [text(words)] : []))] });
+    const merged = doc({
+      type: "table",
+      content: [
+        { type: "tableRow", content: [cell("tableHeader", "Who"), cell("tableHeader", "What"), cell("tableHeader", "When")] },
+        { type: "tableRow", content: [cell("tableCell", "Both", { rowspan: 2 }), cell("tableCell", "read"), cell("tableCell", "Mon")] },
+        { type: "tableRow", content: [cell("tableCell", "write"), cell("tableCell", "Tue")] },
+      ],
+    });
+    const words = (cells) => cells.map((c) => P.runsText(c.runs));
+    const [table] = D.proseFromEditor(merged);
+    assert.deepEqual(words(table.header), ["Who", "What", "When"]);
+    assert.deepEqual(table.rows.map((row) => words(row.cells)), [
+      ["Both", "read", "Mon"],
+      ["", "write", "Tue"],
+    ]);
+  });
+
+  test("an address that is not a link says why, by its reason", () => {
+    assert.equal(Slot.linkRefusalWords("http://example.org/a"), "A link starts https:// or mailto:.");
+    assert.equal(Slot.linkRefusalWords("example.org"), "A link starts https:// or mailto:.");
+    assert.equal(Slot.linkRefusalWords(`https://example.org/${"a".repeat(L.linkUrl)}`), "A link holds at most 500 characters.");
+    assert.equal(Slot.linkRefusalWords("https://someone:secret@example.org/"), "That address cannot be a link.");
+    assert.equal(D.whyNotALink("https://example.org/fine"), null);
+    assert.equal(D.whyNotALink("mailto:someone@example.org"), null);
+  });
+
   test("the limits: a change is taken inside every limit, refused past one, and words past a limit can always be cut", () => {
     const caps = D.capsFor(10);
     const m = (chars, extra = {}) => ({ ...D.measureRuns([run("x".repeat(chars))]), ...extra });
@@ -202,7 +232,7 @@ describe("1. the converter, pure", () => {
   test("a limit that is near is said from nine tenths of it, before it is reached", () => {
     assert.equal(D.limitIsNear(1799, 2000), false);
     assert.equal(D.limitIsNear(1800, 2000), true);
-    assert.equal(W.FIELD_WORDS.nearLimit(1950, 2000), "1,950 of 2,000 characters");
+    assert.equal(W.FIELD_WORDS.nearLimit(7250, 8000), "7,250 of 8,000 characters");
   });
 });
 
@@ -247,7 +277,7 @@ describe("2. the editor's schema: what it may hold, and its limits", () => {
   test("a link is only an address the reader of weeks keeps", () => {
     const link = PROSE.marks.link;
     assert.ok(link);
-    const [extension] = S.proseExtensions({ line: false, lists: false, table: false }, 100, CLASSES);
+    const [extension] = S.proseExtensions({ line: false, lists: false, table: false, offersLists: false }, 100, CLASSES);
     const options = extension.options.link;
     assert.equal(options.autolink, false);
     assert.equal(options.linkOnPaste, false);
@@ -276,6 +306,120 @@ describe("2. the editor's schema: what it may hold, and its limits", () => {
     const sel = one.state.apply(one.state.tr.setSelection(TextSelection.create(one.state.doc, 1, 4)));
     const bold = sel.applyTransaction(sel.tr.addMark(1, 4, PLAIN.marks.bold.create()));
     assert.deepEqual(D.proseFromEditor(bold.state.doc.toJSON()), [p(run("abc", { bold: true }), run("defghij"))]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2b. A change not taken at a limit says so, and leaves what was there
+// ---------------------------------------------------------------------------
+
+describe("2b. a change not taken at a limit says so at that moment, and what was there stays", () => {
+  /** A field holding `start`, the cursor at `at`, and the limit plugin reporting to a list, as the slot's does. */
+  function fieldWith(schema, start, at, cap = L.proseChars, line = false) {
+    const said = [];
+    const plugin = S.limitPlugin(cap, line, (refusal) => said.push(refusal));
+    let state = EditorState.create({ schema, doc: PMNode.fromJSON(schema, start), plugins: [plugin] });
+    state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, at)));
+    return { state, said };
+  }
+  /** A paste of these nodes where the cursor is, as the editor makes one. */
+  function paste(field, schema, nodes) {
+    const slice = new Slice(Fragment.fromArray(nodes.map((node) => PMNode.fromJSON(schema, node))), 0, 0);
+    return field.state.applyTransaction(field.state.tr.replaceSelection(slice).setMeta("uiEvent", "paste")).state;
+  }
+  const said = (field, words) => {
+    assert.equal(field.said.length, 1, JSON.stringify(field.said));
+    assert.equal(Slot.refusalWords(field.said[0]), words);
+  };
+  const empty = doc({ type: "paragraph" });
+  const tableOf = (columns, rows) =>
+    doc({
+      type: "table",
+      content: Array.from({ length: rows + 1 }, (_, r) => ({
+        type: "tableRow",
+        content: Array.from({ length: columns }, (_, c) => ({ type: r === 0 ? "tableHeader" : "tableCell", content: [para(text(`r${r}c${c}`))] })),
+      })),
+    });
+  /** Inside the first cell's words. */
+  const IN_CELL = 4;
+
+  test("a paste past the field's characters", () => {
+    const field = fieldWith(PLAIN, empty, 1);
+    const after = paste(field, PLAIN, [para(text("x".repeat(L.proseChars + 1)))]);
+    assert.ok(after.doc.eq(field.state.doc), "nothing of the paste is put in");
+    said(field, "Not added: that would make 8,001 characters; the most is 8,000.");
+  });
+
+  test("a paste past a one-line field's characters", () => {
+    const field = fieldWith(LINE, D.runsToEditor([run("A note")]), 7, L.inlineChars, true);
+    const after = paste(field, LINE, [para(text(" more".repeat(199)))]);
+    assert.ok(after.doc.eq(field.state.doc));
+    said(field, "Not added: that would make 1,001 characters; the most is 1,000.");
+  });
+
+  test("a paste of more paragraphs than a field holds", () => {
+    const field = fieldWith(PLAIN, empty, 1);
+    const after = paste(field, PLAIN, Array.from({ length: L.maxProseParagraphs + 1 }, (_, i) => para(text(`Line ${i}`))));
+    assert.ok(after.doc.eq(field.state.doc));
+    said(field, "Not added: that would make 41 paragraphs, lists, tables and code blocks; the most is 40.");
+  });
+
+  test("a paste of a list longer than a list holds", () => {
+    const field = fieldWith(PROSE, empty, 1);
+    const items = Array.from({ length: L.maxProseListItems + 1 }, (_, i) => ({ type: "listItem", content: [para(text(`Item ${i}`))] }));
+    const after = paste(field, PROSE, [{ type: "bulletList", content: items }]);
+    assert.ok(after.doc.eq(field.state.doc));
+    said(field, "Not added: that would make 41 items in a list; the most is 40.");
+  });
+
+  test("a column past a table's columns, and a row past its rows", () => {
+    const wide = fieldWith(PROSE, tableOf(L.maxProseTableColumns, 1), IN_CELL);
+    let next = wide.state;
+    addColumnAfter(wide.state, (tr) => (next = wide.state.applyTransaction(tr).state));
+    assert.ok(next.doc.eq(wide.state.doc));
+    said(wide, "Not added: that would make 9 columns in a table; the most is 8.");
+    const long = fieldWith(PROSE, tableOf(2, L.maxProseTableRows), IN_CELL);
+    next = long.state;
+    addRowAfter(long.state, (tr) => (next = long.state.applyTransaction(tr).state));
+    assert.ok(next.doc.eq(long.state.doc));
+    said(long, "Not added: that would make 61 rows in a table under its headings; the most is 60.");
+  });
+
+  test("a paste past one cell's characters", () => {
+    const field = fieldWith(PROSE, tableOf(2, 1), IN_CELL);
+    const after = field.state.applyTransaction(field.state.tr.insertText("y".repeat(L.inlineChars), IN_CELL).setMeta("uiEvent", "paste")).state;
+    assert.ok(after.doc.eq(field.state.doc));
+    said(field, "Not added: that would make 1,004 characters in one cell of a table; the most is 1,000.");
+  });
+
+  test("a paste past a line's changes of style, and past a block of code's characters", () => {
+    const styled = fieldWith(PLAIN, empty, 1);
+    const runs = Array.from({ length: L.maxRuns + 1 }, (_, i) => (i % 2 ? text("b", { type: "bold" }) : text("a")));
+    const after = paste(styled, PLAIN, [para(...runs)]);
+    assert.ok(after.doc.eq(styled.state.doc));
+    said(styled, "Not added: that would make 201 changes of style in one line; the most is 200.");
+    const code = fieldWith(PLAIN, empty, 1);
+    const pasted = paste(code, PLAIN, [{ type: "codeBlock", attrs: { language: null }, content: [text("x".repeat(L.codeChars + 1))] }]);
+    assert.ok(pasted.doc.eq(code.state.doc));
+    said(code, "Not added: that would make 4,001 characters in one block of code; the most is 4,000.");
+  });
+
+  test("a change inside every limit is taken and says nothing", () => {
+    const field = fieldWith(PROSE, empty, 1);
+    const after = paste(field, PROSE, [para(text("A short paste."))]);
+    assert.ok(!after.doc.eq(field.state.doc));
+    assert.deepEqual(field.said, []);
+  });
+
+  test("the line is tied to the field: always drawn, a status, named by the field's description; the near line too", () => {
+    const source = readFileSync(join(SRC, "features", "courses", "weekEditor", "ProseSlot.tsx"), "utf8");
+    assert.match(source, /"aria-describedby": describedBy,/);
+    assert.match(source, /const describedBy = `\$\{nearId\} \$\{notTakenId\}`;/);
+    assert.match(source, /<p id=\{notTakenId\} className=\{styles\.notTaken\} role="status">\s*\{notTaken\}\s*<\/p>/);
+    assert.match(source, /<div id=\{nearId\}>/);
+    assert.match(source, /slot\.addEventListener\(LIMIT_EVENT, refused\);/);
+    // A change taken clears the line.
+    assert.match(source, /onUpdate: \(\{ editor: typed \}\) => \{\s*\/\/[^\n]*\n\s*setNotTaken\(null\);/);
   });
 });
 
@@ -421,9 +565,9 @@ describe("4. a Text, drawn where it stands", () => {
   });
 
   test("a heading and words: its heading typed in place, over the member page's words", () => {
-    const block = textBlock("section", { heading: "If you are short of time" });
+    const block = textBlock("section", { heading: "Some notes on the reading" });
     const html = draws(block);
-    assert.match(html, /<h2 class="h2"><input[^>]*value="If you are short of time"/);
+    assert.match(html, /<h2 class="h2"><input[^>]*value="Some notes on the reading"/);
     assert.match(html, /aria-label="The text’s heading"/);
     assert.equal(textOf(html), memberWords(block));
     assert.match(draws(textBlock("section")), /placeholder="A heading for these words"/);
@@ -510,7 +654,7 @@ describe("5. what a Text is: its panel", () => {
     return found;
   };
 
-  test("it has a form now, with the board's words", () => {
+  test("it has a form now, with its words", () => {
     assert.equal(panelModule.HAS_FORM, true);
     const block = textBlock("why", { heading: "Why this week" });
     const html = renderToStaticMarkup(createElement(TextPanel, panelProps(block, [block])));
@@ -521,7 +665,7 @@ describe("5. what a Text is: its panel", () => {
       "Before the session",
       "A heading and words",
       "A week has one Why this week, and it is the only text that is public.",
-      "Before the session also shows the week’s minutes, added up from its blocks.",
+      "Before the session’s time is never typed, and nothing fills it in by itself. Save writes it from the minutes set on the blocks due before the session, once every one of them has its minutes and one of those minutes has changed. Choose a block to see where its minutes are set.",
     ]) {
       assert.ok(words.includes(line), line);
     }
@@ -530,7 +674,7 @@ describe("5. what a Text is: its panel", () => {
 
   test("each role, chosen: Why this week and Before the session bring their own heading, a heading and words keeps one typed, only Before the session keeps a time", () => {
     const set = [];
-    const block = textBlock("section", { heading: "Where to go next" });
+    const block = textBlock("section", { heading: "Further notes" });
     const choice = choiceIn(TextPanel(panelProps(block, [block], (id, next) => set.push(next))));
     choice.props.onChange("before");
     choice.props.onChange("why");
@@ -570,6 +714,22 @@ describe("5. what a Text is: its panel", () => {
   test("words at the top with no role of their own: none of the three is on until one is chosen", () => {
     const plain = textBlock("plain");
     assert.equal(choiceIn(TextPanel(panelProps(plain, [plain]))).props.value, null);
+  });
+
+  test("Before the session's line is what Save does: a Text made Before the session gets no minutes by itself; Save writes its time only once the blocks' minutes are all set and one changes", async () => {
+    const { settleWeekBlocks } = await loadTs(join("lib", "courses", "weekBlocks", "settle.ts"));
+    const { sanitizeWeekBlocks, takesTime } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
+    const withMinutes = sanitizeWeekBlocks(sectionedWeekBlocks()).map((block) =>
+      block.type === "part" ? { ...block, blocks: block.blocks.map((child) => (takesTime(child) ? { ...child, minutes: 10 } : child)) } : block,
+    );
+    const made = T.withRole(textBlock("section", { id: "tx-made", heading: "Notes" }), "before");
+    assert.equal(made.time, "", "choosing the role fills in nothing");
+    const typed = [withMinutes[0], made, ...withMinutes.slice(1)];
+    assert.equal(settleWeekBlocks(typed, withMinutes).find((block) => block.id === "tx-made").time, "", "a Save that changes no minutes writes no time");
+    const changed = structuredClone(typed);
+    const timed = changed.find((block) => block.type === "part" && block.blocks.some(takesTime)).blocks.find(takesTime);
+    timed.minutes = 15;
+    assert.notEqual(settleWeekBlocks(changed, withMinutes).find((block) => block.id === "tx-made").time, "", "a Save that changes a minute writes it");
   });
 
   test("the two lines are true of the public page: Why this week is its only text, Before the session gives only its time", async () => {

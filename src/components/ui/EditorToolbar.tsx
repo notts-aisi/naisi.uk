@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import styles from "./EditorToolbar.module.css";
 
 /**
@@ -139,8 +139,9 @@ export default function EditorToolbar({
 }
 
 /**
- * A short menu of words under the toolbar: each item a press. Escape closes
- * it (`onClose`); the arrow keys move along it.
+ * A short menu of words under the toolbar: each item a press. It takes the
+ * focus on its first item as it opens; Escape closes it (`onClose`); the
+ * arrow keys move along it.
  */
 export function EditorToolMenu({
   label,
@@ -151,6 +152,10 @@ export function EditorToolMenu({
   items: ReadonlyArray<{ key: string; label: string; disabled?: boolean; onPress: () => void }>;
   onClose: () => void;
 }) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }, []);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
     const at = buttons.findIndex((button) => button === document.activeElement);
@@ -165,7 +170,7 @@ export function EditorToolMenu({
     }
   };
   return (
-    <div className={styles.menu} role="menu" aria-label={label} onKeyDown={onKeyDown}>
+    <div ref={menuRef} className={styles.menu} role="menu" aria-label={label} onKeyDown={onKeyDown}>
       {items.map((item) => (
         <button
           key={item.key}

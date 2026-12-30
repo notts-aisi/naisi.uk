@@ -52,9 +52,12 @@ back, so typing never jumps.
 `src/features/courses/weekEditor/proseSchema.ts` makes the editor with
 exactly a week's words: paragraphs; bold, italic and a link; lists of one
 line an item and a table of one line a cell (the first row its header) when
-the field holds them; code kept exactly (no way to start a new block of
-code). No heading, quote, strike, underline, inline code, rule or line
-break. A one-line field holds one paragraph and takes no Enter. Words stored
+the field holds them; code kept exactly. No press or key starts a block of
+code, but code pasted from a code editor or a page comes in as one, kept
+exactly (a week's words can hold code). No heading, quote, strike,
+underline, inline code, rule or line break. A table pasted with merged cells
+keeps each word in its own column; the other places a merged cell covered
+are empty. A one-line field holds one paragraph and takes no Enter. Words stored
 in a shape a field does not offer (a table in a field with no table press)
 are kept exactly.
 
@@ -63,14 +66,21 @@ are kept exactly.
   toolbar or Ctrl or Cmd with Shift and 8 or 7.
 - **Links** are only addresses the reader of weeks keeps (`safeLinkUrl`: an
   https address with a host, or mailto). An address typed or pasted that it
-  refuses is not set, and the link's box says "A link starts https:// or
-  mailto:.". Nothing becomes a link by itself.
+  refuses is not set, and the link's box says why, by its reason: "A link
+  starts https:// or mailto:.", "A link holds at most 500 characters." or
+  "That address cannot be a link." (a user name in it, or no site). Nothing
+  becomes a link by itself.
 - **Limits.** A change that takes the words past any of the field's limits
   (`capsFor`: its characters, and the caps every week's words keep on
   paragraphs, list items, a table's rows and columns, a cell, changes of
-  style and code) is not taken; words already past a limit can always be
-  cut. From nine tenths of its characters the field says "1,950 of 2,000
-  characters" under the words, before the limit, never as an error after.
+  style and code) is not taken, whether it is typed, pasted or pressed (Add
+  a column), and nothing is dropped without a word: what was there stays as
+  it was, and the field says so at that moment, in a line under the words
+  that is a status and part of the field's description ("Not added: that
+  would make 41 paragraphs, lists, tables and code blocks; the most is
+  40."). Words already past a limit can always be cut. From nine tenths of
+  its characters the field also says "7,250 of 8,000 characters" under the
+  words, before the limit.
 
 ## The toolbar and the link's box
 
@@ -83,7 +93,14 @@ column, Remove this row, Remove this column, Remove the table.
 
 Keyboard: Ctrl or Cmd with B and I; Ctrl or Cmd with K opens the link's
 box; Alt and F10 goes to the toolbar, the arrow keys move along it and
-Escape goes back to the words. Each press is 44 by 44 on a phone.
+Escape goes back to the words. A field that holds a stored list it does not
+offer makes no new list from Ctrl or Cmd with Shift and 8 or 7. Each press
+is 44 by 44 on a phone. The browser spec presses the toolbar: no browser run
+has yet shown the keys working, so they are tried by hand.
+
+To a screen reader, the words of a Text with no heading are "The text’s
+words" (never "Text", the toolbar's name); what an empty field asks for is
+read only while it is empty; a table's menu takes the focus as it opens.
 
 The link's box (`src/components/ui/EditorLinkPopover.tsx`) leaves the words
 as they are: "Link", the address, "Opens in a new tab" for an https address,
@@ -106,8 +123,13 @@ stands, and `panels/text.tsx` says what it is
   reads a text back by that heading). A heading and words has its heading
   typed in place; a Text in a section has a small heading typed in place
   when it has one or is chosen.
-- **Before the session's time** is never typed: the Save adds it up from the
-  sections due before the session (`settleWeekBlocks`).
+- **Before the session's time** is never typed, and nothing fills it in when
+  a Text is made Before the session. Save writes it (`settleWeekBlocks`)
+  from the minutes set on the blocks due before the session, once every one
+  of them has its minutes and one of those minutes has changed. Minutes are
+  set on each block, where its own panel says (a block whose panel has no
+  form yet is changed on the week's page in Weeks for now). The panel says
+  so.
 - **Also on the public page** follows the role as the page works it out
   from the week as typed: a Text made Why this week gains the marker, one
   set away loses it.

@@ -24,7 +24,7 @@ export const FIELDS: KindFields<TextBlock> = {
   },
   time: {
     place: "worked out",
-    why: "Only Before the session has one, and the Save adds it up from the sections due before the session: it is never typed.",
+    why: "Only Before the session has one, and it is never typed: Save writes it from the minutes set on the blocks due before the session, once all of them have minutes and one changes (settleWeekBlocks); nothing fills it in by itself.",
   },
   body: {
     place: "page",

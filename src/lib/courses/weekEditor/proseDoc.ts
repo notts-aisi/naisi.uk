@@ -1,5 +1,5 @@
 import { WEEK_BLOCK_LIMITS as L } from "../weekBlocks/limits";
-import { canonicalRuns, proseChars, runsText, sanitizeProse, sanitizeRuns, type Prose, type ProseItem, type Run, type TableCell } from "../weekBlocks/prose";
+import { canonicalRuns, proseChars, runsText, safeLinkUrl, sanitizeProse, sanitizeRuns, type Prose, type ProseItem, type Run, type TableCell } from "../weekBlocks/prose";
 
 /**
  * A WEEK'S WORDS AND THE TEXT EDITOR'S DOCUMENT, BOTH WAYS. The week editor
@@ -27,9 +27,10 @@ import { canonicalRuns, proseChars, runsText, sanitizeProse, sanitizeRuns, type 
  * italic and a link are its only marks. Anything else read back (a node the
  * editor should never hold) gives its words as a line, or nothing.
  *
- * `measureProse`, `measureRuns`, `capsFor` and `takesChange` say how much of
- * each limit some words use, so the editor can stop taking more at a limit
- * rather than lose words at the Save.
+ * `measureProse`, `measureRuns`, `capsFor` and `refusedBy` say how much of
+ * each limit some words use, and which limit a change would go past, so the
+ * editor can stop taking more at a limit, and say so, rather than lose words
+ * at the Save.
  */
 
 /** A mark on some text in the editor's document. */
@@ -162,16 +163,33 @@ function itemsOf(list: EditorNode, out: ProseItem[]): void {
   }
 }
 
-/** A table row's cells, a cell spanning columns giving empty cells after it. */
-function cellsOf(tableRow: EditorNode): TableCell[] {
-  const cells: TableCell[] = [];
-  for (const cell of tableRow.content ?? []) {
-    if (cell.type !== "tableCell" && cell.type !== "tableHeader") continue;
-    cells.push({ runs: lineOf(cell) });
-    const span = typeof cell.attrs?.colspan === "number" && cell.attrs.colspan > 1 ? Math.floor(cell.attrs.colspan) : 1;
-    for (let i = 1; i < span; i += 1) cells.push({ runs: [] });
-  }
-  return cells;
+/**
+ * A table's rows of cells, laid out as the table draws them: a cell that
+ * spans columns or rows keeps its words in its first place, and every other
+ * place it covers is an empty cell, so no word moves to another column. Rows
+ * are as wide as the widest.
+ */
+function tableRowsOf(table: EditorNode): TableCell[][] {
+  const grid: (TableCell | undefined)[][] = [];
+  const span = (value: unknown) => (typeof value === "number" && value > 1 ? Math.floor(value) : 1);
+  const rows = (table.content ?? []).filter((child) => child.type === "tableRow");
+  rows.forEach((tableRow, r) => {
+    grid[r] ??= [];
+    let c = 0;
+    for (const cell of tableRow.content ?? []) {
+      if (cell.type !== "tableCell" && cell.type !== "tableHeader") continue;
+      while (grid[r][c] !== undefined) c += 1;
+      const across = span(cell.attrs?.colspan);
+      const down = Math.min(span(cell.attrs?.rowspan), rows.length - r);
+      for (let dr = 0; dr < down; dr += 1) {
+        grid[r + dr] ??= [];
+        for (let dc = 0; dc < across; dc += 1) grid[r + dr][c + dc] = dr === 0 && dc === 0 ? { runs: lineOf(cell) } : { runs: [] };
+      }
+      c += across;
+    }
+  });
+  const width = Math.max(0, ...grid.map((cells) => cells.length));
+  return grid.map((cells) => Array.from({ length: width }, (_, i) => cells[i] ?? { runs: [] }));
 }
 
 function blockFrom(node: EditorNode, out: Prose): void {
@@ -189,7 +207,7 @@ function blockFrom(node: EditorNode, out: Prose): void {
       return;
     }
     case "table": {
-      const rows = (node.content ?? []).filter((child) => child.type === "tableRow").map(cellsOf);
+      const rows = tableRowsOf(node);
       if (rows.length === 0 || rows[0].length === 0) return;
       const [header, ...body] = rows;
       out.push({ type: "table", header, rows: body.map((cells) => ({ cells })) });
@@ -319,16 +337,39 @@ export function measureRuns(runs: readonly Run[]): ProseMeasure {
   return { chars: runsText(runs).length, blocks: 0, listItems: 0, columns: 0, rows: 0, cellChars: 0, runs: runs.length, codeChars: 0 };
 }
 
+/** The limit a change would go past, and by how much: the words over it, and the most it holds. */
+export type Refusal = { limit: keyof ProseMeasure; count: number; max: number };
+
 /**
- * Whether the editor takes a change: it does when the words after it are
- * inside every limit, and otherwise only when nothing already past its limit
- * grew (so words over a limit can always be cut, never added to).
+ * The limit a change goes past, or null when the editor takes it: it takes a
+ * change when the words after it are inside every limit, and otherwise only
+ * when nothing already past its limit grew (so words over a limit can always
+ * be cut, never added to).
  */
-export function takesChange(before: ProseMeasure, after: ProseMeasure, caps: ProseMeasure): boolean {
+export function refusedBy(before: ProseMeasure, after: ProseMeasure, caps: ProseMeasure): Refusal | null {
   for (const key of Object.keys(caps) as (keyof ProseMeasure)[]) {
-    if (after[key] > caps[key] && after[key] > before[key]) return false;
+    if (after[key] > caps[key] && after[key] > before[key]) return { limit: key, count: after[key], max: caps[key] };
   }
-  return true;
+  return null;
+}
+
+/** Whether the editor takes a change (`refusedBy` finds no limit it goes past). */
+export function takesChange(before: ProseMeasure, after: ProseMeasure, caps: ProseMeasure): boolean {
+  return refusedBy(before, after, caps) === null;
+}
+
+/**
+ * Why an address typed for a link is not one, or null when the reader of
+ * weeks keeps it (`safeLinkUrl`): it does not start https:// or mailto:
+ * (`scheme`), it is longer than a link holds (`long`), or it cannot be one
+ * for another reason, a user name in it or no site (`other`).
+ */
+export function whyNotALink(raw: string): "scheme" | "long" | "other" | null {
+  if (safeLinkUrl(raw)) return null;
+  const typed = raw.trim();
+  if (!/^(?:https:\/\/|mailto:)/i.test(typed)) return "scheme";
+  if (typed.length > L.linkUrl) return "long";
+  return "other";
 }
 
 /** Whether a limit is near: from nine tenths of it, said before it is reached. */

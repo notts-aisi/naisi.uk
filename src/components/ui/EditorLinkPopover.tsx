@@ -66,7 +66,7 @@ export default function EditorLinkPopover({
           autoFocus
           value={address}
           aria-invalid={refusal ? true : undefined}
-          aria-describedby={refusal || hint ? `${id}-line` : undefined}
+          aria-describedby={hint ? `${id}-hint ${id}-why` : `${id}-why`}
           onChange={(event) => onAddress(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -75,11 +75,15 @@ export default function EditorLinkPopover({
             }
           }}
         />
-        {(refusal || hint) && (
-          <p id={`${id}-line`} className={refusal ? styles.refusal : styles.hint} role={refusal ? "status" : undefined}>
-            {refusal ?? hint}
+        {hint && (
+          <p id={`${id}-hint`} className={styles.hint}>
+            {hint}
           </p>
         )}
+        {/* Always drawn, so a screen reader hears why the moment it is put in. */}
+        <p id={`${id}-why`} className={styles.refusal} role="status">
+          {refusal}
+        </p>
       </div>
       <div className={styles.presses}>
         {existing ? (
