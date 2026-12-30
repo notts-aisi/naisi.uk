@@ -1787,6 +1787,12 @@ const USERS = new Map([
     "loads the week editor's Save table of stores (stillShown.ts) and the week plan's lists of stores (kept.ts), .ts " +
       "modules, to hold the table to every store the tree keeps a week's rows in; only `server-only` is stubbed",
   ],
+  [
+    "week-editor-page.test.mjs",
+    "besides the Weeks tab world's loader, it loads the week editor's page (.tsx) on its own with React's hooks drawn by " +
+      "hand (tests/lib/handRenderer.mjs), Next's link and navigation, the kit's dialog and every stylesheet stood in, so the " +
+      "page takes the week's lock, is typed in and saves through the real routes",
+  ],
 ]);
 
 /**

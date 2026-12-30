@@ -113,7 +113,10 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // Leaving on purpose, after the page asked: the browser's own warning has nothing left to say.
   const onPurpose = useRef(false);
-  const readOnly = lock.heldBy !== null;
+  const heldElsewhere = lock.heldBy !== null;
+  // Nothing is typed while somebody else holds the week, or while a Save is on its way: the Save's answer
+  // replaces the week as typed, and words typed in between would be lost under it.
+  const readOnly = heldElsewhere || saving;
 
   // The week is taken when the page opens, and again when whoever held it lets it go.
   const { take, holding } = lock;
@@ -155,7 +158,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   };
 
   const save = async (confirm: string | null = null) => {
-    if (readOnly || saving) return;
+    if (heldElsewhere || saving) return;
     const built = saveBodyOf(state, confirm);
     if (!built.ok) {
       setNotice({ words: built.problems[0], lines: built.problems.slice(1), tone: "warn", reopen: false });
@@ -247,7 +250,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             <SeeItAsTool {...tools} />
             <WeekMenu {...tools} />
             <MarkAsReady {...tools} />
-            <Button size="sm" onClick={() => void save()} disabled={!unsaved || readOnly || saving}>
+            <Button size="sm" onClick={() => void save()} disabled={!unsaved || heldElsewhere || saving}>
               {EDITOR_WORDS.save}
             </Button>
           </>
