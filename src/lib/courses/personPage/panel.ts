@@ -66,7 +66,7 @@ export function joinedLinesOf(place: Place): PanelLine[] {
     if (hand.on) lines.push({ label: PANEL_WORDS.addedByHand, value: hand.by ? PANEL_WORDS.byWho(hand.on.words, hand.by) : hand.on.words });
     return lines;
   }
-  if (place.offeredOn) lines.push({ label: place.byInvitation || place.status === "invited" ? PANEL_WORDS.invited : PANEL_WORDS.offered, value: place.offeredOn.words });
+  if (place.offeredOn) lines.push({ label: place.marks.byInvitation || place.status === "invited" ? PANEL_WORDS.invited : PANEL_WORDS.offered, value: place.offeredOn.words });
   if (place.saidYesOn) lines.push({ label: PANEL_WORDS.saidYes, value: place.saidYesOn.words });
   return lines;
 }

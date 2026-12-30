@@ -1465,3 +1465,244 @@ describe("7. the page where somebody leaves the intake's course says who reads t
     assert.equal(await readersLine(), "Only the programme’s lead and admins read this.");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 8. The list of everybody, the roles given from People, and a person's panel
+// ---------------------------------------------------------------------------
+
+const listLib = await w.lib("applications", "people", "intakeList.ts");
+const roleLib = await w.lib("applications", "people", "roleActions.ts");
+const roleWordsLib = await w.lib("applications", "people", "roleActionWords.ts");
+const panelLib = await w.lib("courses", "personPage", "panel.ts");
+const roleChoicesLib = await w.lib("applications", "people", "roleChoices.ts");
+const intakeRoute = await w.formRoute("programmes", "[programmeId]", "intake");
+const reviewersRoute = await w.formRoute("programmes", "[programmeId]", "review", "setup", "reviewers");
+
+/** The panel a page hands its component, read off the element, wherever it is handed (a child, or a prop of the page's). */
+function panelOf(drawn) {
+  const visit = (node) => {
+    if (!node || typeof node !== "object") return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = visit(child);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (node.props?.panel && Array.isArray(node.props.panel.pills)) return node.props.panel;
+    for (const value of Object.values(node.props ?? node)) {
+      if (!value || typeof value !== "object") continue;
+      const found = visit(value);
+      if (found) return found;
+    }
+    return null;
+  };
+  return drawn.element ? visit(drawn.element) : null;
+}
+
+const ROW_FIELDS = ["filters", "firstName", "group", "name", "named", "pills", "place", "uid", "under"].sort();
+const pillsOf = (row) => row.pills.map((pill) => `${pill.label}:${pill.tone}`);
+
+describe("8. the list of everybody on an intake, the roles from People, and a person's panel", () => {
+  test("every role, every place and every admin a row, in the rulings' tones, counted as the list of everybody counts", async () => {
+    fresh();
+    for (const who of ["tess", "zach"]) {
+      const drawn = await draw(pages.people, who, on());
+      const list = listOf(drawn);
+      assert.ok(list, who);
+      const everybody = await everybodyLib.loadEverybodyOnIntake(world.db, sessionOf(who), TERM, INTAKE, NOW);
+      for (const [key, count] of Object.entries(list.counts)) {
+        assert.equal(count, everybody.view.counts[key], `${who}: ${key}`);
+        assert.equal(list.rows.filter((row) => row.filters.includes(key)).length, count, `${who}: ${key} draws as many rows as it counts`);
+      }
+      const row = (uid) => list.rows.find((each) => each.uid === uid);
+      assert.equal(list.rows[0].uid, "tess", `${who}: the lead first`);
+      assert.equal(list.rows[1].uid, "zach", `${who}: then the admin who holds no role here`);
+      assert.deepEqual(pillsOf(row("tess")), ["Lead:accent"]);
+      assert.deepEqual(pillsOf(row("zach")), ["Admin:accent"]);
+      assert.deepEqual(pillsOf(row("lloyd")), ["Reviewer:neutral"]);
+      assert.deepEqual(pillsOf(row("rahul")), ["Facilitator:live", "Participant:neutral"]);
+      assert.deepEqual(pillsOf(row("sofia")), ["Facilitator:live"]);
+      assert.deepEqual([pillsOf(row("amara")), row("amara").group], [["Participant:neutral"], "Group A"]);
+      assert.deepEqual([pillsOf(row("bea")), row("bea").group], [["Participant:neutral"], "Not placed"]);
+      assert.deepEqual([pillsOf(row("pia")), row("pia").group], [["Offered:warning", "Second course:outline"], "Not placed"]);
+      assert.deepEqual(pillsOf(row("tariq")), ["Offered:warning"]);
+      assert.deepEqual([pillsOf(row("omar")), row("omar").under, row("omar").group], [["Left:neutral"], "Fri 12 Feb", "Was in Group B"]);
+      assert.deepEqual([pillsOf(row("ines")), row("ines").under, row("ines").group], [["Taken off:neutral"], "Mon 15 Feb", "None"]);
+      assert.deepEqual([pillsOf(row("nina")), row("nina").under, row("nina").filters], [[], "Gave their place back, Tue 2 Feb", ["gave-back"]]);
+      assert.deepEqual([row("tess").group, row("lloyd").group, row("zach").group], ["None", "None", "None"]);
+      // Only a row of the tab's own (a place held or given back) can be ticked for next time, or has a page.
+      assert.deepEqual(list.rows.filter((each) => each.place).map((each) => each.uid).sort(), viewOf(drawn, "rows").rows.map((each) => each.uid).sort(), who);
+      for (const each of list.rows) assert.deepEqual(Object.keys(each).sort(), ROW_FIELDS, `${who}: ${each.uid}'s fields`);
+      holdsNothingApart(drawn, who);
+    }
+  });
+
+  test("the list's words: a name opens the panel, and the menus, filters and head are the list's own", async () => {
+    fresh();
+    const drawn = await draw(pages.people, "zach", on());
+    assert.match(drawn.html, /<h2[^>]*>People(?:<!-- -->)? <span[^>]*>15<\/span><\/h2>/);
+    assert.match(drawn.html, new RegExp(`<a[^>]*href="${INTAKE_PATH}/people/amara"[^>]*>Amara Okafor</a>`), "a name with a page links to it");
+    const lloyd = /<a[^>]*href="([^"]*)"[^>]*>Lloyd Brandon<\/a>/.exec(drawn.html);
+    assert.equal(lloyd?.[1].replace(/&amp;/g, "&"), `${INTAKE_PATH}/people?person=lloyd`, "a name with no page opens the panel");
+    assert.match(drawn.html, /<button[^>]*><span>Add somebody<\/span><\/button>/, "Add somebody in the list's head");
+    // The reviewer and the other intake's lead are given no list.
+    for (const who of ["lloyd", "nadia"]) assert.equal(listOf(await draw(pages.people, who, on())), null, who);
+  });
+
+  test("the roles from People: who is offered which, and what a lead's change sends", () => {
+    const roles = (over = {}) => ({
+      reader: "admin",
+      eligible: [{ uid: "tess", admin: false }, { uid: "lloyd", admin: false }, { uid: "zach", admin: true }, { uid: "hugo2", admin: false }],
+      leadUid: "tess",
+      coLeadUids: [],
+      reviewerUids: ["lloyd", "below"],
+      leadNames: ["Tess Okoro"],
+      roomForALead: true,
+      courseName: "AGI Strategy",
+      termLabel: "Spring 2027",
+      reviewApi: "/api/x/review",
+      ...over,
+    });
+    const { roleActionsFor, leadChangeBody } = roleLib;
+    // An admin: a reviewer who meets the bar can be made a lead or taken off as a reviewer; the lead taken off as one.
+    assert.deepEqual(roleActionsFor(roles(), "lloyd"), ["make-lead", "take-off-reviewer"]);
+    assert.deepEqual(roleActionsFor(roles(), "tess"), ["add-reviewer", "take-off-lead"]);
+    assert.deepEqual(roleActionsFor(roles(), "hugo2"), ["make-lead", "add-reviewer"]);
+    // Below the bar: neither role is offered; a reviewer named all the same can be taken off.
+    assert.deepEqual(roleActionsFor(roles(), "amara"), []);
+    assert.deepEqual(roleActionsFor(roles(), "below"), ["take-off-reviewer"]);
+    // No room for a lead: none is offered.
+    assert.deepEqual(roleActionsFor(roles({ roomForALead: false }), "hugo2"), ["add-reviewer"]);
+    // A lead: reviewers alone, never a lead, never taking a lead off.
+    assert.deepEqual(roleActionsFor(roles({ reader: "lead" }), "hugo2"), ["add-reviewer"]);
+    assert.deepEqual(roleActionsFor(roles({ reader: "lead" }), "lloyd"), ["take-off-reviewer"]);
+    assert.deepEqual(roleActionsFor(roles({ reader: "lead", coLeadUids: ["zach"] }), "zach"), ["add-reviewer"]);
+    // What a lead's change sends to the intake's writer.
+    assert.deepEqual(leadChangeBody({ leadUid: null, coLeadUids: [] }, "lloyd", "add"), { leadUid: "lloyd" });
+    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["zach"] }, "lloyd", "add"), { coLeadUids: ["zach", "lloyd"] });
+    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["zach"] }, "tess", "remove"), { leadUid: null });
+    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["zach", "lloyd"] }, "zach", "remove"), { coLeadUids: ["lloyd"] });
+    // The words: each asked once, and nobody emailed.
+    assert.equal(roleWordsLib.takeOffLeadTitle("Lloyd Brandon"), "Take Lloyd Brandon off as a lead?");
+    assert.equal(roleWordsLib.takeOffReviewerTitle("Lloyd Brandon"), "Take Lloyd Brandon off as a reviewer?");
+    assert.equal(roleWordsLib.addReviewerTitle("Lloyd Brandon"), "Add Lloyd Brandon as a reviewer?");
+    assert.equal(roleWordsLib.takeOffAsLead("Lloyd"), "Take Lloyd off as a lead");
+    assert.equal(roleWordsLib.noLongerALead("Lloyd"), "Lloyd is no longer a lead of this intake.");
+    assert.equal(roleWordsLib.noLongerReviews("Lloyd"), "Lloyd no longer reviews this intake.");
+  });
+
+  test("the roles go through today's writers, which decide: an admin makes a lead and a lead does not; a lead adds a reviewer; nobody is emailed", async () => {
+    fresh();
+    const choices = await roleChoicesLib.loadRoleChoices(world.db, sessionOf("zach"), TERM, INTAKE);
+    const make = roleLib.leadChangeBody(choices, "lloyd", "add");
+    // The lead, the reviewer, the other intake's lead and a member are refused making one; nothing is written.
+    const before = everything();
+    for (const who of ["tess", "lloyd", "nadia", "amara"]) {
+      const answer = await ask(who, intakeRoute.PUT, on(), { body: make });
+      assert.ok([403, 404].includes(answer.status), `${who}: ${answer.status} ${JSON.stringify(answer.body)}`);
+    }
+    assert.equal(everything(), before);
+    // An admin makes Lloyd a lead beside Tess, then takes Lloyd off again.
+    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: make })).status, 200);
+    const entry = () => world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE];
+    assert.deepEqual([entry().leadUid, entry().coLeadUids], ["tess", ["lloyd"]]);
+    const after = await roleChoicesLib.loadRoleChoices(world.db, sessionOf("zach"), TERM, INTAKE);
+    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: roleLib.leadChangeBody(after, "lloyd", "remove") })).status, 200);
+    assert.deepEqual(entry().coLeadUids, []);
+    // The lead adds a reviewer who meets the bar, and takes them off.
+    world.db.seed("users/hugo2", userDoc(session("hugo2", "committee", true, "Hugo Lind")));
+    const api = choices.reviewApi;
+    assert.ok(api.endsWith(`/programmes/${INTAKE}/review`));
+    assert.equal((await ask("tess", reviewersRoute.PUT, on(), { body: { add: "hugo2" } })).status, 200);
+    assert.ok(entry().reviewerUids.includes("hugo2"));
+    assert.equal((await ask("tess", reviewersRoute.PUT, on(), { body: { remove: "hugo2" } })).status, 200);
+    assert.ok(!entry().reviewerUids.includes("hugo2"));
+    assert.equal(world.mail.length, 0, "a role emails nobody");
+    // The page's role loader answers an admin and the lead, and nobody else.
+    assert.equal((await roleChoicesLib.loadRoleChoices(world.db, sessionOf("tess"), TERM, INTAKE)).reader, "lead");
+    for (const who of ["lloyd", "nadia", "amara", "rahul"]) assert.equal(await roleChoicesLib.loadRoleChoices(world.db, sessionOf(who), TERM, INTAKE), null, who);
+  });
+
+  test("a participant who applied: the panel beside the list, with their sessions, their work and how they joined", async () => {
+    fresh();
+    for (const who of ["tess", "zach"]) {
+      const drawn = await draw(pages.people, who, on(), { person: "amara" });
+      const panel = panelOf(drawn);
+      assert.ok(panel, who);
+      assert.deepEqual([panel.uid, panel.name, panelLib.PANEL_WORDS.joinedTitle(panel.firstName)], ["amara", "Amara Okafor", "How Amara joined"]);
+      assert.deepEqual(panel.pills.map((pill) => pill.label), ["Participant"]);
+      assert.match(panel.group, /^Group A/);
+      assert.ok(panel.sessions && panel.work, `${who}: sessions and work`);
+      assert.deepEqual(panel.joined.lines.map((line) => line.label), ["Offered", "Said yes"]);
+      assert.deepEqual(panel.joined.application, { href: `${INTAKE_PATH}/review/applications/amara`, label: "Open the application" });
+      assert.equal(panel.move, `${INTAKE_PATH}/people/amara/move`);
+      assert.equal(panel.visit, `${INTAKE_PATH}/people/amara/visit`);
+      assert.equal(panel.page, `${INTAKE_PATH}/people/amara`);
+      assert.equal(panel.notes.runId, SPRING, `${who}: the team's notes`);
+      for (const said of ["How Amara joined", "Sessions", "Work", "Swap a week", "Move", "Open the application", "Open Amara’s page"]) {
+        assert.ok(drawn.text.includes(said), `${who}: missing ${said}`);
+      }
+      assert.match(drawn.html, new RegExp(`<a(?=[^>]*href="${INTAKE_PATH}/people")(?=[^>]*aria-label="Close: Amara Okafor")[^>]*>`), `${who}: the close`);
+      holdsNothingApart(drawn, who);
+    }
+  });
+
+  test("somebody who left, a reviewer with no place and an admin with no place: each panel draws what is theirs and nothing else", async () => {
+    fresh();
+    const omar = panelOf(await draw(pages.people, "tess", on(), { person: "omar" }));
+    assert.deepEqual(omar.pills.map((pill) => pill.label), ["Left"]);
+    assert.equal(omar.under, "Fri 12 Feb");
+    assert.equal("work" in omar, false, "a leaver is no row of Coursework");
+    assert.equal("move" in omar || "visit" in omar || "takeOff" in omar, false);
+    for (const [who, uid, pill] of [["tess", "lloyd", "Reviewer"], ["zach", "lloyd", "Reviewer"], ["tess", "zach", "Admin"]]) {
+      const drawn = await draw(pages.people, who, on(), { person: uid });
+      const panel = panelOf(drawn);
+      assert.deepEqual(panel.pills.map((each) => each.label), [pill], `${who} about ${uid}`);
+      for (const part of ["sessions", "work", "joined", "notes", "move", "visit", "takeOff"]) assert.equal(part in panel, false, `${who} about ${uid}: ${part}`);
+      assert.equal(panel.page, null);
+    }
+    // A uid that is no row opens the list as usual, with no panel.
+    assert.equal(panelOf(await draw(pages.people, "tess", on(), { person: "kofi" })), null);
+  });
+
+  test("a place given by hand says who gave it and the day; one offered says the day; an invitation says Invited", () => {
+    const day = (words) => ({ key: "2027-01-01", words });
+    const base = { status: "coming", offeredOn: null, replyBy: null, saidYesOn: null, group: null, endedOn: null, placeWithoutOffer: false, noApplication: false, applicationKeptBack: false };
+    const hand = { ...base, placeWithoutOffer: true, noApplication: true, marks: { secondPlace: false, byInvitation: false, byHand: { byUid: "tess", by: "Tess Okoro", on: day("Mon 1 Feb") } } };
+    assert.deepEqual(panelLib.joinedLinesOf(hand), [{ label: "Added by hand", value: "Mon 1 Feb, by Tess Okoro" }]);
+    const gone = { ...hand, marks: { ...hand.marks, byHand: { byUid: null, by: null, on: day("Mon 1 Feb") } } };
+    assert.deepEqual(panelLib.joinedLinesOf(gone), [{ label: "Added by hand", value: "Mon 1 Feb" }]);
+    const offered = { ...base, offeredOn: day("Fri 29 Jan"), saidYesOn: day("Sat 30 Jan"), marks: { secondPlace: false, byInvitation: false, byHand: null } };
+    assert.deepEqual(panelLib.joinedLinesOf(offered), [{ label: "Offered", value: "Fri 29 Jan" }, { label: "Said yes", value: "Sat 30 Jan" }]);
+    assert.deepEqual(panelLib.joinedLinesOf({ ...offered, marks: { ...offered.marks, byInvitation: true } })[0].label, "Invited");
+    // The list's rows: a place by hand is marked so, with no "Second course".
+    const view = {
+      termId: TERM, intakeId: INTAKE, termKind: "per-course", courseName: "x", reader: "lead", runId: null, admins: [],
+      counts: { everybody: 1, participants: 1, facilitators: 0, reviewers: 0, leads: 0, admins: 0, offered: 0, coming: 1, left: 0, "gave-back": 0 },
+      people: [{ uid: "p1", name: "Pat Example", email: null, isAdmin: false, roles: [{ kind: "participant", from: "application", place: hand }], filters: ["everybody", "participants", "coming"] }],
+    };
+    const list = listLib.intakeListView(view);
+    assert.deepEqual(list.rows[0].pills, [{ label: "Participant", tone: "neutral" }, { label: "Added by hand", tone: "outline" }]);
+    assert.equal(list.rows[0].group, "Not placed");
+  });
+
+  test("on a phone, an intake person's page draws their panel at its top and More at its foot; Autumn's page is as it was", async () => {
+    fresh();
+    for (const who of ["tess", "zach"]) {
+      const drawn = await draw(pages.person, who, about("amara"));
+      const panel = panelOf(drawn);
+      assert.ok(panel, who);
+      assert.equal(panel.uid, "amara");
+      assert.ok(drawn.text.includes("How Amara joined") && drawn.text.includes("More"), who);
+      assert.match(drawn.html, /<button[^>]*aria-expanded="false"[^>]*>[\s\S]*?More<\/button>/, `${who}: More, shut`);
+      // The notes are drawn once, the page's own.
+      assert.equal((drawn.html.match(/new-note-amara-may-read/g) ?? []).length <= 1, true, who);
+      // The page shows an admin the address, as it always has; the panel adds none.
+      holdsNothingApart(drawn, who, { address: who === "zach" ? "amara@example.com" : null });
+    }
+    const autumn = await draw(pages.person, "claudia", { roundId: ROUND, programmeId: AGI, uid: "amara" });
+    assert.equal(panelOf(autumn), null, "a combined form's page has no panel");
+    assert.equal(listOf(await draw(pages.people, "claudia", { roundId: ROUND, programmeId: AGI })), null, "a combined form keeps today's table");
+  });
+});

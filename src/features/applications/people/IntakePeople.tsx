@@ -289,7 +289,7 @@ export default function IntakePeople({
                 const hasRoles = roles !== null && roleActionsFor(roles, row.uid).length > 0;
                 const open = openUid === row.uid;
                 const menuId = `${menuIdBase}-${row.uid}`;
-                const panelHref = { pathname: peoplePath, query: { person: row.uid } };
+                const panelHref = `${peoplePath}?person=${encodeURIComponent(row.uid)}`;
                 return (
                   <Fragment key={row.uid}>
                     <tr className={`${styles.row} ${open ? styles.rowOpen : ""} ${person === row.uid ? styles.rowShown : ""}`}>
@@ -321,7 +321,7 @@ export default function IntakePeople({
                             onClick={(event) => {
                               if (!tab || event.metaKey || event.ctrlKey || event.shiftKey || !window.matchMedia(WIDE).matches) return;
                               event.preventDefault();
-                              router.push(`${peoplePath}?person=${encodeURIComponent(row.uid)}`, { scroll: false });
+                              router.push(panelHref, { scroll: false });
                             }}
                           >
                             {row.name}
