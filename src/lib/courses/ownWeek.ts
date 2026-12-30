@@ -31,20 +31,26 @@ import { sessionInstants, type ResolvedSession } from "./sessions";
  *    day (`sessionEndFor`), so the week never turns over while they are in
  *    the room. A session called off with the group keeping pace ends when it
  *    would have, as the week's email about it still goes and says it is off;
- *  - a slot with no session of theirs (a break, a week with no session, a
- *    week whose session has no day or time) is passed over: it is never their
- *    This week while a session of theirs is still to come, so across a
- *    reading week their This week is the week after it from the end of the
- *    session before it. The weeks list and the plan still show the break;
- *  - their This week is the slot of the first session of theirs that has not
- *    ended.
+ *  - a break (a reading week: no week of the plan) is passed over: it is
+ *    never their This week while a session of theirs is still to come, so
+ *    across a reading week their This week is the week after it from the end
+ *    of the session before it. The weeks list and the plan still show the
+ *    break;
+ *  - a week of the plan with no session of theirs (a project week, a week
+ *    whose session has no day or time) is their This week from the end of
+ *    the session before it until the calendar passes it (its slot ends), and
+ *    then the rule goes on to their next session's week: its page has no row
+ *    in the weeks list, so This week is the way in to it during its week;
+ *  - otherwise their This week is the slot of the first session of theirs
+ *    that has not ended.
  *
  * Before the calendar starts, the calendar's answer stands ("Before your
  * first session" and "starts soon" say what they said). Once every session
  * of theirs has ended, the answer is the calendar's own again: their last
  * week stays This week to the end of its slot, and the course is over for
  * them when it is over by the calendar, as it was before this rule, so
- * nobody whose group meets before another's is told it has ended early.
+ * nobody whose group meets before another's is told it has ended early (and
+ * a week with no session at the end of the plan is This week for its slot).
  *
  * WHOSE SESSIONS (`sessionLists`): a participant told their group, that
  * group's sessions by its own calendar, each week from the group they are
@@ -88,16 +94,23 @@ export function ownCurrentWeek(input: {
       endsByWeek.set(session.weekNumber, Math.max(endsByWeek.get(session.weekNumber) ?? 0, endsAt));
     }
   }
-  if (endsByWeek.size === 0) return calendar;
+  // Every session of theirs has ended (or none is dated): the calendar's own answer, as before this rule.
+  if (![...endsByWeek.values()].some((endsAt) => now.getTime() < endsAt)) return calendar;
+  // The calendar's slot: the plan's length once it is past the plan.
+  const calendarIndex = calendar.planIndex ?? plan.weekPlan.length;
 
   for (let index = 0; index < plan.weekPlan.length; index += 1) {
     const entry = plan.weekPlan[index];
     const endsAt = entry.kind === "week" ? endsByWeek.get(entry.weekNumber) : undefined;
-    // No session of theirs in this slot (a break, a week with no session), or theirs has ended: on to the next.
-    if (endsAt === undefined || now.getTime() >= endsAt) continue;
+    if (endsAt === undefined) {
+      // A break: passed over. A week of the plan with no session of theirs: theirs until the calendar passes it.
+      if (entry.kind !== "week" || calendarIndex > index) continue;
+    } else if (now.getTime() >= endsAt) {
+      // Their session that week has ended: on to the next.
+      continue;
+    }
     return index === calendar.planIndex ? calendar : weekInSlot(plan, index);
   }
-  // Every session of theirs has ended: the calendar's own answer, as before this rule.
   return calendar;
 }
 

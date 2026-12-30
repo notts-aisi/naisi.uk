@@ -20,6 +20,7 @@ import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { RUN, SPRING, THURSDAYS, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 
 const at = (iso) => new Date(iso);
@@ -89,6 +90,14 @@ const READING_WEEK_PLAN = [
   { kind: "week", weekNumber: 2, weekId: "w02" },
   { kind: "break", label: "Reading week" },
   { kind: "week", weekNumber: 3, weekId: "w03" },
+  { kind: "week", weekNumber: 4, weekId: "w04" },
+];
+
+/** A plan with a week with no session (a project week) in its middle, as an intake's dates mark one. */
+const PROJECT_WEEK_PLAN = [
+  { kind: "week", weekNumber: 1, weekId: "w01" },
+  { kind: "week", weekNumber: 2, weekId: "w02" },
+  { kind: "week", weekNumber: 3, weekId: "w03", sessions: "none" },
   { kind: "week", weekNumber: 4, weekId: "w04" },
 ];
 
@@ -214,7 +223,7 @@ describe("1. the one function", () => {
     }
   });
 
-  test("a break and a week with no session are passed over: This week is the week of their next session", () => {
+  test("a break is passed over; a week with no session after it is This week from the end of the session before, to the end of its slot", () => {
     const plan = [
       { kind: "week", weekNumber: 1, weekId: "w01" },
       { kind: "week", weekNumber: 2, weekId: "w02" },
@@ -225,9 +234,11 @@ describe("1. the one function", () => {
     const lists = [sessionsOf(groupMeeting("tue", 2), plan)];
     const table = [
       ["2027-02-16T19:00:00Z", 2],
-      ["2027-02-16T20:00:00Z", 4], // week 2's session has ended: their next session is week 4's
-      ["2027-02-22T12:00:00Z", 4], // in the reading week
-      ["2027-03-01T00:00:00Z", 4], // in the week with no session
+      ["2027-02-16T20:00:00Z", 3], // week 2's session has ended: the break is passed over, the week with no session is next
+      ["2027-02-22T12:00:00Z", 3], // in the reading week
+      ["2027-03-01T00:00:00Z", 3], // in the week with no session, by the calendar too
+      ["2027-03-07T23:59:00Z", 3],
+      ["2027-03-08T00:00:00Z", 4], // the calendar has passed it: their next session's week
       ["2027-03-09T19:59:00Z", 4], // week 4's session is on
       ["2027-03-09T20:00:00Z", 4], // every session of theirs has ended: the calendar's own answer
       ["2027-03-15T00:00:00Z", "after"],
@@ -236,6 +247,48 @@ describe("1. the one function", () => {
     // The calendar still has the break and the week with no session in their places.
     assert.equal(weekOf(calendarAt(at("2027-02-22T12:00:00Z"), plan)), "Reading week");
     assert.equal(weekOf(calendarAt(at("2027-03-01T12:00:00Z"), plan)), 3);
+  });
+
+  test("a week with no session in the middle of the plan: This week from the end of the session before it until its slot ends, then the next", () => {
+    const lists = [sessionsOf(groupMeeting("tue", 2), PROJECT_WEEK_PLAN)];
+    const table = [
+      ["2027-02-16T19:59:00Z", 2],
+      ["2027-02-16T20:00:00Z", 3], // week 2's session has ended: the week with no session, before its slot begins
+      ["2027-02-21T23:59:00Z", 3],
+      ["2027-02-22T00:00:00Z", 3], // its slot, by the calendar too
+      ["2027-02-28T23:59:00Z", 3],
+      ["2027-03-01T00:00:00Z", 4], // the calendar has passed it: their next session's week
+      ["2027-03-02T19:59:00Z", 4],
+      ["2027-03-02T20:00:00Z", 4], // every session of theirs has ended: the calendar's own answer
+      ["2027-03-08T00:00:00Z", "after"],
+    ];
+    for (const [iso, expected] of table) assert.equal(weekOf(own(at(iso), lists, { plan: PROJECT_WEEK_PLAN })), expected, iso);
+    // Before its slot it is the calendar's own answer for that slot; inside it, the calendar's answer as it is.
+    assert.deepEqual(own(at("2027-02-17T09:00:00Z"), lists, { plan: PROJECT_WEEK_PLAN }), calendarAt(at("2027-02-22T12:00:00Z"), PROJECT_WEEK_PLAN));
+    const inside = at("2027-02-24T12:00:00Z");
+    assert.deepEqual(own(inside, lists, { plan: PROJECT_WEEK_PLAN }), calendarAt(inside, PROJECT_WEEK_PLAN));
+  });
+
+  test("a week with no session at the end of the plan: after their last session, the calendar's answer, so it is This week for its slot", () => {
+    const plan = [
+      { kind: "week", weekNumber: 1, weekId: "w01" },
+      { kind: "week", weekNumber: 2, weekId: "w02" },
+      { kind: "week", weekNumber: 3, weekId: "w03" },
+      { kind: "week", weekNumber: 4, weekId: "w04", sessions: "none" },
+    ];
+    const lists = [sessionsOf(groupMeeting("tue", 2), plan)];
+    for (const [iso, expected] of [
+      ["2027-02-23T19:59:00Z", 3],
+      ["2027-02-23T20:00:00Z", 3], // their last session has ended: the calendar's week 3, to the end of its slot
+      ["2027-02-28T23:59:00Z", 3],
+      ["2027-03-01T00:00:00Z", 4], // the week with no session, by the calendar
+      ["2027-03-07T23:59:00Z", 4],
+      ["2027-03-08T00:00:00Z", "after"],
+    ]) {
+      const now = at(iso);
+      assert.equal(weekOf(own(now, lists, { plan })), expected, iso);
+      if (now >= at("2027-02-23T20:00:00Z")) assert.deepEqual(own(now, lists, { plan }), calendarAt(now, plan), `the calendar's own, ${iso}`);
+    }
   });
 
   test("a reading week: from the end of the week 2 session to the end of the week 3 session, This week is week 3", () => {
@@ -315,6 +368,36 @@ describe("2. at the moment the email says \"This week is week N\", the site says
     assert.deepEqual(learningCoursesOf(runs).map((course) => [course.runId, course.week]), [[SPRING, 3]]);
     const body = await overviewAt("mo", sent);
     assert.deepEqual(body.run.weekPlan.map((entry) => (entry.kind === "break" ? entry.label : entry.weekNumber)), [1, 2, "Reading week", 3, 4]);
+  });
+
+  test("across a week with no session, Spring Tuesdays: that week from the end of the week 2 session to the end of its slot, then week 4", async () => {
+    seed((s) => {
+      s[`courseRuns/${SPRING}`] = { ...s[`courseRuns/${SPRING}`], weekPlan: PROJECT_WEEK_PLAN };
+      return s;
+    });
+    for (const [now, expected] of [
+      [at("2027-02-16T19:59:00Z"), 2],
+      [at("2027-02-16T20:00:00Z"), 3],
+      [at("2027-02-17T09:00:00Z"), 3],
+      [at("2027-02-22T12:00:00Z"), 3],
+      [at("2027-02-28T23:59:00Z"), 3],
+      [at("2027-03-01T00:00:00Z"), 4],
+      [at("2027-03-02T20:00:00Z"), 4],
+    ]) {
+      assert.equal(await moWeekAt(now), expected, now.toISOString());
+    }
+    // The menu's This week is the way in to it during its week: the weeks list has no row for a week with no session.
+    const inside = at("2027-02-24T12:00:00Z");
+    const { runs } = await rowAt("mo", inside);
+    assert.deepEqual(learningCoursesOf(runs).map((course) => [course.runId, course.week]), [[SPRING, 3]]);
+    const body = await overviewAt("mo", inside);
+    assert.deepEqual(body.weekSchedule.map((week) => week.weekNumber), [1, 2, 4]);
+    // Where they differ, held as the owner is told: the week 4 email goes inside the week with no session, while the
+    // site says that week until its slot ends (Wed 9am to Mon midnight for a Tuesday group).
+    const week4 = sessionsOf(groupMeeting("tue", 2), PROJECT_WEEK_PLAN).find((each) => each.weekNumber === 4);
+    const sent = weekEmailSendAt(week4.dateKey, WEEK_OPEN_DAYS_BEFORE);
+    assert.equal(sent.toISOString(), "2027-02-24T09:00:00.000Z");
+    assert.equal(await moWeekAt(sent), 3, "the email says week 4; the site says week 3 until Mon 1 Mar");
   });
 
   test("where they still differ, held as the owner is told: a group with two sessions a week", () => {
@@ -482,8 +565,17 @@ describe("3. the readers, person by person", () => {
       });
     }
     // A member's course page: the open rule still fails closed (only a week marked ready opens), and This week is the calendar's.
+    seed((s) => {
+      s[`courseRuns/${SPRING}/weeks/w01`] = { ...syntheticWeekDoc({ weekNumber: 1 }), published: true, ready: true };
+      s[`courseRuns/${SPRING}/weeks/w02`] = { ...syntheticWeekDoc({ weekNumber: 2 }), published: true };
+      return s;
+    });
     await withTermsUnread("per-course", async () => {
-      assert.equal(weekOf((await overviewAt("mo", wednesday)).currentWeek), 2);
+      const body = await overviewAt("mo", wednesday);
+      assert.equal(weekOf(body.currentWeek), 2);
+      const openOf = (n) => body.weekSchedule.find((week) => week.weekNumber === n)?.open;
+      assert.equal(openOf(1), true, "a week marked ready opens");
+      assert.equal(openOf(2), false, "a week published and not marked ready stays shut, as on a course of a per-course term");
     });
     // Read again, the rule is back.
     assert.equal(weekOf((await overviewAt("mo", wednesday)).currentWeek), 3);
@@ -566,5 +658,31 @@ describe("3. the readers, person by person", () => {
     // The facilitator's panel of the group keeps the group's calendar, as the route's does.
     assert.deepEqual(drawn.facilitator.group.calendar.currentWeek, fern.group.calendar.currentWeek);
     assert.deepEqual(drawn.facilitator.group.calendar.currentWeek, calendarAt(wednesday));
+  });
+
+  test("See it as with the terms unread: the calendar's week, as the member and the facilitator read it, and the open rule still fails closed", async () => {
+    world.course = true;
+    let drawn;
+    let run;
+    try {
+      mock.timers.setTime(wednesday.getTime());
+      drawn = await withTermsUnread("per-course", async () => {
+        run = await readSeeAsRun(world.courseDb, SPRING);
+        const group = run.groups.find((each) => each.id === TUESDAYS);
+        return {
+          participant: await seeAsPayload(world.courseDb, run, "participant", group, null, wednesday),
+          facilitator: await seeAsPayload(world.courseDb, run, "facilitator", group, null, wednesday),
+        };
+      });
+    } finally {
+      world.course = false;
+    }
+    assert.deepEqual([run.perCourse, run.namedForCertain], [true, false], "a week opens once marked ready; This week is the calendar's");
+    const [mo, fern] = await withTermsUnread("per-course", async () => [await overviewAt("mo", wednesday), await overviewAt("fern", wednesday)]);
+    assert.equal(weekOf(mo.currentWeek), 2);
+    assert.deepEqual(drawn.participant.currentWeek, mo.currentWeek);
+    assert.deepEqual(drawn.participant.group.calendar.currentWeek, mo.group.calendar.currentWeek);
+    assert.deepEqual(drawn.facilitator.currentWeek, fern.currentWeek);
+    assert.deepEqual(drawn.participant.currentWeek, calendarAt(wednesday));
   });
 });

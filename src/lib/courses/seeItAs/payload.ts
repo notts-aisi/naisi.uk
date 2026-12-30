@@ -171,7 +171,7 @@ export async function seeAsPayload(
   // it over a participant's own group's: a facilitator's panel keeps the group's calendar.
   const groupOwn = groupCalendarOf(ownGroup);
   const sessionLists = ownGroup ? [resolveSessions(run, ownGroup)] : [];
-  const own: GroupCalendar = { ...groupOwn, currentWeek: ownCurrentWeek({ calendar: groupOwn.currentWeek, plan: groupOwn.calendar, perCourse: seeAs.perCourse, sessionLists, now }) };
+  const own: GroupCalendar = { ...groupOwn, currentWeek: ownCurrentWeek({ calendar: groupOwn.currentWeek, plan: groupOwn.calendar, perCourse: seeAs.namedForCertain, sessionLists, now }) };
   const calendarFor = (each: CourseGroupDoc | null): GroupCalendar => (!facilitator && each !== null && each.id === ownGroup?.id ? own : groupCalendarOf(each));
   const calendar = own.calendar;
 
