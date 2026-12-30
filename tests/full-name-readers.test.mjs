@@ -246,6 +246,14 @@ const READERS = new Map([
       "session's own viewer; the dialog's loader answers only an admin and the intake's lead (or co-lead) held to the " +
       "lead's bar, so it is the whole name, as Settings names them",
   }],
+  ["src/lib/applications/people/roleChoices.ts", {
+    who: "rule",
+    proof: ['named.set(doc.id, nameForViewer({ role: actor.role }, accountNamesOf(doc.data()), "Somebody with no name set"));'],
+    why:
+      "an intake's leads, named in the question that makes somebody a lead from a person's page (\"{name} stays a lead " +
+      "too.\") through `nameForViewer` with the session's own viewer; the loader answers only an admin and the intake's " +
+      "lead (or co-lead) held to the lead's bar, through Add somebody's own gate, so it is the whole name, as Settings names them",
+  }],
   ["src/lib/applications/intakes/home/leadName.ts", {
     who: "rule",
     proof: ["return snap.exists ? nameForViewer({ role: viewer.role }, accountNamesOf(snap.data()), FALLBACK_NAME) : null;"],

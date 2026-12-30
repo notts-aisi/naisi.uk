@@ -600,6 +600,8 @@ const READERS = {
   "lib/admissions/destroy.ts": [ASKS, "a destroyed term's named people include its co-leads, for the reviewer flag"],
   "features/applications/people/AddSomebody.tsx": [ONE_CHANGE, "Add somebody's Lead card adds one lead: beside the lead, or the lead when there is none"],
   "features/applications/intakeSetUp/WhoSection.tsx": [ONE_CHANGE, "Settings draws every lead, and an admin adds one or takes one off at a time"],
+  "lib/applications/people/roleActions.ts": [ASKS, "People's role actions: whether somebody leads here is the lead or a co-lead, and what making or taking off a lead sends"],
+  "lib/applications/people/roleChoices.ts": [ASKS, "a person's page's roles: every lead by name, the lead and co-leads a new lead is added beside, as Add somebody's"],
   // The lead, by name, or as one person.
   "lib/applications/intakes/adminLoad.ts": [THE_LEAD, "the admin's list of a course's terms names the lead the term names, as before"],
   "lib/applications/intakes/panel.ts": [THE_LEAD, "that list's panel carries the lead's uid and name; the route that answers it is unchanged"],
