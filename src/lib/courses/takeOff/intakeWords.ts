@@ -19,6 +19,8 @@
  * Pure: no reads, no clock. Client safe.
  */
 
+import { leadNamesOf, leadsInWords, leadsVerb, type LeadNames } from "@/lib/courses/leadNames";
+
 /** One line of typed text, or "". */
 function line(value: string | null | undefined): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
@@ -259,10 +261,14 @@ export function surveyPart(input: { firstName: string; survey: { questions: numb
   };
 }
 
-/** For admins only: the flag's part. `leadFirstName` is null with no lead on the course (or the admin pressing leads it). */
-export function flagPart(input: { firstName: string; leadFirstName: string | null; lookAgainOn: string }): FlagPart {
+/**
+ * For admins only: the flag's part. `leadFirstName` is every lead of the course who can read the reason, the lead
+ * first (one name, or each lead's where an intake has co-leads), never the admin pressing; null or empty with none.
+ */
+export function flagPart(input: { firstName: string; leadFirstName: LeadNames; lookAgainOn: string }): FlagPart {
   const first = line(input.firstName) || "them";
-  const lead = line(input.leadFirstName);
+  const named = leadNamesOf(input.leadFirstName).map((each) => line(each));
+  const lead = leadsInWords(named);
   return {
     heading: "For next time",
     kinds: [
@@ -273,7 +279,7 @@ export function flagPart(input: { firstName: string; leadFirstName: string | nul
     lookAgainLabel: "Look again on",
     lookAgainOn: input.lookAgainOn,
     copies: lead
-      ? `The flag copies the reason above, which ${lead} can read. ${lead} isn’t shown the flag.`
+      ? `The flag copies the reason above, which ${lead} can read. ${lead} ${leadsVerb(named, "isn’t", "aren’t")} shown the flag.`
       : "The flag copies the reason above. Only admins are shown the flag.",
     different: "Write a different reason",
     differentLabel: "The flag’s reason",

@@ -345,7 +345,8 @@ export default function CourseworkTable({ view, base }: { view: CourseworkTabVie
   const now = new Date();
   // The week the address chose, kept by every filter; none when it chose none.
   const week = view.week?.asked ? view.week.weekNumber : null;
-  const lead = view.viewer === "lead" ? { firstName: "", isReader: true } : view.leadFirstName ? { firstName: view.leadFirstName, isReader: false } : null;
+  // Already said to this reader by the loader: "you" first to a lead, then every other lead.
+  const lead = view.leadFirstName.length > 0 ? { firstName: view.leadFirstName, isReader: false } : null;
   const groupFilters = [
     { key: "all", label: ALL_GROUPS },
     ...view.groups.map((group) => ({ key: group.id, label: group.name })),

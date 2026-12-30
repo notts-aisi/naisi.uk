@@ -48,12 +48,14 @@ export function sharedNotesWhoLine(input: {
   /**
    * The programme's lead's first name, or every lead's, the lead first (an
    * intake's co-leads after the lead); null when the run has no lead who stands.
+   * To a lead (`reader: "lead"`), every OTHER lead's: the line says "you" first.
    */
   leadFirstName: LeadNames;
 }): string {
   const member = input.reader === "member";
   const group = input.groupName.trim() || (member ? "your group" : "the group");
-  const leads = input.reader === "lead" ? ["you"] : leadNamesOf(input.leadFirstName);
+  // To a lead: "you", then every other lead, whose names the caller hands (an intake's co-leads read these too).
+  const leads = input.reader === "lead" ? ["you", ...leadNamesOf(input.leadFirstName)] : leadNamesOf(input.leadFirstName);
   const readers = [`Everyone in ${group}`, member ? "your facilitators" : "its facilitators", ...leads, "admins"];
   return `${namesWords(readers)} can see these.`;
 }

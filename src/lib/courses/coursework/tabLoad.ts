@@ -7,7 +7,8 @@ import { readRunCoursework } from "@/lib/courses/facilitatorWeek/readers";
 import { boxesReaderForStaff } from "@/lib/courses/fillInBoxes/access";
 import { resolveGroupCalendar, type GroupCalendar } from "@/lib/courses/groupResolve";
 import { readPackCaseRecords } from "@/lib/courses/packsAndCases/readers";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { readRunLeads } from "@/lib/courses/programmeLead";
+import { leadsSaidTo } from "@/lib/courses/leadNames";
 import { weekOpensOn } from "@/lib/courses/weekPlan";
 import { readFirstReadsKeptFrom, readRunWeekRecords } from "@/lib/courses/weekWork/firstRead";
 import { liveGroupsOf, ownerFactsFromSeat, reviewerFactsOf, writtenReviewRole } from "@/lib/courses/writtenAnswers/access";
@@ -81,8 +82,11 @@ export type CourseworkTabView = {
   counts: { holding: number; facilitating: number; waiting: number };
   /** Each filter's count: the people it would show of the chosen group. */
   showCounts: Record<CourseworkShow, number>;
-  /** The lead's first name, for the line about who opens the tab; null with no lead. */
-  leadFirstName: string | null;
+  /**
+   * Who leads, as the line about who opens the tab says it to this reader: "you" first to a lead, then every other
+   * lead by first name (an intake's co-leads); every lead to an admin. Empty with no lead who stands.
+   */
+  leadFirstName: string[];
   /** Every row's name by account, whatever the filter: the panels under the table name people by it. */
   names: Record<string, string>;
   /** The week the tab is on: at phone width, one week at a time, and "Read one question". Null with no columns. */
@@ -131,11 +135,13 @@ export async function loadCourseworkTab(
     // One equality on one field: the run's seats.
     readRunSeats(db, run.id),
     weeksRead(db, run.id, null),
-    // Who leads the programme naming the run, while they stand: a combined
-    // form's programme as ever (`runProgrammeOf`, which reads combined forms
-    // alone), an intake's through the one door that reads a term of either
-    // kind (`readRunLead`).
-    perCourse ? readRunLead(db, run.id).then((lead) => lead?.firstName || null) : runProgrammeOf(db, run.id).then((programme) => programme?.leadFirstName ?? null),
+    // Who leads the programme naming the run, while they stand, said to this
+    // reader: a combined form's programme as ever (`runProgrammeOf`, which
+    // reads combined forms alone, one lead), an intake's every lead through
+    // the one door that reads a term of either kind (`readRunLeads`).
+    perCourse
+      ? readRunLeads(db, run.id).then((leads) => leadsSaidTo(leads, viewer === "lead" ? actor.uid : null))
+      : runProgrammeOf(db, run.id).then((programme) => (viewer === "lead" ? ["you"] : programme?.leadFirstName ? [programme.leadFirstName] : [])),
     reviewerFactsOf(db, actor, run.id),
     // Every week record on the run and the first reads on them: one equality on the run, read once.
     readRunWeekRecords(db, run.id),

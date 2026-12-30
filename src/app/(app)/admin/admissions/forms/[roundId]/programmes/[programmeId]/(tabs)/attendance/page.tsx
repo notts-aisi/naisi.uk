@@ -17,7 +17,8 @@ import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { peopleRowUidsOf } from "@/lib/applications/people/load";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { readRunLeads } from "@/lib/courses/programmeLead";
+import { leadsSaidTo } from "@/lib/courses/leadNames";
 import { leadNotesHeading, notesWhoLine } from "@/lib/courses/facilitatorPageWords";
 import { readRunGroupNotes } from "@/lib/courses/groupNotes/readers";
 import { runHasBlockWeeks, weekOfGroup } from "@/lib/courses/facilitatorWeek/readers";
@@ -104,13 +105,13 @@ export default async function ProgrammeAttendancePage({
   // intake, named everybody placed (`placementIsNamedTo`).
   const model = buildRunAttendance(records, { isAdmin: view.viewer === "admin", role: user.role, staff: true }, new Date());
   const asked = typeof query.group === "string" ? query.group : "all";
-  const [notes, leadFirstName, people] = await Promise.all([
+  const [notes, leadsRead, people] = await Promise.all([
     readRunGroupNotes(db, view.run.id, user),
     // Who leads the programme naming the run, while they stand: a combined form's programme as ever (`runProgrammeOf`,
     // which reads combined forms alone), an intake's through the one door that reads a term of either kind.
     perCourse
-      ? readRunLead(db, view.run.id).then((lead) => lead?.firstName || null)
-      : runProgrammeOf(db, view.run.id).then((programme) => programme?.leadFirstName ?? null),
+      ? readRunLeads(db, view.run.id).then((leads) => ({ perCourse: leads, leadFirstName: null }))
+      : runProgrammeOf(db, view.run.id).then((programme) => ({ perCourse: null, leadFirstName: programme?.leadFirstName ?? null })),
     // Whose name opens their page on the programme: the rows of this reader's People tab, the page's own test. On a
     // combined form from the applications and decisions the programme's head has already read for its count; on an
     // intake, its participants on the list behind its People, which asks the reader again.
@@ -127,11 +128,21 @@ export default async function ProgrammeAttendancePage({
   ]);
   const personPath = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/people`;
   const personHrefs = Object.fromEntries([...people].map((uid) => [uid, `${personPath}/${encodeURIComponent(uid)}`]));
-  // Who reads the notes, as the line under each card says it: "you" to the
-  // lead, the lead by first name to an admin.
-  const lead = view.viewer === "lead" ? { firstName: "", isReader: true } : leadFirstName ? { firstName: leadFirstName, isReader: false } : null;
+  // Who reads the notes, as the line under each card says it: "you" to a
+  // lead, then every other lead (an intake's co-leads) by first name; every
+  // lead by first name to an admin. A combined form's programme has one lead.
+  const readerUid = view.viewer === "lead" ? user.uid : null;
+  const combinedLead = leadsRead.leadFirstName ? [leadsRead.leadFirstName] : [];
+  const saidToReader = leadsRead.perCourse ? leadsSaidTo(leadsRead.perCourse, readerUid) : view.viewer === "lead" ? ["you"] : combinedLead;
+  const lead = saidToReader.length > 0 ? { firstName: saidToReader, isReader: false } : null;
   const noted = model.groups.filter((group) => (notes.get(group.id) ?? []).length > 0);
-  const shared = await sharedNotesForAttendance(db, user, records.run, records.groups, leadFirstName);
+  // The notes shared with each group: to a lead, "you" and then the OTHER leads; to an admin, every lead.
+  const otherLeads = leadsRead.perCourse
+    ? leadsSaidTo(leadsRead.perCourse.filter((each) => each.uid !== readerUid), null)
+    : view.viewer === "lead"
+      ? []
+      : combinedLead;
+  const shared = await sharedNotesForAttendance(db, user, records.run, records.groups, otherLeads);
   // Feedback to write: the written answers waiting for the lead's (or an
   // admin's) feedback, a line per group, a facilitator's own answer among
   // them: null on a run of the summer's weeks, which has none.

@@ -119,6 +119,7 @@ export default async function GroupQuestionPage({
     back,
     crumb: back,
     leadFirstName: leadFirstNamesOf(leads),
+    otherLeadFirstNames: leadFirstNamesOf(leads.filter((lead) => lead.uid !== access.user.uid)),
     // The page where lines are picked to read out admits the group's live facilitators and admins, never the lead.
     readOutHref: facilitatesThisGroup || facts.isAdmin ? (weekNumber) => `${groupPath}/reflections?week=${weekNumber}` : null,
     // A facilitator's page is the one group's own: nothing to choose between here.
