@@ -129,9 +129,13 @@ export type LineNow = { uid: string; answer: LineAnswer | null; lateBy: LateBy |
 /** A note on a line as the route answers it: the words ("" once cleared) and when, null once cleared. */
 export type LineNoteNow = { uid: string; text: string; at: string | null };
 
-/** The route's answer to each of the four saves. */
+/**
+ * The route's answer to each of the four saves. A line's answer comes back
+ * with `answer: null` and `seen: null` once cleared, and with `lineNote`
+ * when its note was saved with it.
+ */
 export type LineSaveResult =
-  | { ok: true; sessionKey: string; line: LineNow }
+  | { ok: true; sessionKey: string; line: LineNow; lineNote?: LineNoteNow }
   | { ok: true; sessionKey: string; lineNote: LineNoteNow }
   | { ok: true; sessionKey: string; heldOnlineForAll: boolean }
   | { ok: true; sessionKey: string; set: number; at: string };

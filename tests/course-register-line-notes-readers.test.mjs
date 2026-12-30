@@ -58,8 +58,10 @@ test("the notes go to their readers alone: the gate's one predicate, the GET han
   assert.match(gate, /return standing\.isAdmin \|\| standing\.facilitates \|\| standing\.leadsProgramme \|\| standing\.givenSessions\.length > 0;/);
   assert.equal([...gate.matchAll(/^ {4}readsLineNotes: readsLineNotesOf\(\{ isAdmin, facilitates, leadsProgramme, givenSessions \}\),$/gm)].length, 2, "both gates answer it");
   assert.match(read("app/api/courses/groups/[groupId]/attendance/route.ts"), /readsLineNotes: gated\.readsLineNotes/);
-  assert.match(read("lib/courses/registerLine/view.ts"), /if \(input\.readsLineNotes\) out\.lineNotes = \{\};/);
-  assert.match(read("app/api/courses/groups/[groupId]/attendance/line/route.ts"), /if \(wanted\.kind === "lineNote" && !gated\.readsLineNotes\) \{/);
+  assert.match(read("lib/courses/registerLine/view.ts"), /if \(input\.readsLineNotes\) \{\n {4}out\.lineNotes = \{\};/);
+  const writer = read("app/api/courses/groups/[groupId]/attendance/line/route.ts");
+  assert.match(writer, /const writesNote = wanted\.kind === "lineNote" \|\| \(wanted\.kind === "line" && wanted\.note !== null\);/, "a note saved with an answer is a note written");
+  assert.match(writer, /if \(writesNote && !gated\.readsLineNotes\) \{/);
 });
 
 test("the older notes about named people keep their own readers, unchanged", () => {

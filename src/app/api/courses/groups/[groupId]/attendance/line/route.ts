@@ -51,12 +51,15 @@ import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
  * answer, the note on one line, "Held online for everybody", or "Everyone
  * else is here". Each press saves; there is no Save button.
  *
- * `POST { sessionKey, line: { uid, answer, lateBy?, seen } }`: one of the six
- * answers (`src/lib/courses/registerLine/answers.ts`) on one line, with how
- * late beside Late alone. `seen` is the line's stamp as the page last saw it
- * (null for a line never set): a save whose line has moved on since is
- * refused, 409, with the line as it is now, and nothing is written, so two
- * taps from two phones never land out of order.
+ * `POST { sessionKey, line: { uid, answer, lateBy?, seen, note? } }`: one of
+ * the six answers (`src/lib/courses/registerLine/answers.ts`) on one line,
+ * with how late beside Late alone, or `answer: null` to clear the line back
+ * to no answer. `seen` is the line's stamp as the page last saw it (null for
+ * a line never set): a save whose line has moved on since is refused, 409,
+ * with the line as it is now, and nothing is written, so two taps from two
+ * phones never land out of order. `note`, when sent, is the note on that
+ * line saved in the same write (empty words take it away), so an answer
+ * and its note land together or not at all.
  * `POST { sessionKey, lineNote: { uid, text } }`: the note on one line, at
  * most 500 characters of plain text; empty text takes it away.
  * `POST { sessionKey, heldOnlineForAll: boolean }`: on, every line that says
@@ -119,10 +122,19 @@ class MovedOnError extends Error {
 }
 
 type Wanted =
-  | { kind: "line"; uid: string; answer: LineAnswer; lateBy: LateBy | null; seen: string | null }
+  /** One line's answer, or null to clear it; and the note on it in the same write when `note` is not null ("" takes it away). */
+  | { kind: "line"; uid: string; answer: LineAnswer | null; lateBy: LateBy | null; seen: string | null; note: string | null }
   | { kind: "lineNote"; uid: string; text: string }
   | { kind: "heldOnlineForAll"; on: boolean }
   | { kind: "everyoneElse" };
+
+/** A note's words as stored: line endings made plain and trimmed, or the sentence refusing them. */
+function parseNote(raw: unknown): { ok: true; text: string } | { ok: false; error: string } {
+  if (typeof raw !== "string") return { ok: false, error: LINE_REFUSAL.noteText };
+  const text = raw.replace(/\r\n?/g, "\n").trim();
+  if (text.length > ATTENDANCE_LIMITS.lineNote) return { ok: false, error: noteTooLongWords(ATTENDANCE_LIMITS.lineNote) };
+  return { ok: true, text };
+}
 
 /** The one thing a body asks to save, or the sentence refusing it. */
 function parseWanted(body: Record<string, unknown>): { ok: true; value: Wanted } | { ok: false; error: string } {
@@ -140,19 +152,25 @@ function parseWanted(body: Record<string, unknown>): { ok: true; value: Wanted }
   const uid = raw.uid;
   if (typeof uid !== "string" || !isAddressableId(uid) || uid.length > 128) return { ok: false, error: "That line looks malformed." };
   if (body.lineNote !== undefined) {
-    if (typeof raw.text !== "string") return { ok: false, error: LINE_REFUSAL.noteText };
-    const text = raw.text.replace(/\r\n?/g, "\n").trim();
-    if (text.length > ATTENDANCE_LIMITS.lineNote) return { ok: false, error: noteTooLongWords(ATTENDANCE_LIMITS.lineNote) };
-    return { ok: true, value: { kind: "lineNote", uid, text } };
+    const note = parseNote(raw.text);
+    return note.ok ? { ok: true, value: { kind: "lineNote", uid, text: note.text } } : note;
   }
-  if (!isLineAnswer(raw.answer)) return { ok: false, error: "answer must be one of: here, late, left-early, online, told-us, no-word." };
-  const answer = raw.answer;
+  // `answer: null` clears the line, back to no answer.
+  if (raw.answer !== null && !isLineAnswer(raw.answer)) return { ok: false, error: "answer must be one of: here, late, left-early, online, told-us, no-word, or null to clear the line." };
+  const answer = raw.answer as LineAnswer | null;
   if (raw.lateBy !== undefined && raw.lateBy !== null && !isLateBy(raw.lateBy)) return { ok: false, error: "lateBy must be 15, 30 or 60." };
   const lateBy = isLateBy(raw.lateBy) ? raw.lateBy : null;
   if (answer === "late" && lateBy === null) return { ok: false, error: LINE_REFUSAL.lateByMissing };
   if (answer !== "late" && lateBy !== null) return { ok: false, error: LINE_REFUSAL.lateByNotLate };
   if (raw.seen !== null && typeof raw.seen !== "string") return { ok: false, error: "seen must be the line's stamp as last seen, or null." };
-  return { ok: true, value: { kind: "line", uid, answer, lateBy, seen: raw.seen as string | null } };
+  // The note on the line, saved with its answer in the same write.
+  let note: string | null = null;
+  if (raw.note !== undefined) {
+    const parsed = parseNote(raw.note);
+    if (!parsed.ok) return parsed;
+    note = parsed.text;
+  }
+  return { ok: true, value: { kind: "line", uid, answer, lateBy, seen: raw.seen as string | null, note } };
 }
 
 /**
@@ -230,7 +248,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
   if (session.cancelled) {
     return NextResponse.json({ error: didNotHappenLine(group.name.trim() || "This group", session.dateKey) }, { status: 409 });
   }
-  if (wanted.kind === "lineNote" && !gated.readsLineNotes) {
+  const writesNote = wanted.kind === "lineNote" || (wanted.kind === "line" && wanted.note !== null);
+  if (writesNote && !gated.readsLineNotes) {
     return NextResponse.json({ error: LINE_REFUSAL.noteNotYours }, { status: 403 });
   }
 
@@ -266,10 +285,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
 
       const heldBefore = firstSave ? (stored.heldOnlineForAll !== null || startsOnline) : stored.heldOnlineForAll !== null;
       const heldAfter = wanted.kind === "heldOnlineForAll" ? wanted.on : heldBefore;
-      const records: Record<string, AttendanceStatus> = {};
+      const records: Record<string, AttendanceStatus | FieldValue> = {};
       const online: Record<string, boolean | FieldValue> = {};
       const lateBy: Record<string, LateBy | FieldValue> = {};
-      const stamps: Record<string, { byUid: string; at: Date; how: ReturnType<typeof setterHow> }> = {};
+      const stamps: Record<string, { byUid: string; at: Date; how: ReturnType<typeof setterHow> } | FieldValue> = {};
       const notes: Record<string, { text: string; byUid: string; at: Date } | FieldValue> = {};
       let changedLines = 0;
 
@@ -292,14 +311,30 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
         cameMarks.push(mark);
         return movedLine;
       };
+      /** One line cleared, back to no answer: its mark, where they were, how late and who set it go. */
+      const clearLine = (uid: string) => {
+        const has = (field: string) => Object.hasOwn((data[field] ?? {}) as object, uid);
+        if (has("records")) records[uid] = FieldValue.delete();
+        if (has(ONLINE)) online[uid] = FieldValue.delete();
+        if (has(LATE_BY)) lateBy[uid] = FieldValue.delete();
+        if (has(SET_BY)) stamps[uid] = FieldValue.delete();
+      };
+      /** The note on one line: written, or taken away by empty words. */
+      const writeNote = (uid: string, text: string) => {
+        if (text) notes[uid] = { text, byUid: actor.uid, at: now };
+        else if (Object.hasOwn((data[LINE_NOTES] ?? {}) as object, uid)) notes[uid] = FieldValue.delete();
+      };
 
       if (wanted.kind === "line") {
         if (lineMovedOn(wanted.seen, stored.setBy[wanted.uid], isAdmin)) throw new MovedOnError(lineNowOf(stored, wanted.uid, isAdmin));
-        const target = storedOf(wanted.answer, wanted.lateBy, heldAfter);
-        writeLine(wanted.uid, target.mark, target.online, target.lateBy);
+        if (wanted.answer === null) clearLine(wanted.uid);
+        else {
+          const target = storedOf(wanted.answer, wanted.lateBy, heldAfter);
+          writeLine(wanted.uid, target.mark, target.online, target.lateBy);
+        }
+        if (wanted.note !== null) writeNote(wanted.uid, wanted.note);
       } else if (wanted.kind === "lineNote") {
-        if (wanted.text) notes[wanted.uid] = { text: wanted.text, byUid: actor.uid, at: now };
-        else if (Object.hasOwn((data[LINE_NOTES] ?? {}) as object, wanted.uid)) notes[wanted.uid] = FieldValue.delete();
+        writeNote(wanted.uid, wanted.text);
       } else if (wanted.kind === "heldOnlineForAll") {
         // Every line that says the person came follows the switch; nobody's
         // answer or stamp moves with it: who switched it, and when, is kept
@@ -320,6 +355,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
       }
 
       const keys = new Set([...Object.keys((data.records ?? {}) as object), ...Object.keys(records)]);
+      for (const [uid, mark] of Object.entries(records)) if (typeof mark !== "string") keys.delete(uid);
       if (keys.size > ATTENDANCE_LIMITS.maxRecords) throw new FullError();
 
       // TAKEN IN A FACILITATOR'S PLACE, as the register's own save takes it.
@@ -387,11 +423,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
       const key = session.sessionKey;
       if (wanted.kind === "line") {
         const by = wanted.answer === "late" ? wanted.lateBy : null;
-        const moved = Boolean(stamps[wanted.uid]);
+        const stamp = stamps[wanted.uid];
+        const seen = wanted.answer === null ? null : stamp ? now.toISOString() : seenOf(stored.setBy[wanted.uid], isAdmin);
         result = {
           ok: true,
           sessionKey: key,
-          line: { uid: wanted.uid, answer: wanted.answer, lateBy: by, seen: moved ? now.toISOString() : seenOf(stored.setBy[wanted.uid], isAdmin) },
+          line: { uid: wanted.uid, answer: wanted.answer, lateBy: by, seen },
+          ...(wanted.note !== null ? { lineNote: { uid: wanted.uid, text: wanted.note, at: wanted.note ? now.toISOString() : null } } : {}),
         };
       } else if (wanted.kind === "lineNote") {
         result = { ok: true, sessionKey: key, lineNote: { uid: wanted.uid, text: wanted.text, at: wanted.text ? now.toISOString() : null } };

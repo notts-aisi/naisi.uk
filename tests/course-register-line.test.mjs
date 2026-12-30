@@ -283,7 +283,7 @@ describe("4. held online for everybody, and everyone else is here", () => {
     const got = await getRegister("fern");
     assert.equal(got.status, 200, JSON.stringify(got.body));
     assert.deepEqual(got.body.shape, { w01: 2 });
-    assert.deepEqual(got.body.elsewhere, { w01: { gwen: { groupName: "Spring Thursdays", dateKey: "2027-02-11" } } });
+    assert.deepEqual(got.body.elsewhere, { w01: { gwen: { groupName: "Spring Thursdays", dateKey: "2027-02-11", went: false } } });
     const pressed = await line("fern", { everyoneElse: true });
     assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
     assert.equal(pressed.body.set, 1);
@@ -353,6 +353,71 @@ describe("6. corrections carry how late", () => {
   });
 });
 
+describe("8. what the register's page asks of the route", () => {
+  test("a line is cleared back to no answer by whoever sets it, with the same stale check; its how late and stamp go with it", async () => {
+    at(DURING_TUESDAY);
+    const late = await tap("fern", "mo", "late", null, 30);
+    assert.equal(late.status, 200);
+    const stale = await tap("tess", "mo", null, null);
+    assert.equal(stale.status, 409, "a clear that did not see the line is refused");
+    assert.equal(read(W1).records.mo, "late", "and writes nothing");
+    const cleared = await tap("tess", "mo", null, late.body.line.seen);
+    assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
+    assert.deepEqual(cleared.body.line, { uid: "mo", answer: null, lateBy: null, seen: null });
+    const doc = read(W1);
+    for (const field of ["records", "lateBy", "online", "setBy"]) assert.equal(Object.hasOwn(doc[field] ?? {}, "mo"), false, field);
+    assert.equal((await tap("fern", "mo", "here", null)).status, 200, "the cleared line is set again from no stamp");
+    assert.equal((await tap("fern", "mo", null, null, 15)).status, 400, "how late beside a clear is refused");
+  });
+
+  test("an answer and its note are saved in one write, or neither is", async () => {
+    at(DURING_TUESDAY);
+    const both = await line("fern", { line: { uid: "mo", answer: "late", lateBy: 15, seen: null, note: "Came straight from a lecture." } });
+    assert.equal(both.status, 200, JSON.stringify(both.body));
+    assert.deepEqual(both.body.lineNote, { uid: "mo", text: "Came straight from a lecture.", at: DURING_TUESDAY.toISOString() });
+    let doc = read(W1);
+    assert.deepEqual([doc.records.mo, doc.lateBy.mo, doc.lineNotes.mo.text, doc.lineNotes.mo.byUid], ["late", 15, "Came straight from a lecture.", "fern"]);
+    const before = JSON.stringify(read(W1));
+    const stale = await line("fern", { line: { uid: "mo", answer: "here", seen: null, note: "Changed my mind." } });
+    assert.equal(stale.status, 409);
+    assert.equal(JSON.stringify(read(W1)), before, "a refused answer saves no note either");
+    const track = await line("rhea", { line: { uid: "gwen", answer: "here", seen: null, note: "A note." } });
+    assert.equal(track.status, 403, "a run's track lead sets lines and writes no note, so neither is saved");
+    doc = read(W1);
+    assert.equal(Object.hasOwn(doc.records, "gwen"), false);
+    const withoutNote = await line("fern", { line: { uid: "mo", answer: "here", seen: both.body.line.seen } });
+    assert.equal(withoutNote.status, 200);
+    assert.equal(Object.hasOwn(withoutNote.body, "lineNote"), false);
+    assert.equal(read(W1).lineNotes.mo.text, "Came straight from a lecture.", "an answer sent with no note leaves the note as it was");
+    const emptied = await line("fern", { line: { uid: "mo", answer: "here", seen: withoutNote.body.line.seen, note: "" } });
+    assert.equal(emptied.status, 200);
+    assert.equal(Object.hasOwn(read(W1).lineNotes, "mo"), false, "empty words take the note away");
+  });
+
+  test("where somebody else is going covers an earlier session too, and says once they were marked there", async () => {
+    at(MONDAY);
+    world.db.poke(`courseEnrolments/${SPRING}__paula`, { visits: [{ weekNumber: 1, groupId: TUESDAYS, arrangedByUid: "zach", arrangedAt: MONDAY }] });
+    const before = await getRegister("kai", THURSDAYS);
+    assert.equal(before.status, 200, JSON.stringify(before.body));
+    assert.deepEqual(before.body.elsewhere, { w01: { paula: { groupName: "Spring Tuesdays", dateKey: "2027-02-09", went: false } } });
+    at(DURING_TUESDAY);
+    assert.equal((await tap("fern", "paula", "here", null)).status, 200, "the host's facilitator marks the visitor");
+    const after = await getRegister("kai", THURSDAYS);
+    assert.deepEqual(after.body.elsewhere, { w01: { paula: { groupName: "Spring Tuesdays", dateKey: "2027-02-09", went: true } } });
+  });
+
+  test("who reads a note on a line: the course's lead by first name, and the person given the session while it is theirs", async () => {
+    at(MONDAY);
+    const plain = await getRegister("fern");
+    assert.deepEqual(plain.body.noteReaders, { w01: { leads: ["Tess"], given: null } });
+    await fourMoreStates({ world, call, courseRoute }, (ms) => mock.timers.setTime(ms));
+    const given = await getRegister("fern");
+    assert.deepEqual(given.body.noteReaders.w01, { leads: ["Tess"], given: "Iris" });
+    const track = await getRegister("rhea");
+    assert.equal(Object.hasOwn(track.body, "noteReaders"), false, "sent only with the notes, to a reader of them");
+  });
+});
+
 describe("7. a register of the older combined form", () => {
   test("is refused by the line route in one sentence, before its body is read, and nothing is written", async () => {
     const before = JSON.stringify(w.everything());
@@ -363,7 +428,7 @@ describe("7. a register of the older combined form", () => {
     assert.equal(JSON.stringify(w.everything()), before);
     const got = await getRegister("zach", B);
     assert.equal(got.status, 200);
-    for (const key of ["shape", "lateBy", "lineNotes", "heldOnlineForAll", "elsewhere", "running"]) {
+    for (const key of ["shape", "lateBy", "lineNotes", "noteReaders", "heldOnlineForAll", "elsewhere", "running"]) {
       assert.equal(Object.hasOwn(got.body, key), false, `an older register's answer has no ${key}`);
     }
     assert.equal(RUN.agi !== SPRING, true);

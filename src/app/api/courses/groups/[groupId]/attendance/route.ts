@@ -94,6 +94,8 @@ import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/regi
 import { registerLineExtras, type AwayHost, type RegisterLineExtras } from "@/lib/courses/registerLine/view";
 import { INTAKE_REGISTER_SHAPE, LATE_BY, registerIsTaken } from "@/lib/firestore/courseAttendance";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
+import { firstNameOfUser, readRunLead } from "@/lib/courses/programmeLead";
+import { coverIsLive } from "@/lib/courses/registerCover/model";
 
 /**
  * THE ATTENDANCE REGISTER for one group: the whole grid on GET, one session's
@@ -824,6 +826,7 @@ async function lineExtrasFor(
     members: RegisterMember[];
     awayHosts: ReadonlyMap<string, Array<{ weekNumber: number; groupId: string }>> | undefined;
     readsLineNotes: boolean;
+    now: Date;
   },
 ): Promise<RegisterLineExtras | null> {
   const { runId, run, group, columns, registerBySessionKey } = input;
@@ -847,7 +850,9 @@ async function lineExtrasFor(
     }
   }
   if (!stored && !intake) return null;
-  // Where each row away goes, read only for the weeks of the new kind's columns.
+  // Where each row away goes, read only for the weeks of the new kind's
+  // columns, and that session's own register, for whether it records them
+  // as having come.
   const hostIds = [...new Set([...(input.awayHosts?.values() ?? [])].flat().map((each) => each.groupId))].filter(isAddressableId);
   const hosts = new Map<string, CourseGroupDoc>();
   if (hostIds.length > 0) {
@@ -855,15 +860,37 @@ async function lineExtrasFor(
       if (snap.exists) hosts.set(snap.id, normalizeCourseGroup(snap.id, snap.data() ?? {}));
     }
   }
-  const hostOf = (uid: string, weekNumber: number): AwayHost | null => {
+  const hostSessionOf = (uid: string, weekNumber: number): { host: CourseGroupDoc; at: ResolvedSession } | null => {
     const groupId = input.awayHosts?.get(uid)?.find((each) => each.weekNumber === weekNumber)?.groupId;
     const host = groupId ? hosts.get(groupId) : undefined;
     const at = host ? resolveSessions(run, host).find((each) => each.weekNumber === weekNumber) : undefined;
-    if (!host || !at) return null;
-    return { groupName: host.name.trim(), dateKey: at.dateKey, startsAt: sessionInstants(at).startsAt };
+    return host && at ? { host, at } : null;
   };
+  const hostRegisterIds = new Set<string>();
+  for (const column of columns) {
+    for (const [uid] of input.awayHosts ?? []) {
+      const where = hostSessionOf(uid, column.weekNumber);
+      if (where) hostRegisterIds.add(attendanceDocId(runId, where.host.id, where.at.weekNumber, where.at.occurrence));
+    }
+  }
+  const hostRegisters = new Map<string, CourseAttendanceDoc>();
+  if (hostRegisterIds.size > 0) {
+    for (const snap of await db.getAll(...[...hostRegisterIds].map((id) => db.collection("courseAttendance").doc(id)))) {
+      if (snap.exists) hostRegisters.set(snap.id, normalizeCourseAttendance(snap.id, snap.data() ?? {}));
+    }
+  }
+  const hostOf = (uid: string, weekNumber: number): AwayHost | null => {
+    const where = hostSessionOf(uid, weekNumber);
+    if (!where) return null;
+    const there = hostRegisters.get(attendanceDocId(runId, where.host.id, where.at.weekNumber, where.at.occurrence));
+    return { groupName: where.host.name.trim(), dateKey: where.at.dateKey, went: cameBy(there?.records[uid]) };
+  };
+  // Who reads a note on a line, beside the facilitators and the admins: the
+  // course's lead, and the person given each session while it is theirs, by
+  // first name. Read only for a reader of the notes.
+  const readers = input.readsLineNotes ? await noteReadersFor(db, { runId, group, registers: registerBySessionKey, now: input.now }) : null;
   return registerLineExtras({
-    columns: columns.map((column) => ({ sessionKey: column.sessionKey, weekNumber: column.weekNumber, startsAt: sessionInstants(column).startsAt, dateKey: column.dateKey })),
+    columns: columns.map((column) => ({ sessionKey: column.sessionKey, weekNumber: column.weekNumber })),
     registers: registerBySessionKey,
     untaken,
     intakesCourse: intake !== null,
@@ -876,7 +903,42 @@ async function lineExtrasFor(
       return holdsOnline || (column !== undefined && sessionHeldOnline(group, column));
     },
     hostOf,
+    leadFirstNames: readers?.leads ?? [],
+    givenFirstName: (sessionKey) => readers?.given.get(sessionKey) ?? null,
   });
+}
+
+/**
+ * WHO READS A NOTE ON A LINE, BY FIRST NAME, beside the group's facilitators
+ * and the admins: the course's lead (`readRunLead`, while they stand), and
+ * for each session given to somebody who is not one of the group's
+ * facilitators, that person while the session is theirs. First names only,
+ * never an address. A failed read of the lead names nobody.
+ */
+async function noteReadersFor(
+  db: FirebaseFirestore.Firestore,
+  input: { runId: string; group: CourseGroupDoc; registers: ReadonlyMap<string, CourseAttendanceDoc>; now: Date },
+): Promise<{ leads: string[]; given: Map<string, string> }> {
+  const givenBy = new Map<string, string>();
+  for (const [sessionKey, register] of input.registers) {
+    const cover = register.cover;
+    if (cover?.kind !== "given" || !coverIsLive(cover, input.now) || input.group.facilitatorUids.includes(cover.byUid)) continue;
+    if (isAddressableId(cover.byUid)) givenBy.set(sessionKey, cover.byUid);
+  }
+  const uids = [...new Set(givenBy.values())];
+  const [lead, snaps] = await Promise.all([
+    readRunLead(db, input.runId).catch((err) => {
+      console.error("[attendance] could not read the run's lead", input.runId, err instanceof Error ? err.message : String(err));
+      return null;
+    }),
+    uids.length > 0 ? db.getAll(...uids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
+  ]);
+  const firstNames = new Map(snaps.filter((snap) => snap.exists).map((snap) => [snap.id, firstNameOfUser((snap.data() ?? {}) as Record<string, unknown>)]));
+  const given = new Map<string, string>();
+  for (const [sessionKey, uid] of givenBy) {
+    if (uid !== lead?.uid) given.set(sessionKey, firstNames.get(uid) ?? "");
+  }
+  return { leads: lead ? [lead.firstName] : [], given };
 }
 
 export async function GET(
@@ -1208,7 +1270,7 @@ export async function GET(
   // readers alone), held online for everybody, who has a place at a later
   // session that week and who runs the session. Absent for every other
   // register, whose answer is as it was (`src/lib/courses/registerLine/view.ts`).
-  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, readsLineNotes: gated.readsLineNotes });
+  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, readsLineNotes: gated.readsLineNotes, now });
 
   const payload: AttendancePayload = {
     group: { id: group.id, name: group.name },

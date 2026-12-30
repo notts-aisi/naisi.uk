@@ -21,9 +21,15 @@ import { lateByOf, rowsDueIn, rowsElsewhereIn, runningUids, type DueRow } from "
  *    for everybody; `at` null for a column not taken yet that its first save
  *    will switch on (the intake holds its sessions online, or the session is
  *    online for everybody).
- *  - `elsewhere`: each row with a place at a later session that week, with
- *    that group's name and day, for the line to say where they are going.
+ *  - `elsewhere`: each row with a place at another session that week,
+ *    earlier or later, with that group's name and day, and whether that
+ *    session's own register records them as having come (`went`), for the
+ *    line to say where they are going, or that they went there instead.
  *  - `running`: the rows counted as here because they run the session.
+ *  - `noteReaders`: who reads a note on a line of this session, beside the
+ *    group's facilitators and the admins (said by role): the course's lead
+ *    or leads, and the person given this session to run while it is theirs,
+ *    by first name. Sent with `lineNotes`, to a reader of them alone.
  *
  * Pure: the GET hands it the registers, the rows and where each row away is
  * going.
@@ -32,22 +38,27 @@ export type RegisterLineExtras = {
   shape: Record<string, 2>;
   lateBy: Record<string, Record<string, LateBy>>;
   lineNotes?: Record<string, Record<string, { text: string; at: string }>>;
+  noteReaders?: Record<string, NoteReaders>;
   heldOnlineForAll: Record<string, { at: string | null }>;
-  elsewhere: Record<string, Record<string, { groupName: string; dateKey: string }>>;
+  elsewhere: Record<string, Record<string, Elsewhere>>;
   running: Record<string, string[]>;
 };
 
+/** Where a row with a place at another session that week is going, and whether that session's register records them as having come. */
+export type Elsewhere = { groupName: string; dateKey: string; went: boolean };
+
+/**
+ * Who reads a note on a line of one session, beside the group's
+ * facilitators and the admins: the course's lead or leads, and the person
+ * given the session, by first name ("" for an account with no name).
+ */
+export type NoteReaders = { leads: string[]; given: string | null };
+
 /** One column as these extras need it. */
-export type ExtrasColumn = { sessionKey: string; weekNumber: number; startsAt: Date | null; dateKey: string };
+export type ExtrasColumn = { sessionKey: string; weekNumber: number };
 
-/** Where a row away in one week is going: the host group's name, and its session's day and start. */
-export type AwayHost = { groupName: string; dateKey: string; startsAt: Date | null };
-
-/** Whether a host's session is later than this one: by its start, or by its day when either has no time. */
-function later(host: AwayHost, column: ExtrasColumn): boolean {
-  if (host.startsAt && column.startsAt) return host.startsAt.getTime() > column.startsAt.getTime();
-  return host.dateKey !== "" && column.dateKey !== "" && host.dateKey > column.dateKey;
-}
+/** Where a row away in one week is going: the host group's name, its session's day, and whether its register records them as having come. */
+export type AwayHost = Elsewhere;
 
 export function registerLineExtras(input: {
   columns: readonly ExtrasColumn[];
@@ -64,9 +75,16 @@ export function registerLineExtras(input: {
   startsOnline: (sessionKey: string) => boolean;
   /** Where a row away in a week is going, or null when it cannot be said. */
   hostOf: (uid: string, weekNumber: number) => AwayHost | null;
+  /** The course's lead or leads by first name, who read every session's notes. */
+  leadFirstNames: readonly string[];
+  /** The first name of the person given this session to run while it is theirs, or null. */
+  givenFirstName: (sessionKey: string) => string | null;
 }): RegisterLineExtras | null {
   const out: RegisterLineExtras = { shape: {}, lateBy: {}, heldOnlineForAll: {}, elsewhere: {}, running: {} };
-  if (input.readsLineNotes) out.lineNotes = {};
+  if (input.readsLineNotes) {
+    out.lineNotes = {};
+    out.noteReaders = {};
+  }
   const rowUids = new Set(input.rows.map((row) => row.uid));
   for (const column of input.columns) {
     const register = input.registers.get(column.sessionKey) ?? null;
@@ -83,12 +101,13 @@ export function registerLineExtras(input: {
       cover: register?.cover ?? null,
     });
     if (running.size > 0) out.running[key] = due.map((row) => row.uid).filter((uid) => running.has(uid));
-    const away: Record<string, { groupName: string; dateKey: string }> = {};
+    const away: Record<string, Elsewhere> = {};
     for (const row of rowsElsewhereIn(input.rows, column.weekNumber)) {
       const host = input.hostOf(row.uid, column.weekNumber);
-      if (host && later(host, column)) away[row.uid] = { groupName: host.groupName, dateKey: host.dateKey };
+      if (host) away[row.uid] = { groupName: host.groupName, dateKey: host.dateKey, went: host.went };
     }
     if (Object.keys(away).length > 0) out.elsewhere[key] = away;
+    if (out.noteReaders) out.noteReaders[key] = { leads: [...input.leadFirstNames], given: input.givenFirstName(key) };
     if (register?.shape !== INTAKE_REGISTER_SHAPE && input.startsOnline(key)) out.heldOnlineForAll[key] = { at: null };
     if (!register) continue;
     const late: Record<string, LateBy> = {};

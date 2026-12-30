@@ -2969,12 +2969,18 @@ export const ROUTES = {
         // Late line, the notes on lines (to their readers alone, `readsLineNotes`:
         // the group's facilitators, somebody given the session, the course's lead
         // and admins; the key is absent for anybody else), held online for
-        // everybody, who has a place at a later session that week, and who runs
+        // everybody, who has a place at another session that week and whether
+        // that session's register records them as having come, and who runs
         // the session. Rows only; nobody else's, and absent from the answer about
         // any other register (tests/course-register-line.test.mjs).
         "shape",
         "lateBy",
         "lineNotes",
+        // Beside the notes and to their readers alone: who else reads a note on
+        // a line of each such session, by first name (the course's lead, and
+        // the person given that session while it is theirs); the group's
+        // facilitators and the admins are said by role and named nowhere here.
+        "noteReaders",
         "heldOnlineForAll",
         "elsewhere",
         "running",
@@ -3002,7 +3008,9 @@ export const ROUTES = {
       expect: adminOnly(404),
       // One of four saves, each answering its own key beside `ok` and
       // `sessionKey`: the line as it now stands (`line`: its answer, how late
-      // and its stamp), the note on a line (`lineNote`, to its readers alone),
+      // and its stamp, all null once cleared; with `lineNote` beside it when
+      // its note was saved in the same body), the note on a line (`lineNote`,
+      // to its readers alone),
       // whether it is held online for everybody (`heldOnlineForAll`), or how
       // many lines everyone else is here set and when (`set`, `at`). A save
       // whose line moved on answers 409 with `line` beside the sentence. Each

@@ -5259,7 +5259,7 @@ Everything is on the register document that already exists (`courseAttendance/{r
 
 ### Who saves and reads what
 
-The route is `POST /api/courses/groups/[groupId]/attendance/line`, behind the register's own gate (the group's live facilitators, somebody given that session while it holds, the people leading the programme and admins), and the view-as guard first. Each body saves one thing: `{ sessionKey, line: { uid, answer, lateBy?, seen } }`, `{ sessionKey, lineNote: { uid, text } }`, `{ sessionKey, heldOnlineForAll }` or `{ sessionKey, everyoneElse: true }`.
+The route is `POST /api/courses/groups/[groupId]/attendance/line`, behind the register's own gate (the group's live facilitators, somebody given that session while it holds, the people leading the programme and admins), and the view-as guard first. Each body saves one thing: `{ sessionKey, line: { uid, answer, lateBy?, seen, note? } }`, `{ sessionKey, lineNote: { uid, text } }`, `{ sessionKey, heldOnlineForAll }` or `{ sessionKey, everyoneElse: true }`. A line's `answer: null` clears it back to no answer (its mark, where they were, how late and its stamp go), with the same stale check. A `note` beside the answer is saved in the same write as it, so the two land together or neither does.
 
 - The rows a save may name are the caller's register rows: somebody asked to accept their group and not yet accepted is a row for the course's lead and admins only.
 - Every one of the six answers, "Not here: told us beforehand" included, is set by everybody who takes the register. The older rule (only an admin or the programme's lead marks excused) stays for every older register.
@@ -5270,7 +5270,7 @@ The route is `POST /api/courses/groups/[groupId]/attendance/line`, behind the re
 ### What counts as set, Everyone else is here, and Finish
 
 - A line with a mark is set. A line with no mark also counts as set when the person said on the site they are joining online (it reads as Joined online), or when they run the session and hold a place in the group (one of its facilitators the register does not record as not there, or the person given the session; it reads as "Counted as here").
-- "Everyone else is here" writes Here (online while held online for everybody, or when the person said they are joining online) on every line due at the session that is not set, and writes the counted lines as what they count as. Somebody with a place at another group's session that week is not a line here: the register's GET names where they are going (`elsewhere`) and nothing sets them.
+- "Everyone else is here" writes Here (online while held online for everybody, or when the person said they are joining online) on every line due at the session that is not set, and writes the counted lines as what they count as. Somebody with a place at another group's session that week is not a line here: the register's GET names where they are going (`elsewhere`, for that session earlier or later in the week, with `went` once that session's own register records them as having come).
 - Finish is the push, stamping what it always stamped. On a register of an intake's course it is refused with "{n} lines to set." while a line due at the session is not set, counted among the rows the presser may set, and it writes the counted lines as marks in the same write, so a finished register stores every line. What Finish emails is the push's own decision, as before.
 
 ### Corrections
@@ -5279,7 +5279,7 @@ A facilitator's request, the lead's or an admin's correction of a line and an ap
 
 ### What the GET adds
 
-Only while a column is of the new kind, so the answer about every other register is as it was: `shape`, `lateBy`, `lineNotes` (to its readers alone), `heldOnlineForAll` (`at` null for a column not taken yet that its first save will switch on), `elsewhere` and `running`.
+Only while a column is of the new kind, so the answer about every other register is as it was: `shape`, `lateBy`, `lineNotes` (to its readers alone), `heldOnlineForAll` (`at` null for a column not taken yet that its first save will switch on), `elsewhere` and `running`. With `lineNotes`, to the same readers, `noteReaders`: for each such session, who else reads a note on a line by first name (the course's lead, and the person given that session while it is theirs); the group's facilitators and the admins are said by role.
 
 ### Not here
 
