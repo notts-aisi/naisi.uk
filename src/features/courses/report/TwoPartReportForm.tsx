@@ -42,8 +42,11 @@ import styles from "./twoPartReport.module.css";
  *
  * Every box is the browser's own (`defaultChecked`, `defaultValue`), read
  * from the form when a button is pressed, and both parts stay in the page
- * (one hidden), so nothing typed is lost going back and forth. The buttons
- * wait for the page's script. The route asks again on every press.
+ * (one hidden), so nothing typed is lost going back and forth; a note box
+ * stays in the page (hidden) when its person's last choice is unticked, so
+ * ticking again brings back what was typed, and no note is sent for a person
+ * with no choice. On each switch, focus goes to the new part's heading. The
+ * buttons wait for the page's script. The route asks again on every press.
  */
 
 type Part = "people" | "questions";
@@ -60,6 +63,9 @@ export default function TwoPartReportForm({ session, writer }: TwoPartFormProps)
   const hydrated = useHydrated();
   const peopleRef = useRef<HTMLFormElement>(null);
   const questionsRef = useRef<HTMLFormElement>(null);
+  const peopleHeadRef = useRef<HTMLHeadingElement>(null);
+  const questionsHeadRef = useRef<HTMLHeadingElement>(null);
+  const switched = useRef(false);
   const uids = session.people.map((person) => person.uid);
   const savedBy = new Map(writer.mentions.map((mention) => [mention.uid, mention]));
 
@@ -76,6 +82,18 @@ export default function TwoPartReportForm({ session, writer }: TwoPartFormProps)
   useEffect(() => {
     if (peopleRef.current) setChosen(chosenIn(peopleRef.current, session.people.map((person) => person.uid)));
   }, [session.people]);
+
+  // The pressed button sits in the part that is now hidden: take focus to the
+  // new part's heading, so a keyboard or a screen reader starts there.
+  useEffect(() => {
+    if (!switched.current) return;
+    (part === "people" ? peopleHeadRef : questionsHeadRef).current?.focus();
+  }, [part]);
+
+  function switchTo(next: Part) {
+    switched.current = true;
+    setPart(next);
+  }
 
   async function put(body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     setBusy(true);
@@ -121,7 +139,7 @@ export default function TwoPartReportForm({ session, writer }: TwoPartFormProps)
         setChosen(new Set());
       }
       setAsking(false);
-      setPart("questions");
+      switchTo("questions");
     }
   }
 
@@ -168,7 +186,7 @@ export default function TwoPartReportForm({ session, writer }: TwoPartFormProps)
           <span className={styles.step}>{TWO_PART_WORDS.step}</span>
           <span className={styles.part}>{TWO_PART_WORDS.partOne}</span>
         </div>
-        <h2 id="report-people-title" className={styles.title}>
+        <h2 id="report-people-title" ref={peopleHeadRef} tabIndex={-1} className={styles.title}>
           {TWO_PART_WORDS.mentionTitle}
         </h2>
         <p className={report.note}>{mentionReadersLine(session.leadFirstNames)}</p>
@@ -229,27 +247,29 @@ export default function TwoPartReportForm({ session, writer }: TwoPartFormProps)
                       ))}
                     </div>
                   </fieldset>
-                  {chosen.has(person.uid) &&
-                    (noteOpen.has(person.uid) ? (
-                      <div className={report.aboutOne}>
-                        <label htmlFor={noteId} className={report.label}>
-                          {TWO_PART_WORDS.noteLabel}
-                        </label>
-                        <Textarea
-                          id={noteId}
-                          name={`note-${person.uid}`}
-                          rows={2}
-                          maxLength={SESSION_REPORT_LIMITS.aboutOne}
-                          defaultValue={saved?.note ?? ""}
-                          aria-describedby={`${noteId}-may-read`}
-                        />
-                        <MayReadLine id={`${noteId}-may-read`} />
-                      </div>
-                    ) : (
+                  {noteOpen.has(person.uid) ? (
+                    // Kept in the page when unticked, so what was typed comes back with a tick.
+                    <div className={report.aboutOne} hidden={!chosen.has(person.uid)}>
+                      <label htmlFor={noteId} className={report.label}>
+                        {TWO_PART_WORDS.noteLabel}
+                      </label>
+                      <Textarea
+                        id={noteId}
+                        name={`note-${person.uid}`}
+                        rows={2}
+                        maxLength={SESSION_REPORT_LIMITS.aboutOne}
+                        defaultValue={saved?.note ?? ""}
+                        aria-describedby={`${noteId}-may-read`}
+                      />
+                      <MayReadLine id={`${noteId}-may-read`} />
+                    </div>
+                  ) : (
+                    chosen.has(person.uid) && (
                       <button type="button" className={styles.addNote} onClick={() => setNoteOpen(new Set([...noteOpen, person.uid]))}>
                         <span aria-hidden="true">+</span> {TWO_PART_WORDS.addNote}
                       </button>
-                    ))}
+                    )
+                  )}
                 </li>
               );
             })}
@@ -272,9 +292,9 @@ export default function TwoPartReportForm({ session, writer }: TwoPartFormProps)
       <form ref={questionsRef} className={report.form} hidden={part !== "questions"} onSubmit={onSend} noValidate aria-labelledby="report-questions-part">
         <div className={styles.head}>
           <span className={styles.step}>{TWO_PART_WORDS.step}</span>
-          <span id="report-questions-part" className={styles.part}>
+          <h2 id="report-questions-part" ref={questionsHeadRef} tabIndex={-1} className={styles.part}>
             {TWO_PART_WORDS.partTwo} · {TWO_PART_WORDS.aboutTwoMinutes}
-          </span>
+          </h2>
         </div>
         <fieldset className={report.question}>
           <legend className={report.legend}>{TWO_PART_WORDS.howTitle}</legend>
@@ -335,7 +355,7 @@ export default function TwoPartReportForm({ session, writer }: TwoPartFormProps)
             </p>
           )}
           {writer.mayNote && (
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => setPart("people")}>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => switchTo("people")}>
               {TWO_PART_WORDS.backToPeople}
             </Button>
           )}

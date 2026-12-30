@@ -699,6 +699,27 @@ describe("5. the pages", () => {
     assert.ok(again.includes("A note, if it helps Skipped both readings this time. Write this as if the person may read it."), again);
   });
 
+  test("the form: focus goes to the new part's heading, the hidden part and an unticked note box are not drawn but keep what was typed, and the choices keep one row", async () => {
+    await put("fern", people([NOT_READ]));
+    const view = await page.loadReportPage(world.courseDb, w.sessionOf("fern"), SPRING, TUESDAYS, "w01", new Date());
+    const html = renderToStaticMarkup(sessionReportPageTree({ view, backHref: "/learn" }));
+    assert.match(html, /<h2 id="report-people-title" tabindex="-1"[^>]*>Anybody to mention\?<\/h2>/);
+    assert.match(html, /<h2 id="report-questions-part" tabindex="-1"[^>]*>Part 2 of 2 · About two minutes<\/h2>/);
+    const form = withoutComments(readFileSync(join(SRC, "features", "courses", "report", "TwoPartReportForm.tsx"), "utf8"));
+    // Every switch goes through the one function that moves focus, and none sets the part directly.
+    assert.equal((form.match(/setPart\(/g) ?? []).length, 1, "a switch that does not move focus");
+    assert.equal((form.match(/switchTo\("(?:people|questions)"\)/g) ?? []).length, 2);
+    assert.match(form, /\(part === "people" \? peopleHeadRef : questionsHeadRef\)\.current\?\.focus\(\);/);
+    // A note box stays in the page while its person has no choice, hidden, so what was typed comes back with a tick.
+    assert.match(form, /\{noteOpen\.has\(person\.uid\) \? \(\s*<div className=\{report\.aboutOne\} hidden=\{!chosen\.has\(person\.uid\)\}>/);
+    assert.match(form, /\.filter\(\(mention\) => mention\.notRead \|\| mention\.stoodOut \|\| mention\.committee\)/, "a note sent for a person with no choice");
+    const css = readFileSync(join(SRC, "features", "courses", "report", "twoPartReport.module.css"), "utf8");
+    assert.match(css, /\.report \[hidden\] \{\s*display: none;\s*\}/, "a hidden part is still drawn: the report's boxes set their own display");
+    assert.doesNotMatch(css, /\.beside \{[^}]*flex: none/, "a long group name can push the row wider");
+    const wraps = [...css.matchAll(/@media \(max-width: ([\d.]+)rem\) \{([^@]*)\}/g)].filter(([, , body]) => /flex-wrap: wrap|grid-template-columns/.test(body) && /\.options \{/.test(body));
+    assert.deepEqual(wraps.map(([, width]) => Number(width)), [19.99], "the three choices wrap above 320px");
+  });
+
   test("a combined form's course keeps the eight questions", async () => {
     at("2026-11-10T19:30:00Z");
     const view = await page.loadReportPage(world.courseDb, w.sessionOf("rahul"), RUN.agi, B, "w02", new Date());

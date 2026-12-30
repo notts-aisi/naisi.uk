@@ -8,6 +8,21 @@
   min-width: 0;
 }
 
+/*
+ * The part not being written, and a note box whose person has no choice
+ * ticked, stay in the page so nothing typed is lost, and are not drawn. The
+ * report's boxes set their own display, which would otherwise draw them.
+ */
+.report [hidden] {
+  display: none;
+}
+
+/* The parts' headings take focus on a switch; they are not controls, so no ring. */
+.title:focus,
+.part:focus {
+  outline: none;
+}
+
 .head {
   display: flex;
   align-items: baseline;
@@ -23,7 +38,11 @@
 }
 
 .part {
+  margin: 0;
+  font-family: inherit;
   font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: inherit;
   color: var(--color-text-muted);
 }
 
@@ -71,26 +90,37 @@
 }
 
 .name {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--text-ui);
   font-weight: 600;
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 
+/* "Online", or "From {group}": wraps inside the row, never widens it. */
 .beside {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
-/* The three choices, side by side; each the report's own pill. */
+/*
+ * The three choices in one row, at phone width too, each as wide as its words
+ * ask; each the report's own pill.
+ */
 .options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   gap: var(--space-2);
 }
 
-.option {
+.options .option {
+  flex: 1 1 auto;
+  min-width: 0;
   justify-content: center;
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3);
@@ -158,11 +188,27 @@
 }
 
 @media (max-width: 36rem) {
-  .options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .options .option {
+    padding: var(--space-2);
+    font-size: var(--text-sm);
   }
 
   .askActions > * {
     flex: 1 1 auto;
+  }
+}
+
+/* A narrow phone: the tick above the words, so a whole word fits in each pill. */
+@media (max-width: 22.5rem) {
+  .options .option {
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+}
+
+/* Only on a screen narrower than 320px do the three choices wrap. */
+@media (max-width: 19.99rem) {
+  .options {
+    flex-wrap: wrap;
   }
 }
