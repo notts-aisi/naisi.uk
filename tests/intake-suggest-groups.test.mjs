@@ -74,6 +74,7 @@ const R = { suggest: await formRoute("programmes", "[programmeId]", "placing", "
 const suggestLib = await made.lib("applications", "intakes", "placing", "suggest.ts");
 const loadLib = await made.lib("applications", "intakes", "placing", "load.ts");
 const boardWords = await made.lib("applications", "intakes", "placing", "words.ts");
+const sizeLib = await made.lib("applications", "intakes", "placing", "size.ts");
 const doorsLib = await made.lib("courses", "groupTimes", "startDoors.ts");
 const { default: AskElsewhere } = await loadTs(join("features", "applications", "groups", "AskElsewhere.tsx"));
 
@@ -675,7 +676,7 @@ describe("3. the route", () => {
     assert.equal(world.mail.length, 0);
   });
 
-  test("an offer naming a group holds one of its places in the suggestion exactly as on the board; one whose person staff seated in another group holds none", async () => {
+  test("an offer naming a group holds one of its places in the suggestion as on the board, by the board's one read; somebody offered a group and seated in another by staff holds a place in that other group and none in the offered one", async () => {
     const OFFER_A = { id: G.mon, name: "Group A", when: "Mondays, 10am to 12pm", campus: "University Park", room: "Room 3", firstSession: "2027-02-15" };
     const offered = (uid) => sentApp(uid, { reply: null, result: { ...sentApp(uid).result, group: OFFER_A } });
     reset(
@@ -688,6 +689,9 @@ describe("3. the route", () => {
         [`courseEnrolments/${SPRING}__hal`]: { runId: SPRING, uid: "hal", courseId: "c", groupId: G.sun, status: "active", role: "learner" },
       }),
     );
+    // Hal's application, read alone, is still an open offer naming Group A: only Hal's seat in Group B says otherwise.
+    assert.equal(sizeLib.openOfferGroupOf(offered("hal")), G.mon);
+    assert.equal(sizeLib.openOfferGroupOf(offered("hal"), G.sun), null);
     const actor = made.sessionOf("tess");
     const suggested = await suggestLib.readSuggestedGroups(world.db, actor, TERM, INTAKE);
     const board = await loadLib.loadPlacingBoard(world.db, actor, TERM, INTAKE, "all");
@@ -695,6 +699,10 @@ describe("3. the route", () => {
     assert.equal(board.status, "ok");
     const byId = Object.fromEntries(suggested.plan.groups.filter((each) => each.id).map((each) => [each.id, each]));
     assert.deepEqual([byId[G.mon].offers, byId[G.sun].offers], [1, 0], "Gus's offer is one of Group A's places; Hal's is none of them");
+    assert.deepEqual([byId[G.mon].memberUids, byId[G.sun].memberUids], [["kit"], ["hal"]], "Hal holds a place in Group B, where staff seated them");
+    assert.deepEqual([byId[G.mon].count, byId[G.sun].count], [1, 1]);
+    assert.ok(!suggested.plan.groups.some((each) => each.adds.some((seat) => seat.uid === "hal")), "Hal is not placed again");
+    assert.ok(!suggested.plan.leftOut.some((each) => each.uid === "hal"), "nor listed as left");
     for (const id of [G.mon, G.sun]) {
       const shownOnBoard = board.view.groups[id];
       assert.deepEqual([byId[id].count, byId[id].size], [shownOnBoard.count, shownOnBoard.size], id);
