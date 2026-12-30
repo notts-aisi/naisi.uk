@@ -1,5 +1,6 @@
 import { blockMinutes, takesTime, type WeekBlock } from "../weekBlocks/model";
 import { wholeMinutesOf } from "../weekBlocks/sections";
+import { MISSING_SHORT } from "../weeksTab/outlineWords";
 import { NOT_READY } from "../weekReady";
 import { blockById, railOf } from "./outline";
 import { READY_WORDS, type TimedKind } from "./words/ready";
@@ -21,12 +22,14 @@ import { READY_WORDS, type TimedKind } from "./words/ready";
  *    rail still marks it "No minutes yet".
  *
  * Each thing names the block "Go to it" chooses: the written answer, or the
- * first block of the section that takes time and has no minutes.
+ * first block of the section that takes time and has no minutes. Each also
+ * carries its short words ("minutes in section 4"), built here beside the
+ * long ones, for the Weeks tab's outline ("2 things missing: …").
  *
  * Pure: no reads, no clock.
  */
 
-export type MissingThing = { blockId: string; words: string };
+export type MissingThing = { blockId: string; words: string; short: string };
 
 /** Everything the week as typed still lacks, in the rail's order; none for a week that lacks nothing. */
 export function missingOf(blocks: readonly WeekBlock[]): MissingThing[] {
@@ -42,13 +45,25 @@ export function missingOf(blocks: readonly WeekBlock[]): MissingThing[] {
       // Nothing in it takes time: nothing in it needs minutes.
       if (!without) continue;
       const none = timed.every((child) => blockMinutes(child) === null);
-      out.push({ blockId: without.id, words: none ? READY_WORDS.sectionNoMinutes(row.number) : READY_WORDS.sectionBlockNoMinutes(row.number, without.type as TimedKind) });
+      out.push(
+        none
+          ? { blockId: without.id, words: READY_WORDS.sectionNoMinutes(row.number), short: MISSING_SHORT.sectionNoMinutes(row.number) }
+          : {
+              blockId: without.id,
+              words: READY_WORDS.sectionBlockNoMinutes(row.number, without.type as TimedKind),
+              short: MISSING_SHORT.sectionBlockNoMinutes(row.number, without.type as TimedKind),
+            },
+      );
       continue;
     }
     if (row.kind !== "block") continue;
     if (!row.inSection) section = null;
     if (row.missing === null) continue;
-    out.push({ blockId: row.blockId, words: section !== null ? READY_WORDS.sectionNoQuestion(section) : READY_WORDS.noQuestion });
+    out.push(
+      section !== null
+        ? { blockId: row.blockId, words: READY_WORDS.sectionNoQuestion(section), short: MISSING_SHORT.sectionNoQuestion(section) }
+        : { blockId: row.blockId, words: READY_WORDS.noQuestion, short: MISSING_SHORT.noQuestion },
+    );
   }
   return out;
 }

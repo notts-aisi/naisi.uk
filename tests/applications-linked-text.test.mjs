@@ -1281,6 +1281,26 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/weeks/outline/OutlineHead.tsx",
+    {
+      built: ["copyWeeksPath(roundId, programmeId)"],
+      from: "the Weeks tab's own copy page (src/lib/courses/weeksTab/paths.ts), made from the form's and the intake's ids, each encoded, behind Start from another term. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/weeks/outline/OutlineWeeks.tsx",
+    {
+      built: [
+        "editWeekPath(tab.runId, week.weekId)",
+        "editWeekPath(tab.runId, week.weekId)",
+        "weekNotesPath(roundId, programmeId, week.weekId)",
+        "weekReviewPath(roundId, programmeId, week.weekId)",
+        "weeksPath(roundId, programmeId, week.weekId)",
+      ],
+      from: "the Weeks tab's own paths (src/lib/courses/weeksTab/paths.ts), made from the form's and the intake's ids and a week's document id, each encoded, and the week editor's address (src/lib/courses/weekEditor/paths.ts), made from the run's id the tab read and the week's document id, each encoded, behind Edit and Read it alike. Nothing anybody typed",
+    },
+  ],
+  [
     "src/features/applications/pitches/ProgrammePitches.tsx",
     {
       built: ["weeksPath(view.roundId, view.programmeId)"],

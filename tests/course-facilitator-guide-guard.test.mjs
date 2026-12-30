@@ -157,7 +157,7 @@ const READERS = {
   },
   "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/page.tsx": {
     gate: "facilitatorGuideWriter(",
-    why: "a programme's Weeks tab, for its lead and admins: for an admin alone, whether the course's Handbook and Printables are loaded, by title and the day each was saved, read behind facilitatorGuideWriter for this course, so Course documents can offer each one's loader; the lead is read nothing",
+    why: "a programme's Weeks tab, for its lead and admins: for an admin alone, whether the course's Handbook and Printables are loaded, by title and the day each was saved, read behind facilitatorGuideWriter for this course, so Course documents can offer each one's loader, and on an intake's outline which weeks' session plans are loaded, from the guide's index of titles behind facilitatorGuideReader once the writer's gate has admitted them; the lead is read nothing",
   },
   "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/page.tsx": {
     gate: "facilitatorGuideReader(",
