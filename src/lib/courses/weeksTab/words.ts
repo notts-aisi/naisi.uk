@@ -282,3 +282,16 @@ export function documentLine(whose: "run" | "course", loaded: boolean, loadedOn:
 }
 export const DOCUMENT_LOAD = "Load";
 export const DOCUMENT_REPLACE = "Replace";
+
+/**
+ * Beside Mark ready, on a course of a per-course term, while the week is not
+ * marked ready: the groups whose email about this week would go at the
+ * scheduler's next check once it is (the weekly email is held for a week not
+ * marked ready, and asked again until the session: their session is within
+ * its window and no email about it has gone). Staff only.
+ */
+export function readySendsEmailWords(weekNumber: number, groupNames: readonly string[]): string {
+  const names = groupNames.map((name) => name.trim() || "a group");
+  const listed = names.length <= 1 ? (names[0] ?? "a group") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `Marking it ready sends week ${weekNumber}’s email to ${listed} shortly: ${names.length === 1 ? "its" : "their"} session is less than 6 days away.`;
+}

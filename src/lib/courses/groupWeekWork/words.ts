@@ -355,6 +355,7 @@ export const REMIND_REFUSAL = {
   week: "That isn’t a week of this group’s plan.",
   notBlocks: "That week’s work isn’t on the site, so there’s nothing to remind anybody about.",
   unpublished: "That week isn’t published yet, so there’s nothing to remind anybody about.",
+  notReady: "That week isn’t marked ready yet, so there’s nothing to remind anybody about.",
   closed: "The programme has closed, so nothing can be added to its weeks and nobody is reminded.",
   gone: "That group isn’t running any more.",
   person:

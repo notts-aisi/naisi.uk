@@ -122,12 +122,14 @@ export default async function WeekPage({
   // run's own week): a week of the plan not marked ready, and a week of the
   // plan with no page, answer alike, with Home's own sentence and the way
   // back, and nothing of the week's title or content. Staff (an admin, a
-  // facilitator, the course's lead) read every week. A number past the plan,
-  // and every week of a combined form, as before.
+  // facilitator, the course's lead) read every week. A number past the plan
+  // is asked too when the run holds a week there (a week left stored after the
+  // plan shrank opens only as any other does); with nothing stored there, and
+  // on every week of a combined form, as before.
   const takesPartOnly = !access.isAdmin && !access.isFacilitator && !access.intakeLead;
   const inPlan = access.run.weekPlan.some((entry) => entry.kind === "week" && entry.weekNumber === weekNumber);
-  const shutDb = takesPartOnly && inPlan ? getAdminDb() : null;
-  if (shutDb && (await weekShutToParticipant(shutDb, access.run.id, weekNumber))) {
+  const shutDb = takesPartOnly ? getAdminDb() : null;
+  if (shutDb && (await weekShutToParticipant(shutDb, access.run.id, weekNumber, { missingIsShut: inPlan }))) {
     return (
       <EmptyState
         title={notUpYetWords(weekNumber)}

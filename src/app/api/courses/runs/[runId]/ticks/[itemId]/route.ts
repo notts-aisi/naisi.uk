@@ -17,6 +17,7 @@ import {
   ownSessionSource,
   readRunForWork,
   weekStateIn,
+  shutWeekWords,
 } from "@/lib/courses/weekWork/own";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -154,7 +155,8 @@ export async function PUT(req: Request, ctx: Params) {
   const placeNoGroup =
     !seated && facilitates.length === 0 && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
   if (!seated && facilitates.length === 0 && !beforeGroups && !placeNoGroup) {
-    return NextResponse.json({ error: weekNumber === 1 ? WEEK_ONE_NOT_YOURS : NOT_YOURS }, { status: 403 });
+    // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+    return NextResponse.json({ error: (await shutWeekWords(db, actor, runId, weekNumber)) ?? (weekNumber === 1 ? WEEK_ONE_NOT_YOURS : NOT_YOURS) }, { status: 403 });
   }
 
   // Somebody told their group, on a course of a per-course term: a week shut to them (the one function) takes no tick.

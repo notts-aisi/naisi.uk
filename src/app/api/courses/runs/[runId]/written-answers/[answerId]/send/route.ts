@@ -5,7 +5,7 @@ import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
 import { weekWorkWire, type WeekWorkWire } from "@/lib/courses/weekWork/model";
-import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, weekStateIn } from "@/lib/courses/weekWork/own";
+import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, shutWeekWords, weekStateIn } from "@/lib/courses/weekWork/own";
 import { lastSentAt } from "@/lib/courses/weekWork/versions";
 import { stopsSending, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { NOTHING_TO_SEND, SEND_FAILED, closedWords, stoppedSendWords } from "@/lib/courses/weekWork/words";
@@ -105,7 +105,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   // ---- Who: the writer, for their own answer ---------------------------------
   const seat = await ownSeatOn(db, actor, runId, weekNumber);
   if (!seat || seat.beforeGroups) {
-    return NextResponse.json({ error: "Only somebody taking part in this programme can send its written answers." }, { status: 403 });
+    // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+    const shut = seat ? null : await shutWeekWords(db, actor, runId, weekNumber);
+    return NextResponse.json({ error: shut ?? "Only somebody taking part in this programme can send its written answers." }, { status: 403 });
   }
 
   // ---- Which answer: a written answer of the week as they read it ------------

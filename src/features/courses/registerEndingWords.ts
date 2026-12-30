@@ -152,7 +152,7 @@ function heldReason(group: string, line: HeldLine): string {
     case "missing":
       return `week ${line.weekNumber}’s email is missing something it needs`;
     case "not-ready":
-      return `week ${line.weekNumber} isn’t marked ready yet, so the group won’t be sent a reminder`;
+      return `week ${line.weekNumber} isn’t marked ready yet, so the group won’t be sent its email about it`;
   }
 }
 

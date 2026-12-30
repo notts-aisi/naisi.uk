@@ -14,6 +14,7 @@ import { liveGroupsOf } from "@/lib/courses/writtenAnswers/access";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { weekDocId, type CourseRunDoc } from "@/lib/firestore/courses";
 import { NOTHING_DONE } from "./model";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 
 /**
  * THE EARLIER WEEKS EACH PERSON HAS NOT DONE, for the one line "Week N is
@@ -56,14 +57,25 @@ export async function earlierWeeksNotDone(
   const liveGroups = await liveGroupsOf(db, run.id);
   const states = await loadRunWeekStates(db, { run, liveGroups, now });
   if (workIsClosed(states.closesAt, now)) return out;
-  // One copy of one week, read once, kept only when written as blocks and published.
+  // One copy of one week, read once, kept only when written as blocks and published, and, on a course of a
+  // per-course term, open to the people taking part (`weekShutToParticipant`: marked ready): a week shut to them is
+  // never named as not done.
   const read = new Map<string, Promise<WeekBlock[] | null>>();
+  const shut = new Map<number, Promise<boolean>>();
+  const shutOf = (n: number): Promise<boolean> => {
+    let found = shut.get(n);
+    if (!found) {
+      found = weekShutToParticipant(db, run.id, n);
+      shut.set(n, found);
+    }
+    return found;
+  };
   const blocksOf = (groupId: string, n: number): Promise<WeekBlock[] | null> => {
     const key = `${groupId} ${n}`;
     let found = read.get(key);
     if (!found) {
-      found = resolveWeekDoc(db, run.id, groupId, weekDocId(n)).then(({ week }) =>
-        week && isBlockWeek(week) && week.published ? (week.blocks as WeekBlock[]) : null,
+      found = Promise.all([resolveWeekDoc(db, run.id, groupId, weekDocId(n)), shutOf(n)]).then(([{ week }, isShut]) =>
+        week && isBlockWeek(week) && week.published && !isShut ? (week.blocks as WeekBlock[]) : null,
       );
       read.set(key, found);
     }

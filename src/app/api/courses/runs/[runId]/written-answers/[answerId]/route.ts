@@ -49,6 +49,7 @@ import {
   storedEarlierVersions,
   versionsToKeep,
   weekStateIn,
+  shutWeekWords,
 } from "@/lib/courses/weekWork/own";
 import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
 import { holdsAny, sameWords, wordsElsewhere } from "@/lib/courses/weekWork/versions";
@@ -240,7 +241,8 @@ export async function PUT(
   const placeNoGroup = !takesPart && facilitates.length === 0 && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
   if (!takesPart && facilitates.length === 0 && !placeNoGroup) {
     return NextResponse.json(
-      { error: "Only somebody taking part in this programme can write its written answers." },
+      // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+      { error: (await shutWeekWords(db, actor, runId, weekNumber)) ?? "Only somebody taking part in this programme can write its written answers." },
       { status: 403 },
     );
   }

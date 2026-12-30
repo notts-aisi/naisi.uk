@@ -37,7 +37,7 @@ import {
 } from "@/lib/firestore/coursePacksAndCases";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
-import { WorkClosedError, assertWeekTakesWork, logWork, ownSessionSource, weekStateIn } from "@/lib/courses/weekWork/own";
+import { WorkClosedError, assertWeekTakesWork, logWork, ownSessionSource, weekStateIn, shutWeekWords } from "@/lib/courses/weekWork/own";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
 
@@ -214,7 +214,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
   const placeNoGroup = !takesPart && facilitates.length === 0 && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
   if (!takesPart && facilitates.length === 0 && !placeNoGroup) {
     return NextResponse.json(
-      { error: "Only somebody taking part in this programme can choose a pack or mark themselves ready." },
+      // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+      { error: (await shutWeekWords(db, actor, runId, weekNumber)) ?? "Only somebody taking part in this programme can choose a pack or mark themselves ready." },
       { status: 403 },
     );
   }

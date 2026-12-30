@@ -2,7 +2,8 @@ import "server-only";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
-import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { placeNoGroupDoorFor, placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -139,6 +140,29 @@ export async function ownSeatOn(db: Firestore, actor: SessionUser, runId: string
     source: ownSessionSource(run, liveGroups, actor.uid, learner),
     ...(run ? await workCloseFor(db, run, liveGroups) : { closesAt: null, staysOpen: false }),
   };
+}
+
+/**
+ * WHY A WRITE OR A READ OF ONE'S OWN WEEK WAS REFUSED, when the only reason is
+ * the week: "Week N isn’t up yet." for somebody who takes part in the run (a
+ * learner told their group, or a place with no group yet through its door)
+ * on a course of a per-course term, in a week shut to them (`weekShutToParticipant`,
+ * the one function), as when a page was left open while the week was taken
+ * back to not ready. Null otherwise, so the route says its own refusal.
+ * Asked only on the way to refusing.
+ */
+export async function shutWeekWords(db: Firestore, actor: SessionUser, runId: string, weekNumber: number): Promise<string | null> {
+  if (!(await weekShutToParticipant(db, runId, weekNumber))) return null;
+  const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(runId, actor.uid)).get();
+  const seat = snap.exists ? normalizeCourseEnrolment(snap.id, snap.data() ?? {}) : null;
+  const told =
+    seat !== null &&
+    seat.status === "active" &&
+    seat.role === "learner" &&
+    isNamedWithStanding(actor, "courseEnrolments.uid", seat.uid) &&
+    placementIsShownTo(seat, { isAdmin: actor.role === "admin" });
+  if (told || (await placeNoGroupDoorFor(db, actor, runId)).open) return notUpYetWords(weekNumber);
+  return null;
 }
 
 /**

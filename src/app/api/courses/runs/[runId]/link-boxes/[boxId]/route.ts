@@ -6,7 +6,7 @@ import { linkBoxProblem } from "@/lib/courses/handIns/model";
 import { LINK_BOX_NOT_HERE, ONLY_TAKING_PART, SAVE_FAILED, linkProblemWords } from "@/lib/courses/handIns/words";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekLinkBoxes } from "@/lib/courses/weekBlocks/reader";
-import { WorkClosedError, assertWeekTakesWork, logSave, logWork, ownSeatOn, weekStateIn } from "@/lib/courses/weekWork/own";
+import { WorkClosedError, assertWeekTakesWork, logSave, logWork, ownSeatOn, shutWeekWords, weekStateIn } from "@/lib/courses/weekWork/own";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import { instantOf } from "@/lib/courses/writtenAnswers/model";
 import { exerciseResponseId, isLinkBoxResponse } from "@/lib/firestore/courseExercises";
@@ -91,7 +91,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
 
   // ---- Who: somebody taking part, for their own box -------------------------
   const seat = await ownSeatOn(db, actor, runId, weekNumber);
-  if (!seat) return NextResponse.json({ error: ONLY_TAKING_PART }, { status: 403 });
+  // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+  if (!seat) return NextResponse.json({ error: (await shutWeekWords(db, actor, runId, weekNumber)) ?? ONLY_TAKING_PART }, { status: 403 });
 
   // ---- Which box: a Link box of the week as they read it --------------------
   const { week } = await resolveWeekDoc(db, runId, seat.copyGroupId, weekId);

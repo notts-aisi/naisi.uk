@@ -15,11 +15,19 @@ import { weekOpensTo } from "./weekOpens";
  * Always false on a combined form and on a run nobody names: there every
  * page and route keeps exactly the rule it had. Reads every term (one
  * equality on one field for each kind) and, for an intake's run, the run's
- * one week by its address.
+ * one week by its address. A week with no document is shut, unless
+ * `missingIsShut` is false (a number past the run's plan, which answers as it
+ * always has when nothing is stored there).
  */
-export async function weekShutToParticipant(db: Firestore, runId: string, weekNumber: number): Promise<boolean> {
+export async function weekShutToParticipant(
+  db: Firestore,
+  runId: string,
+  weekNumber: number,
+  options: { missingIsShut?: boolean } = {},
+): Promise<boolean> {
   if ((await intakeNamingRun(db, runId)) === null) return false;
   const snap = await db.collection("courseRuns").doc(runId).collection("weeks").doc(weekDocId(weekNumber)).get();
+  if (!snap.exists && options.missingIsShut === false) return false;
   const week = snap.exists ? normalizeCourseWeek(snap.id, snap.data() ?? {}) : null;
   return !weekOpensTo(week, "participant", true);
 }

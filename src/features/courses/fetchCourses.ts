@@ -25,6 +25,7 @@ import {
 } from "@/lib/firestore/coursePages";
 import { runTakesPeopleFromForm } from "@/lib/applications/lifecycle/openForm";
 import { readRunsNamedByAnIntake, runsNamedByAnIntake } from "@/lib/applications/intakes/public";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
 import { fetchFormRoundsByCourse, speakingRoundFor } from "./fetchFormRound";
 import {
   listLiveRoundsByCourse,
@@ -527,10 +528,15 @@ export async function getPublishedCourse(
     return { course, showcaseRun: null, weeks: [] };
   }
 
+  // The public page shows a week only when it is open to the course's own people (the one function,
+  // `weekOpensTo`): on a run an intake of a per-course term names, a week marked ready; elsewhere a published
+  // week, exactly as before. The intake's reader fails closed, so a read that fails shows ready weeks only.
+  const [published, named] = await Promise.all([listPublishedWeeks(db, showcaseRun.id), runsNamedByAnIntake(db, [showcaseRun.id])]);
+  const perCourse = named.has(showcaseRun.id);
   return {
     course,
     showcaseRun,
-    weeks: await listPublishedWeeks(db, showcaseRun.id),
+    weeks: published.filter((week) => weekOpensTo(week, "participant", perCourse)),
   };
 }
 

@@ -41,7 +41,7 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { NOW as AUTUMN_NOW, RUN, SPRING, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { COURSE, NOW as AUTUMN_NOW, RUN, SPRING, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 
@@ -339,5 +339,107 @@ describe("7. on a combined form a published week opens at once, as before, whate
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     // Chloe's week 3 page is the member's own, decided in the browser as before.
     assert.equal((await draw("chloe", WeekPage, { runId: RUN.agi, n: "3" })).element.type.name, "WeekView");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. Every other way into a week asks the same function
+// ---------------------------------------------------------------------------
+
+const lib = {
+  load: await loadTs(join("lib", "courses", "groupWeekWork", "load.ts")),
+  earlier: await loadTs(join("lib", "courses", "groupWeekWork", "earlier.ts")),
+  remindWords: await loadTs(join("lib", "courses", "groupWeekWork", "words.ts")),
+  courses: await loadTs(join("lib", "firestore", "courses.ts")),
+  groups: await loadTs(join("lib", "firestore", "courseGroups.ts")),
+  draw: await loadTs(join("lib", "courses", "packsAndCases", "readers.ts")),
+  fetchCourses: await loadTs(join("features", "courses", "fetchCourses.ts")),
+  weeksWords: await loadTs(join("lib", "courses", "weeksTab", "words.ts")),
+};
+const R2 = {
+  task: await courseRoute("runs", "[runId]", "tasks", "[taskId]"),
+  exercise: await courseRoute("runs", "[runId]", "exercises", "[exerciseId]", "submit"),
+};
+/** A library function asked as the server asks it. */
+async function onServer(work) {
+  world.course = true;
+  try {
+    return await work();
+  } finally {
+    world.course = false;
+  }
+}
+const runOf = (runId) => lib.courses.normalizeCourseRun(runId, world.db.read(`courseRuns/${runId}`));
+const groupOf = (groupId) => lib.groups.normalizeCourseGroup(groupId, world.db.read(`courseGroups/${groupId}`));
+
+describe("8. the emails, Remind, the other routes, a week past the plan, the public page and the give-out ask the one function", () => {
+  test("the weekly email's earlier weeks never name a week shut to them; marked ready, it is named", async () => {
+    // Wed 17 Feb: weeks 1 and 2 of Spring Tuesdays have met; Mo has done nothing in either.
+    const now = new Date("2027-02-17T12:00:00Z");
+    mock.timers.setTime(now.getTime());
+    const ask = () => onServer(() => lib.earlier.earlierWeeksNotDone(world.courseDb, { run: runOf(SPRING), group: groupOf(TUESDAYS), weekNumber: 3, uids: ["mo"], now }));
+    assert.deepEqual((await ask()).get("mo"), [1], "week 2, published and not ready, is named");
+    world.db.poke(W(2), { ready: true });
+    assert.deepEqual((await ask()).get("mo"), [1, 2]);
+  });
+
+  test("Remind refuses a week shut to the people taking part, in its own staff sentence", async () => {
+    const read = (n) => onServer(() => lib.load.readGroupWeek(world.courseDb, { run: runOf(SPRING), group: groupOf(TUESDAYS), weekNumber: n, uids: ["mo"], now: NOW }));
+    assert.deepEqual(await read(2), { ok: false, why: "notReady" });
+    assert.equal(lib.remindWords.REMIND_REFUSAL.notReady, "That week isn’t marked ready yet, so there’s nothing to remind anybody about.");
+    assert.equal((await read(1)).ok, true);
+  });
+
+  test("a week shut while the page is open is refused in one sentence, whichever route, for a told learner and a place with no group", async () => {
+    const answers = [
+      await asCourse("mo", R2.task.PUT, { runId: SPRING, taskId: "tk-s3" }, { weekId: "w03", text: "x" }),
+      await asCourse("mo", R.ticks.PUT, { runId: SPRING, itemId: "src-2" }, { weekId: "w02", completed: true }),
+      await asCourse("pia", R.ticks.PUT, { runId: SPRING, itemId: "src-2" }, { weekId: "w02", completed: true }),
+      await asCourse("pia", R2.task.PUT, { runId: SPRING, taskId: "tk-s3" }, { weekId: "w03", text: "x" }),
+      await asCourse("mo", R2.exercise.POST, { runId: SPRING, exerciseId: "ex-1" }, { weekId: "w02", text: "x" }),
+    ];
+    for (const answer of answers) {
+      assert.equal(answer.status, 403, JSON.stringify(answer.body));
+      assert.match(answer.body.error, /^Week [23] isn’t up yet\.$/, JSON.stringify(answer.body));
+    }
+    // Somebody with no place is refused as before.
+    assert.notEqual((await asCourse("nobody", R2.task.PUT, { runId: SPRING, taskId: "tk-s3" }, { weekId: "w03", text: "x" })).body.error, "Week 3 isn’t up yet.");
+  });
+
+  test("a week stored past the run's plan opens only as any other does", async () => {
+    world.db.seed(W(6), { ...syntheticWeekDoc({ weekNumber: 6 }), title: "Spring week six, past the plan", published: true });
+    const page = await draw("mo", WeekPage, { runId: SPRING, n: "6" });
+    assert.ok(page.text.includes("Week 6 isn’t up yet.") && !page.text.includes("past the plan"), page.text);
+    world.db.poke(W(6), { ready: true });
+    assert.equal((await draw("mo", WeekPage, { runId: SPRING, n: "6" })).element?.type.name, "WeekView");
+  });
+
+  test("the public page shows a per-course course's week only once it is ready; a combined form's every published week, as before", async () => {
+    world.db.poke(`courses/${COURSE.agi}`, { status: "published", showcaseRunId: SPRING });
+    const spring = await onServer(() => lib.fetchCourses.getPublishedCourse(COURSE.agi));
+    assert.deepEqual(spring.weeks.map((week) => week.weekNumber), [1]);
+    world.db.poke(`courses/${COURSE.agi}`, { showcaseRunId: RUN.agi });
+    const autumn = await onServer(() => lib.fetchCourses.getPublishedCourse(COURSE.agi));
+    const published = world.db.paths().filter((path) => path.startsWith(`courseRuns/${RUN.agi}/weeks/`) && world.db.read(path).published === true).length;
+    assert.equal(autumn.weeks.length, published);
+    assert.ok(autumn.weeks.some((week) => week.ready !== true), "a published week not marked ready is public on a combined form");
+  });
+
+  test("the facilitators' give-out has no close on a per-course course; a combined form's keeps it", async () => {
+    const spring = await onServer(() => lib.draw.readDrawRoster(world.courseDb, SPRING, groupOf(TUESDAYS), { isAdmin: false }, NOW));
+    assert.equal(spring.closesAt, null);
+    const autumnGroup = world.db.paths().find((path) => path.startsWith("courseGroups/") && world.db.read(path).runId === RUN.agi);
+    const autumn = await onServer(() => lib.draw.readDrawRoster(world.courseDb, RUN.agi, groupOf(autumnGroup.split("/")[1]), { isAdmin: false }, NOW));
+    assert.ok(autumn.closesAt instanceof Date);
+  });
+
+  test("beside Mark ready: the words, and nothing while the weekly email is off its schedule", async () => {
+    assert.equal(
+      lib.weeksWords.readySendsEmailWords(2, ["Spring Tuesdays", "Spring Thursdays"]),
+      "Marking it ready sends week 2’s email to Spring Tuesdays and Spring Thursdays shortly: their session is less than 6 days away.",
+    );
+    assert.equal(lib.weeksWords.readySendsEmailWords(2, ["Spring Tuesdays"]), "Marking it ready sends week 2’s email to Spring Tuesdays shortly: its session is less than 6 days away.");
+    const onReady = await loadTs(join("lib", "courses", "weekEmails", "onReady.ts"));
+    assert.deepEqual(await onServer(() => onReady.groupsEmailedOnReady(world.courseDb, runOf(SPRING), 2, new Date("2027-02-10T12:00:00Z"))), []);
   });
 });

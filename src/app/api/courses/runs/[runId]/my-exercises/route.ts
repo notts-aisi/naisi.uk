@@ -12,6 +12,7 @@ import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { isTaskResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
 import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { shutWeekWords } from "@/lib/courses/weekWork/own";
 import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
@@ -225,7 +226,10 @@ export async function GET(
     // A place and no group yet, on a course of a per-course term: what they
     // wrote in a week open to them, through its door, and no other week.
     const placeNoGroup = !live && !facilitates && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, week));
-    if (!live && !facilitates && !beforeGroups && !placeNoGroup) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+    if (!live && !facilitates && !beforeGroups && !placeNoGroup) {
+      return NextResponse.json({ error: (await shutWeekWords(db, actor, runId, week)) ?? "Forbidden" }, { status: 403 });
+    }
     // They read the run's own week, never the copy of a group they have not been told.
     if (placeNoGroup) groupId = null;
     // A learner told their group, on a course of a per-course term, reads back nothing of a week shut to them
