@@ -187,7 +187,9 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
   // The last week, by the member's own calendar. The
   // group's last session is the last one its calendar holds, a cancelled one
   // left out; once it is over there is no ticket, and the cards say so.
-  const lastWeek = inLastWeek(entry.currentWeek, entry.totalWeeks);
+  // Somebody with a place and no group yet has had no session, last or
+  // otherwise: the last week's cards are never theirs.
+  const lastWeek = entry.membership !== "place" && inLastWeek(entry.currentWeek, entry.totalWeeks);
   const lastDateKey = group?.calendar.lastSessionDate ?? "";
   // Their own group's last session, while the card is about it: never while a visit comes first.
   const isLast = facts !== null && cardSession !== null && !cardSession.visiting && lastDateKey !== "" && facts.dateKey === lastDateKey;

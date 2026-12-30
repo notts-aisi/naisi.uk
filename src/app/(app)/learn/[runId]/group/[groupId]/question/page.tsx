@@ -83,6 +83,13 @@ export default async function GroupQuestionPage({
   const facilitatesThisGroup =
     !group.archived && isNamedWithStanding(access.user, "courseGroups.facilitatorUids", group.facilitatorUids);
   if (!facilitatesThisGroup && !facts.isAdmin && !facts.isLead) redirect(runHome);
+  // The run layout lets the lead of a course of a per-course term in to read
+  // its weeks (`intakeLead`). That lead is drawn this page only when the run
+  // admits them some other way (somebody taking part, a reviewer or a track
+  // lead), as before: they read the same work on the course's own pages, so
+  // this page restates the layout's old refusal, as the register page does.
+  const runAdmits = access.canLearn || access.isReviewer || access.isTrackLead;
+  if (!facilitatesThisGroup && !facts.isAdmin && access.intakeLead && !runAdmits) redirect(runHome);
 
   const [programme, lead] = await Promise.all([
     runProgrammeOf(db, runId).catch(() => null),

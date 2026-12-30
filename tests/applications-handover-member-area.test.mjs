@@ -218,13 +218,25 @@ describe("a row the hand-over wrote is announced as nothing", () => {
 // ---------------------------------------------------------------------------
 
 describe("the member area reads nothing of the application form", () => {
-  /** Every collection one read of the member area opens, in order. */
-  async function collectionsRead(who, options) {
+  /**
+   * Every collection one read of the member area opens, in order; with `asked`, also every `where` and `doc` asked of
+   * a person's applications to an intake (`intakeApplications`), so a test can hold that only the caller's own are.
+   */
+  async function collectionsRead(who, options, asked = []) {
     const reads = [];
     const collection = world.courseDb.collection;
     world.courseDb.collection = (path) => {
       reads.push(path);
-      return collection(path);
+      const ref = collection(path);
+      if (path !== "intakeApplications") return ref;
+      return new Proxy(ref, {
+        get(target, prop) {
+          if (prop === "where") return (field, op, value) => (asked.push(["where", field, op, value]), target.where(field, op, value));
+          if (prop === "doc") return (id) => (asked.push(["doc", id]), target.doc(id));
+          const value = target[prop];
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
     };
     try {
       await me(who, options);
@@ -232,6 +244,14 @@ describe("the member area reads nothing of the application form", () => {
       world.courseDb.collection = collection;
     }
     return reads;
+  }
+
+  /** Each ask of `intakeApplications` is the caller's own: their uid by equality, or a document keyed on it. */
+  function ownAsksOnly(who, asked) {
+    for (const ask of asked) {
+      const own = (ask[0] === "where" && ask[1] === "uid" && ask[2] === "==" && ask[3] === who) || (ask[0] === "doc" && String(ask[1]).endsWith(`__${who}`));
+      assert.ok(own, `${who}: asked ${JSON.stringify(ask)} of intakeApplications`);
+    }
   }
 
   // CHANGED ON PURPOSE: on a course of a per-course term, somebody with an accepted place and no group yet
@@ -248,7 +268,11 @@ describe("the member area reads nothing of the application form", () => {
     await press();
     await place("zach", [{ uid: "dev", groupId: GROUP.monday }]);
     for (const who of ["amara", "dev", "nobody"]) {
-      const reads = await collectionsRead(who);
+      const asked = [];
+      const reads = await collectionsRead(who, undefined, asked);
+      // The door asks only the caller's own applications to an intake, by their uid.
+      assert.ok(asked.length > 0, `${who}: the door asked nothing of intakeApplications`);
+      ownAsksOnly(who, asked);
       assert.ok(reads.includes("courseApplications") && reads.includes("courseEnrolments"), who);
       for (const path of reads) {
         assert.ok(!/^admission(Applications|Decisions)/.test(path), `${who}: the member area read ${path}`);

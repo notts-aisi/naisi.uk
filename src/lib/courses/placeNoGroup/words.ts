@@ -18,7 +18,7 @@ import { placeByDay } from "@/lib/applications/intakes/apply/offerDays";
 export const YOUR_SESSION = "Your session";
 
 /**
- * "Your group’s day, time and campus will be confirmed by Wed 10 Feb", or
+ * "Your group’s day, time and campus will be confirmed by Wed 10 Feb.", or
  * "Your group’s day, time and campus will be confirmed by email." with no
  * day to come. `sent` is what their own place was sent as (null for a place
  * no offer gave, and for "See it as"'s place that is nobody's).
@@ -27,5 +27,8 @@ export function yourSessionLine(
   place: { sent: { outcome: string; groupsBy: string | null } | null; groupsGoOutOn: string | null },
   todayKey: string,
 ): string {
-  return groupPromise(placeByDay(place.sent, place.groupsGoOutOn, todayKey));
+  const day = placeByDay(place.sent, place.groupsGoOutOn, todayKey);
+  // Set as a paragraph, so the dated form (written as the offer card's heading, with no stop) ends with one, as the
+  // form "by email." already does.
+  return day ? `${groupPromise(day)}.` : groupPromise(null);
 }

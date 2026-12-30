@@ -82,7 +82,7 @@ export default function WeekPageView({
   pitchingWeek?: number | null;
   /** Week 1 is open early to everybody holding a place: unpublishing it closes it, and Start here and the Glossary, to them. */
   weekOneOpen?: boolean;
-  /** The week is of an intake of a per-course term, where nothing opens before groups go out: what Ready means says so. */
+  /** The week is of an intake of a per-course term, where a ready week opens to everybody with a place: what Ready means says so. */
   perCourse?: boolean;
 }) {
   const { week } = page;

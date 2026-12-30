@@ -10,7 +10,7 @@
  * The world is `tests/lib/intakeHubWorld.mjs`: the AGI Strategy intake of
  * Spring 2027 names the AGI course's Spring run, which starts Mon 8 Feb 2027;
  * Pia holds the run's accepted row and no group, Keira is placed in Spring
- * Tuesdays and not told, Mo is told his group, Fern facilitates it, Tess
+ * Tuesdays and not told, Mo is told their group, Fern facilitates it, Tess
  * leads the intake, Chloe is in a group of Autumn's run on the combined
  * form. Laid on here: the run under way with three taught weeks and its
  * planned day groups go out (Fri 5 Feb), and on the intake Ola, who said yes
@@ -147,7 +147,7 @@ const HOLDERS = [
 describe("1. the member area's list: a row of its own for each place the door opens", () => {
   test("each holder: the Spring run, as a place with no role and no group, with the keys of anybody's row", async () => {
     const mo = springRow(await runsOf("mo"));
-    assert.deepEqual([mo.membership, mo.roles], ["enrolled", ["learner"]], "Mo, told his group");
+    assert.deepEqual([mo.membership, mo.roles], ["enrolled", ["learner"]], "Mo, told their group");
     for (const [who, what] of HOLDERS) {
       const row = springRow(await runsOf(who));
       assert.ok(row, `${who} (${what}): the course is not listed`);
@@ -176,7 +176,7 @@ describe("1. the member area's list: a row of its own for each place the door op
     assert.equal(springRow(await runsOf("pia")).membership, "place");
   });
 
-  test("once Publish tells Keira her group, her row is the run's own: enrolled, a learner, her group", async () => {
+  test("once Publish tells Keira their group, Keira's row is the run's own: enrolled, a learner, the group", async () => {
     world.db.poke(`courseEnrolments/${SPRING}__keira`, { allocatedEmailAt: new Date(NOW.getTime() - DAY) });
     const row = springRow(await runsOf("keira"));
     assert.deepEqual([row.membership, row.roles, row.groupName], ["enrolled", ["learner"], "Spring Tuesdays"]);
@@ -279,5 +279,103 @@ describe("4. Home: the programme's own Home, saying when their group will be con
     // Nothing of a group or a session, and the next session's answers never asked for.
     for (const word of ["Spring Tuesdays", "Spring Thursdays", "Fern", "Kai"]) assert.ok(!text.includes(word), `${word}: ${text}`);
     assert.deepEqual(world.asked.filter(([what]) => what === "next-session").map(([, runId, enabled]) => [runId, enabled]), [[SPRING, false]]);
+  });
+
+  test("in the course's last week, Home draws none of the last week's cards for somebody who has had no session", async () => {
+    // Wed 24 Feb 2027, noon: week 3 of the run's three.
+    mock.timers.setTime(new Date("2027-02-24T12:00:00Z").getTime());
+    world.user = w.sessionOf("pia");
+    const runs = await runsOf("pia");
+    const row = runs.find((entry) => entry.runId === SPRING);
+    assert.deepEqual([row?.membership, row?.currentWeek?.weekNumber, row?.totalWeeks], ["place", 3, 3]);
+    world.myRuns = { runs, loading: false, error: null };
+    world.overview = (await call("pia", R.overview.GET, { runId: SPRING }, { course: true })).body;
+    const html = renderToStaticMarkup(
+      createElement(HomeMember, {
+        given: "Pia",
+        invite: null,
+        termCard: null,
+        comingUpRows: null,
+        comingUpCards: null,
+        applications: null,
+        nothingYet: null,
+        holdsNoPlace: false,
+        beforeGroups: [],
+        surveys: [],
+        finishProfile: null,
+      }),
+    );
+    const text = textOf(html);
+    assert.ok(text.includes(world.overview.placeNoGroup.sessionLine), text);
+    for (const heading of ["After your last session", "After tonight", "After today"]) assert.ok(!text.includes(heading), `${heading}: ${text}`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. What the list asks of the application system
+// ---------------------------------------------------------------------------
+
+describe("5. the list asks only the caller's own applications to an intake", () => {
+  /** Every `where` and `doc` one read of the member area asks of `intakeApplications`, as `who`. */
+  async function intakeAsksOf(who) {
+    const asked = [];
+    const collection = world.courseDb.collection;
+    world.courseDb.collection = (path) => {
+      const ref = collection(path);
+      if (path !== "intakeApplications") return ref;
+      return new Proxy(ref, {
+        get(target, prop) {
+          if (prop === "where") return (field, op, value) => (asked.push(["where", field, op, value]), target.where(field, op, value));
+          if (prop === "doc") return (id) => (asked.push(["doc", id]), target.doc(id));
+          const value = target[prop];
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    };
+    try {
+      await runsOf(who);
+    } finally {
+      world.courseDb.collection = collection;
+    }
+    return asked;
+  }
+
+  test("for every holder and for nobody, each ask is by the caller's own uid or of a document keyed on it", async () => {
+    for (const who of ["pia", "keira", "ola", "uma", "nobody"]) {
+      const asked = await intakeAsksOf(who);
+      assert.ok(asked.length > 0, `${who}: nothing was asked`);
+      for (const ask of asked) {
+        const own =
+          (ask[0] === "where" && ask[1] === "uid" && ask[2] === "==" && ask[3] === who) ||
+          (ask[0] === "doc" && ask[1] === `${TERM}__${INTAKE}__${who}`);
+        assert.ok(own, `${who}: asked ${JSON.stringify(ask)}`);
+      }
+    }
+    // A holder's own application is read by its address, as the door reads it.
+    assert.ok((await intakeAsksOf("ola")).some(([kind, id]) => kind === "doc" && id === `${TERM}__${INTAKE}__ola`));
+  });
+
+  test("a row that is not accepted holds no place by itself, so it reads no term; an accepted one does", async () => {
+    const termsRead = async (who) => {
+      let read = 0;
+      const collection = world.courseDb.collection;
+      world.courseDb.collection = (path) => {
+        if (path === "admissionRounds") read += 1;
+        return collection(path);
+      };
+      try {
+        await runsOf(who);
+      } finally {
+        world.courseDb.collection = collection;
+      }
+      return read;
+    };
+    // (A waitlisted row is an offer, which the list reads for its own reasons, so it is left out here.)
+    for (const status of ["rejected", "pending"]) {
+      world.db.seed(`courseApplications/${SPRING}__nobody`, { runId: SPRING, uid: "nobody", status });
+      assert.equal(await termsRead("nobody"), 0, status);
+    }
+    world.db.seed(`courseApplications/${SPRING}__nobody`, { runId: SPRING, uid: "nobody", status: "accepted" });
+    assert.ok((await termsRead("nobody")) > 0, "an accepted row asks the door");
   });
 });

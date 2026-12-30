@@ -96,9 +96,15 @@ const AT = { runId: SPRING, weekId: "w01" };
 const W1 = `courseRuns/${SPRING}/weeks/w01`;
 /** A template of the AGI course, saved from Autumn's run. */
 const TEMPLATE = "agi-strategy-autumn-2026__tpl00001";
-/** The line over an intake's weeks, and over an Autumn programme's, word for word. */
+/**
+ * The line over an intake's weeks, and over an Autumn programme's, word for word. CHANGED ON PURPOSE: on an intake
+ * a week opens to everybody with a place once it is marked ready, group or not, and a week not marked ready is shut
+ * to them, so the intake's line says that; Autumn's is unchanged.
+ */
 const INTAKE_WEEKS_LINE =
-  "Weeks open to people once their groups have gone out: then every published week opens to every group. Have each ready 7 days before its first session.";
+  "Each week opens to everybody with a place once it’s marked ready, whether or not their group has gone out. A week not marked ready is shut to them. Have each ready 7 days before its first session.";
+/** What Ready means on an intake's week, CHANGED ON PURPOSE with the rule it says. */
+const INTAKE_READY_LINE = "Ready: everybody with a place can open week 1.";
 const AUTUMN_WEEKS_LINE =
   "Week 1 opens to everyone holding a place once it’s marked ready. Once groups go out, every published week opens to every group. Have each ready 7 days before its first session.";
 
@@ -254,7 +260,7 @@ describe("1. a week's page, its history, its preview and Copy weeks, for an inta
     const intake = await ask("tess", R.ready.PUT, AT, { body: { ready: true } });
     assert.equal(intake.status, 200, JSON.stringify(intake.body));
     const page = await draw("tess", WeekPage, at("w01"));
-    assert.ok(page.text.includes("Ready: people can open week 1 once their groups have gone out."), page.text);
+    assert.ok(page.text.includes(INTAKE_READY_LINE), page.text);
     assert.ok(!page.text.includes("Ready: everyone holding a place can open week 1."));
     const history = await draw("tess", HistoryPage, at("w01"));
     assert.ok(history.text.includes(INTAKE_WEEKS_LINE) && !history.text.includes(AUTUMN_WEEKS_LINE), "the history's line over the weeks");
@@ -264,7 +270,7 @@ describe("1. a week's page, its history, its preview and Copy weeks, for an inta
     const autumnPage = await draw("claudia", WeekPage, { roundId: ROUND, programmeId: AGI, weekId: "w01" });
     assert.ok(autumnPage.text.includes("Ready: everyone holding a place can open week 1."), autumnPage.text);
     assert.ok(autumnPage.text.includes(AUTUMN_WEEKS_LINE));
-    assert.ok(!autumnPage.text.includes("once their groups have gone out"));
+    assert.ok(!autumnPage.text.includes(INTAKE_READY_LINE) && !autumnPage.text.includes("everybody with a place"));
   });
 
   test("the owner is chosen from the intake's lead, and a week with no page offers the paste", async () => {
@@ -626,10 +632,10 @@ describe("4. what the intake's lead writes lands on the intake's run, and nothin
     assert.equal(beyondSpring(), autumn, "something outside the intake's run changed");
     assert.equal(world.mail.length, 0);
 
-    // The page says so, for the lead, in words true of an intake: nothing opens before groups go out.
+    // The page says so, for the lead, in words true of an intake: a ready week opens to everybody with a place.
     const page = await draw("tess", WeekPage, at("w01"));
     assert.ok(page.text.includes("Week 1 · How sure are you, in Spring?"));
-    assert.ok(page.text.includes("Ready: people can open week 1 once their groups have gone out."));
+    assert.ok(page.text.includes(INTAKE_READY_LINE));
     assert.ok(!page.text.includes("Ready: everyone holding a place can open week 1."));
   });
 

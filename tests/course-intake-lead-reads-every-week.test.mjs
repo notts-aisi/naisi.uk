@@ -11,7 +11,7 @@
  * intake of Spring 2027, which names the AGI course's Spring run; Nadia leads
  * the term's other intake, on a course and run of its own; Claudia leads
  * Autumn's AGI Strategy programme on the combined form; Lloyd reviews the
- * intake; Fern facilitates Spring Tuesdays; Mo is told his group. Laid on
+ * intake; Fern facilitates Spring Tuesdays; Mo is told their group. Laid on
  * here: three taught weeks on the Spring run (1 published and ready, 2
  * published, 3 not published). The clock is Mon 1 Feb 2027, noon.
  *
@@ -34,7 +34,7 @@ import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { glossaryDoc, startHereDoc } from "./lib/guideFixture.mjs";
-import { COURSE, INTAKE, RUN, SPRING, TERM, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { COURSE, INTAKE, RUN, SPRING, TERM, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 
@@ -74,6 +74,11 @@ const Learn = {
   glossary: await learnPage("glossary", "page.tsx"),
 };
 const SeeAsWeek = (await loadTs(join("app", "(app)", "see-as", "[runId]", "[role]", "weeks", "[n]", "page.tsx"))).default;
+/** Two pages of a group that admit a lead by their own check, and so restate the run's own refusal. */
+const Group = {
+  person: await learnPage("group", "[groupId]", "coursework", "[uid]", "page.tsx"),
+  question: await learnPage("group", "[groupId]", "question", "page.tsx"),
+};
 
 const W = (n) => `courseRuns/${SPRING}/weeks/w0${n}`;
 
@@ -124,7 +129,7 @@ const NOT_THE_LEAD = [
 // ---------------------------------------------------------------------------
 
 describe("1. the gate carries the course's lead, and nobody else", () => {
-  test("Tess: the intake she leads, never canLearn, and the guide door's own answer for a lead", async () => {
+  test("Tess: the intake Tess leads, never canLearn, and the guide door's own answer for a lead", async () => {
     const access = await accessOf("tess");
     assert.deepEqual(access.intakeLead, { roundId: TERM, programmeId: INTAKE });
     assert.equal(access.canLearn, false);
@@ -170,7 +175,7 @@ describe("2. every week, drafts too, Start here and the Glossary; the way back i
     }
   });
 
-  test("Start here and the Glossary open to her, with the way back to the intake's Weeks tab", async () => {
+  test("Start here and the Glossary open to Tess, with the way back to the intake's Weeks tab", async () => {
     for (const Page of [Learn.startHere, Learn.glossary]) {
       const drawn = await draw("tess", Page, { runId: SPRING });
       assert.equal(drawn.to, null);
@@ -178,7 +183,7 @@ describe("2. every week, drafts too, Start here and the Glossary; the way back i
     }
   });
 
-  test("See it as is offered to her on every week, and its way back is the member's own week, which opens to her now", async () => {
+  test("See it as is offered to Tess on every week, and its way back is the member's own week, which opens to Tess now", async () => {
     for (const n of [1, 2, 3]) {
       const week = await draw("tess", Learn.week, { runId: SPRING, n: String(n) });
       assert.equal(week.element.props.seeItAsHref, `/see-as/${SPRING}/participant/weeks/${n}`, `week ${n}`);
@@ -190,8 +195,19 @@ describe("2. every week, drafts too, Start here and the Glossary; the way back i
     // A combined form's lead is still sent back to the Weeks tab: see tests/see-as-pages.test.mjs.
   });
 
-  test("the course's home is not hers: the layout lets her in, the page sends her to My programmes", async () => {
+  test("the course's home is not the lead's: the layout lets Tess in, the page sends Tess to My programmes", async () => {
     assert.equal((await draw("tess", Learn.home, { runId: SPRING })).to, "/learn");
+  });
+
+  test("a group's own pages are as they were: one person's week and the question view send Tess to the course's home", async () => {
+    // The layout now lets the course's lead in to read the weeks; these two pages admit a lead by their own check,
+    // so they restate the run's refusal. The lead reads the same work on the intake's own Coursework and Question pages.
+    for (const [Page, params] of [
+      [Group.person, { runId: SPRING, groupId: TUESDAYS, uid: "mo" }],
+      [Group.question, { runId: SPRING, groupId: TUESDAYS }],
+    ]) {
+      assert.equal((await draw("tess", Page, params)).to, `/learn/${SPRING}`);
+    }
   });
 
   test("everybody else is sent where they always were, from every week and both guide pages", async () => {

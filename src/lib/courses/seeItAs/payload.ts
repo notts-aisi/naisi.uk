@@ -101,6 +101,8 @@ export async function seeAsPayload(
         thisWeekCourse,
         work: NO_OWN_WORK,
         weekWorks,
+        // Nothing picked, as `NOTHING_PICKED` says of every week.
+        picks: new Map<string, OwnPicks>(),
         place: place.place,
         roles: { isReviewer: false, isTrackLead: false },
         now,

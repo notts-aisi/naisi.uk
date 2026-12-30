@@ -513,13 +513,16 @@ export async function GET() {
   // A PLACE AND NO GROUP YET, on a course of a per-course term: every run
   // the door for such a place opens to the caller (see the note at the top),
   // asked of the runs their own seats nobody has told them about and their
-  // own rows are on, and of the intakes their own per-course applications
-  // were sent a place on. (A seat they were told about is the run's own
-  // gate's.) Neither the status of a row nor where it came from is looked at
-  // here: the door asks.
+  // own ACCEPTED rows are on, and of the intakes their own per-course
+  // applications were sent a place on. A row holds a place by itself only
+  // when it is accepted, by the door's own rule, and a run with a seat
+  // Publish has told them about is the run's own gate's, so neither of those
+  // asks the terms. Where a row came from is not looked at here: the door
+  // asks.
+  const toldRunIds = new Set(enrolments.map((e) => e.runId));
   const ownRowRunIds = applicationSnap.docs
     .map((doc) => normalizeCourseApplication(doc.id, doc.data() ?? {}))
-    .filter((app) => app.uid === actor.uid && Boolean(app.runId))
+    .filter((app) => app.uid === actor.uid && Boolean(app.runId) && app.status === "accepted" && !toldRunIds.has(app.runId))
     .map((app) => app.runId);
   const places = await placesWithNoGroupFor(db, actor, { runIds: [...new Set([...untoldRunIds, ...ownRowRunIds])] });
   const placeRunIds = new Set(places.map((place) => place.runId));

@@ -18,7 +18,7 @@ import {
   STATE_WORDS,
   WEEKS_IN_ORDER,
   WEEKS_LINE,
-  WEEKS_LINE_ONCE_GROUPS_GO_OUT,
+  WEEKS_LINE_PER_COURSE,
   firstSessionWords,
   readyByWords,
   weekWords,
@@ -78,7 +78,7 @@ export default function WeeksList({
   review?: { viewer: "admin" | "lead"; now: Date } | null;
   /** The run's week plan with its controls, on the tab itself; null above a week's page. */
   plan?: WeekPlanView | null;
-  /** The weeks are of an intake of a per-course term, where nothing opens before groups go out: the line says so. */
+  /** The weeks are of an intake of a per-course term, where a week opens to everybody with a place once it is marked ready: the line says so. */
   perCourse?: boolean;
 }) {
   /** One week's row: a link to its page with its state, first session, ready-by day and owner, then its controls. */
@@ -138,7 +138,7 @@ export default function WeeksList({
         <span className={styles.lineIcon} aria-hidden="true">
           <InfoIcon size={18} />
         </span>
-        <p className={styles.lineText}>{perCourse ? WEEKS_LINE_ONCE_GROUPS_GO_OUT : WEEKS_LINE}</p>
+        <p className={styles.lineText}>{perCourse ? WEEKS_LINE_PER_COURSE : WEEKS_LINE}</p>
         <Link href={copyWeeksPath(roundId, programmeId)} className={styles.lineLink}>
           <span>{COPY_WEEKS}</span>
           <ArrowIcon />

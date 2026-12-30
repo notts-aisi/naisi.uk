@@ -1413,8 +1413,9 @@ export function beforeGroupsPayloadOf(input: {
  * days wait for the group), their own work and feedback, the run's own plan
  * with each week's days and nothing of a session, and the "Your session"
  * card's sentence. No group, no groups, no session, no meeting link, no
- * attendance, no pack to pick (a pack is picked until a session starts, and
- * they have none yet). Built field by field.
+ * attendance. Their own packs and ready marks, as anybody taking part reads
+ * them: a pick stays open until a session starts, and they have none yet.
+ * Built field by field.
  */
 async function placeNoGroupPayload(
   db: NonNullable<ReturnType<typeof getAdminDb>>,
@@ -1440,6 +1441,13 @@ async function placeNoGroupPayload(
     runCrests(db, [{ id: run.id, courseId: run.courseId }]).catch(() => new Map<string, ShownCrest>()),
   ]);
   const work = await ownWorkOf(db, ownAnswerSnap.docs, actor.uid, run.id, true);
+  // Their own packs, cases and ready marks across the run's weeks written as blocks, by their own uid.
+  const picks = await readOwnPacksAndCases(
+    db,
+    run.id,
+    actor.uid,
+    weekEntries.flatMap(({ week }) => (Array.isArray(week.blocks) ? [{ id: week.id, blocks: week.blocks }] : [])),
+  );
   // Where each of their weeks written as blocks stands: with no group there is no session, and nothing of theirs is late.
   const weekWorks = await ownWeekWires(db, {
     runId: run.id,
@@ -1458,6 +1466,7 @@ async function placeNoGroupPayload(
     thisWeekCourse: thisWeekCourseOf(courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null),
     work,
     weekWorks,
+    picks,
     place,
     roles,
     now,
@@ -1479,6 +1488,8 @@ export function placeNoGroupPayloadOf(input: {
   thisWeekCourse: ThisWeekCourse;
   work: OwnWork;
   weekWorks: ReadonlyMap<string, WeekWorkWire>;
+  /** Their own packs, cases and ready marks, by week id; none for a week missing here. */
+  picks: ReadonlyMap<string, OwnPicks>;
   place: Pick<PlaceNoGroup, "sent" | "groupsGoOutOn">;
   roles: { isReviewer: boolean; isTrackLead: boolean };
   now: Date;
@@ -1496,7 +1507,8 @@ export function placeNoGroupPayloadOf(input: {
       work: input.weekWorks.get(entry.id) ?? null,
       takesPart: true,
       ownWork: work,
-      picks: NO_PICKS,
+      // Their own picks: with no group there is no session, so a pick stays open (`weekEntryFacts`).
+      picks: input.picks.get(entry.id) ?? NO_PICKS,
       // With no group, nobody signs as their facilitator.
       learnerGroupFacilitators: [],
       hasGroup: false,
@@ -1506,8 +1518,6 @@ export function placeNoGroupPayloadOf(input: {
       answersReadBy: "facilitators",
       now,
     });
-    // A pack is given out at a session and picked until one starts: nothing to pick with no group yet.
-    entry.picks = null;
   }
   // The run's own plan, each week with its days and whether its page is open to them: nothing of a session.
   const publishedWeeks = new Set(weeks.filter((w) => w.published).map((w) => w.weekNumber));

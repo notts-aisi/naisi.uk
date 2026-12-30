@@ -7,7 +7,7 @@
  *
  * The world is `tests/lib/intakeHubWorld.mjs`, with the Spring run's plan laid
  * on here as three taught weeks and a break, and Spring Tuesdays (Fern
- * facilitates it alone; Mo is told his place in it) paced by a plan of its own
+ * facilitates it alone; Mo is told their place in it) paced by a plan of its own
  * with five taught weeks. Spring Thursdays (Kai) tracks the run. Pia holds a
  * place with no group; Tess leads the intake. Autumn's run, on the combined
  * form, keeps its own six weeks, and a holder there before groups go out
@@ -81,7 +81,7 @@ describe("the one function, and every payload a week's page is drawn from", () =
     const readers = [
       ["zach", "an admin with no group"],
       ["tess", "the intake's lead, no group"],
-      ["mo", "told his place in the group with its own plan"],
+      ["mo", "told their place in the group with its own plan"],
       ["fern", "the one facilitator of that group"],
       ["kai", "a facilitator of a group that tracks the run"],
       ["pia", "a place and no group yet"],

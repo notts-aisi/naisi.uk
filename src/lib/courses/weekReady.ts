@@ -52,10 +52,11 @@ export const READY_OPENS =
   "Week 1 opens to everyone holding a place once it’s marked ready. Once groups go out, every published week opens to every group.";
 
 /**
- * The same line for the run of an intake of a per-course term, where its
- * first sentence is not true: week 1's early door reads combined forms only
- * (`weekOne/door.ts`), and somebody accepted onto an intake has no told seat
- * until groups go out, so nothing of the run opens to them before then.
+ * The same line for the run of an intake of a per-course term, where a week
+ * opens to everybody holding a place on the course, with a group or not, from
+ * the moment it is marked ready, and a week not marked ready is shut to them,
+ * whatever `published` says and whatever its dates: no day opens anything,
+ * and groups going out opens nothing. Staff only.
  */
-export const READY_OPENS_ONCE_GROUPS_GO_OUT =
-  "Weeks open to people once their groups have gone out: then every published week opens to every group.";
+export const READY_OPENS_PER_COURSE =
+  "Each week opens to everybody with a place once it’s marked ready, whether or not their group has gone out. A week not marked ready is shut to them.";

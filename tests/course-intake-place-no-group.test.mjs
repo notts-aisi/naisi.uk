@@ -13,9 +13,9 @@
  * the run's accepted row and no group. Laid on here: the run under way with
  * three taught weeks (week 1 published and marked ready, week 2 published,
  * week 3 not published), the run's planned day groups go out (Fri 5 Feb
- * 2027), and on the intake: Ola, who said yes to an offer that promised her
+ * 2027), and on the intake: Ola, who said yes to an offer that promised a
  * group by Thu 4 Feb; Ivo, who accepted an invitation; Uma, offered a place
- * and not answered; Gil, who gave his place back; Ian, invited and not
+ * and not answered; Gil, who gave the place back; Ian, invited and not
  * answered; Pen, who said yes and whose place staff then ended; and Rex,
  * whose offer was reversed (no result). The clock is Mon 1 Feb 2027, noon:
  * nobody has met, and no group has gone out.
@@ -30,7 +30,8 @@
  *  4. "YOUR SESSION": the offer's own day, the run's day, and by email.
  *  5. THE PAGES: the course's home, every week, Start here and the Glossary.
  *  6. THEIR OWN ROWS AND EVERY WRITE: their own work in a week open to them,
- *     refused in a week that is not, and nothing a pack takes.
+ *     a pack picked and a pitch marked ready among it, refused in a week that
+ *     is not.
  *  7. "SEE IT AS" somebody with a place and no group yet draws the same as
  *     the real person, with no staff line.
  *  8. A COMBINED FORM IS AS IT WAS: the door never answers on Autumn's run.
@@ -252,7 +253,7 @@ describe("1. the door: one function, for every reader", () => {
     for (const [who] of HOLDERS) assert.deepEqual(await doorOf(who), { open: false, why: "run-shut", place: null }, who);
   });
 
-  test("Keira, placed and not told, is the run's own gate's the moment Publish tells her", async () => {
+  test("Keira, placed and not told, is the run's own gate's the moment Publish tells them", async () => {
     world.db.poke(`courseEnrolments/${SPRING}__keira`, { allocatedEmailAt: new Date(NOW.getTime() - DAY) });
     assert.deepEqual(await doorOf("keira"), { open: false, why: "in-the-run", place: null });
   });
@@ -331,8 +332,8 @@ describe("3. the overview: the course as somebody with a place, and nothing of a
     assert.equal(one.thisWeek.shape, "sections");
     assert.ok(one.thisWeek.rows.length > 0);
     for (const row of one.thisWeek.rows) assert.equal(row.due, null, JSON.stringify(row));
-    // Nothing to pick: a pack is picked until a session starts, and they have none.
-    for (const week of body.weeks) assert.equal(week.picks, null);
+    // Their own picks, none yet, and open: a pick stays open until a session starts, and they have none.
+    for (const week of body.weeks) assert.deepEqual(week.picks, { packs: {}, cases: {}, ready: [], open: true }, `week ${week.weekNumber}`);
     assert.deepEqual([one.work.dueAt, one.work.dueBy], [null, "no-group"]);
   });
 
@@ -357,14 +358,15 @@ describe("3. the overview: the course as somebody with a place, and nothing of a
 // ---------------------------------------------------------------------------
 
 describe("4. Your session: one sentence, from the tree's own words", () => {
+  // The approved sentence, set as a paragraph: the dated form ends with a full stop, as the form by email does.
   test("the offer's own promised day while it is to come, else the run's day, else by email", async () => {
-    assert.equal((await overviewOf("ola")).body.placeNoGroup.sessionLine, "Your group’s day, time and campus will be confirmed by Thu 4 Feb");
+    assert.equal((await overviewOf("ola")).body.placeNoGroup.sessionLine, "Your group’s day, time and campus will be confirmed by Thu 4 Feb.");
     for (const who of ["pia", "keira", "ivo"]) {
-      assert.equal((await overviewOf(who)).body.placeNoGroup.sessionLine, "Your group’s day, time and campus will be confirmed by Fri 5 Feb", who);
+      assert.equal((await overviewOf(who)).body.placeNoGroup.sessionLine, "Your group’s day, time and campus will be confirmed by Fri 5 Feb.", who);
     }
     // The offer's day gone, the run's still to come.
     mock.timers.setTime(new Date("2027-02-05T09:00:00Z").getTime());
-    assert.equal((await overviewOf("ola")).body.placeNoGroup.sessionLine, "Your group’s day, time and campus will be confirmed by Fri 5 Feb");
+    assert.equal((await overviewOf("ola")).body.placeNoGroup.sessionLine, "Your group’s day, time and campus will be confirmed by Fri 5 Feb.");
     // Both gone, and with no day on the run at all.
     mock.timers.setTime(new Date("2027-02-06T09:00:00Z").getTime());
     assert.equal((await overviewOf("ola")).body.placeNoGroup.sessionLine, "Your group’s day, time and campus will be confirmed by email.");
@@ -373,7 +375,7 @@ describe("4. Your session: one sentence, from the tree's own words", () => {
   });
 
   test("the function says it, and the card draws its heading and that sentence and nothing else", () => {
-    assert.equal(yourSessionLine({ sent: null, groupsGoOutOn: "2027-02-05" }, "2027-02-01"), "Your group’s day, time and campus will be confirmed by Fri 5 Feb");
+    assert.equal(yourSessionLine({ sent: null, groupsGoOutOn: "2027-02-05" }, "2027-02-01"), "Your group’s day, time and campus will be confirmed by Fri 5 Feb.");
     const html = renderToStaticMarkup(YourSessionCard({ line: "A sentence." }));
     assert.equal(YOUR_SESSION, "Your session");
     assert.equal(textOf(html), "Your session A sentence.");
@@ -411,7 +413,7 @@ describe("5. the pages: the course's home, every week, Start here and the Glossa
     world.overview = { data: body, loading: false, error: null, reload() {} };
     const html = renderToStaticMarkup(createElement(RunHome, { runId: SPRING, isAdmin: false, canEmailCohort: false, viewAs: false, uid: "ola" }));
     const text = textOf(html);
-    assert.ok(text.includes("Your session Your group’s day, time and campus will be confirmed by Thu 4 Feb"), text);
+    assert.ok(text.includes("Your session Your group’s day, time and campus will be confirmed by Thu 4 Feb."), text);
     assert.ok(text.includes("Spring week one") && text.includes("Spring week two"), text);
     for (const word of NOT_THEIRS) assert.ok(!text.includes(word), `the home draws "${word}"`);
     assert.doesNotMatch(text, /Your group(?!’s day)|Can’t make it|Leave the programme/);
@@ -448,7 +450,7 @@ describe("5. the pages: the course's home, every week, Start here and the Glossa
 const ANSWER = Array.from({ length: 120 }, (_, i) => `word${i}`).join(" ");
 
 describe("6. their own work, in a week open to them, through every write route", () => {
-  test("Pia ticks, reflects, answers and sends, finishes a task and leaves a link in week 1: each her own row", async () => {
+  test("Pia ticks, reflects, answers and sends, finishes a task and leaves a link in week 1: each Pia's own row", async () => {
     const P = { runId: SPRING };
     const ok = (answer, what) => assert.equal(answer.status, 200, `${what}: ${JSON.stringify(answer.body)}`);
     ok(await asCourse("pia", R.ticks.PUT, { ...P, itemId: "src-s1" }, { weekId: "w01", completed: true }), "tick");
@@ -458,17 +460,17 @@ describe("6. their own work, in a week open to them, through every write route",
     ok(await asCourse("pia", R.task.PUT, { ...P, taskId: "tk-s3" }, { weekId: "w01", text: "It was quick." }), "task");
     ok(await asCourse("pia", R.finish.POST, { ...P, taskId: "tk-s3" }, { weekId: "w01" }), "finish");
     ok(await asCourse("pia", R.linkBox.PUT, { ...P, boxId: "lb-s1" }, { weekId: "w01", linkUrl: "https://example.com/news" }), "link box");
-    assert.ok(world.db.read(`courseProgress/${SPRING}__pia__src-s1`)?.completed, "the tick is her own row");
+    assert.ok(world.db.read(`courseProgress/${SPRING}__pia__src-s1`)?.completed, "the tick is Pia's own row");
     for (const item of ["rp-s1", "wa-s1", "tk-s3", "lb-s1"]) {
       assert.equal(world.db.read(`courseExerciseResponses/${SPRING}__pia__w01__${item}`)?.uid, "pia", item);
     }
-    // Her own rows read back, for a week open to her.
+    // Pia's own rows read back, for a week open to them.
     const mine = await call("pia", R.mine.GET, P, { course: true, query: "/x?week=1" });
     assert.equal(mine.status, 200, JSON.stringify(mine.body));
     assert.deepEqual(mine.body.responses.map((row) => row.exerciseId).sort(), ["lb-s1", "rp-s1", "tk-s3", "wa-s1"]);
   });
 
-  test("a fill-in box in week 2 is hers too", async () => {
+  test("a fill-in box in week 2 takes Ola's words too", async () => {
     const answer = await asCourse("ola", R.fillIn.PUT, { runId: SPRING, boxId: "fb-1" }, { weekId: "w02", text: "A plan." });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
   });
@@ -490,10 +492,32 @@ describe("6. their own work, in a week open to them, through every write route",
     assert.equal(everything(), before, "a refused write wrote something");
   });
 
-  test("a pack takes nothing from somebody with no group yet, and everybody the door is shut to writes nothing", async () => {
+  test("Pia picks a pack and marks ready for a pitch, as anybody taking part does, and the week page is handed both", async () => {
+    const P = { runId: SPRING };
+    const pick = await asCourse("pia", R.packs.PUT, { ...P, blockId: "co-2" }, { weekId: "w02", packId: "pk-4" });
+    assert.equal(pick.status, 200, JSON.stringify(pick.body));
+    const ready = await asCourse("pia", R.packs.PUT, { ...P, blockId: "cs-2" }, { weekId: "w02", ready: true });
+    assert.equal(ready.status, 200, JSON.stringify(ready.body));
+    for (const blockId of ["co-2", "cs-2"]) {
+      const record = world.db.read(`coursePacksAndCases/${SPRING}__pia__${blockId}`);
+      assert.deepEqual([record?.uid, record?.runId, record?.weekId], ["pia", SPRING, "w02"], blockId);
+    }
+    // The page reads them back, open to change: there is no session to close a pick.
+    const { body } = await overviewOf("pia");
+    const two = body.weeks.find((week) => week.weekNumber === 2);
+    assert.deepEqual(two.picks, { packs: { "co-2": "pk-4" }, cases: {}, ready: ["cs-2"], open: true });
+    // The page offers a press to anybody taking part, the holder included, so the route never tells them they are not.
+    const blockWeek = readFileSync(join(SRC, "features", "courses", "weekBlocks", "BlockWeek.tsx"), "utf8");
+    assert.match(blockWeek, /const beforeGroups = Boolean\(payload\.beforeGroups\) \|\| Boolean\(payload\.placeNoGroup\);/);
+    assert.match(blockWeek, /const mayWrite = learner \? learner\.status === "active" : asFacilitator \|\| beforeGroups;/);
+    for (const answer of [pick, ready]) assert.ok(!JSON.stringify(answer.body).includes("Only somebody taking part"));
+  });
+
+  test("everybody the door is shut to writes nothing, a pick or a ready mark included", async () => {
     const before = everything();
-    assert.equal((await asCourse("pia", R.packs.PUT, { runId: SPRING, blockId: "co-2" }, { weekId: "w02", packId: "pk-4" })).status, 403);
     for (const who of ["uma", "gil", "pen", "tess", "nobody"]) {
+      assert.equal((await asCourse(who, R.packs.PUT, { runId: SPRING, blockId: "co-2" }, { weekId: "w02", packId: "pk-4" })).status, 403, who);
+      assert.equal((await asCourse(who, R.packs.PUT, { runId: SPRING, blockId: "cs-2" }, { weekId: "w02", ready: true })).status, 403, who);
       assert.equal((await asCourse(who, R.ticks.PUT, { runId: SPRING, itemId: "src-s1" }, { weekId: "w01", completed: true })).status, 403, who);
       assert.equal((await asCourse(who, R.reflections.PUT, { runId: SPRING, promptId: "rp-s1" }, { weekId: "w01", text: "x" })).status, 403, who);
       assert.equal((await asCourse(who, R.task.PUT, { runId: SPRING, taskId: "tk-s3" }, { weekId: "w01", text: "x" })).status, 403, who);
@@ -534,7 +558,7 @@ describe("7. \"See it as\" somebody with a place and no group yet draws the same
       const drawn = await draw("zach", SeeAs.week, { runId: SPRING, role: "no-group", n });
       assert.equal(drawn.to, null);
       // Week 1 is in sections, so it has the right-hand column; week 2 has its own This week table and none.
-      if (n === "1") assert.ok(drawn.text.includes("Your session Your group’s day, time and campus will be confirmed by Fri 5 Feb"), drawn.text);
+      if (n === "1") assert.ok(drawn.text.includes("Your session Your group’s day, time and campus will be confirmed by Fri 5 Feb."), drawn.text);
       assert.ok(!drawn.text.includes("This follows today’s rules"), drawn.text);
       assert.ok(!drawn.text.includes("can’t open this page today"), drawn.text);
       for (const word of NOT_THEIRS) assert.ok(!drawn.text.includes(word), `See it as draws "${word}"`);
