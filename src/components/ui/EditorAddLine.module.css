@@ -1,0 +1,135 @@
+/* The editor's add line (EditorAddLine.tsx). Every colour, space and radius
+   from the theme's tokens; every press 44px on a phone (the last block). */
+
+.line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* The row the press sits on, with the line across it; the menu floats from here. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--space-6);
+}
+.rule {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--color-accent);
+  opacity: 0;
+  transition: opacity var(--dur-quick, 120ms) ease;
+}
+.plus {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-quick, 120ms) ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.plus:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* Pointed at, focused or open: the line and its press. */
+.line:hover .rule,
+.line:focus-within .rule,
+.shown .rule,
+.line:hover .plus,
+.plus:focus-visible,
+.shown .plus {
+  opacity: 1;
+}
+.plus:disabled,
+.pill:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.line:hover .plus:disabled {
+  opacity: 0.5;
+}
+
+/* At a foot: the line quiet and always there, its press in words on it. */
+.foot .rule {
+  border-top-color: var(--color-border);
+  opacity: 1;
+}
+.foot:hover .rule,
+.foot:focus-within .rule {
+  border-top-color: var(--color-accent);
+}
+.pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-soft);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.pill:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+.pill:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.pill[aria-expanded="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+/* Between two cards of the page: the row covers the page's own gap, so it takes no room. */
+.gap {
+  margin: calc(var(--space-6) * -1) 0;
+}
+.gap .row {
+  min-height: var(--space-6);
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* A screen with no pointer that hovers: the press is always shown. */
+@media (hover: none) {
+  .plus {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .plus,
+  .pill {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  .row {
+    min-height: 2.75rem;
+  }
+}

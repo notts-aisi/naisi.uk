@@ -570,3 +570,17 @@ export function takenOutLine(item: TakenOut, blocks: readonly WeekBlock[], count
   const answered = answeredWords(block.type, countsOf(block.id));
   return answered ? MOVE_WORDS.takenOut(shortTitle(titleOf(block) || KIND_NAMES[block.type]), answered) : null;
 }
+
+// ---------------------------------------------------------------------------
+// The page's ids for what these draw, so one press can give another the focus
+// ---------------------------------------------------------------------------
+
+/** The press that opens a block's menu. */
+export function moreIdOf(blockId: string): string {
+  return `editor-more-${blockId}`;
+}
+
+/** The line where something was taken out, holding its "Put it back". */
+export function takenOutIdOf(blockId: string): string {
+  return `editor-taken-out-${blockId}`;
+}

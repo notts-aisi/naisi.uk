@@ -1,0 +1,24 @@
+/* The add menu, open (AddMenu.tsx): its groups in two columns. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(12rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+/* A column with nothing in it takes no room. */
+.column:empty {
+  display: none;
+}
+.columns:has(> .column:empty) {
+  grid-template-columns: minmax(12rem, 1fr);
+}
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

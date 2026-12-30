@@ -505,3 +505,317 @@ async function loadKindList() {
   kindListModule = await loader.loadTs(join("features", "courses", "weekEditor", "kindList.ts"));
   return kindListModule;
 }
+
+// ---------------------------------------------------------------------------
+// 3. Drawn and pressed
+// ---------------------------------------------------------------------------
+
+const { readFileSync } = await import("node:fs");
+const { dirname } = await import("node:path");
+const { fileURLToPath } = await import("node:url");
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { walkSource } = await import("./lib/functionScan.mjs");
+const { makeHandRenderer, stubSource } = await import("./lib/handRenderer.mjs");
+
+const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+const SHEETS = new Set();
+for (const file of walkSource(SRC_DIR)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) SHEETS.add(specifier);
+const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+const PAGE_STUBS = [
+  ["next/link", "export default function Link({ href, children }) { return children ?? null; }"],
+  [
+    "next/navigation",
+    "export function useRouter() { return { push() {}, replace() {}, refresh() {}, back() {} }; }\nexport function usePathname() { return '/edit'; }\nexport function useSearchParams() { return new URLSearchParams(); }",
+  ],
+  ["@/lib/firebase/client", "export function getClientDb() { throw new Error('the editor reached the browser database'); }"],
+  ...[...SHEETS].map((specifier) => [specifier, CLASS_NAMES]),
+];
+
+/** Which kinds have a form, as the stand-in for the kinds' own list says: a test sets it. */
+const FORMS = new Set();
+globalThis.__weekEditorMovesForms = FORMS;
+const HAND = "__weekEditorMovesHand";
+const hand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(HAND)],
+    ["./kindList", "export function kindHasForm(type) { return globalThis.__weekEditorMovesForms.has(type); }"],
+    ...PAGE_STUBS,
+  ]),
+});
+const AddLine = (await hand.loadTs(join("features", "courses", "weekEditor", "AddLine.tsx"))).default;
+const RailFoot = (await hand.loadTs(join("features", "courses", "weekEditor", "RailFoot.tsx"))).default;
+
+/** What a drawn piece handed the store and the page: every list, the block chosen with it, and what was chosen after. */
+function spies() {
+  const seen = { replaced: [], selected: [] };
+  return {
+    seen,
+    replaceBlocks: (next, select) => seen.replaced.push({ next, select }),
+    select: (id) => seen.selected.push(id),
+  };
+}
+const NONE = { ticks: 0, answers: 0, sent: 0 };
+const pressOf = (renderer, match) => renderer.elements().find((el) => el.type === "button" && match(el));
+const saying = (words) => (el) => JSON.stringify(el.children).includes(`"${words}"`);
+const named = (label) => (el) => el.props["aria-label"] === label;
+/** Press, and let the page's own timers run (what is chosen is brought into view once it is drawn). */
+async function press(renderer, button, event = {}) {
+  assert.ok(button, "no such press");
+  assert.notEqual(button.props.disabled, true, "the press is off");
+  await button.props.onClick?.({ stopPropagation() {}, preventDefault() {}, ...event });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await renderer.settle();
+}
+
+describe("3. drawn and pressed", () => {
+  const kept = {};
+  /** Enough of a browser for the page's own timers and lookups, put back after each test. */
+  const browser = () => {
+    for (const name of ["window", "document"]) kept[name] = Object.getOwnPropertyDescriptor(globalThis, name);
+    globalThis.window = { setTimeout, clearTimeout };
+    globalThis.document = { getElementById: () => null, addEventListener() {}, removeEventListener() {} };
+  };
+  const restore = () => {
+    for (const name of ["window", "document"]) {
+      if (kept[name]) Object.defineProperty(globalThis, name, kept[name]);
+      else delete globalThis[name];
+    }
+  };
+  const drawn = async (Component, props) => {
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(Component, props));
+    return renderer;
+  };
+  const lineProps = (over) => ({
+    sectionId: "pt-s1",
+    index: 2,
+    at: "foot",
+    blocks: FIXTURES.sectionedWeekBlocks(),
+    stored: FIXTURES.sectionedWeekBlocks(),
+    countsOf: () => NONE,
+    readOnly: false,
+    ...over,
+  });
+
+  test("a section's foot: Add to section N, its menu of only what has a form and fits, and the kind chosen goes exactly there, chosen", async () => {
+    browser();
+    try {
+      FORMS.clear();
+      for (const type of ["source", "reflection", "text", "outcomes"]) FORMS.add(type);
+      const spy = spies();
+      const renderer = await drawn(AddLine, { ...lineProps(), ...spy });
+      const foot = pressOf(renderer, saying(MOVE_WORDS.addToSection(1)));
+      assert.equal(foot.props["aria-expanded"], false);
+      await press(renderer, foot);
+      const text = renderer.text();
+      for (const words of ["To read or watch", "Reading", KIND_LINES.source, "To think", "Reflection", KIND_LINES.reflection, "Words", "Text", KIND_LINES.text, MOVE_WORDS.sectionFromRail]) {
+        assert.ok(text.includes(words), `the menu says ${words}`);
+      }
+      for (const words of ["Task", "Link box", "Written answer", "Outcomes", "To do", "To hand in"]) assert.ok(!text.includes(words), `${words}: no form, or not in a section`);
+      assert.equal(pressOf(renderer, saying(MOVE_WORDS.addToSection(1))).props["aria-expanded"], true);
+      await press(renderer, pressOf(renderer, saying("Reading")));
+      assert.equal(spy.seen.replaced.length, 1);
+      const { next, select } = spy.seen.replaced[0];
+      const found = moves.findBlock(next, select);
+      assert.deepEqual([found.sectionId, found.index, found.block.type, found.block.title], ["pt-s1", 2, "source", ""]);
+      assert.deepEqual(spy.seen.selected, [select], "chosen, and brought into view once drawn");
+      assert.ok(!renderer.text().includes(MOVE_WORDS.sectionFromRail), "the menu closes");
+    } finally {
+      restore();
+    }
+  });
+
+  test("between two blocks: only the space at rest, a + named Add a block here; with nothing that has a form, or read only, only the space", async () => {
+    browser();
+    try {
+      FORMS.clear();
+      FORMS.add("task");
+      const spy = spies();
+      const between = await drawn(AddLine, { ...lineProps({ sectionId: "pt-s3", index: 1, at: "between" }), ...spy });
+      const plus = pressOf(between, named(MOVE_WORDS.addHere));
+      assert.ok(plus, "a + named Add a block here");
+      assert.ok(!between.text().includes(MOVE_WORDS.addToSection(3)), "between two blocks it has no words of its own");
+      await press(between, plus);
+      await press(between, pressOf(between, saying("Task")));
+      const { next, select } = spy.seen.replaced[0];
+      assert.deepEqual([moves.findBlock(next, select).sectionId, moves.findBlock(next, select).index], ["pt-s3", 1]);
+      assert.equal(moves.findBlock(next, select).block.closes, "tick");
+
+      FORMS.clear();
+      const nothing = await drawn(AddLine, { ...lineProps({ at: "between" }), ...spies() });
+      assert.equal(nothing.elements().filter((el) => el.type === "button").length, 0, "no kind has a form: nothing to press");
+      FORMS.add("source");
+      const held = await drawn(AddLine, { ...lineProps({ at: "between", readOnly: true }), ...spies() });
+      assert.equal(held.elements().filter((el) => el.type === "button").length, 0, "read only: nothing to press");
+    } finally {
+      restore();
+    }
+  });
+
+  test("at the week's top only a Text is offered, as a heading and words; an empty week shows its + at rest", async () => {
+    browser();
+    try {
+      FORMS.clear();
+      for (const type of ["source", "text", "task"]) FORMS.add(type);
+      const spy = spies();
+      const empty = await drawn(AddLine, { ...lineProps({ sectionId: null, index: 0, at: "gap", blocks: [], stored: [] }), ...spy });
+      await press(empty, pressOf(empty, named(MOVE_WORDS.addHere)));
+      assert.ok(!empty.text().includes("Reading") && empty.text().includes("Text"), empty.text());
+      await press(empty, pressOf(empty, saying("Text")));
+      const [{ next, select }] = spy.seen.replaced;
+      assert.deepEqual(next.map((block) => [block.type, block.role]), [["text", "section"]]);
+      assert.equal(next[0].id, select);
+    } finally {
+      restore();
+    }
+  });
+
+  test("a limit that is near is said at the section's foot and in the menu; at the limit adding there is off and the line says so", async () => {
+    browser();
+    try {
+      FORMS.clear();
+      FORMS.add("linkBox");
+      let blocks = [{ id: "pt-l1", type: "part", title: "Full of links", time: "", framing: [], blocks: [] }];
+      while (moves.roomIn(blocks, "pt-l1").count < L.maxPartBlocks - 2) blocks = moves.addBlock(blocks, { sectionId: "pt-l1", index: 0 }, "linkBox").blocks;
+      const near = await drawn(AddLine, { ...lineProps({ sectionId: "pt-l1", index: L.maxPartBlocks - 2, blocks, stored: blocks }), ...spies() });
+      assert.ok(near.text().includes(MOVE_WORDS.nearSection(L.maxPartBlocks - 2, L.maxPartBlocks)), near.text());
+      await press(near, pressOf(near, saying(MOVE_WORDS.addToSection(1))));
+      assert.equal(near.text().split(MOVE_WORDS.nearSection(L.maxPartBlocks - 2, L.maxPartBlocks)).length - 1, 2, "at the foot and in the menu");
+      while (moves.roomIn(blocks, "pt-l1").count < L.maxPartBlocks) blocks = moves.addBlock(blocks, { sectionId: "pt-l1", index: 0 }, "linkBox").blocks;
+      const full = await drawn(AddLine, { ...lineProps({ sectionId: "pt-l1", index: L.maxPartBlocks, blocks, stored: blocks }), ...spies() });
+      assert.ok(full.text().includes(MOVE_WORDS.fullSection));
+      assert.equal(pressOf(full, saying(MOVE_WORDS.addToSection(1))).props.disabled, true);
+      const fullBetween = await drawn(AddLine, { ...lineProps({ sectionId: "pt-l1", index: 3, at: "between", blocks, stored: blocks }), ...spies() });
+      assert.equal(pressOf(fullBetween, named(MOVE_WORDS.addHere)).props.disabled, true);
+    } finally {
+      restore();
+    }
+  });
+
+  test("where an answered block was taken out: one quiet line with the count, and Put it back puts it back exactly and chooses it", async () => {
+    browser();
+    try {
+      FORMS.clear();
+      const stored = FIXTURES.sectionedWeekBlocks();
+      const blocks = moves.remove(stored, "src-s2");
+      const [item] = moves.takenOut(blocks, stored);
+      const countsOf = (id) => (id === "src-s2" ? { ticks: 2, answers: 0, sent: 0 } : NONE);
+      const spy = spies();
+      const line = await drawn(AddLine, { ...lineProps({ sectionId: item.line.sectionId, index: item.line.index, blocks, stored, countsOf }), ...spy });
+      assert.ok(line.text().includes("“A second made-up piece” comes out when you save. 2 people have ticked it; the Save will ask first."), line.text());
+      assert.ok(line.elements().some((el) => el.props?.id === moves.takenOutIdOf("src-s2")));
+      await press(line, pressOf(line, saying(MOVE_WORDS.putBack)));
+      assert.deepEqual(spy.seen.replaced[0].next, stored);
+      assert.equal(spy.seen.replaced[0].select, "src-s2");
+      assert.deepEqual(spy.seen.selected, ["src-s2"]);
+      // Any other add line says nothing of it; nobody's work on it, no line.
+      const elsewhere = await drawn(AddLine, { ...lineProps({ sectionId: "pt-s3", index: 4, blocks, stored, countsOf }), ...spies() });
+      assert.ok(!elsewhere.text().includes("comes out"));
+      const quiet = await drawn(AddLine, { ...lineProps({ sectionId: item.line.sectionId, index: item.line.index, blocks, stored }), ...spies() });
+      assert.ok(!quiet.text().includes("comes out"), "nobody did anything with it");
+      // While somebody else holds the week, the line is said and nothing can be pressed.
+      const held = await drawn(AddLine, { ...lineProps({ sectionId: item.line.sectionId, index: item.line.index, blocks, stored, countsOf, readOnly: true }), ...spies() });
+      assert.ok(held.text().includes("comes out"));
+      assert.equal(pressOf(held, saying(MOVE_WORDS.putBack)), undefined);
+    } finally {
+      restore();
+    }
+  });
+
+  test("Escape closes the add menu without clearing what is chosen on the page", async () => {
+    browser();
+    try {
+      FORMS.clear();
+      FORMS.add("source");
+      const renderer = await drawn(AddLine, { ...lineProps(), ...spies() });
+      await press(renderer, pressOf(renderer, saying(MOVE_WORDS.addToSection(1))));
+      assert.ok(renderer.text().includes(MOVE_WORDS.sectionFromRail));
+      const place = renderer.elements().find((el) => typeof el.props?.onKeyDown === "function" && el.type === "div");
+      let stopped = false;
+      place.props.onKeyDown({ key: "Escape", stopPropagation: () => (stopped = true) });
+      await renderer.settle();
+      assert.ok(stopped, "the page's own Escape (clear what is chosen) is not reached");
+      assert.ok(!renderer.text().includes(MOVE_WORDS.sectionFromRail));
+    } finally {
+      restore();
+    }
+  });
+
+  test("the rail's foot: Add a section puts an untitled section after the last one and chooses it; near and at the top's limit, said", async () => {
+    browser();
+    try {
+      const spy = spies();
+      const blocks = FIXTURES.syntheticWeekBlocks();
+      const foot = await drawn(RailFoot, { blocks, readOnly: false, ...spy });
+      await press(foot, pressOf(foot, saying(MOVE_WORDS.addSection)));
+      const [{ next, select }] = spy.seen.replaced;
+      assert.equal(next.findIndex((block) => block.id === select), blocks.findLastIndex((block) => block.type === "part") + 1);
+      assert.equal(next.find((block) => block.id === select).title, "");
+      assert.deepEqual(spy.seen.selected, [select]);
+      let top = [];
+      while (top.length < L.maxWeekBlocks - 1) top = moves.addSection(top).blocks;
+      const near = await drawn(RailFoot, { blocks: top, readOnly: false, ...spies() });
+      assert.ok(near.text().includes(MOVE_WORDS.nearTop(L.maxWeekBlocks - 1, L.maxWeekBlocks)));
+      top = moves.addSection(top).blocks;
+      const full = await drawn(RailFoot, { blocks: top, readOnly: false, ...spies() });
+      assert.ok(full.text().includes(MOVE_WORDS.fullTop));
+      assert.equal(pressOf(full, saying(MOVE_WORDS.addSection)).props.disabled, true);
+      const held = await drawn(RailFoot, { blocks, readOnly: true, ...spies() });
+      assert.equal(pressOf(held, saying(MOVE_WORDS.addSection)).props.disabled, true, "read only: off");
+    } finally {
+      restore();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The page draws an add line at every place the moves name
+// ---------------------------------------------------------------------------
+
+describe("4. the add lines the page draws are the places the moves know", () => {
+  const drawnAt = [];
+  globalThis.__weekEditorMovesLines = drawnAt;
+  const page = createLoader({
+    stubs: new Map([
+      ["./AddLine", "export default function AddLine(p) { globalThis.__weekEditorMovesLines.push(`${p.sectionId}:${p.index}:${p.at}`); return null; }"],
+      ...PAGE_STUBS,
+    ]),
+  });
+  const weekEditor = page.loadTs(join("features", "courses", "weekEditor", "WeekEditor.tsx"));
+  const data = (blocks) => ({
+    runId: "run-moves",
+    weekId: "w01",
+    weekNumber: 1,
+    totalWeeks: 6,
+    courseName: "A made-up course",
+    termLabel: "A made-up term",
+    shownCrest: null,
+    weeksHref: "/weeks",
+    stored: { title: "A made-up week", summary: "", blocks, mark: "mark" },
+    facts: { published: false, ready: false, ownerUid: null },
+    owners: [],
+    counts: {},
+    lock: { state: "free" },
+    publicPage: { drawsWeeks: false },
+    limits: { weekTitle: 120, sectionTitle: 120 },
+  });
+
+  test("every week fixture, each with something taken out, and the shapes a week's top can take: the page's places are addLinePlaces, and every line for something taken out is one of them", async () => {
+    const WeekEditor = (await weekEditor).default;
+    const sectioned = FIXTURES.sectionedWeekBlocks();
+    const shapes = [
+      ...WEEKS.map(([, blocks]) => blocks),
+      [],
+      sectioned.filter((block) => block.type === "part"),
+      [...sectioned, { id: "is-end", type: "inTheSession", body: [{ type: "p", runs: [{ text: "At the end." }] }], beforeYouCome: [] }],
+      ...WEEKS.flatMap(([, blocks]) => M.allBlocks(blocks).slice(0, 12).map((block) => moves.remove(blocks, block.id))),
+    ];
+    for (const blocks of shapes) {
+      drawnAt.length = 0;
+      renderToStaticMarkup(createElement(WeekEditor, { data: data(blocks) }));
+      const places = moves.addLinePlaces(blocks).map((place) => `${place.sectionId}:${place.index}:${place.at}`);
+      assert.deepEqual([...drawnAt].sort(), [...places].sort(), JSON.stringify(blocks.map((block) => block.id)));
+    }
+  });
+});

@@ -1,7 +1,7 @@
-/* The space where a block can be added. Between two blocks it spaces them
-   apart; at a section's foot, and at the foot of the blocks at the week's
-   top, it is a small room the step that adds blocks fills; between two cards
-   it takes none. */
+/* The space where a block can be added (AddLine.tsx). With nothing to offer
+   and nothing to say it is only the space: between two blocks it spaces them
+   apart; at a foot it is a little room; between two cards it takes none. The
+   line, its press and its menu are the kit's (EditorAddLine). */
 .between {
   height: var(--space-6);
 }
@@ -15,6 +15,18 @@
   margin: calc(var(--space-6) / -2) 0;
 }
 
+/* With something to offer or to say: the kit's line, its own room. */
+.place {
+  cursor: default;
+}
+/* Something taken out here, where nothing can be added: the lines alone, spaced as the space would be. */
+.notesOnly {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+
 @media (max-width: 48rem) { /* --bp-md */
-  /* Nothing yet: the space is the same on a phone. */
+  /* Nothing more: the kit's line takes 44px presses on a phone. */
 }
