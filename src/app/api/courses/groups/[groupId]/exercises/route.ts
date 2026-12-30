@@ -109,6 +109,12 @@ export type GroupExercisesPayload = {
    * has not told them their group. Never true for an admin.
    */
   notYetTold: boolean;
+  /**
+   * How many people told their group were asked to accept it and have not, so
+   * are not rows (`placementIsNamedTo`): a count naming nobody, present only
+   * while there is one, and never for an admin.
+   */
+  notAnsweredYet?: number;
 };
 
 // ---------------------------------------------------------------------------
@@ -412,6 +418,8 @@ export async function GET(
     // Not told, never only not named: somebody asked who has not answered is
     // told, and "names come when groups go out" would not be true of them.
     notYetTold: toldSeats.length < placed.length,
+    // They are counted instead, as the roster counts them.
+    ...(toldSeats.length > shown.length ? { notAnsweredYet: toldSeats.length - shown.length } : {}),
   };
 
   return NextResponse.json(payload);

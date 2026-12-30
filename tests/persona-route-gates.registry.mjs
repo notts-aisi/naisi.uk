@@ -3342,11 +3342,13 @@ export const ROUTES = {
   "/api/courses/groups/[groupId]/exercises": {
     GET: {
       expect: signedIn(400),
-      fields: ["group", "week", "rows", "notYetTold"],
+      fields: ["group", "week", "rows", "notYetTold", "notAnsweredYet"],
       why:
         "Session required, then the caller's own request is validated before the document is " +
         "read, so every signed-in persona meets the same 400 on an empty one. A week " +
-        "id is required in the query.",
+        "id is required in the query. `notAnsweredYet` is how many people in the group the caller " +
+        "reviews were told it and asked to accept it and have not, so are not rows, a count naming nobody, " +
+        "present only while one is and never for an admin: nobody else's.",
     },
   },
   "/api/courses/facilitator-asks/[askId]/answer": {

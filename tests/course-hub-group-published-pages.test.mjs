@@ -291,7 +291,7 @@ describe("the register", () => {
 });
 
 describe("the review queue", () => {
-  const draw = ({ notYetTold }) => {
+  const draw = ({ notYetTold, notAnsweredYet = 0 }) => {
     page.queue = {
       group: { id: "g-monday", name: "Monday evening" },
       week: {
@@ -302,6 +302,7 @@ describe("the review queue", () => {
       },
       rows: [],
       notYetTold,
+      notAnsweredYet,
       loading: false,
       error: null,
       reload: () => {},
@@ -315,6 +316,24 @@ describe("the review queue", () => {
     assert.ok(waiting.includes(SENTENCE), waiting);
     assert.ok(!waiting.includes("No one is in this group yet"), waiting);
     assert.ok(draw({ notYetTold: false }).includes("No one is in this group yet"));
+  });
+
+  test("everybody placed asked to accept the group and not answered: what the composers say, from the one place it is written, and never that nobody is in the group", async () => {
+    const words = await loadTs(join("lib", "courses", "facilitatorPageWords.ts"));
+    for (const asked of [1, 3]) {
+      const text = draw({ notYetTold: false, notAnsweredYet: asked });
+      // The composers' own sentence with nobody named: "Nobody is in this group yet." and the count line.
+      assert.ok(text.includes(words.groupSendReachWords("Monday evening", 0, asked)), text);
+      assert.ok(!text.includes("No one is in this group yet"), text);
+      assert.ok(!text.includes("Once places are allocated"), text);
+    }
+    assert.ok(draw({ notYetTold: false, notAnsweredYet: 1 }).includes("Nobody is in this group yet. 1 more has been asked and hasn’t answered yet."));
+    // Somebody not told yet still reads the names-to-come sentence first, as the roster draws it.
+    assert.ok(draw({ notYetTold: true, notAnsweredYet: 2 }).includes(SENTENCE));
+    // The words are the words module's, never a second copy in the queue.
+    const source = readFileSync(join(SRC, "features", "courses", "ReviewQueue.tsx"), "utf8");
+    assert.doesNotMatch(source, /Nobody is in this group yet|have been asked and|has been asked and/);
+    assert.match(source, /<EmptyState title=\{NOBODY_IN_GROUP\} body=\{notAnsweredYetLine\(notAnsweredYet\)\} \/>/);
   });
 });
 

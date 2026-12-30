@@ -3427,7 +3427,8 @@ out (`notAnsweredYet`) and how many a send reaches (`sendsTo`), never who. Where
 than the names beside it (the group page's people card, Home's Who's coming, the run home's panel, the roster card,
 the two composers, See who, the register's count of who its push emails), the line "2 more have been asked and
 haven’t answered yet." ("1 more has been asked and hasn’t answered yet.") sits beside it; with nobody named yet, the
-composers say "Nobody is in this group yet." and the line, and Send stays on. Somebody who declined is never counted
+composers say "Nobody is in this group yet." and the line, and Send stays on; so does the review queue, which
+answers the count beside its rows (`notAnsweredYet`). Somebody who declined is never counted
 or mentioned, and somebody taken off before accepting keeps the day they were asked to answer by, so is never shown
 to the group's facilitators as having left. Putting them back keeps that day too (the board's put back, a move of
 theirs on the board before the next press, and reinstate), so they stay unnamed until they accept or the next Send

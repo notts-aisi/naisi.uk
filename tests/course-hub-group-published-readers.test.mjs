@@ -1186,7 +1186,7 @@ const NAMING = {
     asks: 1,
     why: "the one lister behind the facilitators' group page and Home, the register's leavers, the group's attendance, the draw and search: never somebody who has not accepted the group, counted instead (`notAnsweredYet`), for anybody the caller does not say is staff",
   },
-  "app/api/courses/groups/[groupId]/exercises/route.ts": { asks: 1, why: "the facilitator's review queue: never somebody who has not accepted the group, but for an admin" },
+  "app/api/courses/groups/[groupId]/exercises/route.ts": { asks: 1, why: "the facilitator's review queue: never somebody who has not accepted the group, but for an admin, counted instead (`notAnsweredYet`), a number naming nobody" },
   "app/api/courses/exercise-responses/[responseId]/review/route.ts": { asks: 1, why: "a facilitator acts on the work of somebody in their group: never somebody who has not accepted it" },
   "app/api/courses/groups/[groupId]/email/route.ts": { reaches: "the group email reaches everybody told, asked or not, and its answer counts, naming nobody: the composer's button counts them through the roster's `sendsTo`, so it says how many it emails" },
   "app/api/courses/groups/[groupId]/notice/route.ts": { reaches: "a room notice reaches everybody told, asked or not, and its answer counts, naming nobody, so somebody who may still come hears of the room; its button counts them as the group email's does" },

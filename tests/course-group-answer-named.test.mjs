@@ -30,6 +30,7 @@ const w = await makeFacilitatorWeekWorld("__groupAnswerNamed");
 const R = {
   remind: await w.courseRoute("groups", "[groupId]", "remind"),
   register: await w.courseRoute("groups", "[groupId]", "attendance"),
+  exercises: await w.courseRoute("groups", "[groupId]", "exercises"),
 };
 const rule = await w.loadTs(join("lib", "firestore", "courseEnrolments.ts"));
 const facilitatorGroup = await w.loadTs(join("lib", "courses", "facilitatorGroup.ts"));
@@ -145,6 +146,37 @@ describe("the readers, as each kind of reader", () => {
     const claudia = await registerAs("claudia");
     assert.equal(claudia.status, 200, JSON.stringify(claudia.body));
     assert.ok(claudia.body.members.some((member) => member.uid === "chloe"));
+  });
+
+  test("the review queue's answer: a facilitator gets how many are asked and not answered, never who; with everybody asked, no rows and the count; an admin gets everybody and no count", async () => {
+    fresh();
+    const queueAs = async (who, week = 1) => {
+      w.world.user = w.sessionFor(who);
+      w.world.course = true;
+      try {
+        const response = await R.exercises.GET(new Request(`https://naisi.invalid/api?week=${week}`), { params: Promise.resolve({ groupId: B }) });
+        return { status: response.status, body: await response.json() };
+      } finally {
+        w.world.course = false;
+      }
+    };
+    const rahul = await queueAs("rahul");
+    assert.equal(rahul.status, 200, JSON.stringify(rahul.body));
+    assert.equal(rahul.body.notAnsweredYet, 1, "Chloe, asked and waiting");
+    assert.ok(!rahul.body.rows.some((row) => row.uid === "chloe"));
+    assert.ok(rahul.body.rows.some((row) => row.uid === "kofi"));
+    assert.doesNotMatch(JSON.stringify(rahul.body), /chloe|Chloe|Nguyen/);
+    // Kofi asked and waiting too: nobody in the group is a row the facilitator reviews (their own work never is).
+    w.world.db.poke(seatPath("kofi"), { groupAcceptedAt: null, groupAcceptedGroupId: null });
+    const everybody = await queueAs("rahul");
+    assert.equal(everybody.status, 200, JSON.stringify(everybody.body));
+    assert.deepEqual(everybody.body.rows.map((row) => row.uid), []);
+    assert.equal(everybody.body.notAnsweredYet, 2);
+    assert.equal(everybody.body.notYetTold, false, "they were told their group: the names-to-come sentence would be untrue");
+    const zach = await queueAs("zach");
+    assert.equal(zach.status, 200, JSON.stringify(zach.body));
+    assert.equal("notAnsweredYet" in zach.body, false, "an admin is counted nobody");
+    assert.ok(zach.body.rows.some((row) => row.uid === "chloe") && zach.body.rows.some((row) => row.uid === "kofi"));
   });
 
   test("Remind as a facilitator neither names nor reaches the waiting one, whatever it answers", async () => {
