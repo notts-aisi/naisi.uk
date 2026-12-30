@@ -1553,7 +1553,10 @@ test("un-publishing a week takes a member's completed work off their total", () 
   // week leaves the numerator AND the denominator: a member who had finished it
   // watches the headline "N of M" go DOWN, with their courseProgress rows still
   // stored and unreachable.
-  assert.match(PROGRESS_BODY, /\.filter\(\(week\) => week\.published\)/);
+  // CHANGED ON PURPOSE: the filter asks whether the week is open to the reader (the plan's `open`, from the one
+  // function `weekOpensTo`), falling back to `published` for a week the plan does not list; on a combined form
+  // `open` is `published`, so un-publishing a week still takes it off the total there.
+  assert.match(PROGRESS_BODY, /\.filter\(\(week\) => openOf\.get\(week\.weekNumber\) \?\? week\.published\)/);
   assert.match(PROGRESS_BODY, /if \(!row\.counted\) continue;/);
   // The mirrored My Work card is never removed — the projection is one-way —
   // so a task stays on their board linking to a page they cannot open.
@@ -2286,7 +2289,10 @@ test("GUARD — the week's emails read each week as the group sees it, and never
   // half-written week, or one not published, must not go out.
   // A visitor's words are read from the copy of the group they belong to that week (`copyGroupId`); everybody else's from the group's.
   assert.match(WEEK_EMAIL, /const \{ week \} = await resolveWeekDoc\(db, run\.id, args\.copyGroupId \?\? group\.id, session\.weekId\);/);
-  assert.match(WEEK_EMAIL, /\.then\(\(own\) => \(own\.week && own\.published && !\(args\.whole && own\.missing\.length > 0\) \? own : null\)\);/);
+  // CHANGED ON PURPOSE: a visitor's copy must also open to people taking part (`opens`: marked ready on a course of a
+  // per-course term, published elsewhere), as the group's own reading must.
+  assert.match(WEEK_EMAIL, /\.then\(\(own\) => \(own\.week && own\.published && own\.opens && !\(args\.whole && own\.missing\.length > 0\) \? own : null\)\);/);
+  assert.match(WEEK_EMAIL, /if \(!reading\.opens\) \{/);
   assert.match(WEEK_EMAIL, /if \(!reading\.week \|\| !reading\.published\) \{/);
   assert.match(WEEK_EMAIL, /weekUrl: courseWeekUrl\(args\.appUrl, run\.id, session\.weekNumber\),/);
   assert.match(REMINDERS_JOB, /if \(!week \|\| !week\.published \|\| !isBlockWeek\(week\)\) continue;/);
