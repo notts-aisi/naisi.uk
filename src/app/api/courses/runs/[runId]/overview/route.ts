@@ -1991,7 +1991,8 @@ export async function GET(
   // Which weeks are open to them, by the one function: for somebody taking part on a course of a per-course
   // term, the run's own weeks marked ready (read again only when they read a group's copies); for everybody
   // else, staff included, each published week, as before.
-  const perCourse = readsAsParticipant && (await intakeNamingRun(db, run.id)) !== null;
+  // A read of the terms that fails is answered as a per-course term (fails closed): only a week marked ready opens.
+  const perCourse = readsAsParticipant && (await intakeNamingRun(db, run.id).catch(() => "unread" as const)) !== null;
   const runWeeksForReady = !perCourse ? [] : weekEntries.some((entry) => entry.source === "group") ? await resolveWeekDocs(db, runId, null) : weekEntries;
   const openWeeks = openToParticipants(perCourse, weeks, runWeeksForReady);
   const scheduleOf = (session: ResolvedSession, of: CourseGroupDoc | null = ownGroup): OverviewWeekSchedule =>

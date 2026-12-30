@@ -145,7 +145,8 @@ describe("both headers read it and nothing else", () => {
   });
 
   test("the run's home keeps reading the reader's own calendar for its chip and its reading list", () => {
-    const home = readFileSync(join(SRC, "features", "courses", "RunHome.tsx"), "utf8");
+    // The course home's drawing moved into its view (`RunHomeView`); the same two readings are held there.
+    const home = readFileSync(join(SRC, "features", "courses", "RunHomeView.tsx"), "utf8");
     assert.match(home, /weekOfWords\(currentWeek\.weekNumber \?\? currentWeek\.anchorWeekNumber, run\.totalWeeks\)/);
     assert.match(home, /readingListKeepWords\(overview\.run\.totalWeeks\)/);
   });

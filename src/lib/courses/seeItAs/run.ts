@@ -95,7 +95,8 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
     guideLinksOf(db, run.id).catch(() => null),
     facilitatorUids.length ? db.getAll(...facilitatorUids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
     wordRuleOfRun(db, run.id).catch((): PageWordRule => "unread"),
-    runNamedByIntake(db, run.id),
+    // A read of the terms that fails is answered as a per-course term (fails closed: a ready week alone opens).
+    runNamedByIntake(db, run.id).catch(() => true),
   ]);
   const course = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null;
   // As the member's own pages name the lead: the programme's, else whoever leads the intake naming the run.

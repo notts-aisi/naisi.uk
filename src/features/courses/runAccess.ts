@@ -276,7 +276,8 @@ export const getRunAccess = cache(
     const placeDoor = canLearn || hasLeft ? null : await placeNoGroupDoorFor(db, user, run.id);
     // The course's lead on a per-course term: asked of everybody but an admin,
     // and read only for somebody who meets the lead's bar.
-    const intakeLead = isAdmin ? null : await intakeLedBy(db, user, run.id);
+    // A read of the terms that fails leads nothing here: the caller reads as everybody else does.
+    const intakeLead = isAdmin ? null : await intakeLedBy(db, user, run.id).catch(() => null);
 
     return {
       user,

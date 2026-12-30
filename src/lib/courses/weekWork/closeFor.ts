@@ -14,5 +14,6 @@ import { workCloseOf, type WorkClose } from "./closes";
  * page says until when it can change.
  */
 export async function workCloseFor(db: Firestore, run: CourseRunDoc, groups: readonly CourseGroupDoc[]): Promise<WorkClose> {
-  return workCloseOf(run, groups, await runNamedByIntake(db, run.id));
+  // A read of the terms that fails keeps the close a combined form has: nothing is promised open that may not be.
+  return workCloseOf(run, groups, await runNamedByIntake(db, run.id).catch(() => false));
 }
