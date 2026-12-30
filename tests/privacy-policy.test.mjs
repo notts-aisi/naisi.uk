@@ -6327,8 +6327,19 @@ describe("the course hub passage", () => {
     );
     assert.ok(weekPage.includes("readers: leadFirstName ? `${leadFirstName} and admins` : \"admins\","), "a facilitator's own week no longer names the lead and admins as its readers");
     assert.match(weekPage, /const statusLine = !work\s*\? null\s*: ownWorkIsTheLeads\s*\? ownWorkWords\(/, "a facilitator's own week no longer says who reads it");
-    // The wire it reads carries the close, from the one reading of every live group's calendar.
-    assert.ok(withoutComments(read("src/lib/courses/weekWork/readers.ts")).includes("const closesAt = workClosesAt(run, liveGroups);"));
+    // The wire it reads carries the close, from the one reading of every live group's calendar. CHANGED ON PURPOSE:
+    // read through the run's close by the kind of course it is (`workCloseFor`), which is that reading on a combined
+    // form; on a course of a per-course term the close is dropped and the line says the week has no closing day.
+    assert.ok(withoutComments(read("src/lib/courses/weekWork/readers.ts")).includes("const { closesAt, staysOpen } = await workCloseFor(db, run, liveGroups);"));
+    assert.ok(
+      withoutComments(read("src/lib/courses/weekWork/closes.ts")).includes(
+        "return perCourse ? { closesAt: null, staysOpen: true } : { closesAt: workClosesAt(run, groups), staysOpen: false };",
+      ),
+    );
+    assert.equal(
+      until({ kind: "open", due: { at: wed, by: "session" }, closesAt: null, staysOpen: true, submittedAt: null }, new Date("2026-11-20T12:00:00Z")),
+      "This week has no closing day: you can keep adding to it and changing it.",
+    );
     // v16's "the people running your group can reopen it" is gone from v17 with the lock: the old reopen
     // route still asks the one gate, and writes nothing (`tests/course-week-work.test.mjs` runs it).
     const reopen = withoutComments(read("src/app/api/courses/runs/[runId]/weeks/[weekId]/reopen/route.ts"));

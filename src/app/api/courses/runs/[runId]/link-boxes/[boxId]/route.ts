@@ -112,7 +112,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
       found.savedAt = now;
       const [snap, standing] = await Promise.all([
         tx.get(ref),
-        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, now }),
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, staysOpen: seat.staysOpen, now }),
       ]);
       // Only a closed programme refuses: nothing closes at the session.
       assertWeekTakesWork(standing.state);

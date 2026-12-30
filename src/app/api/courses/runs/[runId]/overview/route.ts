@@ -55,7 +55,8 @@ import { NO_PICKS, readOwnPacksAndCases, type OwnPicks } from "@/lib/courses/pac
 import { handOutOf } from "@/lib/courses/weekWork/handOut";
 import { NOTHING_GIVEN_OUT, givenOutOf, waitingParts, waitingPartsIn, type WaitingPart } from "@/lib/courses/weekWork/waiting";
 import type { HandOut } from "@/lib/courses/weekWork/waitingWords";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { workCloseOf, workClosesAt, type WorkClose } from "@/lib/courses/weekWork/closes";
+import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
 import type { PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { NO_GROUP } from "@/lib/courses/weekWork/sessionDue";
@@ -1425,7 +1426,7 @@ async function placeNoGroupPayload(
   actor: SessionUser,
   place: PlaceNoGroup,
   roles: { isReviewer: boolean; isTrackLead: boolean },
-  closesAt: Date | null,
+  close: WorkClose,
   now: Date,
 ): Promise<OverviewPayload> {
   const [weekEntries, programme, ownAnswerSnap, courseSnap, shownCrests] = await Promise.all([
@@ -1456,7 +1457,7 @@ async function placeNoGroupPayload(
     uid: actor.uid,
     weeks: weekEntries.flatMap(({ week }) => (Array.isArray(week.blocks) ? [{ id: week.id, weekNumber: week.weekNumber }] : [])),
     source: NO_GROUP,
-    closesAt,
+    ...close,
     now,
   });
   return placeNoGroupPayloadOf({
@@ -1676,7 +1677,8 @@ export async function GET(
     const placeDoor = await placeNoGroupDoorFor(db, actor, run.id);
     if (!placeDoor.open) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     return NextResponse.json(
-      await placeNoGroupPayload(db, run, actor, placeDoor.place, { isReviewer, isTrackLead }, workClosesAt(run, groups), new Date()),
+      // The door opens only on a course of a per-course term, whose weeks never close for work (`workCloseOf`).
+      await placeNoGroupPayload(db, run, actor, placeDoor.place, { isReviewer, isTrackLead }, workCloseOf(run, groups, true), new Date()),
     );
   }
 
@@ -2046,7 +2048,8 @@ export async function GET(
         uid: actor.uid,
         weeks: weeks.filter((entry) => blocksByWeekId.has(entry.id)).map((entry) => ({ id: entry.id, weekNumber: entry.weekNumber })),
         source: sessionSourceFor(run, groups, actor.uid, liveEnrolment?.role === "learner" ? liveEnrolment : null),
-        closesAt: workClosesAt(run, groups),
+        // The run's close for work, by the kind of course it is: none on a course of a per-course term.
+        ...(await workCloseFor(db, run, groups)),
         now,
       })
     : new Map<string, WeekWorkWire>();

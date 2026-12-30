@@ -37,7 +37,7 @@ import {
   versionsToKeep,
   weekStateIn,
 } from "@/lib/courses/weekWork/own";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
 import { readPieceFacts } from "@/lib/courses/weekWork/versions";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
@@ -219,7 +219,8 @@ export async function PUT(
   const ref = db.collection("courseExerciseResponses").doc(id);
   // Whose sessions lock this week for them: their own placement's group, or the groups they facilitate.
   const source = ownSessionSource(run, liveGroups, actor.uid, takesPart ? enrolment : null);
-  const closesAt = run ? workClosesAt(run, liveGroups) : null;
+  // The run's close for work, by the kind of course it is (`workCloseOf`): none on a course of a per-course term.
+  const { closesAt, staysOpen } = run ? await workCloseFor(db, run, liveGroups) : { closesAt: null, staysOpen: false };
   const now = new Date();
   // When the words the box now holds were saved, for the writer's page: now, or, when nothing changed, their last save.
   let savedAt: Date | null = now;
@@ -229,7 +230,7 @@ export async function PUT(
     await db.runTransaction(async (tx) => {
       const [snap, week] = await Promise.all([
         tx.get(ref),
-        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, now }),
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, staysOpen, now }),
       ]);
       // Only a closed programme refuses: nothing closes at the session.
       assertWeekTakesWork(week.state);

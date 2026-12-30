@@ -27,7 +27,7 @@ import {
   type WorkLogItemKind,
   type WorkLogKind,
 } from "@/lib/firestore/courseWorkLog";
-import { workClosesAt } from "./closes";
+import { workCloseFor } from "./closeFor";
 import { NO_GROUP, weekDueOf, type SessionSource, type WeekDue } from "./sessionDue";
 import { weekTakesWork, weekWorkState, type WeekWorkState } from "./model";
 import { sessionSourceFor } from "./readers";
@@ -94,6 +94,8 @@ export type OwnSeat = {
   source: SessionSource;
   /** When the programme closes for work, or null when it never closes by the clock. */
   closesAt: Date | null;
+  /** On a course of a per-course term the programme's close is dropped: the week never closes for work. */
+  staysOpen: boolean;
 };
 
 export async function ownSeatOn(db: Firestore, actor: SessionUser, runId: string, weekNumber: number): Promise<OwnSeat | null> {
@@ -135,7 +137,7 @@ export async function ownSeatOn(db: Firestore, actor: SessionUser, runId: string
     placeNoGroup,
     copyGroupId: beforeGroups || placeNoGroup ? null : copyGroupId,
     source: ownSessionSource(run, liveGroups, actor.uid, learner),
-    closesAt: run ? workClosesAt(run, liveGroups) : null,
+    ...(run ? await workCloseFor(db, run, liveGroups) : { closesAt: null, staysOpen: false }),
   };
 }
 
@@ -180,12 +182,22 @@ export type WeekStanding = { state: WeekWorkState; due: WeekDue; record: CourseW
 export async function weekStateIn(
   tx: Transaction,
   db: Firestore,
-  input: { runId: string; uid: string; weekId: string; weekNumber: number; source: SessionSource; closesAt: Date | null; now: Date },
+  input: {
+    runId: string;
+    uid: string;
+    weekId: string;
+    weekNumber: number;
+    source: SessionSource;
+    closesAt: Date | null;
+    now: Date;
+    /** The run never closes for work (`workCloseOf`, a course of a per-course term). */
+    staysOpen?: boolean;
+  },
 ): Promise<WeekStanding> {
   const snap = await tx.get(weekWorkRef(db, input.runId, input.uid, input.weekId));
   const record = snap.exists ? normalizeCourseWeekWork(snap.id, snap.data() ?? {}) : null;
   const due = weekDueOf(input.source, input.weekNumber);
-  return { state: weekWorkState({ due, closesAt: input.closesAt, facts: record, now: input.now }), due, record };
+  return { state: weekWorkState({ due, closesAt: input.closesAt, facts: record, now: input.now, staysOpen: input.staysOpen }), due, record };
 }
 
 /** Refuses a write once the programme has closed. Nothing else closes a week. */

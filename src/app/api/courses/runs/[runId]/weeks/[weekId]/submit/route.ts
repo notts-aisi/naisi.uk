@@ -136,7 +136,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   try {
     ({ sent, work } = await db.runTransaction(async (tx) => {
       const [standing, ...rows] = await Promise.all([
-        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, now }),
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, staysOpen: seat.staysOpen, now }),
         ...answerRefs.map((ref) => tx.get(ref)),
       ]);
       // Only a closed programme refuses.
@@ -189,6 +189,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
         closesAt: seat.closesAt,
         facts: { submittedAt: now, firstSubmittedAt: record?.firstSubmittedAt ?? now },
         now,
+        staysOpen: seat.staysOpen,
       });
       return {
         sent: toSend.map(({ index }) => ({ id: answerIds[index], at: now.toISOString() })),

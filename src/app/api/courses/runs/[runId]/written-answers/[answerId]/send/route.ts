@@ -130,7 +130,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   try {
     sent = await db.runTransaction(async (tx) => {
       const [standing, snap] = await Promise.all([
-        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, now }),
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, staysOpen: seat.staysOpen, now }),
         tx.get(ref),
       ]);
       // Only a closed programme refuses.

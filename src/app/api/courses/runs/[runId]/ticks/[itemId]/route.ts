@@ -9,7 +9,7 @@ import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekChecklistItems, weekSources } from "@/lib/courses/weekBlocks/reader";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
 import {
   WorkClosedError,
   assertWeekTakesWork,
@@ -180,7 +180,8 @@ export async function PUT(req: Request, ctx: Params) {
   const kind: ProgressItemKind = itemKind;
   const locks = isBlockWeek(week);
   const source = ownSessionSource(run, liveGroups, actor.uid, learner);
-  const closesAt = run ? workClosesAt(run, liveGroups) : null;
+  // The run's close for work, by the kind of course it is (`workCloseOf`): none on a course of a per-course term.
+  const { closesAt, staysOpen } = run ? await workCloseFor(db, run, liveGroups) : { closesAt: null, staysOpen: false };
   const now = new Date();
   const rowRef = db.collection("courseProgress").doc(courseProgressId(runId, actor.uid, itemId));
 
@@ -188,7 +189,7 @@ export async function PUT(req: Request, ctx: Params) {
     await db.runTransaction(async (tx) => {
       const [rowSnap, state] = await Promise.all([
         tx.get(rowRef),
-        locks ? weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, now }) : Promise.resolve(null),
+        locks ? weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, staysOpen, now }) : Promise.resolve(null),
       ]);
       // A week written as blocks takes ticks until the programme closes: nothing closes at the session.
       if (state) assertWeekTakesWork(state.state);

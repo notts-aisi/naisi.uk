@@ -36,7 +36,7 @@ import {
   packCaseRecordId,
 } from "@/lib/firestore/coursePacksAndCases";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
 import { WorkClosedError, assertWeekTakesWork, logWork, ownSessionSource, weekStateIn } from "@/lib/courses/weekWork/own";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
@@ -240,7 +240,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
   const base = { runId, uid: actor.uid, weekId, weekNumber, blockId };
   // Whose sessions lock this week for them: their own placement's group, or the groups they facilitate.
   const source = ownSessionSource(run, liveGroups, actor.uid, takesPart ? enrolment : null);
-  const closesAt = workClosesAt(run, liveGroups);
+  // The run's close for work, by the kind of course it is (`workCloseOf`): none on a course of a per-course term.
+  const { closesAt, staysOpen } = await workCloseFor(db, run, liveGroups);
   const now = new Date();
   const logged = { runId, uid: actor.uid, weekId, weekNumber, itemId: blockId };
 
@@ -281,7 +282,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
     try {
       await db.runTransaction(async (tx) => {
         const [state, snaps] = await Promise.all([
-          weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, now }),
+          weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, staysOpen, now }),
           following.length > 0 ? tx.getAll(ref, ...following.map((talk) => talkRef(talk.id))) : Promise.resolve([]),
         ]);
         assertWeekTakesWork(state.state);
@@ -333,7 +334,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
     const answer = await db.runTransaction(async (tx) => {
       const [snap, week] = await Promise.all([
         tx.get(ref),
-        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, now }),
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, staysOpen, now }),
       ]);
       assertWeekTakesWork(week.state);
       const stored = snap.exists ? normalizeCoursePackCase(snap.id, snap.data() ?? {}) : null;

@@ -47,6 +47,20 @@ export function workClosesAt(run: CourseRunDoc, groups: readonly CourseGroupDoc[
 }
 
 /**
+ * A RUN'S CLOSE FOR WORK, BY THE KIND OF COURSE IT IS: what every write that
+ * a person makes in their own week, and every page that says until when it
+ * can change, asks. On a course of a per-course term (`perCourse`: an intake
+ * names the run) the programme's close is dropped: the run never closes for
+ * work (`staysOpen`), and work after the session is still told late, as
+ * everywhere. On a combined form, `workClosesAt`, exactly as before.
+ */
+export type WorkClose = { closesAt: Date | null; staysOpen: boolean };
+
+export function workCloseOf(run: CourseRunDoc, groups: readonly CourseGroupDoc[], perCourse: boolean): WorkClose {
+  return perCourse ? { closesAt: null, staysOpen: true } : { closesAt: workClosesAt(run, groups), staysOpen: false };
+}
+
+/**
  * WHEN A RUN CLOSED, FOR THE JOB THAT DELETES REASONS TO BE EXCUSED, and for
  * nothing else: as `workClosesAt`, except that a run whose groups are ALL
  * archived closes from those groups' own calendars. Without this such a run
