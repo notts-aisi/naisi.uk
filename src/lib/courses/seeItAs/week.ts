@@ -1,5 +1,7 @@
+import type { OverviewPayload } from "@/app/api/courses/runs/[runId]/overview/route";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { CourseWeekDoc } from "@/lib/firestore/courses";
+import type { SeeAsRole } from "./roles";
 
 /**
  * ONE WEEK AS "SEE IT AS" HANDS IT TO THE PAGE: the week's own fields, as the
@@ -26,6 +28,16 @@ export function seeAsWeekOf(stored: CourseWeekDoc & { blocks: WeekBlock[] }, wee
     updatedAt: null,
     updatedByUid: null,
   };
+}
+
+/**
+ * Whether week `weekNumber` is open to the reader, by the payload's own answer
+ * for the week (`weekSchedule`), or week 1's door before groups go out; a
+ * facilitator reads every week, as on their own page. Where it is not, "See
+ * it as" still draws the week, under one staff line.
+ */
+export function opensToReaderOf(role: SeeAsRole, payload: Pick<OverviewPayload, "beforeGroups" | "weekSchedule">, weekNumber: number): boolean {
+  return role === "facilitator" || payload.beforeGroups !== null || payload.weekSchedule.some((week) => week.weekNumber === weekNumber && week.open);
 }
 
 /**

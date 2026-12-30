@@ -1,0 +1,95 @@
+/* The week editor's "See it as": the week as typed, over the whole editor,
+   which stays where it is underneath with everything typed in it. The bar
+   and the lines over the week are "See it as"'s own (seeAs.module.css);
+   this sheet lays the view over the page, makes its presses buttons that
+   look like the bar's links, and sets out "Still missing". Every colour,
+   space and radius from the theme's tokens. */
+
+.view {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--color-bg);
+  overscroll-behavior: contain;
+}
+
+.inner {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 64rem;
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-6) var(--space-16);
+}
+
+/* The bar's links, as buttons: the browser's own button look taken off first. */
+.backButton,
+.choiceButton {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.backButton {
+  border: 0;
+  background: transparent;
+}
+
+.choiceButton {
+  font-size: var(--text-sm);
+}
+
+.choiceButton[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  font-weight: 700;
+}
+
+.choiceButton:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.problem {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--color-danger-text);
+}
+
+.missing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.missingHead {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.missingList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 36rem) {
+  .inner {
+    padding: var(--space-4) var(--space-4) var(--space-10);
+  }
+}

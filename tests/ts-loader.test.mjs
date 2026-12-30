@@ -1831,6 +1831,12 @@ const USERS = new Map([
       "page marks the week ready, chooses its owner, copies the week and offers to tell people through the real routes",
   ],
   [
+    "week-editor-see-it-as.test.mjs",
+    "besides the Weeks tab world's loader, it loads the week editor's page (.tsx) on its own with React's hooks drawn by " +
+      "hand (tests/lib/handRenderer.mjs), Next's link and navigation, the kit's dialog and every stylesheet stood in, so the " +
+      "page's See it as sends the week as typed to the real route and draws what it answers, and Mark as ready and Save meet who can open the week",
+  ],
+  [
     "course-week-save-stores.test.mjs",
     "loads the week editor's Save table of stores (stillShown.ts) and the week plan's lists of stores (kept.ts), .ts " +
       "modules, to hold the table to every store the tree keeps a week's rows in; only `server-only` is stubbed",

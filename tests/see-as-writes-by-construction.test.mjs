@@ -41,7 +41,9 @@
  *     through the live provider (`memberWritesLive.tsx`), the one module
  *     allowed to write, which no "See it as" page reaches at any depth.
  *  3. A PERSON'S DATA, ON THE SERVER OR IN THE BROWSER. The "See it as" pages,
- *     `src/features/courses/seeItAs/` and `src/lib/courses/seeItAs/` are
+ *     `src/features/courses/seeItAs/` and `src/lib/courses/seeItAs/` (the week
+ *     editor's view of a week as typed among them), and the one route that
+ *     draws a week as typed for the editor (`SEE_AS_ROUTE`), are
  *     walked together, with everything they import, at any depth, but for the
  *     overview route (whose named pieces are pinned, `OVERVIEW_PIECES`) and
  *     the rules it asks whose other half reads a person (pinned,
@@ -459,6 +461,20 @@ const PURE_IMPORTS = {
     names: ["TRACK_LABELS"],
     why: "the word for each track a profile can name (Technical, Governance), a table of labels Messages' words use; it reads no account",
   },
+  // ADDED with the week editor's "See it as" on what is typed: the pieces a week's cards are worked out of, moved out
+  // of the overview route (which the walk does not enter) into a module of their own, and the Save's own reader.
+  "src/lib/courses/overviewWeek.ts -> src/lib/courses/feedback/readers.ts": {
+    names: ["legacyRoleOf"],
+    why: "who signs feedback given before pieces existed, worked out of a uid and the group's facilitators handed to it; a pure rule, and See it as hands it no feedback at all",
+  },
+  "src/lib/courses/feedback/model.ts -> src/lib/firestore/courseFeedback.ts": {
+    names: ["feedbackIsClaimed"],
+    why: "whether a piece of feedback handed to it is claimed for its email, a pure rule over two of its dates; it reads no feedback, and See it as hands it none",
+  },
+  "src/lib/courses/pairs/model.ts -> src/lib/firestore/coursePairs.ts": {
+    names: ["MAX_PAIR_NUMBER", "isPairNumber"],
+    why: "the highest number a pair can have and whether a value is one, a limit and a pure rule the Save's reader checks a week's blocks with; they read nobody's pair",
+  },
 };
 
 /**
@@ -510,6 +526,11 @@ const PINNED_RULES = {
     importers: { "src/lib/courses/seeItAs/home.ts": ["leaveClosedOf"] },
     why: "the leave rule's half that reads nothing: whether the run's last session is over and who facilitates which of its live groups, asked of the groups See it as read; its reader of a person's own row on the run's list (where their place came from) is not called",
   },
+  // ADDED with the week editor's "See it as" on what is typed.
+  "src/lib/courses/feedback/readers.ts": {
+    importers: { "src/lib/courses/overviewWeek.ts": ["legacyRoleOf"] },
+    why: "the readers of the feedback on a person's own work, of which the cards of a week take only the pure rule of who signs feedback given before pieces existed (a uid and the group's facilitators handed in); its readers of a person's feedback and of the names that sign it are not called",
+  },
   "src/lib/courses/facilitatorGuide/access.ts": {
     importers: {
       "src/lib/courses/seeItAs/home.ts": ["facilitatorGuideReaderForGroup"],
@@ -542,6 +563,11 @@ const COLLECTION_READS = {
   },
   "src/lib/courses/programmeLead.ts": { names: ["users"], why: "the first name of the lead of the programme or intake naming the run" },
   "src/lib/firebase/session.ts": { names: ["users", "collaborators"], why: "the signed-in staff member's own account, to know who is asking" },
+  // ADDED with the week editor's "See it as" on what is typed.
+  "src/lib/courses/weekEdit/gate.ts": {
+    names: ["courseRuns", "weeks", "courses"],
+    why: "the run, the week the editor has open and the course's day-before time, as every route the editor calls reads them, to lay the week as typed over the week as stored",
+  },
 };
 
 /**
@@ -571,8 +597,14 @@ const UNREADABLE_READS = {
 const SERVER_REQUESTS = {};
 
 /** The overview route's pieces "See it as" builds its page from: each pure, none reads anybody. */
+/**
+ * CHANGED ON PURPOSE: `NO_OWN_WORK`, `thisWeekCourseOf` and `weekEntryFacts`
+ * moved, word for word, out of the route into `src/lib/courses/overviewWeek.ts`
+ * (with the pieces they are made of), which the walk now enters and reads like
+ * any other module: so they are no longer taken from the route, and no longer
+ * pinned here.
+ */
 const OVERVIEW_PIECES = new Set([
-  "NO_OWN_WORK",
   "beforeGroupsPayloadOf",
   "displayNameOf",
   "groupCardsFor",
@@ -580,11 +612,16 @@ const OVERVIEW_PIECES = new Set([
   "openToParticipants",
   "placeNoGroupPayloadOf",
   "shutWeeksEmptied",
-  "thisWeekCourseOf",
-  "weekEntryFacts",
   "weekIndexOf",
   "weekScheduleOf",
 ]);
+
+/**
+ * THE ROUTE THAT DRAWS A WEEK AS TYPED for the week editor's "See it as": it
+ * reads and answers and writes nothing, and is walked with the pages, the
+ * feature and the reader, so nothing it reaches reads anybody's.
+ */
+const SEE_AS_ROUTE = "src/app/api/courses/runs/[runId]/weeks/[weekId]/see-as/route.ts";
 
 const SEE_AS_TREE = join(SRC, "app", "(app)", "see-as");
 const SEE_AS_FEATURE = join(SRC, "features", "courses", "seeItAs");
@@ -771,7 +808,7 @@ function liveWriteFindings(graph) {
  * every module reached, read for the names it takes.
  */
 function personGraph(overrides = new Map()) {
-  const entries = [...filesUnder(SEE_AS_TREE), ...filesUnder(SEE_AS_FEATURE), ...filesUnder(SEE_AS_LIB)];
+  const entries = [...filesUnder(SEE_AS_TREE), ...filesUnder(SEE_AS_FEATURE), ...filesUnder(SEE_AS_LIB), abs(SEE_AS_ROUTE)];
   const stops = new Set([abs(OVERVIEW_ROUTE), ...Object.keys(PINNED_RULES).map(abs)]);
   const walked = walkEachFrom(entries, { overrides, stopAt: (file) => stops.has(file) });
   const { reached } = merged(walked.walks);
@@ -786,7 +823,8 @@ function personGraph(overrides = new Map()) {
     // A person's store is held by its imports (`PURE_IMPORTS`); every other module entered is read for what it reads.
     if (!PER_PERSON[repoPath(file)]) for (const read of readsIn(source)) reads.push({ from: repoPath(file), ...read, chain });
     if (/\bimport\s*\(\s*(?!["'])/.test(code)) unreadable.push(`${repoPath(file)} (a dynamic import the walk cannot read), reached by ${chainWords(chain)}`);
-    if (/\b(?:GET|POST|PUT|PATCH|DELETE)\s*\(/.test(code)) unreadable.push(`${repoPath(file)} (calls a route's handler), reached by ${chainWords(chain)}`);
+    // A call of a route's handler; the one route walked declares its own (`function POST(`), which is not a call.
+    if (/(?<!\bfunction\s+)\b(?:GET|POST|PUT|PATCH|DELETE)\s*\(/.test(code)) unreadable.push(`${repoPath(file)} (calls a route's handler), reached by ${chainWords(chain)}`);
     if (/\bfetch\b/.test(code) && !SERVER_REQUESTS[repoPath(file)]) unreadable.push(`${repoPath(file)} (a request from the server, as whoever the page is drawn for), reached by ${chainWords(chain)}`);
     for (const { specifier, names } of importsOf(source)) {
       if (!specifier.startsWith(".") && !specifier.startsWith("@/")) continue;
@@ -827,9 +865,11 @@ function personFindings(graph) {
     }
   }
   // A person's store, a pinned rule or a route the walk reached that no import read here points at: the two readings disagree.
+  // The route walked from (`SEE_AS_ROUTE`) is where the walk starts, never reached by an import.
   const pointedAt = new Set(graph.edges.map((edge) => edge.to));
   for (const [file, chain] of graph.reached) {
     const path = repoPath(file);
+    if (graph.entries.includes(file)) continue;
     const watched = PER_PERSON[path] || PINNED_RULES[path] || /^src\/app\/api\/.*\/route\.tsx?$/.test(path);
     if (watched && !pointedAt.has(path)) found.push(`${path} is reached by ${chainWords(chain)}, and no import read here points at it`);
   }
@@ -954,7 +994,7 @@ describe("nothing of a real person: the pages, the feature and the reader read a
 
   test("the walk is reading: it enters the pages, the member's week page and the reader, and resolves every import", () => {
     const paths = new Set([...graph.reached.keys()].map(repoPath));
-    for (const path of ["src/features/courses/weekBlocks/BlockWeek.tsx", "src/lib/courses/seeItAs/payload.ts", OVERVIEW_ROUTE, ...Object.keys(PINNED_RULES)]) {
+    for (const path of ["src/features/courses/weekBlocks/BlockWeek.tsx", "src/lib/courses/seeItAs/payload.ts", OVERVIEW_ROUTE, OVERVIEW_WEEK, SEE_AS_ROUTE, TYPED_VIEW, ...Object.keys(PINNED_RULES)]) {
       assert.ok(paths.has(path), `the walk does not reach ${path}`);
     }
     assert.ok(graph.edges.length > 300, `only ${graph.edges.length} imports read: the walk is not reading`);
@@ -1387,6 +1427,10 @@ describe("every card that asks the seam for a write is drawn under a provider", 
 
 const SOURCE_CARD = "src/features/courses/weekBlocks/SourceCard.tsx";
 const PAYLOAD = "src/lib/courses/seeItAs/payload.ts";
+/** The cards of a week, worked out of its blocks, moved out of the overview route. */
+const OVERVIEW_WEEK = "src/lib/courses/overviewWeek.ts";
+/** The week editor's "See it as" view, drawn over the editor from what the route answered. */
+const TYPED_VIEW = "src/features/courses/seeItAs/SeeAsTypedWeek.tsx";
 const HOME_PROGRAMME = "src/app/(app)/dashboard/HomeProgramme.tsx";
 const withTop = (path, top) => readFileSync(abs(path), "utf8").replace(/^("use client";\n)?/, (directive) => `${directive}${top}\n`);
 const withEnd = (path, top, end) => `${withTop(path, top)}\n${end}\n`;
@@ -1628,6 +1672,36 @@ const RED_CASES = [
     },
     finds: (overrides) => personFindings(personGraph(overrides)),
     expect: /payload\.ts \(a request from the server/,
+  },
+  {
+    name: "the cards of a week, moved out of the overview route, taking the reader of a person's own feedback",
+    files: { [OVERVIEW_WEEK]: withEnd(OVERVIEW_WEEK, 'import { readOwnFeedback } from "@/lib/courses/feedback/readers";', "export const theirs = readOwnFeedback;") },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /src\/lib\/courses\/overviewWeek\.ts takes readOwnFeedback from src\/lib\/courses\/feedback\/readers\.ts/,
+  },
+  {
+    name: "the route that draws a week as typed reading everybody's seats on the run, by collection name",
+    files: {
+      [SEE_AS_ROUTE]: withEnd(
+        SEE_AS_ROUTE,
+        "",
+        'export const seats = async (db: Firestore, runId: string) => (await db.collection("courseEnrolments").where("runId", "==", runId).get()).docs;',
+      ),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /weeks\/\[weekId\]\/see-as\/route\.ts reads courseEnrolments/,
+  },
+  {
+    name: "the route that draws a week as typed calling another route's handler",
+    files: { [SEE_AS_ROUTE]: withEnd(SEE_AS_ROUTE, "", "export const asked = (req: Request) => PUT(req);") },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /see-as\/route\.ts \(calls a route's handler\)/,
+  },
+  {
+    name: "the week editor's See it as view importing the editor's own Save, which sends a request",
+    files: { [TYPED_VIEW]: withEnd(TYPED_VIEW, 'import { useSendSave } from "@/features/courses/weekEditor/sendSave";', "export const saveIt = useSendSave;") },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /src\/features\/courses\/weekEditor\/sendSave\.ts \(a request \(the name fetch\)\)/,
   },
   {
     name: "Home's card for the next session drawn with the live writes taken away from above it",

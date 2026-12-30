@@ -8,7 +8,7 @@ import { seeAsPayload } from "@/lib/courses/seeItAs/payload";
 import { seeAsPredictions } from "@/lib/courses/seeItAs/predictions";
 import { opensWeek, placeOfNobody, seeAsAccess, seeAsDoor } from "@/lib/courses/seeItAs/reader";
 import { seeAsPath, weekNumberOfParam } from "@/lib/courses/seeItAs/roles";
-import { seeAsWeekOf } from "@/lib/courses/seeItAs/week";
+import { opensToReaderOf, seeAsWeekOf } from "@/lib/courses/seeItAs/week";
 import { NOT_OPEN_YET_LINE, cannotOpenWords, noWeekWords, olderWeekWords } from "@/lib/courses/seeItAs/words";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekDocId } from "@/lib/firestore/courses";
@@ -70,8 +70,7 @@ export default async function SeeAsWeekPage({
   ]);
   if (!payload) return frame(<p className={styles.cannot}>{cannotOpenWords(role)}</p>);
   // Open to the reader by the payload's own answer; a facilitator reads every week, as on their own page.
-  const opensToReader =
-    role === "facilitator" || payload.beforeGroups !== null || payload.weekSchedule.some((week) => week.weekNumber === weekNumber && week.open);
+  const opensToReader = opensToReaderOf(role, payload, weekNumber);
   return frame(
     <>
       {!opensToReader && <p className={styles.staffNote}>{NOT_OPEN_YET_LINE}</p>}
