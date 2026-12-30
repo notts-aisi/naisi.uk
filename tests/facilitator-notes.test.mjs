@@ -99,7 +99,7 @@ const seatPath = (uid) => `courseEnrolments/${SPRING}__${uid}`;
 function fresh() {
   w.reset(intakeHubSeed());
   at(WEEK_ONE);
-  world.db.seed("users/sana", account("sana", "Sana Aziz"));
+  world.db.seed("users/sana", account("sana", "Sana Thistlewood"));
   world.db.poke(`courseGroups/${TUESDAYS}`, { facilitatorUids: ["fern", "sana"] });
   world.db.poke(seatPath("paula"), { visits: [{ weekNumber: 1, groupId: TUESDAYS, arrangedByUid: null, arrangedAt: null }] });
   for (const [week, records, online] of [
@@ -239,7 +239,7 @@ describe("1. the rules, pure", () => {
     assert.equal(words.shouldKnowLabel("Odile"), "Anything Odile should know?");
     assert.equal(words.onlyCameLine([]), "Only people who came are listed.");
     assert.equal(words.onlyCameLine(["Bastian Kerr"]), "Only people who came are listed. Bastian Kerr wasn’t here.");
-    assert.equal(words.onlyCameLine(["Bastian Kerr", "Odile Fenn", "Marit Solberg"]), "Only people who came are listed. Bastian Kerr, Odile Fenn and Marit Solberg weren’t here.");
+    assert.equal(words.onlyCameLine(["Bastian Kerr", "Odile Fenn", "Marit Vosper"]), "Only people who came are listed. Bastian Kerr, Odile Fenn and Marit Vosper weren’t here.");
     assert.equal(words.clearAskWords(["Bastian", "Marit"]), "Clear what you chose for Bastian and Marit?");
     assert.equal(words.fromGroupWords("Lakeside"), "From Lakeside");
     assert.equal(words.sendItLine(4), "Send it and you’re all done for week 4");
@@ -572,7 +572,7 @@ describe("4. who reads the notes", () => {
     assert.equal(mo.name, "Mo Lindgren");
     assert.deepEqual(mo.notes.map((note) => [note.weekNumber, note.writerName, note.notRead, note.note]), [
       [1, "Fern Adler", true, "Skipped both readings this time."],
-      [1, "Sana Aziz", true, "SANANOTE"],
+      [1, "Sana Thistlewood", true, "SANANOTE"],
       [2, "Fern Adler", true, ""],
     ]);
     assert.deepEqual(mo.second.sessions.map((session) => session.sessionKey), ["w01", "w02"], "two writers on one session counted twice");

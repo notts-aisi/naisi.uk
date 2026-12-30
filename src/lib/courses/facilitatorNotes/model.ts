@@ -50,7 +50,7 @@ export function noteKindsOf(mention: Pick<ReportMention, NoteKind>): NoteKind[] 
   return NOTE_KINDS.filter((kind) => mention[kind]);
 }
 
-/** "Marit Solberg: Hadn’t done the reading, Stood out", for a staff page. */
+/** "Marit Vosper: Hadn’t done the reading, Stood out", for a staff page. */
 export function mentionLineWords(name: string, mention: Pick<ReportMention, NoteKind>): string {
   return `${name}: ${noteKindsOf(mention)
     .map((kind) => NOTE_WORDS[kind])

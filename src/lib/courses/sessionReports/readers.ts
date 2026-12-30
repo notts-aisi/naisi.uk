@@ -73,7 +73,7 @@ export type RunReportView = {
   /**
    * A report in two parts, on a course an intake names: how it went in its
    * words, the hand asked for and what would help, and the writer's notes
-   * about the people who came, each "Marit Solberg: Stood out" with its note
+   * about the people who came, each "Marit Vosper: Stood out" with its note
    * (drawn through the notes' own model). The key is absent on a report of
    * the eight questions.
    */
