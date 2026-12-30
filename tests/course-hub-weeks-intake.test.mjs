@@ -401,13 +401,15 @@ const settingsBase = () => {
 
 /**
  * A save of week 1 to act on, for the rows that act on one: the week is
- * published and an admin changes one source in place, which keeps the week as
+ * published and marked ready, and an admin changes one source in place, which keeps the week as
  * it was found (`s000001`) and the change. Answers the change's save, the
  * source's fingerprint now, and the base a restore of the first save is sent
  * with, each as the page would hand them on.
  */
 async function savedWeek() {
-  world.db.poke(W1, { published: true });
+  // Marked ready as well (CHANGED ON PURPOSE): on the intake's run a week not marked ready is open to nobody taking
+  // part, so Tell refuses a notice and a test about it; the rows here are about who the routes let through.
+  world.db.poke(W1, { published: true, ready: true });
   const opened = await ask("zach", R.editor.GET, AT);
   assert.equal(opened.status, 200, JSON.stringify(opened.body));
   const source = opened.body.items.find((item) => item.blockId === "src-1");

@@ -498,8 +498,8 @@ const PINNED_RULES = {
     why: "the sealed predictions card's own clock, asked of a taker handed in: it reads the run's week and the group's sessions; its other half, who has a card, reads the caller's own seat and is not called",
   },
   "src/lib/applications/intakes/placing/intakeRun.ts": {
-    importers: { "src/lib/courses/wordRuleOfRun.ts": ["runNamedByIntake"], "src/lib/courses/seeItAs/run.ts": ["runNamedByIntake"] },
-    why: "whether an intake of a per-course term names the run, which decides the course's word rule (what a written answer's fewest and most stop), asked as the member's own page asks it, and, from See it as's run, which rule opens a week to somebody taking part: it reads every term and the programmes on them, and nobody's seat or application",
+    importers: { "src/lib/courses/wordRuleOfRun.ts": ["runNamedByIntake"], "src/lib/courses/seeItAs/run.ts": ["runOpensWeeksWhenReady"] },
+    why: "whether an intake of a per-course term names the run, which decides the course's word rule (what a written answer's fewest and most stop), asked as the member's own page asks it, and, from See it as's run, which rule opens a week to somebody taking part, asked as the member's own page asks it (when the terms cannot be read, the combined forms alone): it reads every term and the programmes on them, and nobody's seat or application",
   },
   "src/lib/courses/registerAccess.ts": {
     importers: { "src/features/courses/guide/door.ts": ["displayNameOf"] },

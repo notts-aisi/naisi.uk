@@ -6219,7 +6219,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/applications/intakes/placing/intakeRun.ts",
-    { doors: [], why: "whether a run is the one an intake names, and which, from every term (listTermsForHub); hands on a yes or no, or the intake's two ids, nothing else of the term" },
+    { doors: [], why: "whether a run is the one an intake names, and which, from every term (listTermsForHub), and, when the terms cannot be read, whether a combined form names it (listForms); hands on a yes or no, or the intake's two ids, nothing else of the term" },
   ],
   [
     "src/lib/applications/intakes/byHand/add.ts",
