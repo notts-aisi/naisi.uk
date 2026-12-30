@@ -106,7 +106,7 @@ export default function BlockMenu({
   const copyOff = section ? null : duplicateOff(blocks, blockId);
 
   // A press here is the menu's own: the frame round it does not choose its block again over what the press chose.
-  const own = (event: MouseEvent<HTMLDivElement>) => event.stopPropagation();
+  const keepThePress = (event: MouseEvent<HTMLDivElement>) => event.stopPropagation();
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || !open) return;
     event.stopPropagation();
@@ -115,7 +115,7 @@ export default function BlockMenu({
   };
 
   return (
-    <div ref={root} className={styles.menu} onClick={own} onKeyDown={onKeyDown}>
+    <div ref={root} className={styles.menu} onClick={keepThePress} onKeyDown={onKeyDown}>
       <EditorMenuButton
         id={moreIdOf(blockId)}
         label={section ? MOVE_WORDS.moreForSection : MOVE_WORDS.moreForBlock}

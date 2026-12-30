@@ -63,6 +63,10 @@ const READS_THE_TABLE = new Map([
   ["features/applications/weeks/edit/WeekBlockView.tsx", "the lead's read-only view of one block, which draws an author's table as it is stored"],
   ["features/courses/weekBlocks/BlockWeek.tsx", "the week page drawing an author's own table row by row (`ThisWeekBox`); its counts ask the one function"],
   ["lib/applications/intakes/home/load.ts", "a different function of the same name: its own `thisWeekOf` is the staff home's sessions this week, not a week's table"],
+  [
+    "lib/courses/weekEditor/moves.ts",
+    "the week editor's moves, which take what an author's own table's rows cover off a block taken out on the page, and put it back with the block, so the week stays one the model accepts; it reads nothing else of the table",
+  ],
 ]);
 
 const relOf = (file) => relative(SRC, file).split(sep).join("/");

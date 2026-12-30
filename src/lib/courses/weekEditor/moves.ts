@@ -12,8 +12,9 @@ import {
   type PartBlock,
   type PartChild,
   type WeekBlock,
+  type When,
 } from "../weekBlocks/model";
-import { dueLockedChanges } from "../weekBlocks/settle";
+import { settleWeekBlocks } from "../weekBlocks/settle";
 import type { BlockCounts } from "../weekEdit/counts";
 import { titleOf } from "./outline";
 import { ADD_GROUPS, KIND_LINES, MOVE_WORDS, NEAR_LIMIT_WITHIN } from "./words/moves";
@@ -249,23 +250,36 @@ export type MoveTarget = { sectionId: string; number: number; off: null | "full"
  * to" is not offered for it (a section; a block that cannot sit in a
  * section; a week with no other section). `sentOf(id)` is how many people
  * have sent a written answer: one that anybody sent can only go to a section
- * due the same way it was sent against (`dueLockedChanges`, which the Save
- * holds too).
+ * that leaves it due as it was sent against. Which rule an answer is due by
+ * is read off the week as a Save writes it (`settleWeekBlocks`: its
+ * section's Due where its section has one, its own otherwise); the Save
+ * refuses such a move itself as well.
  */
 export function moveTargets(blocks: readonly WeekBlock[], id: string, sentOf: (id: string) => number): MoveTarget[] | null {
   const found = findBlock(blocks, id);
   if (!found || found.block.type === "part" || !blockFits(found.block, "section")) return null;
-  const sent = new Map(allBlocks([found.block]).filter((block) => block.type === "writtenAnswer").map((block) => [block.id, sentOf(block.id)]));
+  const sent = allBlocks([found.block]).filter((block) => block.type === "writtenAnswer" && sentOf(block.id) > 0).map((block) => block.id);
+  const before = sent.length > 0 ? dueRulesOf(blocks) : null;
   const targets = partsOf(blocks)
     .map((part, at) => ({ part, number: at + 1 }))
     .filter(({ part }) => part.id !== found.sectionId)
     .map(({ part, number }): MoveTarget => {
       if (part.blocks.length >= L.maxPartBlocks) return { sectionId: part.id, number, off: "full" };
-      const moved = moveToSection(blocks, id, part.id);
-      if (moved && dueLockedChanges(blocks, moved, sent).length > 0) return { sectionId: part.id, number, off: "due" };
+      const moved = before ? moveToSection(blocks, id, part.id) : null;
+      if (before && moved) {
+        const after = dueRulesOf(moved);
+        if (sent.some((answerId) => after.get(answerId) !== before.get(answerId))) return { sectionId: part.id, number, off: "due" };
+      }
       return { sectionId: part.id, number, off: null };
     });
   return targets.length > 0 ? targets : null;
+}
+
+/** The rule each written answer of a week is due by, as a Save writes it. */
+function dueRulesOf(blocks: readonly WeekBlock[]): Map<string, When> {
+  const out = new Map<string, When>();
+  for (const block of allBlocks(settleWeekBlocks(blocks, blocks))) if (block.type === "writtenAnswer") out.set(block.id, block.due);
+  return out;
 }
 
 /** A block moved to the end of another section, every id kept; null when it cannot go there. */

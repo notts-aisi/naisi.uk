@@ -105,7 +105,7 @@ export default function AddLine({
     afterTheDraw(() => select(id));
   };
   // A press here is the add line's own: the section's frame round it is not chosen, and the page does not clear what is.
-  const own = (event: MouseEvent<HTMLDivElement>) => event.stopPropagation();
+  const keepThePress = (event: MouseEvent<HTMLDivElement>) => event.stopPropagation();
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || !open) return;
     event.stopPropagation();
@@ -125,7 +125,7 @@ export default function AddLine({
   );
   const shown = at === "gap" && blocks.length === 0;
   return (
-    <div ref={root} className={styles.place} onClick={own} onKeyDown={onKeyDown}>
+    <div ref={root} className={styles.place} onClick={keepThePress} onKeyDown={onKeyDown}>
       {offers ? (
         <EditorAddLine
           at={at}

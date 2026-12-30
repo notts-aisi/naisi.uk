@@ -280,7 +280,8 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await page.getByRole("button", { name: "Choose Reading: A second made-up piece", exact: true }).press("Enter");
       await page.getByRole("button", { name: "More for this block", exact: true }).click();
       await page.getByRole("button", { name: "Remove", exact: true }).click();
-      await page.getByRole("group", { name: "Reading: A second made-up piece", exact: true }).waitFor({ state: "detached", timeout: WAIT });
+      // Gone from the page, found by its frame's own id (the block's id in it), which no press changes.
+      await page.locator("#editor-block-src-ed2").waitFor({ state: "detached", timeout: WAIT });
       const before = (await seedDb().doc(WEEK_PATH).get()).data();
       assert.equal(before.blocks.filter((block) => block.type === "part").length, 2, "nothing is stored before Save");
       await page.getByRole("button", { name: "Save", exact: true }).click();
