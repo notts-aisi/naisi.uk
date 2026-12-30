@@ -1,8 +1,14 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import type { SessionUser } from "@/lib/firebase/session";
-import type { ReportPart, SessionReportAnswers } from "@/lib/firestore/courseSessionReports";
+import {
+  isSentReport,
+  type CourseSessionReportDoc,
+  type ReportPart,
+  type SessionReportAnswers,
+} from "@/lib/firestore/courseSessionReports";
 import { sessionReportWords } from "@/lib/surveys/questionSetsStore";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import {
@@ -12,13 +18,17 @@ import {
   loadReportSession,
   readOwnReport,
   sessionsOf,
+  writesNotesAboutPeople,
   type ReportPerson,
+  type ReportSession,
 } from "./context";
+import type { MentionPerson, TwoPartFormProps } from "./formProps";
 import { latestStartedSession } from "./model";
 import { ownReportView, type RunReportView } from "./readers";
 import {
   REPORT_QUESTION_WORDS,
   changeUntilLine,
+  changeUntilSessionLine,
   closedLine,
   noReportLine,
   opensLine,
@@ -51,6 +61,12 @@ import {
  * (Run NAISI › Surveys › Question sets) as it stands when the form is drawn,
  * else the code's. The answers are kept by question, not by its words, so a
  * report already sent keeps them whatever the words say later.
+ *
+ * ON A COURSE AN INTAKE NAMES the open report is in two parts
+ * (`kind: "two-part"`): "Anybody to mention?" over the people the register has
+ * down as having come, then three questions. The writer starts from their own
+ * report so far, part one alone included, and a writer who may not note
+ * people (`writesNotesAboutPeople`) starts at the questions.
  */
 
 /** The form's starting point, handed to the browser: nothing beyond what it draws and sends. */
@@ -75,6 +91,32 @@ export type ReportFormProps = {
   questions: ReportQuestionWords;
 };
 
+export type { MentionPerson, TwoPartFormProps };
+
+/** The form's starting point from the writer's own report, or a blank one. */
+function writerStart(own: CourseSessionReportDoc | null, mayNote: boolean): TwoPartFormProps["writer"] {
+  const read = own?.twoPart ?? null;
+  return {
+    mayNote,
+    mentions: read?.mentions ?? [],
+    mentionsSaved: Boolean(read?.mentionsSavedAt),
+    howWord: read?.howWord ?? null,
+    forLead: read ? (own?.answers.forLead ?? "") : "",
+    wantsHand: read?.wantsHand ?? null,
+    handNote: read?.handNote ?? "",
+    sent: Boolean(read && own && isSentReport(own)),
+  };
+}
+
+/** Who came, with the register's word beside each, for part one. */
+function mentionPeople(session: ReportSession): MentionPerson[] {
+  return session.came.map((person) => ({
+    ...person,
+    online: session.beside[person.uid]?.online === true,
+    from: session.beside[person.uid]?.from ?? "",
+  }));
+}
+
 /**
  * Every view says whose report it is when the writer took the session's
  * register in a facilitator's place: `covering` is "Written by you, covering
@@ -86,7 +128,8 @@ export type ReportPageView =
   | ({ kind: "nothing-yet"; groupName: string } & Covering)
   | ({ kind: "no-report" | "not-yet"; groupName: string; title: string; line: string } & Covering)
   | ({ kind: "closed"; groupName: string; title: string; line: string; sent: RunReportView | null } & Covering)
-  | ({ kind: "open"; groupName: string; title: string; intro: string; form: ReportFormProps } & Covering);
+  | ({ kind: "open"; groupName: string; title: string; intro: string; form: ReportFormProps } & Covering)
+  | ({ kind: "two-part"; groupName: string; title: string; form: TwoPartFormProps } & Covering);
 
 /** "Written by you, covering for Josh. The programme's lead and admins read it, as with any report." */
 export function coveringReportLine(firstNames: readonly string[]): string {
@@ -146,12 +189,40 @@ export async function loadReportPage(
       groupName,
       title,
       line: closedLine(chosen.weekNumber, chosen.occurrence, window.closesAt, window.nextWeekNumber),
-      sent: own ? await ownReportView(db, run, group, own, user) : null,
+      // Part one alone was never sent.
+      sent: own && isSentReport(own) ? await ownReportView(db, run, group, own, user) : null,
       covering,
     };
   }
 
   const lead = await leadFirstName(db, run.id);
+  // A course an intake names takes the report in two parts. When the terms
+  // cannot be read the eight questions are drawn, as the route takes them then.
+  const twoParts = await runNamedByIntake(db, run.id).catch((err) => {
+    console.error("[session report] could not read which kind of report the course takes", err);
+    return false;
+  });
+  if (twoParts) {
+    return {
+      kind: "two-part",
+      groupName,
+      title,
+      covering,
+      form: {
+        session: {
+          groupId: group.id,
+          sessionKey: chosen.sessionKey,
+          weekNumber: chosen.weekNumber,
+          leadFirstNames: lead,
+          people: mentionPeople(session),
+          notHere: session.notHere.map((person) => person.name),
+          registerFinished: session.finished,
+          changeUntil: changeUntilSessionLine(window.closesAt, window.nextWeekNumber),
+        },
+        writer: writerStart(own, writesNotesAboutPeople(gated)),
+      },
+    };
+  }
   // A set that can't be read leaves the code's words: the form is filled in on a phone, straight after the register.
   const questions = await sessionReportWords(db).catch((err) => {
     console.error("[session report] could not read its question set", err);

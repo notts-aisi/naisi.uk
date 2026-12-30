@@ -2,8 +2,11 @@ import { sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import type { AttendanceStatus } from "@/lib/firestore/courseAttendance";
 import {
   HOW_TOP,
+  HOW_WORDS,
   SESSION_REPORT_LIMITS,
   SOMETHING_ELSE,
+  type HowWord,
+  type ReportMention,
   type ReportPick,
   type SessionReportAnswers,
 } from "@/lib/firestore/courseSessionReports";
@@ -147,6 +150,92 @@ export function parseReportBody(raw: unknown): ParsedReport {
       forLead,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// A report in two parts, on a course an intake names
+// ---------------------------------------------------------------------------
+
+/** Part one: who the writer mentions. An empty list is "Nobody this week". */
+export type ParsedPeople = { ok: true; form: "people"; sessionKey: string; mentions: ReportMention[] };
+
+/** Part two: the three questions. */
+export type ParsedQuestions = {
+  ok: true;
+  form: "questions";
+  sessionKey: string;
+  answers: { howWord: HowWord; forLead: string; wantsHand: boolean | null; handNote: string };
+};
+
+/** A press on a report of either kind, told apart by its body alone: the eight questions carry no `part`. */
+export type ParsedAnyReport = (Extract<ParsedReport, { ok: true }> & { form: "eight" }) | ParsedPeople | ParsedQuestions | { ok: false; error: string };
+
+/**
+ * THE BODY OF A PRESS ON EITHER KIND OF REPORT, checked before anything is
+ * read. `{ sessionKey, answers }` is the eight questions, as always.
+ * `{ sessionKey, part: "people", mentions }` is part one of a report in two
+ * parts ("Save and go to the questions", or "Nobody this week" with an empty
+ * list), each mention a person with at least one choice; and
+ * `{ sessionKey, part: "questions", answers }` is part two ("Send my
+ * report"), where how it went needs an answer and the rest may be left
+ * empty. Which kind the course takes is asked once the gate has let the
+ * writer in.
+ */
+export function parseAnyReportBody(raw: unknown): ParsedAnyReport {
+  if (!isObject(raw) || raw.part === undefined) {
+    const eight = parseReportBody(raw);
+    return eight.ok ? { ...eight, form: "eight" } : eight;
+  }
+  const sessionKey = raw.sessionKey;
+  if (raw.part !== "people" && raw.part !== "questions") return { ok: false, error: REPORT_REFUSAL.body };
+  if (typeof sessionKey !== "string" || !SESSION_KEY.test(sessionKey)) return { ok: false, error: REPORT_REFUSAL.session };
+
+  if (raw.part === "people") {
+    const list = raw.mentions ?? [];
+    if (!Array.isArray(list) || list.length > SESSION_REPORT_LIMITS.people) return { ok: false, error: REPORT_REFUSAL.body };
+    const mentions: ReportMention[] = [];
+    for (const each of list) {
+      if (!isObject(each) || !isUid(each.uid)) return { ok: false, error: REPORT_REFUSAL.body };
+      for (const choice of ["notRead", "stoodOut", "committee"] as const) {
+        if (each[choice] !== undefined && typeof each[choice] !== "boolean") return { ok: false, error: REPORT_REFUSAL.body };
+      }
+      const note = typed(each.note);
+      if (note === null) return { ok: false, error: REPORT_REFUSAL.body };
+      if (note.length > SESSION_REPORT_LIMITS.aboutOne) return { ok: false, error: tooLongWords(ANSWER_NAMES.mention, SESSION_REPORT_LIMITS.aboutOne) };
+      const mention = { uid: each.uid, notRead: each.notRead === true, stoodOut: each.stoodOut === true, committee: each.committee === true, note };
+      // A person with no choice is nobody mentioned, whatever was typed for them.
+      if (!mention.notRead && !mention.stoodOut && !mention.committee) continue;
+      if (mentions.some((kept) => kept.uid === mention.uid)) return { ok: false, error: REPORT_REFUSAL.body };
+      mentions.push(mention);
+    }
+    return { ok: true, form: "people", sessionKey, mentions };
+  }
+
+  if (!isObject(raw.answers)) return { ok: false, error: REPORT_REFUSAL.body };
+  const answers = raw.answers;
+  const howWord = HOW_WORDS.find((word) => word === answers.howWord);
+  if (!howWord) return { ok: false, error: REPORT_REFUSAL.howWord };
+  const forLead = typed(answers.forLead);
+  const handNote = typed(answers.handNote);
+  if (forLead === null || handNote === null) return { ok: false, error: REPORT_REFUSAL.body };
+  const wantsHand = answers.wantsHand === undefined || answers.wantsHand === null ? null : answers.wantsHand;
+  if (wantsHand !== null && typeof wantsHand !== "boolean") return { ok: false, error: REPORT_REFUSAL.body };
+  if (forLead.length > SESSION_REPORT_LIMITS.text) return { ok: false, error: tooLongWords(ANSWER_NAMES.shouldKnow, SESSION_REPORT_LIMITS.text) };
+  if (wantsHand === true && handNote.length > SESSION_REPORT_LIMITS.handNote) {
+    return { ok: false, error: tooLongWords(ANSWER_NAMES.handNote, SESSION_REPORT_LIMITS.handNote) };
+  }
+  // What would help is kept only beside "Yes, please".
+  return { ok: true, form: "questions", sessionKey, answers: { howWord, forLead, wantsHand, handNote: wantsHand === true ? handNote : "" } };
+}
+
+/**
+ * Whether every person part one mentions may be mentioned: somebody the
+ * session's register has down as having come (in the room or online, a
+ * visitor from another group included), never the writer. Anybody else is
+ * refused rather than dropped, as a pick is.
+ */
+export function mentionRefusal(mentions: readonly Pick<ReportMention, "uid">[], came: ReadonlySet<string>, writerUid: string): string | null {
+  return mentions.some((mention) => mention.uid === writerUid || !came.has(mention.uid)) ? REPORT_REFUSAL.mentionedCame : null;
 }
 
 // ---------------------------------------------------------------------------

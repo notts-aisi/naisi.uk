@@ -16,6 +16,11 @@ function coveringForWords(names: readonly string[]): string {
  * when it was sent, then each answer that says something, in the form's
  * order. An answer left empty is left out rather than drawn blank.
  *
+ * A report in two parts (on a course an intake names) draws how it went in
+ * its words, what the lead should know, the hand asked for with what would
+ * help, and the writer's notes about people, one line a person with the
+ * note under it.
+ *
  * No directive: drawn on the server from a view the server built for a
  * reader its page has already let read it (the programme's lead and admins,
  * or the writer, of their own). Everything typed is drawn as text
@@ -40,6 +45,12 @@ export default function ReportCard({ report, headingLevel = 3 }: { report: RunRe
         {meta && <p className={styles.cardMeta}>{meta}</p>}
       </div>
       <dl className={styles.answers}>
+        {report.twoPart?.how && (
+          <div className={styles.answer}>
+            <dt className={styles.answerName}>{RUN_REPORTS_WORDS.how}</dt>
+            <dd className={styles.answerText}>{report.twoPart.how}</dd>
+          </div>
+        )}
         {report.how !== null && (
           <div className={styles.answer}>
             <dt className={styles.answerName}>{RUN_REPORTS_WORDS.how}</dt>
@@ -125,6 +136,32 @@ export default function ReportCard({ report, headingLevel = 3 }: { report: RunRe
             <dt className={styles.answerName}>{RUN_REPORTS_WORDS.forLead}</dt>
             <dd className={styles.answerText}>
               <MemberText text={report.forLead} />
+            </dd>
+          </div>
+        )}
+        {report.twoPart?.wantsHand === true && (
+          <div className={styles.answer}>
+            <dt className={styles.answerName}>{RUN_REPORTS_WORDS.handAsked}</dt>
+            <dd className={styles.answerText}>{report.twoPart.handNote ? <MemberText text={report.twoPart.handNote} /> : null}</dd>
+          </div>
+        )}
+        {report.twoPart && report.twoPart.mentions.length > 0 && (
+          <div className={styles.answer}>
+            <dt className={styles.answerName}>{RUN_REPORTS_WORDS.mentioned}</dt>
+            <dd className={styles.answerText}>
+              <ul className={styles.answerList}>
+                {report.twoPart.mentions.map((entry, index) => (
+                  <li key={`${index}:${entry.line}`} className={styles.answerItem}>
+                    <span className={styles.person}>{entry.line}</span>
+                    {entry.note ? (
+                      <>
+                        {" "}
+                        <MemberText text={entry.note} />
+                      </>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             </dd>
           </div>
         )}

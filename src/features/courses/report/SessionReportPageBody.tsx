@@ -2,6 +2,7 @@ import Link from "next/link";
 import facilitator from "@/features/courses/facilitator/facilitator.module.css";
 import ReportCard from "@/features/courses/report/ReportCard";
 import SessionReportForm from "@/features/courses/report/SessionReportForm";
+import TwoPartReportForm from "@/features/courses/report/TwoPartReportForm";
 import styles from "@/features/courses/report/sessionReport.module.css";
 import weekly from "@/features/courses/weekly/weekly.module.css";
 import type { ReportPageView } from "@/lib/courses/sessionReports/page";
@@ -18,6 +19,9 @@ import { REPORT_WORDS } from "@/lib/courses/sessionReports/words";
  * A report written in a facilitator's place says so over the form ("Written
  * by you, covering for Josh. ..."), and its way back is the register it was
  * written from, not the group's page.
+ *
+ * On a course an intake names the open report is in two parts
+ * (`TwoPartReportForm`), whose own lines say who reads each part.
  */
 export function sessionReportPageTree({ view, backHref }: { view: ReportPageView; backHref: string }) {
   // The facilitator pages' frame is a size container that draws the phone
@@ -47,7 +51,7 @@ export function sessionReportPageTree({ view, backHref }: { view: ReportPageView
           <h1 className={styles.title}>{view.kind === "nothing-yet" ? REPORT_WORDS.barTitle : view.title}</h1>
           {view.kind === "open" ? (
             <p className={styles.intro}>{view.intro}</p>
-          ) : (
+          ) : view.kind === "two-part" ? null : (
             <p className={styles.line}>{view.kind === "nothing-yet" ? REPORT_WORDS.nothingYet : view.line}</p>
           )}
           {view.covering && (
@@ -58,6 +62,7 @@ export function sessionReportPageTree({ view, backHref }: { view: ReportPageView
         </header>
 
         {view.kind === "open" && <SessionReportForm {...view.form} />}
+        {view.kind === "two-part" && <TwoPartReportForm {...view.form} />}
 
         {view.kind === "closed" &&
           (view.sent ? (

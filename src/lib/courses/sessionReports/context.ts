@@ -187,6 +187,14 @@ export type ReportSession = {
   inGroup: ReportPerson[];
   /** The week's parts, as the group read it. */
   parts: ReportPart[];
+  /**
+   * What the register says beside each person who came, by uid: joined
+   * online, and the group a visitor belongs to that week ("" for one of the
+   * group's own). For the notes about people on a report in two parts.
+   */
+  beside: Record<string, { online: boolean; from: string }>;
+  /** Who the register has down as not here (absent or excused), by name: "Ola wasn’t here." */
+  notHere: ReportPerson[];
 };
 
 /**
@@ -216,14 +224,22 @@ export async function loadReportSession(
   const register = registerSnap.exists ? (registerSnap.data() ?? {}) : {};
   const marks = (register.records && typeof register.records === "object" ? register.records : {}) as Record<string, unknown>;
   const facilitators = new Set(group.facilitatorUids);
-  const inGroup = roster.members
-    .filter((member) => !facilitators.has(member.uid))
+  const rows = roster.members.filter((member) => !facilitators.has(member.uid));
+  const inGroup = rows
     // The first name is the one each goes by, whatever name the row shows.
     .map((member) => ({ uid: member.uid, name: member.displayName, firstName: roster.firstNames.get(member.uid) ?? "" }));
   const came = inGroup.filter((person) => {
     const mark = marks[person.uid];
     return ATTENDANCE_STATUSES.includes(mark as AttendanceStatus) && CAME.includes(mark as AttendanceStatus);
   });
+  const online = (register.online && typeof register.online === "object" ? register.online : {}) as Record<string, unknown>;
+  const beside: ReportSession["beside"] = {};
+  for (const person of came) {
+    const row = rows.find((member) => member.uid === person.uid);
+    const visit = row?.visitingFrom?.find((each) => each.weekNumber === session.weekNumber);
+    beside[person.uid] = { online: online[person.uid] === true, from: visit?.groupName ?? "" };
+  }
+  const notHere = inGroup.filter((person) => marks[person.uid] === "absent" || marks[person.uid] === "excused");
   const parts =
     week.week && isBlockWeek(week.week)
       ? partsOf(week.week.blocks)
@@ -241,6 +257,8 @@ export async function loadReportSession(
     came,
     inGroup,
     parts,
+    beside,
+    notHere,
   };
 }
 

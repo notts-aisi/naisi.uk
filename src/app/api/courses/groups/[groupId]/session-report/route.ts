@@ -1,14 +1,27 @@
+import type { Firestore } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import {
   gateCoveringReportWriter,
   gateReportWriter,
   loadReportSession,
   sessionsOf,
+  writesNotesAboutPeople,
+  type ReportSession,
+  type ReportWriter,
 } from "@/lib/courses/sessionReports/context";
-import { parseReportBody, pickRefusal, unclearRefusal } from "@/lib/courses/sessionReports/model";
+import {
+  mentionRefusal,
+  parseAnyReportBody,
+  pickRefusal,
+  unclearRefusal,
+  type ParsedPeople,
+  type ParsedQuestions,
+} from "@/lib/courses/sessionReports/model";
 import {
   REPORT_REFUSAL,
+  REPORT_WORDS,
   closedRefusal,
   noReportLine,
   notOpenRefusal,
@@ -19,9 +32,12 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import {
   COURSE_SESSION_REPORTS_COLLECTION,
+  TWO_PART_REPORT,
   aboutUidsOf,
+  forCommitteeOf,
   normalizeSessionReport,
   sessionReportId,
+  twoPartAboutUids,
 } from "@/lib/firestore/courseSessionReports";
 
 /**
@@ -55,9 +71,30 @@ import {
  * after its own gate. `firestore.rules` refuses every browser. Nobody is
  * emailed or told: a report waits for the lead and admins on the programme's
  * page.
+ *
+ * ── A REPORT IN TWO PARTS, on a course an intake names ────────────────────
+ * The same writers, the same session, window and register, then two presses
+ * instead of one (`parseAnyReportBody` tells them apart by the body):
+ *
+ *   PUT { sessionKey, part: "people", mentions }     ->  { ok: true, mentionsSavedAt }
+ *   PUT { sessionKey, part: "questions", answers }   ->  { ok: true, sentAt, updatedAt }
+ *
+ * Part one ("Anybody to mention?") is a facilitator's notes about the people
+ * the register has down as having come, visitors included, never the writer
+ * (`mentionRefusal`, a 400 that writes nothing), and is stored only for a
+ * writer `writesNotesAboutPeople` answers yes for. It leaves the report not
+ * sent (`sentAt: null`) until part two is sent. Each press keeps the other
+ * part's answers, and every press keeps staff's lines about the report
+ * (`spokenTo`, `committeeSettled`, `followUp`) as they are. The eight
+ * questions are refused on such a course, and the two parts on any other,
+ * each a 400 before anything is written. Which kind a course takes is asked
+ * once the gate has let the writer in (`runNamedByIntake`).
  */
 
 export type SessionReportSent = { ok: true; sentAt: string; updatedAt: string };
+
+/** Part one of a report in two parts, saved. */
+export type SessionReportPeopleSaved = { ok: true; mentionsSavedAt: string };
 
 export async function PUT(req: Request, ctx: { params: Promise<{ groupId: string }> }) {
   const blocked = await assertNotImpersonating();
@@ -76,7 +113,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ groupId: string
   } catch {
     return NextResponse.json({ error: REPORT_REFUSAL.body }, { status: 400 });
   }
-  const parsed = parseReportBody(raw);
+  const parsed = parseAnyReportBody(raw);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
   const db = getAdminDb();
@@ -110,6 +147,23 @@ export async function PUT(req: Request, ctx: { params: Promise<{ groupId: string
     return NextResponse.json({ error: closedRefusal(weekNumber, occurrence, session.window.nextWeekNumber) }, { status: 409 });
   }
   if (!session.held) return NextResponse.json({ error: noReportLine(weekNumber, occurrence) }, { status: 409 });
+
+  // ── Which kind of report the course takes ─────────────────────────────────
+  // When the terms cannot be read, the eight questions go on as they always
+  // have; the two parts wait for a read that works.
+  let twoParts: boolean | null;
+  try {
+    twoParts = await runNamedByIntake(db, run.id);
+  } catch (err) {
+    console.error("[session report] could not read which kind of report the course takes", err);
+    twoParts = null;
+  }
+  if (parsed.form !== "eight") {
+    if (twoParts === null) return NextResponse.json({ error: REPORT_WORDS.failed }, { status: 503 });
+    if (!twoParts) return NextResponse.json({ error: REPORT_REFUSAL.body }, { status: 400 });
+    return sendTwoParts(db, parsed, { actorUid: actor.uid, gated, session, now });
+  }
+  if (twoParts === true) return NextResponse.json({ error: REPORT_REFUSAL.twoParts }, { status: 400 });
 
   // ── Who it picks, and the parts it ticks ──────────────────────────────────
   const picked = pickRefusal(
@@ -150,6 +204,81 @@ export async function PUT(req: Request, ctx: { params: Promise<{ groupId: string
   });
 
   const answer: SessionReportSent = { ok: true, sentAt: sentAt.toISOString(), updatedAt: now.toISOString() };
+  return NextResponse.json(answer);
+}
+
+/** Staff's lines on a report, as stored: every save of the writer's keeps them whole. */
+function staffLinesOf(stored: Record<string, unknown>): Record<string, unknown> {
+  const kept: Record<string, unknown> = {};
+  for (const key of ["spokenTo", "committeeSettled", "followUp"] as const) {
+    if (stored[key] !== undefined) kept[key] = stored[key];
+  }
+  return kept;
+}
+
+/**
+ * ONE PRESS ON A REPORT IN TWO PARTS, for a writer the gate let in, on a
+ * session that is open and was held: part one's notes about the people who
+ * came, or part two's three questions. One document per writer per session,
+ * as for the eight questions.
+ */
+async function sendTwoParts(
+  db: Firestore,
+  parsed: ParsedPeople | ParsedQuestions,
+  input: { actorUid: string; gated: ReportWriter; session: ReportSession; now: Date },
+) {
+  const { actorUid, gated, session, now } = input;
+  const { group, run } = gated;
+  const { weekNumber, occurrence } = session.window.session;
+
+  if (parsed.form === "people") {
+    // The one question before any note about a person is kept.
+    if (!writesNotesAboutPeople(gated)) return NextResponse.json({ error: REPORT_REFUSAL.noNotes }, { status: 403 });
+    const refused = mentionRefusal(parsed.mentions, new Set(session.came.map((person) => person.uid)), actorUid);
+    if (refused) return NextResponse.json({ error: refused }, { status: 400 });
+  }
+
+  const ref = db.collection(COURSE_SESSION_REPORTS_COLLECTION).doc(sessionReportId(run.id, group.id, parsed.sessionKey, actorUid));
+  const written = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const stored = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : {};
+    const before = snap.exists ? normalizeSessionReport(snap.id, stored) : null;
+    const was = before?.twoPart ?? null;
+    const kept = staffLinesOf(stored);
+    const mentions = parsed.form === "people" ? parsed.mentions : (was?.mentions ?? []);
+    const questions =
+      parsed.form === "questions"
+        ? parsed.answers
+        : { howWord: was?.howWord ?? null, forLead: was ? (before?.answers.forLead ?? "") : "", wantsHand: was?.wantsHand ?? null, handNote: was?.handNote ?? "" };
+    const mentionsSavedAt = parsed.form === "people" ? now : (was?.mentionsSavedAt ?? null);
+    // Sent once part two is: until then the report is the writer's alone.
+    const sentBefore = before && !before.unsent ? before.sentAt : null;
+    const sentAt = parsed.form === "questions" ? (sentBefore ?? now) : sentBefore;
+    tx.set(ref, {
+      runId: run.id,
+      groupId: group.id,
+      sessionKey: parsed.sessionKey,
+      weekNumber,
+      occurrence,
+      writerUid: actorUid,
+      kind: TWO_PART_REPORT,
+      answers: { how: null, forLead: questions.forLead, howWord: questions.howWord, wantsHand: questions.wantsHand, handNote: questions.handNote, mentions },
+      aboutUids: twoPartAboutUids(mentions, kept as { spokenTo?: Record<string, unknown>; committeeSettled?: Record<string, unknown> }),
+      ...(gated.coveringFor.length > 0 ? { coveringFor: gated.coveringFor } : {}),
+      mentionsSavedAt,
+      forCommittee: forCommitteeOf(mentions),
+      sentAt,
+      updatedAt: now,
+      ...kept,
+    });
+    return { sentAt, mentionsSavedAt };
+  });
+
+  if (parsed.form === "people") {
+    const saved: SessionReportPeopleSaved = { ok: true, mentionsSavedAt: (written.mentionsSavedAt ?? now).toISOString() };
+    return NextResponse.json(saved);
+  }
+  const answer: SessionReportSent = { ok: true, sentAt: (written.sentAt ?? now).toISOString(), updatedAt: now.toISOString() };
   return NextResponse.json(answer);
 }
 
