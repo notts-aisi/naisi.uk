@@ -3101,6 +3101,11 @@ test("GUARD — nothing outside the allowlist calls currentWeekFor, anywhere in 
     ["lib/courses/weekPlan.ts", "the definition"],
     ["lib/courses/groupResolve.ts", "THE wrapper — `memberCurrentWeek` is this call, group-aware"],
     [
+      "lib/courses/ownWeek.ts",
+      "a person's This week (`ownCurrentWeek`): asked of the calendar the caller has ALREADY resolved through their " +
+        "group, for the slot their next session names, so the slot's dates are the calendar's own; never the run's",
+    ],
+    [
       "features/courses/GroupPaceEditor.tsx",
       "previews the DRAFT calendar the facilitator is typing — its inputs are " +
         "the group's own start date and plan, not the run's",
