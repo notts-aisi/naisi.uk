@@ -1350,6 +1350,11 @@ const NOT_COVERED = {
       "Course hub: an admin's own switch for the email that a request to be excused has arrived. tests/course-excused-weeks.test.mjs executes it as every kind of caller, with the field it writes and who is then emailed; the excused weeks spec reads the switch on the Requests page and leaves it alone, because pressing it would change the setting of the harness's one admin account for every spec after it.",
     coverWhen: "When the harness has an admin account of its own to spare, so a spec can switch it off and back on without touching another spec's mail.",
   },
+  "/api/courses/groups/[groupId]/attendance/line": {
+    reason:
+      "Course hub: one line of a register on an intake's course, saved with one of six answers, a note on a line, held online for everybody or everyone else is here. No page draws it yet, so no browser can press it; tests/course-register-line.test.mjs executes it as every kind of caller on an intake's course, with a register of the combined form beside it.",
+    coverWhen: "When the register's page on an intake's course draws the six answers: its emulator journey takes a register through this route.",
+  },
   "/api/courses/groups/[groupId]/cant-make-it": {
     reason:
       "Course hub: the instant Can't make it, which records somebody as excused on the spot. Somebody taking part now asks an admin instead (the excused weeks spec drives that), so only a facilitator who holds a place in the group they run says it; anybody else taking part is refused in one sentence, and may still take back a line they wrote before. tests/course-session-cant-make-it.test.mjs executes it as every kind of caller, with the refusal, the line it writes, its take-back and the line an approval wrote that it leaves alone.",

@@ -512,7 +512,7 @@ export async function POST(
   // draws them. Every other register is finished exactly as before.
   const intakeShape = preData.shape === INTAKE_REGISTER_SHAPE;
   const lineRows: RegisterMember[] | null = intakeShape && !preData.pushedAt
-    ? (await loadRegisterMembers(db, runId, groupId, { isAdmin, staff: isAdmin || gated.leadsProgramme, role: actor.role })).members
+    ? (await loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role })).members
     : null;
   if (!preData.pushedAt && isEmptyHeldRegister(preData) && !intakeShape) {
     return NextResponse.json({ error: EMPTY_REGISTER_MESSAGE }, { status: 400 });
@@ -574,7 +574,10 @@ export async function POST(
         if (finish.unset.length > 0) throw new LinesToSetError(finish.unset.length);
         counted = finish.counted;
       }
-      if (isEmptyHeldRegister(data) && counted.size === 0) throw new RegisterEmptyError();
+      // An intake's register whose every due line counts as set with no mark finishes with those lines written.
+      if (counted.size === 0) {
+        if (isEmptyHeldRegister(data)) throw new RegisterEmptyError();
+      }
       // Somebody given the session finishes it only while the grant holds.
       if (onlyGiven && !holdsGivenCover(stored.cover, actor.uid, now)) throw new RegisterNotYoursError();
       // WHETHER EACH FACILITATOR WAS THERE, as Finish knows it: entries it

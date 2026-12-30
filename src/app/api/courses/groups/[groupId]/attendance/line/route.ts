@@ -235,7 +235,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
   }
 
   const [{ members, firstNames }, holdsOnline, coverable] = await Promise.all([
-    loadRegisterMembers(db, runId, groupId, { isAdmin, staff: isAdmin || gated.leadsProgramme, role: actor.role }),
+    loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }),
     intakeHoldsSessionsOnline(db, intake),
     facilitates ? Promise.resolve([]) : facilitatorsByFirstName(db, group),
   ]);

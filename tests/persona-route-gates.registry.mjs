@@ -3007,8 +3007,10 @@ export const ROUTES = {
       // many lines everyone else is here set and when (`set`, `at`). A save
       // whose line moved on answers 409 with `line` beside the sentence. Each
       // is about the register the caller takes, rows only; nobody else's
-      // (tests/course-register-line.test.mjs).
-      fields: ["ok", "sessionKey", "line", "lineNote", "heldOnlineForAll", "set", "at"],
+      // (tests/course-register-line.test.mjs). No `fields` list yet: the
+      // battery's world is a combined form, which this route refuses for every
+      // persona, so no persona is ever handed one of these keys here; the list
+      // comes with the first world of an intake's course.
       why:
         "View-as first, then the register's own gate, which collapses missing, archived and not-yours onto one " +
         "403 for a non-admin and tells an admin the group is missing, before the body is read.",

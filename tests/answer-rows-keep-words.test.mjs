@@ -168,7 +168,8 @@ const STAGING_LINE = {
     // create and a delete of its own, beside the eight questions' (one more of each); and a member of staff named in
     // staff's lines on such a report is made nobody there by an update of its own (one more update); and part one of
     // such a report its writer never sent goes with the writer's account by a delete of its own (one more delete).
-    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 30, updates: 39, "deletes tree": 1, creates: 2, "deletes field": 13 }, ACCOUNT_DELETION],
+    // And on a register of a course an intake names, how late the person whose account goes arrived (`lateBy`) and the note on their line (`lineNotes`) are each taken off by an update deleting that field (two more updates, two more field deletes).
+    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 30, updates: 41, "deletes tree": 1, creates: 2, "deletes field": 15 }, ACCOUNT_DELETION],
     ["src/lib/firestore/courseDeletion.ts", { "deletes document": 9, updates: 11, "deletes tree": 1, "sets whole": 1, creates: 1 }, COURSE_DELETION],
     ["src/lib/courses/weekWork/readers.ts", { "sets whole": 7 }, MAPS],
     ["src/lib/courses/facilitatorWeek/readers.ts", { "sets whole": 13 }, MAPS],
@@ -449,7 +450,7 @@ const HELPERS = [
   ],
   [
     "src/lib/courses/registerCorrection/line.ts",
-    { "sets merged": 2, "sets whole": 2, "deletes field": 5 },
+    { "sets merged": 2, "sets whole": 2, "deletes field": 6 },
     "a register line corrected by staff (`courseAttendance`, under the person's uid) and the audit entry of it (`COURSE_AUDIT_COLLECTION`); no answer row",
   ],
   ["src/lib/courses/teams/told.ts", { updates: 1 }, HASH],

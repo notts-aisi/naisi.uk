@@ -157,6 +157,9 @@ const UNSCANNABLE_FIELDS = {
       "src/app/api/courses/groups/[groupId]/attendance/route.ts":
         "A save by somebody given the session re-reads the grant inside the write's own transaction, after " +
         "`gateGroupRegister` admitted them through `givenSessionStands`, so two presses at once agree on it.",
+      "src/app/api/courses/groups/[groupId]/attendance/line/route.ts":
+        "A line saved by somebody given the session re-reads the grant inside the save's own transaction, after " +
+        "`gateGroupRegister` admitted them through `givenSessionStands`, so two presses at once agree on it.",
       "src/app/api/courses/groups/[groupId]/attendance/push/route.ts":
         "Finish by somebody given the session re-reads the grant inside the write's own transaction, after " +
         "`gateGroupRegister` admitted them through `givenSessionStands`, so the grant cannot end between the two.",
