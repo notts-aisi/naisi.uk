@@ -627,12 +627,12 @@ describe("5. the guard: every page that works out a person's own done asks the o
       if (/export function neededAfterSession\b/.test(readFileSync(file, "utf8"))) defined.push(rel(file));
     }
     assert.deepEqual(defined, ["lib/courses/weekBlocks/progress.ts"]);
-    const runHome = stripSource(readFileSync(join(SRC, "features", "courses", "RunHome.tsx"), "utf8"));
+    const runHome = stripSource(readFileSync(join(SRC, "features", "courses", "RunHomeView.tsx"), "utf8"));
     assert.match(runHome, /<ThisWeekCard[^>]*sessionHeld=\{sessionHeldOf\(thisDoc\?\.work \?\? null, now\)\}/s);
   });
 
   /** Files that ask the rule and are handed whether the session has happened by their caller, each with who asks. */
-  const HANDED_THE_FACT = new Map([["features/courses/weekly/ThisWeekCard.tsx", "the programme page (RunHome.tsx) asks sessionHeldOf and hands the card its answer"]]);
+  const HANDED_THE_FACT = new Map([["features/courses/weekly/ThisWeekCardView.tsx", "the programme page (RunHomeView.tsx) asks sessionHeldOf and hands the card its answer"]]);
 
   test("whether the session has happened is asked in one place, by every page that asks the rule", () => {
     const ASKS_HELD = /\bsessionHeldOf\(/;
@@ -659,7 +659,7 @@ describe("5. the guard: every page that works out a person's own done asks the o
     for (const path of [
       "features/courses/weekBlocks/BlockWeek.tsx",
       "features/courses/weekly/weekRows.ts",
-      "features/courses/RunHome.tsx",
+      "features/courses/RunHomeView.tsx",
       "app/(app)/dashboard/HomeProgramme.tsx",
       "app/(app)/learn/[runId]/progress/ProgressBody.tsx",
     ]) {

@@ -503,7 +503,7 @@ describe("4. the member's section, the composer, and a message as text", () => {
   });
 
   test("the run home draws the section, after the marks and before the facilitator's cards", () => {
-    const source = readFileSync(join(SRC, "features", "courses", "RunHome.tsx"), "utf8");
+    const source = readFileSync(join(SRC, "features", "courses", "RunHomeView.tsx"), "utf8");
     assert.equal((source.match(/<RunUpdates runId=\{runId\} \/>/g) ?? []).length, 1);
     // The marks are "Your marks" since the restyle, and
     // still drawn first: the board's column reads marks, then updates.

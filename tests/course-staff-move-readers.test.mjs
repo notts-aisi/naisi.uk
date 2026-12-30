@@ -902,6 +902,10 @@ const COPY_READERS = {
     kind: "group",
     why: "See it as draws a week for a reader who is nobody, in the group chosen: the weeks as that group reads them (resolveWeekDocs with the group), never any person's; the uid it names is the empty one of nobody",
   },
+  "lib/courses/seeItAs/home.ts": {
+    kind: "group",
+    why: "See it as draws the course home for a reader who is nobody, in the group chosen: the week its card lists before the group first meets, as that group reads it (resolveWeekDoc with the group), never any person's; the uid it names is the empty one of nobody",
+  },
 };
 
 describe("the tree: whose copy of a week each reader reads", () => {

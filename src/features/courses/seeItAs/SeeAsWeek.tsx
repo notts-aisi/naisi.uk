@@ -5,14 +5,15 @@ import type { OverviewPayload } from "@/app/api/courses/runs/[runId]/overview/ro
 import type { GuideLinks } from "@/lib/courses/guide/model";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
-import { seeAsPath, type SeeAsRole } from "@/lib/courses/seeItAs/roles";
+import type { SeeAsRole } from "@/lib/courses/seeItAs/roles";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { CourseWeekDoc } from "@/lib/firestore/courses";
 import { SeeAsWrites, useSeeAsStore } from "../memberWrites";
-import { PageLinksProvider, type PageLinks } from "../pageLinks";
+import { PageLinksProvider } from "../pageLinks";
 import BlockWeek from "../weekBlocks/BlockWeek";
 import WeekOneLine from "../weekBlocks/WeekOneLine";
 import SeeAsSessionCard from "./SeeAsSessionCard";
+import { seeAsPageLinks } from "./seeAsLinks";
 
 /**
  * A WEEK IN "SEE IT AS": the member's own week page (`BlockWeek`), drawn for
@@ -23,9 +24,11 @@ import SeeAsSessionCard from "./SeeAsSessionCard";
  * writes as whoever is signed in: not `WeekView`, not the overview's or the
  * ticks' hooks, not the session card's answers.
  *
- * Its links to other weeks and to Start here and the Glossary stay in "See it
- * as", for the same reader and group; its links to the run's home and the
- * progress page, which have no "See it as" yet, are drawn and lead nowhere.
+ * Its links to other weeks, to the course home and to Start here and the
+ * Glossary stay in "See it as", for the same reader and group
+ * (`seeAsPageLinks`); its link to the progress page, which has no "See it as",
+ * and the way back to My programmes before groups go out, are drawn and lead
+ * nowhere.
  * The session card is drawn locked (`SeeAsSessionCard`), for a participant
  * in a group, as the member's page draws Home's card for them. The sealed
  * predictions card is the one the reader meets having sealed nothing
@@ -59,15 +62,7 @@ export default function SeeAsWeek({
   predictions?: PredictionsView | null;
 }) {
   const store = useSeeAsStore(runId, weekNumber, predictions);
-  const links = useMemo<PageLinks>(
-    () => ({
-      week: (run, n) => seeAsPath(run, role, { kind: "week", weekNumber: n }, groupId),
-      guide: (run, page) => seeAsPath(run, role, { kind: page }, groupId),
-      home: () => null,
-      progress: () => null,
-    }),
-    [groupId, role],
-  );
+  const links = useMemo(() => seeAsPageLinks(runId, role, groupId), [runId, groupId, role]);
   // As the member's page hands it: Home's card, for somebody placed in a group, never before groups go out.
   const placed = payload.enrolment?.role === "learner" && !payload.beforeGroups && payload.group !== null;
   return (

@@ -23,4 +23,14 @@ export const WRITE_MODULES = {
   "src/features/courses/packsAndCases/picksWrites.ts": "a pack picked or a talk marked ready, through the one route that writes a person's own record",
   "src/features/courses/progressMutations.ts": "the stars and the private note under a reading, the one client write on a person's own row",
   "src/features/courses/weekly/sharedNotesWrites.ts": "a note shared with a group, added or deleted through the shared notes routes",
+  "src/features/courses/nextSession/ticketWrites.ts":
+    "the presses on a session's card: Can't make it and its way back, joining online and its way back, a visit cancelled, and the person's own calendar link, each through its route",
+  "src/features/courses/timeAnswer/timeAnswerWrites.ts":
+    "the answer to Can you make this time most weeks, through its route",
+  "src/features/courses/excused/api.ts":
+    "asking to be excused and withdrawing a week of it, with the request routes' one sender every request press uses",
+  "src/features/courses/visitRequest/api.ts":
+    "the person's own request to go to another session, withdrawn or a declined one put away, through the excused sender",
+  "src/features/courses/moveRequest/api.ts":
+    "the person's own request to change group, withdrawn or a declined one put away, through the excused sender",
 };

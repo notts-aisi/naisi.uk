@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useHydrated } from "@/hooks/useHydrated";
+import { useMemberWrites } from "../memberWrites";
 import type { CantMakeItView } from "@/lib/courses/cantMakeIt/model";
 import {
   CAN_MAKE_IT_AFTER_ALL,
@@ -45,6 +46,7 @@ export default function CantMakeIt({
   onToldChange?: (told: boolean) => void;
 }) {
   const hydrated = useHydrated();
+  const writes = useMemberWrites();
   const [told, setTold] = useState(view.told);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,13 +59,8 @@ export default function CantMakeIt({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/courses/groups/${encodeURIComponent(view.groupId)}/cant-make-it`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionKey: view.sessionKey, cantMakeIt }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; told?: boolean; error?: string };
-      if (!res.ok || body.ok !== true) {
+      const body = await writes.cantMakeIt({ groupId: view.groupId, sessionKey: view.sessionKey, cantMakeIt });
+      if (!body.ok) {
         setError(body.error ?? CANT_MAKE_IT_REFUSAL.failed);
         return;
       }

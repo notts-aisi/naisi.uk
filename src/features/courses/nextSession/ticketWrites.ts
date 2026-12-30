@@ -1,0 +1,64 @@
+/**
+ * THE PRESSES ON A SESSION'S CARD, from the browser, each the request it
+ * always was, moved here word for word from the card that makes it: "Can't
+ * make it" and its way back (`CantMakeIt`), joining online and its way back
+ * (`JoiningOnline`), cancelling a one-week visit (`VisitCard`), and the
+ * person's own calendar link (`AddToCalendar`). Every route decides
+ * everything again; the card only says what the route answered.
+ *
+ * No card calls these itself: each asks `useMemberWrites()`, and only the
+ * live provider (`../memberWritesLive.tsx`) hands these on, so a card drawn
+ * in "See it as" reaches none of them.
+ */
+
+/** "Can't make it" said, or taken back, for one session of the group; `told` is where they stand now. */
+export async function postCantMakeIt(args: {
+  groupId: string;
+  sessionKey: string;
+  cantMakeIt: boolean;
+}): Promise<{ ok: boolean; told?: boolean; error?: string }> {
+  const res = await fetch(`/api/courses/groups/${encodeURIComponent(args.groupId)}/cant-make-it`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionKey: args.sessionKey, cantMakeIt: args.cantMakeIt }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; told?: boolean; error?: string };
+  return { ...body, ok: res.ok && body.ok === true };
+}
+
+/** Joining one session of the group online, or not after all; `online` is where they stand now. */
+export async function postJoiningOnline(args: {
+  groupId: string;
+  sessionKey: string;
+  online: boolean;
+}): Promise<{ ok: boolean; online?: boolean; error?: string }> {
+  const res = await fetch(`/api/courses/groups/${encodeURIComponent(args.groupId)}/joining-online`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionKey: args.sessionKey, online: args.online }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; online?: boolean; error?: string };
+  return { ...body, ok: res.ok && body.ok === true };
+}
+
+/** Cancel the one-week visit in this week: the status as the card reads it (200 when it went through), and the route's kind of refusal. */
+export async function postCancelVisit(args: { runId: string; weekNumber: number }): Promise<{ status: number; kind?: unknown }> {
+  const response = await fetch(`/api/courses/runs/${encodeURIComponent(args.runId)}/visit/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ weekNumber: args.weekNumber }),
+  });
+  const body = (await response.json().catch(() => null)) as { kind?: unknown } | null;
+  return { status: response.ok ? 200 : response.status, kind: body?.kind };
+}
+
+/** The person's own calendar link, opened or replaced: whether the route answered, and what it said. */
+export async function postCalendarLink(args: { action: "open" | "replace" }): Promise<{ ok: boolean; body: unknown }> {
+  const res = await fetch("/api/courses/calendar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: args.action }),
+  });
+  const body: unknown = await res.json().catch(() => null);
+  return { ok: res.ok, body };
+}

@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "../PageLink";
 import CertificateCard from "../CertificateCard";
 import EndSurveyCard from "@/features/surveys/cards/EndSurveyCard";
 import type { CertificateCardView } from "@/lib/courses/certificates/card";

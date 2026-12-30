@@ -328,6 +328,7 @@ export const REDIRECTS = {
    * "See it as" a participant, on a run's week, its Start here and its Glossary (second pass): where the
    * Weeks tab's old preview address forwards, and where a "See it as" address naming no reader forwards.
    */
+  seeAsHome: "/see-as/[runId]/participant",
   seeAsWeek: "/see-as/[runId]/participant/weeks/[n]",
   seeAsStartHere: "/see-as/[runId]/participant/start-here",
   seeAsGlossary: "/see-as/[runId]/participant/glossary",
@@ -6917,6 +6918,13 @@ export const PAGES = {
       "A run under /learn: the run layout sends every approved account back to /learn when " +
       "the run is missing, and the run's own roster decides the rest once it exists.",
   },
+  "/(app)/see-as/[runId]/[role]": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "See it as, the course home: the same gate as its week pages (requireSeeAsStaff, in its layout and its page), so " +
+      "everybody but an admin or the run's lead is sent to /learn, and a run that is not there sends an admin there too. " +
+      "It writes nothing and reads nobody's answers, registers or requests.",
+  },
   "/(app)/see-as/[runId]/[role]/weeks/[n]": {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:
@@ -10262,6 +10270,7 @@ export const REAL_PAGES = {
   }),
 
   // ---- "See it as", on a real run ------------------------------------------------
+  "/(app)/see-as/[runId]/[role]": seeAsPage("seeAsHome", "the course home"),
   "/(app)/see-as/[runId]/[role]/weeks/[n]": seeAsPage("seeAsWeek", "week 1"),
   "/(app)/see-as/[runId]/[role]/start-here": seeAsPage("seeAsStartHere", "its Start here"),
   "/(app)/see-as/[runId]/[role]/glossary": seeAsPage("seeAsGlossary", "its Glossary"),

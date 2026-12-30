@@ -7,7 +7,7 @@ import { useHydrated } from "@/hooks/useHydrated";
 import type { AskConfirmed } from "@/lib/courses/excused/model";
 import * as O from "@/lib/courses/excused/ownWords";
 import { EXCUSED_LIMITS } from "@/lib/firestore/courseExcusedRequests";
-import { askToBeExcused } from "./api";
+import { useMemberWrites } from "../memberWrites";
 import styles from "./Excuse.module.css";
 
 /** One session the request may cover, and whether joining it online is a real choice (`onlineOfferedFor`). */
@@ -77,6 +77,7 @@ export default function AskForm({
 }) {
   const router = useRouter();
   const refreshCard = useCardRefresh();
+  const writes = useMemberWrites();
   const hydrated = useHydrated();
   const id = useId();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(weeks.slice(0, 1).map((week) => week.sessionKey)));
@@ -120,7 +121,7 @@ export default function AskForm({
     }
     setBusy(true);
     setProblem(null);
-    const answer = await askToBeExcused(
+    const answer = await writes.askToBeExcused(
       groupId,
       chosen.map((week) => week.sessionKey),
       reason,

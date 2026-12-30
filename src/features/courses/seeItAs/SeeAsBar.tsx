@@ -7,15 +7,15 @@ import Select from "@/components/ui/Select";
 import { useHydrated } from "@/hooks/useHydrated";
 import { GLOSSARY, START_HERE } from "@/lib/courses/guide/words";
 import { SEE_AS_ROLES, readsAsAGroup, seeAsPath, type SeeAsPage, type SeeAsRole } from "@/lib/courses/seeItAs/roles";
-import { BACK_TO_MY_VIEW, GROUP_CHOICE, PAGES_NAV, ROLE_CHOICE_WORDS, SEE_IT_AS_WHO, seeingAsWords } from "@/lib/courses/seeItAs/words";
+import { BACK_TO_MY_VIEW, COURSE_HOME, GROUP_CHOICE, PAGES_NAV, ROLE_CHOICE_WORDS, SEE_IT_AS_WHO, seeingAsWords } from "@/lib/courses/seeItAs/words";
 import styles from "./seeAs.module.css";
 
 /**
  * THE BAR ACROSS THE TOP OF A "SEE IT AS" PAGE: who the page is drawn for
  * and that nothing typed is saved, "Back to my view",
  * then the choice of reader, the choice of group (for a reader in a group,
- * on a course with groups), and the ways between the week pages, Start here
- * and the Glossary. Every choice is a link to the same page for the other
+ * on a course with groups), and the ways between the course home, the week
+ * pages, Start here and the Glossary. Every choice is a link to the same page for the other
  * reader, group or page, so the page is drawn again from nothing: what was
  * typed is gone, as it is on reload. Staff lines, each one sentence, sit
  * under the first line. When the reader or the group is changed from here,
@@ -55,6 +55,7 @@ export default function SeeAsBar({ runId, role, page, groupId, backHref, groups,
   const keepGroup = (next: SeeAsRole) => (readsAsAGroup(next) ? groupId : null);
   const samePage = (a: SeeAsPage, b: SeeAsPage) => a.kind === b.kind && (a.kind !== "week" || (b.kind === "week" && a.weekNumber === b.weekNumber));
   const pages: Array<{ key: string; page: SeeAsPage; label: string }> = [
+    { key: "home", page: { kind: "home" }, label: COURSE_HOME },
     ...(guide.startHere ? [{ key: "start-here", page: { kind: "start-here" } as const, label: START_HERE }] : []),
     ...weeks.map((weekNumber) => ({ key: `week-${weekNumber}`, page: { kind: "week", weekNumber } as const, label: `Week ${weekNumber}` })),
     ...(guide.glossary ? [{ key: "glossary", page: { kind: "glossary" } as const, label: GLOSSARY }] : []),

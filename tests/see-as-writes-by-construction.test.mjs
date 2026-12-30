@@ -5,8 +5,8 @@
  *
  * ## The class this guards
  *
- * "See it as" draws a course's week pages, Start here and the Glossary for a
- * reader who is nobody (a participant, a facilitator, a co-facilitator or
+ * "See it as" draws a course's week pages, Start here, the Glossary and the
+ * course home for a reader who is nobody (a participant, a facilitator, a co-facilitator or
  * somebody with a place and no group yet), for an admin or the course's lead,
  * with the member's own components. Typing, ticking, sending and finishing
  * work there, held in the page: nothing may reach a route or the database,
@@ -23,14 +23,20 @@
  *     strings kept: the name `fetch` in any form (`fetch(`, `fetch.call`,
  *     `globalThis["fetch"]`), `XMLHttpRequest`, `sendBeacon`, `WebSocket`,
  *     `EventSource`, a `<form action=`, an image or a frame the browser
- *     loads, a ping, a prefetch, a navigation built in code, a window opened,
- *     a worker, `postMessage`, the browser's lasting and tab storage, and a
- *     dynamic import the walk cannot read. One module is let do one of
- *     those, with why (`SEND_EXCEPTIONS`). Every module the pages reach,
+ *     loads, a ping, a prefetch, a preload or a connection, a navigation
+ *     built in code (`window.location =` among them), an address put in the
+ *     history, a window opened, a worker, `postMessage`, the browser's
+ *     lasting and tab storage, a cookie, a style that loads an address
+ *     (`url(`), a video, a sound or an embed, an element made in code that
+ *     loads, a dynamic import the walk cannot read, a form with nothing to
+ *     stop the browser sending it, and an address handed to a link or the
+ *     router that is built from what the page holds (its state or a ref) or
+ *     from a box's value. A module is let do one of those only with why
+ *     (`SEND_EXCEPTIONS`). Every module the pages reach,
  *     server or browser, is failed on carrying `"use server"`: a server
  *     action is a write any card could call.
- *  2. THE LIVE WRITES. Every write a member's week page makes goes through
- *     one interface (`src/features/courses/memberWrites.tsx`); the functions
+ *  2. THE LIVE WRITES. Every write a member's week page and course home make
+ *     goes through one interface (`src/features/courses/memberWrites.tsx`); the functions
  *     behind it live in the modules listed in `WRITE_MODULES`, reached only
  *     through the live provider (`memberWritesLive.tsx`), the one module
  *     allowed to write, which no "See it as" page reaches at any depth.
@@ -53,10 +59,23 @@
  *        `.collectionGroup(`, and the first segment of a `.doc("a/b")` path,
  *        in every module entered but a person's store (held by its imports).
  *        A collection not listed for that module in `COLLECTION_READS` fails;
- *        so does a read the guard cannot name, unless listed with the
- *        collection its words name (`UNREADABLE_READS`).
+ *        so does a read the guard cannot name (a `db.doc(path)` with the path
+ *        in a variable, a list of every collection or document), unless
+ *        listed with the collection its words name (`UNREADABLE_READS`).
+ *      - ITS REQUESTS. A module on the way that sends a request (the name
+ *        `fetch`) fails, unless listed with why (`SERVER_REQUESTS`, empty):
+ *        a request from the server could carry the staff member's own
+ *        session to a route that reads as its caller.
+ *     And a person's store, a pinned rule or a route the walk reaches with
+ *     no import read here pointing at it fails: the walk and this guard's
+ *     own reading of imports cannot disagree in silence.
  *  4. A SESSION CHANGE: signing in as somebody, a cookie or a view-as marker.
  *     The staff member stays signed in as themselves.
+ *  5. A CARD WITH NO PROVIDER ABOVE IT. Outside any provider the seam refuses
+ *     every write and sends nothing, so a card that asks it, drawn on a
+ *     member's page with no live provider above it, would do nothing when
+ *     pressed. Every page or layout that reaches such a card reaches it
+ *     through a module that draws a provider (`DRAWS_A_PROVIDER`).
  *
  * Every registry here is checked both ways (a listed module that no longer
  * writes, a pure import, a pinned name or a read nobody makes any more, a
@@ -75,14 +94,27 @@
  * from a card, a read written by collection name in the payload, a store no
  * older list named, another route's handler, a dynamic import by a template
  * literal (in the payload and in a card), an image address built from typed
- * words, a type alias with no semicolon hiding the import under it, and an
- * import of a file the walk does not read.
+ * words, a type alias with no semicolon hiding the import under it (in a
+ * card, and before the person half's own reading of imports in the payload),
+ * an import of a file the walk does not read, a style, a video, a cookie, an
+ * assignment to `window.location`, a form with nothing to stop it, a link and
+ * a router push built from typed words, a document read by a path in a
+ * variable, every collection listed, a request from the server, and the
+ * course home's props built from the staff member's own seat (the time
+ * question's reader) or with the leave rule's read of a person's own row.
+ *
+ * ## What is not held
+ *
+ * An address built from typed words is found by name: a link or a router
+ * push whose address names something the module holds in its state or a ref,
+ * or a box's value. Words carried through a function's argument, or another
+ * module's state, into an address are not followed.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { SRC, isClientModule, repoPath, resolveSpecifier, stripComments, walkEachFrom } from "./lib/clientGraph.mjs";
+import { FROM_STATEMENT, SRC, importersOf, isClientModule, repoPath, resolveSpecifier, stripComments, walkEachFrom } from "./lib/clientGraph.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { LIVE_PROVIDER, SEAM, WRITE_MODULES } from "./lib/memberWriteModules.mjs";
 
@@ -90,6 +122,7 @@ const ROOT = join(SRC, "..");
 const abs = (path) => join(ROOT, path);
 
 const OVERVIEW_ROUTE = "src/app/api/courses/runs/[runId]/overview/route.ts";
+const RUN_HOME_VIEW = "src/features/courses/RunHomeView.tsx";
 
 /** The app's own handles on the Firebase client: reaching one is reaching the database, storage or sign-in. */
 const CLIENT_HANDLES = {
@@ -111,14 +144,39 @@ const SENDS = [
   ["a frame the browser loads", /<iframe\b/],
   ["a ping on a link", /\bping\s*=\s*[{"']/],
   ["a prefetch the browser makes", /\brel\s*=\s*\{?\s*["'`]prefetch/],
-  ["a navigation built in code", /\blocation\.(?:assign|replace|href)\b/],
+  ["a preload or a connection the browser opens", /\brel\s*=\s*\{?\s*["'`]pre(?:load|connect)/],
+  ["a navigation built in code", /\blocation\.(?:assign|replace|href)\b|\b(?:window|document|globalThis|self)\.location\s*=(?!=)/],
+  ["an address put in the history", /\bhistory\.(?:push|replace)State\b/],
   ["a window opened", /\bwindow\.open\s*\(/],
   ["a worker", /\bnew\s+(?:Shared)?Worker\b/],
   ["a message to another window or a worker", /\bpostMessage\b/],
   ["the browser's lasting storage", /\b(?:localStorage|indexedDB)\b/],
   ["the browser's tab storage", /\bsessionStorage\b/],
+  ["a cookie", /\bdocument\.cookie\b|\bcookieStore\b/],
+  ["a style that loads an address", /\burl\(/],
+  ["a video, a sound or an embed the browser loads", /<(?:video|audio|source|embed|object)\b|\bnew\s+Audio\b/],
+  ["an element made in code that loads", /\bcreateElement\(\s*["'](?:img|iframe|script|link|video|audio|source|embed|object)["']/],
   ["a dynamic import the walk cannot read", /\bimport\s*\(\s*(?!["'])/],
 ];
+
+/** A form the browser sends itself: one with no action sends a request to the page, with every named box in its address, unless the page stops it. */
+const FORM_SENT = "a form the browser sends";
+/** An address built from what the page holds (its state or a ref), or from a box's value: a link the browser prefetches, or a page asked for, carrying the words. */
+const TYPED_ADDRESS = "an address built from what was typed";
+
+/** The names a module holds what is typed in: each `useState` value and each `useRef`. */
+function heldNames(code) {
+  const names = new Set();
+  for (const [, name] of code.matchAll(/\bconst\s*\[\s*([A-Za-z_$][\w$]*)\s*,\s*[A-Za-z_$][\w$]*\s*\]\s*=\s*useState\b/g)) names.add(name);
+  for (const [, name] of code.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*useRef\b/g)) names.add(name);
+  return names;
+}
+
+/** Every address a module hands a link or the router: the expression in each `href={...}` and each `router.push(...)`, `.replace(...)` or `.prefetch(...)`. */
+function addressesIn(code) {
+  return [...code.matchAll(/\bhref\s*=\s*\{([^}]*)\}/g), ...code.matchAll(/\brouter\.(?:push|replace|prefetch)\s*\(([^)]*)\)/g)].map(([, expression]) => expression);
+}
+
 
 /**
  * THE ONE MODULE IN THE BROWSER HALF ALLOWED A KIND OF `SENDS`, with why:
@@ -129,6 +187,22 @@ const SEND_EXCEPTIONS = {
   "src/features/courses/PacingBanner.tsx": {
     kinds: ["the browser's tab storage"],
     why: "whether the reader closed the banner that says they are looking ahead, kept for the tab and nothing else: it holds no word anybody typed and is read by nobody but the banner",
+  },
+  "src/features/courses/seeItAs/SeeAsBar.tsx": {
+    kinds: [TYPED_ADDRESS],
+    why: "the choice of group: the router goes to the same page for the group chosen, and the choice's value is a group id the page itself listed from the run's own groups, never words anybody typed",
+  },
+  "src/features/courses/weekBlocks/PredictionsCard.tsx": {
+    kinds: [TYPED_ADDRESS],
+    why: "the link to the week the sealed card opens in: a week number from the card's own view (what the route handed back, or See it as's answer), never words anybody typed",
+  },
+  "src/features/courses/weekly/AddToCalendar.tsx": {
+    kinds: [TYPED_ADDRESS],
+    why: "the person's own calendar links, as the route hands them back, held in the dialog's state; in See it as the route is never asked and no link is handed back",
+  },
+  "src/hooks/useHistoryDismiss.ts": {
+    kinds: ["an address put in the history"],
+    why: "an entry with no address of its own, so the back gesture closes the open sheet: the page's address, and every word in it, stay as they were",
   },
 };
 
@@ -327,9 +401,54 @@ const PURE_IMPORTS = {
     names: ["sanitizeSignupForm"],
     why: "cleans the questions of a sign-up form handed to it, the form and never anybody's answers; it reads nobody",
   },
+  "src/lib/courses/timeAnswer/model.ts -> src/lib/firestore/courseEnrolments.ts": {
+    names: ["ENROLMENT_LIMITS", "isSessionKey", "orderedSessionKeys"],
+    why: "the longest answer the time question takes, whether a key names a session, and the order sessions are listed in: the rule \"See it as\" answers the time question with, reading nobody",
+  },
   "src/lib/courses/weekCopy.ts -> src/lib/firestore/courseEnrolments.ts": {
     names: ["ownGroupForWeek"],
     why: "which group's copy of a week a seat reads, worked out from a seat handed to it; it reads no seat itself, and \"See it as\" hands it none",
+  },
+  // ADDED with the course home in "See it as": the view's own words and limits, each a table or a pure rule.
+  "src/features/courses/RunHomeView.tsx -> src/lib/firestore/courseAttendance.ts": {
+    names: ["ATTENDANCE_STATUS_LABEL"],
+    why: "the word for each mark a register can hold (Present, Late, ...), a table of labels the marks card names its boxes with; it reads no register",
+  },
+  "src/lib/courses/registerCorrection/pageWords.ts -> src/lib/firestore/courseAttendance.ts": {
+    names: ["cameBy"],
+    why: "whether a mark handed to it means the person came, a pure rule over one word; it reads no register",
+  },
+  "src/lib/courses/registerCover/pageModel.ts -> src/lib/firestore/courseAttendance.ts": {
+    names: ["cameBy"],
+    why: "whether a mark handed to it means the person came, a pure rule over one word; it reads no register",
+  },
+  "src/lib/courses/excused/model.ts -> src/lib/firestore/courseAttendance.ts": {
+    names: ["cameBy"],
+    why: "whether a mark handed to it means the person came, a pure rule over one word; it reads no register",
+  },
+  "src/lib/courses/excused/model.ts -> src/lib/firestore/courseExcusedRequests.ts": {
+    names: ["EXCUSED_LIMITS"],
+    why: "how many weeks one request to be excused may ask about, a table of limits; it reads nobody's request",
+  },
+  "src/features/courses/excused/AskForm.tsx -> src/lib/firestore/courseExcusedRequests.ts": {
+    names: ["EXCUSED_LIMITS"],
+    why: "the limits of the form that asks to be excused, which \"See it as\" never offers (it hands the home no answers); a table of limits, reading nobody",
+  },
+  "src/lib/firestore/courseExcusedRequests.ts -> src/lib/firestore/courseRequests.ts": {
+    names: ["COURSE_REQUEST_STATUSES"],
+    why: "the four states a request can be in, a list of words the store's own normaliser checks against; it reads nobody's request",
+  },
+  "src/lib/firestore/courseRequests.ts -> src/lib/firestore/courseAttendance.ts": {
+    names: ["ATTENDANCE_STATUSES"],
+    why: "the marks a register can hold, a list of words the store's own normaliser checks against; it reads no register",
+  },
+  "src/features/courses/timeAnswer/TimeAnswerCard.tsx -> src/lib/firestore/courseEnrolments.ts": {
+    names: ["ENROLMENT_LIMITS"],
+    why: "the longest answer the time question's boxes take, a table of limits; it reads no seat",
+  },
+  "src/lib/audience/words.ts -> src/lib/firestore/users.ts": {
+    names: ["TRACK_LABELS"],
+    why: "the word for each track a profile can name (Technical, Governance), a table of labels Messages' words use; it reads no account",
   },
 };
 
@@ -373,6 +492,18 @@ const PINNED_RULES = {
     importers: { "src/features/courses/guide/door.ts": ["displayNameOf"] },
     why: "a person's name as their user document gives it, a pure function the guide's door takes to name a group's facilitators; the module's readers of a seat and a register row are not called",
   },
+  // ADDED with the course home in "See it as".
+  "src/lib/courses/leaving.ts": {
+    importers: { "src/lib/courses/seeItAs/home.ts": ["leaveClosedOf"] },
+    why: "the leave rule's half that reads nothing: whether the run's last session is over and who facilitates which of its live groups, asked of the groups See it as read; its reader of a person's own row on the run's list (where their place came from) is not called",
+  },
+  "src/lib/courses/facilitatorGuide/access.ts": {
+    importers: {
+      "src/lib/courses/seeItAs/home.ts": ["facilitatorGuideReaderForGroup"],
+      "src/lib/courses/facilitatorGuide/store.ts": ["writerLoads"],
+    },
+    why: "the facilitators' guide's doors: its door for a group asks the group's run and its course and no person; its other doors, which ask a signed-in person's own groups and standing, are not called, and the store takes only the pure rule of which places a writer loads",
+  },
 };
 
 /**
@@ -406,12 +537,25 @@ const COLLECTION_READS = {
  * are checked to still name that collection.
  */
 const UNREADABLE_READS = {
+  // ADDED with the course home in "See it as".
+  "src/lib/courses/facilitatorGuide/store.ts": {
+    tokens: ["COURSE_FACILITATOR_GUIDE_COLLECTION"],
+    names: { COURSE_FACILITATOR_GUIDE_COLLECTION: ["src/lib/firestore/courseFacilitatorGuide.ts", "courseFacilitatorGuide"] },
+    why: "the course's facilitator guide, by the collection's own constant: which of its weeks have something loaded, classified nobody's above",
+  },
   "src/lib/courses/explainers/readers.ts": {
     tokens: ["COURSE_EXPLAINERS_COLLECTION"],
     names: { COURSE_EXPLAINERS_COLLECTION: ["src/lib/firestore/courseExplainers.ts", "courseExplainers"] },
     why: "the run's scheduled explainers, by the collection's own constant: the team's schedule, classified nobody's above",
   },
 };
+
+/**
+ * A MODULE THE PERSON HALF ENTERS THAT SENDS A REQUEST, with why. None: a
+ * request from the server could carry the staff member's own session to a
+ * route that reads as its caller. Checked both ways.
+ */
+const SERVER_REQUESTS = {};
 
 /** The overview route's pieces "See it as" builds its page from: each pure, none reads anybody. */
 const OVERVIEW_PIECES = new Set([
@@ -448,7 +592,13 @@ const bareCodeOf = (source) => stripSource(source, { keepStrings: false });
 
 function sendsIn(source) {
   const code = codeOf(source);
-  return SENDS.filter(([, pattern]) => pattern.test(code)).map(([kind]) => kind);
+  const found = SENDS.filter(([, pattern]) => pattern.test(code)).map(([kind]) => kind);
+  if (/<form\b/.test(code) && !/\bpreventDefault\s*\(/.test(code)) found.push(FORM_SENT);
+  const held = [...heldNames(code)];
+  const typed = (expression) =>
+    /\b(?:event|e)\.(?:currentTarget|target)\.value\b/.test(expression) || held.some((name) => new RegExp(`\\b${name}\\b`).test(expression));
+  if (addressesIn(code).some(typed)) found.push(TYPED_ADDRESS);
+  return found;
 }
 
 /** What the live provider's write modules do, read as before: a request, or a write from the Firebase client. */
@@ -468,7 +618,9 @@ function writesIn(source) {
 function importsOf(source) {
   const clean = stripComments(source);
   const out = [];
-  for (const [, statement, specifier] of clean.matchAll(/(?:^|\n)[ \t]*((?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["'])/g)) {
+  // The walk's own rule for where a statement ends (`FROM_STATEMENT`), so a type alias with no semicolon hides nothing under it.
+  for (const [, read, specifier] of clean.matchAll(FROM_STATEMENT)) {
+    const statement = read.trimStart();
     if (/^(?:import|export)\s+type\b/.test(statement)) continue;
     const names = [];
     const open = statement.indexOf("{");
@@ -510,6 +662,12 @@ function readsIn(source) {
     const first = path.split("/")[0];
     out.push(/^[\w-]+$/.test(first) ? { name: first } : { name: null, token: path });
   }
+  // A document read by a path the guard cannot see: the path in a variable.
+  for (const [, arg] of code.matchAll(/\b(?:db|getAdminDb\(\)\??)\.doc\s*\(\s*([^),]*)/g)) {
+    if (!/^["'`]/.test(arg.trim())) out.push({ name: null, token: arg.trim() || "db.doc()" });
+  }
+  // References nobody named: every collection, or every document under one.
+  for (const [, which] of code.matchAll(/\.(listCollections|listDocuments)\s*\(/g)) out.push({ name: null, token: which });
   return out;
 }
 
@@ -531,6 +689,8 @@ const PAGE_ENTRIES = () => [
   ...filesUnder(SEE_AS_FEATURE),
   abs(SEAM),
   join(SRC, "features", "courses", "weekBlocks", "BlockWeek.tsx"),
+  // The course home's view, which "See it as" draws as the home: every card on it.
+  abs(RUN_HOME_VIEW),
 ];
 
 /** Everything the pages reach, and of that what runs in the browser, with the packages each part imports. */
@@ -611,6 +771,7 @@ function personGraph(overrides = new Map()) {
     if (!PER_PERSON[repoPath(file)]) for (const read of readsIn(source)) reads.push({ from: repoPath(file), ...read, chain });
     if (/\bimport\s*\(\s*(?!["'])/.test(code)) unreadable.push(`${repoPath(file)} (a dynamic import the walk cannot read), reached by ${chainWords(chain)}`);
     if (/\b(?:GET|POST|PUT|PATCH|DELETE)\s*\(/.test(code)) unreadable.push(`${repoPath(file)} (calls a route's handler), reached by ${chainWords(chain)}`);
+    if (/\bfetch\b/.test(code) && !SERVER_REQUESTS[repoPath(file)]) unreadable.push(`${repoPath(file)} (a request from the server, as whoever the page is drawn for), reached by ${chainWords(chain)}`);
     for (const { specifier, names } of importsOf(source)) {
       if (!specifier.startsWith(".") && !specifier.startsWith("@/")) continue;
       if (/\.(css|scss|json|png|svg|md)$/i.test(specifier)) continue;
@@ -648,6 +809,13 @@ function personFindings(graph) {
     } else if (!(UNREADABLE_READS[read.from]?.tokens ?? []).includes(read.token)) {
       found.push(`${at} (a read the guard cannot name)`);
     }
+  }
+  // A person's store, a pinned rule or a route the walk reached that no import read here points at: the two readings disagree.
+  const pointedAt = new Set(graph.edges.map((edge) => edge.to));
+  for (const [file, chain] of graph.reached) {
+    const path = repoPath(file);
+    const watched = PER_PERSON[path] || PINNED_RULES[path] || /^src\/app\/api\/.*\/route\.tsx?$/.test(path);
+    if (watched && !pointedAt.has(path)) found.push(`${path} is reached by ${chainWords(chain)}, and no import read here points at it`);
   }
   found.push(...graph.unreadable);
   return found;
@@ -695,7 +863,13 @@ describe("the writes live in one place, both ways", () => {
     for (const [file, why] of Object.entries(WRITE_MODULES)) {
       assert.ok(existsSync(abs(file)), `${file} is listed and does not exist`);
       const imports = importsOf(read(file)).map((each) => each.specifier);
-      const writes = writesIn(read(file)).length > 0 || imports.some((specifier) => SENDING_PACKAGES.test(specifier) || specifier === "@/lib/firebase/client");
+      // A module that writes through another listed write module (the request pages' one sender) writes.
+      const throughListed = imports.some((specifier) => {
+        const target = resolveSpecifier(specifier, abs(file));
+        return target !== null && target !== abs(file) && WRITE_MODULES[repoPath(target)] !== undefined;
+      });
+      const writes =
+        writesIn(read(file)).length > 0 || throughListed || imports.some((specifier) => SENDING_PACKAGES.test(specifier) || specifier === "@/lib/firebase/client");
       assert.ok(writes, `${file} is listed as where a write lives and no longer writes: take it off the list`);
       assert.ok(why.length > 40, `${file} needs its reason`);
     }
@@ -811,6 +985,15 @@ describe("nothing of a real person: the pages, the feature and the reader read a
     }
   });
 
+  test("every module listed as sending a request from the server is still reached and still sends, with why", () => {
+    const reached = new Set([...graph.reached.keys()].map(repoPath));
+    for (const [file, why] of Object.entries(SERVER_REQUESTS)) {
+      assert.ok(reached.has(file), `${file} is no longer reached: take it off`);
+      assert.match(codeOf(readFileSync(abs(file), "utf8")), /\bfetch\b/, `${file} no longer sends a request: take it off`);
+      assert.ok(why.length > 40, `${file} needs its reason`);
+    }
+  });
+
   test("nothing the see-as server path reaches calls another route's handler, imports one, or imports what the walk cannot read", () => {
     const handlers = personFindings(graph).filter((line) => /route's handler|another route|dynamic import/.test(line));
     assert.deepEqual(handlers, []);
@@ -838,11 +1021,129 @@ describe("nothing of a real person: the pages, the feature and the reader read a
 });
 
 // ---------------------------------------------------------------------------
+// Every card that asks the seam is drawn under a provider
+// ---------------------------------------------------------------------------
+
+/**
+ * EACH MODULE THAT DRAWS A PROVIDER, with what it wraps in it: the live writes
+ * (`memberWritesLive.tsx`), or "See it as"'s writes held in the page. A
+ * module is read as drawing one when it imports one, so each is listed and
+ * read by a person: a module that imports a provider and draws a card outside
+ * it would pass. Checked both ways against the tree.
+ */
+const DRAWS_A_PROVIDER = {
+  "src/features/courses/WeekView.tsx": "the member's own week page, drawn whole inside the live writes",
+  "src/features/courses/RunHome.tsx": "the course home: its view, every card on it, inside the live writes",
+  "src/app/(app)/dashboard/HomeProgramme.tsx": "Home's card for the next session, inside the live writes",
+  "src/app/(app)/learn/[runId]/another-session/page.tsx": "going to another session: the person's waiting visit and their own requests, the page whole inside the live writes",
+  "src/app/(app)/learn/[runId]/change-group/page.tsx": "changing group for good: the person's waiting move and their own requests, the page whole inside the live writes",
+  "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx":
+    "the Attendance tab: a group's shared notes inside the live writes",
+  "src/features/courses/seeItAs/SeeAsWeek.tsx": "a week in See it as, inside writes held in the page",
+  "src/features/courses/seeItAs/SeeAsHome.tsx": "the course home in See it as: its view, every card on it, inside writes held in the page",
+};
+
+/**
+ * EACH MODULE THAT DRAWS THE MEMBER'S CARDS SHUT, with no provider and none
+ * needed: every card it draws is handed `canWrite={false}`, so nothing on it
+ * can be written. The walk up stops there. Checked both ways: it still draws a
+ * card that asks the seam, and hands `canWrite` nothing but false.
+ */
+const DRAWS_THEM_SHUT = {
+  "src/features/applications/weeks/edit/WeekBlockView.tsx":
+    "the Weeks tab's own week: each block drawn as a member would see it, every box shut (`canWrite={false}`, no row, nobody's), so staff read it and nothing on it is written",
+};
+
+/** A provider, as a module that draws one imports it. */
+const IMPORTS_A_PROVIDER = /\bfrom\s*["'][^"']*\/memberWritesLive["']|\bimport\s*\{[^}]*\b(?:SeeAsWrites|MemberWritesProvider)\b[^}]*\}\s*from\s*["'][^"']*\/memberWrites["']/;
+
+/** Every module under `src`, as read from disk, or as a self-test puts it back in memory. */
+function sourcesWith(overrides = new Map()) {
+  const text = new Map(filesUnder(SRC).map((file) => [file, readFileSync(file, "utf8")]));
+  for (const [file, source] of overrides) text.set(file, source);
+  return text;
+}
+
+/** The modules that ask the seam for a write: every card that writes, outside the seam itself. */
+const askersIn = (text) => [...text.keys()].filter((file) => file !== abs(SEAM) && /\buseMemberWrites\s*\(/.test(codeOf(text.get(file) ?? "")));
+
+/** Whether a module draws a provider, as it imports one. */
+const drawsProviderIn = (text, file) => file !== abs(LIVE_PROVIDER) && file !== abs(SEAM) && IMPORTS_A_PROVIDER.test(codeOf(text.get(file) ?? ""));
+
+/**
+ * Up from every card that asks the seam, through every module that imports
+ * it, stopping at a module that draws a provider or draws the cards shut:
+ * each page or layout reached, and each module nothing imports, is a card
+ * drawn with no provider above it. Also what the walk could not place.
+ */
+function providerFindings(overrides = new Map()) {
+  const text = sourcesWith(overrides);
+  const askers = askersIn(text);
+  const { reached, unresolved, unread } = importersOf(askers);
+  // An import the reverse walk cannot place, from a module on the way up: anywhere else in the tree it is no card's.
+  const onTheWay = (line) => reached.has(join(ROOT, line.split(" -> ")[0]));
+  const found = [...unresolved, ...unread].filter(onTheWay);
+  const importers = new Map();
+  for (const [file] of reached) {
+    for (const { specifier } of importsOf(text.get(file) ?? "")) {
+      const target = specifier.startsWith(".") || specifier.startsWith("@/") ? resolveSpecifier(specifier, file) : null;
+      if (target && reached.has(target)) importers.set(target, [...(importers.get(target) ?? []), file]);
+    }
+  }
+  const seen = new Set();
+  const queue = [...askers];
+  while (queue.length > 0) {
+    const file = queue.shift();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    if (drawsProviderIn(text, file) || DRAWS_THEM_SHUT[repoPath(file)]) continue;
+    const above = importers.get(file) ?? [];
+    const route = /\/(?:page|layout)\.tsx?$/.test(file);
+    if (route || above.length === 0) found.push(`${repoPath(file)} draws ${repoPath(reached.get(file)?.at(-1) ?? file)} with no provider above it`);
+    queue.push(...above);
+  }
+  return found;
+}
+
+describe("every card that asks the seam for a write is drawn under a provider", () => {
+  const text = sourcesWith();
+  const askers = askersIn(text);
+
+  test("the cards that ask it are found, among them the course home's", () => {
+    const paths = askers.map(repoPath);
+    for (const path of ["src/features/courses/weekly/CantMakeIt.tsx", "src/features/courses/timeAnswer/TimeAnswerCard.tsx", "src/features/courses/weekBlocks/ReflectStop.tsx"]) {
+      assert.ok(paths.includes(path), `${path} no longer asks the seam: the walk is not reading`);
+    }
+  });
+
+  test("every page or layout that reaches one reaches it through a module that draws a provider", () => {
+    assert.deepEqual(providerFindings(), [], "a card that asks the seam is drawn with no provider: its presses would do nothing. Draw it inside the live writes");
+  });
+
+  test("the modules that draw the cards shut still do, and hand them nothing that writes", () => {
+    for (const [file, why] of Object.entries(DRAWS_THEM_SHUT)) {
+      const code = codeOf(text.get(abs(file)) ?? "");
+      assert.ok(importersOf(askers).reached.has(abs(file)), `${file} no longer draws a card that asks the seam: take it off`);
+      assert.match(code, /canWrite=\{false\}/, `${file} no longer draws the cards shut`);
+      assert.deepEqual([...code.matchAll(/canWrite=\{([^}]*)\}/g)].map(([, value]) => value).filter((value) => value.trim() !== "false"), [], `${file} hands a card something that can write`);
+      assert.ok(why.length > 30, `${file} needs its reason`);
+    }
+  });
+
+  test("the modules that draw a provider are listed with what they wrap, both ways", () => {
+    const drawing = [...text.keys()].filter((file) => drawsProviderIn(text, file)).map(repoPath).sort();
+    assert.deepEqual(drawing, Object.keys(DRAWS_A_PROVIDER).sort());
+    for (const [file, why] of Object.entries(DRAWS_A_PROVIDER)) assert.ok(why.length > 30, `${file} needs its reason`);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // The guards' own self-test: each way round them, put back in memory
 // ---------------------------------------------------------------------------
 
 const SOURCE_CARD = "src/features/courses/weekBlocks/SourceCard.tsx";
 const PAYLOAD = "src/lib/courses/seeItAs/payload.ts";
+const HOME_PROGRAMME = "src/app/(app)/dashboard/HomeProgramme.tsx";
 const withTop = (path, top) => readFileSync(abs(path), "utf8").replace(/^("use client";\n)?/, (directive) => `${directive}${top}\n`);
 const withEnd = (path, top, end) => `${withTop(path, top)}\n${end}\n`;
 
@@ -882,6 +1183,22 @@ const RED_CASES = [
     },
     finds: (overrides) => browserFindings(pagesGraph(overrides)),
     expect: /src\/lib\/firebase\/client\.ts \(the app's Firebase client/,
+  },
+  {
+    name: "the course home's props built from a person's own answers: the time question read off the staff member's seat and registers",
+    files: {
+      "src/lib/courses/seeItAs/home.ts": withEnd("src/lib/courses/seeItAs/home.ts", 'import { timeQuestionFor } from "@/lib/courses/timeAnswer/seat";', "export const askedIt = timeQuestionFor;"),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /src\/lib\/courses\/timeAnswer\/seat\.ts takes .* from src\/lib\/firestore\/courseEnrolments\.ts|src\/lib\/courses\/timeAnswer\/seat\.ts reads/,
+  },
+  {
+    name: "the course home's leave rule asked with its read: the person's own row on the run's list",
+    files: {
+      "src/lib/courses/seeItAs/home.ts": withEnd("src/lib/courses/seeItAs/home.ts", 'import { leavePathFor } from "@/lib/courses/leaving";', "export const leftIt = leavePathFor;"),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /src\/lib\/courses\/seeItAs\/home\.ts takes leavePathFor from src\/lib\/courses\/leaving\.ts, .*\(a rule whose other half reads a person's seat or register: pinned\)/,
   },
   {
     name: "a person's store one import away: the payload taking who finished, which reads everybody's boxes",
@@ -973,6 +1290,101 @@ const RED_CASES = [
     finds: (overrides) => pagesGraph(overrides).unresolved,
     expect: /SourceCard\.tsx -> @\/features\/hero\/engine\.js \(resolves to a file the walk does not read\)/,
   },
+  {
+    name: "the person half's own reading of imports: a type alias with no semicolon hiding a person's store under it, in the payload",
+    files: { [PAYLOAD]: withEnd(PAYLOAD, 'export type Kept = "a" | "b"\nimport { normalizeExerciseResponse } from "@/lib/firestore/courseExercises";', "export const readIt = normalizeExerciseResponse;") },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /payload\.ts takes normalizeExerciseResponse from src\/lib\/firestore\/courseExercises\.ts/,
+  },
+  {
+    name: "a style that loads an address built from typed words, in a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", "export const Shown = ({ typed }: { typed: string }) => <div style={{ backgroundImage: `url(${typed})` }} />;") },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(.*a style that loads an address/,
+  },
+  {
+    name: "a video whose source is typed words, in a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", "export const Played = ({ typed }: { typed: string }) => <video src={typed} />;") },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(.*a video, a sound or an embed the browser loads/,
+  },
+  {
+    name: "typed words kept in a cookie, which goes with every request after it, in a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", 'export const keepIt = (typed: string) => { document.cookie = "d=" + typed; };') },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(.*a cookie/,
+  },
+  {
+    name: "an assignment to window.location carrying typed words, in a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", 'export const goThere = (typed: string) => { window.location = "/learn?q=" + typed; };') },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(.*a navigation built in code/,
+  },
+  {
+    name: "a form with no action and nothing to stop it, which sends every named box in the page's address, in a card",
+    files: { [SOURCE_CARD]: withEnd(SOURCE_CARD, "", 'export const Asked = () => <form><input name="q" /></form>;') },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(.*a form the browser sends/,
+  },
+  {
+    name: "a link whose address is built from words held in the page, which the browser prefetches, in a card",
+    files: {
+      [SOURCE_CARD]: withEnd(
+        SOURCE_CARD,
+        'import Link from "next/link";',
+        'export function Typed() { const [typed, setTyped] = useState(""); return <Link href={"/learn?q=" + typed} onClick={() => setTyped("")}>x</Link>; }',
+      ),
+    },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(.*an address built from what was typed/,
+  },
+  {
+    name: "the router sent to an address built from a box's value, in a card",
+    files: {
+      [SOURCE_CARD]: withEnd(
+        SOURCE_CARD,
+        'import { useRouter } from "next/navigation";',
+        'export function Go() { const router = useRouter(); return <input onChange={(event) => router.push("/learn?q=" + event.currentTarget.value)} />; }',
+      ),
+    },
+    finds: (overrides) => browserFindings(pagesGraph(overrides)),
+    expect: /SourceCard\.tsx \(.*an address built from what was typed/,
+  },
+  {
+    name: "a document read by a path held in a variable, in the payload",
+    files: { [PAYLOAD]: withEnd(PAYLOAD, "", "export const byPath = async (db: Firestore, path: string) => (await db.doc(path).get()).data();") },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /payload\.ts reads by path, .*\(a read the guard cannot name\)/,
+  },
+  {
+    name: "every collection there is, listed, in the payload",
+    files: { [PAYLOAD]: withEnd(PAYLOAD, "", "export const everything = async (db: Firestore) => db.listCollections();") },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /payload\.ts reads by listCollections, .*\(a read the guard cannot name\)/,
+  },
+  {
+    name: "a request from the server to another route, carrying the staff member's cookie, in the payload",
+    files: {
+      [PAYLOAD]: withEnd(
+        PAYLOAD,
+        "",
+        'export const asStaff = async (cookie: string) => fetch(new URL("/api/courses/runs/x/overview", "http://localhost"), { headers: { cookie } });',
+      ),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /payload\.ts \(a request from the server/,
+  },
+  {
+    name: "Home's card for the next session drawn with the live writes taken away from above it",
+    files: {
+      [HOME_PROGRAMME]: readFileSync(abs(HOME_PROGRAMME), "utf8")
+        .replace('import LiveMemberWrites from "@/features/courses/memberWritesLive";\n', "")
+        .replace("<LiveMemberWrites>", "<>")
+        .replace("</LiveMemberWrites>", "</>"),
+    },
+    finds: (overrides) => providerFindings(overrides),
+    expect: /src\/app\/\(app\)\/dashboard\/page\.tsx draws src\/features\/courses\/.* with no provider above it/,
+  },
 ];
 
 describe("the guards' self-test: each way round them, put back in memory, is found", () => {
@@ -990,6 +1402,6 @@ describe("the guards' self-test: each way round them, put back in memory, is fou
 
   test("with nothing put back, every guard the cases use finds nothing", () => {
     const pages = pagesGraph();
-    assert.deepEqual([...browserFindings(pages), ...serverActionFindings(pages), ...liveWriteFindings(pages), ...personFindings(personGraph())], []);
+    assert.deepEqual([...browserFindings(pages), ...serverActionFindings(pages), ...liveWriteFindings(pages), ...personFindings(personGraph()), ...providerFindings()], []);
   });
 });

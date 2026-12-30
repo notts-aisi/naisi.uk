@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useHydrated } from "@/hooks/useHydrated";
+import { useMemberWrites } from "../memberWrites";
 import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
 import {
   IN_THE_ROOM_AFTER_ALL,
@@ -49,6 +50,7 @@ export default function JoiningOnline({
   onSaidChange?: (said: boolean) => void;
 }) {
   const hydrated = useHydrated();
+  const writes = useMemberWrites();
   const [said, setSaid] = useState(view.said);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,13 +63,8 @@ export default function JoiningOnline({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/courses/groups/${encodeURIComponent(view.groupId)}/joining-online`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionKey: view.sessionKey, online }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; online?: boolean; error?: string };
-      if (!res.ok || body.ok !== true) {
+      const body = await writes.joiningOnline({ groupId: view.groupId, sessionKey: view.sessionKey, online });
+      if (!body.ok) {
         setError(body.error ?? JOINING_ONLINE_REFUSAL.failed);
         return;
       }

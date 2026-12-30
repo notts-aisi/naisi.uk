@@ -428,7 +428,7 @@ describe("3. the person's programme page: their own card, sent and drawn for the
     assert.match(cards, /cantMakeIt=\{entry === "instant" \? ownCantMakeIt : null\}/);
     assert.match(cards, /ownJoiningOnline \|\| \(entry === "instant" && ownCantMakeIt\)/);
     // The programme page asks the same rule for the last session's card and its requests.
-    assert.match(readSource("src/features/courses/RunHome.tsx"), /const entry = ticketEntryOf\(excused, group\?\.id \?\? null\);/);
+    assert.match(readSource("src/features/courses/RunHomeView.tsx"), /const entry = ticketEntryOf\(excused, group\?\.id \?\? null\);/);
   });
 
   test("the person's own requests list and the last session's card, drawn alone", () => {
@@ -486,7 +486,7 @@ describe("3. the person's programme page: their own card, sent and drawn for the
     // the next session's cards (their own group's and a visit's) and the rest of the programme page.
     const handsOn = (path) => (read_(path).match(/certificateNeeds=\{data\.certificateNeeds \?\? null\}/g) ?? []).length;
     assert.equal(handsOn("src/features/courses/nextSession/NextSessionCards.tsx"), 2);
-    assert.equal(handsOn("src/features/courses/RunHome.tsx") + handsOn("src/features/courses/nextSession/NextSessionCards.tsx"), 5);
+    assert.equal(handsOn("src/features/courses/RunHomeView.tsx") + handsOn("src/features/courses/nextSession/NextSessionCards.tsx"), 5);
   });
 
   test("before asking, the form asks them to confirm, in order: three ticks in a room with online offered, two and a sentence where it isn't", () => {

@@ -148,7 +148,7 @@ describe("1b. the answers are worked out in one place", () => {
     const read = (rel) => readFileSync(join(SRC, rel), "utf8");
     assert.match(read("app/(app)/learn/[runId]/page.tsx"), /await nextSessionAnswersFor\(db, \{/);
     assert.match(read("app/api/courses/runs/[runId]/next-session/route.ts"), /await nextSessionAnswersFor\(db, \{/);
-    assert.match(read("features/courses/RunHome.tsx"), /<NextSessionCards\b/);
+    assert.match(read("features/courses/RunHomeView.tsx"), /<NextSessionCards\b/);
     assert.match(read("app/(app)/dashboard/HomeProgramme.tsx"), /<NextSessionCards\b/);
   });
 });

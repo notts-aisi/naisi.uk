@@ -440,7 +440,7 @@ describe("4. the guard: every reader of a week's progress asks the one decision"
     // CHANGED ON PURPOSE: the week page hands each task's needs through the one rule for after the session
     // (`neededAfterSession`), which takes out a ready mark not ticked and nothing a slip waits on.
     assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /const counts = tasksDone\(taskNeedsList\.map\(neededNow\), state\);/);
-    assert.match(read("features", "courses", "weekly", "ThisWeekCard.tsx"), /const byTasks = thisWeek \? handedTasksDone\(tasks, ticks\.isDone\) : null;/);
+    assert.match(read("features", "courses", "weekly", "ThisWeekCardView.tsx"), /const byTasks = thisWeek \? handedTasksDone\(tasks, ticks\.isDone\) : null;/);
     assert.match(read("features", "courses", "weekly", "weekRows.ts"), /const byTasks = doc\?\.thisWeek \? handedTasksDone\(tasks, isTicked\) : null;/);
     for (const rel of [join("app", "(app)", "dashboard", "HomeProgramme.tsx"), join("app", "(app)", "learn", "[runId]", "progress", "ProgressBody.tsx")]) {
       assert.match(read(rel), /handedTasksDone\(/, rel);
@@ -451,7 +451,7 @@ describe("4. the guard: every reader of a week's progress asks the one decision"
     // CHANGED ON PURPOSE: with what the task needs after the session (`neededNow`, the one rule for done).
     assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /taskWaitsOn\(counting, waiting, state\)/);
     assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /const counting = neededNow\(needs\);/);
-    assert.match(read("features", "courses", "weekly", "ThisWeekCard.tsx"), /handedTaskWaitsOn\(task, ticks\.isDone\)/);
+    assert.match(read("features", "courses", "weekly", "ThisWeekCardView.tsx"), /handedTaskWaitsOn\(task, ticks\.isDone\)/);
     assert.match(read("app", "api", "courses", "runs", "[runId]", "overview", "route.ts"), /waitingPartsIn\(needs, waiting\)/);
     // No file in the tree names a count that leaves a waiting task out.
     for (const file of walkSource(SRC)) assert.doesNotMatch(readFileSync(file, "utf8"), /\bcount(Handed)?Tasks\(/, file);

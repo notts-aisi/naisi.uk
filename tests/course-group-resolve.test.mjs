@@ -1155,13 +1155,13 @@ test("GUARD: a garbled stored mark reads as unmarked, and no uid reads as nothin
 // be imported by this loader any more than route handlers can)
 // ---------------------------------------------------------------------------
 
-const RUN_HOME = src("features", "courses", "RunHome.tsx");
-const GROUP_PANEL = src("features", "courses", "FacilitatorGroupPanel.tsx");
+const RUN_HOME = src("features", "courses", "RunHomeView.tsx");
+const GROUP_PANEL = src("features", "courses", "FacilitatorGroupPanelView.tsx");
 // Since the programme home's restyle (before the first session and once it has started),
 // its ticket, its week card and its list of weeks are components of their own.
 const CARD_FACTS = src("features", "courses", "sessionChange", "cardFacts.ts");
 const WEEK_LIST = src("features", "courses", "weekly", "WeekList.tsx");
-const THIS_WEEK_CARD = src("features", "courses", "weekly", "ThisWeekCard.tsx");
+const THIS_WEEK_CARD = src("features", "courses", "weekly", "ThisWeekCardView.tsx");
 
 test("GUARD: every card on the run home reads its OWN group's calendar", () => {
   // The facilitator card is a component precisely because each one needs its

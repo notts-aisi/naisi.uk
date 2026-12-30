@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../PageLink";
 import { weekHref } from "../links";
 import { READ_AHEAD, WEEK_STATE_WORDS, ofWords, weeksHeading } from "@/lib/courses/memberPageWords";
 import type { WeekRow } from "./weekRows";

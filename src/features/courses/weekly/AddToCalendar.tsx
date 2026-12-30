@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import Modal from "@/components/ui/Modal";
 import { useHydrated } from "@/hooks/useHydrated";
+import { useMemberWrites } from "../memberWrites";
 import {
   ADD_TO_CALENDAR,
   APPLE_CALENDAR,
@@ -234,6 +235,7 @@ type Props = {
 
 export default function AddToCalendar({ home = false }: Props) {
   const hydrated = useHydrated();
+  const writes = useMemberWrites();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<CalendarDialogView>({ kind: "idle" });
   const [confirming, setConfirming] = useState(false);
@@ -269,14 +271,9 @@ export default function AddToCalendar({ home = false }: Props) {
     setView({ kind: "loading", action });
     setCopied("no");
     try {
-      const res = await fetch("/api/courses/calendar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-      const body: unknown = await res.json().catch(() => null);
+      const { ok, body } = await writes.calendarLink({ action });
       if (mine !== latest.current) return;
-      if (res.ok && isLinkAnswer(body)) {
+      if (ok && isLinkAnswer(body)) {
         if (action === "replace") focusNext.current = "renewed";
         setView({ kind: "ready", link: body, renewed: action === "replace" });
         return;

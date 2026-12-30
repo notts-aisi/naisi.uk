@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { liveGroupsOf, runEndOf } from "@/lib/courses/finishing/runEnd";
 import { courseApplicationId, normalizeCourseApplication } from "@/lib/firestore/courseApplications";
-import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
+import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 
 /**
@@ -102,9 +102,24 @@ async function liveGroupsOfRun(db: Firestore, run: CourseRunDoc) {
 export async function leavePathFor(db: Firestore, run: CourseRunDoc, uid: string, now: Date): Promise<LeaveAnswer> {
   const path = await wayOut(db, run, uid);
   if (!path) return { closed: "not-theirs" };
-  const groups = await liveGroupsOfRun(db, run);
+  return leaveClosedOf(run, await liveGroupsOfRun(db, run), uid, now) ?? { path };
+}
+
+/**
+ * Why a seat with a way out still cannot be left by its holder, from the
+ * run's live groups: the run's last session is over, or they facilitate one
+ * of its groups; null when they can leave. Reads nothing, so "See it as" asks
+ * it for a reader who is nobody, holding a place given through the course's
+ * own door.
+ */
+export function leaveClosedOf(
+  run: CourseRunDoc,
+  groups: readonly CourseGroupDoc[],
+  uid: string,
+  now: Date,
+): Exclude<LeaveAnswer, { path: LeavePath }> | null {
   if (runEndOf(run, groups, now).over) return { closed: "ended" };
   const facilitated = groups.find((group) => group.facilitatorUids.includes(uid));
   if (facilitated) return { closed: "facilitating", groupName: facilitated.name.trim() || "a group" };
-  return { path };
+  return null;
 }

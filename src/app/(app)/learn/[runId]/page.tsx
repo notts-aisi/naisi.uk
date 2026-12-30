@@ -19,6 +19,7 @@ import LeftProgramme from "@/features/courses/leaving/LeftProgramme";
 import { leftPageSurvey } from "@/features/courses/leaving/leftSurvey";
 import RunHome from "@/features/courses/RunHome";
 import { getRunAccess } from "@/features/courses/runAccess";
+import { seeItAsLinkFor } from "@/features/courses/seeItAs/link";
 import { guideLinksOf } from "@/lib/courses/guide/load";
 import { meetsLeadBar } from "@/lib/courses/programmeLead";
 import { facilitatorGuideReader } from "@/lib/courses/facilitatorGuide/access";
@@ -93,6 +94,11 @@ export default async function RunHomePage({
     }
     redirect("/learn");
   }
+
+  // "See it as" this course home, for an admin or the run's lead, never in a
+  // view-as session; nothing for anybody else. Asked now, beside the page's
+  // other reads, and waited for last.
+  const seeItAsAsked = seeItAsLinkFor(access, { kind: "home" }).catch(() => null);
 
   // `isAdmin` travels as a prop rather than being read off the overview
   // payload: that payload's `access` block is a mirror of the server's
@@ -245,6 +251,8 @@ export default async function RunHomePage({
     ? { eventId: next.eventId, title: next.title, tile: next.tile, clock: next.clock, place: next.place }
     : null;
 
+  const seeItAs = await seeItAsAsked;
+
   return (
     <RunHome
       runId={runId}
@@ -268,6 +276,7 @@ export default async function RunHomePage({
       {...(certificates.length > 0 ? { certificates } : {})}
       {...(endSurvey ? { endSurvey } : {})}
       {...(nextEvent ? { nextEvent } : {})}
+      {...(seeItAs ? { seeItAsHref: seeItAs } : {})}
     />
   );
 }

@@ -233,6 +233,8 @@ const STYLESHEETS = [
   "./Chip.module.css",
   "./Select.module.css",
   "./RunHome.module.css",
+  // ADDED: the run home's head offers "See it as" to whoever it admits, drawn with "See it as"'s own stylesheet.
+  "./seeAs.module.css",
   // The run home's head draws the programme's crest, or the emblem in its place.
   "./BrandMark.module.css",
   // The head and tabs an intake of a per-course term is drawn under, which the tabs' layout imports.

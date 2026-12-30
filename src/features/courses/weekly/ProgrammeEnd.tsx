@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../PageLink";
 import type { WhatsNext } from "@/lib/courses/whatsNext";
 import {
   CERTIFICATE_LINE,

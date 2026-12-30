@@ -1784,6 +1784,13 @@ const USERS = new Map([
       "count stops is decided by the code that runs. Only `server-only` is stubbed",
   ],
   [
+    "see-as-home.test.mjs",
+    "besides the week blocks page world's loader, it loads See it as's course home and bar (.tsx) on their own with React's " +
+      "hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link and navigation, the dialog, the browser's database, " +
+      "My work's copy of the weeks and every stylesheet stood in, so the time question is answered and Add to calendar " +
+      "pressed by the page's own handlers",
+  ],
+  [
     "see-as-pages.test.mjs",
     "besides the week blocks page world's loader, it loads See it as's two client parts (.tsx) on their own with React's " +
       "hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link and navigation, the browser's database and every " +

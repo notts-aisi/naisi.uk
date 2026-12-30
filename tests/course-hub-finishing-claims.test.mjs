@@ -41,7 +41,7 @@ const CLAIMS = [/Course complete/i, /cohort has finished/i, /\bYou finished\b/];
 
 /** The member's pages that say a run is over, and the words they must take from the record's module. */
 const SURFACES = {
-  "src/features/courses/RunHome.tsx": { record: "overview.finished", words: ["youFinished(", "hasEnded("] },
+  "src/features/courses/RunHomeView.tsx": { record: "overview.finished", words: ["youFinished(", "hasEnded("] },
   "src/features/courses/RunCard.tsx": { record: "entry.finished", words: ["endedWord("] },
   "src/features/courses/MyCoursesSummary.tsx": { record: "entry.finished", words: ["endedWord("] },
   "src/app/(app)/dashboard/HomeProgramme.tsx": { record: "entry.finished", words: ["endedPart("] },
