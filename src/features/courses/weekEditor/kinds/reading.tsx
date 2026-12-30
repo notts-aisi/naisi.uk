@@ -18,7 +18,7 @@ export const FIELDS: KindFields<SourceBlock> = {
   title: { place: "panel", why: "typed in the panel beside its link, so the card on the page reads as a participant meets it" },
   url: { place: "panel", why: "typed in the panel; changed on a reading people have ticked, it asks whether it is the same reading first" },
   by: { place: "panel", why: "typed in the panel as it should read on the page" },
-  date: { place: "panel", why: "typed in the panel" },
+  date: { place: "panel", why: "typed in the panel beside who made it, as it should read on the page" },
   time: { place: "worked out", why: "the server writes it from its minutes at each Save; the page draws what it will write" },
   compute: { place: "panel", why: "a notebook's needs, typed in the panel for a notebook alone; any other kind keeps none" },
   note: { place: "panel", why: "one line with marks under it, through the one slot for words with marks, in the panel" },

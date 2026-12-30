@@ -277,6 +277,11 @@ const USERS = new Map([
       "database and every stylesheet stood in, so each form is pressed and typed into over the page's own store",
   ],
   [
+    "week-editor-kind-fields.test.mjs",
+    "loads the week editor's list of kinds (kindList.ts, which reaches every kind's and panel's .tsx) with Next's link and " +
+      "navigation, the browser's database and every stylesheet stood in, to ask `kindHasForm` which kinds have a form",
+  ],
+  [
     "answers-question-maths.test.mjs",
     "runs the question maths module, a .ts module that imports KaTeX for real, and renders QuestionText, a .tsx " +
       "component, with the server-only marker stubbed",
