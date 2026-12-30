@@ -43,7 +43,11 @@ export const READY_WORDS = {
   /** The request never came back. */
   unreachable: "Couldn’t reach the site. Check your connection and try again.",
 
-  /** Before "Not ready" takes Ready back from a week people have work in (counted from the page's counts, never named). */
+  /**
+   * Before "Not ready" takes Ready back from a week people have work in (counted from the page's counts, never named).
+   * The last line is the one function's answer (`weekOpensTo`): on a course of a per-course term, the only kind the
+   * editor opens, a week not marked ready is shut to everybody with a place.
+   */
   notReadyTitle: (weekNumber: number) => `Mark week ${weekNumber} not ready?`,
   notReadyPeople: (count: number, weekNumber: number) =>
     count === 1 ? `Somebody has work in week ${weekNumber}.` : `At least ${count} people have work in week ${weekNumber}.`,
@@ -71,7 +75,7 @@ export const READY_WORDS = {
 
   /** The panel at rest: the week's own settings. */
   weeksSettings: "The week’s settings",
-  /** When the week opens. Its line is `OPENS_LINE`, drawn once there is one function for when a week opens. */
+  /** When the week opens, in the week's settings: its line is `OPENS_LINE`. */
   opens: "Opens",
   /** Under the owner, on a week not saved with anything in it yet: the owner's route needs the week's page. */
   ownerOnceSaved: "The owner can be chosen once the week is saved with something in it.",
@@ -87,11 +91,10 @@ export const READY_WORDS = {
 } as const;
 
 /**
- * WHEN A WEEK OPENS, as the panel at rest would say it: one line, for a week
- * marked ready and for one that is not. NOT DRAWN YET: it is drawn only
- * beside the one function that says when a week opens, which this page does
- * not have; today a published week opens to its groups whether or not it is
- * marked ready, so the line would not be true. Kept here so it is one line.
+ * WHEN A WEEK OPENS, as the panel at rest says it under "Opens": one line,
+ * for a week the one function (`weekOpensTo`) opens to the people with a
+ * place and for one it does not. Kept here so it is one line: the words
+ * themselves wait on the owner's word.
  */
 export const OPENS_LINE = {
   ready: "Open to everybody with a place.",
@@ -105,14 +108,3 @@ export const OPENS_LINE = {
  */
 export const TEST_COPY_LINE =
   "This is the test copy of the site. Weeks are finished here and carried to the live site once. After that, change them on the live site, not here.";
-
-/**
- * "SEE IT AS" ON WHAT IS TYPED: NOT BUILT. Its words, kept for the step that
- * builds it; nothing draws them.
- */
-export const SEE_TYPED_WORDS = {
-  /** Back from the view to the editor, with what is typed kept. */
-  backToEditing: "Back to editing",
-  /** Under "Still missing" in the view: "Week N can’t be marked as ready until these are done." */
-  notReadyUntil: (weekNumber: number) => `Week ${weekNumber} can’t be marked as ready until these are done.`,
-} as const;

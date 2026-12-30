@@ -213,15 +213,16 @@ describe("1. what a week still lacks, alone", () => {
   });
 });
 
-describe("2. one list: the press and the panel read it, and work none of it out again", () => {
-  const READERS = ["src/features/courses/weekEditor/MarkAsReady.tsx", "src/features/courses/weekEditor/panels/resting.tsx"];
+describe("2. one list: the press, the panel and See it as's view read it, and work none of it out again", () => {
+  // ADDED: See it as's view of the week as typed, whose "Still missing" reads the same list.
+  const READERS = ["src/features/courses/weekEditor/MarkAsReady.tsx", "src/features/courses/weekEditor/panels/resting.tsx", "src/features/courses/seeItAs/SeeAsTypedWeek.tsx"];
   /** What a second copy of the rule would ask for: the rail's rows, a section's minutes, a block's, the rail's missing words. */
   const RULE = /\b(?:railOf|wholeMinutesOf|minutesOf|blockMinutes|takesTime|noQuestionYet|noMinutesYet|sectionNoMinutes|sectionNoQuestion)\b/;
   const secondCopies = (texts) => [...texts].filter(([, text]) => !/import \{[^}]*\bmissingOf\b[^}]*\} from "@\/lib\/courses\/weekEditor\/missing"/.test(text) || RULE.test(text)).map(([file]) => file);
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
   const real = new Map(READERS.map((file) => [file, readFileSync(join(ROOT, file), "utf8")]));
 
-  test("the top bar's press and the panel at rest import missingOf and nothing the rule is made of", () => {
+  test("the top bar's press, the panel at rest and See it as's view import missingOf and nothing the rule is made of", () => {
     assert.deepEqual(secondCopies(real), []);
     assert.match(real.get(READERS[0]), /readyPressOf\(/, "the press asks the one press rule");
   });
@@ -460,7 +461,9 @@ describe("3. the page in a browser that is no browser", () => {
     const { renderer } = await mount("tess");
     try {
       assert.ok(renderer.text().includes(READY_WORDS.weeksSettings));
-      assert.ok(!renderer.text().includes(READY_WORDS.opens), "when it opens is not drawn: there is no one function for it yet");
+      // CHANGED ON PURPOSE: when the week opens is drawn now, asked of the one function for it (the week is not marked ready).
+      assert.ok(renderer.text().includes(READY_WORDS.opens));
+      assert.ok(renderer.text().includes(OPENS_LINE.notReady));
       const select = renderer.elements().find((el) => el.props?.id === "week-owner-w01" && typeof el.props.onChange === "function");
       assert.equal(select.props.value, "tess", "the lead owns a week nobody was chosen for");
       await select.props.onChange({ target: { value: "tess" } });
@@ -539,17 +542,20 @@ describe("3. the page in a browser that is no browser", () => {
       stopTimers();
     }
 
-    // Published and NOT marked ready: shut to everybody with a place, so the dialog offers nobody and says why, in the route's own sentence.
+    // CHANGED ON PURPOSE: published and NOT marked ready is shut to everybody with a place (the one function), so the
+    // offer is not made at all, and nothing is asked of the tell route. (It used to be offered, and its dialog then
+    // said the route's sentence, TELL_REFUSAL.notReady, that there was nobody to tell.)
     world.db.poke(W1, { published: true, ready: false });
     const shut = await mount("tess");
+    const before = requests.length;
     try {
       await typeTitle(shut.renderer, "A title for a week not marked ready");
       await press(shut.renderer, buttonSaying(shut.renderer, EDITOR_WORDS.save));
       assert.equal(world.db.read(W1).title, "A title for a week not marked ready");
-      await press(shut.renderer, buttonSaying(shut.renderer, TELL_PAGE.tellFromHistory));
-      assert.ok(shut.renderer.text().includes(TELL_REFUSAL.notReady), "the dialog says why there is nobody to tell");
-      assert.ok(!shut.renderer.text().includes(TELL_PAGE.whoToTell), "and offers nobody");
-      assert.ok(!requests.some((line) => line.startsWith("POST ") && line.includes("/tell")), "nothing is sent about a week nobody with a place can open");
+      assert.ok(!shut.renderer.text().includes(TELL_PAGE.titleAfterSave), "not offered for a week nobody with a place can open");
+      assert.ok(!buttonSaying(shut.renderer, TELL_PAGE.tellFromHistory));
+      assert.ok(!shut.renderer.text().includes(TELL_REFUSAL.notReady));
+      assert.ok(!requests.slice(before).some((line) => line.includes("/tell")), "nothing asked of the tell route");
     } finally {
       stopTimers();
     }
@@ -570,12 +576,15 @@ describe("3. the page in a browser that is no browser", () => {
 
 describe("4. telling and refusals, alone", () => {
   const saved = (live, saveId = "save-one") => ({ kind: "outcome", outcome: { kind: "saved", answer: {}, summary: "", remintedLine: null, timesWritten: [], saveId, live } });
-  test("the offer is the newest save of a published week, while nothing is typed since", () => {
-    assert.equal(tellableSaveOf(saved(true), false), "save-one");
-    assert.equal(tellableSaveOf(saved(true), true), null, "typed since");
-    assert.equal(tellableSaveOf(saved(false), false), null, "a week nobody reads");
-    assert.equal(tellableSaveOf({ kind: "problems", problems: ["Part 2 has no title."] }, false), null);
-    assert.equal(tellableSaveOf(null, false), null);
+  // CHANGED ON PURPOSE: the offer also asks where the week stands now (the page's facts), by the one function.
+  const OPEN = { published: true, ready: true };
+  test("the offer is the newest save of a week its people can open, while nothing is typed since", () => {
+    assert.equal(tellableSaveOf(saved(true), false, OPEN), "save-one");
+    assert.equal(tellableSaveOf(saved(true), true, OPEN), null, "typed since");
+    assert.equal(tellableSaveOf(saved(false), false, { published: false, ready: false }), null, "a week nobody reads");
+    assert.equal(tellableSaveOf(saved(true), false, { published: true, ready: false }), null, "a published week not marked ready, which nobody with a place can open");
+    assert.equal(tellableSaveOf({ kind: "problems", problems: ["Part 2 has no title."] }, false, OPEN), null);
+    assert.equal(tellableSaveOf(null, false, OPEN), null);
   });
   test("the page's own sentence only for the gate's bare code; any other refusal of who is asking in the route's words", () => {
     assert.equal(GATE_REFUSAL, "Forbidden");
@@ -612,7 +621,8 @@ describe("5. the test copy of the site", () => {
     const source = readFileSync(join(SRC, "lib", "courses", "weekEditor", "testCopy.ts"), "utf8");
     assert.ok(!/\bhost|location|naisi\.uk\b/i.test(source.replace(/\/\*\*[\s\S]*?\*\//g, "")));
   });
-  test("the line is drawn on the test copy and not on the live site, and the opens line waits for its one function", async () => {
+  // CHANGED ON PURPOSE: the opens line is drawn now, on both copies, as the one function answers for the week.
+  test("the line is drawn on the test copy and not on the live site, and the opens line on both", async () => {
     const kept = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
     try {
       process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = TEST_PROJECT_ID;
@@ -626,7 +636,10 @@ describe("5. the test copy of the site", () => {
       delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
       const unknown = await draw("tess", Page, AT);
       assert.ok(!unknown.text.includes(TEST_COPY_LINE), "nor where the copy does not know what it is");
-      for (const line of Object.values(OPENS_LINE)) assert.ok(!live.text.includes(line) && !test.text.includes(line));
+      for (const drawn of [live, test]) {
+        assert.ok(drawn.text.includes(OPENS_LINE.notReady), "a week not marked ready opens once it is");
+        assert.ok(!drawn.text.includes(OPENS_LINE.ready));
+      }
     } finally {
       if (kept === undefined) delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
       else process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = kept;

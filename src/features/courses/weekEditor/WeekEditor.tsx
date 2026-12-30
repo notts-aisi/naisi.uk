@@ -363,7 +363,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             {held && <CalmNotice words={LOCK_NOTICE.title(held.name, weekNumber)} lines={[LOCK_NOTICE.line(held.name, held.since)]} />}
             {notHolding && <CalmNotice tone="warn" words={EDITOR_WORDS.notHolding} />}
             {lock.lost && unsaved && <CalmNotice tone="warn" words={PANEL_WORDS.lost} />}
-            <SaveNotice data={data} said={said} unsaved={unsaved} reopen={reopen} />
+            <SaveNotice data={data} said={said} unsaved={unsaved} facts={state.facts} reopen={reopen} />
           </div>
           <ThisWeekBox blocks={blocks} selected={state.selected === THIS_WEEK} onSelect={() => dispatch({ type: "select", id: THIS_WEEK })} />
           {/* An empty sheet: the one place a first block can be added. */}

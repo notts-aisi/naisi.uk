@@ -1,0 +1,671 @@
+/**
+ * THE WEEK EDITOR'S "SEE IT AS" ON WHAT IS TYPED, AND WHERE THE EDITOR MEETS
+ * WHO CAN OPEN A WEEK.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * The world is the week editor's own suites' (`tests/week-editor-ready.test.mjs`):
+ * Spring 2027's AGI Strategy intake names the AGI course's Spring run, Tess
+ * leads it, Mo holds a place in its one group, Fern facilitates that group;
+ * its week 1 is written in sections, not published. Claudia leads the Autumn
+ * programme, a combined form's course.
+ *
+ * Held:
+ *  1. THE ROUTE'S GATE (`POST .../weeks/[weekId]/see-as`), as every reader the
+ *     editor's other routes are asked as: only the course's lead and an admin;
+ *     a view-as session refused first, in its own sentence; nothing written
+ *     for anybody. A combined form's course never reaches it: its editor's
+ *     page forwards with nothing drawn, so the press is never there.
+ *  2. WHAT IT ANSWERS: the week as typed and not saved, drawn for the reader
+ *     (This week worked out again of the typed blocks), every other week as
+ *     stored, its keys and no more; a week the Save would refuse for what it
+ *     holds refused in the Save's own sentence; nothing stored.
+ *  3. AGREEMENT: for a week typed and then saved, what the route answers each
+ *     reader in each group is what the "See it as" week page hands the member's
+ *     week page, and both draw the same.
+ *  4. THE TOOL, in a browser that is no browser, as the lead and as an admin:
+ *     nothing asked before the press; the press sends the typing; the view
+ *     draws it, marked as See it as marks its pages, with Still missing from
+ *     the one list; another reader asks again; Back to editing keeps the
+ *     typing; nothing saved; while the request is away, and when it is
+ *     refused or never comes back, the tool says so.
+ *  5. WHERE THE EDITOR MEETS WHO CAN OPEN A WEEK: the Opens line from the one
+ *     function; the staff line beside Mark as ready from the Weeks tab's own
+ *     read and words; the question before Not ready true by the one function
+ *     (the member's own overview says the week is shut); and the offer to tell
+ *     people after a Save follows whether the week opens to them, Mark as
+ *     ready and Not ready included.
+ */
+import { after, before, beforeEach, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
+import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
+import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
+import { account } from "./lib/hubAttendanceWorld.mjs";
+import { COURSE_TWO, RUN_TWO, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
+import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
+import { COURSE, NOW, RUN, makeWeeksTabWorld, weeksTabSeed } from "./lib/weeksTabWorld.mjs";
+
+mock.timers.enable({ apis: ["Date"], now: NOW });
+
+const w = await makeWeeksTabWorld("__weekEditorSeeItAs");
+const { world, draw, call, courseRoute, loadTs, everything } = w;
+
+const EDIT = join("app", "(app)", "edit", "[runId]", "weeks", "[weekId]");
+const Page = (await loadTs(join(EDIT, "page.tsx"))).default;
+const SeeAsWeekPage = (await loadTs(join("app", "(app)", "see-as", "[runId]", "[role]", "weeks", "[n]", "page.tsx"))).default;
+const SeeAsWeek = (await loadTs(join("features", "courses", "seeItAs", "SeeAsWeek.tsx"))).default;
+const SeeAsTypedWeek = (await loadTs(join("features", "courses", "seeItAs", "SeeAsTypedWeek.tsx"))).default;
+const R = {
+  "see-as": await courseRoute("runs", "[runId]", "weeks", "[weekId]", "see-as"),
+  save: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "save"),
+  lock: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "lock"),
+  ready: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "ready"),
+  tell: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "tell"),
+};
+const overview = await courseRoute("runs", "[runId]", "overview");
+const { missingOf } = await loadTs(join("lib", "courses", "weekEditor", "missing.ts"));
+const { READY_WORDS, OPENS_LINE } = await loadTs(join("lib", "courses", "weekEditor", "words", "ready.ts"));
+const { SEE_TYPED_WORDS, SEE_TYPED_REFUSAL } = await loadTs(join("lib", "courses", "weekEditor", "words", "seeItAs.ts"));
+const { EDITOR_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
+const seeAsWords = await loadTs(join("lib", "courses", "seeItAs", "words.ts"));
+const { SAVE_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
+const { MAX_SAVE_CHARS } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
+const { TITLE_EMPTY } = await loadTs(join("lib", "courses", "weekSettings", "words.ts"));
+const { NOT_READY } = await loadTs(join("lib", "courses", "weekReady.ts"));
+const { TELL_PAGE } = await loadTs(join("lib", "courses", "weekEdit", "pageWords.ts"));
+const { readySendsEmailWords } = await loadTs(join("lib", "courses", "weeksTab", "words.ts"));
+const { blockMinutes, takesTime } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
+const { chooseIdOf } = await loadTs(join("features", "courses", "weekEditor", "kinds", "types.tsx"));
+
+const SPRING = RUN.agiSpring;
+const SPRING_GROUP = "agi-spring-2027-tuesdays__grp00009";
+const W1 = `courseRuns/${SPRING}/weeks/w01`;
+const AT = { runId: SPRING, weekId: "w01" };
+const WEEK_TITLE = "Looking inside a made-up model";
+const TYPED = "A title typed and not saved";
+const TYPED_SECTION = "Read: two short pieces, typed again";
+const ROLES = ["participant", "facilitator", "co-facilitator", "no-group"];
+/** The keys the route answers, and no more. */
+const ANSWER_KEYS = ["cannot", "groupId", "groups", "guide", "notOpenYet", "payload", "predictions", "routes", "staffLines", "week"];
+
+/** The editor's own suites' world: Autumn as the Weeks tab's suites have it, Spring 2027 beside it, its week 1 in sections. */
+function editorSeed() {
+  const seed = weeksTabSeed();
+  seed[`admissionRounds/${TERM}`] = termDoc();
+  seed[`courses/${COURSE_TWO}`] = { title: "Alignment Research", status: "published", kind: "incubator", colour: "alignment" };
+  seed[`courseRuns/${RUN_TWO}`] = runDoc({ courseId: COURSE_TWO, courseTitle: "Alignment Research", label: "Spring 2027", status: "draft", startDate: "2027-02-08" });
+  seed[`courseRuns/${SPRING}`] = { ...seed[`courseRuns/${SPRING}`], startDate: "2027-02-08" };
+  seed["users/nadia"] = userDoc(session("nadia", "committee", true, "Nadia Hassan"));
+  seed["users/fern"] = account("fern", "Fern Adler");
+  seed["users/mo"] = account("mo", "Mo Lindgren");
+  seed[`courseGroups/${SPRING_GROUP}`] = groupDoc({
+    runId: SPRING,
+    name: "Spring Tuesdays",
+    facilitatorUids: ["fern"],
+    session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 120, location: "Room S1", meetingUrl: null, notes: "" },
+  });
+  seed[`courseEnrolments/${SPRING}__mo`] = {
+    runId: SPRING,
+    courseId: COURSE.agi,
+    uid: "mo",
+    groupId: SPRING_GROUP,
+    status: "active",
+    role: "learner",
+    selfEnrolled: false,
+    applicationId: null,
+    joinedWeekNumber: 1,
+    allocatedEmailAt: null,
+    attendance: {},
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+  seed[W1] = { ...syntheticWeekDoc({ weekNumber: 1, published: false }), title: WEEK_TITLE, blocks: sectionedWeekBlocks() };
+  return seed;
+}
+
+beforeEach(() => {
+  mock.timers.setTime(NOW.getTime());
+  w.reset(editorSeed());
+  world.viewAs = false;
+});
+
+/** Every block of a section that takes time given minutes where it has none: a week that lacks nothing. */
+function complete(blocks) {
+  const timed = (block) => {
+    if (!takesTime(block) || blockMinutes(block) !== null) return block;
+    if (block.type === "chooseOne") return { ...block, packs: block.packs.map((pack) => ({ ...pack, minutes: 10 })) };
+    return { ...block, minutes: 10 };
+  };
+  return blocks.map((block) => (block.type === "part" ? { ...timed(block), blocks: block.blocks.map(timed) } : timed(block)));
+}
+
+/** The stored week's blocks with section 1's title typed again. */
+const typedBlocks = (blocks = world.db.read(W1).blocks) => blocks.map((block) => (block.id === "pt-s1" ? { ...block, title: TYPED_SECTION } : block));
+
+/** The route, as `who`. */
+const seeAs = (who, body, options = {}) => call(who, R["see-as"].POST, AT, { body, course: true, ...options });
+const typedBody = (over = {}) => ({ role: "participant", groupId: null, title: TYPED, blocks: typedBlocks(), ...over });
+
+// ---------------------------------------------------------------------------
+// 1. The route's gate
+// ---------------------------------------------------------------------------
+
+describe("1. the route: only the course's lead and an admin, a view-as session refused first, nothing written", () => {
+  test("every reader the editor's other routes are asked as", async () => {
+    const before = everything();
+    const refused = [
+      ["nobody", "a member on nothing"],
+      ["mo", "somebody with a place on the course"],
+      ["fern", "a facilitator of the course's group"],
+      ["lloyd", "a reviewer"],
+      ["claudia", "the lead of another course"],
+      ["chloe", "a member placed on another course"],
+      ["rahul", "a facilitator on another course"],
+      ["nadia", "committee the Students' Union recognises"],
+      ["drew", "a course drafter"],
+    ];
+    assert.equal((await seeAs(null, typedBody())).status, 401, "signed out");
+    for (const [who, whom] of refused) {
+      const answer = await seeAs(who, typedBody());
+      assert.equal(answer.status, 403, whom);
+      assert.deepEqual(Object.keys(answer.body), ["error"], `${whom}: nothing but the refusal`);
+    }
+    for (const who of ["tess", "zach"]) assert.equal((await seeAs(who, typedBody())).status, 200, who);
+    const viewing = await seeAs("zach", typedBody(), { viewAs: true });
+    assert.equal(viewing.status, 403, "a view-as session");
+    assert.notEqual(viewing.body.error, "Forbidden", "in its own sentence");
+    assert.equal(everything(), before, "nothing written for anybody");
+  });
+
+  test("a course of the older combined form never reaches it: its editor's page forwards, drawing nothing", async () => {
+    const page = await draw("claudia", Page, { runId: RUN.agi, weekId: "w03" });
+    assert.notEqual(page.to, null, "forwarded to where its weeks are changed today");
+    assert.equal(page.element, null, "no editor, so no See it as to press");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. What it answers
+// ---------------------------------------------------------------------------
+
+describe("2. what it answers: the week as typed, drawn for the reader; refusals in the Save's own sentences", () => {
+  test("the week as typed and not saved, and This week worked out again of the typed blocks; nothing stored", async () => {
+    const before = everything();
+    const answer = await seeAs("tess", typedBody({ role: "facilitator", groupId: SPRING_GROUP }));
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.deepEqual(Object.keys(answer.body).sort(), ANSWER_KEYS);
+    assert.equal(answer.body.week.title, TYPED);
+    assert.equal(answer.body.week.blocks.find((block) => block.id === "pt-s1").title, TYPED_SECTION);
+    const entry = answer.body.payload.weeks.find((week) => week.id === "w01");
+    assert.ok(entry.thisWeek.rows.some((row) => row.what === TYPED_SECTION), "This week's row for the section says the typed title");
+    assert.equal(answer.body.groupId, SPRING_GROUP);
+    assert.deepEqual(answer.body.groups.map((group) => group.id), [SPRING_GROUP]);
+    assert.match(answer.body.groups[0].label, /^Spring Tuesdays/);
+    assert.equal(everything(), before, "nothing stored");
+    assert.equal(world.db.read(W1).title, WEEK_TITLE);
+  });
+
+  test("a participant: the week shut to them until it is marked ready, said over it; then drawn with the typing", async () => {
+    const shut = (await seeAs("tess", typedBody())).body;
+    assert.equal(shut.notOpenYet, true, "not marked ready: nobody taking part can open it yet");
+    assert.equal(shut.week.title, TYPED, "drawn anyway, as See it as draws it, with the typing");
+    world.db.poke(W1, { published: true, ready: true });
+    const open = (await seeAs("tess", typedBody())).body;
+    assert.equal(open.notOpenYet, false);
+    assert.ok(open.payload.weeks.find((week) => week.id === "w01").thisWeek.rows.some((row) => row.what === TYPED_SECTION));
+    assert.deepEqual(open.staffLines, []);
+    assert.deepEqual((await seeAs("tess", typedBody({ role: "co-facilitator" }))).body.staffLines, [seeAsWords.CO_FACILITATOR_LINE]);
+  });
+
+  test("a week the Save would refuse for what it holds is refused here in the Save's own sentence", async () => {
+    const data = await dataFor("tess");
+    const save = (title, blocks) => call("tess", R.save.PUT, AT, { body: { mark: data.stored.mark, title, summary: data.stored.summary, blocks }, course: true });
+    const cases = [
+      ["no title", "   ", typedBlocks()],
+      ["a block the reader cannot read back", TYPED, [...typedBlocks(), { id: "zz-1", type: "nothing-like-it" }]],
+    ];
+    for (const [what, title, blocks] of cases) {
+      const saved = await save(title, blocks);
+      const seen = await seeAs("tess", typedBody({ title, blocks }));
+      assert.equal(saved.status, 400, `${what}: the Save refuses it`);
+      assert.equal(seen.status, 400, what);
+      assert.equal(seen.body.error, saved.body.error, `${what}: in the same sentence`);
+    }
+    assert.equal((await seeAs("tess", typedBody({ title: "  " }))).body.error, TITLE_EMPTY);
+    assert.equal((await seeAs("tess", typedBody({ blocks: "a week" }))).body.error, SAVE_WORDS.blocks);
+    assert.equal((await seeAs("tess", { ...typedBody(), pad: "x".repeat(MAX_SAVE_CHARS) })).body.error, SAVE_WORDS.tooBig(MAX_SAVE_CHARS), "under the Save's own size limit");
+    assert.equal((await seeAs("tess", typedBody({ role: "lead" }))).body.error, SEE_TYPED_REFUSAL.reader);
+    assert.equal((await seeAs("tess", "a week")).body.error, SEE_TYPED_REFUSAL.body);
+    assert.equal(world.db.read(W1).title, WEEK_TITLE, "nothing stored");
+  });
+
+  test("the route and its module write nothing by construction: no write to the database anywhere in them", () => {
+    const SRC_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+    const WRITES = /\.(?:set|update|delete|create)\s*\(|\b(?:runTransaction|batch|bulkWriter|recursiveDelete)\s*\(|\bFieldValue\b/;
+    for (const file of [join("app", "api", "courses", "runs", "[runId]", "weeks", "[weekId]", "see-as", "route.ts"), join("lib", "courses", "seeItAs", "typed.ts")]) {
+      const code = readFileSync(join(SRC_ROOT, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+      assert.doesNotMatch(code, WRITES, file);
+      assert.doesNotMatch(code, /\bsendEmail\b|\bsendMail\b/, file);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Agreement with the "See it as" week page
+// ---------------------------------------------------------------------------
+
+/** The `SeeAsWeek` element in a page's tree, or null. */
+function seeAsWeekIn(node) {
+  if (!node || typeof node !== "object") return null;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = seeAsWeekIn(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (node.type === SeeAsWeek || node.type?.name === "SeeAsWeek") return node;
+  return seeAsWeekIn(node.props?.children);
+}
+
+describe("3. a week typed and then saved: the route answers what the See it as week page hands the member's page, and both draw the same", () => {
+  for (const ready of [false, true]) {
+    test(`${ready ? "marked ready" : "not marked ready"}: every reader, in the course's group`, async () => {
+      world.db.poke(W1, { published: ready, ready });
+      const data = await dataFor("tess");
+      const saved = await call("tess", R.save.PUT, AT, { body: { mark: data.stored.mark, title: TYPED, summary: data.stored.summary, blocks: typedBlocks(data.stored.blocks) }, course: true });
+      assert.equal(saved.status, 200, JSON.stringify(saved.body));
+      const stored = world.db.read(W1);
+      const drew = [];
+      for (const role of ROLES) {
+        const page = await draw("tess", SeeAsWeekPage, { runId: SPRING, role, n: "1" }, { searchParams: { group: SPRING_GROUP } });
+        assert.equal(page.to, null, role);
+        const answer = await seeAs("tess", { role, groupId: SPRING_GROUP, title: stored.title, blocks: stored.blocks });
+        assert.equal(answer.status, 200, `${role}: ${JSON.stringify(answer.body)}`);
+        const element = seeAsWeekIn(page.element);
+        if (!element) {
+          assert.equal(answer.body.week, null, `${role}: the page draws no week, and the route answers none`);
+          assert.ok(page.text.includes(answer.body.cannot), `${role}: in the page's own sentence`);
+          continue;
+        }
+        drew.push(role);
+        const props = element.props;
+        assert.deepEqual(answer.body.week, props.week, `${role}: the week`);
+        assert.deepEqual(answer.body.payload, props.payload, `${role}: the payload`);
+        assert.deepEqual([answer.body.guide, answer.body.routes, answer.body.predictions], [props.guide ?? null, props.routes ?? null, props.predictions ?? null], role);
+        assert.equal(answer.body.groupId, props.groupId, role);
+        assert.equal(answer.body.notOpenYet, page.text.includes(seeAsWords.NOT_OPEN_YET_LINE), `${role}: the line over a week nobody taking part can open yet`);
+        const drawn = renderToStaticMarkup(
+          createElement(SeeAsWeek, {
+            runId: SPRING,
+            weekNumber: 1,
+            role,
+            groupId: answer.body.groupId,
+            week: answer.body.week,
+            payload: answer.body.payload,
+            guide: answer.body.guide,
+            routes: answer.body.routes,
+            predictions: answer.body.predictions,
+          }),
+        );
+        assert.equal(drawn, renderToStaticMarkup(element), `${role}: drawn the same`);
+      }
+      for (const role of ["participant", "facilitator", "co-facilitator"]) assert.ok(drew.includes(role), `${role}: the week was drawn and compared`);
+    });
+  }
+
+  test("the editor's view draws the week it is answered, marked as See it as marks its pages, with Still missing from the one list", async () => {
+    const answer = (await seeAs("tess", typedBody())).body;
+    const blocks = typedBlocks();
+    const html = renderToStaticMarkup(
+      createElement(SeeAsTypedWeek, {
+        runId: SPRING,
+        weekNumber: 1,
+        role: "participant",
+        answer,
+        blocks,
+        ready: false,
+        busy: false,
+        problem: null,
+        onRole() {},
+        onGroup() {},
+        onBack() {},
+        onGo() {},
+      }),
+    );
+    for (const words of [seeAsWords.seeingAsWords("participant"), SEE_TYPED_WORDS.backToEditing, seeAsWords.NOT_OPEN_YET_LINE, TYPED, READY_WORDS.stillMissing, SEE_TYPED_WORDS.notReadyUntil(1)]) {
+      assert.ok(html.replace(/&#x27;/g, "'").includes(words.replace(/’/g, "’")), words);
+    }
+    for (const thing of missingOf(blocks)) assert.ok(html.includes(thing.words), thing.words);
+    assert.ok(!html.includes(seeAsWords.BACK_TO_MY_VIEW), "Back to editing in place of Back to my view");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The tool, on the page, in a browser that is no browser
+// ---------------------------------------------------------------------------
+
+const HAND = "__weekEditorSeeItAsHand";
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+const sheets = new Set();
+for (const file of walkSource(SRC)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) sheets.add(specifier);
+const browser = { h: createElement, pushed: [], replaced: [] };
+globalThis.__weekEditorSeeItAsBrowser = browser;
+const hand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(HAND)],
+    ["next/link", "export default function Link({ href, children, prefetch, scroll, ...rest }) { return globalThis.__weekEditorSeeItAsBrowser.h('a', { href, ...rest }, children); }"],
+    [
+      "next/navigation",
+      "export function useRouter() { const b = globalThis.__weekEditorSeeItAsBrowser; return { push(to) { b.pushed.push(to); }, replace(to) { b.replaced.push(to); }, refresh() {}, back() {} }; }\n" +
+        "export function usePathname() { return '/edit'; }\nexport function useSearchParams() { return new URLSearchParams(); }",
+    ],
+    [
+      "@/components/ui/ConfirmDialog",
+      "export default function ConfirmDialog(p) { const h = globalThis.__weekEditorSeeItAsBrowser.h; if (!p.open) return null;\n" +
+        "  return h('div', { role: 'dialog' }, h('h2', null, p.title), p.body, h('button', { type: 'button', onClick: p.onClose }, p.cancelLabel || 'Cancel'), h('button', { type: 'button', onClick: () => p.onConfirm('', p.onClose) }, p.confirmLabel)); }",
+    ],
+    ["@/lib/firebase/client", "export function getClientDb() { throw new Error('the editor reached the browser database'); }"],
+    ["../ProseSlot", "export default function ProseSlot(p) { return globalThis.__weekEditorSeeItAsBrowser.h('div', { 'data-slot': p.label }); }"],
+    ...[...sheets].map((specifier) => [specifier, CLASS_NAMES]),
+  ]),
+});
+const HandEditor = (await hand.loadTs(join("features", "courses", "weekEditor", "WeekEditor.tsx"))).default;
+
+/** The data the page hands its client half, as `who` opens it. */
+async function dataFor(who) {
+  const page = await draw(who, Page, AT);
+  assert.equal(page.to, null, `${who} was sent to ${page.to}`);
+  return page.element.props.data;
+}
+
+describe("4. the tool on the page: the press sends the typing, the view draws it, Back to editing keeps it, nothing is saved", () => {
+  const kept = {};
+  let requests;
+  let sent;
+  let who;
+  let hold = null;
+  const timers = new Set();
+  before(() => {
+    for (const name of ["window", "document", "fetch", "navigator", "requestAnimationFrame", "cancelAnimationFrame"]) kept[name] = Object.getOwnPropertyDescriptor(globalThis, name);
+    // The member's week page, drawn in the view, waits a frame for some of its own drawing.
+    globalThis.requestAnimationFrame = (fn) => setTimeout(() => fn(Date.now()), 0);
+    globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+    globalThis.window = {
+      requestAnimationFrame: globalThis.requestAnimationFrame,
+      cancelAnimationFrame: globalThis.cancelAnimationFrame,
+      setTimeout,
+      clearTimeout,
+      setInterval: (fn, ms) => {
+        const id = setInterval(fn, ms);
+        timers.add(id);
+        return id;
+      },
+      clearInterval: (id) => {
+        timers.delete(id);
+        clearInterval(id);
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+      history: { state: null, length: 2, pushState() {}, back() {}, go() {} },
+      sessionStorage: { getItem: () => null, setItem() {} },
+    };
+    globalThis.document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {}, getElementById: () => null };
+    Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
+    globalThis.fetch = async (url, init = {}) => {
+      const path = String(url);
+      const method = init.method ?? "GET";
+      requests.push(`${method} ${path}`);
+      if (hold) await hold;
+      const [address, query = ""] = path.split("?");
+      const route = address.split("/").at(-1);
+      const handler = R[route]?.[method] ?? null;
+      if (!handler) throw new Error(`the page asked for ${method} ${path}`);
+      const body = init.body ? JSON.parse(init.body) : undefined;
+      if (route === "see-as") sent.push(body);
+      const answer = await call(who, handler, AT, { body, course: true, query: query ? `?${query}` : "" });
+      return { status: answer.status, ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+    };
+  });
+  after(() => {
+    for (const name of ["window", "document", "fetch", "navigator", "requestAnimationFrame", "cancelAnimationFrame"]) {
+      if (kept[name]) Object.defineProperty(globalThis, name, kept[name]);
+      else delete globalThis[name];
+    }
+  });
+  beforeEach(() => {
+    requests = [];
+    sent = [];
+    hold = null;
+    browser.pushed = [];
+    browser.replaced = [];
+  });
+  const stopTimers = () => {
+    for (const id of timers) clearInterval(id);
+    timers.clear();
+  };
+
+  const textOf = (children) => JSON.stringify(children ?? "");
+  const buttonSaying = (renderer, words) => renderer.elements().find((el) => el.type === "button" && textOf(el.children).includes(`"${words}"`));
+  const inputNamed = (renderer, label) => renderer.elements().find((el) => el.type === "input" && el.props["aria-label"] === label);
+  const press = async (renderer, element) => {
+    assert.ok(element, "the press is drawn");
+    await element.props.onClick({ stopPropagation() {}, preventDefault() {} });
+    await renderer.settle();
+  };
+  const typeTitle = async (renderer, title) => {
+    inputNamed(renderer, EDITOR_WORDS.weekTitleLabel).props.onChange({ target: { value: title }, currentTarget: { value: title } });
+    await renderer.settle();
+  };
+  const chosen = (renderer, id) => renderer.elements().find((el) => el.props?.id === chooseIdOf(id))?.props["aria-current"] === "true";
+  async function mount(asWho) {
+    who = asWho;
+    const data = await dataFor(asWho);
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(HandEditor, { data }));
+    return { data, renderer };
+  }
+  /** Settle until `ok`, for a request that takes longer than one settling: the view's own read. */
+  const until = async (renderer, ok) => {
+    for (let round = 0; round < 40 && !ok(); round += 1) await renderer.settle();
+  };
+  const viewShown = (renderer) => renderer.text().includes(seeAsWords.seeingAsWords("participant")) || renderer.text().includes(seeAsWords.seeingAsWords("facilitator"));
+
+  for (const [asWho, whom] of [
+    ["tess", "the intake's lead"],
+    ["zach", "an admin"],
+  ]) {
+    test(`${whom}: the press sends what is typed, the view draws it as a participant, another reader asks again, and Back to editing keeps the typing`, async () => {
+      const { renderer } = await mount(asWho);
+      try {
+        assert.deepEqual(requests, [`POST /api/courses/runs/${SPRING}/weeks/w01/lock`], "nothing but the lock asked as the page opens");
+        await typeTitle(renderer, TYPED);
+        const before = everything();
+        await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+        await until(renderer, () => viewShown(renderer));
+        assert.deepEqual(requests.slice(1), [`POST /api/courses/runs/${SPRING}/weeks/w01/see-as`], "asked on the press, once");
+        assert.equal(sent[0].title, TYPED, "with the title as typed");
+        assert.equal(sent[0].role, "participant");
+        assert.deepEqual(sent[0].blocks, world.db.read(W1).blocks, "and the blocks as the page holds them");
+        const text = renderer.text();
+        assert.ok(text.includes(seeAsWords.seeingAsWords("participant")), "the reader's line: nothing typed here is saved");
+        assert.ok(text.includes(TYPED), "the typed title, drawn");
+        assert.ok(text.includes(seeAsWords.NOT_OPEN_YET_LINE), "over a week nobody taking part can open yet");
+        assert.ok(text.includes(READY_WORDS.stillMissing));
+        for (const thing of missingOf(world.db.read(W1).blocks)) assert.ok(text.includes(thing.words), thing.words);
+        assert.ok(text.includes(SEE_TYPED_WORDS.notReadyUntil(1)));
+        // Another reader: asked again with the same typing.
+        await press(renderer, buttonSaying(renderer, seeAsWords.ROLE_CHOICE_WORDS.facilitator));
+        await until(renderer, () => renderer.text().includes(seeAsWords.seeingAsWords("facilitator")));
+        assert.equal(sent.length, 2);
+        assert.deepEqual([sent[1].role, sent[1].title], ["facilitator", TYPED]);
+        assert.ok(renderer.text().includes(seeAsWords.seeingAsWords("facilitator")));
+        // Back to editing: the view gone, the typing where it was, nothing saved.
+        await press(renderer, buttonSaying(renderer, SEE_TYPED_WORDS.backToEditing));
+        assert.ok(!viewShown(renderer), "the view is closed");
+        assert.equal(inputNamed(renderer, EDITOR_WORDS.weekTitleLabel).props.value, TYPED, "the typing is still there");
+        assert.ok(renderer.text().includes(EDITOR_WORDS.notSavedYet));
+        assert.ok(!requests.some((line) => line.includes("/save")), "nothing saved");
+        assert.equal(everything(), before, "nothing written");
+        assert.equal(world.db.read(W1).title, WEEK_TITLE);
+      } finally {
+        stopTimers();
+      }
+    });
+  }
+
+  test("Go to it beside a missing thing closes the view and chooses that block", async () => {
+    const { data, renderer } = await mount("tess");
+    try {
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => viewShown(renderer));
+      const first = missingOf(data.stored.blocks)[0];
+      const go = renderer.elements().filter((el) => el.type === "button" && textOf(el.children).includes(`"${READY_WORDS.goToIt}"`));
+      // The view is drawn by the top bar's tool, so its Go to it comes before the panel's in the page.
+      assert.equal(go.length, 2 * missingOf(data.stored.blocks).length, "the view's, and the panel's under it");
+      await press(renderer, go[0]);
+      assert.ok(!viewShown(renderer), "back to editing");
+      assert.ok(chosen(renderer, first.blockId), "on the block that lacks it");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("while the request is away the tool says so; refused, in the route's own sentence; never back, in the page's own way; and nothing opens", async () => {
+    const { renderer } = await mount("tess");
+    try {
+      let let_go;
+      hold = new Promise((resolve) => {
+        let_go = resolve;
+      });
+      const pressed = press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await renderer.settle();
+      assert.ok(renderer.text().includes(SEE_TYPED_WORDS.drawing), "while it is away");
+      let_go();
+      hold = null;
+      await pressed;
+      await until(renderer, () => viewShown(renderer));
+      assert.ok(viewShown(renderer));
+      await press(renderer, buttonSaying(renderer, SEE_TYPED_WORDS.backToEditing));
+
+      // Refused: a title the Save would refuse, in its own sentence.
+      await typeTitle(renderer, "");
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => renderer.elements().some((el) => el.props?.role === "alert"));
+      const alert = renderer.elements().find((el) => el.props?.role === "alert");
+      assert.ok(alert && textOf(alert.children).includes(TITLE_EMPTY), textOf(alert?.children));
+      assert.ok(!viewShown(renderer), "nothing opens");
+
+      // Never back: the browser offline, then something else.
+      const real = globalThis.fetch;
+      try {
+        globalThis.fetch = async () => {
+          throw new TypeError("Failed to fetch");
+        };
+        globalThis.navigator.onLine = false;
+        await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+        assert.ok(renderer.text().includes(SEE_TYPED_WORDS.offline));
+        globalThis.navigator.onLine = true;
+        await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+        assert.ok(renderer.text().includes(SEE_TYPED_WORDS.failed));
+        assert.ok(!viewShown(renderer));
+      } finally {
+        globalThis.fetch = real;
+        globalThis.navigator.onLine = true;
+      }
+    } finally {
+      stopTimers();
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // 5. Where the editor meets who can open a week
+  // -------------------------------------------------------------------------
+
+  test("5a. Opens: the one function's answer for the week as the page holds it, changing at once with Mark as ready and Not ready", async () => {
+    world.db.poke(W1, { blocks: complete(sectionedWeekBlocks()) });
+    const { renderer } = await mount("tess");
+    try {
+      assert.ok(renderer.text().includes(READY_WORDS.opens));
+      assert.ok(renderer.text().includes(OPENS_LINE.notReady));
+      assert.ok(!renderer.text().includes(OPENS_LINE.ready));
+      await press(renderer, buttonSaying(renderer, READY_WORDS.markAsReady));
+      assert.ok(renderer.text().includes(OPENS_LINE.ready), "marked ready: open to everybody with a place");
+      await press(renderer, buttonSaying(renderer, NOT_READY));
+      assert.ok(renderer.text().includes(OPENS_LINE.notReady), "taken back: shut again");
+    } finally {
+      stopTimers();
+    }
+    const resting = readFileSync(join(SRC, "features", "courses", "weekEditor", "panels", "resting.tsx"), "utf8");
+    assert.match(resting, /weekOpensTo\(facts, "participant", true\) \? OPENS_LINE\.ready : OPENS_LINE\.notReady/, "asked of the one function, with no rule of the editor's own");
+  });
+
+  test("5b. beside Mark as ready: the Weeks tab's own line, from its own read, exactly while the week is not marked ready", async () => {
+    world.db.poke(W1, { blocks: complete(sectionedWeekBlocks()) });
+    const data = await dataFor("tess");
+    assert.deepEqual(data.readyEmails, [], "nothing in the email's window on this day");
+    // As the server read it: the groups marking it ready would email (the Weeks tab's own read, asked by the page).
+    const names = ["Spring Tuesdays"];
+    who = "tess";
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(HandEditor, { data: { ...data, readyEmails: names } }));
+    try {
+      const line = readySendsEmailWords(1, names);
+      assert.ok(renderer.text().includes(line), "shown while not marked ready");
+      await press(renderer, buttonSaying(renderer, READY_WORDS.markAsReady));
+      assert.ok(!renderer.text().includes(line), "gone once marked ready");
+    } finally {
+      stopTimers();
+    }
+    const open = readFileSync(join(SRC, "features", "courses", "weekEditor", "open.ts"), "utf8");
+    assert.match(open, /groupsEmailedOnReady\(db, run, weekNumber, new Date\(\)\)/, "the page reads the Weeks tab's own read");
+  });
+
+  test("5c. Not ready's question is true: once it is not ready, the member's own overview says the week is shut, and open again once ready", async () => {
+    world.db.poke(W1, { blocks: complete(sectionedWeekBlocks()), published: true, ready: true });
+    world.db.seed(`courseProgress/${SPRING}__mo__src-s1`, { runId: SPRING, uid: "mo", weekNumber: 1, itemKind: "material", itemId: "src-s1", completed: true, completedAt: NOW });
+    const opensToMo = async () => (await call("mo", overview.GET, { runId: SPRING }, { course: true })).body.weekSchedule.find((week) => week.weekNumber === 1)?.open;
+    assert.equal(await opensToMo(), true, "marked ready: open to Mo");
+    const { renderer } = await mount("tess");
+    try {
+      await press(renderer, buttonSaying(renderer, NOT_READY));
+      assert.ok(renderer.text().includes(READY_WORDS.notReadyShut), "asked first");
+      await press(renderer, buttonSaying(renderer, READY_WORDS.notReadyConfirm));
+      assert.equal(await opensToMo(), false, "they can't open it");
+      await press(renderer, buttonSaying(renderer, READY_WORDS.markAsReady));
+      assert.equal(await opensToMo(), true, "until it is marked ready again");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("5d. the offer to tell people follows whether the week opens to them: none after a Save of a week not marked ready, then offered once it is marked ready, and gone with Not ready", async () => {
+    world.db.poke(W1, { blocks: complete(sectionedWeekBlocks()), published: true, ready: false });
+    const { renderer } = await mount("tess");
+    try {
+      await typeTitle(renderer, "A title for a week marked ready later");
+      await press(renderer, buttonSaying(renderer, EDITOR_WORDS.save));
+      assert.equal(world.db.read(W1).title, "A title for a week marked ready later");
+      assert.ok(!renderer.text().includes(TELL_PAGE.titleAfterSave), "not offered: nobody with a place can open it");
+      await press(renderer, buttonSaying(renderer, READY_WORDS.markAsReady));
+      assert.equal(world.db.read(W1).ready, true);
+      assert.ok(renderer.text().includes(TELL_PAGE.titleAfterSave), "the newest Save offered once the week opens to them");
+      assert.ok(buttonSaying(renderer, TELL_PAGE.tellFromHistory));
+      await press(renderer, buttonSaying(renderer, NOT_READY));
+      assert.ok(!renderer.text().includes(TELL_PAGE.titleAfterSave), "and taken away with Ready");
+      assert.ok(!requests.some((line) => line.includes("/tell")), "nothing asked of the tell route by any of it");
+    } finally {
+      stopTimers();
+    }
+  });
+});

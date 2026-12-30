@@ -51,6 +51,13 @@ export type WeekEditorData = {
   dayBeforeTime: string | null;
   /** Whether this copy of the site is not the live site (`isTestCopy`), decided on the server: the editor's one staff line about it. */
   testCopy: boolean;
+  /**
+   * The groups marking the week ready would send its weekly email to at the
+   * next check (`groupsEmailedOnReady`, the Weeks tab's own read beside its
+   * Mark ready), by name, as the page opened: said beside "Mark as ready"
+   * while the week is not marked ready. None when there are none.
+   */
+  readyEmails: string[];
 };
 
 /** Nobody has done anything with a block. */
