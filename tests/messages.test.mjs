@@ -1745,6 +1745,40 @@ describe("Sent: somebody asked to accept their group is named to nobody but an a
       }
     }
   });
+
+  test("moved out of the group by the lead's Move to the group they asked for, from week 2: never named in the group they left", async (t) => {
+    freshTerm(t, groupC());
+    withOrdering(t);
+    assert.equal((await testAndSend("tom", [T.groupC], { post: false })).status, 200);
+    // Tariq asked for Group A and the lead moved them there from week 2, deciding it on Tue 1 Sep (before week 2 opened,
+    // so the record alone would say they were still in Group C when they accepted): the move's own acceptance.
+    const DECIDED = new Date("2026-09-01T10:00:00Z");
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__tariq`, {
+      groupId: A,
+      toldGroupId: A,
+      groupsByWeek: [{ groupId: C, fromWeek: 1 }, { groupId: A, fromWeek: 2 }],
+      groupAcceptedAt: DECIDED,
+      groupAcceptedGroupId: A,
+    });
+    await w.world.db.collection("courseRequests").doc("ask-tariq").set({
+      kind: "move",
+      runId: RUN.agi,
+      groupId: C,
+      subjectUid: "tariq",
+      askedByUid: "tariq",
+      status: "approved",
+      reason: "",
+      decidedByUid: "claudia",
+      decidedAt: DECIDED,
+      change: { tickedGroupIds: [A], toGroupId: A, fromWeek: 2, recordAsked: "" },
+    });
+    const view = await sentAs("tom");
+    assert.deepEqual(namesIn(view.sends[0]), ["Omar", "Wen"]);
+    assert.equal(view.sends[0].notAnsweredYet, null);
+    assert.doesNotMatch(JSON.stringify(view), TARIQ);
+    const [lead] = (await sentAs("claudia")).sends.filter((each) => each.source === "messages");
+    assert.deepEqual(namesIn(lead), ["Omar Haddad", "Tariq Mensah", "Wen Zhao"]);
+  });
 });
 
 describe("Sent: the site's other sends, from the email log, for an admin", () => {

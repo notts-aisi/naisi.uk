@@ -7,6 +7,7 @@ import { parseTag } from "@/lib/audience/tags";
 import { LEFT_OUT_REASONS, NO_NAME, PICKER_WORDS, leftOutWords, type LeftOutReason } from "@/lib/audience/words";
 import { notAnsweredYetLine } from "@/lib/courses/facilitatorPageWords";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
+import { settledOutOfByAsk } from "@/lib/courses/settledOutOf";
 import { addDaysToKey, londonDateKey, londonWallClockToInstant } from "@/lib/courses/weekPlan";
 import type { SessionUser } from "@/lib/firebase/session";
 import {
@@ -18,6 +19,7 @@ import {
   placementWasNamedIn,
   type CourseEnrolmentDoc,
 } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import {
   MESSAGE_SENDS_COLLECTION,
   normalizeMessageSend,
@@ -413,20 +415,31 @@ type Unnamed = { uids: Set<string>; asked: number };
  * the run; taken off, declined or left, it is neither named nor counted. An
  * untold seat never asked is named by the rule as it always was.
  */
-function seatToReader(seat: CourseEnrolmentDoc, groups: ReadonlySet<string>): "named" | "asked" | "unnamed" {
+function seatToReader(seat: CourseEnrolmentDoc, groups: ReadonlySet<string>, left: LeftFacts): "named" | "asked" | "unnamed" {
   if (seat.role !== "learner") return "named";
   if (!placementIsNamedTo(seat, { staff: false })) {
     return placementIsTold(seat) && !enrolmentHasLeft(seat.status) ? "asked" : "unnamed";
   }
   if (seat.groupId && groups.has(seat.groupId)) return "named";
-  return [...groups].some((groupId) => placementWasNamedIn(seat, groupId, null)) ? "named" : "unnamed";
+  const settledOutOf = left.settledOutOf.get(seat.uid) ?? null;
+  const run = left.runs.get(seat.runId) ?? null;
+  return [...groups].some((groupId) => placementWasNamedIn(seat, groupId, settledOutOf, run)) ? "named" : "unnamed";
 }
+
+/**
+ * What "named in a group they have left" reads beyond the seat (`placementWasNamedIn`): the group a move to the group
+ * they asked for took each person out of (`settledOutOfByAsk`), and each run, which dates the week a record of groups
+ * by week says they left.
+ */
+type LeftFacts = { settledOutOf: Map<string, string>; runs: Map<string, CourseRunDoc> };
 
 /**
  * For each record that was for a group whose course this reader does not
  * lead, the people it reached they are not named (`seatToReader`), read from
  * the seats at their ids, 300 at a time. An admin is named everybody and
- * reads nothing here; so is the course's lead on their own course.
+ * reads nothing here; so is the course's lead on their own course. Only for
+ * a seat that accepted a group after being asked and is in none of the groups
+ * a record was for, the asks behind its acceptance and its run are read too.
  */
 async function unnamedBySend(db: Firestore, roles: TermRoles, records: readonly MessageSendDoc[]): Promise<Map<string, Unnamed>> {
   const runOfGroup = new Map<string, string>();
@@ -462,6 +475,29 @@ async function unnamedBySend(db: Firestore, roles: TermRoles, records: readonly 
       if (seat.uid && seat.runId && snap.id === courseEnrolmentId(seat.runId, seat.uid)) seats.set(snap.id, seat);
     }
   }
+  // Somebody asked who accepted a group, in none of the groups a record was for on their run: whether they were named
+  // in one of those reads the asks behind the acceptance and the run.
+  const taggedOn = new Map<string, Set<string>>();
+  for (const byRun of groupsOf.values()) {
+    for (const [runId, groups] of byRun) for (const groupId of groups) taggedOn.set(runId, (taggedOn.get(runId) ?? new Set<string>()).add(groupId));
+  }
+  const elsewhere = [...seats.values()].filter(
+    (seat) =>
+      seat.role === "learner" &&
+      seat.groupReplyBy !== undefined &&
+      seat.groupAcceptedGroupId !== undefined &&
+      !(seat.groupId && taggedOn.get(seat.runId)?.has(seat.groupId)),
+  );
+  const left: LeftFacts = { settledOutOf: new Map(), runs: new Map() };
+  if (elsewhere.length > 0) {
+    const runIds = [...new Set(elsewhere.map((seat) => seat.runId))];
+    const [settledOutOf, runSnaps] = await Promise.all([
+      settledOutOfByAsk(db, elsewhere),
+      db.getAll(...runIds.map((runId) => db.collection("courseRuns").doc(runId))),
+    ]);
+    left.settledOutOf = settledOutOf;
+    for (const snap of runSnaps) if (snap.exists) left.runs.set(snap.id, normalizeCourseRun(snap.id, snap.data() ?? {}));
+  }
   const out = new Map<string, Unnamed>();
   for (const [recordId, byRun] of groupsOf) {
     const record = records.find((each) => each.id === recordId);
@@ -471,7 +507,7 @@ async function unnamedBySend(db: Firestore, roles: TermRoles, records: readonly 
       if (!person.uid || unnamed.uids.has(person.uid)) continue;
       const answers = [...byRun].map(([runId, groups]) => {
         const seat = seats.get(courseEnrolmentId(runId, person.uid as string));
-        return seat ? seatToReader(seat, groups) : "named";
+        return seat ? seatToReader(seat, groups, left) : "named";
       });
       if (answers.every((answer) => answer === "named")) continue;
       unnamed.uids.add(person.uid);

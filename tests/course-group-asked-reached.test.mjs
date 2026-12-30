@@ -278,17 +278,51 @@ describe("7. moved by staff while asked, then accepting the group they are in no
   const week1 = (who) => w.call(who, R.register.GET, { groupId: B }, { course: true, query: "?week=1" });
   const uidsOn = (body) => JSON.stringify(body);
 
-  test("the rule: an acceptance of the group they are in now names them nowhere they were before it, unless it was made before they left", () => {
-    const asked = { groupReplyBy: "2026-11-30", groupAcceptedAt: ACCEPTED };
-    // Asked in A, moved to B by staff, accepting B: never named in A. Accepted A, moved to B, then to D: named in B.
-    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: B, groupAcceptedGroupId: B }, "group-a", null), false);
-    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: D, groupAcceptedGroupId: "group-a" }, B, null), true);
-    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: B, groupAcceptedGroupId: B }, B, null), true);
-    // With when they left it known: before it, named; after it, not.
-    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: D, groupAcceptedGroupId: D }, B, null, new Date("2026-11-13T00:00:00Z")), true);
-    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: D, groupAcceptedGroupId: D }, B, null, new Date("2026-11-05T00:00:00Z")), false);
-    // Never asked: named everywhere, as always.
-    assert.equal(rule.placementWasNamedIn({ groupId: D }, B, null, new Date("2026-11-05T00:00:00Z")), true);
+  // CHANGED ON PURPOSE: the rule takes the run, not a moment worked out by its caller, and works out itself when they
+  // left the group: the week their record of groups by week says, or else the told moment while the group they were
+  // told about is that group. An acceptance of the group they are in now no longer decides it.
+  test("the rule: named in a group they left if and only if they accepted that group, or accepted before they left it", () => {
+    fresh({ asked: ["chloe"] });
+    const run = normalizeCourseRun(RUN.agi, w.world.db.read(`courseRuns/${RUN.agi}`));
+    const A = "agi-autumn-2026-mondays__grp00009";
+    const C = "agi-autumn-2026-mondays__grp00010";
+    // Told by Send groups on Tue 20 Oct and again on Wed 28 Oct; week 2 opens Thu 5 Nov.
+    const FIRST = new Date("2026-10-20T10:00:00Z");
+    const AGAIN = new Date("2026-10-28T10:00:00Z");
+    const seat = (over) => ({ role: "learner", selfEnrolled: false, groupReplyBy: "2026-11-30", allocatedEmailAt: FIRST, ...over });
+    const named = (over, group, settledOutOf = null, given = run) => rule.placementWasNamedIn(seat(over), group, settledOutOf, given);
+    const acceptedOn = (iso, group) => ({ groupAcceptedAt: new Date(iso), groupAcceptedGroupId: group });
+
+    // Accepted A, moved to B and told, moved back to A before the next press: named in B.
+    assert.equal(named({ groupId: A, toldGroupId: B, allocatedEmailAt: AGAIN, ...acceptedOn("2026-10-22T10:00:00Z", A) }, B), true);
+    // Asked in A, moved to B while still asked, accepting B, moved to C before the next press: never named in A.
+    assert.equal(named({ groupId: C, toldGroupId: A, ...acceptedOn("2026-10-22T10:00:00Z", B) }, A), false);
+    // The two that always held: accepted A, moved to B and told, then to C: named in B. Asked in A, moved to B,
+    // accepting B: never named in A.
+    assert.equal(named({ groupId: C, toldGroupId: B, allocatedEmailAt: AGAIN, ...acceptedOn("2026-10-22T10:00:00Z", A) }, B), true);
+    assert.equal(named({ groupId: B, toldGroupId: A, ...acceptedOn("2026-10-22T10:00:00Z", B) }, A), false);
+
+    // The People tab's move writes the group told about and never the told moment, and leaves a record of weeks:
+    // accepted A on Tue 3 Nov, moved on the People tab to B from week 2, then on the board to D from week 3. The told
+    // moment (A's, before the acceptance) would say never; the record says they left B when week 3 opened, after it.
+    const byWeek = (...groups) => groups.map((groupId, index) => ({ groupId, fromWeek: index + 1 }));
+    const peopleTab = { groupId: D, toldGroupId: B, groupsByWeek: byWeek(A, B, D), ...acceptedOn("2026-11-03T10:00:00Z", A) };
+    assert.equal(named(peopleTab, B), true);
+    // Accepted only after leaving B: never named there.
+    assert.equal(named({ ...peopleTab, ...acceptedOn("2026-11-14T10:00:00Z", D) }, B), false);
+    // The lead's Move from week 2 does the same: decided on Tue 3 Nov to B, then moved on the board to D from week 3.
+    // Named in B (they accepted B); never in A, which the move took them out of (`settledOutOfByAsk`).
+    const leadsMove = { groupId: D, toldGroupId: B, groupsByWeek: byWeek(A, B, D), ...acceptedOn("2026-11-03T10:00:00Z", B) };
+    assert.equal(named(leadsMove, B), true);
+    assert.equal(named(leadsMove, A, A), false);
+    // With no run to date the week, the told moment decides.
+    assert.equal(named(peopleTab, B, null, null), false);
+
+    // Never asked: named everywhere, as always. Never accepted: nowhere. Back in a group a move to the group they
+    // asked for took them out of: named there now, as anybody in it is.
+    assert.equal(rule.placementWasNamedIn({ role: "learner", groupId: D }, B, null, run), true);
+    assert.equal(named({ groupId: D, toldGroupId: B }, B), false);
+    assert.equal(named({ groupId: B, ...acceptedOn("2026-11-03T10:00:00Z", A) }, B, B), true);
   });
 
   test("the register of the group they left keeps no row for them for its facilitators after an acceptance made after they left; the lead keeps it", async () => {

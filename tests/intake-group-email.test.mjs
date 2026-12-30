@@ -720,6 +720,80 @@ describe("4b. \"Who has joined\" waits for the yes", () => {
     }
   });
 
+  /** Accepted Group Mon, moved on the board to Group Wed and told by a press, then moved back to Group Mon. */
+  async function acceptedMovedToldAndBack() {
+    await ready(seed());
+    assert.equal((await pressAsRead()).status, 200);
+    mock.timers.tick(60_000);
+    world.db.poke(`courseEnrolments/${SPRING}__ola`, { groupAcceptedAt: new Date(), groupAcceptedGroupId: G.mon });
+    mock.timers.tick(60_000);
+    const away = await call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid: "ola", groupId: G.wed }] }, course: true });
+    assert.equal(away.status, 200, JSON.stringify(away.body));
+    mock.timers.tick(60_000);
+    assert.equal((await pressAsRead()).status, 200);
+    assert.deepEqual([seatOf("ola").groupId, seatOf("ola").toldGroupId], [G.wed, G.wed], "told about Group Wed");
+    mock.timers.tick(60_000);
+    const back = await call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid: "ola", groupId: G.mon }] }, course: true });
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.deepEqual([seatOf("ola").groupId, seatOf("ola").toldGroupId], [G.mon, G.wed]);
+    mock.timers.tick(60_000);
+    world.mail.length = 0;
+  }
+  const leftWed = () => mailTo("sian@example.com").filter((mail) => /Ola is no longer in Group Wed/.test(textOf(htmlOf(mail))));
+
+  test("accepted, moved and told, then moved back before the next press: the group they were told about last is told they left it", async () => {
+    await acceptedMovedToldAndBack();
+    assert.equal((await pressAsRead()).status, 200);
+    // Named in Group Wed (they had accepted before they were told about it), so its facilitators hear they left.
+    assert.equal(leftWed().length, 1, mailTo("sian@example.com").map((mail) => textOf(htmlOf(mail))).join(" | "));
+  });
+
+  test("a retry of a \"no longer in your group\" email that failed goes on the next press without deciding again", async () => {
+    await acceptedMovedToldAndBack();
+    world.mailFate = (args) => (args.to === "sian@example.com" ? "fail" : "sent");
+    try {
+      assert.equal((await pressAsRead()).status, 200);
+    } finally {
+      world.mailFate = null;
+    }
+    assert.equal(leftWed().length, 0, "the first try did not go");
+    // The press told Ola about Group Mon: the moment they left Group Wed can no longer be read off the seat, so the
+    // retry acts on its failed marker alone.
+    assert.deepEqual([seatOf("ola").groupId, seatOf("ola").toldGroupId], [G.mon, G.mon]);
+    mock.timers.tick(60_000);
+    world.mail.length = 0;
+    assert.equal((await pressAsRead()).status, 200);
+    assert.equal(leftWed().length, 1, "the retry went");
+    world.mail.length = 0;
+    assert.equal((await summaryOf()).emails, 0, "told once");
+  });
+
+  test("asked, moved by staff while still asked, accepting there and moved on before the next press: the group they were told about is told nothing", async () => {
+    const FRI = "agi-spring-fri__grp00083";
+    const fri = groupDoc({ runId: SPRING, name: "Group Fri", session: slot(5, "18:00", "Room 3"), campus: "jubilee", facilitatorUids: ["sian"], capacity: null });
+    // Uma sits in Group Fri, so it is no empty group a press waits on.
+    await ready(seed({ people: ["ola", "pip", "quin", "sian", "uma"], over: { [`courseGroups/${FRI}`]: fri, [`courseEnrolments/${SPRING}__uma`]: seat("uma", FRI) } }));
+    const first = await pressAsRead();
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    mock.timers.tick(60_000);
+    // Told about Group Mon and asked; moved to Group Wed on the board, still asked; accepts Group Wed; moved to Group Fri.
+    const toWed = await call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid: "ola", groupId: G.wed }] }, course: true });
+    assert.equal(toWed.status, 200, JSON.stringify(toWed.body));
+    mock.timers.tick(60_000);
+    world.db.poke(`courseEnrolments/${SPRING}__ola`, { groupAcceptedAt: new Date(), groupAcceptedGroupId: G.wed });
+    mock.timers.tick(60_000);
+    const toFri = await call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid: "ola", groupId: FRI }] }, course: true });
+    assert.equal(toFri.status, 200, JSON.stringify(toFri.body));
+    assert.deepEqual([seatOf("ola").groupId, seatOf("ola").toldGroupId], [FRI, G.mon]);
+    mock.timers.tick(60_000);
+    world.mail.length = 0;
+    const pressed = await pressAsRead();
+    assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+    assert.deepEqual(mailTo("ola@example.com").map((mail) => mail.subject), ["You’ve moved to Group Fri: Fridays at 6pm"]);
+    const toClaudia = mailTo("claudia@example.com").map((mail) => textOf(htmlOf(mail)));
+    assert.ok(!toClaudia.some((text) => /Ola is no longer in Group Mon/.test(text)), toClaudia.join(" | "));
+  });
+
   // CHANGED ON PURPOSE (this test and the next): the ask made before was over "with no write", read closed by the told
   // moment of the next telling; the predicate now asks no instant, so the take-off and the leave close it in their own
   // write, withdrawn by whoever pressed, and the rest of each test is as it was.

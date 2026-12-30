@@ -12,7 +12,6 @@ import {
 } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { settledOutOfByAsk } from "./settledOutOf";
-import { londonWallClockToInstant, weekOpensOn } from "./weekPlan";
 import { isDueAt, onRegisterOf, visitsAt } from "./dueAt/rule";
 import { differsByWeek, everInGroup, isRowForWeek, stretchesIn } from "./groupsByWeek";
 export { awayMarkRefusal } from "./visit/words";
@@ -755,18 +754,13 @@ export async function loadRegisterMembers(
     byUid.set(e.uid, e);
   }
   if (askOfMove.length > 0) {
-    // When they left this group: the opening of the week their record of groups by week says they left it, against
-    // which their acceptance of another group tells one made while they were still due here from one made after.
+    // The run dates the week their record of groups by week says they left this group (`leftGroupAt`), against which
+    // their acceptance of another group tells one made while they were still due here from one made after.
     const [settledOutOf, runSnap] = await Promise.all([settledOutOfByAsk(db, askOfMove), db.collection("courseRuns").doc(runId).get()]);
     const run = runSnap.exists ? normalizeCourseRun(runSnap.id, runSnap.data() ?? {}) : null;
-    const leftAt = (e: (typeof askOfMove)[number]): Date | null => {
-      const until = stretchesIn(e, groupId).at(-1)?.untilWeek ?? null;
-      const day = run && until !== null ? weekOpensOn(run, until) : null;
-      return day ? londonWallClockToInstant(day, "00:00") : null;
-    };
     for (const e of askOfMove) {
       if (byUid.size >= MAX_REGISTER_MEMBERS) break;
-      if (placementWasNamedIn(e, groupId, settledOutOf.get(e.uid) ?? null, leftAt(e))) byUid.set(e.uid, e);
+      if (placementWasNamedIn(e, groupId, settledOutOf.get(e.uid) ?? null, run)) byUid.set(e.uid, e);
     }
   }
 

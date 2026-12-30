@@ -82,7 +82,20 @@ describe("the one rule", () => {
     assert.equal(rule.placementWasNamedIn({ groupReplyBy: "2026-11-30" }, B, null), false, "asked, never accepted");
     assert.equal(rule.placementWasNamedIn({ groupReplyBy: "2026-11-30", groupAcceptedAt: ACCEPTED, groupAcceptedGroupId: B }, B, null), true);
     assert.equal(rule.placementWasNamedIn({ groupReplyBy: "2026-11-30", groupAcceptedAt: ACCEPTED, groupAcceptedGroupId: D }, B, B), false, "moved to the group they asked for, out of this one");
-    assert.equal(rule.placementWasNamedIn({ groupReplyBy: "2026-11-30", groupAcceptedAt: ACCEPTED, groupAcceptedGroupId: D }, B, null), true, "accepted another group, then moved here and on by staff");
+    // CHANGED ON PURPOSE: whether an acceptance of another group came before they left this one is read off the seat
+    // (`leftGroupAt`: here the told moment, while this is the group they were told about); with nothing on the seat to
+    // say when they left, they are not named there.
+    const toldHereLater = { role: "learner", groupId: "elsewhere", toldGroupId: B, allocatedEmailAt: new Date(ACCEPTED.getTime() + 86_400_000) };
+    assert.equal(
+      rule.placementWasNamedIn({ ...toldHereLater, groupReplyBy: "2026-11-30", groupAcceptedAt: ACCEPTED, groupAcceptedGroupId: D }, B, null, null),
+      true,
+      "accepted another group, then moved here and told, and on by staff",
+    );
+    assert.equal(
+      rule.placementWasNamedIn({ groupReplyBy: "2026-11-30", groupAcceptedAt: ACCEPTED, groupAcceptedGroupId: D }, B, null, null),
+      false,
+      "accepted another group, and nothing says when they left this one",
+    );
   });
 
   test("the count line: singular, plural, and nothing for nobody", () => {

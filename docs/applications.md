@@ -3432,21 +3432,33 @@ or mentioned, and somebody taken off before accepting keeps the day they were as
 to the group's facilitators as having left. Once they accept, or a move settles their ask, they are named as anybody
 is in every group they are in from then on, and if they leave later they are listed as having left; a staff move
 asks this of the seat before it moves, so somebody who accepted and is moved twice is told about to each group they
-leave. A move that settles an ask is the one acceptance that does not name them to the group it took them out of
-(told from the ask, `settledOutOfByAsk`): that group's emails say nothing and its register shows its facilitators no
-row for the weeks they were in it, while the lead's does. So is an acceptance of the group somebody is in now made
-after staff moved them there (`placementWasNamedIn`): asked in one group, moved on the board and accepting the next,
-the first group's facilitators are told nothing; moved from a week, the first group's register shows its facilitators
-no row unless the acceptance came before the week their record of groups by week says they left it. The price: somebody
-who accepted one group, was moved to a second and told, then moved back to the first, is not named to the second
-group's facilitators as having left it. From week 2 on such a move tells the group joined in a
-People-tab move's own words, once (the marker "Who has joined" claims), whether or not the person's own email went.
+leave. FOR A GROUP SOMEBODY HAS LEFT there is one rule (`placementWasNamedIn`), asked by Send groups' "no longer in
+your group", the register of the weeks they were in it and Messages' Sent: they were named in that group if and only
+if they accepted that group itself, or accepted before they left it. When they left it is worked out in one place
+(`leftGroupAt`): the opening of the week their record of groups by week says they left it, wherever the record says
+so (a move from a week, on the People tab, the board's mid-term move or the lead's Move), and otherwise the moment
+they were last told about a group, while that group is the one they left. So: accepted one group, moved to a second
+and told, then moved back before the next press, the second group's facilitators are told they left it; asked in one
+group, moved on the board while still asked, accepting the second and moved on to a third before the next press, the
+first group's facilitators are told nothing. Send groups decides it once, on the press that tells them they moved:
+a retry of an email that did not go acts on its marker and does not ask again, since that press told them about the
+group they are in now. A move that settles an ask is the one acceptance that does not name them to the group it
+took them out of (told from the ask, `settledOutOfByAsk`): that group's emails say nothing and its register shows
+its facilitators no row for the weeks they were in it, while the lead's does. From week 2 on such a move tells the
+group joined in a People-tab move's own words, once (the marker "Who has joined" claims), whether or not the person's
+own email went.
 Somebody asked CAN name themselves to the group by their own act (a note they share with the group, a public
 comment on the course), and a note shared by somebody who later declines stays as anybody's does who leaves. What the
 rule does not cover: an SU-recognised committee member who also facilitates may choose a person by name beside their
 group's tag in the message picker, and tell from the count whether that one account is asked in the group; and the
 report of a session the course's lead covered leaves an asked person out of its "came" and "in the group" choices,
-though the register showed them. A combined form's course never asks anybody, so nothing there changes.
+though the register showed them. Where the seat cannot say when somebody left a group, they are not named there,
+which can under-tell and never names: a group they were told about by a staff move before term (which writes the
+group but never the moment) and then left by a move on the board before term (which keeps no record of weeks) is
+told nothing of them; and on Sent, somebody who accepted a group other than the one a message was for, and has been
+told about yet another group since, is named for it only where their record of weeks says when they left it. A
+combined form's course never asks anybody, so nothing
+there changes.
 
 **Chasing an offer nobody has answered** (`decide/chase*.ts`, `decide/remind.ts`, `decide/moreTime.ts`,
 `decide/withdraw.ts`, `decide/offersChase.ts`). NOTHING LAPSES OR MOVES BY ITSELF: past the day to reply by, an

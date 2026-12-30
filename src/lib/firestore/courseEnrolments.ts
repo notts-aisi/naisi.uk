@@ -10,6 +10,7 @@
  * store a second placement. Moving groups is one scalar update plus two
  * counter deltas; "everyone placed" is a count of `groupId == null` rows.
  */
+import { londonWallClockToInstant, weekOpensOn, type WeekPlanEntry } from "../courses/weekPlan";
 
 export type CourseEnrolmentStatus = "active" | "withdrawn" | "removed" | "completed";
 
@@ -486,41 +487,97 @@ export function placementIsNamedTo(
   return viewer.staff || enrolment.groupReplyBy === undefined || enrolment.groupAcceptedAt !== undefined;
 }
 
+/** The fields of a seat `placementWasNamedIn` reads. */
+export type WasNamedSeat = Pick<
+  CourseEnrolmentDoc,
+  | "role"
+  | "selfEnrolled"
+  | "allocatedEmailAt"
+  | "toldGroupId"
+  | "groupId"
+  | "groupsByWeek"
+  | "visits"
+  | "groupReplyBy"
+  | "groupAcceptedAt"
+  | "groupAcceptedGroupId"
+>;
+
+/**
+ * WHEN A SEAT'S OWNER LEFT A GROUP THEY ARE NOT IN NOW, as the seat can say
+ * it, or null when it cannot:
+ *  - the opening (00:00 London) of the week their record of groups by week
+ *    says they left it, visits included, as the register reads the weeks they
+ *    were in it (`groupForWeek`), whenever the record says so;
+ *  - otherwise the seat's told moment (`allocatedEmailAt`) while the group it
+ *    was told about (`groupToldAbout`) is that group: told about it, they were
+ *    in it then, and an acceptance of another group made after that moment
+ *    was made after they left it.
+ * `run` dates the week; with no run, or a week the run does not teach, the
+ * record dates nothing and the told moment is asked.
+ */
+export function leftGroupAt(
+  enrolment: WasNamedSeat,
+  groupId: string,
+  run: { startDate: string; weekPlan: readonly WeekPlanEntry[] } | null,
+): Date | null {
+  const record = enrolment.groupsByWeek ?? [];
+  const visits = enrolment.visits ?? [];
+  if (record.length > 0 || visits.length > 0) {
+    // One week past every week the record or a visit names: the group they are in for good from there.
+    const past = Math.max(1, ...record.map((entry) => entry.fromWeek), ...visits.map((visit) => visit.weekNumber)) + 1;
+    let lastIn: number | null = null;
+    for (let week = 1; week < past; week += 1) if (groupForWeek(enrolment, week) === groupId) lastIn = week;
+    if (lastIn !== null && groupForWeek(enrolment, past) !== groupId) {
+      const day = run ? weekOpensOn(run, lastIn + 1) : null;
+      if (day) return londonWallClockToInstant(day, "00:00");
+    }
+  }
+  if (placementIsTold(enrolment) && enrolment.allocatedEmailAt instanceof Date && groupToldAbout(enrolment) === groupId) {
+    return enrolment.allocatedEmailAt;
+  }
+  return null;
+}
+
 /**
  * WHETHER A SEAT'S OWNER WAS NAMED TO THE FACILITATORS OF A GROUP THEY HAVE
- * SINCE LEFT (`fromGroupId`), asked of the seat as it is now, for an email
- * that tells those facilitators who is no longer in it and for a register of
- * the weeks they were in it: the rule above, asked of somebody who is not
- * staff, unless their acceptance was written by the move that took them out
- * of that group. `settledOutOf` is the group a move to the group they asked
- * for took them out of, the move whose decision is the seat's acceptance
- * (`settledOutOfByAsk`), or null. Somebody asked who never accepted is never
- * named in the group they left; somebody moved to the group they asked for
- * was never named in the group the move took them out of; somebody who
- * accepted and was then moved by staff, once or more, was named in every
- * group they have been in since.
+ * SINCE LEFT (`fromGroupId`), asked of the seat as it is now: the one rule
+ * asked by Send groups' "no longer in your group" email, by the register of
+ * the weeks somebody was in a group they have left, and by Messages' Sent for
+ * a message to a group somebody has left.
  *
- * AN ACCEPTANCE OF ANOTHER GROUP, made after they left this one, names them
- * nowhere they had been: an acceptance is always of the group they are in at
- * that moment, so somebody who accepted a group other than `fromGroupId` was
- * named in it only if they accepted before they left it. `leftAt` is when
- * they left it, where a reader knows (the opening of the week their record of
- * groups by week says they left it, `groupsByWeek`); without it, an
- * acceptance of the group they are in now is read as made after they left
- * this one. So asked in A, moved by staff to B and accepting B: never named
- * in A. Accepted A, moved to B, then to C: named in B.
+ * The rule above, asked of somebody who is not staff, and then: named in it
+ * if and only if their acceptance is of that group itself, or was made
+ * before they left it (`leftGroupAt`). An acceptance is always of the group
+ * they are in at that moment, so somebody who accepted another group was
+ * named in this one only if they had accepted before they left it. When the
+ * seat cannot say when they left it, they are not named there: never naming,
+ * at worst under-telling. Somebody asked who never accepted is never named in
+ * a group they left; somebody never asked is named wherever they have been;
+ * somebody still in the group is named there as anybody is.
+ *
+ * `settledOutOf` is the group a move to the group they asked for took them
+ * out of, the move whose decision is the seat's acceptance
+ * (`settledOutOfByAsk`), or null: they were never named in that group, since
+ * they were asked there until the move. `run` dates the week their record
+ * says they left (`leftGroupAt`).
+ *
+ * So: accepted A, moved to B and told, moved back to A: named in B. Asked in
+ * A, moved by staff to B, accepting B, moved on to C: never named in A.
+ * Accepted A, moved to B and told, then to C: named in B.
  */
 export function placementWasNamedIn(
-  enrolment: Pick<CourseEnrolmentDoc, "groupId" | "groupReplyBy" | "groupAcceptedAt" | "groupAcceptedGroupId">,
+  enrolment: WasNamedSeat,
   fromGroupId: string,
   settledOutOf: string | null,
-  leftAt: Date | null = null,
+  run: { startDate: string; weekPlan: readonly WeekPlanEntry[] } | null,
 ): boolean {
-  if (!placementIsNamedTo(enrolment, { staff: false }) || settledOutOf === fromGroupId) return false;
+  if (!placementIsNamedTo(enrolment, { staff: false })) return false;
+  if (enrolment.groupId === fromGroupId) return true;
+  if (settledOutOf === fromGroupId) return false;
   const accepted = enrolment.groupAcceptedGroupId;
   if (enrolment.groupReplyBy === undefined || accepted === undefined || accepted === fromGroupId) return true;
-  if (leftAt !== null) return enrolment.groupAcceptedAt !== undefined && enrolment.groupAcceptedAt.getTime() < leftAt.getTime();
-  return accepted !== enrolment.groupId;
+  const leftAt = leftGroupAt(enrolment, fromGroupId, run);
+  return leftAt !== null && enrolment.groupAcceptedAt !== undefined && enrolment.groupAcceptedAt.getTime() < leftAt.getTime();
 }
 
 /**

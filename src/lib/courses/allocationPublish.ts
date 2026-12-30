@@ -2136,12 +2136,14 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   // group, who are no slot.
   // NOBODY IS NAMED TO A GROUP'S FACILITATORS AS GONE WHO WAS NEVER NAMED TO THEM: somebody asked to accept the group
   // they moved out of who never accepted it, whose acceptance is the move to the group they asked for, out of that
-  // group (the move told from its ask), or who accepted the group they are in now only after staff moved them there
-  // (`placementWasNamedIn`), on the press that tells them they moved and on a retry.
+  // group (the move told from its ask), or who accepted another group only after they left it (`placementWasNamedIn`).
+  // DECIDED ONCE, on the press that tells them they moved, of the seat as read before this press tells it anything: a
+  // retry of an email that failed acts on its failed marker and never asks again, since the press restamps the seat
+  // told about the group it moved them to, and the moment they left the group would be read from that.
   const settledOutOf = await settledOutOfByAsk(db, moved.flatMap((person) => enrolmentByUid.get(person.uid) ?? []));
   const namedIn = (uid: string, groupId: string): boolean => {
     const seat = enrolmentByUid.get(uid);
-    return seat === undefined || placementWasNamedIn(seat, groupId, settledOutOf.get(uid) ?? null);
+    return seat === undefined || placementWasNamedIn(seat, groupId, settledOutOf.get(uid) ?? null, run);
   };
   const leftFresh = new Map<string, string[]>();
   for (const person of moved) {
@@ -2162,8 +2164,9 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
     const facilitatorUid = typeof data.uid === "string" ? data.uid : "";
     const leftUid = typeof data.leftUid === "string" ? data.leftUid : "";
     if (!groupId || !facilitatorUid || !leftUid || doc.id !== leftMarkerId(runId, groupId, facilitatorUid, leftUid)) continue;
-    // Back in the group since: there is nothing to say. Never named there: nothing either.
-    if (groupOf(leftUid)?.id === groupId || !namedIn(leftUid, groupId)) continue;
+    // Back in the group since: there is nothing to say. Whether they were named there was decided by the press that
+    // wrote this marker (above), and is not asked again.
+    if (groupOf(leftUid)?.id === groupId) continue;
     const key = `${groupId}__${facilitatorUid}`;
     retryLeft.set(key, [...(retryLeft.get(key) ?? []), leftUid]);
   }
