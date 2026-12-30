@@ -9,7 +9,7 @@
  */
 
 /** "7,250": a whole number with a comma between each three figures, as the site writes one. */
-function counted(n: number): string {
+export function counted(n: number): string {
   return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 

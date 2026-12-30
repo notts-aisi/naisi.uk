@@ -11,6 +11,8 @@
  * Pure: words and nothing else.
  */
 
+import { counted } from "./text";
+
 /** Where the paste came from, as the clipboard's own marks tell it. */
 export const PASTE_SOURCE_WORDS = {
   googleDocs: "a Google Doc",
@@ -48,6 +50,12 @@ export const PASTE_WORDS = {
    * built deeper than any document and was not read.
    */
   nothingTaken: "Not added: nothing in this paste could be taken.",
+  /**
+   * Said in the same line, in place of the field's own limit line, when a
+   * paste is refused before it is read to its end: how many characters it
+   * would make is not known, only that it is more than the most.
+   */
+  moreChars: (max: number) => `Not added: that would make more than ${counted(max)} characters, the most this can hold.`,
 
   // ---- Kept ----
   /** Headings made texts of their own, after the text pasted into. */

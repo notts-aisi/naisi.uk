@@ -59,6 +59,22 @@ const FROM_AN_EDITOR = /\sdata-pm-slice=/;
  */
 const FROM_A_CODE_EDITOR = "vscode-editor-data";
 
+/**
+ * Whether a code editor's mark names a language the way the editor's own
+ * code block reads it (JSON with a `mode`), so that block takes the paste.
+ * Anything else written under that type (by a page's own copy, say) is not
+ * a code editor's copy: the code block's reading of it would throw, so the
+ * paste is read like any other.
+ */
+function namesALanguage(mark: string): boolean {
+  try {
+    const data: unknown = JSON.parse(mark);
+    return typeof data === "object" && data !== null && typeof (data as { mode?: unknown }).mode === "string" && (data as { mode: string }).mode !== "";
+  } catch {
+    return false;
+  }
+}
+
 /** A table's cell in the HTML: cells pasted into a table's cell are the table's own to spread across its cells. */
 const CELLS = /<t[dh][\s>/]/i;
 
@@ -83,6 +99,18 @@ const PASTE_KEY = new PluginKey<EditorDoc | null>("weekEditorPaste");
  */
 export function refusingRedoTo(state: EditorState, doc: EditorDoc): Transaction {
   return state.tr.setMeta(PASTE_KEY, doc).setMeta("addToHistory", false);
+}
+
+/**
+ * Whether a change is the editor's own undo taking the field's words back to
+ * `before` (its document just before a paste that made new texts): the
+ * browser's Edit menu, or the undo command. Only that takes the paste back
+ * whole. Any other change that happens to leave the same words (everything
+ * chosen and deleted, a cut, a paste over exactly the pasted words) is an
+ * edit like any other, and the new texts stay.
+ */
+export function undoesPaste(tr: Transaction, doc: EditorDoc, before: EditorDoc): boolean {
+  return isHistoryTransaction(tr) && doc.eq(before);
 }
 
 /** Ctrl or Cmd and Z, with no Shift or Alt: undo, as the editor's own keys have it. */
@@ -136,7 +164,7 @@ export function pasteExtension() {
               if (plain) return false;
               const html = event.clipboardData?.getData("text/html") ?? "";
               if (!html.trim() || FROM_AN_EDITOR.test(html)) return false;
-              if (event.clipboardData?.getData(FROM_A_CODE_EDITOR)) return false;
+              if (namesALanguage(event.clipboardData?.getData(FROM_A_CODE_EDITOR) ?? "")) return false;
               if (CELLS.test(html) && inTableCell(view.state)) return false;
               const said = new CustomEvent<PasteDetail>(PASTE_EVENT, { bubbles: true, cancelable: true, detail: { html } });
               view.dom.dispatchEvent(said);

@@ -76,7 +76,15 @@ export type PastedPiece = { heading: string | null; prose: Prose };
  * `stopped`: reading stopped because the paste is built deeper than any
  * document, so nothing is put in either.
  */
-export type PasteRead = { source: PasteSource; pieces: PastedPiece[]; found: PasteFound; refusal?: Refusal | null; stopped?: boolean };
+export type PasteRead = { source: PasteSource; pieces: PastedPiece[]; found: PasteFound; refusal?: PasteRefusal | null; stopped?: boolean };
+
+/**
+ * A paste not made, and the limit why, as the field says one. `moreThan`:
+ * reading stopped before the paste's end, so how much it would make is not
+ * known, only that it is more than `max`, and the line says so without a
+ * count (`count` is then only how much was read when reading stopped).
+ */
+export type PasteRefusal = Refusal & { moreThan?: true };
 
 /**
  * What the field pasted into holds: one line, or paragraphs with lists and a
@@ -115,7 +123,7 @@ export type PastePlan = {
   /** The notice's line, or null when there is nothing to say (words, perhaps bold or italic, and nothing else). */
   words: string | null;
   /** A new Text past a limit of a week's words, or a paste no field can hold: the paste is not made, and the field says which limit. */
-  refusal: Refusal | null;
+  refusal: PasteRefusal | null;
   /** Nothing could be taken from the paste (it holds nothing a week's words can, or it is built too deep to read): the field says so. */
   nothing: boolean;
   /** What the line is made of, to say it again from what the field took (`pasteWordsTaken`); none when nothing is put in. */
@@ -456,7 +464,7 @@ function append<T>(list: T[], items: readonly T[]): void {
 
 /** Reading stops: the paste holds something no field can hold, and nothing of it is put in. */
 class Stop {
-  constructor(readonly refusal: Refusal) {}
+  constructor(readonly refusal: PasteRefusal) {}
 }
 
 /** The rows a week's table holds with its headings, and one more; the cells a row holds, and one more. */
@@ -495,8 +503,9 @@ class Walk {
     this.pieceChars += n;
     this.allChars += n;
     // A heading's own words are read before the words under it start: room for one is left.
-    if (this.pieceChars > L.proseChars + L.textHeading) throw new Stop({ limit: "chars", count: this.pieceChars, max: L.proseChars });
-    if (this.allChars > L.maxWeekBlocksChars) throw new Stop({ limit: "chars", count: this.allChars, max: L.maxWeekBlocksChars });
+    // Said as more than the most, never as a count: the words not read yet, and the spaces, would make it more.
+    if (this.pieceChars > L.proseChars + L.textHeading) throw new Stop({ limit: "chars", count: this.pieceChars, max: L.proseChars, moreThan: true });
+    if (this.allChars > L.maxWeekBlocksChars) throw new Stop({ limit: "chars", count: this.allChars, max: L.maxWeekBlocksChars, moreThan: true });
   }
 
   /** What lay below the depth kept, under this element, counted as left out. */
@@ -772,7 +781,13 @@ class Walk {
    * `CELLS_READ`): a table wider or longer than that is refused whole, with
    * the table's own limit, wherever it is pasted (as lines it would lose its
    * shape, and read in full it could be thousands of cells wide by thousands
-   * of rows long).
+   * of rows long). A row is as wide as it will be drawn: the rows read are
+   * laid out as the converter lays them out (`tableRowsOf` in `proseDoc.ts`),
+   * a cell that spans rows down taking its places in the rows below it, and
+   * the cells past those read add their spans at the end. So a table whose
+   * cells span down, each row pushed further right, is refused here too,
+   * before any of it is built (read in full, 61 rows of eight such cells
+   * would be drawn 488 wide, thousands of cells from a few lines of HTML).
    */
   table(element: HtmlElement, ctx: Context, c: Container): void {
     const rows: EditorNode[] = [];
@@ -780,6 +795,8 @@ class Walk {
     const cellCtx = { ...ctx, nested: true };
     let seen = 0;
     let widest = 0;
+    // For each place across, the last row (counted as `seen`) a cell spanning down from a row above still takes.
+    const takenTo: number[] = [];
     const readRows = (parent: HtmlElement) => {
       for (const child of parent.children) {
         if (child.kind !== "element") continue;
@@ -789,27 +806,41 @@ class Walk {
           // A row is one that holds a cell, as the converter reads a table: an empty row is not counted.
           if (!child.children.some((cell) => cell.kind === "element" && (cell.tag === "td" || cell.tag === "th"))) continue;
           seen += 1;
-          let width = 0;
+          // Where the next cell read goes, as drawn; and the spans of the cells past those read, after them.
+          let place = 0;
+          let past = 0;
           const cells: EditorNode[] = [];
           for (const cell of child.children) {
             if (cell.kind !== "element" || (cell.tag !== "td" && cell.tag !== "th")) continue;
-            width += spanOf(cell.attrs.colspan, CELLS_READ);
-            if (seen > ROWS_READ || cells.length >= CELLS_READ) continue;
+            const across = spanOf(cell.attrs.colspan, CELLS_READ);
+            if (seen > ROWS_READ || cells.length >= CELLS_READ) {
+              past += across;
+              continue;
+            }
+            const down = spanOf(cell.attrs.rowspan, L.maxProseTableRows + 1);
+            while ((takenTo[place] ?? 0) >= seen) place += 1;
+            for (let i = 0; i < across; i += 1) takenTo[place + i] = Math.max(takenTo[place + i] ?? 0, seen + down - 1);
+            place += across;
             const inside = newContainer();
             this.children(cell.children, { ...this.marks(cell, styleOf(cell), cellCtx), nested: true }, inside);
             this.flush(inside);
             cells.push({
               type: "tableCell",
-              attrs: { colspan: spanOf(cell.attrs.colspan, L.maxProseTableColumns + 1), rowspan: spanOf(cell.attrs.rowspan, L.maxProseTableRows + 1) },
+              attrs: { colspan: across, rowspan: down },
               content: inside.blocks.length > 0 ? inside.blocks : [{ type: "paragraph" }],
             });
           }
+          // A row's places taken from above, past its own cells, were counted in the row they came from.
+          const width = place + past;
           widest = Math.max(widest, width);
           if (cells.length > 0) rows.push({ type: "tableRow", content: cells });
         }
       }
     };
     readRows(element);
+    // Every row is counted, so a table longer than the rows read says its rows; how wide the rows not read would be
+    // drawn is not known, so its width is said only when every row was read.
+    if (seen > ROWS_READ) throw new Stop({ limit: "rows", count: seen - 1, max: L.maxProseTableRows });
     if (widest > L.maxProseTableColumns) throw new Stop({ limit: "columns", count: widest, max: L.maxProseTableColumns });
     if (seen - 1 > L.maxProseTableRows) throw new Stop({ limit: "rows", count: seen - 1, max: L.maxProseTableRows });
     this.flush(caption);
@@ -996,7 +1027,7 @@ function linksIn(prose: Prose): number {
 /** Where a paste goes in a field, and what is said about it. `room` is given only in a Text's words. */
 export function planPaste(read: PasteRead, field: PasteField, room: PasteRoom | null): PastePlan {
   const cap = field.cap ?? capOf(field.line);
-  const notMade = (refusal: Refusal | null): PastePlan => ({ source: read.source, into: [], texts: [], kept: [], leftOut: [], words: null, refusal, nothing: refusal === null });
+  const notMade = (refusal: PasteRefusal | null): PastePlan => ({ source: read.source, into: [], texts: [], kept: [], leftOut: [], words: null, refusal, nothing: refusal === null });
   // Reading stopped: past what any field holds (said with the field's own limit), or built too deep to read.
   if (read.refusal) return notMade(read.refusal.limit === "chars" ? { ...read.refusal, max: Math.min(read.refusal.max, cap) } : read.refusal);
   if (read.stopped) return notMade(null);

@@ -28,7 +28,7 @@ import { PASTE_WORDS } from "@/lib/courses/weekEditor/words/paste";
 import { FIELD_WORDS, LIMIT_WORDS, LINK_WORDS, TABLE_WORDS, TOOLBAR_WORDS } from "@/lib/courses/weekEditor/words/text";
 import { clearPasted, markPasted } from "./pastedTogether";
 import type { Node as EditorDoc } from "@tiptap/pm/model";
-import { inTableCell, PASTE_EVENT, PASTE_UNDO_EVENT, pasteExtension, pastedSlice, pasteInto, refusingRedoTo, type PasteDetail } from "./pastePlugin";
+import { inTableCell, PASTE_EVENT, PASTE_UNDO_EVENT, pasteExtension, pastedSlice, pasteInto, refusingRedoTo, undoesPaste, type PasteDetail } from "./pastePlugin";
 import { LIMIT_EVENT, LINK_KEY_EVENT, proseExtensions, TOOLBAR_KEY_EVENT, VALUE_META, type ProseClasses } from "./proseSchema";
 import styles from "./ProseSlot.module.css";
 import pasteStyles from "./paste.module.css";
@@ -204,19 +204,20 @@ export default function ProseSlot(
       enableInputRules: false,
       enablePasteRules: false,
       editorProps: { attributes: attributesOf(label, line, className, value.length === 0 ? placeholder : undefined, describedBy) },
-      onUpdate: ({ editor: typed }) => {
+      onUpdate: ({ editor: typed, transaction }) => {
         // A change was taken: the line about the last one not taken has done its work, and so has the line after a paste.
         setNotTaken(null);
         setNotice(null);
         const doc = typed.getJSON() as EditorNode;
         const next = props.line ? runsOut(doc, cap) : proseOut(doc, cap);
         const key = JSON.stringify(next);
-        // Any change ends the paste's own undo. One that takes the field's words back to just before a paste that made
-        // new texts (the browser's own Undo) takes the texts away too, as the line's Undo does.
+        // Any change ends the paste's own undo. The editor's own undo taking the field's words back to just before a
+        // paste that made new texts (the browser's Edit menu) takes the texts away too, as the line's Undo does; any
+        // other change that leaves the same words (everything chosen and deleted, a cut) is an edit, and they stay.
         const pasted = pastedTexts.current;
         pastedTexts.current = null;
         pasteUndo.current = null;
-        if (pasted && pasted.blocks === blocksNow.current && typed.state.doc.eq(pasted.before)) {
+        if (pasted && pasted.blocks === blocksNow.current && undoesPaste(transaction, typed.state.doc, pasted.before)) {
           sent.current = key;
           pasted.putBack();
           return;
@@ -326,7 +327,8 @@ export default function ProseSlot(
       splitting ? pasteRoomOf(splitting.blocks, splitting.blockId) : null,
     );
     if (plan.refusal) {
-      setNotTaken(refusalWords(plan.refusal));
+      // Refused before it was read to its end: more than the most, with no count, since how much it would make is not known.
+      setNotTaken(plan.refusal.moreThan ? PASTE_WORDS.moreChars(plan.refusal.max) : refusalWords(plan.refusal));
       return;
     }
     if (plan.nothing) {

@@ -64,7 +64,7 @@ const PP = await loadTs(join("features", "courses", "weekEditor", "pastePlugin.t
 const MemberProse = (await loadTs(join("features", "courses", "weekBlocks", "Prose.tsx"))).default;
 const { getSchema } = await import("@tiptap/react");
 const { Fragment, Node: PMNode, Slice } = await import("@tiptap/pm/model");
-const { EditorState, TextSelection } = await import("@tiptap/pm/state");
+const { AllSelection, EditorState, TextSelection } = await import("@tiptap/pm/state");
 const { closeHistory, history, redo, undo } = await import("@tiptap/pm/history");
 const { handlePaste: tablePaste } = await import("@tiptap/pm/tables");
 const CodeBlock = (await import("@tiptap/extension-code-block")).default;
@@ -542,6 +542,38 @@ describe("4. in the editor: put in where the cursor is, one step of the history"
     assert.ok(state.doc.eq(again), "a later paste, not taken back whole, is redone as any change");
   });
 
+  test("only the editor's own undo back to the words before a paste that made texts takes the paste back; choosing everything and deleting it, a cut, or a paste over the pasted words is an edit, and the texts stay", () => {
+    const [plugin] = PP.pasteExtension().config.addProseMirrorPlugins.call({});
+    // An empty Text, and a paste into it that puts words in the field and makes texts.
+    let state = EditorState.create({ schema: PROSE, doc: PMNode.fromJSON(PROSE, D.proseToEditor([])), plugins: [history(), plugin] });
+    state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 1)));
+    const before = state.doc;
+    const plan = M.planPaste(read("google-docs.html"), TEXT, ROOM);
+    assert.ok(plan.into.length > 0 && plan.texts.length > 0, "a paste that puts words in and makes texts");
+    const pasted = state.apply(PP.pasteInto(state, PP.pastedSlice(state.schema, D.proseToEditor(plan.into))));
+    const all = pasted.apply(pasted.tr.setSelection(new AllSelection(pasted.doc)));
+    // Everything chosen and deleted (a cut is the same change), and a paste over it that puts no words in.
+    for (const [how, tr] of [
+      ["chosen and deleted", all.tr.deleteSelection()],
+      ["a paste over the pasted words", PP.pasteInto(all, null)],
+    ]) {
+      const after = all.apply(tr);
+      assert.ok(after.doc.eq(before), `${how}: the field's words are as they were before the paste`);
+      assert.equal(PP.undoesPaste(tr, after.doc, before), false, `${how}: an edit, so the texts the paste made stay`);
+    }
+    // The editor's own undo (the Edit menu's, or its command) back to the same words: the paste taken back whole.
+    let undoing = null;
+    undo(pasted, (tr) => (undoing = tr));
+    const undone = pasted.apply(undoing);
+    assert.ok(undone.doc.eq(before));
+    assert.equal(PP.undoesPaste(undoing, undone.doc, before), true);
+    // And the editor's own undo that lands anywhere else is not the paste taken back.
+    const typed = pasted.apply(closeHistory(pasted.tr.insertText("!", 2)));
+    let back = null;
+    undo(typed, (tr) => (back = tr));
+    assert.equal(PP.undoesPaste(back, typed.apply(back).doc, before), false);
+  });
+
   test("the line is said from the field's own words once the editor has taken the paste: in a list's item or a block of code it never says more than the field holds", () => {
     const places = [
       ["a paragraph", [{ type: "p", runs: [{ text: "Words here" }] }], 11],
@@ -605,6 +637,23 @@ describe("4. in the editor: put in where the cursor is, one step of the history"
     assert.match(code.text, /^ {12}return True$/m);
     // Read as a document instead, the same clipboard would have lost it: its lines would be paragraphs, their spaces folded.
     assert.ok(!M.planPaste(M.readPastedHtml(clip["text/html"]), TEXT, ROOM).into.some((p) => p.type === "code"));
+  });
+
+  test("a code editor's mark that names no language the way a code editor writes it is read like any other paste, and nothing throws", () => {
+    const clip = JSON.parse(fixture("code-editor.json"));
+    const [plugin] = PP.pasteExtension().config.addProseMirrorPlugins.call({});
+    const eventOf = (mark) => ({ clipboardData: { getData: (type) => ({ ...clip, "vscode-editor-data": mark })[type] ?? "" } });
+    const fresh = () => viewOf(startOf(PROSE, D.proseToEditor([{ type: "p", runs: [{ text: "Before" }] }]), 7));
+    for (const mark of ["not JSON", "{", "null", "[]", "{}", '{"mode":""}']) {
+      const view = fresh();
+      let taken;
+      assert.doesNotThrow(() => (taken = plugin.props.handlePaste(view, eventOf(mark))), mark);
+      assert.equal(taken, true, `${mark}: taken by the field`);
+      assert.deepEqual(view.said, [{ html: clip["text/html"] }], `${mark}: read by the field like any paste`);
+    }
+    // Left to the editor, the code block's own reading of such a mark throws: what this keeps it from.
+    const [own] = CodeBlock.config.addProseMirrorPlugins.call({ name: "codeBlock", type: PROSE.nodes.codeBlock, options: {}, editor: { isActive: () => false } });
+    assert.throws(() => own.props.handlePaste(fresh(), eventOf("not JSON")), SyntaxError);
   });
 
   test("cells copied from a spreadsheet and pasted into a table's cell are left to the table, which spreads them across its cells", () => {
@@ -781,6 +830,12 @@ describe("6. where it is wired", () => {
     assert.match(slot, /const NOTICE_STAYS_MS = 60_000;/);
     assert.match(slot, /if \(noticeRef\.current\?\.contains\(document\.activeElement\)\) return;/, "never while it has the focus");
     assert.match(slot, /setNotTaken\(null\);\s*setNotice\(null\);/, "the next change takes the line away");
+    // Only the editor's own undo back to the words before a paste that made texts takes the texts away.
+    assert.match(slot, /onUpdate: \(\{ editor: typed, transaction \}\) =>/);
+    assert.match(slot, /pasted\.blocks === blocksNow\.current && undoesPaste\(transaction, typed\.state\.doc, pasted\.before\)\) \{/);
+    assert.doesNotMatch(slot, /\.eq\(pasted\.before\)/, "never the words alone");
+    // A paste refused before it was read to its end says only that it is more than the most.
+    assert.match(slot, /setNotTaken\(plan\.refusal\.moreThan \? PASTE_WORDS\.moreChars\(plan\.refusal\.max\) : refusalWords\(plan\.refusal\)\);/);
   });
 
   test("a Text hands its words the split, and draws the Texts one paste made as one selection", () => {
@@ -920,6 +975,9 @@ describe("7. a hostile paste: from the clipboard to what is stored and drawn", (
       marks: (k) => `<meta charset="utf-8"><p>${"<b>a</b> <i>b</i> ".repeat(5_550 * k)}</p>`,
       // The same, a word bold and a space by turns: the reader of weeks joins each pair, and here they are joined as read.
       pairs: (k) => `<meta charset="utf-8"><p>${"<b>a</b> ".repeat(11_100 * k)}</p>`,
+      // Tables of 61 rows of eight cells each spanning down every row after it: each row is drawn eight places
+      // further right than the one above, 488 wide, some 30,000 cells from about 11 KB of HTML. A megabyte of them.
+      spansDown: (k) => `<meta charset="utf-8">${`<table>${`<tr>${'<td rowspan="61"></td>'.repeat(8)}</tr>`.repeat(61)}</table>`.repeat(9 * k)}`,
     };
     const plan = (html, field) => M.planPaste(M.readPastedHtml(html), field, field === TEXT ? ROOM : null);
     for (const [name, shape] of Object.entries(shapes)) {
@@ -934,10 +992,30 @@ describe("7. a hostile paste: from the clipboard to what is stored and drawn", (
       const tenth = costOf(() => plan(shape(1), TEXT));
       assertCostInStep({ ...costOf(() => plan(html, TEXT)), tenth }, 1000, 30, `${name}, read into a Text's words`);
     }
-    // The two the field refused only after reading them in full are refused as they are read, with the field's own limit line.
-    assert.deepEqual(plan(shapes.wideThenLong(10), TEXT).refusal, { limit: "columns", count: 10_000, max: L.maxProseTableColumns });
-    assert.deepEqual(plan(shapes.marks(10), TEXT).refusal, { limit: "chars", count: L.proseChars + L.textHeading + 1, max: L.proseChars });
+    // The ones the field refused only after reading them in full are refused as they are read, with the field's own
+    // limit. A table longer than the rows read says its rows, every one counted (how wide the rows not read would be
+    // drawn is not known); words past the most say only that they are more than it, because reading stopped there.
+    assert.deepEqual(plan(shapes.wideThenLong(10), TEXT).refusal, { limit: "rows", count: 7_500, max: L.maxProseTableRows });
+    assert.deepEqual(plan(shapes.marks(10), TEXT).refusal, { limit: "chars", count: L.proseChars + L.textHeading + 1, max: L.proseChars, moreThan: true });
     assert.equal(plan(shapes.marks(10), ONE_LINE).refusal.max, L.inlineChars, "the most said is the field's own");
+    // A paste short enough to be read to its end is refused by the field as it takes it, with its true count.
+    const short = plan(`<meta charset="utf-8"><p>${"word ".repeat(1_700)}</p>`, TEXT);
+    assert.equal(short.refusal, null, "read to its end");
+    assert.deepEqual(D.refusedBy(none, D.measureProse(short.into), caps), { limit: "chars", count: 1_700 * 5 - 1, max: L.proseChars }, "every character, spaces too");
+    // Cells that span down are drawn as the converter draws them, and the table is refused before any of it is built.
+    const spanning = shapes.spansDown(1).slice(0, shapes.spansDown(1).indexOf("</table>") + "</table>".length);
+    assert.deepEqual(plan(spanning, TEXT).refusal, { limit: "columns", count: 488, max: L.maxProseTableColumns });
+    const stair = (n) => `<meta charset="utf-8"><table>${'<tr><td rowspan="61">x</td></tr>'.repeat(n)}</table>`;
+    const drawn = plan(stair(L.maxProseTableColumns), TEXT);
+    assert.equal(drawn.refusal, null, "each row one place further right: as wide as a week's table holds, it fits");
+    assert.equal(drawn.into.find((block) => block.type === "table")?.header.length, L.maxProseTableColumns, "and is drawn that wide");
+    assert.deepEqual(plan(stair(L.maxProseTableColumns + 1), TEXT).refusal, { limit: "columns", count: L.maxProseTableColumns + 1, max: L.maxProseTableColumns });
+    // The most a table that fits can be drawn from its HTML: one cell spanning seven places down every row and a cell
+    // of each row's own, 488 cells from about a kilobyte. A megabyte of them is built in full, in time that grows with it.
+    const densest = (k) => `<meta charset="utf-8">${`<table><tr><td colspan="7" rowspan="61"></td><td></td></tr>${"<tr><td></td></tr>".repeat(60)}</table>`.repeat(90 * k)}`;
+    assert.equal(plan(densest(1), TEXT).into.filter((block) => block.type === "table").length > 0, true);
+    assert.deepEqual(M.readPastedHtml(densest(1)).pieces[0].prose[0].header.length, L.maxProseTableColumns);
+    assertCostInStep({ ...costOf(() => plan(densest(10), TEXT)), tenth: costOf(() => plan(densest(1), TEXT)) }, 1000, 30, "the densest tables that fit");
     // Rows are counted as the converter reads them: a row with no cell is not one, so it cannot make a table too long.
     const fits = `<meta charset="utf-8"><table>${"<tr><td>a</td></tr>".repeat(L.maxProseTableRows + 1)}${"<tr></tr>".repeat(5)}</table>`;
     assert.equal(plan(fits, TEXT).refusal, null, "a header and the most rows a week's table holds, with empty rows between, fit");

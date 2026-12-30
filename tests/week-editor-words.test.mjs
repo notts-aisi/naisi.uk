@@ -419,7 +419,7 @@ describe("2b. a change not taken at a limit says so at that moment, and what was
     assert.match(source, /<div id=\{nearId\}>/);
     assert.match(source, /slot\.addEventListener\(LIMIT_EVENT, refused\);/);
     // A change taken clears the line.
-    assert.match(source, /onUpdate: \(\{ editor: typed \}\) => \{\s*\/\/[^\n]*\n\s*setNotTaken\(null\);/);
+    assert.match(source, /onUpdate: \(\{ editor: typed, transaction \}\) => \{\s*\/\/[^\n]*\n\s*setNotTaken\(null\);/);
   });
 });
 
