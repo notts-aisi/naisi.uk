@@ -2,8 +2,9 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { COURSE_FIELD_LIMITS } from "@/lib/firestore/courses";
 import { dayBeforeWords } from "@/lib/courses/weekBlocks/markdownWrite";
-import type { WeekBlock, WeekItem } from "@/lib/courses/weekBlocks/model";
+import { allBlocks, blockLabel, type WeekBlock, type WeekItem, type WrittenAnswerBlock } from "@/lib/courses/weekBlocks/model";
 import { packHolders } from "@/lib/courses/weekEdit/counts";
+import { holdsAny, wordsElsewhere } from "@/lib/courses/weekWork/versions";
 import { MAX_PASTE_CHARS, readPastedWeek, type PastedWeek } from "@/lib/courses/weekBlocks/paste";
 import {
   WHO_CHOOSES_REFUSAL,
@@ -75,9 +76,62 @@ export function readPasteAgainst(sent: Pick<PasteBody, "markdown" | "whoChooses"
 }
 
 /**
+ * WHAT PEOPLE WROTE WHERE A WRITTEN ANSWER NO LONGER ASKS. A save of the
+ * whole week (a paste, a group's copy, a restore) can move where an answer
+ * asks for words: one box to labelled boxes or back, a labelled box dropped,
+ * or labelled boxes brought back under new ids (a paste mints fresh ids for
+ * boxes the stored week no longer holds). A person whose row holds words
+ * anywhere the answer as saved does not ask (`wordsElsewhere`), a draft or a
+ * sent answer, is counted ONCE for that answer, under one item named for it
+ * (`answerBox`, the answer's own id), so the question each save already asks
+ * counts them and "… with N answers" stays true. The words are kept: the
+ * written answer's route keeps them as an earlier version at the person's
+ * next save, and shows them to them.
+ */
+function writtenAnswersIn(blocks: readonly WeekBlock[]): WrittenAnswerBlock[] {
+  return allBlocks(blocks).filter((block): block is WrittenAnswerBlock => block.type === "writtenAnswer");
+}
+
+/** A written answer, as the list of what a save takes out names the words people wrote where it no longer asks. */
+const ELSEWHERE_IN = (label: string) => `${label} (in a box it no longer has)`;
+
+/**
+ * `answersOnRemoved` with the written answers of `after` (the week as the save
+ * would leave it) counted too, and an item added to `removed` for each one
+ * somebody has written in where it no longer asks.
+ */
+export async function answersTakenOut(
+  db: Firestore,
+  runId: string,
+  weekId: string,
+  removed: WeekItem[],
+  after: readonly WeekBlock[],
+  owners: ReadonlySet<string> | null = null,
+): Promise<Map<string, number>> {
+  const counts = await answersOnRemoved(db, runId, weekId, removed, owners, after);
+  for (const block of writtenAnswersIn(after)) {
+    if ((counts.get(block.id) ?? 0) > 0) removed.push({ id: block.id, kind: "answerBox", label: ELSEWHERE_IN(blockLabel(block)) });
+  }
+  return counts;
+}
+
+/**
+ * What a save's record counts as taken out (`takenOut`, which picks the
+ * notice's words), and what the paste's comparison line says is kept with
+ * the people who wrote it: the answers on the items it takes out, leaving out
+ * what people wrote where a written answer that stays no longer asks, which
+ * the record has never counted, so a notice says what it said.
+ */
+export function answersOnRemovedItems(removed: readonly WeekItem[], counts: ReadonlyMap<string, number>): number {
+  return removed.filter((item) => item.kind !== "answerBox").reduce((sum, item) => sum + (counts.get(item.id) ?? 0), 0);
+}
+
+/**
  * The answers on the items a paste takes out, by item id: ticks and ratings
  * (`courseProgress`), written answers and reflections (`courseExerciseResponses`,
  * this week's), and facilitators' notes on a source (`courseMaterialNotes`).
+ * With `after`, also, by a written answer's id, each person whose row holds
+ * words where that answer as saved no longer asks (`answersTakenOut`).
  *
  * `owners` narrows the count to the answers of the people who read the week
  * being pasted: null for the run's own week (every row of the run, which can
@@ -86,7 +140,7 @@ export function readPasteAgainst(sent: Pick<PasteBody, "markdown" | "whoChooses"
  * paste changes nothing anybody else reads.
  *
  * Each read is equality on the run alone, filtered here, so no read needs a
- * composite index. Nothing is read when nothing goes.
+ * composite index. Nothing is read when nothing goes and no answer stays.
  */
 export async function answersOnRemoved(
   db: Firestore,
@@ -94,10 +148,13 @@ export async function answersOnRemoved(
   weekId: string,
   removed: readonly WeekItem[],
   owners: ReadonlySet<string> | null = null,
+  after: readonly WeekBlock[] | null = null,
 ): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
   const ids = new Set(removed.map((item) => item.id));
-  if (ids.size === 0) return counts;
+  // Where each written answer that stays asks for words: its boxes' ids, none for one box.
+  const asks = new Map(writtenAnswersIn(after ?? []).map((block) => [block.id, block.boxes.map((box) => box.id)] as const));
+  if (ids.size === 0 && asks.size === 0) return counts;
   const counted = (row: Record<string, unknown> | undefined) =>
     owners === null || (typeof row?.uid === "string" && owners.has(row.uid));
   const add = (id: unknown) => {
@@ -114,7 +171,11 @@ export async function answersOnRemoved(
   }
   for (const doc of responses.docs) {
     const row = doc.data();
-    if (row?.weekId === weekId && counted(row)) add(row.exerciseId);
+    if (row?.weekId !== weekId || !counted(row)) continue;
+    add(row.exerciseId);
+    // A written answer that stays: once for the person, when anything they wrote sits where it no longer asks.
+    const asked = typeof row.exerciseId === "string" ? asks.get(row.exerciseId) : undefined;
+    if (asked && holdsAny(wordsElsewhere(row, asked))) counts.set(row.exerciseId, (counts.get(row.exerciseId) ?? 0) + 1);
   }
   for (const doc of notes.docs) {
     const row = doc.data();

@@ -305,10 +305,17 @@ export function makeDb(seed = {}, options = {}) {
     if (docs.has(path)) throw Object.assign(new Error(`ALREADY_EXISTS: ${path}`), { code: 6 });
     put(path, resolve(data, undefined));
   };
-  /** A merge keeps what the patch does not name, map by map. */
+  /**
+   * A merge keeps what the patch does not name, map by map. An EMPTY map in
+   * the patch is written as the field, replacing every key stored under it,
+   * as Firestore does ("If your input sets any field to an empty map, all
+   * nested fields are overwritten"): a merge that names no key inside a map
+   * does not leave the stored map as it was.
+   */
   const mergeInto = (target, patch) => {
     for (const [key, value] of Object.entries(patch)) {
       if (isSentinel(value, "delete")) delete target[key];
+      else if (isMap(value) && typeof value.__sentinel !== "string" && Object.keys(value).length === 0) target[key] = {};
       else if (isMap(value) && typeof value.__sentinel !== "string") {
         if (!isMap(target[key])) target[key] = {};
         mergeInto(target[key], value);

@@ -211,8 +211,9 @@ export function useSeeAsStore(runId: string, weekNumber: number, predictions: Pr
 
   const writes = useMemo<MemberWrites>(() => {
     const now = () => new Date().toISOString();
+    // `keptShapes` is always empty here: "See it as" starts from nobody's rows and the week cannot change under it, so no words are ever kept from before a box changed.
     const written = (row: ExerciseResponseWire | undefined): WrittenAnswerWire =>
-      row?.written ?? { boxes: null, words: 0, firstSentAt: null, sentAt: null, editedAt: null, savedAt: null, opened: null, reopened: null, feedback: null };
+      row?.written ?? { boxes: null, words: 0, firstSentAt: null, sentAt: null, editedAt: null, savedAt: null, opened: null, reopened: null, feedback: null, keptShapes: [] };
     return {
       keeps: false,
       putReflection: async (args) => heldRow(args.weekId, args.promptId, { kind: "reflection", text: args.text, savedAt: now() }),

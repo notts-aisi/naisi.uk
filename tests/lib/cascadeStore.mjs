@@ -128,8 +128,9 @@ export function makeCascadeDb(seed = {}) {
       }
     } else if (value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date) && typeof value.toMillis !== "function") {
       // A merge goes into a map field by field, so its sentinels are applied
-      // where they sit and what the patch does not name is kept.
-      if (!node[key] || typeof node[key] !== "object" || Array.isArray(node[key])) node[key] = {};
+      // where they sit and what the patch does not name is kept. An empty map
+      // is written as the field, replacing what was under it, as Firestore does.
+      if (!node[key] || typeof node[key] !== "object" || Array.isArray(node[key]) || Object.keys(value).length === 0) node[key] = {};
       for (const [inner, innerValue] of Object.entries(value)) setPath(node[key], inner, innerValue);
     } else {
       node[key] = resolve(value);

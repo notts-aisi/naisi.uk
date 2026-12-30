@@ -205,9 +205,10 @@ export async function readSaveWork(db: Firestore, runId: string, weekId: string,
 
 /**
  * What people have written in some written answers of the week, read INSIDE
- * a save's transaction (`tx`), for the one check where a word typed after the
- * question was worked out would be lost: a written answer changed between
- * one box and labelled boxes (`writtenAnswerReshaped`). One query per answer,
+ * a save's transaction (`tx`), for the one check that reads words typed
+ * after the question was worked out: a written answer changed between one
+ * box and labelled boxes, which the Save refuses once anybody has written in
+ * it (`writtenAnswerReshaped`). One query per answer,
  * on the run and the answer's id, filtered here to the week; nothing is read
  * when no answer is asked about. A word that lands meanwhile makes the
  * transaction run again, or is read. Sets of people; never whose words.

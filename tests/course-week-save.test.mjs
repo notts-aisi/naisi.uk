@@ -50,7 +50,10 @@
  *     left in it, and a session that no longer pairs people each ask first;
  *     a written answer somebody wrote in never changes between one box and
  *     labelled boxes; the member's own pick and case show until the yes, stay
- *     stored, and show again after a restore.
+ *     stored, and show again after a restore. A labelled box taken out after
+ *     the yes keeps the words written in it, even when the person then
+ *     empties every box left: kept as an earlier version, and drawn above the
+ *     box for them.
  * 13. Minutes and a section's Due: what a Save stores is settled (a
  *     section's time follows its blocks' minutes, said in the paste's words;
  *     an answer takes its section's Due); a sent answer's rule never changes,
@@ -79,12 +82,17 @@ const R = {
   tell: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "tell"),
   paste: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "blocks"),
   settings: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "settings"),
+  // The written answer's own save, and its writer's own read: what a person does after a Save.
+  answer: await courseRoute("runs", "[runId]", "written-answers", "[answerId]"),
+  mine: await courseRoute("runs", "[runId]", "my-exercises"),
 };
 const { settingsFingerprint } = await loadTs(join("lib", "courses", "weekSettings", "model.ts"));
 const { weekItems } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
 const { EDIT_REFUSAL, HISTORY_WORDS, LOCK_WORDS, NOTICE_LETTERS, RESTORE_WORDS, SAVE_WORDS, TELL_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
 const { TITLE_EMPTY } = await loadTs(join("lib", "courses", "weekSettings", "words.ts"));
 const { saveMarkOf } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
+// What the written answer's card draws above the box, from its writer's own row.
+const { wordsBeforeTheChange } = await loadTs(join("features", "courses", "weekBlocks", "WrittenAnswerCard.tsx"));
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -1305,6 +1313,58 @@ describe("12. a Save asks before anything a person made would stop being shown w
     const saved = await save("zach", move, { extra: { confirmTakesOut: asked.body.confirm } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.deepEqual(workRows(), rows, "Farah's words, both boxes, kept on Farah's answer's row");
+  });
+
+  test("a labelled box taken out after the yes: the words in it are counted in the question, and kept and shown when the person then empties every box left", async () => {
+    const doc = stored();
+    const wa = blockIn(doc.blocks, "wa-1");
+    wa.boxes = [
+      { id: "wb-1", label: "Your number", hint: "" },
+      { id: "wb-2", label: "Your reasons", hint: "" },
+    ];
+    wa.words = null;
+    world.db.seed(W3, doc);
+    const ROW = `courseExerciseResponses/${RUN.agi}__farah__w03__wa-1`;
+    // Farah's draft in both boxes, never sent; the clock is before Group B's session, so no other line keeps a version.
+    const { text: _oneBox, ...answer } = world.db.read(ROW);
+    world.db.seed(ROW, { ...answer, words: 4, boxes: { "wb-1": "Sixty percent.", "wb-2": "Three reasons." }, firstSentAt: null, submittedAt: null });
+    const dropBox = (held) => {
+      blockIn(held.blocks, "wa-1").boxes.splice(1, 1);
+    };
+
+    const asked = await save("zach", dropBox);
+    assert.equal(asked.status, 409, JSON.stringify(asked.body));
+    assert.deepEqual(
+      asked.body.takesOut.map((row) => [row.blockId, row.change, row.people]),
+      [["wa-1", "items", 1]],
+      "the question counts Farah's words in the box taken out",
+    );
+    const saved = await save("zach", dropBox, { extra: { confirmTakesOut: asked.body.confirm } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(blockIn(stored().blocks, "wa-1").boxes.map((box) => box.id), ["wb-1"]);
+    assert.equal(world.db.read(ROW).boxes["wb-2"], "Three reasons.", "the Save writes nobody's row");
+
+    // Farah empties every box the answer still asks for.
+    const emptied = await ask("farah", R.answer.PUT, { runId: RUN.agi, answerId: "wa-1" }, { body: { weekId: "w03", boxes: { "wb-1": "" } } });
+    assert.equal(emptied.status, 200, JSON.stringify(emptied.body));
+    const row = world.db.read(ROW);
+    assert.ok(row, "Farah's row is still stored");
+    const kept = (row.earlierVersions ?? []).find((version) => (version.reasons ?? []).includes("shape"));
+    assert.ok(kept, `no version kept because the block changed:\n${JSON.stringify(row, null, 2)}`);
+    assert.equal(kept.boxes?.["wb-2"], "Three reasons.", "the words of the box taken out are kept");
+
+    // Shown above the box: what Farah's own read hands the card, and what the card draws from it.
+    const mine = await ask("farah", R.mine.GET, { runId: RUN.agi }, { query: "?week=3" });
+    assert.equal(mine.status, 200, JSON.stringify(mine.body));
+    const own = mine.body.responses.find((each) => each.exerciseId === "wa-1");
+    assert.ok(own?.written?.keptShapes?.some((version) => version.boxes?.["wb-2"] === "Three reasons."), "Farah's own read carries the kept words");
+    const drawn = wordsBeforeTheChange(blockIn(stored().blocks, "wa-1"), own, own);
+    // First the words where the answer no longer asks; then, for the box left empty, the words that same version kept of it.
+    assert.deepEqual(
+      drawn.map((each) => each.boxes),
+      [{ "wb-2": "Three reasons." }, { "wb-1": "Sixty percent." }],
+      "the card draws the box taken out's words above the box",
+    );
   });
 
   test("a written answer in one box turned into labelled boxes once somebody wrote in it is refused in words that say what to do; before anybody has, it saves", async () => {

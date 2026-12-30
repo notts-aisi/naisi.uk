@@ -69,6 +69,12 @@ export function overLimitWords(words: number, limit: number, alreadySent: boolea
 
 export const WRITTEN_ANSWER = "Written answer";
 export const YOUR_ANSWER = "Your answer";
+/**
+ * Above the box of an answer whose question now asks for it in another
+ * shape (one box, or labelled boxes): what its writer wrote in the shape
+ * before, read only, with when it was saved.
+ */
+export const WRITTEN_BEFORE_THE_BOXES_CHANGED = "What you wrote before this answer’s boxes changed";
 export const DRAFT = "Draft";
 export const SENT = "Sent";
 export const FEEDBACK = "Feedback";

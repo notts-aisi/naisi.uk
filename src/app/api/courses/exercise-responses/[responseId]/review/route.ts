@@ -10,6 +10,7 @@ import {
 } from "@/lib/firestore/courseEnrolments";
 import {
   EXERCISE_LIMITS,
+  exerciseAnswerFields,
   isOwnBoxResponse,
   normalizeExerciseResponse,
   REVIEW_STATUSES,
@@ -292,8 +293,8 @@ export async function POST(
     weekNumber: weekNumberOf(data, existing.weekId),
     exerciseId: existing.exerciseId,
     responseType: existing.responseType,
-    text: existing.text ?? null,
-    linkUrl: existing.linkUrl ?? null,
+    // The kind the row's type names alone: the other kind's words, kept on the row, go to their writer alone.
+    ...exerciseAnswerFields(existing),
     submittedAt: iso(existing.submittedAt),
     reviewStatus,
     reviewerName,
