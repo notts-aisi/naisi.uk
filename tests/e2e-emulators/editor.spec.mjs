@@ -182,11 +182,19 @@ function pasteWeek() {
 }
 
 /**
- * Holds until the text editor has taken words chosen from the keyboard: its toolbar's Link press is on only while
- * the editor's own choice is not empty, which it reads from the page after the key that made it. A press on the
- * toolbar before then acts on the caret as it was.
+ * Holds until the text editor has taken the words chosen from the keyboard: its own choice, read from the editor
+ * its element carries, is exactly those words (it reads the page's choice after each key that moves it). A press
+ * on the toolbar before then acts on the choice as it was.
  */
-const wordsChosen = (toolbar) => toolbar.getByRole("button", { name: "Link", exact: true, disabled: false }).waitFor({ timeout: WAIT });
+const wordsChosen = async (page, field, words) =>
+  page.waitForFunction(
+    ([el, want]) => {
+      const state = el.editor?.state;
+      return Boolean(state && state.doc.textBetween(state.selection.from, state.selection.to) === want);
+    },
+    [await field.elementHandle(), words],
+    { timeout: WAIT },
+  );
 
 /**
  * Holds until the text editor has taken the caret put at the end of a field's words through the page (it reads
@@ -389,7 +397,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       for (let i = 0; i < "both".length; i += 1) await page.keyboard.press("Shift+ArrowLeft");
       // The text toolbar over the words being typed: a press keeps the words chosen.
       const toolbar = page.getByRole("toolbar", { name: "Text" });
-      await wordsChosen(toolbar);
+      await wordsChosen(page, framing, "both");
       await toolbar.getByRole("button", { name: "Bold", exact: true }).click();
       await framing.locator("strong", { hasText: "both" }).waitFor({ timeout: WAIT });
       await toolbar.getByRole("button", { name: "Link", exact: true }).click();
