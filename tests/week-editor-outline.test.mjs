@@ -33,7 +33,13 @@
  *     intake's reviewer are given today's refusals; a member is sent away. A
  *     week somebody else holds says who and offers Read it; a hold that has
  *     expired, or the reader's own, says neither. A combined form's tab draws
- *     its list as before. Drawing writes nothing.
+ *     its list as before. Drawing writes nothing. Every link's name begins
+ *     with the words drawn on it, then the week, and no two share one; a
+ *     hold by an account that is gone names nobody; an admin is told "No
+ *     plan yet" only where the guide was read; the plan's controls, with a
+ *     break, are drawn only where the route takes them; the head comes
+ *     first, then the weeks, then the course's documents; and the outline
+ *     reads only the locks beside the week documents the tab's loader read.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -52,10 +58,14 @@ import { AGI, COURSE, NOW, ROUND, RUN, makeWeeksTabWorld, weeksTabSeed } from ".
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
 const w = await makeWeeksTabWorld("__weekEditorOutline");
-const { world, draw, tabsPage, loadTs } = w;
+const { world, draw, tabsPage, call, courseRoute, loadTs } = w;
 
 const WeeksTab = await tabsPage("weeks", "page.tsx");
-const { outlineFactsOf } = await loadTs(join("lib", "courses", "weeksTab", "outline.ts"));
+const planRoute = await courseRoute("runs", "[runId]", "week-plan");
+const { planKeyOf } = await loadTs(join("lib", "courses", "weekPlanEdit", "model.ts"));
+const { ADD_A_BREAK, ADD_A_WEEK, WEEK_PLAN_READ_ONLY } = await loadTs(join("lib", "courses", "weekPlanEdit", "words.ts"));
+const { DOCUMENTS_TITLE, WEEKS_TAB } = await loadTs(join("lib", "courses", "weeksTab", "words.ts"));
+const { loadOutline, outlineFactsOf } = await loadTs(join("lib", "courses", "weeksTab", "outline.ts"));
 const { OUTLINE_WORDS, MISSING_SHORT } = await loadTs(join("lib", "courses", "weeksTab", "outlineWords.ts"));
 const { missingOf } = await loadTs(join("lib", "courses", "weekEditor", "missing.ts"));
 const { weekMinutesWords } = await loadTs(join("lib", "courses", "weekEditor", "outline.ts"));
@@ -127,13 +137,26 @@ function rowsOf(html) {
   );
 }
 
-/** A hold on week 1 by `uid`, last kept alive `ago` milliseconds before now. */
-function holdWeekOne(uid, ago) {
-  const at = new Date(NOW.getTime() - ago);
+/** A hold on week 1 by `uid`, last kept alive `ago` milliseconds before `from` (the world's now). */
+function holdWeekOne(uid, ago, from = NOW) {
+  const at = new Date(from.getTime() - ago);
   world.db.seed(`${W1}/editLock/current`, { holderUid: uid, since: at, keptAt: at });
 }
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/** Every link in the outline's list of weeks: its name (`aria-label`) and the words drawn on it. */
+function linksOf(html) {
+  const list = /<ol aria-label="Weeks, in order"[^>]*>([\s\S]*?)<\/ol>/.exec(html);
+  assert.ok(list, "the outline's list is drawn");
+  return [...list[1].matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map((m) => ({
+    name: /aria-label="([^"]*)"/.exec(m[1])?.[1] ?? null,
+    drawn: m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(),
+  }));
+}
+
+/** Week 1's first session (the Spring run's Tuesday group, Tue of its first week, 6pm) is past, week 2's is not. */
+const AFTER_WEEK_ONE = new Date("2027-02-10T12:00:00Z");
 
 // ---------------------------------------------------------------------------
 
@@ -144,17 +167,35 @@ describe("1. each week's row, from its stored week", () => {
   });
 
   test("a draft says its sections and minutes so far, and what it lacks by name in the editor's order", () => {
-    const week = stored({ blocks: [section("pt-a", "One", [reading("s-a", "A first piece", 20)]), section("pt-b", "Two", [reading("s-b", "A second piece", null)])] });
+    const week = stored({ blocks: [section("pt-a", "One", [reading("s-a", "A first piece", null)]), section("pt-b", "Two", [reading("s-b", "A second piece", 20)])] });
     assert.deepEqual(outlineFactsOf(week, true), {
       title: "A made-up week",
       contents: "2 sections · 20 min so far",
       state: "draft",
-      missing: "1 thing missing: minutes in section 2",
+      missing: "1 thing missing: minutes in section 1",
       open: false,
     });
-    const several = stored({ blocks: [section("pt-a", "One", [reading("s-a", "A first piece", 20), reading("s-b", "A second piece", null)]), section("pt-b", "Two", [reading("s-c", "A third piece", null)])] });
-    assert.deepEqual(outlineFactsOf(several, true).missing, "2 things missing: minutes for a reading in section 1, minutes in section 2");
-    assert.equal(outlineFactsOf(several, true).contents, "2 sections · 20 min so far");
+    const several = stored({
+      blocks: [
+        section("pt-a", "One", [reading("s-a", "A first piece", 20), reading("s-b", "A second piece", null)]),
+        section("pt-b", "Two", [reading("s-c", "A third piece", 15)]),
+        section("pt-c", "Three", [reading("s-d", "A fourth piece", null)]),
+      ],
+    });
+    assert.deepEqual(outlineFactsOf(several, true).missing, "2 things missing: minutes for a reading in section 1, minutes in section 3");
+    assert.equal(outlineFactsOf(several, true).contents, "3 sections · 35 min so far");
+  });
+
+  test("a week whose blocks all sit outside any section says No sections yet where the count would be, never 0 sections", () => {
+    const why = { id: "tx-why", type: "text", role: "why", heading: "Why this week", time: "", body: [p("A made-up reason for the week.")] };
+    const top = stored({ blocks: [why] });
+    assert.equal(top.blocks.length, 1, "the week's top block is kept by the store's reader");
+    const facts = outlineFactsOf(top, true);
+    assert.equal(facts.contents, `${OUTLINE_WORDS.noSectionsYet} · ${weekMinutesWords(top.blocks)}`, "the minutes words as they are");
+    assert.equal(facts.contents, "No sections yet · No minutes yet");
+    assert.doesNotMatch(facts.contents, /\b0 sections\b/);
+    // A week with nothing in it keeps its own words.
+    assert.equal(outlineFactsOf(stored({ blocks: [] }), true).contents, OUTLINE_WORDS.nothingInIt);
   });
 
   test("a week whose every block that takes time has minutes says them whole; a section's count is singular for one", () => {
@@ -325,8 +366,8 @@ describe("3. the page, as each reader", () => {
     assert.ok(!rows[0].includes(OUTLINE_WORDS.openToParticipants), "a draft is shut on an intake");
     assert.ok(rows[1].startsWith("Week 2 No title yet Nothing in it"), rows[1]);
     assert.ok(rows[1].includes("For participants Empty"), rows[1]);
-    for (const [n, weekId] of [[1, "w01"], [2, "w02"]]) {
-      assert.match(page.html, new RegExp(`<a href="${escape(editWeekPath(SPRING, weekId))}"[^>]*aria-label="Edit week ${n}"[^>]*>Edit</a>`), `week ${n}`);
+    for (const [weekId, name] of [["w01", `Edit: week 1, ${WEEK_TITLE}`], ["w02", "Edit: week 2"]]) {
+      assert.match(page.html, new RegExp(`<a href="${escape(editWeekPath(SPRING, weekId))}"[^>]*aria-label="${escape(name)}"[^>]*>Edit</a>`), name);
     }
     assert.ok(!page.text.includes(OUTLINE_WORDS.forFacilitators), "no facilitators' column for the lead");
     assert.ok(!page.text.includes(OUTLINE_WORDS.planLoaded) && !page.text.includes(OUTLINE_WORDS.noPlanYet));
@@ -384,23 +425,150 @@ describe("3. the page, as each reader", () => {
     assert.match(name, /Zach/);
     const rows = rowsOf(page.html);
     assert.ok(rows[0].includes(`${name} is editing`), rows[0]);
-    assert.match(page.html, new RegExp(`<a href="${escape(editWeekPath(SPRING, "w01"))}"[^>]*aria-label="Read week 1"[^>]*>Read it</a>`));
-    assert.ok(!page.html.includes('aria-label="Edit week 1"'), "no Edit while somebody else has it open");
-    assert.ok(page.html.includes('aria-label="Edit week 2"'), "week 2 is free");
+    assert.match(page.html, new RegExp(`<a href="${escape(editWeekPath(SPRING, "w01"))}"[^>]*aria-label="${escape(`Read it: week 1, ${WEEK_TITLE}`)}"[^>]*>Read it</a>`));
+    assert.ok(!page.html.includes(`aria-label="Edit: week 1, ${WEEK_TITLE}"`), "no Edit while somebody else has it open");
+    assert.ok(page.html.includes('aria-label="Edit: week 2"'), "week 2 is free");
     assert.ok(!rows[1].includes("is editing"));
 
     holdWeekOne("zach", LOCK_TTL_MS + 1_000);
     const expired = await draw("tess", WeeksTab, PARAMS);
     assert.ok(!expired.text.includes("is editing"), "an expired hold holds nothing");
-    assert.ok(expired.html.includes('aria-label="Edit week 1"'));
+    assert.ok(expired.html.includes(`aria-label="Edit: week 1, ${WEEK_TITLE}"`));
 
     holdWeekOne("tess", 10_000);
     const own = await draw("tess", WeeksTab, PARAMS);
     assert.ok(!own.text.includes("is editing"), "the reader's own hold names nobody");
-    assert.ok(own.html.includes('aria-label="Edit week 1"'));
+    assert.ok(own.html.includes(`aria-label="Edit: week 1, ${WEEK_TITLE}"`));
     // The holder sees the other side of it.
     const admin = await draw("zach", WeeksTab, PARAMS);
     assert.ok(rowsOf(admin.html)[0].includes(" is editing"), "the admin is told the lead has it open");
+  });
+
+  test("every link on a week's row is named by the words drawn on it, then the week and its title; no two share a name", async () => {
+    // After week 1's first session, so the admin is offered its review and notes too; the lead holds week 1.
+    mock.timers.setTime(AFTER_WEEK_ONE.getTime());
+    holdWeekOne("tess", 10_000, AFTER_WEEK_ONE);
+    const links = linksOf((await draw("zach", WeeksTab, PARAMS)).html);
+    assert.deepEqual(
+      links.map((link) => link.name),
+      [
+        `${WEEK_TITLE}: week 1`,
+        `Read it: week 1, ${WEEK_TITLE}`,
+        `Review: week 1, ${WEEK_TITLE}`,
+        `Notes: week 1, ${WEEK_TITLE}`,
+        "No title yet: week 2",
+        "Edit: week 2",
+      ],
+    );
+    for (const link of links) assert.ok(link.name.startsWith(`${link.drawn}:`), `"${link.name}" begins with the words drawn on it, "${link.drawn}"`);
+    assert.equal(new Set(links.map((link) => link.name)).size, links.length, "no two links share a name");
+    // A week with no title is named by its number alone, so two untitled weeks are told apart.
+    assert.equal(OUTLINE_WORDS.linkName("Edit", 11, ""), "Edit: week 11");
+    assert.equal(OUTLINE_WORDS.titleLinkName(OUTLINE_WORDS.noTitleYet, 11), "No title yet: week 11");
+  });
+
+  test("a week held by somebody whose account is gone: no name is made up, and Read it is offered while the hold is live", async () => {
+    assert.equal(world.db.read("users/gone-account") ?? null, null, "no such account");
+    holdWeekOne("gone-account", 10_000);
+    const page = await draw("tess", WeeksTab, PARAMS);
+    const rows = rowsOf(page.html);
+    assert.ok(rows[0].includes("Somebody is editing"), rows[0]);
+    assert.ok(!page.text.includes("gone-account"), "the holder's id is drawn nowhere");
+    assert.match(page.html, new RegExp(`<a href="${escape(editWeekPath(SPRING, "w01"))}"[^>]*aria-label="${escape(`Read it: week 1, ${WEEK_TITLE}`)}"[^>]*>Read it</a>`));
+    assert.ok(!page.html.includes(`aria-label="Edit: week 1, ${WEEK_TITLE}"`));
+    holdWeekOne("gone-account", LOCK_TTL_MS + 1_000);
+    const expired = await draw("tess", WeeksTab, PARAMS);
+    assert.ok(!expired.text.includes("is editing"), expired.text);
+    assert.ok(expired.html.includes(`aria-label="Edit: week 1, ${WEEK_TITLE}"`));
+  });
+
+  test("an admin is told No plan yet only where the guide was read; where it was not, the column says nothing of any week", async () => {
+    // Read, and holding no plan for either week.
+    for (const row of rowsOf((await draw("zach", WeeksTab, PARAMS)).html)) {
+      assert.ok(row.includes(`${OUTLINE_WORDS.forFacilitators} ${OUTLINE_WORDS.noPlanYet}`), row);
+    }
+    // Not read: the course is being destroyed, so the guide's reader is refused; and a run that names no course, so it is never asked.
+    for (const [why, path, change] of [
+      ["the course is being destroyed", `courses/${COURSE.agi}`, { destroying: true }],
+      ["the run names no course", `courseRuns/${SPRING}`, { courseId: "" }],
+    ]) {
+      w.reset(outlineSeed());
+      world.db.poke(path, change);
+      world.db.seed(GUIDE_W1_PLAN, { courseId: COURSE.agi, slot: "w01-plan", weekNumber: 1, title: "Session 1: a made-up plan", blocks: [], updatedAt: NOW });
+      const page = await draw("zach", WeeksTab, PARAMS);
+      assert.equal(page.to, null, why);
+      const rows = rowsOf(page.html);
+      assert.equal(rows.length, 2, `${why}: ${page.text}`);
+      for (const row of rows) {
+        for (const words of [OUTLINE_WORDS.forFacilitators, OUTLINE_WORDS.noPlanYet, OUTLINE_WORDS.planLoaded]) assert.ok(!row.includes(words), `${why}: ${row}`);
+      }
+      assert.ok(!page.text.includes(OUTLINE_WORDS.noPlanYet), why);
+      assert.ok(!page.text.includes(OUTLINE_WORDS.facilitatorsForLead), `${why}: an admin is never drawn the lead's line`);
+    }
+  });
+
+  test("the plan's controls on an intake's outline, with a break: each drawn only where its route would take it now", async () => {
+    const runPath = `courseRuns/${SPRING}`;
+    const [first, ...rest] = world.db.read(runPath).weekPlan;
+    world.db.poke(runPath, { weekPlan: [first, { kind: "break", label: "A made-up break" }, ...rest] });
+    for (const who of ["tess", "zach"]) {
+      const page = await draw(who, WeeksTab, PARAMS);
+      const said = rowsOf(page.html);
+      assert.equal(said.length, 2, page.text);
+      assert.match(said[0], /Move down Remove…$/, said[0]);
+      assert.doesNotMatch(said[0], /Move up/);
+      assert.match(said[1], /Move up Remove…$/, said[1]);
+      assert.doesNotMatch(said[1], /Move down/);
+      const breaks = [...page.html.matchAll(/<li class="breakRow">(.*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+      assert.equal(breaks.length, 1, page.text);
+      assert.match(breaks[0], /^Break A made-up break .*Move up Move down Remove…$/, breaks[0]);
+      assert.match(page.html, /aria-label="Move week 1 down"/);
+      // Add a week and Add a break are in the head, above the weeks.
+      const nav = page.html.indexOf('<nav aria-label="Weeks"');
+      for (const words of [ADD_A_WEEK, ADD_A_BREAK]) assert.ok(page.html.indexOf(`>${words}<`) >= 0 && page.html.indexOf(`>${words}<`) < nav, `${who}: ${words}`);
+    }
+    // The route takes what is drawn: week 1 moves down.
+    const moved = await call("tess", planRoute.POST, { runId: SPRING }, { body: { planKey: planKeyOf(world.db.read(runPath).weekPlan), action: "move", index: 0, direction: "down" }, course: true });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    // Groups gone out: no control drawn, the plan's own line says why, and the route refuses the same.
+    world.db.poke(runPath, { allocationPublishedAt: NOW });
+    const gone = await draw("tess", WeeksTab, PARAMS);
+    for (const row of rowsOf(gone.html)) assert.doesNotMatch(row, /Move up|Move down|Remove…/, row);
+    assert.ok(!gone.text.includes(ADD_A_WEEK) && !gone.text.includes(ADD_A_BREAK), gone.text);
+    assert.ok(gone.text.includes(WEEK_PLAN_READ_ONLY), gone.text);
+    const refused = await call("tess", planRoute.POST, { runId: SPRING }, { body: { planKey: planKeyOf(world.db.read(runPath).weekPlan), action: "add-week" }, course: true });
+    assert.deepEqual([refused.status, refused.body.error], [409, WEEK_PLAN_READ_ONLY]);
+  });
+
+  test("the head comes first, then the weeks, then the course's documents; a combined form keeps its documents first", async () => {
+    for (const who of ["tess", "zach"]) {
+      const { html } = await draw(who, WeeksTab, PARAMS);
+      const head = html.search(new RegExp(`<h2[^>]*>${WEEKS_TAB}</h2>`));
+      const weeks = html.indexOf('<nav aria-label="Weeks"');
+      const documents = html.indexOf(DOCUMENTS_TITLE);
+      assert.ok(head >= 0 && weeks > head && documents > weeks, `${who}: head ${head}, weeks ${weeks}, documents ${documents}`);
+    }
+    const combined = (await draw("claudia", WeeksTab, { roundId: ROUND, programmeId: AGI })).html;
+    assert.ok(combined.indexOf(DOCUMENTS_TITLE) >= 0 && combined.indexOf(DOCUMENTS_TITLE) < combined.indexOf("Weeks, in order"), "the combined form's order is as it was");
+  });
+
+  test("the outline reads only each week's lock, beside the week documents the tab's loader read: no week is read twice", async () => {
+    const asked = [];
+    const ref = (path) => ({ path, id: path.split("/").pop(), collection: (name) => ({ doc: (id) => ref(`${path}/${name}/${id}`) }) });
+    const db = {
+      collection: (name) => ({ doc: (id) => ref(`${name}/${id}`) }),
+      getAll: async (...refs) => {
+        asked.push(...refs.map((each) => each.path));
+        return refs.map((each) => ({ id: each.id, exists: false, data: () => undefined }));
+      },
+    };
+    const weekDocs = new Map([["w01", normalizeCourseWeek("w01", world.db.read(W1))]]);
+    const tab = { runId: SPRING, weeks: [{ weekId: "w01", weekNumber: 1 }, { weekId: "w02", weekNumber: 2 }] };
+    const rows = await loadOutline(db, tab, weekDocs, w.sessionFor("tess"), true, NOW);
+    assert.deepEqual(asked, [`courseRuns/${SPRING}/weeks/w01/editLock/current`, `courseRuns/${SPRING}/weeks/w02/editLock/current`]);
+    assert.deepEqual(rows.get("w01"), { ...outlineFactsOf(weekDocs.get("w01"), true), weekId: "w01", weekNumber: 1, editing: null });
+    assert.equal(rows.get("w01").title, WEEK_TITLE, "week 1's row is drawn from the document handed in");
+    assert.deepEqual(rows.get("w02"), { ...outlineFactsOf(null, true), weekId: "w02", weekNumber: 2, editing: null }, "no document handed in: no page");
   });
 
   test("on a phone each row stacks, each column says what it is, and the week's title and Edit are a finger's press", () => {

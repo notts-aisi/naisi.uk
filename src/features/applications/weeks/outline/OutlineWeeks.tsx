@@ -32,18 +32,21 @@ import own from "./outline.module.css";
  * its breaks between, each saying
  *  - the week's number and title ("No title yet" while it has none), a link
  *    to the week's own page on the tab, as the list's row always was, and
- *    under it what is in it ("4 sections · 1 hour 40 min", or "Nothing in
- *    it"), the week's first session, the day to have it ready by and its
- *    owner, and who has it open when somebody else does ("{name} is
- *    editing");
+ *    under it what is in it ("{n} sections · {time}", or "Nothing in it"),
+ *    the week's first session, the day to have it ready by and its owner,
+ *    and who has it open when somebody else does ("{name} is editing");
  *  - For participants: Ready, Draft or Empty, then "Open to participants"
  *    where the one function opens it to them, or what a draft still lacks;
  *  - For facilitators, to an admin: whether the course's guide holds the
- *    week's session plan. The intake's lead is drawn no column, and one line
- *    under the weeks says why;
+ *    week's session plan, and nothing at all while the guide could not be
+ *    read. The intake's lead is drawn no column, and one line under the
+ *    weeks says why;
  *  - Edit, to the week editor, or "Read it" while somebody else has it open
  *    (the editor opens read only then); a week's review and notes where they
  *    open, as on the list; and the plan's Move up, Move down and Remove….
+ *
+ * Each link's name begins with the words drawn on it, then says which week
+ * ("Edit: week {n}, {title}"), so no two links on the tab share a name.
  *
  * Under the weeks: a page left after the plan's last week, Match the plan to
  * the pages, the plan's own line, and where the weeks meet. Add a week and
@@ -73,8 +76,13 @@ export default function OutlineWeeks({
   review: { viewer: "admin" | "lead"; now: Date };
   /** The run's week plan with its controls, or null when it could not be read. */
   plan: WeekPlanView | null;
-  /** For an admin, the week numbers whose session plan the course's guide holds; null for the intake's lead, who is drawn no column. */
-  planWeeks: ReadonlySet<number> | null;
+  /**
+   * For an admin, the week numbers whose session plan the course's guide
+   * holds, or "not read" when the guide could not be read (the column then
+   * says nothing of any week); null for the intake's lead, who is drawn no
+   * column.
+   */
+  planWeeks: ReadonlySet<number> | "not read" | null;
 }) {
   const facilitators = planWeeks !== null;
   const rowClass = facilitators ? own.row : `${own.row} ${own.rowLead}`;
@@ -86,6 +94,7 @@ export default function OutlineWeeks({
     const editing = row.editing;
     const started = week.firstStartsAt !== null && week.firstStartsAt.getTime() <= review.now.getTime();
     const readyBy = readyByWords(week.readyBy);
+    const name = (drawn: string) => OUTLINE_WORDS.linkName(drawn, week.weekNumber, row.title);
     return (
       <li key={week.weekId} className={rowClass}>
         <span className={own.number}>
@@ -93,7 +102,11 @@ export default function OutlineWeeks({
           <span className={own.hidden}>{weekWords(week.weekNumber)}</span>
         </span>
         <div className={own.cell}>
-          <Link href={weeksPath(roundId, programmeId, week.weekId)} className={own.titleLink}>
+          <Link
+            href={weeksPath(roundId, programmeId, week.weekId)}
+            className={own.titleLink}
+            aria-label={OUTLINE_WORDS.titleLinkName(row.title || OUTLINE_WORDS.noTitleYet, week.weekNumber)}
+          >
             {row.title ? row.title : <span className={own.untitled}>{OUTLINE_WORDS.noTitleYet}</span>}
           </Link>
           {row.contents !== null && <span className={own.quiet}>{row.contents}</span>}
@@ -124,7 +137,9 @@ export default function OutlineWeeks({
           {row.open && <span className={own.quiet}>{OUTLINE_WORDS.openToParticipants}</span>}
           {row.missing && <span className={own.missing}>{row.missing}</span>}
         </div>
-        {planWeeks !== null && (
+        {/* The guide not read: the column holds its place and says nothing, never that a week has no plan. */}
+        {planWeeks === "not read" && <div className={own.cell} />}
+        {planWeeks !== null && planWeeks !== "not read" && (
           <div className={own.cell}>
             <span className={own.cellLabel}>{OUTLINE_WORDS.forFacilitators}</span>
             {planWeeks.has(week.weekNumber) ? (
@@ -138,11 +153,11 @@ export default function OutlineWeeks({
           <div className={own.actionLinks}>
             {/* The week editor opens read only while somebody else holds the week, so the way in says so. */}
             {editing ? (
-              <Link href={editWeekPath(tab.runId, week.weekId)} className={styles.reviewLink} aria-label={OUTLINE_WORDS.readWeekLabel(week.weekNumber)}>
+              <Link href={editWeekPath(tab.runId, week.weekId)} className={styles.reviewLink} aria-label={name(OUTLINE_WORDS.readIt)}>
                 {OUTLINE_WORDS.readIt}
               </Link>
             ) : (
-              <Link href={editWeekPath(tab.runId, week.weekId)} className={styles.reviewLink} aria-label={EDITOR_WORDS.editWeekLabel(week.weekNumber)}>
+              <Link href={editWeekPath(tab.runId, week.weekId)} className={styles.reviewLink} aria-label={name(EDITOR_WORDS.edit)}>
                 {EDITOR_WORDS.edit}
               </Link>
             )}
@@ -150,7 +165,7 @@ export default function OutlineWeeks({
             {started && hubPageOpens(true, "weeks/[weekId]/review") && (
               <>
                 {review.viewer === "admin" ? (
-                  <Link href={weekReviewPath(roundId, programmeId, week.weekId)} className={styles.reviewLink}>
+                  <Link href={weekReviewPath(roundId, programmeId, week.weekId)} className={styles.reviewLink} aria-label={name(REVIEW_LINK)}>
                     {REVIEW_LINK}
                   </Link>
                 ) : (
@@ -159,7 +174,7 @@ export default function OutlineWeeks({
               </>
             )}
             {started && hubPageOpens(true, "weeks/[weekId]/notes") && (
-              <Link href={weekNotesPath(roundId, programmeId, week.weekId)} className={styles.reviewLink}>
+              <Link href={weekNotesPath(roundId, programmeId, week.weekId)} className={styles.reviewLink} aria-label={name(NOTES_LINK)}>
                 {NOTES_LINK}
               </Link>
             )}

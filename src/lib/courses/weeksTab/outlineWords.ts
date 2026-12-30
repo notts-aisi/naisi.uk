@@ -27,11 +27,13 @@ export const OUTLINE_WORDS = {
   noTitleYet: "No title yet",
   /** A week with no page, or a page with no blocks. */
   nothingInIt: "Nothing in it",
-  /** "1 section", "4 sections". */
+  /** "1 section", "{n} sections". */
   sections: (count: number) => (count === 1 ? "1 section" : `${count} sections`),
-  /** "4 sections · 1 hour 40 min": the count, then the week's minutes in the rail's own words. */
+  /** Where the count would be, for a week whose blocks all sit outside any section. */
+  noSectionsYet: "No sections yet",
+  /** "{n} sections · {time}": the count, then the week's minutes in the rail's own words. */
   contents: (sections: string, time: string) => `${sections} · ${time}`,
-  /** "2 things missing: a question in section 3, minutes in section 4". */
+  /** "{n} things missing: {list}", each thing in its short words ("minutes in section {n}"); "1 thing missing: …" for one. */
   missing: (things: readonly string[]) => `${things.length === 1 ? "1 thing" : `${things.length} things`} missing: ${things.join(", ")}`,
   /** Under a week the one function (`weekOpensTo`) opens to participants. */
   openToParticipants: "Open to participants",
@@ -44,7 +46,15 @@ export const OUTLINE_WORDS = {
   editing: (name: string) => `${name} is editing`,
   /** The way into the editor while somebody else has the week open: it opens read only then. */
   readIt: "Read it",
-  readWeekLabel: (weekNumber: number) => `Read week ${weekNumber}`,
+  /**
+   * A link's name on a week's row: the words drawn on it first, then which
+   * week, and the week's title when it has one ("Edit: week {n}, {title}";
+   * "Edit: week {n}" while it has none), so no two links on the tab share a
+   * name.
+   */
+  linkName: (drawn: string, weekNumber: number, title: string) => (title ? `${drawn}: week ${weekNumber}, ${title}` : `${drawn}: week ${weekNumber}`),
+  /** The week's title link: its title, or "No title yet", then which week ("{title}: week {n}"). */
+  titleLinkName: (drawn: string, weekNumber: number) => `${drawn}: week ${weekNumber}`,
   /** The head's own button: today's copy page, until starting from another term replaces it. */
   startFromAnotherTerm: "Start from another term",
 } as const;

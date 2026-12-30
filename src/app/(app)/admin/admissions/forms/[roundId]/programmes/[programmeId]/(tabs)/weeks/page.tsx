@@ -11,7 +11,7 @@ import { facilitatorGuideReader, facilitatorGuideWriter } from "@/lib/courses/fa
 import { readCourseDocumentsLoaded, readGuideIndex } from "@/lib/courses/facilitatorGuide/store";
 import { loadCourseDocuments } from "@/lib/courses/weeksTab/documents";
 import { loadWeekPlanView } from "@/lib/courses/weekPlanEdit/view";
-import { loadWeeksTab } from "@/lib/courses/weeksTab/load";
+import { loadWeeksTabRead } from "@/lib/courses/weeksTab/load";
 import { loadOutline } from "@/lib/courses/weeksTab/outline";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
@@ -37,13 +37,16 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * A week whose first session has started offers its review to an admin, and
  * says "admins only" to the lead.
  *
- * AN INTAKE'S TAB IS DRAWN AS ITS OUTLINE (`OutlineHead`, `OutlineWeeks`):
- * each week's sections and minutes, what a draft lacks by name, whether
- * participants can open it, who has it open in the editor, and Edit or Read
- * it (`loadOutline`); for an admin, whether the course's guide holds each
- * week's session plan, read here behind the guide's own gates, as the
- * course's two documents are; the lead is read nothing of the guide. A
- * programme on a combined form keeps its list (`WeeksList`) as it is.
+ * AN INTAKE'S TAB IS DRAWN AS ITS OUTLINE (`OutlineHead`, `OutlineWeeks`),
+ * the head first, then the weeks, then the course's documents: each week's
+ * sections and minutes, what a draft lacks by name, whether participants can
+ * open it, who has it open in the editor, and Edit or Read it
+ * (`loadOutline`, from the week documents the tab's loader read); for an
+ * admin, whether the course's guide holds each week's session plan, read
+ * here behind the guide's own gates, as the course's two documents are, and
+ * nothing said of any week when the guide could not be read; the lead is
+ * read nothing of the guide. A programme on a combined form keeps its list
+ * (`WeeksList`) as it is, under the course's documents.
  */
 export default async function ProgrammeWeeksPage({
   params,
@@ -57,8 +60,9 @@ export default async function ProgrammeWeeksPage({
   if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} perCourse={outcome.perCourse} />;
   const { view } = outcome;
   if (!view.run) return <RunBlank view={view} />;
-  const tab = await loadWeeksTab(db, view.run.id, view.programmeName, user);
-  if (!tab) return <RunBlank view={{ ...view, blank: "run-gone" }} />;
+  const read = await loadWeeksTabRead(db, view.run.id, view.programmeName, user);
+  if (!read) return <RunBlank view={{ ...view, blank: "run-gone" }} />;
+  const { tab, weekDocs } = read;
   // The course's Handbook and Printables, for an admin alone, read only once
   // the facilitator guide's loader gate has admitted them for this course.
   const writer = user.role === "admin" && tab.courseId ? await facilitatorGuideWriter(db, user, tab.courseId) : null;
@@ -69,16 +73,16 @@ export default async function ProgrammeWeeksPage({
   const [course, plan, outline, guide] = await Promise.all([
     writer ? readCourseDocumentsLoaded(db, writer, ["handbook", "printables"]) : Promise.resolve(null),
     loadWeekPlanView(db, tab.runId, now),
-    perCourse ? loadOutline(db, tab, user, perCourse, now) : Promise.resolve(null),
+    perCourse ? loadOutline(db, tab, weekDocs, user, perCourse, now) : Promise.resolve(null),
     guideReader ? readGuideIndex(db, guideReader) : Promise.resolve(null),
   ]);
   const documents = await loadCourseDocuments(db, user, { runId: tab.runId }, course);
-  // Which weeks' session plans the course's guide holds, by title alone; an admin whose guide could not be read is told none is.
+  // Which weeks' session plans the course's guide holds, by title alone, for an admin; "not read" when the guide could not be read, so no week is said to have none.
   const planWeeks =
-    view.viewer === "admin" ? new Set((guide?.weeks ?? []).filter((week) => week.plan !== null).map((week) => week.weekNumber)) : null;
+    view.viewer !== "admin" ? null : guide ? new Set(guide.weeks.filter((week) => week.plan !== null).map((week) => week.weekNumber)) : ("not read" as const);
+  const card = <CourseDocuments runId={tab.runId} courseId={tab.courseId} documents={documents} />;
   return (
     <div className={styles.stack}>
-      <CourseDocuments runId={tab.runId} courseId={tab.courseId} documents={documents} />
       {outline ? (
         <>
           <OutlineHead roundId={view.roundId} programmeId={view.programmeId} plan={plan} />
@@ -91,16 +95,20 @@ export default async function ProgrammeWeeksPage({
             plan={plan}
             planWeeks={planWeeks}
           />
+          {card}
         </>
       ) : (
-        <WeeksList
-          tab={tab}
-          roundId={view.roundId}
-          programmeId={view.programmeId}
-          review={{ viewer: view.viewer, now }}
-          plan={plan}
-          perCourse={perCourse}
-        />
+        <>
+          {card}
+          <WeeksList
+            tab={tab}
+            roundId={view.roundId}
+            programmeId={view.programmeId}
+            review={{ viewer: view.viewer, now }}
+            plan={plan}
+            perCourse={perCourse}
+          />
+        </>
       )}
     </div>
   );

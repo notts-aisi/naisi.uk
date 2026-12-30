@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { normalizeCourseWeek, type CourseWeekDoc } from "@/lib/firestore/courses";
+import type { CourseWeekDoc } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
 import { isBlockWeek, partsOf } from "../weekBlocks/model";
 import { weekReadiness } from "../weekBlocks/reader";
@@ -18,11 +18,12 @@ import { OUTLINE_WORDS } from "./outlineWords";
  *
  * Each week's row says:
  *  - its title, or "" for the row to say it has none yet;
- *  - what is in it: "4 sections · 1 hour 40 min" in the editor's rail's own
- *    minutes words ("so far" while a block that takes time has none,
- *    `weekMinutesWords`), or "Nothing in it" for a week with no page or no
- *    blocks; nothing for a week written the older way, which has no sections
- *    to count;
+ *  - what is in it: "{n} sections · {time}", the time in the editor's rail's
+ *    own minutes words ("so far" while a block that takes time has none,
+ *    `weekMinutesWords`), with "No sections yet" in the count's place while
+ *    every block sits outside a section; or "Nothing in it" for a week with
+ *    no page or no blocks; nothing for a week written the older way, which
+ *    has no sections to count;
  *  - where it stands for participants: Ready, Draft or Empty
  *    (`weekReadiness`, the same as every list of weeks), with what a draft
  *    still lacks, by name, from the one list of what a week lacks
@@ -37,21 +38,20 @@ import { OUTLINE_WORDS } from "./outlineWords";
  * own gate (`loadHubProgrammeRun`) has admitted an admin or the intake's
  * lead. A programme on a combined form keeps its list of weeks as it is.
  *
- * Reads, for the tab's weeks: each week's document and its edit lock, in one
- * `getAll` of the plan's weeks (at most two documents a week), then the
- * account of each person holding a week, in one `getAll`. The tab's own
- * loader reads the weeks too but hands their blocks to nobody, so they are
- * read again here beside the locks. No query, so no index.
+ * Reads, for the tab's weeks: each week's edit lock, in one `getAll`, then
+ * the account of each person holding a week, in one `getAll`. The week
+ * documents are the ones the tab's own loader read (`loadWeeksTabRead`),
+ * handed in beside the tab, so no week is read twice. No query, so no index.
  */
 
 /** What one week's row says, before anybody's hold on it. */
 export type OutlineFacts = {
   /** The week's own title, or "" while it has none. */
   title: string;
-  /** "4 sections · 1 hour 40 min", "Nothing in it", or null for a week written the older way. */
+  /** "{n} sections · {time}", "No sections yet · {time}", "Nothing in it", or null for a week written the older way. */
   contents: string | null;
   state: "ready" | "draft" | "empty";
-  /** For a draft: "2 things missing: a question in section 3, minutes in section 4"; null when nothing is. */
+  /** For a draft: "{n} things missing: {list}", each thing in `missingOf`'s short words; null when nothing is. */
   missing: string | null;
   /** Participants can open it now, by the one function. */
   open: boolean;
@@ -78,42 +78,41 @@ export function outlineFactsOf(week: CourseWeekDoc | null, perCourse: boolean): 
     return { title, contents: older ? null : OUTLINE_WORDS.nothingInIt, state, missing: null, open };
   }
   const sections = partsOf(blocks).length;
-  const contents = sections > 0 ? OUTLINE_WORDS.contents(OUTLINE_WORDS.sections(sections), weekMinutesWords(blocks)) : OUTLINE_WORDS.sections(0);
+  // Blocks and no section (only the week's top, say): "No sections yet" where the count would be, never "0 sections".
+  const count = sections > 0 ? OUTLINE_WORDS.sections(sections) : OUTLINE_WORDS.noSectionsYet;
+  const contents = OUTLINE_WORDS.contents(count, weekMinutesWords(blocks));
   const lacks = state === "draft" ? missingOf(blocks).map((thing) => thing.short) : [];
   return { title, contents, state, missing: lacks.length > 0 ? OUTLINE_WORDS.missing(lacks) : null, open };
 }
 
 /**
  * Every week of the tab as its outline row, by the week's document id, for
- * `viewer` (who is named nobody's hold of their own) at `now`.
+ * `viewer` (who is named nobody's hold of their own) at `now`, from the week
+ * documents the tab's loader read (`weekDocs`, by document id; a week with
+ * none has no page).
  */
 export async function loadOutline(
   db: Firestore,
   tab: Pick<WeeksTab, "runId" | "weeks">,
+  weekDocs: ReadonlyMap<string, CourseWeekDoc>,
   viewer: { uid: string } & NonNullable<NameViewer>,
   perCourse: boolean,
   now: Date,
 ): Promise<Map<string, OutlineRow>> {
   const rows = new Map<string, OutlineRow>();
   if (tab.weeks.length === 0) return rows;
-  const weeks = db.collection("courseRuns").doc(tab.runId).collection("weeks");
-  const snaps = await db.getAll(
-    ...tab.weeks.map((week) => weeks.doc(week.weekId)),
-    ...tab.weeks.map((week) => weekLockRef(db, tab.runId, week.weekId)),
-  );
-  const count = tab.weeks.length;
+  const locks = await db.getAll(...tab.weeks.map((week) => weekLockRef(db, tab.runId, week.weekId)));
   const holders = new Map<string, string>();
   tab.weeks.forEach((week, at) => {
-    const hold = heldByAnother(readHold(snaps[count + at]), viewer.uid, now);
+    const hold = heldByAnother(readHold(locks[at]), viewer.uid, now);
     if (hold) holders.set(week.weekId, hold.holderUid);
   });
   const uids = [...new Set(holders.values())];
   const accounts = uids.length > 0 ? await db.getAll(...uids.map((uid) => db.collection("users").doc(uid))) : [];
   const nameOf = (data: Record<string, unknown>) => nameForViewer(viewer, accountNamesOf(data), "Somebody");
   const names = new Map(accounts.map((snap) => [snap.id, snap.exists ? nameOf((snap.data() ?? {}) as Record<string, unknown>) : "Somebody"] as const));
-  tab.weeks.forEach((week, at) => {
-    const snap = snaps[at];
-    const doc = snap.exists ? normalizeCourseWeek(snap.id, snap.data() ?? {}) : null;
+  for (const week of tab.weeks) {
+    const doc = weekDocs.get(week.weekId) ?? null;
     const holder = holders.get(week.weekId) ?? null;
     rows.set(week.weekId, {
       ...outlineFactsOf(doc, perCourse),
@@ -121,6 +120,6 @@ export async function loadOutline(
       weekNumber: week.weekNumber,
       editing: holder ? { uid: holder, name: names.get(holder) ?? "Somebody" } : null,
     });
-  });
+  }
   return rows;
 }

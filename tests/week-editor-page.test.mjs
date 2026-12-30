@@ -274,10 +274,13 @@ describe("1. who opens the week editor", () => {
 
 describe("2. the Weeks tab's way in", () => {
   test("every week of an intake's Weeks tab carries Edit, to the editor's address", async () => {
+    // Its name: the word drawn on it, then the week and the week's title.
+    const name = `Edit: week 1, ${world.db.read(W1).title}`;
+    assert.ok(world.db.read(W1).title, "week 1 has a title");
     for (const who of ["zach", "tess"]) {
       const tab = await draw(who, WeeksTab, { roundId: TERM, programmeId: INTAKE });
       assert.equal(tab.to, null, who);
-      assert.match(tab.html, new RegExp(`<a href="${editWeekPath(SPRING, "w01").replace(/[/]/g, "\\/")}"[^>]*aria-label="Edit week 1"[^>]*>Edit</a>`), who);
+      assert.match(tab.html, new RegExp(`<a href="${editWeekPath(SPRING, "w01").replace(/[/]/g, "\\/")}"[^>]*aria-label="${name}"[^>]*>Edit</a>`), who);
     }
   });
 

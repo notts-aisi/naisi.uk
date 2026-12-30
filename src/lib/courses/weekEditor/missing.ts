@@ -23,8 +23,8 @@ import { READY_WORDS, type TimedKind } from "./words/ready";
  *
  * Each thing names the block "Go to it" chooses: the written answer, or the
  * first block of the section that takes time and has no minutes. Each also
- * carries its short words ("minutes in section 4"), built here beside the
- * long ones, for the Weeks tab's outline ("2 things missing: …").
+ * carries its short words ("minutes in section {n}"), built here beside the
+ * long ones, for the Weeks tab's outline ("{n} things missing: …").
  *
  * Pure: no reads, no clock.
  */

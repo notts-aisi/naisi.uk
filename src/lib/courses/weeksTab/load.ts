@@ -18,6 +18,7 @@ import {
   normalizeCourseWeek,
   weekDocId,
   type CourseRunDoc,
+  type CourseWeekDoc,
 } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
 import { shownOwner, type WeekOwner } from "./owners";
@@ -192,6 +193,20 @@ export async function readTabRun(db: Firestore, runId: string): Promise<CourseRu
  * frame read it; `viewer` is who reads it, for the names.
  */
 export async function loadWeeksTab(db: Firestore, runId: string, programmeName: string, viewer: NameViewer): Promise<WeeksTab | null> {
+  const read = await loadWeeksTabRead(db, runId, programmeName, viewer);
+  return read ? read.tab : null;
+}
+
+/**
+ * The tab, and beside it every week document of the run as the tab read it
+ * (normalised, by document id), for a page that draws more of each week than
+ * the tab carries (an intake's outline), so the weeks are read once. The tab
+ * is exactly `loadWeeksTab`'s, from the same reads.
+ */
+export type WeeksTabRead = { tab: WeeksTab; weekDocs: ReadonlyMap<string, CourseWeekDoc> };
+
+/** `loadWeeksTab`, with the week documents it read beside the tab; null when the run is not on the site. */
+export async function loadWeeksTabRead(db: Firestore, runId: string, programmeName: string, viewer: NameViewer): Promise<WeeksTabRead | null> {
   const run = await readTabRun(db, runId);
   if (!run) return null;
   const [weekSnap, groups, owners] = await Promise.all([
@@ -231,7 +246,7 @@ export async function loadWeeksTab(db: Firestore, runId: string, programmeName: 
     weeks.filter((week) => week.online === "all").map((week) => week.weekNumber),
     weeks.filter((week) => week.online === "some").map((week) => week.weekNumber),
   );
-  return { runId: run.id, courseId: run.courseId, programmeName: name, weeks, meets, owners, groups };
+  return { tab: { runId: run.id, courseId: run.courseId, programmeName: name, weeks, meets, owners, groups }, weekDocs: docs };
 }
 
 /** How many taught weeks the run a programme names has, for the tab's count; null when there is no run to count. */
