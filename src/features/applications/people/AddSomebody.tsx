@@ -480,11 +480,6 @@ function AddForm({
 }
 
 /**
- * What giving a role says before it is done. A reviewer: nobody is emailed. A lead: who they are now and will be,
- * what a lead can do on this intake, who stays a lead, why they can lead, and that nobody is emailed. Exported so
- * every place that gives a role says the same words.
- */
-/**
  * THE ROLE CARDS for the person chosen, or for nobody chosen yet (every card
  * open, each with its role's line): what each card says and whether it is
  * shut. Who may hold a role is decided by the bar, asked again by each writer.
@@ -510,6 +505,11 @@ export function roleCardsFor(chosen: { uid: string } | null, roles: AddRoles | n
   return { standing, reviews, reviewerShut, leadShut, options };
 }
 
+/**
+ * What giving a role says before it is done. A reviewer: nobody is emailed. A lead: who they are now and will be,
+ * what a lead can do on this intake, who stays a lead, why they can lead, and that nobody is emailed. Exported so
+ * every place that gives a role says the same words.
+ */
 export function RoleSay({
   role,
   roles,

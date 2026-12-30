@@ -8,11 +8,15 @@ import type { SessionUser } from "@/lib/firebase/session";
  *
  * A programme names its lead in `leadUid`. An intake of a per-course term
  * (`formVersion: 3`) may name up to three more beside it (`INTAKE_LIMITS.maxCoLeads`), in
- * `coLeadUids` on its entry. `leadUid` keeps its meaning (a lead, and the one a
- * sender names when it signs as the lead); the co-leads lead the intake with
- * everything the lead can do there. When the lead is taken off and co-leads
- * remain, the first moves into `leadUid` in the same write
- * (`updateIntake`), so an intake with any lead always has a `leadUid`.
+ * `coLeadUids` on its entry. `leadUid` keeps its meaning (the lead, named
+ * first wherever every lead is named); the co-leads lead the intake with
+ * everything the lead can do there, and an email a lead sends is signed by
+ * whichever of them pressed (`readSigningLead`). When the lead is taken off
+ * and co-leads remain, the first of them who still meets the lead's bar moves
+ * into `leadUid` in the same write (`updateIntake`); with none who does,
+ * `leadUid` is null and the co-leads stay listed, so an intake can have
+ * co-leads and no `leadUid` (a reader then falls to the first co-lead who
+ * stands, `readRunLead`).
  *
  * A combined form's programme never carries `coLeadUids`: its normaliser never
  * reads it and its writers never write it, so every answer here for Autumn's

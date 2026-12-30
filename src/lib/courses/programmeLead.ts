@@ -24,9 +24,11 @@ import { firstWord } from "@/lib/firestore/applicationEmails";
  *
  *  - A GATE asks whether the person making the request is that lead
  *    (`programmeLedBy`), and holds them to the bar with their live session.
- *  - A SENDER OR A JOB asks who the lead is (`readRunLead`): who signs the
- *    facilitators' email, who is given a task. The lead is not the person
- *    asking, so their stored account is read and held to the same bar.
+ *  - A SENDER OR A JOB asks who leads: every lead who stands
+ *    (`readRunLeads`, for who is given a task and who a sentence names), the
+ *    lead who signs an email (`readSigningLead`: the one who pressed, else the
+ *    first), or one lead to ask (`readRunLead`). The leads are not the person
+ *    asking, so their stored accounts are read and held to the same bar.
  *
  * ## Derived when it is asked, and kept nowhere
  *
@@ -60,7 +62,7 @@ export type NamingProgramme = {
   leadUid: string | null;
   /**
    * An intake's co-leads, present only when it names any (never on a combined
-   * form). Each leads the run as the lead does; a sender still names `leadUid`.
+   * form). Each leads the run as the lead does, and signs what they send (`readSigningLead`).
    */
   coLeadUids?: readonly string[];
   /** The programme's short name ("AGI Strategy"), or null when it has none. */
