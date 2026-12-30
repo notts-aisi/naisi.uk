@@ -383,6 +383,32 @@ describe("6. corrections carry how late", () => {
     assert.deepEqual(got.body.lateBy, { w02: { mo: 30 } });
   });
 
+  test("on a register taken the older way, an ask drops how late, as a correction does", async () => {
+    at(DURING_TUESDAY);
+    const marked = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "late" }, { uid: "gwen", status: "present" }] } });
+    assert.equal(marked.status, 200, JSON.stringify(marked.body));
+    at(WEDNESDAY);
+    assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } })).status, 200);
+    await settle();
+    assert.equal(read(W1).shape, undefined, "taken the older way");
+    const same = await ask("fern", R.correction.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, uid: "mo", to: { status: "late", lateBy: 30 }, reason: "Mo came half an hour in." } });
+    assert.equal(same.status, 409, "Late to Late with minutes is the same line here, so it is no request");
+    const asked = await ask("fern", R.correction.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, uid: "gwen", to: { status: "late", lateBy: 15 }, reason: "Gwen came at quarter past." } });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    assert.deepEqual(read(`courseRequests/${asked.body.request.id}`).change.to, { mark: "late", online: false }, "stored with no minutes");
+  });
+
+  test("an approval and a correction treat Late with no minutes the same: the minutes it had are kept", async () => {
+    await finished();
+    const patched = await ask("tess", R.register.PATCH, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "late", lateBy: 30 }], reason: "Mo came half an hour in." } });
+    assert.equal(patched.status, 200, JSON.stringify(patched.body));
+    const asked = await ask("fern", R.correction.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, uid: "mo", to: { status: "late", online: true }, reason: "Mo joined on a laptop." } });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    const approved = await ask("tess", R.approve.POST, { requestId: asked.body.request.id }, { body: {} });
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    assert.deepEqual([read(W1).records.mo, read(W1).online.mo, read(W1).lateBy.mo], ["late", true, 30], "the approval kept the minutes, as a correction would");
+  });
+
   test("a facilitator asks for Late with how late, and the lead's approval writes it", async () => {
     await finished();
     const asked = await ask("fern", R.correction.POST, { groupId: TUESDAYS }, {

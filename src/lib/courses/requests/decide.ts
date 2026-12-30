@@ -33,7 +33,7 @@ import {
 } from "@/lib/courses/registerCorrection/words";
 import { resolveSessions, type ResolvedSession } from "@/lib/courses/sessions";
 import type { SessionUser } from "@/lib/firebase/session";
-import { attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
+import { INTAKE_REGISTER_SHAPE, attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import {
   COURSE_REQUESTS_COLLECTION,
   COURSE_REQUEST_LIMITS,
@@ -186,7 +186,7 @@ export async function askForCorrection(
 
   const registerRef = db.collection("courseAttendance").doc(attendanceDocId(run.id, gated.group.id, session.weekNumber, session.occurrence));
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
-  const to = tidyLine(press.to);
+  let to = tidyLine(press.to);
   let from: RegisterLine = { mark: null, online: false };
   try {
     await db.runTransaction(async (tx) => {
@@ -195,6 +195,9 @@ export async function askForCorrection(
       const register = normalizeCourseAttendance(snap.id, snap.data() ?? {});
       if (!register.pushedAt) throw new Refused(409, REQUEST_REFUSAL.notFinished);
       if (!register.held) throw new Refused(409, REQUEST_REFUSAL.notHeld);
+      // How late is kept only on a register of an intake's course: on any
+      // other it is dropped from the ask, as a correction drops it.
+      if (register.shape !== INTAKE_REGISTER_SHAPE) to = { mark: to.mark, online: to.online };
       from = lineOf(register, press.uid);
       if (sameLine(from, to)) throw new Refused(409, askSameWords(wordsOf(to)));
       // One request waiting for a line at a time: the group's requests, one
@@ -448,7 +451,8 @@ export async function approveRequest(
         session,
         sessions,
         mirrorMembers,
-        wanted: new Map([[fresh.subjectUid, { mark: to.mark, online: to.online, lateBy: to.lateBy ?? null }]]),
+        // How late as a correction treats it: given, it is written; left out, a Late line keeps what it had.
+        wanted: new Map([[fresh.subjectUid, { mark: to.mark, online: to.online, ...(to.lateBy !== undefined ? { lateBy: to.lateBy } : {}) }]]),
         now,
       });
       // The line must still say what the request says it did: otherwise the
