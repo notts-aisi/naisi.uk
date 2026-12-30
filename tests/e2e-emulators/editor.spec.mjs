@@ -9,8 +9,9 @@
  * editor, the lead sets section 1's Due in This week's panel, a reading's
  * minutes in its panel and a second question on the reflection typed in
  * place, saves, and finds all three stored.
- * Then it types a section's opening words, makes two of them bold and a
- * link from the keyboard, saves, and finds them stored as a week's own words.
+ * Then it types a section's opening words, makes one of them bold and a
+ * link from the text toolbar, saves, and finds them stored as a week's own
+ * words.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -233,8 +234,11 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await framing.click();
       await page.keyboard.type("Read both");
       for (let i = 0; i < "both".length; i += 1) await page.keyboard.press("Shift+ArrowLeft");
-      await page.keyboard.press("ControlOrMeta+b");
-      await page.keyboard.press("ControlOrMeta+k");
+      // The text toolbar over the words being typed: a press keeps the words chosen.
+      const toolbar = page.getByRole("toolbar", { name: "Text" });
+      await toolbar.getByRole("button", { name: "Bold", exact: true }).click();
+      await framing.locator("strong", { hasText: "both" }).waitFor({ timeout: WAIT });
+      await toolbar.getByRole("button", { name: "Link", exact: true }).click();
       const link = page.getByRole("dialog", { name: "Link" });
       await link.waitFor({ timeout: WAIT });
       await link.getByRole("textbox", { name: "Link" }).fill(LINKED);

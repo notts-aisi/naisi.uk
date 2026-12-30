@@ -128,5 +128,5 @@ stands, and `panels/text.tsx` says what it is
   output never reaches a week); and over every week the tree's fixtures
   build, `sanitizeProse(fromEditor(toEditor(p)))` is `p`.
 - `tests/e2e-emulators/editor.spec.mjs`, its fifth step: words typed in a
-  section's opening words, made bold and a link from the keyboard, saved,
+  section's opening words, made bold and a link from the text toolbar, saved,
   and stored as a week's own words.

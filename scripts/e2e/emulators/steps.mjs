@@ -90,6 +90,6 @@ export const STEPS = {
     "with a title typed and not saved, the browser's Back asks first, and staying keeps the title typed",
     "seen as a participant, the week's list of sections draws one form of each row for the width (the state first in its line beside the sections, a chip above them) and a screen reader is given each row's line once",
     "in the panel, This week sets a section's due, a reading's minutes change and a reflection takes a second question typed in place, and after Save the week holds all three",
-    "words typed in a section's opening words are made bold and linked from the keyboard, saved, and stored as a week's own words with their marks",
+    "words typed in a section's opening words are made bold and linked from the text toolbar, saved, and stored as a week's own words with their marks",
   ],
 };
