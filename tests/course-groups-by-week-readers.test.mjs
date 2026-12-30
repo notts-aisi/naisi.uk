@@ -344,6 +344,10 @@ const READERS = {
     kinds: ["week"],
     why: "the Attendance tab: one row a person under their group now, each week's cell off the register of that week's session's group, the host's for a visit's week",
   },
+  "app/api/courses/groups/[groupId]/attendance/line/route.ts": {
+    kinds: ["week"],
+    why: "one line of an intake's register saved as having come: the person's place is read again inside the save and asked whether they are due at this group's session that week (isDueAt, the one rule), so a visit arranged elsewhere, or one here called off, since the register's rows were read is not met by a line here",
+  },
   "lib/courses/registerAccess.ts": {
     kinds: ["week", "own"],
     why: "who is a row of a group's register in a week (isDueAt, the one rule: a visitor is a row of the host's for that week alone and not of their own), whose figures a register's change rebuilds (onRegisterOf); and the group a visitor belongs to that week, which their line on the host's register names, and the line on their own group's register for that week (visitsAt, made of ownGroupForWeek)",

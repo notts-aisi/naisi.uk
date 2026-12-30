@@ -56,6 +56,7 @@ const R = {
 const answers = await loadTs(join("lib", "courses", "registerLine", "answers.ts"));
 const reading = await loadTs(join("lib", "courses", "registerLine", "reading.ts"));
 const pageWords = await loadTs(join("lib", "courses", "registerCorrection", "pageWords.ts"));
+const view = await loadTs(join("lib", "courses", "registerLine", "view.ts"));
 const { normalizeCourseAttendance } = await loadTs(join("lib", "firestore", "courseAttendance.ts"));
 const { intakeSettingsId } = await loadTs(join("lib", "applications", "intakes", "collections.ts"));
 
@@ -483,6 +484,50 @@ describe("6. corrections carry how late", () => {
     assert.deepEqual(got.body.lateBy, { w02: { mo: 30 } });
   });
 
+  test("a move is refused, writing nothing, where a moved line and its line on the other session both hold a note; the preview says so", async () => {
+    const W2 = `courseAttendance/${SPRING}__${TUESDAYS}__w02`;
+    at(DURING_TUESDAY);
+    await tap("fern", "mo", "here", null);
+    await tap("fern", "gwen", "here", null);
+    assert.equal((await line("fern", { lineNote: { uid: "mo", text: "Asked about the reading." } })).status, 200);
+    const onTarget = await ask("fern", R.line.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w02", lineNote: { uid: "mo", text: "Will bring a laptop." } } });
+    assert.equal(onTarget.status, 200, JSON.stringify(onTarget.body));
+    at(WEDNESDAY);
+    assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } })).status, 200);
+    await settle();
+    at("2027-02-17T10:00:00Z");
+    const words = "1 of these lines already has a note on that session. Remove one of the two notes, then move them.";
+    const listed = await ask("tess", R.column.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, kind: "move", reason: "These were taken on the wrong week.", preview: true } });
+    assert.equal(listed.status, 200, JSON.stringify(listed.body));
+    assert.deepEqual(
+      listed.body.preview.targets.filter((each) => each.sessionKey === "w02").map((each) => [each.ok, each.why]),
+      [[false, words]],
+      "the preview says why that session cannot take them",
+    );
+    const before = JSON.stringify(w.everything());
+    const refused = await ask("tess", R.column.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, kind: "move", to: { weekNumber: 2 }, reason: "These were taken on the wrong week." } });
+    assert.deepEqual([refused.status, refused.body.error], [409, words]);
+    assert.equal(JSON.stringify(w.everything()), before, "nothing was written");
+    assert.equal(read(W2).lineNotes.mo.text, "Will bring a laptop.", "the note on that session stands");
+  });
+
+  test("a move keeps held online for everybody on the register it empties where the intake holds its sessions online", async () => {
+    const path = `intakeSettings/${intakeSettingsId(TERM, INTAKE)}`;
+    w.reset({ ...seed(), [path]: { ...(seed()[path] ?? {}), sessionsMode: "online" } });
+    at(DURING_TUESDAY);
+    await tap("fern", "mo", "here", null);
+    await tap("fern", "gwen", "here", null);
+    at(WEDNESDAY);
+    assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } })).status, 200);
+    await settle();
+    at("2027-02-17T10:00:00Z");
+    const moved = await ask("tess", R.column.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, kind: "move", to: { weekNumber: 2 }, reason: "These were taken on the wrong week." } });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    await settle();
+    assert.equal(read(W1).heldOnlineForAll.byUid, "fern", "the emptied register still starts held online");
+    assert.equal(read(`courseAttendance/${SPRING}__${TUESDAYS}__w02`).heldOnlineForAll.byUid, "fern");
+  });
+
   test("how late never outlives its Late: the register's own save takes it away, a stale entry is never read back as a new Late's, and an older register keeps none", async () => {
     at(DURING_TUESDAY);
     await tap("fern", "mo", "late", null, 30);
@@ -613,8 +658,44 @@ describe("8. what the register's page asks of the route", () => {
     await fourMoreStates({ world, call, courseRoute }, (ms) => mock.timers.setTime(ms));
     const given = await getRegister("fern");
     assert.deepEqual(given.body.noteReaders.w01, { leads: ["Tess"], given: "Iris" });
+    // Iris no longer runs anything on the programme: the grant no longer stands, and names nobody.
+    world.db.poke("users/iris", { role: "member" });
+    const gone = await getRegister("fern");
+    assert.deepEqual(gone.body.noteReaders.w01, { leads: ["Tess"], given: null }, "a grant that no longer stands names nobody");
+    world.db.poke("users/iris", { role: "committee" });
     const track = await getRegister("rhea");
     assert.equal(Object.hasOwn(track.body, "noteReaders"), false, "sent only with the notes, to a reader of them");
+  });
+});
+
+describe("10b. the notes' reader asked per session, in the extras themselves", () => {
+  test("a reader of one session's notes of two is sent that session's notes and who reads them, and nothing of the other's", () => {
+    const at1 = new Date("2027-03-02T18:30:00Z");
+    const register = (sessionKey, text) =>
+      normalizeCourseAttendance(`x__${sessionKey}`, { shape: 2, records: { p: "present" }, lineNotes: { p: { text, byUid: "f", at: at1 } } });
+    const registers = new Map([
+      ["w01", { ...register("w01", "First words."), sessionKey: "w01" }],
+      ["w02", { ...register("w02", "Second words."), sessionKey: "w02" }],
+    ]);
+    const extras = view.registerLineExtras({
+      columns: [{ sessionKey: "w01", weekNumber: 1 }, { sessionKey: "w02", weekNumber: 2 }],
+      registers,
+      untaken: new Set(),
+      intakesCourse: true,
+      rows: [{ uid: "p", joinedWeekNumber: 1 }],
+      dueHere: () => true,
+      readsLineNotesAt: (sessionKey) => sessionKey === "w01",
+      viewerUid: "reader",
+      facilitatorUids: ["f"],
+      startsOnline: () => false,
+      hostOf: () => null,
+      leadFirstNames: ["Lead"],
+      givenFirstName: () => null,
+    });
+    assert.deepEqual(Object.keys(extras.lineNotes), ["w01"]);
+    assert.equal(extras.lineNotes.w01.p.text, "First words.");
+    assert.deepEqual(Object.keys(extras.noteReaders), ["w01"]);
+    assert.deepEqual(Object.keys(extras.shape).sort(), ["w01", "w02"], "both columns are still an intake's");
   });
 });
 
@@ -671,7 +752,7 @@ describe("10. the person given a session reads and writes the notes of that sess
     assert.equal((await line("iris", { lineNote: { uid: "gwen", text: "Quiet tonight." } })).status, 200, "they write a note on the session given");
     const before = JSON.stringify(read(W2));
     const other = await ask("iris", R.line.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w02", lineNote: { uid: "mo", text: "Not mine to write." } } });
-    assert.equal(other.status, 403);
+    assert.deepEqual([other.status, other.body.error], [403, "Forbidden"], "another session's register is refused before the note is asked about");
     assert.equal(JSON.stringify(read(W2)), before, "nothing was written on another session");
     const track = await line("rhea", { lineNote: { uid: "mo", text: "A note." } });
     assert.deepEqual([track.status, track.body.error], [403, "Notes on lines are for the people running this session, the course’s lead and admins, so this wasn’t saved."]);
@@ -760,6 +841,29 @@ describe("11. somebody with a place at another session that week", () => {
     assert.deepEqual([odd.status, odd.body.error], [400, "givesUpPlace must be true or false."]);
     assert.equal(Object.hasOwn(read(W1).records, "gwen"), false);
     await settle();
+  });
+
+  test("a place called off while the line was being saved answers that the line changed, and writes nothing", async () => {
+    at(DURING_TUESDAY);
+    away();
+    // The visit is called off by somebody else after this save has read it.
+    world.db.beforeCommit = () => world.db.poke(`courseEnrolments/${SPRING}__gwen`, { visits: [] });
+    const raced = await line("fern", { line: { uid: "gwen", answer: "here", seen: null, givesUpPlace: true } });
+    assert.deepEqual([raced.status, raced.body.error], [409, "Gwen’s line changed since you opened it. It has no answer now."]);
+    assert.deepEqual(raced.body.line, { uid: "gwen", answer: null, lateBy: null, seen: null });
+    assert.equal(read(W1), undefined, "nothing was written");
+    const rows = world.db.paths().filter((path) => path.startsWith("courseAudit/")).map(read);
+    assert.equal(rows.some((row) => row.kind === "member-visit-off"), false);
+  });
+
+  test("a visit arranged while an ordinary line was being set as having come is not met by that line", async () => {
+    at(DURING_TUESDAY);
+    // The visit is arranged by somebody else after this save has read their place.
+    world.db.beforeCommit = () => away();
+    const raced = await tap("fern", "gwen", "here", null);
+    assert.deepEqual([raced.status, raced.body.error], [409, "Gwen’s line changed since you opened it. It has no answer now."]);
+    assert.equal(read(W1), undefined, "nothing was written");
+    assert.equal(read(`courseEnrolments/${SPRING}__gwen`).visits.length, 1, "and the visit stands");
   });
 
   test("somebody already marked at the session they had a place at is not set here", async () => {

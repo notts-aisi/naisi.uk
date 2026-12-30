@@ -17,6 +17,7 @@ import {
   type RegisterMember,
 } from "@/lib/courses/registerAccess";
 import {
+  givenStanding,
   registerCoverExtras,
   standingFacilitators,
   type NamedPerson,
@@ -891,7 +892,7 @@ async function lineExtrasFor(
   // Who reads a note on a line, beside the facilitators and the admins: the
   // course's lead, and the person given each session while it is theirs, by
   // first name. Read only for a reader of the notes.
-  const readers = columns.some((column) => input.readsLineNotesAt(column.sessionKey)) ? await noteReadersFor(db, { runId, group, registers: registerBySessionKey, now: input.now }) : null;
+  const readers = columns.some((column) => input.readsLineNotesAt(column.sessionKey)) ? await noteReadersFor(db, { runId, run, group, registers: registerBySessionKey, now: input.now }) : null;
   return registerLineExtras({
     columns: columns.map((column) => ({ sessionKey: column.sessionKey, weekNumber: column.weekNumber })),
     registers: registerBySessionKey,
@@ -917,12 +918,14 @@ async function lineExtrasFor(
  * WHO READS A NOTE ON A LINE, BY FIRST NAME, beside the group's facilitators
  * and the admins: the course's lead (`readRunLead`, while they stand), and
  * for each session given to somebody who is not one of the group's
- * facilitators, that person while the session is theirs. First names only,
+ * facilitators, that person while the session is theirs and the grant stands
+ * (they still run things on the programme: `givenStanding`, the cover view's
+ * own answer; the register's gate refuses anybody else). First names only,
  * never an address. A failed read of the lead names nobody.
  */
 async function noteReadersFor(
   db: FirebaseFirestore.Firestore,
-  input: { runId: string; group: CourseGroupDoc; registers: ReadonlyMap<string, CourseAttendanceDoc>; now: Date },
+  input: { runId: string; run: CourseRunDoc; group: CourseGroupDoc; registers: ReadonlyMap<string, CourseAttendanceDoc>; now: Date },
 ): Promise<{ leads: string[]; given: Map<string, string> }> {
   const givenBy = new Map<string, string>();
   for (const [sessionKey, register] of input.registers) {
@@ -931,17 +934,18 @@ async function noteReadersFor(
     if (isAddressableId(cover.byUid)) givenBy.set(sessionKey, cover.byUid);
   }
   const uids = [...new Set(givenBy.values())];
-  const [lead, snaps] = await Promise.all([
+  const [lead, snaps, standing] = await Promise.all([
     readRunLead(db, input.runId).catch((err) => {
       console.error("[attendance] could not read the run's lead", input.runId, err instanceof Error ? err.message : String(err));
       return null;
     }),
     uids.length > 0 ? db.getAll(...uids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
+    uids.length > 0 ? givenStanding(db, [...input.registers.values()], input.run, input.now) : Promise.resolve(new Map<string, boolean>()),
   ]);
   const firstNames = new Map(snaps.filter((snap) => snap.exists).map((snap) => [snap.id, firstNameOfUser((snap.data() ?? {}) as Record<string, unknown>)]));
   const given = new Map<string, string>();
   for (const [sessionKey, uid] of givenBy) {
-    if (uid !== lead?.uid) given.set(sessionKey, firstNames.get(uid) ?? "");
+    if (uid !== lead?.uid && standing.get(uid) !== false) given.set(sessionKey, firstNames.get(uid) ?? "");
   }
   return { leads: lead ? [lead.firstName] : [], given };
 }

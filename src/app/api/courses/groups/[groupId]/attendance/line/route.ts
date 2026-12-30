@@ -46,6 +46,8 @@ import {
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
+import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
+import { isDueAt } from "@/lib/courses/dueAt/rule";
 import type { SessionUser } from "@/lib/firebase/session";
 import { planCallOff, type VisitFacts } from "@/lib/courses/visit/plan";
 import { callOffIn, type CallOffInput } from "@/lib/courses/visit/save";
@@ -394,7 +396,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
       // called off by the visit's own writer, read here and written with
       // this line. Nobody is emailed.
       const calledOff = cameHere ? await callOffIn(tx, db, cameHereCallOff(runId, cameHere.uid, session.weekNumber, actor, now), cameHereStands(cameHere.uid, session.weekNumber, actor.uid, now), false) : null;
-      if (calledOff && !calledOff.ok) throw new CameHereRefused(calledOff.status === 404 ? 409 : calledOff.status, calledOff.error);
+      if (calledOff && !calledOff.ok) {
+        // Called off since the page was opened: their line changed, and is an ordinary line now.
+        if ("kind" in calledOff && calledOff.kind === "no-visit") throw new MovedOnError(lineNowOf(stored, cameHere?.uid ?? "", isAdmin));
+        throw new CameHereRefused(calledOff.status === 404 ? 409 : calledOff.status, calledOff.error);
+      }
+      // ANY OTHER ANSWER THAT SAYS THEY CAME: their place, read again here, so
+      // a visit arranged (or one here called off) since the roster was read is
+      // not met by a line saying they came to this session as well.
+      if (!cameHere && wanted.kind === "line" && wanted.answer !== null && answerCame(wanted.answer)) {
+        const placeSnap = await tx.get(db.collection("courseEnrolments").doc(courseEnrolmentId(runId, wanted.uid)));
+        const place = placeSnap.exists ? normalizeCourseEnrolment(placeSnap.id, placeSnap.data() ?? {}) : null;
+        if (!place || place.runId !== runId || place.status !== "active" || !isDueAt(place, { groupId, weekNumber: session.weekNumber })) {
+          throw new MovedOnError(lineNowOf(stored, wanted.uid, isAdmin));
+        }
+      }
       if (cameHere && calledOff?.ok) {
         const where = { groupName: calledOff.plan.host.name.trim(), dateKey: calledOff.plan.hostSession?.dateKey ?? "" };
         // Not before this session has started: until then nobody has come to

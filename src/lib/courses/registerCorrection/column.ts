@@ -12,7 +12,9 @@ import {
 } from "@/lib/courses/groupChange/facts";
 import { excuseFactsForGroup } from "@/lib/courses/excused/facts";
 import { EXCUSAL_STANDS, EXCUSED_BY_ADMIN_OR_LEAD, excusalStandsFor } from "@/lib/courses/excused/marking";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { readNamingProgramme } from "@/lib/courses/programmeLead";
+import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
 import { loadMirrorMembers, type RegisterMember } from "@/lib/courses/registerAccess";
 import { linesCalledOff, linesSetForSession } from "@/lib/courses/registerCover/didNotHappen";
 import { sessionInTransaction } from "@/lib/courses/registerCover/sessionInTransaction";
@@ -84,6 +86,7 @@ import {
   movedDetail,
   secondSessionWords,
   targetCancelledWords,
+  notesOnBothWords,
   targetCoveredWords,
   targetMissingWords,
   targetNotStartedWords,
@@ -534,18 +537,44 @@ function targetRefusal(ctx: ColumnContext, target: ResolvedSession, snap: Docume
 }
 
 /**
+ * On a register of an intake's course, how many of the lines a move takes
+ * also hold a note on the session they would go to. The move carries each
+ * moved line's note and never writes over a note about a person, so it is
+ * refused while there is one (`notesOnBothWords`). Always 0 for a register
+ * of the older kind, whose notes stay where they are.
+ */
+function notesOnBoth(source: CourseAttendanceDoc, target: CourseAttendanceDoc | null, lines: readonly string[]): number {
+  if (source.shape !== INTAKE_REGISTER_SHAPE || !target) return 0;
+  return lines.filter((uid) => Object.hasOwn(source.lineNotes, uid) && Object.hasOwn(target.lineNotes, uid)).length;
+}
+
+/**
+ * Whether an intake's register emptied by a move starts held online for
+ * everybody again, as its first save would (`startsOnline`): the intake
+ * holds its sessions online, or the session is online for everybody.
+ */
+async function startsHeldOnline(db: Firestore, runId: string, group: CourseGroupDoc, session: ResolvedSession): Promise<boolean> {
+  if (sessionHeldOnline(group, session)) return true;
+  const intake = await intakeNamingRun(db, runId);
+  return intake !== null && (await intakeHoldsSessionsOnline(db, intake));
+}
+
+/**
  * WHAT A MOVE CARRIES ON A REGISTER OF AN INTAKE'S COURSE (`shape: 2`),
  * beside the marks, where they were and who set them: how late beside each
  * moved Late line, the note on each moved line, and "Held online for
  * everybody". All go to the session the lines belong to, which is stored as
- * that kind too, and leave the one they were on. Nothing for a register of
- * the older kind, which moves exactly as it always has.
+ * that kind too, and leave the one they were on, except held online for
+ * everybody where the emptied register would start held online anyway
+ * (`keepsHeld`): there it stays on both. Nothing for a register of the older
+ * kind, which moves exactly as it always has.
  */
 function intakeCarry(
   raw: Record<string, unknown>,
   fresh: CourseAttendanceDoc,
   target: Record<string, unknown>,
   lines: readonly string[],
+  keepsHeld: boolean,
 ): { source: Record<string, unknown>; target: Record<string, unknown> } {
   if (fresh.shape !== INTAKE_REGISTER_SHAPE) return { source: {}, target: {} };
   const map = (data: Record<string, unknown>, field: string) => {
@@ -574,7 +603,7 @@ function intakeCarry(
     source: {
       ...(lateOff ? { [LATE_BY]: lateOff } : {}),
       ...(notesOff ? { [LINE_NOTES]: notesOff } : {}),
-      ...(fresh.heldOnlineForAll ? { [HELD_ONLINE_FOR_ALL]: null } : {}),
+      ...(fresh.heldOnlineForAll && !keepsHeld ? { [HELD_ONLINE_FOR_ALL]: null } : {}),
     },
     target: {
       [SHAPE]: INTAKE_REGISTER_SHAPE,
@@ -681,7 +710,8 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
   const others = ctx.sessions.filter((each) => each.sessionKey !== session.sessionKey);
   const otherSnaps = others.length ? await db.getAll(...others.map((each) => registerRef(ctx, each))) : [];
   const targets = others.map((each, index) => {
-    const refusal = targetRefusal(ctx, each, otherSnaps[index]);
+    const both = notesOnBoth(source, registerOf(otherSnaps[index]), uids);
+    const refusal = targetRefusal(ctx, each, otherSnaps[index]) ?? (both > 0 ? notesOnBothWords(both) : null);
     return {
       weekNumber: each.weekNumber,
       occurrence: each.occurrence,
@@ -749,6 +779,7 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
   if (!target) return refuse(400, CORRECTION_REFUSAL.toWeek);
   const moveTo = target;
   const targetRef = registerRef(ctx, moveTo);
+  const keepsHeld = source.shape === INTAKE_REGISTER_SHAPE && source.heldOnlineForAll !== null && (await startsHeldOnline(db, run.id, group, session));
 
   const [mirrorMembers, historyNames] = await Promise.all([loadMirrorMembers(db, run.id, group.id), namesGoneBy(db, uids)]);
   let moved = 0;
@@ -765,6 +796,8 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
     if (refusal) throw new Refused(409, refusal);
     const lines = linesSetForSession(fresh).uids;
     if (lines.length === 0) throw new Refused(409, CORRECTION_REFUSAL.nothingToMove);
+    const both = notesOnBoth(fresh, registerOf(freshTargetSnap), lines);
+    if (both > 0) throw new Refused(409, notesOnBothWords(both));
     // A line already on the session they go to is the person's own word in
     // advance ("Can't make it"): nobody took that register. The move writes
     // over it, so the history row keeps what it said, to be put back by hand.
@@ -792,7 +825,7 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
 
     // The source: its lines and everything that says it was taken go.
     const cleared = (keys: readonly string[]) => Object.fromEntries(keys.map((uid) => [uid, FieldValue.delete()]));
-    const carry = intakeCarry(freshSourceSnap.data() ?? {}, fresh, freshTargetSnap.data() ?? {}, lines);
+    const carry = intakeCarry(freshSourceSnap.data() ?? {}, fresh, freshTargetSnap.data() ?? {}, lines, keepsHeld);
     tx.set(
       sourceRef,
       {
