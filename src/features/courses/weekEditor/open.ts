@@ -12,6 +12,7 @@ import { saveMarkOf } from "@/lib/courses/weekEdit/saveWeek";
 import type { WeekEditorData } from "@/lib/courses/weekEditor/pageData";
 import { editWeekPath } from "@/lib/courses/weekEditor/paths";
 import { publicPageDrawsWeeksOf } from "@/lib/courses/weekEditor/publicMarks";
+import { isTestCopy } from "@/lib/courses/weekEditor/testCopy";
 import { weekIsReady } from "@/lib/courses/weekReady";
 import { weekOwnersOf } from "@/lib/courses/weeksTab/load";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
@@ -120,6 +121,8 @@ export async function openWeekEditor(runId: string, weekId: string): Promise<Ope
     lock,
     publicPage: { drawsWeeks: publicPageDrawsWeeksOf(course, run) },
     limits: { weekTitle: COURSE_FIELD_LIMITS.weekTitle, sectionTitle: WEEK_BLOCK_LIMITS.partTitle },
+    dayBeforeTime: loaded.dayBeforeTime,
+    testCopy: isTestCopy(process.env),
   };
   return { db, actor, loaded, data };
 }
