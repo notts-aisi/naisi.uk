@@ -246,9 +246,10 @@ export function addSection(blocks: readonly WeekBlock[]): { blocks: WeekBlock[];
 export type MoveTarget = { sectionId: string; number: number; off: null | "full" | "due" };
 
 /**
- * Every other section a block can be moved to, in order; null when "Move
- * to" is not offered for it (a section; a block that cannot sit in a
- * section; a week with no other section). `sentOf(id)` is how many people
+ * Every other section a block in a section can be moved to, in order; null
+ * when "Move to" is not offered for it (a section; a block at the week's
+ * top, which the menu moves only up and down, so a move is never one way; a
+ * block that cannot sit in a section; a week with no other section). `sentOf(id)` is how many people
  * have sent a written answer: one that anybody sent can only go to a section
  * that leaves it due as it was sent against. Which rule an answer is due by
  * is read off the week as a Save writes it (`settleWeekBlocks`: its
@@ -257,7 +258,7 @@ export type MoveTarget = { sectionId: string; number: number; off: null | "full"
  */
 export function moveTargets(blocks: readonly WeekBlock[], id: string, sentOf: (id: string) => number): MoveTarget[] | null {
   const found = findBlock(blocks, id);
-  if (!found || found.block.type === "part" || !blockFits(found.block, "section")) return null;
+  if (!found || found.sectionId === null || found.block.type === "part" || !blockFits(found.block, "section")) return null;
   const sent = allBlocks([found.block]).filter((block) => block.type === "writtenAnswer" && sentOf(block.id) > 0).map((block) => block.id);
   const before = sent.length > 0 ? dueRulesOf(blocks) : null;
   const targets = partsOf(blocks)
@@ -563,14 +564,18 @@ function answeredWords(type: BlockType, counts: BlockCounts): string | null {
   // A reflection's and fill-in boxes' answers are counted one per box written in, not one per person.
   if (type === "reflection" || type === "fillIn") return counts.answers > 0 ? MOVE_WORDS.writtenIn(counts.answers) : null;
   const people = Math.max(counts.answers, counts.sent);
-  return people > 0 ? MOVE_WORDS.answered(people) : null;
+  if (people === 0) return null;
+  // A task is finished by a press, whatever it asks for: some only press it.
+  return type === "task" ? MOVE_WORDS.startedOrFinished(people) : MOVE_WORDS.answered(people);
 }
 
 /**
  * The line where something was taken out, or null for none: a section
  * always (with the number of its blocks that come out with it, and that the
- * Save will ask when people answered any of them); a block only when people
- * did something with it.
+ * Save will ask when anybody did something with any of them); a block only
+ * when people did something with it. Each ends by saying that what was
+ * typed into it since the last Save is not kept: Put it back brings it back
+ * as last saved.
  */
 export function takenOutLine(item: TakenOut, blocks: readonly WeekBlock[], countsOf: (id: string) => BlockCounts): string | null {
   const block = item.block;
@@ -579,10 +584,35 @@ export function takenOutLine(item: TakenOut, blocks: readonly WeekBlock[], count
     const going = block.blocks.filter((child) => !present.has(child.id));
     const title = shortTitle(block.title.trim() || MOVE_WORDS.untitledSection);
     const answered = going.some((child) => answeredWords(child.type, countsOf(child.id)) !== null);
-    return answered ? `${MOVE_WORDS.sectionTakenOut(title, going.length)} ${MOVE_WORDS.sectionAnswered}` : MOVE_WORDS.sectionTakenOut(title, going.length);
+    const said = answered ? `${MOVE_WORDS.sectionTakenOut(title, going.length)} ${MOVE_WORDS.sectionAnswered}` : MOVE_WORDS.sectionTakenOut(title, going.length);
+    return `${said} ${MOVE_WORDS.asLastSaved}`;
   }
   const answered = answeredWords(block.type, countsOf(block.id));
-  return answered ? MOVE_WORDS.takenOut(shortTitle(titleOf(block) || KIND_NAMES[block.type]), answered) : null;
+  return answered ? `${MOVE_WORDS.takenOut(shortTitle(titleOf(block) || KIND_NAMES[block.type]), answered)} ${MOVE_WORDS.asLastSaved}` : null;
+}
+
+/** Why Put it back is off, or null when it can be pressed: the place it goes back to is full. */
+export function putBackOff(blocks: readonly WeekBlock[], item: TakenOut): string | null {
+  if (!roomIn(blocks, item.back.sectionId)?.full) return null;
+  return item.back.sectionId === null ? MOVE_WORDS.fullTop : MOVE_WORDS.fullSection;
+}
+
+/**
+ * Where a block or a section is now, in words for a screen reader, once it
+ * has moved (`how`: up, down, or to another section).
+ */
+export function movedWords(blocks: readonly WeekBlock[], id: string, how: "up" | "down" | "to"): string {
+  const found = findBlock(blocks, id);
+  if (!found) return "";
+  if (found.block.type === "part") {
+    const parts = partsOf(blocks);
+    return MOVE_WORDS.movedSection(how === "down" ? "down" : "up", sectionNumberOf(blocks, id), parts.length);
+  }
+  const index = found.index + 1;
+  const count = found.list.length;
+  if (found.sectionId === null) return MOVE_WORDS.movedAtTop(how === "down" ? "down" : "up", index, count);
+  const section = sectionNumberOf(blocks, found.sectionId);
+  return how === "to" ? MOVE_WORDS.movedTo(section, index, count) : MOVE_WORDS.movedInSection(how, index, count, section);
 }
 
 // ---------------------------------------------------------------------------

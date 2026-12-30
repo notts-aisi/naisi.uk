@@ -15,9 +15,14 @@ import styles from "./EditorMenu.module.css";
  *    and a press outside it close it (`useMenuDismiss`).
  *  - `EditorMenuGroup`: a named group of presses ("Move to").
  *  - `EditorMenuItem`: one press, with a quieter line under its name; off,
- *    with the line saying why.
+ *    with the line saying why, and still reached by Tab and the arrow keys
+ *    so the reason is read with it (`aria-disabled`, a press that does
+ *    nothing).
  *  - `EditorMenuNote`, `EditorMenuRule`: a quiet line, and a rule between
  *    parts of a menu.
+ *
+ *  - `announce(words)`: words said once to a screen reader, politely, from
+ *    one region the page keeps (a block that has moved says where it is).
  *
  * Every press is at least 44px on a phone; the focus ring is the site's.
  */
@@ -26,6 +31,28 @@ import styles from "./EditorMenu.module.css";
 export function afterTheDraw(fn: () => void): void {
   if (typeof window === "undefined") return;
   window.setTimeout(fn, 0);
+}
+
+const ANNOUNCER = "editor-announcer";
+
+/** Say `words` once to a screen reader, politely, from the page's one region for it (made the first time). */
+export function announce(words: string): void {
+  if (!words || typeof document === "undefined" || typeof document.createElement !== "function") return;
+  let region = document.getElementById(ANNOUNCER);
+  if (!region) {
+    region = document.createElement("div");
+    region.id = ANNOUNCER;
+    region.setAttribute("role", "status");
+    region.setAttribute("aria-live", "polite");
+    region.className = styles.announcer;
+    document.body.appendChild(region);
+  }
+  const said = region;
+  // Emptied first, so the same words said twice are said twice.
+  said.textContent = "";
+  window.setTimeout(() => {
+    said.textContent = words;
+  }, 50);
 }
 
 /**
@@ -81,7 +108,7 @@ export function EditorMenuButton({
   );
 }
 
-/** Every press in a menu that can be pressed, in order. */
+/** Every press in a menu, an off one included (it is reached so its reason is read), in order. */
 function pressesIn(panel: HTMLElement | null): HTMLButtonElement[] {
   return panel ? [...panel.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")] : [];
 }
@@ -148,10 +175,10 @@ export function EditorMenuGroup({ name, children }: { name: string; children: Re
   );
 }
 
-/** One press: its name, and a line under it; off, the line says why. */
+/** One press: its name, and a line under it; off, the line says why, and the press is still reached by the keyboard. */
 export function EditorMenuItem({ name, line = null, disabled = false, onPress }: { name: string; line?: string | null; disabled?: boolean; onPress: () => void }) {
   return (
-    <button type="button" className={styles.item} disabled={disabled} onClick={onPress}>
+    <button type="button" className={styles.item} aria-disabled={disabled || undefined} onClick={disabled ? undefined : onPress}>
       <span className={styles.itemName}>{name}</span>
       {line && <span className={styles.itemLine}>{line}</span>}
     </button>

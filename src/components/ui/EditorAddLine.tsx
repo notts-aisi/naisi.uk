@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import styles from "./EditorAddLine.module.css";
 
 /**
@@ -11,7 +11,7 @@ import styles from "./EditorAddLine.module.css";
  *    with the focus on its press, a line across and a round "+" on it, named
  *    to assistive technology by `label`. On a screen with no pointer that
  *    hovers, the "+" is always shown.
- *  - At a foot (`footLabel`, "Add to section 2"): always there, the press
+ *  - At a foot (`footLabel`, "Add to section N"): always there, the press
  *    with its words on the line, so adding is easy to find.
  *  - `shown`: the "+" drawn at rest too (an empty page, where it is the only
  *    place).
@@ -19,6 +19,11 @@ import styles from "./EditorAddLine.module.css";
  *    under the line; nothing under it moves.
  *  - `notes`: lines under the press (a limit that is near; something taken
  *    out here).
+ *
+ * `EditorAddLineNote`: where something was taken out, one calm line and its
+ * press; where the press cannot do anything (`off`), it is drawn off with
+ * the reason beside it, and still reached by the keyboard with the reason
+ * read with it.
  *
  * `at` is where it sits: "between" two blocks, a "foot", or a "gap" between
  * two cards, where it takes none of the page's room. The caller handles the
@@ -78,6 +83,42 @@ export function EditorAddLine({
         {children}
       </div>
       {notes && <div className={styles.notes}>{notes}</div>}
+    </div>
+  );
+}
+
+/** Where something was taken out: one calm line, and its press, off with its reason beside it when it can do nothing. */
+export function EditorAddLineNote({
+  id,
+  words,
+  action = null,
+}: {
+  id: string;
+  words: string;
+  action?: { label: string; off: string | null; onPress: () => void } | null;
+}) {
+  const reasonId = useId();
+  return (
+    <div id={id} className={styles.taken} role="status">
+      <p className={styles.takenWords}>{words}</p>
+      {action && (
+        <div className={styles.takenPress}>
+          <button
+            type="button"
+            className={styles.back}
+            aria-disabled={action.off ? true : undefined}
+            aria-describedby={action.off ? reasonId : undefined}
+            onClick={action.off ? undefined : action.onPress}
+          >
+            {action.label}
+          </button>
+          {action.off && (
+            <p id={reasonId} className={styles.backOff}>
+              {action.off}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

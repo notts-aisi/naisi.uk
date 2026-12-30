@@ -1,20 +1,21 @@
 "use client";
 
 import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { EditorMenuButton, EditorMenuGroup, EditorMenuItem, EditorMenuNote, EditorMenuPanel, EditorMenuRule, afterTheDraw, useMenuDismiss } from "@/components/ui/EditorMenu";
+import { EditorMenuButton, EditorMenuGroup, EditorMenuItem, EditorMenuNote, EditorMenuPanel, EditorMenuRule, afterTheDraw, announce, useMenuDismiss } from "@/components/ui/EditorMenu";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { BlockCounts } from "@/lib/courses/weekEdit/counts";
-import { duplicate, duplicateOff, findBlock, moreIdOf, moveBy, moveTargets, moveToSection, remove, takenOutIdOf } from "@/lib/courses/weekEditor/moves";
+import { duplicate, duplicateOff, findBlock, moreIdOf, moveBy, moveTargets, moveToSection, movedWords, remove, takenOutIdOf } from "@/lib/courses/weekEditor/moves";
 import { MOVE_WORDS } from "@/lib/courses/weekEditor/words/moves";
 import styles from "./BlockMenu.module.css";
 import { chooseIdOf, frameIdOf } from "./kinds/types";
 
-/** Once the page has drawn the week again: bring a block into view and give `focusId` the focus. */
-function afterwards(blockId: string | null, focusId: string | null) {
+/** Once the page has drawn the week again: bring a block into view, give its own press the focus (which names its kind and title), and say `said`. */
+function afterwards(blockId: string, said: string | null) {
   afterTheDraw(() => {
-    if (blockId) document.getElementById(frameIdOf(blockId))?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+    document.getElementById(frameIdOf(blockId))?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    document.getElementById(chooseIdOf(blockId))?.focus({ preventScroll: true });
+    if (said) announce(said);
   });
 }
 
@@ -27,13 +28,18 @@ function afterwards(blockId: string | null, focusId: string | null) {
  *    sent, due another way than they sent it against), and the line that
  *    everybody's work goes too (a move keeps every id). Not offered for a
  *    block that cannot sit in a section, or in a week with no other section.
+ *    Offered only to a block in a section: a block at the week's top moves up
+ *    and down, so no move made here is one way.
  *  - Move up, Move down: inside its section, off at the ends; the focus
- *    stays on the moved block.
+ *    stays on the moved block, and where it is now is said to a screen
+ *    reader ("Moved up: N of M in section S").
+ *  - An item that is off is still reached by the keyboard, its reason read
+ *    with it.
  *  - Duplicate: a copy straight after it, every id inside it new, nobody's
  *    work with it, chosen. Off for a kind a week holds once, or a full place.
  *  - Remove: it goes from the page at once. Nothing is asked here and
  *    nothing is stored until Save, which asks first when anybody answered
- *    it; where it stood the add line says so, with Put it back.
+ *    it; where it stood the add line says so, with Put it back as last saved.
  *
  * A section's menu ("More for this section") is Move up and Move down among
  * the sections, and Remove, which takes its blocks with it.
@@ -69,23 +75,23 @@ export default function BlockMenu({
   const section = found.block.type === "part";
   const menuId = `${moreIdOf(blockId)}-menu`;
 
-  const done = (next: WeekBlock[], choose: string | null, focusId: string | null) => {
+  const done = (next: WeekBlock[], choose: string, said: string | null) => {
     setOpen(false);
     replaceBlocks(next, choose);
-    if (choose) select(choose);
-    afterwards(choose, focusId);
+    select(choose);
+    afterwards(choose, said);
   };
   const moveTo = (sectionId: string) => {
     const next = moveToSection(blocks, blockId, sectionId);
-    if (next) done(next, blockId, moreIdOf(blockId));
+    if (next) done(next, blockId, movedWords(next, blockId, "to"));
   };
   const step = (by: -1 | 1) => {
     const next = moveBy(blocks, blockId, by);
-    if (next) done(next, blockId, moreIdOf(blockId));
+    if (next) done(next, blockId, movedWords(next, blockId, by < 0 ? "up" : "down"));
   };
   const copy = () => {
     const made = duplicate(blocks, blockId);
-    if (made) done(made.blocks, made.id, chooseIdOf(made.id));
+    if (made) done(made.blocks, made.id, null);
   };
   const takeOut = () => {
     // Where the focus goes once it is gone: its Put it back where the page says one, or the block beside it.
@@ -133,7 +139,7 @@ export default function BlockMenu({
                   <EditorMenuItem
                     key={target.sectionId}
                     name={MOVE_WORDS.section(target.number)}
-                    line={target.off === "full" ? MOVE_WORDS.fullSection : null}
+                    line={target.off === "full" ? MOVE_WORDS.fullSection : target.off === "due" ? MOVE_WORDS.dueOffLine : null}
                     disabled={target.off !== null}
                     onPress={() => moveTo(target.sectionId)}
                   />

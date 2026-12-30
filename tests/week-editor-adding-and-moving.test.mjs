@@ -43,6 +43,8 @@ const M = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
 const { WEEK_BLOCK_LIMITS: L } = await loadTs(join("lib", "courses", "weekBlocks", "limits.ts"));
 const { readPastedWeek } = await loadTs(join("lib", "courses", "weekBlocks", "paste.ts"));
 const moves = await loadTs(join("lib", "courses", "weekEditor", "moves.ts"));
+// The one check of a sent answer's due, which the Save asks: the menu's own reading of it is held to it below.
+const { dueLockedChanges } = await loadTs(join("lib", "courses", "weekBlocks", "settle.ts"));
 const { ADD_GROUPS, KIND_LINES, MOVE_WORDS, NOT_IN_THE_ADD_MENU } = await loadTs(join("lib", "courses", "weekEditor", "words", "moves.ts"));
 const { KIND_NAMES } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
 
@@ -119,15 +121,28 @@ describe("1. the moves, alone", () => {
   test("Move to: every block to every other section is offered exactly where the model accepts it, and keeps every id", () => {
     let offered = 0;
     let refused = 0;
-    for (const [name, blocks] of WEEKS) {
+    // Each fixture as it is, and with its first section filled to the most a section holds.
+    const filler = (n) => ({ id: `lb-fill${n}`, type: "linkBox", label: "A made-up link box", hint: "", driveOnly: false, minutes: null });
+    const filled = WEEKS.map(([name, blocks]) => {
+      const first = blocks.find((block) => block.type === "part");
+      const more = Array.from({ length: L.maxPartBlocks - first.blocks.length }, (_, n) => filler(n));
+      return [`${name}, its first section full`, blocks.map((block) => (block === first ? { ...block, blocks: [...block.blocks, ...more] } : block))];
+    });
+    for (const [name, blocks] of [...WEEKS, ...filled]) {
+      assert.ok(accepts(blocks), `${name}: ${why(blocks)}`);
       const sections = blocks.filter((block) => block.type === "part");
       for (const block of M.allBlocks(blocks)) {
         if (block.type === "part") {
           assert.equal(moves.moveTargets(blocks, block.id, NO_SENT), null, `${name}: a section has no Move to`);
           continue;
         }
-        const targets = moves.moveTargets(blocks, block.id, NO_SENT) ?? [];
         const own = moves.findBlock(blocks, block.id).sectionId;
+        if (own === null) {
+          // A block at the week's top moves only up and down, so no move the menu makes is one way.
+          assert.equal(moves.moveTargets(blocks, block.id, NO_SENT), null, `${name}: ${block.id} at the top has no Move to`);
+          continue;
+        }
+        const targets = moves.moveTargets(blocks, block.id, NO_SENT) ?? [];
         for (const section of sections) {
           if (section.id === own) continue;
           const target = targets.find((each) => each.sectionId === section.id);
@@ -142,7 +157,8 @@ describe("1. the moves, alone", () => {
             assert.equal(section.blocks.length, moved.find((each) => each.id === section.id).blocks.length - 1, "at the end of it");
             offered += 1;
           } else {
-            assert.equal(moves.moveToSection(blocks, block.id, section.id) !== null && target?.off === null, false);
+            assert.equal(target?.off, "full", `${name}: ${block.id} to ${section.id}: off only for a full section, with no sent answers`);
+            assert.equal(moves.moveToSection(blocks, block.id, section.id), null);
             refused += 1;
           }
         }
@@ -305,12 +321,14 @@ describe("1. the moves, alone", () => {
       const without = moves.remove(blocks, id);
       return moves.takenOutLine(moves.takenOut(without, blocks)[0], without, countsOf);
     };
-    assert.equal(lineOf("src-s1"), "“A first made-up piece” comes out when you save. 3 people have ticked it; the Save will ask first.");
-    assert.equal(lineOf("rs-s1"), "“What would change your mind?” comes out when you save. 1 answer is written in it; the Save will ask first.");
-    assert.equal(lineOf("tk-s1"), "“Name a pattern” comes out when you save. 2 people have answered it; the Save will ask first.");
+    const LAST = " What you typed into it since you last saved isn’t kept.";
+    assert.equal(lineOf("src-s1"), `“A first made-up piece” comes out when you save. 3 people have ticked it; the Save will ask first.${LAST}`);
+    assert.equal(lineOf("rs-s1"), `“What would change your mind?” comes out when you save. 1 answer is written in it; the Save will ask first.${LAST}`);
+    assert.equal(lineOf("tk-s1"), `“Name a pattern” comes out when you save. 2 people have started or finished it; the Save will ask first.${LAST}`, "a task is finished by a press");
     assert.equal(lineOf("lb-s1"), null, "nobody did anything with it: no line");
-    assert.equal(lineOf("pt-s3"), "“Try the tool” and its 4 blocks come out when you save. People have answered some of them, so the Save will ask first.");
-    assert.equal(lineOf("pt-s4"), "“Your written answer” and its 1 block come out when you save.");
+    assert.equal(lineOf("pt-s3"), `“Try the tool” and its 4 blocks come out when you save. Somebody has ticked or answered some of them, so the Save will ask first.${LAST}`);
+    assert.equal(lineOf("pt-s4"), `“Your written answer” and its 1 block come out when you save.${LAST}`);
+    assert.equal(MOVE_WORDS.putBack, "Put it back as last saved");
     for (const [name, value] of Object.entries(MOVE_WORDS)) {
       const words = typeof value === "function" ? value("x", 2) : value;
       assert.ok(!/[–—]/.test(words), `${name}: no dashes`);
@@ -340,7 +358,7 @@ describe("1. the moves, alone", () => {
     while (moves.roomIn(top, null).count < L.maxWeekBlocks) top = moves.addSection(top).blocks;
     assert.equal(moves.roomIn(top, null).full, true);
     assert.equal(moves.addSection(top), null);
-    assert.equal(MOVE_WORDS.nearSection(28, 30), "28 of 30 blocks in this section");
+    assert.equal(MOVE_WORDS.nearSection(L.maxPartBlocks - 2, L.maxPartBlocks), `${L.maxPartBlocks - 2} of ${L.maxPartBlocks} blocks in this section`);
   });
 
   test("a written answer people have sent is offered only to a section due the same way, said why; with nobody sent, anywhere", () => {
@@ -360,6 +378,42 @@ describe("1. the moves, alone", () => {
       "due before the session as sent; section 2 is due at the session",
     );
     assert.ok(moves.moveTargets(blocks, "wa-s1", NO_SENT).every((target) => target.off === null));
+  });
+
+  test("a sent written answer's Move to agrees with the Save's own check of its due, both ways, over every fixture with every Due on its sections", () => {
+    let off = 0;
+    let on = 0;
+    for (const [name, fixture] of WEEKS) {
+      const parts = fixture.filter((block) => block.type === "part");
+      // Every section given each Due in turn, and none: the rule an answer moves into changes with each.
+      for (const due of [null, "before", "dayBefore", "atSession"]) {
+        for (const given of parts) {
+          const blocks = fixture.map((block) => (block.id !== given.id ? block : due === null ? { ...block, due: undefined } : { ...block, due }));
+          for (const answer of M.allBlocks(blocks).filter((block) => block.type === "writtenAnswer")) {
+            if (moves.findBlock(blocks, answer.id).sectionId === null) continue;
+            const sent = new Map([[answer.id, 1]]);
+            for (const target of moves.moveTargets(blocks, answer.id, (id) => sent.get(id) ?? 0) ?? []) {
+              if (target.off === "full") continue;
+              const locked = dueLockedChanges(blocks, moves.moveToSection(blocks, answer.id, target.sectionId), sent).length > 0;
+              assert.equal(target.off === "due", locked, `${name}: ${answer.id} to ${target.sectionId}, ${given.id} due ${due}`);
+              if (locked) off += 1;
+              else on += 1;
+            }
+          }
+        }
+      }
+    }
+    assert.ok(off > 5 && on > 5, `${off} off, ${on} on: both are exercised`);
+  });
+
+  test("where a block is once it has moved, said for a screen reader", () => {
+    const blocks = FIXTURES.sectionedWeekBlocks();
+    assert.equal(moves.movedWords(moves.moveBy(blocks, "tk-s1", 1), "tk-s1", "down"), MOVE_WORDS.movedInSection("down", 2, 4, 3));
+    assert.equal(moves.movedWords(moves.moveBy(blocks, "pt-s2", -1), "pt-s2", "up"), MOVE_WORDS.movedSection("up", 1, 4));
+    assert.equal(moves.movedWords(moves.moveToSection(blocks, "lb-s1", "pt-s1"), "lb-s1", "to"), MOVE_WORDS.movedTo(1, 3, 3));
+    const top = FIXTURES.syntheticWeekBlocks();
+    assert.equal(moves.movedWords(moves.moveBy(top, "is-1", -1), "is-1", "up"), MOVE_WORDS.movedAtTop("up", top.findIndex((block) => block.id === "is-1"), top.length));
+    assert.equal(MOVE_WORDS.movedInSection("up", 2, 4, 1), "Moved up: 2 of 4 in section 1");
   });
 
   test("a new section goes after the week's last section, untitled and empty; titled, the model accepts it", () => {
@@ -421,7 +475,7 @@ describe("2. the add menu", () => {
         assert.ok(grouped.every((group) => group.offers.length > 0), "an empty group is not drawn");
       }
     }
-    // Cut 1's kinds, with every kind given a form: a section offers six, the top a Text alone.
+    // The kinds with a shape to start from, every kind given a form: a section offers six, the top a Text alone.
     assert.deepEqual(moves.offeredKinds("section", () => true), ["source", "reflection", "task", "writtenAnswer", "linkBox", "text"]);
     assert.deepEqual(moves.offeredKinds("top", () => true), ["text"]);
   });
@@ -564,6 +618,7 @@ const named = (label) => (el) => el.props["aria-label"] === label;
 async function press(renderer, button, event = {}) {
   assert.ok(button, "no such press");
   assert.notEqual(button.props.disabled, true, "the press is off");
+  assert.notEqual(button.props["aria-disabled"], true, "the press is off");
   await button.props.onClick?.({ stopPropagation() {}, preventDefault() {}, ...event });
   await new Promise((resolve) => setTimeout(resolve, 5));
   await renderer.settle();
@@ -704,7 +759,7 @@ describe("3. drawn and pressed", () => {
       const countsOf = (id) => (id === "src-s2" ? { ticks: 2, answers: 0, sent: 0 } : NONE);
       const spy = spies();
       const line = await drawn(AddLine, { ...lineProps({ sectionId: item.line.sectionId, index: item.line.index, blocks, stored, countsOf }), ...spy });
-      assert.ok(line.text().includes("“A second made-up piece” comes out when you save. 2 people have ticked it; the Save will ask first."), line.text());
+      assert.ok(line.text().includes(`“A second made-up piece” comes out when you save. 2 people have ticked it; the Save will ask first. ${MOVE_WORDS.asLastSaved}`), line.text());
       assert.ok(line.elements().some((el) => el.props?.id === moves.takenOutIdOf("src-s2")));
       await press(line, pressOf(line, saying(MOVE_WORDS.putBack)));
       assert.deepEqual(spy.seen.replaced[0].next, stored);
@@ -715,6 +770,18 @@ describe("3. drawn and pressed", () => {
       assert.ok(!elsewhere.text().includes("comes out"));
       const quiet = await drawn(AddLine, { ...lineProps({ sectionId: item.line.sectionId, index: item.line.index, blocks, stored }), ...spies() });
       assert.ok(!quiet.text().includes("comes out"), "nobody did anything with it");
+      // Where its place is now full, the press is off with why beside it, never a press that does nothing.
+      let full = blocks;
+      while (moves.roomIn(full, "pt-s1").count < L.maxPartBlocks) full = moves.addBlock(full, { sectionId: "pt-s1", index: 0 }, "linkBox").blocks;
+      const [fullItem] = moves.takenOut(full, stored);
+      const offSpy = spies();
+      const offLine = await drawn(AddLine, { ...lineProps({ sectionId: fullItem.line.sectionId, index: fullItem.line.index, blocks: full, stored, countsOf }), ...offSpy });
+      const off = pressOf(offLine, saying(MOVE_WORDS.putBack));
+      assert.equal(off.props["aria-disabled"], true);
+      assert.equal(off.props.onClick, undefined);
+      assert.ok(offLine.text().includes(MOVE_WORDS.fullSection), "why, beside it");
+      const reason = offLine.elements().find((el) => el.props?.id === off.props["aria-describedby"]);
+      assert.ok(JSON.stringify(reason.children).includes(MOVE_WORDS.fullSection), "and read with the press");
       // While somebody else holds the week, the line is said and nothing can be pressed.
       const held = await drawn(AddLine, { ...lineProps({ sectionId: item.line.sectionId, index: item.line.index, blocks, stored, countsOf, readOnly: true }), ...spies() });
       assert.ok(held.text().includes("comes out"));
@@ -806,8 +873,10 @@ describe("3b. the block's menu and the section's", () => {
         assert.ok(text.includes(words), `says ${words}`);
       }
       assert.ok(!item(renderer, "Section 1"), "not its own section");
-      assert.equal(item(renderer, MOVE_WORDS.moveUp).props.disabled, true, "first in its section");
-      assert.notEqual(item(renderer, MOVE_WORDS.moveDown).props.disabled, true);
+      assert.equal(item(renderer, MOVE_WORDS.moveUp).props["aria-disabled"], true, "first in its section: off, and still reached by the keyboard");
+      assert.equal(item(renderer, MOVE_WORDS.moveUp).props.disabled, undefined);
+      assert.equal(item(renderer, MOVE_WORDS.moveUp).props.onClick, undefined, "a press that is off does nothing");
+      assert.notEqual(item(renderer, MOVE_WORDS.moveDown).props["aria-disabled"], true);
       assert.ok(!text.includes(MOVE_WORDS.dueOff));
     } finally {
       restore();
@@ -851,11 +920,11 @@ describe("3b. the block's menu and the section's", () => {
       assert.equal(more.props["aria-label"], MOVE_WORDS.moreForSection);
       const text = renderer.text();
       assert.ok(!text.includes(MOVE_WORDS.moveTo) && !text.includes(MOVE_WORDS.duplicate) && !text.includes(MOVE_WORDS.workGoesToo));
-      assert.equal(item(renderer, MOVE_WORDS.moveUp).props.disabled, true, "the first section");
+      assert.equal(item(renderer, MOVE_WORDS.moveUp).props["aria-disabled"], true, "the first section");
       await press(renderer, item(renderer, MOVE_WORDS.moveDown));
       assert.deepEqual(spy.seen.replaced[0].next.map((block) => block.id), ["tx-s1", "pt-s2", "pt-s1", "pt-s3", "pt-s4"]);
       const last = await opened("pt-s4");
-      assert.equal(item(last.renderer, MOVE_WORDS.moveDown).props.disabled, true, "the last section");
+      assert.equal(item(last.renderer, MOVE_WORDS.moveDown).props["aria-disabled"], true, "the last section");
       await press(last.renderer, item(last.renderer, MOVE_WORDS.remove));
       assert.deepEqual(last.spy.seen.replaced[0].next, moves.remove(blocks, "pt-s4"));
     } finally {
@@ -869,12 +938,13 @@ describe("3b. the block's menu and the section's", () => {
       const blocks = FIXTURES.sectionedWeekBlocks().map((block) => (block.id === "pt-s2" ? { ...block, due: "atSession" } : block));
       const countsOf = (id) => (id === "wa-s1" ? { ticks: 0, answers: 3, sent: 3 } : NONE);
       const { renderer } = await opened("wa-s1", { blocks, countsOf });
-      assert.equal(item(renderer, "Section 2").props.disabled, true);
-      assert.notEqual(item(renderer, "Section 1").props.disabled, true);
+      assert.equal(item(renderer, "Section 2").props["aria-disabled"], true);
+      assert.ok(JSON.stringify(item(renderer, "Section 2").children).includes(MOVE_WORDS.dueOffLine), "its reason is the item's own line, read with it");
+      assert.notEqual(item(renderer, "Section 1").props["aria-disabled"], true);
       assert.ok(renderer.text().includes(MOVE_WORDS.dueOff));
       const why = await opened("tx-s1");
       assert.ok(!why.renderer.text().includes(MOVE_WORDS.moveTo), "a Why this week cannot sit in a section");
-      assert.equal(item(why.renderer, MOVE_WORDS.duplicate).props.disabled, true);
+      assert.equal(item(why.renderer, MOVE_WORDS.duplicate).props["aria-disabled"], true);
       assert.ok(why.renderer.text().includes(MOVE_WORDS.heldOnce));
     } finally {
       restore();

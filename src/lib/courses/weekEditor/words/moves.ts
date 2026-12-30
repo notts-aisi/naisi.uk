@@ -74,8 +74,9 @@ export const MOVE_WORDS = {
   section: (n: number) => `Section ${n}`,
   /** Under the sections a block can move to: ids move with the block, so what people did with it moves too. */
   workGoesToo: "Everybody’s work goes too.",
-  /** A written answer people have sent can only go to a section due the way it was sent against. */
-  dueOff: "Its answers were sent against when this section is due, so it can only go to a section due the same way.",
+  /** A written answer people have sent can only go to a section that keeps it due as they sent it: the off section's own line, and the note under them. */
+  dueOffLine: "Due another way than its sent answers",
+  dueOff: "It can only go to a section that keeps it due as its answers were sent.",
   moveUp: "Move up",
   moveDown: "Move down",
   duplicate: "Duplicate",
@@ -95,13 +96,23 @@ export const MOVE_WORDS = {
   /** How many people did something with it: ticks and answers are counted as each kind counts them. */
   ticked: (n: number) => (n === 1 ? "1 person has ticked it" : `${n} people have ticked it`),
   answered: (n: number) => (n === 1 ? "1 person has answered it" : `${n} people have answered it`),
+  /** A task is finished by a press, whatever it asks, and may hold a link or an answer typed before that. */
+  startedOrFinished: (n: number) => (n === 1 ? "1 person has started or finished it" : `${n} people have started or finished it`),
   writtenIn: (n: number) => (n === 1 ? "1 answer is written in it" : `${n} answers are written in it`),
   /** Where a section was taken out and the week is not saved yet. */
   sectionTakenOut: (title: string, blocks: number) =>
     blocks === 0 ? `“${title}” comes out when you save.` : `“${title}” and its ${blocks === 1 ? "1 block" : `${blocks} blocks`} come out when you save.`,
-  /** After it, when people did something with a block in it. */
-  sectionAnswered: "People have answered some of them, so the Save will ask first.",
+  /** After it, when anybody did something with a block in it. */
+  sectionAnswered: "Somebody has ticked or answered some of them, so the Save will ask first.",
+  /** After either: what Put it back brings back is the week as last saved, never what was typed since. */
+  asLastSaved: "What you typed into it since you last saved isn’t kept.",
   /** A section with no title yet, named in the line. */
   untitledSection: "A section with no title",
-  putBack: "Put it back",
+  putBack: "Put it back as last saved",
+
+  /** Said to a screen reader once a block or a section has moved: where it is now. */
+  movedInSection: (step: "up" | "down", index: number, count: number, section: number) => `Moved ${step}: ${index} of ${count} in section ${section}`,
+  movedAtTop: (step: "up" | "down", index: number, count: number) => `Moved ${step}: ${index} of ${count} at the top of the week`,
+  movedSection: (step: "up" | "down", section: number, sections: number) => `Moved ${step}: now section ${section} of ${sections}`,
+  movedTo: (section: number, index: number, count: number) => `Moved to section ${section}: ${index} of ${count}`,
 } as const;

@@ -12,12 +12,19 @@ week's blocks, worked out by a pure function in
 
 ## Adding
 
-- **Between any two blocks** the space between them is where a block can be
-  added: pointed at, or reached by the keyboard, a "+" ("Add a block here").
-  **At a section's foot** it is always there, "Add to section 2". A gap
-  before a first section, after a section, and an empty week each have one
-  too. They are drawn by `AddLine.tsx`; `addLinePlaces` lists every place the
-  page draws one, and the suite holds the two to each other.
+- **What is offered today.** Only kinds whose panel has a form can be added
+  (below). While no kind has one, every place a block could be added draws
+  only its space: no "+" and no words, and "Add a section" at the rail's foot
+  is the one way to add anything (a section's title is typed in place). As
+  each kind's form arrives, the places where it can sit start offering it,
+  with nothing here changed.
+- **Between any two blocks**, once something can be added there, the space
+  between them is where: pointed at, or reached by the keyboard, a "+" ("Add
+  a block here"). **At a section's foot** it is then always there, "Add to
+  section N". A gap before a first section, after a section, and an empty
+  week each have one too. They are drawn by `AddLine.tsx`; `addLinePlaces`
+  lists every place the page draws one, and the suite holds the two to each
+  other.
 - **The add menu** (`AddMenu.tsx`) floats over the page, grouped ("To read
   or watch", "To think", "To do", "To hand in", "Words", "For the session",
   "Extra"), each kind with its line, and says "A section is added from the
@@ -38,10 +45,10 @@ week's blocks, worked out by a pure function in
 - **Add a section**, at the rail's foot (`RailFoot.tsx`), puts an empty
   section with no title after the week's last section, chooses it, and puts
   the focus in its title.
-- **A limit that is near** is said before it is reached: "28 of 30 blocks in
-  this section" at the section's foot and in the menu, and the same for the
-  top of the week at the rail's foot. At the limit, adding there is off and
-  the line says so.
+- **A limit that is near** is said before it is reached: "N of 30 blocks in
+  this section" at the section's foot and in the menu (from three below the
+  most), and the same for the top of the week (of 40) at the rail's foot. At
+  the limit, adding there is off and the line says so.
 
 ## The block's menu
 
@@ -53,9 +60,14 @@ A chosen block's frame carries "More for this block" (`BlockMenu.tsx`):
   for a written answer people have sent, a section that would change the
   rule it is due by (read off the week as a Save writes it,
   `settleWeekBlocks`; the Save refuses such a move too). Not offered for a
-  block that cannot sit in a section.
-- **Move up**, **Move down**, inside its section, off at the ends; the
-  focus stays on the moved block.
+  block that cannot sit in a section, nor for a block at the week's top,
+  which moves only up and down, so no move made here is one way.
+- **Move up**, **Move down**, inside its section, off at the ends. After any
+  move the focus is on the moved block's own press (which names its kind and
+  title), and where it is now is said to a screen reader ("Moved up: N of M
+  in section S").
+- An item that is off stays in the menu's order for the keyboard, with its
+  reason as its own line, so the reason is read with it.
 - **Duplicate**: a copy straight after it, with a new id for it and for
   everything inside it a person ticks or answers, so nobody's work comes with
   it. Off for a kind a week holds once (This week, the outcomes, Why this
@@ -75,11 +87,15 @@ Duplicate.
 
 A block in the week as stored and not in the week as typed was taken out and
 not saved yet (`takenOut`). Where it stood, the add line says so in one quiet
-line, with "Put it back": always for a section ("and its 3 blocks"), and for
-a block when people did something with it, counted as its kind counts
-(ticked; answered; for a reflection or fill-in boxes, answers written in it).
-Put it back puts it back exactly as the week was stored: its ids, its place,
-and the pointers at it. A removal takes off every pointer inside the week at
+line, with "Put it back as last saved": always for a section ("and its N
+blocks"), and for a block when people did something with it, counted as its
+kind counts (ticked; answered; started or finished, for a task; for a
+reflection or fill-in boxes, answers written in it). The line ends "What you
+typed into it since you last saved isn’t kept.": Put it back puts it back
+exactly as the week was stored, its ids, its place, and the pointers at it,
+and never words typed into it on the page since. Where its place is now full
+the press is off, with why beside it. A block nobody did anything with gets
+no line: it goes, and the only way back is to leave without saving. A removal takes off every pointer inside the week at
 what it takes out (This week's covers, a talk's pack), so the week stays one
 the model accepts; Put it back puts them back.
 
@@ -99,5 +115,11 @@ the model accepts; Put it back puts them back.
   start from, both ways; a kind given a form with no shape to start from
   fails until one is decided.
 
-`tests/week-editor-adding-and-moving-saved.test.mjs` saves each of them
-through the real Save route, as the programme's lead and as an admin.
+- A sent written answer's Move to agrees with the Save's own check of its
+  due, both ways, over every fixture with every Due on its sections.
+
+`tests/week-editor-adding-and-moving-saved.test.mjs` saves each change (a
+reading and a section added, a task moved, a reflection duplicated and taken
+out) through the real Save route, each as the programme's lead and as an
+admin, and holds that a member and the lead of another programme are
+refused with nothing written.

@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { EditorAddLine } from "@/components/ui/EditorAddLine";
+import { EditorAddLine, EditorAddLineNote } from "@/components/ui/EditorAddLine";
 import { afterTheDraw, useMenuDismiss } from "@/components/ui/EditorMenu";
-import { CalmNotice, NearLimit } from "@/components/ui/EditorParts";
+import { NearLimit } from "@/components/ui/EditorParts";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { BlockType, WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { BlockCounts } from "@/lib/courses/weekEdit/counts";
-import { addBlock, addMenuOf, putBack, roomIn, sectionNumberOf, takenOut, takenOutIdOf, takenOutLine, type Room } from "@/lib/courses/weekEditor/moves";
+import { addBlock, addMenuOf, putBack, putBackOff, roomIn, sectionNumberOf, takenOut, takenOutIdOf, takenOutLine, type Room } from "@/lib/courses/weekEditor/moves";
 import { MOVE_WORDS } from "@/lib/courses/weekEditor/words/moves";
 import AddMenu from "./AddMenu";
 import styles from "./AddLine.module.css";
@@ -27,7 +27,8 @@ function limitWords(room: Room | null, inSection: boolean): string | null {
  *
  *  - At rest, between two blocks, it is only the space; pointed at, or
  *    reached by the keyboard, its "+" ("Add a block here"). At a section's
- *    foot it is always there: "Add to section 2". Pressed, the add menu
+ *    foot it is always there: "Add to section N". Both only once some kind
+ *    that can sit here has a form; until then, only the space. Pressed, the add menu
  *    floats over the page with what can be added here (`addMenuOf`: only
  *    kinds that can sit here and have a form), and a kind chosen goes
  *    exactly here, empty, chosen, its panel open, the rail following.
@@ -35,7 +36,10 @@ function limitWords(room: Room | null, inSection: boolean): string | null {
  *    before it is reached; at it, adding here is off and the line says so.
  *  - Where something was taken out and not saved yet (in `stored`, not in
  *    `blocks`): a quiet line when people did something with the block, and
- *    always for a section, with "Put it back", which puts it back exactly.
+ *    always for a section, saying that what was typed into it since the
+ *    last Save is not kept, with "Put it back as last saved", which puts it
+ *    back exactly as last saved (off, with why beside it, where its place
+ *    is now full).
  *    Nothing is asked here: the Save asks, once, for everything.
  *  - With nothing to offer here and nothing to say, only the space.
  *
@@ -116,11 +120,19 @@ export default function AddLine({
   const notes = (
     <>
       {foot && offers && limit && <NearLimit words={limit} />}
-      {here.map(({ item, words }) => (
-        <div key={item.id} id={takenOutIdOf(item.id)}>
-          <CalmNotice words={words} action={readOnly || !hydrated ? null : { label: MOVE_WORDS.putBack, onPress: () => back(item.id) }} />
-        </div>
-      ))}
+      {here.map(({ item, words }) => {
+        // Off, with why beside it, where its place is full; not drawn where it could not come back for any other reason.
+        const off = putBackOff(blocks, item);
+        const press = !readOnly && hydrated && (off !== null || putBack(blocks, stored, item.id) !== null);
+        return (
+          <EditorAddLineNote
+            key={item.id}
+            id={takenOutIdOf(item.id)}
+            words={words}
+            action={press ? { label: MOVE_WORDS.putBack, off, onPress: () => back(item.id) } : null}
+          />
+        );
+      })}
     </>
   );
   const shown = at === "gap" && blocks.length === 0;

@@ -54,13 +54,19 @@
 .shown .plus {
   opacity: 1;
 }
-.plus:disabled,
+/* Off: the words at a foot dimmed; a "+" off stays out of sight at rest, and is dimmed only when pointed at or focused. */
 .pill:disabled {
   cursor: default;
   opacity: 0.5;
 }
+.plus:disabled {
+  cursor: default;
+}
 .line:hover .plus:disabled {
   opacity: 0.5;
+}
+.line:not(:hover) .plus:disabled {
+  opacity: 0;
 }
 
 /* At a foot: the line quiet and always there, its press in words on it. */
@@ -116,6 +122,63 @@
   gap: var(--space-2);
 }
 
+/* Where something was taken out: one calm line, its press, and why the press is off when it is. */
+.taken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+.takenWords {
+  flex: 1 1 16rem;
+  margin: 0;
+  line-height: 1.5;
+}
+.takenPress {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+.back {
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.back:hover:not([aria-disabled="true"]) {
+  background: var(--color-surface-hover);
+}
+.back:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.back[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.backOff {
+  margin: 0;
+  color: var(--color-warning);
+  font-size: var(--text-xs);
+}
+
 /* A screen with no pointer that hovers: the press is always shown. */
 @media (hover: none) {
   .plus {
@@ -125,9 +188,14 @@
 
 @media (max-width: 48rem) { /* --bp-md */
   .plus,
-  .pill {
+  .pill,
+  .back {
     min-width: 2.75rem;
     min-height: 2.75rem;
+  }
+  .takenPress {
+    align-items: stretch;
+    width: 100%;
   }
   .row {
     min-height: 2.75rem;

@@ -4,8 +4,9 @@ import { afterTheDraw } from "@/components/ui/EditorMenu";
 import { NearLimit } from "@/components/ui/EditorParts";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
-import { addSection, roomIn } from "@/lib/courses/weekEditor/moves";
+import { addSection, roomIn, sectionNumberOf } from "@/lib/courses/weekEditor/moves";
 import { MOVE_WORDS } from "@/lib/courses/weekEditor/words/moves";
+import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
 import { frameIdOf } from "./kinds/types";
 import styles from "./RailFoot.module.css";
 
@@ -37,10 +38,12 @@ export default function RailFoot({
     const made = addSection(blocks);
     if (!made) return;
     replaceBlocks(made.blocks, made.id);
+    // Its title, found by the name the section's drawing gives it, whatever else the section draws before it.
+    const title = EDITOR_WORDS.sectionTitleLabel(sectionNumberOf(made.blocks, made.id));
     afterTheDraw(() => {
       select(made.id);
-      // Its title is the first thing typed in a section's frame.
-      document.getElementById(frameIdOf(made.id))?.querySelector<HTMLInputElement>("input")?.focus();
+      const frame = document.getElementById(frameIdOf(made.id));
+      [...(frame?.querySelectorAll<HTMLInputElement>("input") ?? [])].find((input) => input.getAttribute("aria-label") === title)?.focus();
     });
   };
   return (
