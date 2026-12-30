@@ -826,6 +826,7 @@ async function lineExtrasFor(
     members: RegisterMember[];
     awayHosts: ReadonlyMap<string, Array<{ weekNumber: number; groupId: string }>> | undefined;
     readsLineNotes: boolean;
+    viewerUid: string;
     now: Date;
   },
 ): Promise<RegisterLineExtras | null> {
@@ -896,6 +897,7 @@ async function lineExtrasFor(
     intakesCourse: intake !== null,
     rows: input.members,
     readsLineNotes: input.readsLineNotes,
+    viewerUid: input.viewerUid,
     facilitatorUids: group.facilitatorUids,
     startsOnline: (sessionKey) => {
       if (intake === null || !untaken.has(sessionKey)) return false;
@@ -1125,6 +1127,8 @@ export async function GET(
     const notes: Record<string, string> = {};
     for (const [uid, note] of Object.entries(rawNotes)) {
       if (!memberUids.has(uid)) continue;
+      // On a register of an intake's course, never the note on the reader's own line.
+      if (kept.shape === INTAKE_REGISTER_SHAPE && uid === actor.uid) continue;
       if (typeof note !== "string" || !note) continue;
       notes[uid] = note.slice(0, ATTENDANCE_LIMITS.participantNote);
     }
@@ -1270,7 +1274,7 @@ export async function GET(
   // readers alone), held online for everybody, who has a place at a later
   // session that week and who runs the session. Absent for every other
   // register, whose answer is as it was (`src/lib/courses/registerLine/view.ts`).
-  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, readsLineNotes: gated.readsLineNotes, now });
+  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, readsLineNotes: gated.readsLineNotes, viewerUid: actor.uid, now });
 
   const payload: AttendancePayload = {
     group: { id: group.id, name: group.name },

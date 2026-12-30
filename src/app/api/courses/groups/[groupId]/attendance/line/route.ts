@@ -252,6 +252,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
   if (writesNote && !gated.readsLineNotes) {
     return NextResponse.json({ error: LINE_REFUSAL.noteNotYours }, { status: 403 });
   }
+  // A note is about the person on the line and never reaches them, so nobody
+  // writes, changes or takes away the note on their own line.
+  if (writesNote && (wanted.kind === "line" || wanted.kind === "lineNote") && wanted.uid === actor.uid) {
+    return NextResponse.json({ error: LINE_REFUSAL.noteOwnLine }, { status: 403 });
+  }
 
   const [{ members, firstNames }, holdsOnline, coverable] = await Promise.all([
     loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }),

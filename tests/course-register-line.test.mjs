@@ -432,6 +432,40 @@ describe("8. what the register's page asks of the route", () => {
   });
 });
 
+describe("9. nobody is sent the note on their own line", () => {
+  test("a facilitator who holds a place in the group reads every note but their own line's, and writes none on it", async () => {
+    const s = seed();
+    w.reset({ ...s, [`courseEnrolments/${SPRING}__fern`]: { ...s[`courseEnrolments/${SPRING}__mo`], uid: "fern" } });
+    at(DURING_TUESDAY);
+    assert.equal((await line("tess", { lineNote: { uid: "fern", text: "Ran the room and took part." } })).status, 200);
+    assert.equal((await line("tess", { lineNote: { uid: "mo", text: "Asked good questions." } })).status, 200);
+    const own = await getRegister("fern");
+    assert.equal(own.status, 200);
+    assert.deepEqual(Object.keys(own.body.lineNotes.w01), ["mo"], "their own line's note is left out");
+    assert.deepEqual((await getRegister("tess")).body.lineNotes.w01.fern.text, "Ran the room and took part.");
+    const before = JSON.stringify(read(W1));
+    for (const body of [{ lineNote: { uid: "fern", text: "" } }, { line: { uid: "fern", answer: "here", seen: null, note: "Me." } }]) {
+      const refused = await line("fern", body);
+      assert.deepEqual([refused.status, refused.body.error], [403, "You can’t write a note on your own line, so this wasn’t saved."]);
+    }
+    assert.equal(JSON.stringify(read(W1)), before, "nothing was written, the lead's note on their line included");
+    assert.equal((await tap("fern", "fern", "here", null)).status, 200, "their own line's answer they still set");
+  });
+
+  test("the person given the session who holds a place in the group is sent their line's answer and never its note", async () => {
+    await fourMoreStates({ world, call, courseRoute }, (ms) => mock.timers.setTime(ms));
+    world.db.seed(`courseEnrolments/${SPRING}__iris`, { ...read(`courseEnrolments/${SPRING}__mo`), uid: "iris" });
+    at(DURING_TUESDAY);
+    assert.equal((await tap("fern", "iris", "here", null)).status, 200);
+    assert.equal((await line("fern", { lineNote: { uid: "iris", text: "Took the register too." } })).status, 200);
+    assert.equal((await line("fern", { lineNote: { uid: "gwen", text: "Left at the break." } })).status, 200);
+    const given = await getRegister("iris");
+    assert.equal(given.status, 200, JSON.stringify(given.body));
+    assert.equal(given.body.records.w01.iris, "present", "their own line's answer");
+    assert.deepEqual(Object.keys(given.body.lineNotes.w01), ["gwen"]);
+  });
+});
+
 describe("7. a register of the older combined form", () => {
   test("is refused by the line route in one sentence, before its body is read, and nothing is written", async () => {
     const before = JSON.stringify(w.everything());

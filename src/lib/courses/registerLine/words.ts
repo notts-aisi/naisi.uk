@@ -55,6 +55,8 @@ export const LINE_REFUSAL = {
   lateByNotLate: "How late goes only with Late.",
   /** A note the caller is not one of the readers of. */
   noteNotYours: "Notes on lines are for the group’s facilitators, the course’s lead and admins, so this wasn’t saved.",
+  /** A note on the writer's own line: a note never reaches the person it is about. */
+  noteOwnLine: "You can’t write a note on your own line, so this wasn’t saved.",
   /** A note that is not text. */
   noteText: "The note must be text.",
   /** A save naming nobody on the register. */

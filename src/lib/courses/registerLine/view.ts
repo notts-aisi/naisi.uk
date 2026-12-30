@@ -16,7 +16,8 @@ import { lateByOf, rowsDueIn, rowsElsewhereIn, runningUids, type DueRow } from "
  *    it). A column taken the older way has none.
  *  - `lateBy`: how late, beside each Late line, rows only.
  *  - `lineNotes`: the note on each line, rows only, and only to a reader of
- *    them (`readsLineNotes`); the key is absent for anybody else.
+ *    them (`readsLineNotes`); the key is absent for anybody else. Never the
+ *    note on the reader's own line.
  *  - `heldOnlineForAll`: when it was switched on, for a column held online
  *    for everybody; `at` null for a column not taken yet that its first save
  *    will switch on (the intake holds its sessions online, or the session is
@@ -70,6 +71,8 @@ export function registerLineExtras(input: {
   intakesCourse: boolean;
   rows: readonly (DueRow & { uid: string })[];
   readsLineNotes: boolean;
+  /** Who is reading: never sent the note on their own line. */
+  viewerUid: string;
   facilitatorUids: readonly string[];
   /** An untaken column its first save switches to held online for everybody. */
   startsOnline: (sessionKey: string) => boolean;
@@ -119,7 +122,9 @@ export function registerLineExtras(input: {
     if (out.lineNotes) {
       const notes: Record<string, { text: string; at: string }> = {};
       for (const [uid, note] of Object.entries(register.lineNotes)) {
-        if (rowUids.has(uid)) notes[uid] = { text: note.text, at: note.at.toISOString() };
+        // Never the note on the reader's own line: a reader who holds a place
+        // in the group is sent their line's answer and nothing written about it.
+        if (rowUids.has(uid) && uid !== input.viewerUid) notes[uid] = { text: note.text, at: note.at.toISOString() };
       }
       if (Object.keys(notes).length > 0) out.lineNotes[key] = notes;
     }
