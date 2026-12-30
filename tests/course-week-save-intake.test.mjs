@@ -179,3 +179,24 @@ describe("saving a week of an intake's run from the week editor", () => {
     assert.equal(world.db.read(AUTUMN_W3).title, "How sure are you, in Autumn?");
   });
 });
+
+describe("what only a course an intake names holds: a word range with one end alone", () => {
+  /** The week's one written answer, in the blocks a Save sends. */
+  const writtenIn = (blocks) => blocks.flatMap((block) => (block.type === "part" ? block.blocks : [block])).find((block) => block.type === "writtenAnswer");
+
+  test("the intake's Save takes it; Autumn's is refused in the words it always had, and nothing is written", async () => {
+    const spring = await retitled(SPRING, "w01", "How sure are you, in Spring?");
+    writtenIn(spring.blocks).words = { min: 250, max: null };
+    const taken = await ask("tess", R.save.PUT, { runId: SPRING, weekId: "w01" }, { body: spring });
+    assert.equal(taken.status, 200, JSON.stringify(taken.body));
+    assert.deepEqual(writtenIn(world.db.read(SPRING_W1).blocks).words, { min: 250, max: null });
+
+    const autumn = await retitled(RUN.agi, "w03", "How sure are you, in Autumn?");
+    writtenIn(autumn.blocks).words = { min: null, max: 300 };
+    const before = everything();
+    const refused = await ask("claudia", R.save.PUT, { runId: RUN.agi, weekId: "w03" }, { body: autumn });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, /^Part \d+’s written answer: a word range is two whole numbers, at least and at most, or none\.$/);
+    assert.equal(everything(), before);
+  });
+});

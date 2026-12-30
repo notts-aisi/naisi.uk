@@ -11,6 +11,7 @@ import { answersOnRemovedItems } from "@/lib/courses/weekPaste";
 import { EDIT_REFUSAL, HISTORY_WORDS, RESTORE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, weekBlocksProblems } from "@/lib/courses/weekBlocks/model";
 import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
+import { courseWordProblems } from "@/lib/courses/wordRuleOfRun";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -102,6 +103,9 @@ export async function POST(req: Request, ctx: Params) {
   // save itself (`readDropsItems`), so nothing on the live week is dropped.
   const problems = weekBlocksProblems(version.blocks);
   if (problems.length > 0) return NextResponse.json({ error: problems[0] }, { status: 400 });
+  // What this course may not set: on a course no intake names, a range with one end alone or a task's fewest.
+  const notHere = await courseWordProblems(db, runId, version.blocks, nowBlocks);
+  if (notHere.length > 0) return NextResponse.json({ error: notHere[0] }, { status: 400 });
 
   const takesOut = itemsARestoreTakesOut(nowBlocks, version.blocks);
   const counted = await answersOn(db, runId, weekId, takesOut, version.blocks);

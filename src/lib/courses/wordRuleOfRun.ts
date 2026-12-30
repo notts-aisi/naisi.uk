@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
+import { combinedCourseWordProblems, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { WordRule } from "@/lib/courses/weekBlocks/wordRule";
 
 /**
@@ -16,4 +17,28 @@ import type { WordRule } from "@/lib/courses/weekBlocks/wordRule";
  */
 export async function wordRuleOfRun(db: Firestore, runId: string): Promise<WordRule> {
   return (await runNamedByIntake(db, runId)) ? "intake" : "combined";
+}
+
+/**
+ * WHAT A SAVE OF A WEEK'S BLOCKS MAY NOT SET ON THIS COURSE: on a course no
+ * intake names, a written answer's range with one end alone and a task's
+ * fewest words (`combinedCourseWordProblems`), which such a course would
+ * never hold; on an intake's course, nothing. Asked by the paste (its check
+ * and its save), the in-place panel, the week editor's Save and a restore.
+ * Only what `blocks` brings counts: a sentence the stored week (`stored`)
+ * already gives refuses nothing, as `weekBlocksProblems` is asked by a Save.
+ * The rule is read only when the blocks bring one of the two, so a save of
+ * anything else reads nothing more. A read that fails throws, as the routes'
+ * other reads do.
+ */
+export async function courseWordProblems(
+  db: Firestore,
+  runId: string,
+  blocks: readonly WeekBlock[],
+  stored: readonly WeekBlock[] | null,
+): Promise<string[]> {
+  const already = new Set(combinedCourseWordProblems(stored ?? []));
+  const brought = combinedCourseWordProblems(blocks).filter((problem) => !already.has(problem));
+  if (brought.length === 0) return [];
+  return (await wordRuleOfRun(db, runId)) === "combined" ? brought : [];
 }

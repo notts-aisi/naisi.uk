@@ -31,6 +31,8 @@ export const EDIT_REFUSAL = {
   readingChoice: "Say whether it’s the same reading at a new address.",
   prompts: "Send the reflection’s prompts as a list of one or two, each with its id and its words.",
   wordsShape: "A word range is whole numbers: at least, at most, or both, or none.",
+  /** On a course no intake names, which holds no range with one end alone: the words it always had before one could be. */
+  wordsBothEnds: "A word range is two whole numbers, at least and at most, or none.",
   due: "When it’s due is one of: before the session, by the end of the day before, or at the session.",
   kind: "Only a source, a text, a reflection or a written answer can be changed here. Paste the week to change anything else.",
   blockGone:

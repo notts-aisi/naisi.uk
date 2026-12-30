@@ -56,6 +56,8 @@ const editWords = await loadTs("lib/courses/weekEdit/words.ts");
 const edit = await loadTs("lib/courses/weekEdit/model.ts");
 const pageModel = await loadTs("lib/courses/weekEdit/pageModel.ts");
 const found = await loadTs("lib/courses/weekBlocks/found.ts");
+const pageWords = await loadTs("lib/courses/weekEdit/pageWords.ts");
+const saveWeek = await loadTs("lib/courses/weekEdit/saveWeek.ts");
 
 const clone = (value) => structuredClone(value);
 const counter = () => {
@@ -581,6 +583,39 @@ describe("8. history's comparison of one end, the in-place edit's one end, and t
 // ---------------------------------------------------------------------------
 // 9. Every place asks the rule
 // ---------------------------------------------------------------------------
+
+describe("8b. what a course no intake names refuses, and a fewest sent as nothing", () => {
+  test("a range with one end alone and a task's fewest, each named by its place; both ends, none, and a most alone on a task are not", () => {
+    assert.deepEqual(model.combinedCourseWordProblems(weekWith({ range: { min: 100, max: 250 } })), []);
+    assert.deepEqual(model.combinedCourseWordProblems(weekWith({ range: null, most: null })), []);
+    assert.deepEqual(model.combinedCourseWordProblems(syntheticWeekBlocks()), []);
+    assert.deepEqual(model.combinedCourseWordProblems(weekWith({ range: { min: 200, max: null }, fewest: 10 })), [
+      "Part 3’s task “One line on the tool”: only a course an intake names holds a short answer’s fewest words, so leave them out here.",
+      "Part 4’s written answer: a word range is two whole numbers, at least and at most, or none.",
+    ]);
+    assert.deepEqual(model.combinedCourseWordProblems(weekWith({ range: { min: null, max: 300 } })), [
+      "Part 4’s written answer: a word range is two whole numbers, at least and at most, or none.",
+    ]);
+    // The in-place panel's refusal is the words it had before one end could be left out.
+    assert.equal(editWords.EDIT_REFUSAL.wordsBothEnds, "A word range is two whole numbers, at least and at most, or none.");
+  });
+
+  test("the panel's hint is true on both kinds of course", () => {
+    assert.equal(pageWords.PANEL_WORDS.wordsHint, "Leave both empty for no word range. On a course an intake names, either one may be left empty.");
+  });
+
+  test("a task's fewest sent as nothing is no fewest: no problem, and stored with no key", () => {
+    const blocks = weekWith();
+    shortTaskOf(blocks).answerFewest = null;
+    assert.deepEqual(model.weekBlocksProblems(blocks), []);
+    assert.equal("answerFewest" in shortTaskOf(model.sanitizeWeekBlocks(blocks)), false);
+    assert.deepEqual(model.combinedCourseWordProblems(blocks), []);
+    // The week editor's Save reads it the same way.
+    const read = saveWeek.readSentWeek(blocks, sectionedWeekBlocks(), { weekNumber: 3, title: "A week in sections" });
+    assert.equal(read.ok, true, JSON.stringify(read));
+    assert.equal("answerFewest" in shortTaskOf(read.blocks), false);
+  });
+});
 
 describe("9. the guard: every place in src that holds words to a range asks the course's rule", () => {
   const files = [...walkSource(SRC)].filter((path) => /\.(ts|tsx)$/.test(path));

@@ -43,6 +43,7 @@ const routes = {
   submit: await w.courseRoute("runs", "[runId]", "weeks", "[weekId]", "submit"),
   task: await w.courseRoute("runs", "[runId]", "tasks", "[taskId]"),
   finish: await w.courseRoute("runs", "[runId]", "tasks", "[taskId]", "finish"),
+  paste: await w.courseRoute("runs", "[runId]", "weeks", "[weekId]", "blocks"),
 };
 const { wordRuleOfRun } = await loadTs(join("lib", "courses", "wordRuleOfRun.ts"));
 const { readSeeAsRun } = await loadTs(join("lib", "courses", "seeItAs", "run.ts"));
@@ -570,5 +571,49 @@ describe("6. See it as: the same rule, from the same payload, in memory", () => 
     assert.ok(!textOf(intake).includes("Saved"), "nothing says it was saved");
     const combined = draw("combined");
     assert.doesNotMatch(sendButtonOf(combined), /disabled/, "the combined form's rule: under the fewest sends");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. What only a course an intake names holds
+// ---------------------------------------------------------------------------
+
+describe("7. a task's fewest is set only on a course an intake names: the paste refuses it on any other", () => {
+  const W3 = { runId: RUN.agi, weekId: "w03" };
+  const NO_FEWEST = /^Part \d+’s task “[^”]+”: only a course an intake names holds a short answer’s fewest words, so leave them out here\.$/;
+  const pasteWithFewest = async () => {
+    const copied = await call("zach", routes.paste.GET, W3, { course: true });
+    assert.equal(copied.status, 200, JSON.stringify(copied.body));
+    const markdown = copied.body.markdown.replace("a short answer of up to 30 words", "a short answer of 10 to 30 words");
+    assert.notEqual(markdown, copied.body.markdown);
+    return markdown;
+  };
+  const taskStored = () => world.db.read(`courseRuns/${RUN.agi}/weeks/w03`).blocks.find((block) => block.id === "pt-s3").blocks.find((block) => block.id === TASK);
+
+  test("Autumn's combined form's course: the check says it, the save refuses it, and nothing is written", async () => {
+    seedWeek({ fewest: null });
+    const markdown = await pasteWithFewest();
+    const check = await call("zach", routes.paste.POST, W3, { course: true, body: { markdown } });
+    assert.equal(check.status, 200, JSON.stringify(check.body));
+    assert.ok(check.body.problems.some((problem) => NO_FEWEST.test(problem)), JSON.stringify(check.body.problems));
+    const before = JSON.stringify(world.db.read(`courseRuns/${RUN.agi}/weeks/w03`));
+    const refused = await call("zach", routes.paste.PUT, W3, { course: true, body: { markdown, confirmAnswers: check.body.answers } });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, NO_FEWEST);
+    assert.equal(JSON.stringify(world.db.read(`courseRuns/${RUN.agi}/weeks/w03`)), before);
+    assert.equal("answerFewest" in taskStored(), false);
+  });
+
+  test("an intake's course: taken, and held by Finish", async () => {
+    intakesRun();
+    seedWeek({ fewest: null });
+    const markdown = await pasteWithFewest();
+    const check = await call("zach", routes.paste.POST, W3, { course: true, body: { markdown } });
+    assert.ok(!check.body.problems.some((problem) => NO_FEWEST.test(problem)));
+    const saved = await call("zach", routes.paste.PUT, W3, { course: true, body: { markdown, confirmAnswers: check.body.answers } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(taskStored().answerFewest, 10);
+    await saveTask("chloe", lamps(5));
+    assert.equal((await finish("chloe")).status, 409);
   });
 });

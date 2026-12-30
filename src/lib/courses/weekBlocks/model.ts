@@ -1826,7 +1826,8 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
       if (block.answerWords !== null && (!Number.isInteger(block.answerWords) || block.answerWords < 1 || block.answerWords > L.maxTaskAnswerWords)) {
         out.push(`${where}: a short answer takes at most 1 to ${L.maxTaskAnswerWords} words.`);
       }
-      if (block.answerFewest !== undefined) {
+      // A fewest sent as nothing (`null`) is no fewest, as the reader stores it: no key.
+      if (block.answerFewest != null) {
         const fewest = wordRangeProblem({ min: block.answerFewest, max: null }, L.maxTaskAnswerWords);
         if (fewest !== null) out.push(`${where}: a short answer’s fewest words are 1 to ${L.maxTaskAnswerWords}.`);
         else if (block.answerWords !== null && block.answerFewest > block.answerWords) {
@@ -1890,6 +1891,43 @@ export function weekBlocksProblems(blocks: readonly WeekBlock[]): string[] {
   const chars = JSON.stringify(blocks).length;
   if (chars > L.maxWeekBlocksChars) {
     out.push(`The week is ${chars} characters stored; the most is ${L.maxWeekBlocksChars}. Move some of it to another week.`);
+  }
+  return out;
+}
+
+/** After a place: the words the in-place editor refused a range with one end in, before one end could be left out. */
+const BOTH_ENDS_OR_NONE = "a word range is two whole numbers, at least and at most, or none.";
+/** After a place: a task's fewest, on a course that does not hold one. */
+const NO_FEWEST_HERE = "only a course an intake names holds a short answer’s fewest words, so leave them out here.";
+
+/**
+ * WHAT A COURSE NO INTAKE NAMES REFUSES (a combined form's course, and one
+ * no form names): a written answer's word range with one end alone, and a
+ * task's short answer's fewest words. Such a course holds neither (its rule
+ * in `wordRule.ts`: under a fewest stops nothing there, and a range is drawn
+ * with both ends or none), so neither may be set there, as a range with one
+ * end could not be before an end could be left out. The paste, the in-place
+ * panel, the week editor's Save and a restore refuse what this lists, through
+ * `courseWordProblems` on the server, which reads the course's rule only when
+ * there is something listed. Each in a sentence after its place, as
+ * `weekBlocksProblems` words one; `[]` for blocks with neither.
+ */
+export function combinedCourseWordProblems(blocks: readonly WeekBlock[]): string[] {
+  const out: string[] = [];
+  const check = (block: WeekBlock, partNumber: number | null) => {
+    if (block.type === "writtenAnswer" && block.words && (block.words.min === null || block.words.max === null)) {
+      out.push(`${placeOf(block, partNumber)}: ${BOTH_ENDS_OR_NONE}`);
+    }
+    if (block.type === "task" && block.answerFewest != null) out.push(`${placeOf(block, partNumber)}: ${NO_FEWEST_HERE}`);
+  };
+  let partNumber = 0;
+  for (const block of blocks) {
+    if (block.type !== "part") {
+      check(block, null);
+      continue;
+    }
+    partNumber += 1;
+    for (const child of block.blocks) check(child, partNumber);
   }
   return out;
 }

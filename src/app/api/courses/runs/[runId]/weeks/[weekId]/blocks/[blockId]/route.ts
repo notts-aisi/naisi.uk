@@ -13,6 +13,7 @@ import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
 import { EDIT_REFUSAL } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, isWeekItemId } from "@/lib/courses/weekBlocks/model";
 import { answerDueSetBySection, dueLockedChanges, settleWeekBlocks } from "@/lib/courses/weekBlocks/settle";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -85,6 +86,12 @@ export async function PATCH(req: Request, ctx: Params) {
   if (!isEditableType(located.block.type)) return NextResponse.json({ error: EDIT_REFUSAL.kind }, { status: 400 });
   const body = parseEditBody(raw, located.block.type);
   if ("error" in body) return NextResponse.json({ error: body.error }, { status: 400 });
+  // A range with one end alone is held only on a course an intake names: on any other it is refused, in the words
+  // it always was before an end could be left out. The course's rule is read only for such a range.
+  const words = body.edit.type === "writtenAnswer" ? body.edit.fields.words : undefined;
+  if (words && (words.min === null || words.max === null) && (await wordRuleOfRun(db, runId)) === "combined") {
+    return NextResponse.json({ error: EDIT_REFUSAL.wordsBothEnds }, { status: 400 });
+  }
 
   // What people have done on the block, counted before the save: every one of
   // them is kept, and a sent answer keeps the due rule it was sent against.
