@@ -44,6 +44,7 @@ import {
 } from "./model";
 import { groupPlaceRefusalNow, placeDaysNow, type PlaceDays } from "./placeDays";
 import { groupOfferDays, liveGroupOf, notMeeting, offerGroupChoices, offerGroupNow, type OfferGroupChoice } from "./offerGroup";
+import { seatsOfOpenOffers } from "../placing/openOfferSeats";
 import { RUNS_COLLECTION, readRun } from "../../handover/run";
 import type { DecisionSend } from "../review/decision";
 import { normaliseIntakeApplication } from "../apply/normalise";
@@ -214,7 +215,11 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   const placesBlocked = placeDays.ok ? null : placeDays.error;
   // A PLACE THAT NAMES A GROUP: the intake's groups that still meet, each with its places left, as the decide panel
   // lists them; a place naming one is refused only for what such a place asks (the day to reply by, week 1).
-  const groups = offerGroupChoices(await runGroupsOf(db, world.context.entry.runId), world.applications, world.settings?.peoplePerGroup ?? null, "");
+  const [runGroupsNow, seatedIn] = await Promise.all([
+    runGroupsOf(db, world.context.entry.runId),
+    seatsOfOpenOffers(db, world.context.entry.runId, world.applications),
+  ]);
+  const groups = offerGroupChoices(runGroupsNow, world.applications, world.settings?.peoplePerGroup ?? null, "", seatedIn);
   const groupBlocked = groupPlaceRefusalNow({ replyBy: world.settings?.offerReplyBy ?? null, week1: world.context.entry.week1 }, new Date());
   const todayKey = londonDateKey(new Date());
   // The chase records of the places whose own email did not go, by id in one read (only when there is one): a place a
@@ -784,7 +789,8 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
     const runGroups = await runGroupsOf(db, entry.runId);
     // Each group's email, as a place naming it would go to this person now: what the confirm shows once it is chosen.
     const runRead = runGroups.length > 0 && entry.runId ? readRun(entry.runId, (await db.collection(RUNS_COLLECTION).doc(entry.runId).get()).data()) : null;
-    const groups = offerGroupChoices(runGroups, world.applications, world.settings?.peoplePerGroup ?? null, uid).map((choice) => {
+    const seatedIn = await seatsOfOpenOffers(db, entry.runId, world.applications);
+    const groups = offerGroupChoices(runGroups, world.applications, world.settings?.peoplePerGroup ?? null, uid, seatedIn).map((choice) => {
       const doc = runGroups.find((group) => group.id === choice.id);
       const kept = doc && runRead ? offerGroupNow(runRead.run, doc, new Date()) : null;
       const email =

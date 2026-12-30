@@ -1131,6 +1131,17 @@ const READERS = {
     proof: ['byRunId("courseEnrolments")'],
     why: "destroying a run counts and deletes its rows, wherever they came from",
   },
+  "lib/applications/intakes/placing/openOfferSeats.ts": {
+    kind: "writer",
+    proof: [
+      'db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid))',
+      'if (seat.role === "learner" && seat.status === "active" && seat.groupId) out.set(seat.uid, seat.groupId);',
+    ],
+    why:
+      "the seats of the people holding an open offer that names a group, read at their ids only to count such an offer " +
+      "nowhere once staff have seated its person in another group (the placing board's own rule), told or not, since an " +
+      "untold seat still holds its place; it answers group ids by uid to the counters of places and shows nobody anything",
+  },
 };
 
 /**

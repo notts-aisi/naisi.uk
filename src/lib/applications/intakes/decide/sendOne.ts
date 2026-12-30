@@ -50,6 +50,7 @@ import type { ResultMeeting } from "../apply/outcome";
 import { offerPromise, weekOneFirst, type OfferDays } from "../apply/offerDays";
 import type { OfferGroup } from "../apply/outcome";
 import { groupOfferDays, notMeeting, offerGroupNow, placesLeftWithThis, readLiveGroupIn } from "./offerGroup";
+import { seatsOfOpenOffers } from "../placing/openOfferSeats";
 import type { IntakeDecisionDoc } from "../review/decision";
 import type { Done, Refusal } from "./store";
 
@@ -338,7 +339,9 @@ export async function sendDecision(
       // Past its size it is asked about in the same words, and the same yes sends it. It warns; it never refuses.
       let groupOver: OverPlaces | null = null;
       if (offeredDoc && offered) {
-        const { size, left } = placesLeftWithThis(offeredDoc, holders, settings?.peoplePerGroup ?? null, uid);
+        // Where each person holding an open offer is seated, read in this transaction: seated elsewhere, it counts nowhere.
+        const seatedIn = await seatsOfOpenOffers(db, plan && plan.ok ? plan.runId : null, holders, (refs) => tx.getAll(...refs));
+        const { size, left } = placesLeftWithThis(offeredDoc, holders, settings?.peoplePerGroup ?? null, uid, seatedIn);
         if (left < 0) groupOver = { offers: size - left, places: size };
       }
       // Both over: both in the one question, the intake's first, so one yes sends past both.

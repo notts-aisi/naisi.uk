@@ -594,7 +594,7 @@ export async function groupAskViewsOf(
     db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(input.termId, input.intakeId)).get(),
     db.collection("courseRuns").doc(runId).get(),
     // Offers that name a group and are not answered yet: each one of that group's places taken.
-    openOffersOn(db, input.termId, input.intakeId),
+    openOffersOn(db, input.termId, input.intakeId, runId),
   ]);
   const run: CourseRunDoc | null = runSnap.exists ? normalizeCourseRun(runSnap.id, runSnap.data() ?? {}) : null;
   if (!run) return [];

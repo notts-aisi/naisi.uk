@@ -24,6 +24,7 @@ import { groupAskIsOpen, groupPlacesLeft, type GroupAskPress, type GroupAskSeat 
 import { GROUP_ASK_REFUSAL } from "./groupAskWords";
 import { NO_SUCH_FORM, type IntakeApplicationDoc } from "./model";
 import { normaliseIntakeApplication } from "./normalise";
+import { seatsOfOpenOffers } from "../placing/openOfferSeats";
 import { openOffersByGroup } from "../placing/size";
 import { COULD_NOT_RECORD_REPLY, DOES_NOT_FIT, NOTHING_SENT_YET, OFFER_GROUP_GONE, PLACE_NOT_OPEN, holdsAPlace } from "./replyRules";
 import { ApplyRefusal, openContext, type Applicant } from "./store";
@@ -449,10 +450,11 @@ const MISSING: GroupAskPage = { state: "missing" };
 
 /**
  * The intake's offers that name a group and are not answered yet, by group (`openOffersByGroup`): each is one of
- * that group's places taken where places left are shown. Counts only: one equality query on the intake's
- * applications that hold a place, read for the counts and never shown.
+ * that group's places taken where places left are shown, but an offer whose person staff have seated in another group
+ * on the run, which counts nowhere, as on the placing board (`seatsOfOpenOffers`). Counts only: one equality query on
+ * the intake's applications that hold a place, and those people's seats by id, read for the counts and never shown.
  */
-export async function openOffersOn(db: Firestore, termId: string, intakeId: string): Promise<Map<string, number>> {
+export async function openOffersOn(db: Firestore, termId: string, intakeId: string, runId: string | null): Promise<Map<string, number>> {
   const snap = await db
     .collection(INTAKE_APPLICATIONS_COLLECTION)
     .where("termId", "==", termId)
@@ -463,7 +465,7 @@ export async function openOffersOn(db: Firestore, termId: string, intakeId: stri
     const read = normaliseIntakeApplication(doc.id, doc.data());
     return read && read.termId === termId && read.intakeId === intakeId ? [read] : [];
   });
-  return openOffersByGroup(apps);
+  return openOffersByGroup(apps, await seatsOfOpenOffers(db, runId, apps));
 }
 
 /** A group's name as the person reads it. */
@@ -514,7 +516,7 @@ export async function loadGroupAskPage(db: Firestore, uid: string, termId: strin
     liveGroups(db, read, runId),
     db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)).get(),
     ctx.entry.leadUid && isIdPart(ctx.entry.leadUid) && ctx.entry.leadUid !== uid ? db.collection("users").doc(ctx.entry.leadUid).get() : Promise.resolve(null),
-    openOffersOn(db, termId, intakeId),
+    openOffersOn(db, termId, intakeId, runId),
   ]);
   const theirs = groups.find((group) => group.id === (offeredId ?? own.seat?.groupId)) ?? null;
   if (!theirs) return MISSING;

@@ -148,8 +148,10 @@ export function offerGroupChoices(
   applications: readonly Pick<IntakeApplicationDoc, "uid" | "result" | "reply" | "placeEnded">[],
   peoplePerGroup: number | null,
   exceptUid: string,
+  /** Where each person holding an open offer is seated on the run (`seatsOfOpenOffers`): seated elsewhere, it counts nowhere. */
+  seatedIn: ReadonlyMap<string, string>,
 ): OfferGroupChoice[] {
-  const open = openOffersByGroup(applications.filter((app) => app.uid !== exceptUid));
+  const open = openOffersByGroup(applications.filter((app) => app.uid !== exceptUid), seatedIn);
   return groups
     .filter((group) => !group.archived)
     .map((group) => {
@@ -175,8 +177,10 @@ export function placesLeftWithThis(
   applications: readonly Pick<IntakeApplicationDoc, "uid" | "result" | "reply" | "placeEnded">[],
   peoplePerGroup: number | null,
   exceptUid: string,
+  /** As `offerGroupChoices` takes it, read in the send's own transaction. */
+  seatedIn: ReadonlyMap<string, string>,
 ): { size: number; left: number } {
-  const open = openOffersByGroup(applications.filter((app) => app.uid !== exceptUid));
+  const open = openOffersByGroup(applications.filter((app) => app.uid !== exceptUid), seatedIn);
   const size = groupSizeOf(group, peoplePerGroup);
   return { size, left: size - groupCountOf({ memberCount: group.memberCount }) - (open.get(group.id) ?? 0) - 1 };
 }

@@ -973,6 +973,44 @@ describe("17. a group that unanswered offers name is not empty, and cannot be cl
     assert.deepEqual([...sizeLib.openOffersByGroup([offer], new Map([["bea", SPRING_GROUP]]))], [[SPRING_GROUP, 1]], "seated in the group it names: its own count, as before");
   });
 
+  /** Staff seat somebody holding an open offer in another group before they answer. */
+  const seatedBy = (uid, groupId) =>
+    world.db.seed(seatPath(uid), { runId: RUN.agiSpring, courseId: read(runPath()).courseId, uid, groupId, status: "active", role: "learner" });
+
+  test("an offer whose person staff seated in another group holds no place in the group it named: the decider's choices and the send's own count read as the board does", async () => {
+    withGroups({ over: { [groupPath(SPRING_GROUP)]: groupDoc({ runId: RUN.agiSpring, name: "Group A", capacity: 1, facilitatorUids: [] }) } });
+    assert.equal((await offerNow("tess", "bea", { groupId: SPRING_GROUP })).ok, true);
+    const choiceIn = async () => (await call("tess", panelRoute.GET, { ...P(), uid: "ines" })).body.panel.offer.groups.find((group) => group.id === SPRING_GROUP);
+    const readyIn = async () => (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.groups.find((group) => group.id === SPRING_GROUP);
+    assert.equal((await choiceIn()).places, "0 places left", "Bea's open offer holds the one place");
+    assert.equal((await readyIn()).places, "0 places left");
+    seatedBy("bea", OTHER_GROUP);
+    assert.equal((await choiceIn()).places, "1 place left", "seated in Group B, Bea's offer holds no place in Group A");
+    assert.equal((await readyIn()).places, "1 place left");
+    // The send's own count, in its transaction: no "Send anyway?" for the one place there is.
+    const sent = await offerNow("tess", "ines", { groupId: SPRING_GROUP });
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+  });
+
+  test("an offer whose person staff seated in another group holds no place there on the page for asking for a different group, nor in the lead's view of the ask", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: LATER });
+    // Group B with one place: Ines's offer naming it fills it, until staff seat Ines in Group A.
+    withGroups({
+      replyBy: REPLY_LATER,
+      over: { [groupPath(OTHER_GROUP)]: groupDoc({ runId: RUN.agiSpring, name: "Group B", capacity: 1, facilitatorUids: [], session: { ...groupDoc().session, weekday: 3 } }) },
+    });
+    assert.equal((await offerNow("tess", "ines", { groupId: OTHER_GROUP })).ok, true);
+    assert.equal((await offerNow("tess", "bea", { groupId: SPRING_GROUP })).ok, true);
+    const placesOnPage = async () => (await askStore.loadGroupAskPage(world.db, "bea", TERM, INTAKE, LATER)).rows.find((row) => row.groupId === OTHER_GROUP).places;
+    assert.equal(await placesOnPage(), 0, "Ines's open offer holds Group B's one place");
+    seatedBy("ines", SPRING_GROUP);
+    assert.equal(await placesOnPage(), 1, "seated in Group A, Ines's offer holds no place in Group B: never Full");
+    // Bea asks for Group B: the lead's view of the ask has a place in it.
+    assert.equal((await askAs("bea", [OTHER_GROUP], "Labs run late on Mondays.")).status, 200);
+    const view = (await offersLib.loadOffersView(world.db, as("tess"), TERM, INTAKE, LATER)).view;
+    assert.deepEqual(view.chase.asks.bea.choices.map((each) => [each.groupId, each.places, each.full]), [[OTHER_GROUP, "1 place left", false]]);
+  });
+
   test("a refusal of \"Send my ask\" stays under the form in its own words: the page is drawn again only once the ask is stored", () => {
     const form = readFileSync(join(ROOT, "src/features/applications/applyIntake/GroupAskForm.tsx"), "utf8");
     assert.match(form, /if \(response\.ok \|\| answer\?\.error === A\.GROUP_ASK_REFUSAL\.alreadyAsked\) startRedraw\(\(\) => router\.refresh\(\)\);/);
