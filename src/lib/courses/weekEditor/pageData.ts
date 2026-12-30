@@ -17,7 +17,8 @@ export type WeekEditorData = {
   /** The course's name and the term's, for the top bar. */
   courseName: string;
   termLabel: string;
-  crest: ShownCrest;
+  /** The resolver's answer for the course (`crestForCourse`), never a stored crest. */
+  shownCrest: ShownCrest;
   /** Where the week stands on the Weeks tab: Ready, Draft or Empty. */
   state: "ready" | "draft" | "empty";
   /** The intake's Weeks tab: the way back. */

@@ -34,7 +34,7 @@ import { getSessionUser } from "../runAccess";
  * (`intakeNamingRun`). A run no intake names (Autumn's combined form, and any
  * run no form names) keeps the week page it has today, and whoever this gate
  * admits is forwarded there with nothing drawn: the Weeks tab's week page of
- * the programme naming it, or the older run editor's. A week the run's plan
+ * the programme naming it (a run no form names: My programmes). A week the run's plan
  * does not hold goes back to the intake's Weeks tab; a week written the
  * older way, with content the editor cannot hold, goes to its page on that
  * tab, where it is changed by pasting as today.
@@ -62,12 +62,15 @@ function holdsOlderContent(week: CourseWeekDoc): boolean {
   return week.guideBlocks.length > 0 || week.materials.length > 0 || week.exercises.length > 0 || week.checklist.length > 0;
 }
 
-/** Where a week of a run no intake names is changed today: its programme's Weeks tab, or the older run editor. */
-async function weekPageToday(db: Firestore, runId: string, weekId: string, courseId: string | null): Promise<string> {
+/**
+ * Where a week of a run no intake names is changed today: the week's page on
+ * the Weeks tab of the programme naming it. A run no form names at all has no
+ * Weeks tab (only an admin passes the gate for one): My programmes, never a
+ * door into the older course editor, which is being retired.
+ */
+async function weekPageToday(db: Firestore, runId: string, weekId: string): Promise<string> {
   const naming = await readNamingProgramme(db, runId);
-  if (naming) return weeksPath(naming.roundId, naming.programmeId, weekId);
-  if (courseId) return `/admin/courses/${encodeURIComponent(courseId)}/runs/${encodeURIComponent(runId)}/weeks/${encodeURIComponent(weekId)}`;
-  return "/learn";
+  return naming ? weeksPath(naming.roundId, naming.programmeId, weekId) : "/learn";
 }
 
 export type OpenedWeekEditor = { db: Firestore; actor: SessionUser; loaded: EditWeek; data: WeekEditorData };
@@ -76,8 +79,8 @@ export type OpenedWeekEditor = { db: Firestore; actor: SessionUser; loaded: Edit
 export async function openWeekEditor(runId: string, weekId: string): Promise<OpenedWeekEditor> {
   const { db, actor } = await requireWeekEditor(runId, weekId);
   const intake = await intakeNamingRun(db, runId);
+  if (!intake) redirect(await weekPageToday(db, runId, weekId));
   const loaded = await loadEditWeek(db, runId, weekId);
-  if (!intake) redirect(await weekPageToday(db, runId, weekId, "status" in loaded ? null : loaded.run.courseId));
   if ("status" in loaded) redirect(weeksPath(intake.termId, intake.intakeId));
   if (loaded.exists && !isBlockWeek(loaded.week) && holdsOlderContent(loaded.week)) redirect(weeksPath(intake.termId, intake.intakeId, weekId));
 
@@ -96,7 +99,7 @@ export async function openWeekEditor(runId: string, weekId: string): Promise<Ope
     totalWeeks: run.weekPlan.filter((entry) => entry.kind === "week").length,
     courseName: course?.title || run.courseTitle,
     termLabel: run.label,
-    crest: crestForCourse(course),
+    shownCrest: crestForCourse(course),
     state: exists ? weekReadiness(week) : "empty",
     weeksHref: weeksPath(intake.termId, intake.intakeId),
     stored: { title: week.title, summary: week.summary, blocks, mark: saveMarkOf({ title: week.title, summary: week.summary, blocks }) },

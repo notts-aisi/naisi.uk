@@ -24,7 +24,6 @@ import {
   type PublicCoursePage,
 } from "@/lib/firestore/coursePages";
 import { runTakesPeopleFromForm } from "@/lib/applications/lifecycle/openForm";
-import { runShowsWeeksPublicly } from "@/lib/courses/weekEditor/publicMarks";
 import { readRunsNamedByAnIntake, runsNamedByAnIntake } from "@/lib/applications/intakes/public";
 import { fetchFormRoundsByCourse, speakingRoundFor } from "./fetchFormRound";
 import {
@@ -524,7 +523,7 @@ export async function getPublishedCourse(
   // only clears `showcaseRunId` in its FINAL batch. Between the first deleted
   // row and that batch the course still points here, and without this the
   // public page would render the curriculum of a run being emptied out.
-  if (!runShowsWeeksPublicly(showcaseRun)) {
+  if (showcaseRun.status === "draft" || showcaseRun.archived) {
     return { course, showcaseRun: null, weeks: [] };
   }
 

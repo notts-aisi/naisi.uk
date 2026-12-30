@@ -150,7 +150,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     },
     [unsaved],
   );
-  const reopen = useCallback(() => leave(() => window.location.reload()), [leave]);
+  // The week read again: the page drawn afresh from the server (the history's own way to reload it).
+  const reopen = useCallback(() => leave(() => window.history.go(0)), [leave]);
   const backToWeeks = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!unsaved) return;
     event.preventDefault();
@@ -229,8 +230,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
         back={<EditorBack href={data.weeksHref} label={EDITOR_WORDS.back} onClick={backToWeeks} />}
         where={
           <>
-            <ProgrammeMark shown={data.crest} size={28} />
-            <div className={styles.whereText}>
+            <ProgrammeMark shown={data.shownCrest} size={28} />
+            <div className={styles.whereWords}>
               <span className={styles.whereCourse}>{`${data.courseName} · ${data.termLabel}`}</span>
               <span className={styles.whereWeek}>
                 <span className={styles.weekN}>{EDITOR_WORDS.weekHead(weekNumber)}</span>

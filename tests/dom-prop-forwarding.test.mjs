@@ -67,6 +67,10 @@ const UNREADABLE = new Map([
     "src/features/tasks/components/CommentComposer.tsx:Props",
     "A union of CreateProps and EditProps, both declared in the same file and both read by this guard.",
   ],
+  [
+    "src/features/courses/weekEditor/EditorBlock.tsx:KindProps",
+    "Declared in the week editor's kinds/types.ts, a .ts file this guard does not read; it holds no DOM prop (a block, the page's context, a section's number, whether it sits in a section), only what each kind's file draws from.",
+  ],
 ]);
 
 function walk(dir, out = []) {

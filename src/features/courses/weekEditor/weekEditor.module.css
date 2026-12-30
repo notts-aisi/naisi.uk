@@ -19,7 +19,7 @@
 }
 
 /* ---- The top bar's words ------------------------------------------------- */
-.whereText {
+.whereWords {
   display: flex;
   flex-direction: column;
   min-width: 0;

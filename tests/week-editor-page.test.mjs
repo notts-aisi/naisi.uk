@@ -600,7 +600,12 @@ describe("4b. Also on the public page", () => {
     assert.deepEqual(blocks.find((block) => block.id === "tx-s1").body, shown.why);
   });
 
-  test("the public page's own test of a run, asked by both", () => {
+  test("the public page's own test of a run, said the same way as the public page says it", () => {
+    // `getPublishedCourse` keeps its own line (the archive protocol's guard pins it); the editor's says the same.
+    const fetchers = readFileSync(join(SRC, "features", "courses", "fetchCourses.ts"), "utf8");
+    assert.match(fetchers, /if \(showcaseRun\.status === "draft" \|\| showcaseRun\.archived\) \{\n\s*return \{ course, showcaseRun: null, weeks: \[\] \};/);
+    assert.match(fetchers, /if \(!course\.showcaseRunId\) return \{ course, showcaseRun: null, weeks: \[\] \};/);
+    assert.match(fetchers, /if \(course\.status !== "published"\) return null;/);
     assert.equal(runShowsWeeksPublicly({ status: "draft", archived: false }), false);
     assert.equal(runShowsWeeksPublicly({ status: "running", archived: true }), false);
     assert.equal(runShowsWeeksPublicly({ status: "running", archived: false }), true);
@@ -789,7 +794,7 @@ describe("7. the page in a browser that is no browser", () => {
       addEventListener: on(listeners.window),
       removeEventListener: off(listeners.window),
       matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-      location: { reload() {} },
+      history: { go() {} },
     };
     globalThis.document = { visibilityState: "visible", addEventListener: on(listeners.document), removeEventListener: off(listeners.document), getElementById: () => null };
     Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
