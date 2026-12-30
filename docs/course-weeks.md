@@ -1258,4 +1258,6 @@ is `stillShown.ts` beside it.
 A week of an intake's course is changed on a page of its own,
 `/edit/<run>/weeks/<week>`, reached by **Edit** on each week of the
 intake's Weeks tab. How it works is described in
-[week-editor.md](week-editor.md).
+[week-editor.md](week-editor.md), pasting from a Google Doc, a Word
+document or a web page among it (a pasted heading becomes a text of its
+own).
