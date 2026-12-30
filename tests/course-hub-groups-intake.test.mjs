@@ -627,7 +627,9 @@ const ROUTES = [
   { label: "the group's places", handler: H.places.PUT, params: groupParams(), body: () => ({ places: 12 }), through: LEAD, ok: 200, refused: { lloyd: 403, default: 404 } },
   { label: "the group's name", handler: H.name.PUT, params: groupParams(), body: () => ({ name: "Spring Tuesday evenings" }), through: LEAD, ok: 200, refused: { lloyd: 403, default: 404 } },
   { label: "the group's campus", handler: H.campus.PUT, params: groupParams(), body: () => ({ campus: "jubilee" }), through: LEAD, ok: 200, refused: { lloyd: 403, default: 404 } },
-  { label: "when groups go out", handler: H.goOut.PUT, params: HUB_PARAMS, body: () => ({ on: "2027-02-01" }), through: LEAD, ok: 200, refused: { lloyd: 403, default: 404 } },
+  // CHANGED ON PURPOSE: an intake's day keeps its place among its other days, so the day sent is one between the
+  // fixture's decisions (Sat 6 Feb) and week 1 (Mon 8 Feb); a day out of order is refused, in its own test.
+  { label: "when groups go out", handler: H.goOut.PUT, params: HUB_PARAMS, body: () => ({ on: "2027-02-07" }), through: LEAD, ok: 200, refused: { lloyd: 403, default: 404 } },
   { label: "the Facilitators view", handler: C.asking.GET, params: { runId: SPRING }, course: true, through: LEAD, ok: 200, refused: { lloyd: 403, default: 404 } },
   { label: "who could facilitate", handler: C.candidates.GET, params: { runId: SPRING }, course: true, through: LEAD, ok: 200 },
   { label: "a group's facilitators, by hand", handler: C.facilitators.POST, params: { groupId: SPRING_GROUP }, course: true, body: () => ({ uids: ["fern", "nico"] }), through: LEAD, ok: 200 },

@@ -282,10 +282,14 @@ describe("opening applications", () => {
   const NO_TEST = `${ONE_STEP} Emails: test the confirmation email.`;
   const NO_APPLY_BY = `${ONE_STEP} Dates: set the apply-by date.`;
   const READY_QUESTIONS = { questions: { byUid: "zach", at: WHEN } };
+  // CHANGED ON PURPOSE: opening waits for the decisions-by date as for the apply-by date, so it is planted here too.
   function readyButFor(termId, intakeId, over = {}) {
     const path = settingsPath(termId, intakeId);
     world.db.seed(path, planted(world.db.read(path), { checked: READY_QUESTIONS, ...over }));
-    world.db.poke(`admissionRounds/${termId}`, { [`programmes.${intakeId}.reviewerUids`]: ["lloyd"] });
+    world.db.poke(`admissionRounds/${termId}`, {
+      [`programmes.${intakeId}.reviewerUids`]: ["lloyd"],
+      [`programmes.${intakeId}.resultsBy`]: FULL.resultsBy,
+    });
   }
 
   test("is refused with no current test of the confirmation email, and says why in one sentence", async () => {
@@ -336,7 +340,8 @@ describe("opening applications", () => {
     world.db.poke(`admissionRounds/${termId}`, { [`programmes.${intakeId}.reviewerUids`]: ["lloyd"] });
     const stored = () => world.db.read(`admissionRounds/${termId}`).programmes[intakeId].applications;
 
-    const opened = await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy });
+    // CHANGED ON PURPOSE: the first opening waits for the decisions-by date too.
+    const opened = await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy, resultsBy: FULL.resultsBy });
     assert.equal(opened.status, 200, JSON.stringify(opened.body));
     assert.equal(stored(), "open");
     assert.equal(opened.body.intake.confirmation, "fresh");
@@ -368,7 +373,8 @@ describe("opening applications", () => {
     // CHANGED ON PURPOSE: the first opening waits for a reviewer and the questions said to be ready too.
     world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) }, checked: { questions: { byUid: "zach", at: WHEN } } }));
     world.db.poke(`admissionRounds/${termId}`, { [`programmes.${intakeId}.reviewerUids`]: ["lloyd"] });
-    assert.equal((await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy })).status, 200);
+    // CHANGED ON PURPOSE: the first opening waits for the decisions-by date too.
+    assert.equal((await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy, resultsBy: FULL.resultsBy })).status, 200);
     assert.equal((await put("zach", termId, intakeId, { applications: "closed" })).status, 200);
     // The wording changes after the test: closed to open is refused.
     world.db.poke(path, { outcomeWording: { confirmation: { subject: "Changed", body: "later" } } });
@@ -524,7 +530,9 @@ describe("the order and range of an intake's dates", () => {
     for (const status of ["running", "completed", "cancelled"]) {
       fresh();
       const { termId, intakeId, runId } = await termWithIntake();
-      world.db.poke(`courseRuns/${runId}`, { status });
+      // CHANGED ON PURPOSE: a new intake's run has no first day, and week 1 can always be set the first time
+      // (`tests/intake-run-no-first-day.test.mjs`, section 5). A run that holds a first day keeps it once started.
+      world.db.poke(`courseRuns/${runId}`, { status, startDate: "2027-06-01" });
       const before = everything();
       const refused = await put("zach", termId, intakeId, { week1: "2027-06-14", places: 4 });
       assert.deepEqual([refused.status, refused.body], [409, { error: write.RUN_STARTED }], status);

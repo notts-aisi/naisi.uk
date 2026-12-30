@@ -20,7 +20,8 @@ import type { IntakeStatus, JoinMode } from "./model";
  *    invitation is sent or the run has a group.
  *  - `applying`: switched on, open, and its apply-by day not passed.
  *  - `rolling`: past the apply-by day and still switched on, until the day the
- *    early decisions are promised by has passed.
+ *    early decisions are promised by has passed. With no such day set, until
+ *    a place has been sent or the run has a group, as a closed intake is told.
  *  - `closed`: applications are closed (switched off, or a stored date
  *    nobody can read, `../view.ts`) and nothing has been sent and the run has
  *    no group yet.
@@ -37,6 +38,16 @@ import type { IntakeStatus, JoinMode } from "./model";
  * The run's own records win over the intake's dates once the run is under
  * way, as the run is what people are on. Nothing here locks anything: a
  * milestone being done or to come changes no rule anywhere else.
+ *
+ * NO DAY NOBODY SET. An intake's run takes its first day from the intake's
+ * week 1 when that is saved. A new one is made with none (`addCourseToTerm`
+ * in `./write.ts`), but one made before that was given its term's first day,
+ * so while the intake has no week 1 the run's calendar is read as no calendar
+ * at all (`dated`): no week 1, no week under way, no next week, no last
+ * session, never finished by the clock. What the run's records say (its
+ * groups, when they went out, its status) is read as ever. A day that is not
+ * set is left out of every sentence here, and the milestone line, which staff
+ * alone read, says "Not set" where it would say the day.
  *
  * WHERE THE APPLICATIONS STAND is one answer (`applicationsStandOf`), from
  * the intake's worked-out status alone, which the stage, the milestone line,
@@ -115,6 +126,29 @@ export type StandsWeek = {
 const day = (key: string | null): string => (key ? (formatRunStartShort(key) ?? "") : "");
 const dayOf = (at: Date | null): string => (at ? londonDayLabel(at) : "");
 
+/** What the milestone line says for a day that is not set. Staff alone read the line. */
+export const DAY_NOT_SET = "Not set";
+
+/** A civil date that is one. */
+const isSet = (key: string | null): key is string => key !== null && isValidDateKey(key);
+
+/** The intake's own week 1 is set. */
+function hasWeekOne(facts: Pick<StandsFacts, "week1">): boolean {
+  return isSet(facts.week1);
+}
+
+/**
+ * THE FACTS WITH THE RUN AS THE INTAKE'S OWN WEEK 1 DATES IT. With week 1
+ * set, as they are. Without it the run keeps its records and loses its
+ * calendar: no first day, no week under way, no last session, and never over
+ * by the clock, because every day of that calendar counts from a first day
+ * nobody set on the intake.
+ */
+export function dated(facts: StandsFacts): StandsFacts {
+  if (!facts.run || hasWeekOne(facts)) return facts;
+  return { ...facts, run: { ...facts.run, startDate: "", current: null, end: { over: false, lastDateKey: null } } };
+}
+
 /** The run's taught weeks, lowest first. */
 function taughtWeeks(run: StandsRun | null): number[] {
   return run ? run.weekPlan.flatMap((entry) => (entry.kind === "week" ? [entry.weekNumber] : [])).sort((a, b) => a - b) : [];
@@ -128,7 +162,17 @@ function runPhase(run: StandsRun | null, _now: Date) {
 
 /** The early decisions' day has passed. */
 function earlyDecisionsOut(facts: StandsFacts, now: Date): boolean {
-  return facts.resultsBy !== null && isValidDateKey(facts.resultsBy) && londonDateKey(now) > facts.resultsBy;
+  return isSet(facts.resultsBy) && londonDateKey(now) > facts.resultsBy;
+}
+
+/**
+ * The early decisions are out: by their day once it has passed, or, with no
+ * day set, once a place has been sent or the run has a group, which is what
+ * a closed intake is told by too.
+ */
+function decisionsOut(facts: StandsFacts, now: Date): boolean {
+  if (isSet(facts.resultsBy)) return earlyDecisionsOut(facts, now);
+  return facts.offerSent || (facts.run?.groupCount ?? 0) > 0;
 }
 
 /** Where the applications stand: not open yet, open, past the deadline and still open, or closed. */
@@ -157,7 +201,8 @@ export function applicationsStandOf(facts: Pick<StandsFacts, "status">): { stand
 }
 
 /** WHICH STAGE IS NOW. */
-export function stageOf(facts: StandsFacts, now: Date): IntakeStage {
+export function stageOf(given: StandsFacts, now: Date): IntakeStage {
+  const facts = dated(given);
   const run = facts.run;
   if (run?.cancelled) return "cancelled";
   if (facts.status === "completed" || run?.completed) return "over";
@@ -176,7 +221,7 @@ export function stageOf(facts: StandsFacts, now: Date): IntakeStage {
     case "open":
       return "applying";
     case "rolling":
-      return earlyDecisionsOut(facts, now) ? "placing" : "rolling";
+      return decisionsOut(facts, now) ? "placing" : "rolling";
     case "closed":
       return facts.offerSent || groups > 0 ? "placing" : "closed";
   }
@@ -189,7 +234,8 @@ export function stageOf(facts: StandsFacts, now: Date): IntakeStage {
  * milestone line, the sentence, This week and a course's card all take the
  * week from here, so they say the same week.
  */
-export function weekOf(facts: StandsFacts, now: Date): StandsWeek | null {
+export function weekOf(given: StandsFacts, now: Date): StandsWeek | null {
+  const facts = dated(given);
   if (stageOf(facts, now) !== "weeks") return null;
   const phase = runPhase(facts.run, now);
   if (phase?.phase !== "running") return null;
@@ -207,7 +253,7 @@ export function weekOffWords(week: Pick<StandsWeek, "breakLabel">): string {
  * week is still ahead.
  */
 export function nextWeekOf(facts: StandsFacts, now: Date): { weekNumber: number; opensOn: string } | null {
-  const run = facts.run;
+  const run = dated(facts).run;
   if (!run || !isValidDateKey(run.startDate)) return null;
   const today = londonDateKey(now);
   for (const number of taughtWeeks(run)) {
@@ -223,13 +269,17 @@ export function nextWeekStartsWords(facts: StandsFacts, now: Date): string | nul
   return next ? `Week ${next.weekNumber} starts on ${day(next.opensOn)}.` : null;
 }
 
-/** The day week 1 starts: the run's own plan's, else the intake's entry's. */
+/**
+ * The day week 1 starts: null while the intake's own week 1 is not set,
+ * whatever the run's first day says; then the run's own plan's (a week
+ * before week 1 moves it on), else the intake's.
+ */
 export function weekOneDay(facts: StandsFacts): string | null {
+  if (!isSet(facts.week1)) return null;
   const run = facts.run;
   const first = taughtWeeks(run)[0];
   const fromRun = run && first !== undefined ? weekOpensOn(run, first) : null;
-  const key = fromRun ?? (facts.week1 && isValidDateKey(facts.week1) ? facts.week1 : null);
-  return key;
+  return fromRun ?? facts.week1;
 }
 
 // ---------------------------------------------------------------------------
@@ -281,10 +331,14 @@ function byStage(stage: IntakeStage, own: IntakeStage | readonly IntakeStage[]):
  * milestones about applications. "Rolling" is on the line only while
  * applications roll in (the applying and rolling stages). Once applications
  * are closed with nothing sent, the applications' milestone is now and says
- * so, in the words the heads use. A milestone whose day is not stored is
- * drawn without one. A cancelled run has no line: nothing on it is to come.
+ * so, in the words the heads use. Where a milestone would say one of the
+ * intake's days and that day is not set, it says "Not set" (`DAY_NOT_SET`);
+ * with no day for the early decisions, they are done once the stage has
+ * moved on to placing people, which is what tells them out. A cancelled run
+ * has no line: nothing on it is to come.
  */
-export function milestonesOf(facts: StandsFacts, now: Date, extras: LineExtras = {}): Milestone[] {
+export function milestonesOf(given: StandsFacts, now: Date, extras: LineExtras = {}): Milestone[] {
+  const facts = dated(given);
   const stage = stageOf(facts, now);
   if (stage === "cancelled") return [];
   const run = facts.run;
@@ -315,17 +369,19 @@ export function milestonesOf(facts: StandsFacts, now: Date, extras: LineExtras =
           },
     );
     const deadlinePassed = past(now, facts.applyBy) || STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf("closed");
-    out.push({ key: "early-deadline", label: "Early deadline", when: dayOf(facts.applyBy), state: deadlinePassed ? "done" : "to-come" });
+    out.push({ key: "early-deadline", label: "Early deadline", when: dayOf(facts.applyBy) || DAY_NOT_SET, state: deadlinePassed ? "done" : "to-come" });
     if (stage === "applying" || stage === "rolling") {
       out.push({
         key: "rolling",
         label: "Rolling",
-        when: stage === "rolling" ? "Now" : facts.applyBy ? `After ${dayOf(facts.applyBy)}` : "",
+        when: stage === "rolling" ? "Now" : facts.applyBy ? `After ${dayOf(facts.applyBy)}` : DAY_NOT_SET,
         state: stage === "rolling" ? "now" : "to-come",
       });
     }
-    const decided = earlyDecisionsOut(facts, now) || STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf("placing");
-    out.push({ key: "early-decisions", label: "Early decisions", when: day(facts.resultsBy), state: decided ? "done" : "to-come" });
+    const decided = isSet(facts.resultsBy)
+      ? earlyDecisionsOut(facts, now) || STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf("placing")
+      : STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf("placing");
+    out.push({ key: "early-decisions", label: "Early decisions", when: day(facts.resultsBy) || DAY_NOT_SET, state: decided ? "done" : "to-come" });
   }
 
   const groupsState = byStage(stage, "placing");
@@ -342,7 +398,7 @@ export function milestonesOf(facts: StandsFacts, now: Date, extras: LineExtras =
           : "Now"
         : facts.joinMode === "invitation" && groupCount > 0
           ? groupsWord
-          : groupsDay,
+          : groupsDay || DAY_NOT_SET,
     state: groupsState,
   });
 
@@ -365,7 +421,7 @@ export function milestonesOf(facts: StandsFacts, now: Date, extras: LineExtras =
               : "Done"
             : firstWeek
               ? `From ${day(firstWeek)}`
-              : "",
+              : DAY_NOT_SET,
     state: weeksState,
   });
 
@@ -443,7 +499,8 @@ export function placesWords(places: number | null): string | null {
  * "Week 3 of 8"), then what goes with it. Every page of an intake shares it.
  * Facts whose record is missing are left out, never guessed.
  */
-export function headLineOf(facts: StandsFacts, places: number | null, now: Date, extras: HeadExtras = {}): string[] {
+export function headLineOf(given: StandsFacts, places: number | null, now: Date, extras: HeadExtras = {}): string[] {
+  const facts = dated(given);
   const stage = stageOf(facts, now);
   const firstWeek = weekOneDay(facts);
   const startsWords = firstWeek ? `Week 1 starts ${day(firstWeek)}` : null;
@@ -465,14 +522,14 @@ export function headLineOf(facts: StandsFacts, places: number | null, now: Date,
       parts.push(
         applications,
         // Nobody applied by the deadline: no early round, so no day it is decided by (as the sentence says).
-        facts.resultsBy && extras.earlyRound !== 0 ? `Early decisions by ${day(facts.resultsBy)}` : null,
+        isSet(facts.resultsBy) && extras.earlyRound !== 0 ? `Early decisions by ${day(facts.resultsBy)}` : null,
         held === null ? null : places === null ? `${held} ${held === 1 ? "place" : "places"} offered` : `${held} of ${places} places offered`,
       );
       break;
     }
     case "placing": {
       const goesOut = facts.run?.groupsGoOutOn ?? null;
-      parts.push("Placing people in groups", goesOut ? `Groups go out on ${day(goesOut)}` : null, startsWords);
+      parts.push("Placing people in groups", isSet(goesOut) ? `Groups go out on ${day(goesOut)}` : null, startsWords);
       break;
     }
     case "groups-out":
@@ -582,7 +639,8 @@ const evening = (at: Date) => Number(londonWallClockOf(at).hhmm.slice(0, 2)) >= 
  * THE SENTENCE UNDER THE LINE. Only what the records say: a count that was
  * not read, a day that is not stored, is left out of it rather than guessed.
  */
-export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFacts = {}): LineSentence {
+export function lineSentenceOf(given: StandsFacts, now: Date, said: SentenceFacts = {}): LineSentence {
+  const facts = dated(given);
   const stage = stageOf(facts, now);
   const firstWeek = weekOneDay(facts);
   switch (stage) {
@@ -619,7 +677,7 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
         }
         return { lead: "Nobody applied in the early round.", rest: rest.join(" ") };
       }
-      if (facts.resultsBy) rest.push(`Decide them by ${day(facts.resultsBy)}.`);
+      if (isSet(facts.resultsBy)) rest.push(`Decide them by ${day(facts.resultsBy)}.`);
       if (rounds && rounds.later > 0) {
         rest.push(`${rounds.later} more ${rounds.later === 1 ? "has" : "have"} come since the deadline, and ${rounds.later === 1 ? "is" : "are"} read as places allow.`);
       }
@@ -639,7 +697,7 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
     case "placing": {
       const placing = said.placing;
       const goesOut = facts.run?.groupsGoOutOn ?? null;
-      const next = goesOut ? `Groups go out on ${day(goesOut)}.` : "";
+      const next = isSet(goesOut) ? `Groups go out on ${day(goesOut)}.` : "";
       if (!placing) return { lead: "Placing people in groups.", rest: next };
       const waiting = placing.coming - placing.placed;
       const lead = placing.coming === 1 ? "1 person is coming." : `${placing.coming} people are coming.`;
@@ -696,7 +754,7 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
 
 /** "Week {n} opens on {day}.": the next taught week of the plan, by its own day. "" when there is none. */
 function nextWeekWords(facts: StandsFacts, now: Date): string {
-  const run = facts.run;
+  const run = dated(facts).run;
   if (!run || !isValidDateKey(run.startDate)) return "";
   const next = nextWeekOf(facts, now);
   if (next) return `Week ${next.weekNumber} opens on ${day(next.opensOn)}.`;

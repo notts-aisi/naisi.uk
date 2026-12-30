@@ -47,7 +47,7 @@ import { holdsAPlace } from "./state";
 import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
 import { OUTCOME_KIND_LABEL, type OutcomeEmailKind } from "./words";
 import type { ResultMeeting } from "../apply/outcome";
-import { offerPromise, type OfferDays } from "../apply/offerDays";
+import { offerPromise, weekOneFirst, type OfferDays } from "../apply/offerDays";
 import type { IntakeDecisionDoc } from "../review/decision";
 import type { Done, Refusal } from "./store";
 
@@ -80,6 +80,9 @@ import type { Done, Refusal } from "./store";
  *  - it is an accept and the intake has no day for its groups to go out, or
  *    that day has gone in London: the offer promises it, so with none it
  *    says to set it and where (`../apply/offerDays.ts`);
+ *  - it is an accept and the intake's week 1 is not set: the place's email
+ *    says the day it starts, so it says to set it and where (`weekOneFirst`),
+ *    a second place included, as the day groups go out is asked of one;
  *  - it is an accept and the day to reply by set for offers has gone;
  *  - it is an accept, the intake has a number of places, the places held
  *    with this one would go past it, and the caller has not said yes to
@@ -298,6 +301,9 @@ export async function sendDecision(
     // groups go out, as its run stores it. With no such day, or one already gone in London, nothing is sent.
     const promise = plan && plan.ok ? offerPromise({ week1: entry.week1, groupsGoOutOn: plan.read.run.groupsGoOutOn, replyBy }, londonDateKey(now)) : null;
     if (promise && !promise.ok) return refuse(409, promise.error);
+    // WEEK 1 FIRST: a place is never sent while the intake's week 1 is not set, so its email always says the day.
+    const noWeekOne = plan ? weekOneFirst(entry.week1) : null;
+    if (noWeekOne) return refuse(409, noWeekOne);
     // The days a place's email names, kept on its send and the day it promised on the person's own result: a second
     // place's email names none of them, so it keeps none.
     const promised = promise && promise.ok && plan && plan.ok && !secondPlace ? { groupsBy: plan.read.run.groupsGoOutOn as string, week1: entry.week1 } : null;

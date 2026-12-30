@@ -1,4 +1,5 @@
 import { londonWallClockOf, londonWallClockToInstant } from "@/lib/courses/weekPlan";
+import { WEEK1_CANNOT_CLEAR } from "../dayOrder";
 import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME } from "../formState";
 import {
   INTAKE_LIMITS,
@@ -31,9 +32,9 @@ import { partsOf, type SetUpView } from "./model";
  *
  * NOTHING TYPED IS CHANGED QUIETLY. A box holding what the form cannot take
  * (a count of weeks outside the course's range, a part's weeks that are not a
- * whole number from 1, a date box with half a date in it) keeps what was
- * typed, and the save is refused with a line saying what is wanted, never
- * cut to fit or dropped.
+ * whole number from 1, a date box with half a date in it, week 1 emptied once
+ * it is set) keeps what was typed, and the save is refused with a line saying
+ * what is wanted, never cut to fit or dropped.
  *
  * Pure, and safe in a browser.
  */
@@ -215,7 +216,7 @@ export const DATES_NOT_REAL = "Give the dates and times as real ones.";
 export const NAME_EVERY_PART = "Give every part of the weeks a name.";
 export const PART_WEEKS = "Give every part of the weeks a whole number of weeks, 1 or more.";
 export const PART_NAME_TOO_LONG = `A part’s name is at most ${INTAKE_LIMITS.phaseName} characters.`;
-export { WEEKS_RANGE };
+export { WEEKS_RANGE, WEEK1_CANNOT_CLEAR };
 
 /**
  * What to send for the form: only the fields that differ from `from`; the
@@ -259,8 +260,9 @@ export function datesBody(
   if (form.resultsBy !== from.resultsBy) body.resultsBy = form.resultsBy || null;
   if (form.groupsOut !== from.groupsOut) body.groupsOutOn = form.groupsOut || null;
   if (!week1Fixed && form.week1 !== from.week1) {
-    // A first day, once set, is changed and never cleared.
-    if (form.week1) body.week1 = form.week1;
+    // A first day, once set, is changed and never cleared: an emptied box refuses the whole save, in the writer's words.
+    if (!form.week1) return { ok: false, error: WEEK1_CANNOT_CLEAR };
+    body.week1 = form.week1;
   }
   const planHasNoWeeks = plan !== null && !plan.some((slot) => slot.kind === "week");
   if (JSON.stringify(form.parts) !== JSON.stringify(storedParts(stored)) || (planHasNoWeeks && form.parts.length > 0)) {

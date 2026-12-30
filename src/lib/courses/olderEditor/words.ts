@@ -5,7 +5,8 @@
  * moved, the older pages stay, and these are the words that point the way
  * and that stand where a risky control used to: the line at the top of every
  * older page, a group card's room, campus and link once a programme names
- * the run, the question before a run's status moves, a week that stays
+ * the run, a run's first day when an intake names the run (the intake's week
+ * 1, set on its Dates), the question before a run's status moves, a week that stays
  * published once it is in use, and a copy that cannot replace weeks people
  * have started.
  *
@@ -52,6 +53,49 @@ export function openGroupPageWords(groupName: string): string {
 export const ADD_GROUPS_ON_TIMES =
   "Add groups on the programme’s Times view, which checks the name and the length.";
 export const OPEN_TIMES = "Open Times";
+
+// ---------------------------------------------------------------------------
+// A run an intake names: its first day is the intake's week 1
+// ---------------------------------------------------------------------------
+
+/**
+ * Under the run's start date, shown read only, on a run an intake names: the
+ * day is the intake's week 1, set where its other days are, and written onto
+ * the run from there. The value beside it is the day, or `NOT_SET`.
+ */
+export const START_DATE_ON_INTAKE = "This is when week 1 starts, set in the intake’s Settings under Dates.";
+export const NOT_SET = "Not set";
+
+/**
+ * Said to somebody who is not an admin on a run an intake names while the
+ * run has no first day: before a save of the run is tried, and in place of
+ * the database's "Missing or insufficient permissions." when one was refused.
+ * The database refuses every browser write to such a run by anybody but an
+ * admin until week 1 is set, and setting it clears the refusal.
+ */
+export const WEEK_ONE_FIRST_TO_SAVE =
+  "An admin needs to set when week 1 starts, in the intake’s Settings under Dates, before this run can be saved here.";
+
+/**
+ * The status route's refusal of a move to Running on a run an intake names
+ * while that intake's week 1 is not set, by the reader: an admin, who can set
+ * it, and a course approver, who asks an admin.
+ */
+export function runningWaitsForWeekOne(admin: boolean): string {
+  return admin
+    ? "Set when week 1 starts, in the intake’s Settings under Dates, before this run can move to Running."
+    : "An admin needs to set when week 1 starts, in the intake’s Settings under Dates, before this run can move to Running.";
+}
+
+/**
+ * The error a refused write of a run shows: on a run waiting for its intake's
+ * week 1, a permission refusal becomes WEEK_ONE_FIRST_TO_SAVE; every other
+ * error, and any error on another run, is returned as it was.
+ */
+export function weekOneFirstToSave(err: unknown, waiting: boolean): unknown {
+  const code = (err as { code?: unknown } | null)?.code;
+  return waiting && code === "permission-denied" ? new Error(WEEK_ONE_FIRST_TO_SAVE) : err;
+}
 
 // ---------------------------------------------------------------------------
 // The week plan on a run a programme names

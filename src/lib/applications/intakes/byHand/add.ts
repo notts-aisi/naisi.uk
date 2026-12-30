@@ -17,7 +17,7 @@ import { formRef } from "../../repo";
 import { roleOnIntake, type IntakeAccess } from "../access";
 import { approveWaiting, isWaiting } from "../accountApproval";
 import { normaliseIntakeApplication } from "../apply/normalise";
-import { promisedGroupsDay } from "../apply/offerDays";
+import { promisedGroupsDay, weekOneFirst } from "../apply/offerDays";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { refuseForAnAdmin, waitsForAnAdmin, WAITS_FOR_AN_ADMIN } from "../decide/adminFirst";
 import { applyHandOver, planHandOver } from "../decide/handOver";
@@ -75,7 +75,9 @@ import * as W from "./words";
  * the place can be handed over to; nobody already on that run, by a seat or
  * by an accepted row (`./standing.ts`, which the found card's line reads
  * too); a group, when one is chosen, that is one
- * of the run's groups that still meets; a second place for a lead; and what
+ * of the run's groups that still meets; a second place for a lead; the
+ * intake's week 1 set (a place says the day it starts, with or without its
+ * email, as an offer waits for it: `weekOneFirst`); and what
  * an email needs (an address, the email's test to yourself for this intake
  * as it is worded now, `./emailTest.ts`, a group once the groups have gone
  * out, a day they will hear by before). Then the WARNINGS, each a question answered
@@ -276,6 +278,9 @@ async function addOnce(
       if (other && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings))) secondPlace = true;
     }
     if (secondPlace && role !== "admin") return refuse(403, W.SECOND_PLACE_BY_HAND);
+
+    // WEEK 1 FIRST: no place is given, emailed or not, while the intake's week 1 is not set, as no offer is sent.
+    if (weekOneFirst(entry.week1)) return refuse(409, W.WEEK_ONE_TO_ADD);
 
     // What an email needs: an address; its test; once the groups have gone out, their group; before, a day they will hear by.
     const today = londonDateKey(now);

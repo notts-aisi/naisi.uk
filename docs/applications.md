@@ -2674,8 +2674,14 @@ the reviewer flag are kept through the same parts (`everyoneNamedOn`,
 day, held by the run's own refusals (`startDateRefusal`): not once its groups
 have gone out, nor while a publish is under way, and in this writer not once
 the run is running, completed or cancelled. A first day, once set, is changed
-and never cleared, and results by and week 1 are not before the apply-by day
-(London civil dates). Instants are held to the years 2020 to 2100 and a lead to
+and never cleared (the Dates form refuses a save with the week 1 box emptied,
+whole and in the writer's words, before anything is sent). The four days keep
+their order whenever a save touches any of them: results by and week 1 not
+before the apply-by day (London civil dates), the day groups go out not before
+results by nor after week 1, and a day not set never compared, so an intake
+saves with one, two or three of them (`daysOutOfOrder`, `intakes/dayOrder.ts`).
+The Groups tab's day on an intake is held to the same (`setIntakeGroupsOut`).
+Instants are held to the years 2020 to 2100 and a lead to
 the shape of an id. The switch goes draft, open,
 closed, and closed to open again, never back to a draft. Opening is refused
 unless the intake's confirmation email has a current test
@@ -2684,6 +2690,27 @@ fingerprint of the wording must be the wording now), for an intake people join
 by invitation, and without an apply-by date. A new intake's timeline starts as a
 copy of the course page's weekly themes in one phase named for the course. A
 combined form is refused with a 409 and never written to.
+
+A new intake's run is made with no first day (`NEW_INTAKE_RUN_START`); a
+week 1 saved on the intake sets it, and a week 1 changed moves it. A run made
+before that was given its term's first day, so until the intake's week 1 is
+set, nothing that says where the intake stands reads the run's calendar
+(`dated` in `intakes/stands.ts`): no "Week 1 starts", no week under way, no
+last session; the stage moves on the run's records alone, and the milestone
+line, which staff read, says "Not set" where it would say a missing day. With
+no decisions day, an intake past its apply-by day is placing people once a
+place has been sent or the run has a group, as a closed one is.
+
+Nothing that acts for people outside staff acts on a run while the intake that
+names it has no week 1 (`readRunsAwaitingWeekOne` in
+`intakes/weekOneWait.ts`, one read of the per-course terms): Publish reads the
+run as having no first day and refuses, saying "Week 1 has no day set yet, so
+nobody can be told when their first session is. Set when week 1 starts, in
+Settings under Dates, then publish again." (`WEEK_ONE_NOT_SET`), and the
+register reminder and the unmarked-registers card skip the run. The hub's run
+pages read a run with no first day as they always have: "No session set yet"
+on the Weeks tab, and no session day anywhere. A run no intake names is
+untouched.
 
 `tests/intakes-per-course-terms.test.mjs` runs all of this as an admin, the
 intake's lead and reviewer, the lead of another programme, committee and a

@@ -3725,16 +3725,36 @@ const ROUND_READERS = new Map([
       perCourseWhy:
         "the two writers of a per-course term: making one, and adding a course to one inside a " +
         "transaction that reads the term and asks what it is before it writes; and the question a route " +
-        "asks before it reads a body, whether the caller leads an intake of a per-course term",
-      asks: 3,
-      asksPerCourse: 3,
+        "asks before it reads a body, whether the caller leads an intake of a per-course term; and the day " +
+        "an intake's groups go out, set from the Groups tab inside a transaction that reads the term and " +
+        "compares the day with the intake's own days only when the term is a per-course one",
+      asks: 4,
+      asksPerCourse: 4,
       proof: ["if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);", "formVersion: PER_COURSE_FORM_VERSION"],
       why:
         "makes a term of the second kind, adds a course to one and configures one of its intakes. Adding " +
         "and configuring each read the round in their transaction and ask first: a combined form is " +
         "refused with its own sentence, and a round of the older kind is no term. Before a route reads a " +
         "body it asks whether the caller leads the intake (mayConfigureIntake), and a combined form or a " +
-        "round of the older kind answers no",
+        "round of the older kind answers no. Setting the day groups go out reads the round again and, for " +
+        "a combined form or a round of the older kind, compares nothing and writes the run as before",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/weekOneWait.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      asksPerCourse: 1,
+      perCourseWhy:
+        "reads every per-course term and asks each stored document what it is, for the runs its intakes name " +
+        "while their week 1 is not set; it hands on run ids alone and writes nothing",
+      asks: 0,
+      proof: ['.where("formVersion", "==", PER_COURSE_FORM_VERSION)', "if (isPerCourseTerm(data)) terms.push(normalisePerCourseTerm(doc.id, data));"],
+      why:
+        "which runs Publish and the two register jobs leave alone until their intake's week 1 is set. It asks the " +
+        "database for per-course terms only, so a combined form and a round of the older kind are never read, " +
+        "and asks each stored document the per-course question again",
     },
   ],
   [
@@ -5763,6 +5783,15 @@ const PER_COURSE_READERS = new Map([
       why:
         "a term's intakes and a course's intakes across both kinds of term, for staff (nothing calls those two yet), " +
         "and every term of either kind read (readEveryTerm), for the admin screens and the menu",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/weekOneWait.ts",
+    {
+      doors: [],
+      why:
+        "every per-course term read through normalisePerCourseTerm, for the runs its intakes name while their " +
+        "week 1 is not set; hands on run ids alone, for Publish and the two register jobs",
     },
   ],
   [

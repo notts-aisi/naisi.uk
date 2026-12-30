@@ -806,7 +806,9 @@ test("GUARD: once a run's groups have gone out, its dates and a group's time are
   // be refused read one sentence in place of Firestore's, and only when they
   // change what the rules keep (goneOutSinceOpened, run in
   // course-group-page.test.mjs).
-  assert.match(RUN_EDITOR, /const startDateChanged = !groupsGoneOut && startDate !== run\?\.startDate;/);
+  // CHANGED ON PURPOSE: the day is sent only when changed here, and never on a run an intake names (its first day is
+  // the intake's week 1, set on the intake's Dates).
+  assert.match(RUN_EDITOR, /const startDateChanged = !groupsGoneOut && !namedByIntake && startDate !== run\?\.startDate;/);
   assert.match(RUN_EDITOR, /\} catch \(err\) \{\s*throw goneOutSinceOpened\(err, startDateChanged\);/);
   assert.match(GROUP_EDITOR, /const slotChanged =\s*!goneOut\s*&& \(session\.weekday !== group\.session\.weekday\s*\|\| session\.startTimeLocal !== group\.session\.startTimeLocal\s*\|\| session\.durationMinutes !== group\.session\.durationMinutes\);/);
   assert.match(GROUP_EDITOR, /\} catch \(err\) \{\s*throw goneOutSinceOpened\(err, slotChanged\);/);

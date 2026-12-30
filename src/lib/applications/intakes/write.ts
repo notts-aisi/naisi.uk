@@ -14,7 +14,7 @@ import { normalizeCourse, normalizeCourseRun, type CourseRunDoc } from "@/lib/fi
 import { sanitizeWeeklyThemes } from "@/lib/firestore/coursePages";
 import { slugify } from "@/lib/firestore/slugId";
 import { currentAcademicYear } from "@/lib/firestore/users";
-import { londonDateKey } from "@/lib/courses/weekPlan";
+import { isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { startDateRefusal } from "@/lib/courses/runStands/saveDetails";
 import { pressLockId } from "@/lib/courses/publishLock";
 import { canRunTerm } from "../access";
@@ -26,6 +26,14 @@ import { readWeeksFromTimeline, type WeeksFromTimeline } from "@/lib/courses/wee
 import { roleOnIntake } from "./access";
 import { countPlaces, readPlaceHolders } from "./decide/places";
 import { datesOnlyAnAdminChanges } from "./setUp/datesForm";
+import {
+  GROUPS_AFTER_WEEK1,
+  GROUPS_BEFORE_DECISIONS,
+  RESULTS_BEFORE_DEADLINE,
+  WEEK1_BEFORE_DEADLINE,
+  WEEK1_CANNOT_CLEAR,
+  daysOutOfOrder,
+} from "./dayOrder";
 import { waitingSentence, waitingToOpen } from "./setUp/steps";
 import { cannotBeNamed, ensureReviewerFlags, everyoneNamedOn, syncReviewerFlags } from "../roles";
 import { mintId } from "../editor/ids";
@@ -236,6 +244,9 @@ const NEW_INTAKE: Omit<IntakeEntryFields, "rollingEndsAt"> = {
   applications: "draft",
 };
 
+/** A new intake's run's first day: none, until the intake's own week 1 is saved. */
+export const NEW_INTAKE_RUN_START = "";
+
 /** A phase's id: the one phase a new timeline holds. */
 const FIRST_PHASE_ID = "course-weeks";
 
@@ -370,7 +381,9 @@ async function setsOfIntake(
  *    applications a draft and joining by its form, and the intake's id added
  *    to the end of `programmeIds` as it is stored;
  *  - its run, a draft named for the term, made exactly as a programme's new
- *    run is made (`newDraftRun`), and named on the intake;
+ *    run is made (`newDraftRun`) but with no first day (`NEW_INTAKE_RUN_START`:
+ *    the intake's week 1 is set on its Dates, and nothing on the run may count
+ *    from a day nobody set), and named on the intake;
  *  - `intakeSettings/{termId}__{intakeId}`, empty: reviewed by everybody, once
  *    each, with no timeline yet;
  *  - when `startFromLastIntake`, a copy of every question set scoped to the
@@ -480,7 +493,10 @@ export async function addCourseToTerm(
         label,
         academicYear: term.startsOn ? academicYearOf(term.startsOn) : term.round.academicYear,
         cohort: null,
-        startDate: term.startsOn ?? "",
+        // NO FIRST DAY NOBODY SET: the run's first day is the intake's week 1, written onto the run when it is saved
+        // on the intake's Dates (`updateIntake`), and none until then. Never the term's first day, which every
+        // session, register and email on the run would count from.
+        startDate: NEW_INTAKE_RUN_START,
       },
       actor.uid,
     );
@@ -637,13 +653,10 @@ export const CLOSE_AFTER_OPEN = APPLY_BY_AFTER_OPEN;
 export const NO_RUN_FOR_START = "The course run for this intake is no longer on the site, so the day week 1 starts cannot be changed.";
 export const RUN_BEING_DESTROYED = "The course run for this intake is being deleted, so the day week 1 starts cannot be changed.";
 export const RUN_STARTED = "The course run for this intake has started, so the day week 1 starts can no longer be changed.";
-export const WEEK1_CANNOT_CLEAR = "Once set, the day week 1 starts can be changed but not cleared. Set the new day instead.";
-export const RESULTS_BEFORE_DEADLINE = "Decisions by cannot be before the apply-by day.";
-export const WEEK1_BEFORE_DEADLINE = "Week 1 cannot start before the apply-by day.";
+// The order of the four days and the refusal to clear week 1, in their own browser-safe module (`./dayOrder.ts`).
+export { GROUPS_AFTER_WEEK1, GROUPS_BEFORE_DECISIONS, RESULTS_BEFORE_DEADLINE, WEEK1_BEFORE_DEADLINE, WEEK1_CANNOT_CLEAR };
 export const UNOPENED_CLOSE = "Open applications before closing them.";
 export const NO_RUN_FOR_GROUPS = "The course run for this intake is no longer on the site, so the day groups go out cannot be set.";
-export const GROUPS_BEFORE_DECISIONS = "Groups can’t go out before the day decisions are made by.";
-export const GROUPS_AFTER_WEEK1 = "Groups have to go out by the day week 1 starts.";
 export const ROLLING_NEEDS_APPLY_BY = "Set the apply-by date before the day applications close.";
 export const ROLLING_BEFORE_DEADLINE = "Applications have to close after the apply-by date.";
 export const NO_RUN_FOR_WEEKS = "The course run for this intake is no longer on the site, so its weeks cannot be set.";
@@ -654,14 +667,15 @@ export const REPLY_BY_PASSED = "Choose a day to reply by that is today or later.
 /**
  * EVERYTHING OPENING APPLICATIONS STILL WAITS FOR, named in one refusal, in
  * the words the guided page's foot and the home's checklist use
- * (`waitingToOpen` in `./setUp/steps.ts`): an apply-by date and the
- * confirmation email tested as it is worded now; and on a FIRST opening
+ * (`waitingToOpen` in `./setUp/steps.ts`): an apply-by date, a decisions-by
+ * date and the confirmation email tested as it is worded now; and on a FIRST opening
  * (`first`, from a draft) a reviewer, the questions said to be ready and, on
  * an intake started from another term, the dates said to be right. Null when
  * nothing does.
  */
 export function openingWaitsFor(intake: {
   applyBy: Date | null;
+  resultsBy: string | null;
   confirmationTested: boolean;
   reviewerUids: readonly string[];
   questionsChecked: boolean;
@@ -673,6 +687,7 @@ export function openingWaitsFor(intake: {
     waitingToOpen(
       {
         applyBy: intake.applyBy,
+        resultsBy: intake.resultsBy,
         reviewers: intake.reviewerUids,
         checked: { questions: intake.questionsChecked, dates: intake.datesChecked },
         confirmation: intake.confirmationTested ? "fresh" : "none",
@@ -842,10 +857,12 @@ function timelineToStore(
  *    has a current test (`confirmationTestIsCurrent`), for an intake people
  *    join by invitation, and without an apply-by date; and an open intake is
  *    held to the last two as its dates and join mode change;
- *  - the dates' order, asked only of what the save touches: results by and
- *    week 1 not before the apply-by day; groups going out not before results
- *    by nor after week 1 starts; rolling applications ending after the
- *    apply-by instant;
+ *  - the order of the four days, asked of all four as they will stand
+ *    whenever the save touches any of them (`daysOutOfOrder` in
+ *    `./dayOrder.ts`): results by and week 1 not before the apply-by day;
+ *    groups going out not before results by nor after week 1 starts; a day
+ *    not set never compared. And rolling applications ending after the
+ *    apply-by instant, when the save touches either;
  *  - `week1` is written to the intake's run as its `startDate` through the
  *    run's own refusals (`startDateRefusal`): not once its groups have gone
  *    out, nor while a publish is under way; `groupsOutOn` is written to the
@@ -939,7 +956,14 @@ export async function updateIntake(
     // The run: read once, for what is written to it below and for a caller's own check.
     const runRef = entry.runId !== null ? db.collection(RUNS_COLLECTION).doc(entry.runId) : null;
     const touchesRun = Boolean(change.week1) || change.groupsOutOn !== undefined;
-    const runSnap = runRef && (touchesRun || options.onlyIf) ? await tx.get(runRef) : null;
+    // Any of the four days changing asks the order of all four, and the day groups go out is the run's.
+    const touchesDays =
+      change.opensAt !== undefined ||
+      change.applyBy !== undefined ||
+      change.resultsBy !== undefined ||
+      change.week1 !== undefined ||
+      change.groupsOutOn !== undefined;
+    const runSnap = runRef && (touchesRun || touchesDays || options.onlyIf) ? await tx.get(runRef) : null;
     const runData = runSnap?.exists ? (runSnap.data() ?? {}) : null;
     if (options.onlyIf) {
       const run = runRef && runData && runData.destroying !== true ? normalizeCourseRun(runRef.id, runData) : null;
@@ -960,16 +984,19 @@ export async function updateIntake(
     const joinMode = change.joinMode ?? entry.joinMode;
     if (opensAt && applyBy && applyBy.getTime() <= opensAt.getTime()) return refuse(400, CLOSE_AFTER_OPEN);
 
-    // The days after the deadline, as London civil dates, when this save touches any of the four.
+    // THE ORDER OF THE FOUR DAYS, as they will stand after this save, whenever it touches any of them: the apply-by
+    // day in London, decisions by, the day groups go out (stored on the run) and week 1. A day not set is never
+    // compared (`daysOutOfOrder`).
     const results = change.resultsBy !== undefined ? change.resultsBy : entry.resultsBy;
-    if (
-      applyBy &&
-      (change.opensAt !== undefined || change.applyBy !== undefined || change.resultsBy !== undefined || change.week1 !== undefined)
-    ) {
-      const deadlineDay = londonDateKey(applyBy);
-      const first = change.week1 !== undefined ? change.week1 : entry.week1;
-      if (results && results < deadlineDay) return refuse(400, RESULTS_BEFORE_DEADLINE);
-      if (first && first < deadlineDay) return refuse(400, WEEK1_BEFORE_DEADLINE);
+    const storedGroupsOut = typeof runData?.groupsGoOutOn === "string" ? runData.groupsGoOutOn : null;
+    if (touchesDays) {
+      const outOfOrder = daysOutOfOrder({
+        applyByDay: applyBy ? londonDateKey(applyBy) : null,
+        resultsBy: results,
+        groupsOutOn: change.groupsOutOn !== undefined ? change.groupsOutOn : storedGroupsOut,
+        week1: change.week1 !== undefined ? change.week1 : entry.week1,
+      });
+      if (outOfOrder) return refuse(400, outOfOrder);
     }
     // A first day, once set, is changed and never cleared: the run keeps the last one.
     if (change.week1 === null && entry.week1 !== null) return refuse(400, WEEK1_CANNOT_CLEAR);
@@ -998,6 +1025,7 @@ export async function updateIntake(
         // reviewer, the questions and, on a copy, the dates; an intake opened before is never held to them.
         const waiting = openingWaitsFor({
           applyBy,
+          resultsBy: results,
           confirmationTested: confirmationTestIsCurrent(settings),
           reviewerUids: entry.reviewerUids,
           questionsChecked: settings.checked.questions !== null,
@@ -1017,7 +1045,11 @@ export async function updateIntake(
       if (!runData) return refuse(409, NO_RUN_FOR_START);
       if (runData.destroying === true) return refuse(409, RUN_BEING_DESTROYED);
       if (change.week1 !== runData.startDate) {
-        if (["running", "completed", "cancelled"].includes(runData.status)) return refuse(409, RUN_STARTED);
+        // A run with no first day has nothing that started from one: week 1 can always be set the first time, whatever
+        // the run's status (a run moved to Running from the older editor before its week 1 was set). Once the run holds
+        // a whole first day, a running, completed or cancelled run keeps it.
+        const started = typeof runData.startDate === "string" && isValidDateKey(runData.startDate);
+        if (started && ["running", "completed", "cancelled"].includes(runData.status)) return refuse(409, RUN_STARTED);
         const held = startDateRefusal(runData, lockSnap.exists ? (lockSnap.data() ?? {}) : undefined);
         if (held) return refuse(409, held);
         runUpdates.startDate = change.week1;
@@ -1025,10 +1057,7 @@ export async function updateIntake(
     }
     if (change.groupsOutOn !== undefined) {
       if (!runData || runData.destroying === true) return refuse(409, NO_RUN_FOR_GROUPS);
-      if (change.groupsOutOn !== null) {
-        if (results && change.groupsOutOn < results) return refuse(400, GROUPS_BEFORE_DECISIONS);
-        if (week1 && change.groupsOutOn > week1) return refuse(400, GROUPS_AFTER_WEEK1);
-      }
+      // Its order with the other three days was asked above, with them.
       runUpdates.groupsGoOutOn = change.groupsOutOn;
     }
     let weekPlan: WeeksFromTimeline | null = null;
@@ -1137,4 +1166,43 @@ export async function updateIntake(
   await syncReviewerFlags(db, termId, outcome.value.added, outcome.value.removed);
   await ensureReviewerFlags(db, outcome.value.named);
   return outcome;
+}
+
+/**
+ * THE DAY AN INTAKE'S GROUPS GO OUT, set from the Groups tab (`on`, a day or
+ * null to clear it): written on the run the intake names, the field
+ * `updateIntake` writes, once the order of the intake's four days is asked of
+ * the term this transaction reads (`daysOutOfOrder`), so the order holds
+ * whichever page changes the day. Clearing it is never out of order. A term
+ * being destroyed or archived is refused (409), as `updateIntake` refuses it.
+ * Who may is the route's to decide before this is called
+ * (`loadHubProgrammeRun`); a term that no longer holds the intake is written
+ * as before, with nothing to compare. Nobody is emailed.
+ */
+export async function setIntakeGroupsOut(
+  db: Firestore,
+  termId: string,
+  intakeId: string,
+  runId: string,
+  on: string | null,
+): Promise<Done<null> | Refusal> {
+  return db.runTransaction(async (tx): Promise<Done<null> | Refusal> => {
+    const termSnap = await tx.get(formRef(db, termId));
+    const stored = termSnap.exists ? termSnap.data() : undefined;
+    // A term being destroyed, or archived, takes nothing more, its intake's run included, as `updateIntake` refuses.
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    const entry = stored && !isApplicationForm(stored) && isPerCourseTerm(stored) ? own(normalisePerCourseTerm(termSnap.id, stored).programmes, intakeId) : undefined;
+    if (entry && on !== null) {
+      const outOfOrder = daysOutOfOrder({
+        applyByDay: entry.applyBy ? londonDateKey(entry.applyBy) : null,
+        resultsBy: entry.resultsBy,
+        groupsOutOn: on,
+        week1: entry.week1,
+      });
+      if (outOfOrder) return refuse(400, outOfOrder);
+    }
+    tx.update(db.collection(RUNS_COLLECTION).doc(runId), { groupsGoOutOn: on });
+    return { ok: true, value: null };
+  });
 }

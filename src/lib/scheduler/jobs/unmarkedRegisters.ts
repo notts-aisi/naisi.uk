@@ -1,6 +1,7 @@
 import "server-only";
 import { registerOwed } from "@/lib/courses/groupArchive/restored";
 import type { Firestore } from "firebase-admin/firestore";
+import { readRunsAwaitingWeekOne } from "@/lib/applications/intakes/weekOneWait";
 import { getAdminDb } from "@/lib/firebase/admin";
 import {
   resolveSessions,
@@ -66,7 +67,9 @@ import type { JobContext, JobRegistration, JobResult } from "../registry";
  * ── THE SCAN WINDOW ─────────────────────────────────────────────────────────
  * Sessions whose END instant is between the task's hours
  * (`config/courses.registerTaskHours`, default 60) and those hours plus 24,
- * over runs whose status is in `NUDGING_STATUSES`.
+ * over runs whose status is in `NUDGING_STATUSES`, but a run an intake names
+ * while the intake has no week 1 set, whose sessions are dated from a day
+ * nobody set on the intake (`readRunsAwaitingWeekOne`, one read a pass).
  *
  * ── WHO THE CARD IS FOR ─────────────────────────────────────────────────────
  * The lead of the programme that names the run, while that account still
@@ -568,6 +571,9 @@ async function handler(ctx: JobContext): Promise<JobResult> {
   const cursor = await readSchedulerCursor(db, JOB_ID);
   const candidates = await readCandidateRunIds(db);
   const queue = runsToScan(candidates, cursor.at);
+  // A run its intake's week 1 has not dated yet: its sessions count from a day nobody set, so no card is raised
+  // about one. One read of the per-course terms a pass (`readRunsAwaitingWeekOne`).
+  const awaitingWeekOne = await readRunsAwaitingWeekOne(db);
   // Counts for runs that are still listed. A run destroyed or settled since
   // its last failure takes its count with it rather than sitting in the
   // document for the rest of the platform's life.
@@ -597,6 +603,12 @@ async function handler(ctx: JobContext): Promise<JobResult> {
         failures: failures[runId],
       });
       steppedOver += 1;
+      lastFinished = runId;
+      continue;
+    }
+
+    if (awaitingWeekOne.has(runId)) {
+      // Nothing to chase on it until the week 1 is set; finished, so the cursor moves past it.
       lastFinished = runId;
       continue;
     }

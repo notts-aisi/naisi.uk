@@ -6,6 +6,8 @@ import { COURSE_RUN_STATUSES, type CourseRunStatus } from "@/lib/firestore/cours
 import { readNamingProgramme } from "@/lib/courses/programmeLead";
 import { moveRunStatus } from "@/lib/courses/runStatusMove";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
+import { readRunsAwaitingWeekOne } from "@/lib/applications/intakes/weekOneWait";
+import { runningWaitsForWeekOne } from "@/lib/courses/olderEditor/words";
 
 /**
  * Move a run along its lifecycle. Gated to admins and `approveCourse`
@@ -66,6 +68,17 @@ export async function POST(
   const nextStatus = next as CourseRunStatus;
   if (body.through !== undefined && body.through !== "running") {
     return NextResponse.json({ error: "A move can only step through Running." }, { status: 400 });
+  }
+
+  // A RUN AN INTAKE NAMES NEVER MOVES TO RUNNING (nor steps through it) while
+  // that intake's week 1 is not set: such a run has no first day anybody set,
+  // and a running run's week 1 would read as fixed. The same question Publish
+  // and the register jobs ask (`readRunsAwaitingWeekOne`). A run no intake
+  // names is never in the set and moves as it always has.
+  if (nextStatus === "running" || body.through === "running") {
+    if ((await readRunsAwaitingWeekOne(db)).has(runId)) {
+      return NextResponse.json({ error: runningWaitsForWeekOne(actor.role === "admin") }, { status: 409 });
+    }
   }
 
   // Read, checked and written in one transaction: see `moveRunStatus` for

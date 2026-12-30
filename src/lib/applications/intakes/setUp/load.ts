@@ -5,6 +5,7 @@ import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import type { SessionUser } from "@/lib/firebase/session";
 import { programmePath } from "@/lib/courses/weeksTab/paths";
+import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { roleOnProgramme } from "../../access";
 import { eligibleReviewers } from "../../editor/people";
 import { own } from "../../keys";
@@ -130,9 +131,12 @@ export async function loadIntakeSetUp(
   // Places sent and not withdrawn (a reversal clears the result), answered or not, that promised the day stored now.
   const groupsOutOn = run?.groupsGoOutOn ?? null;
   const promised = promisedTheDayCount(holders, groupsOutOn);
+  // Week 1 is fixed once the groups have gone out, or once the run holds a whole first day and has started. A run with
+  // no first day (moved to Running before its intake's week 1 was set) takes its week 1 for the first time here.
   const week1Fixed =
     run !== null &&
-    (["running", "completed", "cancelled"].includes(run.status) || runData?.allocationPublishedAt != null);
+    (runData?.allocationPublishedAt != null ||
+      (isValidDateKey(run.startDate) && ["running", "completed", "cancelled"].includes(run.status)));
 
   return {
     status: "ok",
