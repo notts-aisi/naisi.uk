@@ -815,10 +815,14 @@ test("GUARD: the overview resolves ownGroup BEFORE any calendar", () => {
   // to resolve THROUGH, and the fix for the two-group case would silently
   // become "pick one".
   const ownGroupAt = OVERVIEW.indexOf("const ownGroup =");
-  const calendarAt = OVERVIEW.indexOf("const own = calendarFor(ownGroup)");
+  // CHANGED ON PURPOSE (a person's This week laid over their own placement's card only): the caller's calendar is
+  // resolved through ownGroup once (`ownCalendar`), and `own` is that calendar with their own week, so the cards'
+  // `calendarFor` no longer makes it. The rule pinned is the same: ownGroup first, the calendar through it.
+  const calendarAt = OVERVIEW.indexOf("const ownCalendar = groupCalendarOf(ownGroup)");
   assert.ok(ownGroupAt > 0, "ownGroup is still resolved by that name");
   assert.ok(calendarAt > 0, "the caller's calendar is resolved through it");
   assert.ok(ownGroupAt < calendarAt, "ownGroup must be resolved first");
+  assert.match(OVERVIEW, /const own: GroupCalendar = \{\s*\.\.\.ownCalendar,/, "the caller's own fields are that calendar's");
   // And the ordering is documented where it can be read, not only pinned here.
   assert.match(OVERVIEW, /RESOLVED BEFORE THE CALENDAR/);
 });
