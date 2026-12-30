@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { displayNameOf } from "@/app/api/courses/runs/[runId]/overview/route";
 import { runProgrammeOf, type RunProgramme } from "@/lib/applications/handover/runProgramme";
-import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
+import { runOpensWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
 import { campusLabel } from "@/lib/courses/campus";
 import { guideLinksOf } from "@/lib/courses/guide/load";
 import type { GuideLinks } from "@/lib/courses/guide/model";
@@ -50,7 +50,7 @@ export type SeeAsRun = {
   /** The groups' facilitators' names, by uid, as a member's own pages name them. */
   namesByUid: Map<string, string>;
   /**
-   * An intake of a per-course term names the run (`runNamedByIntake`): there a
+   * An intake of a per-course term names the run (`runOpensWeeksWhenReady`): there a
    * week opens to somebody taking part once it is marked ready (`weekOpensTo`).
    */
   perCourse: boolean;
@@ -95,8 +95,8 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
     guideLinksOf(db, run.id).catch(() => null),
     facilitatorUids.length ? db.getAll(...facilitatorUids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
     wordRuleOfRun(db, run.id).catch((): PageWordRule => "unread"),
-    // A read of the terms that fails is answered as a per-course term (fails closed: a ready week alone opens).
-    runNamedByIntake(db, run.id).catch(() => true),
+    // A read of the terms that fails keeps a combined form's rule and answers any other run as an intake's.
+    runOpensWeeksWhenReady(db, run.id),
   ]);
   const course = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null;
   // As the member's own pages name the lead: the programme's, else whoever leads the intake naming the run.

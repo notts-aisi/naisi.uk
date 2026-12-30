@@ -9,6 +9,7 @@ import { loadEditWeek, weekEditGate, type EditWeek } from "@/lib/courses/weekEdi
 import { isSaveId, newestOf, readWeekSave, readWeekSaveById, saveHeadsQuery, weekHistoryRef, type WeekSaveDoc } from "@/lib/courses/weekEdit/history";
 import { TELL_AUDIENCES, letterBody, letterFor, tellAudiences, tellChoices, weekPageUrl, type TellAudience } from "@/lib/courses/weekEdit/notice";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
+import { runWeekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { displayNameOf, ownAddressFor, reserveSendSlot, staffMessageBlocks, staffPreheader } from "@/lib/email/courseFacilitatorEmails";
 import { dispatchSends } from "@/lib/email/dispatch";
 import { sendNotice } from "@/lib/email/notice";
@@ -34,7 +35,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *
  * Only about a save to a published week, only about the newest save (what
  * the week says now), only once per save, never to the person pressing and
- * never with a meeting link. Never about a save that left a written answer's
+ * never with a meeting link. Never about a week shut to the people taking
+ * part: on a course of a per-course term a week not marked ready opens to
+ * nobody with a place (`runWeekShutToParticipant`, the one function), so the
+ * preview offers nobody, with why, and a press for a notice or a test is
+ * refused; no notice links anybody to a week they cannot open. Never about a save that left a written answer's
  * word range with one end alone, which a notice has no words for
  * (`letterFor` gives none): the preview offers nobody, with why, and a press
  * for a notice or a test is refused. A notice (docs/notifications.md): the
@@ -93,19 +98,22 @@ export async function GET(req: Request, ctx: Params) {
   const { save, latest } = found;
   const blocks = isBlockWeek(loaded.week) ? loaded.week.blocks : [];
   const programme = await programmeNameOf(db, loaded);
-  const audiences = await tellAudiences(db, runId, weekId, blocks, actor.uid);
+  // A week shut to the people taking part is open for nobody: nobody is counted, and nobody is offered.
+  const shut = await runWeekShutToParticipant(db, runId, loaded.week);
+  const audiences = shut ? { refused: false, recipients: { started: [], open: [], programme: [] } } : await tellAudiences(db, runId, weekId, blocks, actor.uid);
   const letter = letterFor(save, loaded.weekNumber);
-  // A save a notice has no words for offers nobody, and says why.
+  // A save a notice has no words for, or a week shut to them, offers nobody, and says why.
   const choices = tellChoices(audiences, loaded.weekNumber, programme);
+  const nobodyOnly = shut ? TELL_REFUSAL.notReady : letter === null ? TELL_REFUSAL.oneEnd : null;
   return NextResponse.json({
     save: { id: save.id, summary: save.summary, line: TELL_WORDS.savedLine(save.summary) },
-    live: loaded.week.published === true,
-    // Only the newest save of a published week, not told yet, that a notice has words for, can be told about.
-    canTell: latest && save.told === null && !audiences.refused && letter !== null,
+    live: loaded.week.published === true && !shut,
+    // Only the newest save of a week open to them, not told yet, that a notice has words for, can be told about.
+    canTell: latest && !shut && save.told === null && !audiences.refused && letter !== null,
     told: save.told ? HISTORY_WORDS.told(save.told.count) : null,
     refused: audiences.refused,
-    nobodyOnly: letter === null ? TELL_REFUSAL.oneEnd : null,
-    choices: letter === null ? choices.filter((choice) => choice.audience === "nobody") : choices,
+    nobodyOnly,
+    choices: nobodyOnly !== null ? choices.filter((choice) => choice.audience === "nobody") : choices,
     letter: letter ? { subject: letter.subject, lines: letter.lines } : { subject: "", lines: [] },
   });
 }
@@ -144,6 +152,8 @@ export async function POST(req: Request, ctx: Params) {
   const loaded = await loadEditWeek(db, runId, weekId);
   if ("status" in loaded) return NextResponse.json({ error: loaded.error }, { status: loaded.status });
   if (loaded.week.published !== true) return NextResponse.json({ error: TELL_REFUSAL.notLive }, { status: 400 });
+  // Shut to the people taking part (not marked ready, on a course of a per-course term): no notice, and no test of one.
+  if (await runWeekShutToParticipant(db, runId, loaded.week)) return NextResponse.json({ error: TELL_REFUSAL.notReady }, { status: 400 });
   const found = await saveToTell(db, loaded, runId, weekId, body.save);
   if (found instanceof NextResponse) return found;
   const { save, latest } = found;

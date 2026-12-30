@@ -37,7 +37,7 @@ import type { GroupCampus } from "@/lib/courses/campus";
 import { weekOneDoorFor, type PlaceBeforeGroups } from "@/lib/courses/weekOne/door";
 import { placeNoGroupDoorFor, type PlaceNoGroup } from "@/lib/courses/placeNoGroup/door";
 import { intakeLedBy } from "@/lib/courses/intakeLead";
-import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { runOpensWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
 import { weekOpensTo } from "@/lib/courses/weekOpens";
 import { yourSessionLine } from "@/lib/courses/placeNoGroup/words";
 import { groupsGoOutDay, weekOneOpenWords } from "@/lib/courses/groupsGoOut";
@@ -1998,8 +1998,9 @@ export async function GET(
   // Which weeks are open to them, by the one function: for somebody taking part on a course of a per-course
   // term, the run's own weeks marked ready (read again only when they read a group's copies); for everybody
   // else, staff included, each published week, as before.
-  // A read of the terms that fails is answered as a per-course term (fails closed): only a week marked ready opens.
-  const perCourse = readsAsParticipant && (await intakeNamingRun(db, run.id).catch(() => "unread" as const)) !== null;
+  // A read of the terms that fails keeps a combined form's rule, and answers any other run as an intake's (only a
+  // week marked ready opens); with the forms unread as well, the overview fails as it did before it asked.
+  const perCourse = readsAsParticipant && (await runOpensWeeksWhenReady(db, run.id));
   const runWeeksForReady = !perCourse ? [] : weekEntries.some((entry) => entry.source === "group") ? await resolveWeekDocs(db, runId, null) : weekEntries;
   const openWeeks = openToParticipants(perCourse, weeks, runWeeksForReady);
   const scheduleOf = (session: ResolvedSession, of: CourseGroupDoc | null = ownGroup): OverviewWeekSchedule =>

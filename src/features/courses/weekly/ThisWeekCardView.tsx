@@ -73,7 +73,7 @@ export type ThisWeekCardProps = {
   thisWeek?: OverviewThisWeek | null;
   /** The reader's group's session that week has happened (`sessionHeldOf`): a talk's ready mark not ticked no longer counts (`handedAfterSession`). */
   sessionHeld?: boolean;
-  /** The week's page is open to the reader: it is published. */
+  /** The week's page is open to the reader, as the overview's plan says it (`weekSchedule[].open`, the one function `weekOpensTo`). */
   open: boolean;
   /** A break slot's own name ("Reading week"): no reading of its own. */
   breakLabel?: string | null;

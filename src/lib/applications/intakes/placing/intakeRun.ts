@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { listTermsForHub } from "@/lib/applications/handover/run";
+import { listForms, listTermsForHub, programmeNaming } from "@/lib/applications/handover/run";
 import { namingProgrammeIn } from "@/lib/courses/programmeLead";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "../collections";
 import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
@@ -31,6 +31,27 @@ export async function intakeNamingRun(db: Firestore, runId: string): Promise<{ t
 /** Whether an intake of a per-course term names this run (`intakeNamingRun`). */
 export async function runNamedByIntake(db: Firestore, runId: string): Promise<boolean> {
   return (await intakeNamingRun(db, runId)) !== null;
+}
+
+/**
+ * WHICH RULE OPENS A WEEK ON THIS RUN to somebody taking part (`weekOpensTo`'s
+ * `perCourse`): true when an intake of a per-course term names it, so a week
+ * opens to them once it is marked ready; false on a combined form's run and
+ * a run nobody names, where a published week opens as it always has.
+ *
+ * When the terms cannot be read, the combined forms are read again on their
+ * own. A run one of them names keeps the rule it always had (false): a failed
+ * read never shuts a combined form's week. A run none of them names is
+ * answered as an intake's (true, failing closed: only a week marked ready
+ * opens). When that second read fails too, this throws, as a page or route
+ * that asks failed before it asked anything (an error, and Try again).
+ */
+export async function runOpensWeeksWhenReady(db: Firestore, runId: string): Promise<boolean> {
+  try {
+    return await runNamedByIntake(db, runId);
+  } catch {
+    return programmeNaming(await listForms(db), runId) === null;
+  }
 }
 
 /**

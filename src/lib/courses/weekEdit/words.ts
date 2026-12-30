@@ -282,6 +282,12 @@ export const TELL_REFUSAL = {
   saveGone: "That save isn’t in this week’s history.",
   notLatest: "The week has changed since that save, so a notice about it would describe a week people no longer see. Tell them about the newest change instead.",
   notLive: "This week isn’t published, so nobody reads it yet and there’s nobody to tell.",
+  /**
+   * On a course of a per-course term, a published week not marked ready is
+   * shut to everybody with a place (`weekOpensTo`): said in the dialog, which
+   * offers nobody, and by the route to a press for a notice or a test.
+   */
+  notReady: "This week isn’t marked ready, so nobody with a place can open it yet and there’s nobody to tell.",
   audience: "Choose who to tell: the people who’ve started the week, everyone it’s open for, or everyone on the programme.",
   count: "Send the number of people the button showed.",
   countChanged: (count: number) =>

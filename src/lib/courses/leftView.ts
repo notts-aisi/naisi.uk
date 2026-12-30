@@ -1,11 +1,13 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { runOpensWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
 import { resolveCalendar, resolveOwnWeekDocs, resolveWeekDocs, type ResolvedWeekEntry } from "@/lib/courses/groupResolve";
 import { hasGroupsByWeek } from "@/lib/courses/groupsByWeek";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekChecklistItems, weekSources, type WeekSource } from "@/lib/courses/weekBlocks/reader";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
 import { formatRunStartShort } from "@/lib/courses/window";
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
@@ -182,18 +184,35 @@ function sourceReadingItem(source: WeekSource): ReadingItem {
   };
 }
 
-/** Every published week's readings, as the person's group reads them. Read only. */
+/**
+ * The run's own weeks open to somebody taking part, by number, on a course of
+ * a per-course term (`weekOpensTo`: marked ready); null on any other course,
+ * where every published week is theirs. The rule is asked once
+ * (`runOpensWeeksWhenReady`); ready is the lead's word on the run's own week,
+ * so a group's copy opens and shuts with it.
+ */
+async function weeksOpenToThem(db: Firestore, run: CourseRunDoc): Promise<Set<number> | null> {
+  if (!(await runOpensWeeksWhenReady(db, run.id))) return null;
+  const docs = await resolveWeekDocs(db, run.id, null);
+  return new Set(docs.filter(({ week }) => weekOpensTo(week, "participant", true)).map(({ week }) => week.weekNumber));
+}
+
+/**
+ * Every published week's readings, as the person's group reads them, of the
+ * weeks open to them: on a course of a per-course term, only a week marked
+ * ready. Read only.
+ */
 export async function loadReadingList(
   db: Firestore,
   input: { run: CourseRunDoc; enrolment: CourseEnrolmentDoc },
 ): Promise<ReadingList> {
   const { run, enrolment } = input;
   const group = await ownGroupOf(db, run, enrolment);
-  const [name, published] = await Promise.all([programmeNameOf(db, run), publishedWeeksOf(db, run, group)]);
+  const [name, published, open] = await Promise.all([programmeNameOf(db, run), publishedWeeksOf(db, run, group), weeksOpenToThem(db, run)]);
   return {
     runId: run.id,
     name,
-    weeks: published.weeks.map((week) => ({
+    weeks: published.weeks.filter((week) => open === null || open.has(week.weekNumber)).map((week) => ({
       weekNumber: week.weekNumber,
       title: week.title,
       // A block week's sources, every pack's included; a week written before

@@ -7,9 +7,11 @@ import { loadLeftView, loadReadingList } from "@/lib/courses/leftView";
 import { getAdminDb } from "@/lib/firebase/admin";
 
 /**
- * THE READING LIST of a programme: every published week's readings, as the
- * person's group reads them, read only, for somebody taking part, since every
- * published week is already theirs to read.
+ * THE READING LIST of a programme: the readings of every week open to the
+ * person (the one function, `weekOpensTo`: on a course of a per-course term a
+ * week marked ready, on any other every published week), as their group reads
+ * them, read only, for somebody taking part, since each of those weeks is
+ * already theirs to read.
  *
  * WHO. A learner taking part on the run. Somebody who left it by themselves
  * (`hasLeft`) is shown the page that says they left, here as on the run's own
