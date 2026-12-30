@@ -66,6 +66,9 @@ const BRINGS_THE_CLEANER = {
   "src/features/courses/weekEditor/ProseSlot.tsx":
     "the week editor's words, which read a paste from a document with the cleaner's parser (`htmlparser2`, through " +
     "`src/lib/courses/weekEditor/pasteDoc.ts`) into a week's words, never HTML; on the week editor's page, behind sign-in",
+  "src/features/courses/weekEditor/coursePage/StartHereWords.tsx":
+    "Start here's words in the editor, which read a paste from a document with the cleaner's parser (`htmlparser2`, through " +
+    "`src/lib/courses/weekEditor/pasteDoc.ts`) into a week's words, never HTML; on the editor's course page, behind sign-in",
   // ---- the course page editor's read of the stored page ----
   "src/features/courses/useCoursePage.ts":
     "the course page editor's read of the stored page, which shapes the pitch as the public page does (`sanitizeCoursePageBlocks`)",
@@ -123,7 +126,7 @@ const pageWalks = walkEachFrom(signedOutPages, { stopAt: (_file, source) => isCl
  * and nothing else of the cleaner's (not the cleaner, not `sanitize-html`, not `postcss`), in everything it sends
  * the browser.
  */
-const PARSER_ONLY = ["src/features/courses/weekEditor/ProseSlot.tsx"];
+const PARSER_ONLY = ["src/features/courses/weekEditor/ProseSlot.tsx", "src/features/courses/weekEditor/coursePage/StartHereWords.tsx"];
 
 /** What would make a walk not the parser alone (none when it is). */
 function parserOnlyProblems({ reached, packages }) {

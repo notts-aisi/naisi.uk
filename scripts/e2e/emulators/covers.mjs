@@ -58,13 +58,16 @@ export const COVERS = {
   },
   "editor.spec.mjs": {
     routes: [
+      "/api/courses/runs/[runId]/guide/[doc]/save",
       "/api/courses/runs/[runId]/weeks/[weekId]/editor",
       "/api/courses/runs/[runId]/weeks/[weekId]/ready",
       "/api/courses/runs/[runId]/weeks/[weekId]/see-as",
     ],
     pages: [
       "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks",
+      "/(app)/edit/[runId]/pages/[page]",
       "/(app)/edit/[runId]/weeks/[weekId]",
+      "/(app)/see-as/[runId]/[role]/start-here",
       "/(app)/see-as/[runId]/[role]/weeks/[n]",
     ],
   },

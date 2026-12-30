@@ -43,11 +43,15 @@
  * one thing it lacks, and opens the editor from its Edit. Then, on a week and a page of its own (the week put back
  * as it found it), the lead adds the outcomes at the top from the add line, adds two lines from the panel's list,
  * types them on the page and puts the second first with the keyboard by its handle; adds Go further to a section, a
- * piece from its panel with its link and title; saves; and sees both as a participant. Last, a step that
- * stands alone (a week and a
- * page of its own, the week put back as it found it): Mark as ready off while
- * the week lacks minutes, then, with its minutes written on the stored week
- * and the page read again, the week marked ready, which publishes it.
+ * piece from its panel with its link and title; saves; and sees both as a participant. Then a step of its own
+ * (the run's Start here written by the step and put back as it found it): the
+ * lead opens Start here from the Weeks tab's Course pages card, makes a
+ * paragraph a Heading from the text toolbar, types a word into it and saves;
+ * after a reload, See it as shows the saved page as a participant reads it,
+ * the new section among its headings. Last, a step that stands alone (a week
+ * and a page of its own, the week put back as it found it): Mark as ready off
+ * while the week lacks minutes, then, with its minutes written on the stored
+ * week and the page read again, the week marked ready, which publishes it.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -119,9 +123,29 @@ const PASTED_LINE = "Pasted from a Google Doc. Kept: 3 headings, each as a text 
 /** The headings of that Google Doc, each a text of its own after the paste. */
 const PASTED_HEADINGS = ["A first heading", "A second heading", "A third heading"];
 
+/** The run's own document, where its Start here is stored, and Start here in the editor. */
+const RUN_PATH = `courseRuns/${RUN.policy}`;
+const START_HERE_EDITOR = `/edit/${RUN.policy}/pages/start-here`;
+/** Start here's Save, and the saved page as a participant reads it in See it as. */
+const START_HERE_SAVE = `/api/courses/runs/${RUN.policy}/guide/start-here/save`;
+const SEE_AS_START_HERE = `/see-as/${RUN.policy}/participant/start-here`;
+/** The paragraph the Start here step makes a heading, and what it types after it. */
+const TO_HEADING = "A paragraph to make a heading";
+const TYPED_ON = " now";
+
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
 const source = (id, title, url) => ({ id, type: "source", kind: "read", lead: "", title, url, by: "", date: "", time: "", compute: "", note: [] });
+
+/** Start here as the course page's Save stores one: an opening, and one section whose third paragraph the step makes a heading. */
+function startHereSeed() {
+  return {
+    title: "A made-up fellowship: fellow guide",
+    lead: [p("A made-up opening for the journey.")],
+    sections: [{ heading: "A first made-up section", level: 2, body: [p("Words under the first section."), p(TO_HEADING), p("Words for the new section.")] }],
+    credit: [],
+  };
+}
 
 /** Week 1, in sections, as the reader of weeks stores one: made-up words throughout. */
 function weekOne() {
@@ -1008,6 +1032,85 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[14], async () => {
+      // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It writes the run's Start here
+      // itself, works on a page of its own, and puts the run's document back as it found it at the end.
+      const runRef = seedDb().doc(RUN_PATH);
+      const found = (await runRef.get()).data();
+      const own = await page.context().newPage();
+      try {
+        await runRef.set({ ...found, startHere: startHereSeed() });
+        await own.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
+        await own.getByRole("link", { name: "Edit Start here", exact: true }).click();
+        await own.waitForURL((url) => url.pathname === START_HERE_EDITOR, { timeout: WAIT });
+        const words = own.getByRole("textbox", { name: "Start here’s words", exact: true });
+        await words.waitFor({ timeout: WAIT });
+        // A page of its own: no site menu round it.
+        assert.equal(await own.getByRole("complementary", { name: "Primary" }).count(), 0);
+        // The editor is live once its element carries it: typing from then on reaches the page's own store.
+        await own.waitForFunction((el) => Boolean(el.editor), await words.elementHandle(), { timeout: WAIT });
+
+        // The caret at the end of the paragraph to make a heading, through the page, and held until the editor has it.
+        const paragraph = words.locator("p", { hasText: TO_HEADING });
+        await paragraph.click();
+        await paragraph.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          range.collapse(false);
+          const chosen = window.getSelection();
+          chosen.removeAllRanges();
+          chosen.addRange(range);
+        });
+        const caretAtEndOf = async (kind) =>
+          own.waitForFunction(
+            ([el, want, type]) => {
+              const state = el.editor?.state;
+              const { $from } = state?.selection ?? {};
+              return Boolean(state && state.selection.empty && $from.parent.type.name === type && $from.parent.textContent === want && $from.parentOffset === want.length);
+            },
+            [await words.elementHandle(), TO_HEADING, kind],
+            { timeout: WAIT },
+          );
+        await caretAtEndOf("paragraph");
+
+        // Heading, from the toolbar's Heading choice: the paragraph is a heading, the caret where it was.
+        await own.getByRole("button", { name: "Heading: Plain words", exact: true }).click();
+        await own.getByRole("menuitem", { name: "Heading", exact: true }).click();
+        await own.getByRole("button", { name: "Heading: Heading", exact: true }).waitFor({ timeout: WAIT });
+        await caretAtEndOf("heading");
+        await own.keyboard.type(TYPED_ON);
+        await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+        assert.equal((await runRef.get()).data().startHere.sections.length, 1, "nothing typed is stored before Save");
+
+        const saved = own.waitForResponse((res) => new URL(res.url()).pathname === START_HERE_SAVE && res.request().method() === "PUT", { timeout: WAIT });
+        await own.getByRole("button", { name: "Save", exact: true }).click();
+        assert.equal((await saved).status(), 200, "saved through Start here's own Save");
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await runRef.get()).data().startHere;
+        assert.deepEqual(
+          stored.sections.map((section) => [section.heading, section.level, section.body.map((each) => each.runs.map((r) => r.text).join(""))]),
+          [
+            ["A first made-up section", 2, ["Words under the first section."]],
+            [`${TO_HEADING}${TYPED_ON}`, 2, ["Words for the new section."]],
+          ],
+          "the heading starts a section of its own, the words under it its body",
+        );
+        assert.equal(stored.title, startHereSeed().title, "the title line is kept as stored");
+        assert.equal(stored.changedByUid, PEOPLE.lead.uid, "who saved it, inside the stored map");
+
+        // After a reload, See it as shows the saved page as a participant reads it, the new section among its headings.
+        await own.reload({ waitUntil: "domcontentloaded" });
+        await own.getByRole("heading", { name: `${TO_HEADING}${TYPED_ON}`, exact: true }).waitFor({ timeout: WAIT });
+        await own.getByRole("button", { name: "See it as", exact: true, disabled: false }).click();
+        await own.waitForURL((url) => url.pathname === SEE_AS_START_HERE, { timeout: WAIT });
+        await own.getByRole("heading", { level: 2, name: `${TO_HEADING}${TYPED_ON}`, exact: true }).waitFor({ timeout: WAIT });
+        await own.getByRole("heading", { level: 2, name: "A first made-up section", exact: true }).waitFor({ timeout: WAIT });
+      } finally {
+        await own.close();
+        await runRef.set(found);
+      }
+    });
+
+    await step(STEPS.editor[15], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.

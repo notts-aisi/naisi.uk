@@ -1,0 +1,10 @@
+/* Start here in the editor: the member's Start here's own classes draw it; this lets its column take the frame's width. */
+.article {
+  max-width: none;
+}
+
+@media (max-width: 48rem) {
+  .article {
+    padding-bottom: var(--space-8);
+  }
+}

@@ -17,7 +17,24 @@ import styles from "./EditorToolbar.module.css";
  *
  * `menu` floats under the bar, over the words: the link's little box, or a
  * short list of words to press (a table's rows and columns, `EditorToolMenu`).
+ *
+ * `choice` (optional, none by default, so a week's toolbar is unchanged): a
+ * press drawn first, as the word for what the cursor is in now (a course
+ * page's Heading: "Heading", "Smaller heading", "Plain words"), which opens
+ * its short menu under the bar. It is one more stop of the same roving focus.
  */
+
+/** A choice of a few words, drawn as its current word; pressed, it opens its menu (handed in as `menu`). */
+export type EditorToolChoice = {
+  key: string;
+  /** Its name, to assistive technology: said before the current word ("Heading: Plain words"). */
+  label: string;
+  /** The word for what the cursor is in now, drawn on the press. */
+  current: string;
+  expanded: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+};
 
 /** The pictures the bar can draw, one a press. */
 export type EditorToolIcon = "bold" | "italic" | "link" | "bulletList" | "numberedList" | "table";
@@ -65,13 +82,16 @@ const PATHS: Record<EditorToolIcon, ReactNode> = {
 
 export default function EditorToolbar({
   label,
-  tools,
+  tools: icons,
   onLeave,
   menu = null,
   rootRef,
+  choice = null,
 }: {
   label: string;
   tools: readonly EditorTool[];
+  /** A choice of a few words drawn first, or none. */
+  choice?: EditorToolChoice | null;
   /** Escape: back to the words. */
   onLeave: () => void;
   /** What floats under the bar, or nothing. */
@@ -79,6 +99,10 @@ export default function EditorToolbar({
   /** The bar itself, so the words can hand the focus to it (Alt and F10). */
   rootRef?: Ref<HTMLDivElement>;
 }) {
+  // The choice, when there is one, is the bar's first stop; its press is drawn as its word, not a picture.
+  const tools: readonly EditorTool[] = choice
+    ? [{ key: choice.key, label: `${choice.label}: ${choice.current}`, icon: "bold", expanded: choice.expanded, disabled: choice.disabled, onPress: choice.onPress }, ...icons]
+    : icons;
   const [current, setCurrent] = useState(0);
   const usable = tools.map((tool, index) => (tool.disabled ? -1 : index)).filter((index) => index >= 0);
   const focusAt = (index: number, bar: HTMLElement) => {
@@ -114,7 +138,7 @@ export default function EditorToolbar({
             <button
               type="button"
               data-tool={tool.key}
-              className={`${styles.button} ${tool.pressed ? styles.on : ""}`}
+              className={`${styles.button} ${tool.pressed ? styles.on : ""} ${choice && index === 0 ? styles.wordButton : ""}`}
               aria-label={tool.label}
               title={tool.label}
               aria-pressed={tool.expanded === undefined ? Boolean(tool.pressed) : undefined}
@@ -126,9 +150,18 @@ export default function EditorToolbar({
               onFocus={() => setCurrent(index)}
               onClick={tool.onPress}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                {PATHS[tool.icon]}
-              </svg>
+              {choice && index === 0 ? (
+                <>
+                  <span>{choice.current}</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </>
+              ) : (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                  {PATHS[tool.icon]}
+                </svg>
+              )}
             </button>
           </span>
         ))}

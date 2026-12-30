@@ -1,8 +1,13 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { readRunGlossary, readRunStartHere } from "@/lib/courses/guide/model";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { readGuideChange, readRunGlossary, readRunStartHere, type GuideDocName } from "@/lib/courses/guide/model";
+import { intakeLedBy } from "@/lib/courses/intakeLead";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { dayWords } from "@/lib/courses/sessionChange/words";
+import { holderNameOf } from "@/lib/courses/weekEdit/lock";
+import { editCoursePagePath } from "@/lib/courses/weekEditor/pagePaths";
+import { COURSE_PAGES_WORDS } from "@/lib/courses/weekEditor/words/coursePages";
 import type { SessionUser } from "@/lib/firebase/session";
 import type { CourseDocumentKey as GuideDocumentKey } from "@/lib/courses/facilitatorGuide/model";
 
@@ -25,6 +30,17 @@ import type { CourseDocumentKey as GuideDocumentKey } from "@/lib/courses/facili
  * its guide row), so it says "Loaded on Mon 19 Oct". The run's two are kept on
  * the run's own document, whose time any save of the run moves, so they say
  * only whether they are loaded. Nothing is written here.
+ *
+ * ON A COURSE AN INTAKE NAMES the card is "Course pages" (`pages`), for an
+ * admin AND the intake's lead (`intakeLedBy`, the gate of the editor's course
+ * pages): "These belong to {term}.", then for participants Start here and the
+ * Glossary, each with when and by whom it was last saved from the editor
+ * (`readGuideChange`: "Changed Tue 23 Feb by Sam"; "Written" for a page
+ * stored before, as a load from Markdown stores one; "Not written yet"),
+ * Start here with Edit into the editor. The Glossary keeps today's loader, an
+ * admin's; the lead is told an admin loads it. The facilitators' two stay an
+ * admin's, as `rows`. A course of a combined form keeps the card above,
+ * unchanged.
  */
 
 export type CourseDocumentKey = "start-here" | "glossary" | "handbook" | "printables";
@@ -41,10 +57,23 @@ export type CourseDocumentRow = {
   loadedOn: string | null;
 };
 
+/** One of a course's pages for participants, on the Course pages card. */
+export type CoursePageRow = {
+  key: GuideDocName;
+  /** "Start here", "Glossary". */
+  name: string;
+  /** "Changed Tue 23 Feb by Sam", "Written", "Not written yet". */
+  line: string;
+  /** Into the editor: Start here's own page; none for the Glossary, which is loaded on this tab for now. */
+  editHref: string | null;
+};
+
 export type CourseDocuments = {
   /** The caller is an admin: they load all four. Nobody else is given a row. */
   admin: boolean;
   rows: CourseDocumentRow[];
+  /** On a course an intake names, for an admin and the intake's lead: the Course pages card. Null on any other course. */
+  pages: { term: string; participants: CoursePageRow[] } | null;
 };
 
 /** What the page read of the course's two, behind the facilitator guide's loader gate. */
@@ -55,6 +84,29 @@ export type CourseDocumentsRead = Array<{ key: GuideDocumentKey; title: string |
  * page draws the lead's one line). `course` is what the page read of the
  * course's two behind the loader's gate, or null when it read nothing.
  */
+/** A page's line on the card: when and by whom it was last saved from the editor, "Written", or "Not written yet". */
+async function pageLine(db: Firestore, raw: Record<string, unknown>, doc: GuideDocName, written: boolean): Promise<string> {
+  if (!written) return COURSE_PAGES_WORDS.notWritten;
+  const change = readGuideChange(raw, doc);
+  if (!change.at || !change.byUid) return COURSE_PAGES_WORDS.written;
+  const day = dayWords(londonDateKey(change.at));
+  return day ? COURSE_PAGES_WORDS.changed(day, await holderNameOf(db, change.byUid)) : COURSE_PAGES_WORDS.written;
+}
+
+/** The Course pages card, once the caller has been found an admin on a course an intake names, or that intake's lead. */
+async function coursePagesOf(db: Firestore, runId: string, raw: Record<string, unknown>): Promise<NonNullable<CourseDocuments["pages"]>> {
+  const startHere = readRunStartHere(raw) !== null;
+  const glossary = readRunGlossary(raw) !== null;
+  const label = typeof raw.label === "string" ? raw.label.trim() : "";
+  return {
+    term: label,
+    participants: [
+      { key: "start-here", name: COURSE_PAGES_WORDS.startHere, line: await pageLine(db, raw, "start-here", startHere), editHref: editCoursePagePath(runId, "start-here") },
+      { key: "glossary", name: COURSE_PAGES_WORDS.glossary, line: await pageLine(db, raw, "glossary", glossary), editHref: null },
+    ],
+  };
+}
+
 export async function loadCourseDocuments(
   db: Firestore,
   user: SessionUser,
@@ -63,7 +115,13 @@ export async function loadCourseDocuments(
 ): Promise<CourseDocuments> {
   const admin = user.role === "admin";
   const rows: CourseDocumentRow[] = [];
-  if (!admin) return { admin, rows };
+  // A lead reads the run's two only on a course an intake names, and only once its gate has said so.
+  if (!admin) {
+    const intake = await intakeLedBy(db, user, run.runId);
+    if (!intake) return { admin, rows, pages: null };
+    const snap = await db.collection("courseRuns").doc(run.runId).get();
+    return { admin, rows, pages: await coursePagesOf(db, run.runId, snap.data() ?? {}) };
+  }
   const snap = await db.collection("courseRuns").doc(run.runId).get();
   const raw = snap.data() ?? {};
   rows.push({ key: "start-here", name: "Start here", whose: "run", loaded: readRunStartHere(raw) !== null, title: null, loadedOn: null });
@@ -79,5 +137,5 @@ export async function loadCourseDocuments(
       loadedOn: doc.title !== null && doc.savedAt ? dayWords(londonDateKey(doc.savedAt)) || null : null,
     });
   }
-  return { admin, rows };
+  return { admin, rows, pages: (await intakeNamingRun(db, run.runId)) ? await coursePagesOf(db, run.runId, raw) : null };
 }

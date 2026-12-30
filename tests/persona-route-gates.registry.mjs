@@ -332,6 +332,8 @@ export const REDIRECTS = {
   seeAsWeek: "/see-as/[runId]/participant/weeks/[n]",
   seeAsStartHere: "/see-as/[runId]/participant/start-here",
   seeAsGlossary: "/see-as/[runId]/participant/glossary",
+  /** A programme's Weeks tab (second pass): where a course page in the editor forwards an admin on a run no intake names. */
+  weeksTab: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/weeks",
   /** A week's page on a programme's Weeks tab (second pass): where the week editor forwards whoever it admits on a run no intake names. */
   weeksTabWeek: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]",
 };
@@ -3963,6 +3965,18 @@ export const ROUTES = {
         "is an admin's, decided before the body or any document is read, and the admin meets the page check.",
     },
   },
+  "/api/courses/runs/[runId]/guide/[doc]/save": {
+    PUT: {
+      expect: signedIn(403),
+      why:
+        "View-as is refused first, then the session, then the gate: saving a course's Start here or Glossary from the editor is for admins and the lead of the intake that names the run, " +
+        "decided before the body or anything of the run is read (only the terms, for whether the caller leads that intake): every other session is forbidden. " +
+        "The admin is then asked, on the terms alone, whether an intake of a per-course term names the run, and a run that is not there is named by none, " +
+        "so it is refused with the gate's own 403 before the page name or the body is read. It writes nothing for anybody here. " +
+        "No persona gets a 2xx in either pass (the world's run is a combined form's, refused before the body), so it carries no fields list: " +
+        "its answer on an intake's course, saved and mark and nothing else, is held by tests/course-page-editor.test.mjs.",
+    },
+  },
   "/api/courses/runs/[runId]/fill-in-boxes": {
     GET: {
       expect: signedIn(400),
@@ -7016,6 +7030,13 @@ export const PAGES = {
       "See it as, the Glossary: the same gate as its week pages (requireSeeAsStaff, in its layout and its page), so " +
       "everybody but an admin or the run's lead is sent to /learn, and a run that is not there sends an admin there too.",
   },
+  "/(app)/edit/[runId]/pages/[page]": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "A course page in the editor (Start here): its layout and its page each ask requireCoursePageEditor (an admin, or the " +
+      "lead of the intake that names the run, intakeLedBy) and send everybody else to /learn; a run that is not there is named " +
+      "by no intake and no form, so an admin, admitted, is sent to /learn too. Opening it writes nothing.",
+  },
   "/(app)/edit/[runId]/weeks/[weekId]": {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:
@@ -9198,6 +9219,23 @@ export const REAL_ROUTES = {
     POST: adminAlone("Reading a pasted Start here or Glossary", c(400, "An admin meets the page check: the battery names no page.")),
     PUT: adminAlone("Saving a pasted Start here or Glossary", c(400, "An admin meets the page check: the battery names no page.")),
   },
+  "/api/courses/runs/[runId]/guide/[doc]/save": {
+    PUT: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Neither an admin nor the lead of the intake that names the run: refused before the body or the run is read."),
+        admin: c(
+          403,
+          "An admin passes the gate, then the course is asked whether an intake of a per-course term names it: the world's run is named by a section of a combined form, which is no intake, so it is refused in the gate's own word before the page name or the body is read, and nothing is written. The answers on an intake's course are executed by tests/course-page-editor.test.mjs.",
+        ),
+      },
+      theirs: {
+        lead: c(403, "Leads a programme on a combined form, which is no intake: the gate admits only the lead of the intake that names the run, so nothing is read or written."),
+        facilitator: c(403, "Facilitating one of the run's groups gives no say over its course pages."),
+        participant: c(403, "Holding a place on the run gives no say over its course pages."),
+      },
+    },
+  },
   "/api/courses/runs/[runId]/fill-in-boxes": {
     GET: {
       realDrive: {
@@ -10391,6 +10429,7 @@ export const REAL_PAGES = {
   "/(app)/see-as/[runId]/[role]/glossary": seeAsPage("seeAsGlossary", "its Glossary"),
 
   // ---- The week editor, on a real run ---------------------------------------------
+  "/(app)/edit/[runId]/pages/[page]": coursePageEditorPage(),
   "/(app)/edit/[runId]/weeks/[weekId]": weekEditorPage(),
 
   // ---- Course-scoped, group-scoped and ask-scoped pages under /learn --------------
@@ -10520,6 +10559,29 @@ function drawPage(what) {
  * /learn. The battery's runs are named by programmes on combined forms, which no intake names, so whoever is
  * admitted is forwarded to the week's page on the programme's Weeks tab, where those weeks are changed today.
  */
+/**
+ * A course page in the editor, asked about a real run. Its gate (`requireCoursePageEditor`, in its layout and in
+ * the page) admits an admin and the lead of the INTAKE that names the run, and sends everybody else signed in to
+ * /learn. The world's run is named by a section of a combined form, which is no intake: its lead is refused, and an
+ * admin, admitted, is forwarded to that programme's Weeks tab, where the run's course pages are loaded as today.
+ */
+function coursePageEditorPage() {
+  const refused = (who) => c("learn", `${who}: the gate sends them to /learn, as it sends everybody but an admin and the lead of the intake that names the run.`);
+  return {
+    another: {
+      ...PAGE_BASE,
+      "*": refused("Neither an admin nor the lead of the intake that names the run"),
+      admin: c("weeksTab", "An admin, so the gate admits them; no intake names the run, so the page draws nothing and forwards them to the Weeks tab of the programme naming it, where its course pages are loaded as today."),
+      lead: refused("Leads a programme on another form, not an intake naming this run"),
+    },
+    theirs: {
+      lead: refused("Leads the programme that names the run, on a combined form, which is no intake"),
+      facilitator: refused("Facilitating one of the run's groups is not leading it"),
+      participant: refused("Holding a place on the run is not leading it"),
+    },
+  };
+}
+
 function weekEditorPage() {
   const forwarded = (who) =>
     c("weeksTabWeek", `${who}, so the gate admits them; no intake names the run, so the editor draws nothing and forwards them to the week's page on the Weeks tab, and reads nobody's work.`);

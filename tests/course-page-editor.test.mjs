@@ -1,0 +1,398 @@
+/**
+ * START HERE IN THE EDITOR: its Save (`PUT /api/courses/runs/[runId]/guide/[doc]/save`),
+ * its page (`/edit/[runId]/pages/[page]`) and the Weeks tab's Course pages card.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * The world is the week editor's own suites' (`tests/week-editor-see-it-as.test.mjs`):
+ * Spring 2027's AGI Strategy intake names the AGI course's Spring run, Tess
+ * leads it, Mo holds a place in its one group, Fern facilitates that group,
+ * Lloyd reviews it; Nadia leads Spring's other intake. Claudia leads the
+ * Autumn programme, a combined form's course, whose run keeps today's loader.
+ *
+ * Held:
+ *  1. THE SAVE'S GATE, as every reader: only an admin and the intake's lead;
+ *     a view-as session refused first, in its own sentence; a combined form's
+ *     course refused for its admin and its lead; nothing written for anybody
+ *     refused.
+ *  2. WHAT IT STORES: the page as its sanitiser reads it, with who and when
+ *     inside the stored map, which no reader and no copy carries; the mark's
+ *     refusal naming who and when; a page over its caps refused in the
+ *     check's own sentence; a run being destroyed; the Glossary too.
+ *  3. THE PAGE (`/edit/[runId]/pages/[page]`), by its layout and by itself,
+ *     as every reader: only an admin and the intake's lead; a view-as session
+ *     sent to the member's own course page; a combined form's course
+ *     forwarded to its Weeks tab for its admin and refused for its lead; the
+ *     Glossary, for now, back to the Weeks tab; Start here drawn as the
+ *     member's page draws it, in the frame, with the staff line where the
+ *     member's page names who reads reflections; nothing written.
+ *  4. THE WEEKS TAB'S COURSE PAGES CARD on an intake's course, for the lead
+ *     and for an admin: when and by whom each page was last saved, Edit into
+ *     the editor, the Glossary's loader an admin's, the facilitators' two and
+ *     the Markdown loaders an admin's alone.
+ */
+import { beforeEach, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
+import { account } from "./lib/hubAttendanceWorld.mjs";
+import { glossaryDoc, startHereDoc } from "./lib/guideFixture.mjs";
+import { COURSE_TWO, INTAKE, RUN_TWO, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
+import { AGI, COURSE, NOW, ROUND, RUN, makeWeeksTabWorld, weeksTabSeed } from "./lib/weeksTabWorld.mjs";
+
+mock.timers.enable({ apis: ["Date"], now: NOW });
+
+const w = await makeWeeksTabWorld("__coursePageEditor");
+const { world, call, courseRoute, loadTs, everything, draw } = w;
+
+const R = { save: await courseRoute("runs", "[runId]", "guide", "[doc]", "save") };
+const PAGES = join("app", "(app)", "edit", "[runId]", "pages", "[page]");
+const Page = (await loadTs(join(PAGES, "page.tsx"))).default;
+const Layout = (await loadTs(join(PAGES, "layout.tsx"))).default;
+const { editCoursePagePath } = await loadTs(join("lib", "courses", "weekEditor", "pagePaths.ts"));
+const { weeksPath } = await loadTs(join("lib", "courses", "weeksTab", "paths.ts"));
+const { COURSE_PAGES_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "coursePages.ts"));
+const TabPage = await w.tabsPage("weeks", "page.tsx");
+const M = await loadTs(join("lib", "courses", "guide", "model.ts"));
+const { guidePageMark, PAGE_SAVE_WORDS } = await loadTs(join("lib", "courses", "guide", "pageSave.ts"));
+const { COURSE_PAGE_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "coursePages.ts"));
+
+const SPRING = RUN.agiSpring;
+const SPRING_GROUP = "agi-spring-2027-tuesdays__grp00009";
+const RUN_PATH = `courseRuns/${SPRING}`;
+const run = (text, marks = {}) => ({ text, ...marks });
+const p = (...runs) => ({ type: "p", runs });
+
+/** The editor's own suites' world, with Start here on the Spring run and on the Autumn run. */
+function editorSeed() {
+  const seed = weeksTabSeed();
+  seed[`admissionRounds/${TERM}`] = termDoc();
+  seed[`courses/${COURSE_TWO}`] = { title: "Alignment Research", status: "published", kind: "incubator", colour: "alignment" };
+  seed[`courseRuns/${RUN_TWO}`] = runDoc({ courseId: COURSE_TWO, courseTitle: "Alignment Research", label: "Spring 2027", status: "draft", startDate: "2027-02-08" });
+  seed[RUN_PATH] = { ...seed[RUN_PATH], startDate: "2027-02-08", startHere: startHereDoc() };
+  seed[`courseRuns/${RUN.agi}`] = { ...seed[`courseRuns/${RUN.agi}`], startHere: startHereDoc() };
+  seed["users/nadia"] = userDoc(session("nadia", "committee", true, "Nadia Hassan"));
+  seed["users/fern"] = account("fern", "Fern Adler");
+  seed["users/mo"] = account("mo", "Mo Lindgren");
+  seed[`courseGroups/${SPRING_GROUP}`] = groupDoc({
+    runId: SPRING,
+    name: "Spring Tuesdays",
+    facilitatorUids: ["fern"],
+    session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 120, location: "Room S1", meetingUrl: null, notes: "" },
+  });
+  seed[`courseEnrolments/${SPRING}__mo`] = {
+    runId: SPRING,
+    courseId: COURSE.agi,
+    uid: "mo",
+    groupId: SPRING_GROUP,
+    status: "active",
+    role: "learner",
+    selfEnrolled: false,
+    applicationId: null,
+    joinedWeekNumber: 1,
+    allocatedEmailAt: null,
+    attendance: {},
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+  return seed;
+}
+
+beforeEach(() => {
+  mock.timers.setTime(NOW.getTime());
+  w.reset(editorSeed());
+  world.viewAs = false;
+});
+
+/** Start here as stored now, read as the store reads it. */
+const storedStartHere = (runPath = RUN_PATH) => M.readRunStartHere(world.db.read(runPath));
+/** The mark the editor would open on now. */
+const markNow = (runPath = RUN_PATH) => guidePageMark(storedStartHere(runPath));
+/** The page as the editor sends it: the opening, the sections and the credit line, typed. */
+const pageOf = (doc) => ({ lead: doc.lead, sections: doc.sections, credit: doc.credit });
+/** Start here with one more section typed at its end. */
+const typed = (heading = "A section typed in the editor", body = [p(run("Words typed under it."))]) => {
+  const doc = startHereDoc();
+  return pageOf({ ...doc, sections: [...doc.sections, { heading, level: 2, body }] });
+};
+const save = (who, body, { runId = SPRING, doc = "start-here", ...options } = {}) => call(who, R.save.PUT, { runId, doc }, { body, course: true, ...options });
+
+// ---------------------------------------------------------------------------
+// 1. The Save's gate
+// ---------------------------------------------------------------------------
+
+describe("1. the Save: only an admin and the intake's lead, a view-as session refused first, nothing written for anybody refused", () => {
+  test("every reader", async () => {
+    const before = everything();
+    const refused = [
+      ["nobody", "a member on nothing"],
+      ["mo", "somebody with a place on the course"],
+      ["fern", "a facilitator of the course's group"],
+      ["lloyd", "the intake's reviewer"],
+      ["nadia", "the lead of another course"],
+      ["claudia", "the lead of a programme on a combined form"],
+      ["chloe", "a member placed on another course"],
+      ["rahul", "a facilitator on another course"],
+      ["yusuf", "committee the Students' Union recognises, named on nothing here"],
+      ["drew", "a course drafter"],
+    ];
+    assert.equal((await save(null, { mark: markNow(), page: typed() })).status, 401, "signed out");
+    for (const [who, whom] of refused) {
+      const answer = await save(who, { mark: markNow(), page: typed() });
+      assert.equal(answer.status, 403, whom);
+      assert.deepEqual(answer.body, { error: "Forbidden" }, `${whom}: nothing but the refusal`);
+    }
+    const viewing = await save("zach", { mark: markNow(), page: typed() }, { viewAs: true });
+    assert.equal(viewing.status, 403, "a view-as session");
+    assert.notEqual(viewing.body.error, "Forbidden", "in its own sentence");
+    assert.equal(everything(), before, "nothing written for anybody refused");
+  });
+
+  test("a course of the older combined form is refused for its admin and its lead, before the body is read", async () => {
+    const before = everything();
+    for (const who of ["zach", "claudia"]) {
+      const answer = await save(who, "not even JSON", { runId: RUN.agi });
+      assert.deepEqual([answer.status, answer.body], [403, { error: "Forbidden" }], who);
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("the address is checked before the body: a page that is neither start-here nor glossary", async () => {
+    const answer = await save("tess", "not even JSON", { doc: "handbook" });
+    assert.equal(answer.status, 400);
+    assert.match(answer.body.error, /start-here or glossary/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. What it stores
+// ---------------------------------------------------------------------------
+
+describe("2. what the Save stores", () => {
+  for (const [who, uid] of [
+    ["the intake's lead", "tess"],
+    ["an admin", "zach"],
+  ]) {
+    test(`${who}: the page as its sanitiser reads it, live at once, with who and when inside the stored map`, async () => {
+      const page = typed();
+      const answer = await save(uid, { mark: markNow(), page });
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      assert.deepEqual(Object.keys(answer.body).sort(), ["mark", "saved"]);
+      assert.equal(answer.body.saved, true);
+      const raw = world.db.read(RUN_PATH).startHere;
+      assert.equal(raw.changedByUid, uid);
+      assert.equal(M.readGuideChange(world.db.read(RUN_PATH), "start-here").at?.getTime(), NOW.getTime());
+      // The stored title is kept, never offered; everything else is the page as typed.
+      assert.deepEqual(storedStartHere(), { title: startHereDoc().title, ...page });
+      assert.equal(answer.body.mark, markNow(), "the answer's mark is the stored page's");
+    });
+  }
+
+  test("no reader and no copy carries who or when: the readers read the named fields alone", async () => {
+    await save("tess", { mark: markNow(), page: typed() });
+    const stored = world.db.read(RUN_PATH);
+    assert.ok("changedAt" in stored.startHere && "changedByUid" in stored.startHere, "both keys are stored");
+    const copy = M.runGuideFields(stored);
+    assert.deepEqual(Object.keys(copy.startHere).sort(), ["credit", "lead", "sections", "title"]);
+    assert.ok(!JSON.stringify(copy).includes("changedByUid") && !JSON.stringify(M.readRunStartHere(stored)).includes("changedAt"));
+    assert.deepEqual([...M.GUIDE_CHANGE_KEYS], ["changedAt", "changedByUid"]);
+  });
+
+  test("a Save from a page opened before somebody else's: refused, naming who and when, and nothing written", async () => {
+    const opened = markNow();
+    assert.equal((await save("tess", { mark: opened, page: typed("Tess's section") })).status, 200);
+    const after = everything();
+    const late = await save("zach", { mark: opened, page: typed("Zach's section") });
+    assert.equal(late.status, 409);
+    assert.match(late.body.error, /^Nothing was saved: Tess changed Start here at \S+ on \w{3} \d{1,2} \w{3}, after you opened it\. Open it again to see their change\.$/);
+    assert.equal(late.body.changed.name, "Tess");
+    assert.equal(everything(), after, "nothing written");
+  });
+
+  test("a page loaded from Markdown since, which says nobody: refused plainly", async () => {
+    const opened = markNow();
+    world.db.seed(RUN_PATH, { ...world.db.read(RUN_PATH), startHere: { ...startHereDoc(), lead: [p(run("Loaded again."))] } });
+    const late = await save("tess", { mark: opened, page: typed() });
+    assert.deepEqual([late.status, late.body.error, late.body.changed], [409, COURSE_PAGE_WORDS.changed("Start here"), null]);
+  });
+
+  test("a page over its caps: refused in the check's own sentence, and nothing written", async () => {
+    const before = everything();
+    const long = "A heading far too long ".repeat(10).trim();
+    const answer = await save("tess", { mark: markNow(), page: typed(long) });
+    assert.equal(answer.status, 400);
+    assert.equal(answer.body.error, `“${long}”: the heading is ${long.length} characters; the most is 160.`);
+    const empty = await save("tess", { mark: markNow(), page: typed("") });
+    assert.equal(empty.body.error, "A section’s heading has no words: give it some.");
+    const nothing = await save("tess", { mark: markNow(), page: { lead: [], sections: [], credit: [] } });
+    assert.equal(nothing.body.error, PAGE_SAVE_WORDS.empty);
+    assert.equal(everything(), before);
+  });
+
+  test("a body that is not a page: refused", async () => {
+    for (const body of ["not even JSON", {}, { mark: markNow() }, { page: typed() }]) assert.equal((await save("tess", body)).status, 400, JSON.stringify(body));
+  });
+
+  test("a run being destroyed: refused, as the loader refuses it", async () => {
+    world.db.seed(RUN_PATH, { ...world.db.read(RUN_PATH), destroying: true });
+    const answer = await save("zach", { mark: markNow(), page: typed() });
+    assert.deepEqual([answer.status, answer.body.error], [409, PAGE_SAVE_WORDS.destroying]);
+  });
+
+  test("a Save that changes nothing writes nothing", async () => {
+    const before = everything();
+    const answer = await save("tess", { mark: markNow(), page: pageOf(startHereDoc()) });
+    assert.deepEqual(answer.body, { saved: false, mark: markNow() });
+    assert.equal(everything(), before);
+  });
+
+  test("the Glossary, through the same route", async () => {
+    world.db.seed(RUN_PATH, { ...world.db.read(RUN_PATH), glossary: glossaryDoc() });
+    const doc = glossaryDoc();
+    const page = { lead: doc.lead, columns: doc.columns, terms: [...doc.terms, { term: [run("Lamp room")], definition: [run("Where the light is kept.")] }], after: doc.after };
+    const answer = await save("tess", { mark: guidePageMark(M.readRunGlossary(world.db.read(RUN_PATH))), page }, { doc: "glossary" });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.equal(M.readRunGlossary(world.db.read(RUN_PATH)).terms.length, doc.terms.length + 1);
+    assert.equal(world.db.read(RUN_PATH).glossary.changedByUid, "tess");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. The page
+// ---------------------------------------------------------------------------
+
+describe("3. the page: only an admin and the intake's lead, drawn as the member's Start here is drawn", () => {
+  const AT = { runId: SPRING, page: "start-here" };
+  const open = async (who, params = AT, { viewAs = false } = {}) => {
+    world.viewAs = viewAs;
+    try {
+      return await draw(who, Page, params);
+    } finally {
+      world.viewAs = false;
+    }
+  };
+  const REFUSED = [
+    ["nobody", "a member on nothing"],
+    ["mo", "somebody with a place on the course"],
+    ["fern", "a facilitator of the course's group"],
+    ["lloyd", "the intake's reviewer"],
+    ["nadia", "the lead of another course"],
+    ["claudia", "the lead of a programme on a combined form"],
+    ["drew", "a course drafter"],
+  ];
+
+  test("everybody else is sent to My programmes, by the layout and by the page, and nothing is written", async () => {
+    const before = everything();
+    for (const [who, what] of REFUSED) {
+      assert.equal((await draw(who, Layout, AT, { children: "the page" })).to, "/learn", `${who} (${what}): layout`);
+      assert.equal((await open(who)).to, "/learn", `${who} (${what}): page`);
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("signed out: to sign in, coming back here; a view-as session: to the member's own course page", async () => {
+    assert.equal((await open(null)).to, `/login?next=${encodeURIComponent(editCoursePagePath(SPRING, "start-here"))}`);
+    for (const runId of [SPRING, "no-such-run"]) assert.equal((await open("tess", { runId, page: "start-here" }, { viewAs: true })).to, `/learn/${runId}`);
+  });
+
+  test("a course of the older combined form: its admin is forwarded to its Weeks tab, where today's loader stays; its lead is refused", async () => {
+    assert.equal((await open("zach", { runId: RUN.agi, page: "start-here" })).to, weeksPath(ROUND, AGI));
+    assert.equal((await open("claudia", { runId: RUN.agi, page: "start-here" })).to, "/learn");
+  });
+
+  test("the Glossary, and a name that is no page, go back to the intake's Weeks tab", async () => {
+    for (const page of ["glossary", "handbook"]) assert.equal((await open("tess", { runId: SPRING, page })).to, weeksPath(TERM, INTAKE), page);
+  });
+
+  for (const who of ["tess", "zach"]) {
+    test(`${who}: Start here drawn in the frame, as the member's page draws it, with the staff line and nothing written`, async () => {
+      const before = everything();
+      const page = await open(who);
+      assert.equal(page.to, null);
+      for (const said of [
+        "Weeks",
+        "Course pages",
+        "Start here",
+        "See it as",
+        "Save",
+        COURSE_PAGE_WORDS.liveAtOnce,
+        COURSE_PAGE_WORDS.reflectionsLine,
+        ...startHereDoc().sections.map((section) => section.heading),
+        "Adapted from",
+      ]) {
+        assert.ok(page.text.includes(said), `missing ${JSON.stringify(said)}`);
+      }
+      // The staff line sits straight after the member's own Reflections paragraph, and the title line is never drawn.
+      assert.ok(page.text.indexOf("Jot a few lines for each as you go.") < page.text.indexOf(COURSE_PAGE_WORDS.reflectionsLine));
+      assert.ok(page.text.indexOf(COURSE_PAGE_WORDS.reflectionsLine) < page.text.indexOf("Go further."));
+      assert.ok(!page.text.includes(startHereDoc().title), "the title line is kept and not drawn");
+      const data = page.element.props.data;
+      assert.equal(data.weeksHref, weeksPath(TERM, INTAKE));
+      assert.equal(data.seeItAsHref, `/see-as/${SPRING}/participant/start-here`);
+      assert.equal(data.stored.mark, markNow());
+      assert.deepEqual(Object.keys(data).sort(), ["courseName", "eyebrow", "runId", "seeItAsHref", "shownCrest", "stored", "termLabel", "weeksHref"]);
+      assert.equal(everything(), before);
+    });
+  }
+
+  test("a course with no Start here yet: an empty page to write in, its mark the mark of none", async () => {
+    const { startHere, ...rest } = world.db.read(RUN_PATH);
+    assert.ok(startHere);
+    world.db.seed(RUN_PATH, rest);
+    const data = (await open("tess")).element.props.data;
+    assert.deepEqual([data.stored.lead, data.stored.sections, data.stored.credit, data.stored.mark], [[], [], [], guidePageMark(null)]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The Weeks tab's Course pages card
+// ---------------------------------------------------------------------------
+
+describe("4. the Course pages card, first on an intake's Weeks tab", () => {
+  const TAB = { roundId: TERM, programmeId: INTAKE };
+
+  test("the intake's lead: Start here with its line and Edit, the Glossary an admin's for now, and nothing of the facilitators' or the loaders", async () => {
+    const page = await draw("tess", TabPage, TAB);
+    assert.equal(page.to, null);
+    for (const said of [
+      COURSE_PAGES_WORDS.title,
+      COURSE_PAGES_WORDS.belongTo("Spring 2027"),
+      COURSE_PAGES_WORDS.forParticipants,
+      `Start here ${COURSE_PAGES_WORDS.written} ${COURSE_PAGES_WORDS.edit}`,
+      `Glossary ${COURSE_PAGES_WORDS.notWritten} ${COURSE_PAGES_WORDS.glossaryByAdmin}`,
+    ]) {
+      assert.ok(page.text.includes(said), `missing ${JSON.stringify(said)}\n${page.text.slice(0, 600)}`);
+    }
+    for (const absent of [COURSE_PAGES_WORDS.forFacilitators, "Handbook", "Printables", COURSE_PAGES_WORDS.loadFromMarkdown, "Course documents: an admin loads these.", "Replace"]) {
+      assert.ok(!page.text.includes(absent), absent);
+    }
+    assert.match(page.html, new RegExp(`<a[^>]*href="${editCoursePagePath(SPRING, "start-here").replace(/[/.]/g, "\\$&")}"[^>]*aria-label="Edit Start here"`));
+  });
+
+  test("after a Save from the editor, the line says when and by whom", async () => {
+    assert.equal((await save("tess", { mark: markNow(), page: typed() })).status, 200);
+    const page = await draw("tess", TabPage, TAB);
+    assert.match(page.text, /Start here Changed \w{3} \d{1,2} \w{3} by Tess Edit/);
+  });
+
+  test("an admin: the same, with the Glossary's loader, the facilitators' two and Start here's Markdown loader folded", async () => {
+    const page = await draw("zach", TabPage, TAB);
+    for (const said of [COURSE_PAGES_WORDS.title, `Start here ${COURSE_PAGES_WORDS.written} ${COURSE_PAGES_WORDS.edit}`, `Glossary ${COURSE_PAGES_WORDS.notWritten} Load`, COURSE_PAGES_WORDS.forFacilitators, "Handbook", "Printables", COURSE_PAGES_WORDS.loadFromMarkdown]) {
+      assert.ok(page.text.includes(said), `missing ${JSON.stringify(said)}\n${page.text.slice(0, 800)}`);
+    }
+    assert.ok(!page.text.includes(COURSE_PAGES_WORDS.glossaryByAdmin));
+  });
+
+  test("a combined form's course keeps today's card, for its admin and its lead", async () => {
+    assert.ok((await draw("claudia", TabPage, { roundId: ROUND, programmeId: AGI })).text.includes("Course documents: an admin loads these."));
+    const admin = await draw("zach", TabPage, { roundId: ROUND, programmeId: AGI });
+    assert.ok(admin.text.includes("Course documents") && !admin.text.includes(COURSE_PAGES_WORDS.title));
+  });
+
+  test("drawing the card writes nothing", async () => {
+    const before = everything();
+    for (const who of ["tess", "zach"]) await draw(who, TabPage, TAB);
+    assert.equal(everything(), before);
+  });
+});

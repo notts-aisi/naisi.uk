@@ -414,10 +414,15 @@ describe("the editor draws its own frame, behind its own gate", () => {
     const list = /const OWN_FRAME_ROUTES: \(\(pathname: string\) => boolean\)\[\] = \[([\s\S]*?)\n\];/.exec(shell);
     assert.ok(list, "AppShell no longer has its list of pages that draw their own frame");
     const entries = [...list[1].matchAll(/\(pathname\)\s*=>\s*([^,\n]+),?/g)].map((match) => match[1].trim());
-    assert.deepEqual(entries, ["isWeekEditorPath(pathname)"]);
+    // CHANGED ON PURPOSE: the editor's pages that are not a week (a course's Start here and Glossary, its details)
+    // draw the same kind of frame, through one predicate of their own; tests/course-page-editor-writes-guard.test.mjs
+    // holds their tree the way this file holds the week's.
+    assert.deepEqual(entries, ["isWeekEditorPath(pathname)", "isEditorPagePath(pathname)"]);
     assert.match(shell, /if \(drawsOwnFrame\(pathname\)\) \{/);
     const paths = read("src/lib/courses/weekEditor/paths.ts");
     assert.match(paths, /return \/\^\\\/edit\\\/\[\^\/\]\+\\\/weeks\\\/\[\^\/\]\+\$\/\.test\(pathname\);/);
+    const pages = read("src/lib/courses/weekEditor/pagePaths.ts");
+    assert.match(pages, /return \/\^\\\/edit\\\/\[\^\/\]\+\\\/\(\?:pages\|course\)\\\/\[\^\/\]\+\$\/\.test\(pathname\);/);
   });
 
   test("the editor's layout and its page each ask the editor's own gate first", () => {

@@ -276,6 +276,7 @@ const MUST_GUARD = [
   ["src/app/api/courses/runs/[runId]/enrol-mode/route.ts", "flips a run between admissions and open enrolment, which changes what the enrol route accepts"],
   ["src/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route.ts", "submits a learner's answer in their own name"],
   ["src/app/api/courses/runs/[runId]/guide/[doc]/route.ts", "replaces a programme's Start here or Glossary, which everybody on the run reads"],
+  ["src/app/api/courses/runs/[runId]/guide/[doc]/save/route.ts", "saves a course's Start here or Glossary from the editor, in place and live at once for everybody with a place on it"],
   ["src/app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route.ts", "picks a pack and marks a talk ready in the person's own name"],
   ["src/app/api/courses/runs/[runId]/reflections/[promptId]/route.ts", "saves a reflection in its writer's own name: a member's own box, or a group facilitator's own"],
   ["src/app/api/courses/runs/[runId]/fill-in-boxes/[boxId]/route.ts", "saves a fill-in box in its writer's own name: a member's own box, or a group facilitator's own"],
