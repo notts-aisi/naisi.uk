@@ -3,7 +3,7 @@ import { WEEK_BLOCK_LIMITS as L } from "../weekBlocks/limits";
 import { ID_PREFIX, newWeekItemId, type IdPrefix, type TextBlock, type WeekBlock } from "../weekBlocks/model";
 import { canonicalRuns, proseLines, runsText, safeLinkUrl, type Prose, type ProseParagraph, type Run } from "../weekBlocks/prose";
 import { findBlock, sectionNumberOf } from "./moves";
-import { capsFor, measureProse, proseFromEditor, proseToEditor, refusedBy, type EditorMark, type EditorNode, type Refusal } from "./proseDoc";
+import { capOf, capsFor, measureProse, proseFromEditor, proseToEditor, refusedBy, type EditorMark, type EditorNode, type Refusal } from "./proseDoc";
 import { PASTE_SOURCE_WORDS, PASTE_WORDS, type PasteRoomPlace } from "./words/paste";
 
 /**
@@ -69,11 +69,21 @@ export type PasteFound = {
 /** One piece of a paste: a heading (none for the words before the first) and the words under it. */
 export type PastedPiece = { heading: string | null; prose: Prose };
 
-/** A paste, read. */
-export type PasteRead = { source: PasteSource; pieces: PastedPiece[]; found: PasteFound };
+/**
+ * A paste, read. `refusal`: reading stopped at something no field can hold
+ * (a table wider or longer than a week's table, more words under one heading
+ * than any field holds, more words than a week holds), so nothing is put in.
+ * `stopped`: reading stopped because the paste is built deeper than any
+ * document, so nothing is put in either.
+ */
+export type PasteRead = { source: PasteSource; pieces: PastedPiece[]; found: PasteFound; refusal?: Refusal | null; stopped?: boolean };
 
-/** What the field pasted into holds: one line, or paragraphs with lists and a table where it holds them. */
-export type PasteField = { line: boolean; lists: boolean; table: boolean };
+/**
+ * What the field pasted into holds: one line, or paragraphs with lists and a
+ * table where it holds them; and the most it holds in characters (`cap`; the
+ * week's own for its shape when none is given).
+ */
+export type PasteField = { line: boolean; lists: boolean; table: boolean; cap?: number };
 
 /** Room for new blocks after the Text pasted into: where it sits, and how many more blocks fit there. */
 export type PasteRoom = { place: PasteRoomPlace; room: number };
@@ -104,22 +114,37 @@ export type PastePlan = {
   leftOut: string[];
   /** The notice's line, or null when there is nothing to say (words, perhaps bold or italic, and nothing else). */
   words: string | null;
-  /** A new Text past a limit of a week's words: the paste is not made, and the field says which. */
+  /** A new Text past a limit of a week's words, or a paste no field can hold: the paste is not made, and the field says which limit. */
   refusal: Refusal | null;
+  /** Nothing could be taken from the paste (it holds nothing a week's words can, or it is built too deep to read): the field says so. */
+  nothing: boolean;
+  /** What the line is made of, to say it again from what the field took (`pasteWordsTaken`); none when nothing is put in. */
+  parts?: PasteLineParts;
 };
 
 // ---------------------------------------------------------------------------
 // The clipboard's HTML, as a tree of plain data
 // ---------------------------------------------------------------------------
 
-type HtmlElement = { kind: "element"; tag: string; attrs: Record<string, string>; children: HtmlNode[] };
+/** What lay below the deepest element kept (`TREE_DEPTH`) and a week's words cannot hold, counted there. */
+type Below = { pictures: number; drawings: number; media: number; rules: number; linksAsWords: number; quotes: number };
+
+type HtmlElement = { kind: "element"; tag: string; attrs: Record<string, string>; children: HtmlNode[]; below?: Below };
 type HtmlNode = HtmlElement | { kind: "text"; text: string } | { kind: "comment"; text: string };
+
+/** Pictures, drawings, and videos and embeds: never words, inside or out. */
+const DRAWINGS = new Set(["svg", "canvas"]);
+const MEDIA = new Set(["video", "audio", "iframe", "object", "embed"]);
 
 /**
  * Deeper than this, the tree is made no deeper: an element's words join the
  * deepest element kept, and nothing more is made of its shape (a paste of a
  * few thousand elements one inside the next would otherwise outrun every
- * walk below). What is never words (`NOT_WORDS`) is still passed over there.
+ * walk below). What is never words (`NOT_WORDS`, and the insides of a
+ * drawing or a video) is still passed over there, and what a week's words
+ * cannot hold (a picture, a drawing, a video or embed, a dividing line, a
+ * link or a quote with words in it) is counted on the deepest element kept
+ * (`below`), so the line still says it was left out.
  */
 const TREE_DEPTH = 64;
 
@@ -131,26 +156,45 @@ const TREE_DEPTH = 64;
  */
 const MOST_OPEN = 1000;
 
-/** The HTML as a tree: elements, text (entities read) and comments. Nothing else is kept. */
-function treeOf(html: string): HtmlElement {
+/** A tag open past `TREE_DEPTH`: whether it holds no words, and whether it is a link or a quote waiting for words. */
+type Deeper = { hidden: boolean; counts: "linksAsWords" | "quotes" | null; words: boolean };
+
+/**
+ * The HTML as a tree: elements, text (entities read) and comments. Nothing
+ * else is kept. `stopped` when reading stopped at `MOST_OPEN`.
+ */
+function treeOf(html: string): { root: HtmlElement; stopped: boolean } {
   const root: HtmlElement = { kind: "element", tag: "#root", attrs: {}, children: [] };
   const stack: HtmlElement[] = [root];
   const top = () => stack[stack.length - 1];
-  // Past `TREE_DEPTH`: the tags still open, each marked when it holds no words (a script, a style).
-  const deeper: boolean[] = [];
+  // Past `TREE_DEPTH`: the tags still open, and the links and quotes among them with no words in them yet.
+  const deeper: Deeper[] = [];
+  const waiting: Deeper[] = [];
   let notWords = 0;
+  let stopped = false;
+  const below = (): Below => (top().below ??= { pictures: 0, drawings: 0, media: 0, rules: 0, linksAsWords: 0, quotes: 0 });
   const parser = new Parser(
     {
       onopentag(name, attrs) {
         const tag = name.toLowerCase();
         if (stack.length + deeper.length >= MOST_OPEN) {
+          stopped = true;
           parser.pause();
           return;
         }
         if (stack.length > TREE_DEPTH || deeper.length > 0) {
-          const hidden = NOT_WORDS.has(tag);
-          deeper.push(hidden);
-          if (hidden) notWords += 1;
+          const shown = notWords === 0;
+          const drawing = DRAWINGS.has(tag) || tag.startsWith("v:");
+          const media = MEDIA.has(tag);
+          if (shown && tag === "img") below().pictures += 1;
+          if (shown && drawing) below().drawings += 1;
+          if (shown && media) below().media += 1;
+          if (shown && tag === "hr") below().rules += 1;
+          const counts = shown && tag === "a" && attrs.href !== undefined ? "linksAsWords" : shown && tag === "blockquote" ? "quotes" : null;
+          const frame: Deeper = { hidden: NOT_WORDS.has(tag) || drawing || media, counts, words: false };
+          deeper.push(frame);
+          if (counts) waiting.push(frame);
+          if (frame.hidden) notWords += 1;
           return;
         }
         const element: HtmlElement = { kind: "element", tag, attrs, children: [] };
@@ -159,13 +203,21 @@ function treeOf(html: string): HtmlElement {
       },
       onclosetag() {
         if (deeper.length > 0) {
-          if (deeper.pop()) notWords -= 1;
+          const frame = deeper.pop() as Deeper;
+          if (frame.hidden) notWords -= 1;
+          if (waiting[waiting.length - 1] === frame) waiting.pop();
+          if (frame.counts && frame.words) below()[frame.counts] += 1;
           return;
         }
         if (stack.length > 1) stack.pop();
       },
       ontext(text) {
         if (notWords > 0) return;
+        // The links and quotes open below the depth have words in them now: each is counted once it closes.
+        if (waiting.length > 0 && /\S/.test(text)) {
+          for (const frame of waiting) frame.words = true;
+          waiting.length = 0;
+        }
         const children = top().children;
         const last = children[children.length - 1];
         if (last?.kind === "text") last.text += text;
@@ -180,7 +232,7 @@ function treeOf(html: string): HtmlElement {
   );
   parser.write(html);
   parser.end();
-  return root;
+  return { root, stopped };
 }
 
 function* elementsOf(node: HtmlElement): Generator<HtmlElement> {
@@ -207,7 +259,7 @@ function textOf(node: HtmlNode): string {
 
 /** Where a paste came from: a Google Doc and Word by their own marks; a web page by a browser's, with no program named. */
 export function pasteSourceOf(html: string): PasteSource {
-  return sourceOf(treeOf(html));
+  return sourceOf(treeOf(html).root);
 }
 
 function sourceOf(root: HtmlElement): PasteSource {
@@ -402,15 +454,59 @@ function append<T>(list: T[], items: readonly T[]): void {
   for (const item of items) list.push(item);
 }
 
+/** Reading stops: the paste holds something no field can hold, and nothing of it is put in. */
+class Stop {
+  constructor(readonly refusal: Refusal) {}
+}
+
+/** The rows a week's table holds with its headings, and one more; the cells a row holds, and one more. */
+const ROWS_READ = L.maxProseTableRows + 2;
+const CELLS_READ = L.maxProseTableColumns + 1;
+
+/** Words in one of a mark's runs (anything but spaces): a run with none is only a space between words. */
+const WORDS = /\S/;
+
+/** Two runs' marks are the same. */
+function sameMarksAs(a: EditorNode, marks: readonly EditorMark[]): boolean {
+  return JSON.stringify(a.marks ?? []) === JSON.stringify(marks);
+}
+
 /** The walk over one paste. */
 class Walk {
   readonly found = newFound();
   readonly pieces: { heading: string | null; blocks: EditorNode[] }[];
   readonly top: Container;
+  /** Characters of words (not spaces) read: under the heading being read, and in all. */
+  private pieceChars = 0;
+  private allChars = 0;
 
   constructor() {
     this.top = newContainer(true);
     this.pieces = [{ heading: null, blocks: this.top.blocks }];
+  }
+
+  /**
+   * Words read: past what any field holds under one heading (a Text's words,
+   * `proseChars`) or what a week holds in all (`maxWeekBlocksChars`), reading
+   * stops, because no field could take it (a week's characters count every
+   * space as well as every word).
+   */
+  count(n: number): void {
+    this.pieceChars += n;
+    this.allChars += n;
+    // A heading's own words are read before the words under it start: room for one is left.
+    if (this.pieceChars > L.proseChars + L.textHeading) throw new Stop({ limit: "chars", count: this.pieceChars, max: L.proseChars });
+    if (this.allChars > L.maxWeekBlocksChars) throw new Stop({ limit: "chars", count: this.allChars, max: L.maxWeekBlocksChars });
+  }
+
+  /** What lay below the depth kept, under this element, counted as left out. */
+  addBelow(below: Below): void {
+    this.found.pictures += below.pictures;
+    this.found.drawings += below.drawings;
+    this.found.media += below.media;
+    this.found.rules += below.rules;
+    this.found.linksAsWords += below.linksAsWords;
+    this.found.quotes += below.quotes;
   }
 
   flush(c: Container): void {
@@ -429,6 +525,7 @@ class Walk {
     if (c.para === null && !/\S/.test(text)) return;
     const n = text.replace(/\s+/g, "").length;
     if (n > 0) {
+      this.count(n);
       if (!ctx.inLink) {
         tally(this.found.colours, ctx.colour, n);
         if (ctx.highlight) this.found.highlight = true;
@@ -437,15 +534,33 @@ class Walk {
       if (ctx.font) tally(this.found.fonts, ctx.font, n);
       if (ctx.strike) this.found.crossingOut = true;
     }
+    // Only spaces carry no mark a week keeps (the reader of weeks makes them a plain space either way).
     const marks: EditorMark[] = [];
-    if (ctx.bold) marks.push({ type: "bold" });
-    if (ctx.italic) marks.push({ type: "italic" });
-    if (ctx.href) marks.push({ type: "link", attrs: { href: ctx.href } });
+    if (n > 0 && ctx.bold) marks.push({ type: "bold" });
+    if (n > 0 && ctx.italic) marks.push({ type: "italic" });
+    if (n > 0 && ctx.href) marks.push({ type: "link", attrs: { href: ctx.href } });
     const para = (c.para ??= []);
-    // Words with the same marks as the words just before them join them here, once, rather than at every reading after.
+    // Words join the words before them here, once, as the reader of weeks would join them, rather than at every
+    // reading after: words with the same marks as the words just before them; and words with marks after a space
+    // that follows words with the same marks ("**a** **b**" is "**a b**"), which the reader would otherwise join one
+    // pair at a time, a line of them taking as long again for every pair.
     const last = para[para.length - 1];
-    if (last?.type === "text" && JSON.stringify(last.marks ?? []) === JSON.stringify(marks)) {
+    if (last?.type === "text" && sameMarksAs(last, marks)) {
       last.text = `${last.text ?? ""}${text}`;
+      return;
+    }
+    const before = para[para.length - 2];
+    if (
+      marks.length > 0 &&
+      last?.type === "text" &&
+      (last.marks ?? []).length === 0 &&
+      !WORDS.test(last.text ?? "") &&
+      before?.type === "text" &&
+      sameMarksAs(before, marks) &&
+      WORDS.test(before.text ?? "")
+    ) {
+      before.text = `${before.text ?? ""}${last.text ?? ""}${text}`;
+      para.pop();
       return;
     }
     para.push(marks.length > 0 ? { type: "text", text, marks } : { type: "text", text });
@@ -486,6 +601,7 @@ class Walk {
     // Drawn for the eye alone (an icon beside a heading), or a page's own list of its footnotes: passed over with the footnote marks.
     if (attrs["aria-hidden"] === "true" || /\bfootnotes\b/.test(klass) || /^doc-(?:endnotes|footnotes)$/.test(attrs.role ?? "")) return;
     if (style.get("display") === "none" || style.get("visibility") === "hidden" || style.get("mso-hide") === "all") return;
+    if (element.below) this.addBelow(element.below);
     if (tag.includes(":")) {
       if (tag.startsWith("v:")) {
         this.found.drawings += 1;
@@ -650,19 +766,33 @@ class Walk {
     if (items.length > 0) this.push(c, { type: ordered ? "orderedList" : "bulletList", content: items });
   }
 
+  /**
+   * A table. Its rows and the cells of each row are counted, but only as
+   * many are read as a week's table holds and one more (`ROWS_READ`,
+   * `CELLS_READ`): a table wider or longer than that is refused whole, with
+   * the table's own limit, wherever it is pasted (as lines it would lose its
+   * shape, and read in full it could be thousands of cells wide by thousands
+   * of rows long).
+   */
   table(element: HtmlElement, ctx: Context, c: Container): void {
     const rows: EditorNode[] = [];
     const caption = newContainer();
     const cellCtx = { ...ctx, nested: true };
+    let seen = 0;
+    let widest = 0;
     const readRows = (parent: HtmlElement) => {
       for (const child of parent.children) {
         if (child.kind !== "element") continue;
         if (child.tag === "thead" || child.tag === "tbody" || child.tag === "tfoot") readRows(child);
         else if (child.tag === "caption") this.children(child.children, cellCtx, caption);
         else if (child.tag === "tr") {
+          seen += 1;
+          let width = 0;
           const cells: EditorNode[] = [];
           for (const cell of child.children) {
             if (cell.kind !== "element" || (cell.tag !== "td" && cell.tag !== "th")) continue;
+            width += spanOf(cell.attrs.colspan, CELLS_READ);
+            if (seen > ROWS_READ || cells.length >= CELLS_READ) continue;
             const inside = newContainer();
             this.children(cell.children, { ...this.marks(cell, styleOf(cell), cellCtx), nested: true }, inside);
             this.flush(inside);
@@ -672,11 +802,14 @@ class Walk {
               content: inside.blocks.length > 0 ? inside.blocks : [{ type: "paragraph" }],
             });
           }
+          widest = Math.max(widest, width);
           if (cells.length > 0) rows.push({ type: "tableRow", content: cells });
         }
       }
     };
     readRows(element);
+    if (widest > L.maxProseTableColumns) throw new Stop({ limit: "columns", count: widest, max: L.maxProseTableColumns });
+    if (seen - 1 > L.maxProseTableRows) throw new Stop({ limit: "rows", count: seen - 1, max: L.maxProseTableRows });
     this.flush(caption);
     this.flush(c);
     append(c.blocks, caption.blocks);
@@ -701,6 +834,7 @@ class Walk {
     }
     const piece = { heading: text, blocks: [] as EditorNode[] };
     this.pieces.push(piece);
+    this.pieceChars = 0;
     c.blocks = piece.blocks;
     c.wordList = null;
   }
@@ -744,12 +878,19 @@ const START: Context = {
 
 /** The clipboard's HTML, read as a week's words: its pieces, where it came from, and what it passed over. */
 export function readPastedHtml(html: string): PasteRead {
-  const root = treeOf(html);
+  const { root, stopped } = treeOf(html);
+  const source = sourceOf(root);
   const walk = new Walk();
-  walk.children(root.children, START, walk.top);
+  if (stopped) return { source, pieces: [], found: walk.found, refusal: null, stopped: true };
+  try {
+    walk.children(root.children, START, walk.top);
+  } catch (error) {
+    if (error instanceof Stop) return { source, pieces: [], found: walk.found, refusal: error.refusal, stopped: false };
+    throw error;
+  }
   walk.flush(walk.top);
   const pieces = walk.pieces.map((piece) => ({ heading: piece.heading, prose: proseFromEditor({ type: "doc", content: piece.blocks }) }));
-  return { source: sourceOf(root), pieces, found: walk.found };
+  return { source, pieces, found: walk.found, refusal: null, stopped: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -831,13 +972,37 @@ function fitted(prose: Prose, field: PasteField): { prose: Prose; lists: number;
   return { prose: out, lists: field.lists ? 0 : lists, tables: field.table ? 0 : tables, code: 0 };
 }
 
-/** Links in some words: each stretch of words with one address. */
+/**
+ * Links in some words: each stretch of neighbouring words with one address is
+ * one link, however its words are marked (a space the reader of weeks moves
+ * out of a link's edge does not end it).
+ */
 function linksIn(prose: Prose): number {
-  return proseLines(prose).reduce((n, line) => n + line.filter((run) => run.href).length, 0);
+  let n = 0;
+  for (const line of proseLines(prose)) {
+    let open: string | undefined;
+    for (const run of line) {
+      if (run.href) {
+        if (run.href !== open) n += 1;
+        open = run.href;
+      } else if (WORDS.test(run.text)) open = undefined;
+    }
+  }
+  return n;
 }
 
 /** Where a paste goes in a field, and what is said about it. `room` is given only in a Text's words. */
 export function planPaste(read: PasteRead, field: PasteField, room: PasteRoom | null): PastePlan {
+  const cap = field.cap ?? capOf(field.line);
+  const notMade = (refusal: Refusal | null): PastePlan => ({ source: read.source, into: [], texts: [], kept: [], leftOut: [], words: null, refusal, nothing: refusal === null });
+  // Reading stopped: past what any field holds (said with the field's own limit), or built too deep to read.
+  if (read.refusal) return notMade(read.refusal.limit === "chars" ? { ...read.refusal, max: Math.min(read.refusal.max, cap) } : read.refusal);
+  if (read.stopped) return notMade(null);
+  if (field.line) {
+    // A field of one line holds no more than its own characters: past them, the words are not made one line.
+    const chars = read.pieces.reduce((n, piece) => n + (piece.heading?.length ?? 0) + measureProse(piece.prose).chars, 0);
+    if (chars > cap) return notMade({ limit: "chars", count: chars, max: cap });
+  }
   const headed = read.pieces.filter((piece): piece is PastedPiece & { heading: string } => piece.heading !== null);
   const splits = room !== null && !field.line && headed.length > 0 && headed.length <= room.room;
   const texts: PastedText[] = splits ? headed.map((piece) => ({ heading: piece.heading, body: piece.prose })) : [];
@@ -846,23 +1011,6 @@ export function planPaste(read: PasteRead, field: PasteField, room: PasteRoom | 
     : read.pieces.flatMap((piece) => (piece.heading === null ? piece.prose : [boldLine(piece.heading), ...piece.prose]));
   const fit = fitted(words, field);
   const into = fit.prose;
-  const all = [...into, ...texts.flatMap((text) => text.body)];
-
-  const kept: string[] = [];
-  if (splits) kept.push(PASTE_WORDS.headingsAsTexts(texts.length));
-  else if (headed.length > 0)
-    kept.push(room !== null && !field.line ? PASTE_WORDS.headingsAsBoldNoRoom(headed.length, room.place, room.room) : PASTE_WORDS.headingsAsBold(headed.length));
-  const lists = all.filter((p) => p.type === "ul" || p.type === "ol").length;
-  if (lists > 0) kept.push(PASTE_WORDS.lists(lists));
-  if (fit.lists > 0) kept.push(field.line ? PASTE_WORDS.listsAsWords(fit.lists) : PASTE_WORDS.listsAsLines(fit.lists));
-  const tables = all.filter((p) => p.type === "table").length;
-  if (tables > 0) kept.push(PASTE_WORDS.tables(tables));
-  if (fit.tables > 0) kept.push(field.line ? PASTE_WORDS.tablesAsWords(fit.tables) : PASTE_WORDS.tablesAsLines(fit.tables));
-  const links = linksIn(all);
-  if (links > 0) kept.push(PASTE_WORDS.links(links));
-  const code = all.filter((p) => p.type === "code").length;
-  if (code > 0) kept.push(PASTE_WORDS.code(code));
-  if (fit.code > 0) kept.push(PASTE_WORDS.codeAsWords(fit.code));
 
   const f = read.found;
   const leftOut: string[] = [];
@@ -878,12 +1026,18 @@ export function planPaste(read: PasteRead, field: PasteField, room: PasteRoom | 
   if (f.underlining) leftOut.push(PASTE_WORDS.underlining);
   if (f.crossingOut) leftOut.push(PASTE_WORDS.crossingOut);
 
-  const said = kept.length > 0 || leftOut.length > 0;
-  const line = said
-    ? [PASTE_WORDS.pastedFrom(PASTE_SOURCE_WORDS[read.source]), kept.length > 0 ? PASTE_WORDS.kept(kept) : null, leftOut.length > 0 ? PASTE_WORDS.leftOut(leftOut) : null]
-        .filter(Boolean)
-        .join(" ")
-    : null;
+  const headings = headed.map((piece) => piece.heading);
+  const parts: PasteLineParts = {
+    source: read.source,
+    headings,
+    texts: texts.length,
+    room: room !== null && !field.line ? room : null,
+    line: field.line,
+    inTexts: countsIn(texts.flatMap((text) => text.body), headings),
+    fit: { lists: fit.lists, tables: fit.tables, code: fit.code },
+    leftOut,
+  };
+  const { kept, words: line } = lineOf(parts, countsIn(into, headings));
 
   // A new Text holds what a Text's words hold; past any limit, the paste is not made.
   const caps = capsFor(L.proseChars);
@@ -893,7 +1047,85 @@ export function planPaste(read: PasteRead, field: PasteField, room: PasteRoom | 
     refusal = refusedBy(none, measureProse(text.body), caps);
     if (refusal) break;
   }
-  return { source: read.source, into, texts, kept, leftOut, words: line, refusal };
+  return { source: read.source, into, texts, kept, leftOut, words: line, refusal, nothing: refusal === null && into.length === 0 && texts.length === 0 && line === null, parts };
+}
+
+/** The kinds the line counts as kept, in some words: headings left as bold words, lists, tables, links and blocks of code. */
+export type PastedCounts = { headingsAsBold: number; lists: number; tables: number; links: number; code: number };
+
+const COUNTED = ["headingsAsBold", "lists", "tables", "links", "code"] as const;
+
+/** What the line is made of, beside what the words put into the field hold (`PastedCounts`, counted where they landed). */
+export type PasteLineParts = {
+  source: PasteSource;
+  /** The headings the paste was cut at. */
+  headings: string[];
+  /** Headings made texts of their own. */
+  texts: number;
+  /** Where the texts would have gone, said when the headings are bold words for want of room; null in any field but a Text's words. */
+  room: PasteRoom | null;
+  line: boolean;
+  /** What the new texts hold (taken as planned: they are new blocks, not fitted into the field). */
+  inTexts: PastedCounts;
+  /** Lists, tables and code put into the field as lines or words. */
+  fit: { lists: number; tables: number; code: number };
+  leftOut: string[];
+};
+
+/** The kinds in some words: a heading as bold words is a run of bold words that is exactly a heading the paste was cut at. */
+export function countsIn(prose: Prose, headings: readonly string[]): PastedCounts {
+  const heads = new Set(headings);
+  return {
+    headingsAsBold: proseLines(prose)
+      .flat()
+      .filter((run) => run.bold && !run.italic && !run.href && heads.has(run.text)).length,
+    lists: prose.filter((p) => p.type === "ul" || p.type === "ol").length,
+    tables: prose.filter((p) => p.type === "table").length,
+    links: linksIn(prose),
+    code: prose.filter((p) => p.type === "code").length,
+  };
+}
+
+/** The line, from what it is made of and what the words put into the field hold. */
+function lineOf(parts: PasteLineParts, into: PastedCounts): { kept: string[]; words: string | null } {
+  const kept: string[] = [];
+  const all = (kind: (typeof COUNTED)[number]) => into[kind] + parts.inTexts[kind];
+  if (parts.texts > 0) kept.push(PASTE_WORDS.headingsAsTexts(parts.texts));
+  else if (into.headingsAsBold > 0)
+    kept.push(parts.room ? PASTE_WORDS.headingsAsBoldNoRoom(into.headingsAsBold, parts.room.place, parts.room.room) : PASTE_WORDS.headingsAsBold(into.headingsAsBold));
+  if (all("lists") > 0) kept.push(PASTE_WORDS.lists(all("lists")));
+  if (parts.fit.lists > 0) kept.push(parts.line ? PASTE_WORDS.listsAsWords(parts.fit.lists) : PASTE_WORDS.listsAsLines(parts.fit.lists));
+  if (all("tables") > 0) kept.push(PASTE_WORDS.tables(all("tables")));
+  if (parts.fit.tables > 0) kept.push(parts.line ? PASTE_WORDS.tablesAsWords(parts.fit.tables) : PASTE_WORDS.tablesAsLines(parts.fit.tables));
+  if (all("links") > 0) kept.push(PASTE_WORDS.links(all("links")));
+  if (all("code") > 0) kept.push(PASTE_WORDS.code(all("code")));
+  if (parts.fit.code > 0) kept.push(PASTE_WORDS.codeAsWords(parts.fit.code));
+  const said = kept.length > 0 || parts.leftOut.length > 0;
+  const words = said
+    ? [PASTE_WORDS.pastedFrom(PASTE_SOURCE_WORDS[parts.source]), kept.length > 0 ? PASTE_WORDS.kept(kept) : null, parts.leftOut.length > 0 ? PASTE_WORDS.leftOut(parts.leftOut) : null]
+        .filter(Boolean)
+        .join(" ")
+    : null;
+  return { kept, words };
+}
+
+/**
+ * The line after a paste, from what the field's own words hold once the
+ * editor has taken it: the editor fits what is put in to where the cursor is
+ * (in a list's item or a block of code it may close the item or drop a link),
+ * so each kind the line counts as kept in the field is counted again from the
+ * field's words before and after, and said no more than that. Never more
+ * than the plan said; less where the editor took less.
+ */
+export function pasteWordsTaken(plan: PastePlan, before: Prose, after: Prose): string | null {
+  if (!plan.parts) return plan.words;
+  const { headings } = plan.parts;
+  const planned = countsIn(plan.into, headings);
+  const had = countsIn(before, headings);
+  const has = countsIn(after, headings);
+  const took = { ...planned };
+  for (const kind of COUNTED) took[kind] = Math.max(0, Math.min(planned[kind], has[kind] - had[kind]));
+  return lineOf(plan.parts, took).words;
 }
 
 // ---------------------------------------------------------------------------

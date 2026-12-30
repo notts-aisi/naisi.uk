@@ -44,6 +44,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { assertCostInStep, costOf } from "./lib/workCost.mjs";
 import { TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 import { NOW, RUN, makeWeeksTabWorld, weeksTabSeed } from "./lib/weeksTabWorld.mjs";
@@ -64,7 +65,7 @@ const MemberProse = (await loadTs(join("features", "courses", "weekBlocks", "Pro
 const { getSchema } = await import("@tiptap/react");
 const { Fragment, Node: PMNode, Slice } = await import("@tiptap/pm/model");
 const { EditorState, TextSelection } = await import("@tiptap/pm/state");
-const { history, redo, undo } = await import("@tiptap/pm/history");
+const { closeHistory, history, redo, undo } = await import("@tiptap/pm/history");
 const { handlePaste: tablePaste } = await import("@tiptap/pm/tables");
 const CodeBlock = (await import("@tiptap/extension-code-block")).default;
 
@@ -269,7 +270,8 @@ function heldIn(plan, read) {
     headingsAsBold: lines.flat().filter((run) => run.bold && !run.italic && !run.href && headings.includes(run.text)).length,
     lists: all.filter((p) => p.type === "ul" || p.type === "ol").length,
     tables: all.filter((p) => p.type === "table").length,
-    links: lines.flat().filter((run) => run.href).length,
+    // A link is a stretch of words with one address, a space between its words or not.
+    links: lines.map((line) => line.filter((run) => run.href || /\S/.test(run.text))).reduce((n, line) => n + line.filter((run, at) => run.href && run.href !== line[at - 1]?.href).length, 0),
     code: all.filter((p) => p.type === "code").length,
   };
 }
@@ -493,6 +495,86 @@ describe("4. in the editor: put in where the cursor is, one step of the history"
     plugin.props.handleKeyDown(view, { shiftKey: true, key: "Insert" });
     assert.equal(plugin.props.handlePaste(view, pasteOf({ "text/html": "<p>w</p>" })), true, "Shift+Insert is read like any paste");
     assert.deepEqual(said.at(-1), { html: "<p>w</p>" });
+  });
+
+  test("Ctrl or Cmd+Z is said to the field first, which takes it while a paste that made texts can be undone whole; otherwise it is the editor's own undo", () => {
+    const [plugin] = PP.pasteExtension().config.addProseMirrorPlugins.call({});
+    let taking = true;
+    const asked = [];
+    const view = { dom: { dispatchEvent: (event) => (asked.push(event.type), taking && event.preventDefault(), !taking) } };
+    assert.equal(plugin.props.handleKeyDown(view, { key: "z", ctrlKey: true }), true, "taken by the field");
+    assert.equal(plugin.props.handleKeyDown(view, { key: "z", metaKey: true }), true);
+    assert.deepEqual(asked, [PP.PASTE_UNDO_EVENT, PP.PASTE_UNDO_EVENT]);
+    taking = false;
+    assert.equal(plugin.props.handleKeyDown(view, { key: "z", ctrlKey: true }), false, "nothing to undo whole: the editor's own undo");
+    for (const keys of [{ key: "z", ctrlKey: true, shiftKey: true }, { key: "z" }, { key: "y", ctrlKey: true }]) plugin.props.handleKeyDown(view, keys);
+    assert.equal(asked.length, 3, "a redo, a letter and Ctrl+Y are not undo");
+  });
+
+  test("after a paste is taken back whole, a redo that would bring back its words without its texts is not taken; an earlier redo still is, and the next change ends it", () => {
+    const [plugin] = PP.pasteExtension().config.addProseMirrorPlugins.call({});
+    const json = D.proseToEditor([{ type: "p", runs: [{ text: "Words" }] }]);
+    let state = EditorState.create({ schema: PROSE, doc: PMNode.fromJSON(PROSE, json), plugins: [history(), plugin] });
+    state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 6)));
+    const step = (command) => command(state, (tr) => (state = state.apply(tr)));
+    state = state.apply(closeHistory(state.tr.insertText(" typed", 6)));
+    const typed = state.doc;
+    const plan = M.planPaste(read("google-docs.html"), TEXT, ROOM);
+    state = state.apply(PP.pasteInto(state, PP.pastedSlice(state.schema, D.proseToEditor(plan.into))));
+    const after = state.doc;
+    step(undo);
+    assert.ok(state.doc.eq(typed), "the paste's words taken back");
+    state = state.apply(PP.refusingRedoTo(state, after));
+    step(redo);
+    assert.ok(state.doc.eq(typed), "redo does not bring back the words alone");
+    step(undo);
+    assert.ok(!state.doc.eq(typed), "the typing before it is undone as ever");
+    step(redo);
+    assert.ok(state.doc.eq(typed), "and redone as ever");
+    step(redo);
+    assert.ok(state.doc.eq(typed), "and still never the paste's words alone");
+    state = state.apply(state.tr.insertText("!"));
+    state = state.apply(PP.pasteInto(state, PP.pastedSlice(state.schema, D.proseToEditor(plan.into))));
+    const again = state.doc;
+    step(undo);
+    step(redo);
+    assert.ok(state.doc.eq(again), "a later paste, not taken back whole, is redone as any change");
+  });
+
+  test("the line is said from the field's own words once the editor has taken the paste: in a list's item or a block of code it never says more than the field holds", () => {
+    const places = [
+      ["a paragraph", [{ type: "p", runs: [{ text: "Words here" }] }], 11],
+      ["a list's item", [{ type: "ul", items: [{ runs: [{ text: "An item" }] }, { runs: [{ text: "Another" }] }] }], 10],
+      ["a block of code", [{ type: "code", lang: "", text: "x = 1" }], 4],
+    ];
+    let fewer = 0;
+    for (const [name] of [...SOURCES, ["hostile.html"]]) {
+      for (const [where, there, at] of places) {
+        const state = startOf(PROSE, D.proseToEditor(there), at);
+        const plan = M.planPaste(read(name), { ...TEXT, cap: L.proseChars }, null);
+        if (plan.into.length === 0) continue;
+        const before = D.proseOut(state.doc.toJSON(), L.proseChars);
+        const taken = state.apply(PP.pasteInto(state, PP.pastedSlice(state.schema, D.proseToEditor(plan.into))));
+        // The field's own document after the paste, read back as a week's words: what the line is held against.
+        const after = D.proseOut(taken.doc.toJSON(), L.proseChars);
+        const words = M.pasteWordsTaken(plan, before, after);
+        const said = keptSaid(words);
+        const headings = plan.parts.headings;
+        const had = M.countsIn(before, headings);
+        const has = M.countsIn(after, headings);
+        for (const kind of ["lists", "tables", "links", "code", "headingsAsBold"]) {
+          assert.ok((said[kind] ?? 0) <= Math.max(0, has[kind] - had[kind]), `${name} into ${where}: says ${said[kind]} ${kind}, the field took ${has[kind] - had[kind]} (${words})`);
+        }
+        if (words !== plan.words) fewer += 1;
+      }
+    }
+    assert.ok(fewer > 0, "somewhere the editor took less than the plan, and the line said less");
+  });
+
+  test("a link is counted once however its words are marked: a stretch of words with one address is one link", () => {
+    const html = '<meta charset="utf-8"><p>See <a href="https://example.org/one">a link <b>partly bold</b> in it</a> and <a href="https://example.org/two">another</a>.</p>';
+    assert.equal(M.planPaste(M.readPastedHtml(html), TEXT, ROOM).words, "Pasted from a web page. Kept: 2 links.");
+    assert.equal(M.countsIn([{ type: "p", runs: [{ text: "a", href: "https://example.org/one" }, { text: "b", bold: true, href: "https://example.org/one" }, { text: "c", href: "https://example.org/two" }] }], []).links, 2);
   });
 
   /** A view the plugins can be asked with: its state, its changes, and the field round it, which takes every paste it is told of. */
@@ -783,7 +865,7 @@ describe("7. a hostile paste: from the clipboard to what is stored and drawn", (
     assert.deepEqual([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]), ["https://example.org/kept"]);
   });
 
-  test("a paste nested thousands deep is read without running out of room, and past a thousand open elements reading stops", () => {
+  test("a paste nested thousands deep is read without running out of room, what lies below the depth kept is counted, and past a thousand open elements nothing is taken and the field says so", () => {
     const deep = (n, tag = "div") => `<meta charset="utf-8">${`<${tag}>`.repeat(n)}Deep words${`</${tag}>`.repeat(n)}<p>After</p>`;
     for (const [n, tag] of [
       [300, "div"],
@@ -799,33 +881,72 @@ describe("7. a hostile paste: from the clipboard to what is stored and drawn", (
     const below = M.planPaste(M.readPastedHtml(`<meta charset="utf-8">${"<div>".repeat(300)}<script>window.pasted = 1</script><b>Deep words</b>${"</div>".repeat(300)}`), TEXT, ROOM);
     assert.deepEqual(below.into, [{ type: "p", runs: [{ text: "Deep words" }] }]);
     assert.deepEqual(P.proseLines(M.planPaste(M.readPastedHtml(deep(900, "span")), TEXT, ROOM).into).flat().map((run) => run.text), ["Deep words", "After"]);
-    assert.deepEqual(M.planPaste(M.readPastedHtml(deep(1_500)), TEXT, ROOM).into, [], "past a thousand open, nothing more is read");
+    // What a week cannot hold, below the depth kept, is counted as left out; a drawing's own words are not words there either.
+    const parts = '<p>Words <a href="https://example.org/deep">a link</a> <img src="https://example.org/a.png"><hr><svg><text>Drawn words</text></svg><iframe></iframe><blockquote>Quoted</blockquote><a href="https://example.org/empty"> </a></p>';
+    const counted = M.planPaste(M.readPastedHtml(`<meta charset="utf-8">${"<div>".repeat(100)}${parts}${"</div>".repeat(100)}`), TEXT, ROOM);
+    assert.equal(counted.words, "Pasted from a web page. Left out: 1 picture; 1 drawing; 1 video or embed; 1 link left as words; 1 quote left as words; 1 dividing line.");
+    assert.ok(!JSON.stringify(counted.into).includes("Drawn words"));
+    assert.match(P.runsText(counted.into[0].runs), /^Words a link\s?Quoted$/);
+    assert.equal(
+      M.planPaste(M.readPastedHtml(`<meta charset="utf-8">${parts}`), TEXT, ROOM).words,
+      "Pasted from a web page. Kept: 1 link. Left out: 1 picture; 1 drawing; 1 video or embed; 1 quote left as words; 1 dividing line.",
+      "the same parts said above the depth kept, where the link is kept as a link",
+    );
+    // Past a thousand open, reading stops: nothing is put in, and the field says nothing could be taken.
+    const stopped = M.planPaste(M.readPastedHtml(deep(1_500)), TEXT, ROOM);
+    assert.deepEqual([stopped.into, stopped.texts, stopped.refusal, stopped.nothing], [[], [], null, true]);
+    // So does a paste that holds nothing a week's words can.
+    const empty = M.planPaste(M.readPastedHtml('<meta charset="utf-8"><script>window.pasted = 1</script><p> </p>'), TEXT, ROOM);
+    assert.deepEqual([empty.into, empty.words, empty.nothing], [[], null, true]);
+    assert.equal(M.planPaste(read("plain-words.html"), TEXT, ROOM).nothing, false);
   });
 
-  test("a paste built to be huge: no call runs out of room, a cell's span is not drawn out, and the field's limits refuse it", () => {
+  test("a paste built to be huge: read only as far as a field could hold, refused with the field's own limit and nothing put in, in time that does not grow with it", () => {
     const caps = D.capsFor(L.proseChars);
     const none = D.measureProse([]);
-    const rows = `<meta charset="utf-8"><table>${"<tr><td>a</td><td>b</td></tr>".repeat(200_000)}</table>`;
-    const wide = '<meta charset="utf-8"><table><tr><td colspan="100000000">x</td></tr></table>';
-    const stairs = `<meta charset="utf-8"><table>${'<tr><td rowspan="100000">x</td></tr>'.repeat(5_000)}</table>`;
-    const many = `<meta charset="utf-8">${"<p>Some words in a line.</p>".repeat(50_000)}`;
-    const long = `<meta charset="utf-8"><p>${"word ".repeat(600_000)}</p>`;
-    const items = `<meta charset="utf-8"><ul><ul>${"<li>a</li>".repeat(200_000)}</ul></ul>`;
-    const spans = `<meta charset="utf-8"><p>${"<span>word </span>".repeat(200_000)}</p>`;
-    for (const [name, html] of Object.entries({ rows, wide, stairs, many, long, items, spans })) {
+    // Each shape at ten parts in ten (`k` 10), and a tenth of it for the cost's growth (`k` 1).
+    const shapes = {
+      rows: (k) => `<meta charset="utf-8"><table>${"<tr><td>a</td><td>b</td></tr>".repeat(20_000 * k)}</table>`,
+      stairs: (k) => `<meta charset="utf-8"><table>${'<tr><td rowspan="100000">x</td></tr>'.repeat(500 * k)}</table>`,
+      many: (k) => `<meta charset="utf-8">${"<p>Some words in a line.</p>".repeat(5_000 * k)}`,
+      long: (k) => `<meta charset="utf-8"><p>${"word ".repeat(60_000 * k)}</p>`,
+      items: (k) => `<meta charset="utf-8"><ul><ul>${"<li>a</li>".repeat(20_000 * k)}</ul></ul>`,
+      spans: (k) => `<meta charset="utf-8"><p>${"<span>word </span>".repeat(20_000 * k)}</p>`,
+      // A first row ten thousand cells wide over seven and a half thousand rows: read in full, 75 million cells.
+      wideThenLong: (k) => `<meta charset="utf-8"><table><tr>${"<td>a</td>".repeat(1_000 * k)}</tr>${"<tr><td>b</td></tr>".repeat(750 * k)}</table>`,
+      // A megabyte of words bold and plain by turns, which nothing can join into fewer runs as it is read.
+      marks: (k) => `<meta charset="utf-8"><p>${"<b>a</b> <i>b</i> ".repeat(5_550 * k)}</p>`,
+      // The same, a word bold and a space by turns: the reader of weeks joins each pair, and here they are joined as read.
+      pairs: (k) => `<meta charset="utf-8"><p>${"<b>a</b> ".repeat(11_100 * k)}</p>`,
+    };
+    const plan = (html, field) => M.planPaste(M.readPastedHtml(html), field, field === TEXT ? ROOM : null);
+    for (const [name, shape] of Object.entries(shapes)) {
+      const html = shape(10);
       for (const field of [TEXT, ANSWER, ONE_LINE]) {
-        let plan;
-        assert.doesNotThrow(() => (plan = M.planPaste(M.readPastedHtml(html), field, field === TEXT ? ROOM : null)), `${name}`);
-        // What would go into the field is past a limit the field refuses (the field says which); a wide table is one line where no table is held.
-        if (name === "wide" && field !== TEXT) assert.equal(plan.into.length, 1, `${name}: one line`);
-        else assert.ok(D.refusedBy(none, D.measureProse(plan.into), field.line ? D.capsFor(L.inlineChars) : caps), `${name}: refused`);
+        let made;
+        assert.doesNotThrow(() => (made = plan(html, field)), name);
+        // Refused by the plan (nothing put in) or by the field's limits as it takes the words (the field says which).
+        if (made.refusal) assert.deepEqual([made.into, made.texts], [[], []], `${name}: nothing put in`);
+        else assert.ok(D.refusedBy(none, D.measureProse(made.into), field.line ? D.capsFor(L.inlineChars) : caps), `${name}: refused`);
       }
+      const tenth = costOf(() => plan(shape(1), TEXT));
+      assertCostInStep({ ...costOf(() => plan(html, TEXT)), tenth }, 1000, 30, `${name}, read into a Text's words`);
     }
-    const read_ = M.readPastedHtml(wide);
-    const table = read_.pieces[0].prose[0];
-    assert.equal(table.header.length, L.maxProseTableColumns + 1, "a span is drawn out one past what a week's table holds, no further");
+    // The two the field refused only after reading them in full are refused as they are read, with the field's own limit line.
+    assert.deepEqual(plan(shapes.wideThenLong(10), TEXT).refusal, { limit: "columns", count: 10_000, max: L.maxProseTableColumns });
+    assert.deepEqual(plan(shapes.marks(10), TEXT).refusal, { limit: "chars", count: L.proseChars + L.textHeading + 1, max: L.proseChars });
+    assert.equal(plan(shapes.marks(10), ONE_LINE).refusal.max, L.inlineChars, "the most said is the field's own");
+    // A span is not drawn out: a cell written a hundred million wide is a table too wide, at once.
+    assert.deepEqual(plan('<meta charset="utf-8"><table><tr><td colspan="100000000">x</td></tr></table>', ANSWER).refusal, {
+      limit: "columns",
+      count: L.maxProseTableColumns + 1,
+      max: L.maxProseTableColumns,
+    });
+    // Bold words with spaces between, joined as read, are what the reader of weeks makes of them.
+    const raw = Array.from({ length: 1_000 }, () => [{ text: "a", bold: true }, { text: " " }]).flat();
+    assert.deepEqual(plan(`<meta charset="utf-8"><p>${"<b>a</b> ".repeat(1_000)}</p>`, TEXT).into, [{ type: "p", runs: P.canonicalRuns(raw, L.proseChars) }]);
     // With a heading: the new Text past a limit is refused by the plan itself.
-    const headed = M.planPaste(M.readPastedHtml(`<meta charset="utf-8"><h2>A heading</h2>${many.slice(22)}`), TEXT, ROOM);
+    const headed = M.planPaste(M.readPastedHtml(`<meta charset="utf-8"><h2>A heading</h2>${"<p>Some words in a line.</p>".repeat(1_000)}`), TEXT, ROOM);
     assert.equal(headed.refusal?.limit, "chars");
     // Many headings: no room for them all, so each is bold words and the line says why.
     const headings = M.planPaste(M.readPastedHtml(`<meta charset="utf-8">${"<h2>H</h2><p>w</p>".repeat(5_000)}`), TEXT, { place: "week", room: 30 });

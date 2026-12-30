@@ -21,13 +21,14 @@ import {
   type EditorNode,
   type Refusal,
 } from "@/lib/courses/weekEditor/proseDoc";
-import { pasteRoomOf, planPaste, readPastedHtml, splitIntoTexts } from "@/lib/courses/weekEditor/pasteDoc";
+import { pasteRoomOf, pasteWordsTaken, planPaste, readPastedHtml, splitIntoTexts } from "@/lib/courses/weekEditor/pasteDoc";
 import type { PasteSplit } from "@/lib/courses/weekEditor/pasteDoc";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { PASTE_WORDS } from "@/lib/courses/weekEditor/words/paste";
 import { FIELD_WORDS, LIMIT_WORDS, LINK_WORDS, TABLE_WORDS, TOOLBAR_WORDS } from "@/lib/courses/weekEditor/words/text";
 import { clearPasted, markPasted } from "./pastedTogether";
-import { inTableCell, PASTE_EVENT, pasteExtension, pastedSlice, pasteInto, type PasteDetail } from "./pastePlugin";
+import type { Node as EditorDoc } from "@tiptap/pm/model";
+import { inTableCell, PASTE_EVENT, PASTE_UNDO_EVENT, pasteExtension, pastedSlice, pasteInto, refusingRedoTo, type PasteDetail } from "./pastePlugin";
 import { LIMIT_EVENT, LINK_KEY_EVENT, proseExtensions, TOOLBAR_KEY_EVENT, VALUE_META, type ProseClasses } from "./proseSchema";
 import styles from "./ProseSlot.module.css";
 import pasteStyles from "./paste.module.css";
@@ -63,6 +64,13 @@ const NOTICE_STAYS_MS = 60_000;
  * on the first drawing after the paste), so any later change takes it away.
  */
 type PasteNotice = { words: string; undo: (() => void) | null; blocks: readonly WeekBlock[] | null | undefined };
+
+/**
+ * A paste that made new texts, while its line is up: the field's document
+ * just before it, the blocks it left, and the way to put the week's blocks
+ * back as they were (the field's words are taken back by its own history).
+ */
+type PastedTexts = { before: EditorDoc; blocks: readonly WeekBlock[]; putBack: () => void };
 
 /** What the field says when it did not take a change: the limit, in the reader of weeks' words. */
 export function refusalWords(refusal: Refusal): string {
@@ -164,6 +172,10 @@ export default function ProseSlot(
   const [notice, setNotice] = useState<PasteNotice | null>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   const heldBack = useRef<{ body: ProseData | null } | null>(null);
+  // Ctrl or Cmd+Z straight after a paste that made new texts takes the whole paste back, as the line's Undo does, once.
+  const pasteUndo = useRef<(() => void) | null>(null);
+  const pastedTexts = useRef<PastedTexts | null>(null);
+  const blocksNow = useRef<readonly WeekBlock[] | null>(null);
   const split = props.line ? null : (props.paste ?? null);
   // The line after a paste goes with the next change to the week: its blocks are not the ones the paste left.
   if (notice && split) {
@@ -194,6 +206,16 @@ export default function ProseSlot(
         const doc = typed.getJSON() as EditorNode;
         const next = props.line ? runsOut(doc, cap) : proseOut(doc, cap);
         const key = JSON.stringify(next);
+        // Any change ends the paste's own undo. One that takes the field's words back to just before a paste that made
+        // new texts (the browser's own Undo) takes the texts away too, as the line's Undo does.
+        const pasted = pastedTexts.current;
+        pastedTexts.current = null;
+        pasteUndo.current = null;
+        if (pasted && pasted.blocks === blocksNow.current && typed.state.doc.eq(pasted.before)) {
+          sent.current = key;
+          pasted.putBack();
+          return;
+        }
         if (key === sent.current) return;
         sent.current = key;
         // A paste that splits at headings hands these words to the store itself, with the Texts it makes.
@@ -242,6 +264,17 @@ export default function ProseSlot(
     if (editor && !editor.isDestroyed) editor.setEditable(!readOnly, false);
   }, [editor, readOnly]);
 
+  // The blocks as drawn, for the field's own Undo to tell whether anything has changed them since a paste.
+  useEffect(() => {
+    blocksNow.current = split?.blocks ?? null;
+  });
+  // The line gone (any change, a minute, Undo): the paste's own undo goes with it.
+  useEffect(() => {
+    if (notice) return;
+    pastedTexts.current = null;
+    pasteUndo.current = null;
+  }, [notice]);
+
   // The line after a paste goes by itself after a minute, never while it has the focus.
   useEffect(() => {
     if (!notice) return;
@@ -284,19 +317,27 @@ export default function ProseSlot(
     const splitting = cell ? null : split;
     const plan = planPaste(
       readPastedHtml(html),
-      { line: line || cell, lists: lists && !cell, table: table && !cell },
+      { line: line || cell, lists: lists && !cell, table: table && !cell, cap },
       splitting ? pasteRoomOf(splitting.blocks, splitting.blockId) : null,
     );
     if (plan.refusal) {
       setNotTaken(refusalWords(plan.refusal));
       return;
     }
+    if (plan.nothing) {
+      setNotTaken(PASTE_WORDS.nothingTaken);
+      return;
+    }
     const first = plan.into[0];
     const into = plan.into.length === 0 ? null : line ? runsToEditor(first?.type === "p" ? first.runs : []) : proseToEditor(plan.into);
     const tr = pasteInto(state, into ? pastedSlice(state.schema, into) : null);
     const before = state.doc;
+    // The field's own words, as a week's: the line counts what was kept from them, before the paste and once the editor has taken it.
+    const wordsOf = (doc: EditorNode): ProseData => (line ? [{ type: "p", runs: runsOut(doc, cap) }] : proseOut(doc, cap));
+    const had = wordsOf(before.toJSON() as EditorNode);
     const shown = (undo: (() => void) | null) => {
-      if (plan.words) setNotice({ words: plan.words, undo, blocks: split ? undefined : null });
+      const words = pasteWordsTaken(plan, had, wordsOf(editor.getJSON() as EditorNode));
+      if (words) setNotice({ words, undo, blocks: split ? undefined : null });
     };
     // Undo takes the paste back out of the field's history, only while nothing has changed the field since.
     const takeBack = (after: typeof before) => {
@@ -341,13 +382,28 @@ export default function ProseSlot(
     const after = editor.state.doc;
     splitting.replaceBlocks(made.blocks, splitting.blockId);
     markPasted(made.ids);
-    shown(() => {
-      if (tr.docChanged) takeBack(after);
+    // The page as it was before the paste: the week's blocks (ids and all) and the block chosen. A redo of the field's
+    // words alone would then be half a paste, so none is taken.
+    const putBack = () => {
       splitting.replaceBlocks(was.blocks, was.selected);
       clearPasted();
       setNotice(null);
+      if (tr.docChanged)
+        queueMicrotask(() => {
+          if (!editor.isDestroyed) editor.view.dispatch(refusingRedoTo(editor.state, after));
+        });
+    };
+    // The line's Undo, and Ctrl or Cmd+Z while the line is up: the field's words through its history, then the blocks.
+    const undoPaste = () => {
+      pastedTexts.current = null;
+      pasteUndo.current = null;
+      if (tr.docChanged) takeBack(after);
+      putBack();
       editor.commands.focus();
-    });
+    };
+    pastedTexts.current = { before, blocks: made.blocks, putBack };
+    pasteUndo.current = undoPaste;
+    shown(undoPaste);
   };
 
   // The field's own keys: Ctrl or Cmd and K opens the link's box; Alt and F10 goes to the toolbar.
@@ -361,15 +417,24 @@ export default function ProseSlot(
       event.preventDefault();
       pasteFromDocument((event as CustomEvent<PasteDetail>).detail.html);
     };
+    // Ctrl or Cmd+Z while the line after a paste that made new texts is up: the line's Undo.
+    const undoAsked = (event: Event) => {
+      const undo = pasteUndo.current;
+      if (!undo) return;
+      event.preventDefault();
+      undo();
+    };
     slot.addEventListener(LINK_KEY_EVENT, openLink);
     slot.addEventListener(TOOLBAR_KEY_EVENT, toToolbar);
     slot.addEventListener(LIMIT_EVENT, refused);
     slot.addEventListener(PASTE_EVENT, pasted);
+    slot.addEventListener(PASTE_UNDO_EVENT, undoAsked);
     return () => {
       slot.removeEventListener(LINK_KEY_EVENT, openLink);
       slot.removeEventListener(TOOLBAR_KEY_EVENT, toToolbar);
       slot.removeEventListener(LIMIT_EVENT, refused);
       slot.removeEventListener(PASTE_EVENT, pasted);
+      slot.removeEventListener(PASTE_UNDO_EVENT, undoAsked);
     };
   });
 

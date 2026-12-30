@@ -6,7 +6,7 @@
  *
  * Each part of the line is said only when it is not none, in the singular
  * for one and the plural for more. The line is built from counts by
- * `pasteNoticeWords` in `../pasteDoc.ts`.
+ * `planPaste` in `../pasteDoc.ts`.
  *
  * Pure: words and nothing else.
  */
@@ -42,6 +42,12 @@ export const PASTE_WORDS = {
   leftOut: (parts: readonly string[]) => `Left out: ${parts.join("; ")}.`,
   /** The press that puts the page back as it was before the paste. */
   undo: "Undo",
+  /**
+   * Said in the field's own line for what it did not take, when nothing in a
+   * paste could be taken: it holds nothing a week's words can, or it is
+   * built deeper than any document and was not read.
+   */
+  nothingTaken: "Not added: nothing in this paste could be taken.",
 
   // ---- Kept ----
   /** Headings made texts of their own, after the text pasted into. */

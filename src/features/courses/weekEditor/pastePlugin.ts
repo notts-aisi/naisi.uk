@@ -24,11 +24,13 @@ import type { EditorNode } from "@/lib/courses/weekEditor/proseDoc";
  *    cells copied from a spreadsheet or a table and pasted while the cursor
  *    is in a table's cell (`CELLS`), which the table spreads across its
  *    cells.
- *  - The guard it is handed (`PasteGuard`), kept by the slot: while the
- *    line after a paste that made new texts is up, Ctrl or Cmd+Z does what
- *    the line's Undo does (`undo`), once; and a redo that would bring back
- *    the words of a paste taken back whole, without the texts it made, is
- *    not taken (`redoTo`).
+ *  - Ctrl or Cmd+Z is said to the slot first (`PASTE_UNDO_EVENT`): while
+ *    the line after a paste that made new texts is up, the slot takes it
+ *    and does what the line's Undo does, once; otherwise it is the editor's
+ *    own undo. And once such a paste is taken back whole, a redo that would
+ *    bring back its words without the texts it made is not taken
+ *    (`refusingRedoTo`, held in the plugin's own state until the next change
+ *    that is not an undo or a redo).
  *  - `pastedSlice(schema, doc)`: the converter's document (`proseToEditor` /
  *    `runsToEditor`) as the piece put in where the cursor is: a first and a
  *    last paragraph join the words they land beside.
@@ -66,15 +68,22 @@ export const PASTE_EVENT = "week-editor-paste";
 /** What the slot is told: the clipboard's HTML, to read. */
 export type PasteDetail = { html: string };
 
-/**
- * What the slot round the field keeps for its keys, while the line after a
- * paste that made new texts is up: `undo`, the line's own Undo (true when it
- * put the page back); and `redoTo`, the field's document just after a paste
- * that was taken back whole, which no redo may bring back on its own.
- */
-export type PasteGuard = { undo: (() => boolean) | null; redoTo: EditorDoc | null };
+/** Ctrl or Cmd+Z in the field, said to the slot round it: the slot takes it (by `preventDefault`) to undo a paste whole. */
+export const PASTE_UNDO_EVENT = "week-editor-paste-undo";
 
 type EditorDoc = EditorState["doc"];
+
+const PASTE_KEY = new PluginKey<EditorDoc | null>("weekEditorPaste");
+
+/**
+ * The change that tells the field a paste has been taken back whole: no
+ * redo may put back `doc` (its words just after that paste) until the next
+ * change that is not an undo or a redo. It changes no words and is not a
+ * step in the history.
+ */
+export function refusingRedoTo(state: EditorState, doc: EditorDoc): Transaction {
+  return state.tr.setMeta(PASTE_KEY, doc).setMeta("addToHistory", false);
+}
 
 /** Ctrl or Cmd and Z, with no Shift or Alt: undo, as the editor's own keys have it. */
 function undoKey(event: KeyboardEvent): boolean {
@@ -87,7 +96,7 @@ function asPlainWords(event: KeyboardEvent): boolean {
 }
 
 /** The extension that hands a paste with HTML to the slot. Shift held (paste as plain words) leaves it to the editor. */
-export function pasteExtension(guard: PasteGuard = { undo: null, redoTo: null }) {
+export function pasteExtension() {
   return Extension.create({
     name: "weekEditorPaste",
     priority: 1001,
@@ -95,16 +104,27 @@ export function pasteExtension(guard: PasteGuard = { undo: null, redoTo: null })
       let plain = false;
       return [
         new Plugin({
-          key: new PluginKey("weekEditorPaste"),
+          key: PASTE_KEY,
+          state: {
+            init: () => null,
+            apply(tr, redoTo) {
+              const told = tr.getMeta(PASTE_KEY) as EditorDoc | undefined;
+              if (told !== undefined) return told;
+              return tr.docChanged && !isHistoryTransaction(tr) ? null : redoTo;
+            },
+          },
           // A redo that would put back only the words of a paste taken back whole is not taken: it would be half a paste.
-          filterTransaction(tr) {
-            return !(guard.redoTo && tr.docChanged && isHistoryTransaction(tr) && tr.doc.eq(guard.redoTo));
+          filterTransaction(tr, state) {
+            const redoTo = PASTE_KEY.getState(state);
+            return !(redoTo && tr.docChanged && isHistoryTransaction(tr) && tr.doc.eq(redoTo));
           },
           props: {
-            handleKeyDown(_view, event) {
+            handleKeyDown(view, event) {
               plain = asPlainWords(event);
-              if (guard.undo && undoKey(event)) return guard.undo();
-              return false;
+              if (!undoKey(event)) return false;
+              const asked = new CustomEvent(PASTE_UNDO_EVENT, { bubbles: true, cancelable: true });
+              view.dom.dispatchEvent(asked);
+              return asked.defaultPrevented;
             },
             handleDOMEvents: {
               keyup(_view, event) {
