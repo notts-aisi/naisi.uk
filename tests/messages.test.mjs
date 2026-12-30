@@ -1836,6 +1836,48 @@ describe("Sent: somebody asked to accept their group is named to nobody but an a
     const [lead] = (await sentAs("claudia")).sends.filter((each) => each.source === "messages");
     assert.deepEqual(namesIn(lead), ["Omar Haddad", "Tariq Mensah", "Wen Zhao"]);
   });
+
+  test("the same, with another message on the page for the group they were moved to, and somebody else moved after accepting: still never named in the group they left", async (t) => {
+    freshTerm(t, groupC());
+    withOrdering(t);
+    // Tom facilitates Group A as well, and writes to each group: two messages on one page.
+    const groupA = w.world.db.read(`courseGroups/${A}`);
+    w.world.db.poke(`courseGroups/${A}`, { facilitatorUids: [...new Set([...(groupA.facilitatorUids ?? []), "tom"])] });
+    assert.equal((await testAndSend("tom", [T.groupC], { post: false })).status, 200);
+    mock.timers.tick(60_000);
+    assert.equal((await testAndSend("tom", [T.groupA], { post: false })).status, 200);
+    // Tariq asked for Group A and the lead's Move took them there from week 2, decided before week 2 opened.
+    const DECIDED = new Date("2026-09-01T10:00:00Z");
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__tariq`, {
+      groupId: A,
+      toldGroupId: A,
+      groupsByWeek: [{ groupId: C, fromWeek: 1 }, { groupId: A, fromWeek: 2 }],
+      groupAcceptedAt: DECIDED,
+      groupAcceptedGroupId: A,
+    });
+    await w.world.db.collection("courseRequests").doc("ask-tariq").set({
+      kind: "move",
+      runId: RUN.agi,
+      groupId: C,
+      subjectUid: "tariq",
+      askedByUid: "tariq",
+      status: "approved",
+      reason: "",
+      decidedByUid: "claudia",
+      decidedAt: DECIDED,
+      change: { tickedGroupIds: [A], toGroupId: A, fromWeek: 2, recordAsked: "" },
+    });
+    // Omar accepted Group C and staff moved them to Group B since: a seat in a group no message here was for.
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__omar`, { groupId: B });
+    const view = await sentAs("tom");
+    const forGroup = (letter) => view.sends.find((send) => send.tags.some((tag) => tag.label.endsWith(`Group ${letter}`)));
+    assert.equal(view.sends.length, 2, "both of Tom's messages are on the page");
+    assert.deepEqual(namesIn(forGroup("C")), ["Omar", "Wen"], "named in the group they left because another message tagged the group they are in now");
+    assert.equal(forGroup("C").notAnsweredYet, null);
+    assert.doesNotMatch(JSON.stringify(forGroup("C")), TARIQ);
+    const [lead] = (await sentAs("claudia")).sends.filter((each) => each.source === "messages" && each.tags.some((tag) => tag.label.endsWith("Group C")));
+    assert.deepEqual(namesIn(lead), ["Omar Haddad", "Tariq Mensah", "Wen Zhao"]);
+  });
 });
 
 describe("Sent: the site's other sends, from the email log, for an admin", () => {

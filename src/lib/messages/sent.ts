@@ -437,9 +437,9 @@ type LeftFacts = { settledOutOf: Map<string, string>; runs: Map<string, CourseRu
  * For each record that was for a group whose course this reader does not
  * lead, the people it reached they are not named (`seatToReader`), read from
  * the seats at their ids, 300 at a time. An admin is named everybody and
- * reads nothing here; so is the course's lead on their own course. Only for
- * a seat that accepted a group after being asked and is in none of the groups
- * a record was for, the asks behind its acceptance and its run are read too.
+ * reads nothing here; so is the course's lead on their own course. For every
+ * seat that accepted a group after being asked, the asks behind its acceptance
+ * and its run are read too, whatever else is on the page.
  */
 async function unnamedBySend(db: Firestore, roles: TermRoles, records: readonly MessageSendDoc[]): Promise<Map<string, Unnamed>> {
   const runOfGroup = new Map<string, string>();
@@ -475,18 +475,12 @@ async function unnamedBySend(db: Firestore, roles: TermRoles, records: readonly 
       if (seat.uid && seat.runId && snap.id === courseEnrolmentId(seat.runId, seat.uid)) seats.set(snap.id, seat);
     }
   }
-  // Somebody asked who accepted a group, in none of the groups a record was for on their run: whether they were named
-  // in one of those reads the asks behind the acceptance and the run.
-  const taggedOn = new Map<string, Set<string>>();
-  for (const byRun of groupsOf.values()) {
-    for (const [runId, groups] of byRun) for (const groupId of groups) taggedOn.set(runId, (taggedOn.get(runId) ?? new Set<string>()).add(groupId));
-  }
+  // Somebody asked who accepted a group: whether they were named in a group a record was for, and they are in another
+  // group now, reads the asks behind the acceptance and the run. Read for EVERY such seat, never only for those outside
+  // every group some record on the page tagged: each record asks with its own groups (`seatToReader`), so what one seat
+  // is told must not depend on what else is on the page.
   const elsewhere = [...seats.values()].filter(
-    (seat) =>
-      seat.role === "learner" &&
-      seat.groupReplyBy !== undefined &&
-      seat.groupAcceptedGroupId !== undefined &&
-      !(seat.groupId && taggedOn.get(seat.runId)?.has(seat.groupId)),
+    (seat) => seat.role === "learner" && seat.groupReplyBy !== undefined && seat.groupAcceptedGroupId !== undefined,
   );
   const left: LeftFacts = { settledOutOf: new Map(), runs: new Map() };
   if (elsewhere.length > 0) {
