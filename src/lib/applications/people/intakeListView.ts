@@ -23,7 +23,7 @@ export const STATUS_FILTER_KEYS = ["offered", "coming", "left", "gave-back"] as 
 
 export type ListFilter = (typeof ROLE_FILTER_KEYS)[number] | (typeof STATUS_FILTER_KEYS)[number];
 
-/** A pill's tone, by the rulings: Lead and Admin accent, Facilitator and Cover live, the rest plain; Offered amber; a mark is outlined. */
+/** A pill's tone: Lead and Admin accent, Facilitator and Cover live, the rest plain; Offered amber; a mark is outlined. */
 export type PillTone = "accent" | "live" | "neutral" | "warning" | "outline";
 
 export type ListPill = { label: string; tone: PillTone };
