@@ -43,7 +43,7 @@ import {
   INTAKE_STAGE_EMAILS_COLLECTION,
 } from "@/lib/applications/intakes/staffCollections";
 import { ASSESSMENTS_COLLECTION } from "./admissionAssessments";
-import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
+import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, LATE_BY, LINE_NOTES, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
 import { normalizeCourseEnrolment } from "./courseEnrolments";
 import { COURSE_GROUP_NOTES_COLLECTION } from "./courseGroupNotes";
 import { COURSE_GROUP_SHARED_NOTES_COLLECTION } from "./courseGroupSharedNotes";
@@ -1724,7 +1724,11 @@ export async function clearCourseAttendanceMarks(
       // more: when their own line was corrected (`corrected`), keyed by them,
       // whose `byUid` (who corrected it) is kept the same way. And that an
       // excusal stood on their line when somebody recorded that they came
-      // after all (`excusalKept`), keyed by them.
+      // after all (`excusalKept`), keyed by them. And, on a register of a
+      // course an intake names, how late they arrived (`lateBy`) and the note
+      // on their line (`lineNotes`), both keyed by them; a note's `byUid`
+      // (who wrote it) and who switched on "Held online for everybody" are
+      // kept the same way, as ids.
       const marked = snap.docs.filter(
         (d) =>
           holds(d, "records") ||
@@ -1736,7 +1740,9 @@ export async function clearCourseAttendanceMarks(
           holds(d, SET_BY) ||
           holds(d, FACILITATOR_RECORD) ||
           holds(d, CORRECTED) ||
-          holds(d, EXCUSAL_KEPT),
+          holds(d, EXCUSAL_KEPT) ||
+          holds(d, LATE_BY) ||
+          holds(d, LINE_NOTES),
       );
       if (marked.length > 0) {
         const batch = db.batch();
@@ -1774,6 +1780,12 @@ export async function clearCourseAttendanceMarks(
           }
           if (holds(d, EXCUSAL_KEPT)) {
             batch.update(d.ref, new FieldPath(EXCUSAL_KEPT, uid), FieldValue.delete());
+          }
+          if (holds(d, LATE_BY)) {
+            batch.update(d.ref, new FieldPath(LATE_BY, uid), FieldValue.delete());
+          }
+          if (holds(d, LINE_NOTES)) {
+            batch.update(d.ref, new FieldPath(LINE_NOTES, uid), FieldValue.delete());
           }
         }
         await batch.commit();

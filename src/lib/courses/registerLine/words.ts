@@ -1,0 +1,69 @@
+import type { LateBy } from "@/lib/firestore/courseAttendance";
+import type { LineAnswer } from "./answers";
+
+/**
+ * THE WORDS OF A REGISTER ON AN INTAKE'S COURSE THAT ITS ROUTES SAY: each
+ * answer's name, and every refusal of a save, plain, each saying what to do.
+ * Read by the people who take the register (the group's facilitators,
+ * somebody given the session, the course's lead and admins); never by the
+ * people on it. Pure, with no server import. No dash of either kind.
+ */
+
+/** Each answer by its name on the register. */
+export const LINE_ANSWER_WORDS: Record<LineAnswer, string> = {
+  here: "Here",
+  late: "Late",
+  "left-early": "Left early",
+  online: "Joined online",
+  "told-us": "Not here: told us beforehand",
+  "no-word": "Not here: no word",
+};
+
+/** How late, as the register says it. */
+export const LATE_BY_WORDS: Record<LateBy, string> = {
+  15: "about 15 minutes",
+  30: "about 30 minutes",
+  60: "an hour or more",
+};
+
+/** One answer in a sentence: "Late, about 30 minutes", or "Here". */
+export function answerWords(answer: LineAnswer, lateBy: LateBy | null): string {
+  if (answer === "late" && lateBy !== null) return `${LINE_ANSWER_WORDS.late}, ${LATE_BY_WORDS[lateBy]}`;
+  return LINE_ANSWER_WORDS[answer];
+}
+
+/** The refusal of a save whose line moved on since the page last saw it. */
+export function lineMovedOnWords(firstName: string, answer: LineAnswer | null, lateBy: LateBy | null): string {
+  const who = firstName.trim() || "This person";
+  const now = answer === null ? "It has no answer now." : `It now says ${answerWords(answer, lateBy)}.`;
+  return `${who}’s line changed since you opened it. ${now}`;
+}
+
+/** Finish's refusal while lines are still to set. */
+export function linesToSetWords(n: number): string {
+  return n === 1 ? "1 line to set." : `${n} lines to set.`;
+}
+
+export const LINE_REFUSAL = {
+  /** A register of the older kind: its own page takes it as it always has. */
+  olderWay: "This register is taken the older way.",
+  /** A finished register changes only by a correction. */
+  finished: "This register is finished, so a line changes only by a correction.",
+  /** Late with no how late. */
+  lateByMissing: "Choose how late they were.",
+  /** How late beside an answer that is not Late. */
+  lateByNotLate: "How late goes only with Late.",
+  /** A note the caller is not one of the readers of. */
+  noteNotYours: "Notes on lines are for the group’s facilitators, the course’s lead and admins, so this wasn’t saved.",
+  /** A note that is not text. */
+  noteText: "The note must be text.",
+  /** A save naming nobody on the register. */
+  notARow: "That person isn’t on this register.",
+  /** A body that asks for none of the four saves, or more than one. */
+  oneThing: "Save one thing at a time: a line, a note, held online for everybody, or everyone else is here.",
+} as const;
+
+/** A note longer than a line's note may be. */
+export function noteTooLongWords(max: number): string {
+  return `That note is too long (maximum ${max} characters).`;
+}
