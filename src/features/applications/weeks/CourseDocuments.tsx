@@ -88,8 +88,8 @@ export default function CourseDocuments({ runId, courseId, documents }: { runId:
 }
 
 /**
- * "COURSE PAGES", first on an intake's Weeks tab, for an admin and the
- * intake's lead: "These belong to {term}.", then "For participants": Start
+ * "COURSE PAGES", under the weeks on an intake's Weeks tab (the tab's head,
+ * then its weeks, then this card), for an admin and the intake's lead: "These belong to {term}.", then "For participants": Start
  * here and the Glossary, each with when and by whom it was last saved from
  * the editor; Start here with Edit, into the editor. The Glossary keeps
  * today's loader for an admin (Load or Replace), and the lead is told an

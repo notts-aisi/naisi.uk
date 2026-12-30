@@ -84,8 +84,9 @@ so the card then says "Written".
 
 ## The Course pages card
 
-First on an intake's Weeks tab, for an admin and the intake's lead: "These
-belong to {term}.", then For participants: Start here (its line, and Edit)
+On an intake's Weeks tab, under its weeks (the tab's head, then the weeks,
+then this card), for an admin and the intake's lead: "These belong to
+{term}.", then For participants: Start here (its line, and Edit)
 and the Glossary (its line; Load or Replace for an admin, "An admin loads
 the Glossary for now." for the lead). For facilitators: the Handbook and
 Printables, an admin's alone, as before. An admin keeps Start here's

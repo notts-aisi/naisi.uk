@@ -349,7 +349,7 @@ describe("3. the page: only an admin and the intake's lead, drawn as the member'
 // 4. The Weeks tab's Course pages card
 // ---------------------------------------------------------------------------
 
-describe("4. the Course pages card, first on an intake's Weeks tab", () => {
+describe("4. the Course pages card, under the weeks on an intake's Weeks tab", () => {
   const TAB = { roundId: TERM, programmeId: INTAKE };
 
   test("the intake's lead: Start here with its line and Edit, the Glossary an admin's for now, and nothing of the facilitators' or the loaders", async () => {

@@ -65,6 +65,7 @@ const planRoute = await courseRoute("runs", "[runId]", "week-plan");
 const { planKeyOf } = await loadTs(join("lib", "courses", "weekPlanEdit", "model.ts"));
 const { ADD_A_BREAK, ADD_A_WEEK, WEEK_PLAN_READ_ONLY } = await loadTs(join("lib", "courses", "weekPlanEdit", "words.ts"));
 const { DOCUMENTS_TITLE, WEEKS_TAB } = await loadTs(join("lib", "courses", "weeksTab", "words.ts"));
+const { COURSE_PAGES_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "coursePages.ts"));
 const { loadOutline, outlineFactsOf } = await loadTs(join("lib", "courses", "weeksTab", "outline.ts"));
 const { OUTLINE_WORDS, MISSING_SHORT } = await loadTs(join("lib", "courses", "weeksTab", "outlineWords.ts"));
 const { missingOf } = await loadTs(join("lib", "courses", "weekEditor", "missing.ts"));
@@ -540,13 +541,14 @@ describe("3. the page, as each reader", () => {
     assert.deepEqual([refused.status, refused.body.error], [409, WEEK_PLAN_READ_ONLY]);
   });
 
-  test("the head comes first, then the weeks, then the course's documents; a combined form keeps its documents first", async () => {
+  test("the head comes first, then the weeks, then the course's pages; a combined form keeps its documents first", async () => {
     for (const who of ["tess", "zach"]) {
       const { html } = await draw(who, WeeksTab, PARAMS);
       const head = html.search(new RegExp(`<h2[^>]*>${WEEKS_TAB}</h2>`));
       const weeks = html.indexOf('<nav aria-label="Weeks"');
-      const documents = html.indexOf(DOCUMENTS_TITLE);
-      assert.ok(head >= 0 && weeks > head && documents > weeks, `${who}: head ${head}, weeks ${weeks}, documents ${documents}`);
+      // An intake's card is its Course pages, under its own heading.
+      const pages = html.search(new RegExp(`<h2 id="course-pages-title"[^>]*>${COURSE_PAGES_WORDS.title}</h2>`));
+      assert.ok(head >= 0 && weeks > head && pages > weeks, `${who}: head ${head}, weeks ${weeks}, course pages ${pages}`);
     }
     const combined = (await draw("claudia", WeeksTab, { roundId: ROUND, programmeId: AGI })).html;
     assert.ok(combined.indexOf(DOCUMENTS_TITLE) >= 0 && combined.indexOf(DOCUMENTS_TITLE) < combined.indexOf("Weeks, in order"), "the combined form's order is as it was");
