@@ -178,6 +178,17 @@ function pasteWeek() {
   };
 }
 
+/** The caret at the end of a field's words, whatever the platform's keys for it. */
+const caretAtEnd = (field) =>
+  field.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const chosen = window.getSelection();
+    chosen.removeAllRanges();
+    chosen.addRange(range);
+  });
+
 /** A paste of some HTML into a field, as the browser hands one to the page: a clipboard holding the HTML and its words. */
 const pasteHtml = (field, html) =>
   field.evaluate((el, given) => {
@@ -551,7 +562,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         const words = own.getByRole("textbox", { name: PASTE_INTO, exact: true });
         await words.waitFor({ timeout: WAIT });
         await words.click();
-        await own.keyboard.press("ControlOrMeta+End");
+        await caretAtEnd(words);
         await own.keyboard.press("Enter");
         const firstPasted = own.getByRole("textbox", { name: "A first heading", exact: true });
         const secondPasted = own.getByRole("textbox", { name: "A second heading", exact: true });
@@ -570,7 +581,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), seeded, "Undo stores nothing");
         // A second paste makes them again, and Save stores them as a week's own words.
         await words.click();
-        await own.keyboard.press("ControlOrMeta+End");
+        await caretAtEnd(words);
         await pasteHtml(words, GOOGLE_DOC);
         await said.getByText(PASTED_LINE, { exact: true }).waitFor({ timeout: WAIT });
         await secondPasted.waitFor({ timeout: WAIT });
