@@ -29,7 +29,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 import { FACILITATOR_RECORD, attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
-import { INTAKE_REGISTER_SHAPE, ONLINE, SET_BY } from "@/lib/firestore/courseAttendance";
+import { INTAKE_REGISTER_SHAPE, ONLINE, SET_BY, type CourseAttendanceDoc, type FacilitatorPresence } from "@/lib/firestore/courseAttendance";
 import { loadRegisterMembers, type RegisterRoster } from "@/lib/courses/registerAccess";
 import { setterHow } from "@/lib/courses/registerCover/model";
 import { linesAtFinish, runningUids, rowsDueIn, type PressedLine } from "@/lib/courses/registerLine/reading";
@@ -228,7 +228,9 @@ function finishOf(
   roster: Pick<RegisterRoster, "members" | "dueAt">,
   weekNumber: number,
   group: { facilitatorUids: readonly string[] },
-  stored: ReturnType<typeof normalizeCourseAttendance>,
+  stored: Pick<CourseAttendanceDoc, "records" | "online" | "excusedInAdvance" | "onlineSaid" | "cover" | "heldOnlineForAll"> & {
+    facilitatorRecord: Readonly<Record<string, Pick<FacilitatorPresence, "state">>>;
+  },
 ): ReturnType<typeof linesAtFinish> {
   const due = rowsDueIn(roster.members, weekNumber, roster.dueAt);
   const running = runningUids({ rows: due.map((row) => row.uid), facilitatorUids: group.facilitatorUids, facilitatorRecord: stored.facilitatorRecord, cover: stored.cover });
@@ -527,7 +529,22 @@ export async function POST(
   let lineRows: Pick<RegisterRoster, "members" | "dueAt"> | null = intakeShape && !preData.pushedAt ? await rowsOfPresser() : null;
   // Lines still to set, and an intake's register with nothing set or
   // counted, are refused here too, before the slot is spent.
-  const preFinish = lineRows && preData.held !== false ? finishOf(lineRows, session.weekNumber, group, normalizeCourseAttendance(preSnap.id, preData)) : null;
+  const preStored = normalizeCourseAttendance(preSnap.id, preData);
+  // As the transaction asks it: a facilitator Finish records as not there runs nothing.
+  const prePresence = presenceAtFinish({
+    finisherUid: actor.uid,
+    finisherFacilitates: gated.facilitates,
+    facilitatorUids: group.facilitatorUids,
+    here,
+    record: preStored.facilitatorRecord,
+    cover: preStored.cover,
+    now: new Date(),
+    endsAt: sessionInstants(session).endsAt,
+  });
+  const preFinish =
+    lineRows && preData.held !== false
+      ? finishOf(lineRows, session.weekNumber, group, { ...preStored, facilitatorRecord: { ...preStored.facilitatorRecord, ...prePresence } })
+      : null;
   if (!preData.pushedAt && preFinish && preFinish.unset.length > 0) {
     return NextResponse.json({ error: linesToSetWords(preFinish.unset.length) }, { status: 409 });
   }
@@ -583,20 +600,6 @@ export async function POST(
       // The empty-held guard, re-read inside the transaction so a note written
       // between the pre-read and here cannot slip an unmarked room past it.
       const stored = normalizeCourseAttendance(snap.id, data);
-      let counted = new Map<string, PressedLine>();
-      if (stored.shape === INTAKE_REGISTER_SHAPE && data.held !== false) {
-        // Stored as an intake's since the pre-read: the presser's rows, read now.
-        lineRows ??= await rowsOfPresser();
-        const finish = finishOf(lineRows, session.weekNumber, group, stored);
-        if (finish.unset.length > 0) throw new LinesToSetError(finish.unset.length);
-        counted = finish.counted;
-      }
-      // An intake's register whose every due line counts as set with no mark finishes with those lines written.
-      if (counted.size === 0) {
-        if (isEmptyHeldRegister(data)) throw new RegisterEmptyError();
-      }
-      // Somebody given the session finishes it only while the grant holds.
-      if (onlyGiven && !holdsGivenCover(stored.cover, actor.uid, now)) throw new RegisterNotYoursError();
       // WHETHER EACH FACILITATOR WAS THERE, as Finish knows it: entries it
       // makes, never one it overwrites (`presenceAtFinish`).
       const presence = presenceAtFinish({
@@ -609,6 +612,22 @@ export async function POST(
         now,
         endsAt: sessionInstants(session).endsAt,
       });
+      let counted = new Map<string, PressedLine>();
+      if (stored.shape === INTAKE_REGISTER_SHAPE && data.held !== false) {
+        // Stored as an intake's since the pre-read: the presser's rows, read now.
+        lineRows ??= await rowsOfPresser();
+        // Running it is asked of the record as Finish leaves it: a facilitator
+        // Finish records as not there is not counted as here.
+        const finish = finishOf(lineRows, session.weekNumber, group, { ...stored, facilitatorRecord: { ...stored.facilitatorRecord, ...presence } });
+        if (finish.unset.length > 0) throw new LinesToSetError(finish.unset.length);
+        counted = finish.counted;
+      }
+      // An intake's register whose every due line counts as set with no mark finishes with those lines written.
+      if (counted.size === 0) {
+        if (isEmptyHeldRegister(data)) throw new RegisterEmptyError();
+      }
+      // Somebody given the session finishes it only while the grant holds.
+      if (onlyGiven && !holdsGivenCover(stored.cover, actor.uid, now)) throw new RegisterNotYoursError();
       const presenceWrites: Record<string, unknown> = {};
       for (const [uid, entry] of Object.entries(presence)) {
         presenceWrites[uid] = {

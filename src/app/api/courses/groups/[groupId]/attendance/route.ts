@@ -1642,7 +1642,7 @@ export async function POST(
           ...(Object.keys(where).length > 0 ? { [ONLINE]: where } : {}),
           ...(Object.keys(stamps).length > 0 ? { [SET_BY]: stamps } : {}),
           // On a register of an intake's course, how late goes with every mark but Late.
-          ...(stored.shape === INTAKE_REGISTER_SHAPE && lateByGoes(lines, data[LATE_BY]).length > 0 ? { [LATE_BY]: Object.fromEntries(lateByGoes(lines, data[LATE_BY]).map((uid) => [uid, FieldValue.delete()])) } : {}),
+          ...(stored.shape === INTAKE_REGISTER_SHAPE && lateByGoes(lines, data[LATE_BY], data.records).length > 0 ? { [LATE_BY]: Object.fromEntries(lateByGoes(lines, data[LATE_BY], data.records).map((uid) => [uid, FieldValue.delete()])) } : {}),
           ...(takesCover
             ? { [COVER]: { kind: "self", byUid: actor.uid, at: now, covering: coverable.map((each) => each.uid) } }
             : {}),

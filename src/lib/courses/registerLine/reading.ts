@@ -220,16 +220,21 @@ export function lineMovedOn(seen: string | null, stamp: { at: Date; how: LineSet
 // ---------------------------------------------------------------------------
 
 /**
- * THE LINES WHOSE HOW LATE GOES WITH A WRITE: every line the write sets to
- * anything but late, or clears, that has one stored. Every writer of a
- * register's marks asks this, so how late never outlives the Late it was
- * said beside.
+ * THE LINES WHOSE HOW LATE GOES WITH A WRITE THAT SAYS NONE: every line the
+ * write sets to anything but late, or clears, that has one stored, and every
+ * line it sets to late over a stored mark that was not late (an entry left
+ * beside another mark by a writer that does not know how late is never read
+ * back as this Late's). `before` and `recordsBefore` are the register's raw
+ * maps as stored. Every writer of a register's marks that does not say how
+ * late asks this, so how late never outlives the Late it was said beside.
  */
-export function lateByGoes(lines: Iterable<readonly [string, AttendanceStatus | null]>, before: unknown): string[] {
-  const stored = before && typeof before === "object" && !Array.isArray(before) ? (before as Record<string, unknown>) : {};
+export function lateByGoes(lines: Iterable<readonly [string, AttendanceStatus | null]>, before: unknown, recordsBefore: unknown): string[] {
+  const asMap = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+  const stored = asMap(before);
+  const marks = asMap(recordsBefore);
   const out: string[] = [];
   for (const [uid, mark] of lines) {
-    if (mark !== "late" && Object.hasOwn(stored, uid)) out.push(uid);
+    if (Object.hasOwn(stored, uid) && (mark !== "late" || marks[uid] !== "late")) out.push(uid);
   }
   return out;
 }

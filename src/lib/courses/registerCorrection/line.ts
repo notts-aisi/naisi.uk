@@ -81,6 +81,8 @@ export type LineCorrectionPlan = {
   register: CourseAttendanceDoc;
   moved: MovedLine[];
   mirror: MirrorPlan;
+  /** The people with how late stored, as stored: an entry left beside another mark is taken away too. */
+  lateByStored: ReadonlySet<string>;
 };
 
 /**
@@ -165,7 +167,8 @@ export async function readLineCorrection(
     overrides,
     now,
   });
-  return { ref, register, moved, mirror };
+  const lateByStored = new Set(Object.keys(data[LATE_BY] && typeof data[LATE_BY] === "object" ? (data[LATE_BY] as object) : {}));
+  return { ref, register, moved, mirror, lateByStored };
 }
 
 /** Who asked for a correction, for an approved request's history row. */
@@ -220,7 +223,7 @@ export function writeLineCorrection(
     excusalHeld?: boolean;
   },
 ): number {
-  const { ref, register, moved, mirror } = plan;
+  const { ref, register, moved, mirror, lateByStored } = plan;
   const { actor, session, now, approval } = input;
   const how = approval ? "approval" : "correction";
   let logged = 0;
@@ -239,7 +242,7 @@ export function writeLineCorrection(
     const late: Record<string, LateBy | FieldValue> = {};
     for (const line of moved) {
       if (line.after.lateBy) late[line.uid] = line.after.lateBy;
-      else if (register.lateBy[line.uid] !== undefined) late[line.uid] = FieldValue.delete();
+      else if (lateByStored.has(line.uid)) late[line.uid] = FieldValue.delete();
     }
     for (const line of moved) {
       const { uid, after } = line;

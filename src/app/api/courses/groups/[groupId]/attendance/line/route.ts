@@ -375,6 +375,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
       const stamps: Record<string, { byUid: string; at: Date; how: ReturnType<typeof setterHow> } | FieldValue> = {};
       const notes: Record<string, { text: string; byUid: string; at: Date } | FieldValue> = {};
       let changedLines = 0;
+      let storedAnswer: LineAnswer | null = null;
 
       /** One line written: its mark, online beside a mark that says they came, how late beside Late, and its stamp when it moved. */
       const writeLine = (uid: string, mark: AttendanceStatus, where: boolean | null, by: LateBy | null): boolean => {
@@ -415,6 +416,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
         else {
           const target = storedOf(wanted.answer, wanted.lateBy, heldAfter);
           writeLine(wanted.uid, target.mark, target.online, target.lateBy);
+          // What the line reads as now it is stored: Joined online while held online for everybody is Here.
+          storedAnswer = answerOf(target.mark, target.online === true, heldAfter);
         }
         if (wanted.note !== null) writeNote(wanted.uid, wanted.note);
       } else if (wanted.kind === "lineNote") {
@@ -513,7 +516,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
         result = {
           ok: true,
           sessionKey: key,
-          line: { uid: wanted.uid, answer: wanted.answer, lateBy: by, seen },
+          line: { uid: wanted.uid, answer: storedAnswer, lateBy: by, seen },
           ...(wanted.note !== null ? { lineNote: { uid: wanted.uid, text: wanted.note, at: wanted.note ? now.toISOString() : null } } : {}),
         };
       } else if (wanted.kind === "lineNote") {

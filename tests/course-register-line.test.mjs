@@ -72,7 +72,7 @@ const getRegister = (who, groupId = TUESDAYS) => ask(who, R.register.GET, { grou
 function seed() {
   const s = intakeHubSeed();
   s[`courseRuns/${SPRING}`] = { ...s[`courseRuns/${SPRING}`], status: "applications-open", trackLeadUids: ["rhea"] };
-  s["users/sana"] = account("sana", "Sana Okafor");
+  s["users/sana"] = account("sana", "Sana Whitlow");
   s["users/rhea"] = account("rhea", "Rhea Collins", "committee", true);
   // Jude was asked to accept Spring Tuesdays and has not answered.
   s["users/jude"] = account("jude", "Jude Marsh");
@@ -157,7 +157,9 @@ describe("1. the six answers, what counts as set, and the order check", () => {
     assert.equal(reading.lineMovedOn(null, stamp, false), true);
     assert.equal(reading.lineMovedOn(stamp.at.toISOString(), stamp, false), false);
     assert.equal(reading.lineMovedOn("", { ...stamp, how: "approval" }, false), false);
-    assert.deepEqual(reading.lateByGoes([["a", "present"], ["b", "late"], ["c", null], ["d", "absent"]], { a: 15, b: 30, c: 60 }), ["a", "c"]);
+    const marksBefore = { a: "late", b: "late", c: "late", e: "absent" };
+    assert.deepEqual(reading.lateByGoes([["a", "present"], ["b", "late"], ["c", null], ["d", "absent"]], { a: 15, b: 30, c: 60 }, marksBefore), ["a", "c"]);
+    assert.deepEqual(reading.lateByGoes([["e", "late"]], { e: 30 }, marksBefore), ["e"], "an entry left beside another mark never becomes a new Late's");
   });
 });
 
@@ -174,7 +176,7 @@ describe("2. who saves a line, and what it stores", () => {
     }
     assert.equal((await tap(null, "mo", "here", null)).status, 401);
     const viewing = await ask("zach", R.line.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", line: { uid: "mo", answer: "here", seen: null } }, viewAs: true });
-    assert.notEqual(viewing.status, 200, "a view-as session is refused");
+    assert.equal(viewing.status, 403, "a view-as session is refused");
     assert.equal(read(W1), undefined, "nothing was written");
   });
 
@@ -213,7 +215,7 @@ describe("2. who saves a line, and what it stores", () => {
   test("somebody asked and not yet accepted is no line for a facilitator, and a line for the course's lead", async () => {
     at(DURING_TUESDAY);
     const refused = await tap("fern", "jude", "here", null);
-    assert.equal(refused.status, 400);
+    assert.deepEqual([refused.status, refused.body.error], [400, "That person isn’t on this register."], "the refusal names nobody");
     assert.equal(read(W1), undefined);
     const lead = await tap("tess", "jude", "here", null);
     assert.equal(lead.status, 200, JSON.stringify(lead.body));
@@ -262,8 +264,11 @@ describe("4. held online for everybody, and everyone else is here", () => {
     assert.equal((await line("fern", { heldOnlineForAll: true })).status, 200);
     let doc = read(W1);
     assert.deepEqual([doc.online.mo, doc.heldOnlineForAll.byUid], [true, "fern"]);
-    await tap("fern", "gwen", "left-early", null);
+    const left = await tap("fern", "gwen", "left-early", null);
     assert.equal(read(W1).online.gwen, true);
+    const joined = await tap("fern", "gwen", "online", left.body.line.seen);
+    assert.equal(joined.status, 200, JSON.stringify(joined.body));
+    assert.equal(joined.body.line.answer, "here", "Joined online while held online for everybody is answered as what it is stored as: Here");
     assert.equal((await line("fern", { heldOnlineForAll: false })).status, 200);
     doc = read(W1);
     assert.deepEqual([doc.online.mo, doc.online.gwen, doc.heldOnlineForAll], [false, false, null]);
@@ -315,6 +320,22 @@ describe("5. Finish waits for every line, and writes the lines that count as set
     assert.deepEqual(doc.records, { mo: "absent", gwen: "present", fern: "present" }, "the counted line is written at Finish");
     assert.ok(doc.pushedAt);
     assert.equal((await tap("fern", "mo", "here", null)).status, 409, "a finished register changes only by a correction");
+  });
+
+  test("a facilitator Finish records as not there is not counted as running it", async () => {
+    const s = seed();
+    w.reset({ ...s, [`courseEnrolments/${SPRING}__fern`]: { ...s[`courseEnrolments/${SPRING}__mo`], uid: "fern" } });
+    world.db.poke(`courseGroups/${TUESDAYS}`, { facilitatorUids: ["fern", "sana"] });
+    at(DURING_TUESDAY);
+    await tap("sana", "mo", "here", null);
+    await tap("sana", "gwen", "here", null);
+    at(WEDNESDAY);
+    const refused = await ask("sana", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, facilitatorsHere: ["sana"] } });
+    assert.deepEqual([refused.status, refused.body.error], [409, "1 line to set."], "Fern, recorded not there, runs nothing and has a line to set");
+    const finished = await ask("sana", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, facilitatorsHere: ["sana", "fern"] } });
+    assert.equal(finished.status, 200, JSON.stringify(finished.body));
+    await settle();
+    assert.equal(read(W1).records.fern, "present", "ticked here, Fern is counted here");
   });
 
   test("a Finish refused for lines to set uses up none of the presses an hour allows", async () => {
@@ -383,6 +404,36 @@ describe("6. corrections carry how late", () => {
     assert.equal(source.heldOnlineForAll, null);
     const got = await getRegister("tess");
     assert.deepEqual(got.body.lateBy, { w02: { mo: 30 } });
+  });
+
+  test("how late never outlives its Late: the register's own save takes it away, a stale entry is never read back as a new Late's, and an older register keeps none", async () => {
+    at(DURING_TUESDAY);
+    await tap("fern", "mo", "late", null, 30);
+    world.db.poke(W1, { records: { ...read(W1).records, gwen: "absent" }, lateBy: { ...read(W1).lateBy, gwen: 60 } });
+    const saved = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "late" }] } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(read(W1).lateBy ?? {}, {}, "Here took Mo's minutes away, and Gwen's Late took none from beside the absent mark");
+    // A finished register's correction: the same.
+    world.db.poke(W1, { lateBy: { gwen: 15 }, records: { mo: "absent", gwen: "late" } });
+    await tap("fern", "mo", "here", read(W1).setBy.mo.at.toISOString());
+    at(WEDNESDAY);
+    assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } })).status, 200);
+    await settle();
+    world.db.poke(W1, { lateBy: { gwen: 15, mo: 60 } });
+    const patched = await ask("tess", R.register.PATCH, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "late" }], reason: "Mo came in late after all." } });
+    assert.equal(patched.status, 200, JSON.stringify(patched.body));
+    assert.deepEqual([read(W1).records.mo, Object.hasOwn(read(W1).lateBy, "mo"), read(W1).lateBy.gwen], ["late", false, 15], "the entry left beside Here is taken away, not read back");
+  });
+
+  test("on a register taken the older way, a correction with how late stores none", async () => {
+    at(DURING_TUESDAY);
+    assert.equal((await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "present" }] } })).status, 200);
+    at(WEDNESDAY);
+    assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } })).status, 200);
+    await settle();
+    const patched = await ask("tess", R.register.PATCH, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "late", lateBy: 30 }], reason: "Mo came half an hour in." } });
+    assert.equal(patched.status, 200, JSON.stringify(patched.body));
+    assert.deepEqual([read(W1).shape, read(W1).records.mo, read(W1).lateBy], [undefined, "late", undefined]);
   });
 
   test("on a register taken the older way, an ask drops how late, as a correction does", async () => {
