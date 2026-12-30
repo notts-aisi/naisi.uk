@@ -94,7 +94,9 @@ export default function EditorToolbar({
     else if (event.key === "Home") next = usable[0];
     else if (event.key === "End") next = usable[usable.length - 1];
     else if (event.key === "Escape") {
+      // Back to the words, and no further: the page's own Escape lets go of the chosen block.
       event.preventDefault();
+      event.stopPropagation();
       onLeave();
       return;
     }
@@ -154,6 +156,7 @@ export function EditorToolMenu({
     const at = buttons.findIndex((button) => button === document.activeElement);
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       onClose();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
