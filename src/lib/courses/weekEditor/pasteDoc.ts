@@ -786,6 +786,8 @@ class Walk {
         if (child.tag === "thead" || child.tag === "tbody" || child.tag === "tfoot") readRows(child);
         else if (child.tag === "caption") this.children(child.children, cellCtx, caption);
         else if (child.tag === "tr") {
+          // A row is one that holds a cell, as the converter reads a table: an empty row is not counted.
+          if (!child.children.some((cell) => cell.kind === "element" && (cell.tag === "td" || cell.tag === "th"))) continue;
           seen += 1;
           let width = 0;
           const cells: EditorNode[] = [];

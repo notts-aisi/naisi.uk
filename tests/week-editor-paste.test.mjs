@@ -938,6 +938,10 @@ describe("7. a hostile paste: from the clipboard to what is stored and drawn", (
     assert.deepEqual(plan(shapes.wideThenLong(10), TEXT).refusal, { limit: "columns", count: 10_000, max: L.maxProseTableColumns });
     assert.deepEqual(plan(shapes.marks(10), TEXT).refusal, { limit: "chars", count: L.proseChars + L.textHeading + 1, max: L.proseChars });
     assert.equal(plan(shapes.marks(10), ONE_LINE).refusal.max, L.inlineChars, "the most said is the field's own");
+    // Rows are counted as the converter reads them: a row with no cell is not one, so it cannot make a table too long.
+    const fits = `<meta charset="utf-8"><table>${"<tr><td>a</td></tr>".repeat(L.maxProseTableRows + 1)}${"<tr></tr>".repeat(5)}</table>`;
+    assert.equal(plan(fits, TEXT).refusal, null, "a header and the most rows a week's table holds, with empty rows between, fit");
+    assert.equal(plan(fits.replace("<tr></tr>", "<tr><td>b</td></tr>"), TEXT).refusal?.limit, "rows", "one row with a cell more does not");
     // A span is not drawn out: a cell written a hundred million wide is a table too wide, at once.
     assert.deepEqual(plan('<meta charset="utf-8"><table><tr><td colspan="100000000">x</td></tr></table>', ANSWER).refusal, {
       limit: "columns",
