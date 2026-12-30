@@ -611,13 +611,28 @@ The paragraph that starts "Before you come" and what follows it are what to
 do before the session, kept as written. In the session may also sit inside a
 section: see "Minutes, a section's Due, and what a section holds".
 
-When "Before you come" says people are paired ("Your facilitators pair you
-up"), the week asks for pairs (`pairsAskOf` in
-`src/lib/courses/pairs/model.ts`), and asks who is bringing a laptop when the
-same words name one. The group's facilitators pair people on the pairs page,
-and each person's week page shows their own pair under these words. Nothing
-in the Markdown changes: the words decide. See `docs/courses-ops.md`, "Pairs
-for a session in pairs".
+Whether people work in pairs, and whether each pair needs a laptop, are two
+switches on In the session, set in the week editor's panel ("People work in
+pairs this week", "Bring a laptop") and stored as `pairs` and `laptop`, each
+`true` or `false` or absent. A block with either switch is decided by its
+switches alone (a missing one is off), never by its words. A block with
+neither, as every week stored before the switches, is decided by its words
+as before: the week asks for pairs when "Before you come" says people are
+paired ("Your facilitators pair you up"), and asks who is bringing a laptop
+when the same words name one. One function reads both (`sessionSwitches`,
+which `pairsAskOf` in `src/lib/courses/pairs/model.ts` asks of each In the
+session in page order). The group's facilitators pair people on the pairs
+page, and each person's week page shows their own pair under these words. In
+the Markdown the switches are marks on In the session's own line, beside its
+minutes and its id and in any order with them, written only for a switch the
+block stores: `## In the session {in pairs} {laptops} {10 min}
+{#is-k3j9x2ab4c}` (or `{not in pairs}`, `{no laptops}`; in a section, on the
+`**In the session**` line). So a week nobody has switched copies out and
+reads back exactly as before. On any other line those braces are words. On
+In the session's line, braces plainly meant as a switch and not one
+(`{pairs}`, `{In pairs}`, `{laptop}`) or a switch said twice stop the save;
+any other braces there leave the line a heading of words, as they always did.
+See `docs/courses-ops.md`, "Pairs for a session in pairs".
 
 ### Go further, and the hands-on route
 

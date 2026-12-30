@@ -564,6 +564,16 @@ export type InTheSessionBlock = {
    * that says "Get ready" covers it.
    */
   beforeYouCome: Prose;
+  /**
+   * Whether people work in pairs in this session, as switched in the week
+   * editor; ABSENT on a block nobody has switched, whose words before you
+   * come decide as they always did. A block with either switch is decided by
+   * its switches alone, never its words. Read only through `sessionSwitches`
+   * (`src/lib/courses/pairs/model.ts`), with `laptop`.
+   */
+  pairs?: boolean;
+  /** Whether each pair needs a laptop, asked only of a session in pairs; absent as `pairs` is. */
+  laptop?: boolean;
 } & BlockMinutes;
 
 /**
@@ -1189,7 +1199,20 @@ function readChecklist(raw: Raw, id: string, seen: Seen): ChecklistBlock | null 
 function readInTheSession(raw: Raw, id: string): InTheSessionBlock | null {
   const body = sanitizeProse(raw.body);
   const beforeYouCome = sanitizeProse(raw.beforeYouCome);
-  return body.length > 0 || beforeYouCome.length > 0 ? { id, type: "inTheSession", body, beforeYouCome, ...minutesKey(raw.minutes) } : null;
+  if (body.length === 0 && beforeYouCome.length === 0) return null;
+  return { id, type: "inTheSession", body, beforeYouCome, ...minutesKey(raw.minutes), ...switchKeys(raw) };
+}
+
+/**
+ * In the session's two switches as stored: each kept only as a strict
+ * `true` or `false`, anything else as no key at all, so a block nobody has
+ * switched reads back exactly as it was.
+ */
+function switchKeys(raw: Raw): { pairs?: boolean; laptop?: boolean } {
+  return {
+    ...(typeof raw.pairs === "boolean" ? { pairs: raw.pairs } : {}),
+    ...(typeof raw.laptop === "boolean" ? { laptop: raw.laptop } : {}),
+  };
 }
 
 function readGoFurther(raw: Raw, id: string): GoFurtherBlock | null {

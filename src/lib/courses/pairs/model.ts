@@ -1,7 +1,7 @@
 // Relative imports, as the week model's own: suites with loaders of their own
 // read this file without the "@/" alias.
 import { proseText } from "../weekBlocks/prose";
-import { allBlocks, type WeekBlock } from "../weekBlocks/model";
+import { allBlocks, type InTheSessionBlock, type WeekBlock } from "../weekBlocks/model";
 import { MAX_PAIR_NUMBER, isPairNumber } from "../../firestore/coursePairs";
 
 /**
@@ -9,11 +9,15 @@ import { MAX_PAIR_NUMBER, isPairNumber } from "../../firestore/coursePairs";
  * 5 is hands-on, in pairs, with laptops"): which weeks ask for them, and the
  * group's pairs as one view that every page and the route read alike.
  *
- * WHICH WEEKS. A week asks for pairs when its In the session block says, in
- * what to do before you come, that people are paired ("Your facilitator
- * pairs you"): `pairsAskOf`. It asks who is bringing a laptop when the same
- * words name a laptop. The week's own words decide, never a week number, so
- * a week of any course written that way asks, and no other week does.
+ * WHICH WEEKS. A week asks for pairs when its In the session block is
+ * switched to "People work in pairs this week" in the week editor, or, on a
+ * block nobody has switched, when what to do before you come says people are
+ * paired ("Your facilitator pairs you"): `pairsAskOf`. It asks who is
+ * bringing a laptop when "Bring a laptop" is switched on, or when those same
+ * words name a laptop. The week itself decides, never a week number, so a
+ * week of any course switched or written that way asks, and no other week
+ * does. THE ONE READER of the two switches and of those words is
+ * `sessionSwitches`, here.
  *
  * A PAIR is the people of one group given the same number by its
  * facilitators: two people, or three (a three where the group is odd, or
@@ -40,21 +44,52 @@ export { MAX_PAIR_NUMBER, isPairNumber };
 export type PairsAsk = {
   /** The In the session block's id: what each person's record keys on. */
   blockId: string;
-  /** Before you come names a laptop: each person's "bringing a laptop", and the check. */
+  /** "Bring a laptop" is on (or, unswitched, Before you come names one): each person's "bringing a laptop", and the check. */
   laptops: boolean;
 };
 
+/** Where one In the session block's switches stand, and what decides them. */
+export type SessionSwitches = {
+  /** People work in pairs in this session. */
+  pairs: boolean;
+  /** Each pair needs a laptop: asked only while `pairs` is on, kept while it is off. */
+  laptop: boolean;
+  /**
+   * The block's own switches decide (it has either stored), so its words are
+   * never read; false while its words before you come decide, as on every
+   * block stored before the switches existed.
+   */
+  switched: boolean;
+};
+
 /**
- * Whether a week asks for pairs, from its own words: the first In the session
- * block, in page order, at the top of the week or inside a section, whose
- * "Before you come" says people are paired. Null for every other week, a week
- * written before blocks included (it has no blocks to ask).
+ * WHERE ONE IN THE SESSION BLOCK'S SWITCHES STAND: its stored switches when
+ * it has either (a missing one is off), and never its words then; on a block
+ * with neither, its words before you come, as every week was read before the
+ * switches: people are paired when they say so, and a laptop is named when
+ * they name one. The week editor's panel shows these, and `pairsAskOf` reads
+ * nothing else.
+ */
+export function sessionSwitches(block: InTheSessionBlock): SessionSwitches {
+  if (typeof block.pairs === "boolean" || typeof block.laptop === "boolean") {
+    return { pairs: block.pairs === true, laptop: block.laptop === true, switched: true };
+  }
+  const before = proseText(block.beforeYouCome);
+  return { pairs: PAIRS_WORDS.test(before), laptop: LAPTOP_WORDS.test(before), switched: false };
+}
+
+/**
+ * Whether a week asks for pairs: the first In the session block, in page
+ * order, at the top of the week or inside a section, whose switches say
+ * people work in pairs (`sessionSwitches`: on a block nobody has switched,
+ * its "Before you come" says they are paired). Null for every other week, a
+ * week written before blocks included (it has no blocks to ask).
  */
 export function pairsAskOf(blocks: readonly WeekBlock[]): PairsAsk | null {
   for (const block of allBlocks(blocks)) {
     if (block.type !== "inTheSession") continue;
-    const before = proseText(block.beforeYouCome);
-    if (PAIRS_WORDS.test(before)) return { blockId: block.id, laptops: LAPTOP_WORDS.test(before) };
+    const switches = sessionSwitches(block);
+    if (switches.pairs) return { blockId: block.id, laptops: switches.laptop };
   }
   return null;
 }
