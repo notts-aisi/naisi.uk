@@ -1860,6 +1860,18 @@ const USERS = new Map([
       "by hand, to press them",
   ],
   [
+    "editor-list.test.mjs",
+    "runs the kit's list order (.ts) and draws the kit's list of things inside a block (.tsx, its stylesheets and Next's " +
+      "link stood in) with React's hooks drawn by hand and its drag file stood in by its name, to press it; and draws the " +
+      "list's drag file (.tsx) with the drag package stood in by its name, to drive what the file hands it",
+  ],
+  [
+    "week-editor-outcomes-session-further.test.mjs",
+    "draws the week editor's outcomes, In the session and Go further (.tsx, every stylesheet stood in) on the page and in " +
+      "the editor's own panel with React's hooks drawn by hand over the page's store (.ts), the list's drag file and the " +
+      "words slot stood in by their names, and saves through the real Save route in the Weeks tab world",
+  ],
+  [
     "week-editor-dragging-and-copying.test.mjs",
     "runs the week editor's drag and copy rules (.ts) over every week fixture beside the moves they must agree with, and " +
       "draws the drag's handle and its lines (.tsx) with React's hooks drawn by hand, the kit's dialog, the menu's announcer " +

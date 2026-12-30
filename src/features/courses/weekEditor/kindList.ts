@@ -2,8 +2,11 @@
 
 import type { ComponentType } from "react";
 import type { BlockType } from "@/lib/courses/weekBlocks/model";
+import GoFurtherKind from "./kinds/goFurther";
+import InTheSessionKind from "./kinds/inTheSession";
 import LinkBoxKind from "./kinds/linkBox";
 import OtherKind from "./kinds/other";
+import OutcomesKind from "./kinds/outcomes";
 import ReadingKind from "./kinds/reading";
 import ReflectionKind from "./kinds/reflection";
 import SectionKind from "./kinds/section";
@@ -11,8 +14,11 @@ import TaskKind from "./kinds/task";
 import TextKind from "./kinds/text";
 import WrittenAnswerKind from "./kinds/writtenAnswer";
 import type { KindProps } from "./kinds/types";
+import GoFurtherPanel, { HAS_FORM as GO_FURTHER_FORM } from "./panels/goFurther";
+import InTheSessionPanel, { HAS_FORM as IN_THE_SESSION_FORM } from "./panels/inTheSession";
 import LinkBoxPanel, { HAS_FORM as LINK_BOX_FORM } from "./panels/linkBox";
 import OtherPanel, { HAS_FORM as OTHER_FORM } from "./panels/other";
+import OutcomesPanel, { HAS_FORM as OUTCOMES_FORM } from "./panels/outcomes";
 import ReadingPanel, { HAS_FORM as READING_FORM } from "./panels/reading";
 import ReflectionPanel, { HAS_FORM as REFLECTION_FORM } from "./panels/reflection";
 import SectionPanel, { HAS_FORM as SECTION_FORM } from "./panels/section";
@@ -51,6 +57,9 @@ export const EDITOR_KINDS: Partial<Record<BlockType, EditorKind>> = {
   task: { Kind: TaskKind, Panel: TaskPanel, hasForm: TASK_FORM },
   linkBox: { Kind: LinkBoxKind, Panel: LinkBoxPanel, hasForm: LINK_BOX_FORM },
   writtenAnswer: { Kind: WrittenAnswerKind, Panel: WrittenAnswerPanel, hasForm: WRITTEN_ANSWER_FORM },
+  outcomes: { Kind: OutcomesKind, Panel: OutcomesPanel, hasForm: OUTCOMES_FORM },
+  inTheSession: { Kind: InTheSessionKind, Panel: InTheSessionPanel, hasForm: IN_THE_SESSION_FORM },
+  goFurther: { Kind: GoFurtherKind, Panel: GoFurtherPanel, hasForm: GO_FURTHER_FORM },
 };
 
 /** Every kind with no file of its own. */

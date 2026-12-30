@@ -30,7 +30,8 @@ function limitWords(room: Room | null, inSection: boolean): string | null {
  *    foot it is always there: "Add to section N". Both only once some kind
  *    that can sit here has a form; until then, only the space. Pressed, the add menu
  *    floats over the page with what can be added here (`addMenuOf`: only
- *    kinds that can sit here and have a form), and a kind chosen goes
+ *    kinds that can sit here and have a form, and never a second of a kind
+ *    the week holds once, such as its outcomes), and a kind chosen goes
  *    exactly here, empty, chosen, its panel open, the rail following.
  *  - A limit that is near is said at a section's foot and in the menu
  *    before it is reached; at it, adding here is off and the line says so.
@@ -83,7 +84,7 @@ export default function AddLine({
   useMenuDismiss(root, open, close);
 
   const inSection = sectionId !== null;
-  const groups = addMenuOf(inSection ? "section" : "top", kindHasForm);
+  const groups = addMenuOf(inSection ? "section" : "top", kindHasForm, blocks);
   const room = roomIn(blocks, sectionId);
   const limit = limitWords(room, inSection);
   const foot = at === "foot" && inSection;

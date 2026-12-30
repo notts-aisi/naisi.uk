@@ -2,7 +2,7 @@ import { WEEK_BLOCK_LIMITS as L } from "../weekBlocks/limits";
 import { COVERABLE_TYPES, allBlocks, partsOf, sanitizeWeekBlocks, weekBlocksProblems, weekItems, type PartChild, type WeekBlock } from "../weekBlocks/model";
 import { hasSections } from "../weekBlocks/sections";
 import { weekShape } from "../weekBlocks/thisWeekRows";
-import { blockFits, heldOnce, insertAt, roomIn, withFreshIds } from "./moves";
+import { blockFits, holdsOneAlready, insertAt, roomIn, withFreshIds } from "./moves";
 import { titleOf } from "./outline";
 import { COPY_WORDS } from "./words/moves";
 
@@ -42,12 +42,6 @@ function pointingHome(copy: WeekBlock, target: readonly WeekBlock[]): WeekBlock 
   if (copy.type === "cases") return { ...copy, groups: copy.groups.map((group) => (group.packId !== null && !has.has(group.packId) ? { ...group, packId: null } : group)) };
   if (copy.type === "thisWeek") return { ...copy, rows: copy.rows.map((row) => (row.type === "task" ? { ...row, covers: row.covers.filter((id) => coverable.has(id)) } : row)) };
   return copy;
-}
-
-/** Whether the other week already holds the one of this kind a week holds once. */
-function holdsOneAlready(target: readonly WeekBlock[], block: WeekBlock): boolean {
-  if (!heldOnce(block)) return false;
-  return allBlocks(target).some((each) => each.type === block.type && (block.type !== "text" || (each.type === "text" && each.role === block.role)));
 }
 
 export type CopyResult = { ok: true; blocks: WeekBlock[]; id: string } | { ok: false; why: string };

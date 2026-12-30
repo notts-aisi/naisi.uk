@@ -18,6 +18,8 @@ import { settleWeekBlocks } from "../weekBlocks/settle";
 import type { BlockCounts } from "../weekEdit/counts";
 import { titleOf } from "./outline";
 import { ADD_GROUPS, KIND_LINES, MOVE_WORDS, NEAR_LIMIT_WITHIN } from "./words/moves";
+import { GO_FURTHER_HEADING } from "./words/goFurther";
+import { OUTCOMES_HEADING } from "./words/outcomes";
 import { KIND_NAMES } from "./words/page";
 
 /**
@@ -149,6 +151,11 @@ export function insertAt(blocks: readonly WeekBlock[], place: Place, block: Week
  *    section holds); at the top, a heading and words too (a section of the
  *    week's own, which the top holds anywhere), so a second Why this week or
  *    Before the session is never added.
+ *  - Outcomes (at the top only): headed "After this week you can", no lines.
+ *  - In the session: no words, no minutes.
+ *  - Go further: headed "Go further (optional)" (the heading the week's
+ *    Markdown writes for it, so a week a paste stores and one added here hold
+ *    the same), no opening words, no pieces. Its pieces hold no ids.
  */
 const STARTS: Partial<Record<BlockType, (where: Where, section: PartBlock | null) => WeekBlock>> = {
   source: () => ({ id: newWeekItemId(ID_PREFIX.source), type: "source", kind: "read", lead: "", title: "", url: "", by: "", date: "", time: "", compute: "", note: [] }),
@@ -176,6 +183,9 @@ const STARTS: Partial<Record<BlockType, (where: Where, section: PartBlock | null
     due: section?.due ?? "before",
   }),
   text: (where) => ({ id: newWeekItemId(ID_PREFIX.text), type: "text", role: where === "section" ? "plain" : "section", heading: "", time: "", body: [] }),
+  outcomes: () => ({ id: newWeekItemId(ID_PREFIX.outcomes), type: "outcomes", heading: OUTCOMES_HEADING, items: [] }),
+  inTheSession: () => ({ id: newWeekItemId(ID_PREFIX.inTheSession), type: "inTheSession", body: [], beforeYouCome: [] }),
+  goFurther: () => ({ id: newWeekItemId(ID_PREFIX.goFurther), type: "goFurther", heading: GO_FURTHER_HEADING, intro: [], items: [] }),
 };
 
 /** Whether a kind has a shape to start from when it is added. */
@@ -195,18 +205,31 @@ export type AddOffer = { type: BlockType; name: string; line: string };
 export type AddGroup = { name: string; column: 1 | 2; offers: AddOffer[] };
 
 /**
- * The kinds the add menu offers in a place: those that may sit there (the
- * model's lists), whose panel has a form (`hasForm`, the kinds' own list),
- * and that have a shape to start from. A kind with no form is never
- * offered: it could only be added empty, and not filled.
+ * Whether adding a kind at a place would give the week a second of a kind
+ * it holds once (`heldOnce`, of the block it would start as): only when the
+ * week already holds a block of that kind, so nothing is made otherwise.
  */
-export function offeredKinds(where: Where, hasForm: (type: BlockType) => boolean): BlockType[] {
-  return ADD_GROUPS.flatMap((group) => group.kinds).filter((type) => kindFits(type, where) && hasForm(type) && hasStart(type));
+function addsASecond(blocks: readonly WeekBlock[], type: BlockType, where: Where): boolean {
+  if (!allBlocks(blocks).some((each) => each.type === type && heldOnce(each))) return false;
+  const start = startingBlock(type, where);
+  return start !== null && holdsOneAlready(blocks, start);
 }
 
-/** The add menu for a place, grouped, every group with nothing to offer there left out. */
-export function addMenuOf(where: Where, hasForm: (type: BlockType) => boolean): AddGroup[] {
-  const offered = new Set(offeredKinds(where, hasForm));
+/**
+ * The kinds the add menu offers in a place of a week (`blocks`, the week as
+ * it is now): those that may sit there (the model's lists), whose panel has
+ * a form (`hasForm`, the kinds' own list), that have a shape to start from,
+ * and that would not be a second of a kind the week holds once (its
+ * outcomes). A kind with no form is never offered: it could only be added
+ * empty, and not filled.
+ */
+export function offeredKinds(where: Where, hasForm: (type: BlockType) => boolean, blocks: readonly WeekBlock[] = []): BlockType[] {
+  return ADD_GROUPS.flatMap((group) => group.kinds).filter((type) => kindFits(type, where) && hasForm(type) && hasStart(type) && !addsASecond(blocks, type, where));
+}
+
+/** The add menu for a place of a week, grouped, every group with nothing to offer there left out. */
+export function addMenuOf(where: Where, hasForm: (type: BlockType) => boolean, blocks: readonly WeekBlock[] = []): AddGroup[] {
+  const offered = new Set(offeredKinds(where, hasForm, blocks));
   return ADD_GROUPS.map((group) => ({
     name: group.name,
     column: group.column,
@@ -214,14 +237,14 @@ export function addMenuOf(where: Where, hasForm: (type: BlockType) => boolean): 
   })).filter((group) => group.offers.length > 0);
 }
 
-/** A new block of a kind added at a place, and its id; null when it cannot go there or the place is full. */
+/** A new block of a kind added at a place, and its id; null when it cannot go there, the place is full, or the week already holds the one of it it holds once. */
 export function addBlock(blocks: readonly WeekBlock[], place: Place, type: BlockType): { blocks: WeekBlock[]; id: string } | null {
   const section = place.sectionId === null ? null : sectionOf(blocks, place.sectionId);
   if (place.sectionId !== null && !section) return null;
   const room = roomIn(blocks, place.sectionId);
   if (!room || room.full) return null;
   const block = startingBlock(type, section ? "section" : "top", section);
-  if (!block) return null;
+  if (!block || holdsOneAlready(blocks, block)) return null;
   return { blocks: insertAt(blocks, place, block), id: block.id };
 }
 
@@ -328,9 +351,15 @@ function swap(list: WeekBlock[], a: number, b: number): WeekBlock[] {
 // Duplicating
 // ---------------------------------------------------------------------------
 
-/** The kinds a week holds once: its This week, its outcomes, its Why this week and its Before the session. A copy to another week is held to it too (`copy.ts`). */
+/** The kinds a week holds once: its This week, its outcomes, its Why this week and its Before the session. A copy to another week (`copy.ts`) and the add menu are held to it too. */
 export function heldOnce(block: WeekBlock): boolean {
   return block.type === "thisWeek" || block.type === "outcomes" || (block.type === "text" && (block.role === "why" || block.role === "before"));
+}
+
+/** Whether a week already holds the one of this block's kind it holds once (a Text by its role); false for a kind it may hold many of. */
+export function holdsOneAlready(blocks: readonly WeekBlock[], block: WeekBlock): boolean {
+  if (!heldOnce(block)) return false;
+  return allBlocks(blocks).some((each) => each.type === block.type && (block.type !== "text" || (each.type === "text" && each.role === block.role)));
 }
 
 /**

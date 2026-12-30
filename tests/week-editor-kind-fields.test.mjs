@@ -34,7 +34,9 @@
  * from a made-up block of its kind, with React's hooks drawn by hand and
  * nothing of the editor stood in but the words-with-marks slot (its editor
  * brings a React of its own, which cannot run under hooks drawn by hand: it
- * is one typeable line, as the page suite's seams have it), and
+ * is one typeable line, as the page suite's seams have it) and the drag file
+ * of the kit's list of things inside a block (`EditorListDrag.tsx`, a
+ * package with React of its own too: it draws the rows it wraps), and
  * every control a person can use there (outside anything inert, not read
  * only, not off) is used: a field typed into, every other choice of a menu,
  * every choice not chosen, a switch or a tick box pressed. What each use
@@ -78,7 +80,7 @@ import ts from "typescript";
 import { walkSource } from "./lib/functionScan.mjs";
 import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
-import { sectionedWeekBlocks } from "./lib/weekBlocksFixture.mjs";
+import { sectionedWeekBlocks, syntheticWeekBlocks } from "./lib/weekBlocksFixture.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src");
@@ -324,7 +326,7 @@ const DRAWN_ELSEWHERE = {
 };
 
 const HAND = "__weekEditorKindFieldsHand";
-// Nothing of the editor stood in but the words-with-marks slot: what is drawn is what a person meets. The slot's
+// Nothing of the editor stood in but the words-with-marks slot and the list's drag: what is drawn is what a person meets. The slot's
 // editor brings a React of its own that cannot run under these hand-drawn hooks, so it is one typeable line, named
 // by its label, that hands its caller the words typed as one line or one paragraph, as the real slot hands them.
 const hand = createLoader({
@@ -333,6 +335,13 @@ const hand = createLoader({
     [
       "../ProseSlot",
       `export default function ProseSlot(p) { return globalThis[${JSON.stringify(`${HAND}React`)}].createElement('textarea', { 'aria-label': p.label, value: JSON.stringify(p.value), readOnly: p.readOnly, onChange: (e) => p.onChange(p.line ? [{ text: e.target.value }] : [{ type: 'p', runs: [{ text: e.target.value }] }]) }); }`,
+    ],
+    // The kit's list of things inside a block drags through a package with React of its own, which cannot run under
+    // these hand-drawn hooks: its drag file draws the rows it wraps, and nothing starts a drag. Every control a
+    // person uses in the list (its presses) is the list's own, drawn as it is.
+    [
+      "./EditorListDrag",
+      "export default function EditorListDrag(p) { return p.children; }\nexport function useListRow() { return { setNodeRef() {}, handleRef() {}, handleProps: {}, style: undefined, dragging: false }; }",
     ],
     ["next/link", "export default function Link() { return null; }"],
     ["next/navigation", "export function useRouter() { return {}; }\nexport function usePathname() { return '/edit'; }"],
@@ -349,6 +358,9 @@ const allOf = (blocks) => blocks.flatMap((block) => [block, ...(block.type === "
 /** The first made-up block of each kind in the sample week: what each formed kind is drawn from. */
 const SAMPLES = new Map();
 for (const block of allOf(SAMPLE_WEEK)) if (!SAMPLES.has(block.type)) SAMPLES.set(block.type, block);
+// A formed kind the sectioned week holds none of (the outcomes, In the session, Go further) is drawn from the first
+// of its kind in the made-up week with everything in it. Only formed kinds: one with no form still has no sample.
+for (const block of allOf(syntheticWeekBlocks())) if (!SAMPLES.has(block.type) && handKinds.EDITOR_KINDS[block.type]?.hasForm) SAMPLES.set(block.type, block);
 
 const within = (node) => {
   const out = [];
@@ -585,6 +597,18 @@ describe("what each formed kind's forms draw is what its FIELDS says", () => {
     });
     assert.deepEqual(await seen("linkBox"), { page: ["hint", "label"], panel: ["driveOnly", "minutes"], switch: "Google Drive or Docs only" });
     assert.deepEqual(await seen("writtenAnswer"), { page: ["guidance", "prompt"], panel: ["boxes", "due", "minutes", "words"], switch: null });
+  });
+
+  test("and for the outcomes, In the session and Go further: words typed on the page; minutes and Go further's pieces in the panel", async () => {
+    const kinds = await formedKinds();
+    const seen = async (type) => {
+      const { reached, unusable, unnamed } = await reachedBy(kinds.get(type), SAMPLES.get(type), SAMPLE_WEEK);
+      assert.deepEqual([unusable, unnamed], [[], []], type);
+      return { page: [...reached.page.keys()].sort(), panel: [...reached.panel.keys()].sort() };
+    };
+    assert.deepEqual(await seen("outcomes"), { page: ["heading", "items"], panel: [] }, "the lines are typed on the page; the panel's list only puts them in order");
+    assert.deepEqual(await seen("inTheSession"), { page: ["beforeYouCome", "body"], panel: ["minutes"] });
+    assert.deepEqual(await seen("goFurther"), { page: ["heading", "intro"], panel: ["items"] }, "the open piece's settings change the pieces");
   });
 
   test("the fields listed as drawn elsewhere are each a formed kind's field said to be set on the page, each with why", () => {

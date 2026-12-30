@@ -947,6 +947,7 @@ describe("4b. the drag surface's own half, the package stood in by its name", ()
     // Every listener for keys on the document in the shell, the kit and the editor's own folders, each with why the
     // made-up Escape does nothing there. Checked both ways.
     const ON_THE_DOCUMENT = new Map([
+      ["components/ui/EditorListDrag.tsx", "the panel list's own stop, added only while it hands the package the made-up Escape that puts a row back"],
       ["features/courses/weekEditor/DragSurface.tsx", "the surface's own stop, added only while it hands the package the made-up Escape"],
       ["features/search/PeopleSearch.tsx", "acts on the search's own key alone, never Escape, and never on a key already handled"],
     ]);

@@ -1,0 +1,143 @@
+/* The editor's list of things inside a block (EditorList.tsx). Every colour,
+   space and radius from the theme's tokens; every press 44px on a phone
+   (the last block). */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-soft);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* ---- One row: handle, name, quieter word, menu ------------------------- */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+}
+.row:hover {
+  background: var(--color-surface-hover);
+}
+/* The row whose settings are open: a border and a ground, never the colour alone (its press says it too). */
+.open {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+/* The row being dragged sits over the others while it moves. */
+.dragging {
+  z-index: 2;
+  box-shadow: var(--shadow-md);
+}
+
+.handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-faint);
+  cursor: grab;
+  touch-action: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.handle:hover {
+  color: var(--color-text);
+}
+.handle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.handle:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--color-text-body);
+  text-align: left;
+}
+/* A name that opens the row's settings: a press the width of the row's middle. */
+button.name {
+  display: block;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+button.name:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+button.name:disabled {
+  cursor: default;
+}
+
+.line {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* On a phone or a small tablet, as the row's own menu is (EditorMenu.module.css): every press at least 44px. */
+@media (max-width: 48rem) { /* --bp-md */
+  .row {
+    min-height: 2.75rem;
+  }
+  .handle,
+  button.name {
+    min-height: 2.75rem;
+  }
+  .handle {
+    width: 2.75rem;
+  }
+}

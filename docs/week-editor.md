@@ -10,6 +10,7 @@ beside this one, `docs/week-editor-<part>.md`.
 
 - The intake's Weeks tab as an outline, where each week is opened from:
   [week-editor-outline.md](week-editor-outline.md).
+- [The outcomes, In the session and Go further](week-editor-outcomes-session-further.md), and the panel's list of things inside a block.
 
 The Save it calls, and every rule a Save is held to, are in
 [course-weeks.md](course-weeks.md).
