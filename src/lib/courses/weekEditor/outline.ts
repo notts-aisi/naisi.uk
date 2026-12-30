@@ -1,7 +1,8 @@
 import { blockLabel, blockMinutes, takesTime, type BlockType, type PartBlock, type WeekBlock } from "../weekBlocks/model";
 import { proseText } from "../weekBlocks/prose";
-import { drawnInSections, minutesOf } from "../weekBlocks/sections";
+import { minutesOf } from "../weekBlocks/sections";
 import { minutesWords } from "../weekBlocks/sectionWords";
+import { thisWeekRows } from "../weekBlocks/thisWeekRows";
 import { EDITOR_WORDS, KIND_NAMES } from "./words/page";
 
 /**
@@ -68,7 +69,7 @@ export function sectionMinutesWords(part: PartBlock): string | null {
 /** One row of the rail. */
 export type RailRow =
   /** "This week", worked out from the sections ("Writes itself") or the author's own. */
-  | { kind: "thisWeek"; writesItself: boolean; blockId: string | null }
+  | { kind: "summary"; writesItself: boolean; blockId: string | null }
   /** Why this week, and After this week you can: a block of the week's top. */
   | { kind: "top"; blockId: string; title: string }
   /** A section: "1. title", its minutes or none yet. */
@@ -83,9 +84,11 @@ export type RailRow =
  */
 export function railOf(blocks: readonly WeekBlock[]): RailRow[] {
   const rows: RailRow[] = [];
-  const own = blocks.find((block) => block.type === "thisWeek") ?? null;
-  if (drawnInSections(blocks)) rows.push({ kind: "thisWeek", writesItself: true, blockId: null });
-  else if (own) rows.push({ kind: "thisWeek", writesItself: false, blockId: own.id });
+  // Which This week the week has is the one reader's to say (`thisWeekRows`): worked out from its sections, or its author's own table.
+  const read = thisWeekRows(blocks);
+  const own = read.table;
+  if (read.shape === "sections") rows.push({ kind: "summary", writesItself: true, blockId: null });
+  else if (own) rows.push({ kind: "summary", writesItself: false, blockId: own.id });
   const why = blocks.find((block) => block.type === "text" && block.role === "why") ?? null;
   if (why) rows.push({ kind: "top", blockId: why.id, title: EDITOR_WORDS.whyThisWeek });
   const outcomes = blocks.find((block) => block.type === "outcomes") ?? null;

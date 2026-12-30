@@ -43,7 +43,7 @@ export default function Rail({
       <div className={styles.tree}>
         {rows.map((row) => {
           switch (row.kind) {
-            case "thisWeek":
+            case "summary":
               return (
                 <RailRow
                   key="this-week"
