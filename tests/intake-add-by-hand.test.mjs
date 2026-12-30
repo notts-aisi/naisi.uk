@@ -2308,14 +2308,18 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     world.db.seed(appPath("bea"), heldPlace("bea"));
     assert.equal((await w.call("bea", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } })).status, 200);
     world.db.poke(appPath("amara"), { placeEnded: ENDED });
-    world.db.poke(appPath("cora"), { placeEnded: { ...ENDED, how: "left" } });
+    world.db.poke(appPath("cora"), { placeEnded: ENDED });
     assert.equal((await press("tess", later("ines"))).status, 200);
     world.db.poke(appPath("ines"), { placeEnded: ENDED });
+    // And a place ended as its holder asked: Omar's accepted offer, as Amara's is, ended when Omar left.
+    omarInGroupB();
+    world.db.poke(appPath("omar"), { placeEnded: { ...ENDED, how: "left" } });
     const expected = {
       bea: `You told us you can’t make it on ${applyView.sentLabelOf(recordOf("bea").reply.at)}.`,
       amara: "Your place on AGI Strategy has ended.",
-      cora: "Your place on AGI Strategy has ended, as you asked.",
+      cora: "Your place on AGI Strategy has ended.",
       ines: "Your place on AGI Strategy has ended.",
+      omar: "Your place on AGI Strategy has ended, as you asked.",
     };
     for (const [who, title] of Object.entries(expected)) {
       const drawn = await applyPage(who);
