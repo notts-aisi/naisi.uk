@@ -6797,6 +6797,16 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "whether the caller leads the intake of a per-course term that names the run, from every term (listTermsForHub); hands on the intake's two ids only" },
   ],
   [
+    "src/lib/courses/weekEdit/startFrom.ts",
+    {
+      doors: [],
+      why:
+        "Start from another term's gate: every term (listTermsForHub) for whether an intake of a per-course term names the run " +
+        "(an admin) or the caller leads it (intakeLedBy, handed the terms read); hands on the term's label alone, for the dialog's " +
+        "line, and nothing else of the term",
+    },
+  ],
+  [
     "src/app/(app)/learn/[runId]/leave/page.tsx",
     {
       doors: [],

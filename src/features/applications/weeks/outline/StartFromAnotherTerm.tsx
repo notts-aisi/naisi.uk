@@ -86,7 +86,11 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
     const answer = await ask(runId, "POST", source);
     setReading(false);
     if (answer.ok) setRead(answer.body as Read);
-    else setProblem(answer.error ?? W.couldNotRead);
+    else {
+      // Not read: the choice goes back to the source last read, which is what Fill would send.
+      setAsked(null);
+      setProblem(answer.error ?? W.couldNotRead);
+    }
   };
 
   const openDialog = () => {
