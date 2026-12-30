@@ -12,6 +12,8 @@ import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { isTaskResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
 import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { instantOf, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
 import { namedIn, writtenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
@@ -226,6 +228,15 @@ export async function GET(
     if (!live && !facilitates && !beforeGroups && !placeNoGroup) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     // They read the run's own week, never the copy of a group they have not been told.
     if (placeNoGroup) groupId = null;
+    // A learner told their group, on a course of a per-course term, reads back nothing of a week shut to them
+    // (`weekShutToParticipant`, the one function), unless they facilitate a live group of the run (staff read
+    // every week). Everywhere else, as before.
+    if (live && enrolment?.role === "learner" && (await weekShutToParticipant(db, runId, week))) {
+      const runsAGroup = (await db.collection("courseGroups").where("runId", "==", runId).limit(MAX_GROUPS).get()).docs
+        .map((d) => normalizeCourseGroup(d.id, d.data() ?? {}))
+        .some((g) => !g.archived && isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
+      if (!runsAGroup) return NextResponse.json({ error: notUpYetWords(week) }, { status: 403 });
+    }
   }
 
   // Three equality filters, served by the EXISTING

@@ -5,6 +5,8 @@ import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
 import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekChecklistItems, weekSources } from "@/lib/courses/weekBlocks/reader";
 import { workClosesAt } from "@/lib/courses/weekWork/closes";
@@ -153,6 +155,11 @@ export async function PUT(req: Request, ctx: Params) {
     !seated && facilitates.length === 0 && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
   if (!seated && facilitates.length === 0 && !beforeGroups && !placeNoGroup) {
     return NextResponse.json({ error: weekNumber === 1 ? WEEK_ONE_NOT_YOURS : NOT_YOURS }, { status: 403 });
+  }
+
+  // Somebody told their group, on a course of a per-course term: a week shut to them (the one function) takes no tick.
+  if (seated && facilitates.length === 0 && (await weekShutToParticipant(db, runId, weekNumber))) {
+    return NextResponse.json({ error: notUpYetWords(weekNumber) }, { status: 403 });
   }
 
   // ---- What: a source or checklist item of the week as they read it --------

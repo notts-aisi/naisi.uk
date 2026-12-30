@@ -16,6 +16,7 @@ import { courseApplicationId, normalizeCourseApplication } from "@/lib/firestore
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normalizeCourseWeek, weekDocId } from "@/lib/firestore/courses";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
 
 /**
  * THE DOOR FOR SOMEBODY WITH A PLACE AND NO GROUP YET, on a course of a term
@@ -273,13 +274,14 @@ async function doorFor(
  * WHETHER SOMEBODY THROUGH THIS DOOR TAKES PART IN ONE WEEK, for the routes
  * that write their own work and read it back: the door is open to them, and
  * the run's own week (never a group's copy: they have no group) opens to
- * them as it opens to anybody taking part. False for everybody else.
+ * them as it opens to anybody taking part on such a course (`weekOpensTo`:
+ * marked ready). False for everybody else.
  */
 export async function placeNoGroupTakesPartIn(db: Firestore, person: SessionUser, runId: string, weekNumber: number): Promise<boolean> {
   const door = await placeNoGroupDoorFor(db, person, runId);
   if (!door.open) return false;
   const snap = await db.collection("courseRuns").doc(runId).collection("weeks").doc(weekDocId(weekNumber)).get();
   const week = snap.exists ? normalizeCourseWeek(snap.id, snap.data() ?? {}) : null;
-  // Every published week is open to everybody taking part.
-  return week !== null && week.published;
+  // The one rule for whether a week is open, on a course of a per-course term: marked ready.
+  return weekOpensTo(week, "participant", true);
 }

@@ -9,6 +9,8 @@ import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
 import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { weekReflectionPrompts } from "@/lib/courses/weekBlocks/reader";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import {
@@ -190,6 +192,11 @@ export async function PUT(
       { error: "Only somebody taking part in this programme can write in its reflection boxes." },
       { status: 403 },
     );
+  }
+
+  // Somebody told their group, on a course of a per-course term: a week shut to them (the one function) takes nothing.
+  if (takesPart && facilitates.length === 0 && (await weekShutToParticipant(db, runId, weekNumber))) {
+    return NextResponse.json({ error: notUpYetWords(weekNumber) }, { status: 403 });
   }
 
   // ---- Which box: a reflection prompt of the week as this person reads it ----

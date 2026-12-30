@@ -158,8 +158,9 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
   const learner = data?.enrolment?.role === "learner" ? data.enrolment : null;
 
   // The reading before the next session: the week of the session the card
-  // shows (a visit's, when one comes first), open to read once it is
-  // published, as every published week is.
+  // shows (a visit's, when one comes first), read only once it is open to the
+  // reader, as the overview's plan says (`weekSchedule[].open`: published on
+  // a combined form, marked ready on a course of a per-course term).
   const cardSession = data ? nextCardSession(data) : null;
   const weekNumber = cardSession?.weekNumber ?? 0;
   const schedule = data?.weekSchedule.find((week) => week.weekNumber === weekNumber) ?? null;

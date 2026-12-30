@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { displayNameOf } from "@/app/api/courses/runs/[runId]/overview/route";
 import { runProgrammeOf, type RunProgramme } from "@/lib/applications/handover/runProgramme";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { campusLabel } from "@/lib/courses/campus";
 import { guideLinksOf } from "@/lib/courses/guide/load";
 import type { GuideLinks } from "@/lib/courses/guide/model";
@@ -48,6 +49,11 @@ export type SeeAsRun = {
   routes: CourseRoutes | null;
   /** The groups' facilitators' names, by uid, as a member's own pages name them. */
   namesByUid: Map<string, string>;
+  /**
+   * An intake of a per-course term names the run (`runNamedByIntake`): there a
+   * week opens to somebody taking part once it is marked ready (`weekOpensTo`).
+   */
+  perCourse: boolean;
 };
 
 /** When a group first meets: its first taught session's start, or null while none can be dated. */
@@ -82,13 +88,14 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
   const run = normalizeCourseRun(runSnap.id, raw);
   const live = groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {})).filter((group) => !group.archived);
   const facilitatorUids = [...new Set(live.flatMap((group) => group.facilitatorUids))];
-  const [courseSnap, programme, crests, guide, userDocs, wordRule] = await Promise.all([
+  const [courseSnap, programme, crests, guide, userDocs, wordRule, perCourse] = await Promise.all([
     run.courseId ? db.collection("courses").doc(run.courseId).get() : Promise.resolve(null),
     runProgrammeOf(db, run.id).catch(() => null),
     runCrests(db, [{ id: run.id, courseId: run.courseId }]).catch(() => new Map<string, ShownCrest>()),
     guideLinksOf(db, run.id).catch(() => null),
     facilitatorUids.length ? db.getAll(...facilitatorUids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
     wordRuleOfRun(db, run.id).catch((): PageWordRule => "unread"),
+    runNamedByIntake(db, run.id),
   ]);
   const course = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null;
   // As the member's own pages name the lead: the programme's, else whoever leads the intake naming the run.
@@ -106,6 +113,7 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
     guide,
     routes: course ? course.routes : null,
     namesByUid,
+    perCourse,
   };
 }
 

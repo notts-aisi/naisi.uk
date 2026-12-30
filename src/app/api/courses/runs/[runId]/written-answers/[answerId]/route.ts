@@ -7,6 +7,8 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
@@ -241,6 +243,11 @@ export async function PUT(
       { error: "Only somebody taking part in this programme can write its written answers." },
       { status: 403 },
     );
+  }
+
+  // Somebody told their group, on a course of a per-course term: a week shut to them (the one function) takes nothing.
+  if (takesPart && facilitates.length === 0 && (await weekShutToParticipant(db, runId, weekNumber))) {
+    return NextResponse.json({ error: notUpYetWords(weekNumber) }, { status: 403 });
   }
 
   // ---- Which answer: a written answer of the week as this person reads it ---

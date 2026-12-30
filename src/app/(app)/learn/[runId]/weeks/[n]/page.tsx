@@ -1,4 +1,8 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import EmptyState from "@/components/ui/EmptyState";
+import { BACK_TO_THE_COURSE, notUpYetWords } from "@/lib/courses/memberPageWords";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { getRunAccess, getSessionUser, type RunAccess } from "@/features/courses/runAccess";
 import { readRunLead } from "@/lib/courses/programmeLead";
 import WeekView from "@/features/courses/WeekView";
@@ -30,11 +34,13 @@ import { weeksPath } from "@/lib/courses/weeksTab/paths";
  * the cohort) and everyone else to the hub. Plain redirects, not 403s: a
  * member guessing run ids learns nothing about which runs exist.
  *
- * EVERY PUBLISHED WEEK IS OPEN (Zach, 27 October 2026: each week is
- * published at the start, so people can read ahead). Once Publish has told
- * somebody their group, every published week of the run is theirs to read
- * and work in, whatever their group's sessions; an unpublished one says so
- * on the page itself. Facilitators and admins see every published week, as
+ * EVERY PUBLISHED WEEK IS OPEN on a combined form (Zach, 27 October 2026:
+ * each week is published at the start, so people can read ahead). Once
+ * Publish has told somebody their group, every published week of the run is
+ * theirs to read and work in, whatever their group's sessions; an
+ * unpublished one says so on the page itself. On a course of a per-course
+ * term a week opens to them once it is marked ready, and a week shut to them
+ * is answered here on the server (below). Facilitators and admins see every published week, as
  * they always have. The sealed predictions card keeps its own clock (its
  * reader, below), so reading a week early never opens a card early.
  *
@@ -110,12 +116,31 @@ export default async function WeekPage({
     redirect(`/learn/${encodeURIComponent(runId)}`);
   }
 
+  // A WEEK SHUT TO SOMEBODY TAKING PART, on a course of a per-course term,
+  // decided here, before anything of the week is read in the browser, by the
+  // one function (`weekShutToParticipant`, which asks `weekOpensTo` of the
+  // run's own week): a week of the plan not marked ready, and a week of the
+  // plan with no page, answer alike, with Home's own sentence and the way
+  // back, and nothing of the week's title or content. Staff (an admin, a
+  // facilitator, the course's lead) read every week. A number past the plan,
+  // and every week of a combined form, as before.
+  const takesPartOnly = !access.isAdmin && !access.isFacilitator && !access.intakeLead;
+  const inPlan = access.run.weekPlan.some((entry) => entry.kind === "week" && entry.weekNumber === weekNumber);
+  const shutDb = takesPartOnly && inPlan ? getAdminDb() : null;
+  if (shutDb && (await weekShutToParticipant(shutDb, access.run.id, weekNumber))) {
+    return (
+      <EmptyState
+        title={notUpYetWords(weekNumber)}
+        action={<Link href={`/learn/${encodeURIComponent(runId)}`}>{BACK_TO_THE_COURSE}</Link>}
+      />
+    );
+  }
+
   // A PLACE AND NO GROUP YET, on a course of a per-course term: through
   // their own door (`placeNoGroup`, asked of `placeNoGroupDoorFor` by the
-  // gate), every week of the run as somebody with a place reads it, from the
-  // run's own week, with no group, no session, no pairs and no group notes.
-  // What each week opens to them is the overview's to say, as for anybody
-  // taking part.
+  // gate), every week of the run open to them as somebody with a place reads
+  // it, from the run's own week, with no group, no session, no pairs and no
+  // group notes. A week shut to them has been answered above.
   if (!access.canLearn && access.placeNoGroup && !access.intakeLead) {
     const placeDb = getAdminDb();
     const [placeGuide, placeSurvey] = await Promise.all([

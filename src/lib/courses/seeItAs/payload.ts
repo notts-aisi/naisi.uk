@@ -3,6 +3,8 @@ import type { Firestore } from "firebase-admin/firestore";
 import {
   NO_OWN_WORK,
   beforeGroupsPayloadOf,
+  openToParticipants,
+  shutWeeksEmptied,
   placeNoGroupPayloadOf,
   groupCardsFor,
   groupWithNoFacts,
@@ -170,10 +172,15 @@ export async function seeAsPayload(
 
   const { weeks, forkedWeekIds } = weekIndexOf(weekEntries, false);
   const blocksByWeekId = new Map(weekEntries.flatMap(({ week: w }) => (Array.isArray(w.blocks) ? [[w.id, w.blocks] as const] : [])));
-  const publishedWeeks = new Set(weeks.filter((w) => w.published).map((w) => w.weekNumber));
+  // Which weeks are open to them, by the one function, as the route works it out: for a participant on a course
+  // of a per-course term, the run's own weeks marked ready; for a facilitator (staff), and on a combined form,
+  // each published week, as before.
+  const perCourse = seeAs.perCourse && !facilitator;
+  const runWeeksForReady = !perCourse ? [] : weekEntries.some((entry) => entry.source === "group") ? await resolveWeekDocs(db, run.id, null) : weekEntries;
+  const openWeeks = openToParticipants(perCourse, weeks, runWeeksForReady);
   // Their sessions: the group's, on the group's own calendar, as the route reads a placed participant's.
   const ownSessionsAll: ResolvedSession[] = resolveSessions(run, ownGroup, calendar);
-  const weekSchedule = ownSessionsAll.filter((session) => session.occurrence === 1).map((session) => weekScheduleOf(session, ownGroup, publishedWeeks, now));
+  const weekSchedule = ownSessionsAll.filter((session) => session.occurrence === 1).map((session) => weekScheduleOf(session, ownGroup, openWeeks, now));
   // The sessions their work is due by: the group's, as the route's `sessionSourceFor` reads them, told from the start.
   const source: SessionSource = ownGroup ? { sessionLists: [resolveSessions(run, ownGroup)], toldAt: null } : NO_GROUP;
   const closesAt = workClosesAt(run, seeAs.groups);
@@ -213,7 +220,8 @@ export async function seeAsPayload(
     },
     calendarSource: calendar.source,
     currentWeek: own.currentWeek,
-    weeks,
+    // A participant on a course of a per-course term is handed nothing of a week shut to them.
+    weeks: perCourse ? shutWeeksEmptied(weeks, openWeeks) : weeks,
     weekSchedule,
     askToSwap,
     askToSwapPicked: facilitator ? [] : askToSwap,

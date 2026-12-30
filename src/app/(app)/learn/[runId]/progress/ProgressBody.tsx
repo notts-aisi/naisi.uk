@@ -184,7 +184,7 @@ export type WeekRow = {
 };
 
 /**
- * One row per published week, counted as the module note says: a week written
+ * One row per week open to the reader, counted as the module note says: a week written
  * as blocks by This week's tasks, through `handedTasksDone`, the one place
  * "done" is worked out; any other week by its own readings and checklist items.
  * Pure, so the page and a test count the same week the same way.
@@ -198,10 +198,17 @@ export function progressRows(input: {
   joinedWeek: number;
   /** The moment the page is drawn, for whether each week's session has happened (`handedAfterSession`). */
   now?: Date;
+  /**
+   * The reader's own plan (`weekSchedule`), whose `open` is the one function's answer for each week
+   * (`weekOpensTo`): a week it lists is counted when it is open to them, a week it does not list when it is
+   * published, as before. Left out, every week is counted when it is published.
+   */
+  schedule?: OverviewPayload["weekSchedule"];
 }): WeekRow[] {
   const { byWeek, byItemId, joinedWeek, currentWeekNumber, now = new Date() } = input;
+  const openOf = new Map((input.schedule ?? []).map((entry) => [entry.weekNumber, entry.open] as const));
   return input.weeks
-    .filter((week) => week.published)
+    .filter((week) => openOf.get(week.weekNumber) ?? week.published)
     .map((week) => {
       const items = byWeek.get(week.weekNumber) ?? [];
       let completed = 0;
@@ -266,7 +273,7 @@ export default function ProgressBody({ runId }: Props) {
   const rows: WeekRow[] = useMemo(() => {
     if (!data) return [];
     const currentWeekNumber = data.currentWeek?.weekNumber ?? null;
-    return progressRows({ weeks: data.weeks, currentWeekNumber, byWeek, byItemId, joinedWeek });
+    return progressRows({ weeks: data.weeks, currentWeekNumber, byWeek, byItemId, joinedWeek, schedule: data.weekSchedule });
   }, [data, byWeek, byItemId, joinedWeek]);
 
   const totals = useMemo(() => {

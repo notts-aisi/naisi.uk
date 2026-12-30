@@ -37,6 +37,8 @@ import type { GroupCampus } from "@/lib/courses/campus";
 import { weekOneDoorFor, type PlaceBeforeGroups } from "@/lib/courses/weekOne/door";
 import { placeNoGroupDoorFor, type PlaceNoGroup } from "@/lib/courses/placeNoGroup/door";
 import { intakeLedBy } from "@/lib/courses/intakeLead";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
 import { yourSessionLine } from "@/lib/courses/placeNoGroup/words";
 import { groupsGoOutDay, weekOneOpenWords } from "@/lib/courses/groupsGoOut";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
@@ -1519,11 +1521,12 @@ export function placeNoGroupPayloadOf(input: {
       now,
     });
   }
-  // The run's own plan, each week with its days and whether its page is open to them: nothing of a session.
-  const publishedWeeks = new Set(weeks.filter((w) => w.published).map((w) => w.weekNumber));
+  // The run's own plan, each week with its days and whether its page is open to them (the one function: the
+  // door opens only on a course of a per-course term, and they read the run's own weeks): nothing of a session.
+  const open = openToParticipants(true, weeks, input.weekEntries);
   const weekSchedule = resolveSessions(run, null, own.calendar)
     .filter((session) => session.occurrence === 1)
-    .map((session) => weekScheduleOf(session, null, publishedWeeks, now));
+    .map((session) => weekScheduleOf(session, null, open, now));
   return {
     run: {
       id: run.id,
@@ -1539,7 +1542,8 @@ export function placeNoGroupPayloadOf(input: {
     },
     calendarSource: "run",
     currentWeek: own.currentWeek,
-    weeks,
+    // A week shut to them carries nothing of its content.
+    weeks: shutWeeksEmptied(weeks, open),
     weekSchedule,
     askToSwap: [],
     askToSwapPicked: [],
@@ -1655,6 +1659,9 @@ export async function GET(
   // week as the run holds it, drafts too, and no group, session or work of
   // anybody's), with `access.isAdmin` false and none of an admin's own facts.
   const leadsIntake = !isAdmin && !liveEnrolment && !isFacilitator && (await intakeLedBy(db, actor, run.id)) !== null;
+  // Somebody reading as a person taking part, not as staff (an admin, a facilitator, the course's lead), and
+  // whether an intake of a per-course term names the run: there a week opens to them once it is marked ready.
+  const readsAsParticipant = !isAdmin && !isFacilitator && !leadsIntake;
   if (!isAdmin && !liveEnrolment && !isFacilitator && !leadsIntake) {
     // Week 1 before groups go out: somebody holding a place whom
     // Publish has not told is answered week 1, once it is ready, and nothing
@@ -1979,9 +1986,14 @@ export async function GET(
    * taking part reads ahead as a facilitator and an admin always have.
    */
   const ownSessionsAll = resolveSessions(run, ownGroup, calendar);
-  const publishedWeeks = new Set(weeks.filter((w) => w.published).map((w) => w.weekNumber));
+  // Which weeks are open to them, by the one function: for somebody taking part on a course of a per-course
+  // term, the run's own weeks marked ready (read again only when they read a group's copies); for everybody
+  // else, staff included, each published week, as before.
+  const perCourse = readsAsParticipant && (await intakeNamingRun(db, run.id)) !== null;
+  const runWeeksForReady = !perCourse ? [] : weekEntries.some((entry) => entry.source === "group") ? await resolveWeekDocs(db, runId, null) : weekEntries;
+  const openWeeks = openToParticipants(perCourse, weeks, runWeeksForReady);
   const scheduleOf = (session: ResolvedSession, of: CourseGroupDoc | null = ownGroup): OverviewWeekSchedule =>
-    weekScheduleOf(session, of, publishedWeeks, now);
+    weekScheduleOf(session, of, openWeeks, now);
   // Somebody whose place records a move is shown, each week, the session they
   // are due at: from the group they were in that week (`sessionsWithGroup`),
   // so never a session of the group they are in now from a week they spent
@@ -2168,7 +2180,8 @@ export async function GET(
     },
     calendarSource: calendar.source,
     currentWeek,
-    weeks,
+    // Somebody taking part on a course of a per-course term is handed nothing of a week shut to them.
+    weeks: perCourse ? shutWeeksEmptied(weeks, openWeeks) : weeks,
     weekSchedule,
     askToSwap,
     // A case that follows the pick of somebody who facilitates a live group of the run is named to nobody.
@@ -2318,19 +2331,20 @@ export function weekEntryFacts(
 /**
  * ONE TAUGHT WEEK'S SESSION AS `of` HOLDS IT (`OverviewWeekSchedule`): its
  * day, time and room with "Change a session" applied, how it meets, whether
- * it is cancelled or over, and whether its page is open (published). Nothing
- * is dated, and no room said, with no group.
+ * it is cancelled or over, and whether its page is open to the caller
+ * (`openWeeks`, from `openToParticipants`). Nothing is dated, and no room
+ * said, with no group.
  */
 export function weekScheduleOf(
   session: ResolvedSession,
   of: CourseGroupDoc | null,
-  publishedWeeks: ReadonlySet<number>,
+  openWeeks: ReadonlySet<number>,
   now: Date,
 ): OverviewWeekSchedule {
   const ownModes = of ? sessionModesOf(of) : {};
   const usualRoom = of?.session.location.trim() ?? "";
   const { endsAt } = sessionInstants(session);
-  const open = publishedWeeks.has(session.weekNumber);
+  const open = openWeeks.has(session.weekNumber);
   const dated = of !== null && session.dateKey !== "";
   const room = of ? session.session.location.trim() : "";
   return {
@@ -2346,6 +2360,52 @@ export function weekScheduleOf(
     over: dated && endsAt !== null && endsAt.getTime() < now.getTime(),
     open,
   };
+}
+
+/**
+ * THE WEEKS OPEN TO THE CALLER, by number, by the one function (`weekOpensTo`,
+ * `src/lib/courses/weekOpens.ts`): with `perCourse` (somebody taking part on a
+ * course of a per-course term), each week of the RUN's own (`runWeeks`) marked
+ * ready, whatever a group's copy says; otherwise each week as the caller reads
+ * it (`weeks`) that is published, exactly as before (staff, who open every
+ * week, are told which weeks are published, as before).
+ */
+export function openToParticipants(
+  perCourse: boolean,
+  weeks: ReadonlyArray<{ weekNumber: number; published: boolean }>,
+  runWeeks: ReadonlyArray<{ week: { weekNumber: number; published: boolean; ready?: boolean } }>,
+): Set<number> {
+  if (!perCourse) return new Set(weeks.filter((w) => weekOpensTo(w, "participant", false)).map((w) => w.weekNumber));
+  return new Set(runWeeks.filter(({ week }) => weekOpensTo(week, "participant", true)).map(({ week }) => week.weekNumber));
+}
+
+/**
+ * A WEEK SHUT TO SOMEBODY TAKING PART CARRIES NOTHING OF ITS CONTENT: each
+ * week of the index not open to them (`open`) keeps its number, its title
+ * (the list of weeks has always named a week that is not open yet) and
+ * whether it is published, and nothing else: no row of This week, no section
+ * title, no time, no count, no picks, no work, no feedback. Handed only to
+ * somebody taking part on a course of a per-course term; staff read every
+ * week.
+ */
+export function shutWeeksEmptied(weeks: OverviewPayload["weeks"], open: ReadonlySet<number>): OverviewPayload["weeks"] {
+  return weeks.map((entry) =>
+    open.has(entry.weekNumber)
+      ? entry
+      : {
+          id: entry.id,
+          weekNumber: entry.weekNumber,
+          title: entry.title,
+          published: entry.published,
+          estimatedMinutes: null,
+          forked: entry.forked,
+          countableIds: [],
+          thisWeek: null,
+          picks: null,
+          work: null,
+          feedback: null,
+        },
+  );
 }
 
 /**

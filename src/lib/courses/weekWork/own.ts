@@ -3,6 +3,7 @@ import { FieldValue, type Firestore, type Transaction } from "firebase-admin/fir
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
 import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
@@ -69,7 +70,9 @@ const MAX_GROUPS = 50;
  * somebody holding a place whom Publish has not told yet, once week 1's door
  * is open to them; or, on a course of a per-course term, somebody with a
  * place and no group yet, in a week open to them, through their own door
- * (`placeNoGroupTakesPartIn`). Null for anybody else. `copyGroupId` is the group whose
+ * (`placeNoGroupTakesPartIn`). On such a course a learner told their group
+ * takes no work in a week shut to them (`weekShutToParticipant`). Null for
+ * anybody else. `copyGroupId` is the group whose
  * copy of the week they read: the group their placement belonged to in THIS
  * week (`copyGroupIdFor`, so somebody moved mid-term writes in the copy they
  * saw, whether or not that group still meets), or the one group they
@@ -111,6 +114,9 @@ export async function ownSeatOn(db: Firestore, actor: SessionUser, runId: string
   // Archived groups staff nobody, as everywhere else.
   const liveGroups = groupSnap.docs.map((d) => normalizeCourseGroup(d.id, d.data() ?? {})).filter((g) => !g.archived);
   const facilitates = liveGroups.filter((g) => isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
+  // Somebody told their group, on a course of a per-course term, takes no work in a week shut to them (the one
+  // function, `weekShutToParticipant`); a facilitator of a group of the run reads and works in every week.
+  if (takesPart && facilitates.length === 0 && (await weekShutToParticipant(db, runId, weekNumber))) return null;
   const beforeGroups = !takesPart && facilitates.length === 0 && weekNumber === 1 && (await weekOneDoorFor(db, actor, runId)).open;
   // A place and no group yet, on a course of a per-course term, in a week open to them.
   const placeNoGroup =
