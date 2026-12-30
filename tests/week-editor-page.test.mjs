@@ -972,6 +972,9 @@ const HAND_STUBS = [
     // Words with marks, read only: whatever a typeable ProseSlot later loads (a package with React of its own) never
     // runs under these hand-drawn hooks. Section 7 types only into the titles; the seams' test below types here.
     ["../ProseSlot", "export default function ProseSlot(p) { return globalThis.__weekEditorBrowser.h('div', { 'data-slot': p.label }); }"],
+    // The drag package's file: a package with React of its own never runs under these hand-drawn hooks (the browser
+    // journey drags through it). Here it draws what it wraps, and nothing starts a drag.
+    ["./DragSurface", "export default function DragSurface(p) { return p.children; }\nexport function useDragSource() { return { setNodeRef() {}, handlers: {} }; }\nexport function useDropTarget() { return () => {}; }"],
     ...[...sheets].map((specifier) => [specifier, CLASS_NAMES]),
   ];
 const hand = createLoader({ stubs: new Map(HAND_STUBS) });

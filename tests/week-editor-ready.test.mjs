@@ -260,6 +260,9 @@ const hand = createLoader({
     ],
     ["@/lib/firebase/client", "export function getClientDb() { throw new Error('the editor reached the browser database'); }"],
     ["../ProseSlot", "export default function ProseSlot(p) { return globalThis.__weekEditorReadyBrowser.h('div', { 'data-slot': p.label }); }"],
+    // The drag package's file: a package with React of its own never runs under these hand-drawn hooks (the browser
+    // journey drags through it). Here it draws what it wraps, and nothing starts a drag.
+    ["./DragSurface", "export default function DragSurface(p) { return p.children; }\nexport function useDragSource() { return { setNodeRef() {}, handlers: {} }; }\nexport function useDropTarget() { return () => {}; }"],
     ...[...sheets].map((specifier) => [specifier, CLASS_NAMES]),
   ]),
 });

@@ -57,7 +57,11 @@ export const COVERS = {
     ],
   },
   "editor.spec.mjs": {
-    routes: ["/api/courses/runs/[runId]/weeks/[weekId]/ready", "/api/courses/runs/[runId]/weeks/[weekId]/see-as"],
+    routes: [
+      "/api/courses/runs/[runId]/weeks/[weekId]/editor",
+      "/api/courses/runs/[runId]/weeks/[weekId]/ready",
+      "/api/courses/runs/[runId]/weeks/[weekId]/see-as",
+    ],
     pages: [
       "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks",
       "/(app)/edit/[runId]/weeks/[weekId]",

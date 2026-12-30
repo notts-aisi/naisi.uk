@@ -44,6 +44,17 @@ export async function weekEditGate(db: Firestore, actor: Actor, params: { runId:
   return { ok: true, runId, weekId, uid: actor.uid };
 }
 
+/**
+ * A page not written as blocks that holds the older kind of content: a Save
+ * of blocks would hide it, so the editor's Save refuses such a week, its page
+ * forwards to the week's page on the Weeks tab, and its read says so
+ * (`olderWay`), for Copy to another week to say before sending. One rule, so
+ * the dialog never offers a copy the Save then refuses.
+ */
+export function holdsOlderContent(week: CourseWeekDoc): boolean {
+  return week.guideBlocks.length > 0 || week.materials.length > 0 || week.exercises.length > 0 || week.checklist.length > 0;
+}
+
 /** The run and its week as the editing routes read them. */
 export type EditWeek = {
   run: CourseRunDoc;

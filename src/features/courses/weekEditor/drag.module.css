@@ -1,0 +1,220 @@
+/* Dragging a block or a section (WeekDrag.tsx, DragSurface.tsx, BlockHandle.tsx, EditorBlock.tsx, Rail.tsx). */
+
+/* While a pointer drags, nothing on the page is selected as it passes. */
+.bodyDragging {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grabbing;
+}
+
+/* The way to drag without a pointer, read with every handle and not drawn. */
+.how {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- The handle ---------------------------------------------------------- */
+.handle {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 1.5rem;
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.handle:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.handle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.handle[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.4;
+}
+/* On the page: just outside the frame's left edge, shown while the block is
+   pointed at or chosen (the frame's press, marked current, comes before it),
+   or while the handle has the focus. */
+.handlePage {
+  position: absolute;
+  top: var(--space-2);
+  left: calc((1.5rem + var(--space-1)) * -1);
+  opacity: 0;
+}
+[role="group"]:hover > .handlePage,
+[aria-current="true"] ~ .handlePage,
+.handlePage:focus-visible {
+  opacity: 1;
+}
+/* In the rail: before a section's row, always there. */
+.handleRail {
+  align-self: stretch;
+  min-height: 2.25rem;
+}
+
+/* ---- Where it can land ---------------------------------------------------- */
+/* A spot takes no room: only its line is drawn, over the gap it stands for. */
+.spot {
+  position: relative;
+  height: 0;
+}
+.line {
+  position: absolute;
+  top: -1px;
+  right: 0;
+  left: var(--space-2);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+.line::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: calc(var(--space-2) * -1);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.spotRail .line {
+  left: var(--space-3);
+  right: var(--space-2);
+}
+.spotIndent .line {
+  left: var(--space-6);
+}
+
+/* ---- What it left ------------------------------------------------------- */
+.place {
+  position: relative;
+}
+/* The block being dragged keeps its place in the page, drawn only as the
+   outline of where it was. */
+.lifted > [role="group"] {
+  max-height: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+  border-width: 0;
+  visibility: hidden;
+}
+/* Dragged by the keyboard, its handle keeps the focus and is drawn on the
+   outline: placed from the outline's box rather than the folded frame's (so
+   the frame no longer clips it), and shown alone of everything in the frame. */
+.liftedByKeys > [role="group"] {
+  position: static;
+}
+.liftedByKeys > [role="group"] > .handlePage {
+  visibility: visible;
+  opacity: 1;
+}
+.wasHere {
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- The rail ------------------------------------------------------------- */
+.railRow {
+  position: relative;
+  border-radius: var(--radius-md);
+  touch-action: pan-y;
+}
+/* The dragged row's own place, over the row: let go there, it is put back. */
+.railOwn {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* The row being dragged lifts: a clear edge, the accent's ground, a shadow. */
+.liftedRow {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent), var(--shadow-sm);
+}
+
+/* ---- What follows the pointer ----------------------------------------------- */
+/* The drag package's own layer the card rides in: never what the pointer is over. */
+.overlayLayer {
+  pointer-events: none;
+}
+/* Inside the drag package's own layer, which follows the pointer; the card is as wide as its words. */
+.overlay {
+  display: flex;
+  width: max-content;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 18rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text);
+  pointer-events: none;
+  rotate: -1.5deg;
+}
+.overlayKind {
+  align-self: flex-start;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-family: var(--font-meta);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.overlayTitle {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overlayMinutes {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay {
+    rotate: none;
+  }
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .handle,
+  .handleRail {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  /* Over the frame's top edge, beside the block's menu, so it never leaves the screen. */
+  .handlePage {
+    top: calc(var(--space-6) * -1);
+    right: calc(var(--space-3) + 2.75rem + var(--space-2));
+    left: auto;
+    background: var(--color-bg-elevated);
+  }
+}

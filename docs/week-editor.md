@@ -85,8 +85,10 @@ the page before anything is sent. Its answers:
   typed. When the site cannot be reached to take it, the page says it does
   not hold the week and tries again.
 - `tests/week-editor-writes-guard.test.mjs` holds that the page's browser
-  half calls only the Save and the lock, keeps nothing in the browser, and
-  sends nothing any other way.
+  half calls only the routes it lists, each with why (the Save and the lock,
+  and the routes of the parts described beside this file, such as Copy to
+  another week's read of the other week and that week's own Save), keeps
+  nothing in the browser, and sends nothing any other way.
 
 ## How the page is put together
 

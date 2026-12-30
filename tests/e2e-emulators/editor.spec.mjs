@@ -30,15 +30,23 @@
  * it), the lead pastes a Google Doc's words holding three headings into a text, reads the line that says what was
  * kept and left out, sees each heading made a text of its own, presses Ctrl or Cmd+Z and finds the week as it was
  * and nothing stored, presses redo and finds none of the paste back, pastes again and takes it back with the
- * line's Undo, pastes a last time and saves, and finds the texts stored as a week's own words. Last, a step that stands alone (a week and a
+ * line's Undo, pastes a last time and saves, and finds the texts stored as a week's own words. Then, on two weeks and a page
+ * of its own (week 1 put back as it found it), the lead picks a reading up by
+ * its handle from the keyboard, steps it to another section, puts it down and
+ * saves; drags a reading's row in the rail and a reading by its handle on the
+ * page with the mouse, each line drawn and each landing; puts a mouse drag
+ * back with Escape and lets one go over the top bar, nothing moved either
+ * time; saves; then copies another reading to week 2 from its block's menu, which
+ * saves it there at once, and opens week 2 from the dialog. Last, a step that
+ * stands alone (a week and a
  * page of its own, the week put back as it found it): Mark as ready off while
  * the week lacks minutes, then, with its minutes written on the stored week
  * and the page read again, the week marked ready, which publishes it.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
- * of that run, in two sections, before it opens the tab: no other spec reads
- * that run's weeks.
+ * of that run, in two sections, before it opens the tab, and the drag and
+ * copy step writes week 2: no other spec reads that run's weeks.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -81,6 +89,15 @@ const NOTE = "Skim the second half";
 const MOVED_ROUND = "Two short readings, one taken out";
 const TASK_TITLE = "A made-up line to write";
 const ANSWER_PROMPT = "Say why a made-up check could fail";
+/** Week 2 of the run, which the seed does not write: the drag and copy step writes it and copies a block into it. */
+const OTHER_WEEK_PATH = `courseRuns/${RUN.policy}/weeks/w02`;
+const OTHER_EDITOR = `/edit/${RUN.policy}/weeks/w02`;
+/** Week 2 read through the editor's own read, by the dialog Copy to another week opens. */
+const OTHER_READ = `/api/courses/runs/${RUN.policy}/weeks/w02/editor`;
+const OTHER_LOCK = `/api/courses/runs/${RUN.policy}/weeks/w02/lock`;
+/** The drag and copy step's two readings: one dragged to another section, one copied to week 2. */
+const TO_MOVE = "A made-up piece to move";
+const TO_COPY = "A made-up piece to copy";
 
 /** The Google Doc's clipboard, as the paste step pastes it: made by hand, with made-up words. */
 const GOOGLE_DOC = readFileSync(new URL("../fixtures/paste/google-docs.html", import.meta.url), "utf8");
@@ -178,6 +195,35 @@ function pasteWeek() {
       { id: "tx-ps1", type: "text", role: "section", heading: PASTE_INTO, time: "", body: [p("Words already here.")] },
       { id: "pt-ps1", type: "part", title: "One short reading", time: "", framing: [], blocks: [source("src-ps1", "A made-up piece to read", "https://example.com/paste")] },
     ],
+  };
+}
+
+/** A week of two sections, the first holding two readings: the drag and copy step's own week 1. */
+function dragWeek() {
+  return {
+    ...weekOne(),
+    title: "A made-up week to drag in",
+    blocks: [
+      {
+        id: "pt-dg1",
+        type: "part",
+        title: "Two made-up pieces",
+        time: "",
+        framing: [],
+        blocks: [source("src-dg1", TO_MOVE, "https://example.com/move"), source("src-dg2", TO_COPY, "https://example.org/copy")],
+      },
+      { id: "pt-dg2", type: "part", title: "One more made-up piece", time: "", framing: [], blocks: [source("src-dg3", "A made-up piece already there", "https://example.com/there")] },
+    ],
+  };
+}
+
+/** Week 2, of one section holding one reading: where the drag and copy step copies a reading to. */
+function copyWeek() {
+  return {
+    ...weekOne(),
+    weekNumber: 2,
+    title: "A made-up week to copy to",
+    blocks: [{ id: "pt-cp1", type: "part", title: "One made-up section", time: "", framing: [], blocks: [source("src-cp1", "A made-up piece of week 2", "https://example.org/two")] }],
   };
 }
 
@@ -666,6 +712,170 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[11], async () => {
+      // STANDS ALONE, as the Ready step does: two weeks of its own and a page of its own (whatever is typed on the
+      // journey's page is left alone), week 1 put back as it was found, whatever happened. The seed writes no week 2
+      // and nothing after this step reads it, so the copy stays there.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      try {
+        await seedDb().doc(WEEK_PATH).set(dragWeek());
+        await seedDb().doc(OTHER_WEEK_PATH).set(copyWeek());
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        assert.equal((await opened).status(), 200, "the page takes the week as it opens");
+        // What the drag says to a screen reader, from the drag package's own region for it.
+        const said = (words) => own.locator('[id^="DndLiveRegion"]').filter({ hasText: words }).waitFor({ state: "attached", timeout: WAIT });
+
+        // The reading is chosen by its frame's own press, and its handle (found by its id: every block's handle
+        // has the same name) picked up from the keyboard once the page can be typed in.
+        await own.getByRole("button", { name: `Choose Reading: ${TO_MOVE}`, exact: true }).press("Enter");
+        const handle = own.locator("#editor-drag-src-dg1:not([aria-disabled])");
+        await handle.waitFor({ timeout: WAIT });
+        assert.equal(await handle.getAttribute("aria-label"), "Drag this block");
+        await handle.press("Space");
+        await said(`Picked up Reading: ${TO_MOVE}.`);
+        await own.getByText(`${TO_MOVE} was here`, { exact: true }).waitFor({ timeout: WAIT });
+        // The drag package starts listening for the arrows in a task of its own, queued as the drag begins (a timer of
+        // no length), while "Picked up" is drawn at once; and a browser runs a key pressed before a timer still
+        // waiting. A timer of no length queued now runs after every one queued before it, so once it has run the
+        // package is listening and the arrows that follow are heard. This waits on the ORDER of tasks, which no busy
+        // machine changes, never on a length of time, and the page shows nothing to wait on instead; so it stands in
+        // for a condition rather than a press made twice. Were the package to listen later or never, the first arrow's
+        // line below is never said and the step fails on it.
+        await own.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        // The arrows step through the places it may land, each said: the end of its own section, then the start of
+        // section 2, where one line is drawn on the page and in the rail at once (found by the place it stands for).
+        await own.keyboard.press("ArrowDown");
+        await said(`Reading: ${TO_MOVE} will land in section 1, after Reading: ${TO_COPY}.`);
+        await own.keyboard.press("ArrowDown");
+        await said(`Reading: ${TO_MOVE} will land at the start of section 2.`);
+        for (const view of ["page", "rail"]) await own.locator(`[data-drop-view="${view}"][data-drop-place="pt-dg2:0"] > span`).waitFor({ state: "attached", timeout: WAIT });
+        await own.keyboard.press("Enter");
+        await said(`Reading: ${TO_MOVE} dropped in section 2.`);
+        await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+        const idsOf = (week) => week.blocks.map((part) => part.blocks.map((block) => block.id));
+        assert.deepEqual(idsOf((await seedDb().doc(WEEK_PATH).get()).data()), [["src-dg1", "src-dg2"], ["src-dg3"]], "nothing is stored before Save");
+        await own.getByRole("button", { name: "Save", exact: true }).click();
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        assert.deepEqual(idsOf((await seedDb().doc(WEEK_PATH).get()).data()), [["src-dg2"], ["src-dg1", "src-dg3"]], "stored at the start of section 2, its id kept");
+
+        // With the mouse, held, in steps: the button goes down on what is dragged, the pointer moves past the drag's
+        // 6px start and then aims just inside the top of what it should land before, and the line drawn there (on the
+        // page and in the rail at once, found by the place it stands for) is waited for before anything else. A miss is
+        // retried once, out loud, the first attempt put back with Escape; a component that is broken misses twice.
+        const rail = own.getByRole("navigation", { name: "What is in week 1" });
+        const rowOf = (title) => rail.getByRole("button", { name: new RegExp(title) });
+        const lineAt = (place) => own.locator(`[data-drop-view="page"][data-drop-place="${place}"] > span`);
+        const railLineAt = (place) => own.locator(`[data-drop-view="rail"][data-drop-place="${place}"] > span`);
+        // The outline of where the dragged block stood: on the page while anything is dragged, and gone once it ends.
+        const dragging = own.locator('[data-drop-view="page"][data-drop-place="own"]');
+        const holdDrag = async ({ from, to, place, what }) => {
+          for (let attempt = 1; ; attempt += 1) {
+            await from.hover();
+            await own.mouse.down();
+            await to.hover({ position: { x: 24, y: 16 } });
+            await to.hover({ position: { x: 24, y: 2 } });
+            try {
+              await lineAt(place).waitFor({ state: "attached", timeout: attempt === 1 ? 10_000 : WAIT });
+              await railLineAt(place).waitFor({ state: "attached", timeout: WAIT });
+              return;
+            } catch (error) {
+              if (attempt === 2) throw error;
+              console.warn(`[editor-spec] ${what}: the first mouse drag drew no line at ${place}; putting it back with Escape and dragging once more.`);
+              await own.keyboard.press("Escape");
+              await own.mouse.up();
+              await dragging.waitFor({ state: "detached", timeout: WAIT });
+            }
+          }
+        };
+        // The page as drawn: each section's frame, and the readings drawn inside it, in order.
+        const frameOrder = () =>
+          own.locator('[id^="editor-block-pt-dg"]').evaluateAll((parts) => parts.map((part) => [...part.querySelectorAll('[id^="editor-block-src-dg"]')].map((frame) => frame.id.replace("editor-block-", ""))));
+
+        // A block's row in the rail, dragged to the start of section 1 (just inside the top of the row it lands before).
+        await holdDrag({ from: rowOf(TO_MOVE), to: rowOf(TO_COPY), place: "pt-dg1:0", what: "a rail row" });
+        await own.mouse.up();
+        await said(`Reading: ${TO_MOVE} dropped in section 1.`);
+        await dragging.waitFor({ state: "detached", timeout: WAIT });
+        assert.deepEqual(await frameOrder(), [["src-dg1", "src-dg2"], ["src-dg3"]], "the row dropped at the start of section 1");
+        // A block by its handle on the page, dragged to the start of section 2.
+        const handleOf = (id) => own.locator(`#editor-drag-${id}:not([aria-disabled])`);
+        await holdDrag({ from: handleOf("src-dg2"), to: own.locator("#editor-block-src-dg3"), place: "pt-dg2:0", what: "a page handle" });
+        await own.mouse.up();
+        await said(`Reading: ${TO_COPY} dropped in section 2.`);
+        await dragging.waitFor({ state: "detached", timeout: WAIT });
+        assert.deepEqual(await frameOrder(), [["src-dg1"], ["src-dg2", "src-dg3"]], "the handle's block dropped at the start of section 2");
+        // Escape while the mouse still holds it: put back, nothing moved, and letting go afterwards does nothing.
+        await holdDrag({ from: handleOf("src-dg1"), to: own.locator("#editor-block-src-dg3"), place: "pt-dg2:1", what: "a page handle, then Escape" });
+        await own.keyboard.press("Escape");
+        await said("Put back where it was.");
+        await dragging.waitFor({ state: "detached", timeout: WAIT });
+        await own.mouse.up();
+        assert.deepEqual(await frameOrder(), [["src-dg1"], ["src-dg2", "src-dg3"]], "Escape: nothing moved");
+        // Let go outside the rail and the page (over the top bar's Save): no line while it is there, and nothing moved.
+        await holdDrag({ from: rowOf(TO_MOVE), to: rowOf("A made-up piece already there"), place: "pt-dg2:1", what: "a rail row, let go outside" });
+        const save = own.getByRole("button", { name: "Save", exact: true });
+        await save.hover();
+        await railLineAt("pt-dg2:1").waitFor({ state: "detached", timeout: WAIT });
+        assert.equal(await own.locator('[data-drop-view] > span').count(), 0, "outside: no line anywhere");
+        await own.mouse.up();
+        await dragging.waitFor({ state: "detached", timeout: WAIT });
+        assert.deepEqual(await frameOrder(), [["src-dg1"], ["src-dg2", "src-dg3"]], "let go outside: nothing moved");
+
+        // Save. The drag package keeps the click that ends a mouse drag from reaching the page, and for a moment after
+        // it every click (its own guard, a timer of its own), so a press made straight after a drop can be eaten: a
+        // press that started no Save (Save still on) is made once more, out loud.
+        const savedAgain = own.waitForResponse((res) => new URL(res.url()).pathname.endsWith("/weeks/w01/save") && res.request().method() === "PUT", { timeout: WAIT });
+        for (let attempt = 1; ; attempt += 1) {
+          await save.click();
+          try {
+            await own.getByRole("button", { name: "Save", exact: true, disabled: true }).waitFor({ timeout: attempt === 1 ? 5_000 : WAIT });
+            break;
+          } catch (error) {
+            if (attempt === 2) throw error;
+            console.warn("[editor-spec] the press on Save straight after a mouse drag started no Save (the drag package's guard on the click that ends a drag); pressing once more.");
+          }
+        }
+        assert.equal((await savedAgain).status(), 200);
+        const dragged = (await seedDb().doc(WEEK_PATH).get()).data();
+        assert.deepEqual(idsOf(dragged), [["src-dg1"], ["src-dg2", "src-dg3"]], "both mouse drags stored, every id kept, and nothing of the two put back");
+
+        // The other reading, copied to week 2 from its block's menu: the dialog reads week 2 through the editor's own
+        // read, offers its one section, and Copy saves it there at once through week 2's own Save.
+        await own.getByRole("button", { name: `Choose Reading: ${TO_COPY}`, exact: true }).press("Enter");
+        await own.getByRole("button", { name: "More for this block", exact: true }).click();
+        const read = own.waitForResponse((res) => new URL(res.url()).pathname === OTHER_READ && res.request().method() === "GET", { timeout: WAIT });
+        await own.getByRole("button", { name: "Copy to another week", exact: true }).click();
+        const dialog = own.getByRole("dialog", { name: "Copy to another week" });
+        assert.equal((await read).status(), 200, "week 2 read through the editor's own read");
+        await dialog.getByText("It goes at the end of the section, as a new block nobody has done anything with. The week you’re editing stays as it is.", { exact: true }).waitFor({ timeout: WAIT });
+        assert.equal(await dialog.getByLabel("Week", { exact: true }).inputValue(), "w02", "the next week first");
+        assert.equal(await dialog.getByLabel("Section", { exact: true }).inputValue(), "pt-cp1", "its one section");
+        const copied = own.waitForResponse((res) => new URL(res.url()).pathname.endsWith("/weeks/w02/save") && res.request().method() === "PUT", { timeout: WAIT });
+        await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+        assert.equal((await copied).status(), 200, "saved through week 2's own Save");
+        await dialog.getByText("Copied to week 2, section 1.", { exact: true }).waitFor({ timeout: WAIT });
+        const there = (await seedDb().doc(OTHER_WEEK_PATH).get()).data().blocks[0].blocks;
+        assert.equal(there.length, 2, "one block added to week 2's section");
+        assert.equal(there[0].id, "src-cp1", "after what it held");
+        const copy = there[1];
+        assert.deepEqual([copy.type, copy.title], ["source", TO_COPY]);
+        assert.ok(!["src-dg1", "src-dg2", "src-dg3", "src-cp1"].includes(copy.id), `a new block, with an id of its own: ${copy.id}`);
+        assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), dragged, "week 1 stays as it was");
+        // Open week 2 from the dialog: its editor takes the week and draws the copy, in the rail and on the page.
+        const taken = own.waitForResponse((res) => new URL(res.url()).pathname === OTHER_LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await dialog.getByRole("button", { name: "Open week 2", exact: true }).click();
+        await own.waitForURL((url) => url.pathname === OTHER_EDITOR, { timeout: WAIT });
+        assert.equal((await taken).status(), 200, "week 2's page takes the week as it opens");
+        await own.getByRole("navigation", { name: "What is in week 2" }).getByRole("button", { name: new RegExp(TO_COPY) }).waitFor({ timeout: WAIT });
+        await own.locator(`#editor-block-${copy.id}`).waitFor({ timeout: WAIT });
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
+      }
+    });
+
+    await step(STEPS.editor[12], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.

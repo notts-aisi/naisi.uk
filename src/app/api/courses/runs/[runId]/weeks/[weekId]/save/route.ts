@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import { blockCounts, heldOnAnswersIn, readSaveWork, readWeekReach } from "@/lib/courses/weekEdit/counts";
-import { loadEditWeek, weekEditGate } from "@/lib/courses/weekEdit/gate";
+import { holdsOlderContent, loadEditWeek, weekEditGate } from "@/lib/courses/weekEdit/gate";
 import { listWeekSaves, newestOf } from "@/lib/courses/weekEdit/history";
 import { heldByAnother, heldRefusal, holderNameOf, readHold, weekLockRef } from "@/lib/courses/weekEdit/lock";
 import { weekFingerprint } from "@/lib/courses/weekEdit/model";
@@ -30,7 +30,6 @@ import { courseWordProblems } from "@/lib/courses/wordRuleOfRun";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
-import type { CourseWeekDoc } from "@/lib/firestore/courses";
 
 /**
  * SAVING A WEEK FROM THE WEEK EDITOR, WHOLE, IN PLACE.
@@ -113,11 +112,6 @@ type Params = { params: Promise<{ runId: string; weekId: string }> };
 function isAlreadyExists(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;
   return code === 6 || code === "already-exists" || code === "ALREADY_EXISTS";
-}
-
-/** A page not written as blocks that holds the older kind of content, which a Save of blocks would hide. */
-function holdsOlderContent(week: CourseWeekDoc): boolean {
-  return week.guideBlocks.length > 0 || week.materials.length > 0 || week.exercises.length > 0 || week.checklist.length > 0;
 }
 
 /** The question's answer: the sentence, the list and the total, for the page to ask with. */

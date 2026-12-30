@@ -58,6 +58,11 @@ export type WeekEditorData = {
    * while the week is not marked ready. None when there are none.
    */
   readyEmails: string[];
+  /**
+   * Every taught week in the run's plan, by its document id and number, in
+   * order (this one among them): where a block can be copied to.
+   */
+  weeks: { weekId: string; weekNumber: number }[];
 };
 
 /** Nobody has done anything with a block. */
