@@ -925,11 +925,27 @@ describe("6. a reading's new link", () => {
     assert.deepEqual(await countsOf("src-1"), { ticks: 1, answers: 0, sent: 0 });
   });
 
-  test("neither said: refused in the Change panel's words", async () => {
+  test("neither said, on a reading somebody has ticked: nothing saved, the question asked with people counted, never named", async () => {
     const before = everything();
     const answer = await save("zach", moveLink);
-    assert.deepEqual([answer.status, answer.body.error], [400, EDIT_REFUSAL.sayWhichReading]);
+    assert.equal(answer.status, 409, JSON.stringify(answer.body));
+    assert.equal(answer.body.error, SAVE_WORDS.sayWhich([{ sourceKind: "read", label: "A field guide to base rates", people: 1 }]));
+    assert.equal(
+      answer.body.error,
+      "Nothing was saved: the link of the reading “A field guide to base rates” (1 person) has changed, and somebody has ticked, rated or written a note on it. Say in its panel whether it’s the same reading at a new address, which keeps every tick, or a different one.",
+    );
+    assert.equal(answer.body.question, answer.body.error);
+    assert.deepEqual(answer.body.sayWhich, [{ blockId: "src-1", type: "source", label: "A field guide to base rates", people: 1 }]);
+    assert.equal(answer.body.total, 1);
+    assert.ok(!JSON.stringify(answer.body).includes("chloe"), "nobody named");
     assert.equal(everything(), before);
+  });
+
+  test("neither said, on a reading nobody has ticked, rated or noted: kept as the same reading, its id kept", async () => {
+    const saved = await save("zach", (held) => (blockIn(held.blocks, "src-7").url = "https://example.org/another-handbook"));
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body.reminted, []);
+    assert.equal(blockIn(stored().blocks, "src-7").url, "https://example.org/another-handbook");
   });
 
   test("a different reading takes the old one out, asked about when ticked, and the new one gets a new id; the tick never moves", async () => {

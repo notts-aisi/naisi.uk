@@ -71,6 +71,14 @@ const ROUTES = {
   "/api/courses/runs/[x]/weeks/[x]/save": "the week editor's Save: the one write, sent whole when Save is pressed, never as anything is typed",
   "/api/courses/runs/[x]/weeks/[x]/lock":
     "one editor at a time (useWeekLock): taken as the page opens, kept alive, given back, read again while somebody else holds it; it holds the week and writes nothing of it",
+  "/api/courses/runs/[x]/weeks/[x]/ready":
+    "Mark as ready and Not ready, in the top bar (MarkAsReady): the one route that stores Ready, pressed by the person, never as anything is typed; it marks the week as stored (the press is off while anything is unsaved) and emails nobody",
+  "/api/courses/runs/[x]/weeks/[x]/owner":
+    "the week's owner, in the panel at rest (the Weeks tab's own WeekOwnerField, with onChosen): a setting of the week, chosen by the person, never anything typed on the page",
+  "/api/courses/runs/[x]/weeks/[x]/tell?save=[x]":
+    "who could be told about the Save just made, read when the person presses Tell people about it after a Save of a published week (the Weeks tab's own TellDialog); a read, nothing sent",
+  "/api/courses/runs/[x]/weeks/[x]/tell":
+    "telling people about the Save just made, only when the person chooses who in the Weeks tab's own TellDialog (Nobody to start): the one way the page emails anybody, never by itself",
 };
 
 /** Packages no module in the browser may import, under any name: the Firebase client and the Admin SDK. */
@@ -313,22 +321,36 @@ describe("the guard's own red cases", () => {
       assert.ok(problems.some((problem) => finds.test(problem)), `${what}: ${JSON.stringify(problems)}`);
     });
   }
-  test("the telling dialog and the Owner field, drawn from the page's own files, break no rule but the routes they call", () => {
-    // In memory, as the step that brings telling and the owner draws them: from the save notice and the week's menu.
-    const notice = "src/features/courses/weekEditor/SaveNotice.tsx";
-    const menu = "src/features/courses/weekEditor/WeekMenu.tsx";
-    const overrides = new Map([
-      [abs(notice), `import TellDialog from "@/features/applications/weeks/edit/TellDialog";\nexport const Tell = TellDialog;\n${read(notice)}`],
-      [abs(menu), `import { WeekOwnerField } from "@/features/applications/weeks/WeekOwnerField";\nexport const Owner = WeekOwnerField;\n${read(menu)}`],
-    ]);
-    const { problems, half } = findings(overrides);
+  // CHANGED ON PURPOSE: this case put the telling dialog and the Owner field in, in memory, as the step that
+  // brings them would draw them; that step draws them now (the save notice and the panel at rest), so the real
+  // page is read instead, and their routes are in ROUTES with why.
+  test("the telling dialog and the Owner field, drawn from the page's own files, reach nothing else of the Weeks tab's controls", () => {
+    const { problems, half } = findings();
     assert.ok(half.modules.has(abs("src/features/applications/weeks/edit/TellDialog.tsx")), "the dialog is reached");
     assert.ok(half.modules.has(abs("src/features/applications/weeks/WeekOwnerField.tsx")), "the field is reached");
     assert.ok(!half.modules.has(abs("src/features/applications/weeks/WeekControls.tsx")), "and nothing else of the Weeks tab's controls");
-    const others = problems.filter((problem) => !/, which is not a route the editor may call$/.test(problem));
-    assert.deepEqual(others, [], "only the routes they call, which that step lists in ROUTES");
-    assert.ok(problems.some((problem) => problem.includes("/tell?save=[x]")));
-    assert.ok(problems.some((problem) => problem.includes("/weeks/[x]/owner")));
+    assert.deepEqual(problems, []);
+  });
+  test("a route called from outside the editor's folder, by the telling dialog or the Owner field, and not listed, is found", () => {
+    // What the changed case above no longer proves on its own: a request made by a module of the Weeks tab that the
+    // page draws is read and held to ROUTES like the editor's own.
+    const tell = "src/features/applications/weeks/edit/TellDialog.tsx";
+    const owner = "src/features/applications/weeks/WeekOwnerField.tsx";
+    const overrides = new Map([
+      [abs(tell), read(tell).replace("/tell?save=${", "/told?save=${")],
+      [abs(owner), read(owner).replace("/owner`", "/owners`")],
+    ]);
+    for (const [file, text] of overrides) assert.notEqual(text, readFileSync(file, "utf8"), `the red case changed ${file}`);
+    const { problems } = findings(overrides);
+    assert.ok(problems.some((problem) => /TellDialog\.tsx: a request to \/api\/courses\/runs\/\[x\]\/weeks\/\[x\]\/told\?save=\[x\], which is not a route/.test(problem)), JSON.stringify(problems));
+    assert.ok(problems.some((problem) => /WeekOwnerField\.tsx: a request to \/api\/courses\/runs\/\[x\]\/weeks\/\[x\]\/owners, which is not a route/.test(problem)), JSON.stringify(problems));
+  });
+  test("the Ready press calling a route not listed is found", () => {
+    const ready = "src/features/courses/weekEditor/MarkAsReady.tsx";
+    const text = read(ready).replace("/ready`, {", "/progress`, {");
+    assert.notEqual(text, read(ready), "the red case changed the module");
+    const { problems } = findings(new Map([[abs(ready), text]]));
+    assert.ok(problems.some((problem) => /MarkAsReady\.tsx: a request to \/api\/courses\/runs\/\[x\]\/weeks\/\[x\]\/progress, which is not a route/.test(problem)), JSON.stringify(problems));
   });
   test("a module listed as marking the history that no longer does is found", () => {
     const guard = "src/features/courses/weekEditor/backGuard.ts";

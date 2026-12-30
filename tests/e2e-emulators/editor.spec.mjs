@@ -2,10 +2,23 @@
  * THE WEEK EDITOR: an intake's lead opens a week from "Edit" on the intake's
  * Weeks tab, retitles a section in place, saves, reads "Saved at", reloads,
  * and finds the new title stored; then types again and presses the browser's
- * Back, is asked first, stays, and finds the typing kept. Last, on a second
+ * Back, is asked first, stays, and finds the typing kept. Then, on a second
  * page, the lead sees the same week as a participant: its list of sections
  * draws one form of each row, the one for the width, with the site's own
- * stylesheet, and a screen reader is given each row's line once.
+ * stylesheet, and a screen reader is given each row's line once. Back on the
+ * editor, the lead sets section 1's Due in This week's panel, a reading's
+ * minutes and its note (typed through the words slot) in its panel and a
+ * second question on the reflection typed in place, saves, and after a reload
+ * finds the note drawn again; types a section's opening words, makes one of
+ * them bold and a link from the text toolbar, and saves; types a title of its
+ * own into section 1, adds a section from the rail, titles it, moves it up
+ * with its menu, takes a reading out with its block's menu, and saves; and
+ * finds each stored as it was set. Each of those steps
+ * stands on what it finds on the page and what it sets up itself, never on a
+ * title another step typed. Last, a step that stands alone (a week and a page
+ * of its own, the week put back as it found it): Mark as ready off while the
+ * week lacks minutes, then, with its minutes written on the stored week and
+ * the page read again, the week marked ready, which publishes it.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -29,6 +42,8 @@ const EDITOR = `/edit/${RUN.policy}/weeks/w01`;
  * the week: typing from then on reaches the page's own store.
  */
 const LOCK = `/api/courses/runs/${RUN.policy}/weeks/w01/lock`;
+/** The one route that stores Ready, pressed from the top bar. */
+const READY = `/api/courses/runs/${RUN.policy}/weeks/w01/ready`;
 const WEEK_PATH = `courseRuns/${RUN.policy}/weeks/w01`;
 /** The same week as a participant reads it, seen by its lead. */
 const SEE_AS_WEEK = `/see-as/${RUN.policy}/participant/weeks/1`;
@@ -36,6 +51,14 @@ const SECTIONS_NAV = 'nav[aria-label="This week’s sections"]';
 const SECTION = "Two short readings";
 const RETITLED = "Two short readings, slowly";
 const TYPED_AGAIN = "Two short readings, then a third";
+const SECOND_QUESTION = "What would you check first?";
+const LINKED = "https://example.org/both";
+const ADDED = "A section added on the page";
+/** The label of a reading's note in its panel, the one line typed through the words slot. */
+const NOTE_FIELD = "A note under it";
+const NOTE = "Skim the second half";
+/** The title the moves step types into section 1 itself, not saved before its own Save. */
+const MOVED_ROUND = "Two short readings, one taken out";
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -71,6 +94,24 @@ function weekOne() {
         time: "",
         framing: [],
         blocks: [{ id: "rs-ed1", type: "reflection", prompts: [{ id: "rp-ed1", text: "What would change your mind?" }] }],
+      },
+    ],
+  };
+}
+
+/** A week of one section with one reading that takes time, its minutes given or not: the Ready step's own week. */
+function readyWeek(minutes) {
+  return {
+    ...weekOne(),
+    title: "A made-up week to mark ready",
+    blocks: [
+      {
+        id: "pt-rd1",
+        type: "part",
+        title: "One short reading",
+        time: "",
+        framing: [],
+        blocks: [{ ...source("src-rd1", "A made-up piece to read", "https://example.com/ready"), minutes }],
       },
     ],
   };
@@ -178,6 +219,157 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         }
       } finally {
         await view.close();
+      }
+    });
+
+    await step(STEPS.editor[5], async () => {
+      const rail = page.getByRole("navigation", { name: "What is in week 1" });
+      const panel = page.getByRole("complementary", { name: "Settings" });
+      // This week's panel: section 1's Due, named by its number and its title as typed (read off the page here, so
+      // the step stands on whatever title it finds).
+      const title = await sectionTitle(page).inputValue();
+      await rail.getByRole("button", { name: /^This week/ }).click();
+      const due = panel.getByRole("radiogroup", { name: `1. ${title}` });
+      await due.waitFor({ timeout: WAIT });
+      await due.getByRole("radio", { name: "At the session" }).click();
+      assert.equal(await due.getByRole("radio", { name: "At the session" }).getAttribute("aria-checked"), "true");
+      // A reading's minutes, in its panel.
+      await rail.getByRole("button", { name: /A first made-up piece/ }).click();
+      const minutes = panel.getByLabel("Minutes", { exact: true });
+      await minutes.waitFor({ timeout: WAIT });
+      await minutes.fill("20");
+      // Its note, one line typed through the words slot itself in the panel.
+      const note = panel.getByRole("textbox", { name: NOTE_FIELD, exact: true });
+      await note.click();
+      await page.keyboard.type(NOTE);
+      await note.filter({ hasText: NOTE }).waitFor({ timeout: WAIT });
+      // A second question on the reflection, typed where a participant reads it.
+      await rail.getByRole("button", { name: /What would change your mind/ }).click();
+      await panel.getByRole("radiogroup", { name: "Questions" }).getByRole("radio", { name: "Two" }).click();
+      const second = page.getByRole("textbox", { name: "Reflection question 2" });
+      await second.waitFor({ timeout: WAIT });
+      await second.fill(SECOND_QUESTION);
+      const before = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.equal(before.blocks.find((block) => block.id === "pt-ed1").due ?? null, null, "nothing set is stored before Save");
+      assert.deepEqual(before.blocks.find((block) => block.id === "pt-ed1").blocks.find((block) => block.id === "src-ed1").note, [], "nor the note");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+      const stored = (await seedDb().doc(WEEK_PATH).get()).data();
+      const section = stored.blocks.find((block) => block.id === "pt-ed1");
+      assert.equal(section.due, "atSession");
+      const reading = section.blocks.find((block) => block.id === "src-ed1");
+      assert.equal(reading.minutes, 20);
+      assert.equal(reading.time, "About 20 minutes", "the time in words the Save writes from the minutes");
+      assert.deepEqual(reading.note, [{ text: NOTE }], "the note stored as one line of the week's own words");
+      const reflection = stored.blocks.find((block) => block.id === "pt-ed2").blocks.find((block) => block.id === "rs-ed1");
+      assert.deepEqual(
+        reflection.prompts.map((prompt) => prompt.text),
+        ["What would change your mind?", SECOND_QUESTION],
+      );
+      assert.equal(reflection.prompts[0].id, "rp-ed1", "the first question keeps its id");
+      // After a reload the note is drawn under the reading on the page, and read back into its field in the panel.
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await sectionTitle(page).waitFor({ timeout: WAIT });
+      await page.locator("#editor-block-src-ed1").getByText(NOTE, { exact: true }).waitFor({ timeout: WAIT });
+      await rail.getByRole("button", { name: /A first made-up piece/ }).click();
+      await panel.getByRole("textbox", { name: NOTE_FIELD, exact: true }).filter({ hasText: NOTE }).waitFor({ timeout: WAIT });
+    });
+
+    await step(STEPS.editor[6], async () => {
+      // Section 1's opening words: nothing written yet, typed where they stand.
+      const framing = page.getByRole("textbox", { name: "Section 1’s opening words" });
+      await framing.waitFor({ timeout: WAIT });
+      await framing.click();
+      await page.keyboard.type("Read both");
+      for (let i = 0; i < "both".length; i += 1) await page.keyboard.press("Shift+ArrowLeft");
+      // The text toolbar over the words being typed: a press keeps the words chosen.
+      const toolbar = page.getByRole("toolbar", { name: "Text" });
+      await toolbar.getByRole("button", { name: "Bold", exact: true }).click();
+      await framing.locator("strong", { hasText: "both" }).waitFor({ timeout: WAIT });
+      await toolbar.getByRole("button", { name: "Link", exact: true }).click();
+      const link = page.getByRole("dialog", { name: "Link" });
+      await link.waitFor({ timeout: WAIT });
+      await link.getByRole("textbox", { name: "Link" }).fill(LINKED);
+      await page.keyboard.press("Enter");
+      // The words carry the link once it is set (the box closes with it).
+      await framing.locator(`a[href="${LINKED}"]`).waitFor({ timeout: WAIT });
+      const before = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.deepEqual(before.blocks.find((block) => block.id === "pt-ed1").framing, [], "nothing typed is stored before Save");
+      const saved = page.waitForResponse((res) => new URL(res.url()).pathname.endsWith("/weeks/w01/save") && res.request().method() === "PUT", { timeout: WAIT });
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      assert.equal((await saved).status(), 200);
+      const stored = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.deepEqual(stored.blocks.find((block) => block.id === "pt-ed1").framing, [
+        { type: "p", runs: [{ text: "Read " }, { text: "both", bold: true, href: LINKED }] },
+      ]);
+      // After a reload the words read with their marks, as the member's page draws them.
+      await page.reload({ waitUntil: "domcontentloaded" });
+      const again = page.getByRole("textbox", { name: "Section 1’s opening words" });
+      await again.waitFor({ timeout: WAIT });
+      await again.locator("strong", { hasText: "both" }).waitFor({ timeout: WAIT });
+      assert.equal(await again.locator(`a[href="${LINKED}"]`).count(), 1);
+    });
+
+    await step(STEPS.editor[7], async () => {
+      // A title of this step's own typed into section 1 and not saved: the Save of the moves below carries it too.
+      // The seeded week's two sections and its second reading are what it moves round.
+      await sectionTitle(page).fill(MOVED_ROUND);
+      await page.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+      await page.getByRole("button", { name: "Add a section", exact: true }).click();
+      const added = page.getByRole("textbox", { name: "Section 3’s title" });
+      await added.waitFor({ timeout: WAIT });
+      await added.fill(ADDED);
+      // The new section is chosen, so its menu is the one shown.
+      await page.getByRole("button", { name: "More for this section", exact: true }).click();
+      await page.getByRole("button", { name: "Move up", exact: true }).click();
+      assert.equal(await page.getByRole("textbox", { name: "Section 2’s title" }).inputValue(), ADDED, "moved up among the sections");
+      // A reading is chosen from the keyboard, by the press its frame holds (a click on the card could land on its link); its menu takes it out.
+      await page.getByRole("button", { name: "Choose Reading: A second made-up piece", exact: true }).press("Enter");
+      await page.getByRole("button", { name: "More for this block", exact: true }).click();
+      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      // Gone from the page, found by its frame's own id (the block's id in it), which no press changes.
+      await page.locator("#editor-block-src-ed2").waitFor({ state: "detached", timeout: WAIT });
+      const before = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.equal(before.blocks.filter((block) => block.type === "part").length, 2, "nothing is stored before Save");
+      assert.notEqual(before.blocks.find((block) => block.id === "pt-ed1").title, MOVED_ROUND, "nor the title typed");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+      const stored = (await seedDb().doc(WEEK_PATH).get()).data();
+      const parts = stored.blocks.filter((block) => block.type === "part");
+      assert.deepEqual(parts.map((part) => part.title), [MOVED_ROUND, ADDED, "Think it over"]);
+      assert.deepEqual(parts[0].blocks.map((block) => block.id), ["src-ed1"], "the reading taken out is not in the week");
+    });
+
+    await step(STEPS.editor[8], async () => {
+      // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
+      // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
+      // alone), and puts the week back as it found it at the end, whatever happened.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      try {
+        await seedDb().doc(WEEK_PATH).set(readyWeek(null));
+        const mark = own.getByRole("button", { name: "Mark as ready", exact: true });
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        await opened;
+        await own.getByText("Before it can be ready", { exact: true }).waitFor({ timeout: WAIT });
+        await own.getByText("Section 1 has no minutes", { exact: true }).waitFor({ timeout: WAIT });
+        assert.equal(await mark.isDisabled(), true, "off while the week lacks anything");
+        // The minutes written on the stored week, as the blocks' own panels will write them, and the page read again.
+        await seedDb().doc(WEEK_PATH).set(readyWeek(15));
+        await own.reload({ waitUntil: "domcontentloaded" });
+        // Nothing missing and nothing typed: the press is on.
+        await own.getByRole("button", { name: "Mark as ready", exact: true, disabled: false }).waitFor({ timeout: WAIT });
+        const marked = own.waitForResponse((res) => new URL(res.url()).pathname === READY && res.request().method() === "PUT", { timeout: WAIT });
+        await mark.click();
+        assert.equal((await marked).status(), 200, "marked through the route");
+        await own.getByRole("button", { name: "Not ready", exact: true }).waitFor({ timeout: WAIT });
+        const after = (await seedDb().doc(WEEK_PATH).get()).data();
+        assert.equal(after.ready, true);
+        assert.equal(after.published, true, "and published with it");
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
       }
     });
   } finally {

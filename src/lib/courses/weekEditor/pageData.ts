@@ -47,6 +47,10 @@ export type WeekEditorData = {
   publicPage: PublicPageFacts;
   /** The most a title may hold: the week's, and a section's. */
   limits: { weekTitle: number; sectionTitle: number };
+  /** The course's time for work due the day before a session ("12:00"), or null: what "Copy as Markdown" writes, as the paste's own copy does. */
+  dayBeforeTime: string | null;
+  /** Whether this copy of the site is not the live site (`isTestCopy`), decided on the server: the editor's one staff line about it. */
+  testCopy: boolean;
 };
 
 /** Nobody has done anything with a block. */

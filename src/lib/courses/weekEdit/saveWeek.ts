@@ -15,6 +15,7 @@ import {
   type IdPrefix,
   type ItemKind,
   type SourceBlock,
+  type SourceKind,
   type WeekBlock,
 } from "../weekBlocks/model";
 import { timesWorkedOut } from "../weekBlocks/paste";
@@ -279,20 +280,30 @@ function prefixFor(kind: ItemKind): IdPrefix {
   return (ID_PREFIX as Record<string, IdPrefix>)[key] ?? ID_PREFIX.text;
 }
 
-/** This Save's blocks with every id settled, what was given a new id and why; or the reading's question unanswered. */
-export type SettledIds = { ok: true; blocks: unknown[]; reminted: ReMinted[] } | { ok: false; error: string };
+/** A reading whose link changed with no word on which reading it is, that people have done something with: what the Save asks about. */
+export type SayWhich = { blockId: string; sourceKind: SourceKind; label: string; people: number };
+
+/** This Save's blocks with every id settled, what was given a new id and why; or the reading's question unanswered (with the readings it asks about, when counted). */
+export type SettledIds = { ok: true; blocks: unknown[]; reminted: ReMinted[] } | { ok: false; error: string; sayWhich?: SayWhich[] };
 
 /**
  * Settle the ids of the blocks a Save sends against the week as stored: an id
  * is kept only when the week holds it now, for the same kind of thing. See
  * the module's comment, parts 2 and 3. `mint` makes a fresh id; tests pass
  * their own.
+ *
+ * A reading whose link changed with no word on which reading it is: with
+ * `heldOn` (how many people have ticked, rated or written a note on an id
+ * now), it is kept as the same reading when nobody has, and asked about,
+ * every such reading at once, when anybody has (`sayWhich`); without it, the
+ * Save is refused until it says.
  */
 export function settleIds(
   sent: readonly unknown[],
   stored: readonly WeekBlock[],
   readings: ReadonlyMap<string, ReadingChoice>,
   mint: (prefix: IdPrefix) => string = newWeekItemId,
+  heldOn: ((id: string) => number) | null = null,
 ): SettledIds {
   const blocks = structuredClone(sent) as unknown[];
   const storedKinds = new Map(weekItems(stored).map((item) => [item.id, item.kind] as const));
@@ -308,6 +319,7 @@ export function settleIds(
   const used = new Set<string>();
   const renamed = new Map<string, string>();
   const reminted: ReMinted[] = [];
+  const sayWhich: SayWhich[] = [];
   for (const { holder, kind, at } of holders) {
     const wanted = holder.id;
     let why: ReMintReason | null = null;
@@ -320,7 +332,12 @@ export function settleIds(
       const before = storedSources.get(wanted) as SourceBlock;
       if (linkChanged(before, { url: safeSourceUrl(holder.url) ?? "" })) {
         const choice = readings.get(wanted);
-        if (!choice) return { ok: false, error: EDIT_REFUSAL.sayWhichReading };
+        if (!choice) {
+          if (heldOn === null) return { ok: false, error: EDIT_REFUSAL.sayWhichReading };
+          // Nobody has done anything with it now: kept as the same reading. Anybody has: asked, below.
+          const people = heldOn(wanted);
+          if (people > 0) sayWhich.push({ blockId: wanted, sourceKind: before.kind, label: before.title, people });
+        }
         if (choice === "different") why = "differentReading";
       }
     }
@@ -336,6 +353,7 @@ export function settleIds(
     if (from !== null && why !== "repeated" && sentTimes.get(from) === 1) renamed.set(from, fresh);
     reminted.push({ at, from, to: fresh, why, kind });
   }
+  if (sayWhich.length > 0) return { ok: false, error: SAVE_WORDS.sayWhich(sayWhich), sayWhich };
   followRenamed(blocks, renamed);
   return { ok: true, blocks, reminted };
 }

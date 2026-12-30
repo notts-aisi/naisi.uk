@@ -1,0 +1,141 @@
+/* Words typed where they stand (`ProseSlot.tsx`): the member page's own
+   classes draw the words; these add the states of typing. */
+.slot {
+  position: relative;
+  min-width: 0;
+}
+
+/* The words' box: drawn as the page draws them, with room for the ground
+   that shows while they are being typed. */
+.words {
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+
+.words:hover {
+  border-color: var(--color-border);
+}
+
+/* Words being typed: a darker ground, the caret, and the site's focus ring. */
+.words:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  background: var(--color-bg);
+  box-shadow: var(--focus-ring);
+}
+
+.held .words,
+.held .words:hover {
+  border-color: transparent;
+  cursor: default;
+}
+
+.lineWords {
+  display: block;
+  min-height: 2.75rem;
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+}
+
+/* Nothing written yet: a quiet box that says what to write. */
+.empty .words {
+  min-height: 5.5rem;
+  margin: 0;
+  padding: 0.875rem 1rem;
+  border: 1px dashed var(--color-control-border);
+  background: var(--color-bg);
+}
+
+.empty.lineSlot .words {
+  min-height: 2.75rem;
+  padding: 0.6rem 1rem;
+}
+
+.asks,
+.asksOver {
+  color: var(--color-text-muted);
+}
+
+.asksOver {
+  position: absolute;
+  top: calc(0.875rem + 1px);
+  left: calc(1rem + 1px);
+  right: 1rem;
+  pointer-events: none;
+}
+
+.lineSlot .asksOver {
+  top: calc(0.6rem + 1px);
+}
+
+/* A change the field did not take, said at that moment: its words and the
+   warning's colour. Empty, it takes no room. */
+.notTaken {
+  margin: var(--space-1) 0 0;
+  color: var(--color-warning);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.notTaken:empty {
+  margin: 0;
+}
+
+/* The toolbar floats over the words, above them, so nothing moves. */
+.tools {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: -8px;
+  z-index: 5;
+}
+
+.content {
+  min-width: 0;
+}
+
+/* A table typed in place reads as the member's table, and scrolls sideways
+   inside its own box when it is wider than the page. */
+.words :global(.tableWrapper) {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.words table {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.words th,
+.words td {
+  min-width: 8rem;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.words th {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.words th p,
+.words td p {
+  margin: 0;
+}
+
+@media (max-width: 48rem) {
+  .tools {
+    left: 0;
+  }
+
+  .words {
+    min-height: 2.75rem;
+  }
+}

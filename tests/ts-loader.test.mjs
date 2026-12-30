@@ -266,9 +266,31 @@ const USERS = new Map([
     "renders the link an applicant gave to HTML, a .tsx component, to show a stored http address gets no button on a per-course screen",
   ],
   [
+    "week-editor-words.test.mjs",
+    "loads the converter between a week's words and the text editor's document and the editor's extensions (.ts), and " +
+      "renders a Text's drawing and its panel (.tsx), with their stylesheets and Next's link stubbed, beside the Weeks tab " +
+      "world's loader for the Save",
+  ],
+  [
+    "week-editor-words-guard.test.mjs",
+    "runs the converter and the reader of weeks (.ts modules) over every week the tree's fixtures build, the Markdown " +
+      "paste among them; only `server-only` is stubbed",
+  ],
+  [
     "answers-plain-text.test.mjs",
     "renders the answer renderer, the link an applicant gave and the format hint, .tsx components, to HTML over " +
       "tables of hostile answers, with their stylesheets stubbed",
+  ],
+  [
+    "week-editor-sections-and-readings.test.mjs",
+    "besides the Weeks tab world's loader, it loads the week editor's panel and the section, reading and reflection " +
+      "kinds (.tsx) on their own with React's hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link, the browser's " +
+      "database and every stylesheet stood in, so each form is pressed and typed into over the page's own store",
+  ],
+  [
+    "week-editor-kind-fields.test.mjs",
+    "loads the week editor's list of kinds (kindList.ts, which reaches every kind's and panel's .tsx) with Next's link and " +
+      "navigation, the browser's database and every stylesheet stood in, to ask `kindHasForm` which kinds have a form",
   ],
   [
     "answers-question-maths.test.mjs",
@@ -1797,6 +1819,12 @@ const USERS = new Map([
       "stylesheet stood in, so a box is typed in, a reading ticked, an answer sent and a task finished by the page's own handlers",
   ],
   [
+    "week-editor-ready.test.mjs",
+    "besides the Weeks tab world's loader, it loads the week editor's page (.tsx) on its own with React's hooks drawn by " +
+      "hand (tests/lib/handRenderer.mjs), Next's link and navigation, the kit's dialog and every stylesheet stood in, so the " +
+      "page marks the week ready, chooses its owner, copies the week and offers to tell people through the real routes",
+  ],
+  [
     "course-week-save-stores.test.mjs",
     "loads the week editor's Save table of stores (stillShown.ts) and the week plan's lists of stores (kept.ts), .ts " +
       "modules, to hold the table to every store the tree keeps a week's rows in; only `server-only` is stubbed",
@@ -1806,6 +1834,12 @@ const USERS = new Map([
     "besides the Weeks tab world's loader, it loads the week editor's page (.tsx) on its own with React's hooks drawn by " +
       "hand (tests/lib/handRenderer.mjs), Next's link and navigation, the kit's dialog and every stylesheet stood in, so the " +
       "page takes the week's lock, is typed in and saves through the real routes",
+  ],
+  [
+    "week-editor-adding-and-moving.test.mjs",
+    "runs the week editor's moves (.ts) over every week fixture, reads the kinds' own list (.tsx, every stylesheet and " +
+      "Next's link stood in), and draws the add line, the block's menu and the rail's foot (.tsx) with React's hooks drawn " +
+      "by hand, to press them",
   ],
 ]);
 

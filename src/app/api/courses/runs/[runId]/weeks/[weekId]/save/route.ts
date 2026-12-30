@@ -19,6 +19,7 @@ import {
   takeOutOf,
   titleAndSummary,
   waitsForYes,
+  type SayWhich,
   type TakeOut,
 } from "@/lib/courses/weekEdit/saveWeek";
 import { answersReshapedBy, writtenAnswerReshaped } from "@/lib/courses/weekEdit/stillShown";
@@ -64,10 +65,14 @@ import type { CourseWeekDoc } from "@/lib/firestore/courses";
  *  - a week with a page not written as blocks that holds the older kind of
  *    content (400, the Change panel's sentence: paste it instead), which a
  *    Save would hide;
- *  - a title, a summary or blocks that cannot be stored as sent, a changed
- *    link that does not say which reading it is, facilitator material, an
- *    answer's own due changed where its section sets one, a This week brought
- *    onto a week with sections (400);
+ *  - a title, a summary or blocks that cannot be stored as sent, facilitator
+ *    material, an answer's own due changed where its section sets one, a This
+ *    week brought onto a week with sections (400);
+ *  - a reading whose link changed, sent without saying which reading it is,
+ *    that anybody has ticked, rated or written a note on by now (409, the
+ *    sentence and each such reading with how many people, never who, as
+ *    `sayWhich`): the page asks which it is and sends the Save again with the
+ *    answer. With nobody on it, the Save keeps it as the same reading;
  *  - what a written answer somebody has sent is due by changed, its own due
  *    or its section's, a move into a section with another Due included
  *    (`dueLockedChanges`, the one check every writer of a week asks), and a
@@ -133,6 +138,19 @@ function asked(takeOut: TakeOut, error: string) {
       confirm: takeOut.confirm,
       takeOut: SAVE_WORDS.takeOut(takeOut.rows.length),
       keep: SAVE_WORDS.keep(takeOut.rows.length),
+    },
+    { status: 409 },
+  );
+}
+
+/** The reading's question, in the one question's shape: the sentence, each reading with how many people (never who), the total. */
+function askedWhich(error: string, rows: readonly SayWhich[]) {
+  return NextResponse.json(
+    {
+      error,
+      question: error,
+      sayWhich: rows.map((row) => ({ blockId: row.blockId, type: "source", label: row.label, people: row.people })),
+      total: rows.reduce((sum, row) => sum + row.people, 0),
     },
     { status: 409 },
   );
@@ -206,7 +224,9 @@ export async function PUT(req: Request, ctx: Params) {
 
   // What the Save would store, its ids settled against the week as stored.
   const [{ work, held }, reach] = await Promise.all([readSaveWork(db, runId, weekId, stored), readWeekReach(db, runId, weekId)]);
-  const settled = settleIds(body.blocks, stored, body.readings);
+  // A reading whose link changed with no word on which it is: kept as the same when nobody has a tick, a rating or a note on it now, asked about when anybody has.
+  const settled = settleIds(body.blocks, stored, body.readings, undefined, (id) => held.byId.get(id)?.size ?? 0);
+  if (!settled.ok && settled.sayWhich) return askedWhich(settled.error, settled.sayWhich);
   if (!settled.ok) return NextResponse.json({ error: settled.error }, { status: 400 });
   // Read, then settled against the week as stored: the question, the due check and the mark are all worked out on what will be stored.
   const read = readSentWeek(settled.blocks, storedOrNone, { weekNumber: loaded.weekNumber, title: settings.title });

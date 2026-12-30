@@ -1,0 +1,19 @@
+/* A choice that is off: it cannot be pressed, and reads quieter. The line
+   under the group says why. */
+.opt:disabled {
+  cursor: not-allowed;
+}
+
+.off {
+  color: var(--color-text-muted);
+}
+
+.off:hover {
+  background: none;
+}
+
+@media (max-width: 48rem) {
+  .opt {
+    min-height: 2.75rem;
+  }
+}
