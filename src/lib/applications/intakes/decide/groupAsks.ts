@@ -351,9 +351,24 @@ async function moveHeld(
   // ONE email, to the person, once the move is written: a failed send never undoes it.
   const email = facts.person.email;
   const first = meetingFromOf(at.run, at.to, now);
-  // From week 2 on, the group joined is told whatever became of the person's own email (see the end).
+  // WHERE THIS MOVE LEFT THE SEAT: active, a learner's, in the group it moved them to, settled there by this move's own
+  // acceptance, and still told about the group the move left it told about. Somebody who moved them again in the
+  // seconds since (the People tab, which tells by its own emails), took them off or put them back left it elsewhere.
+  const toldLeft = at.place.toldGroupId ?? at.from.id;
+  const whereTheMoveLeftIt = (seat: ReturnType<typeof normalizeCourseEnrolment>): boolean => {
+    const settledHere = seat.groupAcceptedAt instanceof Date && seat.groupAcceptedAt.getTime() === now.getTime() && seat.groupAcceptedGroupId === at.to.id;
+    return seat.role === "learner" && seat.status === "active" && seat.groupId === at.to.id && settledHere && seat.toldGroupId === toldLeft;
+  };
+  // From week 2 on, the group joined is told whatever became of the person's own email (see the end), but only while
+  // the seat is still where this move left it, read again first: never a group they are no longer in. A read that
+  // fails keeps the telling, as the stamp's own transaction does.
   const tellJoinedIfBegun = async () => {
-    if (!noSessionBegun(at.run, at.to, weekNumber, new Date())) await tellGroupJoined(db, actor, ask, facts, at.to, weekNumber, first?.dateKey ?? "", now);
+    if (noSessionBegun(at.run, at.to, weekNumber, new Date())) return;
+    const still = await seatRef
+      .get()
+      .then((snap) => snap.exists && whereTheMoveLeftIt(normalizeCourseEnrolment(snap.id, snap.data() ?? {})))
+      .catch(() => true);
+    if (still) await tellGroupJoined(db, actor, ask, facts, at.to, weekNumber, first?.dateKey ?? "", now);
   };
   if (!email) {
     await tellJoinedIfBegun();
@@ -391,15 +406,12 @@ async function moveHeld(
   // to, settled there by this move's own acceptance, and told about the group the move left it told about). Somebody
   // who moved them again in the seconds since (the People tab, which tells by its own emails), took them off or put
   // them back is not written over: what is stored then is that writer's, and so is what the next Send groups owes.
-  const toldLeft = at.place.toldGroupId ?? at.from.id;
   let stillTheMoves = true;
   try {
     stillTheMoves = await db.runTransaction(async (tx) => {
       const snap = await tx.get(seatRef);
       if (!snap.exists) return false;
-      const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
-      const settledHere = seat.groupAcceptedAt instanceof Date && seat.groupAcceptedAt.getTime() === now.getTime() && seat.groupAcceptedGroupId === at.to.id;
-      if (seat.role !== "learner" || seat.status !== "active" || seat.groupId !== at.to.id || !settledHere || seat.toldGroupId !== toldLeft) return false;
+      if (!whereTheMoveLeftIt(normalizeCourseEnrolment(snap.id, snap.data() ?? {}))) return false;
       tx.update(seatRef, {
         toldGroupId: at.to.id,
         ...(restamp ? { allocatedEmailAt: FieldValue.serverTimestamp(), allocatedEmailDelivery: delivery } : {}),

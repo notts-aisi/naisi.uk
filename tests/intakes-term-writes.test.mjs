@@ -319,7 +319,7 @@ const WRITERS = {
   // ADDED (December 2026): "Send me a test" in a group Remind's dialog, recorded on the run's test record.
   "src/lib/applications/intakes/decide/groupRemind.ts#recordReminderTest": {
     asks: false,
-    why: "records a test of a group reminder that reached its sender, by merge on the run's Send groups test record (the group email's words only, with its kind and run); it runs only after testGroupReminder's transaction read the term and refused with termRefusesWrites of it, and writes nothing of a person",
+    why: "records a test of a group reminder that reached its sender, by merge on the run's Send groups test record (the group email's words, with its kind and run, and who sent the test and when: the presser's own account id, never the person reminded); it runs only after testGroupReminder's transaction read the term and refused with termRefusesWrites of it",
   },
   "src/lib/applications/intakes/decide/groupRemind.ts#letClaimGo": {
     asks: false,

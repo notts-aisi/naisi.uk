@@ -1185,7 +1185,9 @@ describe("20. \"Sending this accepts your place\" is for somebody asking straigh
     assert.deepEqual([again.state, again.fromOffer], ["ask", false]);
   });
 
-  test("somebody staff seated in another group, whom Send groups then asked, reads their group's page", async () => {
+  test("somebody staff seated in another group, whom Send groups then asked, reads their group's page", async (context) => {
+    // The suite's own day, never the machine's clock: the reply below goes through the reply route.
+    context.mock.timers.enable({ apis: ["Date"], now: LATER });
     await offeredInA("tess", { replyBy: REPLY_LATER });
     world.db.seed(seatPath("bea"), { runId: RUN.agiSpring, courseId: read(runPath()).courseId, uid: "bea", groupId: OTHER_GROUP, status: "active", role: "learner" });
     assert.equal((await reply("bea", { answer: "coming" })).status, 200);

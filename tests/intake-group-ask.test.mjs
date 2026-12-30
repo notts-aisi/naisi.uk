@@ -1114,9 +1114,11 @@ describe("12. a week-2 move to the group somebody asked for, as each group's reg
     (await (await register).loadRegisterMembers(world.db, SPRING, groupId, { isAdmin: false, staff }, week)).members.map((member) => member.uid);
 
   /** Thu 18 Feb: both groups met in week 1; Ola, asked in Group Mon, is moved to Group Wed from week 2 and settled there. */
-  async function settled({ email } = {}) {
+  async function settled({ email, fate } = {}) {
     mock.timers.setTime(at("2027-02-18T10:00:00Z").getTime());
     fresh();
+    // What becomes of each email from here on (a fresh world forgets any set before it).
+    if (fate) world.mailFate = fate;
     world.db.poke(`courseGroups/${G.wed}`, { facilitatorUids: ["lloyd"] });
     if (email !== undefined) world.db.poke("users/ola", { email });
     assert.equal((await ask()).status, 200);
@@ -1147,6 +1149,27 @@ describe("12. a week-2 move to the group somebody asked for, as each group's reg
       assert.deepEqual([got.status, got.body.emailed], [200, "no-address"]);
       assert.deepEqual(world.mail.map((mail) => [mail.to, mail.subject]), [[CAST.lloyd.email, "Ola joins Group Wed from week 2"]]);
     } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+
+  test("when Ola's own email fails, the group joined is still told, once; moved on in the seconds since, it is told nothing", async () => {
+    try {
+      const got = await settled({ fate: (args) => (args.to === "ola@example.com" ? "fail" : "sent") });
+      assert.deepEqual([got.status, got.body.emailed], [200, "failed"]);
+      assert.deepEqual(world.mail.filter((mail) => mail.to !== "ola@example.com").map((mail) => [mail.to, mail.subject]), [[CAST.lloyd.email, "Ola joins Group Wed from week 2"]]);
+      // The same, with somebody moving Ola on (the People tab, back to Group Mon) while the email was going.
+      const again = await settled({
+        fate: (args) => {
+          if (args.to !== "ola@example.com") return "sent";
+          world.db.poke(`courseEnrolments/${SPRING}__ola`, { groupId: G.mon, toldGroupId: G.mon });
+          return "fail";
+        },
+      });
+      assert.deepEqual([again.status, again.body.emailed], [200, "failed"]);
+      assert.deepEqual(world.mail.filter((mail) => mail.to !== "ola@example.com").map((mail) => mail.to), [], "Group Wed was told of somebody no longer in it");
+    } finally {
+      world.mailFate = null;
       mock.timers.setTime(NOW.getTime());
     }
   });
