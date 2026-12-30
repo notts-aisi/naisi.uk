@@ -2758,12 +2758,11 @@ and says there is no programme here for an intake. That includes Times,
 Publish and asking somebody to facilitate: they read who holds a place from
 the combined form's applications after decision day, and a per-course term has
 neither. It includes the Surveys tab's Check-ins (and its Overview draws
-nothing for an intake, sending it on to Before): a week of check-ins shows to
-the lead only once the `surveys-check-in-weeks` job has fixed it, and that job
-reads the combined forms alone; and no check-in can be opened on an intake's
-run (`src/lib/surveys/checkIns/open.ts` takes the programme's name from the
-combined form). No survey can be made for an intake either
-(`src/lib/surveys/create.ts`). The public pages read one through one reader
+nothing for an intake, sending it on to Before), though a check-in opens on
+an intake's run as on a programme's, the `surveys-check-in-weeks` job fixes
+its weeks, and an admin makes and sends an intake's surveys from New survey
+(docs/surveys.md, "Stages and pairs" and "Check-ins at the end of a
+session"). The public pages read one through one reader
 (see "What the public sees" below), and `/apply/<termId>` is not found.
 
 **Which hub pages open for an intake, and the ways between them.** One list

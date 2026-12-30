@@ -902,7 +902,7 @@ switching it on never mails the people of every recent event at once.
 "Check-in weeks for programme leads" on Site status. A programme's lead reads
 the check-ins at the end of its groups' sessions a week at a time, and a
 week's check-ins are fixed when it first shows: on every tick this job looks at
-every run exactly one programme names, and for each week that is whole (every
+every run exactly one programme or intake names, on a term of either kind, and for each week that is whole (every
 session of it that can have a check-in is past its check-in time, and none of
 its check-ins is open), has begun and is not fixed yet, it records which
 check-ins the week has. The lead's Check-ins view and the Overview read only
