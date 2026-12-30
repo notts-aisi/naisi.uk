@@ -1061,7 +1061,7 @@ const TWO = [{ uid: "tess", firstName: "Tess" }, { uid: "odile", firstName: "Odi
 describe("9. every lead is named in the lines the review found naming one, and a lead reading them is \"you\"", () => {
   test("the helper: \"you\" first to a lead, every other lead after; an admin reads every lead; two who share a name are two", () => {
     assert.deepEqual(names.leadsSaidTo([TWO[0]], "tess"), ["you"], "one lead, reading: as before");
-    assert.deepEqual(names.leadsSaidTo([TWO[0]], "zach"), ["Tess"], "one lead, an admin reading: as before");
+    assert.deepEqual(names.leadsSaidTo([TWO[0]], "an-admin"), ["Tess"], "one lead, an admin reading: as before");
     assert.deepEqual(names.leadsSaidTo(TWO, "odile"), ["you", "Tess"]);
     assert.deepEqual(names.leadsSaidTo(TWO, null), ["Tess", "Odile"]);
     assert.deepEqual(names.leadsSaidTo([], "tess"), []);
@@ -1078,7 +1078,7 @@ describe("9. every lead is named in the lines the review found naming one, and a
     const lead = "Week 3 isn’t published yet, so nobody was emailed.";
     assert.equal(words({ uid: "claudia", isAdmin: false }, [TWO[0]]), `${lead} Tess marks it ready.`, "a facilitator, one lead");
     assert.equal(words({ uid: "tess", isAdmin: false }, [TWO[0]]), `${lead} Marking it ready publishes it.`, "the lead");
-    assert.equal(words({ uid: "zach", isAdmin: true }, TWO), `${lead} Mark it ready, then use Resend on this register.`);
+    assert.equal(words({ uid: "an-admin", isAdmin: true }, TWO), `${lead} Mark it ready, then use Resend on this register.`);
     assert.equal(words({ uid: "claudia", isAdmin: false }, []), `${lead} An admin marks it ready.`);
     assert.equal(words({ uid: "claudia", isAdmin: false }, TWO), `${lead} Tess and Odile mark it ready.`, "a facilitator, two leads");
     assert.equal(words({ uid: "odile", isAdmin: false }, TWO), `${lead} Marking it ready publishes it.`, "a co-lead is never told another lead marks it");
