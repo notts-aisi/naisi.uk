@@ -20,9 +20,9 @@ import outcome from "./outcome.module.css";
  * ("Full" with "Tick it and we’ll ask" when it has none: a full group can
  * still be ticked), an optional line, the note on who the ask goes to, and
  * "Send my ask". Posts `{ tickedGroupIds, words }` to `route`, one press;
- * the page is then drawn again from what is stored, which says the ask is
- * open. A refusal is the sentence the route answered with. Nothing works
- * before the page's scripts have loaded.
+ * once the ask is stored the page is drawn again from what is stored, which
+ * says the ask is open. A refusal is the sentence the route answered with,
+ * kept under the form. Nothing works before the page's scripts have loaded.
  */
 
 /** What "Send my ask" posts: two named fields and no more. */
@@ -64,7 +64,10 @@ export default function GroupAskForm({ rows, route, note }: Props) {
       const response = await fetch(route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const answer = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) setError(answer?.error ?? W.COULD_NOT_RECORD);
-      startRedraw(() => router.refresh());
+      // Drawn again from what is stored only once the ask is stored: a send that went, or one already open. Any other
+      // refusal (the offer withdrawn or answered in another tab, the group closed, a seat made since) stays, in its
+      // own words, under the form, which a redraw would replace with the page's not-here card.
+      if (response.ok || answer?.error === A.GROUP_ASK_REFUSAL.alreadyAsked) startRedraw(() => router.refresh());
     } catch {
       setError(W.COULD_NOT_REACH);
     } finally {

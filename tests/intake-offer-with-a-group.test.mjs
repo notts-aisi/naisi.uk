@@ -949,8 +949,8 @@ describe("17. a group that unanswered offers name is not empty, and cannot be cl
     await offeredInA("tess", { replyBy: REPLY_LATER });
     const refusalNow = async () => archivePlan.archiveRefusal(await archiveRead.readGroupArchiveFacts(world.db, SPRING_GROUP, LATER), LATER);
     const refused = await refusalNow();
-    assert.equal(refused?.error, "Group A is named in 1 offer not answered yet. Archive it once that person has answered, or withdraw the offer in Offers.");
-    assert.equal(archiveWords.openOffersWords("Group A", 2), "Group A is named in 2 offers not answered yet. Archive it once they have answered, or withdraw the offers in Offers.");
+    assert.equal(refused?.error, "Group A is named in 1 offer not answered yet. Archive it once that person has declined, or withdraw the offer in Offers.");
+    assert.equal(archiveWords.openOffersWords("Group A", 2), "Group A is named in 2 offers not answered yet. Archive it once they have declined, or withdraw the offers in Offers.");
     assert.equal((await withdraw("tess", "bea")).ok, true);
     assert.equal((await refusalNow())?.error ?? null, null, "a withdrawn offer names it no more");
     // Answered: the person is in it, which refuses as before (people), never as an offer.
@@ -971,6 +971,12 @@ describe("17. a group that unanswered offers name is not empty, and cannot be cl
     assert.deepEqual([...sizeLib.openOffersByGroup([offer])], [[SPRING_GROUP, 1]]);
     assert.deepEqual([...sizeLib.openOffersByGroup([offer], new Map([["bea", OTHER_GROUP]]))], []);
     assert.deepEqual([...sizeLib.openOffersByGroup([offer], new Map([["bea", SPRING_GROUP]]))], [[SPRING_GROUP, 1]], "seated in the group it names: its own count, as before");
+  });
+
+  test("a refusal of \"Send my ask\" stays under the form in its own words: the page is drawn again only once the ask is stored", () => {
+    const form = readFileSync(join(ROOT, "src/features/applications/applyIntake/GroupAskForm.tsx"), "utf8");
+    assert.match(form, /if \(response\.ok \|\| answer\?\.error === A\.GROUP_ASK_REFUSAL\.alreadyAsked\) startRedraw\(\(\) => router\.refresh\(\)\);/);
+    assert.equal((form.match(/router\.refresh\(\)/g) ?? []).length, 1, "a second redraw would replace the refusal with the not-here card");
   });
 });
 

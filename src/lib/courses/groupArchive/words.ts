@@ -167,12 +167,13 @@ export function freedOffersWords(name: string, count: number): string {
 
 /**
  * Places offered that name the group and are not answered yet: "Group A is named in 2 offers not answered yet.
- * Archive it once they have answered, or withdraw the offers in Offers."
+ * Archive it once they have declined, or withdraw the offers in Offers." Declined, never answered: a yes puts the
+ * person in the group, which the archive refuses for that.
  */
 export function openOffersWords(name: string, count: number): string {
   return count === 1
-    ? `${groupName(name)} is named in 1 offer not answered yet. Archive it once that person has answered, or withdraw the offer in Offers.`
-    : `${groupName(name)} is named in ${count} offers not answered yet. Archive it once they have answered, or withdraw the offers in Offers.`;
+    ? `${groupName(name)} is named in 1 offer not answered yet. Archive it once that person has declined, or withdraw the offer in Offers.`
+    : `${groupName(name)} is named in ${count} offers not answered yet. Archive it once they have declined, or withdraw the offers in Offers.`;
 }
 
 /**
