@@ -2626,7 +2626,9 @@ own leave ("Leave the programme", `leaveRun`) writes the same mark in the
 transaction that ends their seat, with how "left" and their own account as
 who recorded it, so their page says "Your place on {course} has ended, as you
 asked." and every count of places, every second-place check on the term's
-other courses and Add somebody read a place that has ended. Every writer that
+other courses and Add somebody read a place that has ended. A place that has
+ended, however it ended, takes the page a place given back takes: headed by the
+course and its term, never "You're in". Every writer that
 ends a seat either ends the mark this way or is listed with why it need not
 (`tests/intake-leave-ends-the-place.test.mjs`). Putting back
 never makes a second place without an admin: when the person meanwhile
@@ -3450,7 +3452,8 @@ for nobody. Nobody is given a seat in a group by any of it.
 
 WHO A SECOND PLACE IS FOR is one question (`intakes/heldAlongside.ts`, `isSecondPlaceBeside`), asked by every place
 that decides it: planning an invitation, the decide panel's and Ready to send's reads, the send (and so "Send n now"),
-the person's own yes to an invitation, putting somebody back after staff ended their place, and giving a place by hand.
+the person's own yes to an invitation, putting somebody back after their place ended (by staff, or by their own leave),
+and giving a place by hand.
 It answers yes for any other intake of the term UNLESS the place's own intake holds that one in its settings'
 `heldAlongside`: an admin's ticks on Settings ("People can hold this alongside:"), written on both intakes in one
 transaction by `updateIntake` (an admin-only key). Each caller hands in the list from the settings it reads, inside its

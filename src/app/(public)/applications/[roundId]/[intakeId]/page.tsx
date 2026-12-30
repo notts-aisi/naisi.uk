@@ -130,9 +130,9 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
       <ReadOnlyAnswers about={page.about} sections={page.sections} strays={page.strayAnswers} />
     </>
   );
-  // A PLACE NOT GIVEN BACK: the course and its term beside its crest, "You're in" with their name, and the place's own
-  // card in the named place, then what they sent. No bar of tabs: nobody on this page has a course yet.
-  if (page.outcome?.kind === "accept" && page.outcome.reply?.answer !== "cannot") {
+  // A PLACE NOT GIVEN BACK OR ENDED: the course and its term beside its crest, "You're in" with their name, and the
+  // place's own card in the named place, then what they sent. No bar of tabs: nobody on this page has a course yet.
+  if (page.outcome?.kind === "accept" && page.outcome.reply?.answer !== "cannot" && !page.outcome.ended) {
     return (
       <section className={styles.page}>
         <div className="container">
@@ -149,7 +149,8 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
       </section>
     );
   }
-  // A PLACE GIVEN BACK: what they told us, and nothing that says we are still reading or that they are in.
+  // A PLACE GIVEN BACK OR ENDED (by staff, or by their own leave): what they told us, or that the place has ended, and
+  // nothing that says we are still reading or that they are in.
   if (page.outcome?.kind === "accept") {
     return shell(
       <>

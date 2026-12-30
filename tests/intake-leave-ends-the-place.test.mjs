@@ -27,14 +27,18 @@
  *     admin); their own yes to an invitation there; Add somebody's standing;
  *     their own list and Home line; the apply page, whose seat and record now
  *     agree; and putting them back, which asks the second-place question.
- *  3. Their own page says the words a place ended at their request has.
+ *  3. Their own page says the words a place ended at their request has. An
+ *     accepted offer that has ended, whoever ended it (they left, staff took
+ *     them off, staff recorded that they left), is headed by the course and
+ *     its term as a place given back is, never "You're in"; one still held
+ *     keeps it.
  *  4. Nobody else leaves: signed out, a view-as session, a member of another
  *     course, the course's reviewer, its lead and an admin are refused and
  *     write nothing.
  *  5. THE CLASS: every writer that ends a seat either ends the place on the
  *     intake's record or is listed with the reason it need not, walked over
- *     the whole tree in both directions, with a self-test that fails a new
- *     writer that forgets.
+ *     every file that names the seats or reaches them through a helper, in
+ *     both directions, with a self-test that fails a new writer that forgets.
  *
  * The combined form's own leave (its place given back, nothing at an intake)
  * is held by `tests/course-hub-leaving.test.mjs`.
@@ -476,6 +480,7 @@ describe("3. their own page says their place ended as they asked, and nothing el
         outcomeWords.CANNOT,
         outcomeWords.DECLINE_THE_PLACE,
         outcomeWords.offerLead(null),
+        outcomeWords.offerTitle(CAST[who].displayName.split(" ")[0]),
         outcomeWords.OFFER_CONFIRMED_BY_EMAIL,
         outcomeWords.groupPromise("Fri 5 Feb"),
         ...outcomeWords.OFFER_STEPS,
@@ -489,6 +494,49 @@ describe("3. their own page says their place ended as they asked, and nothing el
     const answer = await w.call("amara", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } });
     assert.deepEqual([answer.status, answer.body.error], [409, replyRules.PLACE_NOT_OPEN]);
     assert.equal(everything(), before);
+  });
+
+  test("an accepted offer that has ended takes the page of a place given back: no \"You’re in\", whoever ended it; one still held keeps it", async () => {
+    fresh();
+    // Omar and Quinn each accepted an offer and sit in Group B, as Amara does in Group A.
+    for (const [uid, name] of [["omar", "Omar Haddad"], ["quinn", "Quinn Ashby"]]) {
+      world.db.seed(appPath(uid), heldPlace(uid));
+      world.db.seed(rowPath(uid), formRow(uid, name));
+      world.db.seed(seatPath(uid), seat(uid, GROUP_B));
+    }
+    const TITLE_LINE = "AGI Strategy Fellowship, Spring 2027";
+    const headingOf = (who) => outcomeWords.offerTitle(CAST[who].displayName.split(" ")[0]);
+    for (const who of ["amara", "omar", "quinn"]) {
+      const drawn = await w.draw(OwnPage, who, { roundId: TERM, intakeId: INTAKE });
+      assert.ok(drawn.text.includes(headingOf(who)), `${who}, holding the place: ${drawn.text}`);
+    }
+    // Amara leaves by herself; the lead takes Omar off; an admin records that Quinn left.
+    await leavesTheCourse("amara");
+    for (const [who, by, how] of [["omar", "tess", "taken-off"], ["quinn", "zach", "left"]]) {
+      const asked = await w.call(by, R.remove.POST, { runId: SPRING, uid: who }, { body: { preview: true }, course: true });
+      assert.equal(asked.status, 200, JSON.stringify(asked.body));
+      const off = await w.call(by, R.remove.POST, { runId: SPRING, uid: who }, {
+        body: { emails: asked.body.preview.emails, how, reason: "Agreed with them in week 1 that another term suits better.", survey: false },
+        course: true,
+      });
+      assert.equal(off.status, 200, JSON.stringify(off.body));
+      assert.deepEqual([read(appPath(who)).placeEnded.how, read(appPath(who)).placeEnded.byUid], [how, by], who);
+    }
+    for (const [who, ended] of [
+      ["amara", "Your place on AGI Strategy has ended, as you asked."],
+      ["omar", "Your place on AGI Strategy has ended."],
+      ["quinn", "Your place on AGI Strategy has ended, as you asked."],
+    ]) {
+      const drawn = await w.draw(OwnPage, who, { roundId: TERM, intakeId: INTAKE });
+      assert.ok(drawn.text.startsWith(`${TITLE_LINE} ${ended}`), `${who}: ${drawn.text}`);
+      assert.ok(!drawn.text.includes(headingOf(who)), `${who}: ${headingOf(who)}`);
+      assert.ok(!drawn.text.includes("You’re in"), who);
+      for (const line of [outcomeWords.DECLINE_THE_PLACE, outcomeWords.offerLead(null)]) assert.ok(!drawn.text.includes(line), `${who}: ${line}`);
+    }
+    // Somebody whose place still holds keeps the heading: Bea is offered a place and accepts it, as Amara did.
+    world.db.seed(appPath("bea"), heldPlace("bea"));
+    const held = await w.draw(OwnPage, "bea", { roundId: TERM, intakeId: INTAKE });
+    assert.ok(held.text.includes(headingOf("bea")), held.text);
   });
 });
 
@@ -530,12 +578,15 @@ describe("4. nobody else leaves, and nothing is written", () => {
  * their own pages read that record. So a writer that ends a seat either ENDS THE PLACE on the record in the same
  * transaction (`endPlace`, from `src/lib/courses/takeOff/placeEnded.ts`), or is listed here with why it need not.
  *
- * THE WALK: every file under `src` that names the seats collection (`"courseEnrolments"` as a string, the only way to
- * reach it: an exported binding of the name is reported, since its importers could not be seen), and in it any of
+ * THE WALK: every file under `src` that names the seats collection (`"courseEnrolments"` as a string), or imports a
+ * SEAT HELPER (a function exported from such a file, typed to return a reference or query, whose body names the
+ * seats: `enrolmentRef` and `enrolmentRefsFor` today), and in it any of
  *  - an ending status written as a literal (`status: "withdrawn"`, `x.status = "removed"`);
  *  - a document deleted (`tx.delete(`, `batch.delete(`, `recursiveDelete(`, `drainQuery(`, `ref.delete()`);
  *  - a `status:` in a write's own object (`tx.update(…, { status: X })`) whose value is not a literal: it cannot be
  *    read without running it, so the entry has to say what each such name holds.
+ * What it cannot follow is reported, never skipped: an exported binding of the collection's name, and a seat helper
+ * exported again from another module (the importers of either could not be seen).
  * Each entry is checked in both directions: every file the walk finds is listed, and every entry is a file it finds.
  */
 const SEAT_ENDERS = {
@@ -622,6 +673,12 @@ const SEAT_ENDERS = {
     proof: ['tx.delete(db.collection("courseNudges").doc(joinedMarkerId(runId, from.id, facilitatorUid, uid)));'],
     why: "moving somebody's group from a week deletes the facilitators' joined and left markers; the seat moves group and stays on the run",
   },
+  // Reaches the seats through a helper (`enrolmentRefsFor`), to read one.
+  "lib/courses/facilitatorAsks/act.ts": {
+    ends: false,
+    proof: ["const [row] = await db.getAll(...enrolmentRefsFor(db, context.run.id, [person.uid]));", "const ref = db.collection(FACILITATING_COLLECTION).doc(trainingId(context.run.id));"],
+    why: "asking somebody to facilitate reads their seat through the helper and deletes only its own ask when its email fails, or the training session when it is cleared; no seat is ended",
+  },
   "lib/memberNotes/store.ts": {
     ends: false,
     proof: ["const { ref, note } = await noteAbout(db, subjectUid, noteId);", "await ref.delete();"],
@@ -629,7 +686,7 @@ const SEAT_ENDERS = {
   },
   "lib/firestore/accountDeletion.ts": {
     ends: false,
-    proof: ['db.collection("courseEnrolments").where("uid", "==", uid)', ".collection(INTAKE_APPLICATIONS_COLLECTION)"],
+    proof: ['db.collection("courseEnrolments").where("uid", "==", uid)', "async function deleteIntakeApplications(", "await deleteIntakeApplications(db, uid)"],
     why: "deleting an account deletes its seats and, in the same sweep, every application of theirs to an intake, so no record is left to hold a place",
   },
   "lib/firestore/courseDeletion.ts": {
@@ -663,9 +720,66 @@ function argumentsAt(code, open) {
   return code.slice(open + 1);
 }
 
-/** What one file does to a seat, from its code (comments removed, strings kept). Null when it names no seat. */
-function seatEndingIn(code) {
-  if (!NAMES_SEATS.test(code)) return null;
+const REFERENCE_TYPE = /\b(?:DocumentReference|CollectionReference|Query)\b/;
+
+/**
+ * The SEAT HELPERS a file exports: functions typed to return a reference or a query whose body names the seats (the
+ * collection's name, or a local binding of it). A file importing one reaches the seats without naming them.
+ */
+function seatHelpersIn(code) {
+  if (!NAMES_SEATS.test(code)) return [];
+  const locals = [...code.matchAll(/\bconst\s+(\w+)\s*(?::\s*[^=]+)?=\s*["'`]courseEnrolments["'`]/g)].map((m) => m[1]);
+  const seats = new RegExp([NAMES_SEATS.source, ...locals.map((name) => `\\b${name}\\b`)].join("|"));
+  const out = [];
+  for (const m of code.matchAll(/\bexport\s+(?:async\s+)?function\s+(\w+)\s*(?:<[^>]*>)?\s*\(|\bexport\s+const\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?\(/g)) {
+    const open = m.index + m[0].length - 1;
+    const after = code.slice(open + argumentsAt(code, open).length + 2);
+    const declared = /^\s*:\s*([^{=]+?)\s*(?:\{|=>)/.exec(after);
+    if (!declared || !REFERENCE_TYPE.test(declared[1])) continue;
+    // The body: the braces after the return type, or an arrow's expression to the end of its statement.
+    const rest = after.slice(declared[0].length - 1);
+    const body = rest.startsWith("{") ? argumentsAt(rest, 0) : rest.slice(0, rest.search(/;\s*(?:\n|$)/) + 1 || rest.length);
+    if (seats.test(body)) out.push(m[1] ?? m[2]);
+  }
+  return out;
+}
+
+/** The file an import's specifier names, as a path under src without its extension, or null for a package. */
+function importedPath(fromFile, specifier) {
+  if (specifier.startsWith("@/")) return specifier.slice(2);
+  if (!specifier.startsWith(".")) return null;
+  const parts = fromFile.split("/").slice(0, -1);
+  for (const part of specifier.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== ".") parts.push(part);
+  }
+  return parts.join("/");
+}
+
+/** Every name a file imports, by the path it comes from, and every name it exports again from another module. */
+function importsOf(file, code) {
+  const imported = [];
+  for (const m of code.matchAll(/\bimport\s*(?:type\s+)?\{([^}]*)\}\s*from\s*["'`]([^"'`]+)["'`]/g)) {
+    const from = importedPath(file, m[2]);
+    if (!from) continue;
+    for (const part of m[1].split(",")) {
+      const name = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim();
+      if (name) imported.push({ name, from });
+    }
+  }
+  const again = [];
+  for (const m of code.matchAll(/\bexport\s*(?:type\s+)?(\{[^}]*\}|\*)\s*from\s*["'`]([^"'`]+)["'`]/g)) {
+    const from = importedPath(file, m[2]);
+    if (!from) continue;
+    const names = m[1] === "*" ? ["*"] : m[1].slice(1, -1).split(",").map((part) => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim());
+    for (const name of names) if (name) again.push({ name, from });
+  }
+  return { imported, again };
+}
+
+/** What one file does to a seat, from its code (comments removed, strings kept). Null when it reaches no seat. */
+function seatEndingIn(code, throughHelper = false) {
+  if (!NAMES_SEATS.test(code) && !throughHelper) return null;
   const literal = new RegExp(`\\bstatus\\s*:\\s*["'\`](${ENDING.join("|")})["'\`]|\\.status\\s*=\\s*["'\`](${ENDING.join("|")})["'\`]`, "g");
   const statuses = [...new Set([...code.matchAll(literal)].map((m) => m[1] ?? m[2]))].sort();
   const deletes = [...code.matchAll(DELETES)].length;
@@ -690,8 +804,17 @@ function transactionBodies(code) {
 function walk(files, registry) {
   const found = new Map();
   const problems = [];
+  // The seat helpers, by the path of the module that exports them (without its extension).
+  const helpers = new Map();
   for (const [file, code] of files) {
-    const read = seatEndingIn(code);
+    const names = seatHelpersIn(code);
+    if (names.length > 0) helpers.set(file.replace(/\.(?:ts|tsx|mjs|js)$/, "").replace(/\/index$/, ""), names);
+  }
+  const isHelper = ({ name, from }) => (helpers.get(from) ?? []).includes(name) || (name === "*" && helpers.has(from));
+  for (const [file, code] of files) {
+    const { imported, again } = importsOf(file, code);
+    for (const each of again.filter(isHelper)) problems.push(`${file}: exports a seat helper again (${each.name}), so a file that imports it from here is not walked`);
+    const read = seatEndingIn(code, imported.some(isHelper));
     if (!read) continue;
     if (read.exportsTheName) problems.push(`${file}: exports the seats collection's name, so a file that imports it is not walked`);
     if (read.statuses.length === 0 && read.deletes === 0 && read.unresolved.length === 0) continue;
@@ -719,7 +842,7 @@ function walk(files, registry) {
       for (const literal of entry.proof ?? []) if (!code.includes(literal)) problems.push(`${file}: its reason rests on \`${literal}\`, which the file no longer contains`);
     }
   }
-  return { found: [...found.keys()].sort(), problems };
+  return { found: [...found.keys()].sort(), helpers: [...helpers].flatMap(([from, names]) => names.map((name) => `${from}#${name}`)).sort(), problems };
 }
 
 const TREE = [...walkSource(SRC)].map((file) => [relative(SRC, file).split(sep).join("/"), stripSource(readFileSync(file, "utf8"), { keepStrings: true })]);
@@ -730,8 +853,11 @@ describe("5. every writer that ends a seat ends the place on the intake's record
     assert.deepEqual(ENDING, ["withdrawn", "removed", "completed"]);
   });
 
-  test("the walk is reading: it finds the writers this file knows by name", () => {
-    const { found } = walk(TREE, SEAT_ENDERS);
+  test("the walk is reading: it finds the writers this file knows by name, and the seat helpers", () => {
+    const { found, helpers } = walk(TREE, SEAT_ENDERS);
+    for (const known of ["lib/applications/freedPlaces/groups#enrolmentRef", "lib/courses/groupFacilitators#enrolmentRefsFor"]) {
+      assert.ok(helpers.includes(known), `${known} hands back a seat's reference and the walk did not see it`);
+    }
     for (const known of ["lib/courses/leaveRun.ts", "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts", "lib/firestore/accountDeletion.ts", "lib/courses/groupFacilitators.ts"]) {
       assert.ok(found.includes(known), `${known} ends a seat and the walk did not see it`);
     }
@@ -784,6 +910,22 @@ describe("5. every writer that ends a seat ends the place on the intake's record
     assert.deepEqual(walk([forgot], { [leave[0]]: SEAT_ENDERS[leave[0]] }).problems, [
       "lib/courses/leaveRun.ts: listed as ending the place, and does not call endPlace from the one module",
       "lib/courses/leaveRun.ts: does not end the place in the transaction that ends the seat",
+    ]);
+    // A seat reached through a helper another module exports, by either kind of address, and a helper exported again.
+    const helper = [
+      "lib/courses/seats.ts",
+      'const SEATS = "courseEnrolments";\nexport function seatRef(db: Firestore, runId: string, uid: string): DocumentReference {\n  return db.collection(SEATS).doc(`${runId}__${uid}`);\n}\nexport const seatsOf = (db: Firestore, runId: string): Query => db.collection(SEATS).where("runId", "==", runId);',
+    ];
+    const throughRelative = ["lib/courses/door/leave.ts", 'import { seatRef } from "../seats";\nawait db.runTransaction(async (tx) => { tx.update(seatRef(db, runId, uid), { status: "removed" }); });'];
+    const throughAlias = ["lib/other/sweep.ts", 'import { seatsOf as all } from "@/lib/courses/seats";\nfor (const d of (await all(db, runId).get()).docs) batch.delete(d.ref);'];
+    const readsOnly = ["lib/other/read.ts", 'import { seatRef } from "@/lib/courses/seats";\nconst snap = await seatRef(db, runId, uid).get();'];
+    const again = ["lib/other/index.ts", 'export { seatRef } from "@/lib/courses/seats";'];
+    const throughHelpers = walk([helper, throughRelative, throughAlias, readsOnly, again], {});
+    assert.deepEqual(throughHelpers.helpers, ["lib/courses/seats#seatRef", "lib/courses/seats#seatsOf"]);
+    assert.deepEqual(throughHelpers.problems, [
+      "lib/other/index.ts: exports a seat helper again (seatRef), so a file that imports it from here is not walked",
+      "lib/courses/door/leave.ts: ends a seat and is not listed",
+      "lib/other/sweep.ts: ends a seat and is not listed",
     ]);
     // And an entry for a file that no longer ends a seat is stale.
     assert.deepEqual(walk([], { "lib/courses/gone.ts": { ends: false, proof: ["x"], why: "a writer that has since stopped ending any seat at all" } }).problems, [

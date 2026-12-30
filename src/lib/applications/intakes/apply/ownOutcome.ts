@@ -99,8 +99,10 @@ export type OfferShown = {
 
 /**
  * `ended` on a place's card: the first sentence of the email the person was sent when staff ended their place
- * (`placeEnded`), word for word, or null while the place stands. With it the card offers nothing to answer, promises
- * no group, and carries no way to the page that asks when they are free (`checkFree` is null): the ended place wins.
+ * (`placeEnded`), word for word, or null while the place stands; a place that ended by their own leave (`leaveRun`)
+ * says the same words as one staff recorded as left, though its email was the leave's own. With it the card offers
+ * nothing to answer, promises no group, and carries no way to the page that asks when they are free (`checkFree` is
+ * null): the ended place wins.
  */
 export type OutcomeCard =
   | { kind: "accept"; course: string; reply: ReplySaid | null; offer: OfferShown; ended: string | null }
