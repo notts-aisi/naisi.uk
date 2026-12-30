@@ -52,7 +52,7 @@ export const EDITOR_WORDS = {
   /** The one question's title: the press it ends in, asked. */
   questionTitle: (takeOut: string) => `${takeOut}?`,
 
-  /** The rail, to assistive technology and on the board. */
+  /** The rail's name, to assistive technology. */
   railLabel: (weekNumber: number) => `What is in week ${weekNumber}`,
   /** The rail's head. */
   weekHead: (weekNumber: number) => `Week ${weekNumber}`,
