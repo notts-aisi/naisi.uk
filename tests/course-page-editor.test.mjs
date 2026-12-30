@@ -376,10 +376,21 @@ describe("4. the Course pages card, under the weeks on an intake's Weeks tab", (
     assert.match(page.html, new RegExp(`<a[^>]*href="${editCoursePagePath(SPRING, "start-here").replace(/[/.]/g, "\\$&")}"[^>]*aria-label="Edit Start here"`));
   });
 
-  test("after a Save from the editor, the line says when and by whom", async () => {
+  test("after a Save from the editor, the line says when and by whom, by the names rule for the reader", async () => {
     assert.equal((await save("tess", { mark: markNow(), page: typed() })).status, 200);
-    const page = await draw("tess", TabPage, TAB);
-    assert.match(page.text, /Start here Changed \w{3} \d{1,2} \w{3} by Tess Edit/);
+    // The card's readers are the committee and admins: the full name, never only the first.
+    for (const who of ["tess", "zach"]) {
+      const page = await draw(who, TabPage, TAB);
+      assert.match(page.text, /Start here Changed \w{3} \d{1,2} \w{3} by Tess Okoro Edit/, who);
+    }
+  });
+
+  test("a page last saved by an account that is gone says somebody saved it, in the sentence's own case", async () => {
+    assert.equal((await save("tess", { mark: markNow(), page: typed() })).status, 200);
+    const { startHere, ...rest } = world.db.read(RUN_PATH);
+    world.db.seed(RUN_PATH, { ...rest, startHere: { ...startHere, changedByUid: "an-account-that-is-gone" } });
+    const page = await draw("zach", TabPage, TAB);
+    assert.match(page.text, /Start here Changed \w{3} \d{1,2} \w{3} by somebody Edit/);
   });
 
   test("an admin: the same, with the Glossary's loader, the facilitators' two and Start here's Markdown loader folded", async () => {

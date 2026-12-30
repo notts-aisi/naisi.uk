@@ -22,8 +22,10 @@ export const COURSE_PAGES_WORDS = {
   forFacilitators: "For facilitators",
   startHere: "Start here",
   glossary: "Glossary",
-  /** "Changed Tue 23 Feb by Sam": when and by whom a page was last saved here. */
+  /** "Changed Thu 7 Jan by Robin Vale": when and by whom a page was last saved here. */
   changed: (day: string, name: string) => `Changed ${day} by ${name}`,
+  /** Who saved a page, when the account is gone or holds no name: in a sentence, as the stale Save's refusal says it. */
+  somebody: "somebody",
   /** A page stored before it was saved here (a load from Markdown): nothing says who or when. */
   written: "Written",
   /** A page with nothing stored yet. */
@@ -61,7 +63,7 @@ export const COURSE_PAGE_WORDS = {
   creditAsks: "A line at the foot, if the course comes from somewhere else",
   /** The Save's refusal for anybody no longer an admin or the course's lead. */
   notAllowed: (page: string) => `Not saved: only an admin or the course’s lead can save ${page}. What you typed is still on this page: copy it before you close.`,
-  /** "Nothing was saved: Sam changed Start here at 4:05pm on Mon 2 Mar, after you opened it. Open it again to see their change." */
+  /** "Nothing was saved: Robin changed Start here at 7:20pm on Thu 7 Jan, after you opened it. Open it again to see their change." */
   changedBy: (name: string, page: string, clock: string, day: string) =>
     `Nothing was saved: ${name === "Somebody" ? "somebody" : name} changed ${page} at ${clock} on ${day}, after you opened it. Open it again to see their change.`,
   /** The same, when the stored page does not say who changed it. */
