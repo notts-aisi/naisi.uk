@@ -46,9 +46,22 @@ function sessionsDueIn(sessions: readonly ResolvedSession[], joinedWeekNumber: n
   return weeks.size;
 }
 
-/** The sentence for this person, or null: no rule, no learner's place, or a learner who facilitates. */
+/**
+ * The sentence for this person, or null: no rule, no learner's place, a learner who facilitates, or a run that an
+ * intake of a per-course term names.
+ *
+ * A COURSE THAT TAKES ITS OWN APPLICATIONS IS NEVER TOLD THIS SENTENCE, whatever number is stored for its run: its
+ * certificate's rule comes with its offer (`CERTIFICATE_RULE_COMES_WITH_OFFER`), and this fixed sentence is the older
+ * combined form's. Every place that says what a certificate needs gets it here, so all of them say nothing on such a
+ * course (`tests/certificate-needs-one-function.test.mjs` walks for them).
+ */
 export function certificateNeedsFor(input: {
   rule: FinishRule | null;
+  /**
+   * An intake of a per-course term names the run (`runNamedByIntake`). The caller says so, failing closed: a run it
+   * cannot tell about, with a rule stored, is answered as one, and nothing is said.
+   */
+  perCourse: boolean;
   run: CourseRunDoc;
   /** Their own group, or null with none yet. */
   group: CourseGroupDoc | null;
@@ -81,7 +94,7 @@ export function certificateNeedsFor(input: {
   registers?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
 }): string | null {
   const { rule, run, group, enrolment } = input;
-  if (!rule || !enrolment || enrolment.role !== "learner" || enrolment.status !== "active" || input.facilitates) return null;
+  if (!rule || input.perCourse || !enrolment || enrolment.role !== "learner" || enrolment.status !== "active" || input.facilitates) return null;
   // Each week's sessions from the group they were in that week, when their
   // place records a move or a one-week visit; their own group's otherwise, as always.
   const moved = group !== null && differsByWeek(enrolment);

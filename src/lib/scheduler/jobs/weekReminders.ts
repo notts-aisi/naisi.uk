@@ -665,6 +665,9 @@ async function certificateFor(db: Firestore, runState: RunState, people: RunPeop
   });
   return certificateNeedsFor({
     rule: people.rule,
+    // A course that takes its own applications is told nothing of the fixed sentence; a run not yet asked about is
+    // answered as one (failing closed).
+    perCourse: runState.perCourse !== false,
     run,
     group,
     enrolment: seat,

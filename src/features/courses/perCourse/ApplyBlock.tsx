@@ -58,6 +58,8 @@ export default function ApplyBlock({ view, placement, courseName }: Props) {
       <div className={styles.words}>
         <p className={styles.line}>{view.line}</p>
         {view.hearBack ? <p className={styles.line}>{view.hearBack}</p> : null}
+        {/* The certificate's rule is said once on the page, here at the top beside the other facts about applying. */}
+        {placement === "hero" && view.ruleLine ? <p className={styles.line}>{view.ruleLine}</p> : null}
         {view.note ? <p className={styles.note}>{view.note}</p> : null}
       </div>
     </div>

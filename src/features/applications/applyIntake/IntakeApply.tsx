@@ -20,6 +20,7 @@ import { MAIN_CAMPUS_ID, computeProgress, type Problem } from "@/lib/application
 import { campusAutosaveOfForm, campusFormOf, campusSaveOnSend, formSaid, type CampusForm } from "@/lib/courses/campusForm";
 import { WEEK_FOR_TICKED_CAMPUSES } from "@/lib/courses/campusWords";
 import { linkProblem, problemToShow } from "@/lib/applications/intakes/apply/answers";
+import { CERTIFICATE_RULE_COMES_WITH_OFFER } from "@/lib/applications/intakes/certificateRuleWords";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { ApplyProps, QuestionProps, SectionProps } from "@/lib/applications/intakes/apply/props";
 import type { FormQuestion } from "@/lib/applications/intakes/formModel";
@@ -167,6 +168,9 @@ export default function IntakeApply(props: ApplyProps) {
   const secondSummary = !props.started && props.ranking.needed && props.otherCourses.length > 0;
   const firstTodo = steps.find((step) => step.kind !== "about" && step.kind !== "check" && !step.done);
   const [at, setAt] = useState<string>(() => (secondSummary ? "summary" : (firstTodo?.id ?? "check")));
+  // The screen the page opened on. The certificate's rule is said there, under its lede, and on Check and send: so it
+  // is read at least once whatever the length of the form, and once when the page opens on Check and send.
+  const [openedOn] = useState(at);
   // Whether the time step, and with it the campus ticks, has been on the screen in this visit: a tick never shown
   // is no answer, so a send stores the ticks only once they have been seen.
   const [timeSeen, setTimeSeen] = useState(() => steps.find((each) => each.id === at)?.kind === "time");
@@ -505,6 +509,7 @@ export default function IntakeApply(props: ApplyProps) {
             );
           })}
         </ul>
+        <p className={form.help}>{CERTIFICATE_RULE_COMES_WITH_OFFER}</p>
         <AccessRequirementsBox access={access} />
         {progress.blockers.length > 0 ? (
           <div id="still-needed" className={form.notice} data-tone="warn">
@@ -673,6 +678,7 @@ export default function IntakeApply(props: ApplyProps) {
             {title}
           </h1>
           {lede ? <p className={form.lede}>{lede}</p> : null}
+          {at === openedOn && current?.kind !== "check" ? <p className={form.help}>{CERTIFICATE_RULE_COMES_WITH_OFFER}</p> : null}
           {saver.state.kind === "failed" ? (
             <div className={form.notice} data-tone="warn" role="alert">
               <p>
