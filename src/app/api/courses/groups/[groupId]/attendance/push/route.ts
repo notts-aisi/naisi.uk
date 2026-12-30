@@ -223,6 +223,18 @@ class LinesToSetError extends Error {
   }
 }
 
+/** What Finish still waits for on a register of an intake's course, and the counted lines it writes, among the presser's rows (`linesAtFinish`). */
+function finishOf(
+  rows: readonly RegisterMember[],
+  weekNumber: number,
+  group: { facilitatorUids: readonly string[] },
+  stored: ReturnType<typeof normalizeCourseAttendance>,
+): ReturnType<typeof linesAtFinish> {
+  const due = rowsDueIn(rows, weekNumber);
+  const running = runningUids({ rows: due.map((row) => row.uid), facilitatorUids: group.facilitatorUids, facilitatorRecord: stored.facilitatorRecord, cover: stored.cover });
+  return linesAtFinish({ rows, weekNumber, register: stored, running, heldOnlineForAll: stored.heldOnlineForAll !== null });
+}
+
 /**
  * One sentence for both "there is no register" and "the register is empty",
  * because they are the same mistake from the facilitator's side and the remedy
@@ -511,10 +523,16 @@ export async function POST(
   // no mark (`linesAtFinish`); its rows are the presser's, as the register
   // draws them. Every other register is finished exactly as before.
   const intakeShape = preData.shape === INTAKE_REGISTER_SHAPE;
-  const lineRows: RegisterMember[] | null = intakeShape && !preData.pushedAt
-    ? (await loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role })).members
-    : null;
-  if (!preData.pushedAt && isEmptyHeldRegister(preData) && !intakeShape) {
+  const rowsOfPresser = async () =>
+    (await loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role })).members;
+  let lineRows: RegisterMember[] | null = intakeShape && !preData.pushedAt ? await rowsOfPresser() : null;
+  // Lines still to set, and an intake's register with nothing set or
+  // counted, are refused here too, before the slot is spent.
+  const preFinish = lineRows && preData.held !== false ? finishOf(lineRows, session.weekNumber, group, normalizeCourseAttendance(preSnap.id, preData)) : null;
+  if (!preData.pushedAt && preFinish && preFinish.unset.length > 0) {
+    return NextResponse.json({ error: linesToSetWords(preFinish.unset.length) }, { status: 409 });
+  }
+  if (!preData.pushedAt && isEmptyHeldRegister(preData) && (preFinish?.counted.size ?? 0) === 0) {
     return NextResponse.json({ error: EMPTY_REGISTER_MESSAGE }, { status: 400 });
   }
   // Whose place the register was taken in, by first name, for the history's
@@ -567,10 +585,10 @@ export async function POST(
       // between the pre-read and here cannot slip an unmarked room past it.
       const stored = normalizeCourseAttendance(snap.id, data);
       let counted = new Map<string, PressedLine>();
-      if (stored.shape === INTAKE_REGISTER_SHAPE && lineRows && data.held !== false) {
-        const due = rowsDueIn(lineRows, session.weekNumber);
-        const running = runningUids({ rows: due.map((row) => row.uid), facilitatorUids: group.facilitatorUids, facilitatorRecord: stored.facilitatorRecord, cover: stored.cover });
-        const finish = linesAtFinish({ rows: lineRows, weekNumber: session.weekNumber, register: stored, running, heldOnlineForAll: stored.heldOnlineForAll !== null });
+      if (stored.shape === INTAKE_REGISTER_SHAPE && data.held !== false) {
+        // Stored as an intake's since the pre-read: the presser's rows, read now.
+        lineRows ??= await rowsOfPresser();
+        const finish = finishOf(lineRows, session.weekNumber, group, stored);
         if (finish.unset.length > 0) throw new LinesToSetError(finish.unset.length);
         counted = finish.counted;
       }

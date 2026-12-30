@@ -313,6 +313,20 @@ describe("5. Finish waits for every line, and writes the lines that count as set
     assert.ok(doc.pushedAt);
     assert.equal((await tap("fern", "mo", "here", null)).status, 409, "a finished register changes only by a correction");
   });
+
+  test("a Finish refused for lines to set uses up none of the presses an hour allows", async () => {
+    at(DURING_TUESDAY);
+    await tap("fern", "mo", "here", null);
+    at(WEDNESDAY);
+    for (let press = 0; press < 10; press += 1) {
+      const waiting = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+      assert.deepEqual([waiting.status, waiting.body.error], [409, "1 line to set."], `press ${press + 1}`);
+    }
+    await tap("fern", "gwen", "no-word", null);
+    const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(finished.status, 200, JSON.stringify(finished.body));
+    await settle();
+  });
 });
 
 describe("6. corrections carry how late", () => {
