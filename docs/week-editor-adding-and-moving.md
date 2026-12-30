@@ -50,9 +50,10 @@ A chosen block's frame carries "More for this block" (`BlockMenu.tsx`):
 - **Move to** every other section by its number, with "Everybody's work goes
   too.": a move keeps every id, so what people did with the block moves with
   it. A section that cannot take the block is offered off: a full one, or,
-  for a written answer people have sent, a section due another way than they
-  sent it against (`dueLockedChanges`, which the Save refuses too). Not
-  offered for a block that cannot sit in a section.
+  for a written answer people have sent, a section that would change the
+  rule it is due by (read off the week as a Save writes it,
+  `settleWeekBlocks`; the Save refuses such a move too). Not offered for a
+  block that cannot sit in a section.
 - **Move up**, **Move down**, inside its section, off at the ends; the
   focus stays on the moved block.
 - **Duplicate**: a copy straight after it, with a new id for it and for
