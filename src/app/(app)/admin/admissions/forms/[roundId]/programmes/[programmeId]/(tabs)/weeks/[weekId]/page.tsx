@@ -22,6 +22,8 @@ import { weeksPath } from "@/lib/courses/weeksTab/paths";
 import { loadWeekPage, weekGuideBox } from "@/lib/courses/weeksTab/weekPage";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
+import { groupsEmailedOnReady } from "@/lib/courses/weekEmails/onReady";
+import { normalizeCourseRun } from "@/lib/firestore/courses";
 
 /**
  * ONE WEEK OF A PROGRAMME'S RUN, ON ITS WEEKS TAB: the list
@@ -114,8 +116,14 @@ export default async function ProgrammeWeekPage({
     explainersFromWeek(db, user, tab.runId, week.weekNumber, tab.groups),
     loadEditWeek(db, tab.runId, week.weekId),
     week.published ? readWeekInUse(db, { runId: tab.runId, weekId: week.weekId, now: new Date() }) : Promise.resolve(null),
-    week.weekNumber === 1 ? db.collection("courseRuns").doc(tab.runId).get() : Promise.resolve(null),
+    week.weekNumber === 1 || perCourse ? db.collection("courseRuns").doc(tab.runId).get() : Promise.resolve(null),
   ]);
+  // On a course of a per-course term, while the week is not marked ready: the groups Mark ready would email at the
+  // scheduler's next check (their session is inside the weekly email's window), said beside the press.
+  const readyEmails =
+    perCourse && !page.ready && runSnap?.exists
+      ? await groupsEmailedOnReady(db, normalizeCourseRun(runSnap.id, runSnap.data() ?? {}), week.weekNumber, new Date())
+      : [];
   // Week 1 open early: ready, decisions sent, and groups not gone out yet
   // (`allocationPublishedAt`), so week 1's door opens it, with Start here and
   // the Glossary, to everybody holding a place (`weekOne/door.ts`).
@@ -145,6 +153,7 @@ export default async function ProgrammeWeekPage({
         pitchingWeek={view.pitchingWeek}
         weekOneOpen={weekOneOpen}
         perCourse={perCourse}
+        readyEmails={readyEmails}
       />
       {explainers.length > 0 && (
         <section className={explainerStyles.weekCard} aria-labelledby="week-explainers-title">

@@ -31,8 +31,11 @@ import { onlyWaitingTasksLeft } from "@/lib/courses/weekWork/waiting";
  *    that is not this week's (before the first session, week 1).
  *  - OPEN: open and none of those: a reader with no group, or a week ahead
  *    of the group's next session, which anybody may read ahead.
- *  - SHUT: not published yet. Every published week is open to everybody the
- *    run is open to (Zach, 27 October 2026), so nothing says when one opens.
+ *  - SHUT: not open to the reader yet (`weekSchedule[].open`, the one
+ *    function `weekOpensTo`): on a combined form not published, since every
+ *    published week is open to everybody the run is open to (Zach, 27
+ *    October 2026); on a course of a per-course term, not marked ready.
+ *    Nothing says when one opens.
  */
 
 export type WeekRowState = "done" | "notDone" | "waiting" | "current" | "next" | "open" | "shut";

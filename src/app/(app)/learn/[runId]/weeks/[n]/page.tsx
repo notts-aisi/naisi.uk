@@ -1,11 +1,15 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import EmptyState from "@/components/ui/EmptyState";
+import { BACK_TO_THE_COURSE, notUpYetWords } from "@/lib/courses/memberPageWords";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { getRunAccess, getSessionUser, type RunAccess } from "@/features/courses/runAccess";
 import { readRunLead } from "@/lib/courses/programmeLead";
 import WeekView from "@/features/courses/WeekView";
 import { sharedNotesForWeekPage, type WeekSharedNotes } from "@/lib/courses/sharedNotes/readers";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { runSharesGroupNotes } from "@/lib/firestore/courseGroupSharedNotes";
-import { normalizeCourse } from "@/lib/firestore/courses";
+import { normalizeCourse, weekDocId } from "@/lib/firestore/courses";
 import { guideLinksOf } from "@/lib/courses/guide/load";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
 import type { OwnPair } from "@/lib/courses/pairs/model";
@@ -13,7 +17,9 @@ import { readOwnPairs } from "@/lib/courses/pairs/readers";
 import { beforeSurveyCardFor, type SurveyCard } from "@/lib/surveys/waiting";
 import { ownPredictionsView } from "@/lib/courses/predictions/own";
 import { seeItAsLinkFor } from "@/features/courses/seeItAs/link";
+import { guideDoor, opensWeekThrough } from "@/features/courses/guide/door";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
+import { weeksPath } from "@/lib/courses/weeksTab/paths";
 
 /**
  * Server shell for the member week page. It decides whether this viewer
@@ -28,11 +34,13 @@ import type { PredictionsView } from "@/lib/courses/predictions/wire";
  * the cohort) and everyone else to the hub. Plain redirects, not 403s: a
  * member guessing run ids learns nothing about which runs exist.
  *
- * EVERY PUBLISHED WEEK IS OPEN (Zach, 27 October 2026: each week is
- * published at the start, so people can read ahead). Once Publish has told
- * somebody their group, every published week of the run is theirs to read
- * and work in, whatever their group's sessions; an unpublished one says so
- * on the page itself. Facilitators and admins see every published week, as
+ * EVERY PUBLISHED WEEK IS OPEN on a combined form (Zach, 27 October 2026:
+ * each week is published at the start, so people can read ahead). Once
+ * Publish has told somebody their group, every published week of the run is
+ * theirs to read and work in, whatever their group's sessions; an
+ * unpublished one says so on the page itself. On a course of a per-course
+ * term a week opens to them once it is marked ready, and a week shut to them
+ * is answered here on the server (below). Facilitators and admins see every published week, as
  * they always have. The sealed predictions card keeps its own clock (its
  * reader, below), so reading a week early never opens a card early.
  *
@@ -56,6 +64,9 @@ import type { PredictionsView } from "@/lib/courses/predictions/wire";
 
 export const dynamic = "force-dynamic";
 
+/** Notes shared with a group, for somebody with no group: none, which keeps the run's comments off the page too. */
+const NO_SHARED_NOTES: WeekSharedNotes = { sections: [] };
+
 /** Matches the rules' weekNumber bound and COURSE_FIELD_LIMITS.maxWeekPlanEntries. */
 const MAX_WEEK_NUMBER = 60;
 
@@ -73,7 +84,10 @@ export default async function WeekPage({
     const user = await getSessionUser();
     redirect(user ? "/learn" : "/login");
   }
-  if (!access.canLearn && !access.beforeGroups) {
+  // WHICH WEEKS THIS READER OPENS is one answer, which "See it as" asks too:
+  // the door they came in by (`guideDoor`) and `opensWeekThrough`.
+  const door = guideDoor(access);
+  if (door === null) {
     redirect(
       access.isReviewer || access.isTrackLead
         ? `/learn/${encodeURIComponent(runId)}/admissions`
@@ -87,7 +101,7 @@ export default async function WeekPage({
   // run: every other week sends them to week 1, and there is no group, no
   // session and no group notes. What it draws is the overview's week 1 alone.
   if (!access.canLearn && access.beforeGroups) {
-    if (n !== "1") redirect(`/learn/${encodeURIComponent(runId)}/weeks/1`);
+    if (!opensWeekThrough(door, /^[1-9]\d?$/.test(n) ? Number(n) : NaN)) redirect(`/learn/${encodeURIComponent(runId)}/weeks/1`);
     // Week 1's page before groups go out shows "Start here · Glossary" for exactly this reader.
     const holderDb = getAdminDb();
     const holderGuide = holderDb ? await guideLinksOf(holderDb, access.run.id).catch(() => null) : null;
@@ -102,11 +116,67 @@ export default async function WeekPage({
     redirect(`/learn/${encodeURIComponent(runId)}`);
   }
 
+  // A WEEK SHUT TO SOMEBODY TAKING PART, on a course of a per-course term,
+  // decided here, before anything of the week is read in the browser, by the
+  // one function (`weekShutToParticipant`, which asks `weekOpensTo` of the
+  // run's own week): a week of the plan not marked ready, and a week of the
+  // plan with no page, answer alike, with Home's own sentence and the way
+  // back, and nothing of the week's title or content. Staff (an admin, a
+  // facilitator, the course's lead) read every week. A number past the plan
+  // is asked too when the run holds a week there (a week left stored after the
+  // plan shrank opens only as any other does); with nothing stored there, and
+  // on every week of a combined form, as before.
+  const takesPartOnly = !access.isAdmin && !access.isFacilitator && !access.intakeLead;
+  const inPlan = access.run.weekPlan.some((entry) => entry.kind === "week" && entry.weekNumber === weekNumber);
+  const shutDb = takesPartOnly ? getAdminDb() : null;
+  if (shutDb && (await weekShutToParticipant(shutDb, access.run.id, weekNumber, { missingIsShut: inPlan }))) {
+    return (
+      <EmptyState
+        title={notUpYetWords(weekNumber)}
+        action={<Link href={`/learn/${encodeURIComponent(runId)}`}>{BACK_TO_THE_COURSE}</Link>}
+      />
+    );
+  }
+
+  // A PLACE AND NO GROUP YET, on a course of a per-course term: through
+  // their own door (`placeNoGroup`, asked of `placeNoGroupDoorFor` by the
+  // gate), every week of the run open to them as somebody with a place reads
+  // it, from the run's own week, with no group, no session, no pairs and no
+  // group notes. A week shut to them has been answered above.
+  if (!access.canLearn && access.placeNoGroup && !access.intakeLead) {
+    const placeDb = getAdminDb();
+    const [placeGuide, placeSurvey] = await Promise.all([
+      placeDb ? guideLinksOf(placeDb, access.run.id).catch(() => null) : Promise.resolve(null),
+      weekOneSurvey(access, weekNumber),
+    ]);
+    return (
+      <WeekView
+        runId={runId}
+        weekNumber={weekNumber}
+        uid={access.user.uid}
+        viewerRole="learner"
+        // No group's notes, and never the run's comments under a reading (a null here would draw those): none at all.
+        sharedNotes={NO_SHARED_NOTES}
+        {...(placeGuide ? { guide: placeGuide } : {})}
+        {...(placeSurvey ? { survey: placeSurvey } : {})}
+      />
+    );
+  }
+
+  // THE COURSE'S LEAD on a per-course term (`intakeLead`) reads every week of
+  // their own course, drafts too, as an admin reads them, with none of an
+  // admin's other powers; place or not, group or not. They take part only
+  // through a seat of their own, as anybody does. With no way into the
+  // course's home, their way back is the intake's Weeks tab.
   const viewerRole = access.isAdmin
     ? "admin"
     : access.isFacilitator
       ? "facilitator"
-      : "learner";
+      : access.intakeLead
+        ? "lead"
+        : "learner";
+  const leadBack =
+    !access.canLearn && access.intakeLead ? weeksPath(access.intakeLead.roundId, access.intakeLead.programmeId, weekDocId(weekNumber)) : null;
 
   // The programme's Start here and Glossary, linked under a block week's
   // title when the run has either; nothing is handed for a run with neither.
@@ -136,6 +206,7 @@ export default async function WeekPage({
       {...(predictions ? { predictions } : {})}
       {...(pairs.length > 0 ? { pairs } : {})}
       {...(seeItAs ? { seeItAsHref: seeItAs } : {})}
+      {...(leadBack ? { backHref: leadBack } : {})}
     />
   );
 }

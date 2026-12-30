@@ -274,7 +274,8 @@ describe("3. the page asks the one count", () => {
   const code = stripSource(readFileSync(join(PAGE_DIR, "ProgressBody.tsx"), "utf8"), { keepStrings: true });
 
   test("its rows are progressRows', and a block week's count is handedTasksDone's from the one module", () => {
-    assert.match(code, /return progressRows\(\{ weeks: data\.weeks, currentWeekNumber, byWeek, byItemId, joinedWeek \}\);/);
+    // CHANGED ON PURPOSE: the page hands its plan too, whose `open` says which weeks are open to the reader.
+    assert.match(code, /return progressRows\(\{ weeks: data\.weeks, currentWeekNumber, byWeek, byItemId, joinedWeek, schedule: data\.weekSchedule \}\);/);
     // CHANGED ON PURPOSE: with the one rule for after the session, from the same module.
     assert.match(code, /import \{ handedAfterSession, handedTasksDone \} from "@\/lib\/courses\/weekBlocks\/progress";/);
     assert.equal(code.split("handedTasksDone(").length - 1, 1, "a block week is counted in one place on the page");

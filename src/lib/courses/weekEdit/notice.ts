@@ -14,7 +14,9 @@ import { NOTICE_LETTERS, TELL_WORDS, sourceOwnerWords, type NoticeLetter } from 
  * started the week (anything of theirs on it: a tick, a word, a pick),
  * everyone the week is open for (everybody whose group reads the run's week:
  * a group with its own copy did not get the change), or everyone on the
- * programme.
+ * programme. On a course of a per-course term a week not marked ready is open
+ * for nobody (`weekOpensTo`): the route asks that first and offers nobody, so
+ * these are never counted for such a week.
  *
  * WHO A NOTICE CAN REACH AT ALL is the audience every notice to a run has,
  * `resolveNoticeAudience`: everybody holding a place on the run whose group

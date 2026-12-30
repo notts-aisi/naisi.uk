@@ -227,6 +227,7 @@ export function homeNextEmailWords(
     | { state: "goes"; at: string; weekNumber: number }
     | { state: "went"; at: string; weekNumber: number }
     | { state: "waiting-for-week"; weekNumber: number }
+    | { state: "waiting-for-ready"; weekNumber: number }
     | { state: "held"; missing: string[]; weekNumber: number }
     | { state: "shortly"; weekNumber: number },
 ): string {
@@ -239,6 +240,8 @@ export function homeNextEmailWords(
       return `${email} went to ${group} on ${line.at}.`;
     case "waiting-for-week":
       return `${email} to ${group} is waiting for week ${line.weekNumber} to be published.`;
+    case "waiting-for-ready":
+      return `${email} to ${group} is waiting for week ${line.weekNumber} to be marked ready.`;
     case "held":
       return `${email} to ${group} is held: it’s missing ${namesWords(line.missing)}.`;
     case "shortly":

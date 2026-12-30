@@ -77,19 +77,22 @@ const guideWords = await loadTs(join("lib", "courses", "guide", "words.ts"));
 /** The term's other intake's run: one group, Wednesdays at 6pm. */
 const WEDNESDAYS = "alignment-spring-2027-wednesdays__grp00012";
 
-/** Spring's first weeks, both intakes' runs taking applications, their weeks written as blocks. */
+/**
+ * Spring's first weeks, both intakes' runs taking applications, their weeks written as blocks and marked ready.
+ * CHANGED ON PURPOSE: on a course of a per-course term a week opens to people taking part once it is marked ready.
+ */
 function whoReadsSeed() {
   const seed = intakeHubSeed();
   seed[`courseRuns/${SPRING}`] = { ...seed[`courseRuns/${SPRING}`], status: "applications-open" };
-  seed[`courseRuns/${SPRING}/weeks/w01`] = syntheticWeekDoc({ weekNumber: 1 });
+  seed[`courseRuns/${SPRING}/weeks/w01`] = { ...syntheticWeekDoc({ weekNumber: 1 }), ready: true };
   // Week 2: week 1's blocks, with the section of the week in sections that holds its tasks after them.
   const tasks = sectionedWeekBlocks().filter((block) => block.type === "part" && block.blocks.some((child) => child.type === "task"));
-  seed[`courseRuns/${SPRING}/weeks/w02`] = syntheticWeekDoc({ weekNumber: 2, title: "Week two with tasks", blocks: [...syntheticWeekDoc().blocks, ...tasks] });
+  seed[`courseRuns/${SPRING}/weeks/w02`] = { ...syntheticWeekDoc({ weekNumber: 2, title: "Week two with tasks", blocks: [...syntheticWeekDoc().blocks, ...tasks] }), ready: true };
   // Kai facilitates Spring Thursdays and takes part in Spring Tuesdays, told their group.
   seed[`courseEnrolments/${SPRING}__kai`] = { ...seed[`courseEnrolments/${SPRING}__mo`], uid: "kai" };
   // The term's other intake's run, with a group, its facilitator and somebody told.
   seed[`courseRuns/${RUN_TWO}`] = { ...seed[`courseRuns/${RUN_TWO}`], status: "applications-open" };
-  seed[`courseRuns/${RUN_TWO}/weeks/w01`] = syntheticWeekDoc({ weekNumber: 1 });
+  seed[`courseRuns/${RUN_TWO}/weeks/w01`] = { ...syntheticWeekDoc({ weekNumber: 1 }), ready: true };
   seed["users/ines"] = account("ines", "Ines Carvalho");
   seed["users/bea"] = account("bea", "Bea Lindqvist");
   seed[`courseGroups/${WEDNESDAYS}`] = groupDoc({

@@ -16,8 +16,9 @@
  *     lead, committee recognised and not, a facilitator, a participant and a
  *     member on nothing are sent to My programmes; signed out, to sign in; a
  *     view-as session, to the member's own page. Nothing is written by any of
- *     it. And the lead who holds no place still cannot open the member's own
- *     week page: "See it as" widens nothing.
+ *     it. And this combined form's lead, who holds no place, still cannot open
+ *     the member's own week page: "See it as" widens nothing. (A per-course
+ *     term's lead opens them: tests/course-intake-lead-reads-every-week.test.mjs.)
  *  2. EACH READER, DRAWN: a participant (boxes, ticks, who reads them by the
  *     group's names, the session card locked), a facilitator (their own
  *     work's lines, no session card), a co-facilitator (a participant's page
@@ -175,7 +176,11 @@ describe("1. who reaches See it as", () => {
     assert.equal((await open("zach", SeeAs.week, at("facilitator", "03"))).to, `/see-as/${RUN.agi}/facilitator/weeks/1`);
   });
 
-  test("the lead who holds no place still cannot open the member's own week page, Start here or the Glossary: See it as widens nothing", async () => {
+  // CHANGED ON PURPOSE: the course's lead on a per-course term now opens every week of their own course, Start
+  // here and the Glossary, and See it as's way back leads them to the member's own page
+  // (tests/course-intake-lead-reads-every-week.test.mjs). This world is Autumn's combined form, whose lead
+  // keeps today's access exactly: this test now holds that, and that See it as still widens nothing.
+  test("a combined form's lead who holds no place still cannot open the member's own week page, Start here or the Glossary: See it as widens nothing", async () => {
     const shell = await w.weekShell("claudia", 3);
     assert.notEqual(shell.to, null, "the lead opened the member's own week page");
     assert.equal(shell.component, null);
@@ -227,10 +232,13 @@ describe("2. each reader, as the member's own page draws them", () => {
     assert.ok(text.includes(memberWords.reflectionsReadByWords(["Rahul", "Sofia"], "Claudia")), text);
   });
 
-  test("somebody with a place and no group yet: today's rules, with its staff line; here week 1 is not open to them", async () => {
+  // CHANGED ON PURPOSE: the staff line that said this reader followed today's rules is gone, with the rules it
+  // described: the reader is drawn by the doors the member's pages ask (here week 1's, shut on this combined form).
+  test("somebody with a place and no group yet: the member's pages' own doors, with no staff line; here week 1 is not open to them", async () => {
     for (const n of [1, 3]) {
       const { text } = await drawn("zach", "no-group", n);
-      assert.ok(text.includes(words.NO_GROUP_YET_LINE), text);
+      assert.ok(!text.includes("This follows today’s rules"), text);
+      assert.equal("NO_GROUP_YET_LINE" in words, false, "the staff line is gone");
       assert.ok(text.includes("Somebody with a place and no group yet can’t open this page today."), text);
     }
   });
@@ -619,7 +627,8 @@ describe("5. Start here and the Glossary, for each reader", () => {
   test("somebody with a place and no group yet: the same door as week 1, here shut, in one line", async () => {
     for (const Page of [SeeAs.startHere, SeeAs.glossary]) {
       const text = await guide(Page, "no-group");
-      assert.ok(text.includes(words.NO_GROUP_YET_LINE) && text.includes("Somebody with a place and no group yet can’t open this page today."), text);
+      // CHANGED ON PURPOSE: no staff line any more, only the page's one line.
+      assert.ok(!text.includes("This follows today’s rules") && text.includes("Somebody with a place and no group yet can’t open this page today."), text);
     }
   });
 

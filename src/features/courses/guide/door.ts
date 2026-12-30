@@ -21,13 +21,38 @@ const PLACEHOLDER_NAME = "NAISI member";
  * `access.beforeGroups` (the place they hold, when week 1 is open to them).
  * Never a second copy of the door's rule here.
  *
+ * On a course of a per-course term, somebody with a place and no group yet
+ * opens them too, through their own door (`placeNoGroupDoorFor`, carried as
+ * `access.placeNoGroup`): the course's home is theirs, so the way back is it.
+ *
+ * The course's lead on a per-course term (`access.intakeLead`) opens them
+ * too: the participants' side of the pages they lead.
+ *
  * "run" opens the page from the run (its way back is the programme page);
  * "week-one" opens it through week 1's door (the way back is week 1, the only
- * page of the run open to them); null sends them away.
+ * page of the run open to them); "lead" opens it to the course's lead, whose
+ * way back is the intake's Weeks tab (the course's home is not theirs); null
+ * sends them away.
  */
-export function guideDoor(access: RunAccess): "run" | "week-one" | null {
-  if (access.canLearn) return "run";
-  return access.beforeGroups ? "week-one" : null;
+export type GuideDoor = "run" | "week-one" | "lead" | null;
+
+export function guideDoor(access: RunAccess): GuideDoor {
+  if (access.canLearn || access.placeNoGroup) return "run";
+  if (access.beforeGroups) return "week-one";
+  return access.intakeLead ? "lead" : null;
+}
+
+/**
+ * WHETHER A READER WHO CAME IN BY `door` (`guideDoor`'s answer) OPENS THE
+ * PAGE OF WEEK `weekNumber`: "run" and "lead" every week of the run,
+ * "week-one" week 1 alone, null none. The one answer the member's week page
+ * asks (`/learn/[runId]/weeks/[n]`), and "See it as" with it
+ * (`src/lib/courses/seeItAs/reader.ts`), so what staff are shown a reader
+ * opens is what that reader opens. What a week then shows them is the
+ * overview's to say.
+ */
+export function opensWeekThrough(door: GuideDoor, weekNumber: number): boolean {
+  return door === "run" || door === "lead" || (door === "week-one" && weekNumber === 1);
 }
 
 /**

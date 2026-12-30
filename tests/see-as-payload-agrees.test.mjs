@@ -37,8 +37,10 @@
  *     with the overview the shell reads, for Chloe with nothing done and
  *     nothing said, against what "See it as" a participant in Group B hands
  *     the same view; a co-facilitator's the same as a participant's; Rahul's
- *     against "See it as" a facilitator of Group B. The time question is
- *     compared whole. Not compared: the ticks (each page's own hook or held
+ *     against "See it as" a facilitator of Group B; and, on a course of a
+ *     per-course term, Pia's (a place and no group yet) against "See it as"
+ *     a place with no group, each with the view's own defaults for what the
+ *     page leaves out. The time question is compared whole. Not compared: the ticks (each page's own hook or held
  *     in the page) and the cards that read their own routes, which "See it
  *     as" draws from what its server read (the group's people left out on
  *     purpose; see `tests/see-as-home.test.mjs`).
@@ -48,7 +50,9 @@
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { RUN as GROUP_RUN, groupSeed, makeGroupWorld } from "./lib/groupPublishedWorld.mjs";
 import { COURSE } from "./lib/hubAttendanceWorld.mjs";
 import { blockWeekDoc, makePacksAndCasesWorld, packsSeed, weekBlocksFor, textOf as packsTextOf } from "./lib/packsAndCasesWorld.mjs";
@@ -56,9 +60,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { STORED_CARD } from "./lib/sealedPredictionsWorld.mjs";
 import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 import { B, NOW, RUN, makeWeekBlocksPageWorld, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
+import { SPRING, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
 const w = await makeWeekBlocksPageWorld("__seeAsAgrees");
 const { world, call, loadTs, routes } = w;
@@ -213,8 +221,8 @@ describe("3. somebody holding a place before groups go out, and \"See it as\" a 
     g.world.course = true;
     try {
       const seeAsRun = await run.readSeeAsRun(g.world.courseDb, GROUP_RUN.agi);
-      const place = await reader.placeBeforeGroups(g.world.courseDb, seeAsRun);
-      assert.ok(place, "week 1's door is shut to a place on this course");
+      const place = await reader.placeOfNobody(g.world.courseDb, seeAsRun);
+      assert.equal(place?.kind, "week-one", "week 1's door is shut to a place on this course");
       const drawn = structuredClone(await payload.seeAsPayload(g.world.courseDb, seeAsRun, "no-group", null, place, new Date()));
       assert.deepEqual(drawn, real.body);
     } finally {
@@ -430,7 +438,68 @@ describe("6. the course home: Chloe's and Rahul's, and \"See it as\" a participa
     assert.equal(drawn.uid, "");
   });
 
+  test("somebody with a place and no group yet, on a course of a per-course term: the page's props, with the view's defaults, are See it as's but for the uid", async () => {
+    const p = await makeWeeksTabWorld("__seeAsAgreesPlace");
+    p.reset(intakeHubSeed());
+    mock.timers.setTime(new Date("2027-02-01T12:00:00Z").getTime());
+    const page = (await p.loadTs(join("app", "(app)", "learn", "[runId]", "page.tsx"))).default;
+    const overview = await p.courseRoute("runs", "[runId]", "overview");
+    const placeRun = await p.loadTs(join("lib", "courses", "seeItAs", "run.ts"));
+    const placeReader = await p.loadTs(join("lib", "courses", "seeItAs", "reader.ts"));
+    const placeHome = await p.loadTs(join("lib", "courses", "seeItAs", "home.ts"));
+    const defaults = runHomeViewDefaults();
+
+    // Pia's own: the server page's props to its shell, the view's defaults under them, and the overview it reads.
+    p.world.user = p.sessionOf("pia");
+    p.world.course = true;
+    let props;
+    try {
+      const element = await page({ params: Promise.resolve({ runId: SPRING }) });
+      assert.equal(element?.type?.name, "RunHome", "Pia's course home did not draw its shell");
+      props = structuredClone(element.props);
+    } finally {
+      p.world.course = false;
+    }
+    const data = await p.call("pia", overview.GET, { runId: SPRING }, { course: true });
+    assert.equal(data.status, 200, JSON.stringify(data.body));
+    assert.ok(data.body.placeNoGroup, "Pia is not answered through the door for a place with no group");
+    const real = { ...defaults, ...props, data: data.body };
+
+    // "See it as" a place with no group, on the same run.
+    p.world.course = true;
+    let drawn;
+    try {
+      const run = await placeRun.readSeeAsRun(p.world.courseDb, SPRING);
+      const place = await placeReader.placeOfNobody(p.world.courseDb, run);
+      assert.equal(place?.kind, "no-group");
+      const home = await placeHome.seeAsHome(p.world.courseDb, run, "no-group", null, place, new Date());
+      assert.ok(home, "See it as drew no course home for a place with no group");
+      drawn = { ...defaults, ...structuredClone(home.view) };
+    } finally {
+      p.world.course = false;
+    }
+    assert.deepEqual(without(drawn, ["uid"]), without(real, ["uid"]));
+    assert.deepEqual([drawn.uid, real.uid], ["", "pia"]);
+  });
+
   test("every listed field says why it differs", () => {
     for (const [field, why] of Object.entries({ ...HOME_PARTICIPANT_DIFFERS, ...HOME_FACILITATOR_DIFFERS })) assert.ok(why.length > 30, field);
   });
 });
+
+/**
+ * The course home's view's own defaults, read from its source: what it draws for a prop the page leaves out. A page
+ * that hands fewer props than "See it as" agrees with it only through these, so they are compared, not assumed.
+ */
+function runHomeViewDefaults() {
+  const source = readFileSync(join(SRC, "features", "courses", "RunHomeView.tsx"), "utf8");
+  const noMessages = /const NO_MESSAGES: MessagesEntries = (\{[^;]*\});/.exec(source)?.[1];
+  const head = /export default function RunHomeView\(\{([\s\S]*?)\}: ViewProps\)/.exec(source)?.[1];
+  assert.ok(noMessages && head, "RunHomeView's defaults could not be read");
+  const defaults = {};
+  for (const [, name, value] of head.matchAll(/^\s*(\w+) = ([^,\n]+),?$/gm)) {
+    defaults[name] = new Function("NO_MESSAGES", `return (${value});`)(new Function(`return (${noMessages});`)());
+  }
+  assert.ok(Object.keys(defaults).length > 10, JSON.stringify(defaults));
+  return defaults;
+}

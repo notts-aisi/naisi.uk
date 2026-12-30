@@ -11,6 +11,8 @@ import type { FinishRule } from "@/lib/courses/finishing/model";
 import { certificateNeedsFor } from "@/lib/courses/finishing/needs";
 import { readFinishRule } from "@/lib/courses/finishing/record";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
 import { differsByWeek, groupsOfWeeks, sessionsWithGroup } from "@/lib/courses/groupsByWeek";
 import { sessionsFromJoinWeek } from "@/lib/courses/ownAttendance";
 import { londonDateKey } from "@/lib/courses/weekPlan";
@@ -219,6 +221,8 @@ type RunState = {
   /** Every group of the run read, archived ones too: a moved person's weeks in a group archived since. */
   allGroups: CourseGroupDoc[];
   weekStates: RunWeekStates | null;
+  /** Whether an intake of a per-course term names the run (`intakeNamingRun`), read once a pass when first asked. */
+  perCourse: boolean | null;
   /** What the reminders of the session read about the run's people, once a pass, when the first one goes. */
   people: RunPeople | null;
   /** Registers read this pass, by document id (undefined: none yet), so each is read once. */
@@ -266,6 +270,12 @@ type ReminderWeekInfo = {
    * over its most only on a combined form's course. Absent reads as that one.
    */
   wordRule?: WordRule;
+  /**
+   * The week is open to people taking part, by the one function (`weekOpensTo`): on a course of a per-course
+   * term, the run's own week marked ready; on a combined form, always (it is published). Only a week open to
+   * them is listed with what is left; the session's own reminder goes all the same.
+   */
+  opens: boolean;
 };
 
 async function readCandidateRunIds(db: Firestore): Promise<string[]> {
@@ -463,11 +473,14 @@ async function reminderWeeks(
   session: ResolvedSession,
   uids: readonly string[],
   weekStates: RunWeekStates,
+  perCourse: boolean,
 ): Promise<ReminderWeekInfo[]> {
   const out: ReminderWeekInfo[] = [];
   // The course's word rule: read at most once, and only for a week with a written answer that has a range.
   let ruleRead: Promise<WordRule> | null = null;
   for (const weekNumber of coveredWeeks(sessions, session)) {
+    // On a course of a per-course term, whether the run's own week is open to people taking part (marked ready).
+    const opens = perCourse ? weekOpensTo((await resolveWeekDoc(db, run.id, null, weekDocId(weekNumber))).week, "participant", true) : true;
     const theirs = uids.filter((uid) => weekStates.dueWith(uid, group.id, weekNumber));
     if (theirs.length === 0) continue;
     // The people due here, by the copy of the week each works in: the group's own for everybody whose weeks do not differ.
@@ -489,6 +502,7 @@ async function reminderWeeks(
         asks: weekWritingNeeds(week.blocks),
         facts,
         wordRule: ranged ? await (ruleRead ??= wordRuleOfRun(db, run.id)) : "combined",
+        opens,
       });
     }
   }
@@ -739,10 +753,13 @@ async function remindForSession(
   if (!due.stale && !runState.weekStates) {
     runState.weekStates = await loadRunWeekStates(db, { run, liveGroups: runState.liveGroups, now: ctx.now });
   }
+  if (!due.stale && runState.perCourse === null) runState.perCourse = (await intakeNamingRun(db, run.id)) !== null;
   const weeks = due.stale
     ? []
-    : await reminderWeeks(db, run, group, sessions, due.session, people.map((person) => person.uid), runState.weekStates as RunWeekStates);
+    : await reminderWeeks(db, run, group, sessions, due.session, people.map((person) => person.uid), runState.weekStates as RunWeekStates, runState.perCourse === true);
   if (!due.stale && weeks.length === 0) return "done";
+  // What is left is listed only of a week open to them; the session's own reminder goes for every covered week, as before.
+  const listed = weeks.filter((week) => week.opens);
   // The reminder about what is left keeps its own words, the place among them.
   const where = courseNudgeSessionWhere(due.session.session, sessionModeForWeek(group, due.session.weekId), campusForWeek(group, due.session.weekId));
   const covered = coveredWeeks(sessions, due.session);
@@ -778,7 +795,7 @@ async function remindForSession(
         uid: person.uid,
         covered,
         belongs: (weekNumber) => weekStates.dueWith(person.uid, group.id, weekNumber),
-        weeks,
+        weeks: listed,
         weekStates,
         notComing: notComing.has(person.uid),
       });
@@ -942,7 +959,7 @@ async function handler(ctx: JobContext): Promise<JobResult> {
         .map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}))
         .filter((group) => !group.archived);
       const allGroups = groupsSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}));
-      const runState: RunState = { run, liveGroups, allGroups, weekStates: null, people: null, registers: new Map(), facilitators: new Map() };
+      const runState: RunState = { run, liveGroups, allGroups, weekStates: null, perCourse: null, people: null, registers: new Map(), facilitators: new Map() };
       for (const group of liveGroups) {
         if ((await remindForGroup(state, runState, group, pass)) === "out-of-time") {
           hasMore = true;

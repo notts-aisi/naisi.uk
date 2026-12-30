@@ -4,7 +4,7 @@ import { openSeeAsPage } from "@/features/courses/seeItAs/open";
 import styles from "@/features/courses/seeItAs/seeAs.module.css";
 import { guideEyebrow } from "@/lib/courses/guide/words";
 import { loadRunGuide } from "@/lib/courses/guide/load";
-import { placeBeforeGroups, seeAsAccess, seeAsDoor } from "@/lib/courses/seeItAs/reader";
+import { placeOfNobody, seeAsAccess, seeAsDoor } from "@/lib/courses/seeItAs/reader";
 import { seeAsPath } from "@/lib/courses/seeItAs/roles";
 import { cannotOpenWords } from "@/lib/courses/seeItAs/words";
 
@@ -28,7 +28,7 @@ export default async function SeeAsGlossaryPage({
   const asked = (Array.isArray(query.group) ? query.group[0] : query.group) ?? null;
   const open = await openSeeAsPage(runId, roleParam, { kind: "glossary" }, asked);
   const { db, seeAs, role, group } = open;
-  const place = role === "no-group" ? await placeBeforeGroups(db, seeAs) : null;
+  const place = role === "no-group" ? await placeOfNobody(db, seeAs) : null;
   if (seeAsDoor(seeAsAccess(seeAs, role, place)) === null) {
     return (
       <>

@@ -29,6 +29,10 @@ import styles from "./MyCoursesSummary.module.css";
  *     (RunCard). This test is explicit rather than left to the role filter
  *     below — an offer happens to carry no role today, and a summary that
  *     stayed honest only by accident is one field away from lying.
+ *     And `place`: on a course of a per-course term, an accepted place and no
+ *     group yet. Unlike an offer it has somewhere to go (the course's home and
+ *     its weeks open through that place's own door), so it counts, with no
+ *     role, as a course they are on.
  *   • roles — learner or facilitator only. An admissions reviewer's run is a
  *     queue, not a course they are on, and it has no week to report.
  *   • status — no `completed` (history belongs on the hub), no `cancelled`,
@@ -126,8 +130,8 @@ function shouldMirror(entry: MyRunEntry): boolean {
 export function liveRunsOf(runs: MyRunEntry[]): MyRunEntry[] {
   return runs.filter(
     (entry) =>
-      entry.membership === "enrolled" &&
-      (entry.roles.includes("learner") || entry.roles.includes("facilitator")) &&
+      ((entry.membership === "enrolled" && (entry.roles.includes("learner") || entry.roles.includes("facilitator"))) ||
+        entry.membership === "place") &&
       !entry.archived &&
       entry.status !== "completed" &&
       entry.status !== "cancelled" &&

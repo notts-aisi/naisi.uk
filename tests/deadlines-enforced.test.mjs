@@ -328,6 +328,22 @@ const DEADLINE_NAMES = new Map([
           predicate: "assertWeekTakesWork(",
         },
         {
+          // ADDED with the rule of a course of a per-course term; the entry above is unchanged for every other course.
+          of: "a course of a per-course term: its weeks have no close for work, and the week page says so",
+          binds: null,
+          why:
+            "On a run an intake of a per-course term names, the programme's close is dropped (`workCloseOf` in " +
+            "`src/lib/courses/weekWork/closes.ts`, read by `workCloseFor`): the close is null and the state says the " +
+            "week stays open, so `assertWeekTakesWork` refuses nothing by the clock there, and work after the session " +
+            "is told late as everywhere. Every other refusal stays: a pack after the session, a pack the facilitators " +
+            "give out, a case already given, a place that has ended, a view-as session.",
+          told: ["src/lib/courses/weekWork/words.ts"],
+          notEnforced:
+            "There is no moment to refuse past: the close is dropped on these courses, so the page " +
+            "says the week has no closing day (`NO_CLOSING_DAY`) rather than naming one. A course on the combined " +
+            "form keeps the promise above, enforced by every write.",
+        },
+        {
           of: "an event's door list",
           binds: "the people who run check-in, and anybody checking themselves in with the door code",
           why:

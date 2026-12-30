@@ -229,10 +229,13 @@ export function weekProgressWords(done: number, of: number, minutesLeft: string)
   return minutesLeft ? `${doneWords(done, of)} · ${minutesLeft} left` : doneWords(done, of);
 }
 
-/** A week that is not published yet: Home's own sentence. */
+/** A week not open to the reader yet (not published, or on a course of a per-course term not marked ready): Home’s own sentence. */
 export function notUpYetWords(weekNumber: number): string {
   return `Week ${weekNumber} isn’t up yet.`;
 }
+
+/** The way back from a week's page to the course's home: the week page's own words. */
+export const BACK_TO_THE_COURSE = "Back to the course";
 
 /** A break in the group's plan has no reading of its own. */
 export const NO_NEW_MATERIAL = "No new material this week.";

@@ -50,6 +50,7 @@ import {
   type AutomaticReminders,
 } from "./words";
 import type { GroupWeekWorkView, OwnWeekRow, WorkRow } from "./view";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 
 /**
  * THE READS BEHIND A WEEK'S CARD ON A GROUP'S PAGE, AND BEHIND REMIND, on
@@ -138,7 +139,8 @@ export type WeekCopyRead = {
 };
 
 /** Why a week cannot be read for its card or reminded about. */
-export type WeekNotRead = "week" | "notBlocks" | "unpublished";
+/** `notReady`: on a course of a per-course term, a week not marked ready, shut to the people taking part (`weekOpensTo`). */
+export type WeekNotRead = "week" | "notBlocks" | "unpublished" | "notReady";
 
 /**
  * ONE WEEK OF A GROUP'S PLAN, read for some people: the week as the group
@@ -160,6 +162,8 @@ export async function readGroupWeek(
   const [{ week }, liveGroups] = await Promise.all([resolveWeekDoc(db, run.id, group.id, weekId), liveGroupsOf(db, run.id)]);
   if (!week || !isBlockWeek(week)) return { ok: false, why: "notBlocks" };
   if (!week.published) return { ok: false, why: "unpublished" };
+  // On a course of a per-course term a week not marked ready is shut to the people taking part: nobody is told it is undone.
+  if (await weekShutToParticipant(db, run.id, weekNumber)) return { ok: false, why: "notReady" };
   const blocks = week.blocks as WeekBlock[];
   const uids = [...new Set(input.uids.filter(Boolean))];
   const [states, facts] = await Promise.all([
@@ -297,6 +301,8 @@ export async function readGroupsWeek(
     Promise.all(groups.map((group) => resolveWeekDoc(db, run.id, group.id, weekId))),
   ]);
   const states = await loadRunWeekStates(db, { run, liveGroups, enrolments: input.enrolments ?? null, now });
+  // On a course of a per-course term a week not marked ready is shut to the people taking part (`weekOpensTo`).
+  const shut = await weekShutToParticipant(db, run.id, weekNumber);
 
   // Which copy each group reads, and everybody reading each copy.
   type Ready = { group: CourseGroupDoc; sessions: ResolvedSession[]; own: ResolvedSession | null; blocks: WeekBlock[]; copy: string };
@@ -315,6 +321,10 @@ export async function readGroupsWeek(
     }
     if (!week.published) {
       out.set(group.id, { ok: false, why: "unpublished" });
+      return;
+    }
+    if (shut) {
+      out.set(group.id, { ok: false, why: "notReady" });
       return;
     }
     const blocks = week.blocks as WeekBlock[];

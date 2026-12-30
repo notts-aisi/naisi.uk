@@ -295,6 +295,14 @@ const READERS = {
       "at the id built from the session's own uid, only for whether it is an accepted place on this intake's run, " +
       "for somebody no offer or invitation gave one; it shows nothing of the row",
   },
+  "lib/courses/placeNoGroup/door.ts": {
+    kind: "own",
+    proof: ['db.collection("courseApplications").doc(courseApplicationId(runId, uid))', "row.uid === uid"],
+    why:
+      "the door for somebody with a place and no group yet on an intake's run: it reads the one row that is theirs, at " +
+      "the id built from the session's own uid, only for whether it is an accepted place on this intake's run, for " +
+      "somebody no offer or invitation gave one, as the page that asks when they are free does; it shows nothing of the row",
+  },
   "lib/applications/intakes/apply/replyStore.ts": {
     kind: "own",
     proof: ["db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(runId, user.uid))"],

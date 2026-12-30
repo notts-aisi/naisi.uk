@@ -68,6 +68,11 @@ export type WeekWorkState =
       due: WeekDue;
       /** When the programme closes, or null when it never closes by the clock. */
       closesAt: Date | null;
+      /**
+       * On a course of a per-course term the programme's close is dropped
+       * (`workCloseOf`): the week never closes for work. Absent everywhere else.
+       */
+      staysOpen?: true;
       /** When they first pressed the week's old Submit, or null. */
       submittedAt: Date | null;
     }
@@ -90,8 +95,16 @@ export function workIsClosed(closesAt: Date | null, now: Date): boolean {
 }
 
 /** Where a week stands for one person at `now`. */
-export function weekWorkState(input: { due: WeekDue; closesAt: Date | null; facts: WeekWorkFacts | null; now: Date }): WeekWorkState {
+export function weekWorkState(input: {
+  due: WeekDue;
+  closesAt: Date | null;
+  facts: WeekWorkFacts | null;
+  now: Date;
+  /** The run never closes for work (`workCloseOf`, a course of a per-course term). */
+  staysOpen?: boolean;
+}): WeekWorkState {
   const submittedAt = submittedOnce(input.facts);
+  if (input.staysOpen) return { kind: "open", due: input.due, closesAt: null, staysOpen: true, submittedAt };
   if (input.closesAt && workIsClosed(input.closesAt, input.now)) {
     return { kind: "closed", at: input.closesAt, due: input.due, submittedAt };
   }
@@ -519,6 +532,8 @@ export type WeekWorkWire = {
   closesAt: string | null;
   /** It has closed: nothing of the week changes any more, for anybody. */
   closed: boolean;
+  /** On a course of a per-course term: the week never closes for work. Absent everywhere else. */
+  staysOpen?: true;
   /** When they first pressed the week's old Submit, or null. Nothing presses it on the page now. */
   submittedAt: string | null;
   /**
@@ -550,6 +565,7 @@ export function weekWorkWire(state: WeekWorkState, now: Date): WeekWorkWire {
     sessionStarted: sessionHasStarted(state.due, now),
     closesAt: iso(closesAt),
     closed: state.kind === "closed",
+    ...(state.kind === "open" && state.staysOpen ? { staysOpen: true as const } : {}),
     submittedAt: iso(state.submittedAt),
     state: state.kind === "closed" ? "locked" : "open",
     lockedAt: iso(closedAt),
@@ -566,5 +582,6 @@ export function weekWorkStateOf(wire: WeekWorkWire): WeekWorkState {
   const submittedAt = at(wire.submittedAt);
   const closesAt = at(wire.closesAt);
   if (wire.closed && closesAt) return { kind: "closed", at: closesAt, due, submittedAt };
+  if (wire.staysOpen) return { kind: "open", due, closesAt: null, staysOpen: true, submittedAt };
   return { kind: "open", due, closesAt, submittedAt };
 }

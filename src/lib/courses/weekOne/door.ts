@@ -9,7 +9,7 @@ import type { ApplicationForm } from "@/lib/applications/normalise";
 import { loadApplication, loadDecision } from "@/lib/applications/staffRepo";
 import { firstWeekOf } from "@/lib/courses/groupsGoOut";
 import { namingProgrammeIn } from "@/lib/courses/programmeLead";
-import { weekIsReady } from "@/lib/courses/weekReady";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
 import { holdsStanding, isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -216,6 +216,7 @@ async function doorFor(
     firstWeek: firstWeekOf(run),
   };
   const weekOne = weekSnap.exists ? normalizeCourseWeek(weekSnap.id, weekSnap.data() ?? {}) : null;
-  if (!weekIsReady(weekOne)) return { open: false, why: "not-ready", place };
+  // The one rule for whether a week opens, asked of week 1 for somebody through this door: marked ready.
+  if (!weekOpensTo(weekOne, "before-groups", false)) return { open: false, why: "not-ready", place };
   return { open: true, place };
 }

@@ -7,7 +7,8 @@ import type { IntakeApplicationDoc } from "./model";
 import { mailingListPath } from "@/features/courses/perCourse/applyState";
 import { courseApplicationId } from "@/lib/firestore/courseApplications";
 import { bookingLinkTarget, meetingWhen, readResult, withdrawnOfferSaid, type ReplyAnswer } from "./outcome";
-import { promisedGroupsDay } from "./offerDays";
+import { placeByDay } from "./offerDays";
+import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { freeConfirmPath, offersTheWayIn, type PlacingSeat } from "./placing";
 import { sentLabelOf } from "./view";
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
@@ -242,9 +243,17 @@ async function handCard(
     courseName: course,
     week1: week1 && week1 > today ? dayLabel(week1) : null,
     group: group && !group.archived ? groupFactsOf(group) : null,
-    groupsBy: group ? null : promisedGroupsDay(application.result?.groupsBy, today),
+    // The day their group is confirmed by, by the one reader every page of the place asks (`placeByDay`).
+    groupsBy: group ? null : placeByDay(application.result ? { outcome: application.result.outcome, groupsBy: application.result.groupsBy ?? null } : null, await runGroupsGoOutOn(db, runId), today),
   });
   return { kind: "hand", course, reply, sentences, ended };
+}
+
+/** The day the run's groups go out, as its Settings stored it, or null: one addressed read, none with no run. */
+async function runGroupsGoOutOn(db: Firestore, runId: string | null): Promise<string | null> {
+  if (!runId || !isId(runId)) return null;
+  const snap = await db.collection("courseRuns").doc(runId).get();
+  return snap.exists ? normalizeCourseRun(snap.id, snap.data() ?? {}).groupsGoOutOn : null;
 }
 
 /** The first word of the name on the person's own application: what their page greets them by. */
@@ -283,7 +292,9 @@ export async function readOutcomeCard(
         offer: {
           firstName: firstNameOf(application.displayName),
           week1: dayLabel(week1),
-          groupsBy: promisedGroupsDay(result.groupsBy, today),
+          // The day their group is confirmed by, by the one reader "Your session" and the confirm page ask
+          // (`placeByDay`): the offer's own day while it is to come, else the run's day groups go out.
+          groupsBy: placeByDay({ outcome: result.outcome, groupsBy: result.groupsBy ?? null }, await runGroupsGoOutOn(db, runId), today),
           replyBy: result.replyBy && result.replyBy >= today ? dayLabel(result.replyBy) : null,
           inAGroup: mine.inAGroup,
           // A place staff ended is the ended sentence alone: no way to the page that asks when they are free.

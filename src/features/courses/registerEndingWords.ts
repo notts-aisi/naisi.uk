@@ -77,6 +77,8 @@ export function nextEmailSentence(groupName: string, line: NextEmailLine): strin
       return `${email} went to ${group} on ${line.at}.`;
     case "waiting-for-week":
       return `${email} to ${group} is waiting for week ${line.weekNumber} to be published.`;
+    case "waiting-for-ready":
+      return `${email} to ${group} is waiting for week ${line.weekNumber} to be marked ready.`;
     case "held":
       return `${email} to ${group} is held: it’s missing ${listOfNames(line.missing)}.`;
     case "shortly":
@@ -149,6 +151,8 @@ function heldReason(group: string, line: HeldLine): string {
       return `there are too many people in ${group} for one email`;
     case "missing":
       return `week ${line.weekNumber}’s email is missing something it needs`;
+    case "not-ready":
+      return `week ${line.weekNumber} isn’t marked ready yet, so the group won’t be sent its email about it`;
   }
 }
 
@@ -169,6 +173,8 @@ function heldFootSentence(group: string, line: HeldLine): string {
       return `There are too many people in ${group} for one email, so nobody’s emailed.`;
     case "missing":
       return `Week ${line.weekNumber}’s email is missing something it needs, so nobody’s emailed.`;
+    case "not-ready":
+      return `Week ${line.weekNumber} isn’t marked ready yet, so nobody’s emailed.`;
   }
 }
 
@@ -282,6 +288,19 @@ export type MarksReady =
 /** "Week 3 isn’t published yet, so nobody was emailed.": what happened, in the foot's words. */
 export function unpublishedHeldWords(weekNumber: number): string {
   return `Week ${weekNumber} isn’t published yet, so nobody was emailed.`;
+}
+
+/**
+ * "Week 3 isn’t marked ready yet, so nobody was emailed.": on a course of a
+ * per-course term, the group's email goes only for a week marked ready.
+ */
+export function notReadyHeldWords(weekNumber: number): string {
+  return `Week ${weekNumber} isn’t marked ready yet, so nobody was emailed.`;
+}
+
+/** The push's answer for a week not marked ready: what happened, then who marks it ready. */
+export function notReadyPushWords(weekNumber: number, marksReady: MarksReady): string {
+  return `${notReadyHeldWords(weekNumber)} ${marksReadyWords(marksReady)}`;
 }
 
 /** The sentence after it: who marks the week ready, said to the person who pressed. */

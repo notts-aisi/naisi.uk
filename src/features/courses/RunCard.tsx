@@ -36,6 +36,11 @@ import styles from "./RunCard.module.css";
  * gates on (see MyRunEntry.roles); a card that opens onto a redirect is worse
  * than no card, because it reads as the software being broken.
  *
+ * One row opens with no role: a place and no group yet, on a course of a
+ * per-course term (`membership: "place"`). The run's layout lets such a
+ * person in through that place's own door, so the card is a link to the
+ * course's home, with no chip (they hold no role) and nothing more said.
+ *
  * ── A FACILITATOR'S CARD HAS THREE DOORS ────────────────────────────────────
  * On a live run where the row names groups the caller facilitates
  * (`facilitates`, which the route sends for that row alone), the card is no
@@ -158,8 +163,9 @@ export default function RunCard({ entry }: Props) {
   const roles = ROLE_ORDER.filter((role) => entry.roles.includes(role));
   const meta = [entry.label, entry.academicYear].filter(Boolean).join(" · ");
   const offer = offerMeta(entry.membership);
-  // Same predicate as the run layout's `hasRunRole` — see the module comment.
-  const linked = roles.length > 0;
+  // Same predicate as the run layout's `hasRunRole`, and a place with no group
+  // yet, which the layout lets in through its own door: see the module comment.
+  const linked = roles.length > 0 || entry.membership === "place";
 
   /**
    * The ring shows the COHORT's progress through the run — the week everyone

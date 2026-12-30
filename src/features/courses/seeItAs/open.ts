@@ -5,7 +5,7 @@ import { seeItAsGate, type SeeAsStaff } from "@/lib/courses/seeItAs/gate";
 import { opensWeek, seeAsDoor } from "@/lib/courses/seeItAs/reader";
 import { isSeeAsRole, memberPagePath, readsAsAGroup, seeAsPath, type SeeAsPage, type SeeAsRole } from "@/lib/courses/seeItAs/roles";
 import { chosenGroup, groupChoiceWords, readSeeAsRun, type SeeAsRun } from "@/lib/courses/seeItAs/run";
-import { CO_FACILITATOR_LINE, FACILITATOR_HOME_LINE, NO_GROUPS_YET_LINE, NO_GROUP_YET_LINE } from "@/lib/courses/seeItAs/words";
+import { CO_FACILITATOR_LINE, FACILITATOR_HOME_LINE, NO_GROUPS_YET_LINE } from "@/lib/courses/seeItAs/words";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
@@ -89,7 +89,6 @@ export async function openSeeAsPage(runId: string, roleParam: string, page: SeeA
     ...(role === "co-facilitator" ? [CO_FACILITATOR_LINE] : []),
     // The course home draws a facilitator's group with nobody in it.
     ...(role === "facilitator" && page.kind === "home" ? [FACILITATOR_HOME_LINE] : []),
-    ...(role === "no-group" ? [NO_GROUP_YET_LINE] : []),
     ...(readsAsAGroup(role) && seeAs.groups.length === 0 ? [NO_GROUPS_YET_LINE] : []),
   ];
   const weeks = seeAs.run.weekPlan.flatMap((entry) => (entry.kind === "week" ? [entry.weekNumber] : []));

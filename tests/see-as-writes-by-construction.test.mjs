@@ -481,6 +481,10 @@ const PINNED_RULES = {
     importers: { "src/lib/courses/seeItAs/reader.ts": ["weekOneDoorForAPlace"] },
     why: "week 1's door, asked for a place with every personal step skipped: it reads the run, its forms and its week 1, and nobody's seat or application",
   },
+  "src/lib/courses/placeNoGroup/door.ts": {
+    importers: { "src/lib/courses/seeItAs/reader.ts": ["placeNoGroupDoorForAPlace"] },
+    why: "the door for a place with no group yet on a course of a per-course term, asked for a place with every personal step skipped: it reads the terms and the run, and nobody's seat, row or application",
+  },
   "src/lib/applications/handover/run.ts": {
     importers: {
       "src/lib/courses/programmeLead.ts": ["listTermsForHub"],
@@ -494,8 +498,8 @@ const PINNED_RULES = {
     why: "the sealed predictions card's own clock, asked of a taker handed in: it reads the run's week and the group's sessions; its other half, who has a card, reads the caller's own seat and is not called",
   },
   "src/lib/applications/intakes/placing/intakeRun.ts": {
-    importers: { "src/lib/courses/wordRuleOfRun.ts": ["runNamedByIntake"] },
-    why: "whether an intake of a per-course term names the run, which decides the course's word rule (what a written answer's fewest and most stop), asked as the member's own page asks it: it reads every term and the programmes on them, and nobody's seat or application",
+    importers: { "src/lib/courses/wordRuleOfRun.ts": ["runNamedByIntake"], "src/lib/courses/seeItAs/run.ts": ["runOpensWeeksWhenReady"] },
+    why: "whether an intake of a per-course term names the run, which decides the course's word rule (what a written answer's fewest and most stop), asked as the member's own page asks it, and, from See it as's run, which rule opens a week to somebody taking part, asked as the member's own page asks it (when the terms cannot be read, the combined forms alone): it reads every term and the programmes on them, and nobody's seat or application",
   },
   "src/lib/courses/registerAccess.ts": {
     importers: { "src/features/courses/guide/door.ts": ["displayNameOf"] },
@@ -573,6 +577,9 @@ const OVERVIEW_PIECES = new Set([
   "displayNameOf",
   "groupCardsFor",
   "groupWithNoFacts",
+  "openToParticipants",
+  "placeNoGroupPayloadOf",
+  "shutWeeksEmptied",
   "thisWeekCourseOf",
   "weekEntryFacts",
   "weekIndexOf",

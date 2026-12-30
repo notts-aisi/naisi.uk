@@ -29,6 +29,7 @@ import { TASK_FIELD_LIMITS } from "@/lib/firestore/tasks";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekChecklistItems, weekSummaryText } from "@/lib/courses/weekBlocks/reader";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 
 /**
  * Lazy task mirroring — projecting the cohort's CURRENT week into the caller's
@@ -392,6 +393,9 @@ export async function POST(
     // no checklist is worse than no card, and the high-water mark is left
     // unstamped so the mirror appears on the first mount after publication.
     if (!week || !week.published) return nothingToMirror();
+    // On a course of a per-course term a week not marked ready is shut to the people taking part (the one
+    // function, `weekShutToParticipant`): it mirrors nothing either.
+    if (await weekShutToParticipant(db, runId, weekNumber)) return nothingToMirror();
     // A week written as blocks is counted by This week's tasks on Home and
     // its pages, never by a card here (see the note at the top).
     if (isBlockWeek(week)) return nothingToMirror();

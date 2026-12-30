@@ -1096,11 +1096,12 @@ describe("14. the day a person was promised their group by", () => {
     assert.equal(world.db.read(appPath("bea")).result.groupsBy, GROUPS_OUT);
     world.db.poke(runPath(), { groupsGoOutOn: "2099-02-04" });
     assert.equal((await pageOf()).outcome.offer.groupsBy, "Wed 28 Jan");
-    // A place sent before the day was kept promised none, so the page names none.
+    // CHANGED ON PURPOSE: a place sent before the day was kept promised none, so the page names the run's day
+    // while it is to come, by the one reader "Your session" and the confirm page ask (`placeByDay`).
     const older = { ...world.db.read(appPath("bea")).result };
     delete older.groupsBy;
     world.db.poke(appPath("bea"), { result: older });
-    assert.equal((await pageOf()).outcome.offer.groupsBy, null);
+    assert.equal((await pageOf()).outcome.offer.groupsBy, "Wed 4 Feb");
   });
 
   test("once the day to reply by has passed, the page asks as it does with no day, and both choices stay", async () => {

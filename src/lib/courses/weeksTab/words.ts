@@ -1,4 +1,4 @@
-import { READY_OPENS, READY_OPENS_ONCE_GROUPS_GO_OUT } from "../weekReady";
+import { READY_OPENS, READY_OPENS_PER_COURSE } from "../weekReady";
 import { dayWords } from "../sessionChange/words";
 
 /**
@@ -17,16 +17,17 @@ export const READY_BY_DAYS = 7;
 /** The Weeks tab's line above the weeks: when each week opens, and when to have it ready. */
 export const WEEKS_LINE = `${READY_OPENS} Have each ready ${READY_BY_DAYS} days before its first session.`;
 
-/** The same line over the weeks of an intake of a per-course term, where nothing opens before groups go out. */
-export const WEEKS_LINE_ONCE_GROUPS_GO_OUT = `${READY_OPENS_ONCE_GROUPS_GO_OUT} Have each ready ${READY_BY_DAYS} days before its first session.`;
+/** The same line over the weeks of an intake of a per-course term, where a week opens to everybody with a place once it is marked ready. */
+export const WEEKS_LINE_PER_COURSE = `${READY_OPENS_PER_COURSE} Have each ready ${READY_BY_DAYS} days before its first session.`;
 
 /**
  * What Ready means, said under the press on a week's page once it is marked:
  * on a programme of a combined form, week 1 opens early to everyone holding a
- * place; on an intake of a per-course term nothing opens before groups go out.
+ * place; on an intake of a per-course term, the week is open to everybody
+ * with a place.
  */
 export function readyLineWords(weekNumber: number, perCourse: boolean): string {
-  if (perCourse) return `Ready: people can open week ${weekNumber} once their groups have gone out.`;
+  if (perCourse) return `Ready: everybody with a place can open week ${weekNumber}.`;
   return weekNumber === 1 ? "Ready: everyone holding a place can open week 1." : `Week ${weekNumber} is marked ready.`;
 }
 
@@ -281,3 +282,18 @@ export function documentLine(whose: "run" | "course", loaded: boolean, loadedOn:
 }
 export const DOCUMENT_LOAD = "Load";
 export const DOCUMENT_REPLACE = "Replace";
+
+/**
+ * Beside Mark ready, on a course of a per-course term, while the week is not
+ * marked ready: the groups whose email about this week would go at the
+ * scheduler's next check once it is (the weekly email is held for a week not
+ * marked ready, and asked again until the session: it fell due at 9am in
+ * London 6 days before the session's date, the session has not started, and
+ * no email about it has gone). Says only what is true for the whole of that
+ * window: the email was due 6 days before, by date. Staff only.
+ */
+export function readySendsEmailWords(weekNumber: number, groupNames: readonly string[]): string {
+  const names = groupNames.map((name) => name.trim() || "a group");
+  const listed = names.length <= 1 ? (names[0] ?? "a group") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `Marking it ready sends week ${weekNumber}’s email to ${listed} shortly: it was due to go 6 days before ${names.length === 1 ? "its session" : "their sessions"}.`;
+}

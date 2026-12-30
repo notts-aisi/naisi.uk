@@ -3,7 +3,7 @@ import SeeAsHome from "@/features/courses/seeItAs/SeeAsHome";
 import { openSeeAsPage } from "@/features/courses/seeItAs/open";
 import styles from "@/features/courses/seeItAs/seeAs.module.css";
 import { seeAsHome } from "@/lib/courses/seeItAs/home";
-import { placeBeforeGroups } from "@/lib/courses/seeItAs/reader";
+import { placeOfNobody } from "@/lib/courses/seeItAs/reader";
 import { cannotOpenWords } from "@/lib/courses/seeItAs/words";
 
 /**
@@ -13,8 +13,10 @@ import { cannotOpenWords } from "@/lib/courses/seeItAs/words";
  * (`seeAsHome`): a participant placed in the chosen group with nothing done,
  * a facilitator of it with nobody in it, a co-facilitator as a participant,
  * and somebody with a place and no group yet as the learning space answers
- * them (today it does not open the home to them, and the page says so in one
- * line). Answering the time question and Add to calendar work, held in the
+ * them: on a course of a per-course term the home opens to them, with "Your
+ * session" where the session card goes and each week open as the one
+ * function says; on a combined form it does not open (week 1 alone does,
+ * through its door), and the page says so in one line. Answering the time question and Add to calendar work, held in the
  * page (`SeeAsHome`).
  */
 
@@ -31,7 +33,7 @@ export default async function SeeAsHomePage({
   const asked = (Array.isArray(query.group) ? query.group[0] : query.group) ?? null;
   const open = await openSeeAsPage(runId, roleParam, { kind: "home" }, asked);
   const { db, seeAs, role, group } = open;
-  const place = role === "no-group" ? await placeBeforeGroups(db, seeAs) : null;
+  const place = role === "no-group" ? await placeOfNobody(db, seeAs) : null;
   const home = await seeAsHome(db, seeAs, role, group, place, new Date());
   return (
     <>

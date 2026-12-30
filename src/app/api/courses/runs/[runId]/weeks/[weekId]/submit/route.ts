@@ -5,7 +5,7 @@ import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
 import { weekAsksForWriting, weekWorkState, weekWorkWire, type WeekWorkWire } from "@/lib/courses/weekWork/model";
-import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, weekStateIn, weekWorkRef } from "@/lib/courses/weekWork/own";
+import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, shutWeekWords, weekStateIn, weekWorkRef } from "@/lib/courses/weekWork/own";
 import { lastSentAt } from "@/lib/courses/weekWork/versions";
 import { stopsSending, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { NOTHING_TO_SUBMIT, NOT_A_SUBMIT_WEEK, closedWords, stoppedSendWords } from "@/lib/courses/weekWork/words";
@@ -107,7 +107,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   // ---- Who: somebody taking part, for their own week ------------------------
   const seat = await ownSeatOn(db, actor, runId, weekNumber);
   if (!seat) {
-    return NextResponse.json({ error: "Only somebody taking part in this programme can submit its weeks." }, { status: 403 });
+    // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+    const shut = await shutWeekWords(db, actor, runId, weekNumber);
+    return NextResponse.json({ error: shut ?? "Only somebody taking part in this programme can submit its weeks." }, { status: 403 });
   }
 
   // ---- Which week: a week written as blocks, as they read it -----------------
@@ -136,7 +138,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   try {
     ({ sent, work } = await db.runTransaction(async (tx) => {
       const [standing, ...rows] = await Promise.all([
-        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, now }),
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, staysOpen: seat.staysOpen, now }),
         ...answerRefs.map((ref) => tx.get(ref)),
       ]);
       // Only a closed programme refuses.
@@ -189,6 +191,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
         closesAt: seat.closesAt,
         facts: { submittedAt: now, firstSubmittedAt: record?.firstSubmittedAt ?? now },
         now,
+        staysOpen: seat.staysOpen,
       });
       return {
         sent: toSend.map(({ index }) => ({ id: answerIds[index], at: now.toISOString() })),

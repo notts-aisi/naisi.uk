@@ -263,6 +263,11 @@ const READERS = {
       "not, ends the place their record holds, so the page stops saying they have one; it writes nothing and shows " +
       "nobody a placement or a group",
   },
+  "lib/courses/placeNoGroup/door.ts": {
+    kind: "told",
+    asks: 1,
+    why: "the door for a place with no group yet on an intake's run: the caller's own seat only, never shown. A seat Publish has told them about is the run gate's; an untold seat in a live group holds an accepted place, by the intake's own rule, and opens the course with nothing of its group",
+  },
   "lib/courses/weekOne/door.ts": {
     kind: "told",
     asks: 1,
@@ -389,8 +394,10 @@ const READERS = {
   },
   "lib/courses/weekWork/own.ts": {
     kind: "shown",
-    asks: 1,
-    why: "who takes part in their own week, for Submit: an untold seat does not open the run (a group's facilitator takes part as its facilitator, which is no seat)",
+    asks: 2,
+    why:
+      "who takes part in their own week, for Submit: an untold seat does not open the run (a group's facilitator takes part as its facilitator, which is no seat); " +
+      "and, on the way to refusing only, whether the caller's own told seat takes part in a week shut to them, so the refusal says the week is not up yet",
   },
   "lib/scheduler/jobs/weekReminders.ts": {
     kind: "told",

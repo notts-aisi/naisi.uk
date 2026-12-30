@@ -3,6 +3,9 @@ import type { Firestore } from "firebase-admin/firestore";
 import {
   NO_OWN_WORK,
   beforeGroupsPayloadOf,
+  openToParticipants,
+  shutWeeksEmptied,
+  placeNoGroupPayloadOf,
   groupCardsFor,
   groupWithNoFacts,
   thisWeekCourseOf,
@@ -15,13 +18,14 @@ import { readRunExplainers } from "@/lib/courses/explainers/readers";
 import { resolveGroupCalendar, resolveGroupCalendars, resolveWeekDocs, type GroupCalendar } from "@/lib/courses/groupResolve";
 import type { OwnPicks } from "@/lib/courses/packsAndCases/readers";
 import { resolveSessions, type ResolvedSession } from "@/lib/courses/sessions";
-import type { PlaceBeforeGroups } from "@/lib/courses/weekOne/door";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { workCloseOf, workClosesAt } from "@/lib/courses/weekWork/closes";
+import { runTaughtWeeks } from "@/lib/courses/weekPlan";
 import { weekWorkState, weekWorkWire, type WeekWorkWire } from "@/lib/courses/weekWork/model";
 import { NO_GROUP, weekDueOf, type SessionSource } from "@/lib/courses/weekWork/sessionDue";
 import type { CourseExplainerDoc } from "@/lib/firestore/courseExplainers";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { normalizeCourseWeek, weekDocId } from "@/lib/firestore/courses";
+import type { SeeAsPlace } from "./reader";
 import type { SeeAsRole } from "./roles";
 import type { SeeAsRun } from "./run";
 
@@ -40,9 +44,11 @@ import type { SeeAsRun } from "./run";
  * - A facilitator: a facilitator of `group`, taking part as themselves; with
  *   no group, a facilitator of a group that has no facts yet, so their own
  *   work is still drawn and nothing is dated.
- * - Somebody with a place and no group yet: week 1 as week 1's door hands it
- *   to them (`beforeGroupsPayloadOf`), when the door is open for a place
- *   (`place`); nothing otherwise.
+ * - Somebody with a place and no group yet: on a combined form, week 1 as
+ *   week 1's door hands it to them (`beforeGroupsPayloadOf`); on a course of
+ *   a per-course term, the course as its own door hands it to them
+ *   (`placeNoGroupPayloadOf`); each when its door is open for a place
+ *   (`place`), nothing otherwise.
  *
  * NEVER HANDED: the meeting link (each group card is built with the link's
  * gate shut), any person's name but the group's facilitators', and anything
@@ -60,15 +66,15 @@ const NOTHING_PICKED: OwnPicks = { packs: {}, cases: {}, ready: [] };
 /**
  * The payload for `role`, reading as `group` (null on a course with no live
  * group, and for somebody with a place and no group yet). Null for somebody
- * with a place and no group yet when week 1's door is shut to a place (`place`
- * null), or the week 1 the door opens has no page.
+ * with a place and no group yet when both doors are shut to a place (`place`
+ * null).
  */
 export async function seeAsPayload(
   db: Firestore,
   seeAs: SeeAsRun,
   role: SeeAsRole,
   group: CourseGroupDoc | null,
-  place: PlaceBeforeGroups | null,
+  place: SeeAsPlace | null,
   now: Date = new Date(),
 ): Promise<OverviewPayload | null> {
   const { run } = seeAs;
@@ -76,6 +82,36 @@ export async function seeAsPayload(
 
   if (role === "no-group") {
     if (!place) return null;
+    if (place.kind === "no-group") {
+      // A course of a per-course term: every week of the run as somebody with a place and no group reads it.
+      const weekEntries = await resolveWeekDocs(db, run.id, null);
+      // The door opens only on a course of a per-course term, whose weeks never close for work (`workCloseOf`).
+      const close = workCloseOf(run, seeAs.groups, true);
+      // Where each week written as blocks stands for somebody with no group: no session, nothing late.
+      const weekWorks = new Map(
+        weekEntries.flatMap(({ week }) =>
+          Array.isArray(week.blocks)
+            ? [[week.id, weekWorkWire(weekWorkState({ due: weekDueOf(NO_GROUP, week.weekNumber), ...close, facts: null, now }), now)] as const]
+            : [],
+        ),
+      );
+      return placeNoGroupPayloadOf({
+        run,
+        weekEntries,
+        programme: seeAs.programme,
+        leadFirstName: seeAs.leadFirstName,
+        shownCrest: seeAs.shownCrest,
+        thisWeekCourse,
+        work: NO_OWN_WORK,
+        weekWorks,
+        // Nothing picked, as `NOTHING_PICKED` says of every week.
+        picks: new Map<string, OwnPicks>(),
+        wordRule: seeAs.wordRule,
+        place: place.place,
+        roles: { isReviewer: false, isTrackLead: false },
+        now,
+      });
+    }
     const weekSnap = await db.collection("courseRuns").doc(run.id).collection("weeks").doc(weekDocId(1)).get();
     const week = weekSnap.exists ? normalizeCourseWeek(weekSnap.id, weekSnap.data() ?? {}) : null;
     // Where week 1 stands for somebody with no group: no session, nothing late, open until the programme closes.
@@ -93,7 +129,7 @@ export async function seeAsPayload(
       thisWeekCourse,
       work: NO_OWN_WORK,
       weekWork,
-      place,
+      place: place.place,
       roles: { isReviewer: false, isTrackLead: false },
       now,
     });
@@ -138,18 +174,24 @@ export async function seeAsPayload(
 
   const { weeks, forkedWeekIds } = weekIndexOf(weekEntries, false);
   const blocksByWeekId = new Map(weekEntries.flatMap(({ week: w }) => (Array.isArray(w.blocks) ? [[w.id, w.blocks] as const] : [])));
-  const publishedWeeks = new Set(weeks.filter((w) => w.published).map((w) => w.weekNumber));
+  // Which weeks are open to them, by the one function, as the route works it out: for a participant on a course
+  // of a per-course term, the run's own weeks marked ready; for a facilitator (staff), and on a combined form,
+  // each published week, as before.
+  const perCourse = seeAs.perCourse && !facilitator;
+  const runWeeksForReady = !perCourse ? [] : weekEntries.some((entry) => entry.source === "group") ? await resolveWeekDocs(db, run.id, null) : weekEntries;
+  const openWeeks = openToParticipants(perCourse, weeks, runWeeksForReady);
   // Their sessions: the group's, on the group's own calendar, as the route reads a placed participant's.
   const ownSessionsAll: ResolvedSession[] = resolveSessions(run, ownGroup, calendar);
-  const weekSchedule = ownSessionsAll.filter((session) => session.occurrence === 1).map((session) => weekScheduleOf(session, ownGroup, publishedWeeks, now));
+  const weekSchedule = ownSessionsAll.filter((session) => session.occurrence === 1).map((session) => weekScheduleOf(session, ownGroup, openWeeks, now));
   // The sessions their work is due by: the group's, as the route's `sessionSourceFor` reads them, told from the start.
   const source: SessionSource = ownGroup ? { sessionLists: [resolveSessions(run, ownGroup)], toldAt: null } : NO_GROUP;
-  const closesAt = workClosesAt(run, seeAs.groups);
+  // The run's close for work, by the kind of course it is, as the route reads it: none on a per-course term.
+  const close = workCloseOf(run, seeAs.groups, seeAs.perCourse);
   for (const entry of weeks) {
     const blocks = blocksByWeekId.get(entry.id);
     weekEntryFacts(entry, blocks, {
       wordRule: seeAs.wordRule,
-      work: blocks ? weekWorkWire(weekWorkState({ due: weekDueOf(source, entry.weekNumber), closesAt, facts: null, now }), now) : null,
+      work: blocks ? weekWorkWire(weekWorkState({ due: weekDueOf(source, entry.weekNumber), ...close, facts: null, now }), now) : null,
       takesPart: true,
       ownWork: NO_OWN_WORK,
       picks: NOTHING_PICKED,
@@ -177,10 +219,12 @@ export async function seeAsPayload(
       startDate: calendar.startDate,
       weekPlan: calendar.weekPlan,
       totalWeeks: own.totalWeeks,
+      planWeekCount: runTaughtWeeks(run),
     },
     calendarSource: calendar.source,
     currentWeek: own.currentWeek,
-    weeks,
+    // A participant on a course of a per-course term is handed nothing of a week shut to them.
+    weeks: perCourse ? shutWeeksEmptied(weeks, openWeeks) : weeks,
     weekSchedule,
     askToSwap,
     askToSwapPicked: facilitator ? [] : askToSwap,

@@ -14,6 +14,7 @@ import {
   notPublishedWords,
   partlyOnlineWords,
   readyLineWords,
+  readySendsEmailWords,
 } from "@/lib/courses/weeksTab/words";
 import type { WeekEditorView } from "@/lib/courses/weekEdit/editor";
 import { weekHistoryPath } from "@/lib/courses/weeksTab/paths";
@@ -65,6 +66,7 @@ export default function WeekPageView({
   pitchingWeek = null,
   weekOneOpen = false,
   perCourse = false,
+  readyEmails = [],
 }: {
   page: WeekPage;
   runId: string;
@@ -82,8 +84,10 @@ export default function WeekPageView({
   pitchingWeek?: number | null;
   /** Week 1 is open early to everybody holding a place: unpublishing it closes it, and Start here and the Glossary, to them. */
   weekOneOpen?: boolean;
-  /** The week is of an intake of a per-course term, where nothing opens before groups go out: what Ready means says so. */
+  /** The week is of an intake of a per-course term, where a ready week opens to everybody with a place: what Ready means says so. */
   perCourse?: boolean;
+  /** On a course of a per-course term, the groups Mark ready would email at the next check: said beside the press. */
+  readyEmails?: readonly string[];
 }) {
   const { week } = page;
   const heading = page.title ? `Week ${week.weekNumber} · ${page.title}` : `Week ${week.weekNumber}`;
@@ -167,6 +171,9 @@ export default function WeekPageView({
           </Link>
         )}
         {page.hasPage && !page.empty && <WeekReady runId={runId} weekId={week.weekId} ready={page.ready} />}
+        {page.hasPage && !page.empty && perCourse && !page.ready && readyEmails.length > 0 && (
+          <p className={styles.note}>{readySendsEmailWords(week.weekNumber, readyEmails)}</p>
+        )}
       </div>
       {page.hasPage && !page.published && !page.empty && (
         <p className={styles.muted}>{notPublishedWords(week.weekNumber)}</p>

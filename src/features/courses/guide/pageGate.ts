@@ -5,6 +5,7 @@ import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
 import { readRunLead } from "@/lib/courses/programmeLead";
 import { guideEyebrow } from "@/lib/courses/guide/words";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { weeksPath } from "@/lib/courses/weeksTab/paths";
 import { weekHref } from "../links";
 import { getRunAccess, getSessionUser, type RunAccess } from "../runAccess";
 import { guideDoor } from "./door";
@@ -28,7 +29,7 @@ export type GuidePage = {
   /** "Fellowship: AGI Strategy". */
   eyebrow: string;
   leadFirstName: string | null;
-  /** The programme page, or week 1 for somebody who holds a place before groups go out. */
+  /** The programme page, week 1 for somebody who holds a place before groups go out, or the intake's Weeks tab for its lead. */
   backHref: string;
 };
 
@@ -60,6 +61,11 @@ export async function openGuidePage(runId: string, page: "start-here" | "glossar
     programmeName,
     eyebrow: guideEyebrow(programme?.kind ?? null, programmeName),
     leadFirstName: lead?.firstName || null,
-    backHref: door === "week-one" ? weekHref(runId, 1) : `/learn/${encodeURIComponent(runId)}`,
+    backHref:
+      door === "week-one"
+        ? weekHref(runId, 1)
+        : door === "lead" && access.intakeLead
+          ? weeksPath(access.intakeLead.roundId, access.intakeLead.programmeId)
+          : `/learn/${encodeURIComponent(runId)}`,
   };
 }

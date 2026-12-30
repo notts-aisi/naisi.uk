@@ -166,15 +166,19 @@ export type WeekEmailWords = {
   feedback: { words: string; url: string } | null;
 };
 
-/** The paragraph that opens "Week N is open", with the session's day, time and room. */
-function weekOpenLead(facts: WeekOpenFacts): string {
+/** The first sentence of "Week N is open": "Week 3 of AGI Strategy is open: Power and incentives." */
+function weekOpenFirstSentence(facts: WeekOpenFacts): string {
   const title = oneLine(facts.weekTitle);
   const course = oneLine(facts.courseTitle);
-  const open = sentence(
+  return sentence(
     course
       ? `Week ${facts.weekNumber} of ${course} is open${title ? `: ${title}` : ""}`
       : `Week ${facts.weekNumber} is open${title ? `: ${title}` : ""}`,
   );
+}
+
+/** The paragraph that opens the email: its first sentence, then the session's day, time and room. */
+function weekOpenLead(facts: WeekOpenFacts, open: string): string {
   if (facts.cancelled || !facts.sessionAt) return open;
   return `${open} Your ${facts.first ? "first" : "next"} session is ${sentence(sessionAtWords(facts.sessionAt, facts.where))}`;
 }
@@ -195,7 +199,53 @@ export function weekOpenEmailWords(
   firstName: string,
   own: { earlierNotDone?: readonly number[] } = {},
 ): WeekEmailWords {
-  const lead = weekOpenLead(facts);
+  return weekEmailWordsWith(facts, firstName, own, { subject: weekOpenSubject(facts), first: weekOpenFirstSentence(facts) });
+}
+
+// ---------------------------------------------------------------------------
+// "This week: ..." (a course of a per-course term)
+// ---------------------------------------------------------------------------
+
+/** "This week: Power and incentives", or "This week: week 3" for a week with no title. */
+export function thisWeekSubject(facts: Pick<WeekOpenFacts, "weekNumber" | "weekTitle">): string {
+  const title = oneLine(facts.weekTitle);
+  return title ? `This week: ${title}` : `This week: week ${facts.weekNumber}`;
+}
+
+/** "This week is week 3 of AGI Strategy: Power and incentives.", or "This week is week 3 of AGI Strategy." with no title. */
+function thisWeekFirstSentence(facts: WeekOpenFacts): string {
+  const title = oneLine(facts.weekTitle);
+  const course = oneLine(facts.courseTitle);
+  return sentence(
+    course
+      ? `This week is week ${facts.weekNumber} of ${course}${title ? `: ${title}` : ""}`
+      : `This week is week ${facts.weekNumber}${title ? `: ${title}` : ""}`,
+  );
+}
+
+/**
+ * EVERY WORD OF THE WEEKLY EMAIL ON A COURSE OF A PER-COURSE TERM, the one
+ * function that says it: a pointer to the current week, sent only for a week
+ * marked ready. Its subject ("This week: ...") and its first sentence ("This
+ * week is week N of ...") are its own; everything after the first sentence is
+ * "Week N is open"'s, word for word.
+ */
+export function thisWeekEmailWords(
+  facts: WeekOpenFacts,
+  firstName: string,
+  own: { earlierNotDone?: readonly number[] } = {},
+): WeekEmailWords {
+  return weekEmailWordsWith(facts, firstName, own, { subject: thisWeekSubject(facts), first: thisWeekFirstSentence(facts) });
+}
+
+/** The email's words around its own subject and first sentence: everything else is the same for both. */
+function weekEmailWordsWith(
+  facts: WeekOpenFacts,
+  firstName: string,
+  own: { earlierNotDone?: readonly number[] },
+  head: { subject: string; first: string },
+): WeekEmailWords {
+  const lead = weekOpenLead(facts, head.first);
   const paragraphs = [lead];
   if (oneLine(facts.change)) paragraphs.push(oneLine(facts.change));
   if (facts.roomToBeConfirmed && !facts.cancelled && facts.sessionAt) paragraphs.push(WEEK_OPEN_ROOM_TO_BE_CONFIRMED);
@@ -207,7 +257,7 @@ export function weekOpenEmailWords(
   if (facts.staysOpen) after.push(staysOpenAfterWords(facts.cancelled));
   const feedbackUrl = facts.first ? "" : oneLine(facts.feedbackUrl);
   return {
-    subject: weekOpenSubject(facts),
+    subject: head.subject,
     preheader: lead,
     greeting: greetingWords(firstName),
     paragraphs,

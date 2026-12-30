@@ -6219,7 +6219,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/applications/intakes/placing/intakeRun.ts",
-    { doors: [], why: "whether a run is the one an intake names, and which, from every term (listTermsForHub); hands on a yes or no, or the intake's two ids, nothing else of the term" },
+    { doors: [], why: "whether a run is the one an intake names, and which, from every term (listTermsForHub), and, when the terms cannot be read, whether a combined form names it (listForms); hands on a yes or no, or the intake's two ids, nothing else of the term" },
   ],
   [
     "src/lib/applications/intakes/byHand/add.ts",
@@ -6659,6 +6659,22 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/seeItAs/gate.ts",
     { doors: [], why: "programmeLedBy, the week editor's own question, for whether the person asking leads the programme or intake that names the run and so may see its pages as somebody else; the term's ids are not handed on" },
+  ],
+  [
+    "src/lib/courses/placeNoGroup/door.ts",
+    {
+      doors: [],
+      why:
+        "the door for somebody with a place and no group yet: every term (listTermsForHub) for the intake of a per-course term " +
+        "that names the run, its course for the run's standing, and the person's own application on it by address; for the " +
+        "list of a person's courses, the runs the intakes of per-course terms name, asked only when the person's own " +
+        "per-course applications, seats or rows point at one; hands on the intake's two ids, its kind and short name, and " +
+        "nothing else of the term",
+    },
+  ],
+  [
+    "src/lib/courses/intakeLead.ts",
+    { doors: [], why: "whether the caller leads the intake of a per-course term that names the run, from every term (listTermsForHub); hands on the intake's two ids only" },
   ],
   [
     "src/app/(app)/learn/[runId]/leave/page.tsx",

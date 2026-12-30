@@ -662,6 +662,9 @@ describe("5. telling people about a change", () => {
     seedWeek();
     // Only a course an intake names holds one end alone (section 8 holds the refusal on any other).
     namedByIntake();
+    // Marked ready (CHANGED ON PURPOSE): on a course an intake names, a week not marked ready is open to nobody taking
+    // part, and Tell offers nobody for that first; the refusal held here is the one for a range with one end alone.
+    world.db.poke(W3, { ready: true });
     const saved = await change("zach", "wa-1", { words: { min: 250, max: null } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     const preview = await ask("zach", R.tell.GET, AT, { query: `?save=${saved.body.saveId}` });

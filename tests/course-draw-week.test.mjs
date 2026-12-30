@@ -318,7 +318,8 @@ describe("2. one rule, asked by the draw page, its route and the group page's ca
     assert.match(readers, /course\.rule\.toRead\.map\(/);
     assert.match(overviewReads, /const \{ people \} = drawRosterOf\(records, group, viewer, now\);/);
     assert.match(overviewReads, /slipsWaitingOf\(\{ weeks: withDraws\(dates, states, people, now\), people, now \}\)/);
-    assert.match(readers, /if \(!records\) return null;\s*return drawRosterOf\(records, group, viewer, now\);/);
+    // CHANGED ON PURPOSE: the roster reads the close by the kind of course (`perCourse`), the same reader otherwise.
+    assert.match(readers, /if \(!records\) return null;\s*\/\/[^\n]*\n\s*return drawRosterOf\(records, group, viewer, now, await runNamedByIntake\(db, runId\)\);/);
     const overviewLine = read("lib", "courses", "drawCard", "overviewLine.ts");
     assert.match(overviewLine, /const \{ rule \} = weeks;\s*const n = rule\.weekNumber;/);
     assert.match(overviewLine, /const facts = rule\.facts\.get\(n\);/);

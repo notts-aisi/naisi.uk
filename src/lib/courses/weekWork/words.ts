@@ -37,6 +37,12 @@ export function closeDayWords(closesAt: Date): string {
   return londonDayLabel(new Date(closesAt.getTime() - 1));
 }
 
+/**
+ * The until line on a course of a per-course term, where the programme's
+ * close is dropped and the week never closes for work.
+ */
+export const NO_CLOSING_DAY = "This week has no closing day: you can keep adding to it and changing it.";
+
 /** "This week stays open until the programme closes, at the end of Wed 23 Dec." */
 export function staysOpenWords(closesAt: Date | null): string {
   return closesAt
@@ -57,7 +63,8 @@ function sessionLineWords(due: WeekDue, room: string): string {
  * THE LINE UNDER THE WEEK'S TITLE THAT SAYS UNTIL WHEN THE WORK CAN CHANGE
  * (privacy v17: "The week's page says until when you can change your
  * work"). Before the session they are due at: the session, that anything
- * added or changed after it shows as late, and when the programme closes.
+ * added or changed after it shows as late, and when the programme closes
+ * (on a course of a per-course term, that the week has no closing day).
  * Once that session has started, the box at the top of the week says the
  * session and the late (`sessionMetWords`), so this line says only when the
  * programme closes. Once it has closed: that the week can't change now.
@@ -72,7 +79,8 @@ export function untilWhenWords(state: WeekWorkState, input: { room: string; now:
     : state.due.by === "cancelled"
       ? " Anything you add or change after the time it would have started shows as late to the people who read your work, with how late."
       : " Your work stays open after it: anything you add or change after it shows as late to the people who read your work, with how late.";
-  return [session ? `${session}${late}` : "", staysOpenWords(state.closesAt)].filter(Boolean).join(" ");
+  const until = state.staysOpen ? NO_CLOSING_DAY : staysOpenWords(state.closesAt);
+  return [session ? `${session}${late}` : "", until].filter(Boolean).join(" ");
 }
 
 /** A programme closed for work: "The programme closed at the end of Wed 23 Dec, so this week can’t change now." */

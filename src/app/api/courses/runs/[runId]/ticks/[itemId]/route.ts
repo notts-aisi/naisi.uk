@@ -4,9 +4,12 @@ import { isAddressableId } from "@/lib/addressableId";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
+import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekChecklistItems, weekSources } from "@/lib/courses/weekBlocks/reader";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
 import {
   WorkClosedError,
   assertWeekTakesWork,
@@ -14,6 +17,7 @@ import {
   ownSessionSource,
   readRunForWork,
   weekStateIn,
+  shutWeekWords,
 } from "@/lib/courses/weekWork/own";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -147,8 +151,17 @@ export async function PUT(req: Request, ctx: Params) {
   const facilitates = liveGroups.filter((g) => isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
   // Week 1 before groups go out: through week 1's door, and in no other week.
   const beforeGroups = !seated && facilitates.length === 0 && weekNumber === 1 && (await weekOneDoorFor(db, actor, runId)).open;
-  if (!seated && facilitates.length === 0 && !beforeGroups) {
-    return NextResponse.json({ error: weekNumber === 1 ? WEEK_ONE_NOT_YOURS : NOT_YOURS }, { status: 403 });
+  // A place and no group yet, on a course of a per-course term: through its door, in a week open to them.
+  const placeNoGroup =
+    !seated && facilitates.length === 0 && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
+  if (!seated && facilitates.length === 0 && !beforeGroups && !placeNoGroup) {
+    // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+    return NextResponse.json({ error: (await shutWeekWords(db, actor, runId, weekNumber)) ?? (weekNumber === 1 ? WEEK_ONE_NOT_YOURS : NOT_YOURS) }, { status: 403 });
+  }
+
+  // Somebody told their group, on a course of a per-course term: a week shut to them (the one function) takes no tick.
+  if (seated && facilitates.length === 0 && (await weekShutToParticipant(db, runId, weekNumber))) {
+    return NextResponse.json({ error: notUpYetWords(weekNumber) }, { status: 403 });
   }
 
   // ---- What: a source or checklist item of the week as they read it --------
@@ -159,7 +172,7 @@ export async function PUT(req: Request, ctx: Params) {
   // The copy of the week: the group their place belonged to in THIS week
   // (`copyGroupIdFor`), whether or not that group still meets.
   const copyGroupId = learner?.groupId ? copyGroupIdFor(learner, weekNumber, ownGroup?.id ?? null) : (ownGroup?.id ?? null);
-  const { week } = await resolveWeekDoc(db, runId, beforeGroups ? null : copyGroupId, weekId);
+  const { week } = await resolveWeekDoc(db, runId, beforeGroups || placeNoGroup ? null : copyGroupId, weekId);
   let itemKind: ProgressItemKind | null = null;
   if (week && weekSources(week).some((source) => source.id === itemId)) itemKind = "material";
   else if (week && weekChecklistItems(week).some((item) => item.id === itemId)) itemKind = "checklist";
@@ -169,7 +182,8 @@ export async function PUT(req: Request, ctx: Params) {
   const kind: ProgressItemKind = itemKind;
   const locks = isBlockWeek(week);
   const source = ownSessionSource(run, liveGroups, actor.uid, learner);
-  const closesAt = run ? workClosesAt(run, liveGroups) : null;
+  // The run's close for work, by the kind of course it is (`workCloseOf`): none on a course of a per-course term.
+  const { closesAt, staysOpen } = run ? await workCloseFor(db, run, liveGroups) : { closesAt: null, staysOpen: false };
   const now = new Date();
   const rowRef = db.collection("courseProgress").doc(courseProgressId(runId, actor.uid, itemId));
 
@@ -177,7 +191,7 @@ export async function PUT(req: Request, ctx: Params) {
     await db.runTransaction(async (tx) => {
       const [rowSnap, state] = await Promise.all([
         tx.get(rowRef),
-        locks ? weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, now }) : Promise.resolve(null),
+        locks ? weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, staysOpen, now }) : Promise.resolve(null),
       ]);
       // A week written as blocks takes ticks until the programme closes: nothing closes at the session.
       if (state) assertWeekTakesWork(state.state);

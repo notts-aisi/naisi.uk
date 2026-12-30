@@ -4,7 +4,7 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
 import { seesSessionLink } from "@/lib/courses/meetingLink/audience";
 import { getCurrentUser } from "@/lib/firebase/session";
-import { londonDateKey, type CurrentWeek, type WeekPlanEntry } from "@/lib/courses/weekPlan";
+import { londonDateKey, runTaughtWeeks, type CurrentWeek, type WeekPlanEntry } from "@/lib/courses/weekPlan";
 import {
   resolveGroupCalendar,
   resolveGroupCalendars,
@@ -35,6 +35,11 @@ import type { CourseExplainerDoc } from "@/lib/firestore/courseExplainers";
 import { slotRangeWords } from "@/lib/courses/sessionChange/words";
 import type { GroupCampus } from "@/lib/courses/campus";
 import { weekOneDoorFor, type PlaceBeforeGroups } from "@/lib/courses/weekOne/door";
+import { placeNoGroupDoorFor, type PlaceNoGroup } from "@/lib/courses/placeNoGroup/door";
+import { intakeLedBy } from "@/lib/courses/intakeLead";
+import { runOpensWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
+import { yourSessionLine } from "@/lib/courses/placeNoGroup/words";
 import { groupsGoOutDay, weekOneOpenWords } from "@/lib/courses/groupsGoOut";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { dueMoment } from "@/lib/courses/weekBlocks/due";
@@ -50,7 +55,8 @@ import { NO_PICKS, readOwnPacksAndCases, type OwnPicks } from "@/lib/courses/pac
 import { handOutOf } from "@/lib/courses/weekWork/handOut";
 import { NOTHING_GIVEN_OUT, givenOutOf, waitingParts, waitingPartsIn, type WaitingPart } from "@/lib/courses/weekWork/waiting";
 import type { HandOut } from "@/lib/courses/weekWork/waitingWords";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { workCloseOf, workClosesAt, type WorkClose } from "@/lib/courses/weekWork/closes";
+import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
 import type { PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { NO_GROUP } from "@/lib/courses/weekWork/sessionDue";
@@ -606,6 +612,12 @@ export type OverviewPayload = {
     weekPlan: WeekPlanEntry[];
     /** Taught weeks in the EFFECTIVE plan (breaks excluded). */
     totalWeeks: number;
+    /**
+     * Taught weeks in the RUN'S OWN plan (breaks excluded), never a group's,
+     * whoever reads (`runTaughtWeeks`): the M of "Week N of M" over a week's
+     * page. `totalWeeks` above keeps its meaning for its other readers.
+     */
+    planWeekCount: number;
   };
   /**
    * Which calendar the three fields above came from. `"group"` means the
@@ -853,6 +865,17 @@ export type OverviewPayload = {
    * else.
    */
   beforeGroups: { line: string } | null;
+  /**
+   * A PLACE AND NO GROUP YET, on a course of a per-course term: set only for
+   * somebody answered through that door (`placeNoGroupDoorFor`), who holds an
+   * accepted place on the intake that names the run and has been told no
+   * group. They are answered the course as somebody with a place: the weeks,
+   * This week of each with what they have done and no due day, the run's own
+   * plan with each week's days and nothing of a session, and no group.
+   * `sessionLine` is the one sentence of the "Your session" card
+   * (`yourSessionLine`). ABSENT for everybody else.
+   */
+  placeNoGroup?: { sessionLine: string };
   /**
    * WHAT'S NEXT, for somebody taking part, in their own
    * calendar's last week and once it is over: the term's form taking
@@ -1325,6 +1348,7 @@ export function beforeGroupsPayloadOf(input: {
       startDate: "",
       weekPlan: [],
       totalWeeks: taught,
+      planWeekCount: runTaughtWeeks(run),
     },
     calendarSource: "run",
     currentWeek: null,
@@ -1381,6 +1405,176 @@ export function beforeGroupsPayloadOf(input: {
     beforeGroups: {
       line: weekOneOpenWords(groupsGoOutDay(place.groupsGoOutOn, londonDateKey(input.now)), place.kind),
     },
+  };
+}
+
+/**
+ * THE COURSE, FOR SOMEBODY WITH A PLACE AND NO GROUP YET, on a course of a
+ * per-course term (`placeNoGroupDoorFor`): the run's own facts a week page
+ * names, every week of the run as the run holds it (never a group's copy),
+ * This week of each with what the caller has written and no due day (due
+ * days wait for the group), their own work and feedback, the run's own plan
+ * with each week's days and nothing of a session, and the "Your session"
+ * card's sentence. No group, no groups, no session, no meeting link, no
+ * attendance. Their own packs and ready marks, as anybody taking part reads
+ * them: a pick stays open until a session starts, and they have none yet.
+ * Built field by field.
+ */
+async function placeNoGroupPayload(
+  db: NonNullable<ReturnType<typeof getAdminDb>>,
+  run: CourseRunDoc,
+  actor: SessionUser,
+  place: PlaceNoGroup,
+  roles: { isReviewer: boolean; isTrackLead: boolean },
+  close: WorkClose,
+  now: Date,
+): Promise<OverviewPayload> {
+  const [weekEntries, programme, ownAnswerSnap, courseSnap, shownCrests] = await Promise.all([
+    // The run's own weeks: they read no group's copy, having no group.
+    resolveWeekDocs(db, run.id, null),
+    runProgrammeOf(db, run.id).catch(() => null),
+    // Their own rows on the run: equalities on (uid, runId), the existing composite.
+    db
+      .collection("courseExerciseResponses")
+      .where("uid", "==", actor.uid)
+      .where("runId", "==", run.id)
+      .limit(MAX_OWN_ANSWER_ROWS)
+      .get(),
+    run.courseId ? db.collection("courses").doc(run.courseId).get() : Promise.resolve(null),
+    runCrests(db, [{ id: run.id, courseId: run.courseId }]).catch(() => new Map<string, ShownCrest>()),
+  ]);
+  const work = await ownWorkOf(db, ownAnswerSnap.docs, actor.uid, run.id, true);
+  // The course's word rule, as every payload a week page is drawn from carries it.
+  const wordRule = await wordRuleOfRun(db, run.id).catch((): PageWordRule => "unread");
+  // Their own packs, cases and ready marks across the run's weeks written as blocks, by their own uid.
+  const picks = await readOwnPacksAndCases(
+    db,
+    run.id,
+    actor.uid,
+    weekEntries.flatMap(({ week }) => (Array.isArray(week.blocks) ? [{ id: week.id, blocks: week.blocks }] : [])),
+  );
+  // Where each of their weeks written as blocks stands: with no group there is no session, and nothing of theirs is late.
+  const weekWorks = await ownWeekWires(db, {
+    runId: run.id,
+    uid: actor.uid,
+    weeks: weekEntries.flatMap(({ week }) => (Array.isArray(week.blocks) ? [{ id: week.id, weekNumber: week.weekNumber }] : [])),
+    source: NO_GROUP,
+    ...close,
+    now,
+  });
+  return placeNoGroupPayloadOf({
+    run,
+    weekEntries,
+    programme,
+    leadFirstName: await runLeadFirstName(db, run.id, programme),
+    shownCrest: shownCrests.get(run.id) ?? null,
+    thisWeekCourse: thisWeekCourseOf(courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null),
+    work,
+    weekWorks,
+    picks,
+    wordRule,
+    place,
+    roles,
+    now,
+  });
+}
+
+/**
+ * A PLACE AND NO GROUP YET, put together from what was read: the payload
+ * `placeNoGroupPayload` answers, field by field, for a reader whose own work
+ * (`work`, `weekWorks`) is handed in. Pure: "See it as" draws somebody with a
+ * place and no group yet from it, with nothing done.
+ */
+export function placeNoGroupPayloadOf(input: {
+  run: CourseRunDoc;
+  weekEntries: ReadonlyArray<ResolvedWeekEntry>;
+  programme: { shortName: string; kind: ProgrammeKind; leadFirstName: string | null } | null;
+  leadFirstName: string | null;
+  shownCrest: ShownCrest;
+  thisWeekCourse: ThisWeekCourse;
+  work: OwnWork;
+  weekWorks: ReadonlyMap<string, WeekWorkWire>;
+  /** Their own packs, cases and ready marks, by week id; none for a week missing here. */
+  picks: ReadonlyMap<string, OwnPicks>;
+  /** The course's word rule (`wordRuleOfRun`), as every payload carries it. */
+  wordRule: PageWordRule;
+  place: Pick<PlaceNoGroup, "sent" | "groupsGoOutOn">;
+  roles: { isReviewer: boolean; isTrackLead: boolean };
+  now: Date;
+}): OverviewPayload {
+  const { run, programme, thisWeekCourse, work, roles, now } = input;
+  // The run's own calendar, as an admin with no group reads it: no group's pacing.
+  const resolved = resolveGroupCalendar(run, null, now);
+  const own = run.status !== "draft" ? resolved : { ...resolved, currentWeek: null };
+  const { weeks } = weekIndexOf(input.weekEntries, false);
+  const blocksByWeekId = new Map(
+    input.weekEntries.flatMap(({ week: w }) => (Array.isArray(w.blocks) ? [[w.id, w.blocks] as const] : [])),
+  );
+  for (const entry of weeks) {
+    weekEntryFacts(entry, blocksByWeekId.get(entry.id), {
+      wordRule: input.wordRule,
+      work: input.weekWorks.get(entry.id) ?? null,
+      takesPart: true,
+      ownWork: work,
+      // Their own picks: with no group there is no session, so a pick stays open (`weekEntryFacts`).
+      picks: input.picks.get(entry.id) ?? NO_PICKS,
+      // With no group, nobody signs as their facilitator.
+      learnerGroupFacilitators: [],
+      hasGroup: false,
+      dueSessions: [],
+      thisWeekCourse,
+      // Feedback on their written answer is their group's facilitators' to give, once they have one.
+      answersReadBy: "facilitators",
+      now,
+    });
+  }
+  // The run's own plan, each week with its days and whether its page is open to them (the one function: the
+  // door opens only on a course of a per-course term, and they read the run's own weeks): nothing of a session.
+  const open = openToParticipants(true, weeks, input.weekEntries);
+  const weekSchedule = resolveSessions(run, null, own.calendar)
+    .filter((session) => session.occurrence === 1)
+    .map((session) => weekScheduleOf(session, null, open, now));
+  return {
+    run: {
+      id: run.id,
+      courseId: run.courseId,
+      courseTitle: run.courseTitle,
+      label: run.label,
+      academicYear: run.academicYear,
+      status: run.status,
+      startDate: own.calendar.startDate,
+      weekPlan: own.calendar.weekPlan,
+      totalWeeks: own.totalWeeks,
+      planWeekCount: runTaughtWeeks(run),
+    },
+    calendarSource: "run",
+    currentWeek: own.currentWeek,
+    // A week shut to them carries nothing of its content.
+    weeks: shutWeeksEmptied(weeks, open),
+    weekSchedule,
+    askToSwap: [],
+    askToSwapPicked: [],
+    programme: programme ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName } : null,
+    leadFirstName: input.leadFirstName,
+    shownCrest: input.shownCrest,
+    forkedWeekIds: [],
+    enrolment: null,
+    group: null,
+    groups: [],
+    ownAttendance: null,
+    finished: false,
+    access: {
+      isAdmin: false,
+      isEnrolled: false,
+      isFacilitator: false,
+      isReviewer: roles.isReviewer,
+      isTrackLead: roles.isTrackLead,
+    },
+    beforeGroups: null,
+    placeNoGroup: { sessionLine: yourSessionLine(input.place, londonDateKey(now)) },
+    whatsNext: null,
+    certificateNeeds: null,
+    wordRule: input.wordRule,
   };
 }
 
@@ -1467,14 +1661,32 @@ export async function GET(
     run.trackLeadUids,
   );
 
-  // Reviewer and track lead are deliberately NOT access grants here.
-  if (!isAdmin && !liveEnrolment && !isFacilitator) {
+  // Reviewer and track lead are deliberately NOT access grants here. THE
+  // COURSE'S LEAD on a per-course term is (`intakeLedBy`): answered below
+  // exactly what an admin with no place is answered (the run's calendar, every
+  // week as the run holds it, drafts too, and no group, session or work of
+  // anybody's), with `access.isAdmin` false and none of an admin's own facts.
+  const leadsIntake = !isAdmin && !liveEnrolment && !isFacilitator && (await intakeLedBy(db, actor, run.id)) !== null;
+  // Somebody reading as a person taking part, not as staff (an admin, a facilitator, the course's lead), and
+  // whether an intake of a per-course term names the run: there a week opens to them once it is marked ready.
+  const readsAsParticipant = !isAdmin && !isFacilitator && !leadsIntake;
+  if (!isAdmin && !liveEnrolment && !isFacilitator && !leadsIntake) {
     // Week 1 before groups go out: somebody holding a place whom
     // Publish has not told is answered week 1, once it is ready, and nothing
     // else of the run. Everybody else is refused as before.
     const door = await weekOneDoorFor(db, actor, run.id);
-    if (!door.open) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    return NextResponse.json(await beforeGroupsPayload(db, run, actor, door.place, { isReviewer, isTrackLead }, workClosesAt(run, groups)));
+    if (door.open) {
+      return NextResponse.json(await beforeGroupsPayload(db, run, actor, door.place, { isReviewer, isTrackLead }, workClosesAt(run, groups)));
+    }
+    // A place and no group yet, on a course of a per-course term: the course
+    // as somebody with a place, and nothing of a group. Everybody else is
+    // refused as before.
+    const placeDoor = await placeNoGroupDoorFor(db, actor, run.id);
+    if (!placeDoor.open) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return NextResponse.json(
+      // The door opens only on a course of a per-course term, whose weeks never close for work (`workCloseOf`).
+      await placeNoGroupPayload(db, run, actor, placeDoor.place, { isReviewer, isTrackLead }, workCloseOf(run, groups, true), new Date()),
+    );
   }
 
   // The caller's OWN group: their placement if they have one, otherwise the
@@ -1783,9 +1995,16 @@ export async function GET(
    * taking part reads ahead as a facilitator and an admin always have.
    */
   const ownSessionsAll = resolveSessions(run, ownGroup, calendar);
-  const publishedWeeks = new Set(weeks.filter((w) => w.published).map((w) => w.weekNumber));
+  // Which weeks are open to them, by the one function: for somebody taking part on a course of a per-course
+  // term, the run's own weeks marked ready (read again only when they read a group's copies); for everybody
+  // else, staff included, each published week, as before.
+  // A read of the terms that fails keeps a combined form's rule, and answers any other run as an intake's (only a
+  // week marked ready opens); with the forms unread as well, the overview fails as it did before it asked.
+  const perCourse = readsAsParticipant && (await runOpensWeeksWhenReady(db, run.id));
+  const runWeeksForReady = !perCourse ? [] : weekEntries.some((entry) => entry.source === "group") ? await resolveWeekDocs(db, runId, null) : weekEntries;
+  const openWeeks = openToParticipants(perCourse, weeks, runWeeksForReady);
   const scheduleOf = (session: ResolvedSession, of: CourseGroupDoc | null = ownGroup): OverviewWeekSchedule =>
-    weekScheduleOf(session, of, publishedWeeks, now);
+    weekScheduleOf(session, of, openWeeks, now);
   // Somebody whose place records a move is shown, each week, the session they
   // are due at: from the group they were in that week (`sessionsWithGroup`),
   // so never a session of the group they are in now from a week they spent
@@ -1838,7 +2057,8 @@ export async function GET(
         uid: actor.uid,
         weeks: weeks.filter((entry) => blocksByWeekId.has(entry.id)).map((entry) => ({ id: entry.id, weekNumber: entry.weekNumber })),
         source: sessionSourceFor(run, groups, actor.uid, liveEnrolment?.role === "learner" ? liveEnrolment : null),
-        closesAt: workClosesAt(run, groups),
+        // The run's close for work, by the kind of course it is: none on a course of a per-course term.
+        ...(await workCloseFor(db, run, groups)),
         now,
       })
     : new Map<string, WeekWorkWire>();
@@ -1967,10 +2187,13 @@ export async function GET(
       startDate: calendar.startDate,
       weekPlan: calendar.weekPlan,
       totalWeeks: own.totalWeeks,
+      // "Week N of M" counts the run's own plan, never the caller's group's.
+      planWeekCount: runTaughtWeeks(run),
     },
     calendarSource: calendar.source,
     currentWeek,
-    weeks,
+    // Somebody taking part on a course of a per-course term is handed nothing of a week shut to them.
+    weeks: perCourse ? shutWeeksEmptied(weeks, openWeeks) : weeks,
     weekSchedule,
     askToSwap,
     // A case that follows the pick of somebody who facilitates a live group of the run is named to nobody.
@@ -2120,19 +2343,20 @@ export function weekEntryFacts(
 /**
  * ONE TAUGHT WEEK'S SESSION AS `of` HOLDS IT (`OverviewWeekSchedule`): its
  * day, time and room with "Change a session" applied, how it meets, whether
- * it is cancelled or over, and whether its page is open (published). Nothing
- * is dated, and no room said, with no group.
+ * it is cancelled or over, and whether its page is open to the caller
+ * (`openWeeks`, from `openToParticipants`). Nothing is dated, and no room
+ * said, with no group.
  */
 export function weekScheduleOf(
   session: ResolvedSession,
   of: CourseGroupDoc | null,
-  publishedWeeks: ReadonlySet<number>,
+  openWeeks: ReadonlySet<number>,
   now: Date,
 ): OverviewWeekSchedule {
   const ownModes = of ? sessionModesOf(of) : {};
   const usualRoom = of?.session.location.trim() ?? "";
   const { endsAt } = sessionInstants(session);
-  const open = publishedWeeks.has(session.weekNumber);
+  const open = openWeeks.has(session.weekNumber);
   const dated = of !== null && session.dateKey !== "";
   const room = of ? session.session.location.trim() : "";
   return {
@@ -2148,6 +2372,52 @@ export function weekScheduleOf(
     over: dated && endsAt !== null && endsAt.getTime() < now.getTime(),
     open,
   };
+}
+
+/**
+ * THE WEEKS OPEN TO THE CALLER, by number, by the one function (`weekOpensTo`,
+ * `src/lib/courses/weekOpens.ts`): with `perCourse` (somebody taking part on a
+ * course of a per-course term), each week of the RUN's own (`runWeeks`) marked
+ * ready, whatever a group's copy says; otherwise each week as the caller reads
+ * it (`weeks`) that is published, exactly as before (staff, who open every
+ * week, are told which weeks are published, as before).
+ */
+export function openToParticipants(
+  perCourse: boolean,
+  weeks: ReadonlyArray<{ weekNumber: number; published: boolean }>,
+  runWeeks: ReadonlyArray<{ week: { weekNumber: number; published: boolean; ready?: boolean } }>,
+): Set<number> {
+  if (!perCourse) return new Set(weeks.filter((w) => weekOpensTo(w, "participant", false)).map((w) => w.weekNumber));
+  return new Set(runWeeks.filter(({ week }) => weekOpensTo(week, "participant", true)).map(({ week }) => week.weekNumber));
+}
+
+/**
+ * A WEEK SHUT TO SOMEBODY TAKING PART CARRIES NOTHING OF ITS CONTENT: each
+ * week of the index not open to them (`open`) keeps its number, its title
+ * (the list of weeks has always named a week that is not open yet) and
+ * whether it is published, and nothing else: no row of This week, no section
+ * title, no time, no count, no picks, no work, no feedback. Handed only to
+ * somebody taking part on a course of a per-course term; staff read every
+ * week.
+ */
+export function shutWeeksEmptied(weeks: OverviewPayload["weeks"], open: ReadonlySet<number>): OverviewPayload["weeks"] {
+  return weeks.map((entry) =>
+    open.has(entry.weekNumber)
+      ? entry
+      : {
+          id: entry.id,
+          weekNumber: entry.weekNumber,
+          title: entry.title,
+          published: entry.published,
+          estimatedMinutes: null,
+          forked: entry.forked,
+          countableIds: [],
+          thisWeek: null,
+          picks: null,
+          work: null,
+          feedback: null,
+        },
+  );
 }
 
 /**

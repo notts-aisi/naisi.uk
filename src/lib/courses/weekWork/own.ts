@@ -2,6 +2,9 @@ import "server-only";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
+import { placeNoGroupDoorFor, placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
@@ -25,7 +28,7 @@ import {
   type WorkLogItemKind,
   type WorkLogKind,
 } from "@/lib/firestore/courseWorkLog";
-import { workClosesAt } from "./closes";
+import { workCloseFor } from "./closeFor";
 import { NO_GROUP, weekDueOf, type SessionSource, type WeekDue } from "./sessionDue";
 import { weekTakesWork, weekWorkState, type WeekWorkState } from "./model";
 import { sessionSourceFor } from "./readers";
@@ -66,7 +69,11 @@ const MAX_GROUPS = 50;
  * seat on the run, told its group by Publish, on an account that stands; a
  * facilitator of a live group of the run, as themselves; or, in week 1 alone,
  * somebody holding a place whom Publish has not told yet, once week 1's door
- * is open to them. Null for anybody else. `copyGroupId` is the group whose
+ * is open to them; or, on a course of a per-course term, somebody with a
+ * place and no group yet, in a week open to them, through their own door
+ * (`placeNoGroupTakesPartIn`). On such a course a learner told their group
+ * takes no work in a week shut to them (`weekShutToParticipant`). Null for
+ * anybody else. `copyGroupId` is the group whose
  * copy of the week they read: the group their placement belonged to in THIS
  * week (`copyGroupIdFor`, so somebody moved mid-term writes in the copy they
  * saw, whether or not that group still meets), or the one group they
@@ -78,10 +85,18 @@ export type OwnSeat = {
   /** Their learner seat, when they take part through one. */
   learner: CourseEnrolmentDoc | null;
   beforeGroups: boolean;
+  /**
+   * Somebody with a place and no group yet, on a course of a per-course
+   * term, through their own door (`placeNoGroupTakesPartIn`), in a week open
+   * to them: they write their own work in the run's own week, with no session.
+   */
+  placeNoGroup: boolean;
   copyGroupId: string | null;
   source: SessionSource;
   /** When the programme closes for work, or null when it never closes by the clock. */
   closesAt: Date | null;
+  /** On a course of a per-course term the programme's close is dropped: the week never closes for work. */
+  staysOpen: boolean;
 };
 
 export async function ownSeatOn(db: Firestore, actor: SessionUser, runId: string, weekNumber: number): Promise<OwnSeat | null> {
@@ -102,8 +117,14 @@ export async function ownSeatOn(db: Firestore, actor: SessionUser, runId: string
   // Archived groups staff nobody, as everywhere else.
   const liveGroups = groupSnap.docs.map((d) => normalizeCourseGroup(d.id, d.data() ?? {})).filter((g) => !g.archived);
   const facilitates = liveGroups.filter((g) => isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
+  // Somebody told their group, on a course of a per-course term, takes no work in a week shut to them (the one
+  // function, `weekShutToParticipant`); a facilitator of a group of the run reads and works in every week.
+  if (takesPart && facilitates.length === 0 && (await weekShutToParticipant(db, runId, weekNumber))) return null;
   const beforeGroups = !takesPart && facilitates.length === 0 && weekNumber === 1 && (await weekOneDoorFor(db, actor, runId)).open;
-  if (!takesPart && facilitates.length === 0 && !beforeGroups) return null;
+  // A place and no group yet, on a course of a per-course term, in a week open to them.
+  const placeNoGroup =
+    !takesPart && facilitates.length === 0 && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
+  if (!takesPart && facilitates.length === 0 && !beforeGroups && !placeNoGroup) return null;
   const learner = takesPart ? enrolment : null;
   // Their placement's group while it meets, else the one group they facilitate: the group now, as before.
   const placedId = learner?.groupId && liveGroups.some((group) => group.id === learner.groupId) ? learner.groupId : null;
@@ -114,10 +135,34 @@ export async function ownSeatOn(db: Firestore, actor: SessionUser, runId: string
     liveGroups,
     learner,
     beforeGroups,
-    copyGroupId: beforeGroups ? null : copyGroupId,
+    placeNoGroup,
+    copyGroupId: beforeGroups || placeNoGroup ? null : copyGroupId,
     source: ownSessionSource(run, liveGroups, actor.uid, learner),
-    closesAt: run ? workClosesAt(run, liveGroups) : null,
+    ...(run ? await workCloseFor(db, run, liveGroups) : { closesAt: null, staysOpen: false }),
   };
+}
+
+/**
+ * WHY A WRITE OR A READ OF ONE'S OWN WEEK WAS REFUSED, when the only reason is
+ * the week: "Week N isn’t up yet." for somebody who takes part in the run (a
+ * learner told their group, or a place with no group yet through its door)
+ * on a course of a per-course term, in a week shut to them (`weekShutToParticipant`,
+ * the one function), as when a page was left open while the week was taken
+ * back to not ready. Null otherwise, so the route says its own refusal.
+ * Asked only on the way to refusing.
+ */
+export async function shutWeekWords(db: Firestore, actor: SessionUser, runId: string, weekNumber: number): Promise<string | null> {
+  if (!(await weekShutToParticipant(db, runId, weekNumber))) return null;
+  const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(runId, actor.uid)).get();
+  const seat = snap.exists ? normalizeCourseEnrolment(snap.id, snap.data() ?? {}) : null;
+  const told =
+    seat !== null &&
+    seat.status === "active" &&
+    seat.role === "learner" &&
+    isNamedWithStanding(actor, "courseEnrolments.uid", seat.uid) &&
+    placementIsShownTo(seat, { isAdmin: actor.role === "admin" });
+  if (told || (await placeNoGroupDoorFor(db, actor, runId)).open) return notUpYetWords(weekNumber);
+  return null;
 }
 
 /**
@@ -161,12 +206,22 @@ export type WeekStanding = { state: WeekWorkState; due: WeekDue; record: CourseW
 export async function weekStateIn(
   tx: Transaction,
   db: Firestore,
-  input: { runId: string; uid: string; weekId: string; weekNumber: number; source: SessionSource; closesAt: Date | null; now: Date },
+  input: {
+    runId: string;
+    uid: string;
+    weekId: string;
+    weekNumber: number;
+    source: SessionSource;
+    closesAt: Date | null;
+    now: Date;
+    /** The run never closes for work (`workCloseOf`, a course of a per-course term). */
+    staysOpen?: boolean;
+  },
 ): Promise<WeekStanding> {
   const snap = await tx.get(weekWorkRef(db, input.runId, input.uid, input.weekId));
   const record = snap.exists ? normalizeCourseWeekWork(snap.id, snap.data() ?? {}) : null;
   const due = weekDueOf(input.source, input.weekNumber);
-  return { state: weekWorkState({ due, closesAt: input.closesAt, facts: record, now: input.now }), due, record };
+  return { state: weekWorkState({ due, closesAt: input.closesAt, facts: record, now: input.now, staysOpen: input.staysOpen }), due, record };
 }
 
 /** Refuses a write once the programme has closed. Nothing else closes a week. */

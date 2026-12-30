@@ -19,8 +19,10 @@ import styles from "./editWeek.module.css";
  * has changed, answering the new one: the dialog shows it and asks again.
  * "Send me a test first" emails the presser alone. "Don't tell anyone"
  * closes and sends nothing. After a send, how many were emailed. A save a
- * notice has no words for (a word range left with one end alone) offers
- * nobody, with the route's line saying why.
+ * notice has no words for (a word range left with one end alone), or a save
+ * to a week shut to the people taking part (on a course of a per-course
+ * term, a week not marked ready), offers nobody, with the route's line
+ * saying why.
  */
 
 type Choice = { audience: "nobody" | "started" | "open" | "programme"; label: string; hint: string; count: number };
@@ -29,7 +31,7 @@ type Preview = {
   save: { id: string; summary: string; line: string };
   canTell: boolean;
   told: string | null;
-  /** Why nobody can be told about this save (a word range left with one end alone), or null. */
+  /** Why nobody can be told about this save (a word range left with one end alone, or a week not marked ready), or null. */
   nobodyOnly?: string | null;
   choices: Choice[];
   letter: { subject: string; lines: string[] };

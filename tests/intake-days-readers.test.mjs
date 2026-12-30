@@ -367,10 +367,12 @@ const READERS = {
     why: "the person's own application page",
   },
   "src/lib/applications/intakes/apply/ownOutcome.ts": {
-    days: ["week1"],
+    days: ["week1", "groupsGoOutOn"],
     audience: "outside",
-    says: "week 1's words are null when not set",
-    why: "what the person's outcome card is told",
+    says:
+      "week 1's words are null when not set; the run's day groups go out is handed to `placeByDay` (null when not set), " +
+      "which says the group is confirmed by email with no day to come",
+    why: "what the person's outcome card is told, the day of their group by the reader Your session asks",
   },
   "src/features/applications/applyIntake/OutcomeCard.tsx": {
     days: ["week1"],
@@ -500,6 +502,19 @@ const READERS = {
     audience: "none",
     says: "hands the run's day on, null when not set",
     why: "who may open week 1 before groups go out, a combined form's place",
+  },
+  "src/lib/courses/placeNoGroup/door.ts": {
+    days: ["groupsGoOutOn"],
+    audience: "none",
+    says: "hands the run's day on, null when not set",
+    why: "who may open a course of a per-course term with a place and no group yet, and the place it hands on",
+  },
+  "src/lib/courses/placeNoGroup/words.ts": {
+    days: ["groupsGoOutOn"],
+    audience: "outside",
+    says: "with no day to come (none on the offer, none set on the run, or both gone), Your session says the group is confirmed by email",
+    why: "Your session, on the course's home, a week's page and Home, for somebody with a place and no group yet",
+    words: ["src/lib/courses/placeNoGroup/words.ts#yourSessionLine"],
   },
   "src/app/api/courses/runs/[runId]/overview/route.ts": {
     days: ["groupsGoOutOn"],
@@ -789,6 +804,7 @@ const setUpModel = await loadTs("lib/applications/intakes/setUp/model.ts");
 const steps = await loadTs("lib/applications/intakes/setUp/steps.ts");
 const panel = await loadTs("lib/applications/intakes/panel.ts");
 const offerDays = await loadTs("lib/applications/intakes/apply/offerDays.ts");
+const placeNoGroupWords = await loadTs("lib/courses/placeNoGroup/words.ts");
 const byHandWords = await loadTs("lib/applications/intakes/byHand/words.ts");
 const decideWords = await loadTs("lib/applications/intakes/decide/words.ts");
 const earlyRoundWords = await loadTs("lib/applications/intakes/review/earlyRoundWords.ts");
@@ -941,6 +957,7 @@ const WORDS = {
   "src/lib/applications/intakes/panel.ts#intakePanelOf": () =>
     panel.intakePanelOf(intakeView(), { applications: "draft", settings: null, leadName: null, termStart: "" }),
   "src/lib/applications/intakes/apply/offerDays.ts#offerPromise": () => offerDays.offerPromise({ week1: null, groupsGoOutOn: null, replyBy: null }, TODAY_KEY),
+  "src/lib/courses/placeNoGroup/words.ts#yourSessionLine": () => placeNoGroupWords.yourSessionLine({ sent: null, groupsGoOutOn: null }, TODAY_KEY),
   "src/lib/applications/intakes/apply/offerDays.ts#placeByDay": () => [offerDays.placeByDay(null, null, TODAY_KEY), offerDays.placeByDay({ outcome: "accept", groupsBy: null }, null, TODAY_KEY)],
   "src/lib/applications/intakes/byHand/words.ts#addedSentences": () => [
     byHandWords.addedSentences({ who: "Sam", courseName: "A course", week1: null, group: null, groupsBy: null }),

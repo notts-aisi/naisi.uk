@@ -11,7 +11,8 @@ import {
 } from "@/lib/courses/programmeAttendance";
 import { programmeLedBy, type LedProgramme } from "@/lib/courses/programmeLead";
 import { resolveSessions, sessionRange, type ResolvedSession } from "@/lib/courses/sessions";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { workCloseOf } from "@/lib/courses/weekWork/closes";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { isBlockWeek, type CasesBlock, type ChooseOneBlock, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { facilitatingOnRunOf } from "@/lib/courses/writtenAnswers/access";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
@@ -268,7 +269,8 @@ export async function readDrawRoster(
 ): Promise<DrawRoster | null> {
   const records = await readRunRecords(db, runId);
   if (!records) return null;
-  return drawRosterOf(records, group, viewer, now);
+  // On a course of a per-course term the week has no closing day (`workCloseOf`), so the give-out has none either.
+  return drawRosterOf(records, group, viewer, now, await runNamedByIntake(db, runId));
 }
 
 /**
@@ -276,8 +278,9 @@ export async function readDrawRoster(
  * Overview): the pathways and cases page's people, which the group page's card
  * counts too, for every reader either admits.
  */
-export function drawRosterOf(records: RunRecords, group: CourseGroupDoc, viewer: { isAdmin: boolean }, now: Date): DrawRoster {
-  const closesAt = workClosesAt(records.run, records.groups);
+export function drawRosterOf(records: RunRecords, group: CourseGroupDoc, viewer: { isAdmin: boolean }, now: Date, perCourse = false): DrawRoster {
+  // The run's close for work, by the kind of course it is (`workCloseOf`): none on a course of a per-course term.
+  const { closesAt } = workCloseOf(records.run, records.groups, perCourse);
   const withGroup = records.groups.some((candidate) => candidate.id === group.id)
     ? records
     : { ...records, groups: [...records.groups, { ...group, name: group.name.trim() || "Untitled group" }] };

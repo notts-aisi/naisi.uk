@@ -24,7 +24,7 @@ import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import { instantOf, isWordCountedAnswer } from "@/lib/courses/writtenAnswers/model";
 import { boxIsWritten, isHandInResponse, isHandedIn, isOwnBoxResponse } from "@/lib/firestore/courseExercises";
-import { workClosesAt } from "./closes";
+import { workCloseFor } from "./closeFor";
 import { waitingOf } from "./waiting";
 import { NO_GROUP, groupSessionAt, weekDueEndsAt, weekDueOf, type SessionSource, type WeekDue } from "./sessionDue";
 import {
@@ -144,6 +144,8 @@ export async function ownWeekWires(
     source: SessionSource;
     closesAt: Date | null;
     now: Date;
+    /** The run never closes for work (`workCloseOf`, a course of a per-course term). */
+    staysOpen?: boolean;
   },
 ): Promise<Map<string, WeekWorkWire>> {
   const out = new Map<string, WeekWorkWire>();
@@ -159,6 +161,7 @@ export async function ownWeekWires(
       closesAt: input.closesAt,
       facts: record && record.uid === input.uid ? record : null,
       now: input.now,
+      staysOpen: input.staysOpen,
     });
     out.set(week.id, weekWorkWire(state, input.now));
   });
@@ -469,12 +472,13 @@ export async function loadRunWeekStates(
     }
     return source;
   };
-  const closesAt = workClosesAt(run, liveGroups);
+  // The run's close for work, by the kind of course it is: none on a course of a per-course term.
+  const { closesAt, staysOpen } = await workCloseFor(db, run, liveGroups);
   const recordOf = (uid: string, weekNumber: number) => records.get(uid)?.get(weekIdOf(weekNumber)) ?? null;
   const dueOf = (uid: string, weekNumber: number) => weekDueOf(sourceOf(uid), weekNumber);
   return {
     closesAt,
-    stateOf: (uid, weekNumber) => weekWorkState({ due: dueOf(uid, weekNumber), closesAt, facts: recordOf(uid, weekNumber), now }),
+    stateOf: (uid, weekNumber) => weekWorkState({ due: dueOf(uid, weekNumber), closesAt, facts: recordOf(uid, weekNumber), now, staysOpen }),
     dueOf,
     dueEndOf: (uid, weekNumber) => weekDueEndsAt(sourceOf(uid), weekNumber),
     recordOf,

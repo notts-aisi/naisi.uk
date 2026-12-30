@@ -6,6 +6,9 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
+import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { differsByWeek, sessionsByWeekGroup } from "@/lib/courses/groupsByWeek";
 import { drawTalkOf, findCase, findPack, keyingChooseOne, talksOf } from "@/lib/courses/packsAndCases/model";
@@ -33,8 +36,8 @@ import {
   packCaseRecordId,
 } from "@/lib/firestore/coursePacksAndCases";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
-import { WorkClosedError, assertWeekTakesWork, logWork, ownSessionSource, weekStateIn } from "@/lib/courses/weekWork/own";
+import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
+import { WorkClosedError, assertWeekTakesWork, logWork, ownSessionSource, weekStateIn, shutWeekWords } from "@/lib/courses/weekWork/own";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
 
@@ -48,7 +51,11 @@ import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
  * WHO: somebody taking part, as the reflection boxes' route admits them: an
  * ACTIVE learner enrolment on this run, told its group by Publish, on an
  * account that stands; or a facilitator of a live group of this run, who
- * takes part as themselves (Zach, Mon 26 Oct 2026). Nobody picks or marks
+ * takes part as themselves (Zach, Mon 26 Oct 2026); or, on a course of a
+ * per-course term, somebody with a place and no group yet, in a week open to
+ * them, through their own door (`placeNoGroupTakesPartIn`, as every other
+ * route that writes their week asks it). With no group they read the run's
+ * own week, and with no session a pick stays open. Nobody picks or marks
  * for anybody else: not a facilitator, not the lead, not an admin. A pack a
  * facilitator gives out and the case they give are typed into the group page
  * (`/api/courses/groups/[groupId]/draw`), never here.
@@ -203,11 +210,19 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
   // Archived groups staff nobody, as everywhere else.
   const liveGroups = groupSnap.docs.map((d) => normalizeCourseGroup(d.id, d.data() ?? {})).filter((g) => !g.archived);
   const facilitates = liveGroups.filter((g) => isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
-  if (!takesPart && facilitates.length === 0) {
+  // A place and no group yet, on a course of a per-course term, in a week open to them.
+  const placeNoGroup = !takesPart && facilitates.length === 0 && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
+  if (!takesPart && facilitates.length === 0 && !placeNoGroup) {
     return NextResponse.json(
-      { error: "Only somebody taking part in this programme can choose a pack or mark themselves ready." },
+      // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+      { error: (await shutWeekWords(db, actor, runId, weekNumber)) ?? "Only somebody taking part in this programme can choose a pack or mark themselves ready." },
       { status: 403 },
     );
+  }
+
+  // Somebody told their group, on a course of a per-course term: a week shut to them (the one function) takes nothing.
+  if (takesPart && facilitates.length === 0 && (await weekShutToParticipant(db, runId, weekNumber))) {
+    return NextResponse.json({ error: notUpYetWords(weekNumber) }, { status: 403 });
   }
 
   // ---- Which block: a Choose one or a talk of the week as they read it -------
@@ -226,7 +241,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
   const base = { runId, uid: actor.uid, weekId, weekNumber, blockId };
   // Whose sessions lock this week for them: their own placement's group, or the groups they facilitate.
   const source = ownSessionSource(run, liveGroups, actor.uid, takesPart ? enrolment : null);
-  const closesAt = workClosesAt(run, liveGroups);
+  // The run's close for work, by the kind of course it is (`workCloseOf`): none on a course of a per-course term.
+  const { closesAt, staysOpen } = await workCloseFor(db, run, liveGroups);
   const now = new Date();
   const logged = { runId, uid: actor.uid, weekId, weekNumber, itemId: blockId };
 
@@ -267,7 +283,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
     try {
       await db.runTransaction(async (tx) => {
         const [state, snaps] = await Promise.all([
-          weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, now }),
+          weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, staysOpen, now }),
           following.length > 0 ? tx.getAll(ref, ...following.map((talk) => talkRef(talk.id))) : Promise.resolve([]),
         ]);
         assertWeekTakesWork(state.state);
@@ -319,7 +335,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
     const answer = await db.runTransaction(async (tx) => {
       const [snap, week] = await Promise.all([
         tx.get(ref),
-        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, now }),
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, staysOpen, now }),
       ]);
       assertWeekTakesWork(week.state);
       const stored = snap.exists ? normalizeCoursePackCase(snap.id, snap.data() ?? {}) : null;

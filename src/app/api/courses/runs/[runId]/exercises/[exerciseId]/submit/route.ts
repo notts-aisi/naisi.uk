@@ -22,6 +22,8 @@ import {
 import { validateSubmissionUrl } from "@/lib/firestore/courses";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import type { WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 
 /**
  * A member saving or submitting ONE weekly exercise. This route is the only
@@ -285,6 +287,11 @@ export async function POST(
       { error: "Only an active member of this run can submit exercises." },
       { status: 403 },
     );
+  }
+  // On a course of a per-course term, a week not marked ready is shut to the people taking part (the one function,
+  // `weekShutToParticipant`): it takes no answer. Everywhere else, as before.
+  if (await weekShutToParticipant(db, runId, weekIdNumber)) {
+    return NextResponse.json({ error: notUpYetWords(weekIdNumber) }, { status: 403 });
   }
 
   // ---- The exercise DEFINITION is the gate ---------------------------------

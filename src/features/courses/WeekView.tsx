@@ -67,9 +67,11 @@ import TickRows, { tickItemsOf, type TickItem } from "./weekly/TickRows";
 import { useMaterialTicks } from "./weekly/useMaterialTicks";
 import weekly from "./weekly/weekly.module.css";
 import LiveMemberWrites from "./memberWritesLive";
+import { MEMBER_PAGE_LINKS, PageLinksProvider } from "./pageLinks";
 import BlockWeek from "./weekBlocks/BlockWeek";
 import WeekSessionCard from "./weekBlocks/WeekSessionCard";
 import WeekOneLine from "./weekBlocks/WeekOneLine";
+import YourSessionCard from "./YourSessionCard";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import type { OwnPair } from "@/lib/courses/pairs/model";
@@ -126,7 +128,8 @@ import styles from "./WeekView.module.css";
  * holding a place, above everything else of the week.
  */
 
-type ViewerRole = "learner" | "facilitator" | "admin";
+/** "lead": the course's lead on a per-course term, who reads every week, drafts too, and takes no part through it. */
+type ViewerRole = "learner" | "facilitator" | "admin" | "lead";
 
 type Props = {
   runId: string;
@@ -147,6 +150,12 @@ type Props = {
   pairs?: readonly OwnPair[];
   /** "See it as" this week, for an admin or the run's lead; absent for everybody else. */
   seeItAsHref?: string | null;
+  /**
+   * Where "back" goes from this week, when it is not the course's home: the
+   * intake's Weeks tab, for the course's lead on a per-course term, whose way
+   * into the course's home is not open. Absent for everybody else.
+   */
+  backHref?: string | null;
 };
 
 /**
@@ -165,14 +174,17 @@ const EMPTY_ROWS: ReadonlyArray<never> = [];
  * that keep everything in the page (`./memberWrites.tsx`) and never draws this.
  */
 export default function WeekView(props: Props) {
-  return (
+  const page = (
     <LiveMemberWrites>
       <WeekViewPage {...props} />
     </LiveMemberWrites>
   );
+  const back = props.backHref ?? null;
+  // The course's lead: back to the intake's Weeks tab, and no progress page (it is a participant's).
+  return back ? <PageLinksProvider links={{ ...MEMBER_PAGE_LINKS, home: () => back, progress: () => null }}>{page}</PageLinksProvider> : page;
 }
 
-function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, guide = null, routes = null, survey = null, predictions = null, pairs, seeItAsHref = null }: Props) {
+function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, guide = null, routes = null, survey = null, predictions = null, pairs, seeItAsHref = null, backHref = null }: Props) {
   const overview = useRunOverview(runId);
   // WHERE THIS READER'S COPY OF THE WEEK LIVES (V2-3 copy-on-write): their
   // group's forked document when their facilitator has personalised this
@@ -198,11 +210,16 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
   // Somebody holding a place whom Publish has not told yet, through week 1's
   // door: they take part in week 1, through doors of its own.
   const beforeGroups = overview.data?.beforeGroups ?? null;
+  // Somebody with a place and no group yet, on a course of a per-course
+  // term, through their own door: they take part in every week open to them,
+  // as somebody holding a place before groups go out takes part in week 1.
+  const placeNoGroup = overview.data?.placeNoGroup ?? null;
+  const noGroupYet = beforeGroups !== null || placeNoGroup !== null;
   const placementGroupId = isLearnerViewer ? (overview.data?.enrolment?.groupId ?? null) : null;
   const facilitatesGroup =
     overview.data?.access.isFacilitator === true && (overview.data?.groups ?? []).some((g) => g.id !== placementGroupId);
   const ownRowsWanted =
-    isLearnerViewer || beforeGroups !== null || (facilitatesGroup && week.week !== null && isBlockWeek(week.week));
+    isLearnerViewer || noGroupYet || (facilitatesGroup && week.week !== null && isBlockWeek(week.week));
   const myExercises = useMyExercises(ownRowsWanted ? runId : "", weekNumber);
   // P10 mirror trigger, keyed to the RUN: the route recomputes the anchor week.
   useSyncTasks(
@@ -210,7 +227,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
     overview.data?.enrolment?.status === "active",
     overview.data?.currentWeek?.anchorWeekNumber ?? null,
   );
-  const canWrite = overview.data?.enrolment?.status === "active" || beforeGroups !== null;
+  const canWrite = overview.data?.enrolment?.status === "active" || noGroupYet;
   const ticks = useMaterialTicks(runId, uid, weekNumber, canWrite);
   const { toast, run: runToast, dismiss } = useActionToast();
 
@@ -245,7 +262,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
       if (!canWrite) return;
       // A ticked reading opens its reflection; an unticked one closes it.
       // Before groups go out there is no reflection to open (no group reads it).
-      if (itemKind === "material" && !beforeGroups) setPanel(itemId, next);
+      if (itemKind === "material" && !noGroupYet) setPanel(itemId, next);
       void ticks.tick(itemKind, itemId, next).then((outcome) => {
         if (outcome.saved || !mounted.current) return;
         if (itemKind === "material") setPanel(itemId, false);
@@ -254,7 +271,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
         });
       });
     },
-    [beforeGroups, canWrite, runToast, setPanel, ticks],
+    [noGroupYet, canWrite, runToast, setPanel, ticks],
   );
 
   // ---- Moderation (admins only; the UI never renders it for anyone else) --
@@ -286,7 +303,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
   );
 
   // ---- Early states (Skeleton, then EmptyState, then the page) -----------
-  const runHomeHref = `/learn/${encodeURIComponent(runId)}`;
+  const runHomeHref = backHref ?? `/learn/${encodeURIComponent(runId)}`;
 
   if (overview.error) {
     return (
@@ -372,8 +389,15 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
           predictions={predictions}
           {...(pairs ? { pairs } : {})}
           seeItAsHref={seeItAsHref}
-          // The person's next session, beside a week in sections on a laptop: somebody placed in a group.
-          sessionCard={isLearnerViewer && !beforeGroups ? <WeekSessionCard runId={runId} data={payload} /> : null}
+          // The person's next session, beside a week in sections on a laptop: somebody placed in a group;
+          // for somebody with a place and no group yet, "Your session" with when their group will be confirmed.
+          sessionCard={
+            isLearnerViewer && !beforeGroups ? (
+              <WeekSessionCard runId={runId} data={payload} />
+            ) : placeNoGroup ? (
+              <YourSessionCard line={placeNoGroup.sessionLine} />
+            ) : null
+          }
         />
         <ActionToast toast={toast} onDismiss={dismiss} />
       </>
@@ -383,7 +407,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
   // ---- Derived page facts -------------------------------------------------
   // Somebody holding a place before groups go out takes part as somebody
   // placed does, without a group: their ticks, nothing the group shares.
-  const hasEnrolment = payload.enrolment !== null || beforeGroups !== null;
+  const hasEnrolment = payload.enrolment !== null || noGroupYet;
   const learnerEnrolment = payload.enrolment?.role === "learner" ? payload.enrolment : null;
   const canSubmitExercises = learnerEnrolment?.status === "active";
   const programmeName = payload.programme?.name || payload.run.courseTitle || "Your programme";
@@ -422,7 +446,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
   const next = at >= 0 && at < taught.length - 1 ? taught[at + 1] : null;
 
   const exercisesNote =
-    learnerEnrolment || viewerRole === "learner" ? null : (
+    learnerEnrolment || viewerRole === "learner" || viewerRole === "lead" ? null : (
       <p className={styles.exercisesNote}>
         You are viewing this week as {viewerRole === "admin" ? "an admin" : "a facilitator"}. Exercises are submitted
         by the learners on this run.
@@ -452,7 +476,8 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
 
       <PageEnter direction={navDir} className={weekly.weekBody}>
         <header>
-          <p className={weekly.eyebrow}>{weekHeading(weekNumber, payload.run.totalWeeks, range)}</p>
+          {/* M is the run's own plan, whoever reads (`runTaughtWeeks`), never a group's. */}
+          <p className={weekly.eyebrow}>{weekHeading(weekNumber, payload.run.planWeekCount, range)}</p>
           <h1 className={weekly.weekTitle}>{weekDoc.title || `Week ${weekNumber}`}</h1>
           {(ownGroupsVersion || !weekDoc.published) && (
             <p className={weekly.weekChips}>
@@ -543,7 +568,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
                     material={weekDoc.materials.find((m) => m.id === item.id) as Material}
                     row={ticks.byItemId.get(item.id) ?? null}
                     completed={ticks.isDone(item.id)}
-                    canReflect={canWrite && !beforeGroups}
+                    canReflect={canWrite && !noGroupYet}
                     open={openPanels.has(item.id)}
                     onOpen={() => setPanel(item.id, true)}
                     onClose={() => setPanel(item.id, false)}

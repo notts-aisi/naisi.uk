@@ -6,6 +6,9 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
+import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { weekFillInBoxes } from "@/lib/courses/weekBlocks/reader";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
@@ -32,8 +35,9 @@ import {
   storedEarlierVersions,
   versionsToKeep,
   weekStateIn,
+  shutWeekWords,
 } from "@/lib/courses/weekWork/own";
-import { workClosesAt } from "@/lib/courses/weekWork/closes";
+import { workCloseFor } from "@/lib/courses/weekWork/closeFor";
 import { readPieceFacts } from "@/lib/courses/weekWork/versions";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
@@ -171,11 +175,20 @@ export async function PUT(
   // Archived groups staff nobody, as everywhere else.
   const liveGroups = groupSnap.docs.map((d) => normalizeCourseGroup(d.id, d.data() ?? {})).filter((g) => !g.archived);
   const facilitates = liveGroups.filter((g) => isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
-  if (!takesPart && facilitates.length === 0) {
+  // A place and no group yet, on a course of a per-course term: through its
+  // door, in a week open to them, in the run's own week (they have no group).
+  const placeNoGroup = !takesPart && facilitates.length === 0 && (await placeNoGroupTakesPartIn(db, actor, runId, weekNumber));
+  if (!takesPart && facilitates.length === 0 && !placeNoGroup) {
     return NextResponse.json(
-      { error: "Only somebody taking part in this programme can write in its boxes." },
+      // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+      { error: (await shutWeekWords(db, actor, runId, weekNumber)) ?? "Only somebody taking part in this programme can write in its boxes." },
       { status: 403 },
     );
+  }
+
+  // Somebody told their group, on a course of a per-course term: a week shut to them (the one function) takes nothing.
+  if (takesPart && facilitates.length === 0 && (await weekShutToParticipant(db, runId, weekNumber))) {
+    return NextResponse.json({ error: notUpYetWords(weekNumber) }, { status: 403 });
   }
 
   // ---- Which box: a fill-in box of the week as this person reads it ---------
@@ -198,7 +211,8 @@ export async function PUT(
   const ref = db.collection("courseExerciseResponses").doc(id);
   // Whose sessions lock this week for them: their own placement's group, or the groups they facilitate.
   const source = ownSessionSource(run, liveGroups, actor.uid, takesPart ? enrolment : null);
-  const closesAt = run ? workClosesAt(run, liveGroups) : null;
+  // The run's close for work, by the kind of course it is (`workCloseOf`): none on a course of a per-course term.
+  const { closesAt, staysOpen } = run ? await workCloseFor(db, run, liveGroups) : { closesAt: null, staysOpen: false };
   const now = new Date();
   // When the words the box now holds were saved, for the writer's page: now, or, when nothing changed, their last save.
   let savedAt: Date | null = now;
@@ -208,7 +222,7 @@ export async function PUT(
     await db.runTransaction(async (tx) => {
       const [snap, week] = await Promise.all([
         tx.get(ref),
-        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, now }),
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source, closesAt, staysOpen, now }),
       ]);
       // Only a closed programme refuses: nothing closes at the session.
       assertWeekTakesWork(week.state);

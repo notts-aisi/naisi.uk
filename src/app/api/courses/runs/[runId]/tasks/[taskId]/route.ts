@@ -6,7 +6,7 @@ import { saveProblem, taskSaveParts } from "@/lib/courses/handIns/model";
 import { ONLY_TAKING_PART, SAVE_FAILED, TASK_NOT_HERE, finishProblemWords } from "@/lib/courses/handIns/words";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekTaskBlocks } from "@/lib/courses/weekBlocks/reader";
-import { WorkClosedError, assertWeekTakesWork, logSave, logWork, ownSeatOn, weekStateIn } from "@/lib/courses/weekWork/own";
+import { WorkClosedError, assertWeekTakesWork, logSave, logWork, ownSeatOn, shutWeekWords, weekStateIn } from "@/lib/courses/weekWork/own";
 import { closedWords } from "@/lib/courses/weekWork/words";
 import { instantOf } from "@/lib/courses/writtenAnswers/model";
 import { exerciseResponseId, isTaskResponse } from "@/lib/firestore/courseExercises";
@@ -104,7 +104,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
 
   // ---- Who: somebody taking part, for their own task --------------------------
   const seat = await ownSeatOn(db, actor, runId, weekNumber);
-  if (!seat) return NextResponse.json({ error: ONLY_TAKING_PART }, { status: 403 });
+  // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+  if (!seat) return NextResponse.json({ error: (await shutWeekWords(db, actor, runId, weekNumber)) ?? ONLY_TAKING_PART }, { status: 403 });
 
   // ---- Which task: a Task block of the week as they read it -----------------
   const { week } = await resolveWeekDoc(db, runId, seat.copyGroupId, weekId);
@@ -129,7 +130,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
       found.finishedAt = null;
       const [snap, standing] = await Promise.all([
         tx.get(ref),
-        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, now }),
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, staysOpen: seat.staysOpen, now }),
       ]);
       // Only a closed programme refuses: nothing closes at the session.
       assertWeekTakesWork(standing.state);

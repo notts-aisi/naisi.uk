@@ -14,7 +14,10 @@ import { isMenuId } from "./facilitatingMenu";
  * learn on it (the `learner` role, from a live seat), they are enrolled (a
  * seat, not an offer), the run is not archived, cancelled or marked
  * completed, and its calendar is not past its last week. A run on which they
- * also facilitate is left out: their Facilitating section holds it.
+ * also facilitate is left out: their Facilitating section holds it. So is,
+ * by the same rules, a course of a per-course term on which they hold an
+ * accepted place and no group yet (`membership: "place"`, no role), whose
+ * home and weeks open to them through that place's own door.
  *
  * WHAT. Its run's id (for the addresses), the course's title (for the
  * section's name) and, while the run is under way, the week their group is
@@ -54,8 +57,10 @@ export function learningCoursesOf(raw: unknown): LearningCourse[] {
     const r = row as Record<string, unknown>;
     if (!isMenuId(r.runId) || out.some((each) => each.runId === r.runId)) continue;
     const roles = Array.isArray(r.roles) ? r.roles : [];
-    if (!roles.includes("learner") || roles.includes("facilitator")) continue;
-    if (r.membership !== "enrolled" || r.archived !== false) continue;
+    // A place and no group yet: no role, and the course opens to them all the same.
+    const place = r.membership === "place";
+    if ((!place && !roles.includes("learner")) || roles.includes("facilitator")) continue;
+    if ((r.membership !== "enrolled" && !place) || r.archived !== false) continue;
     if (typeof r.status !== "string" || OVER_STATUSES.has(r.status)) continue;
     const current = r.currentWeek && typeof r.currentWeek === "object" ? (r.currentWeek as Record<string, unknown>) : null;
     if (current?.phase === "after") continue;

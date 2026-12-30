@@ -65,7 +65,9 @@ function seedWeek({ range = { min: 100, max: 250 }, sectionTime = "About 30 minu
   const task = blocks.find((block) => block.id === "pt-s3").blocks.find((block) => block.id === TASK);
   task.answerWords = most;
   if (fewest !== null) task.answerFewest = fewest;
-  world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, w.pastedWeekDoc(3, "A week in sections", blocks));
+  // Marked ready (CHANGED ON PURPOSE): on a course of a per-course term (`intakesRun`) a week opens to the people taking
+  // part once it is, and this suite writes in week 3 as them; on the combined form it changes nothing.
+  world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...w.pastedWeekDoc(3, "A week in sections", blocks), published: true, ready: true });
 }
 
 /** The run becomes an intake's: Autumn's form names it no more, and an intake of a per-course term names it. */

@@ -4,8 +4,8 @@ import styles from "./Leaving.module.css";
 import { ProgrammeBar } from "./Parts";
 
 /**
- * THE READING LIST: every published week's readings, as the person's group
- * reads them, read only, for somebody taking part (somebody who has left is
+ * THE READING LIST: the readings of every week open to the person, as their
+ * group reads them, read only, for somebody taking part (somebody who has left is
  * shown the page that says so instead); a reading is a link to where it
  * lives, and a note is its words. Drawn on the server from `loadReadingList`.
  */

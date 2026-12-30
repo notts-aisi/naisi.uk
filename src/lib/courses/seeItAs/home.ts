@@ -16,11 +16,10 @@ import type { AnotherSessionView } from "@/lib/courses/visitRequest/own";
 import { sessionWhenLabel } from "@/lib/courses/londonLabels";
 import { resolveSessions, sessionInstants } from "@/lib/courses/sessions";
 import type { TimeQuestionView } from "@/lib/courses/timeAnswer/model";
-import type { PlaceBeforeGroups } from "@/lib/courses/weekOne/door";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { weekDocId, type CourseRunDoc, type CourseWeekDoc } from "@/lib/firestore/courses";
 import { seeAsPayload } from "./payload";
-import { seeAsAccess } from "./reader";
+import { seeAsAccess, type SeeAsPlace } from "./reader";
 import type { SeeAsRole } from "./roles";
 import type { SeeAsRun } from "./run";
 import { seeAsPlainWeekOf } from "./week";
@@ -145,10 +144,13 @@ export async function seeAsHome(
   seeAs: SeeAsRun,
   role: SeeAsRole,
   group: CourseGroupDoc | null,
-  place: PlaceBeforeGroups | null,
+  place: SeeAsPlace | null,
   now: Date = new Date(),
 ): Promise<SeeAsHome | null> {
-  if (!seeAsAccess(seeAs, role, place).canLearn) return null;
+  // The home opens as the learning space opens it: to somebody taking part, a facilitator, and, on a course of a
+  // per-course term, somebody with a place and no group yet through their own door (`placeNoGroup`).
+  const access = seeAsAccess(seeAs, role, place);
+  if (!access.canLearn && !access.placeNoGroup) return null;
   const payload = await seeAsPayload(db, seeAs, role, group, place, now);
   if (!payload) return null;
   const { run } = seeAs;

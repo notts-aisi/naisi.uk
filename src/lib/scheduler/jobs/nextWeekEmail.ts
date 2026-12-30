@@ -95,6 +95,8 @@ type Pass = {
   heldMissing: number;
   /** Emails waiting for their week to be published. */
   heldUnpublished: number;
+  /** On a course of a per-course term, held for a week published and not marked ready. */
+  heldNotReady: number;
   /** Units of work that threw and were carried past. */
   failed: number;
 };
@@ -274,6 +276,8 @@ async function sendForGroup(
         );
       } else if (outcome.held === "unpublished") {
         pass.heldUnpublished += 1;
+      } else if (outcome.held === "not-ready") {
+        pass.heldNotReady += 1;
       } else if (outcome.held !== "claimed") {
         // Nobody deliverable, a group too big for one send, no dates: each is
         // asked again next tick, and each is said here once per tick.
@@ -320,7 +324,7 @@ async function handler(ctx: JobContext): Promise<JobResult> {
     adminUids: null,
     leads: new Map(),
   };
-  const pass: Pass = { sent: 0, heldMissing: 0, heldUnpublished: 0, failed: 0 };
+  const pass: Pass = { sent: 0, heldMissing: 0, heldUnpublished: 0, heldNotReady: 0, failed: 0 };
   let hasMore = false;
 
   runs: for (const runId of await readCandidateRunIds(db)) {
@@ -365,6 +369,7 @@ async function handler(ctx: JobContext): Promise<JobResult> {
     `${pass.sent} ${pass.sent === 1 ? "group" : "groups"} emailed`,
     pass.heldMissing > 0 ? `${pass.heldMissing} held for a missing value` : null,
     pass.heldUnpublished > 0 ? `${pass.heldUnpublished} waiting for a week to be published` : null,
+    pass.heldNotReady > 0 ? `${pass.heldNotReady} waiting for a week to be marked ready` : null,
     pass.failed > 0 ? `${pass.failed} failed` : null,
   ]
     .filter(Boolean)
@@ -376,7 +381,7 @@ export const nextWeekEmailJob: JobRegistration = {
   id: "courses-next-week-email",
   label: "Week N is open",
   description:
-    "Emails everyone in each group “Week N is open” (the week, when and where the group meets, and what the week asks for) 6 days before each session at 9am, and holds it while that week is unpublished or a value is missing. Turning it on also stops pushing a register from sending the email: only turn it on where the scheduler is running.",
+    "Emails everyone in each group “Week N is open” (on a course whose courses each take their own applications, “This week: …”): the week, when and where the group meets, and what the week asks for, 6 days before each session at 9am. It holds it while that week is unpublished (on such a course, not marked ready) or a value is missing. Turning it on also stops pushing a register from sending the email: only turn it on where the scheduler is running.",
   // Groups emailed per tick, each one a message per member. The budget is the
   // real bound; this one stops a misdated run mailing every group at once.
   maxPerTick: 25,

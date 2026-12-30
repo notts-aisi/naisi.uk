@@ -11,6 +11,10 @@ import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { isTaskResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
+import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
+import { shutWeekWords } from "@/lib/courses/weekWork/own";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { instantOf, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
 import { namedIn, writtenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
@@ -219,7 +223,24 @@ export async function GET(
     // Publish has not told reads back what they wrote in week 1's boxes, once
     // week 1's door is open to them (`weekOneDoorFor`), and no other week.
     const beforeGroups = !live && !facilitates && week === 1 && (await weekOneDoorFor(db, actor, runId)).open;
-    if (!live && !facilitates && !beforeGroups) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    // A place and no group yet, on a course of a per-course term: what they
+    // wrote in a week open to them, through its door, and no other week.
+    const placeNoGroup = !live && !facilitates && !beforeGroups && (await placeNoGroupTakesPartIn(db, actor, runId, week));
+    // A week shut to somebody taking part is refused in the one sentence (`shutWeekWords`), everybody else as before.
+    if (!live && !facilitates && !beforeGroups && !placeNoGroup) {
+      return NextResponse.json({ error: (await shutWeekWords(db, actor, runId, week)) ?? "Forbidden" }, { status: 403 });
+    }
+    // They read the run's own week, never the copy of a group they have not been told.
+    if (placeNoGroup) groupId = null;
+    // A learner told their group, on a course of a per-course term, reads back nothing of a week shut to them
+    // (`weekShutToParticipant`, the one function), unless they facilitate a live group of the run (staff read
+    // every week). Everywhere else, as before.
+    if (live && enrolment?.role === "learner" && (await weekShutToParticipant(db, runId, week))) {
+      const runsAGroup = (await db.collection("courseGroups").where("runId", "==", runId).limit(MAX_GROUPS).get()).docs
+        .map((d) => normalizeCourseGroup(d.id, d.data() ?? {}))
+        .some((g) => !g.archived && isNamedWithStanding(actor, "courseGroups.facilitatorUids", g.facilitatorUids));
+      if (!runsAGroup) return NextResponse.json({ error: notUpYetWords(week) }, { status: 403 });
+    }
   }
 
   // Three equality filters, served by the EXISTING

@@ -72,6 +72,14 @@ export default async function RunLayout({
     access.isTrackLead ||
     access.hasLeft ||
     Boolean(access.beforeGroups) ||
+    // A place and no group yet, on a course of a per-course term: through
+    // its door, to the course's home, its weeks, Start here and the
+    // Glossary; every other page here narrows to `canLearn` and sends them away.
+    Boolean(access.placeNoGroup) ||
+    // The course's lead on a per-course term: every week of their own
+    // course, Start here and the Glossary, to read; every other page here
+    // narrows to its own predicate and sends them away.
+    Boolean(access.intakeLead) ||
     // Somebody GIVEN one session of the run, while it holds: through to that
     // session's register and report, which ask their own gate, and nothing
     // else, since every other page here narrows to its own predicate. Asked

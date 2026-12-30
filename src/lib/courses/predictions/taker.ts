@@ -15,6 +15,7 @@ import { resolveWeekDoc } from "../groupResolve";
 import { differsByWeek, sessionsByWeekGroup } from "../groupsByWeek";
 import { resolveSessions, type ResolvedSession } from "../sessions";
 import { isOpenAt, weekOpening, type OpensAfter } from "../weekOpening";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 
 /**
  * WHO HAS A PREDICTIONS CARD ON A RUN, AND WHEN EACH OF ITS WEEKS OPENS TO
@@ -136,10 +137,17 @@ export async function predictionsTakerOf(db: Firestore, actor: SessionUser, runI
   return { ok: true, taker: { actor, run, enrolment, ownGroup, calendarGroups, sessionsByWeek, copyGroupIdOf } };
 }
 
-/** Whether week `weekNumber` is published as `taker` reads it (their group's copy, else the run's): theirs to work in. */
+/**
+ * Whether week `weekNumber` is published as `taker` reads it (their group's copy, else the run's), and, on a course
+ * of a per-course term, open to the people taking part (`weekShutToParticipant`, the one function: marked ready):
+ * theirs to work in.
+ */
 export async function weekPublishedTo(db: Firestore, taker: PredictionsTaker, weekNumber: number): Promise<boolean> {
-  const resolved = await resolveWeekDoc(db, taker.run.id, taker.copyGroupIdOf(weekNumber), weekDocId(weekNumber));
-  return resolved.week?.published === true;
+  const [resolved, shut] = await Promise.all([
+    resolveWeekDoc(db, taker.run.id, taker.copyGroupIdOf(weekNumber), weekDocId(weekNumber)),
+    weekShutToParticipant(db, taker.run.id, weekNumber),
+  ]);
+  return resolved.week?.published === true && !shut;
 }
 
 export type CardOpenTo = {

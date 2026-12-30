@@ -13,6 +13,9 @@ import {
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { weekOneDoorFor, type PlaceBeforeGroups } from "@/lib/courses/weekOne/door";
+import { placeNoGroupDoorFor, type PlaceNoGroup } from "@/lib/courses/placeNoGroup/door";
+import { intakeLedBy } from "@/lib/courses/intakeLead";
+import type { LedProgramme } from "@/lib/courses/programmeLead";
 import { holdsGivenCover } from "@/lib/courses/registerCover/model";
 import { normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 
@@ -103,6 +106,33 @@ export type RunAccess = {
    * week 1 opens to asks `canLearn || beforeGroups !== null`.
    */
   beforeGroups: PlaceBeforeGroups | null;
+  /**
+   * A PLACE AND NO GROUP YET, on a course of a term whose courses each take
+   * their own applications: the accepted place this person holds on the
+   * intake that names the run, when its door is open to them
+   * (`placeNoGroupDoorFor`, the one answer) and they have no other way in.
+   * Null for everybody else, never set beside `canLearn`, `hasLeft` or
+   * `beforeGroups` (the two doors never answer on the same run).
+   *
+   * IT OPENS THE COURSE AS SOMEBODY WITH A PLACE, AND NO GROUP: the run's
+   * home, its weeks as they open to a participant, Start here and the
+   * Glossary. Never a group's page, a register or anybody else's anything:
+   * every such page narrows to `canLearn`, which this never sets.
+   */
+  placeNoGroup: PlaceNoGroup | null;
+  /**
+   * THE COURSE'S LEAD, on a course of a per-course term: the intake that
+   * names the run and its term, when this caller leads it while they meet the
+   * lead's bar (`intakeLedBy`), admin or not, place or not, group or not.
+   * Null for everybody else, the lead of a programme on a combined form
+   * included, and for an admin (who reads every week already).
+   *
+   * IT OPENS EVERY WEEK OF THEIR OWN COURSE TO READ, DRAFTS TOO, as an admin
+   * reads them, and Start here and the Glossary. It is never folded into
+   * `canLearn`: the lead takes no part (no ticks, no boxes, no writes) and
+   * opens no group's page, register or anybody's work through it.
+   */
+  intakeLead: LedProgramme | null;
 };
 
 /**
@@ -239,8 +269,15 @@ export const getRunAccess = cache(
     );
 
     const canLearn = canLearnWith({ isEnrolled, isFacilitator, isAdmin });
-    // Week 1's door, asked only of somebody with no other way in.
+    // Week 1's door and the door for a place with no group yet, asked only of
+    // somebody with no other way in. They never both open: week 1's answers
+    // on a combined form alone, the other on an intake alone.
     const door = canLearn || hasLeft ? null : await weekOneDoorFor(db, user, run.id);
+    const placeDoor = canLearn || hasLeft ? null : await placeNoGroupDoorFor(db, user, run.id);
+    // The course's lead on a per-course term: asked of everybody but an admin,
+    // and read only for somebody who meets the lead's bar.
+    // A read of the terms that fails leads nothing here: the caller reads as everybody else does.
+    const intakeLead = isAdmin ? null : await intakeLedBy(db, user, run.id).catch(() => null);
 
     return {
       user,
@@ -255,6 +292,8 @@ export const getRunAccess = cache(
       hasLeft,
       groups,
       beforeGroups: door?.open ? door.place : null,
+      placeNoGroup: placeDoor?.open ? placeDoor.place : null,
+      intakeLead,
     };
   },
 );

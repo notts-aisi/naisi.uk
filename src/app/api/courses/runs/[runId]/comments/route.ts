@@ -9,6 +9,8 @@ import {
 } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseProgress } from "@/lib/firestore/courseProgress";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { notUpYetWords } from "@/lib/courses/memberPageWords";
+import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 
 /**
  * The cohort comment lane for one week — what everyone on the run said about
@@ -16,7 +18,9 @@ import { normalizeCourseRun } from "@/lib/firestore/courses";
  *
  * WHO MAY READ: the same set as the run overview — enrolled members
  * (active or completed) ∪ facilitators ∪ admins. Reviewers and track leads are
- * NOT in it: admissions is a separate lane from the cohort.
+ * NOT in it: admissions is a separate lane from the cohort. On a course of a
+ * per-course term, a member is refused a week not marked ready ("Week N isn’t
+ * up yet."), as their own week page is; staff read every week.
  *
  * ── WHY A ROUTE, NOT A CLIENT QUERY ─────────────────────────────────────────
  * `courseProgress` is OWN-ROW read in firestore.rules — a member's list query
@@ -184,6 +188,14 @@ export async function GET(
 
   if (!isAdmin && !liveEnrolment && !isFacilitator) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  // A week shut to somebody taking part (on a course of a per-course term, a
+  // week not marked ready: the one function, `weekShutToParticipant`) hands
+  // them none of its comments, in the sentence their own pages say. Staff (an
+  // admin, the run's facilitators) read every week's, as before; a combined
+  // form's course is never shut here.
+  if (!isAdmin && !isFacilitator && (await weekShutToParticipant(db, runId, week))) {
+    return NextResponse.json({ error: notUpYetWords(week) }, { status: 403 });
   }
 
   // The week number is the CLIENT's here, but it addresses nothing beyond this

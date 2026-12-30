@@ -752,7 +752,9 @@ const finishedWeekOne = () => ({
 function inTerm(over = {}) {
   fresh({
     [`courseEnrolments/${SPRING}__mo`]: { ...intakeSeed()[`courseEnrolments/${SPRING}__mo`], allocatedEmailAt: new Date("2027-02-01T10:00:00Z") },
-    [`courseRuns/${SPRING}/weeks/w01`]: syntheticWeekDoc({ weekNumber: 1, published: true }),
+    // Marked ready (CHANGED ON PURPOSE): on a course of a per-course term the people taking part open a week, and are
+    // reminded about it, once it is.
+    [`courseRuns/${SPRING}/weeks/w01`]: { ...syntheticWeekDoc({ weekNumber: 1, published: true }), ready: true },
     ...over,
   });
   mock.timers.setTime(IN_TERM.getTime());

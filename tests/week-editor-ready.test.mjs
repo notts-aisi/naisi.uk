@@ -81,6 +81,7 @@ const { weekToMarkdown } = await loadTs(join("lib", "courses", "weekBlocks", "ma
 const { readPastedWeek } = await loadTs(join("lib", "courses", "weekBlocks", "paste.ts"));
 const { NOT_READY, MARK_READY } = await loadTs(join("lib", "courses", "weekReady.ts"));
 const { TELL_PAGE, HISTORY_PAGE } = await loadTs(join("lib", "courses", "weekEdit", "pageWords.ts"));
+const { TELL_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
 const { chooseIdOf } = await loadTs(join("features", "courses", "weekEditor", "kinds", "types.tsx"));
 
 const SPRING = RUN.agiSpring;
@@ -515,7 +516,8 @@ describe("3. the page in a browser that is no browser", () => {
   });
 
   test("after a Save of a published week, the offer to tell people, and the Weeks tab's dialog only when pressed; none after a Save of a week nobody reads", async () => {
-    world.db.poke(W1, { published: true });
+    // Published AND marked ready: on a course that takes its own applications, only a ready week is open to the people with a place.
+    world.db.poke(W1, { published: true, ready: true });
     const { renderer } = await mount("tess");
     try {
       await typeTitle(renderer, "A title for people who read it");
@@ -533,6 +535,21 @@ describe("3. the page in a browser that is no browser", () => {
       assert.ok(read, "the dialog reads who could be told");
       assert.ok(!requests.some((line) => line.startsWith("POST ") && line.includes("/tell")), "nothing is sent until somebody is chosen");
       assert.ok(renderer.text().includes(TELL_PAGE.whoToTell) || renderer.text().includes(TELL_PAGE.reading), "the Weeks tab's own dialog is drawn");
+    } finally {
+      stopTimers();
+    }
+
+    // Published and NOT marked ready: shut to everybody with a place, so the dialog offers nobody and says why, in the route's own sentence.
+    world.db.poke(W1, { published: true, ready: false });
+    const shut = await mount("tess");
+    try {
+      await typeTitle(shut.renderer, "A title for a week not marked ready");
+      await press(shut.renderer, buttonSaying(shut.renderer, EDITOR_WORDS.save));
+      assert.equal(world.db.read(W1).title, "A title for a week not marked ready");
+      await press(shut.renderer, buttonSaying(shut.renderer, TELL_PAGE.tellFromHistory));
+      assert.ok(shut.renderer.text().includes(TELL_REFUSAL.notReady), "the dialog says why there is nobody to tell");
+      assert.ok(!shut.renderer.text().includes(TELL_PAGE.whoToTell), "and offers nobody");
+      assert.ok(!requests.some((line) => line.startsWith("POST ") && line.includes("/tell")), "nothing is sent about a week nobody with a place can open");
     } finally {
       stopTimers();
     }

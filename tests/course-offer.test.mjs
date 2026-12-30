@@ -96,6 +96,14 @@ const STUBS = new Map([
     "export function getCurrentUser() {\n" +
       "  throw new Error('getCurrentUser is stubbed in tests');\n}",
   ],
+  // The door for a place with no group yet, which only `GET` asks: it reads
+  // the view-as cookie through `next/headers`, which needs a request scope.
+  // What it answers is held in tests/course-intake-place-no-group.test.mjs.
+  [
+    "@/lib/courses/placeNoGroup/door",
+    "export async function placesWithNoGroupFor() {\n" +
+      "  throw new Error('placesWithNoGroupFor is stubbed in tests');\n}",
+  ],
 ]);
 
 const { loadTs } = createLoader({ stubs: STUBS });
@@ -248,6 +256,25 @@ test("every membership the hub can return is one of the four wire values", () =>
         allowed.has(membership(seat, status)),
         `unexpected membership for ${JSON.stringify({ ...seat, status })}`,
       );
+    }
+  }
+});
+
+test("a place with no group yet: after a live seat and facilitating, before every other rule", () => {
+  // On a course of a per-course term, the door for such a place opens only to
+  // somebody with no live seat who facilitates nothing there; and the course
+  // opens to them, which an offer's card does not, so it outranks an offer.
+  for (const status of [...COURSE_APPLICATION_STATUSES, null]) {
+    assert.equal(membershipFor({ ...NO_SEAT, placeNoGroup: true, applicationStatus: status }), "place", String(status));
+    assert.equal(membershipFor({ ...LIVE_SEAT, placeNoGroup: true, applicationStatus: status }), "enrolled", String(status));
+    assert.equal(
+      membershipFor({ ...NO_SEAT, facilitatesLiveGroup: true, placeNoGroup: true, applicationStatus: status }),
+      "enrolled",
+      String(status),
+    );
+    // Absent, and false, change nothing.
+    for (const [label, seat] of SEATS) {
+      assert.equal(membershipFor({ ...seat, placeNoGroup: false, applicationStatus: status }), membership(seat, status), label);
     }
   }
 });

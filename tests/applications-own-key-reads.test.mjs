@@ -268,6 +268,15 @@ const HELD = new Map([
     },
   ],
   [
+    "src/lib/courses/placeNoGroup/door.ts",
+    {
+      why:
+        "the door for somebody with a place and no group yet: it reads the one intake that namingProgrammeIn finds naming the run, by the ids " +
+        "that function hands back, for its course, kind and short name; and, for the list of a person's courses, each intake of a per-course " +
+        "term by the term's own list of its intake ids, for the run it names",
+    },
+  ],
+  [
     "src/lib/courses/programmeLead.ts",
     {
       why: "the one answer to who leads the programme that names a course run: it reads each form's programmes by the ids on that form's own programmeIds, to find the programme whose runId names the run and take its lead",
