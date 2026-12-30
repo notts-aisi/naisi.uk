@@ -1,3 +1,4 @@
+import { leadNamesOf, leadsOrAnAdminWords, type LeadNames } from "@/lib/courses/leadNames";
 import { londonDayLabel } from "../londonLabels";
 import { daysBetween, isValidDateKey } from "../weekPlan";
 import type { WeekDraw } from "../packsAndCases/model";
@@ -112,9 +113,14 @@ export function finishedWords(groupName: string): string {
 /** The last week has started and nothing after it gives anything out. Not drawn on the boards. */
 export const NOTHING_STILL_TO_COME = "No week still to come gives anything out.";
 
-/** Who changes a week: "ask Maya or an admin to change the week.", or with no lead "an admin can change the week." */
-function changeTheWeekWords(intro: string, leadFirstName: string | null): string {
-  return leadFirstName ? `${intro}, ask ${leadFirstName} or an admin to change the week.` : `${intro}, an admin can change the week.`;
+/**
+ * Who changes a week: "ask Maya or an admin to change the week.", every lead named ("ask Maya, Tess or an admin …"),
+ * or with no lead "an admin can change the week."
+ */
+function changeTheWeekWords(intro: string, leadFirstName: LeadNames): string {
+  return leadNamesOf(leadFirstName).length > 0
+    ? `${intro}, ask ${leadsOrAnAdminWords(leadFirstName)} to change the week.`
+    : `${intro}, an admin can change the week.`;
 }
 
 /**
@@ -124,7 +130,7 @@ function changeTheWeekWords(intro: string, leadFirstName: string | null): string
  * admin to change the week." A title that is more than one word ("One career
  * review that fits you") is not named.
  */
-export function pickedWords(weekNumber: number, chooseOneTitle: string, leadFirstName: string | null): string {
+export function pickedWords(weekNumber: number, chooseOneTitle: string, leadFirstName: LeadNames): string {
   const word = chooseOneTitle.trim();
   const first = /^[A-Za-z]+$/.test(word)
     ? `Week ${weekNumber}’s ${lower(word)}s are picked by each person, so there’s nothing for you to give out.`
@@ -136,7 +142,7 @@ export function pickedWords(weekNumber: number, chooseOneTitle: string, leadFirs
  * A course whose cases are not set to be given out: nobody can pick a case
  * on the site, so nobody can have one. Not drawn on the boards.
  */
-export function casesNotSetWords(weekNumber: number, leadFirstName: string | null): string {
+export function casesNotSetWords(weekNumber: number, leadFirstName: LeadNames): string {
   return `Week ${weekNumber}’s cases aren’t set to be given out, so nobody can be given one. ${changeTheWeekWords("To give them out", leadFirstName)}`;
 }
 

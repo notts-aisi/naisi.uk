@@ -2,7 +2,7 @@ import "server-only";
 import { isDueAt } from "@/lib/courses/dueAt/rule";
 import { joinsLaterOf } from "@/lib/courses/staffMove/joins";
 import type { Firestore } from "firebase-admin/firestore";
-import { firstNameOfUser, readNamingProgramme, readRunLead, standingUserOf } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, leadNameSlotOf, readNamingProgramme, readRunLeads, standingUserOf } from "@/lib/courses/programmeLead";
 import { displayNameOf } from "@/lib/courses/registerAccess";
 import { resolveSessions, sessionInstants } from "@/lib/courses/sessions";
 import { slotDays } from "@/lib/courses/sessionChange/model";
@@ -319,7 +319,7 @@ export async function loadGroupPage(
       }))
     : Promise.resolve(null);
 
-  const [naming, registerSnaps, weekSnaps, seats, audience, history, withRecords, lead, names, worked, excuseFacts, visitors, places, visitorWork] = await Promise.all([
+  const [naming, registerSnaps, weekSnaps, seats, audience, history, withRecords, leads, names, worked, excuseFacts, visitors, places, visitorWork] = await Promise.all([
     namingRead,
     registerRead,
     weekRefs.length ? db.getAll(...weekRefs) : Promise.resolve([]),
@@ -334,7 +334,8 @@ export async function loadGroupPage(
       : Promise.resolve(null),
     // Which sessions have a check-in or a session report: push back is not offered for them.
     sessionsWithCheckInOrReport(db, run.id, group.id, sessions.map((session) => session.sessionKey)),
-    namingRead.then((found) => readRunLead(db, run.id, found)),
+    // Every lead who stands, the lead first: who changes the week and the regular time, and who reads a facilitator's own week.
+    namingRead.then((found) => readRunLeads(db, run.id, found)),
     namesRead,
     workRead,
     excuseRead,
@@ -502,7 +503,7 @@ export async function loadGroupPage(
               }))
               .filter((person) => person.name)
           : [],
-        leadFirstName: lead?.firstName || null,
+        leadFirstName: leadNameSlotOf(leads) || null,
         now,
       })
     : null;
@@ -554,7 +555,7 @@ export async function loadGroupPage(
     },
     places,
     canChangeRegular: staff,
-    leadFirstName: lead?.firstName || null,
+    leadFirstName: leadNameSlotOf(leads) || null,
     weeks,
     openWeek,
     workWeek,
@@ -566,7 +567,8 @@ export async function loadGroupPage(
     linkWeekNumber: linkWeek?.weekNumber ?? null,
     // The people leading the programme, for who a session may be given to: staff only.
     before,
-    coverLeadUids: staff ? [...new Set([...(lead ? [lead.uid] : []), ...run.trackLeadUids])] : [],
+    // The first lead who stands, as before: who may cover a session is not who reads or decides anything.
+    coverLeadUids: staff ? [...new Set([...(leads[0] ? [leads[0].uid] : []), ...run.trackLeadUids])] : [],
     history: history
       ? {
           rows: history.rows.map((row) => {

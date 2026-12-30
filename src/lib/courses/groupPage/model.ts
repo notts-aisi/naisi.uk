@@ -12,6 +12,7 @@
  * instants through `londonDayLabel` and `londonClockLabel`.
  */
 
+import type { LeadNames } from "@/lib/courses/leadNames";
 import type { GroupCampus } from "../campus";
 import type { JoinsLater } from "@/lib/courses/staffMove/joins";
 import type { ExcuseFact } from "../excused/words";
@@ -190,8 +191,11 @@ export type GroupPageView = {
   places: { capacity: number | null; inGroup: number; heldSeats: number; noLimitAllowed: boolean; courseSize: number | null } | null;
   /** Admins, the programme's lead and the run's track leads change the regular time and room. */
   canChangeRegular: boolean;
-  /** The programme's lead's first name, for the facilitator's "Claudia or an admin ..." */
-  leadFirstName: string | null;
+  /**
+   * Every lead's first name, for the facilitator's "Claudia or an admin ..." (one name, or each lead's, the lead
+   * first, where an intake has co-leads); null with no lead who stands.
+   */
+  leadFirstName: LeadNames;
   weeks: GroupPageWeek[];
   /** The week the page opens on. */
   openWeek: number | null;

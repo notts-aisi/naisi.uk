@@ -1,3 +1,4 @@
+import { leadNamesOf, leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import { londonClockLabel, londonDayLabel } from "../londonLabels";
 import type { WeekEmailWords } from "../weekEmails/words";
 import type { WeekLeft } from "../weekEmails/model";
@@ -171,9 +172,10 @@ export function facilitatorRowName(name: string): string {
  * "Rahul’s own week 1: done late. Claudia and admins only." `leadFirstName`
  * is null when the programme has no lead.
  */
-export function ownWeekLine(input: { firstName: string; weekNumber: number; text: string; leadFirstName: string | null }): string {
+export function ownWeekLine(input: { firstName: string; weekNumber: number; text: string; leadFirstName: LeadNames }): string {
   const whose = input.firstName ? `${input.firstName}’s` : "Their";
-  const readers = input.leadFirstName ? `${input.leadFirstName} and admins only.` : "Admins only.";
+  // Every lead reads it: "Claudia, Tess and admins only." where an intake has co-leads.
+  const readers = leadNamesOf(input.leadFirstName).length > 0 ? `${leadsAndAdminsWords(input.leadFirstName)} only.` : "Admins only.";
   return `${whose} own week ${input.weekNumber}: ${input.text.toLowerCase()}. ${readers}`;
 }
 

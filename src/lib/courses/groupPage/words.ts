@@ -13,6 +13,7 @@
  * `hoursWords`, `londonClockLabel`), never as the stored "18:00".
  */
 
+import { leadNamesOf, leadsOrAnAdminWords, type LeadNames } from "@/lib/courses/leadNames";
 import { lengthWords } from "../sessionLength";
 import { clockWords, dayWords, hoursWords, namesWords, peopleWords, slotRangeWords } from "../sessionChange/words";
 
@@ -129,16 +130,20 @@ export const ROOM_TO_BE_CONFIRMED = "Room to be confirmed";
 export const WHO_CHANGES_WHAT =
   "Leads and admins change all of this. Facilitators change one week and set the link.";
 
-/** Under how the group meets, on the facilitator's page: "Claudia or an admin changes the regular time or room." */
-export function facilitatorWhoLine(leadFirstName: string | null): string {
-  return leadFirstName
-    ? `${leadFirstName} or an admin changes the regular time or room.`
+/**
+ * Under how the group meets, on the facilitator's page: "Claudia or an admin changes the regular time or room.", every
+ * lead named ("Claudia, Tess or an admin changes …").
+ */
+export function facilitatorWhoLine(leadFirstName: LeadNames): string {
+  return leadNamesOf(leadFirstName).length > 0
+    ? `${leadsOrAnAdminWords(leadFirstName)} changes the regular time or room.`
     : "An admin changes the regular time or room.";
 }
 
-/** The facilitator's own words above their choices: one week and the link. */
-export function facilitatorCanLine(leadFirstName: string | null): string {
-  return `You can change one week and set the link. ${leadFirstName ?? "An admin"}${leadFirstName ? " or an admin" : ""} changes the regular time.`;
+/** The facilitator's own words above their choices: one week and the link. Every lead named, as the line above. */
+export function facilitatorCanLine(leadFirstName: LeadNames): string {
+  const who = leadNamesOf(leadFirstName).length > 0 ? leadsOrAnAdminWords(leadFirstName) : "An admin";
+  return `You can change one week and set the link. ${who} changes the regular time.`;
 }
 
 export const CHANGE_ONE_WEEK = "Change one week";
