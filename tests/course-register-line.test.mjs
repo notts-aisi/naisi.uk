@@ -55,6 +55,7 @@ const R = {
 };
 const answers = await loadTs(join("lib", "courses", "registerLine", "answers.ts"));
 const reading = await loadTs(join("lib", "courses", "registerLine", "reading.ts"));
+const pageWords = await loadTs(join("lib", "courses", "registerCorrection", "pageWords.ts"));
 const { normalizeCourseAttendance } = await loadTs(join("lib", "firestore", "courseAttendance.ts"));
 const { intakeSettingsId } = await loadTs(join("lib", "applications", "intakes", "collections.ts"));
 
@@ -149,6 +150,18 @@ describe("1. the six answers, what counts as set, and the order check", () => {
     const dueHere = (uid) => uid !== "c";
     const lines = reading.everyoneElseLines({ rows, weekNumber: 1, dueHere, register, running: new Set(), heldOnlineForAll: false });
     assert.deepEqual([...lines], [["b", { mark: "present", online: true }]]);
+  });
+
+  test("a move's preview says the notes on the lines go with them on an intake's register alone; a clear's, and an older register's, say they stay", () => {
+    const base = { weekNumber: 1, occurrence: 1, dateKey: "2027-03-02", moves: 2, clears: 2, to: { weekNumber: 2, occurrence: 1, dateKey: "2027-03-09" } };
+    const staysOf = (preview) => pageWords.columnPreviewLines(preview, "A group").find((each) => each.label === "Stays").text;
+    const older = "What people said in advance, and any notes on the register, stay with this week.";
+    assert.equal(staysOf({ ...base, kind: "move", stays: { checkIn: false, reports: 0, notesWith: "w01" } }), older);
+    assert.equal(staysOf({ ...base, kind: "clear", stays: { checkIn: false, reports: 0, notesWith: "w01", lineNotesMove: true } }), older);
+    assert.equal(
+      staysOf({ ...base, kind: "move", stays: { checkIn: true, reports: 0, notesWith: "w01", lineNotesMove: true } }),
+      "What people said in advance stays with this week. So do its check-in: they don’t move. The notes on the lines you move go with them.",
+    );
   });
 
   test("a save whose line moved on is caught, an approval's stamp as a reader who is not an admin sees it; how late goes with every mark but Late", () => {
@@ -388,6 +401,13 @@ describe("6. corrections carry how late", () => {
     await settle();
     // The Wednesday after the second Tuesday: both sessions have happened.
     at("2027-02-17T10:00:00Z");
+    const preview = await ask("tess", R.column.POST, { groupId: TUESDAYS }, {
+      body: { weekNumber: 1, kind: "move", to: { weekNumber: 2 }, reason: "These were taken on the wrong week.", preview: true },
+    });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.equal(preview.body.preview.stays.lineNotesMove, true);
+    const stays = pageWords.columnPreviewLines(preview.body.preview, "Spring Tuesdays").find((each) => each.label === "Stays");
+    assert.equal(stays.text, "What people said in advance stays with this week. The notes on the lines you move go with them.", "the preview says where the notes go");
     const moved = await ask("tess", R.column.POST, { groupId: TUESDAYS }, {
       body: { weekNumber: 1, kind: "move", to: { weekNumber: 2 }, reason: "These were taken on the wrong week." },
     });

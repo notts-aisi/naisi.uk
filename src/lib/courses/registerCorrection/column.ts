@@ -102,9 +102,11 @@ import {
  *    another week's session of the group whose register is not taken: its
  *    lines, who set them, the finished stamps and who took it. Its own goes
  *    back to not taken, and is chased again (`./chase`). What people said in
- *    advance about each session stays with its own session; a check-in, a
- *    session report and the session's notes stay where they are, and the
- *    preview says so.
+ *    advance about each session stays with its own session; a check-in and a
+ *    session report stay where they are, and so do the session's notes on a
+ *    register of the older kind. On a register of an intake's course the
+ *    note on each moved line goes with it (`intakeCarry`). The preview says
+ *    which (`stays.lineNotesMove`).
  *  - `clear`: it was taken for the wrong session. Back to not taken, every
  *    cleared line in the history row's `before`, and chased again. Notes,
  *    and who took it, stay on the register.
@@ -727,8 +729,15 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
           staying: namedLines(source, staying, names),
           // What stays with this session: its check-in, its reports, and any
           // notes on its register (said whether or not there are any: the
-          // notes are never the reader's to count).
-          stays: { checkIn: facts.checkIn, reports: facts.reports, notesWith: session.sessionKey },
+          // notes are never the reader's to count). On a register of an
+          // intake's course the notes on the moved lines go with them
+          // (`lineNotesMove`, absent for a register of the older kind).
+          stays: {
+            checkIn: facts.checkIn,
+            reports: facts.reports,
+            notesWith: session.sessionKey,
+            ...(source.shape === INTAKE_REGISTER_SHAPE ? { lineNotesMove: true } : {}),
+          },
           chase,
           figures: true,
           emailed: 0,

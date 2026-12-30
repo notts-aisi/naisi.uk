@@ -4929,8 +4929,10 @@ none, being no line.
   whose register nobody took or is covering. The lines, who set them, who took
   it, the facilitator record and the finished stamps move; the source goes
   back to not taken. What people said in advance stays with its own session, and
-  so do the source's check-in, its reports and any notes, which the preview
-  says plainly (`stays`). A preview without `to` lists `targets`, each with
+  so do the source's check-in and its reports. Its notes stay too on a register
+  of the older kind; on a register of an intake's course the note on each moved
+  line goes with it. The preview says which plainly (`stays`, with
+  `lineNotesMove` on an intake's register). A preview without `to` lists `targets`, each with
   whether it can take them and why not (`register-moved`, with `toSessionKey`).
   A line already on the target is the person's own word in advance (nobody
   took that register); the move writes over it, so the row keeps what it said
