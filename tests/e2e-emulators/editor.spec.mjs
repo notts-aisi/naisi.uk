@@ -7,11 +7,13 @@
  * draws one form of each row, the one for the width, with the site's own
  * stylesheet, and a screen reader is given each row's line once. Back on the
  * editor, the lead sets section 1's Due in This week's panel, a reading's
- * minutes in its panel and a second question on the reflection typed in
- * place, and saves; types a section's opening words, makes one of them bold
- * and a link from the text toolbar, and saves; adds a section from the rail,
- * titles it, moves it up with its menu, takes a reading out with its block's
- * menu, and saves; and finds each stored as it was set. Each of those steps
+ * minutes and its note (typed through the words slot) in its panel and a
+ * second question on the reflection typed in place, saves, and after a reload
+ * finds the note drawn again; types a section's opening words, makes one of
+ * them bold and a link from the text toolbar, and saves; types a title of its
+ * own into section 1, adds a section from the rail, titles it, moves it up
+ * with its menu, takes a reading out with its block's menu, and saves; and
+ * finds each stored as it was set. Each of those steps
  * stands on what it finds on the page and what it sets up itself, never on a
  * title another step typed. Last, a step that stands alone (a week and a page
  * of its own, the week put back as it found it): Mark as ready off while the
@@ -52,6 +54,11 @@ const TYPED_AGAIN = "Two short readings, then a third";
 const SECOND_QUESTION = "What would you check first?";
 const LINKED = "https://example.org/both";
 const ADDED = "A section added on the page";
+/** The label of a reading's note in its panel, the one line typed through the words slot. */
+const NOTE_FIELD = "A note under it";
+const NOTE = "Skim the second half";
+/** The title the moves step types into section 1 itself, not saved before its own Save. */
+const MOVED_ROUND = "Two short readings, one taken out";
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -231,6 +238,11 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       const minutes = panel.getByLabel("Minutes", { exact: true });
       await minutes.waitFor({ timeout: WAIT });
       await minutes.fill("20");
+      // Its note, one line typed through the words slot itself in the panel.
+      const note = panel.getByRole("textbox", { name: NOTE_FIELD, exact: true });
+      await note.click();
+      await page.keyboard.type(NOTE);
+      await note.filter({ hasText: NOTE }).waitFor({ timeout: WAIT });
       // A second question on the reflection, typed where a participant reads it.
       await rail.getByRole("button", { name: /What would change your mind/ }).click();
       await panel.getByRole("radiogroup", { name: "Questions" }).getByRole("radio", { name: "Two" }).click();
@@ -239,6 +251,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await second.fill(SECOND_QUESTION);
       const before = (await seedDb().doc(WEEK_PATH).get()).data();
       assert.equal(before.blocks.find((block) => block.id === "pt-ed1").due ?? null, null, "nothing set is stored before Save");
+      assert.deepEqual(before.blocks.find((block) => block.id === "pt-ed1").blocks.find((block) => block.id === "src-ed1").note, [], "nor the note");
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await page.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
       const stored = (await seedDb().doc(WEEK_PATH).get()).data();
@@ -247,12 +260,19 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       const reading = section.blocks.find((block) => block.id === "src-ed1");
       assert.equal(reading.minutes, 20);
       assert.equal(reading.time, "About 20 minutes", "the time in words the Save writes from the minutes");
+      assert.deepEqual(reading.note, [{ text: NOTE }], "the note stored as one line of the week's own words");
       const reflection = stored.blocks.find((block) => block.id === "pt-ed2").blocks.find((block) => block.id === "rs-ed1");
       assert.deepEqual(
         reflection.prompts.map((prompt) => prompt.text),
         ["What would change your mind?", SECOND_QUESTION],
       );
       assert.equal(reflection.prompts[0].id, "rp-ed1", "the first question keeps its id");
+      // After a reload the note is drawn under the reading on the page, and read back into its field in the panel.
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await sectionTitle(page).waitFor({ timeout: WAIT });
+      await page.locator("#editor-block-src-ed1").getByText(NOTE, { exact: true }).waitFor({ timeout: WAIT });
+      await rail.getByRole("button", { name: /A first made-up piece/ }).click();
+      await panel.getByRole("textbox", { name: NOTE_FIELD, exact: true }).filter({ hasText: NOTE }).waitFor({ timeout: WAIT });
     });
 
     await step(STEPS.editor[6], async () => {
@@ -291,8 +311,10 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[7], async () => {
-      // Section 1's title as this step finds it (whatever was typed before), and the seeded week's two sections.
-      const first = await sectionTitle(page).inputValue();
+      // A title of this step's own typed into section 1 and not saved: the Save of the moves below carries it too.
+      // The seeded week's two sections and its second reading are what it moves round.
+      await sectionTitle(page).fill(MOVED_ROUND);
+      await page.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
       await page.getByRole("button", { name: "Add a section", exact: true }).click();
       const added = page.getByRole("textbox", { name: "Section 3’s title" });
       await added.waitFor({ timeout: WAIT });
@@ -309,11 +331,12 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await page.locator("#editor-block-src-ed2").waitFor({ state: "detached", timeout: WAIT });
       const before = (await seedDb().doc(WEEK_PATH).get()).data();
       assert.equal(before.blocks.filter((block) => block.type === "part").length, 2, "nothing is stored before Save");
+      assert.notEqual(before.blocks.find((block) => block.id === "pt-ed1").title, MOVED_ROUND, "nor the title typed");
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await page.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
       const stored = (await seedDb().doc(WEEK_PATH).get()).data();
       const parts = stored.blocks.filter((block) => block.type === "part");
-      assert.deepEqual(parts.map((part) => part.title), [first, ADDED, "Think it over"]);
+      assert.deepEqual(parts.map((part) => part.title), [MOVED_ROUND, ADDED, "Think it over"]);
       assert.deepEqual(parts[0].blocks.map((block) => block.id), ["src-ed1"], "the reading taken out is not in the week");
     });
 
