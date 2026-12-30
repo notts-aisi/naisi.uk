@@ -230,15 +230,15 @@ function copyWeek() {
   };
 }
 
-/** The outline step's own week 1: a section whose reading has minutes, and a section whose reading has none. */
+/** The outline step's own week 1: a section whose reading has no minutes, then a section whose reading has some. */
 const OUTLINE_TITLE = "A made-up week for the outline";
 function outlineWeek() {
   return {
     ...weekOne(),
     title: OUTLINE_TITLE,
     blocks: [
-      { id: "pt-ol1", type: "part", title: "A timed made-up piece", time: "", framing: [], blocks: [{ ...source("src-ol1", "A made-up piece with minutes", "https://example.com/timed"), minutes: 20 }] },
       { id: "pt-ol2", type: "part", title: "An untimed made-up piece", time: "", framing: [], blocks: [{ ...source("src-ol2", "A made-up piece with none", "https://example.org/untimed"), minutes: null }] },
+      { id: "pt-ol1", type: "part", title: "A timed made-up piece", time: "", framing: [], blocks: [{ ...source("src-ol1", "A made-up piece with minutes", "https://example.com/timed"), minutes: 20 }] },
     ],
   };
 }
@@ -322,7 +322,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     await step(STEPS.editor[0], async () => {
       await page.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
       const taken = page.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
-      await page.getByRole("link", { name: "Edit week 1", exact: true }).click();
+      await page.getByRole("link", { name: `Edit: week 1, ${weekOne().title}`, exact: true }).click();
       await page.waitForURL((url) => url.pathname === EDITOR, { timeout: WAIT });
       assert.equal((await taken).status(), 200, "the page takes the week as it opens");
       await sectionTitle(page).waitFor({ timeout: WAIT });
@@ -900,13 +900,13 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       try {
         await seedDb().doc(WEEK_PATH).set(outlineWeek());
         await own.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
-        const edit = own.getByRole("link", { name: "Edit week 1", exact: true });
+        const edit = own.getByRole("link", { name: `Edit: week 1, ${OUTLINE_TITLE}`, exact: true });
         const row = own.getByRole("list", { name: "Weeks, in order", exact: true }).getByRole("listitem").filter({ has: edit });
         await row.getByText(OUTLINE_TITLE, { exact: true }).waitFor({ timeout: WAIT });
         // Its sections and minutes in the editor's own words, "so far" while a reading has none, and what it lacks by name.
         await row.getByText("2 sections · 20 min so far", { exact: true }).waitFor({ timeout: WAIT });
         await row.getByText("Draft", { exact: true }).waitFor({ timeout: WAIT });
-        await row.getByText("1 thing missing: minutes in section 2", { exact: true }).waitFor({ timeout: WAIT });
+        await row.getByText("1 thing missing: minutes in section 1", { exact: true }).waitFor({ timeout: WAIT });
         assert.equal(await row.getByText("Open to participants", { exact: true }).count(), 0, "a draft is shut to participants");
         // Edit opens the week in the editor, which takes the week as it opens.
         const taken = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
