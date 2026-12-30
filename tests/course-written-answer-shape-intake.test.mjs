@@ -34,7 +34,8 @@ function springSeed() {
   for (const path of [`admissionRounds/${TERM}`, `courseRuns/${SPRING}`, `courseGroups/${TUESDAYS}`, `courseEnrolments/${SPRING}__mo`, "users/mo", "users/fern"]) {
     seed[path] = spring[path];
   }
-  seed[SPRING_WEEK] = { ...structuredClone(seed[`courseRuns/${RUN.agi}/weeks/w02`]), weekNumber: 1 };
+  // Marked ready: on a course of a per-course term a week opens to people taking part once it is (CHANGED ON PURPOSE).
+  seed[SPRING_WEEK] = { ...structuredClone(seed[`courseRuns/${RUN.agi}/weeks/w02`]), weekNumber: 1, published: true, ready: true };
   return seed;
 }
 
