@@ -21,24 +21,30 @@ import { sessionInstants, type ResolvedSession } from "./sessions";
  * run): the week of the person's next session that has not ended. Once their
  * week 2 session has ended, their This week is week 3, whatever day of the
  * calendar's week that is. Read slot by slot through their plan, so it never
- * goes back and never jumps a week:
+ * goes back:
  *
  *  - a taught week with a session of theirs ends, for them, when the last of
  *    their sessions that week ends (a facilitator of two groups: once both
- *    have met). A session "has ended" at its stored end, its start plus its
- *    length (`sessionInstants`); one with no length has ended at its start.
- *    A session called off with the group keeping pace ends when it would
- *    have, as the week's email about it still goes and says it is off;
+ *    have met; a group with two sessions a week: once the second has). A
+ *    session "has ended" at its stored end, its start plus its length
+ *    (`sessionInstants`); one with no length stored, at the end of its London
+ *    day (`sessionEndFor`), so the week never turns over while they are in
+ *    the room. A session called off with the group keeping pace ends when it
+ *    would have, as the week's email about it still goes and says it is off;
  *  - a slot with no session of theirs (a break, a week with no session, a
- *    session with no day or time set) ends when the calendar's slot does, so
- *    a reading week still reads as one and a week of work with no session is
- *    still a week;
- *  - their This week is the first slot of the plan that has not ended.
+ *    week whose session has no day or time) is passed over: it is never their
+ *    This week while a session of theirs is still to come, so across a
+ *    reading week their This week is the week after it from the end of the
+ *    session before it. The weeks list and the plan still show the break;
+ *  - their This week is the slot of the first session of theirs that has not
+ *    ended.
  *
  * Before the calendar starts, the calendar's answer stands ("Before your
- * first session" and "starts soon" say what they said). Once every slot has
- * ended for them, the answer is the calendar's answer after the last week,
- * never a week past the plan.
+ * first session" and "starts soon" say what they said). Once every session
+ * of theirs has ended, the answer is the calendar's own again: their last
+ * week stays This week to the end of its slot, and the course is over for
+ * them when it is over by the calendar, as it was before this rule, so
+ * nobody whose group meets before another's is told it has ended early.
  *
  * WHOSE SESSIONS (`sessionLists`): a participant told their group, that
  * group's sessions by its own calendar, each week from the group they are
@@ -77,26 +83,41 @@ export function ownCurrentWeek(input: {
   const endsByWeek = new Map<number, number>();
   for (const sessions of sessionLists) {
     for (const session of sessions) {
-      const { startsAt, endsAt } = sessionInstants(session);
-      if (!startsAt || !endsAt) continue;
-      endsByWeek.set(session.weekNumber, Math.max(endsByWeek.get(session.weekNumber) ?? 0, endsAt.getTime()));
+      const endsAt = sessionEndFor(session);
+      if (endsAt === null) continue;
+      endsByWeek.set(session.weekNumber, Math.max(endsByWeek.get(session.weekNumber) ?? 0, endsAt));
     }
   }
   if (endsByWeek.size === 0) return calendar;
 
-  const calendarIndex = calendar.phase === "after" ? plan.weekPlan.length : (calendar.planIndex ?? 0);
   for (let index = 0; index < plan.weekPlan.length; index += 1) {
     const entry = plan.weekPlan[index];
     const endsAt = entry.kind === "week" ? endsByWeek.get(entry.weekNumber) : undefined;
-    const ended = endsAt !== undefined ? now.getTime() >= endsAt : calendarIndex > index;
-    if (!ended) return index === calendar.planIndex ? calendar : weekInSlot(plan, index);
+    // No session of theirs in this slot (a break, a week with no session), or theirs has ended: on to the next.
+    if (endsAt === undefined || now.getTime() >= endsAt) continue;
+    return index === calendar.planIndex ? calendar : weekInSlot(plan, index);
   }
-  return calendar.phase === "after" ? calendar : weekInSlot(plan, plan.weekPlan.length);
+  // Every session of theirs has ended: the calendar's own answer, as before this rule.
+  return calendar;
 }
 
 /**
- * The calendar's answer for one slot of the plan (past the last: after it),
- * by `currentWeekFor` itself, asked at noon London on the slot's first day.
+ * WHEN ONE OF THEIR SESSIONS ENDS, for this rule, as an instant: its stored
+ * end (its start plus its length); with no length stored, the end of its
+ * London day (the midnight after it, worked out in London time so a day the
+ * clocks change is still a whole day). Null for a session with no date or
+ * time. The one place this rule decides a session's end.
+ */
+function sessionEndFor(session: ResolvedSession): number | null {
+  const { startsAt, endsAt } = sessionInstants(session);
+  if (!startsAt || !endsAt) return null;
+  if (endsAt.getTime() > startsAt.getTime()) return endsAt.getTime();
+  return londonWallClockToInstant(addDaysToKey(session.dateKey, 1), "00:00").getTime();
+}
+
+/**
+ * The calendar's answer for one slot of the plan, by `currentWeekFor` itself,
+ * asked at noon London on the slot's first day.
  */
 function weekInSlot(plan: { startDate: string; weekPlan: readonly WeekPlanEntry[] }, index: number): CurrentWeek {
   const day = addDaysToKey(plan.startDate, index * 7);

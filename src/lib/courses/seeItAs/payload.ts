@@ -167,14 +167,12 @@ export async function seeAsPayload(
   };
   // This week for them, by the one function the route asks (`ownCurrentWeek`): the week of the group's next session
   // that has not ended, on a course of a per-course term; the calendar with no group, and on every other course.
-  // Their own group's card is on that week too, as the route's is.
-  const calendarFor = (each: CourseGroupDoc | null): GroupCalendar => {
-    const resolved = groupCalendarOf(each);
-    if ((each?.id ?? null) !== (ownGroup?.id ?? null)) return resolved;
-    const sessionLists = ownGroup ? [resolveSessions(run, ownGroup)] : [];
-    return { ...resolved, currentWeek: ownCurrentWeek({ calendar: resolved.currentWeek, plan: resolved.calendar, perCourse: seeAs.perCourse, sessionLists, now }) };
-  };
-  const own = calendarFor(ownGroup);
+  // Worked out once, for the top-level fields; laid over the group's card for a participant only, as the route lays
+  // it over a participant's own group's: a facilitator's panel keeps the group's calendar.
+  const groupOwn = groupCalendarOf(ownGroup);
+  const sessionLists = ownGroup ? [resolveSessions(run, ownGroup)] : [];
+  const own: GroupCalendar = { ...groupOwn, currentWeek: ownCurrentWeek({ calendar: groupOwn.currentWeek, plan: groupOwn.calendar, perCourse: seeAs.perCourse, sessionLists, now }) };
+  const calendarFor = (each: CourseGroupDoc | null): GroupCalendar => (!facilitator && each !== null && each.id === ownGroup?.id ? own : groupCalendarOf(each));
   const calendar = own.calendar;
 
   const [weekEntries, explainers] = await Promise.all([

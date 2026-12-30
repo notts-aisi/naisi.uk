@@ -59,22 +59,18 @@ export async function runOpensWeeksWhenReady(db: Firestore, runId: string): Prom
 }
 
 /**
- * THE SAME ANSWER FOR SEVERAL RUNS, with one read of the terms however many
- * are asked about (and, when that read fails, one of the combined forms): the
- * runs of `runIds` for which `runOpensWeeksWhenReady` answers true. For a
+ * WHICH OF THESE RUNS AN INTAKE OF A PER-COURSE TERM NAMES (`runNamedByIntake`
+ * for each), with one read of the terms however many are asked about: for a
  * list of somebody's own courses, where one read each would be a read per
- * course on every page. Throws when it does.
+ * course on every page. Throws when the read fails, with no second read: it
+ * is not the rule that opens a week (`runOpensWeeksWhenReady`, which fails
+ * closed), and a caller decides what a failed read means for it.
  */
-export async function runsOpeningWeeksWhenReady(db: Firestore, runIds: Iterable<string>): Promise<Set<string>> {
+export async function runsNamedByIntake(db: Firestore, runIds: Iterable<string>): Promise<Set<string>> {
   const asked = [...new Set(runIds)].filter(Boolean);
   if (asked.length === 0) return new Set();
-  try {
-    const terms = await listTermsForHub(db);
-    return new Set(asked.filter((runId) => intakeNamingIn(terms, runId) !== null));
-  } catch {
-    const forms = await listForms(db);
-    return new Set(asked.filter((runId) => programmeNaming(forms, runId) === null));
-  }
+  const terms = await listTermsForHub(db);
+  return new Set(asked.filter((runId) => intakeNamingIn(terms, runId) !== null));
 }
 
 /**

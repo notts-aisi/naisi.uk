@@ -302,7 +302,7 @@ describe("the member area reads nothing of the application form", () => {
     // that says whether an intake of such a term names a run, asked of a list of runs at once. It reads the terms and
     // the programmes on them, never anybody's application, and is held to that one name.
     assert.deepEqual(imports.filter((from) => /applications\//.test(from) || /impersonation/.test(from)), ["@/lib/applications/intakes/placing/intakeRun"]);
-    assert.match(code, /import \{ runsOpeningWeeksWhenReady \} from "@\/lib\/applications\/intakes\/placing\/intakeRun";/);
+    assert.match(code, /import \{ runsNamedByIntake \} from "@\/lib\/applications\/intakes\/placing\/intakeRun";/);
     // CHANGED ON PURPOSE (see above): the door for a place with no group yet, by its one function for a list.
     assert.match(code, /import \{ placesWithNoGroupFor \} from "@\/lib\/courses\/placeNoGroup\/door";/);
     assert.deepEqual(imports.filter((from) => /placeNoGroup/.test(from)), ["@/lib/courses/placeNoGroup/door"]);

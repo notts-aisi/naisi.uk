@@ -11,7 +11,7 @@ import { ownCurrentWeek } from "@/lib/courses/ownWeek";
 import type { ResolvedSession } from "@/lib/courses/sessions";
 import { differsByWeek, groupsOfWeeks } from "@/lib/courses/groupsByWeek";
 import { sessionSourceFor } from "@/lib/courses/weekWork/readers";
-import { runsOpeningWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
+import { runsNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import {
   normalizeCourseApplication,
   type CourseApplicationStatus,
@@ -715,14 +715,15 @@ export async function GET() {
   // Whether an intake of a per-course term names each run on which the caller
   // has a session of their own and whose calendar is under way (before and
   // after it, their This week is the calendar's): one read of the terms for
-  // them all, and none when there is no such run. A read that fails leaves
-  // every row on the calendar, as before.
+  // them all, and none when there is no such run. A read of the terms that
+  // fails leaves every row on the calendar, as before: nothing else is read
+  // in its place (whether a week opens is not asked here).
   const underWay = [...merged.values()].filter(({ run, enrolment }) => {
     const group = enrolment?.groupId ? (groupById.get(enrolment.groupId) ?? null) : null;
     const none = { perCourse: false, sessionLists: [] };
     return (sessionsByRun.get(run.id)?.length ?? 0) > 0 && currentWeekSummary(run, group, none, now)?.phase === "running";
   });
-  const perCourseRunIds = await runsOpeningWeeksWhenReady(
+  const perCourseRunIds = await runsNamedByIntake(
     db,
     underWay.map(({ run }) => run.id),
   ).catch(() => new Set<string>());
