@@ -18,6 +18,7 @@ import {
 import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsTold,
   type CourseEnrolmentDoc,
 } from "@/lib/firestore/courseEnrolments";
@@ -363,7 +364,8 @@ async function writeJoiningOnline(
       // Already said: nothing written, nobody told again.
       if (!said.write) return only({ ok: true, online: true, hasLink: said.hasLink });
       said.write(tx, ref, run.id);
-      const tell: JoiningOnlineTell | null = said.tells
+      // Somebody asked to accept their group who has not is named to no facilitator of it (`placementIsNamedTo`).
+      const tell: JoiningOnlineTell | null = said.tells && placementIsNamedTo(seat, { staff: false })
         ? {
             runId: run.id,
             group: { id: group.id, name: group.name, facilitatorUids: group.facilitatorUids },

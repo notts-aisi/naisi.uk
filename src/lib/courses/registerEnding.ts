@@ -219,6 +219,8 @@ export async function readRegisterEnding(
      * saved it (`chasedUids`). Left out, the reminder names every facilitator.
      */
     registers?: ReadonlyMap<string, CourseAttendanceDoc>;
+    /** The reader is staff of the intake, whose register has everybody placed as a row (`readPushEmails`). */
+    staff?: boolean;
   },
 ): Promise<RegisterEnding> {
   const { run, group, sessions, columns, now } = args;
@@ -256,6 +258,7 @@ export async function readRegisterEnding(
     scheduled: switches.scheduled,
     config,
     appUrl,
+    staff: args.staff === true,
   });
 
   const nextEmail: NextEmailLine | null =

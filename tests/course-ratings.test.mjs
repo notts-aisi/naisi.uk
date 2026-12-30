@@ -409,8 +409,10 @@ describe("ratings reach no page or email a participant can reach", () => {
       .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   const naming = (pattern) => files.filter((file) => pattern.test(code(file))).sort();
 
-  test("only the record's own module, its store and a run's destroy name the collection", () => {
+  test("only the record's own module, its store, a run's destroy and removing an empty group name the collection", () => {
+    // Removing an intake's empty group asks whether any rating names the group, by one equality on the group's id, and reads none of it.
     assert.deepEqual(naming(/\bRATINGS_COLLECTION\b|["'`]programmeRatings["'`]/), [
+      "src/lib/courses/sendGroups/remove.ts",
       "src/lib/firestore/courseDeletion.ts",
       "src/lib/ratings/model.ts",
       "src/lib/ratings/store.ts",

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import ActionToast, { useActionToast } from "@/components/ui/ActionToast";
 import InitialsChip from "@/components/ui/InitialsChip";
 import AllocationPublish from "@/features/courses/AllocationPublish";
@@ -15,7 +15,6 @@ import {
   AFTER_YOU_PUBLISH_LEAD,
   EMAILS_LOADING,
   EMAIL_CARD,
-  EMAIL_FIELD,
   FOLLOWS_LINE,
   FOLLOWS_TITLE,
   NAMES_SHOWN,
@@ -43,6 +42,7 @@ import {
 } from "@/lib/courses/getReady/words";
 import { emailsLabel, movedPersonWords, publishConfirmText, publishResultLines, refusalsFor } from "@/lib/courses/publishWords";
 import OutsideNotes from "./OutsideNotes";
+import { Letter } from "./PublishLetter";
 import styles from "./PublishGroups.module.css";
 
 /**
@@ -88,59 +88,6 @@ type Props = {
    */
   admin?: boolean;
 };
-
-/** A frame that grows to the email inside it, which runs no script. */
-function EmailFrame({ email }: { email: PreviewEmail }) {
-  const frame = useRef<HTMLIFrameElement | null>(null);
-  const [height, setHeight] = useState<number | null>(null);
-  const fit = useCallback(() => {
-    const doc = frame.current?.contentDocument;
-    const tall = doc?.documentElement?.scrollHeight ?? 0;
-    if (tall > 0) setHeight(tall);
-  }, []);
-  return (
-    <iframe
-      ref={frame}
-      srcDoc={email.html}
-      title={`${THE_EMAIL}: ${email.subject}`}
-      className={styles.frame}
-      style={height ? { height: `${height}px` } : undefined}
-      sandbox="allow-same-origin"
-      onLoad={fit}
-    />
-  );
-}
-
-function Letter({ email, label }: { email: PreviewEmail; label: string }) {
-  return (
-    <div className={styles.emailSideItem}>
-      <h3 className={styles.eyebrow}>{label}</h3>
-      <div className={styles.letter}>
-        <dl className={styles.envelope}>
-          <div className={styles.envelopeRow}>
-            <dt>{EMAIL_FIELD.from}</dt>
-            <dd>{email.from}</dd>
-          </div>
-          {email.replyTo ? (
-            <div className={styles.envelopeRow}>
-              <dt>{EMAIL_FIELD.replyTo}</dt>
-              <dd>{email.replyTo}</dd>
-            </div>
-          ) : null}
-          <div className={styles.envelopeRow}>
-            <dt>{EMAIL_FIELD.to}</dt>
-            <dd>{email.to}</dd>
-          </div>
-          <div className={styles.envelopeRow}>
-            <dt>{EMAIL_FIELD.subject}</dt>
-            <dd className={styles.subject}>{email.subject}</dd>
-          </div>
-        </dl>
-        <EmailFrame email={email} />
-      </div>
-    </div>
-  );
-}
 
 function EmailCard({
   id,

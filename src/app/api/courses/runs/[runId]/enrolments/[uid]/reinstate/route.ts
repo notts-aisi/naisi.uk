@@ -284,6 +284,11 @@ export async function POST(req: Request, ctx: Ctx) {
         toldGroupId: FieldValue.delete(),
         // Asked afresh, with the placement email the next publish sends.
         timeAnswer: FieldValue.delete(),
+        // And any day to answer their group by, and any answer to it: they
+        // were about a telling this placement no longer stands on.
+        groupReplyBy: FieldValue.delete(),
+        groupAcceptedAt: FieldValue.delete(),
+        groupAcceptedGroupId: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
       });
       tx.update(groupRef, {

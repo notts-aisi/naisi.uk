@@ -10,7 +10,7 @@ import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
- * Send one decided application: `{ uid, message, confirmOverPlaces?, offerNow? }`,
+ * Send one decided application: `{ uid, message, confirmOverPlaces?, offerNow?, groupId? }`,
  * where `message` is the admin's own words and is only read for a second
  * place. `offerNow: true` is "Offer and send now" on one application: a place
  * decided and sent in the same transaction, where a place could be chosen, with
@@ -48,6 +48,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
       message: parsed.value.message,
       confirmOverPlaces: parsed.value.confirmOverPlaces,
       offerNow: parsed.value.offerNow,
+      groupId: parsed.value.groupId,
     });
     if (!sent.ok) {
       // The places question carries its two numbers; a press an admin decides alone carries the marker.

@@ -163,7 +163,7 @@ export async function planTakeOff(
   // Their group's facilitators, once Publish had told them their group.
   const facilitators =
     told && meets
-      ? visitRecipients({ person: null, personUid: place.uid, host: meets, home: { facilitatorUids: [] }, accounts, actorUid: actor.uid })
+      ? visitRecipients({ person: null, personUid: place.uid, place, host: meets, home: { facilitatorUids: [] }, accounts, actorUid: actor.uid })
       : [];
   for (const each of facilitators) recipients.push({ uid: each.uid, email: each.email, firstName: each.firstName, as: "facilitator" });
 

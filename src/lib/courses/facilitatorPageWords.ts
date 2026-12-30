@@ -118,6 +118,31 @@ export function finishedWeeksWords(weekNumbers: readonly number[]): string {
 export const NAMES_ONLY = "Names only. Email addresses stay with admins.";
 export const NOBODY_IN_GROUP = "Nobody is in this group yet.";
 
+/**
+ * The quiet line after the group's people, on the group page and Home, while
+ * somebody asked to accept the group has not answered: never named to its
+ * facilitators until they accept (`placementIsNamedTo`). "" for nobody, and
+ * nobody who declined is counted.
+ */
+export function notAnsweredYetLine(people: number): string {
+  if (people <= 0) return "";
+  return people === 1 ? "1 more has been asked and hasn’t answered yet." : `${people} more have been asked and haven’t answered yet.`;
+}
+
+/**
+ * WHO A GROUP'S EMAIL OR ROOM NOTICE REACHES, said to the facilitator about
+ * to send it: the people named to them (`named`), then the count line for
+ * the people asked to accept the group who have not answered, whom the send
+ * reaches too and who are never named to a facilitator. With nobody named,
+ * the group page's own two lines. The button beside it counts both.
+ */
+export function groupSendReachWords(groupName: string, named: number, notAnsweredYet: number): string {
+  const more = notAnsweredYetLine(notAnsweredYet);
+  if (named <= 0) return more ? `${NOBODY_IN_GROUP} ${more}` : "";
+  const lead = `This goes to the ${named} active ${named === 1 ? "member" : "members"} of ${groupName}.`;
+  return more ? `${lead} ${more}` : lead;
+}
+
 /** What a session that is not one of the five marks says to a screen reader. */
 export const GROUP_MARK_WORDS = {
   "not-marked": "Not marked",

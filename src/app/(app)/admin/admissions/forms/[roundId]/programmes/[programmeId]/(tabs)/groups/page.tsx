@@ -81,7 +81,8 @@ export default async function ProgrammeGroupsPage({
     const board = await loadPlacingBoard(db, user, roundId, programmeId, choiceOf(query?.campus));
     if (board.status === "none") return <NoProgrammeHere roundId={roundId} />;
     if (board.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse />;
-    return <PlacingBoard view={board.view} views={views} show={placingShowOf(query?.show)} />;
+    // Whether an admin is looking, from the session: only an admin is asked whether an empty group goes for good.
+    return <PlacingBoard view={board.view} views={views} show={placingShowOf(query?.show)} admin={user.role === "admin"} />;
   }
   return <PeopleInGroups view={{ ...view, run: view.run }} views={views} show={show} />;
 }

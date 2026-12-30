@@ -2,7 +2,8 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { isReviewable } from "../apply/model";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
-import { isValidDateKey, londonWallClockOf } from "@/lib/courses/weekPlan";
+import { isValidDateKey, londonDateKey, londonWallClockOf } from "@/lib/courses/weekPlan";
+import { compareGroupsByMeeting, normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { readGroupsGoOut } from "@/lib/courses/groupsGoOutRead";
 import { formatRunStartShort } from "@/lib/courses/window";
@@ -41,7 +42,9 @@ import {
   testFirst,
   type DecideOutcome,
 } from "./model";
-import { placeDaysNow, type PlaceDays } from "./placeDays";
+import { groupPlaceRefusalNow, placeDaysNow, type PlaceDays } from "./placeDays";
+import { groupOfferDays, liveGroupOf, notMeeting, offerGroupChoices, offerGroupNow, type OfferGroupChoice } from "./offerGroup";
+import { RUNS_COLLECTION, readRun } from "../../handover/run";
 import type { DecisionSend } from "../review/decision";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { outcomeTestStanding } from "./outcomeTest";
@@ -104,6 +107,8 @@ export type ReadyRow = {
   byLine: string;
   /** The email is the Invitation to another, invitation-only course, whose own test it needs: that course's name when it is not tested. */
   needsTestOn: string | null;
+  /** A place that names one of the intake's groups that still meets (`ReadyView.groups`): its id; null for none. */
+  groupId: string | null;
 };
 
 export type HoldRow = {
@@ -158,6 +163,10 @@ export type ReadyView = {
   replyBy: { key: string | null; label: string | null };
   /** Why no place can go now, in the one sentence a send of one would be refused with; null while places can go. */
   placesBlocked: string | null;
+  /** The intake's groups a place may name, as the decide panel lists them; empty with none. */
+  groups: OfferGroupChoice[];
+  /** The day groups go out has passed, so a place must name one of them. */
+  groupRequired: boolean;
 };
 
 /**
@@ -200,8 +209,14 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   const emailNotSent: EmailNotSentRow[] = [];
   const rawDecisions = await rawDecisionDocs(db, termId, intakeId);
   // Whether a place can go now: the day groups go out, as the intake's run stores it, and the day to reply by.
-  const placeDays = daysNow(world.settings, world.context.entry.week1, await groupsGoOutOf(db, world.context.entry.runId), new Date());
+  const groupsGoOutOn = await groupsGoOutOf(db, world.context.entry.runId);
+  const placeDays = daysNow(world.settings, world.context.entry.week1, groupsGoOutOn, new Date());
   const placesBlocked = placeDays.ok ? null : placeDays.error;
+  // A PLACE THAT NAMES A GROUP: the intake's groups that still meet, each with its places left, as the decide panel
+  // lists them; a place naming one is refused only for what such a place asks (the day to reply by, week 1).
+  const groups = offerGroupChoices(await runGroupsOf(db, world.context.entry.runId), world.applications, world.settings?.peoplePerGroup ?? null, "");
+  const groupBlocked = groupPlaceRefusalNow({ replyBy: world.settings?.offerReplyBy ?? null, week1: world.context.entry.week1 }, new Date());
+  const todayKey = londonDateKey(new Date());
   // The chase records of the places whose own email did not go, by id in one read (only when there is one): a place a
   // reminder or a more time has since reached is not offered again (`offerReach`, the resend's own answer).
   const chased = await chasedPlaces(db, world.context.entry.runId, world.applications.flatMap((app) => {
@@ -308,6 +323,9 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
     const targetEntry = target ? own(world.context.term.programmes, target.intakeId) : undefined;
     const theirs =
       target === null || (targetEntry !== undefined && canDecide(user, accessOfIntake(termId, target.intakeId, targetEntry), { termId, intakeId: target.intakeId, uid: app.uid }));
+    // The group this place names, while it is one that still meets; one that has closed since refuses its send.
+    const named = outcome === "accept" && !second && decision.groupId ? decision.groupId : null;
+    const groupId = named && groups.some((group) => group.id === named) ? named : null;
     ready.push({
       uid: app.uid,
       name: app.displayName,
@@ -324,7 +342,8 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       secondPlaceInvitation: target !== null,
       mayPress: (!second || role === "admin") && theirs,
       notTheirs: theirs ? null : ONLY_THE_INVITED_COURSES_DECIDERS,
-      blocked: outcome === "accept" ? placesBlocked : null,
+      blocked: outcome !== "accept" ? null : groupId ? groupBlocked : named ? notMeeting(null) : placesBlocked,
+      groupId,
       afterInterview: lastSentOutcome(decision) === "interview",
       pill: PILL[outcome](suggestedName),
       byLine: outcome === "interview" ? "Own message written" : `Decided by ${by(decision.decidedByUid)}${decision.decidedAt ? `, ${day(decision.decidedAt)}` : ""}`,
@@ -353,8 +372,20 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       sharedInbox: sharedInboxAddress(),
       replyBy: { key: world.settings?.offerReplyBy ?? null, label: dayOfKey(world.settings?.offerReplyBy ?? null) },
       placesBlocked,
+      groups,
+      groupRequired: groups.length > 0 && Boolean(groupsGoOutOn && isValidDateKey(groupsGoOutOn) && groupsGoOutOn < todayKey),
     },
   };
+}
+
+/** The run's groups, by when they meet (one equality on one field), or none with no run. */
+async function runGroupsOf(db: Firestore, runId: string | null): Promise<CourseGroupDoc[]> {
+  if (!runId || !isId(runId)) return [];
+  const snap = await db.collection("courseGroups").where("runId", "==", runId).get();
+  return snap.docs
+    .map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}))
+    .filter((group) => group.runId === runId)
+    .sort(compareGroupsByMeeting);
 }
 
 /** A civil date as the site says it ("Fri 22 Jan"), or null. */
@@ -421,7 +452,7 @@ function previewOf(lines: OutcomeLines): PreviewView {
     signOff: lines.signOff ?? null,
     link: lines.linkLabel,
     offer: lines.offer
-      ? { promise: lines.offer.promise, answerBy: lines.offer.answerBy, choices: lines.offer.choices.map((choice) => choice.label) }
+      ? { promise: lines.offer.promise, ...(lines.offer.box ? { box: lines.offer.box } : {}), answerBy: lines.offer.answerBy, choices: lines.offer.choices.map((choice) => choice.label) }
       : null,
   };
 }
@@ -538,7 +569,7 @@ export type PreviewView = {
    * A place's promise (its day apart, as the email draws it in bold), its day to answer by, and the words of its two
    * choices; null for every other kind.
    */
-  offer: { promise: { before: string; day: string; after: string }; answerBy: string | null; choices: string[] } | null;
+  offer: { promise: { before: string; day: string; after: string } | null; box?: string[]; answerBy: string | null; choices: string[] } | null;
 };
 
 /** A read that can also be refused because what it would draw cannot be drawn now: a place with no day to promise. */
@@ -569,7 +600,20 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
   const other = decision.suggestedIntake ? own(world.context.term.programmes, decision.suggestedIntake.intakeId) : undefined;
   const invitedSettings = target ? (await invitedCoursesSettings(db, termId, world.context.term.programmes, [decision]))[target.intakeId] : undefined;
   let offer: OfferDays | null = null;
-  if (kind === "accept") {
+  if (kind === "accept" && decision.groupId) {
+    // A PLACE THAT NAMES A GROUP: the email that will go, its box drawn as its send would keep the group now, and
+    // refused only for what that send asks (the group still meets and can be dated, the day to reply by, week 1).
+    const entry = world.context.entry;
+    const runId = entry.runId && isId(entry.runId) ? entry.runId : null;
+    const runRead = runId ? readRun(runId, (await db.collection(RUNS_COLLECTION).doc(runId).get()).data()) : null;
+    const group = runRead && runId && isId(decision.groupId) ? liveGroupOf(await db.collection("courseGroups").doc(decision.groupId).get(), runId) : null;
+    if (!runRead || !group) return { ok: false, status: 409, error: notMeeting(null) };
+    const kept = offerGroupNow(runRead.run, group, new Date());
+    if (!kept.ok) return { ok: false, status: 409, error: kept.error };
+    const refused = groupPlaceRefusalNow({ replyBy: world.settings?.offerReplyBy ?? null, week1: entry.week1 }, new Date());
+    if (refused) return { ok: false, status: 409, error: refused };
+    offer = groupOfferDays(kept.group, entry.week1, world.settings?.offerReplyBy ?? null);
+  } else if (kind === "accept") {
     const days = daysNow(world.settings, world.context.entry.week1, await groupsGoOutOf(db, world.context.entry.runId), new Date());
     if (!days.ok) return { ok: false, status: 409, error: days.error };
     offer = days.days;
@@ -663,6 +707,17 @@ export type PanelView = {
     /** The refusal a send would give for want of a day to promise, or because the day to reply by has gone, or null. */
     blocked: string | null;
     email: PreviewView | null;
+    /**
+     * A place may name a group: the intake's run's groups that still meet, each as the choice says it with its places
+     * left (open offers naming it counted), the one this decision names, whether one must be named (the day groups
+     * go out has passed), and what a place naming one would be refused with now (it promises no day). Empty while
+     * the run has no group that meets. Each group carries the email a place naming it would be now (`email`, null when
+     * it cannot be drawn), which the confirm shows once it is chosen.
+     */
+    groups: (OfferGroupChoice & { email: PreviewView | null })[];
+    groupId: string | null;
+    groupRequired: boolean;
+    blockedWithGroup: string | null;
   } | null;
   /**
    * A place that was sent: the day it asked to be answered by ("Fri 22 Jan", or null when it asked for none), and
@@ -724,7 +779,21 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
     const entry = world.context.entry;
     const held = countPlaces(entry.places, world.applications, { termId, intakeId, exceptUid: uid }).held;
     const ready = world.applications.filter((each) => each.uid !== uid && pendingOutcome(world.decisions.get(each.uid) ?? null) === "accept").length;
-    const days = daysNow(world.settings, entry.week1, await groupsGoOutOf(db, entry.runId), new Date());
+    const groupsGoOutOn = await groupsGoOutOf(db, entry.runId);
+    const days = daysNow(world.settings, entry.week1, groupsGoOutOn, new Date());
+    const runGroups = await runGroupsOf(db, entry.runId);
+    // Each group's email, as a place naming it would go to this person now: what the confirm shows once it is chosen.
+    const runRead = runGroups.length > 0 && entry.runId ? readRun(entry.runId, (await db.collection(RUNS_COLLECTION).doc(entry.runId).get()).data()) : null;
+    const groups = offerGroupChoices(runGroups, world.applications, world.settings?.peoplePerGroup ?? null, uid).map((choice) => {
+      const doc = runGroups.find((group) => group.id === choice.id);
+      const kept = doc && runRead ? offerGroupNow(runRead.run, doc, new Date()) : null;
+      const email =
+        kept && kept.ok
+          ? placeEmailFor(termId, intakeId, entry.name, world.context.term.round.label, world.settings, app.displayName, groupOfferDays(kept.group, entry.week1, world.settings?.offerReplyBy ?? null))
+          : null;
+      return { ...choice, email };
+    });
+    const today = londonDateKey(new Date());
     const standing = world.settings ? outcomeTestStanding("accept", world.settings) : ({ state: "none" } as const);
     const fresh = standing.state === "fresh" ? standing : null;
     offer = {
@@ -735,6 +804,10 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
       untested: fresh ? null : testFirst(OUTCOME_KIND_LABEL.accept),
       blocked: days.ok ? null : days.error,
       email: days.ok ? placeEmailFor(termId, intakeId, entry.name, world.context.term.round.label, world.settings, app.displayName, days.days) : null,
+      groups,
+      groupId: decision && !decision.wasSent && waiting === "accept" && groups.some((group) => group.id === decision.groupId) ? decision.groupId : null,
+      groupRequired: groups.length > 0 && Boolean(groupsGoOutOn && isValidDateKey(groupsGoOutOn) && groupsGoOutOn < today),
+      blockedWithGroup: groupPlaceRefusalNow({ replyBy: world.settings?.offerReplyBy ?? null, week1: entry.week1 }, new Date()),
     };
   }
   // A place that was sent: its own day to reply by, and whether "Read the email" has an email to show.

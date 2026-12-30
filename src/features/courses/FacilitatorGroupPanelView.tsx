@@ -6,7 +6,7 @@ import InitialsChip from "@/components/ui/InitialsChip";
 import MemberName from "@/components/ui/MemberName";
 import Skeleton from "@/components/ui/Skeleton";
 import { clockWords } from "@/lib/courses/sessionChange/words";
-import { openGroupWords } from "@/lib/courses/facilitatorPageWords";
+import { NOBODY_IN_GROUP, notAnsweredYetLine, openGroupWords } from "@/lib/courses/facilitatorPageWords";
 import { weekGuideLink, type FacilitatorGuideProp } from "@/lib/courses/facilitatorGuide/links";
 import { NAMES_WHEN_GROUPS_GO_OUT } from "./groupNamesWords";
 import { weekHref } from "./links";
@@ -216,12 +216,16 @@ export default function FacilitatorGroupPanelView({
           <p className={styles.panelNote}>
             {roster.notYetTold
               ? NAMES_WHEN_GROUPS_GO_OUT
-              : "No one is placed in this group yet."}
+              : roster.notAnsweredYet > 0
+                ? `${NOBODY_IN_GROUP} ${notAnsweredYetLine(roster.notAnsweredYet)}`
+                : "No one is placed in this group yet."}
           </p>
         ) : (
           /* Names only, because the roster route sends nothing else, and this is a
              cohort surface. InitialsChip is decorative and aria-hidden, so the
-             name always renders beside it. */
+             name always renders beside it. Then how many more were asked to
+             accept the group and have not answered, never who. */
+          <>
           <ul className={styles.roster}>
             {roster.members.map((member) => (
               <li key={member.uid} className={styles.rosterItem}>
@@ -232,6 +236,8 @@ export default function FacilitatorGroupPanelView({
               </li>
             ))}
           </ul>
+          {roster.notAnsweredYet > 0 && <p className={styles.panelNote}>{notAnsweredYetLine(roster.notAnsweredYet)}</p>}
+          </>
         ))}
 
       {/* The group's own page, by its name: the register and the roster

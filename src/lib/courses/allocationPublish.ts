@@ -1,13 +1,15 @@
 import "server-only";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
-import { PRESS_STALE_MS, pressLockId } from "./publishLock";
 import { firstWord } from "@/lib/firestore/applicationEmails";
 import type { CourseApplicationDoc } from "@/lib/firestore/courseApplications";
 import {
   courseEnrolmentId,
   enrolmentHasLeft,
+  groupAcceptedIs,
+  groupAnswerAsked,
+  placementWasNamedIn,
   enrolmentIsPutBack,
   groupForWeek,
   movedSinceTold,
@@ -58,6 +60,20 @@ import {
 import { composeJoinedEmail, type JoinedFacts } from "@/lib/courses/joinedEmail";
 import { composeLeftEmail, type LeftFacts } from "@/lib/courses/leftEmail";
 import { composeMovedEmail } from "@/lib/courses/movedEmail";
+// By its `@/` path, so a suite can count that every person is asked of it.
+import { groupEmailFor, type GroupEmailKind } from "@/lib/courses/sendGroups/choose";
+import {
+  GROUP_ANSWER_PUSH_SAMPLE,
+  GROUP_ANSWER_PUSH_TITLE,
+  GROUP_ANSWER_SAMPLES,
+  composeGroupAnswerEmail,
+  groupAnswerPagePath,
+  groupAnswerPushBody,
+  groupAnswerRefusal,
+  type GroupAnswerFacts,
+  type RefusedAnswerGroup,
+} from "@/lib/courses/sendGroups/answerEmail";
+import type { SendPlace, SendStops } from "@/lib/applications/intakes/placing/sendFacts";
 import { facilitatorGuideReaderForGroup } from "./facilitatorGuide/access";
 import { facilitatorGuidePath } from "./facilitatorGuide/model";
 import { readGuideIndex } from "./facilitatorGuide/store";
@@ -69,7 +85,8 @@ import { withTimeQuestion } from "./timeAnswer/emailSection";
 import { readPlacementNotes } from "./placementNotes/store";
 import { readNamingProgramme, readRunLead, type RunLead } from "./programmeLead";
 import { readRunsAwaitingWeekOne } from "@/lib/applications/intakes/weekOneWait";
-import { resolveSessions, sessionRange, type ResolvedSession } from "./sessions";
+import { settledOutOfByAsk } from "./settledOutOf";
+import { meetingFromOf, resolveSessions, sessionRange, type ResolvedSession } from "./sessions";
 import { COURSE_TZ, daysBetween, isValidDateKey, londonDateKey } from "./weekPlan";
 import { weekReadingTime } from "./weekTime";
 import { formatRunStart, formatRunStartShort } from "./window";
@@ -233,6 +250,27 @@ import { formatRunStart, formatRunStartShort } from "./window";
  * caller is not served, which is to say the caller is a track lead and no
  * more, the route says so (`adminOnly`) and the plan is only that.
  *
+ * ## A run an intake names: Send groups
+ *
+ * On a run an intake of a per-course term names, this plan is what its
+ * placing board's "Send groups" presses, held to the board's own facts
+ * (`PlanInput.intake`, read by `readIntakeSend` in `./sendGroups/intake.ts`):
+ * who a press waits for is the board's "Not placed" and nobody else (held
+ * back people are not waited for, and are never emailed); an empty group and
+ * a group with no room that does not meet online stop the press (`intake`,
+ * which the route refuses with); everything the board only warns about stops
+ * nothing. Nobody is asked to choose a note for being placed outside the
+ * times they gave: an intake's people are not read off the combined form, so
+ * none is. Every email, stamp, marker and count is the one above. On every
+ * other run, `intake` is null and nothing in this file reads differently.
+ *
+ * ## Each person's email is chosen in one place
+ *
+ * `groupEmailFor` (`./sendGroups/choose.ts`) is asked once for each person
+ * owed their first email about a group, and names the email; the plan writes
+ * it with that email's writer and wording, and the press sends what it was
+ * handed with the sender it names (`PlannedPerson.fromName`).
+ *
  * ## What lives where
  *
  * Three families of document in `courseNudges`, the server-only collection
@@ -264,9 +302,10 @@ import { formatRunStart, formatRunStartShort } from "./window";
  */
 export const MAX_EMAILS_PER_PRESS = 200;
 
-// How long a press in progress holds the run, and the lock's document id:
-// in `./publishLock.ts`, which the run's details read too.
-export { PRESS_STALE_MS, pressLockId } from "./publishLock";
+// How long a press in progress holds the run, the lock's document id, and
+// taking and giving it: in `./publishLock.ts`, which the run's details read
+// and a place given by hand holds too.
+export { PRESS_STALE_MS, pressLockId, releasePressLock, takePressLock, type PressLock } from "./publishLock";
 
 const NUDGES = "courseNudges";
 
@@ -297,6 +336,55 @@ export type PlanInput = {
    * the times they gave. An entry without that says nothing about it.
    */
   formPlaces: ReadonlyMap<string, PlanFormPlace>;
+  /**
+   * ON A RUN AN INTAKE NAMES, the intake's placing board's facts, read for
+   * this caller (`readIntakeSend` in `./sendGroups/intake.ts`), which every
+   * route that reads a plan hands over: who a press waits for, who is held
+   * back, and what stops the press. Null on a run no intake names, and the
+   * plan is then exactly what it always was. `"unreadable"` when the board
+   * cannot be read for this caller: the plan then says nothing about who is
+   * on the run, as for a row the caller is not served.
+   */
+  intake: PlanIntake | "unreadable" | null;
+  /**
+   * The day, a London civil date, the group email that takes an answer asks
+   * its people to answer by: the day the press carries (chosen in the Send
+   * groups dialog), or the one a test or a preview is drawn with. Absent or
+   * null: none chosen, and that email is not written (the press and the test
+   * refuse without one). Read by nothing else.
+   */
+  groupReplyBy?: string | null;
+};
+
+/** What a plan of a run an intake names is held to: its placing board's facts, every campus counted. */
+export type PlanIntake = {
+  termId: string;
+  intakeId: string;
+  /**
+   * The intake's own name, as the offer its people accepted said it ("You’re
+   * in: {course}, {term}"): what the group email that takes an answer calls
+   * the course, since it thanks them for accepting that place. "" when the
+   * term holds none.
+   */
+  courseName: string;
+  /** Holding a place, in no group that still meets, and not held back, by name: who a press waits for. */
+  notPlaced: string[];
+  /** Held back, by uid, while the hold counts: never waited for, never emailed. */
+  heldBack: ReadonlySet<string>;
+  /**
+   * Seated in a group before they answered their offer, by uid: owed nothing
+   * (neither their first email nor "You’ve moved") and counted nowhere until
+   * they say yes; the first press after tells them.
+   */
+  unanswered: ReadonlySet<string>;
+  /**
+   * How each person placed in a group that still meets came to hold their
+   * place, by uid (`SendPlace`): what the one choice of their email is asked
+   * with. Somebody with no entry reads as nothing on file that says.
+   */
+  places: ReadonlyMap<string, SendPlace>;
+  /** The three things that stop groups being sent (`sendStops`). */
+  stops: SendStops;
 };
 
 /** What the plan reads of somebody's place on the form: whether they hold it, and when they are free. */
@@ -325,7 +413,24 @@ type Recipient = {
   email: WrittenEmail | null;
 };
 
-export type PlannedPerson = Recipient;
+/**
+ * Somebody owed their first email about their group: the email the one
+ * choice named for them (`groupEmailFor`), and the sender of its wording,
+ * so a press sends it as it is without asking which it was.
+ */
+export type PlannedPerson = Recipient & {
+  chosen: GroupEmailKind;
+  /** The sender the email's wording names, or undefined for the site's own. */
+  fromName: string | undefined;
+  /**
+   * WHAT THE EMAIL ASKS OF THEM: null for an email that asks nothing (the
+   * group's email and the incubator's), and for the group email that takes
+   * an answer, the day it asks them to answer by (null while none was handed
+   * over, when it is not written) and the push that mirrors it. The press
+   * asks this, never which email it was.
+   */
+  asks: { replyBy: string | null; push: { title: string; body: string; url: string } | null } | null;
+};
 export type PlannedFacilitator = Recipient & {
   markerId: string;
   /** How many people in the group Publish had told before this press. */
@@ -406,7 +511,13 @@ export type PlannedOutside = {
   fromForm: { roundId: string; programmeId: string } | null;
 };
 
-export type TestState = "none" | "stale" | "fresh";
+/**
+ * `stale`: the wording in Email designs changed after the test. `site-stale`:
+ * that wording did not, but the site's own words of the group email that
+ * takes an answer did (a new version of the site), so the test is of words
+ * that no longer go.
+ */
+export type TestState = "none" | "stale" | "site-stale" | "fresh";
 
 /** The last test that reached its sender, and whether it was of the wording in force now. */
 export type PublishTestStanding = {
@@ -455,6 +566,11 @@ export type PublishPlan = {
   /** Groups with a facilitator who is not told yet because nobody is placed there. */
   emptyGroups: string[];
   /**
+   * On a run an intake names, what stops its groups being sent, by its
+   * placing board's rules (`PlanInput.intake`); null on every other run.
+   */
+  intake: { stops: SendStops } | null;
+  /**
    * The wording in force: `allocated` is the people's email this run is sent,
    * "Placed in a group" or, for a run an incubator names, "Placed on an
    * incubator".
@@ -462,6 +578,12 @@ export type PublishPlan = {
   templates: { allocated: CourseEmailTemplate; facilitating: CourseEmailTemplate };
   /** `wordingFingerprint` of the two templates, as this plan read them. */
   wording: string;
+  /**
+   * When a press would send the group email that takes an answer, the
+   * fingerprint of its fixed words (`groupAnswerFingerprint`), which a test
+   * must have been of too; null when it would send none.
+   */
+  answerWording: string | null;
   test: PublishTestStanding;
   /** The uid of everybody this plan read a name for, by uid. Names only. */
   names: Map<string, string>;
@@ -643,13 +765,59 @@ function placementFacts(
  * calendar (`sessionRange`); with none left, it is the first, as it always
  * was. `first` says whether it is the group's first, which is when the
  * person's email says how long week 1 takes. Null when the calendar cannot
- * date a session.
+ * date a session. The rule is `meetingFromOf` (`./sessions.ts`), which the
+ * person's own page asks too, so the page and the email name one session.
  */
 function meetingFrom(run: CourseRunDoc, group: CourseGroupDoc, now: Date): { dateKey: string; first: boolean } | null {
-  const range = sessionRange(resolveSessions(run, group), now);
-  const next = range.next?.dateKey ?? "";
-  if (next && range.firstDateKey && next > range.firstDateKey) return { dateKey: next, first: false };
-  return range.firstDateKey ? { dateKey: range.firstDateKey, first: true } : null;
+  return meetingFromOf(run, group, now);
+}
+
+/**
+ * WHAT THE GROUP EMAIL THAT TAKES AN ANSWER CALLS THE COURSE: the intake's
+ * own name, as the offer they accepted said it, else what the group's other
+ * emails say (the programme's short name, then the course's title).
+ */
+export function groupAnswerCourseName(intakeName: string, programmeName: string | null, courseTitle: string): string {
+  return intakeName || (programmeName ?? courseTitle);
+}
+
+/**
+ * THE FACTS OF THE GROUP EMAIL THAT TAKES AN ANSWER, for one person, built in
+ * this one place: the press's plan writes the email from them, and a Remind of
+ * a group answer (`src/lib/applications/intakes/decide/groupRemind.ts`) writes
+ * the SAME email from them, so the two can never be drawn two ways. The first
+ * name the account goes by; the group's name, weekly session, place and
+ * campus; the session it meets from (`meetingFrom`); the day to answer by, a
+ * London civil date said as "Thu 25 Feb" (null: none, and no email is
+ * written); and the person's own page on the intake as a whole address ("" on
+ * a copy of the site that does not know its own, or on a run no intake names).
+ */
+export function groupAnswerFactsOf(input: {
+  run: CourseRunDoc;
+  group: CourseGroupDoc;
+  account: Record<string, unknown> | undefined;
+  courseName: string;
+  replyBy: string | null;
+  page: { termId: string; intakeId: string } | null;
+  now: Date;
+}): GroupAnswerFacts {
+  const { run, group, account, now } = input;
+  const from = meetingFrom(run, group, now);
+  const base = appUrl();
+  const page = input.page ? groupAnswerPagePath(input.page.termId, input.page.intakeId) : null;
+  const replyBy = input.replyBy && isValidDateKey(input.replyBy) ? (formatRunStartShort(input.replyBy) ?? null) : null;
+  return {
+    firstName: account ? firstNameOf(account) : "",
+    courseName: input.courseName,
+    groupName: group.name.trim() || null,
+    session: { weekday: group.session.weekday, startTimeLocal: group.session.startTimeLocal, durationMinutes: group.session.durationMinutes },
+    // The weekly slot's own place, not one week's change of room.
+    where: placementWhere(group.session, null),
+    campus: group.campus,
+    firstSession: from ? (formatRunStartShort(from.dateKey) ?? null) : null,
+    replyBy,
+    pageUrl: base && page ? `${base}${page}` : "",
+  };
 }
 
 /**
@@ -780,6 +948,22 @@ export function wordingFingerprint(templates: PublishPlan["templates"]): string 
   return createHash("sha256").update(lines.join("\n"), "utf8").digest("hex");
 }
 
+/**
+ * The fingerprint of the group email that takes an answer: its fixed words,
+ * drawn with fixed values (`GROUP_ANSWER_SAMPLES`, which between them carry
+ * every line it can say, so every constant it says), and its push with the
+ * page it opens. A change of any word, or of the page's address, makes a test
+ * of it stale.
+ */
+export function groupAnswerFingerprint(): string {
+  const emails = GROUP_ANSWER_SAMPLES.map((sample) => {
+    const email = composeGroupAnswerEmail(sample);
+    return email.ok ? [email.subject, email.blocks.map(blockWords)] : ["unwritten"];
+  });
+  const push = [GROUP_ANSWER_PUSH_SAMPLE.title, GROUP_ANSWER_PUSH_SAMPLE.body, GROUP_ANSWER_PUSH_SAMPLE.url];
+  return createHash("sha256").update(JSON.stringify(["group-to-answer", emails, push]), "utf8").digest("hex");
+}
+
 export function publishTestId(runId: string): string {
   return `publishtest__${runId}`;
 }
@@ -793,24 +977,49 @@ function toDate(value: unknown): Date | null {
 /**
  * Where a run stands on its test: none sent, one sent before the wording last
  * changed, or one that still counts. ANYTHING BUT `fresh` HOLDS A PRESS.
+ *
+ * `answerWording`, when the press would send the group email that takes an
+ * answer: the test must have been of that email too (its record carries
+ * `answerWording`). One that was not is no test of it ("none"); one of words
+ * since changed is stale: "stale" when Email designs' wording changed,
+ * "site-stale" when only the site's own words of that email did. A press that
+ * would send none asks nothing more of the test, so a test of both still
+ * counts for a press of one.
  */
-export function testStandingOf(record: Record<string, unknown> | undefined, wording: string): PublishTestStanding {
+export function testStandingOf(record: Record<string, unknown> | undefined, wording: string, answerWording: string | null = null): PublishTestStanding {
   if (!record || typeof record.wording !== "string") return { state: "none", byUid: null, at: null };
+  if (answerWording !== null && record.wording === wording && typeof record.answerWording !== "string") {
+    return { state: "none", byUid: null, at: null };
+  }
+  const fresh = record.wording === wording && (answerWording === null || record.answerWording === answerWording);
   return {
-    state: record.wording === wording ? "fresh" : "stale",
+    state: fresh ? "fresh" : record.wording === wording ? "site-stale" : "stale",
     byUid: typeof record.byUid === "string" ? record.byUid : null,
     at: toDate(record.at),
   };
 }
 
-/** Record a test that reached whoever sent it, and the wording it was made from. */
-export async function recordPublishTest(db: Firestore, runId: string, byUid: string, wording: string): Promise<void> {
-  await db.collection(NUDGES).doc(publishTestId(runId)).set({
-    kind: "allocation-test",
-    runId,
-    byUid,
-    at: FieldValue.serverTimestamp(),
-    wording,
+/**
+ * Record a test that reached whoever sent it, and the wording it was made
+ * from: with `answerWording` when it sent the group email that takes an
+ * answer too. A test that sent no group email KEEPS the record's earlier
+ * test of it while that still matches the email's words as they are now
+ * (it never drops a part it did not send); one of words since changed is
+ * dropped, as before.
+ */
+export async function recordPublishTest(db: Firestore, runId: string, byUid: string, wording: string, answerWording: string | null = null): Promise<void> {
+  const ref = db.collection(NUDGES).doc(publishTestId(runId));
+  await db.runTransaction(async (tx) => {
+    const earlier = (await tx.get(ref)).data()?.answerWording;
+    const kept = answerWording ?? (earlier === groupAnswerFingerprint() ? earlier : null);
+    tx.set(ref, {
+      kind: "allocation-test",
+      runId,
+      byUid,
+      at: FieldValue.serverTimestamp(),
+      wording,
+      ...(kept !== null ? { answerWording: kept } : {}),
+    });
   });
 }
 
@@ -835,6 +1044,10 @@ export function publishTestBlocker(test: TestState | undefined): string | null {
   if (test === "fresh") return null;
   if (test === "stale") {
     return "The wording of these emails changed in Email designs after the last test. Send yourself a test again before you publish.";
+  }
+  if (test === "site-stale") {
+    // Said only on Send groups: the email that asks arises only on a run an intake names.
+    return "The site’s own words in the email that asks people to accept their group changed after the last test. Send yourself a test again before you send groups.";
   }
   return "Nobody has sent themselves a test of these emails yet. Send yourself one before you publish.";
 }
@@ -908,7 +1121,7 @@ export function joinedMarkerId(runId: string, groupId: string, facilitatorUid: s
 export async function claimJoined(
   db: Firestore,
   runId: string,
-  letter: PlannedJoined,
+  letter: Pick<PlannedJoined, "groupId" | "uid">,
   people: readonly PlannedJoined["people"][number][],
   byUid: string,
 ): Promise<PlannedJoined["people"]> {
@@ -1039,37 +1252,6 @@ export async function forgetMoveMarkers(db: Firestore, moved: Pick<PlannedMoved,
   }
 }
 
-export type PressLock = { ok: true; token: string } | { ok: false; since: Date | null };
-
-/**
- * Take the run for one press. Refused while another press holds it, unless
- * that one started more than `PRESS_STALE_MS` ago: a request is long gone by
- * then, so its hold is left over from one that stopped.
- */
-export async function takePressLock(db: Firestore, runId: string, byUid: string): Promise<PressLock> {
-  const ref = db.collection(NUDGES).doc(pressLockId(runId));
-  const token = randomUUID();
-  return db.runTransaction<PressLock>(async (tx) => {
-    const snap = await tx.get(ref);
-    const held = snap.exists ? (snap.data() ?? {}) : null;
-    const since = typeof held?.claimedAtMs === "number" ? held.claimedAtMs : null;
-    if (held && since !== null && Date.now() - since < PRESS_STALE_MS) {
-      return { ok: false, since: new Date(since) };
-    }
-    tx.set(ref, { kind: "allocation-press", runId, byUid, token, claimedAtMs: Date.now() });
-    return { ok: true, token };
-  });
-}
-
-/** Give the run back, if this press still holds it. */
-export async function releasePressLock(db: Firestore, runId: string, token: string): Promise<void> {
-  const ref = db.collection(NUDGES).doc(pressLockId(runId));
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (snap.exists && (snap.data() ?? {}).token === token) tx.delete(ref);
-  });
-}
-
 // ---------------------------------------------------------------------------
 // The programme that names the run
 // ---------------------------------------------------------------------------
@@ -1185,7 +1367,8 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   const incubator = naming.kind === "incubator";
   const templates = { allocated: incubator ? onAnIncubator : inAGroup, facilitating };
   const wording = wordingFingerprint(templates);
-  const test = testStandingOf(testSnap.exists ? testSnap.data() : undefined, wording);
+  const testRecord = testSnap.exists ? testSnap.data() : undefined;
+  const test = testStandingOf(testRecord, wording);
 
   const empty: PublishPlan = {
     adminOnly: false,
@@ -1201,15 +1384,21 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
     outside: [],
     notesNeeded: [],
     emptyGroups: [],
+    intake: null,
     templates,
     wording,
+    answerWording: null,
     test,
     names: new Map(),
   };
   // A RUN THE APPLICATION FORM FILLS IS PUBLISHED BY AN ADMIN OR THE LEAD OF
   // ITS PROGRAMME, and the plan for anybody else says only that, and nothing
-  // about who is on it.
-  if (input.adminOnly) return { ...empty, adminOnly: true };
+  // about who is on it. So is a run an intake names whose placing board this
+  // caller cannot read.
+  if (input.adminOnly || input.intake === "unreadable") return { ...empty, adminOnly: true };
+  // A run no intake names: everything below is exactly as it always was.
+  // (A caller that hands no answer at all is one: `undefined` reads as none.)
+  const intake = input.intake ?? null;
 
   const accepted = input.accepted;
   const groupById = new Map<string, CourseGroupDoc>();
@@ -1267,9 +1456,17 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
     const e = enrolmentByUid.get(uid);
     return e !== undefined && enrolmentHasLeft(e.status);
   };
-  const unplaced = accepted
-    .filter((row) => !hasLeftTheRun(row.uid) && groupOf(row.uid) === null && !gaveBack(row.uid))
-    .map((row) => row.displayName || "NAISI member");
+  //
+  // ON A RUN AN INTAKE NAMES, WHO A PRESS WAITS FOR IS ITS PLACING BOARD'S
+  // "NOT PLACED", AND NOBODY ELSE: people holding a place in no group that
+  // still meets, less anybody held back. An offer nobody has answered yet
+  // (its row on the run is written as the offer is sent) is not waited for,
+  // as the board says ("They join this list when they say yes").
+  const unplaced = intake
+    ? [...intake.notPlaced]
+    : accepted
+        .filter((row) => !hasLeftTheRun(row.uid) && groupOf(row.uid) === null && !gaveBack(row.uid))
+        .map((row) => row.displayName || "NAISI member");
 
   // WHETHER PUBLISH HAS TOLD THEM ABOUT A GROUP: the question every reader of
   // a placement asks. A told seat stays told whatever group it is moved to,
@@ -1303,7 +1500,14 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
     const group = groupOf(row.uid);
     return group && !told(row.uid) ? [{ row, group }] : [];
   });
-  const owed = placedUntold.filter(({ row }) => !gaveBack(row.uid));
+  // On a run an intake names, nobody held back is owed one either: a hold
+  // counts only while they are in no group that still meets, so once placed
+  // in one, the next press tells them. Nor is anybody seated before they
+  // answered their offer (its row on the run is written as the offer is
+  // sent): nobody is told a group before they have said yes, and the first
+  // press after their yes tells them.
+  const waitsForTheirYes = (uid: string): boolean => intake?.unanswered.has(uid) ?? false;
+  const owed = placedUntold.filter(({ row }) => !gaveBack(row.uid) && !(intake?.heldBack.has(row.uid) ?? false) && !waitsForTheirYes(row.uid));
   const givenBack = placedUntold
     .filter(({ row }) => gaveBack(row.uid))
     .map(({ row }) => row.displayName || "NAISI member");
@@ -1314,7 +1518,7 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   const movedOwed = accepted.flatMap((row) => {
     const group = groupOf(row.uid);
     const seat = enrolmentByUid.get(row.uid);
-    if (!group || !seat || !movedSinceTold(seat) || gaveBack(row.uid)) return [];
+    if (!group || !seat || !movedSinceTold(seat) || gaveBack(row.uid) || waitsForTheirYes(row.uid)) return [];
     const fromId = groupToldAbout(seat);
     return [{ row, group, from: fromId ? (groupById.get(fromId) ?? null) : null }];
   });
@@ -1433,10 +1637,12 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
     };
   };
   // Everybody owed, with an address or not, so this is the same list the
-  // readiness check names from the seats alone.
-  const outsideOwed = addressed.filter(({ row, group }) =>
-    placedOutsideTheirTimes(timesGiven(row), { id: group.id, sessionLabel: sessionLabelOf(group.session) }),
-  );
+  // readiness check names from the seats alone. NEVER ON A RUN AN INTAKE
+  // NAMES: its placing board says who is placed outside their time, and warns
+  // without stopping, so no note is ever waited for there.
+  const outsideOwed = intake
+    ? []
+    : addressed.filter(({ row, group }) => placedOutsideTheirTimes(timesGiven(row), { id: group.id, sessionLabel: sessionLabelOf(group.session) }));
   const notes = outsideOwed.length > 0 ? await readPlacementNotes(db, runId, outsideOwed.map(({ row }) => row.uid)) : new Map();
   const outside: PlannedOutside[] = outsideOwed.map(({ row, group, name }) => {
     const stored = notes.get(row.uid) ?? null;
@@ -1500,7 +1706,7 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   const refusedPeople = new Map<string, RefusedGroup>();
   const refusedIncubator = new Map<string, RefusedIncubatorGroup>();
   const writeIncubatorStart = (group: CourseGroupDoc, name: string): WrittenEmail | null => {
-    const written = composeIncubatorStartEmail(templates.allocated, incubatorStartFacts(run, group, name, naming, leadName));
+    const written = composeIncubatorStartEmail(onAnIncubator, incubatorStartFacts(run, group, name, naming, leadName));
     if (!written.ok && !refusedIncubator.has(group.id)) {
       refusedIncubator.set(group.id, {
         name: group.name.trim(),
@@ -1514,7 +1720,7 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   };
   const writePlacement = (group: CourseGroupDoc, name: string, uid: string): WrittenEmail | null => {
     const facts = placementFacts(run, group, name, facilitatorNamesOf(group, uid), groupEmailFacts(group));
-    const written = composePlacementEmail(templates.allocated, facts);
+    const written = composePlacementEmail(inAGroup, facts);
     if (!written.ok && !refusedPeople.has(group.id)) {
       refusedPeople.set(group.id, {
         name: group.name.trim(),
@@ -1526,8 +1732,87 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
     }
     return written.ok ? { subject: written.subject, blocks: written.blocks } : null;
   };
+  // THE GROUP EMAIL THAT TAKES AN ANSWER (`./sendGroups/answerEmail.ts`):
+  // fixed words, the site's own sender, and the day to answer by the press
+  // carries. Its refusals are its own (`groupAnswerRefusal`); with no day
+  // handed over it is not written and nothing is refused, since the day is
+  // chosen at the press, which refuses without one.
+  const refusedAnswer = new Map<string, RefusedAnswerGroup>();
+  const replyByKey = input.groupReplyBy && isValidDateKey(input.groupReplyBy) ? input.groupReplyBy : null;
+  const replyByDay = replyByKey ? (formatRunStartShort(replyByKey) ?? null) : null;
+  // What the email and its push call the course: the name the offer they accepted said, else what the group's other emails say.
+  const courseName = groupAnswerCourseName(intake?.courseName ?? "", naming.programmeName, run.courseTitle);
+  const answerPage = intake ? groupAnswerPagePath(intake.termId, intake.intakeId) : null;
+  const writeGroupAnswer = (group: CourseGroupDoc, uid: string): WrittenEmail | null => {
+    const written = composeGroupAnswerEmail(
+      groupAnswerFactsOf({ run, group, account: users.get(uid), courseName, replyBy: replyByKey, page: intake ? { termId: intake.termId, intakeId: intake.intakeId } : null, now }),
+    );
+    if (written.ok) return { subject: written.subject, blocks: written.blocks };
+    const problems = written.problems.filter((problem) => problem.kind !== "no-reply-by");
+    if (problems.length > 0 && !refusedAnswer.has(group.id)) {
+      refusedAnswer.set(group.id, {
+        name: group.name.trim(),
+        problems,
+        ...(problems.some((problem) => problem.kind === "no-first-session") ? { noFirstSession: whyNoFirst(group) } : {}),
+      });
+    }
+    return null;
+  };
+  // EACH PERSON'S EMAIL IS CHOSEN IN ONE PLACE (`groupEmailFor`), asked once
+  // for each of them, and written by the writer and the wording it names.
+  // Nothing after this loop asks which it was, only what it asked of them
+  // (`PlannedPerson.asks`). Each of the first two writers reads its own
+  // wording, which is the run's `templates.allocated` for the one the run's
+  // kind names, so a test of the wording in force is of what goes; the third
+  // writes fixed words, fingerprinted on their own (`answerWording`).
+  const writeChosen = (
+    chosen: GroupEmailKind,
+    group: CourseGroupDoc,
+    name: string,
+    uid: string,
+  ): { email: WrittenEmail | null; fromName: string | undefined } => {
+    switch (chosen) {
+      case "placed-in-a-group":
+        return { email: writePlacement(group, name, uid), fromName: inAGroup.fromName };
+      case "placed-on-an-incubator":
+        return { email: writeIncubatorStart(group, name), fromName: onAnIncubator.fromName };
+      case "group-to-answer":
+        // The site's own sender: its words are no template's.
+        return { email: writeGroupAnswer(group, uid), fromName: undefined };
+    }
+  };
+  const askedOf = intake ? { termId: intake.termId, intakeId: intake.intakeId } : null;
   for (const { row, group, name, to } of addressed) {
-    const written = incubator ? writeIncubatorStart(group, name) : writePlacement(group, name, row.uid);
+    const chosen = groupEmailFor({
+      uid: row.uid,
+      incubator,
+      intake: askedOf,
+      place: intake?.places?.get(row.uid) ?? null,
+      facilitatesTheirGroup: group.facilitatorUids.includes(row.uid),
+    });
+    const writer = writeChosen(chosen, group, name, row.uid);
+    const written = writer.email;
+    if (chosen === "group-to-answer") {
+      // Its own three choices are its question: no note, and no "Can you make this time?".
+      people.push({
+        uid: row.uid,
+        name,
+        to,
+        groupId: group.id,
+        groupName: group.name,
+        email: written,
+        chosen,
+        fromName: writer.fromName,
+        asks: {
+          replyBy: replyByKey,
+          push:
+            replyByDay && answerPage
+              ? { title: GROUP_ANSWER_PUSH_TITLE, body: groupAnswerPushBody(courseName, group.name.trim(), replyByDay), url: answerPage }
+              : null,
+        },
+      });
+      continue;
+    }
     // A saved note goes above the site's own details, in this email only.
     const note = noteFor.get(row.uid);
     const noted = written && note?.state === "noted" ? withPlacementNote(written, note.text) : written;
@@ -1550,6 +1835,9 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
               programmeUrl: url,
             })
           : noted,
+      chosen,
+      fromName: writer.fromName,
+      asks: null,
     });
   }
 
@@ -1557,7 +1845,8 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   // Each person told about a group and moved since: their new group, when it
   // next meets counted from now (never a first session gone by), where, its
   // facilitators, that it replaces the group they were told about, and "Can
-  // you make this time?". Fixed words: nothing here can refuse a press. They
+  // you make this time?" (not for somebody still asked to accept their group,
+  // whose own page asks about it). Fixed words: nothing here can refuse a press. They
   // are counted in their new group already (`toldIn`): they see it now.
   const moved: PlannedMoved[] = movedOwed.map(({ row, group, from }) => {
     const data = users.get(row.uid);
@@ -1591,7 +1880,10 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
         facilitatorFirstNames: facilitatorNamesOf(group, row.uid).firstNames,
         campus: group.campus,
         // A facilitator sitting in the group they facilitate is not asked.
-        asks: !group.facilitatorUids.includes(row.uid),
+        // Nor is somebody still asked to accept their group: their own page
+        // asks them about the group they are in now, with its three choices,
+        // and one question about one group is enough.
+        asks: !group.facilitatorUids.includes(row.uid) && !(seat !== undefined && groupAnswerAsked(seat)),
         programmeUrl: programmePageUrl(runId),
         leadName: naming.programmeName ? leadName : null,
       }),
@@ -1726,13 +2018,25 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   // `failed`, and the next press tries again). Never the lead (left out of
   // the slots above), and never a facilitator about themselves. Somebody this
   // press tells they have moved has joined the group they are in now.
+  //
+  // NOBODY ASKED TO ACCEPT THEIR GROUP IS ANNOUNCED UNTIL THEY DO: neither
+  // somebody this press asks (the group email that takes an answer), nor
+  // somebody asked before who has not answered (`groupAnswerAsked`), moved
+  // since or not. Once they accept the group they are in
+  // (`groupAcceptedIs`), the next press announces them as it would have, had
+  // nobody asked: to the facilitators told about the group before they were.
+  const asksNow = new Set(people.filter((person) => person.asks !== null).map((person) => person.uid));
+  const stillAsked = (uid: string): boolean => {
+    const seat = enrolmentByUid.get(uid);
+    return seat !== undefined && groupAnswerAsked(seat);
+  };
   const writtenTo = new Map<string, string[]>();
   for (const person of addressed) {
-    if (!person.to) continue;
+    if (!person.to || asksNow.has(person.row.uid)) continue;
     writtenTo.set(person.group.id, [...(writtenTo.get(person.group.id) ?? []), person.row.uid]);
   }
   for (const person of moved) {
-    if (!person.to) continue;
+    if (!person.to || stillAsked(person.uid)) continue;
     writtenTo.set(person.groupId, [...(writtenTo.get(person.groupId) ?? []), person.uid]);
   }
   const toldSince = (slot: (typeof facilitatorSlots)[number]): string[] => {
@@ -1747,13 +2051,18 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   };
   const toldSlots = facilitatorSlots.filter((slot) => toldMarkers.has(slot.markerId));
   const pairs = toldSlots.flatMap((slot) => {
-    const fresh = (writtenTo.get(slot.group.id) ?? []).map((uid) => ({ uid, already: false }));
+    const fresh = (writtenTo.get(slot.group.id) ?? []).map((uid) => ({ uid, already: false, accepted: false }));
     // Somebody moved in, whom this press writes to, was told before it too:
-    // they are named once, as somebody this press tells.
+    // they are named once, as somebody this press tells. Somebody told
+    // before who was asked to accept their group and has accepted this one
+    // is announced now, as they were not when they were told.
     const writing = new Set(fresh.map((person) => person.uid));
     const before = toldSince(slot)
-      .filter((uid) => !writing.has(uid))
-      .map((uid) => ({ uid, already: true }));
+      .filter((uid) => !writing.has(uid) && !stillAsked(uid))
+      .map((uid) => {
+        const seat = enrolmentByUid.get(uid);
+        return { uid, already: true, accepted: seat !== undefined && groupAcceptedIs(seat, slot.group.id) };
+      });
     return [...fresh, ...before]
       .filter((person) => person.uid !== slot.uid)
       .map((person) => ({ slot, ...person, markerId: joinedMarkerId(runId, slot.group.id, slot.uid, person.uid) }));
@@ -1776,7 +2085,7 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
     const due = pairs.filter((pair) => {
       if (pair.slot !== slot) return false;
       const state = joinedState.get(pair.markerId);
-      return state === undefined ? !pair.already : state === "failed";
+      return state === undefined ? !pair.already || pair.accepted : state === "failed";
     });
     if (due.length === 0) continue;
     const data = users.get(slot.uid) ?? facilitatorData.get(slot.uid);
@@ -1825,9 +2134,17 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   // one read below). Never the lead (left out of the slots above), never a
   // facilitator about themselves, and never the facilitators of an archived
   // group, who are no slot.
+  // NOBODY IS NAMED TO A GROUP'S FACILITATORS AS GONE WHO WAS NEVER NAMED TO THEM: somebody asked to accept the group
+  // they moved out of who never accepted it, or whose acceptance is the move to the group they asked for, out of that
+  // group (`placementWasNamedIn`, the move told from its ask), on the press that tells them they moved and on a retry.
+  const settledOutOf = await settledOutOfByAsk(db, moved.flatMap((person) => enrolmentByUid.get(person.uid) ?? []));
+  const namedIn = (uid: string, groupId: string): boolean => {
+    const seat = enrolmentByUid.get(uid);
+    return seat === undefined || placementWasNamedIn(seat, groupId, settledOutOf.get(uid) ?? null);
+  };
   const leftFresh = new Map<string, string[]>();
   for (const person of moved) {
-    if (!person.to || !person.fromGroupId) continue;
+    if (!person.to || !person.fromGroupId || !namedIn(person.uid, person.fromGroupId)) continue;
     leftFresh.set(person.fromGroupId, [...(leftFresh.get(person.fromGroupId) ?? []), person.uid]);
   }
   // Three equalities on one collection, served by its single-field indexes.
@@ -1844,8 +2161,8 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
     const facilitatorUid = typeof data.uid === "string" ? data.uid : "";
     const leftUid = typeof data.leftUid === "string" ? data.leftUid : "";
     if (!groupId || !facilitatorUid || !leftUid || doc.id !== leftMarkerId(runId, groupId, facilitatorUid, leftUid)) continue;
-    // Back in the group since: there is nothing to say.
-    if (groupOf(leftUid)?.id === groupId) continue;
+    // Back in the group since: there is nothing to say. Never named there: nothing either.
+    if (groupOf(leftUid)?.id === groupId || !namedIn(leftUid, groupId)) continue;
     const key = `${groupId}__${facilitatorUid}`;
     retryLeft.set(key, [...(retryLeft.get(key) ?? []), leftUid]);
   }
@@ -1920,11 +2237,14 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   // the people's words, and its facilitators' email adds nothing new to say:
   // its sentences are for groups the first list does not name.
   const facilitatorOnly = [...refusedFacilitators.entries()]
-    .filter(([groupId]) => !refusedPeople.has(groupId) && !refusedIncubator.has(groupId))
+    .filter(([groupId]) => !refusedPeople.has(groupId) && !refusedIncubator.has(groupId) && !refusedAnswer.has(groupId))
     .map(([, refused]) => refused);
+  // The group email that takes an answer, when a press would send it: its own fingerprint, a test must be of it too.
+  const answerWording = people.some((person) => person.asks !== null && person.to) ? groupAnswerFingerprint() : null;
   const refusals = [
     ...placementRefusal([...refusedPeople.values()]),
     ...incubatorStartRefusal([...refusedIncubator.values()]),
+    ...groupAnswerRefusal([...refusedAnswer.values()]),
     ...facilitatingRefusal(facilitatorOnly),
   ];
 
@@ -1942,9 +2262,12 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
     outside,
     notesNeeded,
     emptyGroups,
+    intake: intake ? { stops: intake.stops } : null,
     templates,
     wording,
-    test,
+    answerWording,
+    // A press that would ask somebody to accept their group needs a test of that email too.
+    test: answerWording === null ? test : testStandingOf(testRecord, wording, answerWording),
     names,
   };
 }
@@ -1954,8 +2277,15 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
 // ---------------------------------------------------------------------------
 
 export type PressBatch = {
-  /** How many emails this press sends: the number on the button. */
+  /** How many emails this press sends: the number Publish's button says, and the number a press is held to. */
   emails: number;
+  /**
+   * How many different people this press emails, each once whatever it sends
+   * them: everybody it takes, by uid. A facilitator of two groups, or one who
+   * holds a place in the group they facilitate, is one. The number "Send
+   * groups to {n} people" says; the press is still held to `emails`.
+   */
+  headcount: number;
   people: PlannedPerson[];
   /** The people this press tells they have moved since they were told. */
   moved: PlannedMoved[];
@@ -2001,8 +2331,10 @@ export function pressBatch(
   const left = take(kinds.left);
   const emails = people.length + moved.length + facilitators.length + joined.length + left.length;
   const all = [...kinds.people, ...kinds.moved, ...kinds.facilitators, ...kinds.joined, ...kinds.left];
+  const headcount = new Set([...people, ...moved, ...facilitators, ...joined, ...left].map((recipient) => recipient.uid)).size;
   return {
     emails,
+    headcount,
     people,
     moved,
     facilitators,

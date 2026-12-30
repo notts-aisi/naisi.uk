@@ -45,7 +45,7 @@ export const NO_VISITS_ENDED: RemovalVisits = { personName: "", ended: [], email
 export async function visitsEndedByRemoval(
   readAll: ReadAll,
   db: Firestore,
-  input: { run: CourseRunDoc; place: Pick<CourseEnrolmentDoc, "uid" | "visits">; groups: readonly CourseGroupDoc[]; actorUid: string; now: Date },
+  input: { run: CourseRunDoc; place: Pick<CourseEnrolmentDoc, "uid" | "visits" | "groupReplyBy" | "groupAcceptedAt">; groups: readonly CourseGroupDoc[]; actorUid: string; now: Date },
 ): Promise<RemovalVisits> {
   const { run, place, groups, now } = input;
   // Each visit whose host still meets and whose session is dated, not called off and still to come.
@@ -75,7 +75,7 @@ export async function visitsEndedByRemoval(
     .map(({ weekNumber, host }) => ({
       weekNumber,
       host,
-      recipients: visitRecipients({ person: null, personUid: place.uid, host, home: { facilitatorUids: [] }, accounts, actorUid: input.actorUid }),
+      recipients: visitRecipients({ person: null, personUid: place.uid, place, host, home: { facilitatorUids: [] }, accounts, actorUid: input.actorUid }),
     }));
   return { personName: person ? fullNameOfUser(person) : "NAISI member", ended, emails: ended.reduce((sum, each) => sum + each.recipients.length, 0) };
 }

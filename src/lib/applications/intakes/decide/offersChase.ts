@@ -3,11 +3,13 @@ import type { Firestore } from "firebase-admin/firestore";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { addDaysToKey, isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
+import { GROUP_REMINDERS_MOST } from "@/lib/firestore/groupReminders";
 import { OFFER_REMINDERS_MOST, remindersHad } from "@/lib/firestore/offerReminders";
 import type { IntakeSettingsDoc } from "../model";
 import { REMIND_WINDOWS, REMIND_WINDOW_FIRST, daysBetween, lastFromOffer, needsYouWhy, remindEveryoneAt, type RemindWindow } from "./chase";
 import { chaseLines } from "./chaseHistory";
 import { remindCandidates, type Waiting } from "./chaseRead";
+import type { GroupAskView } from "./groupAsks";
 import {
   CHASE_WORDS,
   LAST_SENT,
@@ -27,6 +29,10 @@ import {
   withdrawCardLine,
   type ChaseChoice,
 } from "./chaseWords";
+import { groupChaseOf, groupEveryoneAt, groupRemindCandidates, groupWindowRow, type GroupChaseDialogView, type GroupNeedsYouLine } from "./groupChase";
+import { acceptedEarlyNoAnswer } from "./groupChaseWords";
+import type { GroupAskedOf } from "./groupRemind";
+import { emailLogOnce } from "./lastEmailed";
 import { testFirst } from "./model";
 import { outcomeTestIsCurrent } from "./outcomeTest";
 import { firstNameOf } from "./sendOne";
@@ -54,8 +60,9 @@ import { OUTCOME_KIND_LABEL, withdrawnMessageTemplate, withdrawnSubject } from "
  * REMIND EVERYONE: who each of 24, 48 and 72 hours reaches, with what each
  * was last sent and when FROM THE OFFER'S OWN RECORDS (the offer, a reminder,
  * more time), which reminder this will be, and how many are left out and why.
- * The email log is read once, over 72 hours, only when somebody could be
- * reminded at all (`./chaseRead.ts`), and only who each window reaches leaves.
+ * The email log is read once, over 72 hours, for the offers and the group
+ * answers together (`emailLogOnce`), only when somebody could be reminded at
+ * all (`./chaseRead.ts`), and only who each window reaches leaves.
  */
 
 /** One person's dialog, behind their line's buttons. */
@@ -87,13 +94,26 @@ export type ChaseDialogView = {
 };
 
 export type NeedsYouLineView =
+  /** An ask for a different group: its decision opens in place, behind "Decide" (`OffersChaseView.asks`). */
+  | {
+      kind: "ask";
+      uid: string;
+      title: string;
+      /** The closed line, drawn alone while the decision is closed. */
+      line: string;
+      /** "Asked today, {day}", drawn alone in its place while the decision is open. */
+      asked: string;
+    }
   | { kind: "person"; uid: string; title: string; line: string; choices: ChaseChoice[] }
+  /** Somebody who has not answered about their group (`./groupChase.ts`): Remind alone, or no button after three. */
+  | GroupNeedsYouLine
   | { kind: "everyone"; title: string; line: string; count: number };
 
 export type RemindWindowView = {
   hours: RemindWindow;
   count: number;
-  rows: { uid: string; name: string; lastSent: string; when: string | null; nth: string }[];
+  /** `group`: somebody reminded about their group, sent the group email again; absent for an offer. */
+  rows: { uid: string; name: string; lastSent: string; when: string | null; nth: string; group?: true }[];
   leftOut: { lead: string; reasons: string } | null;
 };
 
@@ -108,10 +128,18 @@ export type OffersChaseView = {
   head: string | null;
   lines: NeedsYouLineView[];
   dialogs: Record<string, ChaseDialogView>;
-  /** Remind everyone, while anybody is waiting to answer; null otherwise. */
-  everyone: { first: RemindWindow; windows: RemindWindowView[] } | null;
+  /** Each person not answering about their group with Remind behind their line, by uid (`./groupChase.ts`). */
+  groupDialogs: Record<string, GroupChaseDialogView>;
+  /** Each open ask for a different group, by uid: the decision behind its line's "Decide" (`./groupAsks.ts`). */
+  asks: Record<string, GroupAskView>;
+  /**
+   * Remind everyone, while anybody is waiting to answer; null otherwise. `groupTest`, while the group email has no
+   * current test: the one person whose reminder "Send me a test" in its own dialog sends to the presser (the first
+   * asked about their group whom a reminder could reach once tested), so the left-out reason has somewhere to go.
+   */
+  everyone: { first: RemindWindow; windows: RemindWindowView[]; groupTest: { uid: string } | null } | null;
   /** The sentence a press would be refused with for want of each email's test, or null while it is current. */
-  untested: { accept: string | null; withdrawn: string | null };
+  untested: { accept: string | null; withdrawn: string | null; group: string | null };
 };
 
 const dayOf = (at: Date | null) => (at ? londonDayLabel(at) : null);
@@ -121,6 +149,8 @@ export async function offersChaseOf(
   db: Firestore,
   input: {
     waiting: readonly Waiting[];
+    /** The open asks for a different group, oldest first: each a line of its own, first under Needs you. */
+    asks?: readonly GroupAskView[];
     names: ReadonlyMap<string, string>;
     /** The reader is an admin (not the intake's lead). */
     admin: boolean;
@@ -131,12 +161,23 @@ export async function offersChaseOf(
     /** The name of whoever is first on the waiting list, or null. */
     waitingFirst: string | null;
     now: Date;
+    /** Everybody asked about their group who has not answered, an ask open or not (`readGroupRecords`). */
+    groups?: readonly GroupAskedOf[];
+    /** The sentence a group Remind is refused with for want of a current test of the group email, or null. */
+    groupUntested?: string | null;
   },
 ): Promise<OffersChaseView> {
   const { waiting, names, settings, now } = input;
   const today = londonDateKey(now);
   const lines: NeedsYouLineView[] = [];
   const dialogs: Record<string, ChaseDialogView> = {};
+  const asks: Record<string, GroupAskView> = {};
+  // An ask for a different group, each the oldest first: "{name} asked for a different group", with the closed line
+  // while the decision is closed and when it was asked while it is open.
+  for (const ask of input.asks ?? []) {
+    lines.push({ kind: "ask", uid: ask.uid, title: ask.title, line: ask.closed, asked: ask.asked });
+    asks[ask.uid] = ask;
+  }
   const wording = settings?.outcomeWording.withdrawn ?? null;
 
   // The people past their day, then those reminded the most, each the earliest due first, as the table's order.
@@ -187,32 +228,66 @@ export async function offersChaseOf(
     };
   }
 
+  // Somebody who has not answered about their group: past their day, or reminded three times.
+  const groups = input.groups ?? [];
+  const groupChase = groupChaseOf({ groups, names, today });
+  lines.push(...groupChase.lines);
+
   // Remind everyone: who each window reaches, from the email log read once, and the line for the first window.
   let everyone: OffersChaseView["everyone"] = null;
-  if (waiting.length > 0) {
-    const candidates = await remindCandidates(db, waiting, now);
+  if (waiting.length > 0 || groups.length > 0) {
+    // The email log, read at most once for both halves, and only when either has somebody who could be reminded.
+    const log = emailLogOnce(db, now);
+    // Anybody with an ask for a different group open is left out of Remind everyone, under a reason of its own.
+    const candidates = waiting.length > 0 ? await remindCandidates(db, waiting, now, new Set((input.asks ?? []).map((ask) => ask.uid)), log) : [];
+    // Group answers by the same rule, each with their own reminders' cap and reason (`./groupChase.ts`); while the group
+    // email has no current test, every one of them is left out under its own reason, and the press goes for the rest.
+    const groupTested = !input.groupUntested;
+    const groupCandidates = groups.length > 0 ? await groupRemindCandidates(db, groups, now, groupTested, log) : [];
     const windows: RemindWindowView[] = REMIND_WINDOWS.map((hours) => {
       const { reached, leftOut } = remindEveryoneAt(candidates, hours, now);
+      const byGroup = groupEveryoneAt(groupCandidates, hours, now, groupTested);
+      const offerRows: RemindWindowView["rows"] = reached.map((person) => {
+        const last = lastFromOffer(person.waiting.offer, person.waiting.record);
+        return {
+          uid: person.uid,
+          name: person.waiting.app.displayName.trim() || "No name",
+          lastSent: last.what === "offer" ? LAST_SENT.offer : last.what === "reminder" ? LAST_SENT.reminder : LAST_SENT.moreTime,
+          when: dayOf(last.at),
+          nth: nthReminder(person.reminders + 1),
+        };
+      });
       return {
         hours,
-        count: reached.length,
-        rows: reached.map((person) => {
-          const last = lastFromOffer(person.waiting.offer, person.waiting.record);
-          return {
-            uid: person.uid,
-            name: person.waiting.app.displayName.trim() || "No name",
-            lastSent: last.what === "offer" ? LAST_SENT.offer : last.what === "reminder" ? LAST_SENT.reminder : LAST_SENT.moreTime,
-            when: dayOf(last.at),
-            nth: nthReminder(person.reminders + 1),
-          };
-        }),
-        leftOut: leftOutLine(leftOut, hours),
+        count: reached.length + byGroup.reached.length,
+        // Each person waiting about their place, then each waiting about their group.
+        rows: [...offerRows, ...byGroup.reached.map(groupWindowRow)],
+        leftOut: leftOutLine(
+          {
+            emailed: leftOut.emailed + byGroup.leftOut.emailed,
+            most: leftOut.most,
+            mostGroup: byGroup.leftOut.most,
+            gone: leftOut.gone,
+            closed: leftOut.closed,
+            asking: leftOut.asking + byGroup.leftOut.asking,
+            movedGroup: byGroup.leftOut.moved,
+            untestedGroup: byGroup.leftOut.untested,
+          },
+          hours,
+        ),
       };
     });
-    everyone = { first: REMIND_WINDOW_FIRST, windows };
+    // While the group email has no current test, the person its "Send me a test" is drawn for: no ask open, not moved
+    // since told, and short of the most reminders (`testGroupReminder` asks all three again).
+    const testable = groupTested ? null : (groupCandidates.find((each) => each.asking !== true && !each.asked.moved && each.reminders < GROUP_REMINDERS_MOST) ?? null);
+    everyone = { first: REMIND_WINDOW_FIRST, windows, groupTest: testable ? { uid: testable.uid } : null };
     const first = windows.find((each) => each.hours === REMIND_WINDOW_FIRST);
     if (first && first.count > 0) {
-      lines.push({ kind: "everyone", title: remindEveryoneTitle(first.count, REMIND_WINDOW_FIRST), line: aboutTheirPlace(first.count), count: first.count });
+      // "{a} about their place." and, when any, "{g} accepted early and haven’t answered about their group: they keep the place."
+      const aboutGroup = first.rows.filter((row) => row.group === true).length;
+      const aboutPlace = first.count - aboutGroup;
+      const line = [aboutPlace > 0 ? aboutTheirPlace(aboutPlace) : null, aboutGroup > 0 ? acceptedEarlyNoAnswer(aboutGroup) : null].filter(Boolean).join(" ");
+      lines.push({ kind: "everyone", title: remindEveryoneTitle(first.count, REMIND_WINDOW_FIRST), line, count: first.count });
     }
   }
 
@@ -221,10 +296,13 @@ export async function offersChaseOf(
     head: lines.length > 0 ? needsYouCount(lines.length) : null,
     lines,
     dialogs,
+    groupDialogs: groupChase.dialogs,
+    asks,
     everyone,
     untested: {
       accept: settings && outcomeTestIsCurrent("accept", settings) ? null : testFirst(OUTCOME_KIND_LABEL.accept),
       withdrawn: settings && outcomeTestIsCurrent("withdrawn", settings) ? null : testFirst(OUTCOME_KIND_LABEL.withdrawn),
+      group: input.groupUntested ?? null,
     },
   };
 }

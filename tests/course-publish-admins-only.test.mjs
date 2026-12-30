@@ -5,6 +5,12 @@
  * people and still read Publish's own page, and are told one sentence where
  * the buttons are, which is also what the two routes refuse them with.
  *
+ * Every case here is on a run no intake names, where that holds unchanged.
+ * On a run an intake of a per-course term names, Publish is that intake's
+ * Send groups and its own lead presses it too: every caller there, the
+ * intake's lead passing and the rest refused as here, is executed by
+ * tests/intake-send-groups.test.mjs.
+ *
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
  *   POST /api/courses/runs/[runId]/allocation/publish/test

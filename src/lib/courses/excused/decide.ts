@@ -32,6 +32,7 @@ import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
   type CourseEnrolmentDoc,
+  placementIsNamedTo,
 } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { COURSE_REQUESTS_COLLECTION, type CourseRequestStatus } from "@/lib/firestore/courseRequests";
@@ -373,6 +374,8 @@ export async function approveExcusedWeek(
       ) {
         plan = { write: "keep", outcome: "kept", say: "full", tellsFacilitators: false, kept: "full" };
       }
+      // Somebody asked to accept their group who has not is named to none of its facilitators (`placementIsNamedTo`).
+      if (seat && !placementIsNamedTo(seat, { staff: false })) plan = { ...plan, tellsFacilitators: false };
 
       // Every read before any write: a finished register's correction reads
       // the register again and everybody's figures here.

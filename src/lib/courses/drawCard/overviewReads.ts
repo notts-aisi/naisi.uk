@@ -67,7 +67,8 @@ export async function readSlipsWaiting(
         const dates = drawWeeksFrom({ run, group, entries, now });
         const toRead = pastHandOutToRead(dates, now);
         if (toRead.length === 0) return null;
-        const { people } = drawRosterOf(records, group, viewer, now);
+        // The Overview is the lead's and admins': staff of the intake, named everybody placed (`placementIsNamedTo`).
+        const { people } = drawRosterOf(records, group, { ...viewer, staff: true }, now);
         if (people.length === 0) return null;
         const read = await Promise.all(
           toRead.map(async (n) => {

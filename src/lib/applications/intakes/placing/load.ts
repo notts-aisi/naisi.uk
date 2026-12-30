@@ -4,16 +4,19 @@ import type { SessionSlot } from "@/lib/admissions/availability";
 import { own } from "@/lib/applications/keys";
 import { isId } from "@/lib/applications/normalise";
 import { loadTermForHub } from "@/lib/applications/repo";
+import { londonDateKey } from "@/lib/courses/weekPlan";
 import type { SessionUser } from "@/lib/firebase/session";
 import { courseEnrolmentId, enrolmentHasLeft, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
-import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
+import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
+import { normaliseIntakeApplication } from "../apply/normalise";
 import { normaliseIntakeSettings } from "../normalise";
 import type { CampusChoice } from "../whenFree/counts";
 import { readPlacingWeeks, type PlacingPersonRead, type PlacingReading } from "../whenFree/read";
 import { elsewhereTestIsCurrent } from "./elsewhereTest";
 import { heldBackOf } from "./heldBack";
 import { placingBoardOf, type PlacingBoardView } from "./model";
+import { openOffersByGroup } from "./size";
 
 /**
  * AN INTAKE'S PLACING BOARD, READ ON THE SERVER: the board the Groups tab
@@ -111,6 +114,18 @@ export async function readOtherPlaces(
   return out;
 }
 
+/**
+ * The offers that name a group and are not answered yet, by group (`openOffersByGroup`, the one function that counts
+ * them): read from the applications of the people offered a place and not answered, by id in one read. Each is one of
+ * its group's places taken on the board, never one of its people.
+ */
+async function readOpenOffers(db: Firestore, reading: PlacingReading): Promise<Map<string, number>> {
+  const uids = reading.offered.map((person) => person.uid).filter((uid) => isIdPart(uid));
+  if (uids.length === 0) return new Map();
+  const snaps = await db.getAll(...uids.map((uid) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(reading.termId, reading.intakeId, uid))));
+  return openOffersByGroup(snaps.filter((snap) => snap.exists).flatMap((snap) => normaliseIntakeApplication(snap.id, snap.data()) ?? []));
+}
+
 export async function loadPlacingBoard(
   db: Firestore,
   actor: SessionUser | null,
@@ -127,9 +142,10 @@ export async function loadPlacingBoard(
     adding && !read.reading.people.some((person) => person.uid === adding.uid) ? { ...read.reading, people: [...read.reading.people, adding] } : read.reading;
   if (!reading.run) return { status: "none" };
 
-  const [settingsSnap, otherPlaces] = await Promise.all([
+  const [settingsSnap, otherPlaces, openOffers] = await Promise.all([
     db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(reading.termId, reading.intakeId)).get(),
     readOtherPlaces(db, reading),
+    readOpenOffers(db, reading),
   ]);
   const settingsData = settingsSnap.exists ? settingsSnap.data() : undefined;
   const settings = normaliseIntakeSettings(settingsSnap.id, settingsData ?? {});
@@ -151,12 +167,17 @@ export async function loadPlacingBoard(
       week: person.week,
       campuses: person.campuses,
       confirmedAt: person.confirmedAt,
+      offerUnanswered: person.offerUnanswered,
+      place: person.place,
     })),
     facilitators: reading.facilitators,
     offered: reading.offered,
+    openOffers,
     heldBack: new Set(heldBackOf(settingsData?.heldBack).keys()),
     otherPlaces,
     askElsewhereTested: settingsSnap.exists && elsewhereTestIsCurrent(settings),
+    // The day the last press asked people to answer about their group by, while it is still to come: the dialog opens with it.
+    groupReplyBy: settings.groupReplyBy !== null && settings.groupReplyBy >= londonDateKey(now) ? settings.groupReplyBy : null,
   });
   return { status: "ok", view };
 }

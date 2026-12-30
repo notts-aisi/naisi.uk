@@ -119,10 +119,16 @@ const UNSCANNABLE_FIELDS = {
         "just registered is still pending. Its module comment says so, and says that access to " +
         "/learn afterwards is a separate decision, which is the decision the floor makes.",
       "src/lib/applications/intakes/apply/replyStore.ts":
-        "A person's answer to what they were sent reads the caller's OWN seat on the intake's run only to " +
-        "REFUSE: somebody already in a group is told to leave from the course's own page, and nothing is " +
-        "written for them. The seat grants nothing here, and the only thing this file writes is the caller's " +
-        "own application and their own row on the run's list.",
+        "A person's answer to what they were sent reads the caller's OWN seat on the intake's run to REFUSE " +
+        "(somebody already in a group is told to leave from the course's own page, and nothing is written for " +
+        "them) or, for somebody asked to accept their group who declines it, to END that seat as their own " +
+        "leave does. The seat grants nothing here: it is the thing given back, and the caller's own " +
+        "application, their own row on the run's list and their own seat are all this file writes.",
+      "src/lib/applications/intakes/apply/groupAnswerStore.ts":
+        "A person accepting the group they were asked to accept reads the caller's OWN seat to find what it " +
+        "answers: the seat is the thing being answered about and grants nothing. It writes two fields on that " +
+        "same seat and nothing else, and the intake applicant's gate refuses a rejected account before this " +
+        "is reached, as it does for the reply beside it.",
       "src/lib/courses/leaveRun.ts":
         "The one leave, moved out of the enrol route's DELETE so that a reply of I can't make it " +
         "from somebody in a group takes the same code. It WRITES the caller's own row rather than " +

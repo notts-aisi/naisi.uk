@@ -268,7 +268,12 @@ describe("2. a run made the old way, its intake's week 1 not set, is acted on by
     const before = w.everything();
     const pressed = await call("zach", R.publish.POST, { runId: SPRING }, { body: { emails: 0 }, course: true });
     assert.equal(pressed.status, 409, JSON.stringify(pressed.body));
-    assert.equal(pressed.body.error, `Nothing was published and nobody was emailed. ${WEEK_ONE_NOT_SET}`);
+    // CHANGED ON PURPOSE: on a run an intake names the press is Send groups, and refuses in the words of whoever pressed
+    // (an admin here), which never say "publish" and name the intake's own Settings as its other week 1 refusals do.
+    assert.equal(
+      pressed.body.error,
+      "Nobody was emailed. Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in Settings under Dates, then send groups again.",
+    );
     assert.equal(w.everything(), before, "a refused press wrote something");
     assert.equal(world.mail.length, 0);
     // With week 1 set on the intake, Publish reads the run as it always did.

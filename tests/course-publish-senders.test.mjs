@@ -53,7 +53,13 @@ const WRITES = new Set(["update", "set", "create"]);
 /** A write's receiver is a transaction, a batch or a document reference, never a Map. */
 const FIRESTORE_RECEIVER = /(\btx|\btransaction|\bbatch|Ref|\.doc\([^)]*\))$/;
 
-const ADMIN_ONLY_PUBLISH = /if \(!staffing\.isAdmin\)/;
+/**
+ * The two publishing routes' gate: `sendsGroups` (src/lib/courses/sendGroups/intake.ts), which is "an
+ * admin" on a run no intake names, as Publish always was, and on a run an intake names lets that intake's
+ * lead send its groups too. Who passes it, run by run, is executed in tests/course-publish-admins-only.test.mjs
+ * and tests/intake-send-groups.test.mjs; `SENDS_GROUPS_IS_ADMIN_ELSEWHERE` below holds its shape.
+ */
+const ADMIN_ONLY_PUBLISH = /if \(!sendsGroups\(staffing, intake\)\)/;
 const ADMIN_ROLE = /role !== "admin"/;
 
 /**
@@ -67,12 +73,12 @@ const SENDERS = {
   "app/api/courses/runs/[runId]/allocation/publish/route.ts": {
     does: ["sends", "stamps"],
     gate: ADMIN_ONLY_PUBLISH,
-    why: "PUBLISH: emails each person placed their group (or that they have moved), each facilitator theirs, and stamps each seat told and the run published. Admin only: the programme's lead and the run's track lead are refused in one sentence.",
+    why: "PUBLISH: emails each person placed their group (or that they have moved), each facilitator theirs, and stamps each seat told and the run published. Admin only, and on a run an intake names its own lead (Send groups): the programme's lead and the run's track lead are otherwise refused in one sentence.",
   },
   "app/api/courses/runs/[runId]/allocation/publish/test/route.ts": {
     does: ["sends"],
     gate: ADMIN_ONLY_PUBLISH,
-    why: "PUBLISH's test: the first email of each kind a press would send, to the caller's own address only, and it unlocks the press. Admin only, as Publish.",
+    why: "PUBLISH's test: the first email of each kind a press would send, to the caller's own address only, and it unlocks the press. The same callers as Publish.",
   },
   "lib/courses/allocationPublish.ts": {
     does: ["writes"],
@@ -113,6 +119,15 @@ const SENDERS = {
     does: ["sends", "calls"],
     via: ["saveMove"],
     why: "Not Publish, MOVING: a move for good of one person already told their group, which emails that one person and both groups' facilitators. Kept with the programme's lead by the owner (November 2026), with limits on how often it emails.",
+  },
+  "lib/applications/intakes/decide/groupAsks.ts": {
+    does: ["calls", "sends", "stamps"],
+    via: ["decideGroupAsk"],
+    why: "Not Publish, MOVING AS ASKED: the intake's lead or an admin moves somebody Send groups asked to accept their group to a group they asked for, through the move writer, emails that one person (\"You’re now in {group}\") and, once that email is told (as Send groups records a telling, never before it is tried), stamps their seat told for the new group, with its told moment only while none of their sessions there has begun, so the next Send groups names them to its facilitators and owes them no \"You’ve moved\"; an email that did not go leaves them owed it. It holds Send groups' press lock from before the move until the stamp, as a place given by hand does, and is refused while a press holds the run.",
+  },
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/different-group/route.ts": {
+    does: ["calls"],
+    why: "Not Publish: the one route of a decision on an ask for a different group (decideGroupAsk), behind a view-as refusal, the lead's bar and the intake's deciders.",
   },
   "lib/courses/staffMove/board.ts": {
     does: ["calls"],
@@ -306,5 +321,12 @@ describe("every file that tells somebody their group, or stamps them told, is li
     assert.ok(refusal > 0 && refusal < publish.indexOf("takePressLock(db") && refusal < publish.indexOf('collection("courseApplications")'));
     const tested = FOUND.get("app/api/courses/runs/[runId]/allocation/publish/test/route.ts").text;
     assert.ok(tested.search(ADMIN_ONLY_PUBLISH) < tested.indexOf('collection("courseApplications")'));
+  });
+
+  test("SENDS_GROUPS_IS_ADMIN_ELSEWHERE: the gate is an admin, or the lead of the intake naming the run and nobody else", () => {
+    const gate = readFileSync(join(SRC, "lib", "courses", "sendGroups", "intake.ts"), "utf8");
+    const body = /export function sendsGroups\([^)]*\): boolean \{([\s\S]*?)\n\}/.exec(gate)?.[1] ?? "";
+    assert.match(body, /^\s*if \(staffing\.isAdmin\) return true;/, "an admin passes first, on every run");
+    assert.match(body, /return intake !== null && lead !== null && lead\.roundId === intake\.termId && lead\.programmeId === intake\.intakeId;\s*$/, "anybody else only as the lead of the intake naming the run");
   });
 });

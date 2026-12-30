@@ -417,6 +417,7 @@ export function normaliseIntakeSettings(id: string, data: unknown): IntakeSettin
     startedFrom: asStartedFrom(raw.startedFrom),
     checked: { dates: asCheckedMark(own(checked, "dates")), questions: asCheckedMark(own(checked, "questions")) },
     offerReplyBy: civilDate(raw.offerReplyBy),
+    groupReplyBy: civilDate(raw.groupReplyBy),
     heldAlongside: idList(raw.heldAlongside, APPLICATION_LIMITS.maxProgrammes),
     createdAt: tsToDate(raw.createdAt),
     updatedAt: tsToDate(raw.updatedAt),

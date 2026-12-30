@@ -219,11 +219,15 @@ const READERS = {
     "the placing board: each column's count line, places left, over, its size bar and the foot's over pill, from the people placed in it; " +
     "the move's warning, the request's page and the appointment read the board's column, never a count of their own",
   "src/lib/courses/moveRequest/facts.ts": "a member's request to change group: Full and the places left, from the group's stored count of its places, against the intake's size",
+  "src/lib/applications/intakes/apply/groupAsk.ts":
+    "asking for a different group: each group's places left (Full below one), on the person's page and the decision under Needs you, from the group's stored count of its places and the open offers naming it, against the intake's size",
   "src/lib/courses/allGroups/load.ts": "All groups: \"N of M\" and Full, from the places held in each group",
   "src/features/courses/GroupEditor.tsx": "the run editor's group card: \"N/M placed\", from the group's stored count of its places",
   "src/lib/courses/placesAndName/set.ts": "the places route: a group's places never below the people who hold a place in it",
   "src/lib/courses/groupPage/load.ts":
     "the group page's Places: the floor its number cannot go below, as the places route counts it; and on a run an intake names its header's \"{n} people\", the same number for the page's staff",
+  "src/lib/applications/intakes/decide/offerGroup.ts":
+    "a place that names a group: each group's places left in the decider's choice and in the send's own count, from the group's stored count of its places and the open offers naming it, against the intake's size",
   "src/features/applications/groups/StartGroupDialog.tsx":
     "Start a group's Places hint: the people put in, and the facilitator only when starting the group places them, against the places typed",
 };
@@ -266,7 +270,10 @@ const FACILITATOR_SUMS = {
     hits: 1,
     why: "how many changes an arrangement of a combined form's programme makes, facilitators named among them: no group's count",
   },
-  "src/lib/courses/allocationPublish.ts": { hits: 1, why: "how many emails Publish sends, the facilitators it tells among them: no group's count" },
+  "src/lib/courses/allocationPublish.ts": {
+    hits: 2,
+    why: "how many emails Publish sends, and how many different people it emails (Send groups' number), the facilitators it tells among them: no group's count",
+  },
   "src/lib/applications/arrange/advise.ts": {
     hits: 1,
     why: "Arrange on a combined form's programme: how many facilitators each group has, to say whether it is staffed; never set against a size",
@@ -337,6 +344,8 @@ const COUNTS_AGAINST_A_SIZE = {
 /** A SECOND FUNCTION THAT COUNTS A GROUP, by its name, allowed with its reason. `groupCountOf` is the one. */
 const SECOND_COUNTERS = {
   "src/lib/courses/finishing/headcount.ts": "the run's headcount at its end (who finished, who is owed a certificate): no group's count against its size",
+  "src/features/applications/groups/SendGroups.tsx":
+    "how many different people one press of Send groups emails, read off Publish's summary (`headcount`): no group's count against its size",
 };
 
 /** The names a second function counting one group would go by: "…GroupCount", "…ColumnCountOf", "countInGroup", "countGroupPeople", "headcountOf" and the like. */

@@ -30,7 +30,7 @@ import { weeklySlotWords } from "@/lib/courses/facilitatingEmail";
 import { resolveGroupCalendar, type GroupCalendar } from "@/lib/courses/groupResolve";
 import { differsByWeek, hasGroupsByWeek } from "@/lib/courses/groupsByWeek";
 import { readPackCaseRecords } from "@/lib/courses/packsAndCases/readers";
-import { buildRunAttendance, groupSessions, readRunRecords, type GroupSessionFacts, type RunRecords } from "@/lib/courses/programmeAttendance";
+import { buildRunAttendance, groupSessions, readRunRecords, type GridViewer, type GroupSessionFacts, type RunRecords } from "@/lib/courses/programmeAttendance";
 import { dayWords } from "@/lib/courses/sessionChange/words";
 import { MOVE_LINK } from "@/lib/courses/staffMove/words";
 import { VISIT_LINK } from "@/lib/courses/visit/words";
@@ -358,7 +358,7 @@ function happened(facts: GroupSessionFacts | undefined): boolean {
 function attendanceFacts(
   records: RunRecords,
   uid: string,
-  viewer: { isAdmin: boolean; role?: string | null },
+  viewer: GridViewer,
   now: Date,
   onlyGroup: string | null,
 ): { facts: AttendanceWeekFact[]; came: number; online: number; visits: Map<number, string> } | null {
@@ -698,7 +698,8 @@ export async function loadTeamPersonPage(
     runStaffingOf(db, actor, run),
   ]);
   const name = names.get(uid) ?? row.name;
-  const attended = records ? attendanceFacts(records, uid, { isAdmin, role: actor.role }, now, null) : null;
+  // The team's page is the lead's and admins': staff of the intake, named everybody placed (`placementIsNamedTo`).
+  const attended = records ? attendanceFacts(records, uid, { isAdmin, role: actor.role, staff: true }, now, null) : null;
   const attendance = attended
     ? attendanceViewOf(attended.facts, { came: attended.came, online: attended.online }, { coming: true })
     : attendanceViewOf([], undefined, { coming: true });
@@ -776,7 +777,7 @@ export async function loadTeamPersonPage(
   );
 
   // Ratings for the team: only for a reader `readsWorkRatings` admits, on work the one gate lets them read.
-  const owner = ownerFactsFromSeat(uid, seats.get(uid) ?? null, liveGroups, { isAdmin: facts.isAdmin });
+  const owner = ownerFactsFromSeat(uid, seats.get(uid) ?? null, liveGroups, facts);
   let ratings: TeamPersonView["ratings"];
   if (owner && mayRateWorkOf(actor, facts, owner, liveGroups)) {
     // One query for the person on the run, split by week: each week's ratings on the written answer it asks for.
@@ -908,7 +909,7 @@ export async function loadFacilitatorPersonPage(
     db.collection("courseEnrolments").doc(courseEnrolmentId(run.id, uid)).get(),
   ]);
   const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
-  const owner = ownerFactsFromSeat(uid, seat, liveGroups, { isAdmin: facts.isAdmin });
+  const owner = ownerFactsFromSeat(uid, seat, liveGroups, facts);
   // Somebody in this group now, whose work the one gate lets this reader read: never a co-facilitator's own.
   if (!seat || !owner || owner.placedGroupId !== groupId || !writtenReviewRole(actor, facts, owner, liveGroups).mayReview) return refused;
   if (writtenReviewRole(actor, facts, owner, liveGroups).ownerFacilitates) return refused;

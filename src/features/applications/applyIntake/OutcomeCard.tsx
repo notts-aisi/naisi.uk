@@ -1,6 +1,9 @@
 import Link from "next/link";
 import AnswerText from "@/components/answers/AnswerText";
+import { groupAnswerRoute, groupAskHref, replyRoute } from "@/lib/applications/intakes/apply/groupAnswer";
+import { askedOn, movedAsAskedOn } from "@/lib/applications/intakes/apply/groupAskWords";
 import type { OutcomeCard as Card } from "@/lib/applications/intakes/apply/ownOutcome";
+import GroupAnswer from "./GroupAnswer";
 import OutcomeReply from "./OutcomeReply";
 import { CHECK_WHEN_FREE } from "./freeWords";
 import * as W from "./outcomeWords";
@@ -79,6 +82,67 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
         return (
           <section className={styles.card}>
             <p className={styles.said}>{W.saidCannot(card.reply.label, card.reply.placeGone === true)}</p>
+          </section>
+        );
+      }
+      // A place that names a group, not answered yet: the offer's lead, the group as it was sent (no facilitator's name
+      // until they accept), the day to answer by and its three choices, the first its own words. A group that no longer
+      // meets: the sentence that says so in place of the box and the choices, and Decline alone.
+      const offered = card.offered;
+      if (offered) {
+        const yes = { route: replyRoute(termId, intakeId), body: { answer: "coming", groupId: offered.groupId } };
+        return (
+          <section className={`${styles.card} ${styles.offer}`} aria-label={W.YOUR_PLACE}>
+            <p className={styles.lead}>{W.offerLead(card.offer.week1)}</p>
+            <GroupAnswer
+              box={offered.box}
+              replyBy={card.offer.replyBy}
+              formId={intakeId}
+              gone={offered.gone ? W.OFFER_GROUP_GONE : null}
+              choices={{
+                accept: yes,
+                acceptLabel: W.OFFER_ACCEPT_PLACE_AND_GROUP,
+                // Only opens the page that asks which groups: nothing is accepted until "Send my ask" there.
+                differentHref: offered.different ? groupAskHref(termId, intakeId) : null,
+                declineRoute: replyRoute(termId, intakeId),
+              }}
+            />
+          </section>
+        );
+      }
+      // Their group, once Send groups has asked them to accept it: the day they accepted their place, the group, the
+      // day to answer by and the three choices. Once they accept it, the day they did and the group alone: leaving is
+      // their course page's own Leave from then on.
+      const group = card.group;
+      if (group) {
+        return (
+          <section className={`${styles.card} ${styles.offer}`} aria-label={W.YOUR_GROUP}>
+            {group.state === "asked" ? (
+              <p className={styles.lead}>{W.groupReadyLead(card.reply?.on ?? null)}</p>
+            ) : group.settledBy === "moving" ? (
+              <p className={styles.said}>{movedAsAskedOn(group.acceptedOn)}</p>
+            ) : group.settledBy === "offer" ? (
+              <p className={styles.said}>{W.acceptedPlaceAndGroupOn(group.box.name, group.acceptedOn)}</p>
+            ) : group.settledBy === "accepting" ? (
+              <p className={styles.said}>{W.acceptedGroupOn(group.acceptedOn)}</p>
+            ) : null}
+            <GroupAnswer
+              box={group.box}
+              replyBy={group.replyBy}
+              formId={intakeId}
+              choices={
+                group.state === "asked"
+                  ? {
+                      accept: { route: groupAnswerRoute(termId, intakeId), body: { answer: "accept", groupId: group.groupId } },
+                      // Only while another group of the course still meets: with none, there is nothing to ask for.
+                      differentHref: group.anotherGroup ? groupAskHref(termId, intakeId) : null,
+                      declineRoute: replyRoute(termId, intakeId),
+                      // An ask for a different group, while it is open: what they asked and that their place is safe, over Accept and Decline.
+                      openAsk: group.asking ? askedOn(group.asking.on) : null,
+                    }
+                  : null
+              }
+            />
           </section>
         );
       }

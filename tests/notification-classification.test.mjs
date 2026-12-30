@@ -89,10 +89,10 @@
  * one: somebody says which class it is.
  *
  * What remains, and it is narrower: two calls of one symbol in one file share
- * one CLASS line. Five entries carry `calls: 2` today, four of them two
+ * one CLASS line. Six entries carry `calls: 2` today, five of them two
  * messages on one lane (the two verification variants, the confirm and
- * welcome pair, appoint and decline, the attendee and organiser cancellations)
- * and one genuinely two lanes: `courseFacilitatorEmails.ts` calls `sendEmail`
+ * welcome pair, appoint and decline, the attendee and organiser cancellations,
+ * a group reminder and its test to the presser) and one genuinely two lanes: `courseFacilitatorEmails.ts` calls `sendEmail`
  * for the cohort announcement (grid, courses) and for the group composer
  * (which becomes a notice in the notice-lane PR). That entry is classified by
  * the lane that consults a row, and each lane's own CALL SITE carries its own
@@ -469,8 +469,9 @@ const REGISTRY = {
   ),
   "src/app/api/courses/runs/[runId]/allocation/publish/route.ts#mirrorCourseDecisionToPush": G(
     "courses",
-    "The push beside a course placement. Same split: the placement email is transactional.",
+    "The push beside a course placement, in two words: the group's own email's, and the group email that takes an answer's (\"Your group is ready\", opening the person's application page). Same split: both emails are transactional.",
     "src/lib/push/courseNotifications.ts",
+    2,
   ),
   "src/lib/push/courseNotifications.ts#sendPushToUid": G(
     "courses",
@@ -565,8 +566,21 @@ const REGISTRY = {
   ),
   // ADDED (December 2026): chasing an offer nobody has answered. Each is an `offer-reminder` or `offer-more-time` row
   // in the email log, and the withdrawal's email goes through the call site above (`offer-withdrawn`).
+  // ADDED (December 2026): an ask for a different group, decided. Each goes to the person alone, about their own place.
+  "src/lib/applications/intakes/decide/groupAsks.ts#sendCourseApplicationEmail": T(
+    "The call sites of the two emails about a person's own ask for a different group, and of their test: the move to a group they asked for (\"You’re now in {group}\"), and Write back (\"Your group for {course}\"), each once per press to the person alone after the decision's transaction has committed; and the test of both to the presser's own address. They answer the person's own ask and consult no notification preference.",
+    3,
+  ),
   "src/lib/applications/intakes/decide/remind.ts#sendIntakeOutcome": T(
     "The call site of a reminder about one offer the person has not answered: their own offer sent again, with one line above it, once per press, after a transaction that asked who may and claimed the offer's chase record, so two presses send one email; at most three for one offer. It answers an offer they were sent and consults no notification preference, as the offer itself did not.",
+  ),
+  // ADDED (December 2026): chasing a group answer. A `group-reminder` row in the email log.
+  "src/lib/email/groupReminder.ts#sendEmail": T(
+    "The reminder of a group answer: the group email that asked one person to accept their group, written by its own composer from the facts the press writes it from, sent again to that person alone with the approved line above it. It answers the group email they were sent, once per press by the intake's lead or an admin, and consults no notification preference, as the group email did not. Its test (\"Send me a test\" in the Remind's dialog) is the same email, marked as a test, to the presser's own address and nobody else.",
+  ),
+  "src/lib/applications/intakes/decide/groupRemind.ts#sendGroupReminder": T(
+    "The call sites of that reminder: once per press, after a transaction that asked who may, whether they still wait for their group answer with no ask for a different group open and were not moved since they were told, and claimed the group email's own record, so two presses send one email; at most three for one group email. And its test, after the same questions, to the address on the presser's own session alone.",
+    2,
   ),
   "src/lib/applications/intakes/decide/moreTime.ts#sendIntakeOutcome": T(
     "The call site of more time to answer one offer: the person's own offer sent again with the later day and one line above it, once, after the transaction that moved the day has committed, behind a claimed marker on the offer's chase record. It answers an offer they were sent and consults no notification preference.",
@@ -868,6 +882,9 @@ const REGISTRY = {
   ),
   "src/lib/courses/staffMove/save.ts#sendMoveEmail": T(
     "An admin or the programme's lead moved somebody to another group for good, mid-term, or an admin approved the person's own request to change group (the same writer and the same emails, the person's with the approved first sentence and the reply): once the move has committed, one email to the person, one to each of the new group's facilitators and one to each of the old group's, each with standing and an address, never the person moved twice and never whoever pressed, exactly the people the transaction counted and the button said. It is about the reader's own place or a group the reader runs, so no row of the profile grid gates it; the suppression list still holds it back. Never the reason, never a meeting link.",
+  ),
+  "src/lib/applications/intakes/decide/groupAsks.ts#sendMoveEmail": T(
+    "The course's lead or an admin moved somebody to the group they asked for, from week 2 on, when Send groups no longer names them to it: once the move, the person's own email and the told stamp are done, one email to each of the new group's facilitators with standing and an address, in a People-tab move's own words (\"Leo Park joins Group F from week 3\"), each claimed first on Send groups' own \"Who has joined\" marker so it goes once; never to the group left, never the person, never whoever pressed. It is about a group the reader runs, so no row of the profile grid gates it; the suppression list still holds it back. Never the reason, never a meeting link.",
   ),
   "src/lib/email/visitEmail.ts#sendEmail": T(
     "The door of the emails of a one-week visit to another group's session (\"You’re going to Group I’s session on Wed 11 Nov\", \"Daniel Kim is joining Group I for week 2\", \"Daniel Kim is at Group I for week 2\", \"Daniel Kim’s visit to Group I for week 2 is off\", \"Your visit to Group I for week 2 is off\"), with its own kind in the log (`course-visit`). Each is about the reader's own place or a group the reader runs, so no row of the grid switches it off; the suppression list still holds it back. Never the reason for the visit and never a meeting link: the one link is a page on this site.",

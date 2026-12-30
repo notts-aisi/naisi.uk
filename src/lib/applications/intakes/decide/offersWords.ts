@@ -97,6 +97,8 @@ export function onTheWaitingList(position: number): string {
   return `${position}${suffix} on the waiting list`;
 }
 
+/** Under the Group pill once their group is told: "{group}, {weekdays} {start}", the group alone with no day and time yet. */
+export const toldGroupLine = (group: string, slot: string) => (slot ? `${group}, ${slot}` : group);
 /** The Place pill's line: "Reply by {day}", past the day "Was due {day}", declined "On {day}". */
 export const replyByLine = (day: string) => `Reply by ${day}`;
 export const wasDueLine = (day: string) => `Was due ${day}`;

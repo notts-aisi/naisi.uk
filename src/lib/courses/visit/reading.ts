@@ -5,6 +5,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsShownTo,
   visitInWeek,
   type CourseEnrolmentDoc,
@@ -36,7 +37,10 @@ import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/cours
  */
 
 /** The facts of a place the rule reads. */
-export type VisitorSeat = Pick<CourseEnrolmentDoc, "uid" | "runId" | "role" | "status" | "groupId" | "visits" | "selfEnrolled" | "allocatedEmailAt">;
+export type VisitorSeat = Pick<
+  CourseEnrolmentDoc,
+  "uid" | "runId" | "role" | "status" | "groupId" | "visits" | "selfEnrolled" | "allocatedEmailAt" | "groupReplyBy" | "groupAcceptedAt"
+>;
 
 /**
  * Whether `actor` reads `seat`'s work for `weekNumber` as a facilitator of the
@@ -48,6 +52,8 @@ export function hostReadsWeek(actor: SessionUser, seat: VisitorSeat | null, live
   if (seat.role !== "learner" || (seat.status !== "active" && seat.status !== "completed") || !seat.groupId) return false;
   // A placement Publish has not told its owner about is nobody's to read yet, as the boxes' gate says it.
   if (!placementIsShownTo(seat, { isAdmin: false })) return false;
+  // Nor of somebody asked to accept their group who has not: they are named to no facilitator yet.
+  if (!placementIsNamedTo(seat, { staff: false })) return false;
   // A facilitator's own work is the lead's and admins' alone; such a place has no visit anyway.
   if (liveGroups.some((group) => group.facilitatorUids.includes(seat.uid))) return false;
   const visit = visitInWeek(seat, weekNumber);

@@ -11,7 +11,11 @@ import { sentLabelOf } from "@/lib/applications/intakes/apply/view";
  * intake of a per-course term.
  *
  *   POST - `{ answer, reason? }`, `answer` one of "coming", "cannot" (to a
- *          place) or "accepted", "declined" (to an invitation)
+ *          place) or "accepted", "declined" (to an invitation); a yes to a
+ *          place that names a group is `{ answer: "coming", groupId }`, and
+ *          makes their seat in that group, settled, in the same transaction
+ *          (`recordIntakeReply`); asking for a different group is sent from
+ *          its own page and route, never here
  *
  * The body is checked before any document is read. Everything else is decided
  * inside one transaction from what it reads (`recordIntakeReply`): the person
@@ -49,6 +53,7 @@ export async function POST(req: Request, ctx: Ctx) {
       parsed.answer,
       parsed.reason,
       now,
+      parsed.group,
     );
     return NextResponse.json(
       { ok: true, changed: recorded.changed, reply: { answer: recorded.answer, label: sentLabelOf(now) } },

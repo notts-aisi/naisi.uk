@@ -41,7 +41,7 @@ const Facts = createContext<{ data: OverviewPayload | null; firstWeek: SeeAsHome
 
 /** A roster that has landed for the group, with nobody in it: no people drawn. */
 function rosterOf(group: { id: string; name: string } | null, facilitators: GroupRosterState["facilitators"]): GroupRosterState {
-  return { group, facilitators, members: [], notYetTold: false, memberCount: null, loading: false, error: null, reload: () => {} };
+  return { group, facilitators, members: [], notYetTold: false, notAnsweredYet: 0, memberCount: null, loading: false, error: null, reload: () => {} };
 }
 
 /** No updates: a course's updates are sent to its people. */

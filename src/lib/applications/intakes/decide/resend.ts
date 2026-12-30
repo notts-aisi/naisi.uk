@@ -2,6 +2,8 @@ import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
+import { londonDateKey } from "@/lib/courses/weekPlan";
+import { formatRunStartShort } from "@/lib/courses/window";
 import { isId, own } from "../../keys";
 import { formRef } from "../../repo";
 import { canDecide, roleOnIntake } from "../access";
@@ -10,6 +12,7 @@ import { normaliseIntakeApplication } from "../apply/normalise";
 import { storedReplySaysAnswered } from "../apply/outcome";
 import { termRefusesWrites } from "../writable";
 import type { OfferDays } from "../apply/offerDays";
+import type { OfferGroup } from "../apply/outcome";
 import { readRunIn } from "../../handover/run";
 import { outcomeCopy } from "@/lib/email/intakeOutcome";
 import { accessOfIntake } from "../review/world";
@@ -25,9 +28,12 @@ import {
   NOT_FOUND_ERROR,
   ONLY_THE_INVITED_COURSES_DECIDERS,
   SECOND_PLACE_ADMIN_ONLY,
+  offerGroupGoneNoChase,
+  replyByGoneResend,
   type DecideOutcome,
 } from "./model";
-import { ownDayGone, placeDaysNow, placeDaysSent } from "./placeDays";
+import { chaseGroupNow, groupOfferDays } from "./offerGroup";
+import { groupPlaceRefusalNow, ownDayGone, placeDaysNow, placeDaysSent } from "./placeDays";
 import { mayHaveGone } from "./emailMarker";
 import { deliverSentDecision, firstNameOf, type Delivery, type SentDecision } from "./sendOne";
 import type { Done, Refusal } from "./store";
@@ -75,6 +81,11 @@ import type { OutcomeEmailKind } from "./words";
  * sent with the days a first send would use today (`placeDaysNow`), refused as
  * a first send is, and those days become the days stored on it and on the
  * person's result. A place keeps its email as it goes again (`outcomeCopy`).
+ *
+ * A PLACE THAT NAMES A GROUP goes again with the group its send kept, by the
+ * same two roads (the days it may have told them, or a first send's days now,
+ * week 1 asked), never asked a promised day; once its group has closed it is
+ * refused, and its group is kept on its entry as it was.
  *
  * A PLACE A CHASE HAS REACHED is never sent again: when its own email did not
  * go but a reminder or a more time for it did (`offerReach`, the one answer
@@ -191,16 +202,38 @@ export async function resendDecisionEmail(
     if (meeting && meeting.at.getTime() <= now.getTime()) return refuse(409, INTERVIEW_TIME_GONE_RESEND);
     // A place: the days of the email the person may have had, or, when it told them nothing, the days of a first send.
     let offer: OfferDays | null = null;
-    let restore: { replyBy: string | null; groupsBy: string; week1: string | null; ownDay: boolean } | null = null;
+    let restore: { replyBy: string | null; groupsBy: string | null; week1: string | null; ownDay: boolean } | null = null;
     // The days the send's entry keeps when an email that may have gone goes again with their own day, not the stored one.
-    let ownDays: { replyBy: string | null; groupsBy: string; week1: string | null } | null = null;
+    let ownDays: { replyBy: string | null; groupsBy: string | null; week1: string | null } | null = null;
+    // A place that names a group: the group as this email says it, kept on the send's entry when it changed.
+    let saidGroup: OfferGroup | null = null;
     if (kind === "accept") {
       // Their own day, which a more time gave them, has passed: Give more time is the way on, never the intake's day.
       const ownGone = movedOn ? ownDayGone(app.result.replyBy, now) : null;
       if (ownGone) return refuse(409, ownGone);
       // A claim never let go, or a mail call that threw, may have reached the person: their days, never today's; and
       // a day a more time gave them since is theirs, so it is the day this one names (never written on their result).
-      if (mayHaveGone(markRecord) && last.groupsBy) {
+      if (last.group) {
+        // A PLACE THAT NAMES A GROUP goes again with its group as it is now (kept on the send's entry), and is never
+        // asked a promised day. Its group closed since: refused, as its email would ask them to accept it.
+        const drawn = entry.runId && isId(entry.runId) ? await chaseGroupNow(tx, db, entry.runId, last.group, now) : null;
+        if (!drawn) return refuse(409, offerGroupGoneNoChase(last.group.name));
+        if (!drawn.ok) return refuse(409, drawn.error);
+        saidGroup = drawn.group;
+        if (mayHaveGone(markRecord)) {
+          const replyBy = movedOn ? app.result.replyBy : last.replyBy;
+          if (replyBy && replyBy < londonDateKey(now)) return refuse(409, replyByGoneResend(formatRunStartShort(replyBy) ?? replyBy));
+          offer = groupOfferDays(saidGroup, last.week1, replyBy);
+          if (movedOn) ownDays = { replyBy, groupsBy: null, week1: last.week1 };
+        } else {
+          // It told them nothing: the days a first send of it would use now, the intake's day to reply by and week 1.
+          const replyBy = movedOn ? app.result.replyBy : (settings?.offerReplyBy ?? null);
+          const refused = groupPlaceRefusalNow({ replyBy, week1: entry.week1 }, now);
+          if (refused) return refuse(409, refused);
+          offer = groupOfferDays(saidGroup, entry.week1, replyBy);
+          restore = { replyBy, groupsBy: null, week1: entry.week1, ownDay: movedOn };
+        }
+      } else if (mayHaveGone(markRecord) && last.groupsBy) {
         const replyBy = movedOn ? app.result.replyBy : last.replyBy;
         const days = placeDaysSent({ replyBy, groupsBy: last.groupsBy, week1: last.week1 }, now);
         if (!days.ok) return refuse(409, days.error);
@@ -284,6 +317,7 @@ export async function resendDecisionEmail(
         days.replyBy !== last.replyBy ||
         days.groupsBy !== last.groupsBy ||
         days.week1 !== last.week1 ||
+        (saidGroup !== null && JSON.stringify(saidGroup) !== JSON.stringify(last.group)) ||
         (copy?.subject ?? null) !== (last.copy?.subject ?? null) ||
         (copy?.text ?? null) !== (last.copy?.text ?? null);
       if (changed) {
@@ -295,6 +329,7 @@ export async function resendDecisionEmail(
           ...(days.replyBy ? { replyBy: days.replyBy } : {}),
           ...(days.groupsBy ? { groupsBy: days.groupsBy } : {}),
           ...(days.week1 ? { week1: days.week1 } : {}),
+          ...(saidGroup ? { group: saidGroup } : {}),
           ...(copy ? { subject: copy.subject, text: copy.text } : {}),
         };
         tx.update(facts.decisionRef, { sent: list, updatedAt: FieldValue.serverTimestamp() });
@@ -302,7 +337,8 @@ export async function resendDecisionEmail(
           tx.update(facts.appRef, {
             // A day a more time gave them is never written over.
             ...(restore.ownDay ? {} : { "result.replyBy": restore.replyBy ?? FieldValue.delete() }),
-            "result.groupsBy": restore.groupsBy,
+            // A place that names a group promises no day: none is written.
+            ...(restore.groupsBy ? { "result.groupsBy": restore.groupsBy } : {}),
             updatedAt: FieldValue.serverTimestamp(),
           });
         }

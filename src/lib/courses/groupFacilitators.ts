@@ -313,6 +313,10 @@ export function writeFacilitatorChange(
               // And any answer to "can you make this time?", which was about
               // no group of theirs now.
               timeAnswer: FieldValue.delete(),
+              // And any day to answer their group by, and any answer to it, with the stamp they stood on.
+              groupReplyBy: FieldValue.delete(),
+              groupAcceptedAt: FieldValue.delete(),
+              groupAcceptedGroupId: FieldValue.delete(),
               groupsByWeek: FieldValue.delete(),
               // Somebody who facilitates a group sits only in it: no visit to another group's session.
               visits: FieldValue.delete(),

@@ -106,7 +106,8 @@ export async function ratingsContextFor(
   if (!records) return null;
   const isAdmin = actor.role === "admin";
   const rater: Rater = { uid: actor.uid, isAdmin, leads: leadsNamingProgramme(actor, naming) };
-  const listed = listGroups(records, { isAdmin, role: actor.role }, now, weeksOf(records));
+  // The lead and admins are named everybody placed; anybody else, nobody asked to accept their group who has not.
+  const listed = listGroups(records, { isAdmin, role: actor.role, staff: isAdmin || rater.leads }, now, weeksOf(records));
   const groups: GroupFacts[] = listed.map((entry) => ({
     group: entry.group,
     rated: {

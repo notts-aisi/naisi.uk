@@ -55,6 +55,7 @@ import { FREE_ASK_KIND } from "./courseFreeAsks";
 import { ELSEWHERE_ASK_KIND } from "./courseElsewhereAsks";
 import { heldBackUnnamed, heldBackWithout } from "@/lib/applications/intakes/placing/heldBack";
 import { OFFER_REMINDER_KIND } from "./offerReminders";
+import { GROUP_REMINDER_KIND } from "./groupReminders";
 import { COURSE_FEEDBACK_COLLECTION, COURSE_FEEDBACK_SENDS_COLLECTION } from "./courseFeedback";
 import { COURSE_WORK_RATINGS_COLLECTION } from "./courseWorkRatings";
 import { COURSE_PREDICTIONS_COLLECTION } from "./coursePredictions";
@@ -246,7 +247,9 @@ export type AccountDeletionSummary = {
    * who pressed (`courseNudges`, kind `week-remind-by-hand`); and how often it
    * was asked to check its week and campuses before groups went out (kind
    * `free-confirm-reminder`); and how an offer it never answered was chased,
-   * reminders and more time (kind `offer-remind-by-hand`). Deleted: each
+   * reminders and more time (kind `offer-remind-by-hand`), and how the group
+   * email that asked it to accept its group was chased (kind
+   * `group-remind-by-hand`). Deleted: each
    * record is about this account alone, as the automatic reminders' markers
    * are.
    */
@@ -256,8 +259,9 @@ export type AccountDeletionSummary = {
    * `free-confirm-reminder`) and asks whether somebody can get to another
    * campus (kind `campus-elsewhere-ask`) that named this account, an admin or
    * an intake's lead, as who pressed (`claimedByUid`, `byUid`); the chase of
-   * an offer nobody answered (kind `offer-remind-by-hand`) that named it as
-   * who pressed a reminder or gave more time; and an application that named
+   * an offer nobody answered (kind `offer-remind-by-hand`) and of a group
+   * answer (kind `group-remind-by-hand`) that named it as who pressed a
+   * reminder or gave more time; and an application that named
    * it as who gave more time last (`moreTimeByUid`). Each record is about the
    * person asked, and stays, with nobody named. Counted once per record.
    */
@@ -1278,7 +1282,8 @@ export async function deleteCourseWeekWork(db: Firestore, uid: string): Promise<
  * asks whether they can get to another campus (kind `campus-elsewhere-ask`,
  * described in `courseElsewhereAsks.ts`), and of the chasing of an offer they
  * never answered (kind `offer-remind-by-hand`, described in
- * `offerReminders.ts`), on every run.
+ * `offerReminders.ts`) and of a group answer they never gave (kind
+ * `group-remind-by-hand`, described in `groupReminders.ts`), on every run.
  * Found by the one equality on `uid` and told apart by their kinds: the other
  * records in the collection that carry a `uid` are not this sweep's. A
  * reminder or an ask this account pressed for somebody else keeps its record,
@@ -1286,7 +1291,7 @@ export async function deleteCourseWeekWork(db: Firestore, uid: string): Promise<
  */
 export async function deleteCourseHandReminders(db: Firestore, uid: string): Promise<number> {
   const snap = await db.collection(HAND_REMINDERS_COLLECTION).where("uid", "==", uid).get();
-  const kinds: unknown[] = [HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND, OFFER_REMINDER_KIND];
+  const kinds: unknown[] = [HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND, OFFER_REMINDER_KIND, GROUP_REMINDER_KIND];
   const mine = snap.docs.filter((doc) => kinds.includes((doc.data() ?? {}).kind));
   for (let at = 0; at < mine.length; at += 400) {
     const batch = db.batch();
@@ -1311,7 +1316,9 @@ export async function deleteCourseHandReminders(db: Firestore, uid: string): Pro
  * `offerReminders.ts`) names who pressed in four places: the claim
  * (`claimedByUid`), the latest reminder (`byUid`), and each reminder's and
  * each more time's own `byUid` in its list, which one equality cannot find;
- * so those records are found by their kind (one equality) and each place
+ * so those records, and a group answer's (kind `group-remind-by-hand`,
+ * `groupReminders.ts`, the same shape with no more time), are found by their
+ * kind (one equality each) and each place
  * that names this account is emptied, the record staying with the person it
  * is about. And the person's application keeps who gave them more time last
  * (`moreTimeByUid`, one equality), emptied the same way. A WITHDRAWAL is a
@@ -1320,11 +1327,12 @@ export async function deleteCourseHandReminders(db: Firestore, uid: string): Pro
  */
 export async function unnameIntakeAsks(db: Firestore, uid: string): Promise<number> {
   const kinds: unknown[] = [FREE_ASK_KIND, ELSEWHERE_ASK_KIND];
-  const [claimed, pressed, chases, gaveTime] = await Promise.all([
+  const [claimed, pressed, chases, gaveTime, groupChases] = await Promise.all([
     db.collection(HAND_REMINDERS_COLLECTION).where("claimedByUid", "==", uid).get(),
     db.collection(HAND_REMINDERS_COLLECTION).where("byUid", "==", uid).get(),
     db.collection(HAND_REMINDERS_COLLECTION).where("kind", "==", OFFER_REMINDER_KIND).get(),
     db.collection(INTAKE_APPLICATIONS_COLLECTION).where("moreTimeByUid", "==", uid).get(),
+    db.collection(HAND_REMINDERS_COLLECTION).where("kind", "==", GROUP_REMINDER_KIND).get(),
   ]);
   const patches = new Map<string, { ref: DocumentReference; patch: Record<string, unknown> }>();
   for (const doc of [...claimed.docs, ...pressed.docs]) {
@@ -1340,9 +1348,9 @@ export async function unnameIntakeAsks(db: Firestore, uid: string): Promise<numb
     if (!Array.isArray(list) || !list.some((each) => each && typeof each === "object" && (each as Record<string, unknown>).byUid === uid)) return null;
     return list.map((each) => (each && typeof each === "object" && (each as Record<string, unknown>).byUid === uid ? { ...(each as Record<string, unknown>), byUid: null } : each));
   };
-  for (const doc of chases.docs) {
+  for (const doc of [...chases.docs, ...groupChases.docs]) {
     const data = doc.data() ?? {};
-    if (data.kind !== OFFER_REMINDER_KIND) continue;
+    if (data.kind !== OFFER_REMINDER_KIND && data.kind !== GROUP_REMINDER_KIND) continue;
     const patch: Record<string, unknown> = {};
     if (data.claimedByUid === uid) patch.claimedByUid = null;
     if (data.byUid === uid) patch.byUid = null;

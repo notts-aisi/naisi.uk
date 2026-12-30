@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { closeOwnAsk, waitingAsksIn } from "@/lib/applications/intakes/apply/groupAskStore";
 import { loadForm } from "@/lib/applications/repo";
 import { givePlaceBack, readPlaceToGiveBack } from "@/lib/applications/status/record";
 import { endPlace, readPlaceToEnd } from "@/lib/courses/takeOff/placeEnded";
@@ -76,7 +77,10 @@ import { onlineWordsGoWithVisitsIn } from "@/lib/courses/joiningOnline/gone";
  *    staff record that they left; putting them back on the run (the allocate
  *    route) clears the mark, as it clears staff's;
  *  - the group's `memberCount` goes down, and an open run's `enrolledCount`
- *    for a seat it counted.
+ *    for a seat it counted;
+ *  - an ask of theirs for a different group still waiting is closed,
+ *    withdrawn by them (`waitingAsksIn`): nothing about their group waits
+ *    once they have left.
  *
  * ## After the commit, best effort
  *
@@ -198,6 +202,9 @@ export async function leaveRun(
       // (`onlineWordsGoWithVisitsIn`). The visits stay on the left place, as
       // its record.
       const wordsGo = await onlineWordsGoWithVisitsIn(tx, db, { run, uid: user.uid, visits: row.visits ?? [], now });
+      // An ask of theirs for a different group still waiting is over with the seat: closed in this write, withdrawn by
+      // them (`waitingAsksIn`).
+      const asksEnding = await waitingAsksIn(tx, db, row);
 
       leftGroupId = row.groupId;
       dropped = true;
@@ -220,6 +227,7 @@ export async function leaveRun(
       // They left, and they recorded it themselves: how, when and who, no words.
       if (placeToEnd) endPlace(tx, placeToEnd, "left", user.uid);
       wordsGo();
+      for (const ask of asksEnding) closeOwnAsk(tx, db, ask, user.uid, now);
       // `groupId` is KEPT. `memberCount` counts enrolments that are both
       // active AND grouped (the allocate route's definition), so a withdrawn
       // row holds no seat whatever its `groupId` says, and keeping it is what

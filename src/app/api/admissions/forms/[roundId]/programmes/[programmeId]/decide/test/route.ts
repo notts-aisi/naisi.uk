@@ -9,6 +9,7 @@ import {
   OUTCOME_EMAIL_KINDS,
   OUTCOME_SAMPLE,
   OUTCOME_SAMPLE_MOVED,
+  OUTCOME_SAMPLE_WITH_GROUP,
   WITHDRAWN_SAMPLE,
   withdrawnMessageTemplate,
   type OutcomeEmailKind,
@@ -38,8 +39,9 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
  * (404, the one answer for no term, no intake and anybody who is not an admin or that intake's lead). The email goes to the address on the
  * CALLER'S session and nowhere else, its subject marked as a test, drawn with
  * made-up sentences where a person's own words would go (a withdrawal's, the
- * approved words its message box starts from). The Interview kind is
- * two such emails, its two forms, and is recorded only when both went. Only when it was
+ * approved words its message box starts from). The Interview kind and the
+ * Accepted kind are two such emails each, their two forms, and are recorded
+ * only when both went. Only when it was
  * delivered is it recorded, in a transaction that asks again who may and
  * whether the wording is still the one that was sent. Nobody but the caller is
  * emailed.
@@ -76,8 +78,10 @@ export async function POST(req: Request, ctx: Ctx) {
     if (!where.ok) return NextResponse.json({ error: where.error }, { status: where.status });
 
     // The Interview email has two forms, and its test sends both (in person; remote at a new time), so whichever form an
-    // invitation then takes has reached the tester. Every other kind is one email. Recorded only when every one went.
-    for (const sample of kind === "interview" ? [OUTCOME_SAMPLE, OUTCOME_SAMPLE_MOVED] : [OUTCOME_SAMPLE]) {
+    // invitation then takes has reached the tester; so has the Accepted email (before the groups are made; naming a
+    // group). Every other kind is one email. Recorded only when every one went.
+    const samples = kind === "interview" ? [OUTCOME_SAMPLE, OUTCOME_SAMPLE_MOVED] : kind === "accept" ? [OUTCOME_SAMPLE, OUTCOME_SAMPLE_WITH_GROUP] : [OUTCOME_SAMPLE];
+    for (const sample of samples) {
       const sent = await sendIntakeOutcomeTest({
         kind,
         to: where.address,

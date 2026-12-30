@@ -45,7 +45,7 @@ import {
   type ReviewerFacts,
 } from "@/lib/courses/writtenAnswers/access";
 import type { SessionUser } from "@/lib/firebase/session";
-import { normalizeCourseEnrolment, placementIsShownTo, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseEnrolment, placementIsNamedTo, placementIsShownTo, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { exerciseResponseId } from "@/lib/firestore/courseExercises";
 import type { CourseFeedbackDoc } from "@/lib/firestore/courseFeedback";
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
@@ -372,7 +372,7 @@ export async function readPersonWeek(db: Firestore, actor: SessionUser, input: R
       : readPersonPrivateNotes(db, run.id, viewer, { uid, name: person.name, firstName: person.name, own: person.facilitating }, [
           { weekNumber: n, sourceIds: new Set((weekOf(n)?.sources ?? []).map((source) => source.id)) },
         ]),
-    ownerFactsOf(db, run.id, uid, liveGroups, { isAdmin: facts.isAdmin }),
+    ownerFactsOf(db, run.id, uid, liveGroups, facts),
     // The sealed prediction's weeks: the course's card, never the person's own record.
     facts.isAdmin && actor.uid !== uid ? courseCardOf(db, run) : Promise.resolve(null),
     resolveWeekDoc(db, run.id, copyGroupId, weekDocId(n)),
@@ -738,7 +738,9 @@ export async function readableInGroup(
       (seat.status === "active" || seat.status === "completed") &&
       seat.groupId !== null &&
       live.has(seat.groupId) &&
-      placementIsShownTo(seat, { isAdmin: facts.isAdmin })
+      placementIsShownTo(seat, { isAdmin: facts.isAdmin }) &&
+      // Asked to accept their group and not answered: named to the lead and admins alone.
+      placementIsNamedTo(seat, { staff: facts.isAdmin || facts.isLead })
     ) {
       seats.set(seat.uid, seat);
       if (placementIsShownTo(seat, { isAdmin: false })) told.add(seat.uid);

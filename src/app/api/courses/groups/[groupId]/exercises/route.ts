@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import {
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsShownTo,
 } from "@/lib/firestore/courseEnrolments";
 import { exerciseAnswerFields, isOwnBoxResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
@@ -295,7 +296,9 @@ export async function GET(
     .map((d) => normalizeCourseEnrolment(d.id, d.data() ?? {}))
     .filter((e) => Boolean(e.uid));
   // Somebody Publish has not told is not a row for anybody but an admin.
-  const shown = placed.filter((e) => placementIsShownTo(e, { isAdmin }));
+  // Nor is somebody asked to accept the group who has not, for anybody but an admin (`placementIsNamedTo`).
+  const toldSeats = placed.filter((e) => placementIsShownTo(e, { isAdmin }));
+  const shown = toldSeats.filter((e) => placementIsNamedTo(e, { staff: isAdmin }));
   // NOR IS A FACILITATOR'S OWN WORK, for anybody the one rule keeps it from.
   // A facilitator who holds a place does the group's coursework as one of its
   // fellows, and their answers are read and reviewed by the programme's lead
@@ -406,7 +409,9 @@ export async function GET(
         (a, b) =>
           a.displayName.localeCompare(b.displayName) || a.uid.localeCompare(b.uid),
       ),
-    notYetTold: shown.length < placed.length,
+    // Not told, never only not named: somebody asked who has not answered is
+    // told, and "names come when groups go out" would not be true of them.
+    notYetTold: toldSeats.length < placed.length,
   };
 
   return NextResponse.json(payload);

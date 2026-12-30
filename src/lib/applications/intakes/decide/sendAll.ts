@@ -4,8 +4,8 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { STAGE_SEND_BUDGET_MS } from "../stageEmail/model";
 import { MarkerNotAnswered } from "./adminFirst";
 import { COULD_NOT_SEND_DECISION, DECIDE_LIMITS, overPlacesQuestion, type OverPlaces } from "./model";
-import { overPlaces, readIntakePlaces } from "./places";
-import { readReadyToSend } from "./read";
+import { overPlaces, readIntakePlaces, type PlacesCount } from "./places";
+import { readReadyToSend, type ReadyRow, type ReadyView } from "./read";
 import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
 
 /**
@@ -52,7 +52,28 @@ import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
  * question's two numbers for exactly those as the count stands once the press
  * is done (`overPlaces`), so the screen asks again about that one set and the
  * yes sends that set and nothing else.
+ *
+ * A GROUP'S PLACES ARE ASKED IN THE SAME QUESTION: the rows of the press that
+ * name a group, against that group's places left as Ready to send lists them
+ * (its size less its people and the open offers naming it). Past it, the one
+ * question names each such group in its own line, beside the intake's while
+ * the intake would go over too, and the one yes sends past every line. The
+ * receipt's question for rows stopped part-way is asked the same way, with
+ * each group's count as it stands once the press is done, so it never says
+ * there is room when a group has none.
  */
+
+/** The question for these rows, the intake's places and each group's, or null when none would go over. */
+function questionFor(rows: readonly Pick<ReadyRow, "groupId">[], count: Pick<PlacesCount, "places" | "held"> | null, groups: ReadyView["groups"]): OverPlaces | null {
+  const intake = count ? overPlaces(count, rows.length) : null;
+  const over = groups.flatMap((group) => {
+    const naming = rows.filter((row) => row.groupId === group.id).length;
+    return naming > 0 && naming > group.left ? [{ id: group.id, offers: group.size - group.left + naming, places: group.size, name: group.name }] : [];
+  });
+  if (over.length === 0) return intake;
+  // Only the groups would go over: the intake's line is left out of the question (its numbers are not past it).
+  return { ...(intake ?? { offers: 0, places: 0 }), groups: over };
+}
 
 export type SendAllReceipt = {
   sent: number;
@@ -91,10 +112,10 @@ export async function sendAllReady(
   const receipt: SendAllReceipt = { sent: 0, emailed: 0, notEmailed: 0, skipped: 0, untested: 0, firstRefusal: null };
   const rows = view.value.ready.filter((each) => only === null || only.includes(each.uid)).slice(0, DECIDE_LIMITS.maxSendAll);
   // The acceptances this press would send, against the places held now: past the number set, it asks before anything goes.
-  const offers = rows.filter((row) => row.tested && row.mayPress && !row.secondPlace && row.blocked === null && row.outcome === "accept").length;
-  if (offers > 0 && !confirmOverPlaces) {
+  const offers = rows.filter((row) => row.tested && row.mayPress && !row.secondPlace && row.blocked === null && row.outcome === "accept");
+  if (offers.length > 0 && !confirmOverPlaces) {
     const count = await readIntakePlaces(db, termId, intakeId);
-    const over = count ? overPlaces(count, offers) : null;
+    const over = questionFor(offers, count, view.value.groups);
     if (over) return { ok: false, status: 409, error: overPlacesQuestion(over), overPlaces: over };
   }
   const startedAt = clock();
@@ -147,8 +168,10 @@ export async function sendAllReady(
     else if (sent.value.kind) receipt.notEmailed += 1;
   }
   if (receipt.pastPlaces) {
-    const count = await readIntakePlaces(db, termId, intakeId);
-    const over = count ? overPlaces(count, receipt.pastPlaces) : null;
+    // Each group's places as they stand once the press is done: the offers it sent are open offers now.
+    const [count, after] = await Promise.all([readIntakePlaces(db, termId, intakeId), readReadyToSend(db, actor, termId, intakeId)]);
+    const stopped = rows.filter((row) => receipt.pastPlacesUids?.includes(row.uid));
+    const over = questionFor(stopped, count, after.ok ? after.value.groups : view.value.groups);
     if (over) receipt.overPlaces = over;
   }
   return { ok: true, value: receipt };

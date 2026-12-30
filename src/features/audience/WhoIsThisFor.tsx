@@ -5,6 +5,7 @@ import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
 import Select from "@/components/ui/Select";
 import { isGridRow, type GridRow } from "@/lib/audience/kind";
+import { notAnsweredYetLine } from "@/lib/courses/facilitatorPageWords";
 import type { Catalogue, CountView, WhoLine } from "@/lib/audience/resolve";
 import type { Selection } from "@/lib/audience/tags";
 import {
@@ -103,7 +104,7 @@ export default function WhoIsThisFor({ initial, onChange, recount = 0, peopleOnl
   const [countAttempt, setCountAttempt] = useState(0);
 
   const [whoOpen, setWhoOpen] = useState(false);
-  const [who, setWho] = useState<{ key: string; lines: WhoLine[] } | null>(null);
+  const [who, setWho] = useState<{ key: string; lines: WhoLine[]; unnamed: number } | null>(null);
   const [whoProblem, setWhoProblem] = useState<{ key: string; words: string } | null>(null);
   const [whoAttempt, setWhoAttempt] = useState(0);
 
@@ -169,7 +170,9 @@ export default function WhoIsThisFor({ initial, onChange, recount = 0, peopleOnl
       try {
         const json = await post("/api/audience/who", key, controller.signal);
         if (!Array.isArray(json.people)) throw new Error("no names");
-        setWho({ key, lines: json.people as WhoLine[] });
+        // How many more it reaches who are never named to this reader: a count, never who.
+        const unnamed = typeof json.notAnsweredYet === "number" && Number.isInteger(json.notAnsweredYet) && json.notAnsweredYet > 0 ? json.notAnsweredYet : 0;
+        setWho({ key, lines: json.people as WhoLine[], unnamed });
         setWhoProblem(null);
       } catch (err: unknown) {
         if (!controller.signal.aborted) setWhoProblem({ key, words: problemWords(err, PICKER_WORDS.whoFailed) });
@@ -262,12 +265,13 @@ export default function WhoIsThisFor({ initial, onChange, recount = 0, peopleOnl
   const counting = anything && !current && !countFailed;
   const rowShown: GridRow = row ?? shown?.suggestedRow ?? "courses";
   const whoLines = who?.key === key ? who.lines : null;
+  const whoUnnamed = who?.key === key ? who.unnamed : 0;
 
   return (
     <PickerBody
       id={id}
       inputRef={inputRef}
-      state={{ catalogue, chosen, query, browsing, shown, counting, countFailed, whoOpen, whoLines, whoFailed, rowShown }}
+      state={{ catalogue, chosen, query, browsing, shown, counting, countFailed, whoOpen, whoLines, whoUnnamed, whoFailed, rowShown }}
       act={act}
       peopleOnly={peopleOnly}
     />
@@ -286,6 +290,8 @@ export type PickerState = {
   countFailed: string | null;
   whoOpen: boolean;
   whoLines: WhoLine[] | null;
+  /** How many See who reaches and does not name: asked to accept their group and not answered. Absent reads as 0. */
+  whoUnnamed?: number;
   whoFailed: string | null;
   rowShown: GridRow;
 };
@@ -318,7 +324,7 @@ export function PickerBody({
   /** See `peopleOnly` on the picker: the count and the names, and nothing about how they are reached. */
   peopleOnly?: boolean;
 }) {
-  const { catalogue, chosen, query, browsing, shown, counting, countFailed, whoOpen, whoLines, whoFailed, rowShown } = state;
+  const { catalogue, chosen, query, browsing, shown, counting, countFailed, whoOpen, whoLines, whoUnnamed = 0, whoFailed, rowShown } = state;
   const anything = chosen.length > 0;
 
   const labels = useMemo(() => {
@@ -448,7 +454,7 @@ export function PickerBody({
           ) : !whoLines ? (
             <p className={styles.quiet}>{PICKER_WORDS.counting}</p>
           ) : (
-            <WhoList lines={whoLines} row={shown?.row ?? rowShown} peopleOnly={peopleOnly} />
+            <WhoList lines={whoLines} unnamed={whoUnnamed} row={shown?.row ?? rowShown} peopleOnly={peopleOnly} />
           )}
         </div>
       )}
@@ -579,7 +585,7 @@ function TagRow({
  * See who: the names, those to be emailed first, then those left out; or,
  * `peopleOnly`, the names alone, since the page says who is emailed.
  */
-function WhoList({ lines, row, peopleOnly = false }: { lines: WhoLine[]; row: GridRow; peopleOnly?: boolean }) {
+function WhoList({ lines, unnamed = 0, row, peopleOnly = false }: { lines: WhoLine[]; unnamed?: number; row: GridRow; peopleOnly?: boolean }) {
   const emailed = lines.filter((line) => peopleOnly || line.emailed);
   const left = lines.filter((line) => !peopleOnly && !line.emailed);
   const name = (line: WhoLine) => (line.you ? `${line.name} (${PICKER_WORDS.you})` : line.name);
@@ -612,6 +618,7 @@ function WhoList({ lines, row, peopleOnly = false }: { lines: WhoLine[]; row: Gr
           </ul>
         </section>
       )}
+      {unnamed > 0 && <p className={styles.quiet}>{notAnsweredYetLine(unnamed)}</p>}
     </div>
   );
 }

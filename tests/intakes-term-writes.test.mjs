@@ -90,7 +90,24 @@ const WRITERS = {
   "src/lib/applications/intakes/apply/replyStore.ts#recordIntakeReply": {
     asks: false,
     why:
-      "records one person's answer to what they were sent, and moves their place on the intake's run (and a draft run on to Applications open when an invitation is taken up): it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is the one function the applicant writers share",
+      "records one person's answer to what they were sent, and moves their place on the intake's run (and a draft run on to Applications open when an invitation is taken up, and ends their own seat when they decline the group they were asked to accept): it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is the one function the applicant writers share",
+  },
+  "src/lib/applications/intakes/apply/groupAskStore.ts#recordGroupAsk": {
+    asks: false,
+    why: "records one person's ask for a different group: one request about their own seat on the intake's run, and, sent from an offer that names a group, their own reply on their application with their seat in the offered group; it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, as the applicant writers do",
+  },
+  // ADDED (December 2026): the seat a person's own answer to an offer that named a group makes.
+  "src/lib/applications/intakes/apply/groupAskStore.ts#writeOfferSeat": {
+    asks: false,
+    why: "writes the person's own seat in the group their offer named, and that group's count, inside the transaction of their own answer to the offer (their yes, or their ask for a different group sent from it), which has asked through openContext before it reaches here; it writes no term, intake or term's collection",
+  },
+  "src/lib/applications/intakes/apply/groupAskStore.ts#closeOwnAsk": {
+    asks: false,
+    why: "closes the person's own open ask inside the transaction of their own answer (an accept of their group, or a decline of the place), which has asked through openContext before it reaches here; it writes only that request",
+  },
+  "src/lib/applications/intakes/apply/groupAnswerStore.ts#recordGroupAnswer": {
+    asks: false,
+    why: "records one person accepting the group they were asked to accept: two fields on their own seat on the intake's run, never a term, an intake or one of a term's collections; it still asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, as the applicant writers do",
   },
   "src/lib/applications/intakes/apply/accessRequirements.ts#saveOwnTermAccessRequirements": {
     asks: false,
@@ -264,6 +281,19 @@ const WRITERS = {
     why: "changes how an intake's applications are shared between its reviewers: the mode, reviews needed, split evenly, a batch from a filter, or one reviewer's batch",
   },
   // ADDED (December 2026): chasing an offer nobody has answered.
+  // ADDED (December 2026): an ask for a different group, decided.
+  "src/lib/applications/intakes/decide/groupAsks.ts#moveHeld": {
+    asks: false,
+    why: "moves one person to a group they asked for through the staff move's writer, decides their ask and stamps the seat told once its email is: decideGroupAsk asked termRefusesWrites of the term it read before any of this is reached (moveAsAsked only holds the run's press lock around this), and it writes the seat, the two groups' counts, the request and the move's markers, never a term, an intake or one of a term's collections",
+  },
+  "src/lib/applications/intakes/decide/groupAsks.ts#writeBack": {
+    asks: false,
+    why: "declines one ask for a different group with the decider's words: decideGroupAsk asked termRefusesWrites of the term it read first, and it writes only the request",
+  },
+  "src/lib/applications/intakes/decide/groupAsks.ts#testGroupAskEmails": {
+    asks: false,
+    why: "records a decider's test of the two emails about an ask: inside its transaction it reads the term again and refuses with termRefusesWrites of it before it writes the intake's settings",
+  },
   "src/lib/applications/intakes/decide/remind.ts#remindOffer": {
     asks: false,
     why: "claims the offer's chase record before a reminder goes: inside its own transaction, readChaseFacts reads the term first and refuses with termRefusesWrites of it before this writes",
@@ -276,6 +306,29 @@ const WRITERS = {
   "src/lib/applications/intakes/decide/remind.ts#letClaimGo": {
     asks: false,
     why: "gives a reminder's claim back on the offer's chase record when its email did not go or the offer no longer waits; it deletes only the claim's moment, which lets a press be made again, and writes nothing a closing term guards",
+  },
+  // ADDED (December 2026): chasing a group answer, on its own record beside the offer's.
+  "src/lib/applications/intakes/decide/groupRemind.ts#remindGroupAnswer": {
+    asks: "in-transaction",
+    why: "claims the record of one person's group email before a reminder goes: inside its own transaction it reads the term first and refuses with termRefusesWrites of it before this writes, and it writes only that record, never the seat",
+  },
+  "src/lib/applications/intakes/decide/groupRemind.ts#deliver": {
+    asks: false,
+    why: "counts a reminder of a group answer that went on its record, with who and when, or lets its claim go; it writes only that record, and a term closing after an email went does not unsend it",
+  },
+  // ADDED (December 2026): "Send me a test" in a group Remind's dialog, recorded on the run's test record.
+  "src/lib/applications/intakes/decide/groupRemind.ts#recordReminderTest": {
+    asks: false,
+    why: "records a test of a group reminder that reached its sender, by merge on the run's Send groups test record (the group email's words only, with its kind and run); it runs only after testGroupReminder's transaction read the term and refused with termRefusesWrites of it, and writes nothing of a person",
+  },
+  "src/lib/applications/intakes/decide/groupRemind.ts#letClaimGo": {
+    asks: false,
+    why: "gives a group reminder's claim back on its record when its email did not go or the person no longer waits; it deletes only the claim's moment, which lets a press be made again, and writes nothing a closing term guards",
+  },
+  // ADDED (December 2026): a chase of an offer that names a group keeps the group as it said it.
+  "src/lib/applications/intakes/decide/offerGroup.ts#keepGroupOnSend": {
+    asks: false,
+    why: "keeps the group a chase of an offer said on the decision's send entry, inside the chase's own transaction (Remind, Give more time), where readChaseFacts read the term first and refused with termRefusesWrites of it before this writes",
   },
   "src/lib/applications/intakes/decide/moreTime.ts#giveMoreTime": {
     asks: false,

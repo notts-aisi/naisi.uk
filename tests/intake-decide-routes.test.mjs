@@ -196,8 +196,10 @@ describe("the test to yourself", () => {
     reset(seed([]));
     const done = await call("tess", testRoute.POST, P(), { body: { kind: "accept" } });
     assert.equal(done.status, 200, JSON.stringify(done.body));
-    assert.deepEqual(world.mail.map((m) => m.to), [CAST.tess.email]);
-    assert.match(world.mail[0].subject, /^\[Test\] /);
+    // CHANGED ON PURPOSE: the Accepted kind has two forms (before the groups are made; naming a group), and its test
+    // sends both, each to the caller's own address.
+    assert.deepEqual(world.mail.map((m) => m.to), [CAST.tess.email, CAST.tess.email]);
+    for (const mail of world.mail) assert.match(mail.subject, /^\[Test\] /);
     assert.equal(world.db.read(settingsPath(INTAKE)).emailTests.accept.byUid, "tess");
     await decide("tess", "bea", accept);
     assert.equal((await send("tess", { uid: "bea" })).status, 200);

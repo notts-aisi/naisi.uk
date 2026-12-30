@@ -1,11 +1,13 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { closeOwnAsk, openAskBeforeStaffMove } from "@/lib/applications/intakes/apply/groupAskStore";
 import { firstNameOfUser, fullNameOfUser } from "@/lib/courses/programmeLead";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
 import { moveFromWeek } from "@/lib/courses/moveFromWeek";
 import type { SessionUser } from "@/lib/firebase/session";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
+import type { GroupAskDoc } from "@/lib/firestore/courseMemberRequests";
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { weekDocId, type CourseRunDoc } from "@/lib/firestore/courses";
@@ -252,8 +254,11 @@ export const CHANGED_SINCE_CHECKED = "changed-since-checked";
  * WHAT ONE MOVE COSTS: outside the transaction, the plan's reads (the place,
  * the run's groups by one equality, the person's account, and the registers
  * of the person's own sessions that have started, for "not held"); then one
- * transaction (the place, the run, the run's groups, those registers again)
- * that writes the place, two counts and two History rows.
+ * transaction (the place, the run, the run's groups, those registers again,
+ * and, for a seat asked to accept its group, the person's own requests on the
+ * run) that writes the place, two counts and two History rows, and closes an
+ * open ask of theirs for a different group, withdrawn by the mover: the move
+ * decides their group.
  */
 export async function saveBoardMove(
   db: Firestore,
@@ -279,6 +284,8 @@ export async function saveBoardMove(
     return refused({ reason: "week-changed", words: boardWeekChangedWords(person.firstName, planned.weekNumber) });
   }
   const weekNumber = planned.weekNumber;
+  // An ask of theirs for a different group open now: this move supersedes it, and closes it in its own write.
+  let openAsk: GroupAskDoc | null = null;
   const result = await moveFromWeek<Stop>(
     db,
     { runId: input.run.id, uid: input.uid, toGroupId: input.toGroupId, fromWeek: weekNumber, placesNoWall: input.placesNoWall === true },
@@ -292,9 +299,11 @@ export async function saveBoardMove(
         const week = moveWeekFor(seen.run, seen.place, seen.groups, seen.to, input.now, notHeld);
         if (!week.ok) return { refusal: { reason: "no-week", words: weekRefusalWords(week, person.firstName, seen.from.name, seen.to.name) } };
         if (week.weekNumber !== weekNumber) return { refusal: { reason: "week-changed", words: boardWeekChangedWords(person.firstName, week.weekNumber) } };
+        openAsk = await openAskBeforeStaffMove(tx, db, input.uid, input.run.id, seen.place);
         return null;
       },
       alsoWrite(tx, seen) {
+        if (openAsk) closeOwnAsk(tx, db, openAsk, input.actor.uid, input.now);
         const actor = { uid: input.actor.uid, displayName: input.actor.displayName ?? "" };
         const shared = { run: seen.run, actor, weekId: weekDocId(weekNumber), reason: null, emailed: 0, subjectUid: input.uid };
         tx.create(

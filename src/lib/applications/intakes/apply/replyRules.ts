@@ -87,14 +87,34 @@ export function holdsAPlace(app: Pick<IntakeApplicationDoc, "result" | "reply"> 
 
 export const COULD_NOT_RECORD_REPLY = "We could not record that. Try again in a moment.";
 
-export type ParsedReply = { ok: true; answer: ReplyAnswer; reason: string } | { ok: false; error: string };
+/**
+ * Accepting a group refused because the group the page showed is not the one their seat is in now (staff moved them
+ * since the page was drawn), or no longer meets. Nothing is written.
+ */
+export const GROUP_CHANGED = "Your group has changed since this page was drawn. Reload it to see your group now.";
+
+/**
+ * A yes to a place that NAMES A GROUP ("Accept my place and this group"): the group the page showed (its id). It
+ * settles the group. "I’d like a different group" is no reply: it opens the page that asks which groups, and the place
+ * is accepted only when that ask is sent (`recordGroupAsk`).
+ */
+export type ReplyGroup = { id: string };
+
+export type ParsedReply = { ok: true; answer: ReplyAnswer; reason: string; group: ReplyGroup | null } | { ok: false; error: string };
+
+/**
+ * A place that named a group, refused at the person's yes because the group no longer meets (closed, or its course is
+ * not running): nothing is written.
+ */
+export const OFFER_GROUP_GONE = `That group no longer meets, so this place can’t be accepted from here. Email ${SOCIETY_ADDRESS} and we’ll sort it out.`;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
 /**
- * A request body as `{ answer, reason? }`. Checked before any document is
- * read. Only "cannot" keeps a reason: the others record the answer and
- * nothing else, whatever is sent beside it.
+ * A request body as `{ answer, reason? }`, or for a yes to a place that
+ * names a group `{ answer: "coming", groupId }`. Checked before
+ * any document is read. Only "cannot" keeps a reason: the others record the
+ * answer and nothing else, whatever is sent beside it.
  */
 export function parseReplyBody(raw: unknown): ParsedReply {
   if (!isRecord(raw)) return { ok: false, error: NOT_AN_ANSWER };
@@ -106,7 +126,14 @@ export function parseReplyBody(raw: unknown): ParsedReply {
   if (given !== undefined && given !== null && typeof given !== "string") return { ok: false, error: NOT_AN_ANSWER };
   if (typeof given === "string" && given.length > OUTCOME_LIMITS.replyReason * 2) return { ok: false, error: REASON_TOO_LONG };
   const reason = answer === "cannot" ? plainOutcomeText(given ?? "", OUTCOME_LIMITS.replyReason).trim() : "";
-  return { ok: true, answer: answer as ReplyAnswer, reason };
+  // A yes to a place that names a group carries the group shown (an id), and nothing else may carry one. Asking for a
+  // different group is never a reply (`different` is refused): the ask's own send accepts the place.
+  const { groupId } = raw;
+  if (raw.different !== undefined) return { ok: false, error: NOT_AN_ANSWER };
+  if (groupId === undefined) return { ok: true, answer: answer as ReplyAnswer, reason, group: null };
+  const isGroupId = typeof groupId === "string" && groupId.length > 0 && groupId.length <= 200 && !groupId.includes("/") && groupId === groupId.trim();
+  if (answer !== "coming" || !isGroupId) return { ok: false, error: NOT_AN_ANSWER };
+  return { ok: true, answer: "coming", reason, group: { id: groupId } };
 }
 
 /** Whether an answer fits what was sent. */

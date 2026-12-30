@@ -12,6 +12,7 @@ import { readChaseFacts } from "./chaseFacts";
 import { MORE_TIME_NOT_TO_COME, MORE_TIME_TOO_OFTEN, NOT_WAITING_FOR_AN_ANSWER, SAME_REPLY_BY, moreTimeNotLater } from "./chaseWords";
 import { claimEmailResult, finishAfterSend, releaseEmail, type StillStands } from "./emailMarker";
 import { testFirst } from "./model";
+import { chaseGroupNow, keepGroupOnSend } from "./offerGroup";
 import { outcomeTestIsCurrent } from "./outcomeTest";
 import { chaseDays } from "./remind";
 import { firstNameOf } from "./sendOne";
@@ -29,7 +30,9 @@ import { OUTCOME_KIND_LABEL, moreTimeLine } from "./words";
  * reply by is), and later than the day they have now when they have one: the
  * same day is "They already have that day", an earlier one is refused. An
  * offer that named no day takes any day from today. A promised day for the
- * group that has passed refuses (`groupsDayGone`), as every new offer is. The
+ * group that has passed refuses (`groupsDayGone`), as every new offer is; a
+ * place that names a group promises none and goes with its group as sent, and
+ * is refused once that group has closed. The
  * Accepted email's test must be current, as for a first send. It is not a
  * reminder: it does not count toward the three.
  *
@@ -95,7 +98,10 @@ export async function giveMoreTime(
     // More time is a LATER day than the one they have now, when they have one: never an earlier one.
     if (offer.replyBy !== null && replyBy < offer.replyBy) return refuse(400, moreTimeNotLater(formatRunStartShort(offer.replyBy) ?? offer.replyBy));
     if (!settings || !outcomeTestIsCurrent("accept", settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.accept));
-    const days = chaseDays(offer, replyBy, today);
+    // A place that names a group goes with its group as it is now, and is given no more time once it has closed.
+    const group = offer.group ? await chaseGroupNow(tx, db, runId, offer.group, now) : null;
+    if (group && !group.ok) return refuse(409, group.error);
+    const days = chaseDays({ ...offer, group: group ? group.group : null }, replyBy, today);
     if (!days.ok) return refuse(409, days.error);
     const given = record?.moreTime ?? [];
     if (given.length >= OFFER_MORE_TIME_MOST) return refuse(409, MORE_TIME_TOO_OFTEN);
@@ -112,6 +118,7 @@ export async function giveMoreTime(
       { kind: OFFER_REMINDER_KIND, termId, intakeId, runId, uid, send: offer.send, moreTime, updatedAt: FieldValue.serverTimestamp() },
       { merge: true },
     );
+    if (group) keepGroupOnSend(tx, facts.decisionRef, facts.decisionRaw, offer.index, group.group);
     return {
       ok: true,
       value: {

@@ -100,8 +100,9 @@ export default async function ProgrammeAttendancePage({
   const perCourse = isPerCourseReading(form);
   const records = await readRunRecords(db, view.run.id);
   if (!records) return <RunBlank view={{ ...view, blank: "run-gone" }} />;
-  // The viewer's role decides the name each row is shown by (`nameForViewer`).
-  const model = buildRunAttendance(records, { isAdmin: view.viewer === "admin", role: user.role }, new Date());
+  // The viewer's role decides the name each row is shown by (`nameForViewer`). The lead and admins are staff of the
+  // intake, named everybody placed (`placementIsNamedTo`).
+  const model = buildRunAttendance(records, { isAdmin: view.viewer === "admin", role: user.role, staff: true }, new Date());
   const asked = typeof query.group === "string" ? query.group : "all";
   const [notes, leadFirstName, people] = await Promise.all([
     readRunGroupNotes(db, view.run.id, user),

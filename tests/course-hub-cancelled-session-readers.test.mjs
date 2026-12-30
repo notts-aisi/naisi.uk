@@ -376,7 +376,7 @@ const READERS = {
     kind: "told",
     from: ["lib/courses/programmeAttendance.ts"],
     via: ["facts"],
-    proof: ["listGroups(records, { isAdmin: viewer.isAdmin, role: viewer.actor.role }, now, weeksOf(records))"],
+    proof: ["listGroups(records, { isAdmin: viewer.isAdmin, role: viewer.actor.role, staff: viewer.staff }, now, weeksOf(records))"],
     why:
       "a facilitator's group page and Home: each session's facts as the lead's tabs read them, so a cancelled " +
       "session is said as cancelled and its register is asked for nothing",
@@ -385,7 +385,7 @@ const READERS = {
     kind: "told",
     from: ["lib/courses/programmeAttendance.ts"],
     via: ["facts"],
-    proof: ["listGroups(records, viewer, now, weeksOf(records))"],
+    proof: ["listGroups(records, { ...viewer, staff: true }, now, weeksOf(records))"],
     why: "the Overview's sessions this week and Needs attention: each group's session facts, as the lead's tabs read them",
   },
   "lib/courses/overviewByWeek.ts": {

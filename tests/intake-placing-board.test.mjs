@@ -363,6 +363,19 @@ const VIEW_FIELDS = new Set([
   ...LINE("people.*.fits.*.time"), "people.*.fits.*.lit", "people.*.fits.*.placeable", ...BAR("people.*.fits.*.campusBar"), "people.*.fits.*.twoGroups",
   "people.*.best", ...BAR("people.*.twoGroupsBar"), "people.*.noGroupPossible",
   "offers", "heldBackLine", "foot", "foot.pills", "foot.pills.*.text", "foot.pills.*.tone", "foot.sentence", "askElsewhereTested",
+  // Sending groups: what stops it and what only warns, every campus counted, as counts and names (tests/intake-send-groups.test.mjs).
+  "send.holding", "send.placed", "send.groups", "send.online",
+  "send.unanswered", "send.unanswered.*.uid", "send.unanswered.*.name",
+  // How each person placed came to hold their place, for the choice of the email that tells them their group, and the
+  // day the last press asked people to answer about their group by, while it is still to come: staff's own facts.
+  "send.places", "send.places.*.uid", "send.places.*.via", "send.places.*.namedGroup", "send.places.*.saidYes", "send.groupReplyBy",
+  "send.notPlaced", "send.notPlaced.*.uid", "send.notPlaced.*.name",
+  "send.heldBack", "send.heldBack.*.uid", "send.heldBack.*.name", "send.heldBack.*.noTimes", "send.heldBack.*.noGroupFits", "send.heldBack.*.noneTheyCanGetTo",
+  "send.empty", "send.empty.*.id", "send.empty.*.name", "send.noRoom", "send.noRoom.*.id", "send.noRoom.*.name",
+  "send.noFacilitator", "send.noFacilitator.*.id", "send.noFacilitator.*.name",
+  "send.partFit", "send.partFit.*.minutes", "send.partFit.*.people", "send.partFit.*.people.*.uid", "send.partFit.*.people.*.name",
+  "send.clashes", "send.clashes.*.uid", "send.clashes.*.name", "send.clashes.*.group",
+  "send.cannotGetThere", "send.cannotGetThere.*.uid", "send.cannotGetThere.*.name",
 ]);
 
 /** Keys by path, a record keyed by ids read as "*". */
@@ -593,7 +606,9 @@ describe("3. the board, as the seeded intake draws it", () => {
     for (const words of ["1 clash: Fay Wren", "⚠ Eli Shaw can’t get there"]) assert.ok(elsewhere.text.includes(words), `missing "${words}"`);
     assert.match(drawn.html, /<button type="button" class="showAsChoice" aria-pressed="false"[^>]*>Week<\/button>/, "Week is offered, and not the one shown");
     assert.ok(drawn.text.includes("Press a free hour to start a group there."), "starting a group is offered from the week");
-    assert.ok(!drawn.text.includes("Suggest groups") && !drawn.text.includes("Send groups"), "Suggest and Send are other steps'");
+    assert.ok(!drawn.text.includes("Suggest groups"), "Suggest is another step's");
+    // Send groups is in the foot: while something stops it, it names everybody holding a place (tests/intake-send-groups.test.mjs).
+    assert.ok(drawn.text.includes("Send groups to 7 people"), "Send groups, in the foot");
     assert.ok(!drawn.text.includes("First choice"), "a ranking is never drawn here");
     const all = await draw("tess", { search: { campus: "anything" } });
     assert.ok(!all.text.includes("At another campus"), "an address that names no campus shows every campus");

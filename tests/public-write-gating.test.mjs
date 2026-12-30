@@ -695,6 +695,26 @@ const PUBLIC_HANDLERS = new Map([
     },
   ],
   [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group/route.ts#POST",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Records that the signed-in person accepts the group they were asked to accept, on their own seat on the intake's run. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing.",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group/ask/route.ts#POST",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Records the signed-in person's own ask for a different group, about their own seat on the intake's run. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing.",
+    },
+  ],
+  [
     "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking/route.ts#PUT",
     {
       anonymous: false,

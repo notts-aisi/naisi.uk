@@ -137,15 +137,44 @@ export const MOVED_LEAD =
   "Moved since they were told: a press emails each of them “You’ve moved” about the group they are in now, never their first email again.";
 
 /**
- * Who is reading a sentence about the press: an admin, who presses it, or
- * anybody else on Publish's page (a programme's lead, or a run's track lead
- * on the older board), who cannot (`PUBLISH_ONLY_ADMINS`) and is told what an
- * admin does instead. An admin's words are the ones these always said.
+ * Who is reading a sentence about the press. On Publish's own page and the
+ * older board: an admin, who presses it, or anybody else (a programme's lead,
+ * or a run's track lead), who cannot (`PUBLISH_ONLY_ADMINS`) and is told what
+ * an admin does instead. An admin's words are the ones these always said.
+ *
+ * On a run an intake names, the press is Send groups, on the intake's placing
+ * board, and two people press it (`sendsGroups`): an admin ("admin-sends")
+ * and the intake's own lead ("sends"). Both are asked to send groups again,
+ * never to publish; the lead asks an admin for what only an admin can mend.
  */
-export type PublishReader = "admin" | "lead";
+export type PublishReader = "admin" | "lead" | "sends" | "admin-sends";
+
+/**
+ * Whose words a refusal is said in to somebody who presses, on the routes and
+ * the board's foot: an admin's on a run no intake names (only an admin presses
+ * there), and on a run an intake names, an admin's or its lead's who send groups.
+ */
+export function presserOf(isAdmin: boolean, onAnIntake: boolean): PublishReader {
+  if (!onAnIntake) return "admin";
+  return isAdmin ? "admin-sends" : "sends";
+}
 
 /** How every sentence that stops a press ends, as the three emails' composers write it. */
 const PUBLISH_AGAIN = ", then publish again.";
+
+/** How the same sentence ends for whoever presses Send groups on an intake's placing board. */
+const SEND_GROUPS_AGAIN = ", then send groups again.";
+
+/**
+ * A fix said on an intake's placing board in the words of the intake's own
+ * pages, which every other refusal about week 1 there uses ("Set when week 1
+ * starts, in Settings under Dates, before you send an offer"): its week 1 is
+ * set on its Settings tab, under Dates, by an admin or the intake's own lead,
+ * the two who send its groups.
+ */
+const ON_THE_INTAKE: ReadonlyMap<string, string> = new Map([
+  ["Set when week 1 starts, in the intake’s Settings under Dates", "Set when week 1 starts, in Settings under Dates"],
+]);
 
 /**
  * What a reader who does not publish asks an admin to do: the run panel's (the start date, and the weeks of the
@@ -178,11 +207,21 @@ const RUN_FIXES = new Set([
  *    them a thing of their own first: "Set its room, or ask an admin to
  *    change the email’s wording, then ask an admin to publish."
  *
+ * Whoever presses Send groups reads the same problem, then a fix that ends
+ * ", then send groups again.": an admin their own fix ("Set its day and time,
+ * then send groups again."); the intake's lead their own, and what only an
+ * admin can mend (the run panel's, and Email designs') as "Ask an admin to
+ * change the email’s wording, then send groups again."; and both read week
+ * 1's in the intake's own words
+ * (`ON_THE_INTAKE`): "Set when week 1 starts, in Settings under Dates, then
+ * send groups again.", since either of them sets it there.
+ *
  * An admin's sentence comes back exactly as written, and so does any
  * sentence that does not end ", then publish again." (one that asks nothing
- * of its reader). The publish routes refuse with an admin's, and both views
- * draw with the reader's (`tests/course-publish-refusal-words.test.mjs` walks
- * every sentence the composers write, for both readers).
+ * of its reader). The routes refuse in the words of whoever pressed
+ * (`presserOf`), and every view draws with its reader's
+ * (`tests/course-publish-refusal-words.test.mjs` walks every sentence the
+ * composers write, for every reader).
  */
 export function refusalFor(sentence: string, reader: PublishReader): string {
   if (reader === "admin" || !sentence.endsWith(PUBLISH_AGAIN)) return sentence;
@@ -190,12 +229,26 @@ export function refusalFor(sentence: string, reader: PublishReader): string {
   const cut = body.lastIndexOf(". ");
   const problem = cut >= 0 ? body.slice(0, cut + 1) : "";
   const fix = cut >= 0 ? body.slice(cut + 2) : body;
-  return problem ? `${problem} ${leadFix(fix)}` : leadFix(fix);
+  const said = reader === "lead" ? leadFix(fix) : senderFix(fix, reader === "admin-sends");
+  return problem ? `${problem} ${said}` : said;
 }
 
 /** Each sentence of a list, as `refusalFor` says it to `reader`. */
 export function refusalsFor(sentences: readonly string[], reader: PublishReader): string[] {
   return sentences.map((sentence) => refusalFor(sentence, reader));
+}
+
+/** What to do, for whoever presses Send groups: an admin's own fix, or the lead's, and what the lead asks an admin. */
+function senderFix(fix: string, admin: boolean): string {
+  const onTheIntake = ON_THE_INTAKE.get(fix);
+  if (onTheIntake !== undefined) return `${onTheIntake}${SEND_GROUPS_AGAIN}`;
+  if (admin) return `${fix}${SEND_GROUPS_AGAIN}`;
+  if (RUN_FIXES.has(fix)) return `Ask an admin to ${fix.charAt(0).toLowerCase()}${fix.slice(1)}${SEND_GROUPS_AGAIN}`;
+  const designs = fix.indexOf(" in Email designs");
+  if (designs < 0) return `${fix}${SEND_GROUPS_AGAIN}`;
+  const or = fix.indexOf(", or ");
+  if (or >= 0 && or < designs) return `${fix.slice(0, or)}, or ask an admin to change the email’s wording${SEND_GROUPS_AGAIN}`;
+  return `Ask an admin to change the email’s wording${SEND_GROUPS_AGAIN}`;
 }
 
 /** What to do, for somebody who does not publish: what is theirs, and what to ask an admin. */
@@ -398,7 +451,7 @@ export function publishResultLines(report: PublishReport): string[] {
  * at 5:38pm" on another day); `who` is null for the viewer's own test.
  */
 export function testLine(
-  test: { state: "none" | "stale" | "fresh"; when: string | null; who: string | null },
+  test: { state: "none" | "stale" | "site-stale" | "fresh"; when: string | null; who: string | null },
   reader: PublishReader = "admin",
 ): string {
   const admin = reader === "admin";
@@ -410,6 +463,12 @@ export function testLine(
     return admin
       ? `${sent} The wording changed in Email designs since, so send yourself another before you publish.`
       : `${sent} The wording changed in Email designs since, so an admin sends another before publishing.`;
+  }
+  // Only the site's own words of the email that asks people to accept their group: a new version of the site, not Email designs.
+  if (test.state === "site-stale") {
+    return admin
+      ? `${sent} The site’s own words in the email that asks people to accept their group changed since, so send yourself another before you send groups.`
+      : `${sent} The site’s own words in the email that asks people to accept their group changed since, so an admin sends another before groups are sent.`;
   }
   return sent;
 }

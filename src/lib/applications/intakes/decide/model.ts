@@ -92,7 +92,7 @@ export const DECIDE_LIMITS = {
 
 /** What a decider sends to decide one application. Parsed in `./parse.ts`. */
 export type DecideChange =
-  | { kind: "decide"; outcome: DecideOutcome; message: string; suggestedIntakeId: string | null }
+  | { kind: "decide"; outcome: DecideOutcome; message: string; suggestedIntakeId: string | null; groupId: string | null }
   | { kind: "hold"; reason: string; lookAgainOn: string | null }
   | { kind: "clear" }
   | { kind: "met"; notes: string };
@@ -188,11 +188,59 @@ export const NOT_DELIVERED_PREFIX = "The email did not go";
  * Whoever is sending is asked, a lead as well as an admin, and the send goes
  * only when it is made again with an explicit yes. No number set, no question.
  */
-export type OverPlaces = { offers: number; places: number };
+export type OverPlaces = {
+  offers: number;
+  places: number;
+  /**
+   * A place that names a group whose group would go over too: that group's offers and places, and its name, asked in
+   * the same question so one yes sends past both. Absent otherwise.
+   */
+  group?: { offers: number; places: number; name: string };
+  /**
+   * "Send n now": every group the press's places would take past its size, each with its id, its offers and places and
+   * its name, asked in the same question as the intake's (whose line is then said only while the intake would go over
+   * too). Absent otherwise.
+   */
+  groups?: { id: string; offers: number; places: number; name: string }[];
+};
 
-/** "That’s 13 offers for 12 places. Send anyway?" */
-export function overPlacesQuestion({ offers, places }: OverPlaces): string {
-  return `That’s ${offers} ${offers === 1 ? "offer" : "offers"} for ${places} ${places === 1 ? "place" : "places"}. Send anyway?`;
+/**
+ * A PLACE THAT NAMES A GROUP, as staff read it on the decide panel and Ready to send. The choice is labelled "Group",
+ * starts on "No group yet" while groups have not gone out, and lists the intake's run's groups that still meet.
+ */
+export const OFFER_GROUP_LABEL = "Group";
+export const NO_GROUP_YET = "No group yet";
+/** The choice's first option once a place must name a group: nothing chosen yet. */
+export const CHOOSE_A_GROUP = "Choose a group";
+/** A group chosen for an offer that has since been closed, or is not one of the intake's run's groups. */
+export const groupNoLongerMeets = (group: string) => `${group.trim() || "That group"} no longer meets. Choose another group.`;
+/**
+ * A place that names a group whose group has since closed: Remind, Give more time and sending its email again each
+ * refuse it, since the email would ask them to accept a group that no longer meets.
+ */
+export const offerGroupGoneNoChase = (group: string) => `${group.trim() || "That group"} no longer meets, so this offer can’t be sent again.`;
+/** A group chosen for an offer whose first session no calendar can date yet: the email names that day. */
+export const groupHasNoFirstSession = (group: string) =>
+  `${group.trim() || "That group"} has no first session the email can name yet. Set its weekly day and time, or choose another group.`;
+/** The offer's confirm, one line: "Group: {group}, {weekdays} {start} to {end}, {campus}". */
+export const offerGroupLine = (group: { name: string; when: string; campus: string | null }) =>
+  `Group: ${[group.name, group.when.replace(/, /, " "), group.campus].filter(Boolean).join(", ")}`;
+/** A group's places in the choice: "{n} places left", "1 place left", "{n} over". */
+export const groupPlacesWords = (left: number) =>
+  left >= 0 ? `${left} ${left === 1 ? "place" : "places"} left` : `${-left} over`;
+
+const offersFor = (offers: number, places: number) => `${offers} ${offers === 1 ? "offer" : "offers"} for ${places} ${places === 1 ? "place" : "places"}`;
+
+/**
+ * "That’s 13 offers for 12 places. Send anyway?"; when the group a place names would go over as well, both in the one
+ * question: "That’s 13 offers for 12 places. That’s 2 offers for 1 place in {group}. Send anyway?" "Send n now" may
+ * name several groups (`groups`), each in its own line, after the intake's while the intake would go over too.
+ */
+export function overPlacesQuestion({ offers, places, group, groups }: OverPlaces): string {
+  const named = [...(group ? [group] : []), ...(groups ?? [])];
+  const inGroups = named.map((each) => `That’s ${offersFor(each.offers, each.places)} in ${each.name.trim() || "that group"}.`);
+  const lines = [...(offers > places || named.length === 0 ? [`That’s ${offersFor(offers, places)}.`] : []), ...inGroups];
+  return `${lines.join(" ")} Send anyway?`;
 }
 
 /** The yes to that question, on a button that emails: "Send anyway and email <their name>", "Send anyway and email 7 people". */

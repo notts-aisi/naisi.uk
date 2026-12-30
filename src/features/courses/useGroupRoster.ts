@@ -63,13 +63,39 @@ export type GroupRosterState = {
    * until a payload has landed.
    */
   notYetTold: boolean;
-  /** Active member count, or null while it is genuinely unknown (see header). */
+  /**
+   * How many people the group's sends reach who are not in `members`: asked
+   * to accept the group and not answered yet, so never named to a
+   * facilitator (see the roster route). 0 until a payload has landed, and
+   * for anybody but a facilitator of the group.
+   */
+  notAnsweredYet: number;
+  /**
+   * Who a group send by this reader reaches: the roster's `sendsTo`, worked
+   * out as the send routes work it out (everybody told in the group, asked
+   * or not, never the sender), or `members` and `notAnsweredYet` together
+   * from a payload without it; null while it is genuinely unknown (see
+   * header).
+   */
   memberCount: number | null;
   /** True on the first load of a group AND on a manual refresh. */
   loading: boolean;
   error: Error | null;
   reload: () => void;
 };
+
+/**
+ * The two counts a roster payload gives a composer: how many it reaches who
+ * are asked to accept the group and not answered (0 when absent), and how
+ * many a send reaches, by the roster's own count where it gave one.
+ */
+export function rosterCountsOf(data: GroupRosterPayload): { notAnsweredYet: number; memberCount: number } {
+  const asked = data.notAnsweredYet;
+  const notAnsweredYet = typeof asked === "number" && Number.isInteger(asked) && asked > 0 ? asked : 0;
+  const sends = data.sendsTo;
+  const memberCount = typeof sends === "number" && Number.isInteger(sends) && sends >= 0 ? sends : data.members.length + notAnsweredYet;
+  return { notAnsweredYet, memberCount };
+}
 
 /** Shared empty array — read-only by contract, never mutated. */
 const NO_PEOPLE: RosterPerson[] = [];
@@ -147,7 +173,8 @@ export function useGroupRoster(groupId: string): GroupRosterState {
     facilitators,
     members,
     notYetTold: data?.notYetTold === true,
-    memberCount: data ? data.members.length : null,
+    notAnsweredYet: data ? rosterCountsOf(data).notAnsweredYet : 0,
+    memberCount: data ? rosterCountsOf(data).memberCount : null,
     loading: idle ? false : settled !== stamp,
     error: fresh?.error ?? null,
     reload,

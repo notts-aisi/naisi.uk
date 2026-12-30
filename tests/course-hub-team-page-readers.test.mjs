@@ -75,6 +75,10 @@ const TOUCHES = {
     does: "takes a deleted account's uid off what it saved last",
     proof: ['const snap = await db.collection(TEAM_ENTRIES_COLLECTION).where("byUid", "==", uid).get();'],
   },
+  "lib/courses/sendGroups/remove.ts": {
+    does: "asks, before removing an intake's empty group, whether any entry names the group, by one equality on the group's id, and reads none of it",
+    proof: ['{ collection: "courseTeamEntries", by: "group", field: "groupId", trace: "a team entry" }'],
+  },
   "lib/courses/weekPlanEdit/kept.ts": {
     does: "counts a run's rows for the week plan's check, by one equality on the run, and reads none of them",
     proof: ["[TEAM_ENTRIES_COLLECTION, \"runId\"]"],

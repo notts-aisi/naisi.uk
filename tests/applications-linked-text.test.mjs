@@ -863,6 +863,20 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/app/(public)/applications/[roundId]/[intakeId]/different-group/page.tsx",
+    {
+      built: ["page.back", "page.back"],
+      from: "the way back to the person's own application page, at the top and beside the line that says the course has no other group to ask for: a path on this site built on the server from the term and course ids (encoded, `ownApplicationPath`) and a fixed path, never from stored text",
+    },
+  ],
+  [
+    "src/features/applications/applyIntake/GroupAnswer.tsx",
+    {
+      built: ["choices.differentHref", "error.leaveHref"],
+      from: "the page that asks for a different group, a path on this site the card builds on the server from the term and course ids (encoded, `groupAskHref`) and a fixed path; and the one other way out a refusal can carry, a path the route built from the run's id and a fixed leave page, accepted only when it starts with /learn/",
+    },
+  ],
+  [
     "src/features/applications/applyIntake/OutcomeReply.tsx",
     {
       built: ["`mailto:${ADDRESS}`", "error.leaveHref"],
@@ -1148,10 +1162,10 @@ const BUILT = new Map([
   [
     "src/lib/applications/intakes/decide/words.ts",
     {
-      built: ["target ? target.href : null", "target.href", "v.applicationUrl", "v.applicationUrl"],
+      built: ["target ? target.href : null", "target.href", "v.applicationUrl", "v.applicationUrl", "v.applicationUrl", "v.applicationUrl", "v.applicationUrl"],
       from:
         "a decider's booking link, and an interview's Meet link in the email's card, each of which the site's link rule (answerLinkTarget, over https through bookingLinkTarget) opened: the address it wrote out, never the typed text, and no button or link when it opens nowhere; " +
-        "and a place's two choices, each the person's own application page (applicationUrl), built from the site's own address, the term's id and the intake's id (intakeApplicationUrl), never from anything typed",
+        "and a place's two choices (three for a place that names a group), each the person's own application page (applicationUrl), built from the site's own address, the term's id and the intake's id (intakeApplicationUrl), never from anything typed",
     },
   ],
   [

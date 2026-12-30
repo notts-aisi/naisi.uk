@@ -44,8 +44,14 @@ export const walkInKey = (checkInId: string): PersonKey => `w:${checkInId}`;
 /** A sign-up made without an account and without an address: nobody to write to. */
 export const signupKey = (signupId: string): PersonKey => `s:${signupId}`;
 
-/** How somebody is in a tag: in it, in it as a walk-in, or listed as having left it. */
-export type Membership = "in" | "walk-in" | "left";
+/**
+ * How somebody is in a tag: in it, in it as a walk-in, listed as having left
+ * it, or in it and never named to this viewer ("asked": in a group they were
+ * asked to accept and have not, for a viewer who is not staff of the intake).
+ * Somebody "asked" is reached and counted as anybody in it is, and See who
+ * says how many of them there are, never who.
+ */
+export type Membership = "in" | "walk-in" | "left" | "asked";
 
 /** What the world knows about an account, for a send. Never handed to a page. */
 export type WorldAccount = {
@@ -201,8 +207,10 @@ export function pickPeople(world: AudienceWorld, selection: Selection): Picked {
     for (const [key, membership] of members) {
       const was = included.get(key);
       // In a tag beats having left another: somebody who left one group and
-      // is in the next is in.
-      if (was === undefined || (was === "left" && membership !== "left")) included.set(key, membership);
+      // is in the next is in. And named in one tag is named.
+      if (was === undefined || (was === "left" && membership !== "left") || (was === "asked" && membership === "in")) {
+        included.set(key, membership);
+      }
     }
   }
   const leftOut = new Set<PersonKey>();
@@ -268,7 +276,7 @@ export function planFor(
   const policy = options.policy ?? "whole";
   const suggested = suggestedRow(picked.include);
   const row = options.row ?? suggested;
-  const inPeople = [...picked.people.entries()].filter(([, membership]) => membership === "in").map(([key]) => key);
+  const inPeople = [...picked.people.entries()].filter(([, membership]) => membership === "in" || membership === "asked").map(([key]) => key);
   const everybodyIsRun = inPeople.every((key) => isRunBy(world, key));
   const tagsAllow = tagsAllowNotice(picked.include);
   const mode: SendMode = options.mode === "grid" ? "grid" : wholeMode(picked.include, everybodyIsRun, inPeople.length === 0);
@@ -306,6 +314,8 @@ export type Reached = {
   leftOut: LeftOutReason | null;
   /** The programmes the viewer runs them under, for a send that asks which. */
   under: string[];
+  /** Reached and counted, never named to this viewer (`Membership` "asked"). */
+  unnamed: boolean;
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -330,7 +340,7 @@ export function reachedBy(world: AudienceWorld, plan: Plan, guestSaidYes: (addre
   for (const [key, membership] of plan.picked.people) {
     const under = [...(world.runs.get(key) ?? [])];
     const kind: SendMode = plan.policy === "per-person" ? (noticePerPerson(world, plan, key) ? "notice" : "grid") : plan.mode;
-    const base = { key, you: key === you, kind, under, addresses: [] as string[] };
+    const base = { key, you: key === you, kind, under, addresses: [] as string[], unnamed: membership === "asked" };
     if (key.startsWith("a:")) {
       const uid = key.slice(2);
       const account = world.accounts.get(uid);
@@ -500,12 +510,20 @@ export function projectAudienceCount(world: AudienceWorld, resolution: Resolutio
   };
 }
 
+/**
+ * How many people See who reaches and does not name (`Membership` "asked"):
+ * a count, beside the lines, never who.
+ */
+export function countUnnamed(resolution: Resolution): number {
+  return resolution.people.filter((person) => person.unnamed).length;
+}
+
 /** One line of See who: a name, never an address; why they are left out only for an admin. */
 export type WhoLine = { name: string; you: boolean; emailed: boolean; reason: LeftOutReason | null };
 
 export function projectWhoLines(world: AudienceWorld, resolution: Resolution): WhoLine[] {
   const reasons = seesReasonsByName(world.scope);
-  return resolution.people.map((person) => ({
+  return resolution.people.filter((person) => !person.unnamed).map((person) => ({
     name: person.name,
     you: person.you,
     emailed: person.leftOut === null,

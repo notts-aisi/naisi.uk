@@ -85,7 +85,7 @@ export default async function RegisterPageBody({
   // draws nothing, so the page says when the names come, in the boards'
   // sentence. The rows are the register's own (`loadRegisterMembers`).
   const roster = db
-    ? await loadRegisterMembers(db, gated.runId, gated.group.id, { isAdmin: gated.isAdmin })
+    ? await loadRegisterMembers(db, gated.runId, gated.group.id, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme })
     : { members: [], notYetTold: false };
   const namesToCome = roster.members.length === 0 && roster.notYetTold;
   // Somebody given the session in the address runs it: its link, while the grant holds.

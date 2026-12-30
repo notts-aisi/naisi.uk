@@ -112,7 +112,13 @@ const { loadTs } = createLoader({
     ["firebase-admin/firestore", FIELD_VALUE_STUB],
     ["@/lib/firebase/admin", "export function getAdminDb() { return globalThis.__placement.db; }"],
     ["@/lib/firebase/session", "export async function getCurrentUser() { return globalThis.__placement.user; }"],
-    ["@/lib/firebase/impersonation", "export async function assertNotImpersonating() { return null; }"],
+    [
+      "@/lib/firebase/impersonation",
+      "export async function assertNotImpersonating() { return null; }\n" +
+        // Publish's route reaches an intake's placing reader, which asks these: no view-as session here.
+        "export async function getImpersonator() { return null; }\n" +
+        "export function markerIsLive(marker, currentUid) { return marker !== null && marker.actorUid !== currentUid; }",
+    ],
     [
       "@/lib/firebase/eligibility",
       // Nobody stands on a run here (a track lead, a run facilitator), and the
@@ -126,7 +132,12 @@ const { loadTs } = createLoader({
         "  return holdsStanding(user, authority) && [named].flat().includes(user.uid);\n" +
         "}",
     ],
-    ["@/lib/firestore/suppression", "export async function isSuppressed() { return false; }"],
+    [
+      "@/lib/firestore/suppression",
+      "export async function isSuppressed() { return false; }\n" +
+        // Publish's route reaches an intake's placing board, whose email beside it filters addresses: nobody is suppressed here.
+        "export async function filterSuppressed(db, emails) { return { allowed: [...new Set(emails)], suppressed: [] }; }",
+    ],
     [
       "@/lib/firestore/subscriptions",
       "export async function subscribe(db, args) { globalThis.__placement.subscribed.push(args.audienceId); return {}; }",

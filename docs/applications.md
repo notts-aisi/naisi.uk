@@ -1630,6 +1630,218 @@ by is days away and chosen by the admin, who can see who has answered, and a
 reminder would have to name the group's time again. The record kept when a
 term settles says "no-offer, then invited (AGI Strategy)", with the run.
 
+### Asking for a different group
+
+Somebody Send groups asked to accept their group can press "I’d like a
+different group" (on their page and in the email): the page
+`/applications/{term}/{course}/different-group` lists every other group of the
+course that still meets, each with its day and time, its name and campus and
+its places left (the placing board's count against its size; a full group
+says "Full" and can still be ticked), an optional line, and "Send my ask".
+The ask is a request of the move kind in `courseRequests` with one field of
+its own, `change.tickedGroupIds`, and no group to move to until somebody
+decides it (`normalizeGroupAsk`; no reader of ordinary requests to change
+group ever reads one). Asking accepts nothing, moves nothing and emails
+nobody; while it is open the person's page says so, with no day to answer
+by, and under that sentence keeps "Accept this group" and "Decline" (each as
+it always is, drawn at the secondary weight) and no way to ask again. Their
+own accept or decline closes it in the same write. Pressed at the same
+moment as the lead's Move or Write back, whichever write lands first stands
+and the other re-reads in its own transaction: a decision on an ask that has
+closed is refused with nothing written and nobody emailed; an accept after
+a move to the group they asked for changes nothing and the page shows the
+move; a decline after that move is refused in the sentence that names the
+course page's leave (and while the move holds the run, in "We could not
+record that. Try again in a moment."); an accept or a decline after Write
+back goes on, and the ask stays declined.
+
+An ask is open (`groupAskIsOpen`, the one predicate every reader asks) only
+while it waits, the person still sits asked in the group they asked from, and
+they asked no earlier than the seat was last told its group: taken off or
+left, put back and sent their group again, an old ask is over with no write.
+A staff move of the seat to another group (the People tab's move, a move on
+the allocation board before term or mid-term) closes an open ask in its own
+write, withdrawn by whoever moved them, so a move away and back never brings
+it back. With no other group of the course still meeting, the page shows
+nothing to ask and their own page offers no way there.
+
+It waits under Needs you on the intake's Offers view (the Group pill reads
+"Asked to move", from the group they were given), and "Decide" opens it in
+place, for an admin or the intake's lead. "Move to {group} and email {first}"
+moves the seat through the staff move's writer from the week its rule gives
+and settles their answer for that group (at the instant the ask is decided),
+holding Send groups' press lock until its one email to the person is done.
+Only once that email is told (handed over, held, or stopped by the
+do-not-email list, as Send groups records it) is the seat stamped told for the
+new group, with a new told moment only while none of their sessions there has
+begun (so the next Send groups names them to that group's facilitators, and
+Late is never measured from after a session they were due at). An email that
+did not go leaves the seat told about the group they left: the next Send
+groups sends them "You’ve moved" about the group they are in, and tells both
+groups' facilitators. The decision says which, in the chase dialogs' words.
+A group at or past its size asks the placing board's warning first. "Write
+back" declines the ask with the decider's words and emails the person; they
+keep their group, still asked to accept it by the same day. Neither goes before the
+intake's test of the two emails (`emailTests["different-group"]`). "Remind
+everyone" leaves out anybody with an ask open, and removing an empty group
+keeps a group an ask ticked. Held by `tests/intake-group-ask.test.mjs`.
+
+### Chasing a group answer
+
+Somebody who accepted their place before groups were made and has not
+answered the group email KEEPS THE PLACE: nothing lapses, nothing is sent by
+itself, and nobody is moved or ended by a job. One fact says who waits
+(`waitsForGroupAnswer`, `decide/groupWaiting.ts`): Send groups asked them
+(`groupAnswerStateOf` says "asked": an offer said yes to and still held, a
+learner's seat active, in a group, told, with a day to answer by and no
+acceptance) and no ask of theirs for a different group is open, asked only
+through the asks' own helpers (`openGroupAsksOn`, `openOwnAskIn`). A place
+given by hand, an invitation, a facilitator's own seat, a declined or ended
+place and an accepted group never wait.
+
+On the intake's Offers view their row reads Place "Accepted" over "Place
+kept", and Group "Emailed, no answer" with, once the day to answer by has
+passed, "{n} days past the day to answer" said strongly above the group's
+line (counted from that day, never from the group email; a third line of the
+pill, drawn by the Offers table alone). Past the day, Needs you
+says "{name} hasn’t answered about their group, {n} days past the date" over
+"Told {day}. The answer was due {day}." with one button, Remind: there is no
+more time and no withdrawal, since they keep the place. After three
+reminders the line says so, with no button. Somebody moved on the board
+since they were told keeps the line, with "They were moved since they were
+told. Send groups tells them first." in place of when they were told, and
+no button.
+
+Remind (the offer's route, `decide/remind`, with `about: "group"`; the same
+press on the same person, so the same gates and the same answer) sends the
+group email again, written by the press's own composer from the facts the
+press writes it from (`groupAnswerFactsOf`, exported by the press's plan for
+both), with the group they are in now and the day on their seat, kept even
+when it has passed, and the approved line above it: "A reminder: we haven’t
+had your answer yet." Their own page drops "Please answer by" once the day
+has passed; the reminder keeps it, as sent. It is logged `group-reminder`
+(transactional), goes from the site's own sender, and writes NOTHING on the
+seat: no told moment, no told group, so Late stays measured from the first
+telling and an ask made after it is open. At most three for one group email,
+counted on its own record, `courseNudges/groupremind__{run}__{uid}__t{told}`
+(`src/lib/firestore/groupReminders.ts`, kind `group-remind-by-hand`, the
+offer's record's shape with no more time; `told` is the moment the group
+email went, so a later telling has its own count), claimed in the
+transaction before the email goes, the person asked again before the send;
+an email that did not go gives its claim back and is not counted, and the
+press says so in the decision panel's words. Refused while the intake's week
+1 has no day, while an ask for a different group is open, while they were
+moved since they were told (`movedSinceTold`: the reminder would name a
+group nobody has told them of; the next Send groups tells them "You’ve
+moved", which is a new group email with a new told moment, so a fresh count
+of three starts then, as it does for any new telling), and while the run's
+last test of the group email was not of its words as they are now (the
+reminder is that email with one line above it, so that test covers it, as
+the Accepted email's covers an offer's reminder). An admin or the intake's
+lead, never on their own application; view-as refused first.
+
+That test is never out of reach. The Remind's dialog says so and offers
+"Send me a test" (`about: "group", test: true` on the same route): the
+reminder exactly as it would go to that person, marked "[TEST]" in its
+subject and logged `course-test`, to the address on the presser's own
+session alone, asked as the reminder is asked less the test and the claim.
+One that reached the presser records the group email's words as tested BY
+MERGE on the run's Send groups test record (`answerWording` only, with the
+record's kind and run; who tested Send groups' emails, when, and their
+wording stay), and Remind is offered. And a Send groups test that sends no
+group email (only "You’ve moved", a facilitator's, "Who has joined" or
+"left") KEEPS the record's earlier test of the group email while that still
+matches its words (`recordPublishTest` reads the record in a transaction and
+drops only a test of words since changed).
+
+"Remind everyone who hasn't answered" counts both: everybody waiting about
+their place and everybody waiting about their group, by the same hours from
+the email log (one range read for both, `emailLogOnce`, only when somebody
+could be reminded), each kind's own cap of three, an ask open left out,
+somebody moved since they were told left out ("{n} was moved since they were
+told"), and only seats whose group is on the course, as the Offers view
+counts them. While the group email's test is not current every group answer
+is left out under a reason of its own ("{n} about their group, until you
+send yourself a test of the group email") and the press goes for everybody
+waiting about their place: it is never refused whole for that test. The
+Accepted email's test is asked only of a press that reaches somebody about
+their place. Needs you's line keeps its head and says under it "{n} about their
+place." and, when any, "{n} accepted early and haven’t answered about their
+group: they keep the place."; the dialog's list says "The group email" for
+what such a person was last sent, and the press sends each their own
+reminder through each kind's own claim. The records go with the person's
+account (deleted) and are unnamed for whoever pressed, as an offer's are.
+Held by `tests/intake-group-chase.test.mjs` and, for the email itself,
+`tests/intake-group-email.test.mjs`.
+
+### An offer that names a group
+
+On a course's own intake a decider may name one of the course's groups that
+still meet when offering a place: in the decide panel's "Offer a place", on
+each of Ready to send's rows, and with "Offer and send now". The choice lists
+each group by when it meets, with its places left: its size less its people
+(`groupCountOf`) less every offer that names it and is not answered yet
+(`openOffersByGroup` in `placing/size.ts`, the one function that counts them).
+An open offer is one of a group's places taken wherever places left are shown
+(the choice, the send's own count, the ask page, Needs you's decision and the
+placing board's "{n} places left" and its over), and never one of its people.
+Going over asks and never refuses; when the intake's places and the group's
+would both go over, the one question says both and one yes sends past both.
+"Send n now" asks the same way, with a line for each group its ticked rows
+would take past its size, and its yes sends them all. Ready to send's
+"Preview email" on a row that names a group shows that row's email, the one
+that will go.
+
+Naming a group is optional until the day the intake's groups go out, and
+required from then on: a place with no group is refused in the words that
+already say so. A place that names a group promises no day, so it is never
+asked that day; it is asked week 1, the day to reply by, that the group still
+meets and that its first session can be dated. The group is kept as it went,
+on the decision (`groupId`), on the send's entry and on the person's result
+(`group`: its name, when it meets, where, and the day of its first session),
+and the chases keep on the send's entry the group as they last said it.
+
+Its email is the Accepted email's second form: the group's box, the day to
+answer by, and three choices that open the person's page, "Accept my place
+and this group", "I’d like a different group" and "Decline". The test of the
+Accepted email sends both forms, and its fingerprint covers both. The decide
+panel's confirm shows the email that names the chosen group.
+
+The person's page draws the group as the offer named it, with no
+facilitator's name until they accept. "Accept my place and this group" (the
+reply route, with the group's id) writes the reply, seats them in that group
+through the one writer of a first placement, and stamps the seat told and
+settled, all in one transaction that reads the seat and reads Send groups'
+press lock (a press under way refuses it, nothing written); it emails nobody,
+Send groups then owes them nothing, and "Who has joined" names them at the
+next press. "I’d like a different group" only opens the ask page, with the
+offer's own lines ("Sending this accepts your place") and "Your offer" as the
+way back; opening it writes nothing, so somebody who leaves it still holds an
+unanswered offer. Its "Send my ask" accepts the place in one transaction with
+the ask: the reply, the seat in the offered group told and asked (by the
+offer's day to answer by or, for an offer that asked for none, by the day of
+the group's first session, passed or not), the group's count and the ask,
+the seat told and the ask made at one instant (`readOfferSeat` and
+`writeOfferSeat` in `apply/groupAskStore.ts`, which the yes uses too). It is
+refused, with nothing written, while a press is under way and when the offer
+was withdrawn or answered or its group closed since the page loaded. The
+reply route takes no "different group". "Decline" is as for any place. A group that has closed since is said on the page as it loads, in
+place of the box and the choices, and Decline still gives the place back.
+
+Remind, Give more time and sending the email again each send the offer again
+with its group AS IT IS NOW (read live at the send, `chaseGroupNow`, and kept
+on the send's entry, `keepGroupOnSend`), never asked a promised day; each is
+refused once the group has closed. The person's page draws the live group too,
+so a group whose day, time, room or campus changed is never said as it was. Withdraw is as for any offer, refused once
+they are seated. The Offers view's Group pill reads "Emailed, no answer" over
+the group the send named until they answer, and from the seat after.
+A group nobody is in that unanswered offers name is not empty: it stops no
+Send groups, and the board's foot says how many offers wait for an answer in
+it. It cannot be closed (and so not removed) while such an offer names it: the
+archive refuses, saying how many, to wait for their answers or withdraw them.
+Removing an empty group keeps a group an offer or a decision ever named.
+Held by `tests/intake-offer-with-a-group.test.mjs`.
+
 ### The page
 
 "Offer freed places" (`.../programmes/[programmeId]/applications/freed-places`),
@@ -3149,10 +3361,83 @@ not for it.
 stands, for the intake's deciders alone and never with their own application: a row a person, four pills in
 one order, Course review, Decision, Place and Group (`decide/offerStands.ts`, each worked out, never stored;
 the Group pill's "Timings by" is the day each person's own place promised them, `result.groupsBy`, never the
-course's day as it is now), the line under each name, "what needs you first" as its order, filters by each pill and a search by name, and
+course's day as it is now; once their seat is told, the pill names the group they are in now and its campus,
+"Emailed, no answer" while they were asked to accept it and have not, "Accepted" otherwise), the line under each name, "what needs you first" as its order, filters by each pill and a search by name, and
 the waiting list under it in its order (`waitingListOrder`). It writes nothing; a name and the waiting list's
 two buttons open the person's application. Its reviewer is sent to Review; anybody else, a view-as session, a
 combined form and a course joined by invitation are told there is no programme here.
+
+**The group email that takes an answer** (`src/lib/courses/sendGroups/answerEmail.ts`, chosen by `groupEmailFor`
+in `sendGroups/choose.ts`). When an intake's groups are sent, somebody whose place came from an offer that named no
+group, who said yes to it and who does not facilitate the group they sit in, is sent this email instead of "Your
+group": their group, when and where it meets (its room and campus, or "Online", never a link), its first session,
+the day to answer by, and three buttons ("Accept this group", "I’d like a different group",
+"Decline"), each a plain link to their own application page that records nothing when followed. It carries no note
+and no "Can you make this time?". A place given by hand, an accepted invitation, a facilitator in their own group,
+an incubator's people and every run no intake names are sent what they always were. The day to answer by is chosen
+in the Send groups dialog (shown only while the press would ask somebody, opened with the day the last such press
+kept on the intake, `intakeSettings.groupReplyBy`, while it is still to come), carried by the test and the press,
+refused when missing or gone, and written on each seat asked beside its told stamp (`courseEnrolments.groupReplyBy`).
+A seat with that day and no answer (`groupAcceptedAt`, `groupAcceptedGroupId`) is asked
+(`groupAnswerAsked`): its push says "Your group is ready" and opens the application page, and its group's
+facilitators are not told it has joined until the person accepts that group, when the next press tells them. Its
+words are fixed in code; the test to yourself sends one email of each kind a press would send, and a test counts for
+a press that asks somebody only when it was of this email's words too (`answerWording` on the test's record: a
+fingerprint of the email drawn from samples that carry every line it can say, its push and the page it opens). A test
+whose Email designs wording still stands but whose fingerprint of this email does not is said as a change of the
+site's own words (`site-stale`), never as one in Email designs. The email and its push name the course as the offer
+the person accepted named it (the intake's own name, `PlanIntake.courseName`). While no day is chosen, the dialog
+says to choose one and draws no email as the people's. A press refused because the run is held (another press, or a
+place given by hand with its email) says either, in Send groups' words.
+
+**The person's answer to their group** (`apply/groupAnswer.ts`, `apply/groupAnswerStore.ts`, the route
+`.../intakes/[intakeId]/application/group`, `GroupAnswer.tsx`). Their own application page (`ownApplicationPath`,
+the one address the email's buttons and push also lead to) reads their own seat: while it is asked
+(`groupAnswerStateOf`: an offer said yes to and still held, an active told seat in a group, a day to answer by and no
+answer) the page is "Your group is ready", with the group they are in NOW (a staff move while they are asked moves
+the question with them), its time, campus and room (or "Online", no link), its facilitators by the names they go by,
+the session it meets from, the day to answer by while it is to come, and three choices drawn by one component
+(`GroupAnswer`, which an offer naming a group reuses). "Accept this group" posts the group shown; one
+transaction writes `groupAcceptedAt` and `groupAcceptedGroupId` on their own seat and nothing else, emails nobody, and
+refuses a place given back or ended, a seat never asked or not told, and a group changed since the page was drawn;
+a second press is a quiet no-op, and the day having passed refuses nothing. Once accepted the card says when, keeps
+the box, and offers no choice: leaving is the course page's Leave. An acceptance counts whether or not the seat holds
+a day (`groupAcceptedIs`), and the Group pill is green on any acceptance, a later staff move included. "I’d like a
+different group" is a link to `groupAskHref`. "Decline" is the reply route's "cannot": for an asked seat it gives the
+place back AND ends the seat in the same transaction (`withdrawn`, the day, no reason on the seat, the group kept as
+its record and its count down), refused while Send groups holds the run's press lock; nobody is emailed and no
+leaving survey goes, and they come off the course's mailing list. A seat whose group is accepted, or never asked,
+keeps the refusal with the way to Leave. Wherever the told stamp is cleared (taking off, putting back, a re-placing,
+an appointment, a session changed by its owner), and at every first email, the day and the answer go with it.
+
+**Who a group's people are named to** (`placementIsNamedTo` in `src/lib/firestore/courseEnrolments.ts`, and
+`placementWasNamedIn` for a group somebody has left). A told seat asked to accept its group that has not accepted
+it (waiting, asking for a different group, or declined) is REACHED AND COUNTED wherever a facilitator writes to or
+counts the group, and NAMED to staff of the intake alone: admins and the intake's lead (who does not facilitate the
+group), who see everybody on every page and in every download, Offers, People, the placing board, Needs you, the
+Attendance tab and its download, the group's attendance, the draw, the registers and the lead's week page. To the
+group's facilitators, co-facilitators, somebody given one of its sessions, a run's track lead and its other members
+it is nobody by name: not on the group page, Home, the register (so nobody but staff can mark them), the reading
+view, the review queues, the fill-in boxes, the roster, See who in the message picker or Remind, and no
+facilitators' email names them (Send groups' "no longer in your group", a staff move's, a visit's, joining online, a
+week excused). They hold a place, so the group email, a room notice, an update and a group's tag in the message
+picker reach them, and every button that emails counts them: the roster answers its facilitators how many it leaves
+out (`notAnsweredYet`) and how many a send reaches (`sendsTo`), never who. Wherever a count of the group is larger
+than the names beside it (the group page's people card, Home's Who's coming, the run home's panel, the roster card,
+the two composers, See who, the register's count of who its push emails), the line "2 more have been asked and
+haven’t answered yet." ("1 more has been asked and hasn’t answered yet.") sits beside it; with nobody named yet, the
+composers say "Nobody is in this group yet." and the line, and Send stays on. Somebody who declined is never counted
+or mentioned, and somebody taken off before accepting keeps the day they were asked to answer by, so is never shown
+to the group's facilitators as having left. Once they accept, or a move settles their ask, they are named as anybody
+is in every group they are in from then on, and if they leave later they are listed as having left; a staff move
+asks this of the seat before it moves, so somebody who accepted and is moved twice is told about to each group they
+leave. A move that settles an ask is the one acceptance that does not name them to the group it took them out of
+(told from the ask, `settledOutOfByAsk`): that group's emails say nothing and its register shows its facilitators no
+row for the weeks they were in it, while the lead's does. From week 2 on such a move tells the group joined in a
+People-tab move's own words, once (the marker "Who has joined" claims), whether or not the person's own email went.
+Somebody asked CAN name themselves to the group by their own act (a note they share with the group, a public
+comment on the course), and a note shared by somebody who later declines stays as anybody's does who leaves. A
+combined form's course never asks anybody, so nothing there changes.
 
 **Chasing an offer nobody has answered** (`decide/chase*.ts`, `decide/remind.ts`, `decide/moreTime.ts`,
 `decide/withdraw.ts`, `decide/offersChase.ts`). NOTHING LAPSES OR MOVES BY ITSELF: past the day to reply by, an
@@ -3510,7 +3795,8 @@ The head of an intake's applications names the early round once the deadline has
 {day}. Decisions by {day}." then, only while the intake takes rolling applications by the rule every head asks,
 `applicationsStandOf`, "Rolling: {n} since."), for its deciders, from the intake's dates and two counts
 (`intakes/review/earlyRound.ts`). Where one person's place and group stand, as the Offers view draws them, are two pure
-answers in `decide/offerStands.ts`; the group can only be "not told yet" until an offer can name one.
+answers in `decide/offerStands.ts`; the group is "not told yet" until their seat is told, then "Emailed, no answer"
+or "Accepted".
 
 **The older catalogue** (`listPublishedCourses`) never draws a run an intake names as a course's run
 (`runsNamedByAnIntake`, one read of the per-course terms, failing closed): an offer leaves such a run at Applications

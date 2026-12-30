@@ -29,6 +29,11 @@ export type Chased = { ok: true; emailed: boolean; why: string | null };
 export const reviewApiOf = (api: string) => api.replace(/\/(review|decide)$/, "") + "/review";
 
 export const pressRemind = (api: string, uid: string) => post<Chased & { reminders: number }>(`${decideApiOf(api)}/remind`, { uid });
+/** Remind one person of their GROUP answer: the same route, told which answer it chases. */
+export const pressGroupRemind = (api: string, uid: string) => post<Chased & { reminders: number }>(`${decideApiOf(api)}/remind`, { uid, about: "group" });
+/** "Send me a test" in that Remind's dialog: the same reminder to the presser alone; `emailed` says whether it reached them. */
+export const pressGroupRemindTest = (api: string, uid: string) =>
+  post<Chased & { reminders: number }>(`${decideApiOf(api)}/remind`, { uid, about: "group", test: true });
 export const pressMoreTime = (api: string, uid: string, replyBy: string) => post<Chased & { replyBy: string }>(`${decideApiOf(api)}/more-time`, { uid, replyBy });
 export const pressWithdraw = (api: string, uid: string, reason: string, message: string) =>
   post<Chased & { placeGivenBack: boolean }>(`${decideApiOf(api)}/withdraw`, { uid, reason, message });

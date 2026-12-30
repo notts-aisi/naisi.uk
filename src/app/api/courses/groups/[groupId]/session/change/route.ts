@@ -229,7 +229,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
     found && !found.archived && isNamedWithStanding(actor, "courseGroups.facilitatorUids", found.facilitatorUids),
   );
   const run = found ? await readRun(db, found.runId) : null;
-  const staffsRun = !isAdmin && !facilitates && run ? doesTrackLeadWork(await runStaffingOf(db, actor, run)) : false;
+  const staffing = !isAdmin && !facilitates && run ? await runStaffingOf(db, actor, run) : null;
+  const staffsRun = staffing ? doesTrackLeadWork(staffing) : false;
+  // The programme's lead who does not facilitate the group: staff of the intake, named everybody placed in it.
+  const leadsProgramme = staffing !== null && staffing.leadOf !== null;
   if (!isAdmin && !facilitates && !staffsRun) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -274,7 +277,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
 
     if (press.preview) {
       // The gate's answer and the session's week, as the register's loader takes them.
-      const gated = { isAdmin };
+      const gated = { isAdmin, leadsProgramme };
       const { weekNumber } = press;
       const before = resolveSessions(run, found);
       const after = resolveSessions(run, first.after);
@@ -292,7 +295,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
         reminderFacts(db, { run, group: found, before: first.session, after: weekSessionAfter(run, first, press.weekNumber), switches }),
         // Counted from the session's own rows alone, as this caller is shown
         // the register: nobody whose visit ended, or who left, is named.
-        loadRegisterMembers(db, run.id, found.id, { isAdmin: gated.isAdmin, role: actor.role }, weekNumber).then((roster) =>
+        loadRegisterMembers(db, run.id, found.id, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }, weekNumber).then((roster) =>
           saidFacts(db, register, new Set(roster.members.map((member) => member.uid))),
         ),
         // A change to one session tells that week's people (`updateEmailAudience`'s week).

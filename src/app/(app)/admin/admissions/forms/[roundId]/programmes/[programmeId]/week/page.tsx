@@ -83,7 +83,8 @@ export default async function LeadGroupWeekPage({
 
   const { run, group, viewer } = door;
   const now = new Date();
-  const model = await loadFacilitatorGroup(db, run, group, { isAdmin: viewer === "admin", actor: user }, now);
+  // The lead's door: staff of the intake, named everybody placed (`placementIsNamedTo`).
+  const model = await loadFacilitatorGroup(db, run, group, { isAdmin: viewer === "admin", staff: true, actor: user }, now);
   const week = await loadGroupWeek(db, { run, group, model, viewer, now });
   // Pathway, Written answer and Case for the same week, as the group's page draws them: a facilitator's own
   // pick and answer are the lead's and admins', so both are shown here, and feedback is given on the reading

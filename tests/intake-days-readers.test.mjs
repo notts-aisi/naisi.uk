@@ -227,6 +227,12 @@ const READERS = {
     why: "the days a place offered names, for the deciding pages, the email and the person's page",
     words: ["src/lib/applications/intakes/apply/offerDays.ts#offerPromise", "src/lib/applications/intakes/apply/offerDays.ts#placeByDay"],
   },
+  "src/lib/applications/intakes/decide/offerGroup.ts": {
+    days: ["week1"],
+    audience: "outside",
+    says: "a place that names a group says week 1 only when it is set (its email then says only that this is their group); every first send of one is refused without week 1 first (groupPlaceRefusalNow), a reminder or more time is not",
+    why: "the days a place that names a group is emailed with; the email is the person's",
+  },
   "src/lib/applications/intakes/decide/placeDays.ts": {
     days: ["groupsGoOutOn", "week1"],
     audience: "staff",
@@ -258,6 +264,12 @@ const READERS = {
     says: "a reminder names the days its place promised, through offerPromise; week 1 only when set",
     why: "the reminder of a place not answered yet",
     byString: "names the fields it reads off the offer (`Pick<..., \"groupsBy\" | \"week1\">`)",
+  },
+  "src/lib/applications/intakes/decide/groupRemind.ts": {
+    days: ["week1"],
+    audience: "staff",
+    says: "refuses a group reminder while week 1 has no day (weekOneFirst), in the sentence that says where to set it, since the group email names the first session",
+    why: "the reminder of a group answer, refused to the intake's lead or an admin",
   },
   "src/lib/applications/intakes/decide/chase.ts": {
     days: ["week1"],

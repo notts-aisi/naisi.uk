@@ -1,4 +1,6 @@
 import { SOCIETY_ADDRESS } from "@/lib/applications/intakes/apply/replyRules";
+/** A place that named a group that no longer meets, said on their page in place of the box and the choices. */
+export { OFFER_GROUP_GONE } from "@/lib/applications/intakes/apply/replyRules";
 import { OFFER_CONFIRMED_BY, OFFER_WELCOME } from "@/lib/applications/intakes/apply/outcome";
 
 /**
@@ -46,6 +48,27 @@ export const PLEASE_ANSWER_BY = "Please answer by";
 /** "You accepted your place on Thu 21 Jan." */
 export const acceptedOn = (label: string | null) => (label ? `You accepted your place on ${label}.` : "You accepted your place.");
 export const YOUR_PLACE = "Your place";
+
+// Their group, once Send groups asks them to accept it (the email says the same buttons)
+export { ACCEPT_THIS_GROUP, DIFFERENT_GROUP, GROUP_READY, OFFER_ACCEPT_PLACE_AND_GROUP } from "@/lib/applications/intakes/apply/outcome";
+/** "You accepted your place on {day}. This is when and where you’d meet.", the first sentence `acceptedOn`'s. */
+export const groupReadyLead = (label: string | null) => `${acceptedOn(label)} This is when and where you’d meet.`;
+/** "You accepted your group on {day}.", at the top of the card once they have. */
+export const acceptedGroupOn = (label: string | null) => (label ? `You accepted your group on ${label}.` : "You accepted your group.");
+/** Over the group a person's own yes to the offer that named it settled: "You accepted your place and {group} on {day}." */
+export const acceptedPlaceAndGroupOn = (group: string, label: string | null) =>
+  label ? `You accepted your place and ${group} on ${label}.` : `You accepted your place and ${group}.`;
+/** "Your group: {group}", over when it meets. */
+export const yourGroup = (name: string) => `Your group: ${name}`;
+export const YOUR_GROUP = "Your group";
+export const CAMPUS = "Campus";
+export const FACILITATOR = "Facilitator";
+export const FIRST_SESSION = "First session";
+/** The facilitators' names in a row: "Priya", "Priya and Sam", "Priya, Sam and Ola". */
+export const namesInARow = (names: readonly string[]) =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+export const DECLINING_GIVES_IT_BACK = "Declining gives it back.";
+export const GROUP_CHOICES_NOTE = `Asking for a different group doesn’t risk your place. ${DECLINING_GIVES_IT_BACK}`;
 
 // Giving the place back
 export const GIVE_BACK_TITLE = "Give your place back?";

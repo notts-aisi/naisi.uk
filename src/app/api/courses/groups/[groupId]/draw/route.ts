@@ -11,6 +11,7 @@ import {
   drawClosed,
   hidesOwnPick,
   openDrawGroup,
+  drawStaff,
   readDrawRoster,
   readGroupWeek,
   seesFacilitatorsOwnWork,
@@ -184,7 +185,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ groupId: string
   // ---- What may be given, to whom --------------------------------------------
   const now = new Date();
   const [roster, week] = await Promise.all([
-    readDrawRoster(db, group.runId, group, { isAdmin: gate.isAdmin }, now),
+    readDrawRoster(db, group.runId, group, { isAdmin: gate.isAdmin, staff: drawStaff(gate) }, now),
     readGroupWeek(db, group.runId, groupId, weekNumber),
   ]);
   if (!roster) return NextResponse.json({ error: "That group isn’t on this programme." }, { status: 404 });

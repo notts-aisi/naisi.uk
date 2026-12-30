@@ -235,7 +235,8 @@ export async function readCertificatesContext(
     return account ? standingUserOf(uid, account) : null;
   };
 
-  const listed = listGroups(records, { isAdmin: viewer === "admin" }, now, weeksOf(records));
+  // The lead's and admins' Certificates: staff of the intake, named everybody placed (`placementIsNamedTo`).
+  const listed = listGroups(records, { isAdmin: viewer === "admin", staff: true }, now, weeksOf(records));
   for (const entry of listed) {
     for (const { row } of entry.people) {
       if (recordOf(row, finishing, end)?.finished !== true) continue;

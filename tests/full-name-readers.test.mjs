@@ -577,7 +577,7 @@ const READERS = new Map([
   ["src/app/api/courses/groups/[groupId]/attendance/route.ts", {
     who: "rule",
     proof: [
-      "loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, role: actor.role })",
+      "loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role })",
       'displayName: nameForViewer(actor, accountNamesOf(runRecords?.accounts.get(leaver.uid) ?? {}), "NAISI member"),',
     ],
     why: "the register: its rows and the people who left the group, each named for the session reading it, behind the register's own gate",

@@ -152,6 +152,11 @@ export type IntakeApplicationDoc = {
    */
   replyWasGiven: boolean;
   /**
+   * True only when the stored `result` names a group that cannot be read (`result.group` is then null, failing
+   * closed): the person's page says that group no longer meets, with Decline alone. Never stored; absent otherwise.
+   */
+  resultGroupUnreadable?: true;
+  /**
    * The admin whose account made this a second place in the term: on an invitation, the one mark that lets it be
    * accepted beside a place already held; on a place staff ended and an admin put back beside another
    * (`src/lib/courses/takeOff/placeEnded.ts`), that it is one. (A place sent as a second place is marked on its send.)

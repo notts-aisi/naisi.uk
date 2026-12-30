@@ -16,6 +16,8 @@ import type { PreviewEmail, PreviewKind, PublishPreview } from "@/lib/courses/ge
 import { fullNameOfUser } from "@/lib/courses/programmeLead";
 import { PUBLISH_ADMIN_ONLY } from "@/lib/courses/publishWords";
 import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
+import { readIntakeSend } from "@/lib/courses/sendGroups/intake";
+import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { normalizeCourseApplication, rowIsServedTo } from "@/lib/firestore/courseApplications";
@@ -94,7 +96,20 @@ async function drawn(
   };
 }
 
-export async function GET(_req: Request, ctx: Ctx) {
+/** Each kind of people's email in the order a press first sends one, who gets it, and the first one drawn from its own sender. */
+async function kindsOf(people: readonly PlannedPerson[], fullName: (uid: string, fallback: string) => string): Promise<NonNullable<PublishPreview["kinds"]>> {
+  const order: PlannedPerson["chosen"][] = [];
+  for (const person of people) if (!order.includes(person.chosen)) order.push(person.chosen);
+  return Promise.all(
+    order.map(async (kind) => {
+      const of = people.filter((person) => person.chosen === kind);
+      const first = of.find((person) => person.email) ?? null;
+      return { kind, names: namesOf(of, fullName), email: await drawn(first, first?.fromName, fullName) };
+    }),
+  );
+}
+
+export async function GET(req: Request, ctx: Ctx) {
   const { runId } = await ctx.params;
 
   const actor = await getCurrentUser();
@@ -126,10 +141,16 @@ export async function GET(_req: Request, ctx: Ctx) {
     accepted.filter((a) => a.fromForm !== null),
     await readGroupSessions(db, runId),
   );
+  // On a run an intake names, its placing board's facts for this caller, as the press reads them.
+  const intake = await readIntakeSend(db, actor, runId);
+  // The day the group email that takes an answer is drawn with: the one the dialog holds, when it holds one.
+  const day = new URL(req.url).searchParams.get("replyBy");
   const plan = await loadPublishPlan(db, run, {
     accepted,
     adminOnly: served.length < rows.length,
     formPlaces,
+    intake,
+    groupReplyBy: day && isValidDateKey(day) ? day : null,
   });
   if (plan.adminOnly) return NextResponse.json({ error: PUBLISH_ADMIN_ONLY }, { status: 403 });
 
@@ -164,7 +185,8 @@ export async function GET(_req: Request, ctx: Ctx) {
     people: {
       emails: batch.people.length,
       names: namesOf(batch.people, fullName),
-      email: await drawn(person, plan.templates.allocated.fromName, fullName),
+      // From the sender of its own wording, as a press sends it.
+      email: await drawn(person, person?.fromName, fullName),
     },
     moved: {
       emails: batch.moved.length,
@@ -193,13 +215,15 @@ export async function GET(_req: Request, ctx: Ctx) {
       email: await drawn(left, plan.templates.facilitating.fromName, fullName),
     },
     noted: namesOf(notedPeople, fullName),
-    notedEmail: await drawn(notedFirst, plan.templates.allocated.fromName, fullName),
+    notedEmail: await drawn(notedFirst, notedFirst?.fromName, fullName),
     push: {
       configured,
       names: configured ? batch.people.filter((candidate) => pushOn(candidate.uid)).map((candidate) => fullName(candidate.uid, candidate.name)) : [],
     },
     notesNeeded: plan.notesNeeded,
     refusals: plan.refusals,
+    // On a run an intake names, one of each kind of email a press would tell people their group with, and who gets it.
+    ...(plan.intake ? { kinds: await kindsOf(batch.people, fullName) } : {}),
   };
   return NextResponse.json(preview);
 }

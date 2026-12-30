@@ -376,6 +376,11 @@ const READERS = {
     kinds: ["now"],
     why: "who holds a seat in a group now, for places given back: a count of the group as it is, never a week of anybody's",
   },
+  // ADDED (December 2026): a group answer's reminder is refused once the group has no session left.
+  "lib/applications/intakes/decide/groupRemind.ts": {
+    kinds: ["now"],
+    why: "a reminder of somebody's group answer is about the group their place names now (the group Send groups asked them to accept); it resolves that group's sessions only to refuse a reminder once none is left, and reads no week's mark, due session or register",
+  },
   "lib/courses/allocationPublish.ts": {
     kinds: ["week", "now"],
     why: "Publish tells people the group they are in now, and its facilitators who is in it now; \"You’ve moved\" names the next session of that group they are due at (`groupForWeek`), so a move made mid-term on the board never names a week still spent in the old group, nor a week visiting another group",
@@ -629,12 +634,18 @@ describe("the tree: every reader of a week's group says which group it means", (
     assert.deepEqual(defining, ["lib/firestore/courseEnrolments.ts"]);
   });
 
-  test("two things call the writer: the staff move's save and a move made mid-term on the board, each behind its one route (the save also behind an admin's approval of the person's own request, itself behind one route); no page, no job, nothing else", () => {
+  // CHANGED ON PURPOSE (asking for a different group): a third caller, the move to a group somebody asked for, behind its one route.
+  test("three things call the writer: the staff move's save, a move made mid-term on the board, and a move to a group somebody asked for, each behind its one route (the save also behind an admin's approval of the person's own request, itself behind one route); no page, no job, nothing else", () => {
     const calling = files
       .filter(([file, code]) => file !== "lib/courses/moveFromWeek.ts" && /\bmoveFromWeek\s*(?:<[^>]*>)?\s*\(/.test(code))
       .map(([file]) => file)
       .sort();
-    assert.deepEqual(calling, ["lib/courses/staffMove/board.ts", "lib/courses/staffMove/save.ts"]);
+    assert.deepEqual(calling, ["lib/applications/intakes/decide/groupAsks.ts", "lib/courses/staffMove/board.ts", "lib/courses/staffMove/save.ts"]);
+    // The move to a group somebody asked for is reached from its one route alone.
+    const deciding = files
+      .filter(([file, code]) => file !== "lib/applications/intakes/decide/groupAsks.ts" && /\bdecideGroupAsk\s*\(/.test(code))
+      .map(([file]) => file);
+    assert.deepEqual(deciding, ["app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/different-group/route.ts"]);
     // And each save is reached from one route alone.
     const reaching = files
       .filter(([file, code]) => file !== "lib/courses/staffMove/save.ts" && /\bsaveMove\s*\(/.test(code))
@@ -707,6 +718,7 @@ const RECORD_READERS = {
   "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts": { kind: "writes", why: "taking somebody off the run ends their visits with the place: it reads them to take their words off the hosts' registers and to keep them as the visits they had when removed" },
   "lib/courses/leaveRun.ts": { kind: "writes", why: "leaving the run takes a person's own words off the registers of the sessions their visits are to, read from the place as it is written" },
   "lib/courses/joiningOnline/gone.ts": { kind: "writes", why: "takes somebody's word that they are joining online off the hosts' registers of the visits a leaving or a removal hands it" },
+  "lib/applications/intakes/apply/replyStore.ts": { kind: "writes", why: "a decline of the group somebody was asked to accept ends their seat as their own leave does: it hands the seat's visits, as stored, to the rule that takes their own words that they are joining online off the hosts' registers" },
   "lib/courses/groupFacilitators.ts": { kind: "writes", why: "making somebody a group's facilitator rewrites their place (its visits and record deleted), and first takes their words that they are joining online off the hosts' registers of the visits as stored" },
   "lib/courses/moveFromWeek.ts": { kind: "writes", why: "the one writer of a move from a week: it rewrites the record of groups by week and keeps the visits that still stand in the same write" },
   "lib/courses/registerCorrection/column.ts": { kind: "writes", why: "a corrected column that moves lines to another session ends a visit to it, writing the place without that week's visit" },
@@ -720,6 +732,7 @@ const RECORD_READERS = {
   "lib/courses/weekCopy.ts": { kind: "elsewhere", why: "the copy of a week somebody works in, the group their record says they belonged to that week" },
   "lib/courses/groupResolve.ts": { kind: "elsewhere", why: "the calendars of the groups a person's record names, read to date the weeks they spent in each" },
   "lib/courses/groupArchive/read.ts": { kind: "elsewhere", why: "whether a group may be archived: places whose visits are to it still hold a week in it" },
+  "lib/applications/intakes/apply/groupAskStore.ts": { kind: "elsewhere", why: "an ask for a different group keeps the place's record of groups by week as it read when they asked, written on the ask and read nowhere for a week" },
   "lib/courses/moveRequest/standing.ts": { kind: "elsewhere", why: "whether a person's own request to change group for good still stands, read off the record a move leaves" },
   "lib/courses/staffMove/plan.ts": { kind: "elsewhere", why: "the visits still to come that a staff move names in its words, and the line label for them" },
   "lib/courses/visit/card.ts": { kind: "elsewhere", why: "the visitor's own cards: each visit they have, the group they stay in that week and their next session back" },

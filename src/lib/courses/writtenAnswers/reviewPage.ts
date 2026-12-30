@@ -4,6 +4,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
 import {
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsShownTo,
   type CourseEnrolmentDoc,
 } from "@/lib/firestore/courseEnrolments";
@@ -173,7 +174,7 @@ export type ReviewPageModel = {
 function ownersOf(
   enrolments: readonly CourseEnrolmentDoc[],
   liveGroups: readonly CourseGroupDoc[],
-  viewer: { isAdmin: boolean },
+  viewer: { isAdmin: boolean; isLead: boolean },
 ): OwnerFacts[] {
   const live = new Set(liveGroups.map((group) => group.id));
   return enrolments
@@ -183,7 +184,9 @@ function ownersOf(
         (enrolment.status === "active" || enrolment.status === "completed") &&
         enrolment.groupId !== null &&
         live.has(enrolment.groupId) &&
-        placementIsShownTo(enrolment, viewer),
+        placementIsShownTo(enrolment, viewer) &&
+        // Asked to accept their group and not answered: named to the lead and admins alone.
+        placementIsNamedTo(enrolment, { staff: viewer.isAdmin || viewer.isLead }),
     )
     .map((enrolment) => ({ uid: enrolment.uid, placedGroupId: enrolment.groupId }));
 }
@@ -228,7 +231,7 @@ export async function loadWrittenReview(
     runProgrammeOf(db, run.id).catch(() => null),
   ]);
   const enrolments = enrolSnap.docs.map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {}));
-  const owners = ownersOf(enrolments, liveGroups, { isAdmin: facts.isAdmin });
+  const owners = ownersOf(enrolments, liveGroups, { isAdmin: facts.isAdmin, isLead: facts.isLead });
   const people = reviewableIn(actor, facts, group, owners, liveGroups);
   const dayBeforeTime = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}).dayBeforeDueTime : null;
 

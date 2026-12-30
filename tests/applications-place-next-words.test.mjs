@@ -852,8 +852,19 @@ describe("the email Publish sends an incubator's people names no group either", 
     // place is in the group they facilitate); the choice between the two
     // emails is still made here, by the kind alone.
     // (Since 29 October 2026 a note of our own may go above it: the choice
-    // of email is still this one line, and the note is added after it.)
-    assert.ok(plan.includes("const written = incubator ? writeIncubatorStart(group, name) : writePlacement(group, name, row.uid);"));
+    // of email is still made once, and the note is added after it.)
+    // Since December 2026 the choice is the one choosing function, asked once
+    // for each person (`groupEmailFor`, src/lib/courses/sendGroups/choose.ts);
+    // the plan writes what it names.
+    // CHANGED ON PURPOSE: the choice now also has a third answer, the group
+    // email that takes an answer, for somebody on an intake's run who accepted
+    // an offer that named no group. The incubator's is still asked first, by
+    // the kind alone, so an incubator's people are never sent anything else.
+    assert.ok(plan.includes("const chosen = groupEmailFor({ uid: row.uid, incubator, intake: askedOf,"), "the plan asks the one choice");
+    assert.ok(plan.includes('case "placed-in-a-group": return { email: writePlacement(group, name, uid), fromName: inAGroup.fromName };'));
+    assert.ok(plan.includes('case "placed-on-an-incubator": return { email: writeIncubatorStart(group, name), fromName: onAnIncubator.fromName };'));
+    const choice = codeOf("lib", "courses", "sendGroups", "choose.ts");
+    assert.ok(choice.includes('if (ask.incubator) return "placed-on-an-incubator";'), "an incubator's people are chosen by the kind alone, first");
     const route = codeOf("app", "api", "courses", "runs", "[runId]", "allocation", "publish", "route.ts");
     assert.ok(route.includes("body: plan.incubator ? `${run.courseTitle}: the details are in your email.` :"), "the push to an incubator's people");
   });

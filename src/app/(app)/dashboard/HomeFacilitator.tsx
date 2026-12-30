@@ -30,6 +30,7 @@ import {
   homeRoomLine,
   homeTicketHeading,
   leftLine,
+  notAnsweredYetLine,
   openGroupWords,
   sayHelloLine,
   takeRegisterLine,
@@ -552,6 +553,8 @@ export default function HomeFacilitator({ given, invite, entry: first, comingUp,
                       {known.notYetTold ? NAMES_WHEN_GROUPS_GO_OUT : NOBODY_IN_GROUP}
                     </p>
                   )}
+                  {/* Somebody asked to accept the group who has not answered: counted, never named. */}
+                  {known.notAnsweredYet ? <p className={facilitator.beforeLine}>{notAnsweredYetLine(known.notAnsweredYet)}</p> : null}
                 </section>
               )}
 

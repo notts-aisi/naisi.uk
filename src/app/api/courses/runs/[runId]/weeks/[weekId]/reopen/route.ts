@@ -64,7 +64,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   const run = await readRunForWork(db, runId);
   const liveGroups = run ? await liveGroupsOf(db, runId) : [];
   const facts = await reviewerFactsOf(db, actor, runId);
-  const owner = run ? await ownerFactsOf(db, runId, uid, liveGroups, { isAdmin: facts.isAdmin }) : null;
+  const owner = run ? await ownerFactsOf(db, runId, uid, liveGroups, facts) : null;
   const role = owner ? writtenReviewRole(actor, facts, owner, liveGroups) : null;
   if (!run || !owner || !role?.mayReview) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 

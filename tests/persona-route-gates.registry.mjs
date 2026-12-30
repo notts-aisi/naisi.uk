@@ -1077,6 +1077,20 @@ export const ROUTES = {
         "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is admitted. The body (which answer) is checked before any document is read, so an empty one is a 400 for every session that gets past the gate, and nothing is read or written.",
     },
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group": {
+    POST: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is admitted. The body (accept, and the group the page showed) is checked before any document is read, so an empty one is a 400 for every session that gets past the gate, and nothing is read or written. Only the session's own seat is ever written: nobody answers for anybody else.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group/ask": {
+    POST: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is admitted. The body (the groups ticked, and an optional line) is checked before any document is read, so an empty one is a 400 for every session that gets past the gate, and nothing is read or written. Only the session's own ask is ever written: nobody asks for anybody else.",
+    },
+  },
   "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking": {
     PUT: {
       expect: signedIn(400, { rejected: 403 }),
@@ -1536,7 +1550,15 @@ export const ROUTES = {
     POST: {
       expect: signedIn(400),
       why:
-        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-offer-chase.test.mjs.",
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-offer-chase.test.mjs, and with `about: \"group\"` (a reminder of their group answer, answered with the same fields) by tests/intake-group-chase.test.mjs. A body that names any other `about`, or a `test` that is not `true` beside `about: \"group\"`, is the same 400 before anything is read; `test: true` (\"Send me a test\" in a group Remind's dialog, and in Remind everyone's) is asked of the same deciders, answers the same fields, and is executed by tests/intake-group-chase.test.mjs too. For the deciders, past the body: a group Remind once their group has no session left, and a test asked by an account with no address of its own, are 409 in their own words (each beside the other 409s, after the body and the gate, so no cell here moves).",
+    },
+  },
+  // ADDED (December 2026): an ask for a different group, decided.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/different-group": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then anybody below the lead's bar (403), then the intake's deciders alone, from the term; the real answers are executed by tests/intake-group-ask.test.mjs.",
     },
   },
   // ADDED (December 2026): chasing an offer nobody has answered.
@@ -1560,7 +1582,7 @@ export const ROUTES = {
     POST: {
       expect: signedIn(400),
       why:
-        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-offer-chase.test.mjs.",
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-offer-chase.test.mjs, and its group answers (left out with a reason while the group email's test is not current, never a 409 for it; the Accepted email's test asked only of a press that reaches somebody about their place) by tests/intake-group-chase.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
@@ -2587,11 +2609,13 @@ export const ROUTES = {
   "/api/audience/who": {
     POST: {
       expect: approvedOnly(200),
-      fields: ["people"],
+      fields: ["people", "notAnsweredYet"],
       why:
         "The names behind the picker's count, never an address or an account id: an empty body names nobody " +
         "to every approved account, and a tag the caller may not use refuses the whole request before a name " +
-        "is read.",
+        "is read. `notAnsweredYet` is how many of the people counted are not among the names, because they " +
+        "were asked to accept their group and have not answered and the caller is not staff of the course: a " +
+        "count naming nobody, present only while one is, nobody else's.",
     },
   },
   "/api/auth/google/callback": {
@@ -3353,6 +3377,24 @@ export const ROUTES = {
         "course approver who leads nothing, a group's facilitators and a run's track leads are refused like anybody else.",
     },
   },
+  "/api/courses/groups/[groupId]/remove": {
+    GET: {
+      expect: adminOnly(404),
+      why:
+        "Whether removing an intake's empty group would delete it, read as its Remove is pressed: who comes before the " +
+        "group is said to be there, as the archive's own question. An admin is admitted on the session and told the " +
+        "battery's id names no group; anybody else is asked whether they lead the programme naming the group's run, so an " +
+        "id that addresses nothing is one 403 for them. A signed-out caller is a 401. Reads only. The real answers are " +
+        "executed by tests/intake-send-groups.test.mjs.",
+    },
+    DELETE: {
+      expect: adminOnly(404),
+      why:
+        "Deleting an intake's empty group that has never met: view-as is refused first, then the session, then anybody but " +
+        "an admin, before anything is read. An admin meets a group that is not there, or one of a run no intake names, as " +
+        "not found. The real answers (every check, and every caller refused) are executed by tests/intake-send-groups.test.mjs.",
+    },
+  },
   "/api/courses/groups/[groupId]/facilitators": {
     POST: {
       expect: adminOnly(404),
@@ -3410,11 +3452,16 @@ export const ROUTES = {
   "/api/courses/groups/[groupId]/roster": {
     GET: {
       expect: signedIn(404),
-      fields: ["group", "facilitators", "members", "notYetTold"],
+      fields: ["group", "facilitators", "members", "notYetTold", "notAnsweredYet", "sendsTo"],
       why:
         "Session required, then the document is read and its own membership decides. The " +
         "battery's id addresses nothing, so every signed-in persona is told that the document " +
-        "is missing. A roster is read by the group's facilitators, its active members and admins.",
+        "is missing. A roster is read by the group's facilitators, its active members and admins. " +
+        "`notAnsweredYet` is how many people in the caller's own group its email and room notice reach " +
+        "who were asked to accept it and have not answered, a count naming nobody, present only for a " +
+        "facilitator of the group while one is: nobody else's. `sendsTo` is how many people a group email or " +
+        "room notice sent by the caller reaches, worked out as those routes work it out, never the sender, a " +
+        "count for a facilitator of the group and an admin alone: nobody else's.",
     },
   },
   "/api/courses/groups/[groupId]/meeting-link": {
@@ -3532,13 +3579,15 @@ export const ROUTES = {
   "/api/courses/groups/[groupId]/summary": {
     GET: {
       expect: adminOnly(404),
-      fields: ["groupId", "expected", "notYetTold", "toReview", "writtenToGive", "writtenWeeks", "writtenNext", "nextEmail", "leftRecently", "coFacilitators", "whosComing", "write", "explainer", "slips"],
+      fields: ["groupId", "expected", "notYetTold", "notAnsweredYet", "toReview", "writtenToGive", "writtenWeeks", "writtenNext", "nextEmail", "leftRecently", "coFacilitators", "whosComing", "write", "explainer", "slips"],
       why:
         "What a facilitator's Home says about their group, behind the group page's own gate: a live " +
         "facilitator of the group or an admin. A missing group and one that is not the caller's collapse " +
         "onto one 403 for a non-admin, and an admin is told the group is missing. `slips` (the week whose " +
         "pathways and cases are being handed out tonight) is worked out for a facilitator of the group " +
-        "alone, and is absent at any other time.",
+        "alone, and is absent at any other time. `notAnsweredYet` is how many in the caller's own group were " +
+        "asked to accept it and have not answered, a count naming nobody, present only while one is and never " +
+        "for an admin: nobody else's.",
     },
   },
   "/api/courses/groups/[groupId]/weeks/[weekId]": {
@@ -3631,7 +3680,8 @@ export const ROUTES = {
         "Session required (with an address on it to send the test to), then the run's staff decide " +
         "(its own track leads when it is there, the forms for the programme's lead) before the run " +
         "is answered for: everybody else is forbidden whether or not the run exists, and the admin " +
-        "is told the battery's id addresses nothing.",
+        "is told the battery's id addresses nothing. It reads an optional body (the day to answer a group " +
+        "by, which only a press that would ask somebody to accept their group needs).",
     },
   },
   "/api/courses/runs/[runId]/allocation/publish/notes": {
@@ -3659,11 +3709,13 @@ export const ROUTES = {
   "/api/courses/runs/[runId]/allocation/publish/preview": {
     GET: {
       expect: signedIn(404),
-      fields: ["incubator", "people", "moved", "moves", "facilitators", "joined", "left", "noted", "notedEmail", "push", "notesNeeded", "refusals"],
+      fields: ["incubator", "people", "moved", "moves", "facilitators", "joined", "left", "noted", "notedEmail", "push", "notesNeeded", "refusals", "kinds"],
       why:
         "Publish's two emails, for Publish's own page: session required, then the run is read and " +
         "Publish's own gate decides. The battery's id addresses nothing, so every signed-in persona " +
-        "is told the run is missing. It writes nothing.",
+        "is told the run is missing. It writes nothing. `kinds`, on a run an intake names only, is one email " +
+        "of each kind a press would tell people their group with and who gets it, for the caller who may press " +
+        "and nobody else.",
     },
   },
   "/api/courses/runs/[runId]/time-answer": {
@@ -7565,13 +7617,21 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess": { POST: bodyFirst("Then an admin alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   // ADDED (December 2026): chasing an offer nobody has answered.
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  // ADDED (December 2026): an ask for a different group, decided.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/different-group": { POST: bodyFirst("Then anybody below the lead's bar, then the intake's deciders alone, from the term.") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind": {
+    POST: bodyFirst(
+      "A body naming an answer other than the group's (`about`), or a test that is not `true` beside it, is the same 400. Then the intake's deciders alone, from the term, for a reminder and its test alike.",
+    ),
+  },
   // ADDED (December 2026): chasing an offer nobody has answered.
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   // ADDED (December 2026): chasing an offer nobody has answered.
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/withdraw": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   // ADDED (December 2026): chasing an offer nobody has answered.
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone": {
+    POST: bodyFirst("Then the intake's deciders alone, from the term; a press that reaches only group answers no longer asks the Accepted email's test, and one whose group email is untested leaves those people out rather than refusing."),
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       realDrive: {
@@ -8467,6 +8527,32 @@ export const REAL_ROUTES = {
       ...groupStaff("Reading the group's answers to a week's exercises", c(200, "Admitted, and week 1 is asked for: the group's answers, none here.")),
     },
   },
+  "/api/courses/groups/[groupId]/remove": {
+    GET: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Does not lead the programme naming the group's run: refused before the group is read for them."),
+        admin: c(404, "An admin is admitted to any group, and this run is no intake's: only an intake's empty group is removed here, so it is not found."),
+      },
+      theirs: {
+        lead: c(404, "Leads the programme that names the group's run, so admitted to ask, and the run is a combined form's, no intake's: not found."),
+        facilitator: c(403, "Facilitating the group gives no say in removing it: refused like anybody else."),
+        participant: c(403, "Holds a place in the run's other group and staffs nothing: refused."),
+      },
+    },
+    DELETE: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Only an admin deletes a group: refused on the session, before anything is read."),
+        admin: c(404, "An admin is admitted, and this run is no intake's: only an intake's empty group is deleted here, so it is not found. Nothing is written."),
+      },
+      theirs: {
+        lead: c(403, "The programme's lead never deletes a group: the board archives it for them through the archive route. Refused on the session."),
+        facilitator: c(403, "Facilitating the group gives no say in removing it: refused on the session."),
+        participant: c(403, "Holds a place and staffs nothing: refused on the session."),
+      },
+    },
+  },
   "/api/courses/groups/[groupId]/archive": {
     GET: {
       another: {
@@ -8807,7 +8893,7 @@ export const REAL_ROUTES = {
   "/api/courses/runs/[runId]/allocation/publish/test": {
     POST: runAdminPresses(
       "A test of Publish's emails",
-      c(ACTS, "Admitted, and it takes no body: it would send a test to the caller's own address."),
+      c(ACTS, "Admitted: an empty body asks for no day, so it would send a test to the caller's own address."),
     ),
   },
   "/api/courses/runs/[runId]/allocation/publish/notes": {

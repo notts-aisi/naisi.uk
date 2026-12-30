@@ -3,6 +3,10 @@ import { FieldValue, type DocumentReference, type Firestore, type Transaction } 
 import { buildFormPlaceRow, courseApplicationId, normalizeCourseApplication } from "@/lib/firestore/courseApplications";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
+import { courseRunChannel } from "@/lib/firestore/courses";
+import { unsubscribe } from "@/lib/firestore/subscriptions";
+import { onlineWordsGoWithVisitsIn } from "@/lib/courses/joiningOnline/gone";
+import { pressIsUnderWay, pressLockId } from "@/lib/courses/publishLock";
 import { HAND_OVER_AUDIT_KIND } from "../../handover/blocker";
 import { RUN_APPLICATIONS_COLLECTION, readRun, runRef, runStanding } from "../../handover/run";
 import { isId, own } from "../../keys";
@@ -11,9 +15,12 @@ import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeAppli
 import { normaliseIntakeSettings } from "../normalise";
 import { OFFER_MOVES_DRAFT_TO, offerOpening } from "../offerOpening";
 import { readerOf } from "./context";
+import { groupAnswerStateOf } from "./groupAnswer";
+import { closeOwnAsk, joinCourseListAfterOfferSeat, openOwnAskIn, readOfferSeat, writeOfferSeat, type OfferSeat } from "./groupAskStore";
+import type { GroupAskDoc } from "@/lib/firestore/courseMemberRequests";
 import { NO_SUCH_FORM } from "./model";
 import { normaliseIntakeApplication } from "./normalise";
-import { readReply, readResult, storedReplySaysAnswered, type ReplyAnswer } from "./outcome";
+import { readReply, readResult, storedReplySaysAnswered, storedResultNamesGroup, type ReplyAnswer } from "./outcome";
 import {
   COULD_NOT_RECORD_REPLY,
   DOES_NOT_FIT,
@@ -24,7 +31,9 @@ import {
   alreadyHoldsAPlace,
   holdsAPlace,
   PLACE_NOT_OPEN,
+  GROUP_CHANGED,
   decideReply,
+  type ReplyGroup,
 } from "./replyRules";
 import { ApplyRefusal, openContext, type Applicant } from "./store";
 import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
@@ -52,7 +61,43 @@ import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
  *    back). A person already in a group is refused, in a sentence that names
  *    the society's address and, for somebody told their group, the leave on
  *    their course's own page, and nothing is written: that leave tells their
- *    facilitators and sends its own note.
+ *    facilitators and sends its own note. ONE EXCEPTION: somebody Send groups
+ *    asked to accept their group, who has not (`groupAnswerStateOf`, "asked":
+ *    "Decline" on their group's card). Their "cannot" gives the place back
+ *    AND ends their seat in the same transaction, as their own leave ends it
+ *    (`withdrawn`, the day, no reason on the seat: theirs is on the reply;
+ *    the group and the told stamp kept as the seat's record; the group's
+ *    count down by one; the online words of any visit still to come gone),
+ *    and emails nobody: no email goes to their group's facilitators ("Who
+ *    has joined" waits for a yes), and the facilitators' own pages never
+ *    named them (`placementIsNamedTo`: a seat asked to accept its group and
+ *    not accepted is named to the lead and admins alone), so to them nobody
+ *    left; no leaving survey goes. An ask of theirs for a different group, open, is closed in
+ *    the same write.
+ *    After the commit, best effort, they come off the course's mailing list,
+ *    which Send groups put them on. Refused while Send groups is sending for
+ *    the run (its press lock, read in this transaction), with nothing written.
+ *    Their own application is ended by the reply itself: "cannot" is a place
+ *    given back wherever a place is counted (`holdsAPlace`), in this same
+ *    transaction as the seat.
+ *  - "coming" to a place that NAMES A GROUP (`group`, the group the page
+ *    showed: "Accept my place and this group") also SEATS THEM in that group,
+ *    settled, in this same transaction, through the one reader and writer of
+ *    a seat from an offer (`readOfferSeat`, `writeOfferSeat` in
+ *    `./groupAskStore.ts`, which their ask for a different group sent from the
+ *    offer uses too), the group's count up by one, never refused for its
+ *    size. The offer told them the group, so the seat is stamped told with it:
+ *    Send groups never sends them a first email, and "Who has joined" names
+ *    them to the group's facilitators at its next press. "I’d like a
+ *    different group" is NOT a reply: it opens the page that asks which
+ *    groups, and its send accepts the place (`recordGroupAsk`).
+ *    Refused, with nothing written: the group no longer meets, or the course
+ *    is not running (`OFFER_GROUP_GONE`); the place no longer on the run
+ *    (`PLACE_NOT_OPEN`); Send groups sending for the run (its press lock, read
+ *    in this transaction, as a decline reads it). A seat staff made before
+ *    they answered is left as it is, and the yes is the plain yes. After the
+ *    commit, best effort, they go on the course's mailing list, as Send
+ *    groups puts anybody it tells. Nothing is emailed.
  *  - "accepted" TAKES THE PLACE. The row is made the way the combined form's
  *    hand-over makes one (`buildFormPlaceRow`, from this intake, accepted),
  *    with the run's accepted count, and one line in the course log. A row
@@ -97,9 +142,11 @@ export async function recordIntakeReply(
   answer: ReplyAnswer,
   reason: string,
   now: Date,
+  /** A yes to a place that names a group: the group the page showed. */
+  group: ReplyGroup | null = null,
 ): Promise<RecordedReply> {
   if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(user.uid)) throw gone();
-  return db.runTransaction(async (tx: Transaction) => {
+  const recorded = await db.runTransaction(async (tx: Transaction): Promise<RecordedReply & { endedSeatOn: string | null; seatedOn: string | null }> => {
     const reader = readerOf(db, tx);
     const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: false, uid: user.uid });
     const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, user.uid));
@@ -119,7 +166,15 @@ export async function recordIntakeReply(
     if (application.via === "hand" && answer !== "cannot") throw new ApplyRefusal(409, DOES_NOT_FIT);
     const decision = decideReply(sent ? sent.outcome : null, existing, answer);
     if (decision.kind === "refuse") throw new ApplyRefusal(decision.status, decision.error);
-    if (decision.kind === "same") return { answer, changed: false };
+    if (decision.kind === "same") return { answer, changed: false, endedSeatOn: null, seatedOn: null };
+
+    // A PLACE THAT NAMES A GROUP takes its yes with the group the page showed; a place that names none takes no group.
+    // ONE EXCEPTION, THE SEAT WINS: somebody staff seated in another group before they answered takes the plain yes
+    // (their page offers the place alone), and a yes naming the offered group is then refused as a group changed.
+    const namesGroup = sent?.outcome === "accept" && storedResultNamesGroup(stored.result);
+    if (answer === "coming" && !namesGroup && group !== null) throw new ApplyRefusal(409, DOES_NOT_FIT);
+    if (group && sent?.group?.id !== group.id) throw new ApplyRefusal(409, GROUP_CHANGED);
+    let seatedElsewhere = false;
 
     // A SECOND PLACE IN A TERM IS AN ADMIN'S ALONE, wherever the place is taken: an invitation is accepted beside
     // another place only when an admin's own account made it one, or when the intake's settings say a place on it
@@ -143,18 +198,23 @@ export async function recordIntakeReply(
     // Everything the place needs is read before anything is written.
     const entry = ctx.entry;
     const runId = entry.runId && isId(entry.runId) ? entry.runId : null;
-    const moves = answer === "cannot" || answer === "accepted";
+    const moves = answer === "cannot" || answer === "accepted" || group !== null || (answer === "coming" && namesGroup);
     let rowRef: DocumentReference | null = null;
     let rowStatus: string | null = null;
     let rowIsOurs = false;
     let courseId = "";
+    // A decline of the group they were asked to accept: the seat it ends, its group's count, and the visits' words.
+    let ending: { seatRef: DocumentReference; groupRef: DocumentReference | null; selfEnrolled: boolean; wordsGo: () => void; ask: GroupAskDoc | null } | null = null;
     // The run is still a draft and this acceptance moves it on to Applications open.
     let opensRun = false;
+    // A yes to a place that names a group: the seat it makes, in that group, told by the offer (see the note at the top).
+    let seating: OfferSeat | null = null;
     if (moves && runId) {
       const runSnap = await reader.doc(runRef(db, runId));
       const run = runSnap.exists ? readRun(runSnap.id, runSnap.data()) : null;
       rowRef = db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(runId, user.uid));
-      const [rowSnap, seatSnap] = await reader.docs([rowRef, db.collection("courseEnrolments").doc(courseEnrolmentId(runId, user.uid))]);
+      const seatRef = db.collection("courseEnrolments").doc(courseEnrolmentId(runId, user.uid));
+      const [rowSnap, seatSnap] = await reader.docs([rowRef, seatRef]);
       if (rowSnap.exists) {
         const row = normalizeCourseApplication(rowSnap.id, rowSnap.data() ?? {});
         rowStatus = row.status;
@@ -168,10 +228,34 @@ export async function recordIntakeReply(
       if (answer === "cannot" && seatSnap.exists) {
         const seat = normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {});
         if (seat.uid === user.uid && seat.runId === runId && seat.role === "learner" && seat.status === "active") {
-          if (!placementIsTold(seat)) throw new ApplyRefusal(409, PLACEMENT_IN_HAND);
-          // Told: the member's own leave page is where a person in a group leaves, and the society's address is the other way.
-          throw new ApplyRefusal(409, inAGroup(entry.name), { leaveHref: `/learn/${encodeURIComponent(runId)}/leave` });
+          const told = placementIsTold(seat);
+          if (!told) throw new ApplyRefusal(409, PLACEMENT_IN_HAND);
+          // Told: the member's own leave page is where a person in a group leaves, and the society's address is the other
+          // way. Somebody who accepted their group, or was never asked to (a place by hand, an invitation), keeps that.
+          if (groupAnswerStateOf(application, { ...seat, told }) !== "asked") {
+            throw new ApplyRefusal(409, inAGroup(entry.name), { leaveHref: `/learn/${encodeURIComponent(runId)}/leave` });
+          }
+          // ASKED TO ACCEPT THEIR GROUP AND HAS NOT: "Decline" ends the seat with the place (see the note at the top),
+          // never while Send groups is sending for the run, which reads every seat it tells.
+          // An asked seat is always in a group (`groupAnswerStateOf`).
+          const groupRef = db.collection("courseGroups").doc(seat.groupId ?? "");
+          const [lockSnap, groupSnap] = await reader.docs([db.collection("courseNudges").doc(pressLockId(runId)), groupRef]);
+          if (pressIsUnderWay(lockSnap.exists ? lockSnap.data() : undefined, now.getTime())) throw new ApplyRefusal(409, COULD_NOT_RECORD_REPLY);
+          const wordsGo = run ? await onlineWordsGoWithVisitsIn(tx, db, { run: run.run, uid: user.uid, visits: seat.visits ?? [], now }) : () => {};
+          // An ask of theirs for a different group, open: closed in the same write, so nothing is left to decide.
+          const ask = await openOwnAskIn(reader, db, user.uid, runId, seat);
+          ending = { seatRef, groupRef: groupSnap.exists ? groupRef : null, selfEnrolled: seat.selfEnrolled === true, wordsGo, ask };
         }
+      }
+      if (answer === "coming" && namesGroup && seatSnap.exists) {
+        const seat = normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {});
+        seatedElsewhere = seat.uid === user.uid && seat.role === "learner" && seat.status === "active" && seat.groupId !== null && seat.groupId !== (sent?.group?.id ?? null);
+        if (group && seatedElsewhere) throw new ApplyRefusal(409, GROUP_CHANGED);
+      }
+      if (group) {
+        // The place was handed onto the run when it was sent: their row there, theirs and accepted, is the place. A seat
+        // staff made for them before they answered is left as it is (null): the yes is then the yes it always was.
+        seating = await readOfferSeat(reader, db, { runId, courseId: entry.courseId, termId, intakeId, uid: user.uid, groupId: group.id, now });
       }
       if (answer === "accepted") {
         const standing = runStanding(run, entry.courseId);
@@ -187,6 +271,7 @@ export async function recordIntakeReply(
     } else if (answer === "accepted") {
       throw new ApplyRefusal(409, noPlaceSentence("not-ready", entry.name));
     }
+    if (answer === "coming" && namesGroup && group === null && !seatedElsewhere) throw new ApplyRefusal(409, DOES_NOT_FIT);
 
     // An invitation ACCEPTED approves an account that is still waiting, in the name of whoever sent the invitation (an
     // admin, or this intake's lead, as they stand now). Read here with the rest, before the first write.
@@ -210,14 +295,30 @@ export async function recordIntakeReply(
     if (toApprove && approvedBy) approveWaiting(tx, toApprove, approvedBy);
 
     if (runId && rowRef) {
-      if (answer === "cannot" && rowIsOurs && rowStatus === "accepted") {
-        tx.update(rowRef, { status: "withdrawn", updatedAt: FieldValue.serverTimestamp() });
+      const closesRow = answer === "cannot" && rowIsOurs && rowStatus === "accepted";
+      if (closesRow) tx.update(rowRef, { status: "withdrawn", updatedAt: FieldValue.serverTimestamp() });
+      if (ending) {
+        // Their group's decline ends the seat as their own leave does (`leaveRun`): withdrawn, the day, no reason here.
+        tx.update(ending.seatRef, {
+          status: "withdrawn",
+          droppedOutAt: FieldValue.serverTimestamp(),
+          dropOutReason: null,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        if (ending.groupRef) tx.update(ending.groupRef, { memberCount: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() });
+        ending.wordsGo();
+        if (ending.ask) closeOwnAsk(tx, db, ending.ask, user.uid, now);
+      }
+      // The run's counts, in one write: the row closed, and a seat a member took themselves.
+      if (closesRow || ending?.selfEnrolled) {
         tx.update(runRef(db, runId), {
-          "applicationCounts.accepted": FieldValue.increment(-1),
-          "applicationCounts.withdrawn": FieldValue.increment(1),
+          ...(closesRow ? { "applicationCounts.accepted": FieldValue.increment(-1), "applicationCounts.withdrawn": FieldValue.increment(1) } : {}),
+          ...(ending?.selfEnrolled ? { enrolledCount: FieldValue.increment(-1) } : {}),
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
+      // THEIR SEAT IN THE GROUP THEIR OFFER NAMED, made by their own yes, told by that offer and settled.
+      if (seating) writeOfferSeat(tx, seating, user.uid, FieldValue.serverTimestamp(), null);
       if (answer === "accepted" && rowStatus !== null && opensRun) {
         // Their place is already on the run: the run still leaves draft, so they can read what they hold.
         tx.update(runRef(db, runId), { status: OFFER_MOVES_DRAFT_TO, updatedAt: FieldValue.serverTimestamp() });
@@ -250,8 +351,23 @@ export async function recordIntakeReply(
         });
       }
     }
-    return { answer, changed: true };
+    return { answer, changed: true, endedSeatOn: ending ? runId : null, seatedOn: seating ? runId : null };
   });
+  // Onto the course's mailing list, as Send groups puts everybody it tells their group: best effort, after the commit.
+  if (recorded.seatedOn) await joinCourseListAfterOfferSeat(db, user, recorded.seatedOn);
+  // Off the course's mailing list, which Send groups put them on: best effort, after the commit.
+  if (recorded.endedSeatOn && user.email) {
+    try {
+      await unsubscribe(db, {
+        email: user.email,
+        channel: courseRunChannel(recorded.endedSeatOn),
+        actor: { kind: "member", uid: user.uid, label: user.displayName?.trim() || "NAISI member" },
+      });
+    } catch (err) {
+      console.warn("[intake-apply] cohort unsubscribe after a group's decline failed", recorded.endedSeatOn, user.uid, err);
+    }
+  }
+  return { answer: recorded.answer, changed: recorded.changed };
 }
 
 /** What a failure that is not a refusal is told as. */

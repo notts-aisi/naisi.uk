@@ -3,10 +3,12 @@ import type { Firestore, Transaction } from "firebase-admin/firestore";
 import type { PlacingWarningKind } from "@/lib/applications/intakes/placing/model";
 import { stillAsChecked, type WarningsChecked } from "@/lib/applications/intakes/placing/warningsAgain";
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
+import { closeOwnAsk, openAskBeforeStaffMove } from "@/lib/applications/intakes/apply/groupAskStore";
 import { moveFromWeek, type MoveFromWeekRead } from "@/lib/courses/moveFromWeek";
 import { moveGroupUrl, movePersonUrl, sendMoveEmail, type MoveEmailOutcome } from "@/lib/email/moveEmail";
 import type { SessionUser } from "@/lib/firebase/session";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
+import type { GroupAskDoc } from "@/lib/firestore/courseMemberRequests";
 import { weekDocId } from "@/lib/firestore/courses";
 import { moveLimitsIn } from "./limits";
 import { accountsIn, emailFor, moveRecipients, moveWeekFor, planMove, readMoveFacts, readNotHeld, runMoveRefusal, type MoveFacts, type MovePlan, type MoveRecipient, type MoveRefusal } from "./plan";
@@ -29,7 +31,10 @@ import { MOVE_REFUSAL, changedWords, moveReasonForm, movedInDetail, movedOutDeta
  * record of groups by week, both groups' counts, the group they join as the
  * group they were told about (`toldGroupId`), Publish's markers for this move
  * forgotten, and one history row on EACH group (`member-moved`), with the
- * reason given, if any, which only the programme's lead and admins read.
+ * reason given, if any, which only the programme's lead and admins read. An
+ * ask of theirs for a different group that is open (`openAskBeforeStaffMove`)
+ * is closed, withdrawn by the staff member who moved them: the move decides
+ * their group, so the ask is over.
  * `allocatedEmailAt` is left exactly as it is: it is the instant Late is
  * measured from. `timeAnswer` is left as it is too, as a move on the
  * allocation board leaves a told seat's: it is about the group it was given
@@ -153,6 +158,8 @@ async function saveOnce(
   let claimLimits: () => void = () => {};
   // Writes the decision of the request this press approves, with the move's own writes.
   let writeDecision: () => void = () => {};
+  // An ask of theirs for a different group open now: this move supersedes it, and closes it in its own write.
+  let openAsk: GroupAskDoc | null = null;
   const result = await moveFromWeek<Stop>(
     db,
     // On a run an intake names a group's places are no wall (see the note at the top).
@@ -177,6 +184,7 @@ async function saveOnce(
         const data = accounts.get(input.uid);
         const recipients = moveRecipients({
           person: { ...facts.person, email: typeof data?.email === "string" ? data.email.trim() : "" },
+          place: seen.place,
           from: seen.from,
           to: seen.to,
           accounts,
@@ -193,11 +201,13 @@ async function saveOnce(
           if (!decision.ok) return { kind: "request", status: decision.status, error: decision.error };
           writeDecision = decision.write;
         }
+        openAsk = await openAskBeforeStaffMove(tx, db, input.uid, input.runId, seen.place);
         return null;
       },
       alsoWrite(tx, seen) {
         claimLimits();
         writeDecision();
+        if (openAsk) closeOwnAsk(tx, db, openAsk, input.actor.uid, input.now);
         const actor = { uid: input.actor.uid, displayName: input.actor.displayName ?? "" };
         const shared = { run: seen.run, actor, weekId: weekDocId(plan.weekNumber), reason: moveReasonForm(input.reason) || null, emailed: counted.length, subjectUid: input.uid };
         tx.create(

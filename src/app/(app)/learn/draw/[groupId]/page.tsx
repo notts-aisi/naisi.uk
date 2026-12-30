@@ -14,6 +14,7 @@ import {
   drawGate,
   drawRowsFor,
   hidesOwnPick,
+  drawStaff,
   readDrawRoster,
   readDrawState,
   readDrawWeeks,
@@ -136,7 +137,7 @@ export default async function DrawPage({
 
   // The people, when the programme closes, and every week of the course with the week the slips are for.
   const now = new Date();
-  const roster = await readDrawRoster(db, run.id, group, { isAdmin: gate.isAdmin }, now);
+  const roster = await readDrawRoster(db, run.id, group, { isAdmin: gate.isAdmin, staff: drawStaff(gate) }, now);
   if (!roster) return <NotForYou page="draw" admitted />;
   const { people, closesAt } = roster;
   const course = await readDrawWeeks(db, { run, group, people, now });

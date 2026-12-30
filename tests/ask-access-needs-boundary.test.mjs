@@ -167,6 +167,8 @@ const READS_REQUESTS = new Map([
   ["src/lib/courses/moveRequest/decide.ts", "deciding a request to change group reads it through normalizeMoveRequest, and the run, place and groups through their own"],
   ["src/lib/courses/moveRequest/facts.ts", "a person's requests on one run, through normalizeVisitRequest and normalizeMoveRequest, which answer null for an access ask"],
   ["src/lib/courses/moveRequest/page.ts", "a request to change group as admins read it, through normalizeMoveRequest"],
+  ["src/lib/applications/intakes/apply/groupAskStore.ts", "a person's own asks for a different group, and a run's asks, through normalizeGroupAsk, which answers null for an access ask"],
+  ["src/lib/applications/intakes/decide/groupAsks.ts", "deciding an ask for a different group, through normalizeGroupAsk, which answers null for an access ask"],
   ["src/lib/courses/moveRequest/standing.ts", "which requests to change group still stand, through normalizeMoveRequest, on one real run"],
   ["src/lib/courses/visit/plan.ts", "what approving a visit will do, reading requests through their kinds' normalisers"],
   ["src/lib/courses/visitRequest/ask.ts", "asking to go to another session writes the request; it reads none back whole"],
@@ -176,6 +178,8 @@ const READS_REQUESTS = new Map([
   ["src/lib/courses/weekRooms/load.ts", "a week's rooms count the visits into each session, through normalizeVisitRequest"],
   ["src/lib/firestore/accountDeletion.ts", "the account cascade deletes a person's requests by two equalities and reads none of them"],
   ["src/lib/firestore/courseDeletion.ts", "a run's destroy drains its requests by runId and counts them; it reads none of them"],
+  ["src/lib/courses/sendGroups/remove.ts", "removing an empty group asks whether any request on the run names it, each through its kind's normaliser (a run holds no access ask); it reads no words"],
+  ["src/lib/courses/settledOutOf.ts", "the group a move to the group somebody asked for took them out of: their own requests on the run, each through normalizeGroupAsk, which answers null for an access ask; it reads no words and answers groups alone"],
   ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
   ["src/lib/firestore/courseRequests.ts", "the collection's own module and the correction normaliser, which checks the kind first (point 1b)"],
 ]);
@@ -187,6 +191,11 @@ const HANDED_TO = new Map([
   ["normalizeExcusedRequest", KIND_FIRST],
   ["normalizeVisitRequest", KIND_FIRST],
   ["normalizeMoveRequest", KIND_FIRST],
+  ["normalizeGroupAsk", KIND_FIRST],
+  ["goByNameOf", "groupAskStore.ts hands it the intake lead's account, from users, for the name they go by"],
+  ["readTerm", "groupAsks.ts hands it a term's document, from admissionRounds, for the intake's entry"],
+  ["termRefusesWrites", "groupAsks.ts hands it a term's document, from admissionRounds, for whether it takes writes"],
+  ["normaliseIntakeApplication", "groupAskStore.ts hands it the person's own application, from intakeApplications"],
   ["normalizeTeamMessage", KIND_FIRST],
   ["normalizeAccessNeeds", "the access normaliser, which has no field for the words or the tick (point 2)"],
   ["normalizeTeamAsk", "a message's or an access ask's normaliser, one after the other; neither holds an access ask's words"],
@@ -216,6 +225,8 @@ const HANDED_TO = new Map([
   ["accounts.set", "visit/plan.ts keeps accounts by id, from users"],
   ["registers.set", "visit/plan.ts keeps registers by id, from courseAttendance"],
   ["normaliseIntakeSettings", "moveRequest/facts.ts hands it an intake's settings, from intakeSettings, for its people in a group"],
+  ["normalizeCourseApplication", "groupAskStore.ts hands it the person's own row on the run, from courseApplications, before it seats them from an offer"],
+  ["pressIsUnderWay", "groupAskStore.ts hands it Send groups' press lock, from courseNudges, for whether a press holds the run"],
 ]);
 
 /** What a listed file does to another collection's raw documents that would fail here, and why. */

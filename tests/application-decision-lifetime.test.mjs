@@ -125,6 +125,15 @@ const CAN_DELETE_NEAR_APPLICATIONS = new Map([
     },
   ],
   [
+    "src/lib/courses/sendGroups/remove.ts",
+    {
+      kind: "never",
+      why:
+        "removing an intake's empty group only READS applications (one equality on freedPlace.groupId: a freed " +
+        "place offered in the group's name keeps the group); its one delete is the group's own document",
+    },
+  ],
+  [
     "src/lib/firestore/courseDeletion.ts",
     {
       kind: "never",
@@ -246,6 +255,16 @@ const CAN_DELETE_NEAR_INTAKE_APPLICATIONS = new Map([
       why:
         "a reversal deletes a person's row on the course run when it gives their place back, and never an application to an " +
         "intake: it only reads the application an earlier suggestion's invitation lives in, and clears that one's result",
+    },
+  ],
+  // ADDED (December 2026), with the offer that names a group.
+  [
+    "src/lib/courses/sendGroups/remove.ts",
+    {
+      kind: "never",
+      why:
+        "removing an empty group deletes only the group's own document, and never an application to an intake: it reads by one " +
+        "equality whether an application's result (an offer as it was sent) names the group, to keep it",
     },
   ],
   [

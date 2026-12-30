@@ -15,6 +15,7 @@ import { londonDateKey } from "@/lib/courses/weekPlan";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import type { SessionUser } from "@/lib/firebase/session";
 import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
+import type { IntakeApplicationDoc } from "../apply/model";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { placeByDay } from "../apply/offerDays";
 import {
@@ -29,6 +30,7 @@ import {
 import { loadEverybodyOnIntake } from "../everybody/load";
 import { intakeSentPlace } from "../everybody/model";
 import type { SessionsMode } from "../model";
+import type { SendPlace } from "../placing/sendFacts";
 import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
 
 /**
@@ -132,7 +134,38 @@ export type PlacingPersonRead = {
   placeBy: string | null;
   /** They were sent an offer of a place and have not answered it (staff may still have seated them). */
   offerUnanswered: boolean;
+  /** How they came to hold their place, from the same application (`sendPlaceOf`): what the email telling them their group is chosen by. */
+  place: SendPlace;
 };
+
+/**
+ * HOW SOMEBODY CAME TO HOLD THEIR PLACE, from their own application on the
+ * intake as this reader already reads it: a place given by hand (`via:
+ * "hand"`), an offer (`result.outcome` "accept"), an invitation, or nothing on
+ * file that says (a place no offer gave). `namedGroup`: the offer named the
+ * group their seat is in (or they have no seat yet), so its yes told them it;
+ * an offer that named another group than the one staff seated them in is
+ * not, and Send groups asks them about theirs. `saidYes`: their answer was
+ * yes ("coming" to an offer, "accepted" to an invitation).
+ */
+export function sendPlaceOf(
+  application: Pick<IntakeApplicationDoc, "via" | "result" | "reply"> | null,
+  /** The group their seat is in now, when it is known. */
+  seatGroupId: string | null = null,
+): SendPlace {
+  const result = application?.result ?? null;
+  const answer = application?.reply?.answer ?? null;
+  if (!application || !result) return { via: "none", namedGroup: false, saidYes: false };
+  if (application.via === "hand") return { via: "hand", namedGroup: false, saidYes: false };
+  // An offer that named a group: its yes made and told their seat, so they are never asked about it by a group email.
+  // The seat wins: seated by staff in ANOTHER group before they answered, they are asked about the group they are in.
+  if (result.outcome === "accept") {
+    const named = Boolean(result.group) && (seatGroupId === null || seatGroupId === result.group?.id);
+    return { via: "offer", namedGroup: named, saidYes: answer === "coming" };
+  }
+  if (result.outcome === "invitation") return { via: "invitation", namedGroup: false, saidYes: answer === "accepted" };
+  return { via: "none", namedGroup: false, saidYes: false };
+}
 
 /** Somebody who facilitates one of the run's groups that still meet, for a later screen's line about them. */
 export type PlacingFacilitatorRead = {
@@ -314,6 +347,7 @@ export async function readPlacingWeeks(
       confirmedAt: record ? usualConfirmedSince(record, givenAt) : null,
       placeBy: placeByDay(sentPlace, run?.groupsGoOutOn ?? null, today),
       offerUnanswered: application !== null && intakeSentPlace(application)?.status === "offered",
+      place: sendPlaceOf(application, person.group?.id ?? null),
     }];
   });
 

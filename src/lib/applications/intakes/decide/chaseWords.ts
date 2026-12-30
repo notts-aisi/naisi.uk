@@ -1,3 +1,6 @@
+import { askingLeftOut } from "../apply/groupAskWords";
+import { groupUntestedLeftOut, mostRemindedAboutGroup, movedSinceToldLeftOut } from "./groupChaseWords";
+
 /**
  * THE WORDS OF CHASING AN OFFER NOBODY HAS ANSWERED, for an intake's deciders
  * alone (its lead and admins): Needs you on the Offers view, the dialog behind
@@ -150,15 +153,34 @@ export const LAST_SENT = { offer: "The offer", reminder: "A reminder", moreTime:
 /**
  * "{n} people are left out:" and each reason's count:
  * "{n} was emailed in the last {h} hours", "{n} has already had 3 reminders, the most anybody gets for one offer",
- * and "{n} was promised their group by a day that has passed" (such an offer is not sent again).
+ * "{n} was promised their group by a day that has passed" (such an offer is not sent again),
+ * "{n} was offered a group that no longer meets" (nor is such an offer), and
+ * "{n} asked for a different group and is waiting for an answer" (`askingLeftOut`); for group answers, the most
+ * reminders (`mostRemindedAboutGroup`), "{n} was moved since they were told" and "{n} about their group, until you
+ * send yourself a test of the group email" (`./groupChaseWords.ts`).
  */
-export function leftOutLine(input: { emailed: number; most: number; gone: number }, hours: number): { lead: string; reasons: string } | null {
-  const total = input.emailed + input.most + input.gone;
+export function leftOutLine(
+  input: { emailed: number; most: number; gone: number; asking?: number; closed?: number; mostGroup?: number; movedGroup?: number; untestedGroup?: number },
+  hours: number,
+): { lead: string; reasons: string } | null {
+  const asking = input.asking ?? 0;
+  const closed = input.closed ?? 0;
+  // Reminded about their group three times (`mostRemindedAboutGroup`), said apart from an offer's.
+  const mostGroup = input.mostGroup ?? 0;
+  // Moved since Send groups told them (`movedSinceToldLeftOut`), and about their group while its email has no current test.
+  const movedGroup = input.movedGroup ?? 0;
+  const untestedGroup = input.untestedGroup ?? 0;
+  const total = input.emailed + input.most + mostGroup + input.gone + closed + asking + movedGroup + untestedGroup;
   if (total === 0) return null;
   const reasons: string[] = [];
   if (input.emailed > 0) reasons.push(`${input.emailed} ${input.emailed === 1 ? "was" : "were"} emailed in the last ${hours} hours`);
   if (input.most > 0) reasons.push(`${input.most} ${input.most === 1 ? "has" : "have"} already had 3 reminders, the most anybody gets for one offer`);
+  if (mostGroup > 0) reasons.push(mostRemindedAboutGroup(mostGroup));
   if (input.gone > 0) reasons.push(`${input.gone} ${input.gone === 1 ? "was" : "were"} promised their group by a day that has passed`);
+  if (closed > 0) reasons.push(`${closed} ${closed === 1 ? "was" : "were"} offered a group that no longer meets`);
+  if (asking > 0) reasons.push(askingLeftOut(asking));
+  if (movedGroup > 0) reasons.push(movedSinceToldLeftOut(movedGroup));
+  if (untestedGroup > 0) reasons.push(groupUntestedLeftOut(untestedGroup));
   const joined = reasons.length <= 1 ? reasons.join("") : `${reasons.slice(0, -1).join(", ")} and ${reasons[reasons.length - 1]}`;
   return { lead: total === 1 ? "1 person is left out:" : `${total} people are left out:`, reasons: `${joined}.` };
 }
@@ -248,11 +270,43 @@ export function withdrawnTold(firstName: string, emailed: boolean, why: string |
   return `The offer was withdrawn. The email did not go${why ? `: ${why}` : ""}. Send it again from Ready to send.`;
 }
 
+// A decision on an ask for a different group, told once it went, in these same words.
+
+/** What became of a decision's one email (the route's `emailed`). */
+export type DecisionEmailed = "sent" | "held" | "suppressed" | "failed" | "no-address";
+
+/** Why the email did not go, as the chase dialogs say it; null when it went. A group answer's Remind says it so too. */
+export function didNotGoWhy(emailed: DecisionEmailed): string | null {
+  if (emailed === "sent") return null;
+  if (emailed === "held") return "mail is held on this copy of the site";
+  if (emailed === "suppressed") return "that address is suppressed";
+  if (emailed === "no-address") return "their account has no address";
+  return "the mail service refused it";
+}
+
+/** "{what}, and was emailed." ("were" for nobody named), or "{what}. The email did not go: {why}." */
+function toldLine(what: string, named: boolean, emailed: DecisionEmailed): string {
+  const why = didNotGoWhy(emailed);
+  return why === null ? `${what}, and ${named ? "was" : "were"} emailed.` : `${what}. The email did not go: ${why}.`;
+}
+
+/** After Move: "{first} was moved to {group}, and was emailed.", or "… The email did not go: {why}." */
+export function movedTold(first: string, group: string, emailed: DecisionEmailed): string {
+  const who = first.trim();
+  return toldLine(`${who ? `${who} was` : "They were"} moved to ${group.trim() || "the group"}`, Boolean(who), emailed);
+}
+
+/** After Write back: "{first} keeps {group}, and was emailed.", or "… The email did not go: {why}." */
+export function writtenBackTold(first: string, group: string, emailed: DecisionEmailed): string {
+  const who = first.trim();
+  return toldLine(`${who ? `${who} keeps` : "They keep"} ${group.trim() || "their group"}`, Boolean(who), emailed);
+}
+
 /** After Remind everyone: how many were emailed, and how many were not. */
 export function remindedEveryoneTold(tally: { emailed: number; failed: number; skipped: number }): string {
   const first = tally.emailed === 1 ? "1 person was reminded by email." : `${tally.emailed} people were reminded by email.`;
   const failed = tally.failed > 0 ? ` ${tally.failed} ${tally.failed === 1 ? "email" : "emails"} did not go, and ${tally.failed === 1 ? "was" : "were"} not counted.` : "";
-  const skipped = tally.skipped > 0 ? ` ${tally.skipped} ${tally.skipped === 1 ? "person was" : "people were"} left alone: they had just been reminded, or their offer had changed.` : "";
+  const skipped = tally.skipped > 0 ? ` ${tally.skipped} ${tally.skipped === 1 ? "person was" : "people were"} left alone: they had just been reminded, or could not be reminded as things stand.` : "";
   return `${first}${failed}${skipped}`;
 }
 

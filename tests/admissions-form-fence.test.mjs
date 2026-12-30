@@ -986,6 +986,18 @@ const ROUND_SURFACES = {
       "through loadApplyContext, which answers a combined form and a round of the older kind as no form, and reads " +
       "nothing the committee wrote",
   },
+  "/(public)/applications/[roundId]/[intakeId]/different-group": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "asks one person asked to accept their group which other groups of the course they could make, through " +
+      "loadGroupAskPage, which reads the round through loadApplyContext and answers a combined form and a round of the " +
+      "older kind as no application form",
+    why:
+      "the per-course term's own page for asking for a different group, beside the application's page. It reaches the " +
+      "round only through loadApplyContext, which answers a combined form and a round of the older kind as no form, and " +
+      "reads nothing the committee wrote",
+  },
   "/(public)/apply/[roundId]/[intakeId]": {
     kind: "form",
     perCourse: "serves",
@@ -1893,6 +1905,30 @@ const ROUND_SURFACES = {
       "loadApplyContext, which answers a combined form and a round of the older kind as no form, so nothing is " +
       "written to either",
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "records one person's acceptance of the group Send groups asked them to accept, on one intake of a per-course " +
+      "term, through recordGroupAnswer, whose transaction reads the round through openContext (loadApplyContext), which " +
+      "answers a combined form and a round of the older kind as no application form before anything is written",
+    why:
+      "the per-course term's own answer to a group, with an intake in its address. It reaches the round only through " +
+      "loadApplyContext, which answers a combined form and a round of the older kind as no form, so nothing is " +
+      "written to either",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group/ask": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "records one person's ask for a different group, on one intake of a per-course term, through recordGroupAsk, " +
+      "whose transaction reads the round through openContext (loadApplyContext), which answers a combined form and a " +
+      "round of the older kind as no application form before anything is written",
+    why:
+      "the per-course term's own ask for a different group, with an intake in its address. It reaches the round only " +
+      "through loadApplyContext, which answers a combined form and a round of the older kind as no form, so nothing is " +
+      "written to either",
+  },
   "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements": {
     kind: "form",
     perCourse: "serves",
@@ -2126,9 +2162,21 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "reminding one person of the offer they have not answered, through remindOffer, which reads the round through the per-course term's own readers and answers a combined form and a round of the older kind as no intake",
+      "reminding one person of the offer they have not answered, through remindOffer, or of their group answer, through remindGroupAnswer, each of which reads the round through the per-course term's own readers and answers a combined form and a round of the older kind as no intake",
     why:
       "the per-course term's own door to reminding one person of the offer they have not answered. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/different-group": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "deciding one person's ask for a different group (a move to a group they ticked, or Write back) and the test of " +
+      "its two emails, through decideGroupAsk, which reads the round through readTerm and answers a combined form and a " +
+      "round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an ask for a different group. It reaches the round only through readTerm, " +
+      "which answers a combined form and a round of the older kind as the one \"Not found\", so nothing is read or " +
+      "written for either",
   },
   // ADDED (December 2026): chasing an offer nobody has answered.
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time": {
@@ -3403,6 +3451,19 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/decide/groupRemind.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reminds one person of their group answer on an intake of a per-course term, handing the term it read in its own transaction to readDecisionFacts, which asks what it is",
+      asks: 0,
+      proof: ["const termSnap = await tx.get(formRef(db, termId));", "const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
+      why:
+        "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is written",
+    },
+  ],
+  [
     "src/lib/applications/intakes/decide/remind.ts",
     {
       kind: "form",
@@ -3556,6 +3617,18 @@ const ROUND_READERS = new Map([
       asks: 0,
       proof: ['if (!term || term.kind !== "per-course") return null;'],
       why: "the record of a test of the ask about another campus, on one intake of a per-course term; anything else is the one \"Not found\"",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/groupAsks.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round and one intake's entry to decide an ask for a different group or record its emails' test, after asking readTerm what the round is",
+      asks: 0,
+      proof: ['if (!term || term.kind !== "per-course") return null;'],
+      why: "an ask for a different group on one intake of a per-course term; anything else is the one \"Not found\"",
     },
   ],
   [
@@ -6157,6 +6230,10 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/decide/groupRemind.ts",
+    { doors: ["remindGroupAnswer", "testGroupReminder"], why: "a reminder of one person's group answer, through readDecisionFacts, and its email after the claim's commit; and its test to the presser, through the same readDecisionFacts" },
+  ],
+  [
     "src/lib/applications/intakes/decide/moreTime.ts",
     { doors: ["giveMoreTime"], why: "a later day for one offer, through readChaseFacts, and its email after the commit" },
   ],
@@ -6165,8 +6242,12 @@ const PER_COURSE_READERS = new Map([
     { doors: ["withdrawOffer"], why: "an offer nobody answered withdrawn, through readChaseFacts, and its email after the commit through deliverSentDecision" },
   ],
   [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/different-group/route.ts",
+    { doors: [], why: "a decider's press on an ask for a different group (move, write back, or the emails' test), through decideGroupAsk" },
+  ],
+  [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind/route.ts",
-    { doors: [], why: "a decider's press of Remind for one person, through remindOffer" },
+    { doors: [], why: "a decider's press of Remind for one person, through remindOffer, or for their group answer through remindGroupAnswer, or its test to the presser through testGroupReminder" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time/route.ts",
@@ -6212,6 +6293,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/placing/elsewhere.ts",
     { doors: ["askElsewhere"], why: "the ask about another campus, through the placing reader's gate; hands on counts, nothing else of the term" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/groupAsks.ts",
+    { doors: ["decideGroupAsk"], why: "deciding an ask for a different group, and the test of its two emails, for an admin or the intake's lead" },
   ],
   [
     "src/lib/applications/intakes/placing/elsewhereTestRecord.ts",
@@ -6264,6 +6349,17 @@ const PER_COURSE_READERS = new Map([
       why:
         "what the dialog Add somebody is handed: who may, through readAddGate, and the groups as the placing board says them, " +
         "through loadPlacingBoard; hands on the groups' ids and words, and whether the groups have gone out",
+    },
+  ],
+  [
+    "src/lib/courses/sendGroups/intake.ts",
+    {
+      doors: [],
+      why:
+        "Send groups on a run an intake names: which intake (intakeNamingRun, from every term) and the placing board's own facts " +
+        "for the caller through loadPlacingBoard and its gate; hands Publish's plan the names of those not placed, who is held " +
+        "back by uid, who is placed and has not answered their offer by uid, and the three things that stop the press, " +
+        "nothing else of the term",
     },
   ],
   [
@@ -6498,6 +6594,21 @@ const PER_COURSE_READERS = new Map([
     { doors: ["recordIntakeReply"], why: "a person's answer to what they were sent, and the place it moves on the intake's run, addressed by the session's uid" },
   ],
   [
+    "src/lib/applications/intakes/apply/groupAnswerStore.ts",
+    { doors: ["recordGroupAnswer"], why: "a person accepting the group Send groups asked them to accept, on their own seat on the intake's run, addressed by the session's uid" },
+  ],
+  [
+    "src/lib/applications/intakes/apply/groupAskStore.ts",
+    {
+      doors: ["recordGroupAsk", "loadGroupAskPage"],
+      why: "a person's ask for a different group and the page it is asked from, on their own seat on the intake's run, addressed by the session's uid",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group/route.ts",
+    { doors: [], why: "a person's request to accept the group Send groups asked them to accept, through recordGroupAnswer" },
+  ],
+  [
     "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/reply/route.ts",
     { doors: [], why: "a person's request to answer what they were sent about their own application to one intake, through recordIntakeReply" },
   ],
@@ -6532,6 +6643,14 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
     { doors: [], why: "one application to a per-course term read back to its owner, through loadOwnApplicationPage" },
+  ],
+  [
+    "src/app/(public)/applications/[roundId]/[intakeId]/different-group/page.tsx",
+    { doors: [], why: "a person's own page for asking for a different group, through loadGroupAskPage" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group/ask/route.ts",
+    { doors: [], why: "a person's ask for a different group, through recordGroupAsk" },
   ],
   [
     "src/app/(public)/applications/[roundId]/[intakeId]/free/page.tsx",
@@ -6700,6 +6819,15 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/courses/groups/[groupId]/archive/route.ts",
     { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/remove/route.ts",
+    {
+      doors: [],
+      why:
+        "programmeLedBy as a gate on the run it is asked about (an intake's lead is admitted to ask, as a programme's lead is on " +
+        "theirs), and intakeOfRun (intakeNamingRun, from every term) for whether an intake names the group's run: a yes or no, nothing else of the term",
+    },
   ],
   [
     "src/app/api/courses/groups/[groupId]/attendance/push/route.ts",

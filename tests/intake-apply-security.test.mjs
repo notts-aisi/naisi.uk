@@ -258,6 +258,10 @@ describe("6. the lock under a race", () => {
       reads: [/openContext\(/, /readOwnState\(/, /reader\.doc\(settingsRef\)/],
     },
     [`${APPLY_DIR}/replyStore.ts#recordIntakeReply`]: { reads: [/openContext\(/, /reader\.doc\(appRef\)/, /reader\.query\(/, /reader\.docs\(\[rowRef/] },
+    // Accepting the group a person was asked to accept: their application, their own seat and the group shown.
+    [`${APPLY_DIR}/groupAnswerStore.ts#recordGroupAnswer`]: { reads: [/openContext\(/, /reader\.doc\(appRef\)/, /reader\.doc\(seatRef\)/] },
+    // Asking for a different group: their application and seat, the run's groups and their own requests, then one request.
+    [`${APPLY_DIR}/groupAskStore.ts#recordGroupAsk`]: { reads: [/openContext\(/, /readOwn\(/, /liveGroups\(/, /ownAsks\(/] },
     [`${APPLY_DIR}/accessRequirements.ts#saveOwnTermAccessRequirements`]: { reads: [/openContext\(/, /reader\.doc\(appRef\)/] },
     ["src/lib/applications/intakes/confirmationRecord.ts#recordConfirmationTest"]: { reads: [/read\(db, tx, /] },
   };

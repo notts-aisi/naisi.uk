@@ -35,6 +35,11 @@ export type OfferDays = {
   groupsBy: string;
   /** "Fri 22 Jan", or "" when the place asks for no day. */
   replyBy: string;
+  /**
+   * A place that NAMES A GROUP: the group as its email says it (name, when, where, the first session's day said),
+   * with `groupsBy` "" (it promises no day: it names the group). Absent for a place offered before the groups are made.
+   */
+  group?: { name: string; when: string; where: string | null; firstSession: string } | null;
 };
 
 /** What a send of a place is refused with when the intake has no day for its groups to go out. */

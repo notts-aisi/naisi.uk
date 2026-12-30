@@ -42,6 +42,18 @@ const FILES = [
   "src/features/applications/applyIntake/OutcomeCard.tsx",
   "src/features/applications/applyIntake/OutcomeReply.tsx",
   "src/features/applications/applyIntake/outcomeWords.ts",
+  // Their group, once Send groups asks them to accept it: the box and its three choices, the facts and the route's words.
+  "src/features/applications/applyIntake/GroupAnswer.tsx",
+  "src/lib/applications/intakes/apply/groupAnswer.ts",
+  "src/lib/applications/intakes/apply/groupAnswerStore.ts",
+  "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group/route.ts",
+  // Asking for a different group: the page, its form, the facts, the store and the route's words.
+  "src/features/applications/applyIntake/GroupAskForm.tsx",
+  "src/lib/applications/intakes/apply/groupAsk.ts",
+  "src/lib/applications/intakes/apply/groupAskWords.ts",
+  "src/lib/applications/intakes/apply/groupAskStore.ts",
+  "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group/ask/route.ts",
+  "src/app/(public)/applications/[roundId]/[intakeId]/different-group/page.tsx",
   // "Is this still when you're free?", a place's page about the person's week and campuses, and the way to it.
   "src/features/applications/applyIntake/freeWords.ts",
   "src/features/applications/applyIntake/freeSave.ts",

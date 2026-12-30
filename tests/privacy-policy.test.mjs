@@ -3908,6 +3908,11 @@ describe("the course hub passage", () => {
           "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
           "staff recording that somebody left an intake's course at their request write leaving's own seat with no reason of theirs (null); the team's reason is kept on the course's History, never here",
         ],
+        // ADDED (December 2026): "Decline" on the group somebody was asked to accept ends their seat.
+        [
+          "src/lib/applications/intakes/apply/replyStore.ts",
+          "a decline of the group somebody was asked to accept ends their seat with no reason on it (null): the reason they typed is on their reply, as for any place given back, never copied to the seat",
+        ],
       ]),
       "naming the reason somebody gave for leaving",
       "The policy says only admins and the programme's lead read it, that it is " +
@@ -4489,6 +4494,7 @@ describe("the course hub passage", () => {
         ["src/lib/courses/facilitatorAsks/answer.ts", "the answer, from the person asked and nobody else"],
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every ask sent to it"],
         ["src/lib/firestore/courseDeletion.ts", "destroying a run deletes its asks"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
       ]),
       "addressing the record of asks to facilitate",
       "The policy says what an ask keeps and who sees it, and does not say a deletion leaves it. " +
@@ -5564,6 +5570,7 @@ describe("the course hub passage", () => {
         ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person out of every report, and keeps the reports they wrote with no writer"],
         ["src/lib/firestore/courseDeletion.ts", "destroying the run deletes its reports with the rest of its course record"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
       ]),
       "addressing session reports",
       "Session reports are kept while the account exists, taken out with the person's account and deleted with the run. " +
@@ -5714,6 +5721,7 @@ describe("the course hub passage", () => {
         ["src/app/api/courses/groups/[groupId]/shared-notes/[noteId]/route.ts", "deleting a note, for the person who wrote it alone"],
         ["src/lib/firestore/courseDeletion.ts", "destroying a run deletes its groups' notes"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every note it wrote"],
       ]),
       "addressing the notes shared with a group",
@@ -5944,6 +5952,7 @@ describe("the course hub passage", () => {
         ["src/app/api/courses/groups/[groupId]/pairs/route.ts", "the one writer, for the group's live facilitators, the programme's lead or an admin"],
         ["src/lib/firestore/courseDeletion.ts", "destroying a run deletes its records"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every record of theirs"],
         [
           "src/lib/courses/weekEdit/counts.ts",
@@ -11297,7 +11306,7 @@ describe("v15 lets the people running a programme rate written work for each oth
     for (const step of [
       "const facts = await reviewerFactsOf(db, actor, runId);",
       "if (!readsWorkRatings(facts)) return refused;",
-      "const owner = await ownerFactsOf(db, runId, uid, liveGroups, { isAdmin: facts.isAdmin });",
+      "const owner = await ownerFactsOf(db, runId, uid, liveGroups, facts);",
       "if (!owner || !mayRateWorkOf(actor, facts, owner, liveGroups)) return refused;",
     ]) {
       const next = gate.indexOf(step);
@@ -11534,6 +11543,7 @@ describe("v15 lets admins ask Claude to review a week's coursework, check-ins an
         ["src/lib/firestore/accountDeletion.ts", "an account's deletion takes the account out of every review that names it"],
         ["src/lib/firestore/courseDeletion.ts", "the run's destroy counts the reviews and deletes them with the run, as the policy says"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any review on the run names the group, by its groupIds alone, and reads nothing Claude returned"],
       ]),
       "addressing Claude's week reviews",
       "What Claude returns is an admin's and stays with the run: read it from the review's own store, or change the policy first.",
@@ -12249,11 +12259,18 @@ describe("v16 says a register records the room or online, and you may tell us in
       sourceFilesNaming(/\bonlineWordsGoWithVisitsIn\(/).sort(),
       [
         "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+        "src/lib/applications/intakes/apply/replyStore.ts",
         "src/lib/courses/groupFacilitators.ts",
         "src/lib/courses/joiningOnline/gone.ts",
         "src/lib/courses/leaveRun.ts",
       ],
       "a new caller of the words that go with a place's visits",
+    );
+    // ADDED (December 2026): a decline of the group somebody was asked to accept ends their seat, and takes their
+    // own word away with it, for the caller's own uid and nobody else's.
+    assert.match(
+      withoutComments(read("src/lib/applications/intakes/apply/replyStore.ts")),
+      /onlineWordsGoWithVisitsIn\(tx, db, \{ run: run\.run, uid: user\.uid, visits: seat\.visits \?\? \[\], now \}\)/,
     );
     assert.match(seat, /if \(seat\.uid !== user\.uid \|\| seat\.runId !== runId\) return false;/);
     assert.match(seat, /tx\.get\(db\.collection\("courseEnrolments"\)\.doc\(courseEnrolmentId\(group\.runId, user\.uid\)\)\)/);

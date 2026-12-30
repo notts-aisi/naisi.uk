@@ -744,6 +744,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
         patch.allocatedEmailAt = FieldValue.delete();
         patch.toldGroupId = FieldValue.delete();
         patch.timeAnswer = FieldValue.delete();
+        // And any day to answer a group by, and any answer to one, with the stamp they stood on.
+        patch.groupReplyBy = FieldValue.delete();
+        patch.groupAcceptedAt = FieldValue.delete();
+        patch.groupAcceptedGroupId = FieldValue.delete();
         // A change of session they make themselves is for every week: any
         // record of which group they were in from which week goes with it.
         patch.groupsByWeek = FieldValue.delete();

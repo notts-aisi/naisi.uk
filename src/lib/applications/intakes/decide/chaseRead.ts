@@ -16,7 +16,7 @@ import { isIdPart } from "../collections";
 import { isReviewable, type IntakeApplicationDoc } from "../apply/model";
 import type { World } from "../review/world";
 import { offerAwaitingAnswer, remindEveryoneAt, type AwaitedOffer, type RemindCandidate } from "./chase";
-import { lastEmailedWithin } from "./lastEmailed";
+import { lastEmailedWithin, type EmailLogRead } from "./lastEmailed";
 
 /**
  * WHAT CHASING AN INTAKE'S OFFERS READS, for its deciders alone (the caller
@@ -76,21 +76,40 @@ export type RemindCandidateOf = RemindCandidate & { waiting: Waiting };
  * to answer. The email log is read only when at least one of them could be reminded at all (fewer than three
  * reminders, and the day their group was promised by still to come).
  */
-export async function remindCandidates(db: Firestore, waiting: readonly Waiting[], now: Date): Promise<RemindCandidateOf[]> {
+export async function remindCandidates(
+  db: Firestore,
+  waiting: readonly Waiting[],
+  now: Date,
+  /** Who has an ask for a different group open (`openGroupAsksOn`): left out, with a reason of its own. */
+  asking: ReadonlySet<string> = new Set(),
+  /** The log as the caller reads it once for both halves of Remind everyone (`emailLogOnce`); read here when absent. */
+  log?: EmailLogRead,
+): Promise<RemindCandidateOf[]> {
   const today = londonDateKey(now);
+  const meets = await namedGroupsMeeting(db, waiting);
   const base = waiting.map((each) => ({
     uid: each.app.uid,
+    asking: asking.has(each.app.uid),
     reminders: remindersHad(each.record),
-    gone: !each.offer.groupsBy || each.offer.groupsBy < today,
+    gone: each.offer.group ? false : !each.offer.groupsBy || each.offer.groupsBy < today,
+    closed: each.offer.group ? !meets.has(each.offer.group.id) : false,
     lastEmailedAt: null as Date | null,
     waiting: each,
   }));
-  const askable = base.filter((each) => !each.gone && each.reminders < OFFER_REMINDERS_MOST);
+  const askable = base.filter((each) => !each.gone && !each.closed && !each.asking && each.reminders < OFFER_REMINDERS_MOST);
   if (askable.length === 0) return base;
   // The address each offer went to, and every address the person's account has on file: matched here, never handed on.
   const onFile = await addressesOnFile(db, askable.map((each) => each.uid));
-  const last = await lastEmailedWithin(db, new Map(askable.map((each) => [each.uid, [each.waiting.app.email, ...(onFile.get(each.uid) ?? [])]])), now);
+  const last = await lastEmailedWithin(db, new Map(askable.map((each) => [each.uid, [each.waiting.app.email, ...(onFile.get(each.uid) ?? [])]])), now, undefined, log);
   return base.map((each) => ({ ...each, lastEmailedAt: last.get(each.uid) ?? null }));
+}
+
+/** The groups the waiting offers name that still meet (there, not closed), read by id in one read. */
+async function namedGroupsMeeting(db: Firestore, waiting: readonly Waiting[]): Promise<Set<string>> {
+  const ids = [...new Set(waiting.flatMap((each) => (each.offer.group && isId(each.offer.group.id) ? [each.offer.group.id] : [])))];
+  if (ids.length === 0) return new Set();
+  const snaps = await db.getAll(...ids.map((id) => db.collection("courseGroups").doc(id)));
+  return new Set(snaps.filter((snap) => snap.exists && snap.data()?.archived !== true).map((snap) => snap.id));
 }
 
 /** Who one window reaches, as `remindEveryoneAt` works it out. */
@@ -98,9 +117,10 @@ export { remindEveryoneAt };
 
 /**
  * Every address each of these accounts has on file (its own, and its university address), read by id in one read, for
- * matching against the email log on the server alone. An account that is not there has none.
+ * matching against the email log on the server alone. An account that is not there has none. A group answer's
+ * reminders read them so too (`./groupChase.ts`).
  */
-async function addressesOnFile(db: Firestore, uids: readonly string[]): Promise<Map<string, string[]>> {
+export async function addressesOnFile(db: Firestore, uids: readonly string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   const wanted = [...new Set(uids.filter((uid) => isIdPart(uid)))];
   if (wanted.length === 0) return out;

@@ -174,8 +174,21 @@ export type AllocRow = {
 export type PublishSummary = {
   /** The run takes its people from the application form and this viewer is not an admin. */
   adminOnly: boolean;
-  /** Emails a press sends now: the number on the button. */
+  /** Emails a press sends now: the number on Publish's button, and the number a press is held to. */
   emails: number;
+  /**
+   * On a run an intake names, how many different people a press emails, each
+   * once (`PressBatch.headcount`): the number "Send groups to {n} people"
+   * says. Absent on every other run.
+   */
+  headcount?: number;
+  /**
+   * On a run an intake names, how many of the people a press emails it asks
+   * to accept their group (the group email that takes an answer), so Send
+   * groups asks for the day they answer by. Present only when there is
+   * somebody.
+   */
+  asks?: number;
   people: number;
   facilitators: number;
   /** Emails still owed past one press's cap. */
@@ -202,7 +215,7 @@ export type PublishSummary = {
   /** Who a press waits for a note, or "Send without a note", for. Present only when there is somebody. */
   notesNeeded?: string[];
   test: {
-    state: "none" | "stale" | "fresh";
+    state: "none" | "stale" | "site-stale" | "fresh";
     /** "5:38pm", or "Mon 26 Oct at 5:38pm". */
     when: string | null;
     /** Null for the viewer's own test. */

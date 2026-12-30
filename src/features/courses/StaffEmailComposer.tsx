@@ -10,6 +10,7 @@ import { Field, Input } from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
 import Skeleton from "@/components/ui/Skeleton";
 import Switch from "@/components/ui/Switch";
+import { groupSendReachWords } from "@/lib/courses/facilitatorPageWords";
 import { NAMES_WHEN_GROUPS_GO_OUT } from "./groupNamesWords";
 import { useGroupRoster } from "./useGroupRoster";
 import styles from "./StaffEmailComposer.module.css";
@@ -25,7 +26,9 @@ import styles from "./StaffEmailComposer.module.css";
  * able to make honestly:
  *
  *  1. WHO IT REACHES, stated before the send and restated in the confirm. For a
- *     group the count is the roster route's active members; for a run it is the
+ *     group the count is the roster route's active members and its count of
+ *     people asked to accept the group who have not answered (the send
+ *     reaches them, and they are never named to a facilitator); for a run it is the
  *     number of rows on the cohort channel, counted by the page's server shell,
  *     and stated as "up to N" because opt-outs and suppression are applied
  *     later, server-side, and can only make it smaller. An important notice
@@ -235,6 +238,12 @@ function laneCopy(
    * roster is empty though people are placed (the roster's `notYetTold`).
    */
   namesToCome: boolean,
+  /**
+   * The group lane only: how many of `count` are asked to accept the group
+   * and have not answered, so not named to a facilitator (the roster's
+   * `notAnsweredYet`). The send reaches them, so `count` includes them.
+   */
+  notAnsweredYet = 0,
 ): LaneCopy {
   const runHref = `/learn/${encodeURIComponent(runId)}`;
 
@@ -251,7 +260,8 @@ function laneCopy(
       emptyLine: namesToCome
         ? `${NAMES_WHEN_GROUPS_GO_OUT} There is nobody to email until then.`
         : `No one is placed in ${label} yet, so there is nobody to email.`,
-      audienceLine: `This goes to ${members} of ${label}.`,
+      audienceLine:
+        count === null ? `This goes to ${members} of ${label}.` : groupSendReachWords(label, count - notAnsweredYet, notAnsweredYet),
       audienceNote: (
         <>
           One message each, signed with your name — nobody sees who else it went
@@ -401,6 +411,7 @@ export default function StaffEmailComposer({ runId, audience }: Props) {
     count,
     asNotice,
     audience.kind === "group" && roster.notYetTold,
+    audience.kind === "group" ? roster.notAnsweredYet : 0,
   );
 
   // THE GUARD. An attempt on THIS text blocks a repeat unless it was refused

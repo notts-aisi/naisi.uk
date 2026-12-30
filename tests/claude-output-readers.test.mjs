@@ -81,6 +81,7 @@ const ADDRESSERS = {
   "lib/firestore/accountDeletion.ts": "deleting an account takes it out of every review that names it",
   "lib/firestore/courseDeletion.ts": "destroying the run counts the reviews and drains them",
   "lib/courses/weekPlanEdit/kept.ts": "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them",
+  "lib/courses/sendGroups/remove.ts": "removing an intake's empty group asks whether any review on the run names the group, by its groupIds alone, and reads nothing Claude returned",
 };
 
 /** Every file that addresses Claude's end-of-week drafts, and what it does with them. */
@@ -125,6 +126,7 @@ const REACHERS = {
   "lib/firestore/accountDeletion.ts": "deleting an account: the record's collection and what to take out of it",
   "lib/firestore/courseDeletion.ts": "destroying the run: the record's collection",
   "lib/courses/weekPlanEdit/kept.ts": "the week plan's check: the record's collection, counted by run and never read",
+  "lib/courses/sendGroups/remove.ts": "removing an intake's empty group: the record's collection, its groupIds read by name and nothing else",
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/review/route.ts":
     "Review with Claude: refuses everybody but an admin on the session before anything is read, then the review's door",
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/review/follow-up/route.ts":

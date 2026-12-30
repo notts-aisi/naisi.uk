@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Chip from "@/components/ui/Chip";
+import Select from "@/components/ui/Select";
 import { MARKER_NOT_LOADED, TALK_TO_AN_ADMIN_FIRST, adminFirstRefusal } from "@/lib/applications/intakes/decide/adminFirstWords";
 import { own } from "@/lib/applications/keys";
 import type { PreviewView, ReadyRow, ReadyView } from "@/lib/applications/intakes/decide/read";
@@ -10,6 +11,9 @@ import type { SendAllReceipt } from "@/lib/applications/intakes/decide/sendAll";
 import {
   DECIDE_LIMITS,
   NOT_DELIVERED_PREFIX,
+  NO_GROUP_YET,
+  CHOOSE_A_GROUP,
+  OFFER_GROUP_LABEL,
   REPLY_BY_SETTING,
   TEST_FIRST_RULE,
   overPlacesQuestion,
@@ -152,8 +156,11 @@ export function askAfterBatch(done: SendAllReceipt, ready: readonly ReadyRow[]):
   const left = ready.filter((row) => stopped.includes(row.uid) && canSend(row));
   if (left.length === 0) return null;
   const offers = done.overPlaces.offers - (stopped.length - left.length);
-  if (offers <= done.overPlaces.places) return null;
-  return { kind: "all", uids: left.map((row) => row.uid), emailing: left.filter((row) => row.kind !== null).length, over: { offers, places: done.overPlaces.places } };
+  // Each group's line as the server counted it once the press was done, while a row it stopped still names that group.
+  const groups = (done.overPlaces.groups ?? []).filter((group) => left.some((row) => row.groupId === group.id));
+  if (offers <= done.overPlaces.places && groups.length === 0) return null;
+  const over = { offers, places: done.overPlaces.places, ...(groups.length > 0 ? { groups } : {}) };
+  return { kind: "all", uids: left.map((row) => row.uid), emailing: left.filter((row) => row.kind !== null).length, over };
 }
 
 export default function ReadyToSendScreen({ paths, initial }: { paths: { api: string; page: string }; initial: ReadyView }) {
@@ -342,7 +349,10 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
             ) : null}
           </div>
           <span className={review.note}>{view.replyBy.label ? REPLY_BY_SETTING.hint : REPLY_BY_SETTING.none}</span>
-          {view.placesBlocked ? <p className={review.error}>{view.placesBlocked}</p> : null}
+          {/* Said once at the top, and only while a row it holds back is listed (a row that names a group is not one). */}
+          {view.placesBlocked && view.ready.some((row) => row.outcome === "accept" && row.blocked === view.placesBlocked) ? (
+            <p className={review.error}>{view.placesBlocked}</p>
+          ) : null}
           {view.ready.length === 0 ? <p className={review.note}>Nothing is waiting. Decide an application and it waits here until you send it.</p> : null}
           <div className={styles.stack}>
             {view.ready.map((row) => (
@@ -360,6 +370,32 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 <span className={`${review.pill} ${row.outcome === "accept" ? review.pillAccent : ""}`}>{row.pill}</span>
                 {waitsForAdmin(row) ? <Chip tone="warning">{TALK_TO_AN_ADMIN_FIRST}</Chip> : null}
                 <span className={styles.rowSub}>{row.byLine}</span>
+                {/* A place may name one of the intake's groups: the choice saves the decision again, and sends nothing. */}
+                {row.outcome === "accept" && !row.secondPlace && row.mayPress && (view.groups ?? []).length > 0 ? (
+                  <label className={review.field}>
+                    {OFFER_GROUP_LABEL}
+                    <Select
+                      value={row.groupId ?? ""}
+                      disabled={busy}
+                      aria-label={`${OFFER_GROUP_LABEL} for ${row.name}`}
+                      onChange={(event) => {
+                        const groupId = event.target.value || null;
+                        void act(() =>
+                          saveDecision(paths.api, row.uid, { kind: "decide", outcome: "accept", message: "", suggestedIntakeId: null, groupId }).then(() => undefined),
+                        );
+                      }}
+                    >
+                      {/* Once groups have gone out a place must name one: nothing chosen reads as nothing. */}
+                      <option value="">{view.groupRequired ? CHOOSE_A_GROUP : NO_GROUP_YET}</option>
+                      {(view.groups ?? []).map((group) => (
+                        <option key={group.id} value={group.id}>
+                          {`${group.label} (${group.places})`}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                ) : null}
+                {row.outcome === "accept" && row.blocked && row.blocked !== view.placesBlocked ? <span className={styles.rowSub}>{row.blocked}</span> : null}
                 {row.kind ? (
                   <HydratedButton type="button" className={styles.outcome} aria-label={`Preview the email to ${row.name}`} onClick={() => void showPreview(row)}>
                     Preview email

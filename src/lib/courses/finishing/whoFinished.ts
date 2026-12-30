@@ -282,7 +282,8 @@ export function buildWhoFinished(
     return { state: "not-yet", line: notYetLine(end.lastDay), needsRule: finishing.rule === null };
   }
 
-  const listed = listGroups(records, { isAdmin: viewer.isAdmin, role: viewer.role }, now, weeksOf(records));
+  // Who finished is the lead's and admins': staff of the intake, named everybody placed (`placementIsNamedTo`).
+  const listed = listGroups(records, { isAdmin: viewer.isAdmin, role: viewer.role, staff: true }, now, weeksOf(records));
   const rows: (WhoFinishedRow & { count: number })[] = [];
   const left: WhoFinishedLeft[] = [];
   for (const entry of listed) {

@@ -49,7 +49,9 @@ function PillCell({ pill, column }: { pill: OfferPill; column: string }) {
         <Chip tone={pill.tone} size="sm">
           {pill.label}
         </Chip>
+        {pill.lead ? <span className={`${styles.line} ${styles.lineStrong}`}>{pill.lead}</span> : null}
         {pill.line ? <span className={pill.strong ? `${styles.line} ${styles.lineStrong}` : styles.line}>{pill.line}</span> : null}
+        {pill.sub ? <span className={styles.line}>{pill.sub}</span> : null}
       </span>
     </td>
   );

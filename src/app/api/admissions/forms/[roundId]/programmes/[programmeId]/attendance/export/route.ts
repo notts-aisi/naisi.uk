@@ -87,7 +87,7 @@ export async function POST(_req: Request, ctx: Ctx) {
         { status: 409 },
       );
     }
-    const table = attendanceCsvTable(buildRunAttendance(records, { isAdmin: view.viewer === "admin", role: actor.role }, now));
+    const table = attendanceCsvTable(buildRunAttendance(records, { isAdmin: view.viewer === "admin", role: actor.role, staff: true }, now));
     csv = BOM + toCSV(table.header, table.rows);
     rowCount = table.rows.length;
     // The programme and the day it was taken: two downloads a week apart are

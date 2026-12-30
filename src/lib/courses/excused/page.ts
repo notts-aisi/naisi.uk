@@ -9,7 +9,7 @@ import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/co
 import { currentTimeAnswer, timeQuestionSinceOf } from "@/lib/courses/timeAnswer/model";
 import type { SessionUser } from "@/lib/firebase/session";
 import { attendanceDocId, normalizeCourseAttendance, type CourseAttendanceDoc, type LineSetterHow } from "@/lib/firestore/courseAttendance";
-import { courseEnrolmentId, normalizeCourseEnrolment, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import { courseEnrolmentId, normalizeCourseEnrolment, placementIsNamedTo, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import {
   normalizeExcusedRequest,
   type ExcusedAsked,
@@ -318,7 +318,8 @@ export async function loadExcusedRequestPage(
         line: { finished: Boolean(register?.pushedAt), notHeld: register ? !register.held : false, mark },
         now,
       });
-      const told = plan.tellsFacilitators ? facilitators : [];
+      // Never somebody asked to accept their group who has not: named to none of its facilitators (`placementIsNamedTo`).
+      const told = plan.tellsFacilitators && (!seat || placementIsNamedTo(seat, { staff: false })) ? facilitators : [];
       approving = {
         write: plan.write,
         words: approvingWords({

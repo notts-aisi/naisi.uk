@@ -511,7 +511,10 @@ describe("3. what the Offers view says", () => {
         // `tests/intake-take-off.test.mjs`, section 10.
         // CHANGED ON PURPOSE (December 2026): an offer withdrawn before it was answered is a state of the Place pill.
         ["Place", ["Not emailed", "Emailed, no answer", "Accepted", "Declined", "Withdrawn", "Left", "Taken off"]],
-        ["Group", ["Not emailed"]],
+        // CHANGED ON PURPOSE (December 2026): a group told by the email that takes an answer and not answered, and a
+        // group told with no answer asked, are states of the Group pill: see `tests/intake-group-email.test.mjs`.
+        // CHANGED ON PURPOSE (December 2026): an open ask for a different group is the Group pill's fourth state.
+        ["Group", ["Not emailed", "Emailed, no answer", "Accepted", "Asked to move"]],
       ],
     );
     for (const filter of view.filters) {
@@ -611,9 +614,15 @@ describe("3. what the Offers view says", () => {
     // nobody here. These grow with the offers waiting for an answer, never with the applications.
     // CHANGED ON PURPOSE (December 2026): and one more document for each person who could be reminded (their account,
     // read by id, so an email to any address it has on file counts as their last email). Still never the applications.
+    // CHANGED ON PURPOSE (December 2026), for the Group pill: one more document for each person holding their place
+    // (their seat on the course, read by id), and their groups by id only once a seat is told: nobody here is. These
+    // grow with the places held, never with the applications.
+    // CHANGED ON PURPOSE (December 2026), for asks for a different group: one query of the run's requests of the move
+    // kind, read once whoever holds a place (their seats by id only when one of them has an ask: nobody here does).
     const waiting = answer.view.rows.filter((row) => row.pills.place.state === "emailed").length;
+    const holding = answer.view.rows.filter((row) => row.pills.place.state === "accepted").length;
     assert.equal(waiting, 2);
-    assert.equal(reads, 11 + waiting + waiting + 1);
+    assert.equal(reads, 11 + waiting + waiting + 1 + holding + 1);
   });
 });
 

@@ -1,0 +1,116 @@
+/* ============================================================
+   An ask for a different group, decided in place under Needs
+   you: what they were given and their line beside the groups
+   they could make, then the two presses and the line that they
+   keep the place. Two columns that stack on a narrow screen.
+   ============================================================ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) 0 var(--space-2);
+  min-width: 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.label {
+  margin: 0;
+  padding: 0;
+  font-weight: 600;
+}
+
+.box {
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.boxName {
+  margin: 0;
+  font-weight: 600;
+}
+
+.boxLine,
+.who,
+.hint,
+.keeps,
+.untested {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.quote {
+  margin: 0;
+}
+
+.words {
+  margin: 0 0 var(--space-1);
+}
+
+.choiceHead {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.places {
+  color: var(--color-text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.keeps {
+  margin-left: auto;
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dialogTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .keeps {
+    margin-left: 0;
+  }
+}

@@ -44,9 +44,10 @@ import { sendNoticePush } from "@/lib/push/noticeNotifications";
  * addresses to each other is the worst failure this lane can produce.
  * Recipients derive server-side from the group's own ACTIVE enrolments; the
  * caller supplies no uids and no addresses, and none come back (counts only).
- * They are the people the sender's roster lists: for a facilitator, the
- * members Publish has told their group (`placementIsShownTo`), and for an
- * admin everybody placed. The group email route says why.
+ * They are the people the sender's roster counts (`sendsTo`): for a
+ * facilitator, the members Publish has told their group
+ * (`placementIsShownTo`), asked to accept it or not, and for an admin
+ * everybody placed. The group email route says why.
  *
  * ── THE RATE LIMIT: 10/day PER GROUP, ON ITS OWN DURABLE COUNTER ────────────
  * A SEPARATE counter from the 3/hour group-email one

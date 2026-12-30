@@ -21,9 +21,14 @@ import { normaliseIntakeApplication } from "../apply/normalise";
 import { normaliseIntakeDecision } from "../review/decision";
 import { readChaseFacts, type ChaseFacts } from "./chaseFacts";
 import { readWaiting, remindCandidates } from "./chaseRead";
+import { groupAnswersReached } from "./groupChase";
+import { emailLogOnce } from "./lastEmailed";
+import { remindGroupAnswer } from "./groupRemind";
+import { openGroupAsksOn } from "../apply/groupAskStore";
 import { JUST_REMINDED, NOT_WAITING_FOR_AN_ANSWER, NO_PROMISED_DAY, REMINDED_THE_MOST } from "./chaseWords";
 import { CLAIM_MS } from "./emailMarker";
 import { NOT_FOUND_ERROR, testFirst } from "./model";
+import { chaseGroupNow, groupOfferDays, keepGroupOnSend } from "./offerGroup";
 import { outcomeTestIsCurrent } from "./outcomeTest";
 import { firstNameOf } from "./sendOne";
 import type { Done, Refusal } from "./store";
@@ -39,8 +44,10 @@ import { OFFER_REMINDER_LINE, OUTCOME_KIND_LABEL } from "./words";
  * (the one sent, or a later one given since). A day to reply by that has
  * passed is KEPT, as the email says it ("The date stays …"); a promised day
  * for the group that has passed refuses (`groupsDayGone`), as every new offer
- * is refused. The Accepted email's test must be current for this intake, as
- * for a first send. Nothing about the offer changes: no day moves, nothing
+ * is refused. A place that NAMES A GROUP is sent again with that group as its
+ * send kept it and never asked a promised day; once that group has closed it
+ * is refused (`offerGroupGoneNoChase`). The Accepted email's test must be
+ * current for this intake, as for a first send. Nothing about the offer changes: no day moves, nothing
  * lapses.
  *
  * AT MOST THREE FOR ONE OFFER, counted on the offer's chase record
@@ -86,8 +93,17 @@ type Planned = {
   send: string;
 };
 
-/** The days a chase sends the offer again with: this offer's own, its day to reply by `replyBy`, refused once its group's day has gone. */
-export function chaseDays(offer: Pick<ChaseFacts["offer"], "groupsBy" | "week1">, replyBy: string | null, todayKey: string): { ok: true; days: OfferDays } | { ok: false; error: string } {
+/**
+ * The days a chase sends the offer again with: this offer's own, its day to reply by `replyBy`, refused once its
+ * group's day has gone. A place that NAMES A GROUP promises no day, so it is never refused for one: it goes with its
+ * group as its send kept it (`groupOfferDays`).
+ */
+export function chaseDays(
+  offer: Pick<ChaseFacts["offer"], "groupsBy" | "week1" | "group">,
+  replyBy: string | null,
+  todayKey: string,
+): { ok: true; days: OfferDays } | { ok: false; error: string } {
+  if (offer.group) return { ok: true, days: groupOfferDays(offer.group, offer.week1, replyBy) };
   if (!offer.groupsBy) return { ok: false, error: NO_PROMISED_DAY };
   return offerPromise({ week1: offer.week1, groupsGoOutOn: offer.groupsBy, replyBy }, todayKey);
 }
@@ -107,7 +123,10 @@ export async function remindOffer(
     const { app, entry, settings } = facts;
     if (!app?.result) return refuse(409, NOT_WAITING_FOR_AN_ANSWER);
     if (!settings || !outcomeTestIsCurrent("accept", settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.accept));
-    const days = chaseDays(offer, offer.replyBy, londonDateKey(now));
+    // A place that names a group is sent again with its group as it is now, and not once it has closed.
+    const group = offer.group ? await chaseGroupNow(tx, db, runId, offer.group, now) : null;
+    if (group && !group.ok) return refuse(409, group.error);
+    const days = chaseDays({ ...offer, group: group ? group.group : null }, offer.replyBy, londonDateKey(now));
     if (!days.ok) return refuse(409, days.error);
     const had = remindersHad(record);
     if (had >= OFFER_REMINDERS_MOST) return refuse(409, REMINDED_THE_MOST);
@@ -128,6 +147,7 @@ export async function remindOffer(
       },
       { merge: true },
     );
+    if (group) keepGroupOnSend(tx, facts.decisionRef, facts.decisionRaw, offer.index, group.group);
     return {
       ok: true,
       value: {
@@ -238,6 +258,13 @@ export const COUNT_CHANGED = "The number of people this reminder emails has chan
 export type RemindedEveryone = { emailed: number; failed: number; skipped: number };
 
 /**
+ * "REMIND EVERYONE WHO HASN'T ANSWERED" COUNTS GROUP ANSWERS TOO: everybody waiting for their group answer
+ * (`./groupWaiting.ts`), by the same hours from the email log, their own cap of three for their group email, an ask
+ * for a different group open left out, and anybody moved since they were told; each sent what a group Remind sends
+ * them, through its own claim (`remindGroupAnswer`). While the group email's test is not current they are all left
+ * out and the press goes for the rest (`groupAnswersReached`). The Accepted email's test is asked only of a press that
+ * reaches somebody about their place. The count it is held to is of PEOPLE, both kinds.
+ *
  * "REMIND EVERYONE WHO HASN'T ANSWERED": every person on this intake whose ordinary offer waits for their answer, the
  * reader's own left out, less anybody whose last email of any kind is within the chosen hours, less anybody with 3
  * reminders for this offer, less anybody whose promised day for the group has passed. EVERYTHING IS READ AGAIN: the
@@ -264,14 +291,26 @@ export async function remindEveryone(
   if (!world) return refuse(404, NOT_FOUND_ERROR);
   const role = roleOnIntake(actor, world.access);
   if (role !== "admin" && role !== "lead") return refuse(404, NOT_FOUND_ERROR);
-  if (!world.settings || !outcomeTestIsCurrent("accept", world.settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.accept));
-  const candidates = await remindCandidates(db, await readWaiting(db, actor, world), now);
+  const waiting = await readWaiting(db, actor, world);
+  // Anybody with an ask for a different group open is left out, as the dialog said.
+  const asking = await openGroupAsksOn(db, world.context.entry.runId ?? null, waiting.map((each) => each.app.uid));
+  const log = emailLogOnce(db, now);
+  const candidates = await remindCandidates(db, waiting, now, new Set(asking.keys()), log);
   const { reached } = remindEveryoneAt(candidates, input.hours, now);
-  if (reached.length !== input.emails) return refuse(409, COUNT_CHANGED);
+  if (reached.length > 0 && (!world.settings || !outcomeTestIsCurrent("accept", world.settings))) return refuse(409, testFirst(OUTCOME_KIND_LABEL.accept));
+  // Everybody waiting for their group answer, by the same rule: left out, never refused, while the group email's test is not current.
+  const groupReached = await groupAnswersReached(db, actor, world, input.hours, now, log);
+  if (reached.length + groupReached.length !== input.emails) return refuse(409, COUNT_CHANGED);
   const tally: RemindedEveryone = { emailed: 0, failed: 0, skipped: 0 };
   // One at a time: each is its own claim, and a press of this size is a handful of people.
   for (const person of reached) {
     const done = await remindOffer(db, actor, termId, intakeId, person.uid, now);
+    if (!done.ok) tally.skipped += 1;
+    else if (done.value.emailed) tally.emailed += 1;
+    else tally.failed += 1;
+  }
+  for (const person of groupReached) {
+    const done = await remindGroupAnswer(db, actor, termId, intakeId, person.uid, now);
     if (!done.ok) tally.skipped += 1;
     else if (done.value.emailed) tally.emailed += 1;
     else tally.failed += 1;

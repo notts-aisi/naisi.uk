@@ -311,6 +311,15 @@ const READERS = {
       "theirs, by the session's own uid, to close it when they give the place back and to make it when they accept an " +
       "invitation, and reads nothing of anybody else's",
   },
+  // ADDED (December 2026): the seat a person's own answer to an offer that named a group makes.
+  "lib/applications/intakes/apply/groupAskStore.ts": {
+    kind: "own",
+    proof: ["db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(at.runId, at.uid))", "row.uid === at.uid"],
+    why:
+      "a person's own answer to an offer that named a group (their yes, or their ask for a different group sent from " +
+      "it): it reads the one row that is theirs, at the id built from the session's own uid, only for whether it is " +
+      "their accepted place on this intake's run before it seats them; it shows nothing of the row",
+  },
   "lib/applications/handover/load.ts": {
     kind: "admin",
     proof: ['if (!canRunTerm(actor)) return { status: "not-admin" };'],

@@ -9,6 +9,7 @@ import { loadForm } from "@/lib/applications/repo";
 import { loadApplication } from "@/lib/applications/staffRepo";
 import { loadPublishPlan, readGroupSessions, type PlannedOutside, type PublishPlan } from "@/lib/courses/allocationPublish";
 import { doesTrackLeadWork, runStaffingOf, type RunStaffing } from "@/lib/courses/runStaffing";
+import { readIntakeSend } from "@/lib/courses/sendGroups/intake";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseApplication, rowIsServedTo } from "@/lib/firestore/courseApplications";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
@@ -114,10 +115,13 @@ export async function readOutsideSection(db: Firestore, actor: SessionUser, run:
   const accepted = served.filter((a) => a.status === "accepted");
   const sessions = await readGroupSessions(db, run.id);
   const formPlaces = await formPlaceFactsFor(db, staffing, accepted.filter((a) => a.fromForm !== null), sessions);
+  // On a run an intake names, its placing board's facts for this caller, as the press reads them.
+  const intake = await readIntakeSend(db, actor, run.id);
   const plan = await loadPublishPlan(db, run, {
     accepted,
     adminOnly: served.length < rows.length,
     formPlaces,
+    intake,
   });
   if (plan.adminOnly) return { ok: false, status: 403, error: PUBLISH_ADMIN_ONLY };
 

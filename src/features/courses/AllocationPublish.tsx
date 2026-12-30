@@ -157,7 +157,7 @@ export default function AllocationPublish({
               </p>
             ))}
             {sends ? (
-              <p className={fresh ? styles.lineOk : summary.test.state === "stale" ? styles.lineWarn : styles.line}>
+              <p className={fresh ? styles.lineOk : summary.test.state === "stale" || summary.test.state === "site-stale" ? styles.lineWarn : styles.line}>
                 {fresh ? <Tick /> : null}
                 <span>{testLine(summary.test, reader)}</span>
               </p>

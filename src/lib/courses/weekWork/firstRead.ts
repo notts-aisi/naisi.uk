@@ -275,7 +275,7 @@ async function markOnePerson(
   if (hosting) {
     const run = await readRunForWork(db, runId);
     const liveGroups = run ? await liveGroupsOf(db, runId) : [];
-    const owner = run ? await ownerFactsOf(db, runId, person.uid, liveGroups, { isAdmin: false }) : null;
+    const owner = run ? await ownerFactsOf(db, runId, person.uid, liveGroups, { isAdmin: false, isLead: false }) : null;
     scope = run && owner ? { run, liveGroups, owner } : null;
   }
   if (!scope) return;

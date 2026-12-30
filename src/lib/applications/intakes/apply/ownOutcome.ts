@@ -11,12 +11,18 @@ import { placeByDay } from "./offerDays";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { freeConfirmPath, offersTheWayIn, type PlacingSeat } from "./placing";
 import { sentLabelOf } from "./view";
-import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
+import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
 import { firstWord } from "@/lib/firestore/applicationEmails";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
+import { placementWhere } from "@/lib/courses/placementEmail";
+import { meetingFromOf } from "@/lib/courses/sessions";
+import { groupAnswerWhen } from "@/lib/courses/sendGroups/answerEmail";
+import { groupAnswerStateOf, groupWhereOf, type GroupBox, type GroupShown } from "./groupAnswer";
+import type { OfferGroup } from "./outcome";
+import { movedByAsk, ownOpenGroupAsk } from "./groupAskStore";
 import { goByNameOf } from "@/lib/names/staffName";
 import { groupFactsOf } from "../byHand/groupFacts";
 import { addedSentences } from "../byHand/words";
@@ -99,6 +105,23 @@ export type OfferShown = {
 };
 
 /**
+ * A PLACE THAT NAMES A GROUP, not answered yet, as the person's page draws it: the group as the offer named it (its box,
+ * with no facilitator's name: they are shown once the person accepts), the group's id the yes posts back, and whether
+ * "I’d like a different group" is offered (another group of the course still meets). That choice only opens the page
+ * that asks which groups: nothing is accepted until its ask is sent.
+ */
+export type OfferedShown = {
+  groupId: string;
+  box: GroupBox;
+  different: boolean;
+  /**
+   * The group the offer named no longer meets (closed, gone, or not the run's): the page says so in place of the box
+   * and the choices (`OFFER_GROUP_GONE`), and offers Decline alone, which still gives the place back.
+   */
+  gone: boolean;
+};
+
+/**
  * `ended` on a place's card: the first sentence of the email the person was sent when staff ended their place
  * (`placeEnded`), word for word, or null while the place stands; a place that ended by their own leave (`leaveRun`)
  * says the same words as one staff recorded as left, though its email was the leave's own. With it the card offers
@@ -106,7 +129,25 @@ export type OfferShown = {
  * null): the ended place wins.
  */
 export type OutcomeCard =
-  | { kind: "accept"; course: string; reply: ReplySaid | null; offer: OfferShown; ended: string | null }
+  /**
+   * `group`: once Send groups has asked them to accept the group their seat is in (and while they hold the place they
+   * said yes to), that group as their page shows it and where their answer stands (`./groupAnswer.ts`); null otherwise.
+   */
+  /**
+   * `offered`: a place that NAMED A GROUP and is not answered yet: the group as the offer named it, and the three
+   * choices' facts (`OfferedShown`); null otherwise. `namedGroup`: the place named a group, answered or not, so the page
+   * keeps the offer's own heading over it.
+   */
+  | {
+      kind: "accept";
+      course: string;
+      reply: ReplySaid | null;
+      offer: OfferShown;
+      ended: string | null;
+      group: GroupShown | null;
+      offered: OfferedShown | null;
+      namedGroup: boolean;
+    }
   | { kind: "interview"; message: string; link: { href: string; host: string } | null; meeting: MeetingShown | null }
   | { kind: "suggest"; message: string; other: SuggestedCourse | null }
   /** `checkFree`: as a place's (`OfferShown`), once the invitation is accepted. */
@@ -167,10 +208,13 @@ async function suggestedCourse(db: Firestore, uid: string, termId: string, intak
 /** A civil date as the site says it, or null. */
 const dayLabel = (key: string | null): string | null => (key ? (formatRunStartShort(key) ?? null) : null);
 
-/** The person's own learner's seat on the run, as placing reads it, and whether it is in a group they have been told about. */
-type OwnSeat = { seat: PlacingSeat | null; inAGroup: boolean };
+/**
+ * The person's own learner's seat on the run, as placing reads it, whether it is in a group they have been told about,
+ * and the seat as stored (`doc`), for what Send groups asked of it.
+ */
+type OwnSeat = { seat: PlacingSeat | null; inAGroup: boolean; doc: (CourseEnrolmentDoc & { told: boolean }) | null };
 
-const NO_SEAT: OwnSeat = { seat: null, inAGroup: false };
+const NO_SEAT: OwnSeat = { seat: null, inAGroup: false, doc: null };
 
 /**
  * The person's own seat on the run (`courseEnrolments`, one document, theirs, never shown), a learner's, and whether
@@ -185,7 +229,8 @@ async function ownSeat(db: Firestore, runId: string | null, uid: string): Promis
   const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
   if (seat.uid !== uid || seat.role !== "learner") return NO_SEAT;
   const inAGroup = (seat.status === "active" || seat.status === "completed") && seat.groupId !== null;
-  return { seat: { status: seat.status, groupId: seat.groupId }, inAGroup: inAGroup && placementIsTold(seat) };
+  const told = placementIsTold(seat);
+  return { seat: { status: seat.status, groupId: seat.groupId }, inAGroup: inAGroup && told, doc: { ...seat, told } };
 }
 
 /**
@@ -200,6 +245,111 @@ async function wayIn(db: Firestore, application: IntakeApplicationDoc, runId: st
   const run = runSnap.exists ? ((runSnap.data() ?? {}) as Record<string, unknown>) : null;
   if (!run || run.destroying === true) return offersTheWayIn(application, null) ? here : null;
   return offersTheWayIn(application, mine.seat) ? here : null;
+}
+
+/** Whether a group of the run other than theirs still meets: one equality, the run's groups. */
+async function anotherGroupMeets(db: Firestore, runId: string, groupId: string): Promise<boolean> {
+  const snap = await db.collection("courseGroups").where("runId", "==", runId).get();
+  return snap.docs.some((doc) => {
+    const group = normalizeCourseGroup(doc.id, doc.data() ?? {});
+    return group.id !== groupId && group.runId === runId && !group.archived;
+  });
+}
+
+/**
+ * THEIR GROUP, ONCE THEY ARE ASKED TO ACCEPT IT (`./groupAnswer.ts`): the group their seat is in now, read by id with
+ * the run it meets on and the accounts of its facilitators (the names they go by, never the person's own), and the
+ * days. Null when nothing asks it of them, and when the group or the run cannot be read, no longer meets, or is being
+ * destroyed: the card is then the place's own, as before.
+ */
+async function groupShownOf(
+  db: Firestore,
+  application: IntakeApplicationDoc,
+  runId: string | null,
+  seat: (CourseEnrolmentDoc & { told: boolean }) | null,
+  now: Date,
+): Promise<GroupShown | null> {
+  const state = groupAnswerStateOf(application, seat);
+  const groupId = seat?.groupId ?? null;
+  if (!state || !seat || !groupId || !runId || !isId(runId) || !isId(groupId)) return null;
+  const [groupSnap, runSnap] = await Promise.all([db.collection("courseGroups").doc(groupId).get(), db.collection("courseRuns").doc(runId).get()]);
+  if (!groupSnap.exists || !runSnap.exists || runSnap.data()?.destroying === true) return null;
+  const group = normalizeCourseGroup(groupSnap.id, groupSnap.data() ?? {});
+  if (group.archived || group.runId !== runId) return null;
+  const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
+  const others = group.facilitatorUids.filter((uid) => uid !== application.uid && isIdPart(uid));
+  const accounts = others.length > 0 ? await db.getAll(...others.map((uid) => db.collection("users").doc(uid))) : [];
+  const facilitators = accounts.map((snap) => (snap.exists ? goByNameOf(snap.data()) : null)).filter((name): name is string => Boolean(name));
+  const from = meetingFromOf(run, group, now);
+  const today = londonDateKey(now);
+  // An ask of theirs for a different group, while it is open: their page says so over Accept and Decline, with no day to answer by.
+  const ask = state === "asked" ? await ownOpenGroupAsk(db, application.uid, runId, seat) : null;
+  // Whether another group of the course still meets, while they may still ask for one: else nothing to ask for.
+  const anotherGroup = state === "asked" && !ask ? await anotherGroupMeets(db, runId, group.id) : false;
+  // Settled for the group they are in now: by their own yes, or by a move to a group they asked for (whose acceptance
+  // is the move's own, written at the instant the ask was decided).
+  const settledHere = state === "accepted" && seat.groupAcceptedGroupId === group.id;
+  const moved = settledHere && seat.groupAcceptedAt ? await movedByAsk(db, application.uid, runId, group.id, seat.groupAcceptedAt) : null;
+  // Settled by their yes to the offer that named this group: never asked by a day, the group the offer named.
+  const byOffer = settledHere && !moved && seat.groupReplyBy === undefined && application.result?.group?.id === group.id;
+  return {
+    state,
+    groupId: group.id,
+    box: {
+      name: groupFactsOf(group).name,
+      when: groupAnswerWhen(group.session),
+      ...groupWhereOf(placementWhere(group.session, null), group.campus),
+      facilitators,
+      firstSession: from ? dayLabel(from.dateKey) : null,
+    },
+    replyBy: state === "asked" && !ask && seat.groupReplyBy && seat.groupReplyBy >= today ? dayLabel(seat.groupReplyBy) : null,
+    acceptedOn: state === "accepted" && seat.groupAcceptedAt ? londonDayLabel(seat.groupAcceptedAt) : null,
+    asking: ask ? { on: ask.askedAt ? londonDayLabel(ask.askedAt) : null } : null,
+    anotherGroup,
+    settledBy: settledHere ? (moved ? "moving" : byOffer ? "offer" : "accepting") : null,
+  };
+}
+
+/** An offer whose kept group cannot be read: drawn as a group that no longer meets (no box, Decline alone). */
+const UNREADABLE_OFFER_GROUP: OfferedShown = {
+  groupId: "",
+  box: { name: "", when: null, campus: null, room: null, facilitators: [], firstSession: null },
+  different: false,
+  gone: true,
+};
+
+/** Whether staff seated them, before they answered an offer naming `groupId`, in another group of the run. */
+const seatedElsewhere = (seat: CourseEnrolmentDoc | null, groupId: string) =>
+  seat !== null && seat.status === "active" && seat.groupId !== null && seat.groupId !== groupId;
+
+/**
+ * THE GROUP A PLACE NAMED, before they answer, AS IT IS NOW: the group the offer named, read live by id with its run,
+ * so a group whose day, time, room or campus changed since the offer is never described as it was (the chases say it
+ * the same way); while the run cannot be read, as the offer kept it. No facilitator's name: they are shown once the
+ * place is accepted. The way to ask for a different group needs another group of the course that still meets (one
+ * equality, the run's groups); the seat its send makes is asked by the offer's own day, or with none the day of the
+ * group's first session, passed or not, so there is always one. A group closed since is said on the page as it
+ * loads, not only at the press.
+ */
+async function offeredShown(db: Firestore, runId: string | null, group: OfferGroup, now: Date): Promise<OfferedShown> {
+  const onRun = runId !== null && isId(runId) ? runId : null;
+  const [snap, runSnap] = onRun ? await Promise.all([db.collection("courseGroups").doc(group.id).get(), db.collection("courseRuns").doc(onRun).get()]) : [null, null];
+  const live = snap && snap.exists ? normalizeCourseGroup(snap.id, snap.data() ?? {}) : null;
+  const gone = !live || live.runId !== onRun || live.archived;
+  const different = !gone && onRun !== null ? await anotherGroupMeets(db, onRun, group.id) : false;
+  const run = !gone && runSnap?.exists ? normalizeCourseRun(runSnap.id, runSnap.data() ?? {}) : null;
+  const from = run && live ? meetingFromOf(run, live, now) : null;
+  const box: GroupBox =
+    run && live
+      ? {
+          name: groupFactsOf(live).name,
+          when: groupAnswerWhen(live.session),
+          ...groupWhereOf(placementWhere(live.session, null), live.campus),
+          facilitators: [],
+          firstSession: from ? dayLabel(from.dateKey) : dayLabel(group.firstSession),
+        }
+      : { name: group.name, when: group.when, campus: group.campus, room: group.room, facilitators: [], firstSession: dayLabel(group.firstSession) };
+  return { groupId: group.id, box, different, gone };
 }
 
 /**
@@ -301,6 +451,22 @@ export async function readOutcomeCard(
           checkFree: !ended && reply?.answer === "coming" ? await wayIn(db, application, runId, mine) : null,
         },
         ended,
+        // Their group, once they are asked to accept it: a place staff ended shows the ended sentence alone.
+        group: !ended && reply?.answer === "coming" ? await groupShownOf(db, application, runId, mine.doc, now) : null,
+        // A place that named a group and waits for their answer: the group as it was sent, and its three choices.
+        // The seat wins: somebody staff seated in another group before they answered is offered the place alone. A kept
+        // group that cannot be read is said as a group that no longer meets, with Decline alone.
+        offered:
+          ended || reply
+            ? null
+            : result.group
+              ? seatedElsewhere(mine.doc, result.group.id)
+                ? null
+                : await offeredShown(db, runId, result.group, now)
+              : application.resultGroupUnreadable
+                ? UNREADABLE_OFFER_GROUP
+                : null,
+        namedGroup: Boolean(result.group),
       };
     }
     case "invitation": {

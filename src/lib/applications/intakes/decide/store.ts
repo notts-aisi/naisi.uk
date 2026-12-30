@@ -2,7 +2,7 @@ import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { isReviewable } from "../apply/model";
 import type { SessionUser } from "@/lib/firebase/session";
-import { own } from "../../keys";
+import { isId, own } from "../../keys";
 import { formRef } from "../../repo";
 import { canDecide } from "../access";
 import { isIdPart } from "../collections";
@@ -23,6 +23,7 @@ import {
 } from "./model";
 import { finalWasSent, interviewIsOpen, readDecisionFacts, waitingListIsOpen, withdrawalIsOpen } from "./facts";
 import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFirst";
+import { notMeeting, readLiveGroupIn } from "./offerGroup";
 
 /**
  * DECIDING ONE APPLICATION: the four things a decider does on its page before
@@ -114,7 +115,7 @@ export async function changeDecision(
           interview: { invitedAt: null, metAt: null, notes: "" },
           createdAt: FieldValue.serverTimestamp(),
         };
-    const blank = { outcome: null, hold: null, message: "", bookingLink: "", suggestedIntake: null, decidedByUid: null, decidedAt: null };
+    const blank = { outcome: null, hold: null, message: "", bookingLink: "", suggestedIntake: null, groupId: null, decidedByUid: null, decidedAt: null };
 
     if (change.kind === "met") {
       if (!afterInterview) return refuse(409, NO_INTERVIEW_TO_TICK);
@@ -165,6 +166,15 @@ export async function changeDecision(
       if (!change.suggestedIntakeId || !own(facts.term.programmes, change.suggestedIntakeId)) return refuse(400, SUGGESTED_COURSE_NOT_HERE);
       suggestedIntake = { termId, intakeId: change.suggestedIntakeId };
     }
+    // A PLACE MAY NAME A GROUP: one of the intake's run's groups that still meets, read here. Whether one must be named
+    // (the day groups go out has passed) is asked when it is sent, where every place's days are asked.
+    let groupId: string | null = null;
+    if (change.outcome === "accept" && change.groupId) {
+      const runId = facts.entry.runId && isId(facts.entry.runId) ? facts.entry.runId : null;
+      const group = runId ? await readLiveGroupIn(tx, db, runId, change.groupId) : null;
+      if (!group) return refuse(409, notMeeting(null));
+      groupId = group.id;
+    }
     tx.set(
       facts.decisionRef,
       {
@@ -175,6 +185,7 @@ export async function changeDecision(
         message: change.message,
         bookingLink: "",
         suggestedIntake,
+        groupId,
         decidedByUid: actor.uid,
         decidedAt: now,
       },

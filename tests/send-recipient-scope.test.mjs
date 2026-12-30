@@ -553,13 +553,16 @@ const RECIPIENT_SOURCES = new Map([
   [
     "src/lib/courses/staffMove/save.ts#input.uid",
     {
-      reads: 5,
+      // CHANGED ON PURPOSE (December 2026): a sixth read, the person's own open ask for a different group, read in the
+      // move's transaction and closed in its write (`openAskBeforeStaffMove`); it sends nothing to anybody.
+      reads: 6,
       origin: "caller",
       filteredBy: "if (!read.ok) return read;",
       why:
         "The person to move, named by uid in the address. Refused unless they hold an active learner's place " +
         "in a group of the run that Publish has told (`readMoveFacts`), and emailed only at the address on " +
-        "their own account; every other recipient is a facilitator of one of the two groups, read on the server.",
+        "their own account; every other recipient is a facilitator of one of the two groups, read on the server. " +
+        "Their own open ask for a different group is read by the same uid, to close it, and emails nobody.",
     },
   ],
   [
@@ -572,6 +575,20 @@ const RECIPIENT_SOURCES = new Map([
         "the person's own account and the facilitators named on the two groups' documents, each held to the " +
         "standing the role is appointed behind, with an address, never the person twice and never the presser.",
       why: "The people one move emails: the person, the new group's facilitators and the old group's.",
+    },
+  ],
+  // A move that settles somebody's ask for a different group, from week 2 on: the group joined is told, in a
+  // People-tab move's own words, by the same recipients rule as "new".
+  [
+    "src/lib/applications/intakes/decide/groupAsks.ts#joinedGroupEmail.recipients",
+    {
+      reads: 1,
+      origin: "assembled",
+      sourceOutsideScan:
+        "Built by `joinedGroupEmail` (`src/lib/courses/staffMove/plan.ts`) through `moveRecipients`, kept to its " +
+        "\"new\" recipients: the facilitators named on the group the person moved to, each held to the standing the " +
+        "role is appointed behind, with an address, never the person moved and never the presser.",
+      why: "The group joined by a move that settled an ask from week 2 on: its facilitators alone, never the group left.",
     },
   ],
   // An explainer, scheduled from a week's review: the one email goes to

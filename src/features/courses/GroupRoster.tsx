@@ -7,6 +7,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import InitialsChip from "@/components/ui/InitialsChip";
 import MemberName from "@/components/ui/MemberName";
 import Skeleton from "@/components/ui/Skeleton";
+import { NOBODY_IN_GROUP, notAnsweredYetLine } from "@/lib/courses/facilitatorPageWords";
 import { NAMES_WHEN_GROUPS_GO_OUT } from "./groupNamesWords";
 import { useGroupRoster, type RosterPerson } from "./useGroupRoster";
 import styles from "./GroupRoster.module.css";
@@ -90,7 +91,7 @@ function PeopleList({ people, label }: { people: readonly RosterPerson[]; label:
 // ---------------------------------------------------------------------------
 
 export default function GroupRoster({ groupId, groupName }: Props) {
-  const { group, facilitators, members, notYetTold, loading, error, reload } =
+  const { group, facilitators, members, notYetTold, notAnsweredYet, loading, error, reload } =
     useGroupRoster(groupId);
   // Nobody listed yet, and somebody placed here who has not been told their
   // group: the names come when Publish emails them, and a count of nobody
@@ -163,13 +164,19 @@ export default function GroupRoster({ groupId, groupName }: Props) {
             <p className={styles.sectionTitle}>Members</p>
             {namesToCome ? (
               <EmptyState title={NAMES_WHEN_GROUPS_GO_OUT} />
+            ) : members.length === 0 && notAnsweredYet > 0 ? (
+              // Placed, told, and asked to accept the group: counted, never named.
+              <EmptyState title={NOBODY_IN_GROUP} body={notAnsweredYetLine(notAnsweredYet)} />
             ) : members.length === 0 ? (
               <EmptyState
                 title={`No one is placed in ${groupName || "this group"} yet`}
                 body="Places are allocated by an admin before the run starts. Everyone allocated here shows up on this list, in the register below, and in the review queue."
               />
             ) : (
-              <PeopleList people={members} label="Members of this group" />
+              <>
+                <PeopleList people={members} label="Members of this group" />
+                {notAnsweredYet > 0 && <p className={styles.note}>{notAnsweredYetLine(notAnsweredYet)}</p>}
+              </>
             )}
           </section>
         </>

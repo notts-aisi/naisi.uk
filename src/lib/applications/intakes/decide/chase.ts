@@ -1,6 +1,7 @@
 import { daysBetween } from "@/lib/courses/weekPlan";
 import { OFFER_REMINDERS_MOST, offerSendKey } from "@/lib/firestore/offerReminders";
 import type { IntakeApplicationDoc } from "../apply/model";
+import type { OfferGroup } from "../apply/outcome";
 import { holdsAPlace } from "../apply/replyRules";
 import type { IntakeDecisionDoc } from "../review/decision";
 
@@ -47,6 +48,8 @@ export type AwaitedOffer = {
   groupsBy: string | null;
   /** When week 1 starts, as the send kept it, or null. */
   week1: string | null;
+  /** A place that names a group: the group as it was sent (their own result, then the send's), or null. */
+  group: OfferGroup | null;
 };
 
 /**
@@ -79,6 +82,7 @@ export function offerAwaitingAnswer(
     replyBy: app.result.replyBy,
     groupsBy: app.result.groupsBy ?? last.groupsBy,
     week1: last.week1,
+    group: app.result.group ?? last.group ?? null,
   };
 }
 
@@ -148,6 +152,10 @@ export type RemindCandidate = {
   gone: boolean;
   /** Their last email of any kind within the hours the log was read over, or null for none in them. */
   lastEmailedAt: Date | null;
+  /** They asked for a different group and the ask is open ("an ask is open"): never reminded while it is. Absent reads as no. */
+  asking?: boolean;
+  /** The group the offer named no longer meets: it is not sent again. Absent reads as no. */
+  closed?: boolean;
 };
 
 /** Who "Remind everyone" reaches at one window, and why each other person is left out, each counted under the first reason. */
@@ -155,12 +163,14 @@ export function remindEveryoneAt<T extends RemindCandidate>(
   candidates: readonly T[],
   hours: number,
   now: Date,
-): { reached: T[]; leftOut: { emailed: number; most: number; gone: number } } {
+): { reached: T[]; leftOut: { emailed: number; most: number; gone: number; asking: number; closed: number } } {
   const since = now.getTime() - hours * 3_600_000;
   const reached: T[] = [];
-  const leftOut = { emailed: 0, most: 0, gone: 0 };
+  const leftOut = { emailed: 0, most: 0, gone: 0, asking: 0, closed: 0 };
   for (const each of candidates) {
-    if (each.gone) leftOut.gone += 1;
+    if (each.asking === true) leftOut.asking += 1;
+    else if (each.closed === true) leftOut.closed += 1;
+    else if (each.gone) leftOut.gone += 1;
     else if (each.reminders >= OFFER_REMINDERS_MOST) leftOut.most += 1;
     else if (each.lastEmailedAt !== null && each.lastEmailedAt.getTime() > since) leftOut.emailed += 1;
     else reached.push(each);

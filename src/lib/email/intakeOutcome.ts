@@ -3,7 +3,7 @@ import { render } from "@react-email/render";
 import ApplicationOutcomeEmail from "@/emails/ApplicationOutcomeEmail";
 import { TEST_SUBJECT_MARK } from "@/lib/applications/intakes/confirmationWords";
 import { intakeApplicationUrl, NO_SITE_ADDRESS } from "@/lib/email/intakeConfirmation";
-import { outcomeLines, type OutcomeEmailKind, type OutcomeValues } from "@/lib/applications/intakes/decide/words";
+import { outcomeLines, type OfferGroupSaid, type OutcomeEmailKind, type OutcomeValues } from "@/lib/applications/intakes/decide/words";
 import type { EmailWording } from "@/lib/applications/model";
 import type { ResultMeeting } from "@/lib/applications/intakes/apply/outcome";
 import { admissionApplicationUrl } from "@/lib/email/admissionEmails";
@@ -46,8 +46,11 @@ type Args = {
   senderName?: string;
   /** The interview changes one still open: its first sentence says it is a new time. */
   moved?: boolean;
-  /** A place's days, as the site says them: the Accepted email is never drawn without the day its group is promised by. */
-  offer?: { week1: string; groupsBy: string; replyBy: string } | null;
+  /**
+   * A place's days, as the site says them, and the group it names: the Accepted email is never drawn without the day
+   * its group is promised by or the group.
+   */
+  offer?: { week1: string; groupsBy: string; replyBy: string; group?: OfferGroupSaid | null } | null;
   /** A place's email sent again to chase an answer: the one line above it (a reminder's, or more time's). */
   above?: string;
   /**
@@ -66,7 +69,8 @@ function valuesOf(args: Args): OutcomeValues {
   const applicationUrl = intakeApplicationUrl(args.termId, args.intakeId);
   if (!applicationUrl) throw new Error(NO_SITE_ADDRESS);
   if (args.kind === "interview" && !args.meeting) throw new Error(NO_MEETING);
-  if (args.kind === "accept" && !args.offer?.groupsBy.trim()) throw new Error(NO_OFFER_DAY);
+  // A place names the day its group is promised by, or the group itself: never neither.
+  if (args.kind === "accept" && !args.offer?.groupsBy.trim() && !args.offer?.group) throw new Error(NO_OFFER_DAY);
   return {
     course: args.course,
     term: args.term,
