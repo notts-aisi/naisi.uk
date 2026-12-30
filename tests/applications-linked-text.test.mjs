@@ -927,6 +927,16 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/people/IntakePeople.tsx",
+    {
+      built: ["item.href", "tab ? tab.personHref : panelHref"],
+      from:
+        "an intake's People list: each More menu link as the tab's own menu list hands it (rowMenu.ts, listed), and a name's " +
+        "link, the person's page as the server built it (the programme's own path and the uid, encoded) or the list's own " +
+        "path with the uid, encoded, to open the panel; no stored or typed text",
+    },
+  ],
+  [
     "src/features/applications/people/RowMenu.tsx",
     {
       built: ["item.href"],
