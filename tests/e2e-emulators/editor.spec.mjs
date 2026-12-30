@@ -15,6 +15,9 @@
  * Then it adds a section from the rail, titles it, moves it up with its
  * menu, takes a reading out with its block's menu, and saves: the week holds
  * them so.
+ * Last, it finds Mark as ready off while the week lacks minutes; with the
+ * week's minutes written (by the spec, on the stored week) and the page read
+ * again, it marks the week ready, which publishes it.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -38,6 +41,8 @@ const EDITOR = `/edit/${RUN.policy}/weeks/w01`;
  * the week: typing from then on reaches the page's own store.
  */
 const LOCK = `/api/courses/runs/${RUN.policy}/weeks/w01/lock`;
+/** The one route that stores Ready, pressed from the top bar. */
+const READY = `/api/courses/runs/${RUN.policy}/weeks/w01/ready`;
 const WEEK_PATH = `courseRuns/${RUN.policy}/weeks/w01`;
 /** The same week as a participant reads it, seen by its lead. */
 const SEE_AS_WEEK = `/see-as/${RUN.policy}/participant/weeks/1`;
@@ -290,6 +295,29 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       const parts = stored.blocks.filter((block) => block.type === "part");
       assert.deepEqual(parts.map((part) => part.title), [TYPED_AGAIN, ADDED, "Think it over"]);
       assert.deepEqual(parts[0].blocks.map((block) => block.id), ["src-ed1"], "the reading taken out is not in the week");
+    });
+
+    await step(STEPS.editor[8], async () => {
+      const mark = page.getByRole("button", { name: "Mark as ready", exact: true });
+      // Put back as saved: only the minutes are missing now, and the panel at rest says so.
+      await sectionTitle(page).fill(RETITLED);
+      await page.getByText("Before it can be ready", { exact: true }).waitFor({ timeout: WAIT });
+      await page.getByText("Section 1 has no minutes", { exact: true }).waitFor({ timeout: WAIT });
+      assert.equal(await mark.isDisabled(), true, "off while the week lacks anything");
+      // The week's minutes written on the stored week, as a later step's panels will write them, and the page read again.
+      const stored = (await seedDb().doc(WEEK_PATH).get()).data();
+      const timed = stored.blocks.map((block) => (block.type === "part" ? { ...block, blocks: block.blocks.map((child) => ({ ...child, minutes: 15 })) } : block));
+      await seedDb().doc(WEEK_PATH).update({ blocks: timed });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await sectionTitle(page).waitFor({ timeout: WAIT });
+      await page.getByText("Before it can be ready", { exact: true }).waitFor({ state: "detached", timeout: WAIT });
+      const marked = page.waitForResponse((res) => new URL(res.url()).pathname === READY && res.request().method() === "PUT", { timeout: WAIT });
+      await mark.click();
+      assert.equal((await marked).status(), 200, "marked through the route");
+      await page.getByRole("button", { name: "Not ready", exact: true }).waitFor({ timeout: WAIT });
+      const after = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.equal(after.ready, true);
+      assert.equal(after.published, true, "and published with it");
     });
   } finally {
     recorder.writeMarker();
