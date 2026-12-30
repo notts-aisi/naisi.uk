@@ -9,6 +9,7 @@ import { pressAnswer, pressEventSend } from "@/lib/surveys/events/sending";
 import { EVENT_REFUSAL } from "@/lib/surveys/events/words";
 import { namesOffDayFor } from "@/lib/surveys/namesOff";
 import { canRunSurveys, isOpen, isSurveyId, readSurvey } from "@/lib/surveys/repo";
+import { intakePlacesFor } from "@/lib/surveys/intakePlaces";
 import { pressSend, signerOf, testStateFor } from "@/lib/surveys/sending";
 import { REFUSAL } from "@/lib/surveys/words";
 
@@ -115,7 +116,8 @@ export async function POST(req: Request, ctx: Ctx) {
   const outcome = await pressSend(db, to === "everyone" ? "first" : "joined", {
     survey,
     presserUid: actor.uid,
-    presser: actor,
+    // An intake's places, read as this admin (the hub's one answer, a staff reader handed in).
+    placesOf: intakePlacesFor(db, actor),
     emails,
     namesOffOn,
     now,

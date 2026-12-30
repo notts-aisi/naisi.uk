@@ -1,8 +1,8 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import type { PlaceHolder } from "@/lib/applications/handover/holders";
-import type { ApplicationForm } from "@/lib/applications/normalise";
+import { hubPlacesOn } from "@/lib/applications/intakes/everybody/load";
 import type { SessionUser } from "@/lib/firebase/session";
+import type { IntakePlacesOf } from "./audience";
 
 /**
  * WHO HOLDS A PLACE ON AN INTAKE OF A PER-COURSE TERM, for a survey: the
@@ -14,17 +14,15 @@ import type { SessionUser } from "@/lib/firebase/session";
  * reader who is neither an admin nor the course's lead, a view-as session),
  * so a caller refuses instead of reading an empty course.
  *
- * The hub's reader is loaded here, on the first intake asked about, and not
- * when this module is: a programme's surveys on a combined form, and the many
- * senders that import the survey modules, never load it.
+ * STAFF ONLY, and handed in. The hub's reader names what the team decides
+ * about applicants, so the survey modules a public page reaches (sending,
+ * the audience, making a survey) never import it: the admins' routes and
+ * pages that read an intake's survey build this for their own session and
+ * hand it to them (`IntakePlacesOf`).
  */
-export async function intakePlaceHolders(
-  db: Firestore,
-  reader: SessionUser | null,
-  form: ApplicationForm,
-  intakeId: string,
-): Promise<PlaceHolder[] | null> {
-  const { hubPlacesOn } = await import("@/lib/applications/intakes/everybody/load");
-  const places = await hubPlacesOn(db, reader, form, intakeId);
-  return places.status === "ok" ? places.places.holders : null;
+export function intakePlacesFor(db: Firestore, reader: SessionUser | null): IntakePlacesOf {
+  return async (form, intakeId) => {
+    const places = await hubPlacesOn(db, reader, form, intakeId);
+    return places.status === "ok" ? places.places.holders : null;
+  };
 }

@@ -9,6 +9,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { isEventAudience, isProgrammeAudience, type SurveyDoc, type SurveyPersonDoc } from "@/lib/firestore/surveys";
 import { readAudience, type AudienceRead } from "../audience";
 import { checkInListView } from "../checkIns/adminView";
+import { intakePlacesFor } from "../intakePlaces";
 import { eventPeopleOf } from "../events/store";
 import { questionSetRows } from "../questionSets";
 import { readQuestionSets } from "../questionSetsStore";
@@ -87,7 +88,7 @@ async function countProgrammeSurveys(db: Firestore, surveys: readonly SurveyDoc[
     const key = audienceKey(survey.audience);
     let read = audiences.get(key);
     if (!read) {
-      read = readAudience(db, survey.audience, viewer);
+      read = readAudience(db, survey.audience, intakePlacesFor(db, viewer));
       audiences.set(key, read);
     }
     return read;

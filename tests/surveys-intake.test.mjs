@@ -80,6 +80,7 @@ const lib = {
   leadView: await loadTs(join("lib", "surveys", "checkIns", "leadView.ts")),
   attendance: await loadTs(join("lib", "courses", "programmeAttendance.ts")),
   create: await loadTs(join("lib", "surveys", "create.ts")),
+  intakePlaces: await loadTs(join("lib", "surveys", "intakePlaces.ts")),
   places: await loadTs(join("lib", "applications", "intakes", "everybody", "load.ts")),
   repo: await loadTs(join("lib", "applications", "repo.ts")),
   kairos: await loadTs(join("lib", "kairos", "programmes.ts")),
@@ -231,7 +232,7 @@ const make = (who, programmeId, stage, over = {}) =>
 
 /** What New survey lists for one stage, for the admin drawing it, keyed by the two ids. */
 async function choicesFor(stage) {
-  const choices = await lib.create.listProgrammeChoices(world.db, [], stage, sessionOf("zach"));
+  const choices = await lib.create.listProgrammeChoices(world.db, [], stage, lib.intakePlaces.intakePlacesFor(world.db, sessionOf("zach")));
   return new Map(choices.map((choice) => [`${choice.roundId}:${choice.programmeId}`, choice]));
 }
 

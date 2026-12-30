@@ -7,10 +7,8 @@ import type { ProgrammeSettings } from "@/lib/applications/model";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { loadTermForHub } from "@/lib/applications/repo";
 import { listDecisions, listSentApplications } from "@/lib/applications/staffRepo";
-import type { SessionUser } from "@/lib/firebase/session";
 import { isEventAudience, isProgrammeAudience, type SurveyAudience } from "@/lib/firestore/surveys";
 import { readEventAudience, type EventAudienceRead } from "./events/audience";
-import { intakePlaceHolders } from "./intakePlaces";
 import { namesOf } from "./names";
 import { listSurveys, peopleOf } from "./repo";
 
@@ -28,15 +26,17 @@ import { listSurveys, peopleOf } from "./repo";
  *    finished or not.
  *  - AN INTAKE'S AUDIENCE (`programme`, keyed by the term's id and the
  *    intake's): everybody holding a place on the intake now, by the hub's one
- *    answer for an intake (`intakePlaceHolders`, the coursework door's
- *    branch), asked as the admin reading (`reader`). An intake has no decision day, each
+ *    answer for an intake, which the admin's route or page hands in
+ *    (`placesOf`, built by `intakePlacesFor` in `./intakePlaces.ts` for that
+ *    admin's session: this module is reached by public pages, so it never
+ *    imports the hub's staff reader). An intake has no decision day, each
  *    place being its own: a place sent and still held, or, with nothing sent,
  *    a learner's seat on its run or its accepted row; never somebody who left
  *    the run or was taken off it. Somebody asked to accept their group who
  *    has not answered holds their place, so they are reached and counted; a
- *    survey's email names nobody but its reader. A reader it refuses (none, a
- *    view-as session) reads as an audience that is gone, so nothing is sent
- *    on a reading that did not happen.
+ *    survey's email names nobody but its reader. A reader the hub refuses (a
+ *    view-as session), or no `placesOf` at all, reads as an audience that is
+ *    gone, so nothing is sent on a reading that did not happen.
  *  - THE FOLLOW-UPS' AUDIENCE (`followUps`): everybody whose row on the
  *    programme's before survey says yes to being contacted at 6 and 12
  *    months, as it says now, and everybody whose row there says nothing who
@@ -86,11 +86,18 @@ async function followUpHolders(db: Firestore, audience: Extract<SurveyAudience, 
 }
 
 /**
- * Who `audience` is for now. `reader` is the admin the read is made for, by
- * whose session an intake's places are read; a combined form's and every
- * other audience read nothing of it.
+ * WHO HOLDS A PLACE ON AN INTAKE, as the admin reading is answered: the
+ * holders, or null when that reader is refused. Built for one admin's session
+ * by `intakePlacesFor` (`./intakePlaces.ts`, staff only) and handed in.
  */
-export async function readAudience(db: Firestore, audience: SurveyAudience, reader: SessionUser | null = null): Promise<AudienceRead> {
+export type IntakePlacesOf = (form: ApplicationForm, intakeId: string) => Promise<PlaceHolder[] | null>;
+
+/**
+ * Who `audience` is for now. `placesOf` answers who holds a place on an
+ * intake, for the admin the read is made for; a combined form's and every
+ * other audience never ask it.
+ */
+export async function readAudience(db: Firestore, audience: SurveyAudience, placesOf: IntakePlacesOf | null = null): Promise<AudienceRead> {
   if (isEventAudience(audience)) {
     const event = await readEventAudience(db, audience.eventId);
     return event ? { status: "event", event } : { status: "gone" };
@@ -109,7 +116,7 @@ export async function readAudience(db: Firestore, audience: SurveyAudience, read
   if (audience.kind === "checkIn") return { status: "ok", form, programme, holders: [] };
   if (isPerCourseReading(form)) {
     // An intake: the places held, by the hub's one answer, as the admin reading.
-    const holders = await intakePlaceHolders(db, reader, form, audience.programmeId);
+    const holders = placesOf ? await placesOf(form, audience.programmeId) : null;
     if (holders === null) return { status: "gone" };
     return { status: "ok", form, programme, holders };
   }

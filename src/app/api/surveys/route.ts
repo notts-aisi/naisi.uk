@@ -3,6 +3,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { createSurvey, parseCreate } from "@/lib/surveys/create";
+import { intakePlacesFor } from "@/lib/surveys/intakePlaces";
 import { createEventSurvey, parseEventCreate } from "@/lib/surveys/events/create";
 import { canRunSurveys } from "@/lib/surveys/repo";
 import { REFUSAL } from "@/lib/surveys/words";
@@ -50,7 +51,8 @@ export async function POST(req: Request) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const made = await createSurvey(db, actor, parsed.input, now);
+  // An intake's places, read as this admin (the hub's one answer, a staff reader handed in).
+  const made = await createSurvey(db, actor.uid, parsed.input, now, intakePlacesFor(db, actor));
   if (!made.ok) return NextResponse.json({ error: made.error }, { status: made.status });
   return NextResponse.json({ ok: true, survey: { id: made.id } });
 }

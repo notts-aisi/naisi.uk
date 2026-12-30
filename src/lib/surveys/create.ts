@@ -6,11 +6,10 @@ import { isId, type ApplicationForm } from "@/lib/applications/normalise";
 import { loadTermForHub } from "@/lib/applications/repo";
 import { listTermsForHub } from "@/lib/applications/handover/run";
 import { isValidDateKey, londonDateKey, londonWallClockToInstant } from "@/lib/courses/weekPlan";
-import type { SessionUser } from "@/lib/firebase/session";
 import { SURVEYS_COLLECTION, SURVEY_LIMITS, isEventSurvey, isProgrammeAudience, normalizeSurvey, type SurveyAudience, type SurveyDoc } from "@/lib/firestore/surveys";
 import { alignWalkInEmails, eventNamesOffDay } from "./events/records";
 import { sameQuestions, sanitizeSurveyItems, surveyQuestionsOf, validateSurveyItems, type SurveyItem } from "./items";
-import { intakePlaceHolders } from "./intakePlaces";
+import type { IntakePlacesOf } from "./audience";
 import { namesOffDayFor } from "./namesOff";
 import { programmeTemplateItems } from "./questionSetsStore";
 import { mintSurveyToken } from "./token";
@@ -58,8 +57,8 @@ import { REFUSAL, STAGE_WORDS, introFor, surveyNameFor } from "./words";
  * the hub's door for either kind, `loadTermForHub`). An intake has no
  * decision day, each place being its own, so what blocks a stage differs in
  * one way: the survey before it can be made once the intake names its run and
- * somebody holds a place on it, by the hub's one answer for an intake
- * (`intakePlaceHolders`, asked as the admin making it), and the survey at the end
+ * somebody holds a place on it, by the hub's one answer for an intake (handed
+ * in by the admin's page or route as `placesOf`, `./intakePlaces.ts`), and the survey at the end
  * and the leaving survey once it names its run. The follow-ups wait for the
  * before survey to be sent, as a programme's do. Everything else about making
  * one is a programme's.
@@ -178,12 +177,12 @@ function pairFor(stage: SurveyTemplate, made: Map<SurveyTemplate, SurveyDoc>): S
 
 /**
  * Whether anybody holds a place on an intake now, by the hub's one answer for
- * an intake (`intakePlaceHolders`), asked as `reader` (the admin making the
- * survey). A reader it refuses answers no, so nothing is made on a reading
- * that did not happen.
+ * an intake (`placesOf`, for the admin making the survey). No `placesOf`, or a
+ * reader it refuses, answers no, so nothing is made on a reading that did not
+ * happen.
  */
-async function anybodyHoldsAPlace(db: Firestore, reader: SessionUser | null, form: ApplicationForm, programmeId: string): Promise<boolean> {
-  const holders = await intakePlaceHolders(db, reader, form, programmeId);
+async function anybodyHoldsAPlace(placesOf: IntakePlacesOf | null, form: ApplicationForm, programmeId: string): Promise<boolean> {
+  const holders = placesOf ? await placesOf(form, programmeId) : null;
   return holders !== null && holders.length > 0;
 }
 
@@ -226,14 +225,14 @@ function blockedFor(stage: SurveyTemplate, form: ApplicationForm, runId: string 
 
 /**
  * Every programme on a form and every intake of a per-course term, with
- * whether a survey of `stage` can be made for it now. `reader` is the admin
- * the page is drawn for, by whom an intake's places are read.
+ * whether a survey of `stage` can be made for it now. `placesOf` answers who
+ * holds a place on an intake, for the admin the page is drawn for.
  */
 export async function listProgrammeChoices(
   db: Firestore,
   surveys: readonly SurveyDoc[],
   stage: SurveyTemplate = "before",
-  reader: SessionUser | null = null,
+  placesOf: IntakePlacesOf | null = null,
 ): Promise<ProgrammeChoice[]> {
   const forms = await listTermsForHub(db);
   const out: ProgrammeChoice[] = [];
@@ -249,7 +248,7 @@ export async function listProgrammeChoices(
         formName: form.round.label.trim() || "An application form",
         kind: programme.kind,
         blocked: isPerCourseReading(form)
-          ? await blockedForIntake(stage, programme.runId, made, () => anybodyHoldsAPlace(db, reader, form, programmeId))
+          ? await blockedForIntake(stage, programme.runId, made, () => anybodyHoldsAPlace(placesOf, form, programmeId))
           : blockedFor(stage, form, programme.runId, made),
       });
     }
@@ -259,15 +258,15 @@ export async function listProgrammeChoices(
 
 /**
  * Make one stage's survey for one programme or intake. The route has held the
- * caller (`actor`, who makes it) to admin.
+ * caller to admin; `placesOf` answers who holds a place on an intake for them.
  */
 export async function createSurvey(
   db: Firestore,
-  actor: SessionUser,
+  createdByUid: string,
   input: CreateInput,
   now: Date,
+  placesOf: IntakePlacesOf | null = null,
 ): Promise<{ ok: true; id: string } | Refused> {
-  const createdByUid = actor.uid;
   const form = await loadTermForHub(db, input.roundId);
   const programme = form ? own(form.programmes, input.programmeId) : undefined;
   if (!form || !programme) return { ok: false, status: 404, error: "That programme isn’t on a form any more." };
@@ -279,7 +278,7 @@ export async function createSurvey(
     input.programmeId,
   );
   const blocked = isPerCourseReading(form)
-    ? await blockedForIntake(input.stage, programme.runId, made, () => anybodyHoldsAPlace(db, actor, form, input.programmeId))
+    ? await blockedForIntake(input.stage, programme.runId, made, () => anybodyHoldsAPlace(placesOf, form, input.programmeId))
     : blockedFor(input.stage, form, programme.runId, made);
   if (blocked) return { ok: false, status: 409, error: blocked };
 
@@ -344,11 +343,12 @@ export async function createSurvey(
 /** Make a programme's before survey: the first stage. */
 export async function createBeforeSurvey(
   db: Firestore,
-  actor: SessionUser,
+  createdByUid: string,
   input: Omit<CreateInput, "stage" | "strand"> & { strand?: IncubatorStrand | null },
   now: Date,
+  placesOf: IntakePlacesOf | null = null,
 ): Promise<{ ok: true; id: string } | Refused> {
-  return createSurvey(db, actor, { ...input, stage: "before", strand: input.strand ?? null }, now);
+  return createSurvey(db, createdByUid, { ...input, stage: "before", strand: input.strand ?? null }, now, placesOf);
 }
 
 /** An editor's save. `closesOn` is null for a leaving survey, which has no closing day. */

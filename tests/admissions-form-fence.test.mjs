@@ -7455,7 +7455,8 @@ const PER_COURSE_READERS = new Map([
       why:
         "New survey's list reads every term of either kind (listTermsForHub) and a survey is made through loadTermForHub, so an " +
         "intake's surveys are made as a programme's, keyed by the term's id and the intake's; whether anybody holds a place on " +
-        "an intake is the hub's one answer (intakePlaceHolders); hands on each choice's names and what blocks it, never the term",
+        "an intake is the hub's one answer, handed in by the admin's page or route; hands on each choice's names and what blocks " +
+        "it, never the term",
     },
   ],
   [
@@ -7464,7 +7465,7 @@ const PER_COURSE_READERS = new Map([
       doors: [],
       why:
         "who a survey is for, the term read through loadTermForHub: a combined form's place holders as before, an intake's by " +
-        "the hub's one answer (intakePlaceHolders) as the admin reading; its read carries the term beside the holders, and its " +
+        "the hub's one answer, handed in for the admin reading; its read carries the term beside the holders, and its " +
         "two callers (sending and the survey hub) use the holders alone",
     },
   ],

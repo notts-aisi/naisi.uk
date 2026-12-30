@@ -1,7 +1,8 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { isCheckIn, isEventSurvey, type SurveyAnswerDoc, type SurveyDoc, type SurveyPersonDoc } from "@/lib/firestore/surveys";
-import type { SessionUser } from "@/lib/firebase/session";
+import type { NameViewer } from "@/lib/names/staffName";
+import type { IntakePlacesOf } from "./audience";
 import { eventPeopleOf } from "./events/store";
 import { eventMeta } from "./events/words";
 import { mergedAnswers } from "./blanks";
@@ -181,11 +182,18 @@ export function testView(fresh: "none" | "stale" | "fresh", at: Date | null, now
 
 /**
  * The Send tab, for the admin who would press (`presserUid`, who signs its
- * email), named as `viewer` is shown people; an intake's places are read as
- * `viewer` too (`readSendPlan`).
+ * email), named as `viewer` is shown people; `placesOf` answers who holds a
+ * place on an intake for that admin (`readSendPlan`).
  */
-export async function sendView(db: Firestore, survey: SurveyDoc, presserUid: string, now: Date, viewer: SessionUser): Promise<SendView> {
-  const [plan, signer] = await Promise.all([readSendPlan(db, survey, viewer), signerOf(db, presserUid)]);
+export async function sendView(
+  db: Firestore,
+  survey: SurveyDoc,
+  presserUid: string,
+  now: Date,
+  viewer: NameViewer,
+  placesOf: IntakePlacesOf | null = null,
+): Promise<SendView> {
+  const [plan, signer] = await Promise.all([readSendPlan(db, survey, placesOf), signerOf(db, presserUid)]);
   const state = surveyState(survey, now);
   const surveyWords = emailWordsFor(survey, "survey", signer);
   const reminderWords = emailWordsFor(survey, "reminder", signer);

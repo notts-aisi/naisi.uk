@@ -9,6 +9,7 @@ import { requireAdminPage } from "@/lib/firebase/pageGates";
 import { listProgrammeChoices } from "@/lib/surveys/create";
 import { minutesFor } from "@/lib/surveys/events/after";
 import { listEventChoices } from "@/lib/surveys/events/create";
+import { intakePlacesFor } from "@/lib/surveys/intakePlaces";
 import { eventTemplateItems } from "@/lib/surveys/events/template";
 import { eventLine } from "@/lib/surveys/events/words";
 import { surveyQuestionsOf } from "@/lib/surveys/items";
@@ -47,7 +48,7 @@ export default async function NewSurveyPage({ searchParams }: { searchParams?: P
     SURVEY_TEMPLATES.map(async (stage) => ({
       stage,
       // An intake's places are read as the admin looking (`hubPlacesOn`), for whether its survey before it can be made.
-      programmes: (db ? await listProgrammeChoices(db, surveys, stage, admin) : []).map(
+      programmes: (db ? await listProgrammeChoices(db, surveys, stage, intakePlacesFor(db, admin)) : []).map(
         (choice): ProgrammeOption => ({
           roundId: choice.roundId,
           programmeId: choice.programmeId,

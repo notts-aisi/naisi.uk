@@ -11,6 +11,7 @@ import { isCheckIn, isEventSurvey } from "@/lib/firestore/surveys";
 import { openView, sendView, surveyPage } from "@/lib/surveys/adminView";
 import { openingView } from "@/lib/surveys/checkIns/adminView";
 import { eventSendView } from "@/lib/surveys/events/adminView";
+import { intakePlacesFor } from "@/lib/surveys/intakePlaces";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,8 @@ export default async function SurveySendPage({ params }: { params: Promise<{ sur
       </AdminPage>
     );
   }
-  const view = await sendView(db, page.survey, admin.uid, now, admin);
+  // An intake's places, read as this admin (the hub's one answer, a staff reader handed in).
+  const view = await sendView(db, page.survey, admin.uid, now, admin, intakePlacesFor(db, admin));
   return (
     <AdminPage wide>
       <SurveyHead head={page.head} current="send" />
