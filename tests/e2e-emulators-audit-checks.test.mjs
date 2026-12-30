@@ -96,6 +96,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "editor:in the panel, This week sets a section's due, a reading's minutes change and its note is typed through the words slot, and a reflection takes a second question typed in place; after Save the week holds all four, and after a reload the note is drawn again",
     "editor:words typed in a section's opening words are made bold and linked from the text toolbar, saved, and stored as a week's own words with their marks",
     "editor:a section added from the rail and titled, moved up among the sections with its menu, and a reading taken out with its block's menu, are stored by Save in that order, with section 1's title typed before them",
+    "editor:in the panel, a task's Fewest words and a written answer's Most words are set and saved, and the week seen as a participant says each range",
     "editor:Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
