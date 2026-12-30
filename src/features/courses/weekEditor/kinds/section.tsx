@@ -2,6 +2,7 @@
 
 import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
 import type { PartBlock } from "@/lib/courses/weekBlocks/model";
+import type { Prose } from "@/lib/courses/weekBlocks/prose";
 import { minutesOf } from "@/lib/courses/weekBlocks/sections";
 import { sectionTimeWords } from "@/lib/courses/weekBlocks/sectionWords";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
@@ -37,7 +38,7 @@ export default function SectionKind({ block, ctx, sectionNumber = null }: KindPr
       </h3>
       <ProseSlot
         value={block.framing}
-        onChange={(framing) => ctx.setBlock(block.id, { ...block, framing })}
+        onChange={(framing: Prose) => ctx.setBlock(block.id, { ...block, framing })}
         label={EDITOR_WORDS.framingLabel(n)}
         holds={{ lists: true, table: true }}
         readOnly={ctx.readOnly}
