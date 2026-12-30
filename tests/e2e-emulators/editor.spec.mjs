@@ -2,7 +2,10 @@
  * THE WEEK EDITOR: an intake's lead opens a week from "Edit" on the intake's
  * Weeks tab, retitles a section in place, saves, reads "Saved at", reloads,
  * and finds the new title stored; then types again and presses the browser's
- * Back, is asked first, stays, and finds the typing kept.
+ * Back, is asked first, stays, and finds the typing kept. Last, on a second
+ * page, the lead sees the same week as a participant: its list of sections
+ * draws one form of each row, the one for the width, with the site's own
+ * stylesheet, and a screen reader is given each row's line once.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -27,6 +30,9 @@ const EDITOR = `/edit/${RUN.policy}/weeks/w01`;
  */
 const LOCK = `/api/courses/runs/${RUN.policy}/weeks/w01/lock`;
 const WEEK_PATH = `courseRuns/${RUN.policy}/weeks/w01`;
+/** The same week as a participant reads it, seen by its lead. */
+const SEE_AS_WEEK = `/see-as/${RUN.policy}/participant/weeks/1`;
+const SECTIONS_NAV = 'nav[aria-label="This week’s sections"]';
 const SECTION = "Two short readings";
 const RETITLED = "Two short readings, slowly";
 const TYPED_AGAIN = "Two short readings, then a third";
@@ -72,9 +78,26 @@ function weekOne() {
 
 const sectionTitle = (page) => page.getByRole("textbox", { name: "Section 1’s title" });
 
+/**
+ * Each row of the list of sections as the browser draws it: the computed display of the line drawn above the
+ * sections, of the line with the state first drawn beside them, and of the chip (each listed only when the row
+ * has a state), and the words of the one line it draws.
+ */
+const rowsAsDrawn = (view) =>
+  view.locator(SECTIONS_NAV).evaluate((nav) =>
+    [...nav.querySelectorAll("li > button")].map((row) => {
+      const displays = (part) => [...row.querySelectorAll(`[class*="${part}"]`)].map((el) => getComputedStyle(el).display);
+      const lines = [...row.querySelectorAll('[class*="taskMeta"]')].filter((el) => getComputedStyle(el).display !== "none");
+      return { above: displays("sectionLineAbove"), beside: displays("sectionLineBeside"), chip: displays("sectionChip"), lines: lines.map((el) => el.textContent) };
+    }),
+  );
+
+/** Each row's name to a screen reader, from the browser's own tree of the list. */
+const rowNames = async (view) => [...(await view.locator(SECTIONS_NAV).ariaSnapshot()).matchAll(/button "((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+
 test("editor: the intake's lead opens a week from Edit, retitles a section, saves, and finds it after a reload", async (t) => {
   await seedDb().doc(WEEK_PATH).set(weekOne());
-  const { browser, page } = await openSiteBrowser();
+  const { browser, context, page } = await openSiteBrowser();
   const recorder = recorderFor("editor", t, page);
   const step = (name, fn) => recorder.step(name, fn);
   try {
@@ -125,6 +148,37 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       assert.equal(await sectionTitle(page).inputValue(), TYPED_AGAIN, "the typing is kept");
       const stored = (await seedDb().doc(WEEK_PATH).get()).data();
       assert.equal(stored.blocks.find((block) => block.id === "pt-ed1").title, RETITLED, "and nothing typed is stored");
+    });
+
+    await step(STEPS.editor[4], async () => {
+      // A second page in the same signed-in browser, so the editor's typing (and its question on leaving) is left as it is.
+      const view = await context.newPage();
+      try {
+        for (const [size, beside] of [[{ width: 1440, height: 900 }, true], [{ width: 390, height: 844 }, false]]) {
+          await view.setViewportSize(size);
+          await view.goto(`${origin}${SEE_AS_WEEK}`, { waitUntil: "domcontentloaded" });
+          await view.locator(`${SECTIONS_NAV}:not([aria-busy="true"])`).waitFor({ timeout: WAIT });
+          const rows = await rowsAsDrawn(view);
+          const where = `${size.width}px: ${JSON.stringify(rows)}`;
+          assert.equal(rows.length, 2, where);
+          // The first section is the one to do next: it carries both forms, and the width picks one.
+          assert.deepEqual([rows[0].above.length, rows[0].beside.length, rows[0].chip.length], [1, 1, 1], where);
+          for (const row of rows) {
+            for (const display of beside ? [...row.above, ...row.chip] : row.beside) assert.equal(display, "none", where);
+            for (const display of beside ? row.beside : [...row.above, ...row.chip]) assert.notEqual(display, "none", where);
+            assert.equal(row.lines.length, 1, `one line drawn in each row: ${where}`);
+          }
+          // A screen reader is given each row's line once, and the next row's state once, in the form on screen.
+          const names = await rowNames(view);
+          assert.equal(names.length, 2, names.join(" | "));
+          names.forEach((name, at) => assert.equal(name.split(rows[at].lines[0]).length - 1, 1, `${size.width}px reads "${rows[at].lines[0]}" other than once: ${name}`));
+          assert.equal(names[0].split("Next").length - 1, 1, names[0]);
+          assert.equal(rows[0].lines[0].startsWith("Next · "), beside, where);
+          assert.equal(names[0].endsWith(" Next"), !beside, names[0]);
+        }
+      } finally {
+        await view.close();
+      }
     });
   } finally {
     recorder.writeMarker();

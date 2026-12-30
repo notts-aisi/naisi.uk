@@ -406,6 +406,79 @@ describe("0. the list says each section's time and when it is due on one line; t
     assert.match(bodyOf(narrowRules, ".sectionToggle"), /grid-template-columns: 26px minmax\(0, 1fr\) 18px;/);
     assert.deepEqual(wideRules.filter((rule) => /sectionToggle/.test(rule.selector)).map((rule) => [rule.selector, rule.body.trim()]), [[".sectionToggle", "display: none;"]]);
   });
+
+  test("the form not on screen stays hidden: no rule in the module that could reach it shows it again, by coming later or being more specific", () => {
+    const css = readFileSync(join(SRC, "features", "courses", "weekBlocks", "blockWeek.module.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    // Every rule in source order, with the at-rule block it sits in ("" at the top level).
+    const rules = [];
+    let block = "";
+    let words = "";
+    for (let at = 0; at < css.length; at += 1) {
+      const ch = css[at];
+      if (ch === "{") {
+        const prelude = words.trim().replace(/\s+/g, " ");
+        words = "";
+        if (prelude.startsWith("@")) {
+          block = prelude;
+        } else {
+          const end = css.indexOf("}", at);
+          for (const selector of prelude.split(",").map((each) => each.trim())) rules.push({ order: rules.length, selector, body: css.slice(at + 1, end), block });
+          at = end;
+        }
+      } else if (ch === "}") {
+        block = "";
+        words = "";
+      } else {
+        words += ch;
+      }
+    }
+    assert.ok(rules.length > 100, `only ${rules.length} rules were read`);
+    const WIDE = "@container blockweek (min-width: 60rem)";
+    // Which blocks can apply where the list sits above the sections (the page under 60rem) and where it sits
+    // beside them (60rem and over). A block of any other kind (reduced motion, say) is taken to apply at both.
+    const minWidth = (block) => Number(block.match(/^@container blockweek \(min-width: ([\d.]+)rem\)$/)?.[1] ?? NaN);
+    const NARROW_BLOCKS = { has: (block) => (Number.isNaN(minWidth(block)) ? true : minWidth(block) < 60) };
+    const WIDE_BLOCKS = { has: (block) => !/^@media \(max-width: ([\d.]+)rem\)$/.test(block) || Number(block.match(/[\d.]+/)[0]) >= 60 };
+    assert.equal(NARROW_BLOCKS.has(WIDE), false);
+    assert.equal(WIDE_BLOCKS.has("@media (max-width: 48rem)"), false);
+    assert.equal(WIDE_BLOCKS.has("@container blockweek (min-width: 70rem)"), true);
+    const specificity = (selector) => {
+      const bare = selector.replace(/\[[^\]]*\]/g, "[]");
+      const ids = (bare.match(/#[\w-]+/g) ?? []).length;
+      const classes = (bare.match(/\.[\w-]+/g) ?? []).length + (bare.match(/\[\]/g) ?? []).length + (bare.match(/(?<!:):(?!:)[\w-]+/g) ?? []).length;
+      const types = (bare.match(/(?:^|[\s>+~])[a-z][\w-]*/gi) ?? []).length;
+      return ids * 10000 + classes * 100 + types;
+    };
+    // A rule can reach a piece when its last compound names only classes the piece carries, and no element but a span.
+    const reaches = (selector, piece) => {
+      if (selector.includes("::")) return false;
+      const subject = selector.split(/\s*[\s>+~]\s*/).pop();
+      const classes = subject.match(/\.[\w-]+/g) ?? [];
+      const tag = subject.match(/^[a-z][\w-]*/i)?.[0] ?? null;
+      return classes.every((name) => piece.classes.includes(name.slice(1))) && (tag === null || tag === "span");
+    };
+    const shows = (rule) => {
+      const display = rule.body.match(/(?:^|[;\s])display\s*:\s*([^;]+)/);
+      return display !== null && !/^none\b/.test(display[1].trim());
+    };
+    const pieces = [
+      { name: "the line with the state first", classes: ["taskMeta", "sectionLineBeside"], hiddenWhere: NARROW_BLOCKS, hider: ".sectionRow .sectionLineBeside", hiderBlock: "" },
+      { name: "the line without it", classes: ["taskMeta", "sectionLineAbove"], hiddenWhere: WIDE_BLOCKS, hider: ".sectionsNav .sectionRow .sectionLineAbove", hiderBlock: WIDE },
+      { name: "the chip", classes: ["sectionChip"], hiddenWhere: WIDE_BLOCKS, hider: ".sectionsNav .sectionRow .sectionChip", hiderBlock: WIDE },
+    ];
+    for (const piece of pieces) {
+      const hider = rules.find((rule) => rule.selector === piece.hider && rule.block === piece.hiderBlock);
+      assert.ok(hider && /display: none;/.test(hider.body), `nothing hides ${piece.name}`);
+      const rival = rules.filter((rule) => piece.hiddenWhere.has(rule.block) && shows(rule) && reaches(rule.selector, piece));
+      for (const rule of rival) {
+        const [mine, theirs] = [specificity(hider.selector), specificity(rule.selector)];
+        const wins = /!important/.test(rule.body) || theirs > mine || (theirs === mine && rule.order > hider.order);
+        assert.ok(!wins, `${rule.selector} (${rule.block || "top level"}) shows ${piece.name} again where it should be hidden`);
+      }
+    }
+    // The guard sees the rules that could reach a piece and lose: a narrower line's own display, which the hiding rules outrank.
+    assert.ok(rules.some((rule) => rule.selector === ".sectionRow .taskMeta" && shows(rule)), "the row's line rule this guard is measured against is gone");
+  });
 });
 
 // ---------------------------------------------------------------------------
