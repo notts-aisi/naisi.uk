@@ -683,7 +683,7 @@ export async function GET() {
     ...new Set(
       [...merged.values()]
         .flatMap((m) => [m.enrolment?.groupId, ...(m.enrolment && differsByWeek(m.enrolment) ? groupsOfWeeks(m.enrolment) : [])])
-        .filter((id): id is string => Boolean(id)),
+        .filter((id): id is string => Boolean(id) && !id.includes("/")),
     ),
   ];
   const groupSnaps = groupIds.length
