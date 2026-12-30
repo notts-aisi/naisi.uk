@@ -3897,6 +3897,39 @@ blind first pass alone. The record is kept staff-only on the application's decis
 account's deletion already find it. A part cannot be run again for two minutes, and a call in flight holds
 a claim that is let go on failure.
 
+#### Offers wait for the certificate's rule
+
+An offer of a place on a course that takes its own applications carries that course's certificate rule,
+and until each course has certificate settings of its own there is no rule to carry. So, for now, such
+offers are HELD on the live site and not on the staging site, where offers must still be tried.
+
+- **Where the setting lives.** One server-only variable, `INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE`, read
+  in one function (`src/lib/applications/intakes/offerHold.ts`). `apphosting.yaml` sets it to `"true"`,
+  so the live site holds; `apphosting.dev.yaml` sets it to `"false"`, so the staging site does not. Only
+  the exact string `"true"` holds, so the unit tests, the emulator suite and the checks' own build, which
+  set nothing, behave as before. `tests/intake-offer-hold.test.mjs` reads both files.
+- **What is held.** Every send of an offer: Send on one application (and Offer and send now), Send on a
+  row of Ready to send, "Send n now", and sending a place's email again. Each refuses before anything is
+  written, nobody is emailed, and the decider reads: "Offers for this course can’t go out yet. The offer
+  carries the certificate’s rule, and that isn’t set for this course. Nothing was sent." Ready to send
+  and the decide panel say the same sentence before the press, with Send off (`offersHeld` on Ready to
+  send's answer; the place's `blocked` sentence on both).
+- **What is not held, on purpose.** Recording a decision without sending it; a reminder, more time or a
+  withdrawal of an offer already sent (none can exist while held, and one sent on the staging site must
+  stay workable); an interview, a waiting list, a suggestion or an invitation; a place given by hand,
+  which is how people the society already knows are added and is not an offer; everything on a course of
+  the older combined form.
+- **What lifts it.** The step that gives each course its certificate settings replaces the setting with
+  the real check (a course's offers go once its settings are saved) and removes the variable from both
+  files. Nothing needs doing by hand on either site.
+
+Somebody who may apply to such a course reads one line instead, "The certificate’s rule comes with your
+offer." (`src/lib/applications/intakes/certificateRuleWords.ts`): on the course's page beside the facts
+about applying, and on the apply screen, under the lede of the screen it opens on and on Check and send.
+Somebody holding a place on such a course is never told the combined form's fixed sentence about what a
+certificate needs (`certificateNeedsFor` says nothing for a run an intake names, whatever number is
+stored), and the Setup tab, which serves only a combined form's programme, offers no number for it.
+
 ### Email by stage
 
 A decider of an intake (an admin, or that intake's lead, never anybody else: `canEmailByStage`) writes one

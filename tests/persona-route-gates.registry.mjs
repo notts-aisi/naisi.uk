@@ -1460,7 +1460,7 @@ export const ROUTES = {
     GET: {
       expect: signedIn(404),
       why:
-        "A view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no role on it. The real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+        "A view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no role on it. The real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs. Its 200 answer carries `offersHeld` (whether the hosting config holds offers of a place, the intake's deciders' alone), executed by tests/intake-offer-hold.test.mjs; the battery's build sets no such variable, so no status here changes.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker": {

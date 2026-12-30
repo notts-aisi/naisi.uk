@@ -15,6 +15,8 @@ import { normaliseIntakeApplication } from "../apply/normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
 import { termRefusesWrites } from "../writable";
+import { OFFERS_WAIT_FOR_CERTIFICATE_RULE } from "../certificateRuleWords";
+import { offersWaitForCertificateRule } from "../offerHold";
 import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFirst";
 import { claimEmailResult, finishAfterSend, releaseEmail, releaseEmailMayHaveGone, type StillStands } from "./emailMarker";
 import { finalWasSent, interviewIsOpen, pendingOutcome, readDecisionFacts } from "./facts";
@@ -227,6 +229,10 @@ export async function sendDecision(
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
     if (!app || !isReviewable(app)) return refuse(409, NOT_SENT_APPLICATION);
+    // AN OFFER OF A PLACE IS HELD while the hosting config says so (`../offerHold.ts`): a place decided and waiting, or
+    // "Offer and send now", a second place included. Asked before anything is written, the admin's marker included.
+    const offers = input.offerNow === true || (decision !== null && !decision.unreadable && pendingOutcome(decision) === "accept");
+    if (offers && offersWaitForCertificateRule()) return refuse(409, OFFERS_WAIT_FOR_CERTIFICATE_RULE);
     // Only now, on a sent application of this intake the caller may decide: whether an admin decides this one
     // (`./adminFirst.ts`), for a send and "Offer and send now" alike. Nothing is written.
     if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;

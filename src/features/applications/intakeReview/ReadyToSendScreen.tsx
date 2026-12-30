@@ -416,6 +416,8 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     <HydratedButton
                       type="button"
                       className={styles.outcome}
+                      // While offers are held a second place cannot go either: off, with the sentence said once at the top.
+                      disabled={view.offersHeld && row.outcome === "accept"}
                       aria-label={`Write the second-place message to ${row.name}`}
                       onClick={() => setSecond({ uid: row.uid, message: secondPlaceBoxTemplate({ firstName: row.firstName, course: row.secondPlaceCourse, term: view.term, invitation: row.secondPlaceInvitation }) })}
                     >

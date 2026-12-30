@@ -154,5 +154,13 @@ env:
   - variable: EMAIL_GMAIL_ONLY_MODE
     value: "true"
     availability: [RUNTIME]
+  # Holds every offer of a place on a course that takes its own applications
+  # (src/lib/applications/intakes/offerHold.ts): an offer carries the course's
+  # certificate rule, and until each course has certificate settings of its own
+  # there is none to carry. Only the exact string "true" holds. The step that gives
+  # each course its certificate settings removes this variable.
+  - variable: INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE
+    value: "true"
+    availability: [RUNTIME]
   # No FIREBASE_ADMIN_* variable is declared here: on App Hosting the Admin
   # SDK uses Application Default Credentials (src/lib/firebase/admin.ts).

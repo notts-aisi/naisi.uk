@@ -19,3 +19,10 @@ env:
   - variable: E2E_RECAPTCHA_BYPASS_SECRET
     secret: E2E_RECAPTCHA_BYPASS_SECRET
     availability: [RUNTIME]
+  # Holds every offer of a place on a course that takes its own applications
+  # (src/lib/applications/intakes/offerHold.ts): an offer carries the course's
+  # certificate rule, and until each course has certificate settings of its own
+  # there is none to carry.
+  - variable: INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE
+    value: "false"
+    availability: [RUNTIME]
