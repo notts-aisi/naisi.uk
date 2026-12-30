@@ -1,0 +1,20 @@
+/* The block's menu (BlockMenu.tsx): at the top right of the block's frame,
+   over its edge, shown while the block is chosen. The frame's press that
+   chooses the block comes before it and is marked current while the block is
+   chosen (`BlockFrame` in EditorParts.tsx), so the menu follows it. */
+.menu {
+  position: absolute;
+  top: calc(var(--space-4) * -1);
+  right: var(--space-3);
+  z-index: 2;
+  display: none;
+}
+[aria-current="true"] ~ .menu {
+  display: block;
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .menu {
+    top: calc(var(--space-6) * -1);
+  }
+}

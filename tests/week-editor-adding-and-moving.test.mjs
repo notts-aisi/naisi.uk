@@ -545,6 +545,7 @@ const hand = createLoader({
 });
 const AddLine = (await hand.loadTs(join("features", "courses", "weekEditor", "AddLine.tsx"))).default;
 const RailFoot = (await hand.loadTs(join("features", "courses", "weekEditor", "RailFoot.tsx"))).default;
+const BlockMenu = (await hand.loadTs(join("features", "courses", "weekEditor", "BlockMenu.tsx"))).default;
 
 /** What a drawn piece handed the store and the page: every list, the block chosen with it, and what was chosen after. */
 function spies() {
@@ -763,6 +764,135 @@ describe("3. drawn and pressed", () => {
       assert.equal(pressOf(full, saying(MOVE_WORDS.addSection)).props.disabled, true);
       const held = await drawn(RailFoot, { blocks, readOnly: true, ...spies() });
       assert.equal(pressOf(held, saying(MOVE_WORDS.addSection)).props.disabled, true, "read only: off");
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe("3b. the block's menu and the section's", () => {
+  const kept = {};
+  const browser = () => {
+    for (const name of ["window", "document"]) kept[name] = Object.getOwnPropertyDescriptor(globalThis, name);
+    globalThis.window = { setTimeout, clearTimeout };
+    globalThis.document = { getElementById: () => null, addEventListener() {}, removeEventListener() {} };
+  };
+  const restore = () => {
+    for (const name of ["window", "document"]) {
+      if (kept[name]) Object.defineProperty(globalThis, name, kept[name]);
+      else delete globalThis[name];
+    }
+  };
+  /** The menu of `blockId`, drawn and opened. */
+  async function opened(blockId, over = {}) {
+    const spy = spies();
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(
+      createElement(BlockMenu, { blockId, blocks: FIXTURES.sectionedWeekBlocks(), countsOf: () => NONE, readOnly: false, ...spy, ...over }),
+    );
+    const more = renderer.elements().find((el) => el.props?.id === moves.moreIdOf(blockId));
+    if (!more.props.disabled) await press(renderer, more);
+    return { renderer, spy, more };
+  }
+  const item = (renderer, words) => pressOf(renderer, saying(words));
+
+  test("a block's menu: Move to every other section by its number, everybody's work goes too; Move up and down off at the ends; Duplicate; Remove", async () => {
+    browser();
+    try {
+      const { renderer, more } = await opened("src-s1");
+      assert.equal(more.props["aria-label"], MOVE_WORDS.moreForBlock);
+      const text = renderer.text();
+      for (const words of [MOVE_WORDS.moveTo, "Section 2", "Section 3", "Section 4", MOVE_WORDS.workGoesToo, MOVE_WORDS.moveUp, MOVE_WORDS.moveDown, MOVE_WORDS.duplicate, MOVE_WORDS.remove]) {
+        assert.ok(text.includes(words), `says ${words}`);
+      }
+      assert.ok(!item(renderer, "Section 1"), "not its own section");
+      assert.equal(item(renderer, MOVE_WORDS.moveUp).props.disabled, true, "first in its section");
+      assert.notEqual(item(renderer, MOVE_WORDS.moveDown).props.disabled, true);
+      assert.ok(!text.includes(MOVE_WORDS.dueOff));
+    } finally {
+      restore();
+    }
+  });
+
+  test("each press is one new list through the store, the block chosen: moved keeps its ids, a copy has new ones, a removal chooses nothing", async () => {
+    browser();
+    try {
+      const blocks = FIXTURES.sectionedWeekBlocks();
+      let { renderer, spy } = await opened("src-s1");
+      await press(renderer, item(renderer, "Section 3"));
+      assert.deepEqual(spy.seen.replaced, [{ next: moves.moveToSection(blocks, "src-s1", "pt-s3"), select: "src-s1" }]);
+      assert.ok(!renderer.text().includes(MOVE_WORDS.moveTo), "the menu closes");
+
+      ({ renderer, spy } = await opened("src-s1"));
+      await press(renderer, item(renderer, MOVE_WORDS.moveDown));
+      assert.deepEqual(spy.seen.replaced, [{ next: moves.moveBy(blocks, "src-s1", 1), select: "src-s1" }]);
+
+      ({ renderer, spy } = await opened("rs-s1"));
+      await press(renderer, item(renderer, MOVE_WORDS.duplicate));
+      const [{ next, select }] = spy.seen.replaced;
+      assert.notEqual(select, "rs-s1");
+      assert.deepEqual(moves.remove(next, select), blocks, "the copy, straight after it, and nothing else");
+      assert.equal(moves.findBlock(next, select).index, 1);
+      assert.deepEqual(spy.seen.selected, [select]);
+
+      ({ renderer, spy } = await opened("lb-s1"));
+      await press(renderer, item(renderer, MOVE_WORDS.remove));
+      assert.deepEqual(spy.seen.replaced, [{ next: moves.remove(blocks, "lb-s1"), select: null }]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("a section's menu: Move up and Move down among the sections, and Remove; no Move to, no Duplicate", async () => {
+    browser();
+    try {
+      const blocks = FIXTURES.sectionedWeekBlocks();
+      const { renderer, spy, more } = await opened("pt-s1");
+      assert.equal(more.props["aria-label"], MOVE_WORDS.moreForSection);
+      const text = renderer.text();
+      assert.ok(!text.includes(MOVE_WORDS.moveTo) && !text.includes(MOVE_WORDS.duplicate) && !text.includes(MOVE_WORDS.workGoesToo));
+      assert.equal(item(renderer, MOVE_WORDS.moveUp).props.disabled, true, "the first section");
+      await press(renderer, item(renderer, MOVE_WORDS.moveDown));
+      assert.deepEqual(spy.seen.replaced[0].next.map((block) => block.id), ["tx-s1", "pt-s2", "pt-s1", "pt-s3", "pt-s4"]);
+      const last = await opened("pt-s4");
+      assert.equal(item(last.renderer, MOVE_WORDS.moveDown).props.disabled, true, "the last section");
+      await press(last.renderer, item(last.renderer, MOVE_WORDS.remove));
+      assert.deepEqual(last.spy.seen.replaced[0].next, moves.remove(blocks, "pt-s4"));
+    } finally {
+      restore();
+    }
+  });
+
+  test("a written answer people have sent: a section due another way is offered off, said why; Why this week has no Move to and no Duplicate", async () => {
+    browser();
+    try {
+      const blocks = FIXTURES.sectionedWeekBlocks().map((block) => (block.id === "pt-s2" ? { ...block, due: "atSession" } : block));
+      const countsOf = (id) => (id === "wa-s1" ? { ticks: 0, answers: 3, sent: 3 } : NONE);
+      const { renderer } = await opened("wa-s1", { blocks, countsOf });
+      assert.equal(item(renderer, "Section 2").props.disabled, true);
+      assert.notEqual(item(renderer, "Section 1").props.disabled, true);
+      assert.ok(renderer.text().includes(MOVE_WORDS.dueOff));
+      const why = await opened("tx-s1");
+      assert.ok(!why.renderer.text().includes(MOVE_WORDS.moveTo), "a Why this week cannot sit in a section");
+      assert.equal(item(why.renderer, MOVE_WORDS.duplicate).props.disabled, true);
+      assert.ok(why.renderer.text().includes(MOVE_WORDS.heldOnce));
+    } finally {
+      restore();
+    }
+  });
+
+  test("while somebody else holds the week the menu cannot be opened; Escape closes it without clearing what is chosen", async () => {
+    browser();
+    try {
+      const held = await opened("src-s1", { readOnly: true });
+      assert.equal(held.more.props.disabled, true);
+      const { renderer } = await opened("src-s1");
+      const root = renderer.elements().find((el) => el.type === "div" && typeof el.props.onKeyDown === "function");
+      let stopped = false;
+      root.props.onKeyDown({ key: "Escape", stopPropagation: () => (stopped = true) });
+      await renderer.settle();
+      assert.ok(stopped);
+      assert.ok(!renderer.text().includes(MOVE_WORDS.moveTo));
     } finally {
       restore();
     }
