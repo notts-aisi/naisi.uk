@@ -236,6 +236,66 @@ describe("3. the paste and Copy as Markdown carry both ends and one end alone", 
     }
   });
 
+  // A one-ended phrase is a section's time only where it opens or ends the words; a sentence that names one is the section's words.
+  const SENTENCES = [
+    "Write at least 200 words on the question below:",
+    "Keep it to up to 300 words, and say why you think so",
+    "In at least 150 words, say what would change your mind",
+  ];
+  /** The answer's section with no time, opening with `sentence` as its first words. */
+  const sectionOpening = (sentence) => {
+    const blocks = weekWith();
+    const part = blocks.find((block) => block.id === "pt-s4");
+    part.time = "";
+    part.framing = [{ type: "p", runs: [{ text: sentence }] }, ...part.framing];
+    return blocks;
+  };
+
+  for (const sentence of SENTENCES) {
+    test(`a section with no time whose first line is "${sentence}" keeps it as its words, copied out and pasted back`, () => {
+      const blocks = sectionOpening(sentence);
+      const markdown = copyOf(blocks);
+      const read = pasteOf(markdown, blocks);
+      assert.deepEqual(read.problems, []);
+      assert.equal(read.blocks.find((block) => block.id === "pt-s4").time, "", "no time");
+      assert.deepEqual(read.blocks, blocks, "the sentence stays the section's words");
+      assert.equal(copyOf(read.blocks), markdown, "a fixed point");
+    });
+  }
+
+  test("such a sentence over the length of a time is not refused as one", () => {
+    const sentence = `Write at least 200 words on ${lamps(30)}, the keepers and the oil, and say which one matters most to you`;
+    assert.ok(sentence.length > L.partTime, "longer than a time may be");
+    const blocks = sectionOpening(sentence);
+    const read = pasteOf(copyOf(blocks), blocks);
+    assert.deepEqual(read.problems, []);
+    assert.deepEqual(read.blocks, blocks);
+  });
+
+  test("a one-ended phrase opening or ending a section's time is still its time, in brackets, after a middle dot, or as its first line", () => {
+    const head = "# Week 3: A made-up week\n\n";
+    const timeOf = (markdown) => pasteOf(`${head}${markdown}`, null).blocks.find((block) => block.type === "part")?.time;
+    assert.equal(timeOf("## Part 1: Read (at least 200 words, about 30 minutes)\n\nRead the piece.\n"), "At least 200 words, about 30 minutes");
+    assert.equal(timeOf("## Part 1: Read · about 30 minutes; up to 300 words\n\nRead the piece.\n"), "About 30 minutes; up to 300 words");
+    assert.equal(timeOf("## Part 1: Read\n\nUp to 300 words\n\nRead the piece.\n"), "Up to 300 words");
+    assert.equal(timeOf("## Part 1: Read\n\nWrite at least 200 words on this\n\nRead the piece.\n"), "", "a sentence, not a time");
+    // Both ends are read wherever they sit, as they always were.
+    assert.equal(timeOf("## Part 1: Read\n\nWrite 200 to 300 words on this\n\nRead the piece.\n"), "Write 200 to 300 words on this");
+  });
+
+  test("a written answer the guide's older way takes no fewest and no most from a sentence that names one", () => {
+    const head = "# Week 3: A made-up week\n\n";
+    for (const [sentence, words] of [
+      ["Write at least 200 words on the question below:", null],
+      ["Keep it to up to 300 words, and say why you think so", null],
+      ["At least 200 words", { min: 200, max: null }],
+    ]) {
+      const read = pasteOf(`${head}### Part 1: Your forecast, the week's written answer\n\n${sentence}\n\n**Will it come true?**\n\nA strong answer names its base rate.\n`, null);
+      assert.deepEqual(read.problems, []);
+      assert.deepEqual(answerOfPaste(read).words, words, sentence);
+    }
+  });
+
   test("a fresh paste reads one end from a part's brackets and from the answer's own line, and refuses a fewest over the most", () => {
     const head = "# Week 3: A made-up week\n\n";
     const fromLine = pasteOf(`${head}## Part 1: Your answer\n\n**Written answer** · at least 150 words · due before the session\n\nWhy would it fail?\n`, null);

@@ -429,6 +429,28 @@ function wordsIn(text: string): WordRange | null {
   return found && wordRangeProblem(found, L.maxAnswerWords) === null ? found : null;
 }
 
+/** "at least 200 words" or "up to 300 words" opening the words (alone, or before a comma, semicolon or middle dot), or ending them after one. */
+const ONE_END = String.raw`(?:at\s+least|up\s+to)\s+\d+\s*words?`;
+const ONE_END_AT_AN_END = new RegExp(String.raw`^(${ONE_END})(?:\s*[,;·]|$)|[,;·]\s*(${ONE_END})$`, "i");
+
+/**
+ * A word range a section's TIME says, which is also what makes words a time
+ * where they name no minutes: "250 to 350 words" wherever it sits, as it
+ * always was read; one end alone ("at least 200 words", "up to 300 words")
+ * only where it opens or ends those words, as a section's time is written
+ * (`timeWithoutWordRange` in `sectionWords.ts` takes it out on the same
+ * rule). So a sentence that names one end ("Write at least 200 words on the
+ * question below:") is never taken for a section's time, nor for its
+ * answer's range: it stays the section's words. The answer's own line keeps
+ * the free search (`labelledAnswer`).
+ */
+function timeWordsIn(text: string): WordRange | null {
+  const found = wordsIn(text);
+  if (!found || (found.min !== null && found.max !== null)) return found;
+  const end = ONE_END_AT_AN_END.exec(text.trim());
+  return end ? wordsIn(end[1] ?? end[2]) : null;
+}
+
 /** A date as a source line writes it: a year, perhaps with a month. */
 function isDate(text: string): boolean {
   return /^(?:(?:early|mid|late)\s+)?(?:[A-Z][a-z]+\.?\s+)?(?:19|20)\d{2}$/.test(text.trim());
@@ -529,12 +551,12 @@ function headingParts(token: Tokens.Heading, counts: InlineCounts): { id: string
   let text = lineText(runs);
   let after = "";
   const bracket = /\s*\(([^()]*)\)\s*$/.exec(text);
-  if (bracket && (isTime(bracket[1]) || wordsIn(bracket[1]))) {
+  if (bracket && (isTime(bracket[1]) || timeWordsIn(bracket[1]))) {
     after = capitaliseText(bracket[1].trim());
     text = text.slice(0, bracket.index).trim();
   } else {
     const dot = text.lastIndexOf(" · ");
-    if (dot > 0 && (isTime(text.slice(dot + 3)) || wordsIn(text.slice(dot + 3)))) {
+    if (dot > 0 && (isTime(text.slice(dot + 3)) || timeWordsIn(text.slice(dot + 3)))) {
       after = capitaliseText(text.slice(dot + 3).trim());
       text = text.slice(0, dot).trim();
     }
@@ -1646,7 +1668,7 @@ class Reader {
     const opensSomething = (token: Token) => this.isBoundary(token) || boldLabelled(token, /^(due)\s*:$/i) !== null;
     if (!time && tokens[0]?.type === "paragraph" && !opensSomething(tokens[0])) {
       const text = lineText(paragraphRuns(tokens[0], this.counts));
-      if ((isTime(text) || wordsIn(text)) && !/[.!?]$/.test(text)) {
+      if ((isTime(text) || timeWordsIn(text)) && !/[.!?]$/.test(text)) {
         time = capitaliseText(text);
         start = 1;
       }
@@ -1678,7 +1700,7 @@ class Reader {
       const token = tokens[i];
       if (answer && i === answer.from) {
         flushText();
-        const block = this.writtenAnswerFrom(tokens.slice(answer.from, answer.guidance), tokens.slice(answer.guidance, answer.to), wordsIn(title) ?? wordsIn(time), where);
+        const block = this.writtenAnswerFrom(tokens.slice(answer.from, answer.guidance), tokens.slice(answer.guidance, answer.to), timeWordsIn(title) ?? timeWordsIn(time), where);
         const send = tokens[answer.to];
         const sent = send && isSendLine(send) ? whenIn((send as Tokens.Paragraph).text) : null;
         if (sent) {
