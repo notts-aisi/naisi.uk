@@ -7,6 +7,7 @@ import {
   type WeekBlock,
 } from "../weekBlocks/model";
 import { proseText, runsText } from "../weekBlocks/prose";
+import { taskWordRange } from "../weekBlocks/wordRule";
 import { COMPARE_WORDS, KIND_LABEL, WHEN_LINE, fieldsWords } from "./words";
 
 /**
@@ -204,7 +205,7 @@ function ownLines(block: WeekBlock): string[] {
       return [
         block.title,
         ...splitText(proseText(block.what)),
-        COMPARE_WORDS.taskCloses(block.closes, block.answerWords),
+        COMPARE_WORDS.taskCloses(block.closes, taskWordRange(block)),
         ...(block.linkLabel ? [block.linkLabel] : []),
         ...(block.question ? [block.question] : []),
         ...(block.driveOnly ? [COMPARE_WORDS.driveOnly] : []),
@@ -264,7 +265,7 @@ const COMPARED_FIELDS: Partial<Record<BlockType, readonly string[]>> = {
   // Who chooses: a save that changes only that names it, in the paste's check and in the history.
   chooseOne: ["givenBy"],
   cases: ["givenBy"],
-  task: ["title", "what", "closes", "linkLabel", "question", "answerWords", "driveOnly", "minutes"],
+  task: ["title", "what", "closes", "linkLabel", "question", "answerFewest", "answerWords", "driveOnly", "minutes"],
   linkBox: ["label", "hint", "driveOnly", "minutes"],
 };
 

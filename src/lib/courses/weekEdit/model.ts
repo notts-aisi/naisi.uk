@@ -9,6 +9,7 @@ import {
   allBlocks,
   sanitizeWeekBlocks,
   weekBlocksProblems,
+  wordRangeProblem,
   type PartBlock,
   type ReflectionBlock,
   type SourceBlock,
@@ -21,6 +22,7 @@ import {
   type WrittenAnswerBlock,
 } from "../weekBlocks/model";
 import { oneLine, proseText, safeSourceUrl, type Prose, type Run } from "../weekBlocks/prose";
+import { rangePhrase } from "../weekBlocks/wordRule";
 import { EDIT_REFUSAL, HISTORY_WORDS, sourceOwnerWords } from "./words";
 
 /**
@@ -429,10 +431,14 @@ export function parseEditBody(raw: unknown, type: EditableType): EditBody | { er
         const words = fields.words;
         if (words === null) out.words = null;
         else {
+          // Each end a whole number, or left out (null or absent); the range itself is checked where it is applied.
           const range = asRaw(words);
-          const whole = (n: unknown) => typeof n === "number" && Number.isInteger(n);
-          if (!range || !whole(range.min) || !whole(range.max)) return { error: EDIT_REFUSAL.wordsShape };
-          out.words = { min: range.min as number, max: range.max as number };
+          const end = (n: unknown): number | null | undefined =>
+            n === undefined || n === null ? null : typeof n === "number" && Number.isInteger(n) ? n : undefined;
+          const min = range ? end(range.min) : undefined;
+          const max = range ? end(range.max) : undefined;
+          if (min === undefined || max === undefined) return { error: EDIT_REFUSAL.wordsShape };
+          out.words = min === null && max === null ? null : { min, max };
         }
       }
       if ("due" in fields) {
@@ -466,7 +472,7 @@ export type AppliedEdit =
   | { ok: true; blocks: WeekBlock[]; block: WeekBlock; change: EditChange; noChange: boolean }
   | { ok: false; error: string; status: 400 | 409 };
 
-const words = (range: WordRange | null) => (range ? `${range.min} to ${range.max} words` : null);
+const words = (range: WordRange | null) => rangePhrase(range) || null;
 
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -592,7 +598,7 @@ function editWrittenAnswer(
   let range = block.words;
   if (f.words !== undefined) {
     range = f.words;
-    if (range && (range.min < 1 || range.min > range.max || range.max > L.maxAnswerWords)) {
+    if (range && wordRangeProblem(range, L.maxAnswerWords) !== null) {
       return { ok: false, error: EDIT_REFUSAL.wordRange(where, L.maxAnswerWords) };
     }
     if (range && block.boxes.length > 0) return { ok: false, error: EDIT_REFUSAL.rangeInBoxes(where) };

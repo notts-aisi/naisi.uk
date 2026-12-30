@@ -46,7 +46,7 @@ import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { account } from "./lib/hubAttendanceWorld.mjs";
 import { COURSE_TWO, INTAKE, INTAKE_TWO, RUN_TWO, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
 import { syntheticGuideMarkdown, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
-import { AGI, COURSE, NOW, PROGRAMME_PATH, ROUND, RUN, makeWeeksTabWorld, weeksTabSeed } from "./lib/weeksTabWorld.mjs";
+import { AGI, B, COURSE, NOW, PROGRAMME_PATH, ROUND, RUN, makeWeeksTabWorld, weeksTabSeed } from "./lib/weeksTabWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -682,5 +682,77 @@ describe("5. the older week editor's link for the intake's run", () => {
     const naming = await namingProgrammeOf(RUN_TWO);
     world.course = false;
     assert.deepEqual([naming?.roundId, naming?.programmeId, naming?.leadUid], [TERM, INTAKE_TWO, "nadia"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. What only a course that takes its own applications holds
+// ---------------------------------------------------------------------------
+
+describe("6. one end of a word range: a group's own copy and a copy of whole weeks take it onto the intake's run, and refuse it on Autumn's", () => {
+  const ONE_END = /^Part \d+’s written answer: a word range is two whole numbers, at least and at most, or none\.$/;
+  const ONE_END_OF_WEEK_1 = /^Part \d+’s written answer of week 1: a word range is two whole numbers, at least and at most, or none\.$/;
+  const atLeast = (markdown) => markdown.replace("written answer (200 to 300 words)", "written answer (at least 200 words)");
+  /** A week's blocks with its written answer asking for at least 200 words, and no most. */
+  const withOneEnd = (blocks) =>
+    structuredClone(blocks).map((block) =>
+      block.type === "part" ? { ...block, blocks: block.blocks.map((child) => (child.type === "writtenAnswer" ? { ...child, words: { min: 200, max: null } } : child)) } : block,
+    );
+  const answerWordsIn = (path) =>
+    world.db
+      .read(path)
+      .blocks.flatMap((block) => (block.type === "part" ? block.blocks : [block]))
+      .find((block) => block.type === "writtenAnswer").words;
+  /** The template's week 1, written as blocks with one end alone. */
+  const templateWithOneEnd = () => world.db.seed(`courseTemplates/${TEMPLATE}/weeks/w01`, { ...syntheticWeekDoc({ weekNumber: 1 }), blocks: withOneEnd(syntheticWeekDoc({ weekNumber: 1 }).blocks) });
+
+  test("a group's own copy: taken on the intake's run; on Autumn's the check lists it and the save refuses it, writing nothing", async () => {
+    world.db.poke(W1, { published: true });
+    const spring = { groupId: SPRING_GROUP, weekId: "w01" };
+    const springCheck = await ask("tess", R.groupWeek.POST, spring, { body: { markdown: atLeast(WEEK_ONE) } });
+    assert.equal(springCheck.status, 200, JSON.stringify(springCheck.body));
+    assert.ok(!springCheck.body.problems.some((problem) => ONE_END.test(problem)));
+    const springSaved = await ask("tess", R.groupWeek.PUT, spring, { body: { markdown: atLeast(WEEK_ONE) } });
+    assert.equal(springSaved.status, 200, JSON.stringify(springSaved.body));
+    assert.deepEqual(answerWordsIn(`courseGroups/${SPRING_GROUP}/weeks/w01`), { min: 200, max: null });
+
+    const autumn = { groupId: B, weekId: "w03" };
+    const markdown = atLeast(syntheticGuideMarkdown());
+    const check = await ask("claudia", R.groupWeek.POST, autumn, { body: { markdown } });
+    assert.equal(check.status, 200, JSON.stringify(check.body));
+    assert.ok(check.body.problems.some((problem) => ONE_END.test(problem)), JSON.stringify(check.body.problems));
+    const before = everything();
+    const refused = await ask("claudia", R.groupWeek.PUT, autumn, { body: { markdown } });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, ONE_END);
+    assert.equal(everything(), before, "nothing written");
+  });
+
+  test("copying another run's weeks: the intake's week with one end is refused onto Autumn's run, naming the week and the part", async () => {
+    world.db.poke(W1, { blocks: withOneEnd(world.db.read(W1).blocks) });
+    const before = everything();
+    const refused = await ask("zach", R.clone.POST, { runId: RUN.agi }, { body: { fromRunId: SPRING, overwrite: true } });
+    assert.equal(refused.status, 400, JSON.stringify(refused.body));
+    assert.match(refused.body.error, ONE_END_OF_WEEK_1);
+    assert.equal(everything(), before, "nothing written");
+  });
+
+  test("a template carrying one end: filling and replacing Autumn's weeks are refused; filling the intake's empty week takes it", async () => {
+    templateWithOneEnd();
+    const replaced = await ask("zach", R.applyTemplate.POST, { runId: RUN.agi }, { body: { templateId: TEMPLATE } });
+    assert.equal(replaced.status, 400, JSON.stringify(replaced.body));
+    assert.match(replaced.body.error, ONE_END_OF_WEEK_1);
+
+    await world.db.collection(`courseRuns/${RUN.agi}/weeks`).doc("w01").delete();
+    const before = everything();
+    const filled = await ask("zach", R.applyTemplate.POST, { runId: RUN.agi }, { body: { templateId: TEMPLATE, fill: true } });
+    assert.equal(filled.status, 400, JSON.stringify(filled.body));
+    assert.match(filled.body.error, ONE_END_OF_WEEK_1);
+    assert.equal(everything(), before, "nothing written");
+
+    await world.db.collection(`courseRuns/${SPRING}/weeks`).doc("w01").delete();
+    const taken = await ask("tess", R.applyTemplate.POST, { runId: SPRING }, { body: { templateId: TEMPLATE, fill: true } });
+    assert.equal(taken.status, 200, JSON.stringify(taken.body));
+    assert.deepEqual(answerWordsIn(W1), { min: 200, max: null });
   });
 });

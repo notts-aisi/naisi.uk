@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import Chip from "@/components/ui/Chip";
 import ProgressBar from "@/components/ui/ProgressBar";
@@ -67,6 +67,7 @@ import {
   goToSectionWords,
   lookBackWords,
   minutesWords,
+  rangeSaidOnce,
   sectionCaptionWords,
   sectionClosesWords,
   sectionListLineWords,
@@ -74,6 +75,7 @@ import {
   sectionWords,
   sectionsDoneWords,
 } from "@/lib/courses/weekBlocks/sectionWords";
+import { wordRuleOf, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { facilitatorTaskReadersWords, taskReadersWords } from "@/lib/courses/handIns/words";
 import {
   boxesFilled,
@@ -331,7 +333,10 @@ export default function BlockWeek({
   seeItAsHref = null,
 }: Props) {
   const todayKey = londonDateKey(new Date());
-  const blocks = week.blocks;
+  // The course's word rule, from the payload: on an intake's course a range its answer carries is said on the
+  // answer, so a section's drawn time leaves it out (`rangeSaidOnce`); nothing stored changes.
+  const wordRule = wordRuleOf(payload.wordRule);
+  const blocks = useMemo(() => rangeSaidOnce(week.blocks, wordRule), [week.blocks, wordRule]);
   // Every box's waiting save, written before anything on the page sends.
   const saves = useWeekSaves();
   // Whether what is written here is kept: not in "See it as", where nothing says it saves.
@@ -764,6 +769,7 @@ export default function BlockWeek({
                 ownRows,
                 firstStopId,
                 firstSourceId,
+                wordRule,
                 readers: ownWorkIsTheLeads
                   ? { access: facilitatorReflectionsReadByWords(leadFirstName), readOut: null }
                   : {
@@ -1724,6 +1730,8 @@ type ChildContext = {
   ownRows: Props["ownRows"];
   firstStopId: string | null;
   firstSourceId: string | null;
+  /** The course's word rule: what each card's count, range line and Send or Finish follow. */
+  wordRule: PageWordRule;
   readers: { access: string; readOut: string | null };
   ticksLine: string;
   privateNoteHint: string;
@@ -1823,6 +1831,7 @@ function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext)
             due={ctx.due}
             now={ctx.now}
             askedThen={ctx.ownRows.askedThen}
+            wordRule={ctx.wordRule}
             onSaved={ctx.ownRows.apply}
           />
         ),
@@ -1864,6 +1873,7 @@ function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext)
             due={ctx.due}
             rest={ctx.answer.restOf(child.id)}
             askedThen={ctx.ownRows.askedThen?.[child.id] ?? null}
+            wordRule={ctx.wordRule}
             onSaved={ctx.ownRows.apply}
           />
         ),
@@ -1940,6 +1950,7 @@ function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext)
         used: 1,
         node: (
           <TaskCard
+            wordRule={ctx.wordRule}
             block={child}
             runId={ctx.runId}
             weekId={ctx.weekId}

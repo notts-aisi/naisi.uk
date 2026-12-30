@@ -1,4 +1,5 @@
 import type { BlockType, SourceKind, When, WordRange } from "../weekBlocks/model";
+import { rangePhrase } from "../weekBlocks/wordRule";
 import type { EditorFields, SourceEditorFields } from "./model";
 import { COUNT_WORDS, PANEL_WORDS, PASTE_CHECK, listWords } from "./pageWords";
 import { EDIT_REFUSAL } from "./words";
@@ -71,8 +72,9 @@ export function draftOf(stored: EditorFields): Draft {
           heading: stored.fields.heading ?? "",
           question: stored.fields.question,
           guidance: stored.fields.guidance,
-          min: stored.fields.words ? String(stored.fields.words.min) : "",
-          max: stored.fields.words ? String(stored.fields.words.max) : "",
+          // Either end may be left out: its box is empty.
+          min: stored.fields.words?.min != null ? String(stored.fields.words.min) : "",
+          max: stored.fields.words?.max != null ? String(stored.fields.words.max) : "",
           due: stored.fields.due,
         },
       };
@@ -82,13 +84,17 @@ export function draftOf(stored: EditorFields): Draft {
 /** A save's fields: only what changed, and the reading choice a new link needs. */
 export type Changes = { fields: Record<string, unknown>; reading?: "same" };
 
-/** A word range from its two boxes: null for both empty; a refusal in words for anything but two whole numbers. */
+/**
+ * A word range from its two boxes, the fewest and the most: null for both
+ * empty; one end alone with the other box empty; a refusal in words for
+ * anything in a box but a whole number.
+ */
 export function rangeOf(min: string, max: string): { words: WordRange | null } | { error: string } {
   const a = min.trim();
   const b = max.trim();
   if (a === "" && b === "") return { words: null };
-  if (!/^\d+$/.test(a) || !/^\d+$/.test(b)) return { error: EDIT_REFUSAL.wordsShape };
-  return { words: { min: Number(a), max: Number(b) } };
+  if ((a !== "" && !/^\d+$/.test(a)) || (b !== "" && !/^\d+$/.test(b))) return { error: EDIT_REFUSAL.wordsShape };
+  return { words: { min: a === "" ? null : Number(a), max: b === "" ? null : Number(b) } };
 }
 
 function sameRange(a: WordRange | null, b: WordRange | null): boolean {
@@ -146,9 +152,21 @@ export function hostOf(url: string): string {
   }
 }
 
-/** "250 to 350 words", or "" for no range. */
+/**
+ * The range as its two boxes say it, for the panel's "was" line, words as
+ * typed: "200 to 300", "at least 200", "up to 300", or "" for both empty.
+ */
+export function rangeBoxesWords(min: string, max: string): string {
+  const a = min.trim();
+  const b = max.trim();
+  if (a && b) return `${a} to ${b}`;
+  if (a) return `at least ${a}`;
+  return b ? `up to ${b}` : "";
+}
+
+/** "250 to 350 words", "at least 200 words", "up to 300 words", or "" for no range. */
 export function rangeWords(words: WordRange | null): string {
-  return words ? `${words.min} to ${words.max} words` : "";
+  return rangePhrase(words);
 }
 
 /** Whether a kind of source is one the panel offers: every stored source is. */

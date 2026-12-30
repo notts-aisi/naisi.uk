@@ -18,7 +18,9 @@ import styles from "./editWeek.module.css";
  * the count the button shows, and the route refuses (409) when that count
  * has changed, answering the new one: the dialog shows it and asks again.
  * "Send me a test first" emails the presser alone. "Don't tell anyone"
- * closes and sends nothing. After a send, how many were emailed.
+ * closes and sends nothing. After a send, how many were emailed. A save a
+ * notice has no words for (a word range left with one end alone) offers
+ * nobody, with the route's line saying why.
  */
 
 type Choice = { audience: "nobody" | "started" | "open" | "programme"; label: string; hint: string; count: number };
@@ -27,6 +29,8 @@ type Preview = {
   save: { id: string; summary: string; line: string };
   canTell: boolean;
   told: string | null;
+  /** Why nobody can be told about this save (a word range left with one end alone), or null. */
+  nobodyOnly?: string | null;
   choices: Choice[];
   letter: { subject: string; lines: string[] };
 };
@@ -147,7 +151,9 @@ export default function TellDialog({
         <>
           <p className={styles.tellLine}>{preview.save.line}</p>
           {!preview.canTell ? (
-            <p className={styles.note}>{preview.told ? TELL_PAGE.alreadyTold(preview.told) : TELL_PAGE.cannotTell}</p>
+            <p className={styles.note}>
+              {preview.told ? TELL_PAGE.alreadyTold(preview.told) : (preview.nobodyOnly ?? TELL_PAGE.cannotTell)}
+            </p>
           ) : (
             <>
               <fieldset className={styles.options}>

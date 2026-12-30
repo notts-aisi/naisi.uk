@@ -79,7 +79,9 @@ describe("the two kinds in a week's model", () => {
     assert.match(over((task) => (task.title = "")).join(" "), /has no title/);
     assert.match(over((task) => (task.linkLabel = "")).join(" "), /asks for a link: give the box a label/);
     assert.match(over((task) => (task.question = "")).join(" "), /asks for a short answer: give it a question/);
-    assert.match(over((task) => (task.answerWords = null)).join(" "), /say the most words it takes/);
+    // CHANGED ON PURPOSE: a short answer may now say its fewest, its most, both or neither, so a task that
+    // asks for one and says no most is no longer refused (it pinned "say the most words it takes").
+    assert.deepEqual(over((task) => (task.answerWords = null)), []);
     assert.match(over((task) => (task.answerWords = L.maxTaskAnswerWords + 1)).join(" "), /at most 1 to 300 words/);
     assert.match(over((task) => (task.question = "q".repeat(L.taskQuestion + 1))).join(" "), /the question for its short answer is 301 characters/);
     assert.match(over((task) => (task.minutes = 601)).join(" "), /minutes are a whole number from 0 to 600/);

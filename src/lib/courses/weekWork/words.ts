@@ -1,5 +1,6 @@
 import { londonClockLabel, londonDayLabel } from "../londonLabels";
-import { namesAnd, numberWords } from "../writtenAnswerWords";
+import type { WordsStand } from "../weekBlocks/wordRule";
+import { namesAnd, numberWords, underFewestWords } from "../writtenAnswerWords";
 import type { NotDone, PersonWeekProgress, WeekDue, WeekWorkState } from "./model";
 import { WAITING } from "./waitingWords";
 
@@ -205,6 +206,19 @@ export const SEND_FAILED = "That didn’t send. Check your connection and try ag
 /** The Send route's refusals. */
 export const NOTHING_TO_SEND = "Write your answer before you send it.";
 export const CUT_TO_SEND = "Cut your written answer to its limit to send it.";
+
+/**
+ * Why Send or the week's old Submit is stopped by an answer's words
+ * (`stopsSending`): under the fewest on an intake's course ("Your written
+ * answer is 120 words. Write at least 200 to send it."), over the most on any
+ * other, in the words it always had ("Your written answer is 45 words. The
+ * limit is 40.").
+ */
+export function stoppedSendWords(stand: Extract<WordsStand, { kind: "under" | "over" }>): string {
+  return stand.kind === "under"
+    ? underFewestWords(stand.words, stand.fewest)
+    : notDoneWords({ kind: "overLimit", words: stand.words, limit: stand.most });
+}
 
 /**
  * WHEN ONE OF THE PERSON'S OWN THINGS WAS DONE, against the session they are

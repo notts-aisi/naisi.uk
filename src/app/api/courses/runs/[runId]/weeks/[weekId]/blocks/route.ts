@@ -9,6 +9,7 @@ import { compareWeeks, comparisonLine, kindsIn } from "@/lib/courses/weekEdit/co
 import { readSentAnswers, readWeekReach, readWeekWork, weekCounts } from "@/lib/courses/weekEdit/counts";
 import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
+import { courseWordProblems } from "@/lib/courses/wordRuleOfRun";
 import { EDIT_REFUSAL, HISTORY_WORDS } from "@/lib/courses/weekEdit/words";
 import {
   answersOnRemovedItems,
@@ -154,9 +155,16 @@ function isAlreadyExists(err: unknown): boolean {
   return code === 6 || code === "already-exists" || code === "ALREADY_EXISTS";
 }
 
-/** The paste, read against the week as stored, with the author's changes to who chooses. */
-function readAgainst(sent: PasteBody, loaded: Loaded) {
-  return readPasteAgainst(sent, { blocks: loaded.week.blocks ?? null, weekNumber: loaded.weekNumber, dayBeforeTime: loaded.dayBeforeTime });
+/**
+ * The paste, read against the week as stored, with the author's changes to
+ * who chooses; with what this course may not set among its problems (a range
+ * with one end alone, a task's fewest, on a course no intake names:
+ * `courseWordProblems`), so the check says it before Save and Save refuses it.
+ */
+async function readAgainst(db: Firestore, runId: string, sent: PasteBody, loaded: Loaded) {
+  const read = readPasteAgainst(sent, { blocks: loaded.week.blocks ?? null, weekNumber: loaded.weekNumber, dayBeforeTime: loaded.dayBeforeTime });
+  read.problems.push(...(await courseWordProblems(db, runId, read.blocks, loaded.week.blocks ?? null)));
+  return read;
 }
 
 export async function GET(_req: Request, ctx: Params) {
@@ -191,7 +199,7 @@ export async function POST(req: Request, ctx: Params) {
   if (sent instanceof NextResponse) return sent;
   const loaded = await load(db, gated.runId, gated.weekId);
   if (loaded instanceof NextResponse) return loaded;
-  const read = readAgainst(sent, loaded);
+  const read = await readAgainst(db, gated.runId, sent, loaded);
   // Who holds a pack is counted among every row of the run, as the answers are.
   const [counts, holders, sentBy] = await Promise.all([
     answersTakenOut(db, gated.runId, gated.weekId, read.removed, read.blocks),
@@ -237,7 +245,7 @@ export async function PUT(req: Request, ctx: Params) {
   if (sent instanceof NextResponse) return sent;
   const loaded = await load(db, gated.runId, gated.weekId);
   if (loaded instanceof NextResponse) return loaded;
-  const read = readAgainst(sent, loaded);
+  const read = await readAgainst(db, gated.runId, sent, loaded);
   // The save is decided by the paste and the answers it takes out alone; a
   // refusal, which the page shows as its check, counts who holds a pack too.
   const counts = await answersTakenOut(db, gated.runId, gated.weekId, read.removed, read.blocks);

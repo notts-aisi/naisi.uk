@@ -23,6 +23,7 @@ import {
   type WrittenAnswerBlock,
 } from "./model";
 import { minutesWritten, timeTextFor } from "./minutes";
+import { rangePhrase, taskWordRange } from "./wordRule";
 import type { Prose, Run, TableCell } from "./prose";
 
 /**
@@ -447,7 +448,8 @@ function table(block: TableBlock): string[] {
 function writtenAnswer(block: WrittenAnswerBlock, options: WriteOptions, sectionDue: When | null): string[] {
   const head = [
     "**Written answer**",
-    ...(block.words ? [`${block.words.min} to ${block.words.max} words`] : []),
+    // "200 to 300 words", or one end alone: "at least 200 words", "up to 300 words".
+    ...(block.words ? [rangePhrase(block.words)] : []),
     ...(sectionDue ? [] : [dueWords(block.due, options)]),
   ].join(" · ");
   const turn = inTurn();
@@ -528,7 +530,9 @@ const CLOSES_WRITTEN: Record<TaskCloses, string> = {
  * straight after it starts a list of its own.
  */
 function task(block: TaskBlock): { lines: string[]; last: ListMark | null } {
-  const closes = `${CLOSES_WRITTEN[block.closes]}${block.answerWords !== null ? ` of up to ${block.answerWords} words` : ""}`;
+  // "of up to 80 words" as always, "of 50 to 80 words" or "of at least 50 words" with a fewest.
+  const range = taskWordRange(block);
+  const closes = `${CLOSES_WRITTEN[block.closes]}${range ? ` of ${rangePhrase(range)}` : ""}`;
   const settings = [closes, ...(block.driveOnly ? ["Google Drive or Docs only"] : []), ...(block.minutes !== null ? [minutesWritten(block.minutes)] : [])];
   const what = proseOut(block.what, null);
   return {

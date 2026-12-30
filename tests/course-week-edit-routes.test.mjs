@@ -23,7 +23,9 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { AGI, ROUND } from "./lib/handoverWorld.mjs";
 import { NOW, RUN, makeMemberPagesWorld } from "./lib/memberPagesWorld.mjs";
+import { INTAKE, TERM, intakeEntry, termDoc } from "./lib/perCourseTermWorld.mjs";
 import { syntheticGuideMarkdown, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
 const w = await makeMemberPagesWorld("__weekEditRoutes");
@@ -130,6 +132,17 @@ async function itemOf(who, blockId) {
 async function change(who, blockId, fields, extra = {}) {
   const item = await itemOf(who, blockId);
   return ask(who, R.block.PATCH, { ...AT, blockId }, { body: { base: item.fingerprint, fields, ...extra } });
+}
+
+/**
+ * The run as an intake's (`true`: Autumn's combined form names it no more, and an intake of a per-course term
+ * does) or as Autumn's again (`false`), as the world seeds it. Which word rule the course takes follows.
+ */
+function namedByIntake(on = true) {
+  const form = structuredClone(world.db.read(`admissionRounds/${ROUND}`));
+  form.programmes[AGI].runId = on ? null : RUN.agi;
+  world.db.seed(`admissionRounds/${ROUND}`, form);
+  world.db.seed(`admissionRounds/${TERM}`, termDoc({ programmeIds: [INTAKE], programmes: { [INTAKE]: intakeEntry({ runId: on ? RUN.agi : null }) } }));
 }
 
 beforeEach(() => {
@@ -645,6 +658,31 @@ describe("5. telling people about a change", () => {
     assert.ok(!letter.lines.join(" ").includes("What you’ve already ticked or written is kept."), "never the whole promise after a save that took something out");
   });
 
+  test("a word range left with one end alone has no letter: the preview offers nobody, with why, and a press for a notice or a test is refused", async () => {
+    seedWeek();
+    // Only a course an intake names holds one end alone (section 8 holds the refusal on any other).
+    namedByIntake();
+    const saved = await change("zach", "wa-1", { words: { min: 250, max: null } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const preview = await ask("zach", R.tell.GET, AT, { query: `?save=${saved.body.saveId}` });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.equal(preview.body.canTell, false);
+    assert.equal(preview.body.nobodyOnly, TELL_REFUSAL.oneEnd);
+    assert.deepEqual(preview.body.choices.map((choice) => choice.audience), ["nobody"]);
+    assert.deepEqual(preview.body.letter, { subject: "", lines: [] });
+    for (const body of [{ save: saved.body.saveId, audience: "programme", count: 1 }, { save: saved.body.saveId, test: true }]) {
+      const refused = await ask("zach", R.tell.POST, AT, { body });
+      assert.deepEqual([refused.status, refused.body.error], [400, TELL_REFUSAL.oneEnd], JSON.stringify(body));
+    }
+    assert.equal(world.mail.length, 0);
+    // Both ends again: the letter it always had, and the choices with it.
+    const both = await change("zach", "wa-1", { words: { min: 250, max: 400 } });
+    const again = await ask("zach", R.tell.GET, AT, { query: `?save=${both.body.saveId}` });
+    assert.equal(again.body.nobodyOnly, null);
+    assert.ok(again.body.choices.length > 1);
+    assert.equal(again.body.letter.lines[0], "The written answer in week 3’s part 4 now asks for 250 to 400 words.");
+  });
+
   test("only the newest save can be told about", async () => {
     const saveId = await savedLink();
     await change("zach", "tx-before", { body: "Rest first." });
@@ -801,5 +839,78 @@ describe("7. the words a question had when it was answered, beside the answer", 
     // Only beside words the page shows: an answer the page says only is started is handed nothing.
     assert.deepEqual(await personAskedThen(world.courseDb, RUN.agi, "farah", null, new Set()), {});
     assert.deepEqual(await personAskedThen(world.courseDb, RUN.agi, "farah", null, new Set(["3 rp-1"])), {});
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. What only a course an intake names holds
+// ---------------------------------------------------------------------------
+
+describe("8. a word range with one end alone: set on a course an intake names, refused on any other wherever it would be set", () => {
+  const ONE_END_REFUSED = /^Part \d+’s written answer: a word range is two whole numbers, at least and at most, or none\.$/;
+  // The week has one written answer; a paste of the guide's Markdown, which carries no ids, may give it a new one.
+  const answerWords = () => weekWrittenAnswers(stored())[0].words;
+
+  test("in place: refused on Autumn's combined form's course in the words it always had, taken on an intake's", async () => {
+    seedWeek();
+    const before = everything();
+    for (const words of [{ min: 250, max: null }, { min: null, max: 400 }]) {
+      const refused = await change("zach", "wa-1", { words });
+      assert.deepEqual([refused.status, refused.body.error], [400, "A word range is two whole numbers, at least and at most, or none."], JSON.stringify(words));
+      assert.equal(refused.body.error, EDIT_REFUSAL.wordsBothEnds);
+    }
+    assert.equal(everything(), before, "nothing written");
+    assert.equal((await change("zach", "wa-1", { words: { min: 250, max: 400 } })).status, 200, "both ends, as always");
+    assert.equal((await change("zach", "wa-1", { words: null })).status, 200, "and none");
+
+    namedByIntake();
+    const taken = await change("zach", "wa-1", { words: { min: 250, max: null } });
+    assert.equal(taken.status, 200, JSON.stringify(taken.body));
+    assert.deepEqual(answerWords(), { min: 250, max: null });
+  });
+
+  test("the paste: its check says it and its save refuses it on a combined form's course; an intake's course takes it", async () => {
+    seedWeek();
+    const markdown = syntheticGuideMarkdown().replace("written answer (200 to 300 words)", "written answer (at least 200 words)");
+    assert.notEqual(markdown, syntheticGuideMarkdown());
+    const check = await ask("zach", R.paste.POST, AT, { body: { markdown } });
+    assert.equal(check.status, 200, JSON.stringify(check.body));
+    assert.ok(check.body.problems.some((problem) => ONE_END_REFUSED.test(problem)), JSON.stringify(check.body.problems));
+    const before = everything();
+    const refused = await ask("zach", R.paste.PUT, AT, { body: { markdown, confirmAnswers: check.body.answers } });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, ONE_END_REFUSED);
+    assert.equal(everything(), before, "nothing written");
+
+    namedByIntake();
+    const again = await ask("zach", R.paste.POST, AT, { body: { markdown } });
+    assert.ok(!again.body.problems.some((problem) => ONE_END_REFUSED.test(problem)), "the intake's check says nothing of it");
+    const saved = await ask("zach", R.paste.PUT, AT, { body: { markdown, confirmAnswers: again.body.answers } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(answerWords(), { min: 200, max: null });
+  });
+
+  test("a restore of a version saved while an intake named the course is refused once a combined form names it again", async () => {
+    seedWeek();
+    namedByIntake();
+    assert.equal((await change("zach", "wa-1", { words: { min: 250, max: null } })).status, 200);
+    mock.timers.setTime(NOW.getTime() + 60_000);
+    assert.equal((await change("zach", "wa-1", { words: { min: 250, max: 400 } })).status, 200);
+    const oneEnd = saves().find((row) => row.blocks && JSON.stringify(row.blocks).includes('"min":250,"max":null'));
+    assert.ok(oneEnd, "the version with one end is in the history");
+
+    namedByIntake(false);
+    const compared = await ask("zach", R.save.GET, { ...AT, saveId: oneEnd.id });
+    assert.equal(compared.status, 200, JSON.stringify(compared.body));
+    const before = everything();
+    const refused = await ask("zach", R.restore.POST, { ...AT, saveId: oneEnd.id }, { body: { base: compared.body.restore.base, confirmAnswers: compared.body.restore.answers } });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, ONE_END_REFUSED);
+    assert.equal(everything(), before, "nothing written");
+
+    namedByIntake();
+    const restored = await ask("zach", R.restore.POST, { ...AT, saveId: oneEnd.id }, { body: { base: compared.body.restore.base, confirmAnswers: compared.body.restore.answers } });
+    assert.equal(restored.status, 200, JSON.stringify(restored.body));
+    assert.deepEqual(answerWords(), { min: 250, max: null });
   });
 });

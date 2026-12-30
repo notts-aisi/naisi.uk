@@ -19,6 +19,7 @@ import {
   PASTE_A_LINK,
   TASK_EYEBROW,
   addFirstWords,
+  answerRangeLineWords,
   driveOnlyHintWords,
   finishProblemWords,
   finishedOnWords,
@@ -28,6 +29,8 @@ import {
 } from "@/lib/courses/handIns/words";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { closesWithAnswer, closesWithLink, type TaskBlock } from "@/lib/courses/weekBlocks/model";
+import { stopsSending, taskWordRange, wordRuleOf, wordsAgainst, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { rangeLineWords, wordCountAgainstWords } from "@/lib/courses/writtenAnswerWords";
 import type { WeekDue } from "@/lib/courses/weekWork/model";
 import { savedLineWords } from "@/lib/courses/weekWork/words";
 import { TASK_ANSWER_MAX_CHARS } from "@/lib/firestore/courseExercises";
@@ -43,7 +46,17 @@ import styles from "./handIn.module.css";
  * empty box, a "Google Docs link" chip and "Check it opens" once it is one, the
  * Drive or Docs line and, when the link is wrong, why and how to copy one), a
  * short answer (its question, "A few sentences", its count against the
- * task's most), and "Finish the task". Who reads it, under the button.
+ * task's fewest and most), and "Finish the task". Who reads it, under the
+ * button.
+ *
+ * ITS WORDS, by the course's rule (`wordRule`, `weekBlocks/wordRule.ts`). On
+ * an intake's course the empty box says its range ("50 to 80 words. Saves as
+ * you type."); once they type, the range stays in view ("50 to 80 words", one
+ * end alone where only one is set) with the count beside it saying where it
+ * stands ("30 of at least 50 words"; "95 words, aim for 80 or fewer" in amber,
+ * a suggestion), and Finish waits for the fewest. On any other course, as it
+ * always was: "Up to 80 words",
+ * "35 of 80 words", and Finish refused over the most.
  *
  * SAVES AS YOU TYPE. The link and the answer go to the task's own route
  * together (`putTask`), one writer through `useDebouncedWrite` (newest value
@@ -86,9 +99,11 @@ type Props = {
   now: Date;
   /** Hands the stored row back to the page, so its counts move as it saves and finishes. */
   onSaved: (row: ExerciseResponseWire) => void;
+  /** The course's word rule, from the page's payload; the combined form's when none is given. */
+  wordRule?: PageWordRule;
 };
 
-export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, canWrite, openFor, readers, due, now, onSaved }: Props) {
+export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, canWrite, openFor, readers, due, now, onSaved, wordRule }: Props) {
   const titleId = useId();
   // The page's writes: the task's routes on the member's own page, the page itself in "See it as".
   const writes = useMemberWrites();
@@ -147,7 +162,8 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
     saver.push(out);
   };
 
-  const problem = finishProblem(block, linkProblem === null ? link : "", text);
+  const rule = wordRuleOf(wordRule);
+  const problem = finishProblem(block, linkProblem === null ? link : "", text, rule);
   const missing = problem?.kind === "missing" ? problem : null;
   const finish = async () => {
     setFinishing(true);
@@ -173,6 +189,8 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
   };
 
   const words = countAnswerWords(text);
+  const range = taskWordRange(block);
+  const stand = wordsAgainst(words, range);
   const google = linkProblem === null && link.trim() ? googleLinkKind(link) : null;
   const href = linkProblem === null && link.trim() ? handInLinkHref(link) : null;
   const savedAt = row?.savedAt ? new Date(row.savedAt) : null;
@@ -262,11 +280,23 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
             }}
           />
           <div id={`${answerId}-count`} className={styles.between}>
-            {block.answerWords !== null && (
-              <p className={words > block.answerWords ? styles.error : styles.hint}>
-                {words === 0 ? upToWords(block.answerWords, writes.keeps) : wordsOfWords(words, block.answerWords)}
-              </p>
-            )}
+            {rule === "intake"
+              ? range !== null &&
+                (words === 0 ? (
+                  <p className={styles.hint}>{answerRangeLineWords(range, writes.keeps)}</p>
+                ) : (
+                  // The range stays in view while they type, as the written answer's does, with the count beside it.
+                  <div className={styles.counted}>
+                    <p className={styles.hint}>{rangeLineWords(range)}</p>
+                    <p className={stand.kind === "over" ? styles.amber : styles.hint}>{wordCountAgainstWords(words, range)}</p>
+                  </div>
+                ))
+              : block.answerWords !== null && (
+                  // Red only where the rule stops Finish over the most; a page that could not read the rule stops nothing.
+                  <p className={stopsSending(stand, rule) ? styles.error : styles.hint}>
+                    {words === 0 ? upToWords(block.answerWords, writes.keeps) : wordsOfWords(words, block.answerWords)}
+                  </p>
+                )}
             {writes.keeps && words > 0 && savedAt && saver.state !== "error" && !(touched && text.trim() !== storedText.trim()) && (
               <p className={styles.hint}>{savedLineWords(savedAt, due, now)}</p>
             )}
@@ -294,6 +324,7 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
               </HydratedUiButton>
               {missing && <p className={styles.caption}>{addFirstWords(missing)}</p>}
               {problem && problem.kind === "overWords" && <p className={styles.error}>{finishProblemWords(problem)}</p>}
+              {problem && problem.kind === "underWords" && <p className={styles.caption}>{finishProblemWords(problem)}</p>}
             </>
           )}
           {finishError && (

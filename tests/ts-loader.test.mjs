@@ -1777,6 +1777,13 @@ const USERS = new Map([
       "decided by the code that runs. Only `server-only` is stubbed",
   ],
   [
+    "course-week-fewest-and-most-words.test.mjs",
+    "executes the one word rule for a written answer's and a task's fewest and most, the week model's reader and check " +
+      "of a range with one end, the Markdown both ways, the words a person reads, a task's Finish, the week's check the " +
+      "reminders read, a section's time said once, the history's comparison and the notice's letter, because what a " +
+      "count stops is decided by the code that runs. Only `server-only` is stubbed",
+  ],
+  [
     "see-as-pages.test.mjs",
     "besides the week blocks page world's loader, it loads See it as's two client parts (.tsx) on their own with React's " +
       "hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link and navigation, the browser's database and every " +

@@ -4,6 +4,8 @@ import type { DocumentReference, Firestore } from "firebase-admin/firestore";
 import { normalizeCourseWeek, sanitizeWeekPlan, weekDocId } from "@/lib/firestore/courses";
 import { templateWeekFields } from "@/lib/firestore/courseTemplates";
 import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
+import { copiedWeeksWordProblem } from "@/lib/courses/weekBlocks/model";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 
 /**
  * COPYING A SAVED TEMPLATE INTO THE WEEKS OF A RUN THAT ARE EMPTY, and
@@ -156,6 +158,11 @@ export async function fillEmptyWeeks(
     if (n === null) unaddressed += 1;
     else if (!byNumber.has(n)) byNumber.set(n, week);
   }
+  // A course of the older combined form never holds a range with one end alone or a task's fewest: the course's
+  // rule is read once, before the transaction, only when a week of the template carries one; a week that would be
+  // written with one is then refused below, naming the week and the part (`copiedWeeksWordRefusal`'s sentence).
+  const carried = copiedWeeksWordProblem([...byNumber].map(([n, week]) => ({ weekNumber: n, blocks: normalizeCourseWeek(week.id, week.data).blocks })));
+  const refusesCarried = carried !== null && (await wordRuleOfRun(db, runId)) === "combined";
 
   return db.runTransaction(async (tx) => {
     // ---- READS, every one before the first write.
@@ -183,7 +190,11 @@ export async function fillEmptyWeeks(
     }
 
     const writes: { ref: DocumentReference; data: Record<string, unknown> }[] = [];
-    const guides: { weekNumber: number; guideBlocks: ReturnType<typeof normalizeCourseWeek>["guideBlocks"] }[] = [];
+    const guides: {
+      weekNumber: number;
+      guideBlocks: ReturnType<typeof normalizeCourseWeek>["guideBlocks"];
+      blocks?: ReturnType<typeof normalizeCourseWeek>["blocks"];
+    }[] = [];
     const written: number[] = [];
     const left: number[] = [];
     candidates.forEach((n, i) => {
@@ -196,7 +207,7 @@ export async function fillEmptyWeeks(
       }
       const source = byNumber.get(n) as TemplateWeek;
       const week = normalizeCourseWeek(source.id, source.data);
-      guides.push({ weekNumber: n, guideBlocks: week.guideBlocks });
+      guides.push({ weekNumber: n, guideBlocks: week.guideBlocks, blocks: week.blocks });
       writes.push({
         ref: refs[i],
         data: {
@@ -214,6 +225,9 @@ export async function fillEmptyWeeks(
     // copied, nor is any other: the line names the week and the part.
     const tooLong = weekGuidesRefusal(guides);
     if (tooLong) throw new FillRefusal(tooLong, 400);
+    // Nor is any week, onto a course of the older combined form, that carries what such a course never holds.
+    const notHere = refusesCarried ? copiedWeeksWordProblem(guides) : null;
+    if (notHere) throw new FillRefusal(notHere, 400);
 
     // ---- WRITES. Nothing above may follow one.
     for (const write of writes) tx.set(write.ref, write.data);

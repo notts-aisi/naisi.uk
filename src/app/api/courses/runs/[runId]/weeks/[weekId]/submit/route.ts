@@ -7,9 +7,11 @@ import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
 import { weekAsksForWriting, weekWorkState, weekWorkWire, type WeekWorkWire } from "@/lib/courses/weekWork/model";
 import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, weekStateIn, weekWorkRef } from "@/lib/courses/weekWork/own";
 import { lastSentAt } from "@/lib/courses/weekWork/versions";
-import { NOTHING_TO_SUBMIT, NOT_A_SUBMIT_WEEK, closedWords, notDoneWords } from "@/lib/courses/weekWork/words";
+import { stopsSending, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { NOTHING_TO_SUBMIT, NOT_A_SUBMIT_WEEK, closedWords, stoppedSendWords } from "@/lib/courses/weekWork/words";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { isReflectionResponse, exerciseResponseId } from "@/lib/firestore/courseExercises";
-import { answerPiece, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
+import { answerPiece, isWordCountedAnswer, readWrittenAnswerAsAsked } from "@/lib/courses/writtenAnswers/model";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -32,9 +34,14 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * It SENDS every written answer of the week that has words and has not been
  * sent as it stands (never sent, or changed since it was last sent), as the
  * answer's own Send would: `firstSentAt` (with `submittedAt`) the first time,
- * `sentAt` every time, each logged as a send. An answer over the top of its
- * word range stops it, and nothing is written. It CLOSES NOTHING: the week
- * takes work until the programme closes, which alone refuses it.
+ * `sentAt` every time, each logged as a send. An answer its words stop by the
+ * course's rule (`weekBlocks/wordRule.ts`: under its fewest on an intake's
+ * course, over its most on any other) stops it, and nothing is written. On
+ * an intake's course only an answer it is about to send is held: one sent and
+ * not changed since keeps the rule it was sent against, even where a fewest
+ * has risen since. On any other course every answer is held, as always. It
+ * CLOSES NOTHING: the week takes work until the programme closes, which alone
+ * refuses it.
  *
  * It still stamps the week (`courseWeekWork`: `submittedAt` when, the first
  * time once, how many times) and logs the submit, so `submittedAt` keeps the
@@ -113,6 +120,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
     db.collection("courseExerciseResponses").doc(exerciseResponseId(runId, actor.uid, weekId, answer.id)),
   );
   const now = new Date();
+  // The course's word rule, read only when an answer has a fewest or a most to be held to.
+  let rule: WordRule = "combined";
+  if (answers.some((answer) => answer.words)) {
+    try {
+      rule = await wordRuleOfRun(db, runId);
+    } catch (err) {
+      console.error("[courses submit week] word rule unread", runId, err);
+      return NextResponse.json({ error: "That didn’t submit. Check your connection and try again." }, { status: 500 });
+    }
+  }
 
   let sent: Array<{ id: string; at: string }>;
   let work: WeekWorkWire;
@@ -125,18 +142,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       // Only a closed programme refuses.
       assertWeekTakesWork(standing.state);
       const record = standing.record;
-      // The written answers as they stand: an answer over its word limit stops Submit.
+      // The written answers as they stand: an answer its words stop, by the course's rule, stops Submit. On a
+      // combined form's course every answer is held, as it always was; on an intake's, only the answers this
+      // Submit is about to send: one sent and not changed since keeps the rule it was sent against.
       const toSend: Array<{ index: number; first: boolean }> = [];
       answers.forEach((answer, index) => {
         const snap = rows[index];
         const data = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;
         if (!data || isReflectionResponse(data) || !isWordCountedAnswer(data) || data.uid !== actor.uid) return;
-        const written = readWrittenAnswer(data);
-        if (answer.words && written.words > answer.words.max) {
-          throw new SubmitRefusal(notDoneWords({ kind: "overLimit", words: written.words, limit: answer.words.max }), 409);
-        }
+        // Its words where the answer asks now, as the page counts them: never a count kept from an older shape.
+        const written = readWrittenAnswerAsAsked(data, answer.boxes.map((box) => box.id));
         const last = lastSentAt(answerPiece(written));
         const unsent = last === null || (written.savedAt !== null && written.savedAt.getTime() > last.getTime());
+        const stand = wordsAgainst(written.words, answer.words);
+        const held = rule === "combined" || (written.words > 0 && unsent);
+        if (held && (stand.kind === "under" || stand.kind === "over") && stopsSending(stand, rule)) {
+          throw new SubmitRefusal(stoppedSendWords(stand), 409);
+        }
         if (written.words > 0 && unsent) toSend.push({ index, first: !written.firstSentAt });
       });
 

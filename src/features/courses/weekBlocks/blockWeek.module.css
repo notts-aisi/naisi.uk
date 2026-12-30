@@ -927,6 +927,15 @@
   margin: 6px 0 0;
 }
 
+/* A reflection box's count of words, on an intake's course: in words, never stopping anything. */
+.boxCount {
+  margin: 2px 0 0;
+  font-family: var(--font-meta);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--color-text-soft);
+}
+
 /* When a box was saved, and how long after the session once it has started. */
 .boxWhen {
   margin: 2px 0 0;

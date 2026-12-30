@@ -1,6 +1,7 @@
 import { londonClockLabel, londonDayLabel } from "./londonLabels";
 import { clockWords, dayWords } from "./sessionChange/words";
 import type { When, WordRange } from "./weekBlocks/model";
+import { rangePhrase } from "./weekBlocks/wordRule";
 
 /**
  * EVERY WORD THE WRITTEN ANSWER SAYS, in one file, so
@@ -81,15 +82,64 @@ export const FEEDBACK = "Feedback";
 export const DUE_TONIGHT = "Due tonight";
 export const DUE_TODAY = "Due today";
 
-/** "241 words · 250 to 350", or "241 words" for an answer with no range. */
-export function wordCountWords(words: number, range: WordRange | null): string {
-  const count = `${words} ${words === 1 ? "word" : "words"}`;
-  return range ? `${count} · ${range.min} to ${range.max}` : count;
+/** "12 words", "1 word". */
+export function plainCountWords(words: number): string {
+  return `${words} ${words === 1 ? "word" : "words"}`;
 }
 
-/** "250 to 350 words". */
-export function rangeWords(range: WordRange): string {
-  return `${range.min} to ${range.max} words`;
+/**
+ * The count on a combined form's course, as it always read: "241 words · 250
+ * to 350", or "241 words" for an answer with no range. A range with one end
+ * (none is stored on such a course yet): "241 words · at least 250", "241
+ * words · up to 350".
+ */
+export function wordCountWords(words: number, range: WordRange | null): string {
+  const count = plainCountWords(words);
+  if (!range || (range.min === null && range.max === null)) return count;
+  if (range.min !== null && range.max !== null) return `${count} · ${range.min} to ${range.max}`;
+  return range.min !== null ? `${count} · at least ${range.min}` : `${count} · up to ${range.max}`;
+}
+
+/**
+ * The count on an intake's course, from where it stands (`wordsAgainst`):
+ * "120 of at least 200 words" under the fewest (Send is off), "340 words, aim
+ * for 300 or fewer" over the most (a suggestion: Send stays on), "120 words,
+ * up to 300" under a most with no fewest, and the count alone otherwise
+ * ("250 words", "1 word"). Nothing written counts as none against the
+ * fewest: "0 of at least 200 words".
+ */
+export function wordCountAgainstWords(words: number, range: WordRange | null): string {
+  const count = plainCountWords(words);
+  if (!range) return count;
+  if (range.min !== null && words < range.min) return `${words} of at least ${plainCountWords(range.min)}`;
+  if (range.max !== null && words > range.max) return `${count}, aim for ${range.max} or fewer`;
+  if (range.min === null && range.max !== null) return `${count}, up to ${range.max}`;
+  return count;
+}
+
+/**
+ * A word range in words, as the Markdown, the staff pages and the page's own
+ * line write it: "250 to 350 words", "at least 200 words", "up to 300 words";
+ * "" for none.
+ */
+export function rangeWords(range: WordRange | null): string {
+  return rangePhrase(range);
+}
+
+/** The range as a line of its own, on the answer's card: "200 to 300 words", "At least 200 words", "Up to 300 words". */
+export function rangeLineWords(range: WordRange | null): string {
+  const said = rangeWords(range);
+  return said ? said.charAt(0).toUpperCase() + said.slice(1) : "";
+}
+
+/** Under a Send that is off, on an intake's course: "Write at least 200 words to send it." */
+export function fewestToSendWords(fewest: number): string {
+  return `Write at least ${plainCountWords(fewest)} to send it.`;
+}
+
+/** Send and the week's old Submit, refused under the fewest: "Your written answer is 120 words. Write at least 200 to send it." */
+export function underFewestWords(words: number, fewest: number): string {
+  return `Your written answer is ${plainCountWords(words)}. Write at least ${fewest} to send it.`;
 }
 
 /** "noon" for 12:00, the house clock otherwise ("5:30pm"), "" for none. */
@@ -185,9 +235,10 @@ export function reviewWeekLineWords(firstName: string): string {
   return `${firstName} can change it until the programme closes. Before the session you read it as last sent; from the session, as it stands.`;
 }
 
-/** "The question · 250 to 350 words". */
+/** "The question · 250 to 350 words", "The question · at least 200 words". */
 export function theQuestionWords(range: WordRange | null): string {
-  return range ? `The question · ${rangeWords(range)}` : "The question";
+  const said = rangeWords(range);
+  return said ? `The question · ${said}` : "The question";
 }
 
 /** "43 words". */

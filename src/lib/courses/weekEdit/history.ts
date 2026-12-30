@@ -187,7 +187,9 @@ function readAsked(value: unknown): AskedMap {
     if (entry.kind === "prompt" && typeof entry.text === "string") out[id] = { kind: "prompt", text: entry.text };
     else if (entry.kind === "writtenAnswer" && typeof entry.question === "string") {
       const words = entry.words && typeof entry.words === "object" ? (entry.words as Raw) : null;
-      const range = words && typeof words.min === "number" && typeof words.max === "number" ? { min: words.min, max: words.max } : null;
+      // Either end may be left out (null), never both.
+      const end = (n: unknown) => (typeof n === "number" ? n : null);
+      const range = words && (end(words.min) !== null || end(words.max) !== null) ? { min: end(words.min), max: end(words.max) } : null;
       const due = entry.due === "before" || entry.due === "atSession" ? entry.due : "dayBefore";
       out[id] = { kind: "writtenAnswer", question: entry.question, words: range, due } satisfies AskedWords;
     }

@@ -153,12 +153,30 @@
   color: var(--color-danger-text, var(--color-danger));
 }
 
+/* A short answer over its most on an intake's course: a suggestion, in amber, and the words say it. */
+.amber {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--color-warning);
+}
+
 .between {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 12px;
+}
+
+/* A short answer's range with its count beside it, while somebody types: one line on a laptop, wrapping on a phone. */
+.counted {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-width: 0;
 }
 
 .finish {

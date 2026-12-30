@@ -1,4 +1,5 @@
-import { namesAnd } from "@/lib/courses/writtenAnswerWords";
+import type { WordRange } from "@/lib/courses/weekBlocks/model";
+import { namesAnd, rangeLineWords } from "@/lib/courses/writtenAnswerWords";
 import type { FinishProblem, LinkProblem } from "./model";
 
 /**
@@ -51,6 +52,17 @@ export function driveOnlyHintWords(openFor: readonly string[]): string {
 /** "Up to 80 words. Saves as you type.": under an empty short answer. Where nothing is kept ("See it as"), the limit alone. */
 export function upToWords(most: number, keeps = true): string {
   return keeps ? `Up to ${most} words. Saves as you type.` : `Up to ${most} words.`;
+}
+
+/**
+ * Under an empty short answer on an intake's course: its range as the page
+ * says it, "50 to 80 words. Saves as you type.", "At least 50 words. Saves as
+ * you type.", or "Up to 80 words. Saves as you type." as it always read.
+ * Where nothing is kept ("See it as"), the range alone.
+ */
+export function answerRangeLineWords(range: WordRange, keeps = true): string {
+  const line = rangeLineWords(range);
+  return keeps ? `${line}. Saves as you type.` : `${line}.`;
 }
 
 /** "35 of 80 words": under a short answer with words in it. */
@@ -106,6 +118,8 @@ export function finishProblemWords(problem: FinishProblem): string {
       return linkProblemWords(problem.problem);
     case "overWords":
       return `Your short answer is ${problem.words} words. The most is ${problem.most}.`;
+    case "underWords":
+      return `Your short answer is ${problem.words} ${problem.words === 1 ? "word" : "words"}. Write at least ${problem.fewest} to finish the task.`;
     case "tooLong":
       return ANSWER_TOO_LONG;
   }

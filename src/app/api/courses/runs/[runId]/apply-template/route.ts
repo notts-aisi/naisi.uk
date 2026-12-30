@@ -21,6 +21,7 @@ import { isAddressableId } from "@/lib/addressableId";
 import { programmeLedBy } from "@/lib/courses/programmeLead";
 import { FillRefusal, fillEmptyWeeks } from "@/lib/courses/weeksTab/fill";
 import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
+import { copiedWeeksWordRefusal } from "@/lib/courses/wordRuleOfRun";
 import { FILL_ONLY_FOR_LEAD } from "@/lib/courses/weeksTab/words";
 import { firstWeekMet } from "@/lib/courses/olderEditor/weekInUse";
 import { weekStaysPublishedWords } from "@/lib/courses/olderEditor/words";
@@ -298,7 +299,7 @@ export async function POST(
   const pending: WeekWrite[] = [];
   const incomingIds = new Set<string>();
   /** Each week the copy writes, by its number, with its guide. */
-  const copied: { weekNumber: number; guideBlocks: CourseWeekDoc["guideBlocks"] }[] = [];
+  const copied: { weekNumber: number; guideBlocks: CourseWeekDoc["guideBlocks"]; blocks?: CourseWeekDoc["blocks"] }[] = [];
   for (const docSnap of sourceWeeks.docs) {
     const week = normalizeCourseWeek(docSnap.id, docSnap.data() ?? {});
     incomingIds.add(docSnap.id);
@@ -307,7 +308,7 @@ export async function POST(
       COURSE_FIELD_LIMITS.maxWeekPlanEntries,
       Math.max(1, Math.floor(rawNumber) || 1),
     );
-    copied.push({ weekNumber, guideBlocks: week.guideBlocks });
+    copied.push({ weekNumber, guideBlocks: week.guideBlocks, blocks: week.blocks });
     pending.push({
       // The SNAPSHOT's doc id, never `weekDocId(weekNumber)` — the
       // id-preserving half of the invariant (see the module comment).
@@ -325,6 +326,10 @@ export async function POST(
   // copied, nor is any other: the line names the week and the part.
   const tooLong = weekGuidesRefusal(copied);
   if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
+  // Nor is any week onto a course of the older combined form that carries a range with one end alone or a task's
+  // fewest, which such a course never holds: refused, never dropped, naming the week and the part.
+  const notHere = await copiedWeeksWordRefusal(db, runId, copied);
+  if (notHere) return NextResponse.json({ error: notHere }, { status: 400 });
 
   let outcome: { created: number; replaced: number; removedIds: string[] };
   try {

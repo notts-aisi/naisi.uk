@@ -1,4 +1,5 @@
 import type { BlockType, SourceKind, TaskCloses, When, WordRange } from "../weekBlocks/model";
+import { rangePhrase } from "../weekBlocks/wordRule";
 
 /**
  * EVERY SENTENCE THE IN-PLACE EDITOR'S SERVER SAYS: refusals, the history's
@@ -6,7 +7,8 @@ import type { BlockType, SourceKind, TaskCloses, When, WordRange } from "../week
  * optional notice's email. One module, so a route and a page can never word
  * one thing two ways. British English, sentence case, no dashes.
  *
- * No imports but types: a page can read these as the server does.
+ * No imports but types and the one pure phrase for a word range
+ * (`rangePhrase`): a page can read these as the server does.
  */
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -28,7 +30,9 @@ export const EDIT_REFUSAL = {
   sourceKind: "A source is one of Read, Watch, Listen, Watch or listen, Watch or read, Explore or Notebook.",
   readingChoice: "Say whether it’s the same reading at a new address.",
   prompts: "Send the reflection’s prompts as a list of one or two, each with its id and its words.",
-  wordsShape: "A word range is two whole numbers, at least and at most, or none.",
+  wordsShape: "A word range is whole numbers: at least, at most, or both, or none.",
+  /** On a course no intake names, which holds no range with one end alone: the words it always had before one could be. */
+  wordsBothEnds: "A word range is two whole numbers, at least and at most, or none.",
   due: "When it’s due is one of: before the session, by the end of the day before, or at the session.",
   kind: "Only a source, a text, a reflection or a written answer can be changed here. Paste the week to change anything else.",
   blockGone:
@@ -127,6 +131,7 @@ const FIELD_WORDS: Record<string, string> = {
   givenBy: "who chooses",
   closes: "what finishes it",
   linkLabel: "link’s label",
+  answerFewest: "fewest words",
   answerWords: "most words",
   driveOnly: "sites it takes",
   minutes: "minutes",
@@ -156,10 +161,13 @@ export const HISTORY_WORDS = {
     `${heading ? `“${heading}”: ` : partLead(partNumber)}${changed.length === 1 && changed[0] === "body" ? "text reworded" : `new ${fieldsWords(changed)}`}`,
   /** "Part 1: reflection reworded". */
   reflection: (partNumber: number | null) => `${partLead(partNumber)}reflection reworded`,
-  /** "Part 4: written answer’s word range now 250 to 400", "Part 4: new question for the written answer". */
+  /**
+   * "Part 4: written answer’s word range now 250 to 400" ("now at least 250",
+   * "now up to 400" for one end), "Part 4: new question for the written answer".
+   */
   writtenAnswer: (partNumber: number | null, changed: readonly string[], after: WordRange | null) =>
     changed.length === 1 && changed[0] === "words"
-      ? `${partLead(partNumber)}written answer’s word range ${after ? `now ${after.min} to ${after.max}` : "taken off"}`
+      ? `${partLead(partNumber)}written answer’s word range ${rangePhrase(after) ? `now ${rangePhrase(after).replace(/ words?$/, "")}` : "taken off"}`
       : `${partLead(partNumber)}new ${fieldsWords(changed)} for the written answer`,
   /** "Pasted the week: 16 blocks". */
   pasted: (blockCount: number) => `Pasted the week: ${plural(blockCount, "block", "blocks")}`,
@@ -210,12 +218,16 @@ export const COMPARE_WORDS = {
   /** "Read: “Title”, Ada Example, 2024. 15 minutes. example.com link". */
   linkHost: (host: string) => `${host} link`,
   noLink: "no link of its own",
-  wordsRange: (range: WordRange | null) => (range ? `${range.min} to ${range.max} words` : "no word range"),
+  wordsRange: (range: WordRange | null) => rangePhrase(range) || "no word range",
   /** The title a week had and has. */
   title: "The week’s title",
-  /** What finishes a task, as a comparison line: "Finished by a link and a short answer of up to 80 words". */
-  taskCloses: (closes: TaskCloses, answerWords: number | null) =>
-    `Finished by ${TASK_CLOSES_WORDS[closes]}${answerWords !== null && closes !== "tick" && closes !== "link" ? ` of up to ${answerWords} words` : ""}`,
+  /**
+   * What finishes a task, as a comparison line: "Finished by a link and a
+   * short answer of up to 80 words" ("of 50 to 80 words", "of at least 50
+   * words" with a fewest).
+   */
+  taskCloses: (closes: TaskCloses, range: WordRange | null) =>
+    `Finished by ${TASK_CLOSES_WORDS[closes]}${range && closes !== "tick" && closes !== "link" ? ` of ${rangePhrase(range)}` : ""}`,
   driveOnly: "Google Drive or Docs only",
   minutes: (minutes: number) => `${minutes} min`,
 } as const;
@@ -280,6 +292,12 @@ export const TELL_REFUSAL = {
   noTestAddress: "Your account has no address to send a test to.",
   tooManyTests: (limit: number) => `That’s ${limit} tests in an hour. Try again later.`,
   throttle: "Could not check the send limit. Try again in a moment.",
+  /**
+   * A save that left a written answer's word range with one end alone: a
+   * notice has no words for that, so nobody is told (`letterFor` gives none).
+   * Said in the dialog, and by the route to a press for a notice or a test.
+   */
+  oneEnd: "The written answer’s word range now has only a fewest or only a most, and a notice has no words for that yet, so nobody is told about this change.",
 } as const;
 
 /**
@@ -324,8 +342,12 @@ export const NOTICE_LETTERS = {
       "Anything you’ve already written there is kept as you wrote it.",
     ],
   }),
-  /** A written answer's word range changed. */
-  range: (weekNumber: number, partNumber: number | null, after: WordRange | null): NoticeLetter => ({
+  /**
+   * A written answer's word range changed, to a range with both ends or to
+   * none: the only two a notice has words for (`letterFor` offers no letter
+   * for a range left with one end alone).
+   */
+  range: (weekNumber: number, partNumber: number | null, after: { min: number; max: number } | null): NoticeLetter => ({
     subject: `A new word range for week ${weekNumber}’s written answer`,
     lines: [
       after

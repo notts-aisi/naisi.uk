@@ -33,6 +33,7 @@ import {
 } from "@/lib/firestore/courses";
 import { templateWeekFields } from "@/lib/firestore/courseTemplates";
 import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
+import { courseWordProblems } from "@/lib/courses/wordRuleOfRun";
 
 /**
  * A WEEK FOR ONE GROUP, BY MARKDOWN: copy the week as Markdown, change
@@ -241,6 +242,8 @@ export async function POST(req: Request, ctx: Params) {
   const loaded = await load(db, gated);
   if (loaded instanceof NextResponse) return loaded;
   const read = readPasteAgainst(sent, { blocks: storedBlocks(loaded), weekNumber: gated.weekNumber, dayBeforeTime: loaded.dayBeforeTime });
+  // What this course may not set, among the paste's problems: on a course of the older combined form, one end alone or a task's fewest.
+  read.problems.push(...(await courseWordProblems(db, gated.run.id, read.blocks, storedBlocks(loaded))));
   const owners = await readersOf(db, gated.group);
   // Who holds a pack is counted among the group's people and facilitators, as the answers are.
   const [counts, holders, sentBy] = await Promise.all([
@@ -270,6 +273,8 @@ export async function PUT(req: Request, ctx: Params) {
   const loaded = await load(db, gated);
   if (loaded instanceof NextResponse) return loaded;
   const read = readPasteAgainst(sent, { blocks: storedBlocks(loaded), weekNumber: gated.weekNumber, dayBeforeTime: loaded.dayBeforeTime });
+  // What this course may not set, among the paste's problems: on a course of the older combined form, one end alone or a task's fewest.
+  read.problems.push(...(await courseWordProblems(db, gated.run.id, read.blocks, storedBlocks(loaded))));
   const owners = await readersOf(db, gated.group);
   // The save is decided by the paste and the answers it takes out alone; a
   // refusal, shown as the check, counts who holds a pack too.

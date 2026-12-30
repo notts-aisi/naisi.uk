@@ -6,6 +6,8 @@ import { campusLabel } from "@/lib/courses/campus";
 import { guideLinksOf } from "@/lib/courses/guide/load";
 import type { GuideLinks } from "@/lib/courses/guide/model";
 import { readRunLead } from "@/lib/courses/programmeLead";
+import type { PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
 import { slotRangeWords } from "@/lib/courses/sessionChange/words";
 import { resolveSessions, sessionInstants } from "@/lib/courses/sessions";
@@ -16,9 +18,10 @@ import { normalizeCourse, normalizeCourseRun, type CourseDoc, type CourseRunDoc 
 
 /**
  * WHAT "SEE IT AS" READS OF A RUN: the run, its live groups, its course, the
- * programme or intake that names it and its lead's first name, the crest
- * beside its name, its Start here and Glossary, the course's routes, and the
- * names of its groups' facilitators (the names everybody in a group reads).
+ * programme or intake that names it and its lead's first name, the course's
+ * word rule, the crest beside its name, its Start here and Glossary, the
+ * course's routes, and the names of its groups' facilitators (the names
+ * everybody in a group reads).
  * The run, its course, its weeks and its groups, and nothing of anybody's:
  * no seat, no answer, no tick, no register.
  *
@@ -38,6 +41,8 @@ export type SeeAsRun = {
   programme: RunProgramme | null;
   /** Whoever leads the programme or intake that names the run, while they stand, or null. */
   leadFirstName: string | null;
+  /** The course's word rule, as the member's own page reads it (`wordRuleOfRun`; "unread" on a read that fails, so the page blocks nothing and each route decides at the press). */
+  wordRule: PageWordRule;
   shownCrest: ShownCrest;
   guide: GuideLinks | null;
   routes: CourseRoutes | null;
@@ -77,12 +82,13 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
   const run = normalizeCourseRun(runSnap.id, raw);
   const live = groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {})).filter((group) => !group.archived);
   const facilitatorUids = [...new Set(live.flatMap((group) => group.facilitatorUids))];
-  const [courseSnap, programme, crests, guide, userDocs] = await Promise.all([
+  const [courseSnap, programme, crests, guide, userDocs, wordRule] = await Promise.all([
     run.courseId ? db.collection("courses").doc(run.courseId).get() : Promise.resolve(null),
     runProgrammeOf(db, run.id).catch(() => null),
     runCrests(db, [{ id: run.id, courseId: run.courseId }]).catch(() => new Map<string, ShownCrest>()),
     guideLinksOf(db, run.id).catch(() => null),
     facilitatorUids.length ? db.getAll(...facilitatorUids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
+    wordRuleOfRun(db, run.id).catch((): PageWordRule => "unread"),
   ]);
   const course = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null;
   // As the member's own pages name the lead: the programme's, else whoever leads the intake naming the run.
@@ -95,6 +101,7 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
     courseDoc: course,
     programme,
     leadFirstName,
+    wordRule,
     shownCrest: crests.get(run.id) ?? null,
     guide,
     routes: course ? course.routes : null,

@@ -17,8 +17,10 @@ import { londonDateKey } from "@/lib/courses/weekPlan";
 import { firstNameOfUser, readNamingProgramme, standingUserOf } from "@/lib/courses/programmeLead";
 import { cardChangeFacts, coveredWeeks } from "@/lib/courses/sessionChange/model";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
-import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { allBlocks, isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { TaskNeeds } from "@/lib/courses/weekBlocks/progress";
+import type { WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import {
   WEEK_REMINDER_DAYS,
@@ -259,6 +261,11 @@ type ReminderWeekInfo = {
   /** Everything the week asks to be written, for a week whose tasks count nothing (`weekWritingNeeds`). */
   asks: TaskNeeds;
   facts: Map<string, PersonWeekFacts>;
+  /**
+   * The course's word rule (`wordRuleOfRun`): what is left lists an answer
+   * over its most only on a combined form's course. Absent reads as that one.
+   */
+  wordRule?: WordRule;
 };
 
 async function readCandidateRunIds(db: Firestore): Promise<string[]> {
@@ -370,10 +377,10 @@ export function sessionReminderVerdict(input: {
     // The one meaning of done: a week done has nothing to list.
     if (weekDone({ tasks: week.tasks, state: own.state, submitted: state.submittedAt !== null, asks: week.asks })) continue;
     // Nor one where a part waits on the facilitator's slip and nothing else is on the list: nothing of theirs to chase.
-    if (nothingLeftButSlips(weekLeft({ blocks: week.blocks, tasks: week.tasks, state: own.state }), waitingOf(week.blocks, own.state))) continue;
+    if (nothingLeftButSlips(weekLeft({ blocks: week.blocks, tasks: week.tasks, state: own.state, wordRule: week.wordRule }), waitingOf(week.blocks, own.state))) continue;
     remind.push({
       weekNumber: week.weekNumber,
-      left: weekLeft({ blocks: week.blocks, tasks: week.tasks, state: own.state }),
+      left: weekLeft({ blocks: week.blocks, tasks: week.tasks, state: own.state, wordRule: week.wordRule }),
       writes: week.writes,
     });
   }
@@ -458,6 +465,8 @@ async function reminderWeeks(
   weekStates: RunWeekStates,
 ): Promise<ReminderWeekInfo[]> {
   const out: ReminderWeekInfo[] = [];
+  // The course's word rule: read at most once, and only for a week with a written answer that has a range.
+  let ruleRead: Promise<WordRule> | null = null;
   for (const weekNumber of coveredWeeks(sessions, session)) {
     const theirs = uids.filter((uid) => weekStates.dueWith(uid, group.id, weekNumber));
     if (theirs.length === 0) continue;
@@ -471,6 +480,7 @@ async function reminderWeeks(
       const { week } = await resolveWeekDoc(db, run.id, copy, weekDocId(weekNumber));
       if (!week || !week.published || !isBlockWeek(week)) continue;
       const facts = await loadPeopleWeekFacts(db, { runId: run.id, weekNumber, blocks: week.blocks, uids: people });
+      const ranged = allBlocks(week.blocks).some((block) => block.type === "writtenAnswer" && block.words !== null);
       out.push({
         weekNumber,
         blocks: week.blocks,
@@ -478,6 +488,7 @@ async function reminderWeeks(
         writes: weekAsksForWriting(week.blocks),
         asks: weekWritingNeeds(week.blocks),
         facts,
+        wordRule: ranged ? await (ruleRead ??= wordRuleOfRun(db, run.id)) : "combined",
       });
     }
   }

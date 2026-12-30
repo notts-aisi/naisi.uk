@@ -9,6 +9,7 @@ import type { OwnFeedbackCard } from "@/lib/courses/feedback/model";
 import { feedbackLinkWords } from "@/lib/courses/feedback/words";
 import type { WrittenAnswerBlock } from "@/lib/courses/weekBlocks/model";
 import { proseText } from "@/lib/courses/weekBlocks/prose";
+import { stopsSending, wordRuleOf, wordsAgainst, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { YOU_ANSWERED_AN_EARLIER_WORDING, earlierQuestionWords, type AskedWords } from "@/lib/courses/weekEdit/wordsThen";
 import { answerWords, countWords } from "@/lib/courses/writtenAnswers/model";
 import { holdsAny, wordsElsewhere, type PlacedWords } from "@/lib/courses/weekWork/versions";
@@ -18,7 +19,11 @@ import {
   WRITTEN_BEFORE_THE_BOXES_CHANGED,
   YOUR_ANSWER,
   dueLineWords,
+  fewestToSendWords,
+  plainCountWords,
+  rangeLineWords,
   readersFeedbackWords,
+  wordCountAgainstWords,
   wordCountWords,
 } from "@/lib/courses/writtenAnswerWords";
 import type { WeekDue } from "@/lib/courses/weekWork/model";
@@ -58,9 +63,21 @@ import own from "./writtenAnswer.module.css";
  * after your session" once the session has started) and "Change my answer".
  * Changed since, it says plainly who sees what: before the session the
  * people who read their work still see the version they sent until they send
- * it again; once the session has started, the latest words. An answer over
- * its word limit cannot be sent. Nothing closes at the session or at a send;
- * once the programme has closed the box is read only (`canWrite` false).
+ * it again; once the session has started, the latest words. Nothing closes at
+ * the session or at a send; once the programme has closed the box is read
+ * only (`canWrite` false).
+ *
+ * ITS WORDS, by the course's rule (`wordRule`, `weekBlocks/wordRule.ts`). On
+ * an intake's course the card says the range itself under the question ("200
+ * to 300 words"), for everybody reading the week; under the fewest the count
+ * says so ("120 of at least 200 words") and Send is off; over the most the
+ * count turns amber in words ("340 words, aim for 300 or fewer") and Send
+ * stays on. An answer sent and not changed since keeps the rule it was sent
+ * against, so its count reads alone ("250 words") however the range has
+ * moved since; a change to it is a new send, held to the range as it is now
+ * (under the fewest Send is off, and what was sent stands). On any other
+ * course, as it always was: no range line, the count against the range ("241
+ * words · 250 to 350"), and an answer over its most cannot be sent.
  *
  * WHEN AND HOW LATE, beside the answer, against the session they are due at
  * (`due`): before it the time alone; once it has started, "before the
@@ -138,6 +155,8 @@ type Props = {
   rest: RestOfWeek | null;
   /** The question's words when the person first wrote their answer, only where reworded since; else null. */
   askedThen?: AskedWords | null;
+  /** The course's word rule, from the page's payload; the combined form's when none is given. */
+  wordRule?: PageWordRule;
   onSaved: (row: ExerciseResponseWire) => void;
 };
 
@@ -210,6 +229,8 @@ export function wordsBeforeTheChange(block: WrittenAnswerBlock, row: ExerciseRes
 
 export default function WrittenAnswerCard(props: Props) {
   const { block, ownBox, loaded, loading, onRetry } = props;
+  // On an intake's course the page says the range itself, once, for everybody reading the week.
+  const rangeLine = wordRuleOf(props.wordRule) === "intake" ? rangeLineWords(block.words) : "";
   return (
     <section className={own.card} aria-label={WRITTEN_ANSWER}>
       <p className={own.eyebrow}>{WRITTEN_ANSWER}</p>
@@ -217,6 +238,7 @@ export default function WrittenAnswerCard(props: Props) {
       {block.guidance.length > 0 && (
         <Prose prose={block.guidance} className={styles.body} listClassName={styles.list} linkClassName={styles.inlineLink} tableClassName={styles.table} codeClassName={styles.code} />
       )}
+      {rangeLine && <p className={own.range}>{rangeLine}</p>}
       {ownBox && !loaded && !loading && (
         <div className={styles.reflectBlocked}>
           <p className={styles.reflectBlockedText}>We couldn’t load your answer. Reload before writing, so you don’t write over it.</p>
@@ -249,6 +271,7 @@ function AnswerForm({
   due,
   rest,
   askedThen = null,
+  wordRule,
   onSaved,
 }: Props) {
   const fieldId = useId();
@@ -319,7 +342,10 @@ function AnswerForm({
   };
 
   const words = "text" in value ? countWords(value.text) : answerWords("", value.boxes);
-  const over = block.words !== null && words > block.words.max;
+  // Where the count stands against the range, and whether that stops Send: the one rule the routes ask too.
+  const rule = wordRuleOf(wordRule);
+  const stand = wordsAgainst(words, block.words);
+  const stopped = stopsSending(stand, rule);
   const pending = touched && valueKey(value) !== storedKey;
   // Nothing is kept in "See it as", so nothing there says it was saved.
   const showSaved = writes.keeps && saver.state !== "error" && !pending && storedKey !== "" && words > 0;
@@ -327,10 +353,12 @@ function AnswerForm({
   const sessionStarted = due.at !== null && now.getTime() >= due.at.getTime();
   // Something to send: words never sent, or changed since the last send.
   const unsent = words > 0 && (!sent || changedSinceSent || pending);
+  // Sent, and not changed since: a change is a new send, held to the rule as it is now.
+  const sentAsItStands = sent && !changedSinceSent && !pending;
   const showSend = canWrite && unsent;
 
   const send = async () => {
-    if (sending || over) return;
+    if (sending || stopped) return;
     setSending(true);
     setSendError(null);
     try {
@@ -437,7 +465,14 @@ function AnswerForm({
       )}
       <div className={own.countRow}>
         {status}
-        <p className={over ? own.countOver : own.count}>{wordCountWords(words, block.words)}</p>
+        {rule === "intake" && sentAsItStands ? (
+          // Sent, with no change since: it keeps the rule it was sent against, so its count alone, whatever the range is now.
+          <p className={own.count}>{plainCountWords(words)}</p>
+        ) : rule === "intake" ? (
+          <p className={stand.kind === "over" ? own.countAmber : own.count}>{wordCountAgainstWords(words, block.words)}</p>
+        ) : (
+          <p className={stopped ? own.countOver : own.count}>{wordCountWords(words, block.words)}</p>
+        )}
       </div>
       {("text" in stored ? countWords(stored.text) : answerWords("", stored.boxes)) > 0 && (
         <EarlierWording label={YOU_ANSWERED_AN_EARLIER_WORDING} words={earlierQuestionWords(askedThen, proseText(block.prompt))} />
@@ -454,16 +489,16 @@ function AnswerForm({
       {showSend && (
         <div className={own.sendBlock}>
           <div className={own.sendRow}>
-            <Button type="button" onClick={() => void send()} disabled={sending || over} aria-describedby={over ? `${fieldId}-over` : undefined}>
+            <Button type="button" onClick={() => void send()} disabled={sending || stopped} aria-describedby={stopped ? `${fieldId}-over` : undefined}>
               {sending ? SENDING : SEND_MY_ANSWER}
             </Button>
           </div>
-          {over && (
+          {stopped && (
             <p id={`${fieldId}-over`} className={own.line}>
-              {CUT_TO_SEND}
+              {stand.kind === "under" ? fewestToSendWords(stand.fewest) : CUT_TO_SEND}
             </p>
           )}
-          {!over && !sent && rest && <p className={own.line}>{doneOnceSentWords(weekNumber, rest)}</p>}
+          {!stopped && !sent && rest && <p className={own.line}>{doneOnceSentWords(weekNumber, rest)}</p>}
         </div>
       )}
       {canWrite && sent && !changedSinceSent && !changing && !pending && (

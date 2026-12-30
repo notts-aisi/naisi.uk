@@ -25,6 +25,7 @@ import { answersReshapedBy, writtenAnswerReshaped } from "@/lib/courses/weekEdit
 import { EDIT_REFUSAL, SAVE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { dueLockedChanges } from "@/lib/courses/weekBlocks/settle";
+import { courseWordProblems } from "@/lib/courses/wordRuleOfRun";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -211,6 +212,9 @@ export async function PUT(req: Request, ctx: Params) {
   const read = readSentWeek(settled.blocks, storedOrNone, { weekNumber: loaded.weekNumber, title: settings.title });
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
   const next = read.blocks;
+  // What this course may not set: on a course no intake names, a range with one end alone or a task's fewest.
+  const notHere = await courseWordProblems(db, runId, next, storedOrNone);
+  if (notHere.length > 0) return NextResponse.json({ error: notHere[0] }, { status: 400 });
 
   // A sent answer keeps the rule it was sent against, whether a section's Due or its own sets it: the one check every writer of a week asks.
   const locked = dueLockedChanges(storedOrNone, next, work.sent);
