@@ -75,7 +75,12 @@
  *     every write and sends nothing, so a card that asks it, drawn on a
  *     member's page with no live provider above it, would do nothing when
  *     pressed. Every page or layout that reaches such a card reaches it
- *     through a module that draws a provider (`DRAWS_A_PROVIDER`).
+ *     through a module that draws a provider (`DRAWS_A_PROVIDER`), or through
+ *     one of two named ways of drawing the cards with none, each held by what
+ *     the module draws: SHUT, every card handed `canWrite={false}`
+ *     (`DRAWS_THEM_SHUT`), or INERT, every card inside a page element that
+ *     always carries `inert`, in a module that imports no provider
+ *     (`DRAWN_INERT`). Both are checked both ways.
  *
  * Every registry here is checked both ways (a listed module that no longer
  * writes, a pure import, a pinned name or a read nobody makes any more, a
@@ -99,9 +104,13 @@
  * an import of a file the walk does not read, a style, a video, a cookie, an
  * assignment to `window.location`, a form with nothing to stop it, a link and
  * a router push built from typed words, a document read by a path in a
- * variable, every collection listed, a request from the server, and the
+ * variable, every collection listed, a request from the server, the
  * course home's props built from the staff member's own seat (the time
- * question's reader) or with the leave rule's read of a person's own row.
+ * question's reader) or with the leave rule's read of a person's own row, and
+ * each way round the cards drawn inert: a card outside its inert element, an
+ * inert that is conditional or handed to a component, a card drawn in an
+ * attribute's value, a file that draws one inert and is not listed, a listed
+ * file that imports the live provider, and one that no longer draws a card.
  *
  * ## What is not held
  *
@@ -1054,6 +1063,32 @@ const DRAWS_THEM_SHUT = {
     "the Weeks tab's own week: each block drawn as a member would see it, every box shut (`canWrite={false}`, no row, nobody's), so staff read it and nothing on it is written",
 };
 
+/**
+ * EACH MODULE THAT DRAWS THE MEMBER'S CARDS INERT, with no provider above
+ * them, on purpose: the week editor draws a block as a participant meets it,
+ * with the member's own card inside a page element carrying `inert`, so
+ * nothing in it can be focused, typed or pressed, and with no provider above
+ * it the seam refuses every write and sends nothing (`memberWrites.tsx`). The
+ * walk up stops there. Held by what each file DRAWS, not by its name
+ * (`inertFindings`): every card in it that asks the seam is drawn as an
+ * element inside a page element whose `inert` is always on (bare, or
+ * `{true}`), it is used in no other way, and the file imports no provider.
+ * Checked both ways: a listed file that no longer draws such a card must come
+ * off, and a file anywhere that draws one inert and is not listed is a finding.
+ *
+ * ONE LINE PER ENTRY: a kind that stops drawing the member's card and draws
+ * its own comes off by deleting its line, and nothing else here changes. The
+ * kind that draws the Weeks tab's own view (`kinds/other.tsx`) is not listed:
+ * that view draws its cards shut (`DRAWS_THEM_SHUT`) and the walk stops there.
+ */
+const DRAWN_INERT = {
+  "src/features/courses/weekEditor/kinds/linkBox.tsx": "the week editor's link box: the member's link box card, empty, inside an inert element under no provider, so nothing in it is typed or sent",
+  "src/features/courses/weekEditor/kinds/reading.tsx": "the week editor's reading: the member's reading card with its tick, stars and private note, nothing ticked, inside an inert element under no provider, so nothing is ticked, rated or sent",
+  "src/features/courses/weekEditor/kinds/reflection.tsx": "the week editor's reflection: the member's reflection stop, its boxes empty, inside an inert element under no provider, so nothing in it is typed or sent",
+  "src/features/courses/weekEditor/kinds/task.tsx": "the week editor's task: the member's task card with its link, short answer and Finish, empty, inside an inert element under no provider, so nothing is typed, pressed or sent",
+  "src/features/courses/weekEditor/kinds/writtenAnswer.tsx": "the week editor's written answer: the member's written answer card, its box empty, inside an inert element under no provider, so nothing in it is typed, saved or sent",
+};
+
 /** A provider, as a module that draws one imports it. */
 const IMPORTS_A_PROVIDER = /\bfrom\s*["'][^"']*\/memberWritesLive["']|\bimport\s*\{[^}]*\b(?:SeeAsWrites|MemberWritesProvider)\b[^}]*\}\s*from\s*["'][^"']*\/memberWrites["']/;
 
@@ -1072,12 +1107,14 @@ const drawsProviderIn = (text, file) => file !== abs(LIVE_PROVIDER) && file !== 
 
 /**
  * Up from every card that asks the seam, through every module that imports
- * it, stopping at a module that draws a provider or draws the cards shut:
- * each page or layout reached, and each module nothing imports, is a card
- * drawn with no provider above it. Also what the walk could not place.
+ * it, stopping at a module that draws a provider, draws the cards shut or is
+ * listed as drawing them inert: each page or layout reached, and each module
+ * nothing imports, is a card drawn with no provider above it (`found`). Also
+ * what the walk could not place. `unguarded` is every module the walk went
+ * through: a card that asks the seam, or a module that draws one with nothing
+ * between, so drawing one of them is drawing such a card.
  */
-function providerFindings(overrides = new Map()) {
-  const text = sourcesWith(overrides);
+function walkUp(text, inert) {
   const askers = askersIn(text);
   const { reached, unresolved, unread } = importersOf(askers);
   // An import the reverse walk cannot place, from a module on the way up: anywhere else in the tree it is no card's.
@@ -1091,16 +1128,216 @@ function providerFindings(overrides = new Map()) {
     }
   }
   const seen = new Set();
+  const unguarded = new Set();
   const queue = [...askers];
   while (queue.length > 0) {
     const file = queue.shift();
     if (seen.has(file)) continue;
     seen.add(file);
-    if (drawsProviderIn(text, file) || DRAWS_THEM_SHUT[repoPath(file)]) continue;
+    if (drawsProviderIn(text, file) || DRAWS_THEM_SHUT[repoPath(file)] || Object.hasOwn(inert, repoPath(file))) continue;
+    unguarded.add(file);
     const above = importers.get(file) ?? [];
     const route = /\/(?:page|layout)\.tsx?$/.test(file);
     if (route || above.length === 0) found.push(`${repoPath(file)} draws ${repoPath(reached.get(file)?.at(-1) ?? file)} with no provider above it`);
     queue.push(...above);
+  }
+  return { found, unguarded };
+}
+
+/** Every card drawn with no provider above it, and what the walk could not place. */
+function providerFindings(overrides = new Map(), inert = DRAWN_INERT) {
+  return walkUp(sourcesWith(overrides), inert).found;
+}
+
+/** The names one `import` statement binds: its default, its namespace and each named import, as the module calls them. None for `import type`. */
+function boundNames(statement) {
+  const head = statement.trimStart();
+  if (!/^import\b/.test(head) || /^import\s+type\b/.test(head)) return [];
+  const clause = head.replace(/^import\s*/, "").replace(/\s*\bfrom\s*["'][^"']+["']$/, "").trim();
+  const names = [];
+  const namespace = /\*\s*as\s+([A-Za-z_$][\w$]*)/.exec(clause);
+  if (namespace) names.push(namespace[1]);
+  const plain = /^([A-Za-z_$][\w$]*)\s*(?:,|$)/.exec(clause);
+  if (plain) names.push(plain[1]);
+  for (const part of /\{([^}]*)\}/.exec(clause)?.[1].split(",") ?? []) {
+    const name = part.trim();
+    if (name && !/^type\s/.test(name)) names.push(name.split(/\s+as\s+/).at(-1).trim());
+  }
+  return names;
+}
+
+/**
+ * The cards a module takes that ask the seam (each import of an `unguarded`
+ * module), by the names it binds them to; and each such module it hands on
+ * (`export ... from`), which the guard cannot follow.
+ */
+function cardsTakenBy(code, file, unguarded) {
+  const names = new Set();
+  const handedOn = [];
+  for (const [, statement, specifier] of code.matchAll(FROM_STATEMENT)) {
+    const target = specifier.startsWith(".") || specifier.startsWith("@/") ? resolveSpecifier(specifier, file) : null;
+    if (!target || !unguarded.has(target)) continue;
+    if (/^\s*export\b/.test(statement)) handedOn.push(specifier);
+    for (const name of boundNames(statement)) names.add(name);
+  }
+  return { names, handedOn };
+}
+
+/** A module's code with its import statements blanked, every other character where it was: what its elements are read from. */
+const withoutImports = (code) => code.replace(FROM_STATEMENT, (statement) => statement.replace(/[^\n]/g, " "));
+
+/** Whether a `<` at `at` opens an element: JSX follows one of these, or `return`, with only white space between. */
+function opensAnElement(code, at) {
+  let back = at - 1;
+  while (back >= 0 && /\s/.test(code[back])) back -= 1;
+  return back < 0 || "(>{}?:,=&|;".includes(code[back]) || /\breturn$/.test(code.slice(Math.max(0, back - 6), back + 1));
+}
+
+/** The index of the `>` that ends the element whose attributes start at `from`, read over braces and quotes, or -1. */
+function endOfElement(code, from) {
+  let depth = 0;
+  let quote = null;
+  for (let at = from; at < code.length; at += 1) {
+    const ch = code[at];
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") depth -= 1;
+    else if (ch === ">" && depth === 0) return at;
+  }
+  return -1;
+}
+
+/**
+ * Whether an element's attributes carry `inert`: "always" (bare, or `{true}`,
+ * on a page element), "conditional" (any other value), "a component" (handed
+ * to a component, which may never pass it to the page), or null.
+ */
+function inertOf(name, attributes) {
+  let depth = 0;
+  let quote = null;
+  for (let at = 0; at < attributes.length; at += 1) {
+    const ch = attributes[at];
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") depth -= 1;
+    else if (depth === 0 && /\s/.test(attributes[at - 1] ?? "") && /^inert(?![\w$-])/.test(attributes.slice(at))) {
+      if (!/^[a-z]/.test(name)) return "a component";
+      const [, value] = /^inert\s*(=\s*(?:\{\s*true\s*\}|[\s\S]))?/.exec(attributes.slice(at));
+      return value === undefined || /^=\s*\{\s*true\s*\}$/.test(value) ? "always" : "conditional";
+    }
+  }
+  return null;
+}
+
+/**
+ * The elements a module draws, in order: each one's name, where its name
+ * starts, its `inert` (`inertOf`) and the elements open around it; and where
+ * each closing tag's name starts. An opening tag is read only where JSX can
+ * open one, and an attribute's value is stepped over, so an element missed
+ * either way leaves a closing tag that closes nothing read, or a card at a
+ * place no element starts: both fail rather than pass. `unread` says why the
+ * reading stopped, when it did.
+ */
+function elementsOf(code) {
+  const elements = [];
+  const closings = new Set();
+  const open = [];
+  for (let at = code.indexOf("<"); at !== -1; at = code.indexOf("<", at + 1)) {
+    const closing = /^<\/\s*([A-Za-z][\w.-]*)?\s*>/.exec(code.slice(at));
+    if (closing) {
+      const name = closing[1] ?? "";
+      if (open.pop()?.name !== name) return { elements, closings, unread: `a closing </${name}> that closes no element read` };
+      if (name) closings.add(at + closing[0].indexOf(name));
+      at += closing[0].length - 1;
+      continue;
+    }
+    if (!opensAnElement(code, at)) continue;
+    const [name] = /^[A-Za-z][\w.-]*|^(?=>)/.exec(code.slice(at + 1)) ?? [null];
+    if (name === null) continue;
+    const end = endOfElement(code, at + 1 + name.length);
+    if (end === -1) return { elements, closings, unread: `an element <${name}> with no end` };
+    const element = { name, at: at + 1, inert: inertOf(name, code.slice(at + 1 + name.length, end)), inside: [...open] };
+    elements.push(element);
+    if (code[end - 1] !== "/") open.push(element);
+    at = end;
+  }
+  return { elements, closings, unread: open.length > 0 ? `an element <${open.at(-1).name}> never closed` : null };
+}
+
+/** Whether an element is one of the cards named: `<Card>`, or `<Cards.Card>` for a namespace. */
+const isCard = (element, names) => names.has(element.name.split(".")[0]);
+
+/**
+ * What one listed module draws, held: each card it takes that asks the seam
+ * drawn only as an element, inside a page element whose `inert` is always on.
+ * `drawn` is the cards it draws.
+ */
+function inertDrawingProblems(file, code, unguarded) {
+  const where = repoPath(file);
+  const problems = [];
+  const { names, handedOn } = cardsTakenBy(code, file, unguarded);
+  for (const specifier of handedOn) problems.push(`${where} hands on ${specifier}, a card that asks the seam, which the guard cannot follow`);
+  if (/\bimport\s*\(/.test(code)) problems.push(`${where} has a dynamic import, which the guard cannot read`);
+  const body = withoutImports(code);
+  const { elements, closings, unread } = elementsOf(body);
+  if (unread) problems.push(`${where}: the guard cannot read its elements (${unread})`);
+  const drawn = new Set();
+  for (const name of names) {
+    const starts = new Set(elements.filter((element) => isCard(element, new Set([name]))).map((element) => element.at));
+    for (const { index } of body.matchAll(new RegExp(`(?<![\\w$.])${name.replace(/\$/g, "\\$")}(?![\\w$])`, "g"))) {
+      if (!starts.has(index) && !closings.has(index)) problems.push(`${where} uses ${name} other than as an element the guard can read`);
+    }
+  }
+  for (const element of elements.filter((each) => isCard(each, names))) {
+    drawn.add(element.name);
+    const around = element.inside.map((each) => each.inert);
+    if (around.includes("always")) continue;
+    if (around.includes("conditional")) problems.push(`${where} draws <${element.name}> inside an element whose inert is conditional`);
+    else if (around.includes("a component")) problems.push(`${where} draws <${element.name}> inside a component handed inert, not a page element carrying it`);
+    else problems.push(`${where} draws <${element.name}> outside an inert element`);
+  }
+  return { problems, drawn };
+}
+
+/**
+ * The cards drawn inert, held both ways: each listed module draws a card that
+ * asks the seam, draws every one inert (`inertDrawingProblems`), imports no
+ * provider and says why; and no module that is not listed, does not draw a
+ * provider and does not draw the cards shut draws such a card inside an
+ * element carrying `inert` in any form.
+ */
+function inertFindings(overrides = new Map(), inert = DRAWN_INERT) {
+  const text = sourcesWith(overrides);
+  const { unguarded } = walkUp(text, inert);
+  const found = [];
+  for (const [path, why] of Object.entries(inert)) {
+    const file = abs(path);
+    if (!text.has(file)) {
+      found.push(`${path} is listed as drawing the cards inert and is not in the tree: take it off`);
+      continue;
+    }
+    const { problems, drawn } = inertDrawingProblems(file, codeOf(text.get(file)), unguarded);
+    found.push(...problems);
+    if (drawn.size === 0) found.push(`${path} no longer draws a card that asks the seam: take it off`);
+    if (drawsProviderIn(text, file)) found.push(`${path} imports a provider: a module listed as drawing the cards inert draws them under none`);
+    if (why.length <= 30) found.push(`${path} needs its reason`);
+  }
+  for (const [file, source] of text) {
+    const path = repoPath(file);
+    if (Object.hasOwn(inert, path) || DRAWS_THEM_SHUT[path] || drawsProviderIn(text, file)) continue;
+    const code = codeOf(source);
+    if (!/\binert\b/.test(code)) continue;
+    const { names } = cardsTakenBy(code, file, unguarded);
+    if (names.size === 0) continue;
+    const { elements, unread } = elementsOf(withoutImports(code));
+    if (unread) found.push(`${path} takes a card that asks the seam and carries inert, and the guard cannot read its elements (${unread})`);
+    for (const element of elements) {
+      if (isCard(element, names) && element.inside.some((each) => each.inert !== null)) found.push(`${path} draws <${element.name}> inert and is not listed in DRAWN_INERT`);
+    }
   }
   return found;
 }
@@ -1130,6 +1367,10 @@ describe("every card that asks the seam for a write is drawn under a provider", 
     }
   });
 
+  test("the modules that draw the cards inert draw every one inside an element always inert, import no provider, and are listed both ways", () => {
+    assert.deepEqual(inertFindings(), [], "a card drawn with no provider must sit inside a page element that is always inert, in a module listed in DRAWN_INERT that imports no provider");
+  });
+
   test("the modules that draw a provider are listed with what they wrap, both ways", () => {
     const drawing = [...text.keys()].filter((file) => drawsProviderIn(text, file)).map(repoPath).sort();
     assert.deepEqual(drawing, Object.keys(DRAWS_A_PROVIDER).sort());
@@ -1146,6 +1387,17 @@ const PAYLOAD = "src/lib/courses/seeItAs/payload.ts";
 const HOME_PROGRAMME = "src/app/(app)/dashboard/HomeProgramme.tsx";
 const withTop = (path, top) => readFileSync(abs(path), "utf8").replace(/^("use client";\n)?/, (directive) => `${directive}${top}\n`);
 const withEnd = (path, top, end) => `${withTop(path, top)}\n${end}\n`;
+
+/**
+ * A kind file the self-test writes in memory over one of the editor's kinds
+ * that draws no member's card, so a listed kind coming off changes no case:
+ * it draws the member's link box card in `body`, with `top` above its imports.
+ */
+const INERT_SUBJECT = "src/features/courses/weekEditor/kinds/text.tsx";
+const INERT_CARD = "<LinkBoxCard block={block} runId={ctx.runId} weekId={ctx.weekId} row={null} loaded ownBox canWrite onSaved={() => {}} />";
+const kindDrawing = (body, { top = "", card = true } = {}) =>
+  `"use client";\n${top}${card ? 'import LinkBoxCard from "@/features/courses/weekBlocks/LinkBoxCard";\n' : ""}import type { KindProps } from "./types";\n\nexport default function Kind({ block, ctx }: KindProps<never>) {\n  return (\n    ${body}\n  );\n}\n`;
+const SUBJECT_LISTED = { ...DRAWN_INERT, [INERT_SUBJECT]: "a kind file the self-test writes in memory, drawing the member's link box card" };
 
 /**
  * Each way round a guard, as the change that would bring it, and the guard
@@ -1385,6 +1637,52 @@ const RED_CASES = [
     finds: (overrides) => providerFindings(overrides),
     expect: /src\/app\/\(app\)\/dashboard\/page\.tsx draws src\/features\/courses\/.* with no provider above it/,
   },
+  {
+    name: "a listed kind file that draws a second card outside its inert element",
+    files: { [INERT_SUBJECT]: kindDrawing(`<>\n      <div inert>${INERT_CARD}</div>\n      ${INERT_CARD}\n    </>`) },
+    finds: (overrides) => inertFindings(overrides, SUBJECT_LISTED),
+    expect: /kinds\/text\.tsx draws <LinkBoxCard> outside an inert element/,
+  },
+  {
+    name: "a listed kind file whose inert attribute is conditional",
+    files: { [INERT_SUBJECT]: kindDrawing(`<div inert={ctx.weekNumber > 1}>${INERT_CARD}</div>`) },
+    finds: (overrides) => inertFindings(overrides, SUBJECT_LISTED),
+    expect: /kinds\/text\.tsx draws <LinkBoxCard> inside an element whose inert is conditional/,
+  },
+  {
+    name: "a listed kind file whose inert is handed to a component, not a page element",
+    files: { [INERT_SUBJECT]: kindDrawing(`<Fragment inert>${INERT_CARD}</Fragment>`, { top: 'import { Fragment } from "react";\n' }) },
+    finds: (overrides) => inertFindings(overrides, SUBJECT_LISTED),
+    expect: /kinds\/text\.tsx draws <LinkBoxCard> inside a component handed inert/,
+  },
+  {
+    name: "a listed kind file that draws the card in an attribute's value, where the guard cannot place it",
+    files: { [INERT_SUBJECT]: kindDrawing(`<div inert><Panel slot={${INERT_CARD}} /></div>`, { top: 'import Panel from "../Panel";\n' }) },
+    finds: (overrides) => inertFindings(overrides, SUBJECT_LISTED),
+    expect: /kinds\/text\.tsx uses LinkBoxCard other than as an element the guard can read/,
+  },
+  {
+    name: "a new kind file that draws the card inert and is not listed",
+    files: { [INERT_SUBJECT]: kindDrawing(`<div inert>${INERT_CARD}</div>`) },
+    finds: (overrides) => inertFindings(overrides),
+    expect: /kinds\/text\.tsx draws <LinkBoxCard> inert and is not listed in DRAWN_INERT/,
+  },
+  {
+    name: "a listed kind file that imports the live provider",
+    files: {
+      [INERT_SUBJECT]: kindDrawing(`<LiveMemberWrites><div inert>${INERT_CARD}</div></LiveMemberWrites>`, {
+        top: 'import LiveMemberWrites from "@/features/courses/memberWritesLive";\n',
+      }),
+    },
+    finds: (overrides) => inertFindings(overrides, SUBJECT_LISTED),
+    expect: /kinds\/text\.tsx imports a provider/,
+  },
+  {
+    name: "a listed kind file that no longer draws a card that asks the seam",
+    files: { [INERT_SUBJECT]: kindDrawing("<div inert><p>{ctx.runId}</p></div>", { card: false }) },
+    finds: (overrides) => inertFindings(overrides, SUBJECT_LISTED),
+    expect: /kinds\/text\.tsx no longer draws a card that asks the seam: take it off/,
+  },
 ];
 
 describe("the guards' self-test: each way round them, put back in memory, is found", () => {
@@ -1402,6 +1700,6 @@ describe("the guards' self-test: each way round them, put back in memory, is fou
 
   test("with nothing put back, every guard the cases use finds nothing", () => {
     const pages = pagesGraph();
-    assert.deepEqual([...browserFindings(pages), ...serverActionFindings(pages), ...liveWriteFindings(pages), ...personFindings(personGraph()), ...providerFindings()], []);
+    assert.deepEqual([...browserFindings(pages), ...serverActionFindings(pages), ...liveWriteFindings(pages), ...personFindings(personGraph()), ...providerFindings(), ...inertFindings()], []);
   });
 });
