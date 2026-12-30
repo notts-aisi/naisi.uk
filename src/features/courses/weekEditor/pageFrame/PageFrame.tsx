@@ -19,9 +19,13 @@ import styles from "./pageFrame.module.css";
  * Glossary, its details, its public page), built once and used unchanged:
  *
  *  - the top bar: the way back ("Weeks", to the intake's Weeks tab), the
- *    course and term over "Course pages" and the page's name, the saved line,
- *    "See it as", the page's menu ("…"), and the main button (Save);
- *  - under the main button, one quiet line saying what a Save does;
+ *    course and term over the crumb ("Course pages" unless the page names
+ *    its own, `crumb`) and the page's name, the saved line, "See it as", the
+ *    page's menu ("…"), and the main button (Save);
+ *  - under the main button, one quiet line saying what a Save does ("Saved
+ *    changes are live at once for everybody with a place." unless the page
+ *    says its own, `saveNote`: a page whose readers are not the people with a
+ *    place says who they are);
  *  - the page itself, the page's own children, in a column.
  *
  * WHAT IS TYPED STAYS ON THE PAGE until Save (the owner's rule): the page
@@ -43,10 +47,12 @@ import styles from "./pageFrame.module.css";
  * beside the press (`onPress` hands the line back, or null).
  *
  * Props: `data` (the course, the term, the crest, the way back), `pageName`,
+ * `crumb` (the words before the page's name; "Course pages" when none),
  * `unsaved`, `saving`, `savedAt` (the time of this sitting's last Save, or
  * none), `onSave`, `canSave` (Save is off when false, and always while
- * nothing is unsaved or a Save is on its way), `seeItAsHref`, `menu`,
- * `notices` (drawn over the page), `children`.
+ * nothing is unsaved or a Save is on its way), `saveNote` (the line under
+ * Save; "Saved changes are live at once for everybody with a place." when
+ * none), `seeItAsHref`, `menu`, `notices` (drawn over the page), `children`.
  */
 
 export type PageMenuItem = { key: string; label: string; onPress: () => Promise<string | null> | string | null };
@@ -54,18 +60,36 @@ export type PageMenuItem = { key: string; label: string; onPress: () => Promise<
 type Props = {
   data: CoursePageFrameData;
   pageName: string;
+  /** The words before the page's name in the top bar. Default: "Course pages", for the pages the term's people read. */
+  crumb?: string;
   unsaved: boolean;
   saving: boolean;
   savedAt: string | null;
   onSave: () => void;
   canSave?: boolean;
+  /** The one line under Save, saying what a Save does. Default: live at once for everybody with a place. */
+  saveNote?: string;
   seeItAsHref: string | null;
   menu: readonly PageMenuItem[];
   notices?: ReactNode;
   children: ReactNode;
 };
 
-export default function PageFrame({ data, pageName, unsaved, saving, savedAt, onSave, canSave = true, seeItAsHref, menu, notices = null, children }: Props) {
+export default function PageFrame({
+  data,
+  pageName,
+  crumb = COURSE_PAGES_WORDS.title,
+  unsaved,
+  saving,
+  savedAt,
+  onSave,
+  canSave = true,
+  saveNote = COURSE_PAGE_WORDS.liveAtOnce,
+  seeItAsHref,
+  menu,
+  notices = null,
+  children,
+}: Props) {
   const router = useRouter();
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const [seeFirst, setSeeFirst] = useState(false);
@@ -122,7 +146,7 @@ export default function PageFrame({ data, pageName, unsaved, saving, savedAt, on
             <div className={styles.whereWords}>
               <span className={styles.whereCourse}>{`${data.courseName} · ${data.termLabel}`}</span>
               <span className={styles.wherePage}>
-                <span className={styles.crumb}>{COURSE_PAGES_WORDS.title}</span>
+                <span className={styles.crumb}>{crumb}</span>
                 <span aria-hidden="true">·</span>
                 <span className={styles.pageName}>{pageName}</span>
               </span>
@@ -154,7 +178,7 @@ export default function PageFrame({ data, pageName, unsaved, saving, savedAt, on
           </>
         }
       />
-      <p className={styles.saveNote}>{COURSE_PAGE_WORDS.liveAtOnce}</p>
+      <p className={styles.saveNote}>{saveNote}</p>
 
       <main className={styles.page}>
         <div className={styles.sheet}>

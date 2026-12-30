@@ -30,10 +30,16 @@
  *     and for an admin: when and by whom each page was last saved, Edit into
  *     the editor, the Glossary's loader an admin's, the facilitators' two and
  *     the Markdown loaders an admin's alone.
+ *  5. THE FRAME every editor page that is not a week shares: a page that
+ *     names neither its crumb nor its line under Save draws today's two
+ *     ("Course pages", live at once for everybody with a place); a page that
+ *     names both draws its own and neither of today's.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { account } from "./lib/hubAttendanceWorld.mjs";
@@ -394,5 +400,34 @@ describe("4. the Course pages card, under the weeks on an intake's Weeks tab", (
     const before = everything();
     for (const who of ["tess", "zach"]) await draw(who, TabPage, TAB);
     assert.equal(everything(), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. The frame
+// ---------------------------------------------------------------------------
+
+describe("5. the frame every editor page that is not a week shares", () => {
+  const FRAME = join("features", "courses", "weekEditor", "pageFrame", "PageFrame.tsx");
+  const data = { runId: SPRING, courseName: "A made-up course", termLabel: "A made-up term", shownCrest: null, weeksHref: weeksPath(TERM, INTAKE) };
+  const frame = async (props) => {
+    const PageFrame = (await loadTs(FRAME)).default;
+    const element = createElement(PageFrame, { data, pageName: "A made-up page", unsaved: false, saving: false, savedAt: null, onSave: () => {}, seeItAsHref: null, menu: [], ...props }, "The page's own words.");
+    return renderToStaticMarkup(element);
+  };
+
+  test("a page that names neither draws today's crumb and today's line under Save", async () => {
+    const html = await frame({});
+    assert.match(html, new RegExp(`>${COURSE_PAGES_WORDS.title}</span>`));
+    assert.ok(html.includes(`>${COURSE_PAGE_WORDS.liveAtOnce}</p>`), html);
+    assert.ok(html.includes("A made-up page") && html.includes("The page&#x27;s own words."), html);
+  });
+
+  test("a page that names both draws its own, and neither of today's", async () => {
+    const html = await frame({ crumb: "A crumb of its own", saveNote: "A line of its own under Save." });
+    assert.match(html, />A crumb of its own<\/span>/);
+    assert.ok(html.includes(">A line of its own under Save.</p>"), html);
+    assert.ok(!html.includes(COURSE_PAGES_WORDS.title), "no Course pages crumb");
+    assert.ok(!html.includes(COURSE_PAGE_WORDS.liveAtOnce), "no live-at-once line");
   });
 });
