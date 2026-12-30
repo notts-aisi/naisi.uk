@@ -1077,7 +1077,18 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         await own.getByRole("menuitem", { name: "Heading", exact: true }).click();
         await own.getByRole("button", { name: "Heading: Heading", exact: true }).waitFor({ timeout: WAIT });
         await caretAtEndOf("heading");
+        // The menu's choice hands the keyboard back to the words a frame later (the editor's own focus call waits for
+        // one): held until the words have it, so the first key typed lands in the heading and not on the closing menu.
+        await own.waitForFunction((el) => el.editor?.isFocused === true && (el === document.activeElement || el.contains(document.activeElement)), await words.elementHandle(), {
+          timeout: WAIT,
+        });
         await own.keyboard.type(TYPED_ON);
+        // Held until the editor holds every key typed, so a key that went elsewhere fails here and not at the Save.
+        await own.waitForFunction(
+          ([el, want]) => el.editor?.state.selection.$from.parent.textContent === want,
+          [await words.elementHandle(), `${TO_HEADING}${TYPED_ON}`],
+          { timeout: WAIT },
+        );
         await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
         assert.equal((await runRef.get()).data().startHere.sections.length, 1, "nothing typed is stored before Save");
 
