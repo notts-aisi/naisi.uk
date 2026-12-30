@@ -324,6 +324,16 @@ export function closedRefusal(weekNumber: number, occurrence: number, nextWeekNu
 // The lead's page
 // ---------------------------------------------------------------------------
 
+/**
+ * The anchor of one report on the programme's reports page, from the
+ * report's id, so a page can link to that one report:
+ * `.../surveys/reports#${reportAnchorId(id)}`. Anything an id could hold
+ * beyond letters, digits, `_` and `-` is made `-`.
+ */
+export function reportAnchorId(reportId: string): string {
+  return `report-${reportId.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+}
+
 export const RUN_REPORTS_WORDS = {
   title: "Session reports",
   line:

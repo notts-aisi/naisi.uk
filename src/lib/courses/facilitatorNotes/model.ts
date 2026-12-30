@@ -50,7 +50,7 @@ export function noteKindsOf(mention: Pick<ReportMention, NoteKind>): NoteKind[] 
   return NOTE_KINDS.filter((kind) => mention[kind]);
 }
 
-/** "Priya Shah: Hadn’t done the reading, Stood out", for a staff page. */
+/** "Ines Moreau: Hadn’t done the reading, Stood out", for a staff page. */
 export function mentionLineWords(name: string, mention: Pick<ReportMention, NoteKind>): string {
   return `${name}: ${noteKindsOf(mention)
     .map((kind) => NOTE_WORDS[kind])
@@ -123,9 +123,11 @@ export function sessionsOfRows(rows: readonly NoteRow[]): NotedSession[] {
  * `open` is whether the lead is still to be prompted: some report holding
  * such a note carries no "spoken to" for them. Marking it writes the line on
  * each report counted, so another such note, on a report not yet marked,
- * opens it again. `spokenTo` is the latest such line, or null.
+ * opens it again. `spokenTo` is the latest such line, or null. `writerUids`
+ * is who wrote the notes it counts, once each, sorted (a writer whose account
+ * has gone is not among them).
  */
-export type SecondNote = { uid: string; sessions: NotedSession[]; open: boolean; spokenTo: SpokenTo | null };
+export type SecondNote = { uid: string; sessions: NotedSession[]; writerUids: string[]; open: boolean; spokenTo: SpokenTo | null };
 
 export function secondNotesIn(reports: readonly CourseSessionReportDoc[]): SecondNote[] {
   const byPerson = new Map<string, NoteRow[]>();
@@ -140,7 +142,8 @@ export function secondNotesIn(reports: readonly CourseSessionReportDoc[]): Secon
     if (sessions.length < SECOND_NOTE_AT) continue;
     const lines = rows.map((row) => reportsById.get(row.reportId)?.spokenTo[uid] ?? null);
     const marked = lines.filter((line): line is SpokenTo => line !== null).sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
-    out.push({ uid, sessions, open: lines.some((line) => line === null), spokenTo: marked[0] ?? null });
+    const writerUids = [...new Set(rows.flatMap((row) => (row.writerUid ? [row.writerUid] : [])))].sort();
+    out.push({ uid, sessions, writerUids, open: lines.some((line) => line === null), spokenTo: marked[0] ?? null });
   }
   return out.sort((a, b) => a.uid.localeCompare(b.uid));
 }
@@ -176,10 +179,14 @@ export type NoteReaderKind = "lead" | "admin";
  * the session and who wrote it, and the lead's talk once marked. Only an
  * admin is shown how a suggestion for the committee was settled (`settled`,
  * which says whether the Prioritise flag was set): the key is absent for the
- * lead.
+ * lead. `groupName` and `sessionAt` (when the session starts, for the
+ * house's own formatter to say the day) come from where the reader read the
+ * run's sessions (`sessionPlacesOf`).
  */
 export type NoteView = NotedSession & {
   reportId: string;
+  groupName: string;
+  sessionAt: Date | null;
   writerUid: string | null;
   notRead: boolean;
   stoodOut: boolean;
@@ -190,10 +197,17 @@ export type NoteView = NotedSession & {
   settled?: CommitteeSettled | null;
 };
 
-export function noteViewFor(kind: NoteReaderKind, row: NoteRow, report: Pick<CourseSessionReportDoc, "spokenTo" | "committeeSettled">): NoteView {
+export function noteViewFor(
+  kind: NoteReaderKind,
+  row: NoteRow,
+  report: Pick<CourseSessionReportDoc, "spokenTo" | "committeeSettled">,
+  place: { groupName: string; sessionAt: Date | null },
+): NoteView {
   const { mention } = row;
   const view: NoteView = {
     reportId: row.reportId,
+    groupName: place.groupName,
+    sessionAt: place.sessionAt,
     groupId: row.groupId,
     sessionKey: row.sessionKey,
     weekNumber: row.weekNumber,

@@ -178,6 +178,7 @@ describe("1. the rules, pure", () => {
     const two = stored("c", { week: 2, writer: "sana", mentions: [m("mo", { notRead: true })] });
     const [second] = model.secondNotesIn([one, sameSession, two]);
     assert.deepEqual(second.sessions.map((session) => session.weekNumber), [1, 2]);
+    assert.deepEqual(second.writerUids, ["fern", "sana"], "who wrote the notes it counts");
     assert.equal(second.open, true);
     // The second note taken back by a later save of week 2's report.
     const takenBack = stored("c", { week: 2, writer: "sana", mentions: [m("mo", { stoodOut: true })] });
@@ -210,8 +211,10 @@ describe("1. the rules, pure", () => {
   test("what each reader is shown: how a suggestion was settled is an admin's alone", () => {
     const report = stored("a", { mentions: [m("mo", { committee: true })], over: { committeeSettled: { mo: { byUid: "zach", at: null, how: "flag" } } } });
     const [row] = model.noteRowsOf([report]);
-    assert.equal("settled" in model.noteViewFor("lead", row, report), false);
-    assert.equal(model.noteViewFor("admin", row, report).settled.how, "flag");
+    const place = { groupName: "Wednesdays", sessionAt: new Date("2027-02-09T18:00:00Z") };
+    assert.equal("settled" in model.noteViewFor("lead", row, report, place), false);
+    assert.equal(model.noteViewFor("admin", row, report, place).settled.how, "flag");
+    assert.deepEqual([model.noteViewFor("lead", row, report, place).groupName, model.noteViewFor("lead", row, report, place).sessionAt], [place.groupName, place.sessionAt]);
   });
 
   test("the writer's own earlier notes: their own sent reports before this session, never another facilitator's", () => {
@@ -578,6 +581,33 @@ describe("4. who reads the notes", () => {
     const admin = await reader.forLeadOrAdmin(world.courseDb, w.sessionOf("zach"), SPRING);
     assert.equal((await reader.notesAbout(admin, SPRING, "paula")).notes[0].settled.how, "flag");
     assert.deepEqual((await reader.secondNotesOn(lead, SPRING)).map((each) => [each.uid, each.name, each.open]), [["mo", "Mo Lindgren", true]]);
+  });
+
+  test("for the lead's page: who wrote a second note, each note's group and session as the reports page says them, a writer gone named, and each report's own anchor", async () => {
+    const lead = await reader.forLeadOrAdmin(world.courseDb, w.sessionOf("tess"), SPRING);
+    const [second] = await reader.secondNotesOn(lead, SPRING);
+    assert.deepEqual(second.writerUids, ["fern", "sana"]);
+    // The group's name and the session's instant, as the reports page reads the same reports.
+    const weeks = await readers.readRunSessionReports(world.courseDb, SPRING, w.sessionOf("tess"));
+    const shown = new Map(weeks.flatMap((week) => week.reports).map((view) => [view.id, view]));
+    const mo = await reader.notesAbout(lead, SPRING, "mo");
+    for (const note of mo.notes) {
+      const view = shown.get(note.reportId);
+      assert.ok(view && note.groupName && note.sessionAt, JSON.stringify(note));
+      assert.deepEqual([note.groupName, note.sessionAt.toISOString()], [view.groupName, view.sessionAt.toISOString()]);
+    }
+    assert.notEqual(mo.notes[0].sessionAt.toISOString(), mo.notes[2].sessionAt.toISOString(), "two weeks, one instant");
+    // A writer whose account has gone is named, never "".
+    await accountDeletion.clearSessionReports(world.courseDb, "sana");
+    const after = await reader.notesAbout(lead, SPRING, "mo");
+    assert.deepEqual(after.notes.map((note) => note.writerName).sort(), ["A former facilitator", "Fern Adler", "Fern Adler"]);
+    // Each report on the programme's reports page has its own anchor, from its id.
+    const drawn = await draw("tess", reportsPage, { roundId: TERM, programmeId: INTAKE });
+    for (const id of shown.keys()) {
+      if (id.includes("sana")) continue;
+      assert.ok(drawn.html.includes(`id="${words.reportAnchorId(id)}"`), `no anchor for ${id}`);
+    }
+    assert.match(words.reportAnchorId("a/b c"), /^report-a-b-c$/);
   });
 
   test("the list across courses is an admin's: settled lines leave it", async () => {

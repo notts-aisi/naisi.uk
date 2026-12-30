@@ -9,6 +9,8 @@ import {
   normalizeSessionReport,
   type CourseSessionReportDoc,
 } from "@/lib/firestore/courseSessionReports";
+import { runSessionPlaces } from "@/lib/courses/sessionReports/readers";
+import { RUN_REPORTS_WORDS } from "@/lib/courses/sessionReports/words";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
 import {
   noteRowsOf,
@@ -123,8 +125,17 @@ async function namesOf(db: Firestore, viewer: NameViewer, uids: Iterable<string>
   return names;
 }
 
-/** What a writer is called beside a note: their name, or "" once their account is deleted. */
+/**
+ * What a writer is called beside a note: their name by the names rule, or
+ * the reports' own word for a writer whose account was deleted
+ * (`RUN_REPORTS_WORDS.writerGone`), never "".
+ */
 export type NamedNoteView = NoteView & { writerName: string };
+
+/** A writer's name as read, or the reports' own word for one whose account was deleted. */
+function writerNameOf(names: ReadonlyMap<string, string>, writerUid: string | null): string {
+  return writerUid ? (names.get(writerUid) ?? "NAISI member") : RUN_REPORTS_WORDS.writerGone;
+}
 
 export type PersonNotes = { uid: string; name: string; notes: NamedNoteView[]; second: SecondNote | null };
 
@@ -132,7 +143,7 @@ export type PersonNotes = { uid: string; name: string; notes: NamedNoteView[]; s
 export async function notesAbout(reader: NotesReader, runId: string, uid: string): Promise<PersonNotes> {
   held(reader);
   if (runId !== reader.runId) return { uid, name: "", notes: [], second: null };
-  const reports = await sentReportsOfRun(reader.db, runId);
+  const [reports, placeOf] = await Promise.all([sentReportsOfRun(reader.db, runId), runSessionPlaces(reader.db, runId)]);
   const byId = new Map(reports.map((report) => [report.id, report]));
   const rows = noteRowsOf(reports, uid);
   const names = await namesOf(reader.db, reader.viewer, [uid, ...rows.flatMap((row) => (row.writerUid ? [row.writerUid] : []))]);
@@ -140,8 +151,8 @@ export async function notesAbout(reader: NotesReader, runId: string, uid: string
     uid,
     name: names.get(uid) ?? "NAISI member",
     notes: rows.map((row) => ({
-      ...noteViewFor(reader.kind, row, byId.get(row.reportId) ?? { spokenTo: {}, committeeSettled: {} }),
-      writerName: row.writerUid ? (names.get(row.writerUid) ?? "") : "",
+      ...noteViewFor(reader.kind, row, byId.get(row.reportId) ?? { spokenTo: {}, committeeSettled: {} }, placeOf(row.groupId, row.sessionKey)),
+      writerName: writerNameOf(names, row.writerUid),
     })),
     second: secondNotesIn(reports).find((each) => each.uid === uid) ?? null,
   };
@@ -178,7 +189,7 @@ export async function suggestedForCommittee(reader: NotesAdminReader): Promise<C
   return open.map((each) => ({
     uid: each.uid,
     name: names.get(each.uid) ?? "NAISI member",
-    rows: each.rows.map((row) => ({ ...row, writerName: row.writerUid ? (names.get(row.writerUid) ?? "") : "" })),
+    rows: each.rows.map((row) => ({ ...row, writerName: writerNameOf(names, row.writerUid) })),
   }));
 }
 

@@ -26,13 +26,23 @@ function coveringForWords(names: readonly string[]): string {
  * or the writer, of their own). Everything typed is drawn as text
  * (`MemberText`), never as markup.
  */
-export default function ReportCard({ report, headingLevel = 3 }: { report: RunReportView; headingLevel?: 3 | 4 }) {
+export default function ReportCard({
+  report,
+  headingLevel = 3,
+  anchorId,
+}: {
+  report: RunReportView;
+  headingLevel?: 3 | 4;
+  /** The report's own anchor on a page that lists reports (`reportAnchorId`), for a link to this one report. */
+  anchorId?: string;
+}) {
   const Heading = headingLevel === 4 ? "h4" : "h3";
   const meta = [report.sessionAt ? londonDayLabel(report.sessionAt) : "", sentWords(report.sentAt, report.updatedAt)]
     .filter(Boolean)
     .join(" · ");
   return (
     <article
+      id={anchorId}
       className={styles.card}
       aria-label={`${report.groupName}, ${report.writerName}${report.coveringFor.length > 0 ? `, ${coveringForWords(report.coveringFor)}` : ""}`}
     >

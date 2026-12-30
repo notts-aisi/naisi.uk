@@ -237,27 +237,18 @@ async function viewsOf(
     for (const snap of snaps) if (snap.exists) accounts.set(snap.id, (snap.data() ?? {}) as Record<string, unknown>);
   }
   const nameOf = (uid: string) => nameForViewer(viewer, accountNamesOf(accounts.get(uid) ?? {}), "NAISI member");
-
-  // Each group's sessions, for the day each report's session fell on.
-  const sessionsByGroup = new Map<string, ReturnType<typeof resolveSessions>>();
-  const sessionAt = (report: CourseSessionReportDoc): Date | null => {
-    const group = groups.get(report.groupId);
-    if (!group) return null;
-    if (!sessionsByGroup.has(group.id)) sessionsByGroup.set(group.id, resolveSessions(run, group));
-    const session = sessionsByGroup.get(group.id)?.find((each) => each.sessionKey === report.sessionKey);
-    return session ? sessionInstants(session).startsAt : null;
-  };
+  const placeOf = sessionPlacesOf(run, groups);
 
   return reports.map((report) => ({
     ...(report.twoPart ? { twoPart: twoPartViewOf(report.twoPart, nameOf) } : {}),
     id: report.id,
     groupId: report.groupId,
-    groupName: groups.get(report.groupId)?.name.trim() || "Untitled group",
+    groupName: placeOf(report.groupId, report.sessionKey).groupName,
     writerName: report.writerUid ? nameOf(report.writerUid) : RUN_REPORTS_WORDS.writerGone,
     coveringFor: report.coveringFor.map(nameOf),
     weekNumber: report.weekNumber,
     occurrence: report.occurrence,
-    sessionAt: sessionAt(report),
+    sessionAt: placeOf(report.groupId, report.sessionKey).sessionAt,
     sentAt: report.sentAt,
     updatedAt: report.updatedAt,
     how: report.answers.how,
@@ -269,6 +260,44 @@ async function viewsOf(
     needsHand: report.answers.needsHand.map((pick) => ({ name: nameOf(pick.uid), note: pick.note })),
     forLead: report.answers.forLead,
   }));
+}
+
+/** Where one report's session sits: its group's name, and when the session starts. */
+export type SessionPlace = { groupName: string; sessionAt: Date | null };
+
+/**
+ * WHERE EACH SESSION OF THE RUN SITS, for a page that names one: its group's
+ * name ("Untitled group" for a group with none, or one no longer on the run)
+ * and the instant its session starts, as the group's sessions resolve
+ * (`resolveSessions`), for the house's own formatter to say the day. One
+ * place, so the reports page and the notes' reader say the same of a session.
+ */
+export function sessionPlacesOf(run: CourseRunDoc, groups: ReadonlyMap<string, CourseGroupDoc>): (groupId: string, sessionKey: string) => SessionPlace {
+  const sessionsByGroup = new Map<string, ReturnType<typeof resolveSessions>>();
+  return (groupId, sessionKey) => {
+    const group = groups.get(groupId);
+    if (!group) return { groupName: "Untitled group", sessionAt: null };
+    if (!sessionsByGroup.has(group.id)) sessionsByGroup.set(group.id, resolveSessions(run, group));
+    const session = sessionsByGroup.get(group.id)?.find((each) => each.sessionKey === sessionKey);
+    return { groupName: group.name.trim() || "Untitled group", sessionAt: session ? sessionInstants(session).startsAt : null };
+  };
+}
+
+/**
+ * `sessionPlacesOf` for one run, reading the run and its groups (one equality
+ * on `runId`), for a reader the caller's gate has already let read the run.
+ * Every session reads as an untitled group's with no time when the run is gone.
+ */
+export async function runSessionPlaces(db: Firestore, runId: string): Promise<(groupId: string, sessionKey: string) => SessionPlace> {
+  const [groupSnap, runSnap] = await Promise.all([
+    db.collection("courseGroups").where("runId", "==", runId).get(),
+    db.collection("courseRuns").doc(runId).get(),
+  ]);
+  const groups = new Map<string, CourseGroupDoc>(
+    groupSnap.docs.map((doc) => [doc.id, normalizeCourseGroup(doc.id, doc.data() ?? {})] as const),
+  );
+  if (!runSnap.exists) return () => ({ groupName: "Untitled group", sessionAt: null });
+  return sessionPlacesOf(normalizeCourseRun(runSnap.id, runSnap.data() ?? {}), groups);
 }
 
 /** A report in two parts as the lead's page draws it: each mention through the notes' own words. */
