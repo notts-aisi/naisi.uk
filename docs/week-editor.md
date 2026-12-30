@@ -8,6 +8,9 @@ no frame for the addresses in its list of pages that draw their own
 editor that has settings of its own is described in a file of its own
 beside this one, `docs/week-editor-<part>.md`.
 
+- The intake's Weeks tab as an outline, where each week is opened from:
+  [week-editor-outline.md](week-editor-outline.md).
+
 The Save it calls, and every rule a Save is held to, are in
 [course-weeks.md](course-weeks.md).
 

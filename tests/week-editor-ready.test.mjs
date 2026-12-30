@@ -160,9 +160,10 @@ describe("1. what a week still lacks, alone", () => {
     // Section 1: none of its blocks carries minutes.
     blocks = withSection(blocks, 1, (part) => ({ ...part, blocks: part.blocks.map((child) => (takesTime(child) ? { ...child, minutes: null, time: "" } : child)) }));
     const first = sectionsOf(blocks)[0].blocks.find((child) => takesTime(child));
+    // Each thing carries its short words too, for the Weeks tab's outline, built in the same loop.
     assert.deepEqual(missingOf(blocks), [
-      { blockId: first.id, words: "Section 1 has no minutes" },
-      { blockId: answer.id, words: `Section ${answerSection} has no question` },
+      { blockId: first.id, words: "Section 1 has no minutes", short: "minutes in section 1" },
+      { blockId: answer.id, words: `Section ${answerSection} has no question`, short: `a question in section ${answerSection}` },
     ]);
     assert.equal(READY_WORDS.things(2), "2 things");
     assert.equal(READY_WORDS.things(1), "1 thing");
@@ -174,7 +175,13 @@ describe("1. what a week still lacks, alone", () => {
     const timed = three.blocks.filter((child) => takesTime(child));
     assert.ok(timed.length > 1, "section 3 has more than one block that takes time");
     const bare = withSection(full, 3, (part) => ({ ...part, blocks: part.blocks.map((child) => (child.id === timed[1].id ? { ...child, minutes: null } : child)) }));
-    assert.deepEqual(missingOf(bare), [{ blockId: timed[1].id, words: `Section 3 has a ${KIND_NAMES[timed[1].type].toLowerCase()} with no minutes` }]);
+    assert.deepEqual(missingOf(bare), [
+      {
+        blockId: timed[1].id,
+        words: `Section 3 has a ${KIND_NAMES[timed[1].type].toLowerCase()} with no minutes`,
+        short: `minutes for a ${KIND_NAMES[timed[1].type].toLowerCase()} in section 3`,
+      },
+    ]);
 
     // Only a block that takes time needs minutes: a section of words only, and a section with nothing in it, are not listed.
     const textOnly = { id: "pt-only01", type: "part", title: "Words only", time: "", framing: [], blocks: [{ id: "tx-only01", type: "text", role: "plain", heading: "", time: "", body: [{ type: "p", runs: [{ text: "Bring a pen." }] }] }] };
@@ -182,7 +189,7 @@ describe("1. what a week still lacks, alone", () => {
     assert.deepEqual(missingOf([...full, textOnly, nothingIn]), []);
 
     const topAnswer = { ...answerOf(full), id: "wa-top01", prompt: [] };
-    assert.deepEqual(missingOf([topAnswer, ...full]), [{ blockId: "wa-top01", words: READY_WORDS.noQuestion }]);
+    assert.deepEqual(missingOf([topAnswer, ...full]), [{ blockId: "wa-top01", words: READY_WORDS.noQuestion, short: "a question in a written answer" }]);
   });
 
   test("every kind that takes time has its own phrase, and every line about its minutes reads as English", () => {

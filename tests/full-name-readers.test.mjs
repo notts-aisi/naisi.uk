@@ -623,6 +623,11 @@ const READERS = new Map([
     proof: ['const nameOf = (data: Record<string, unknown>) => nameForViewer(viewer, accountNamesOf(data), "NAISI member");'],
     why: "the Weeks tab's owners, the programme's lead and the run's helpers, named for the lead or admin reading it",
   }],
+  ["src/lib/courses/weeksTab/outline.ts", {
+    who: "rule",
+    proof: ['const nameOf = (data: Record<string, unknown>) => nameForViewer(viewer, accountNamesOf(data), "Somebody");'],
+    why: "an intake's Weeks tab as its outline: whoever else has a week open in the editor, named for the intake's lead or admin reading it",
+  }],
   ["src/lib/courses/weeksTab/templates.ts", {
     who: "rule",
     proof: ['if (snap.exists) names.set(snap.id, nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), ""));'],
