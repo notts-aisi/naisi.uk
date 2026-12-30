@@ -41,7 +41,7 @@
  * block it was drawn from, and what the forms that appear then (a notebook's
  * own field) are used in turn. A field the list says is set on the page or
  * in the panel must be changed by something drawn there; a field it says is
- * worked out or not in this cut must be changed by nothing; every control
+ * worked out or not settable yet must be changed by nothing; every control
  * has a name. A field changed by what the page draws round a kind, not by
  * the kind itself, is listed in `DRAWN_ELSEWHERE` with why, held both ways.
  *
@@ -629,7 +629,7 @@ const DRAWN_RED_CASES = [
     /part\.time: FIELDS says it is set in the panel, and nothing drawn there changes it/,
   ],
   [
-    "a field said not to be set in this cut that a form changes",
+    "a field said not settable yet that a form changes",
     (kinds) => new Map([...kinds, ["source", { ...kinds.get("source"), fields: { ...kinds.get("source").fields, title: { place: "not settable yet", why: "said not to be set yet" } } }]]),
     /source\.title: FIELDS says it is not settable yet, and “Title” in the panel changes it/,
   ],

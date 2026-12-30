@@ -13,11 +13,10 @@ week's blocks, worked out by a pure function in
 ## Adding
 
 - **What is offered today.** Only kinds whose panel has a form can be added
-  (below). While no kind has one, every place a block could be added draws
-  only its space: no "+" and no words, and "Add a section" at the rail's foot
-  is the one way to add anything (a section's title is typed in place). As
-  each kind's form arrives, the places where it can sit start offering it,
-  with nothing here changed.
+  (below): a reading, a reflection and a text are offered wherever the model
+  lets them sit, and a task, a link box and a written answer join as their
+  forms do, with nothing here changed. A section is added by "Add a section"
+  at the rail's foot (its title is typed in place).
 - **Between any two blocks**, once something can be added there, the space
   between them is where: pointed at, or reached by the keyboard, a "+" ("Add
   a block here"). **At a section's foot** it is then always there, "Add to

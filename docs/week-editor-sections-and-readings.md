@@ -50,8 +50,7 @@ it, as the Save writes it anyway.
 
 - Nothing chosen: no choice is marked, and one quiet line says what the
   page works out now (`sectionWhen`: from the written answer in it, or
-  before the session). Once chosen, there is no way back to none in this
-  cut.
+  before the session). Once chosen, there is no way back to none yet.
 - Under a section holding a written answer, a line says that the answer
   takes the section's Due and that it is fixed once anybody has sent it.
 - Once anybody has sent a written answer in the section (the page's counts,

@@ -149,6 +149,6 @@ stands, and `panels/text.tsx` says what it is
   document and takes out only through it) or as an older HTML editor (whose
   output never reaches a week); and over every week the tree's fixtures
   build, `sanitizeProse(fromEditor(toEditor(p)))` is `p`.
-- `tests/e2e-emulators/editor.spec.mjs`, its fifth step: words typed in a
-  section's opening words, made bold and a link from the text toolbar, saved,
-  and stored as a week's own words.
+- `tests/e2e-emulators/editor.spec.mjs`, the step that types a section's
+  opening words: made bold and a link from the text toolbar, saved, and
+  stored as a week's own words.
