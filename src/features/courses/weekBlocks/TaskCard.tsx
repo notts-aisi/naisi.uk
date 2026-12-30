@@ -30,7 +30,7 @@ import {
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { closesWithAnswer, closesWithLink, type TaskBlock } from "@/lib/courses/weekBlocks/model";
 import { taskWordRange, wordRuleOf, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
-import { wordCountAgainstWords } from "@/lib/courses/writtenAnswerWords";
+import { rangeLineWords, wordCountAgainstWords } from "@/lib/courses/writtenAnswerWords";
 import type { WeekDue } from "@/lib/courses/weekWork/model";
 import { savedLineWords } from "@/lib/courses/weekWork/words";
 import { TASK_ANSWER_MAX_CHARS } from "@/lib/firestore/courseExercises";
@@ -51,9 +51,11 @@ import styles from "./handIn.module.css";
  *
  * ITS WORDS, by the course's rule (`wordRule`, `weekBlocks/wordRule.ts`). On
  * an intake's course the empty box says its range ("50 to 80 words. Saves as
- * you type."), the count says where it stands ("30 of at least 50 words";
- * "95 words, aim for 80 or fewer" in amber, a suggestion), and Finish waits
- * for the fewest. On any other course, as it always was: "Up to 80 words",
+ * you type."); once they type, the range stays in view ("50 to 80 words", one
+ * end alone where only one is set) with the count beside it saying where it
+ * stands ("30 of at least 50 words"; "95 words, aim for 80 or fewer" in amber,
+ * a suggestion), and Finish waits for the fewest. On any other course, as it
+ * always was: "Up to 80 words",
  * "35 of 80 words", and Finish refused over the most.
  *
  * SAVES AS YOU TYPE. The link and the answer go to the task's own route
@@ -279,11 +281,16 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
           />
           <div id={`${answerId}-count`} className={styles.between}>
             {rule === "intake"
-              ? range !== null && (
-                  <p className={stand.kind === "over" ? styles.amber : styles.hint}>
-                    {words === 0 ? answerRangeLineWords(range, writes.keeps) : wordCountAgainstWords(words, range)}
-                  </p>
-                )
+              ? range !== null &&
+                (words === 0 ? (
+                  <p className={styles.hint}>{answerRangeLineWords(range, writes.keeps)}</p>
+                ) : (
+                  // The range stays in view while they type, as the written answer's does, with the count beside it.
+                  <div className={styles.counted}>
+                    <p className={styles.hint}>{rangeLineWords(range)}</p>
+                    <p className={stand.kind === "over" ? styles.amber : styles.hint}>{wordCountAgainstWords(words, range)}</p>
+                  </div>
+                ))
               : block.answerWords !== null && (
                   <p className={stand.kind === "over" ? styles.error : styles.hint}>
                     {words === 0 ? upToWords(block.answerWords, writes.keeps) : wordsOfWords(words, block.answerWords)}

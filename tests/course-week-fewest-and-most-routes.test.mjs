@@ -385,6 +385,40 @@ describe("5. the week page: the range said once, the count in words, Send by the
     assert.ok(under.text.includes("5 of at least 10 words"));
     assert.ok(under.text.includes("Your short answer is 5 words. Write at least 10 to finish the task."));
   });
+
+  test("a task's range stays in view on an intake's course for the whole time somebody types, with the count beside it", async () => {
+    intakesRun();
+    /** The task's count row: the range's line and the count, in the order drawn. */
+    const countRow = (html) => /<div class="counted">((?:(?!<\/div>).)*)<\/div>/s.exec(html)?.[1] ?? "";
+    for (const [lampsTyped, count, amber] of [
+      [5, "5 of at least 10 words", false],
+      [20, "20 words", false],
+      [40, "40 words, aim for 30 or fewer", true],
+    ]) {
+      later(lampsTyped);
+      await saveTask("chloe", lamps(lampsTyped));
+      const { html } = await w.weekPage("chloe", 3);
+      const row = countRow(html);
+      assert.match(row, /^<p class="hint">10 to 30 words<\/p>/, `${lampsTyped}: the range, in the owner's form`);
+      assert.ok(row.includes(`>${count}</p>`), `${lampsTyped}: the count beside it`);
+      assert.equal(row.includes('class="amber"'), amber, `${lampsTyped}: amber only over the most`);
+    }
+    // One end alone: that end, in view the same way.
+    seedWeek({ fewest: 10, most: null });
+    const fewest = countRow((await w.weekPage("chloe", 3)).html);
+    assert.match(fewest, /^<p class="hint">At least 10 words<\/p>/);
+    seedWeek({ fewest: null, most: 30 });
+    const most = countRow((await w.weekPage("chloe", 3)).html);
+    assert.match(most, /^<p class="hint">Up to 30 words<\/p>/);
+    // A combined form's course draws its task as it always did: no range beside the count.
+    w.reset();
+    seedWeek();
+    later(60);
+    await saveTask("chloe", lamps(20));
+    const combined = await w.weekPage("chloe", 3);
+    assert.equal(countRow(combined.html), "");
+    assert.ok(combined.text.includes("20 of 30 words"));
+  });
 });
 
 // ---------------------------------------------------------------------------

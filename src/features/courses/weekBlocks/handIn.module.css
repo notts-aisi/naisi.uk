@@ -170,6 +170,15 @@
   gap: 4px 12px;
 }
 
+/* A short answer's range with its count beside it, while somebody types: one line on a laptop, wrapping on a phone. */
+.counted {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-width: 0;
+}
+
 .finish {
   display: flex;
   flex-direction: column;
