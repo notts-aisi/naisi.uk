@@ -32,7 +32,8 @@
  *  3. SENDING ONE. The first send reaches exactly the people the hub says
  *     hold a place, never somebody who left or was taken off, each by a
  *     notice; the number on the button is the number emailed; Remind reaches
- *     the people sent it who have not answered.
+ *     the people sent it who have not answered, and the admins' list of
+ *     surveys names the intake's card by its term with that same reach.
  *  4. KAIROS NEVER READS AN INTAKE: the Kairos programmes, the file's route
  *     and the report's loader leave the intake out, and Autumn's programme
  *     stays in.
@@ -83,6 +84,8 @@ const lib = {
   repo: await loadTs(join("lib", "applications", "repo.ts")),
   kairos: await loadTs(join("lib", "kairos", "programmes.ts")),
   kairosWords: await loadTs(join("lib", "kairos", "words.ts")),
+  hub: await loadTs(join("lib", "surveys", "hub", "load.ts")),
+  words: await loadTs(join("lib", "surveys", "words.ts")),
 };
 const kairosReportPage = (await loadTs(join("app", "(app)", "admin", "(admin-only)", "surveys", "kairos", "[roundId]", "[programmeId]", "page.tsx"))).default;
 const { surveyCheckInWeeksJob } = await loadTs(join("lib", "scheduler", "jobs", "surveyCheckInWeeks.ts"));
@@ -351,6 +354,13 @@ describe("3. an intake's survey is sent to the people the hub says hold a place,
     const reminded = await call("zach", R.remind.POST, { surveyId: id }, { body: { emails: holders.length - 1 } });
     assert.equal(reminded.status, 200, JSON.stringify(reminded.body));
     assert.deepEqual(world.mail.map((message) => message.to).sort(), holders.filter((uid) => uid !== "mo").map((uid) => `${uid}@example.com`).sort());
+
+    // Run NAISI's surveys list the intake's survey on a card named by its term, Remind's reach the Send tab's.
+    const view = await lib.hub.loadSurveyHub(world.db, sessionOf("zach"), "programmes", new Date());
+    const card = view.cards.find((each) => each.key === `${TERM}:${INTAKE}`);
+    assert.ok(card, JSON.stringify(view.cards.map((each) => each.key)));
+    assert.deepEqual([card.term, card.title.includes("AGI Strategy")], ["Spring 2027", true], JSON.stringify(card));
+    assert.equal(card.rows.find((row) => row.key === id)?.remind?.note, lib.words.notAnsweredWords(holders.length - 1), JSON.stringify(card.rows));
   });
 });
 
