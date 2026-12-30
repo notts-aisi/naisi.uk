@@ -5,6 +5,7 @@ import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
 import { seesSessionLink } from "@/lib/courses/meetingLink/audience";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { londonDateKey, runTaughtWeeks, type CurrentWeek, type WeekPlanEntry } from "@/lib/courses/weekPlan";
+import { ownCurrentWeek } from "@/lib/courses/ownWeek";
 import {
   resolveGroupCalendar,
   resolveGroupCalendars,
@@ -37,7 +38,7 @@ import type { GroupCampus } from "@/lib/courses/campus";
 import { weekOneDoorFor, type PlaceBeforeGroups } from "@/lib/courses/weekOne/door";
 import { placeNoGroupDoorFor, type PlaceNoGroup } from "@/lib/courses/placeNoGroup/door";
 import { intakeLedBy } from "@/lib/courses/intakeLead";
-import { runOpensWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
+import { runNamedByIntake, runOpensWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
 import { weekOpensTo } from "@/lib/courses/weekOpens";
 import { yourSessionLine } from "@/lib/courses/placeNoGroup/words";
 import { groupsGoOutDay, weekOneOpenWords } from "@/lib/courses/groupsGoOut";
@@ -1548,14 +1549,60 @@ export async function GET(
   // The run canonical, for a caller with no group of their own. Resolved once,
   // on the same clock, and never re-derived per card.
   const runCalendar = asScheduled(resolveGroupCalendar(run, null, now));
-  const calendarFor = (group: CourseGroupDoc | null): GroupCalendar => {
+  const groupCalendarOf = (group: CourseGroupDoc | null): GroupCalendar => {
     if (!group) return runCalendar;
     const resolved = groupCalendars.get(group.id);
     // Every group `calendarFor` is called with is a card, so the map answers.
     return resolved ? asScheduled(resolved) : asScheduled(resolveGroupCalendar(run, group, now));
   };
+  // WHOSE SESSIONS THIS CALLER GOES BY (`sessionSourceFor`): their told group's, each week from the group they are
+  // due at, or each live group they facilitate; none for everybody else. Their own week's work is due by them too.
+  const sessionSource = sessionSourceFor(run, groups, actor.uid, liveEnrolment?.role === "learner" ? liveEnrolment : null);
+  // Whether an intake of a per-course term names the run, read once of somebody taking part (a week opens to them
+  // once marked ready) and of anybody with a session of their own (their This week follows their sessions): null
+  // when the terms cannot be read.
+  const named =
+    readsAsParticipant || sessionSource.sessionLists.length > 0 ? await runNamedByIntake(db, run.id).catch(() => null) : false;
+  // Which rule opens a week to somebody taking part (`runOpensWeeksWhenReady`): with the terms unread, that rule's own
+  // answer (the combined forms read on their own; it fails closed), and with the forms unread as well, the overview
+  // fails as it did before it asked.
+  const namedByIntake = readsAsParticipant ? (named ?? (await runOpensWeeksWhenReady(db, run.id))) : false;
+  // THIS WEEK FOR THE CALLER, by the one function (`ownCurrentWeek`): the week of their next session that has not
+  // ended, where the terms say an intake of a per-course term names the run; the calendar for everybody else, and for
+  // everybody while the terms cannot be read. Worked out once, over their own calendar (their group's, the one group
+  // they facilitate, or the run's): it is the week of every top-level field.
+  const ownCalendar = groupCalendarOf(ownGroup);
+  const own: GroupCalendar = {
+    ...ownCalendar,
+    currentWeek: ownCurrentWeek({
+      calendar: ownCalendar.currentWeek,
+      plan: ownCalendar.calendar,
+      perCourse: named === true,
+      sessionLists: sessionSource.sessionLists,
+      now,
+    }),
+  };
+  /*
+   * THEIR OWN PLACEMENT, never merely `ownGroup`. `ownGroup` falls back to the
+   * single group the caller FACILITATES, so a learner whose own group has been
+   * archived (it is filtered out above) would otherwise have their attendance
+   * read out of the registers of a room they teach rather than sit in: real
+   * marks, belonging to somebody, under the wrong group's dates. The id has to
+   * match the enrolment for these registers to be theirs, and for the card
+   * below to carry their This week.
+   */
+  const ownLearnerGroup =
+    liveEnrolment?.role === "learner" &&
+    liveEnrolment.groupId &&
+    ownGroup?.id === liveEnrolment.groupId
+      ? ownGroup
+      : null;
+  // Their This week is laid over one card only: their own placement's, whose slot (when, where) is then that week's.
+  // A group they facilitate keeps its group's calendar, for a facilitator of one group as of two: its panel's
+  // "Week N of M", "This group has finished" and its materials link are the group's.
+  const calendarFor = (group: CourseGroupDoc | null): GroupCalendar =>
+    group !== null && group.id === ownLearnerGroup?.id ? own : groupCalendarOf(group);
 
-  const own = calendarFor(ownGroup);
   const calendar = own.calendar;
   const currentWeek = own.currentWeek;
 
@@ -1595,22 +1642,8 @@ export async function GET(
    * caller's own weeks' (their group's, or, for a week their place records
    * them in another group, that group's register for that week alone). Bounded by the
    * taught sessions and capped again below, so a corrupt plan cannot turn one
-   * page load into a hundred reads.
+   * page load into a hundred reads. Their placement is `ownLearnerGroup`, above.
    */
-  /*
-   * THEIR OWN PLACEMENT, never merely `ownGroup`. `ownGroup` falls back to the
-   * single group the caller FACILITATES, so a learner whose own group has been
-   * archived (it is filtered out above) would otherwise have their attendance
-   * read out of the registers of a room they teach rather than sit in: real
-   * marks, belonging to somebody, under the wrong group's dates. The id has to
-   * match the enrolment for these registers to be theirs.
-   */
-  const ownLearnerGroup =
-    liveEnrolment?.role === "learner" &&
-    liveEnrolment.groupId &&
-    ownGroup?.id === liveEnrolment.groupId
-      ? ownGroup
-      : null;
   // From the week they JOINED, then capped: a mid-run joiner has no row for
   // the weeks before their placement, and the read is bounded from that week
   // too rather than spending the cap on sessions about to be dropped.
@@ -1787,7 +1820,7 @@ export async function GET(
   // else, staff included, each published week, as before.
   // A read of the terms that fails keeps a combined form's rule, and answers any other run as an intake's (only a
   // week marked ready opens); with the forms unread as well, the overview fails as it did before it asked.
-  const perCourse = readsAsParticipant && (await runOpensWeeksWhenReady(db, run.id));
+  const perCourse = readsAsParticipant && namedByIntake;
   const runWeeksForReady = !perCourse ? [] : weekEntries.some((entry) => entry.source === "group") ? await resolveWeekDocs(db, runId, null) : weekEntries;
   const openWeeks = openToParticipants(perCourse, weeks, runWeeksForReady);
   const scheduleOf = (session: ResolvedSession, of: CourseGroupDoc | null = ownGroup): OverviewWeekSchedule =>
@@ -1843,7 +1876,7 @@ export async function GET(
         runId,
         uid: actor.uid,
         weeks: weeks.filter((entry) => blocksByWeekId.has(entry.id)).map((entry) => ({ id: entry.id, weekNumber: entry.weekNumber })),
-        source: sessionSourceFor(run, groups, actor.uid, liveEnrolment?.role === "learner" ? liveEnrolment : null),
+        source: sessionSource,
         // The run's close for work, by the kind of course it is: none on a course of a per-course term.
         ...(await workCloseFor(db, run, groups)),
         now,

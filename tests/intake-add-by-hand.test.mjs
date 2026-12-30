@@ -573,6 +573,7 @@ describe("2. every reader of a place given by hand", () => {
     "src/lib/applications/intakes/stageEmail/groups.ts#stageFactOf": { asks: "acceptedNoReply" },
     "src/lib/applications/intakes/stageEmail/groups.ts#inGroup": { asks: "acceptedNoReply" },
     "src/lib/applications/intakes/apply/placeCard.ts#placeReachedOf": { asks: "placeReachedOf" },
+    "src/lib/applications/intakes/apply/view.ts#loadApplyPage": { why: "the apply page's card for the person's own place given back or ended, which asks placeGoneOf first: the day they said they couldn't make it, for the sentence their own page says" },
     "src/lib/applications/intakes/apply/placeCard.ts#placeGoneOf": { why: "how a place that no longer holds was once reached, for the apply page: it asks holdsAPlace first, so an offer still waiting is never one gone" },
     "src/lib/applications/intakes/apply/model.ts#(module)": { why: "the record's type: `replyWasGiven` is a field of it" },
     "src/lib/applications/intakes/apply/normalise.ts#normaliseIntakeApplication": { why: "reads the stored record into its type" },
@@ -2196,14 +2197,28 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     }
   });
 
-  test("once the place is given back, a course taking applications answers as it did before: the form drawn for nobody would refuse their first save", async () => {
+  // CHANGED ON PURPOSE (the owner's answer of 30 Dec): a place given back, on a course taking applications, reads one
+  // card titled with the sentence their own page says about it, and "See what’s running"; before, the card about an
+  // application, which was true of none of it. Still never the form: the record at the address is theirs.
+  test("once the place is given back, a course taking applications draws one card: the sentence their own page says, and \"See what’s running\"", async () => {
     fresh();
     assert.equal((await press("tess", later("ines"))).status, 200);
     assert.equal((await w.call("ines", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } })).status, 200);
+    const said = recordOf("ines").reply.at;
     const view = await applyView.loadApplyPage(world.db, applicantOf("ines"), TERM, INTAKE, NOW);
-    assert.deepEqual([view.state, view.sent], ["unavailable", true], "as before this page knew of a place given by hand");
-    // Why it is left: the record at the address is theirs, so a save from the form is refused.
-    assert.equal(normalise.normaliseIntakeApplication(appPath("ines").split("/")[1], read(appPath("ines"))).wasSent, true);
+    assert.deepEqual(view, { state: "place-gone", placeEnded: null, course: "AGI Strategy", cannotOn: applyView.sentLabelOf(said) });
+    const drawn = await applyPage("ines");
+    const title = `You told us you can’t make it on ${applyView.sentLabelOf(said)}.`;
+    assert.equal(drawn.text.replace(/\s+/g, " ").trim(), `${title} ${applyWords.SEE_COURSES}`, "the title and the link, nothing else");
+    assert.deepEqual([...drawn.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/courses"]);
+    // The same sentence as the first their own page says of that place.
+    const own = await w.draw(OwnPage, "ines", { roundId: TERM, intakeId: INTAKE });
+    assert.ok(own.text.includes(title), own.text);
+    // Nobody else learns from the page that somebody held a place: a stranger and somebody signed out read it as before.
+    for (const who of ["pat", null]) {
+      const other = await applyPage(who);
+      assert.ok(!other.text.includes(title) && !other.text.includes("can’t make it"), `${who}: ${other.text}`);
+    }
   });
 
   /** Cora's own record: an invitation to this course, accepted. */
@@ -2284,7 +2299,10 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     assert.equal((await applyPage("cora")).text, (await applyPage("pat")).text, "an accepted invitation ended, on a course joined by invitation");
   });
 
-  test("on a course taking applications, a place given back or ended reads what it read before, of every kind (stopped: no words of this page are true for them)", async () => {
+  // CHANGED ON PURPOSE (the owner's answer of 30 Dec): on a course taking applications, a place given back or ended,
+  // of every kind, reads one card titled with the sentence their own page says about it; before, the card about an
+  // application ("You’ve sent this application." ...), true of none of them.
+  test("on a course taking applications, a place given back or ended reads one card, of every kind: their own page's sentence and \"See what’s running\"", async () => {
     fresh();
     coraAcceptedAnInvitation();
     world.db.seed(appPath("bea"), heldPlace("bea"));
@@ -2293,10 +2311,31 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     world.db.poke(appPath("cora"), { placeEnded: ENDED });
     assert.equal((await press("tess", later("ines"))).status, 200);
     world.db.poke(appPath("ines"), { placeEnded: ENDED });
-    for (const who of ["bea", "amara", "cora", "ines"]) {
+    // And a place ended as its holder asked: Omar's accepted offer, as Amara's is, ended when Omar left.
+    omarInGroupB();
+    world.db.poke(appPath("omar"), { placeEnded: { ...ENDED, how: "left" } });
+    const expected = {
+      bea: `You told us you can’t make it on ${applyView.sentLabelOf(recordOf("bea").reply.at)}.`,
+      amara: "Your place on AGI Strategy has ended.",
+      cora: "Your place on AGI Strategy has ended.",
+      ines: "Your place on AGI Strategy has ended.",
+      omar: "Your place on AGI Strategy has ended, as you asked.",
+    };
+    for (const [who, title] of Object.entries(expected)) {
       const drawn = await applyPage(who);
-      assert.ok(drawn.text.includes(applyWords.SENT_ALREADY) && drawn.text.includes(applyWords.WHILE_WE_READ), `${who}: as before`);
-      assert.ok(!drawn.text.includes(PLACE_TITLE), who);
+      assert.equal(drawn.text.replace(/\s+/g, " ").trim(), `${title} ${applyWords.SEE_COURSES}`, `${who}: the title and the link, nothing else`);
+      for (const line of [...NOT_ABOUT_AN_APPLICATION, PLACE_TITLE]) assert.ok(!drawn.text.includes(line), `${who}: ${line}`);
+      // Their own page says the same sentence about that place.
+      const own = await w.draw(OwnPage, who, { roundId: TERM, intakeId: INTAKE });
+      assert.ok(own.text.includes(title), `${who}: ${own.text}`);
+    }
+    // Every state that takes no applications answers them as before: as for anybody with no application here.
+    for (const [label, change, state] of [["closed", { applications: "closed" }, "unavailable"], ["by invitation", { joinMode: "invitation", applications: "open" }, "unavailable"], ["a draft", { applications: "draft", joinMode: "form" }, "missing"]]) {
+      setIntake(change);
+      for (const who of Object.keys(expected)) {
+        assert.equal((await applyView.loadApplyPage(world.db, applicantOf(who), TERM, INTAKE, NOW)).state, state, `${who}, ${label}`);
+        assert.equal((await applyPage(who)).text, (await applyPage("pat")).text, `${who}, ${label}`);
+      }
     }
   });
 
@@ -2359,11 +2398,13 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     }
     assert.deepEqual(PEOPLE.map((who) => placeCardLib.placeReachedOf(recordOf(who))), [null, null, null]);
     assert.deepEqual(PEOPLE.map((who) => placeCardLib.placeGoneOf(recordOf(who))), ["given-by-hand", "offer-accepted", "invitation-accepted"]);
-    // A course taking applications answers as it answers a place given back or ended (stopped: none of its words is true for them).
+    // A course taking applications answers as it answers a place given back or ended. CHANGED ON PURPOSE (the owner's
+    // answer of 30 Dec): one card, the sentence their own page says ("..., as you asked": they left), and "See what’s
+    // running"; before, the card about an application.
     for (const who of PEOPLE) {
       const drawn = await applyPage(who);
-      assert.ok(drawn.text.includes(applyWords.SENT_ALREADY) && drawn.text.includes(applyWords.WHILE_WE_READ), `${who}: as a place given back or ended`);
-      for (const line of [PLACE_TITLE, words.SEE_YOUR_PLACE]) assert.ok(!drawn.text.includes(line), `${who}: ${line}`);
+      assert.equal(drawn.text.replace(/\s+/g, " ").trim(), `Your place on AGI Strategy has ended, as you asked. ${applyWords.SEE_COURSES}`, who);
+      for (const line of [PLACE_TITLE, words.SEE_YOUR_PLACE, applyWords.SENT_ALREADY, applyWords.WHILE_WE_READ]) assert.ok(!drawn.text.includes(line), `${who}: ${line}`);
     }
     await readAsNobody(PEOPLE, "left");
   });

@@ -516,11 +516,11 @@ const PINNED_RULES = {
   "src/lib/applications/intakes/placing/intakeRun.ts": {
     importers: {
       "src/lib/courses/wordRuleOfRun.ts": ["runNamedByIntake"],
-      "src/lib/courses/seeItAs/run.ts": ["runOpensWeeksWhenReady"],
+      "src/lib/courses/seeItAs/run.ts": ["runNamedByIntake", "runOpensWeeksWhenReady"],
       // ADDED with the week editor's "See it as" refusing a course no intake names.
       "src/app/api/courses/runs/[runId]/weeks/[weekId]/see-as/route.ts": ["intakeNamingRun"],
     },
-    why: "whether an intake of a per-course term names the run, which decides the course's word rule (what a written answer's fewest and most stop), asked as the member's own page asks it, and, from See it as's run, which rule opens a week to somebody taking part, asked as the member's own page asks it (when the terms cannot be read, the combined forms alone); and, from the route that draws a week as typed, the same question the week editor's page asks before it opens, so a course of the combined form is refused before the body is read: it reads every term and the programmes on them, and nobody's seat or application",
+    why: "whether an intake of a per-course term names the run, which decides the course's word rule (what a written answer's fewest and most stop), asked as the member's own page asks it, and, from See it as's run, which rule opens a week to somebody taking part, asked as the member's own page asks it (when the terms cannot be read, the combined forms alone), and whether the terms, read, name it, which This week goes by as on the member's own pages (a failed read keeps the calendar's week); and, from the route that draws a week as typed, the same question the week editor's page asks before it opens, so a course of the combined form is refused before the body is read: it reads every term and the programmes on them, and nobody's seat or application",
   },
   "src/lib/courses/registerAccess.ts": {
     importers: { "src/features/courses/guide/door.ts": ["displayNameOf"] },

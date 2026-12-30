@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { displayNameOf } from "@/app/api/courses/runs/[runId]/overview/route";
 import { runProgrammeOf, type RunProgramme } from "@/lib/applications/handover/runProgramme";
-import { runOpensWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
+import { runNamedByIntake, runOpensWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
 import { campusLabel } from "@/lib/courses/campus";
 import { guideLinksOf } from "@/lib/courses/guide/load";
 import type { GuideLinks } from "@/lib/courses/guide/model";
@@ -54,6 +54,12 @@ export type SeeAsRun = {
    * week opens to somebody taking part once it is marked ready (`weekOpensTo`).
    */
   perCourse: boolean;
+  /**
+   * The terms, read, say an intake of a per-course term names the run (`runNamedByIntake`): false when they
+   * cannot be read, where `perCourse` is the open rule's own answer. This week (`ownCurrentWeek`) goes by this,
+   * as the overview and the list of somebody's own courses do, so a failed read keeps the calendar's week.
+   */
+  namedForCertain: boolean;
 };
 
 /** When a group first meets: its first taught session's start, or null while none can be dated. */
@@ -88,16 +94,19 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
   const run = normalizeCourseRun(runSnap.id, raw);
   const live = groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {})).filter((group) => !group.archived);
   const facilitatorUids = [...new Set(live.flatMap((group) => group.facilitatorUids))];
-  const [courseSnap, programme, crests, guide, userDocs, wordRule, perCourse] = await Promise.all([
+  const [courseSnap, programme, crests, guide, userDocs, wordRule, named] = await Promise.all([
     run.courseId ? db.collection("courses").doc(run.courseId).get() : Promise.resolve(null),
     runProgrammeOf(db, run.id).catch(() => null),
     runCrests(db, [{ id: run.id, courseId: run.courseId }]).catch(() => new Map<string, ShownCrest>()),
     guideLinksOf(db, run.id).catch(() => null),
     facilitatorUids.length ? db.getAll(...facilitatorUids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
     wordRuleOfRun(db, run.id).catch((): PageWordRule => "unread"),
-    // A read of the terms that fails keeps a combined form's rule and answers any other run as an intake's.
-    runOpensWeeksWhenReady(db, run.id),
+    // Whether an intake of a per-course term names the run: null when the terms cannot be read.
+    runNamedByIntake(db, run.id).catch(() => null),
   ]);
+  // The open rule, as the overview asks it: with the terms unread, its own answer (a combined form's run keeps its
+  // rule, any other is answered as an intake's), and with the forms unread as well, this throws as it did.
+  const perCourse = named ?? (await runOpensWeeksWhenReady(db, run.id));
   const course = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null;
   // As the member's own pages name the lead: the programme's, else whoever leads the intake naming the run.
   const leadFirstName = programme ? programme.leadFirstName : (await readRunLead(db, run.id).catch(() => null))?.firstName || null;
@@ -115,6 +124,7 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
     routes: course ? course.routes : null,
     namesByUid,
     perCourse,
+    namedForCertain: named === true,
   };
 }
 

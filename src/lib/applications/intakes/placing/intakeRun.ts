@@ -21,7 +21,11 @@ import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
  */
 export async function intakeNamingRun(db: Firestore, runId: string): Promise<{ termId: string; intakeId: string } | null> {
   if (!runId) return null;
-  const terms = await listTermsForHub(db);
+  return intakeNamingIn(await listTermsForHub(db), runId);
+}
+
+/** The intake of a per-course term that names the run, among terms read already; null for any other run. */
+function intakeNamingIn(terms: Awaited<ReturnType<typeof listTermsForHub>>, runId: string): { termId: string; intakeId: string } | null {
   const naming = namingProgrammeIn(terms, runId);
   if (!naming) return null;
   const term = terms.find((each) => each.round.id === naming.roundId);
@@ -52,6 +56,21 @@ export async function runOpensWeeksWhenReady(db: Firestore, runId: string): Prom
   } catch {
     return programmeNaming(await listForms(db), runId) === null;
   }
+}
+
+/**
+ * WHICH OF THESE RUNS AN INTAKE OF A PER-COURSE TERM NAMES (`runNamedByIntake`
+ * for each), with one read of the terms however many are asked about: for a
+ * list of somebody's own courses, where one read each would be a read per
+ * course on every page. Throws when the read fails, with no second read: it
+ * is not the rule that opens a week (`runOpensWeeksWhenReady`, which fails
+ * closed), and a caller decides what a failed read means for it.
+ */
+export async function runsNamedByIntake(db: Firestore, runIds: Iterable<string>): Promise<Set<string>> {
+  const asked = [...new Set(runIds)].filter(Boolean);
+  if (asked.length === 0) return new Set();
+  const terms = await listTermsForHub(db);
+  return new Set(asked.filter((runId) => intakeNamingIn(terms, runId) !== null));
 }
 
 /**
