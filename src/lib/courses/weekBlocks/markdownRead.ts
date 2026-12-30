@@ -429,26 +429,32 @@ function wordsIn(text: string): WordRange | null {
   return found && wordRangeProblem(found, L.maxAnswerWords) === null ? found : null;
 }
 
-/** "at least 200 words" or "up to 300 words" opening the words (alone, or before a comma, semicolon or middle dot), or ending them after one. */
+/** "at least 200 words" or "up to 300 words" opening the words, alone or before a comma, semicolon or middle dot; or ending them after one. */
 const ONE_END = String.raw`(?:at\s+least|up\s+to)\s+\d+\s*words?`;
-const ONE_END_AT_AN_END = new RegExp(String.raw`^(${ONE_END})(?:\s*[,;·]|$)|[,;·]\s*(${ONE_END})$`, "i");
+const ONE_END_FIRST = new RegExp(String.raw`^(${ONE_END})(?:\s*[,;·]\s*(.*))?$`, "i");
+const ONE_END_LAST = new RegExp(String.raw`^(.*?)\s*[,;·]\s*(${ONE_END})$`, "i");
 
 /**
  * A word range a section's TIME says, which is also what makes words a time
  * where they name no minutes: "250 to 350 words" wherever it sits, as it
- * always was read; one end alone ("at least 200 words", "up to 300 words")
- * only where it opens or ends those words, as a section's time is written
- * (`timeWithoutWordRange` in `sectionWords.ts` takes it out on the same
- * rule). So a sentence that names one end ("Write at least 200 words on the
- * question below:") is never taken for a section's time, nor for its
- * answer's range: it stays the section's words. The answer's own line keeps
- * the free search (`labelledAnswer`).
+ * always was read. One end alone ("at least 200 words", "up to 300 words")
+ * only where it is the whole of the words, or where what stands on the other
+ * side of its comma, semicolon or middle dot is itself a time ("At least 200
+ * words, about 30 minutes", "About 20 minutes; up to 300 words"), as a
+ * section's time is written. So a line that names one end in a sentence
+ * ("Write at least 200 words on the question below:", "At least 200 words,
+ * about why the plan could fail") is never taken for a section's time, nor
+ * for its answer's range: it stays the section's words. The answer's own
+ * line keeps the free search (`labelledAnswer`).
  */
 function timeWordsIn(text: string): WordRange | null {
   const found = wordsIn(text);
   if (!found || (found.min !== null && found.max !== null)) return found;
-  const end = ONE_END_AT_AN_END.exec(text.trim());
-  return end ? wordsIn(end[1] ?? end[2]) : null;
+  const trimmed = text.trim();
+  const first = ONE_END_FIRST.exec(trimmed);
+  if (first && (first[2] === undefined || first[2].trim() === "" || isTime(first[2]))) return wordsIn(first[1]);
+  const last = ONE_END_LAST.exec(trimmed);
+  return last && isTime(last[1]) ? wordsIn(last[2]) : null;
 }
 
 /** A date as a source line writes it: a year, perhaps with a month. */

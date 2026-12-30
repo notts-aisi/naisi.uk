@@ -258,6 +258,12 @@ describe("3. the paste and Copy as Markdown carry both ends and one end alone", 
     "Write at least 200 words on the question below:",
     "Keep it to up to 300 words, and say why you think so",
     "In at least 150 words, say what would change your mind",
+    // One end at the very edge beside a comma or a semicolon, where the rest is no time.
+    "At least 200 words, about why the plan could fail",
+    "Answer the question below; up to 300 words",
+    "Up to 300 words, in your own words:",
+    "Work in up to 3 groups, at least 200 words",
+    "At least 200 words, up to 300 words",
   ];
   /** The answer's section with no time, opening with `sentence` as its first words. */
   const sectionOpening = (sentence) => {
@@ -289,6 +295,17 @@ describe("3. the paste and Copy as Markdown carry both ends and one end alone", 
     assert.deepEqual(read.blocks, blocks);
   });
 
+  test("so is one that opens with one end and a comma, over the length of a time", () => {
+    const sentence = `At least 200 words, about ${lamps(30)}, the keepers and the oil, and which one matters most to you`;
+    assert.ok(sentence.length > L.partTime, "longer than a time may be");
+    const blocks = sectionOpening(sentence);
+    const markdown = copyOf(blocks);
+    const read = pasteOf(markdown, blocks);
+    assert.deepEqual(read.problems, []);
+    assert.deepEqual(read.blocks, blocks);
+    assert.equal(copyOf(read.blocks), markdown);
+  });
+
   test("a one-ended phrase opening or ending a section's time is still its time, in brackets, after a middle dot, or as its first line", () => {
     const head = "# Week 3: A made-up week\n\n";
     const timeOf = (markdown) => pasteOf(`${head}${markdown}`, null).blocks.find((block) => block.type === "part")?.time;
@@ -306,6 +323,9 @@ describe("3. the paste and Copy as Markdown carry both ends and one end alone", 
       ["Write at least 200 words on the question below:", null],
       ["Keep it to up to 300 words, and say why you think so", null],
       ["At least 200 words", { min: 200, max: null }],
+      ["At least 200 words, about why the plan could fail", null],
+      ["At least 200 words, up to 300 words", null],
+      ["At least 200 words, about 30 minutes", { min: 200, max: null }],
     ]) {
       const read = pasteOf(`${head}### Part 1: Your forecast, the week's written answer\n\n${sentence}\n\n**Will it come true?**\n\nA strong answer names its base rate.\n`, null);
       assert.deepEqual(read.problems, []);
@@ -590,7 +610,7 @@ describe("8b. what a course no intake names refuses, and a fewest sent as nothin
     assert.deepEqual(model.combinedCourseWordProblems(weekWith({ range: null, most: null })), []);
     assert.deepEqual(model.combinedCourseWordProblems(syntheticWeekBlocks()), []);
     assert.deepEqual(model.combinedCourseWordProblems(weekWith({ range: { min: 200, max: null }, fewest: 10 })), [
-      "Part 3’s task “One line on the tool”: only a course an intake names holds a short answer’s fewest words, so leave them out here.",
+      "Part 3’s task “One line on the tool”: only a course that takes its own applications holds a short answer’s fewest words, so leave them out here.",
       "Part 4’s written answer: a word range is two whole numbers, at least and at most, or none.",
     ]);
     assert.deepEqual(model.combinedCourseWordProblems(weekWith({ range: { min: null, max: 300 } })), [
@@ -601,7 +621,7 @@ describe("8b. what a course no intake names refuses, and a fewest sent as nothin
   });
 
   test("the panel's hint is true on both kinds of course", () => {
-    assert.equal(pageWords.PANEL_WORDS.wordsHint, "Leave both empty for no word range. On a course an intake names, either one may be left empty.");
+    assert.equal(pageWords.PANEL_WORDS.wordsHint, "Leave both empty for no word range. On a course that takes its own applications, either one may be left empty.");
   });
 
   test("a task's fewest sent as nothing is no fewest: no problem, and stored with no key", () => {

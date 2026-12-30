@@ -224,6 +224,23 @@ describe("2. the written answer on an intake's course: under the fewest stops a 
     assert.deepEqual([stored("chloe").firstSentAt, stored("chloe").sentAt], [sent.firstSentAt, sent.sentAt], "the version sent stands");
   });
 
+  test("Send and the old Submit hold the words where the answer asks now, never a count kept from an older shape", async () => {
+    await save("chloe", lamps(50));
+    // The row as it stands after staff changed the answer's boxes and before its writer saved again: its stored
+    // count is of the shape it was saved in (250 words in a box the answer no longer has); 50 sit where it asks.
+    world.db.poke(answerPath("chloe"), { boxes: { "box-gone": lamps(250) }, words: 250 });
+    const sent = await send("chloe");
+    assert.deepEqual([sent.status, sent.body.error], [409, "Your written answer is 50 words. Write at least 100 to send it."]);
+    const submitted = await submit("chloe");
+    assert.deepEqual([submitted.status, submitted.body.error], [409, "Your written answer is 50 words. Write at least 100 to send it."]);
+    assert.equal(stored("chloe").firstSentAt ?? null, null, "nothing sent");
+    // Nothing at all where it asks: nothing to send, whatever the stored count says.
+    world.db.poke(answerPath("chloe"), { text: "" });
+    assert.equal((await send("chloe")).status, 409);
+    assert.equal((await submit("chloe")).body.sent?.length ?? 0, 0);
+    assert.equal(stored("chloe").firstSentAt ?? null, null, "still nothing sent");
+  });
+
   test("each end alone, and neither", async () => {
     seedWeek({ range: { min: 100, max: null } });
     await save("chloe", lamps(99));
@@ -580,7 +597,7 @@ describe("6. See it as: the same rule, from the same payload, in memory", () => 
 
 describe("7. a task's fewest is set only on a course an intake names: the paste refuses it on any other", () => {
   const W3 = { runId: RUN.agi, weekId: "w03" };
-  const NO_FEWEST = /^Part \d+’s task “[^”]+”: only a course an intake names holds a short answer’s fewest words, so leave them out here\.$/;
+  const NO_FEWEST = /^Part \d+’s task “[^”]+”: only a course that takes its own applications holds a short answer’s fewest words, so leave them out here\.$/;
   const pasteWithFewest = async () => {
     const copied = await call("zach", routes.paste.GET, W3, { course: true });
     assert.equal(copied.status, 200, JSON.stringify(copied.body));
