@@ -100,14 +100,14 @@ describe("1. each source: what is kept, what is left out, and the line", () => {
     assert.equal(M.pasteSourceOf("<p>Words.</p>"), "document", "HTML with no mark at all is a document");
   });
 
-  test("a Google Doc in a Text's words: two headings made texts of their own, the list and three links kept, the picture left out", () => {
+  test("a Google Doc in a Text's words: three headings made texts of their own, the two lists and four links kept, the two pictures left out", () => {
     const r = read("google-docs.html");
     assert.deepEqual(
       r.pieces.map((piece) => piece.heading),
-      [null, "A first heading", "A second heading"],
+      [null, "A first heading", "A second heading", "A third heading"],
     );
     const plan = M.planPaste(r, TEXT, ROOM);
-    assert.equal(plan.words, "Pasted from a Google Doc. Kept: 2 headings, each as a text of its own; 1 list; 3 links. Left out: 1 picture.");
+    assert.equal(plan.words, "Pasted from a Google Doc. Kept: 3 headings, each as a text of its own; 2 lists; 4 links. Left out: 2 pictures.");
     assert.deepEqual(plan.into, [
       {
         type: "p",
@@ -119,6 +119,7 @@ describe("1. each source: what is kept, what is left out, and the line", () => {
       [
         ["A first heading", ["p", "ul"]],
         ["A second heading", ["p"]],
+        ["A third heading", ["ol"]],
       ],
     );
     assert.deepEqual(plan.texts[0].body[0].runs, [{ text: "Words under the first heading, in " }, { text: "italics", italic: true }, { text: " here." }]);
@@ -128,11 +129,11 @@ describe("1. each source: what is kept, what is left out, and the line", () => {
   test("a Google Doc in a written answer's question: the headings as bold words, said; in a field of one line, all of it one line", () => {
     const r = read("google-docs.html");
     const answer = M.planPaste(r, ANSWER, null);
-    assert.equal(answer.words, "Pasted from a Google Doc. Kept: 2 headings, as bold words; 1 list; 3 links. Left out: 1 picture.");
+    assert.equal(answer.words, "Pasted from a Google Doc. Kept: 3 headings, as bold words; 2 lists; 4 links. Left out: 2 pictures.");
     assert.deepEqual(answer.texts, []);
     assert.deepEqual(answer.into[1], { type: "p", runs: [{ text: "A first heading", bold: true }] });
     const line = M.planPaste(r, ONE_LINE, null);
-    assert.equal(line.words, "Pasted from a Google Doc. Kept: 2 headings, as bold words; 1 list, as words; 3 links. Left out: 1 picture.");
+    assert.equal(line.words, "Pasted from a Google Doc. Kept: 3 headings, as bold words; 2 lists, as words; 4 links. Left out: 2 pictures.");
     assert.equal(line.into.length, 1);
   });
 
@@ -311,7 +312,7 @@ describe("2. the guard: what the line says was kept is exactly what the words ho
   test("the guard reads a line that says more than happened as a failure", () => {
     const r = read("google-docs.html");
     const plan = M.planPaste(r, TEXT, ROOM);
-    const lying = { ...plan, words: plan.words.replace("3 links", "4 links") };
+    const lying = { ...plan, words: plan.words.replace("4 links", "5 links") };
     assert.notEqual(keptSaid(lying.words).links, heldIn(lying, r).links);
     const hiding = { ...plan, into: [...plan.into, { type: "table", header: [{ runs: [{ text: "x" }] }], rows: [] }] };
     assert.notEqual(keptSaid(hiding.words).tables ?? 0, heldIn(hiding, r).tables);
@@ -676,8 +677,8 @@ describe("5. a heading in a Text: new Texts straight after it, Undo, and the Sav
     state = store.editorReducer(state, { type: "select", id: "tx-s1" });
     const was = state;
     const { plan, made, next } = pasteInto(state, "tx-s1", fixture("google-docs.html"));
-    assert.equal(plan.words, "Pasted from a Google Doc. Kept: 2 headings, each as a text of its own; 1 list; 3 links. Left out: 1 picture.");
-    assert.equal(made.ids.length, 2);
+    assert.equal(plan.words, "Pasted from a Google Doc. Kept: 3 headings, each as a text of its own; 2 lists; 4 links. Left out: 2 pictures.");
+    assert.equal(made.ids.length, 3);
     for (const id of made.ids) {
       assert.match(id, /^tx-[a-z0-9]{10}$/);
       assert.ok(!was.blocks.some((b) => b.id === id), "a new id");
@@ -687,10 +688,11 @@ describe("5. a heading in a Text: new Texts straight after it, Undo, and the Sav
       ["tx-s1", ...made.ids, ...was.blocks.slice(1).map((b) => b.id)],
     );
     assert.deepEqual(
-      next.blocks.slice(1, 3).map((b) => [b.type, b.role, b.heading, b.time]),
+      next.blocks.slice(1, 4).map((b) => [b.type, b.role, b.heading, b.time]),
       [
         ["text", "section", "A first heading", ""],
         ["text", "section", "A second heading", ""],
+        ["text", "section", "A third heading", ""],
       ],
     );
     assert.equal(next.selected, "tx-s1", "the Text pasted into stays chosen");
@@ -730,9 +732,9 @@ describe("5. a heading in a Text: new Texts straight after it, Undo, and the Sav
     assert.deepEqual(room, { place: { section: 2 }, room: 0 });
     const plan = M.planPaste(read("google-docs.html"), TEXT, room);
     assert.deepEqual(plan.texts, []);
-    assert.equal(plan.words, "Pasted from a Google Doc. Kept: 2 headings, as bold words, because section 2 has room for no more blocks; 1 list; 3 links. Left out: 1 picture.");
+    assert.equal(plan.words, "Pasted from a Google Doc. Kept: 3 headings, as bold words, because section 2 has room for no more blocks; 2 lists; 4 links. Left out: 2 pictures.");
     const one = M.planPaste(read("google-docs.html"), TEXT, { place: "week", room: 1 });
-    assert.match(one.words, /2 headings, as bold words, because the week has room for only 1 more block;/);
+    assert.match(one.words, /3 headings, as bold words, because the week has room for only 1 more block;/);
   });
 
   test("a new Text past a limit of a week's words: the paste is not made, and the field says which limit", () => {
@@ -754,7 +756,7 @@ describe("5. a heading in a Text: new Texts straight after it, Undo, and the Sav
       const texts = stored.filter((b) => b.type === "text" && b.role === "section");
       assert.deepEqual(
         texts.map((b) => b.heading),
-        ["A first heading", "A second heading"],
+        ["A first heading", "A second heading", "A third heading"],
         `${who}: the new Texts stored`,
       );
       assert.deepEqual(texts[0].body, next.blocks.find((b) => b.id === made.ids[0]).body, `${who}: their words stored as pasted`);
