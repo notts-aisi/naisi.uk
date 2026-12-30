@@ -610,6 +610,23 @@ describe("4. who reads the notes", () => {
     assert.match(words.reportAnchorId("a/b c"), /^report-a-b-c$/);
   });
 
+  test("the writer's door asks the report's own gate itself, and mints for the signed-in user alone", async () => {
+    const minted = {};
+    for (const who of ["fern", "sana", "kai", "tess", "zach", "nadia", "mo", "paula", "nobody"]) {
+      const writer = await reader.forReportWriter(world.courseDb, w.sessionOf(who), TUESDAYS, "w02");
+      minted[who] = writer ? writer.writerUid : null;
+    }
+    assert.deepEqual(minted, { fern: "fern", sana: "sana", kai: null, tess: null, zach: null, nadia: null, mo: null, paula: null, nobody: null });
+    assert.equal(await reader.forReportWriter(world.courseDb, null, TUESDAYS, "w02"), null);
+    assert.equal(await reader.forReportWriter(world.courseDb, w.sessionOf("fern"), TUESDAYS, "w09"), null, "a session the group does not hold");
+    // It takes no object a caller made: the gate's answer is never an argument.
+    const source = withoutComments(readFileSync(join(SRC, "lib", "courses", "facilitatorNotes", "reader.ts"), "utf8"));
+    assert.match(source, /export async function forReportWriter\(\s*db: Firestore,\s*user: SessionUser \| null,\s*groupId: string,\s*sessionKey: string,/);
+    assert.match(source, /const first = await gateReportWriter\(db, user, groupId\);/);
+    assert.match(source, /writerUid: user\.uid,/);
+    await assert.rejects(() => reader.ownEarlierNotes({ writerUid: "fern", runId: SPRING, session: { sessionKey: "w02", weekNumber: 2, occurrence: 1 }, db: world.courseDb }, SPRING, "mo"));
+  });
+
   test("the list across courses is an admin's: settled lines leave it", async () => {
     const admin = reader.forAdmin(w.sessionOf("zach"), world.courseDb);
     assert.deepEqual((await reader.suggestedForCommittee(admin)).map((each) => [each.uid, each.name, each.rows.map((row) => row.writerName)]), [["paula", "Paula Grant", ["Fern Adler"]]]);
@@ -618,13 +635,12 @@ describe("4. who reads the notes", () => {
   });
 
   test("a co-facilitator of the group never reads the other's notes: each writer's earlier notes are their own", async () => {
-    const gate = await loadTs(join("lib", "courses", "sessionReports", "context.ts"));
-    const asSana = await gate.gateReportWriter(world.courseDb, w.sessionOf("sana"), TUESDAYS);
-    const writer = reader.forReportWriter(world.courseDb, "sana", asSana, { sessionKey: "w02", weekNumber: 2, occurrence: 1 });
+    const writer = await reader.forReportWriter(world.courseDb, w.sessionOf("sana"), TUESDAYS, "w02");
     assert.deepEqual(await reader.ownEarlierNotes(writer, SPRING, "mo"), [{ sessionKey: "w01", weekNumber: 1, occurrence: 1 }]);
-    const asFern = await gate.gateReportWriter(world.courseDb, w.sessionOf("fern"), TUESDAYS);
-    const fern = reader.forReportWriter(world.courseDb, "fern", asFern, { sessionKey: "w03", weekNumber: 3, occurrence: 1 });
-    assert.deepEqual((await reader.ownEarlierNotes(fern, SPRING, "mo")).map((each) => each.sessionKey), ["w01", "w02"]);
+    // Week 2 holds a note of Fern's about Mo and none of Sana's: neither reads it as earlier, nor the other's.
+    const fern = await reader.forReportWriter(world.courseDb, w.sessionOf("fern"), TUESDAYS, "w02");
+    assert.deepEqual((await reader.ownEarlierNotes(fern, SPRING, "mo")).map((each) => each.sessionKey), ["w01"]);
+    assert.deepEqual(await reader.ownEarlierNotes(writer, SPRING, "gwen"), []);
     // Sana's own page carries nothing of Fern's notes.
     const view = await page.loadReportPage(world.courseDb, w.sessionOf("sana"), SPRING, TUESDAYS, "w02", new Date());
     assert.equal(view.kind, "two-part");

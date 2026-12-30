@@ -1,7 +1,12 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { programmeLedBy } from "@/lib/courses/programmeLead";
-import { writesNotesAboutPeople, type ReportWriter } from "@/lib/courses/sessionReports/context";
+import {
+  gateCoveringReportWriter,
+  gateReportWriter,
+  sessionsOf,
+  writesNotesAboutPeople,
+} from "@/lib/courses/sessionReports/context";
 import { getAdminDb } from "@/lib/firebase/admin";
 import type { SessionUser } from "@/lib/firebase/session";
 import {
@@ -41,10 +46,10 @@ import {
  *    `secondNotesOn`, each held to the run the reader was minted for.
  *  - `forAdmin(user)`: an admin alone. The list across every course
  *    (`suggestedForCommittee`).
- *  - `forReportWriter(db, uid, gated, session)`: the writer of a report, as
- *    the report's own gate admitted them, who may write notes about people
- *    (`writesNotesAboutPeople`). Their own earlier notes alone
- *    (`ownEarlierNotes`).
+ *  - `forReportWriter(db, user, groupId, sessionKey)`: the signed-in writer
+ *    of a report, through the report's own gate asked here, who may write
+ *    notes about people (`writesNotesAboutPeople`). Their own earlier notes
+ *    alone (`ownEarlierNotes`).
  *
  * The person a note is about, and their group, are never a reader. Only sent
  * reports are read. Every read is one equality on one field, so none needs a
@@ -95,15 +100,33 @@ export function forAdmin(user: SessionUser | null, db: Firestore | null | undefi
   return mint<NotesAdminReader>({ kind: "admin", uid: user.uid, viewer: user, db });
 }
 
-/** The writer of one session's report, as its gate admitted them, while they may write notes about people. */
-export function forReportWriter(
+/**
+ * The signed-in writer of one session's report on one group, while they may
+ * write notes about people: the report's own gate is asked here, as the
+ * report route asks it (a live facilitator of the group, else whoever took
+ * this session's register in a facilitator's place), and the reader is
+ * minted for the signed-in user's own uid. Null for anybody else, and for a
+ * session the group does not hold.
+ */
+export async function forReportWriter(
   db: Firestore,
-  writerUid: string,
-  gated: ReportWriter,
-  session: { sessionKey: string; weekNumber: number; occurrence: number },
-): NotesWriter | null {
-  if (!gated.ok || !writerUid || !writesNotesAboutPeople(gated)) return null;
-  return mint<NotesWriter>({ writerUid, runId: gated.run.id, session: { ...session }, db });
+  user: SessionUser | null,
+  groupId: string,
+  sessionKey: string,
+  now: Date = new Date(),
+): Promise<NotesWriter | null> {
+  if (!user || !groupId || !sessionKey) return null;
+  const first = await gateReportWriter(db, user, groupId);
+  const gated = first.ok ? first : await gateCoveringReportWriter(db, user, groupId, sessionKey, now);
+  if (!gated || !gated.ok || !writesNotesAboutPeople(gated)) return null;
+  const session = sessionsOf(gated.run, gated.group).find((each) => each.sessionKey === sessionKey);
+  if (!session) return null;
+  return mint<NotesWriter>({
+    writerUid: user.uid,
+    runId: gated.run.id,
+    session: { sessionKey, weekNumber: session.weekNumber, occurrence: session.occurrence },
+    db,
+  });
 }
 
 /** Every sent report on one run, normalised and held to the run. */
