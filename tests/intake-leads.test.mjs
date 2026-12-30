@@ -607,7 +607,7 @@ const READERS = {
   "lib/applications/intakes/formState.ts": [THE_LEAD, "the form that adds a course to a term names its first lead; co-leads are added on Settings"],
   "features/courses/IntakeFields.tsx": [THE_LEAD, "that form's lead field"],
   "lib/courses/takeOff/intake.ts": [THE_LEAD, "carries the run's naming lead uid beside the intake; no gate reads it"],
-  "lib/courses/unmarkedRegisters.ts": [THE_LEAD, "the job's task goes to the lead readRunLead names, first, then the admins"],
+  "lib/courses/unmarkedRegisters.ts": [THE_LEAD, "the job's task goes to one lead's uid or every lead's (registerTaskCompleters, from readRunLeads), the leads first, then the admins"],
   "app/(app)/learn/[runId]/page.tsx": [THE_LEAD, "a comment: the gate it describes is programmeLedBy"],
   // The combined form's.
   "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/layout.tsx": [COMBINED, "a combined programme's head; an intake's head is IntakeFrame, which asks leadsOf"],
@@ -831,18 +831,29 @@ const ONE_ANY = "asks whether any lead stands, which the first who stands answer
 const ONE_COMBINED = "a combined form's programme, which has one lead";
 const ONE_LEFT = "tells a person who decides, and still names one lead";
 const ONE_LEAD_READERS = {
-  "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx": [ONE_STAFF, "the Attendance tab, an admin's or a lead's: who reads the group's notes, said to staff"],
-  "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question/page.tsx": [ONE_STAFF, "the admins' page of one question across a group"],
   "app/(app)/learn/[runId]/group/[groupId]/page.tsx": [ONE_ASK, "an archived group's notice tells its facilitator who to ask; the page's lines about who reads name every lead"],
-  "app/api/courses/groups/[groupId]/attendance/push/route.ts": [ONE_LEFT, "who marks next week ready: a co-lead who presses is told the lead's name, not \"you\""],
-  "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts": [ONE_STAFF, "the admin's take-off sheet, an admin's alone"],
   "lib/applications/handover/runProgramme.ts": [ONE_COMBINED, "reads combined forms alone"],
   "lib/applications/intakes/everybody/load.ts": [ONE_STAFF, "the People list's cover rows, read by an admin or a lead"],
-  "lib/courses/coursework/tabLoad.ts": [ONE_STAFF, "the Coursework tab, an admin's or a lead's"],
   "lib/courses/facilitatorGuide/weekRows.ts": [ONE_ANY, "whether a lead loads the facilitators' guide"],
-  "lib/courses/groupPage/load.ts": [ONE_ASK, "the group page's \"ask {lead} or an admin\" lines and the cover list"],
-  "lib/courses/programmeOverview.ts": [ONE_STAFF, "the course's Overview, an admin's or a lead's"],
 };
+
+/**
+ * Files drawn for members or facilitators, by AUDIENCE wherever they sit in the tree: never staff only. A facilitator
+ * presses Push and reads its answer; the group page's loader feeds the facilitator's page; the guide's rows are the
+ * facilitators'. The prefixes below hold every page and words file under them besides.
+ */
+const READ_BY_MEMBERS_OR_FACILITATORS = new Set([
+  "app/api/courses/groups/[groupId]/attendance/push/route.ts",
+  "lib/courses/groupPage/load.ts",
+  "lib/courses/facilitatorGuide/weekRows.ts",
+  "lib/courses/coursework/questionLoad.ts",
+  "lib/courses/sharedNotes/readers.ts",
+]);
+const facesMembersOrFacilitators = (path) =>
+  READ_BY_MEMBERS_OR_FACILITATORS.has(path) ||
+  path.startsWith("app/(app)/learn/") ||
+  path.startsWith("lib/surveys/") ||
+  path.startsWith("features/courses/");
 
 /** Files under `src` that call the one-lead reader, as paths relative to `src`. */
 function oneLeadCallers(dir = SRC, out = []) {
@@ -879,9 +890,15 @@ describe("7. every caller of the one-lead reader says why one name is enough", (
     }
   });
 
-  test("no member's or facilitator's page is listed as staff only", () => {
+  test("no member's or facilitator's page is listed as staff only, read by audience as well as by place", () => {
+    // Red cases: a facilitator's route and loader outside the prefixes are seen; a staff tab is not.
+    assert.equal(facesMembersOrFacilitators("app/api/courses/groups/[groupId]/attendance/push/route.ts"), true);
+    assert.equal(facesMembersOrFacilitators("lib/courses/groupPage/load.ts"), true);
+    assert.equal(facesMembersOrFacilitators("app/(app)/learn/[runId]/leave/page.tsx"), true);
+    assert.equal(facesMembersOrFacilitators("lib/courses/programmeOverview.ts"), false);
+    for (const path of READ_BY_MEMBERS_OR_FACILITATORS) assert.ok(statSync(join(SRC, path)).isFile(), `${path} is not a file`);
     for (const [path, [kind]] of Object.entries(ONE_LEAD_READERS)) {
-      if (path.startsWith("app/(app)/learn/") || path.startsWith("lib/surveys/") || path.startsWith("features/courses/")) {
+      if (facesMembersOrFacilitators(path)) {
         assert.notEqual(kind, ONE_STAFF, `${path} is drawn for members or facilitators, so it is never staff only`);
       }
     }
@@ -1021,5 +1038,152 @@ describe("8. asking for a different group names every lead who decides the ask",
     assert.match(code, /leadsOf\(ctx\.entry\)/);
     assert.match(code, /leadsWithStanding\(standingUserOf\(/);
     assert.doesNotMatch(code, /\bentry\.leadUid\b/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. The review's lines: every lead named, "you" first to a lead who reads them, and one lead word for word as before
+// ---------------------------------------------------------------------------
+
+const names = await lib("courses", "leadNames.ts");
+const ending = await loadTs(join("features", "courses", "registerEndingWords.ts"));
+const groupWords = await lib("courses", "groupPage", "words.ts");
+const drawWords = await lib("courses", "drawCard", "words.ts");
+const ownWeek = await lib("courses", "groupWeekWork", "words.ts");
+const courseworkWords = await lib("courses", "coursework", "words.ts");
+const sharedWords = await lib("courses", "sharedNotes", "words.ts");
+const facilitatorWeekWords = await lib("courses", "facilitatorWeek", "words.ts");
+const takeOffWords = await lib("courses", "takeOff", "intakeWords.ts");
+const weekWorkWords = await lib("courses", "weekWork", "words.ts");
+const memberWords = await lib("courses", "memberPageWords.ts");
+const TWO = [{ uid: "tess", firstName: "Tess" }, { uid: "odile", firstName: "Odile" }];
+
+describe("9. every lead is named in the lines the review found naming one, and a lead reading them is \"you\"", () => {
+  test("the helper: \"you\" first to a lead, every other lead after; an admin reads every lead; two who share a name are two", () => {
+    assert.deepEqual(names.leadsSaidTo([TWO[0]], "tess"), ["you"], "one lead, reading: as before");
+    assert.deepEqual(names.leadsSaidTo([TWO[0]], "zach"), ["Tess"], "one lead, an admin reading: as before");
+    assert.deepEqual(names.leadsSaidTo(TWO, "odile"), ["you", "Tess"]);
+    assert.deepEqual(names.leadsSaidTo(TWO, null), ["Tess", "Odile"]);
+    assert.deepEqual(names.leadsSaidTo([], "tess"), []);
+    assert.deepEqual(names.leadNamesOf(["Sam", "Sam"]), ["Sam", "Sam"], "two leads called Sam are two people");
+    assert.equal(names.leadsInWords(["Sam", "Sam"]), "Sam and Sam");
+    assert.equal(names.leadsVerb(["Sam", "Sam"], "sees", "see"), "see");
+    assert.equal(names.leadsOrAnAdminWords("Tess"), "Tess or an admin");
+    assert.equal(names.leadsOrAnAdminWords(["Tess", "Odile"]), "Tess, Odile or an admin");
+    assert.equal(names.leadsOrAnAdminWords([]), "an admin");
+  });
+
+  test("Push: who marks next week ready, for one lead as before and for two", () => {
+    const words = (reader, leads) => ending.unpublishedPushWords(3, ending.marksReadyOf(reader, leads));
+    const lead = "Week 3 isn’t published yet, so nobody was emailed.";
+    assert.equal(words({ uid: "claudia", isAdmin: false }, [TWO[0]]), `${lead} Tess marks it ready.`, "a facilitator, one lead");
+    assert.equal(words({ uid: "tess", isAdmin: false }, [TWO[0]]), `${lead} Marking it ready publishes it.`, "the lead");
+    assert.equal(words({ uid: "zach", isAdmin: true }, TWO), `${lead} Mark it ready, then use Resend on this register.`);
+    assert.equal(words({ uid: "claudia", isAdmin: false }, []), `${lead} An admin marks it ready.`);
+    assert.equal(words({ uid: "claudia", isAdmin: false }, TWO), `${lead} Tess and Odile mark it ready.`, "a facilitator, two leads");
+    assert.equal(words({ uid: "odile", isAdmin: false }, TWO), `${lead} Marking it ready publishes it.`, "a co-lead is never told another lead marks it");
+    assert.equal(
+      ending.notReadyPushWords(3, ending.marksReadyOf({ uid: "claudia", isAdmin: false }, TWO)),
+      "Week 3 isn’t marked ready yet, so nobody was emailed. Tess and Odile mark it ready.",
+    );
+    const route = readFileSync(join(SRC, "app", "api", "courses", "groups", "[groupId]", "attendance", "push", "route.ts"), "utf8");
+    assert.match(route, /readRunLeads\(db, runId\)/);
+    assert.match(route, /marksReadyOf\(\{ uid: actor\.uid, isAdmin: false \}, leads\)/);
+  });
+
+  test("the group page's facilitator lines, the draw card's and a facilitator's own week, for one lead and two", () => {
+    assert.equal(groupWords.facilitatorWhoLine("Tess"), "Tess or an admin changes the regular time or room.");
+    assert.equal(groupWords.facilitatorWhoLine(["Tess", "Odile"]), "Tess, Odile or an admin changes the regular time or room.");
+    assert.equal(groupWords.facilitatorWhoLine(null), "An admin changes the regular time or room.");
+    assert.equal(groupWords.facilitatorCanLine("Tess"), "You can change one week and set the link. Tess or an admin changes the regular time.");
+    assert.equal(groupWords.facilitatorCanLine(["Tess", "Odile"]), "You can change one week and set the link. Tess, Odile or an admin changes the regular time.");
+    assert.equal(groupWords.facilitatorCanLine(null), "You can change one week and set the link. An admin changes the regular time.");
+    assert.match(drawWords.casesNotSetWords(4, "Tess"), / To give them out, ask Tess or an admin to change the week\.$/);
+    assert.match(drawWords.casesNotSetWords(4, ["Tess", "Odile"]), / To give them out, ask Tess, Odile or an admin to change the week\.$/);
+    assert.match(drawWords.casesNotSetWords(4, null), / To give them out, an admin can change the week\.$/);
+    assert.match(drawWords.pickedWords(4, "Pick a path", ["Tess", "Odile"]), / If you meant to hand them out, ask Tess, Odile or an admin to change the week\.$/);
+    const own = (leadFirstName) => ownWeek.ownWeekLine({ firstName: "Kai", weekNumber: 2, text: "Done late", leadFirstName });
+    assert.equal(own("Tess"), "Kai’s own week 2: done late. Tess and admins only.");
+    assert.equal(own(["Tess", "Odile"]), "Kai’s own week 2: done late. Tess, Odile and admins only.");
+    assert.equal(own(null), "Kai’s own week 2: done late. Admins only.");
+    const load = readFileSync(join(SRC, "lib", "courses", "groupPage", "load.ts"), "utf8");
+    assert.match(load, /readRunLeads\(db, run\.id, found\)/);
+    assert.equal(load.match(/leadFirstName: leadNameSlotOf\(leads\) \|\| null/g)?.length, 2, "the view and the facilitators' own weeks");
+  });
+
+  test("the staff lines: one lead as before, every lead to an admin, \"you\" then the others to a co-lead", () => {
+    const said = (reader) => names.leadsSaidTo(TWO, reader);
+    // Coursework.
+    assert.equal(courseworkWords.courseworkWhoLine({ firstName: "Tess", isReader: false }), "Only Tess and admins can open Coursework. Open a name to read everything that person wrote.");
+    assert.equal(courseworkWords.courseworkWhoLine({ firstName: ["you"], isReader: false }), "Only you and admins can open Coursework. Open a name to read everything that person wrote.");
+    assert.equal(courseworkWords.courseworkWhoLine({ firstName: said("odile"), isReader: false }), "Only you, Tess and admins can open Coursework. Open a name to read everything that person wrote.");
+    assert.equal(courseworkWords.courseworkWhoLine({ firstName: said(null), isReader: false }), "Only Tess, Odile and admins can open Coursework. Open a name to read everything that person wrote.");
+    assert.equal(courseworkWords.courseworkWhoLine(null), "Only admins can open Coursework. Open a name to read everything that person wrote.");
+    // A facilitator's own work on the page of one question.
+    assert.equal(facilitatorWeekWords.facilitatorsOwnLine({ firstName: ["you"], isReader: false }), "Only you and admins read these. They’re never read out.");
+    assert.equal(facilitatorWeekWords.facilitatorsOwnLine({ firstName: said("odile"), isReader: false }), "Only you, Tess and admins read these. They’re never read out.");
+    assert.equal(facilitatorWeekWords.facilitatorsOwnLine({ firstName: said(null), isReader: false }), "Only Tess, Odile and admins read these. They’re never read out.");
+    // The notes shared with a group, on the Attendance tab: to a lead, the OTHER leads.
+    const shared = (leadFirstName, reader) => sharedWords.sharedNotesWhoLine({ groupName: "Group K", reader, leadFirstName });
+    assert.equal(shared([], "lead"), "Everyone in Group K, its facilitators, you and admins can see these.");
+    assert.equal(shared(["Tess"], "lead"), "Everyone in Group K, its facilitators, you, Tess and admins can see these.");
+    assert.equal(shared(["Tess", "Odile"], "admin"), "Everyone in Group K, its facilitators, Tess, Odile and admins can see these.");
+    // The take-off sheet's flag part, an admin's.
+    const copies = (leadFirstName) => takeOffWords.flagPart({ firstName: "Kai", leadFirstName, lookAgainOn: "2027-09-01" }).copies;
+    assert.equal(copies("Tess"), "The flag copies the reason above, which Tess can read. Tess isn’t shown the flag.");
+    assert.equal(copies(["Tess", "Odile"]), "The flag copies the reason above, which Tess and Odile can read. Tess and Odile aren’t shown the flag.");
+    assert.equal(copies([]), "The flag copies the reason above. Only admins are shown the flag.");
+    // The Overview's task line, and the pages that hand these lines their names, read every lead.
+    assert.equal(names.leadsAndAdminsWords(names.leadsSaidTo([TWO[0]], "tess")), "you and admins");
+    assert.equal(names.leadsAndAdminsWords(names.leadsSaidTo(TWO, "odile")), "you, Tess and admins");
+    const src = (...path) => readFileSync(join(SRC, ...path), "utf8");
+    assert.match(src("lib", "courses", "programmeOverview.ts"), /return leadsAndAdminsWords\(leadsSaidTo\(leads, viewer\.uid\)\);/);
+    assert.match(src("lib", "courses", "coursework", "tabLoad.ts"), /leadsSaidTo\(leads, viewer === "lead" \? actor\.uid : null\)/);
+    const attendance = src("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "attendance", "page.tsx");
+    assert.match(attendance, /leadsSaidTo\(leadsRead\.perCourse, readerUid\)/);
+    assert.match(src("lib", "courses", "coursework", "questionLoad.ts"), /\["you", \.\.\.leadNamesOf\(input\.otherLeadFirstNames\)\]/);
+    assert.match(src("app", "api", "courses", "runs", "[runId]", "enrolments", "[uid]", "remove", "route.ts"), /leadFirstNamesOf\(leads\.filter\(\(lead\) => lead\.uid !== input\.actor\.uid\)\)/);
+  });
+
+  test("a lead who facilitates the member's group is named once; two leads who share a first name are both named", () => {
+    const answer = (names, lead) => weekWorkWords.answerReadersWords({ kind: "facilitators", names }, lead);
+    assert.equal(answer(["Fern"], "Tess"), "Once you send it, or once your session has started, Fern, Tess and admins can read your written answer.");
+    assert.equal(answer(["Fern"], ["Fern", "Tess"]), "Once you send it, or once your session has started, Fern, Tess and admins can read your written answer.");
+    assert.equal(memberWords.readersWords(["Fern"], ["Fern", "Tess"]), "Fern, Tess and admins");
+    assert.equal(memberWords.readersWords(["Kai"], ["Sam", "Sam"]), "Kai, Sam, Sam and admins", "two leads called Sam");
+    const block = readFileSync(join(SRC, "features", "courses", "weekBlocks", "BlockWeek.tsx"), "utf8");
+    assert.match(block, /leadNamesOf\(leadFirstName\)\.filter\(\(name\) => !groupFacilitatorNames\.includes\(name\)\)/);
+    assert.match(block, /taskReadersWords\(\[\.\.\.groupFacilitatorNames, \.\.\.leadsBeyondFacilitators\]\)/);
+  });
+});
+
+describe("10. changing the lead carries the lead the page showed", () => {
+  test("a page out of date is refused with nothing written; the page's own lead goes through; a lead sends neither key", async () => {
+    fresh(["yusuf"]);
+    const before = everything();
+    const stale = await put("zach", { leadUid: null, wasLead: "claudia" });
+    assert.deepEqual([stale.status, stale.body.error], [409, parse.LEAD_CHANGED_SINCE]);
+    assert.equal(parse.LEAD_CHANGED_SINCE, "The lead has changed since this page loaded. Reload and try again.");
+    assert.equal(everything(), before, "nothing written");
+    assert.equal((await put("tess", { leadUid: "yusuf", wasLead: "tess" })).status, 403, "only an admin changes the lead");
+    assert.equal((await put("zach", { wasLead: "tess" })).status, 400, "the page's lead goes only beside a change of the lead");
+    assert.equal((await put("zach", { leadUid: "claudia", wasLead: "a/b" })).status, 400);
+    const saved = await put("zach", { leadUid: "claudia", wasLead: "tess" });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(entry().leadUid, "claudia");
+    assert.equal((await put("zach", { leadUid: null, wasLead: "tess" })).status, 409, "the page that still shows Tess clears nobody");
+    assert.equal(entry().leadUid, "claudia");
+  });
+
+  test("every screen that changes the lead sends the lead it showed", () => {
+    const senders = [];
+    for (const dir of [join(SRC, "features"), join(SRC, "lib", "applications")]) {
+      for (const path of walk(dir)) {
+        const code = readFileSync(path, "utf8");
+        if (/save\(\{\s*leadUid:|body\.leadUid\s*=/.test(code)) senders.push(inSrc(path));
+      }
+    }
+    assert.deepEqual(senders.sort(), ["features/applications/intakeSetUp/WhoSection.tsx", "lib/applications/intakes/formState.ts"]);
+    for (const path of senders) assert.match(readFileSync(join(SRC, path), "utf8"), /wasLead/, `${path} changes the lead without the lead it showed`);
   });
 });
