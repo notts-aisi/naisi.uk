@@ -302,6 +302,23 @@ describe("2. a heading's level decides what the reader makes of it", () => {
     assert.equal(fit(read).title, "Folding paper boats");
   });
 
+  test("a top heading the reader takes as one of a week's own parts is never the title, even as the only top heading with deeper ones under it", () => {
+    const read = B.bringInRead(
+      wrap("<h1>Before the session</h1><p>A pair of things to read.</p><h2>Part 1: Counting the corks</h2><p>Words to read.</p><h1>Odds and ends</h1><p>A spare line.</p>"),
+      WEEK_ONE,
+    );
+    assert.equal(read.title, "");
+    assert.deepEqual(read.problems, []);
+    assert.equal(read.checks[0], W.severalTopHeadings);
+    assert.ok(!read.checks.includes(W.topHeadingAsSection("Odds and ends")), "a top heading is said as read as a section only beside a title");
+    assert.deepEqual(shapeOf(read.blocks), [["text", "before:Before the session"], ["part", "Counting the corks", []], ["text", "section:Odds and ends"]]);
+    assert.deepEqual(read.pasted.filter((line) => line.kind === "heading").map((line) => line.depth), [2, 3, 2]);
+    // The words make the difference: by its levels alone the same outline gives a title.
+    assert.equal(B.outlineOf([1, 2, 1], [true, false, false]).titled, false);
+    assert.equal(B.outlineOf([1, 2, 1]).titled, true);
+    assert.equal(fit(read).title, "", "the week keeps no title");
+  });
+
   test("two top headings that each have a deeper heading under them: no title, both are sections with their parts, and the sentence about more than one top heading", () => {
     const read = B.bringInRead(
       wrap("<h1>Before the session</h1><p>Words.</p><h2>Part 1: Sorting the pebbles</h2><p>Words to read.</p><h1>In the session</h1><p>Together.</p><h2>Part 2: Weighing the pebbles</h2><p>On the scales.</p>"),

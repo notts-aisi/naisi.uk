@@ -706,7 +706,7 @@ function sectionsAt(tokens: readonly Token[], depth: number): Section[] {
   return out;
 }
 
-type SectionKind =
+export type SectionKind =
   | "thisWeek"
   | "why"
   | "outcomes"
@@ -718,7 +718,8 @@ type SectionKind =
   | "cases"
   | "section";
 
-function sectionKind(text: string): SectionKind {
+/** What a heading names by its words: one of a week's own parts, or "section" for any other words. */
+export function sectionKind(text: string): SectionKind {
   const name = text.replace(/[:.]\s*$/, "").trim();
   if (/^this week$/i.test(name)) return "thisWeek";
   if (/^why this week$/i.test(name)) return "why";

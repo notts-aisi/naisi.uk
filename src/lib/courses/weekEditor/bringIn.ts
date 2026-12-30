@@ -1,4 +1,5 @@
 import { WEEK_BLOCK_LIMITS as L } from "../weekBlocks/limits";
+import { sectionKind } from "../weekBlocks/markdownRead";
 import { proseToMarkdown, runsToMarkdown } from "../weekBlocks/markdownWrite";
 import type { IdPrefix, WeekBlock } from "../weekBlocks/model";
 import { readPastedWeek } from "../weekBlocks/paste";
@@ -32,8 +33,11 @@ import { PASTE_WORDS } from "./words/paste";
  * week's title, `##` as a section of the week and `###` as a part inside one.
  * A document's headings are written at those depths by their order in its
  * own outline, not by their number alone (`outlineOf`, the one place this is
- * worked out). A heading is the week's TITLE only when it is the document's
- * first heading, a Title or a Heading 1, and the only heading at the
+ * worked out). A heading whose words the reader takes as one of a week's own
+ * parts (Before the session, In the session, Why this week and the others its
+ * `sectionKind` names) is never the week's title. Otherwise a heading is the
+ * week's TITLE only when it is the document's first heading, a Title or a
+ * Heading 1, and the only heading at the
  * document's top level with a deeper heading under it (before the next top
  * heading); the next level down is then its sections. Any other heading at
  * that top level has none under it, and is read as a section beside the
@@ -114,16 +118,18 @@ export type Outline = {
 
 /**
  * A document's outline from its headings' levels, in the order they come:
- * which heading, if any, is the week's title, and each level's depth. See the
- * module's comment for the rule; this is the one place it is worked out.
+ * which heading, if any, is the week's title, and each level's depth. `named`
+ * says, for each heading in the same order, whether the reader takes its
+ * words as one of a week's own parts (none, when not given). See the module's
+ * comment for the rule; this is the one place it is worked out.
  */
-export function outlineOf(levels: readonly number[]): Outline {
+export function outlineOf(levels: readonly number[], named: readonly boolean[] = []): Outline {
   const distinct = [...new Set(levels)].sort((a, b) => a - b);
   const top = distinct[0];
   // The top headings, by where they come, and those of them with a deeper heading under them before the next one.
   const tops = top === undefined ? [] : levels.flatMap((level, at) => (level === top ? [at] : []));
   const withDeeper = tops.filter((at, n) => (tops[n + 1] ?? levels.length) > at + 1);
-  const titled = top !== undefined && top <= TITLE_LEVEL && levels[0] === top && withDeeper.length === 1 && withDeeper[0] === 0;
+  const titled = top !== undefined && top <= TITLE_LEVEL && levels[0] === top && named[0] !== true && withDeeper.length === 1 && withDeeper[0] === 0;
   const base = titled ? 1 : 2;
   return {
     depths: new Map(distinct.map((level, rank) => [level, Math.min(6, base + rank)])),
@@ -140,7 +146,12 @@ function outlineHeadings(pieces: readonly PastedPiece[]): { heading: string; lev
 
 /** The outline of a paste's pieces: only a heading in the document's outline counts (never Word's Subtitle). */
 function outlineOfPieces(pieces: readonly PastedPiece[]): Outline {
-  return outlineOf(outlineHeadings(pieces).map((h) => h.level));
+  const headings = outlineHeadings(pieces);
+  // A heading's role by its words, asked of the reader itself: one of a week's own parts is never the title.
+  return outlineOf(
+    headings.map((h) => h.level),
+    headings.map((h) => sectionKind(h.heading) !== "section"),
+  );
 }
 
 /** Each piece's heading at its Markdown depth, in order: null for a piece whose heading is in no outline, or that has none. */

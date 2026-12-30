@@ -79,10 +79,14 @@ section" in [course-weeks.md](course-weeks.md)). A document's headings are
 written at those depths by their order in its own outline (`outlineOf`, the
 one place this is worked out):
 
-- a heading is the week's title line only when it is the document's first
-  heading, a Title or a Heading 1, and the only heading at the document's top
-  level with a deeper heading under it (before the next top heading); the
-  next level down is then the sections;
+- a heading whose words name one of a week's own parts (Before the session,
+  In the session, Why this week, This week, the outcomes, Go further and the
+  others the house reader knows by name, `sectionKind`) is never the week's
+  title;
+- otherwise a heading is the week's title line only when it is the document's
+  first heading, a Title or a Heading 1, and the only heading at the
+  document's top level with a deeper heading under it (before the next top
+  heading); the next level down is then the sections;
 - in a document titled so, any other top heading has nothing under it (a
   "Notes" at the end): it is read as a section beside the others, at their
   depth, and that is a thing to check: "“Notes” was a top heading in the
