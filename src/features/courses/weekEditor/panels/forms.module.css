@@ -1,0 +1,124 @@
+/* The forms of a section, This week, a reading and a reflection in the
+   editor's panel (panels/section.tsx, thisWeek.tsx, reading.tsx,
+   reflection.tsx). Every colour, space and radius from the theme's tokens;
+   every control 44px tall on a phone (the last block). */
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* One section's Due in This week's panel, or the section's own. */
+.due {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* "In all" and its minutes, on one line. */
+.inAll {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.inAllWords {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.value {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+/* By and Date side by side; Date the narrower. */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+/* Under the link: where it opens, and the way to open it. */
+.linkFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: calc(var(--space-1) * -1);
+}
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+.openIt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.25rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--color-accent-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.openIt:hover {
+  text-decoration: underline;
+}
+.openIt:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* The question asked when a ticked reading's link changes. */
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+/* A label over words with marks (a reading's note). */
+.label {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--color-text-soft);
+  font-size: var(--text-sm);
+}
+
+/* Minutes: a number, not a sentence. */
+.minutes {
+  width: 6rem;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .openIt {
+    min-height: 2.75rem;
+    padding: 0 var(--space-2);
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
