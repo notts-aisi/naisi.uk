@@ -60,6 +60,7 @@ import { ATTENDANCE_STATUS_LABEL, type AttendanceStatus } from "@/lib/firestore/
 import type { OverviewPayload, OverviewWeekSchedule } from "@/app/api/courses/runs/[runId]/overview/route";
 import { ASK_THE_TEAM_PATH, NEED_SOMETHING } from "@/lib/courses/teamAsk/words";
 import NextSessionCards from "./nextSession/NextSessionCards";
+import YourSessionCard from "./YourSessionCard";
 import SeeItAsLink from "./seeItAs/SeeItAsLink";
 import weekly from "./weekly/weekly.module.css";
 import styles from "./RunHome.module.css";
@@ -642,12 +643,14 @@ export default function RunHomeView({
         : weekOfWords(currentWeek.weekNumber ?? currentWeek.anchorWeekNumber, run.totalWeeks)
       : null;
 
+  // Somebody with a place and no group yet, on a course of a per-course term: they take part with no group.
+  const placeNoGroup = data.placeNoGroup ?? null;
   const rows = weekRowsOf(
     data,
     group?.calendar.nextSession?.weekNumber ?? null,
     (ids) => ids.filter((id) => ticks.isDone(id)).length,
     now,
-    { beforeFirstSession: beforeStart, takesPart: learner !== null },
+    { beforeFirstSession: beforeStart, takesPart: learner !== null || placeNoGroup !== null },
   );
   const weekSource = {
     groupId: data.enrolment?.groupId ?? group?.id ?? null,
@@ -671,7 +674,10 @@ export default function RunHomeView({
   const facilitatorFirstNames = facilitatorPeople.map((person) => person.firstName);
   const entry = ticketEntryOf(excused, group?.id ?? null);
   const nextKey = group?.calendar.nextSession?.sessionKey ?? null;
-  const cards = (
+  const cards = placeNoGroup ? (
+    // Where the session card goes, for somebody with a place and no group yet: when their group will be confirmed.
+    <YourSessionCard className={order.ticket} line={placeNoGroup.sessionLine} />
+  ) : (
     <NextSessionCards
       runId={runId}
       data={data}
@@ -707,7 +713,7 @@ export default function RunHomeView({
     ) : null;
 
   const weekCard =
-    learner && thisWeekNumber >= 1 && (running || beforeStart) ? (
+    (learner || placeNoGroup) && thisWeekNumber >= 1 && (running || beforeStart) ? (
       <ThisWeekCard
         className={order.week}
         runId={runId}

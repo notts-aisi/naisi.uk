@@ -87,7 +87,7 @@ const Learn = {
   glossary: await learnPage("glossary", "page.tsx"),
 };
 const seeAsPage = async (...parts) => (await loadTs(join("app", "(app)", "see-as", "[runId]", "[role]", ...parts))).default;
-const SeeAs = { week: await seeAsPage("weeks", "[n]", "page.tsx"), startHere: await seeAsPage("start-here", "page.tsx") };
+const SeeAs = { week: await seeAsPage("weeks", "[n]", "page.tsx"), startHere: await seeAsPage("start-here", "page.tsx"), home: await seeAsPage("page.tsx") };
 const seeAsRun = await loadTs(join("lib", "courses", "seeItAs", "run.ts"));
 const seeAsReader = await loadTs(join("lib", "courses", "seeItAs", "reader.ts"));
 const seeAsPayload = await loadTs(join("lib", "courses", "seeItAs", "payload.ts"));
@@ -573,6 +573,14 @@ describe("7. \"See it as\" somebody with a place and no group yet draws the same
     }
     const start = await draw("tess", SeeAs.startHere, { runId: SPRING, role: "no-group" });
     assert.ok(!start.text.includes("can’t open this page today"), start.text);
+  });
+
+  test("the course home: opened as the door opens it, with Your session where the session card goes, never can't open", async () => {
+    const home = await draw("zach", SeeAs.home, { runId: SPRING, role: "no-group" });
+    assert.equal(home.to, null);
+    assert.ok(!home.text.includes("can’t open this page today"), home.text.slice(0, 600));
+    assert.ok(home.text.includes("Your session Your group’s day, time and campus will be confirmed by Fri 5 Feb."), home.text.slice(0, 900));
+    for (const word of NOT_THEIRS) assert.ok(!home.text.includes(word), `See it as's home draws "${word}"`);
   });
 });
 

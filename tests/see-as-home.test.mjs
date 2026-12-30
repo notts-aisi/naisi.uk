@@ -237,9 +237,13 @@ describe("2. each reader, as the member's own course home draws them", () => {
     assert.equal(bodyOf(co.text), bodyOf(participant.text));
   });
 
-  test("somebody with a place and no group yet: the home does not open to them today, in one line, with its staff line", async () => {
+  // CHANGED ON PURPOSE: the staff line that said this reader followed today's rules is gone, with those rules. On
+  // this combined form the home still does not open to them (week 1 alone does, through its door); on a course of a
+  // per-course term it does (tests/course-intake-place-no-group.test.mjs).
+  test("somebody with a place and no group yet: on a combined form the home does not open to them, in one line, with no staff line", async () => {
     const { text } = await drawn("no-group");
-    assert.ok(text.includes(words.cannotOpenWords("no-group")) && text.includes(words.NO_GROUP_YET_LINE), text);
+    assert.ok(text.includes(words.cannotOpenWords("no-group")), text);
+    assert.equal("NO_GROUP_YET_LINE" in words, false, "the staff line is gone");
     assert.ok(!text.includes("The 6 weeks"), text);
   });
 
