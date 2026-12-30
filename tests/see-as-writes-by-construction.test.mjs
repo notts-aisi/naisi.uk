@@ -1089,10 +1089,7 @@ const DRAWS_THEM_SHUT = {
  * that view draws its cards shut (`DRAWS_THEM_SHUT`) and the walk stops there.
  */
 const DRAWN_INERT = {
-  "src/features/courses/weekEditor/kinds/linkBox.tsx": "the week editor's link box: the member's link box card, empty, inside an inert element under no provider, so nothing in it is typed or sent",
   "src/features/courses/weekEditor/kinds/reading.tsx": "the week editor's reading: its own card, with the member's reading title (SourceTitle, from the module of the member's card, which asks the seam) inside an inert element under no provider, so nothing is ticked, rated or sent",
-  "src/features/courses/weekEditor/kinds/task.tsx": "the week editor's task: the member's task card with its link, short answer and Finish, empty, inside an inert element under no provider, so nothing is typed, pressed or sent",
-  "src/features/courses/weekEditor/kinds/writtenAnswer.tsx": "the week editor's written answer: the member's written answer card, its box empty, inside an inert element under no provider, so nothing in it is typed, saved or sent",
 };
 
 /** A provider, as a module that draws one imports it. */
