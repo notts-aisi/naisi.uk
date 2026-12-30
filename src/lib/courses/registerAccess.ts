@@ -127,6 +127,16 @@ export type RegisterGate =
        * are sent the marks and no note, and whose writes may carry none.
        */
       readsNotes: boolean;
+      /**
+       * Who writes and reads a note on one line of a register on a course an
+       * intake names (`courseAttendance.lineNotes`): an admin, the group's
+       * live facilitators, the lead of the programme that names the run, and
+       * somebody given one of its sessions (who opens that session's register
+       * alone). Never a run's track lead by that alone. Beside `readsNotes`,
+       * which stays exactly as it is: the older notes about named people were
+       * written under the promise that the lead never reads them.
+       */
+      readsLineNotes: boolean;
       /** A live facilitator of THIS group, held to the bar they were appointed behind. */
       facilitates: boolean;
       /**
@@ -287,6 +297,11 @@ async function standingOnRegisters(
   return { group, isAdmin, facilitates, leads, leadsProgramme, givenSessions };
 }
 
+/** Who writes and reads a note on a line (`RegisterGate.readsLineNotes`), asked of how the caller stands. */
+export function readsLineNotesOf(standing: { isAdmin: boolean; facilitates: boolean; leadsProgramme: boolean; givenSessions: readonly string[] }): boolean {
+  return standing.isAdmin || standing.facilitates || standing.leadsProgramme || standing.givenSessions.length > 0;
+}
+
 /**
  * Resolve the group and decide who may WRITE its register: an admin, a live
  * facilitator of the group, somebody leading the programme that names its
@@ -322,6 +337,7 @@ export async function gateGroupRegister(
     runId: group.runId,
     isAdmin,
     readsNotes: isAdmin || facilitates,
+    readsLineNotes: readsLineNotesOf({ isAdmin, facilitates, leadsProgramme, givenSessions }),
     facilitates,
     leads,
     leadsProgramme,
@@ -364,6 +380,7 @@ export async function gateGroupRegisterRead(
     runId: group.runId,
     isAdmin,
     readsNotes: isAdmin || facilitates,
+    readsLineNotes: readsLineNotesOf({ isAdmin, facilitates, leadsProgramme, givenSessions }),
     facilitates,
     leads,
     leadsProgramme,
@@ -659,6 +676,12 @@ export type RegisterRoster = {
    * Never sent with the rows.
    */
   firstNames: Map<string, string>;
+  /**
+   * The group each row away at another group's session goes to, by uid and
+   * week (`awayAt` names it): for a reader that needs that session's day.
+   * Never sent with the rows.
+   */
+  awayHosts: Map<string, Array<{ weekNumber: number; groupId: string }>>;
 };
 
 /**
@@ -819,7 +842,10 @@ export async function loadRegisterMembers(
       (a, b) =>
         a.displayName.localeCompare(b.displayName) || a.uid.localeCompare(b.uid),
     );
-  return { members, notYetTold, firstNames };
+  const awayHosts = new Map(
+    [...visitsByUid].filter(([, visits]) => visits.away.length > 0).map(([uid, visits]) => [uid, visits.away.map((visit) => ({ weekNumber: visit.weekNumber, groupId: visit.atGroupId }))]),
+  );
+  return { members, notYetTold, firstNames, awayHosts };
 }
 
 /**

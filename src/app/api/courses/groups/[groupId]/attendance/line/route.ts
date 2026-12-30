@@ -1,0 +1,442 @@
+import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
+import { isRowForWeek } from "@/lib/courses/groupsByWeek";
+import { didNotHappenLine } from "@/lib/courses/programmeAttendance";
+import {
+  awayMarkRefusal,
+  gateGroupRegister,
+  isAddressableId,
+  loadRegisterMembers,
+  type RegisterMember,
+} from "@/lib/courses/registerAccess";
+import { holdsGivenCover, lineMoved, presenceOnSave, saveTakesCover, sessionHasEnded, setterHow } from "@/lib/courses/registerCover/model";
+import { facilitatorsByFirstName } from "@/lib/courses/registerCover/people";
+import { sessionInTransaction } from "@/lib/courses/registerCover/sessionInTransaction";
+import { tookDetail } from "@/lib/courses/registerCover/words";
+import { answerOf, isLateBy, isLineAnswer, storedOf, type LineAnswer, type LineNow, type LineSaveResult } from "@/lib/courses/registerLine/answers";
+import { everyoneElseLines, lateByOf, lineMovedOn, rowsDueIn, runningUids, seenOf } from "@/lib/courses/registerLine/reading";
+import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
+import { LINE_REFUSAL, lineMovedOnWords, noteTooLongWords } from "@/lib/courses/registerLine/words";
+import { resolveSessions } from "@/lib/courses/sessions";
+import { getAdminDb } from "@/lib/firebase/admin";
+import { assertNotImpersonating } from "@/lib/firebase/impersonation";
+import { getCurrentUser } from "@/lib/firebase/session";
+import {
+  ATTENDANCE_LIMITS,
+  COVER,
+  FACILITATOR_RECORD,
+  HELD_ONLINE_FOR_ALL,
+  INTAKE_REGISTER_SHAPE,
+  LATE_BY,
+  LINE_NOTES,
+  ONLINE,
+  SET_BY,
+  SHAPE,
+  attendanceDocId,
+  cameBy,
+  normalizeCourseAttendance,
+  registerIsTaken,
+  type AttendanceStatus,
+  type CourseAttendanceDoc,
+  type LateBy,
+} from "@/lib/firestore/courseAttendance";
+import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
+import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
+
+/**
+ * A REGISTER ON AN INTAKE'S COURSE, SAVED ONE THING AT A TIME: one line's
+ * answer, the note on one line, "Held online for everybody", or "Everyone
+ * else is here". Each press saves; there is no Save button.
+ *
+ * `POST { sessionKey, line: { uid, answer, lateBy?, seen } }`: one of the six
+ * answers (`src/lib/courses/registerLine/answers.ts`) on one line, with how
+ * late beside Late alone. `seen` is the line's stamp as the page last saw it
+ * (null for a line never set): a save whose line has moved on since is
+ * refused, 409, with the line as it is now, and nothing is written, so two
+ * taps from two phones never land out of order.
+ * `POST { sessionKey, lineNote: { uid, text } }`: the note on one line, at
+ * most 500 characters of plain text; empty text takes it away.
+ * `POST { sessionKey, heldOnlineForAll: boolean }`: on, every line that says
+ * the person came is recorded online, and every one set after it; off, they
+ * are recorded in the room.
+ * `POST { sessionKey, everyoneElse: true }`: Here on every line due at the
+ * session that is not set, and the lines that count as set with no mark
+ * written as what they count as; never somebody with a place at another
+ * session that week. Its answer says how many lines it set.
+ *
+ * ── WHO ──────────────────────────────────────────────────────────────────
+ * The register's own gate (`gateGroupRegister`): the group's live
+ * facilitators, somebody given THIS session while the grant holds, the
+ * people leading the programme that names the run, and admins. The rows a
+ * save may name are the caller's rows (`loadRegisterMembers`, under the rule
+ * of who is named to whom: somebody asked to accept their group and not yet
+ * accepted is a row for the course's lead and admins alone). A note on a line
+ * is written by its readers alone (`readsLineNotes`). Every one of the six
+ * answers is set by everybody who takes the register, "Not here: told us
+ * beforehand" included: a missed week needs nobody's approval, so the person
+ * taking the register records what they were told.
+ *
+ * ── WHICH REGISTERS ──────────────────────────────────────────────────────
+ * Only a register on a course an intake names (`intakeNamingRun`). Its first
+ * save stores `shape: 2` and, when the intake holds its sessions online or
+ * the session is online for everybody, "Held online for everybody" on; from
+ * then on every reader asks the stored shape. A register on any other course
+ * is refused before the body is read, in one sentence, and so is a register
+ * on an intake's course already taken the older way: their own route
+ * (`attendance`) takes them exactly as it always has.
+ *
+ * ── IN A FACILITATOR'S PLACE ─────────────────────────────────────────────
+ * As the register's own save: somebody who is not one of the group's
+ * facilitators taking a line on a register none of them has started takes it
+ * in their place, with the record and the history row, and a facilitator
+ * recorded not there who saves anything during the session arrived late. A
+ * line set to "Not here: told us beforehand" alone never takes it.
+ *
+ * Nobody is emailed. Somebody marked as having come while the session's
+ * check-in is open gets their own row on it, with no email, as the
+ * register's own save gives one.
+ */
+
+/** A session key: "w03", or "w03-2". */
+const SESSION_KEY = /^w\d{2}(?:-\d)?$/;
+
+class FinishedError extends Error {}
+class OlderWayError extends Error {}
+class NotYoursError extends Error {}
+class FullError extends Error {}
+class SessionGoneError extends Error {
+  constructor(readonly reason: "gone" | "cancelled", readonly dateKey: string) {
+    super(reason);
+  }
+}
+class MovedOnError extends Error {
+  constructor(readonly line: LineNow) {
+    super("moved on");
+  }
+}
+
+type Wanted =
+  | { kind: "line"; uid: string; answer: LineAnswer; lateBy: LateBy | null; seen: string | null }
+  | { kind: "lineNote"; uid: string; text: string }
+  | { kind: "heldOnlineForAll"; on: boolean }
+  | { kind: "everyoneElse" };
+
+/** The one thing a body asks to save, or the sentence refusing it. */
+function parseWanted(body: Record<string, unknown>): { ok: true; value: Wanted } | { ok: false; error: string } {
+  const asked = ["line", "lineNote", "heldOnlineForAll", "everyoneElse"].filter((key) => body[key] !== undefined);
+  if (asked.length !== 1) return { ok: false, error: LINE_REFUSAL.oneThing };
+  if (body.everyoneElse !== undefined) {
+    return body.everyoneElse === true ? { ok: true, value: { kind: "everyoneElse" } } : { ok: false, error: "everyoneElse must be true." };
+  }
+  if (body.heldOnlineForAll !== undefined) {
+    if (typeof body.heldOnlineForAll !== "boolean") return { ok: false, error: "heldOnlineForAll must be true or false." };
+    return { ok: true, value: { kind: "heldOnlineForAll", on: body.heldOnlineForAll } };
+  }
+  const raw = (body.line ?? body.lineNote) as Record<string, unknown> | null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "That line looks malformed." };
+  const uid = raw.uid;
+  if (typeof uid !== "string" || !isAddressableId(uid) || uid.length > 128) return { ok: false, error: "That line looks malformed." };
+  if (body.lineNote !== undefined) {
+    if (typeof raw.text !== "string") return { ok: false, error: LINE_REFUSAL.noteText };
+    const text = raw.text.replace(/\r\n?/g, "\n").trim();
+    if (text.length > ATTENDANCE_LIMITS.lineNote) return { ok: false, error: noteTooLongWords(ATTENDANCE_LIMITS.lineNote) };
+    return { ok: true, value: { kind: "lineNote", uid, text } };
+  }
+  if (!isLineAnswer(raw.answer)) return { ok: false, error: "answer must be one of: here, late, left-early, online, told-us, no-word." };
+  const answer = raw.answer;
+  if (raw.lateBy !== undefined && raw.lateBy !== null && !isLateBy(raw.lateBy)) return { ok: false, error: "lateBy must be 15, 30 or 60." };
+  const lateBy = isLateBy(raw.lateBy) ? raw.lateBy : null;
+  if (answer === "late" && lateBy === null) return { ok: false, error: LINE_REFUSAL.lateByMissing };
+  if (answer !== "late" && lateBy !== null) return { ok: false, error: LINE_REFUSAL.lateByNotLate };
+  if (raw.seen !== null && typeof raw.seen !== "string") return { ok: false, error: "seen must be the line's stamp as last seen, or null." };
+  return { ok: true, value: { kind: "line", uid, answer, lateBy, seen: raw.seen as string | null } };
+}
+
+/**
+ * Somebody a save names must be a row of the caller's register due at this
+ * session, in the register's own words: an active member of the group named
+ * to the caller, a row that week, joined by then, and not at another group's
+ * session that week.
+ */
+function rowRefusal(member: RegisterMember | undefined, weekNumber: number, firstName: string): string | null {
+  if (!member) return LINE_REFUSAL.notARow;
+  const away = member.awayAt?.find((each) => each.weekNumber === weekNumber);
+  if (away) return awayMarkRefusal(firstName || member.displayName, away.groupName);
+  if (!isRowForWeek(member, weekNumber)) return `${member.displayName} wasn't in this group in week ${weekNumber}.`;
+  if (weekNumber < member.joinedWeekNumber) return `${member.displayName} hadn't joined the group in week ${weekNumber}.`;
+  return null;
+}
+
+/** One line as it stands on a stored register, as this route answers it. */
+function lineNowOf(register: CourseAttendanceDoc, uid: string, viewerIsAdmin: boolean): LineNow {
+  const mark = register.records[uid] ?? null;
+  return {
+    uid,
+    answer: answerOf(mark, cameBy(mark) && register.online[uid] === true, register.heldOnlineForAll !== null),
+    lateBy: lateByOf(register, uid),
+    seen: seenOf(register.setBy[uid], viewerIsAdmin),
+  };
+}
+
+export async function POST(req: Request, ctx: { params: Promise<{ groupId: string }> }) {
+  const blocked = await assertNotImpersonating();
+  if (blocked) return blocked;
+
+  const { groupId } = await ctx.params;
+  if (!isAddressableId(groupId)) return NextResponse.json({ error: "Group not found" }, { status: 404 });
+  const actor = await getCurrentUser();
+  if (!actor) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  const db = getAdminDb();
+  if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
+
+  const gated = await gateGroupRegister(groupId, actor, db);
+  if (!gated.ok) return NextResponse.json({ error: gated.error }, { status: gated.status });
+  const { group, runId, isAdmin, facilitates, leads } = gated;
+
+  // A register on any course an intake does not name is taken the older way,
+  // and is refused before its body is read.
+  const intake = await intakeNamingRun(db, runId);
+  if (!intake) return NextResponse.json({ error: LINE_REFUSAL.olderWay }, { status: 409 });
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Expected a JSON object body." }, { status: 400 });
+  }
+  if (typeof body.sessionKey !== "string" || !SESSION_KEY.test(body.sessionKey)) {
+    return NextResponse.json({ error: "sessionKey must name one of the group's sessions." }, { status: 400 });
+  }
+  const parsed = parseWanted(body);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const wanted = parsed.value;
+
+  const runSnap = await db.collection("courseRuns").doc(runId).get();
+  if (!runSnap.exists) return NextResponse.json({ error: "Run not found" }, { status: 404 });
+  const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
+  const session = resolveSessions(run, group).find((each) => each.sessionKey === body.sessionKey);
+  if (!session) return NextResponse.json({ error: "sessionKey must name one of the group's sessions." }, { status: 400 });
+
+  // Somebody given one session takes that session's register and no other.
+  if (!isAdmin && !facilitates && !leads && !gated.givenSessions.includes(session.sessionKey)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  if (session.cancelled) {
+    return NextResponse.json({ error: didNotHappenLine(group.name.trim() || "This group", session.dateKey) }, { status: 409 });
+  }
+  if (wanted.kind === "lineNote" && !gated.readsLineNotes) {
+    return NextResponse.json({ error: LINE_REFUSAL.noteNotYours }, { status: 403 });
+  }
+
+  const [{ members, firstNames }, holdsOnline, coverable] = await Promise.all([
+    loadRegisterMembers(db, runId, groupId, { isAdmin, staff: isAdmin || gated.leadsProgramme, role: actor.role }),
+    intakeHoldsSessionsOnline(db, intake),
+    facilitates ? Promise.resolve([]) : facilitatorsByFirstName(db, group),
+  ]);
+  if (wanted.kind === "line" || wanted.kind === "lineNote") {
+    const refusal = rowRefusal(members.find((each) => each.uid === wanted.uid), session.weekNumber, firstNames.get(wanted.uid) ?? "");
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
+  }
+  const startsOnline = holdsOnline || sessionHeldOnline(group, session);
+
+  const ref = db.collection("courseAttendance").doc(attendanceDocId(runId, groupId, session.weekNumber, session.occurrence));
+  const now = new Date();
+  let result: LineSaveResult | null = null;
+  const cameMarks: (AttendanceStatus | null)[] = [];
+
+  try {
+    await db.runTransaction(async (tx) => {
+      cameMarks.length = 0;
+      const snap = await tx.get(ref);
+      const fresh = await sessionInTransaction(tx, db, run, groupId, session);
+      if (!fresh.ok) throw new SessionGoneError(fresh.reason, fresh.dateKey);
+      const data = snap.data() ?? {};
+      const stored = normalizeCourseAttendance(snap.id || ref.id, data);
+      if (data.pushedAt) throw new FinishedError();
+      const firstSave = stored.shape !== INTAKE_REGISTER_SHAPE;
+      // Taken the older way before this route reached it: its own route keeps it.
+      if (firstSave && registerIsTaken(data)) throw new OlderWayError();
+      if (!isAdmin && !facilitates && !leads && !holdsGivenCover(stored.cover, actor.uid, now)) throw new NotYoursError();
+
+      const heldBefore = firstSave ? (stored.heldOnlineForAll !== null || startsOnline) : stored.heldOnlineForAll !== null;
+      const heldAfter = wanted.kind === "heldOnlineForAll" ? wanted.on : heldBefore;
+      const records: Record<string, AttendanceStatus> = {};
+      const online: Record<string, boolean | FieldValue> = {};
+      const lateBy: Record<string, LateBy | FieldValue> = {};
+      const stamps: Record<string, { byUid: string; at: Date; how: ReturnType<typeof setterHow> }> = {};
+      const notes: Record<string, { text: string; byUid: string; at: Date } | FieldValue> = {};
+      let changedLines = 0;
+
+      /** One line written: its mark, online beside a mark that says they came, how late beside Late, and its stamp when it moved. */
+      const writeLine = (uid: string, mark: AttendanceStatus, where: boolean | null, by: LateBy | null): boolean => {
+        const beforeMark = stored.records[uid] ?? null;
+        const beforeOnline = cameBy(beforeMark) ? stored.online[uid] === true : undefined;
+        const afterOnline = cameBy(mark) ? where === true : undefined;
+        const movedLine =
+          lineMoved({ mark: beforeMark, online: beforeOnline }, { mark, online: afterOnline }) || lateByOf(stored, uid) !== by;
+        records[uid] = mark;
+        if (cameBy(mark)) online[uid] = where === true;
+        else if (Object.hasOwn(stored.online, uid) || Object.hasOwn((data[ONLINE] ?? {}) as object, uid)) online[uid] = FieldValue.delete();
+        if (by !== null) lateBy[uid] = by;
+        else if (Object.hasOwn((data[LATE_BY] ?? {}) as object, uid)) lateBy[uid] = FieldValue.delete();
+        if (movedLine) {
+          stamps[uid] = { byUid: actor.uid, at: now, how: setterHow(facilitates) };
+          if (mark !== "excused") changedLines += 1;
+        }
+        cameMarks.push(mark);
+        return movedLine;
+      };
+
+      if (wanted.kind === "line") {
+        if (lineMovedOn(wanted.seen, stored.setBy[wanted.uid], isAdmin)) throw new MovedOnError(lineNowOf(stored, wanted.uid, isAdmin));
+        const target = storedOf(wanted.answer, wanted.lateBy, heldAfter);
+        writeLine(wanted.uid, target.mark, target.online, target.lateBy);
+      } else if (wanted.kind === "lineNote") {
+        if (wanted.text) notes[wanted.uid] = { text: wanted.text, byUid: actor.uid, at: now };
+        else if (Object.hasOwn((data[LINE_NOTES] ?? {}) as object, wanted.uid)) notes[wanted.uid] = FieldValue.delete();
+      } else if (wanted.kind === "heldOnlineForAll") {
+        // Every line that says the person came follows the switch; nobody's
+        // answer or stamp moves with it: who switched it, and when, is kept
+        // on the switch.
+        for (const [uid, mark] of Object.entries(stored.records)) {
+          if (cameBy(mark)) online[uid] = wanted.on;
+        }
+      } else {
+        const due = rowsDueIn(members, session.weekNumber);
+        const running = runningUids({
+          rows: due.map((row) => row.uid),
+          facilitatorUids: group.facilitatorUids,
+          facilitatorRecord: stored.facilitatorRecord,
+          cover: stored.cover,
+        });
+        const lines = everyoneElseLines({ rows: members, weekNumber: session.weekNumber, register: stored, running, heldOnlineForAll: heldAfter });
+        for (const [uid, line] of lines) writeLine(uid, line.mark, line.online, null);
+      }
+
+      const keys = new Set([...Object.keys((data.records ?? {}) as object), ...Object.keys(records)]);
+      if (keys.size > ATTENDANCE_LIMITS.maxRecords) throw new FullError();
+
+      // TAKEN IN A FACILITATOR'S PLACE, as the register's own save takes it.
+      const takesCover =
+        !facilitates &&
+        saveTakesCover({
+          changedLines,
+          cover: stored.cover,
+          markedByUid: stored.markedByUid,
+          setBy: stored.setBy,
+          facilitatorUids: group.facilitatorUids,
+        });
+      const presence: Record<string, { state: "not-there" | "late" | "there"; arrivedAt?: Date; byUid: string; at: Date; how: "cover" | "arrived" }> = {};
+      if (takesCover && !sessionHasEnded(fresh.endsAt, now)) {
+        for (const facilitator of coverable) {
+          if (stored.facilitatorRecord[facilitator.uid]) continue;
+          presence[facilitator.uid] = { state: "not-there", byUid: actor.uid, at: now, how: "cover" };
+        }
+      }
+      if (facilitates) {
+        const arrived = presenceOnSave({ uid: actor.uid, cover: stored.cover, entry: stored.facilitatorRecord[actor.uid], now, endsAt: fresh.endsAt });
+        if (arrived) presence[actor.uid] = { ...arrived, byUid: actor.uid, at: now, how: "arrived" };
+      }
+
+      tx.set(
+        ref,
+        {
+          runId,
+          groupId,
+          weekNumber: session.weekNumber,
+          occurrence: session.occurrence,
+          [SHAPE]: INTAKE_REGISTER_SHAPE,
+          ...(Object.keys(records).length > 0 ? { records } : {}),
+          ...(Object.keys(online).length > 0 ? { [ONLINE]: online } : {}),
+          ...(Object.keys(lateBy).length > 0 ? { [LATE_BY]: lateBy } : {}),
+          ...(Object.keys(stamps).length > 0 ? { [SET_BY]: stamps } : {}),
+          ...(Object.keys(notes).length > 0 ? { [LINE_NOTES]: notes } : {}),
+          // Switched on (by the press, or by the first save of a register that
+          // starts online), or off; left as it is otherwise.
+          ...(heldAfter && stored.heldOnlineForAll === null ? { [HELD_ONLINE_FOR_ALL]: { byUid: actor.uid, at: now } } : {}),
+          ...(!heldAfter && stored.heldOnlineForAll !== null ? { [HELD_ONLINE_FOR_ALL]: null } : {}),
+          ...(takesCover ? { [COVER]: { kind: "self", byUid: actor.uid, at: now, covering: coverable.map((each) => each.uid) } } : {}),
+          ...(Object.keys(presence).length > 0 ? { [FACILITATOR_RECORD]: presence } : {}),
+          ...(changedLines > 0 ? { markedByUid: actor.uid } : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+          ...(fresh.startsAt ? { sessionAt: fresh.startsAt } : {}),
+        },
+        { merge: true },
+      );
+      if (takesCover) {
+        tx.set(
+          db.collection(COURSE_AUDIT_COLLECTION).doc(),
+          groupHistoryRow({
+            kind: "register-covered",
+            run: { id: runId },
+            group,
+            actor,
+            detail: tookDetail(session.weekNumber, coverable.map((each) => each.firstName), ""),
+            weekId: session.weekId,
+            after: { kind: "self", covering: coverable.length },
+          }),
+        );
+      }
+
+      const key = session.sessionKey;
+      if (wanted.kind === "line") {
+        const by = wanted.answer === "late" ? wanted.lateBy : null;
+        const moved = Boolean(stamps[wanted.uid]);
+        result = {
+          ok: true,
+          sessionKey: key,
+          line: { uid: wanted.uid, answer: wanted.answer, lateBy: by, seen: moved ? now.toISOString() : seenOf(stored.setBy[wanted.uid], isAdmin) },
+        };
+      } else if (wanted.kind === "lineNote") {
+        result = { ok: true, sessionKey: key, lineNote: { uid: wanted.uid, text: wanted.text, at: wanted.text ? now.toISOString() : null } };
+      } else if (wanted.kind === "heldOnlineForAll") {
+        result = { ok: true, sessionKey: key, heldOnlineForAll: wanted.on };
+      } else {
+        result = { ok: true, sessionKey: key, set: Object.keys(records).length, at: now.toISOString() };
+      }
+    });
+  } catch (err) {
+    if (err instanceof MovedOnError) {
+      const firstName = firstNames.get(err.line.uid) ?? "";
+      return NextResponse.json({ error: lineMovedOnWords(firstName, err.line.answer, err.line.lateBy), line: err.line }, { status: 409 });
+    }
+    if (err instanceof FinishedError) return NextResponse.json({ error: LINE_REFUSAL.finished }, { status: 409 });
+    if (err instanceof OlderWayError) return NextResponse.json({ error: LINE_REFUSAL.olderWay }, { status: 409 });
+    if (err instanceof NotYoursError) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (err instanceof FullError) {
+      return NextResponse.json(
+        { error: `This register is full (maximum ${ATTENDANCE_LIMITS.maxRecords} people). A group this size needs splitting.` },
+        { status: 409 },
+      );
+    }
+    if (err instanceof SessionGoneError) {
+      return NextResponse.json(
+        {
+          error:
+            err.reason === "cancelled"
+              ? didNotHappenLine(group.name.trim() || "This group", err.dateKey)
+              : `Week ${session.weekNumber} isn't a taught session of this group's schedule.`,
+        },
+        { status: 409 },
+      );
+    }
+    throw err;
+  }
+
+  // THE CHECK-IN, as the register's own save reaches it: somebody marked
+  // there while it is open gets their own row on it, with no email.
+  if (cameMarks.some((mark) => cameBy(mark))) {
+    try {
+      await reachLateMarks(db, { runId, group, session, marked: cameMarks, markedBy: actor.uid, now: new Date() });
+    } catch (err) {
+      console.error("[attendance line] the check-in's late rows failed", runId, groupId, session.sessionKey, err instanceof Error ? err.message : String(err));
+    }
+  }
+  return NextResponse.json(result);
+}

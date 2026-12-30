@@ -216,6 +216,11 @@ const MUST_GUARD = [
     "opens what a member wrote in an access-needs ask and records the opening in the opener's name, so a view-as session would record a member opening it",
   ],
   ["src/app/api/courses/groups/[groupId]/attendance/push/route.ts", "locks a register, rewrites every member's attendance record and mails the group"],
+  // The register of an intake's course, saved one line at a time.
+  [
+    "src/app/api/courses/groups/[groupId]/attendance/line/route.ts",
+    "saves one line of a register of an intake's course, a note on a line, held online for everybody or everyone else is here, in the presser's name, and may take the register in its facilitators' place",
+  ],
   [
     "src/app/api/courses/groups/[groupId]/attendance/cover/route.ts",
     "takes a session's register in its facilitators' place, or gives one session's register, check-in and report to somebody and emails them, in the presser's name",

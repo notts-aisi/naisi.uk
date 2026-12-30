@@ -87,6 +87,13 @@ import {
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { marksLateBy } from "@/lib/courses/registerLine/answers";
+import { lateByGoes } from "@/lib/courses/registerLine/reading";
+import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
+import { registerLineExtras, type AwayHost, type RegisterLineExtras } from "@/lib/courses/registerLine/view";
+import { INTAKE_REGISTER_SHAPE, LATE_BY, registerIsTaken } from "@/lib/firestore/courseAttendance";
+import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 
 /**
  * THE ATTENDANCE REGISTER for one group: the whole grid on GET, one session's
@@ -356,7 +363,7 @@ export type AttendancePayload = {
    * marks that say the person came. Never who decided anything.
    */
   excusalStands: Record<string, string[]>;
-};
+} & Partial<RegisterLineExtras>;
 
 /** What the reader is on this register, and what they may do on each session of it. */
 export type AttendanceCaller = {
@@ -799,6 +806,79 @@ function excusedOnly(facts: ExcuseFacts): ExcuseFacts {
   return out;
 }
 
+/**
+ * THE GET'S EXTRAS FOR A REGISTER ON AN INTAKE'S COURSE, or null while no
+ * column is one. Whether an intake names the run is asked only while a
+ * column is still to be taken and none is stored as that kind already; a
+ * read that fails says nothing new, and the answer is as it was.
+ */
+async function lineExtrasFor(
+  db: FirebaseFirestore.Firestore,
+  input: {
+    runId: string;
+    run: CourseRunDoc;
+    group: CourseGroupDoc;
+    columns: ResolvedSession[];
+    registerDocs: FirebaseFirestore.DocumentSnapshot[];
+    registerBySessionKey: ReadonlyMap<string, CourseAttendanceDoc>;
+    members: RegisterMember[];
+    awayHosts: ReadonlyMap<string, Array<{ weekNumber: number; groupId: string }>> | undefined;
+    readsLineNotes: boolean;
+  },
+): Promise<RegisterLineExtras | null> {
+  const { runId, run, group, columns, registerBySessionKey } = input;
+  const untaken = new Set(
+    columns
+      .filter((column) => {
+        const snap = input.registerDocs.find((doc) => doc.id === attendanceDocId(runId, group.id, column.weekNumber, column.occurrence));
+        return !snap?.exists || !registerIsTaken(snap.data() ?? {});
+      })
+      .map((column) => column.sessionKey),
+  );
+  const stored = columns.some((column) => registerBySessionKey.get(column.sessionKey)?.shape === INTAKE_REGISTER_SHAPE);
+  let intake: Awaited<ReturnType<typeof intakeNamingRun>> = null;
+  let holdsOnline = false;
+  if (untaken.size > 0) {
+    try {
+      intake = await intakeNamingRun(db, runId);
+      if (intake) holdsOnline = await intakeHoldsSessionsOnline(db, intake);
+    } catch (err) {
+      console.error("[attendance] could not read which intake names the run", runId, err instanceof Error ? err.message : String(err));
+    }
+  }
+  if (!stored && !intake) return null;
+  // Where each row away goes, read only for the weeks of the new kind's columns.
+  const hostIds = [...new Set([...(input.awayHosts?.values() ?? [])].flat().map((each) => each.groupId))].filter(isAddressableId);
+  const hosts = new Map<string, CourseGroupDoc>();
+  if (hostIds.length > 0) {
+    for (const snap of await db.getAll(...hostIds.map((id) => db.collection("courseGroups").doc(id)))) {
+      if (snap.exists) hosts.set(snap.id, normalizeCourseGroup(snap.id, snap.data() ?? {}));
+    }
+  }
+  const hostOf = (uid: string, weekNumber: number): AwayHost | null => {
+    const groupId = input.awayHosts?.get(uid)?.find((each) => each.weekNumber === weekNumber)?.groupId;
+    const host = groupId ? hosts.get(groupId) : undefined;
+    const at = host ? resolveSessions(run, host).find((each) => each.weekNumber === weekNumber) : undefined;
+    if (!host || !at) return null;
+    return { groupName: host.name.trim(), dateKey: at.dateKey, startsAt: sessionInstants(at).startsAt };
+  };
+  return registerLineExtras({
+    columns: columns.map((column) => ({ sessionKey: column.sessionKey, weekNumber: column.weekNumber, startsAt: sessionInstants(column).startsAt, dateKey: column.dateKey })),
+    registers: registerBySessionKey,
+    untaken,
+    intakesCourse: intake !== null,
+    rows: input.members,
+    readsLineNotes: input.readsLineNotes,
+    facilitatorUids: group.facilitatorUids,
+    startsOnline: (sessionKey) => {
+      if (intake === null || !untaken.has(sessionKey)) return false;
+      const column = columns.find((each) => each.sessionKey === sessionKey);
+      return holdsOnline || (column !== undefined && sessionHeldOnline(group, column));
+    },
+    hostOf,
+  });
+}
+
 export async function GET(
   req: Request,
   ctx: { params: Promise<{ groupId: string }> },
@@ -844,7 +924,7 @@ export async function GET(
   // The run's records too, for who left this group: the lead's grid works
   // that out from the whole run (somebody staff took off is listed where a
   // register last marked them), and the register asks the same function.
-  const [runSnap, { members: groupRows, notYetTold }, runRecords] = await Promise.all([
+  const [runSnap, { members: groupRows, notYetTold, awayHosts }, runRecords] = await Promise.all([
     db.collection("courseRuns").doc(runId).get(),
     loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }),
     onlyGiven ? Promise.resolve(null) : readRunRecords(db, runId),
@@ -1124,6 +1204,12 @@ export async function GET(
     ),
   };
 
+  // A REGISTER ON AN INTAKE'S COURSE: how late, the notes on lines (to their
+  // readers alone), held online for everybody, who has a place at a later
+  // session that week and who runs the session. Absent for every other
+  // register, whose answer is as it was (`src/lib/courses/registerLine/view.ts`).
+  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, readsLineNotes: gated.readsLineNotes });
+
   const payload: AttendancePayload = {
     group: { id: group.id, name: group.name },
     sessions: columns.map((c) => {
@@ -1166,6 +1252,7 @@ export async function GET(
     requests: corrections.requests,
     excuseRequests,
     excusalStands,
+    ...(lineExtras ?? {}),
   };
 
   return NextResponse.json(payload);
@@ -1485,6 +1572,8 @@ export async function POST(
           ...(Object.keys(kept).length > 0 ? { [EXCUSAL_KEPT]: kept } : {}),
           ...(Object.keys(where).length > 0 ? { [ONLINE]: where } : {}),
           ...(Object.keys(stamps).length > 0 ? { [SET_BY]: stamps } : {}),
+          // On a register of an intake's course, how late goes with every mark but Late.
+          ...(stored.shape === INTAKE_REGISTER_SHAPE && lateByGoes(lines, data[LATE_BY]).length > 0 ? { [LATE_BY]: Object.fromEntries(lateByGoes(lines, data[LATE_BY]).map((uid) => [uid, FieldValue.delete()])) } : {}),
           ...(takesCover
             ? { [COVER]: { kind: "self", byUid: actor.uid, at: now, covering: coverable.map((each) => each.uid) } }
             : {}),
@@ -1655,8 +1744,11 @@ export async function PATCH(
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     notes = parsed.value;
   }
+  // How late beside Late, kept only on a register of an intake's course (`readLineCorrection`).
+  const lateBys = marksLateBy(body.marks);
+  if (!lateBys) return NextResponse.json({ error: "lateBy must be 15, 30 or 60, beside late." }, { status: 400 });
   const wanted = new Map<string, WantedLine>(
-    [...parsedMarks.value].map(([uid, status]) => [uid, { mark: status, online: parsedMarks.online.get(uid) }]),
+    [...parsedMarks.value].map(([uid, status]) => [uid, { mark: status, online: parsedMarks.online.get(uid), ...(lateBys.has(uid) ? { lateBy: lateBys.get(uid) } : {}) }]),
   );
   if (wanted.size === 0 && !hasNotes) {
     return NextResponse.json({ error: "Nothing to change." }, { status: 400 });

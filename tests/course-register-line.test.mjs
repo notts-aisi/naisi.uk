@@ -1,0 +1,371 @@
+/**
+ * A REGISTER ON AN INTAKE'S COURSE, SAVED ONE LINE AT A TIME: the six answers
+ * and what each stores, how late beside Late alone, the note on a line and
+ * who reads it, "Held online for everybody", "Everyone else is here",
+ * one save a line in order, Finish waiting for every line, and corrections
+ * that carry how late. And a register of the older combined form, untouched.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * The world is `tests/lib/intakeHubWorld.mjs`: the AGI Strategy intake of
+ * Spring 2027 names the Spring run, Tess leads it, Lloyd reviews it, Nadia
+ * leads the term's other intake. Spring Tuesdays (Fern facilitates; Mo and
+ * Gwen told) meets at 6pm on Tue 9 Feb 2027; Spring Thursdays (Kai) at 6pm
+ * on Thu 11 Feb. Autumn's AGI Strategy run, named by a combined form, sits
+ * beside it with Claudia as its lead.
+ *
+ * Held, as each reader: a facilitator of the group, a second facilitator, a
+ * facilitator of another group, somebody given the session, the course's
+ * lead, the lead of another intake, an Autumn lead, a reviewer, a run's track
+ * lead, a member, signed out, an admin and a view-as session.
+ */
+import { beforeEach, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { INTAKE, RUN, SPRING, TERM, THURSDAYS, TUESDAYS, fourMoreStates, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { B, makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+import { account } from "./lib/hubAttendanceWorld.mjs";
+import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+
+/** Mon 8 Feb 2027, noon in London. */
+const MONDAY = new Date("2027-02-08T12:00:00Z");
+/** Tue 9 Feb 2027, 7:30pm: Spring Tuesdays' first session, half an hour before it ends. */
+const DURING_TUESDAY = new Date("2027-02-09T19:30:00Z");
+/** Wed 10 Feb 2027, 10am. */
+const WEDNESDAY = new Date("2027-02-10T10:00:00Z");
+
+mock.timers.enable({ apis: ["Date"], now: MONDAY });
+
+const FIRESTORE =
+  FIELD_VALUE_STUB.replace(
+    "export class Timestamp {}",
+    "export class Timestamp { static now() { return new Date(); } static fromDate(date) { return date; } static fromMillis(ms) { return new Date(ms); } }",
+  ) + " export class FieldPath extends String { constructor(...segments) { super(segments.join('.')); } }";
+
+const w = await makeWeeksTabWorld("__registerLine", [["firebase-admin/firestore", FIRESTORE]]);
+const { world, call, courseRoute, loadTs } = w;
+
+const R = {
+  line: await courseRoute("groups", "[groupId]", "attendance", "line"),
+  register: await courseRoute("groups", "[groupId]", "attendance"),
+  push: await courseRoute("groups", "[groupId]", "attendance", "push"),
+  correction: await courseRoute("groups", "[groupId]", "attendance", "requests"),
+  approve: await courseRoute("requests", "[requestId]", "approve"),
+};
+const answers = await loadTs(join("lib", "courses", "registerLine", "answers.ts"));
+const reading = await loadTs(join("lib", "courses", "registerLine", "reading.ts"));
+const { normalizeCourseAttendance } = await loadTs(join("lib", "firestore", "courseAttendance.ts"));
+const { intakeSettingsId } = await loadTs(join("lib", "applications", "intakes", "collections.ts"));
+
+const at = (when) => mock.timers.setTime(new Date(when).getTime());
+async function settle() {
+  for (let i = 0; i < 25; i += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+const ask = (who, handler, params, { body, viewAs = false, query = "" } = {}) => call(who, handler, params, { body, course: true, viewAs, query });
+const read = (path) => world.db.read(path);
+const W1 = `courseAttendance/${SPRING}__${TUESDAYS}__w01`;
+const line = (who, body, groupId = TUESDAYS) => ask(who, R.line.POST, { groupId }, { body: { sessionKey: "w01", ...body } });
+const tap = (who, uid, answer, seen, lateBy) => line(who, { line: { uid, answer, seen, ...(lateBy ? { lateBy } : {}) } });
+const getRegister = (who, groupId = TUESDAYS) => ask(who, R.register.GET, { groupId }, { query: "?week=1" });
+
+function seed() {
+  const s = intakeHubSeed();
+  s[`courseRuns/${SPRING}`] = { ...s[`courseRuns/${SPRING}`], status: "applications-open", trackLeadUids: ["rhea"] };
+  s["users/sana"] = account("sana", "Sana Okafor");
+  s["users/rhea"] = account("rhea", "Rhea Collins", "committee", true);
+  // Jude was asked to accept Spring Tuesdays and has not answered.
+  s["users/jude"] = account("jude", "Jude Marsh");
+  s[`courseEnrolments/${SPRING}__jude`] = {
+    ...s[`courseEnrolments/${SPRING}__mo`],
+    uid: "jude",
+    groupReplyBy: "2027-02-20",
+  };
+  return s;
+}
+
+beforeEach(() => {
+  at(MONDAY);
+  w.reset(seed());
+});
+
+// ---------------------------------------------------------------------------
+// 1. The pure parts
+// ---------------------------------------------------------------------------
+
+describe("1. the six answers, what counts as set, and the order check", () => {
+  test("each answer stores one of the five marks, online beside a coming one, and how late beside Late alone; and reads back as itself", () => {
+    const table = [
+      ["here", null, false, { mark: "present", online: false, lateBy: null }],
+      ["here", null, true, { mark: "present", online: true, lateBy: null }],
+      ["late", 30, false, { mark: "late", online: false, lateBy: 30 }],
+      ["left-early", null, false, { mark: "left-early", online: false, lateBy: null }],
+      ["online", null, false, { mark: "present", online: true, lateBy: null }],
+      ["told-us", null, false, { mark: "excused", online: null, lateBy: null }],
+      ["no-word", null, false, { mark: "absent", online: null, lateBy: null }],
+    ];
+    for (const [answer, lateBy, held, stored] of table) {
+      assert.deepEqual(answers.storedOf(answer, lateBy, held), stored, answer);
+      assert.equal(answers.answerOf(stored.mark, stored.online === true, held), answer, `${answer} reads back`);
+    }
+    assert.equal(answers.answerOf("present", true, true), "here", "held online for everybody, a present line is Here");
+    assert.equal(answers.answerOf(null, false, false), null);
+  });
+
+  test("the register's reader keeps how late beside Late alone, the notes on lines and the kind; an older register reads as the first kind with none", () => {
+    const doc = normalizeCourseAttendance("x", {
+      shape: 2,
+      records: { a: "late", b: "present" },
+      lateBy: { a: 30, b: 15, c: 60 },
+      lineNotes: { a: { text: " Came from a lab. ", byUid: "f", at: new Date() }, b: { text: "", byUid: "f", at: new Date() } },
+      heldOnlineForAll: { byUid: "f", at: new Date() },
+    });
+    assert.deepEqual([doc.shape, doc.lateBy, Object.keys(doc.lineNotes), doc.lineNotes.a.text], [2, { a: 30 }, ["a"], "Came from a lab."]);
+    assert.equal(doc.heldOnlineForAll.byUid, "f");
+    const older = normalizeCourseAttendance("y", { records: { a: "late" } });
+    assert.deepEqual([older.shape, older.lateBy, older.lineNotes, older.heldOnlineForAll], [1, {}, {}, null]);
+  });
+
+  test("a line with no mark counts as set when the person said they are joining online or runs the session; every other is not", () => {
+    const base = { mark: null, online: false, toldUsAt: null, saidOnline: false, running: false };
+    assert.deepEqual(reading.lineReading(base, false), { set: false, answer: null, counted: null });
+    assert.deepEqual(reading.lineReading({ ...base, saidOnline: true }, false), { set: true, answer: "online", counted: "said-online" });
+    assert.deepEqual(reading.lineReading({ ...base, running: true }, false), { set: true, answer: "here", counted: "running" });
+    assert.deepEqual(reading.lineReading({ ...base, mark: "excused", toldUsAt: new Date() }, false), { set: true, answer: "told-us", counted: null });
+    assert.deepEqual(reading.countedWrite({ ...base, saidOnline: true }, false), { mark: "present", online: true });
+    const running = reading.runningUids({ rows: ["f1", "f2", "m"], facilitatorUids: ["f1", "f2", "f3"], facilitatorRecord: { f2: { state: "not-there" } }, cover: null });
+    assert.deepEqual([...running], ["f1"], "a facilitator recorded not there runs nothing; one with no place is no row");
+  });
+
+  test("everyone else is here leaves a line already set and anybody at another group's session that week", () => {
+    const rows = [
+      { uid: "a", joinedWeekNumber: 1 },
+      { uid: "b", joinedWeekNumber: 1 },
+      { uid: "c", joinedWeekNumber: 1, inGroupWeeks: [{ fromWeek: 1, untilWeek: null }], awayAt: [{ weekNumber: 1 }] },
+      { uid: "d", joinedWeekNumber: 2 },
+    ];
+    const register = { records: { a: "absent" }, online: {}, excusedInAdvance: {}, onlineSaid: { b: new Date() } };
+    const lines = reading.everyoneElseLines({ rows, weekNumber: 1, register, running: new Set(), heldOnlineForAll: false });
+    assert.deepEqual([...lines], [["b", { mark: "present", online: true }]]);
+  });
+
+  test("a save whose line moved on is caught, an approval's stamp as a reader who is not an admin sees it; how late goes with every mark but Late", () => {
+    const stamp = { at: new Date("2027-02-09T18:05:00Z"), how: "facilitator" };
+    assert.equal(reading.lineMovedOn(null, undefined, false), false);
+    assert.equal(reading.lineMovedOn(null, stamp, false), true);
+    assert.equal(reading.lineMovedOn(stamp.at.toISOString(), stamp, false), false);
+    assert.equal(reading.lineMovedOn("", { ...stamp, how: "approval" }, false), false);
+    assert.deepEqual(reading.lateByGoes([["a", "present"], ["b", "late"], ["c", null], ["d", "absent"]], { a: 15, b: 30, c: 60 }), ["a", "c"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. The route, as each reader
+// ---------------------------------------------------------------------------
+
+describe("2. who saves a line, and what it stores", () => {
+  test("nobody outside the register's own readers saves anything; a view-as session saves nothing", async () => {
+    at(DURING_TUESDAY);
+    for (const who of ["mo", "kai", "lloyd", "nadia", "claudia", "nobody"]) {
+      const refused = await tap(who, "mo", "here", null);
+      assert.equal(refused.status, 403, who);
+    }
+    assert.equal((await tap(null, "mo", "here", null)).status, 401);
+    const viewing = await ask("zach", R.line.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", line: { uid: "mo", answer: "here", seen: null } }, viewAs: true });
+    assert.notEqual(viewing.status, 200, "a view-as session is refused");
+    assert.equal(read(W1), undefined, "nothing was written");
+  });
+
+  test("the facilitator sets Late with how late; the register is stored as an intake's; Here afterwards takes how late away", async () => {
+    at(DURING_TUESDAY);
+    const late = await tap("fern", "mo", "late", null, 30);
+    assert.equal(late.status, 200, JSON.stringify(late.body));
+    assert.deepEqual(late.body.line, { uid: "mo", answer: "late", lateBy: 30, seen: DURING_TUESDAY.toISOString() });
+    let doc = read(W1);
+    assert.deepEqual([doc.shape, doc.records.mo, doc.lateBy.mo, doc.online.mo, doc.setBy.mo.how, doc.markedByUid], [2, "late", 30, false, "facilitator", "fern"]);
+    const here = await tap("fern", "mo", "here", late.body.line.seen);
+    assert.equal(here.status, 200, JSON.stringify(here.body));
+    doc = read(W1);
+    assert.equal(doc.records.mo, "present");
+    assert.equal(Object.hasOwn(doc.lateBy, "mo"), false, "how late is kept beside Late alone");
+    assert.equal((await tap("fern", "mo", "late", null)).status, 400, "Late with no how late is refused");
+    assert.equal((await tap("fern", "mo", "here", here.body.line.seen, 15)).status, 400, "how late beside Here is refused");
+  });
+
+  test("a second tap that did not see the first is refused with the line as it is now, and nothing is written", async () => {
+    at(DURING_TUESDAY);
+    world.db.poke(`courseGroups/${TUESDAYS}`, { facilitatorUids: ["fern", "sana"] });
+    const first = await tap("fern", "gwen", "no-word", null);
+    assert.equal(first.status, 200);
+    const before = JSON.stringify(read(W1));
+    const stale = await tap("sana", "gwen", "here", null);
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.error, "Gwen’s line changed since you opened it. It now says Not here: no word.");
+    assert.deepEqual(stale.body.line, first.body.line);
+    assert.equal(JSON.stringify(read(W1)), before, "nothing was written");
+    const fresh = await tap("sana", "gwen", "told-us", first.body.line.seen);
+    assert.equal(fresh.status, 200, "a second facilitator sets Not here: told us beforehand");
+    assert.equal(read(W1).records.gwen, "excused");
+  });
+
+  test("somebody asked and not yet accepted is no line for a facilitator, and a line for the course's lead", async () => {
+    at(DURING_TUESDAY);
+    const refused = await tap("fern", "jude", "here", null);
+    assert.equal(refused.status, 400);
+    assert.equal(read(W1), undefined);
+    const lead = await tap("tess", "jude", "here", null);
+    assert.equal(lead.status, 200, JSON.stringify(lead.body));
+    assert.equal(read(W1).records.jude, "present");
+  });
+
+  test("somebody given the session takes that session's lines and no other; the lead and an admin take any", async () => {
+    await fourMoreStates({ world, call, courseRoute }, (ms) => mock.timers.setTime(ms));
+    at(DURING_TUESDAY);
+    const given = await tap("iris", "mo", "here", null);
+    assert.equal(given.status, 200, JSON.stringify(given.body));
+    const other = await ask("iris", R.line.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w02", line: { uid: "mo", answer: "here", seen: null } } });
+    assert.equal(other.status, 403);
+    assert.equal((await tap("zach", "gwen", "online", null)).status, 200);
+    assert.equal(read(W1).online.gwen, true);
+  });
+});
+
+describe("3. the note on a line, and who reads it", () => {
+  test("written by the facilitator, read by the lead and an admin, never by a run's track lead; an empty note takes it away", async () => {
+    at(DURING_TUESDAY);
+    const noted = await line("fern", { lineNote: { uid: "mo", text: "Joined after the first discussion." } });
+    assert.equal(noted.status, 200, JSON.stringify(noted.body));
+    assert.equal(read(W1).lineNotes.mo.byUid, "fern");
+    for (const who of ["tess", "zach", "fern"]) {
+      const got = await getRegister(who);
+      assert.equal(got.status, 200, who);
+      assert.equal(got.body.lineNotes?.w01?.mo?.text, "Joined after the first discussion.", who);
+    }
+    const track = await getRegister("rhea");
+    assert.equal(track.status, 200);
+    assert.equal(Object.hasOwn(track.body, "lineNotes"), false, "a run's track lead is sent no note on a line");
+    assert.equal((await line("rhea", { lineNote: { uid: "mo", text: "A note." } })).status, 403);
+    assert.equal((await getRegister("kai")).status, 403, "a facilitator of another group reads nothing of this register");
+    assert.equal((await line("fern", { lineNote: { uid: "mo", text: "x".repeat(501) } })).status, 400);
+    const cleared = await line("fern", { lineNote: { uid: "mo", text: "  " } });
+    assert.equal(cleared.status, 200);
+    assert.equal(Object.hasOwn(read(W1).lineNotes, "mo"), false);
+  });
+});
+
+describe("4. held online for everybody, and everyone else is here", () => {
+  test("switched on, every coming line is online, and every one set after it; off, in the room", async () => {
+    at(DURING_TUESDAY);
+    await tap("fern", "mo", "here", null);
+    assert.equal((await line("fern", { heldOnlineForAll: true })).status, 200);
+    let doc = read(W1);
+    assert.deepEqual([doc.online.mo, doc.heldOnlineForAll.byUid], [true, "fern"]);
+    await tap("fern", "gwen", "left-early", null);
+    assert.equal(read(W1).online.gwen, true);
+    assert.equal((await line("fern", { heldOnlineForAll: false })).status, 200);
+    doc = read(W1);
+    assert.deepEqual([doc.online.mo, doc.online.gwen, doc.heldOnlineForAll], [false, false, null]);
+  });
+
+  test("an intake that holds its sessions online starts its register held online for everybody", async () => {
+    const path = `intakeSettings/${intakeSettingsId(TERM, INTAKE)}`;
+    w.reset({ ...seed(), [path]: { ...(seed()[path] ?? {}), sessionsMode: "online" } });
+    at(DURING_TUESDAY);
+    const before = await getRegister("fern");
+    assert.deepEqual(before.body.heldOnlineForAll, { w01: { at: null } }, "said before the first save");
+    await tap("fern", "mo", "here", null);
+    const doc = read(W1);
+    assert.deepEqual([doc.online.mo, doc.heldOnlineForAll.byUid], [true, "fern"]);
+  });
+
+  test("everyone else is here sets the lines not set, and leaves somebody with a place at a later session that week, whose line says where", async () => {
+    at(DURING_TUESDAY);
+    world.db.poke(`courseEnrolments/${SPRING}__gwen`, { visits: [{ weekNumber: 1, groupId: THURSDAYS, arrangedByUid: "zach", arrangedAt: MONDAY }] });
+    const got = await getRegister("fern");
+    assert.equal(got.status, 200, JSON.stringify(got.body));
+    assert.deepEqual(got.body.shape, { w01: 2 });
+    assert.deepEqual(got.body.elsewhere, { w01: { gwen: { groupName: "Spring Thursdays", dateKey: "2027-02-11" } } });
+    const pressed = await line("fern", { everyoneElse: true });
+    assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+    assert.equal(pressed.body.set, 1);
+    const doc = read(W1);
+    assert.deepEqual(doc.records, { mo: "present" });
+  });
+});
+
+describe("5. Finish waits for every line, and writes the lines that count as set", () => {
+  test("refused while a line is not set; after everyone else is here, finished, with the facilitator who holds a place counted here", async () => {
+    const s = seed();
+    w.reset({ ...s, [`courseEnrolments/${SPRING}__fern`]: { ...s[`courseEnrolments/${SPRING}__mo`], uid: "fern" } });
+    at(DURING_TUESDAY);
+    await tap("fern", "mo", "no-word", null);
+    at(WEDNESDAY);
+    const waiting = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(waiting.status, 409);
+    assert.equal(waiting.body.error, "1 line to set.", "Gwen is not set; Fern runs it and counts as here");
+    const got = await getRegister("fern");
+    assert.deepEqual(got.body.running, { w01: ["fern"] });
+    await tap("fern", "gwen", "here", null);
+    const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(finished.status, 200, JSON.stringify(finished.body));
+    await settle();
+    const doc = read(W1);
+    assert.deepEqual(doc.records, { mo: "absent", gwen: "present", fern: "present" }, "the counted line is written at Finish");
+    assert.ok(doc.pushedAt);
+    assert.equal((await tap("fern", "mo", "here", null)).status, 409, "a finished register changes only by a correction");
+  });
+});
+
+describe("6. corrections carry how late", () => {
+  async function finished() {
+    at(DURING_TUESDAY);
+    await tap("fern", "mo", "here", null);
+    await tap("fern", "gwen", "no-word", null);
+    at(WEDNESDAY);
+    const done = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    await settle();
+  }
+
+  test("the lead corrects a line to Late with how late, and the history row says it", async () => {
+    await finished();
+    const corrected = await ask("tess", R.register.PATCH, { groupId: TUESDAYS }, {
+      body: { weekNumber: 1, marks: [{ uid: "mo", status: "late", lateBy: 15 }], reason: "Mo signed in at a quarter past." },
+    });
+    assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+    assert.deepEqual([read(W1).records.mo, read(W1).lateBy.mo], ["late", 15]);
+    const rows = world.db.paths().filter((path) => path.startsWith("courseAudit/")).map(read).filter((doc) => doc.kind === "attendance-edit");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].after.lateBy, 15);
+    assert.match(rows[0].detail, /about 15 minutes/);
+  });
+
+  test("a facilitator asks for Late with how late, and the lead's approval writes it", async () => {
+    await finished();
+    const asked = await ask("fern", R.correction.POST, { groupId: TUESDAYS }, {
+      body: { weekNumber: 1, uid: "gwen", to: { status: "late", lateBy: 60 }, reason: "Gwen came at the very end." },
+    });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    const id = asked.body.request.id;
+    assert.equal(read(`courseRequests/${id}`).change.to.lateBy, 60);
+    const approved = await ask("tess", R.approve.POST, { requestId: id }, { body: {} });
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    assert.deepEqual([read(W1).records.gwen, read(W1).lateBy.gwen], ["late", 60]);
+  });
+});
+
+describe("7. a register of the older combined form", () => {
+  test("is refused by the line route in one sentence, before its body is read, and nothing is written", async () => {
+    const before = JSON.stringify(w.everything());
+    for (const who of ["zach", "claudia"]) {
+      const refused = await ask(who, R.line.POST, { groupId: B }, { body: {} });
+      assert.deepEqual([refused.status, refused.body.error], [409, "This register is taken the older way."], who);
+    }
+    assert.equal(JSON.stringify(w.everything()), before);
+    const got = await getRegister("zach", B);
+    assert.equal(got.status, 200);
+    for (const key of ["shape", "lateBy", "lineNotes", "heldOnlineForAll", "elsewhere", "running"]) {
+      assert.equal(Object.hasOwn(got.body, key), false, `an older register's answer has no ${key}`);
+    }
+    assert.equal(RUN.agi !== SPRING, true);
+  });
+});

@@ -995,6 +995,7 @@ describe("8. the start a register keeps is read from the group inside the write"
     const WRITERS = {
       "app/api/courses/groups/[groupId]/attendance/route.ts": "the register's marks: sessionInTransaction",
       "app/api/courses/groups/[groupId]/attendance/cover/route.ts": "taking or giving a session: sessionInTransaction",
+      "app/api/courses/groups/[groupId]/attendance/line/route.ts": "one line of an intake's register: sessionInTransaction",
       "app/api/courses/groups/[groupId]/attendance/facilitators/route.ts": "the facilitator record: sessionInTransaction",
       "app/api/courses/groups/[groupId]/session/change/route.ts": "one week's change reads the group as freshSnap in its transaction",
       "lib/courses/regularTime/apply.ts": "a new regular time reads the group as groupSnap in its transaction",

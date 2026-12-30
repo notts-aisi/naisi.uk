@@ -448,7 +448,7 @@ export async function approveRequest(
         session,
         sessions,
         mirrorMembers,
-        wanted: new Map([[fresh.subjectUid, { mark: to.mark, online: to.online }]]),
+        wanted: new Map([[fresh.subjectUid, { mark: to.mark, online: to.online, lateBy: to.lateBy ?? null }]]),
         now,
       });
       // The line must still say what the request says it did: otherwise the

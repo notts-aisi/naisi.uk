@@ -29,6 +29,11 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 import { FACILITATOR_RECORD, attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
+import { INTAKE_REGISTER_SHAPE, ONLINE, SET_BY } from "@/lib/firestore/courseAttendance";
+import { loadRegisterMembers, type RegisterMember } from "@/lib/courses/registerAccess";
+import { setterHow } from "@/lib/courses/registerCover/model";
+import { linesAtFinish, runningUids, rowsDueIn, type PressedLine } from "@/lib/courses/registerLine/reading";
+import { linesToSetWords } from "@/lib/courses/registerLine/words";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import { REGISTER_FOLLOW_UP_TASK_SOURCE } from "@/lib/firestore/courseTasks";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
@@ -211,6 +216,12 @@ async function firstNamesOf(db: Firestore, uids: readonly string[]): Promise<str
 }
 /** A HELD session with not one mark on it. See `isEmptyHeldRegister`. */
 class RegisterEmptyError extends Error {}
+/** A register of an intake's course with lines still to set: how many. */
+class LinesToSetError extends Error {
+  constructor(readonly count: number) {
+    super("lines to set");
+  }
+}
 
 /**
  * One sentence for both "there is no register" and "the register is empty",
@@ -495,7 +506,15 @@ export async function POST(
   if (!preData) {
     return NextResponse.json({ error: EMPTY_REGISTER_MESSAGE }, { status: 400 });
   }
-  if (!preData.pushedAt && isEmptyHeldRegister(preData)) {
+  // A REGISTER OF AN INTAKE'S COURSE (`shape: 2`) finishes once every line
+  // due at the session is set, and writes the lines that count as set with
+  // no mark (`linesAtFinish`); its rows are the presser's, as the register
+  // draws them. Every other register is finished exactly as before.
+  const intakeShape = preData.shape === INTAKE_REGISTER_SHAPE;
+  const lineRows: RegisterMember[] | null = intakeShape && !preData.pushedAt
+    ? (await loadRegisterMembers(db, runId, groupId, { isAdmin, staff: isAdmin || gated.leadsProgramme, role: actor.role })).members
+    : null;
+  if (!preData.pushedAt && isEmptyHeldRegister(preData) && !intakeShape) {
     return NextResponse.json({ error: EMPTY_REGISTER_MESSAGE }, { status: 400 });
   }
   // Whose place the register was taken in, by first name, for the history's
@@ -546,8 +565,16 @@ export async function POST(
       }
       // The empty-held guard, re-read inside the transaction so a note written
       // between the pre-read and here cannot slip an unmarked room past it.
-      if (isEmptyHeldRegister(data)) throw new RegisterEmptyError();
       const stored = normalizeCourseAttendance(snap.id, data);
+      let counted = new Map<string, PressedLine>();
+      if (stored.shape === INTAKE_REGISTER_SHAPE && lineRows && data.held !== false) {
+        const due = rowsDueIn(lineRows, session.weekNumber);
+        const running = runningUids({ rows: due.map((row) => row.uid), facilitatorUids: group.facilitatorUids, facilitatorRecord: stored.facilitatorRecord, cover: stored.cover });
+        const finish = linesAtFinish({ rows: lineRows, weekNumber: session.weekNumber, register: stored, running, heldOnlineForAll: stored.heldOnlineForAll !== null });
+        if (finish.unset.length > 0) throw new LinesToSetError(finish.unset.length);
+        counted = finish.counted;
+      }
+      if (isEmptyHeldRegister(data) && counted.size === 0) throw new RegisterEmptyError();
       // Somebody given the session finishes it only while the grant holds.
       if (onlyGiven && !holdsGivenCover(stored.cover, actor.uid, now)) throw new RegisterNotYoursError();
       // WHETHER EACH FACILITATOR WAS THERE, as Finish knows it: entries it
@@ -578,7 +605,12 @@ export async function POST(
       // register being stamped in THIS transaction gets counted, since a
       // transaction cannot read back its own write.
       const overrides = new Map<string, RegisterOverride>([
-        [session.sessionKey, { pushedAt: now, held: data.held !== false }],
+        [
+          session.sessionKey,
+          counted.size > 0
+            ? { pushedAt: now, held: data.held !== false, marks: new Map([...counted].map(([uid, line]) => [uid, line.mark])), online: new Map([...counted].map(([uid, line]) => [uid, line.online])) }
+            : { pushedAt: now, held: data.held !== false },
+        ],
       ]);
       const plan = await readMirrorPlan(tx, db, {
         runId,
@@ -597,6 +629,14 @@ export async function POST(
           pushedByUid: actor.uid,
           updatedAt: FieldValue.serverTimestamp(),
           ...(Object.keys(presenceWrites).length > 0 ? { [FACILITATOR_RECORD]: presenceWrites } : {}),
+          // The lines Finish counted as set with no mark, written as what they count as.
+          ...(counted.size > 0
+            ? {
+                records: Object.fromEntries([...counted].map(([uid, line]) => [uid, line.mark])),
+                [ONLINE]: Object.fromEntries([...counted].map(([uid, line]) => [uid, line.online])),
+                [SET_BY]: Object.fromEntries([...counted].map(([uid]) => [uid, { byUid: actor.uid, at: now, how: setterHow(gated.facilitates) }])),
+              }
+            : {}),
         },
         { merge: true },
       );
@@ -616,12 +656,15 @@ export async function POST(
         // What the register said, as the group's history shows it: "Finished
         // week 1's register. 3 in the room, 1 absent, 1 excused.", and whose
         // place it was taken in.
-        detail: finishedDetail(session.weekNumber, finishCounts(stored.records, stored.online), stored.cover ? coveringNames : []),
+        detail: finishedDetail(session.weekNumber, finishCounts({ ...stored.records, ...Object.fromEntries([...counted].map(([uid, line]) => [uid, line.mark])) }, { ...stored.online, ...Object.fromEntries([...counted].map(([uid, line]) => [uid, line.online])) }), stored.cover ? coveringNames : []),
         weekId: session.weekId,
         at: FieldValue.serverTimestamp(),
       });
     });
   } catch (err) {
+    if (err instanceof LinesToSetError) {
+      return NextResponse.json({ error: linesToSetWords(err.count) }, { status: 409 });
+    }
     if (err instanceof RegisterMissingError || err instanceof RegisterEmptyError) {
       return NextResponse.json({ error: EMPTY_REGISTER_MESSAGE }, { status: 400 });
     }

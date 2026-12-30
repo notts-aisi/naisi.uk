@@ -304,6 +304,14 @@ const READERS = {
     kinds: ["week"],
     why: "a mark lands only on a row of that week's register (isRowForWeek): a visitor's on the host's for that week, never their own group's, where the line says they are away and a mark for it is refused",
   },
+  "app/api/courses/groups/[groupId]/attendance/line/route.ts": {
+    kinds: ["week"],
+    why: "one line of an intake's register is saved only on a row of that week's register (isRowForWeek): a visitor's on the host's for that week, never their own group's, where the line says they are away and a save for it is refused",
+  },
+  "lib/courses/registerLine/reading.ts": {
+    kinds: ["week"],
+    why: "the lines due at one session of an intake's register (for everyone else is here and Finish) are its rows of that week (isRowForWeek), less anybody at another group's session that week",
+  },
   "features/courses/AttendanceGrid.tsx": {
     kinds: ["week"],
     why: "the register grid draws a row's cells only in the weeks it is a row of that register (isRowForWeek), so a visitor's other weeks and a member's week away are inert and counted in no tally",
@@ -788,6 +796,8 @@ const CALLS_RECORD_HELPER = new RegExp(`(?<!\\bfunction\\s+)\\b(?:${RECORD_HELPE
 const HELPER_READERS = {
   // ── Decides a register, a count or places: moves in a later step ─────────
   "app/api/courses/groups/[groupId]/attendance/route.ts": { kind: "later", why: "a mark lands only on a row of that week's register (isRowForWeek over the row's weeks in the group); moves in a later step, with the register's new answers" },
+  "app/api/courses/groups/[groupId]/attendance/line/route.ts": { kind: "later", why: "one line of an intake's register is saved only on a row of that week's register (isRowForWeek over the row's weeks in the group), as the register's own save; moves in a later step, with the register's new answers" },
+  "lib/courses/registerLine/reading.ts": { kind: "later", why: "the lines due at a session of an intake's register, for everyone else is here and Finish, are its rows of that week (isRowForWeek) not away at another group's session; moves in a later step, with the register's new answers" },
   "features/courses/AttendanceGrid.tsx": { kind: "later", why: "the register grid draws a row's cells, and counts them in its tallies, only in the weeks it is a row of that register (isRowForWeek); moves in a later step, with the register's new answers" },
   "lib/courses/registerAccess.ts": { kind: "later", why: "the whole register's rows (everInGroup, a line a privacy suite pins), each row's weeks in the group (stretchesIn, differsByWeek) and the rows of some weeks (isRowForWeek); a week's rows already ask the rule; the rest moves in a later step" },
   "lib/courses/attendanceMirror.ts": { kind: "later", why: "which other groups' registers the rollup's transaction reads is picked by differsByWeek and groupsOfWeeks before the rule chooses among them (dueSessionsOf); moves in a later step, when the module names the groups a place's weeks need" },

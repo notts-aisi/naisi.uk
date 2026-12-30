@@ -95,6 +95,25 @@ export function answerCame(answer: LineAnswer): boolean {
   return cameBy(storedOf(answer, null, false).mark);
 }
 
+/**
+ * HOW LATE, AS A CORRECTION'S MARKS CARRY IT: `lateBy` on an entry of a
+ * `marks` list, 15, 30 or 60 beside `late` alone. The uids that carry one,
+ * or null for a list where one is not a value it may be. A list with none,
+ * or no list, carries none.
+ */
+export function marksLateBy(raw: unknown): Map<string, LateBy> | null {
+  const out = new Map<string, LateBy>();
+  if (!Array.isArray(raw)) return out;
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const { uid, status, lateBy } = entry as Record<string, unknown>;
+    if (lateBy === undefined || lateBy === null) continue;
+    if (typeof uid !== "string" || status !== "late" || !isLateBy(lateBy)) return null;
+    out.set(uid, lateBy);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // The route's answer: `POST /api/courses/groups/[groupId]/attendance/line`
 // ---------------------------------------------------------------------------

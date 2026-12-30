@@ -1,5 +1,5 @@
-import type { AttendanceStatus } from "./courseAttendance";
-import { ATTENDANCE_STATUSES } from "./courseAttendance";
+import type { AttendanceStatus, LateBy } from "./courseAttendance";
+import { ATTENDANCE_STATUSES, LATE_BY_MINUTES } from "./courseAttendance";
 
 /**
  * `courseRequests/{autoId}`: ONE RECORD OF EVERY KIND OF REQUEST somebody on
@@ -62,8 +62,13 @@ export type CourseRequestStatus = "waiting" | "approved" | "declined" | "withdra
 
 export const COURSE_REQUEST_STATUSES: readonly CourseRequestStatus[] = ["waiting", "approved", "declined", "withdrawn"];
 
-/** One line of a register as a request names it: the mark, and online or in the room beside a mark that says they came. */
-export type RequestLine = { mark: AttendanceStatus | null; online: boolean };
+/**
+ * One line of a register as a request names it: the mark, and online or in
+ * the room beside a mark that says they came; and how late beside Late, on a
+ * register of an intake's course (absent on every request stored before it,
+ * and on every other register's).
+ */
+export type RequestLine = { mark: AttendanceStatus | null; online: boolean; lateBy?: LateBy };
 
 /** A register correction's own payload: what the line says now, and what it should say. */
 export type RegisterCorrectionChange = { from: RequestLine; to: RequestLine };
@@ -145,7 +150,8 @@ const WEEK_ID = /^w\d{2}$/;
 function lineOf(v: unknown): RequestLine {
   const raw = (v && typeof v === "object" ? v : {}) as Raw;
   const mark = ATTENDANCE_STATUSES.includes(raw.mark as AttendanceStatus) ? (raw.mark as AttendanceStatus) : null;
-  return { mark, online: raw.online === true };
+  const lateBy = mark === "late" && LATE_BY_MINUTES.includes(raw.lateBy as LateBy) ? (raw.lateBy as LateBy) : null;
+  return { mark, online: raw.online === true, ...(lateBy ? { lateBy } : {}) };
 }
 
 function historyOf(v: unknown): CourseRequestHistoryEntry[] {

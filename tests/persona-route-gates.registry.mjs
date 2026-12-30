@@ -2964,6 +2964,20 @@ export const ROUTES = {
         // offer only excused and the marks that say the person came. Never
         // who decided anything (tests/course-register-cover.test.mjs).
         "excusalStands",
+        // A register of an intake's course (`shape: 2`), and only while a
+        // column is one: the kind of each such column, how late beside each
+        // Late line, the notes on lines (to their readers alone, `readsLineNotes`:
+        // the group's facilitators, somebody given the session, the course's lead
+        // and admins; the key is absent for anybody else), held online for
+        // everybody, who has a place at a later session that week, and who runs
+        // the session. Rows only; nobody else's, and absent from the answer about
+        // any other register (tests/course-register-line.test.mjs).
+        "shape",
+        "lateBy",
+        "lineNotes",
+        "heldOnlineForAll",
+        "elsewhere",
+        "running",
       ],
       why:
         "The register gate (gateGroupRegisterRead) collapses missing, archived and not-yours onto " +
@@ -2980,6 +2994,24 @@ export const ROUTES = {
       why:
         "The register gate collapses missing, archived and not-yours onto one 403 for a " +
         "non-admin; an admin is told the group is missing.",
+    },
+  },
+  // ---- One line of a register of an intake's course ------------------------
+  "/api/courses/groups/[groupId]/attendance/line": {
+    POST: {
+      expect: adminOnly(404),
+      // One of four saves, each answering its own key beside `ok` and
+      // `sessionKey`: the line as it now stands (`line`: its answer, how late
+      // and its stamp), the note on a line (`lineNote`, to its readers alone),
+      // whether it is held online for everybody (`heldOnlineForAll`), or how
+      // many lines everyone else is here set and when (`set`, `at`). A save
+      // whose line moved on answers 409 with `line` beside the sentence. Each
+      // is about the register the caller takes, rows only; nobody else's
+      // (tests/course-register-line.test.mjs).
+      fields: ["ok", "sessionKey", "line", "lineNote", "heldOnlineForAll", "set", "at"],
+      why:
+        "View-as first, then the register's own gate, which collapses missing, archived and not-yours onto one " +
+        "403 for a non-admin and tells an admin the group is missing, before the body is read.",
     },
   },
   "/api/courses/groups/[groupId]/attendance/push": {
@@ -8455,6 +8487,13 @@ export const REAL_ROUTES = {
   },
   "/api/courses/groups/[groupId]/attendance/push": {
     POST: registerTakers("Finishing a register", c(400, "Admitted, then the body is checked: an empty one says no week.")),
+  },
+  // ---- One line of a register of an intake's course ------------------------
+  "/api/courses/groups/[groupId]/attendance/line": {
+    POST: registerTakers(
+      "Saving one line of a register",
+      c(409, "Admitted, then the run is read: no intake names it (a course of the combined form), so its register is taken the older way and the save is refused in one sentence before the body is read."),
+    ),
   },
   "/api/courses/groups/[groupId]/attendance/cover": {
     POST: {
