@@ -146,7 +146,9 @@ export type PressedLine = { mark: "present"; online: boolean };
  * not set, and the lines that count as set without a mark written as what
  * they count as. Online when the register is held online for everybody, or
  * when the person said on the site they are joining online. Somebody with a
- * place at another session this week is never one of them.
+ * place at another session this week is never one of them, and nor is
+ * anybody in `leaves`: the group's facilitators the register records as not
+ * there, as the press leaves the record. Their line stays to set.
  */
 export function everyoneElseLines(input: {
   rows: readonly DueRow[];
@@ -155,9 +157,11 @@ export function everyoneElseLines(input: {
   register: Pick<CourseAttendanceDoc, "records" | "online" | "excusedInAdvance" | "onlineSaid"> | null;
   running: ReadonlySet<string>;
   heldOnlineForAll: boolean;
+  leaves?: ReadonlySet<string>;
 }): Map<string, PressedLine> {
   const lines = new Map<string, PressedLine>();
   for (const row of rowsDueIn(input.rows, input.weekNumber, input.dueHere)) {
+    if (input.leaves?.has(row.uid)) continue;
     const facts = lineFactsOf(input.register, row.uid, input.running);
     if (facts.mark !== null) continue;
     lines.set(row.uid, countedWrite(facts, input.heldOnlineForAll) ?? { mark: "present", online: input.heldOnlineForAll || facts.saidOnline });

@@ -351,6 +351,40 @@ describe("5. Finish waits for every line, and writes the lines that count as set
     assert.equal(read(W1).records.fern, "present", "ticked here, Fern is counted here");
   });
 
+  test("everyone else is here, pressed by the person given the session, leaves the line of a facilitator recorded not there: it stays to set, the register counts it, and Finish waits for it", async () => {
+    const s = seed();
+    w.reset({ ...s, [`courseEnrolments/${SPRING}__fern`]: { ...s[`courseEnrolments/${SPRING}__mo`], uid: "fern" } });
+    await fourMoreStates({ world, call, courseRoute }, (ms) => mock.timers.setTime(ms));
+    at(DURING_TUESDAY);
+    assert.equal(read(W1).facilitatorRecord.fern.state, "not-there", "giving the session recorded Fern not there");
+    const pressed = await line("iris", { everyoneElse: true });
+    assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+    const doc = read(W1);
+    assert.equal(Object.hasOwn(doc.records, "fern"), false, "Fern's own line is not set to Here");
+    assert.deepEqual([doc.records.mo, doc.records.gwen], ["present", "present"]);
+    const got = await getRegister("iris");
+    assert.equal((got.body.running?.w01 ?? []).includes("fern"), false, "the register counts Fern's line as one to set");
+    // Finished while the session is still theirs.
+    const waiting = await ask("iris", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.deepEqual([waiting.status, waiting.body.error], [409, "1 line to set."]);
+    await tap("iris", "fern", "no-word", null);
+    const finished = await ask("iris", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(finished.status, 200, JSON.stringify(finished.body));
+    await settle();
+  });
+
+  test("everyone else is here, pressed by the lead on a register no facilitator has started, records the facilitator not there and leaves their line", async () => {
+    const s = seed();
+    w.reset({ ...s, [`courseEnrolments/${SPRING}__fern`]: { ...s[`courseEnrolments/${SPRING}__mo`], uid: "fern" } });
+    at(DURING_TUESDAY);
+    const pressed = await line("tess", { everyoneElse: true });
+    assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+    const doc = read(W1);
+    assert.equal(doc.facilitatorRecord.fern.state, "not-there", "the press takes the register in Fern's place");
+    assert.equal(Object.hasOwn(doc.records, "fern"), false, "and leaves Fern's own line to set");
+    assert.equal(doc.records.mo, "present");
+  });
+
   test("a Finish refused for lines to set uses up none of the presses an hour allows", async () => {
     at(DURING_TUESDAY);
     await tap("fern", "mo", "here", null);

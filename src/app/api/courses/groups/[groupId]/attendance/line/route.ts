@@ -40,6 +40,7 @@ import {
   registerIsTaken,
   type AttendanceStatus,
   type CourseAttendanceDoc,
+  type FacilitatorPresence,
   type LateBy,
 } from "@/lib/firestore/courseAttendance";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
@@ -81,7 +82,9 @@ import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
  * `POST { sessionKey, everyoneElse: true }`: Here on every line due at the
  * session that is not set, and the lines that count as set with no mark
  * written as what they count as; never somebody with a place at another
- * session that week. Its answer says how many lines it set.
+ * session that week, and never one of the group's own facilitators whom the
+ * register records as not there, this press's own record included. Its
+ * answer says how many lines it set.
  *
  * ── WHO ──────────────────────────────────────────────────────────────────
  * The register's own gate (`gateGroupRegister`): the group's live
@@ -469,14 +472,27 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
           if (cameBy(mark)) online[uid] = wanted.on;
         }
       } else {
+        // Whether each of the group's facilitators was there, as this press
+        // leaves the record: a press that takes the register in their place
+        // during the session records every one with no entry not there, in
+        // the same write (asked as "would take it", before the lines are
+        // chosen). The line of one recorded not there is left to set, and
+        // Finish waits for it.
+        const wouldCover =
+          !facilitates &&
+          !sessionHasEnded(fresh.endsAt, now) &&
+          saveTakesCover({ changedLines: 1, cover: stored.cover, markedByUid: stored.markedByUid, setBy: stored.setBy, facilitatorUids: group.facilitatorUids });
+        const recordAfter: Record<string, Pick<FacilitatorPresence, "state">> = { ...stored.facilitatorRecord };
+        if (wouldCover) for (const facilitator of coverable) recordAfter[facilitator.uid] ??= { state: "not-there" };
         const due = rowsDueIn(members, session.weekNumber, dueHere);
         const running = runningUids({
           rows: due.map((row) => row.uid),
           facilitatorUids: group.facilitatorUids,
-          facilitatorRecord: stored.facilitatorRecord,
+          facilitatorRecord: recordAfter,
           cover: stored.cover,
         });
-        const lines = everyoneElseLines({ rows: members, weekNumber: session.weekNumber, dueHere, register: stored, running, heldOnlineForAll: heldAfter });
+        const notThere = new Set(group.facilitatorUids.filter((uid) => recordAfter[uid]?.state === "not-there"));
+        const lines = everyoneElseLines({ rows: members, weekNumber: session.weekNumber, dueHere, register: stored, running, heldOnlineForAll: heldAfter, leaves: notThere });
         for (const [uid, line] of lines) writeLine(uid, line.mark, line.online, null);
       }
 
