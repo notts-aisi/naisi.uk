@@ -442,6 +442,20 @@ describe("1. the campus planner", () => {
     assert.deepEqual(leftLine([group("a", 3, "10:00", UP, { count: 3 })], [person("gus", afternoons, UP, "", "")]), ["Place Gus Penn, who is free at no time a group meets."]);
   });
 
+  test("\"free at no time a group meets\" counts the new groups the suggestion makes: never said under a new group at a time they are free", () => {
+    // The run's one group meets on Saturday mornings; three of Jubilee's own start a new group on Wednesdays at 2pm.
+    const wednesday = { 3: [["14:00", "16:00"]] };
+    const people = [person("ada", wednesday, JU), person("bo", wednesday, JU), person("cy", wednesday, JU), person("lu", EVERY_WEEKDAY, UP, "", "")];
+    const groups = [group("s", 6, "10:00", JU)];
+    const planned = plan(groups, people);
+    const view = shown(planned, people, groups);
+    const made = view.tables.flatMap((table) => table.rows).find((row) => row.when.startsWith("New group"));
+    assert.equal(made?.when, "New group, Wednesdays, 2pm to 4pm", JSON.stringify(view.tables));
+    assert.deepEqual(planned.leftOut, [{ uid: "lu", reason: "nothing-fits" }]);
+    // Free when the new group meets, at a campus they are counted out of: not "free at no time"; the board's own words.
+    assert.deepEqual(view.couldnt.map((each) => each.text), ["Place Lu Shaw. No group fits.", "Find a room for Group N."]);
+  });
+
   test("nothing to suggest: \"Everybody is placed\" only when everybody is; somebody held back and not placed, nobody left to place", () => {
     const groups = [group("a", 1, "10:00", UP, { count: 1, memberUids: ["kit"] })];
     const kit = member("kit", "a", { 1: [["10:00", "12:00"]] }, UP);

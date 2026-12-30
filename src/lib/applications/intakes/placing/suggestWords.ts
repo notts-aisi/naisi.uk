@@ -149,7 +149,7 @@ export function placeOnlyWords(name: string): string {
 /**
  * Why somebody is not placed, said after "who is": from what Worth knowing says of their week, where it says
  * anything. "free at no time a group meets" only when that is so (`freeAtNoGroupTime`: groups with a time exist, and
- * not a minute of any of them is in their week). Null when none of these is the reason: the dialog then says the
+ * not a minute of any of them is in their week, the new groups the suggestion makes among them). Null when none of these is the reason: the dialog then says the
  * board's own words for them (`noGroupFitsWords` only where Worth knowing says "No group fits").
  */
 export function whoIsWords(input: { noWeek: boolean; summary: string | null; mainCampus: boolean; freeAtNoGroupTime: boolean }): string | null {

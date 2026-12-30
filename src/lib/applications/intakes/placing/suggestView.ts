@@ -152,6 +152,8 @@ export function suggestViewOf(input: {
   const notPlaced = input.people.filter((person) => !person.placed && !person.heldBack).length;
   const everybodyPlaced = input.people.length > 0 && placedBefore === input.people.length;
   const timedGroups = input.groups.filter((group) => hasSessionTime(group.session));
+  // Every weekly time a group meets once the suggestion is used: the run's groups with a time, and the new groups it makes.
+  const meetTimes = [...timedGroups.map((group) => group.session), ...plan.groups.filter((group) => group.id === null && group.adds.length > 0).map((group) => group.session)];
 
   function rowOf(group: SuggestedGroup): SuggestRow {
     const weekend = isWeekendDay(group.session.weekday);
@@ -232,7 +234,8 @@ export function suggestViewOf(input: {
    *  2. the board's "Place in" names a group for them (a group with no campus set, an empty one too few could start,
    *     one that meets when their group on another course does): that group, and what placing them in it asks;
    *  3. every group they are free for is at a campus they said they cannot get to (`whyNoGroupOf`, Send groups' own);
-   *  4. what Worth knowing says of their week, or that they are free at no time a group meets, when that is so;
+   *  4. what Worth knowing says of their week, or that they are free at no time a group meets, when that is so of
+   *     every group once the suggestion is used (the new groups it makes included);
    *  5. "No group fits" only where the board's Worth knowing says it; with nothing the board says, their name alone.
    */
   function leftWords(uid: string, name: string, noWeek: boolean): string {
@@ -250,14 +253,14 @@ export function suggestViewOf(input: {
             input.grid,
           )
         : null;
-    // Free at no time a group meets only when not a minute of any group's time is in their week.
+    // Free at no time a group meets only when not a minute of any group's time is in their week, the new ones included.
     const week = person?.week;
-    const freeWhenOneMeets = week !== undefined && timedGroups.some((group) => timeShareOf(week, group.session).kind !== "none");
+    const freeWhenOneMeets = week !== undefined && meetTimes.some((session) => timeShareOf(week, session).kind !== "none");
     const why = whoIsWords({
       noWeek,
       summary,
       mainCampus: person?.campuses.mainCampus != null,
-      freeAtNoGroupTime: timedGroups.length > 0 && !freeWhenOneMeets,
+      freeAtNoGroupTime: meetTimes.length > 0 && !freeWhenOneMeets,
     });
     if (why !== null) return placeWords(name, why);
     const worth = onBoard?.worth?.text ?? "";
