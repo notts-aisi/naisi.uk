@@ -102,7 +102,7 @@ export const PANEL_WORDS = {
   guidance: "What a strong answer does",
   wordsAtLeast: "Words, at least",
   wordsAtMost: "Words, at most",
-  wordsHint: "Leave both empty for no word range. On a course an intake names, either one may be left empty.",
+  wordsHint: "Leave both empty for no word range. On a course that takes its own applications, either one may be left empty.",
   boxes: (labels: readonly string[]) => `Written in boxes: ${labels.join(", ")}. Its boxes are changed by pasting the week.`,
   due: "Due",
   /** Why the due rule cannot change: the route's own reason, with the count. */

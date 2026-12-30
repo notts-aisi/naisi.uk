@@ -20,6 +20,7 @@ import { firstWeekMet } from "@/lib/courses/olderEditor/weekInUse";
 import { COPY_CANT_REPLACE, weekStaysPublishedWords } from "@/lib/courses/olderEditor/words";
 import { isAddressableId } from "@/lib/addressableId";
 import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
+import { copiedWeeksWordRefusal } from "@/lib/courses/wordRuleOfRun";
 
 /**
  * Copy-forward: clone one run's `weeks` subcollection into another run of the
@@ -217,7 +218,7 @@ export async function POST(
 
   const pending: WeekWrite[] = [];
   /** Each week the copy writes, by its number, with its guide. */
-  const copied: { weekNumber: number; guideBlocks: CourseWeekDoc["guideBlocks"] }[] = [];
+  const copied: { weekNumber: number; guideBlocks: CourseWeekDoc["guideBlocks"]; blocks?: CourseWeekDoc["blocks"] }[] = [];
   let skipped = 0;
 
   for (const docSnap of sourceWeeks.docs) {
@@ -236,7 +237,7 @@ export async function POST(
       Math.max(1, Math.floor(rawNumber) || 1),
     );
 
-    copied.push({ weekNumber, guideBlocks: week.guideBlocks });
+    copied.push({ weekNumber, guideBlocks: week.guideBlocks, blocks: week.blocks });
     pending.push({
       ref: targetWeeks.doc(docSnap.id),
       data: {
@@ -266,6 +267,10 @@ export async function POST(
   // copied, nor is any other: the line names the week and the part.
   const tooLong = weekGuidesRefusal(copied);
   if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
+  // Nor is any week onto a course of the older combined form that carries a range with one end alone or a task's
+  // fewest, which such a course never holds: refused, never dropped, naming the week and the part.
+  const notHere = await copiedWeeksWordRefusal(db, runId, copied);
+  if (notHere) return NextResponse.json({ error: notHere }, { status: 400 });
 
   // With `overwrite`, the copy may replace weeks the run already has, so it
   // runs in one transaction with its writes: the run's weeks are read again

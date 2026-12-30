@@ -1898,7 +1898,7 @@ export function weekBlocksProblems(blocks: readonly WeekBlock[]): string[] {
 /** After a place: the words the in-place editor refused a range with one end in, before one end could be left out. */
 const BOTH_ENDS_OR_NONE = "a word range is two whole numbers, at least and at most, or none.";
 /** After a place: a task's fewest, on a course that does not hold one. */
-const NO_FEWEST_HERE = "only a course an intake names holds a short answer’s fewest words, so leave them out here.";
+const NO_FEWEST_HERE = "only a course that takes its own applications holds a short answer’s fewest words, so leave them out here.";
 
 /**
  * WHAT A COURSE NO INTAKE NAMES REFUSES (a combined form's course, and one
@@ -1906,19 +1906,25 @@ const NO_FEWEST_HERE = "only a course an intake names holds a short answer’s f
  * task's short answer's fewest words. Such a course holds neither (its rule
  * in `wordRule.ts`: under a fewest stops nothing there, and a range is drawn
  * with both ends or none), so neither may be set there, as a range with one
- * end could not be before an end could be left out. The paste, the in-place
- * panel, the week editor's Save and a restore refuse what this lists, through
- * `courseWordProblems` on the server, which reads the course's rule only when
- * there is something listed. Each in a sentence after its place, as
- * `weekBlocksProblems` words one; `[]` for blocks with neither.
+ * end could not be before an end could be left out. The paste (a run's week
+ * and a group's own copy), the in-place panel, the week editor's Save and a
+ * restore refuse what this lists, through `courseWordProblems` on the server,
+ * and a copy of whole weeks onto a run through `copiedWeeksWordRefusal`; each
+ * reads the course's rule only when there is something listed. Each in a
+ * sentence after its place, as `weekBlocksProblems` words one, the place
+ * followed by its week where one is given (a copy of whole weeks); `[]` for
+ * blocks with neither. Staff are told the kind of course in the interface's
+ * own words: a course that takes its own applications.
  */
-export function combinedCourseWordProblems(blocks: readonly WeekBlock[]): string[] {
+export function combinedCourseWordProblems(blocks: readonly WeekBlock[], weekNumber: number | null = null): string[] {
   const out: string[] = [];
+  // A copy of whole weeks names the week too: "Part 4’s written answer of week 3".
+  const where = (block: WeekBlock, partNumber: number | null) => `${placeOf(block, partNumber)}${weekNumber !== null ? ` of week ${weekNumber}` : ""}`;
   const check = (block: WeekBlock, partNumber: number | null) => {
     if (block.type === "writtenAnswer" && block.words && (block.words.min === null || block.words.max === null)) {
-      out.push(`${placeOf(block, partNumber)}: ${BOTH_ENDS_OR_NONE}`);
+      out.push(`${where(block, partNumber)}: ${BOTH_ENDS_OR_NONE}`);
     }
-    if (block.type === "task" && block.answerFewest != null) out.push(`${placeOf(block, partNumber)}: ${NO_FEWEST_HERE}`);
+    if (block.type === "task" && block.answerFewest != null) out.push(`${where(block, partNumber)}: ${NO_FEWEST_HERE}`);
   };
   let partNumber = 0;
   for (const block of blocks) {
@@ -1930,4 +1936,13 @@ export function combinedCourseWordProblems(blocks: readonly WeekBlock[]): string
     for (const child of block.blocks) check(child, partNumber);
   }
   return out;
+}
+
+/** The first thing a course no intake names refuses among whole weeks a copy brings, named by its week; null for none. */
+export function copiedWeeksWordProblem(weeks: readonly { weekNumber: number; blocks?: readonly WeekBlock[] | null }[]): string | null {
+  for (const week of weeks) {
+    const found = combinedCourseWordProblems(week.blocks ?? [], week.weekNumber);
+    if (found.length > 0) return found[0];
+  }
+  return null;
 }
