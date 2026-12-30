@@ -19,6 +19,8 @@ const { origin } = target();
 const WAIT = 30_000;
 const WEEKS = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.policy}/weeks`;
 const EDITOR = `/edit/${RUN.policy}/weeks/w01`;
+/** The week's lock, taken by the page once it is live: the sign that typing reaches the page and not the server's first drawing. */
+const LOCK = `/api/courses/runs/${RUN.policy}/weeks/w01/lock`;
 const WEEK_PATH = `courseRuns/${RUN.policy}/weeks/w01`;
 const SECTION = "Two short readings";
 const RETITLED = "Two short readings, slowly";
@@ -74,8 +76,10 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
 
     await step(STEPS.editor[0], async () => {
       await page.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
+      const taken = page.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
       await page.getByRole("link", { name: "Edit week 1", exact: true }).click();
       await page.waitForURL((url) => url.pathname === EDITOR, { timeout: WAIT });
+      assert.equal((await taken).status(), 200, "the page takes the week as it opens");
       await sectionTitle(page).waitFor({ timeout: WAIT });
       assert.equal(await sectionTitle(page).inputValue(), SECTION);
       await page.getByRole("navigation", { name: "What is in week 1" }).waitFor({ timeout: WAIT });
