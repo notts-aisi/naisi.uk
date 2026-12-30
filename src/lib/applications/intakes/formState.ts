@@ -109,7 +109,11 @@ export function bodyOfForm(state: IntakeFormState, from: IntakeFormState | null)
     }
   }
   if (changed("joinMode")) body.joinMode = state.joinMode;
-  if (changed("leadUid") && (state.leadUid !== "" || from !== null)) body.leadUid = state.leadUid || null;
+  if (changed("leadUid") && (state.leadUid !== "" || from !== null)) {
+    body.leadUid = state.leadUid || null;
+    // Editing a course already on the term: the lead the form showed goes too, so the writer refuses a stale form.
+    if (from !== null) body.wasLead = from.leadUid || null;
+  }
   return { ok: true, body };
 }
 

@@ -196,7 +196,8 @@ export default function WhoSection({ view, idPrefix }: { view: SetUpView; idPref
             type="button"
             size="sm"
             onClick={async () => {
-              if (await lead.save({ leadUid: leadPick || null })) setChoosingLead(false);
+              // The lead this page shows goes too: the writer refuses if somebody has changed it since.
+              if (await lead.save({ leadUid: leadPick || null, wasLead: view.lead?.uid ?? null })) setChoosingLead(false);
             }}
             disabled={busy || leadPick === (view.lead?.uid ?? "")}
           >

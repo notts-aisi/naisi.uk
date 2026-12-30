@@ -63,7 +63,7 @@ import {
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "./normalise";
 import { confirmationTestIsCurrent } from "./confirmationTest";
 import { copyOfFormSetData } from "./formNormalise";
-import { ADMIN_ONLY_KEYS, APPLY_BY_AFTER_OPEN, NOT_ALONGSIDE, TOO_MANY_LEADS, type AddCourse, type IntakeChange, type NewTerm } from "./parse";
+import { ADMIN_ONLY_KEYS, APPLY_BY_AFTER_OPEN, LEAD_CHANGED_SINCE, NOT_ALONGSIDE, TOO_MANY_LEADS, type AddCourse, type IntakeChange, type NewTerm } from "./parse";
 import { readTerm, termStartKey, type TermRead } from "./view";
 import { termRefusesWrites } from "./writable";
 
@@ -975,6 +975,12 @@ export async function updateIntake(
       const run = runRef && runData && runData.destroying !== true ? normalizeCourseRun(runRef.id, runData) : null;
       const why = options.onlyIf({ entry, settings, settingsData: settingsSnap.exists ? settingsSnap.data() : undefined, run });
       if (why) return refuse(409, why);
+    }
+
+    // A change of the lead carries the lead its page showed (`wasLead`): when that is no longer the stored lead, the
+    // page is out of date, and nothing is written, so it never replaces or clears a lead it did not show.
+    if (change.leadUid !== undefined && change.wasLead !== undefined && (entry.leadUid ?? null) !== change.wasLead) {
+      return refuse(409, LEAD_CHANGED_SINCE);
     }
 
     // THE LEADS AFTER THIS SAVE: the lead, then the co-leads, never the lead again among them. A request changes ONE
