@@ -1,21 +1,50 @@
 /**
  * Version 25 of the Privacy Policy: version 24 with one sentence taken out of
  * "Conduct", the one that said we would tell somebody when a decision went
- * against them because of a concern and that they could reply; and "What's
- * changed in version 25" at the top, with version 24's, version 23's,
- * version 22's, version 21's, version 20's, version 19's, version 18's and
- * version 17's own lines kept under it and dated. Every other word is
- * version 24's.
+ * against them because of a concern and that they could reply, and one added
+ * at the end of its first paragraph; sentences added or rewritten in
+ * "Applying to a programme", "Taking part in a programme", "Your work",
+ * "Surveys and check-ins" and "How long we keep it"; and "What's changed in
+ * version 25" at the top, with version 24's, version 23's, version 22's,
+ * version 21's, version 20's, version 19's, version 18's and version 17's own
+ * lines kept under it and dated. Every other word is version 24's.
  *
- * What changed from v24, in code terms: a conduct record is a note for admins
- * and nothing more. Admins add to it and read it through the routes under
- * `src/app/api/admin/members/[uid]/conduct-flag/`, and each opening is
- * recorded. Nothing tells a person when a concern on it counted in a
- * decision, and there is no way to reply to one on the site, so the policy no
- * longer says either. The sentence after it stays: a conduct record is
- * personal data about its subject, and they can ask us for it (an admin
- * answers that by hand). The list of every change is the `V25_CHANGES` list
- * in `tests/privacy-policy.test.mjs`.
+ * What changed from v24, in code terms:
+ *
+ *  - A conduct record is a note for admins and nothing more. Admins add to it
+ *    and read it through the routes under
+ *    `src/app/api/admin/members/[uid]/conduct-flag/`, and each opening is
+ *    recorded. Nothing tells a person when a concern on it counted in a
+ *    decision, and there is no way to reply to one on the site, so the policy
+ *    no longer says either. The sentence after it stays: a conduct record is
+ *    personal data about its subject, and they can ask us for it (an admin
+ *    answers that by hand). What a flag says (Prioritise, Deprioritise, For
+ *    the record: `src/lib/firestore/memberConductFlags.ts`) can count for or
+ *    against somebody when admins choose people, and a Deprioritise flag only
+ *    sends a decision to an admin (`decide/adminFirst.ts`), so "Conduct" now
+ *    says so, and the logs name each opening of a conduct record.
+ *  - An admin or an intake's lead can give somebody a place by hand
+ *    (`src/lib/applications/intakes/byHand/`), with who and when on the
+ *    person's own record, an email if they choose, the one answer "I can't
+ *    make it", and a link to make an account sent to an address they type.
+ *    Being given a place approves a waiting account as an offer does.
+ *  - On a course from Spring 2027: the campuses kept with when somebody is
+ *    free, and the asks to check them (`availability/model.ts`,
+ *    `courseFreeAsks.ts`, `courseElsewhereAsks.ts`); a place held alongside
+ *    another (`intakes/heldAlongside.ts`); reminding, more time and
+ *    withdrawing an unanswered offer, by an admin or the course's lead
+ *    (`intakes/decide/`, `offerReminders.ts`).
+ *  - Taking somebody off, or recording that they left, keeps who, when and,
+ *    on an intake's course, the team's reason, read by the course's lead and
+ *    admins (the remove route, `takeOff/intake.ts`), and its email may carry
+ *    the leaving survey's link (`takeOff/send.ts`). A reason given when a
+ *    place is given back before the course begins is kept on the person's
+ *    application, which on a combined form its reviewers read too.
+ *  - A written answer whose way of being answered changed keeps what was
+ *    written as an earlier version (`weekWork/versions.ts`, `shape`).
+ *
+ * The list of every change is the `V25_CHANGES` list in
+ * `tests/privacy-policy.test.mjs`.
  *
  * It takes back something the policy said a person would be told, so Home
  * says the policy changed for a week from this version's date: it carries
@@ -97,7 +126,25 @@ export default function PrivacyContentV25({
               say that we&apos;ll tell you if a decision goes against you
               because of a concern on your conduct record, or that you can
               reply to one. Your conduct record is still personal data about
-              you, and you can still ask us for it.
+              you, and you can still ask us for it. We now say that admins may
+              take what is on your conduct record into account when they
+              choose people for something, and that it can count for you as
+              well as against you. We now say that an admin or a
+              programme&apos;s lead may give you a place without an
+              application, that we record who did it and when, and that if
+              you have no account yet they may ask us to email you a link to
+              make one. On courses from Spring 2027, we now say that you may
+              hold a place on two courses taken alongside each other; that a
+              course&apos;s lead, as well as an admin, may remind you about an
+              offer you haven&apos;t answered, give you more time or withdraw
+              it, and what we record when they do; and that we keep which
+              campuses you can get to. We now say that we may record why we
+              took somebody off a programme, and who reads it, and that the
+              email telling them may carry the leaving survey&apos;s link;
+              where a reason for giving a place back before a programme
+              begins is kept; and that we may keep what you had written when
+              the people running a programme change how a question is
+              answered.
             </p>
             <p>
               <strong>What changed in version 24, on 10 December 2026:</strong> From Spring
@@ -473,8 +520,8 @@ export default function PrivacyContentV25({
               <p>
                 <strong>Your account while you apply.</strong> You can apply
                 while your request to join is waiting, and send once your
-                university address is confirmed. Being offered a place
-                also approves your account if your university email is
+                university address is confirmed. Being offered a place, or
+                given one, also approves your account if your university email is
                 confirmed. Otherwise an admin approves it. We record when, and
                 who approved it.
               </p>
@@ -500,7 +547,13 @@ export default function PrivacyContentV25({
                 one course in a term, we keep the order you put them in. When
                 you are free is kept on your profile, as a usual week with any
                 changes you make week by week, and you can change it at any
-                time. What you tell us about access is kept apart, once a term,
+                time. With it we keep your main campus, the other campuses you
+                can get to on weekdays, the campuses you can get to at
+                weekends, and when you last told us your week is still right.
+                If you hold a place, an admin or the course’s lead may email
+                you to ask you to check when you are free and where you can get
+                to, and we keep how many times we have asked and when, so we
+                don’t ask too often. What you tell us about access is kept apart, once a term,
                 exactly as described above.
               </p>
               <p>
@@ -537,8 +590,9 @@ export default function PrivacyContentV25({
                 the Students’ Union recognises) read your name and what you
                 sent, without your email addresses. Before you send, admins and
                 the course’s lead can see that you have started, with your name
-                and address, and not what you have written. When you are free
-                is read by the admins and the course’s lead who place people
+                and address, and not what you have written. When you are free,
+                and where you can get to, is read by the admins and the
+                course’s lead who place people
                 into groups. Nobody reads or decides their own application.
               </p>
               <p>
@@ -558,9 +612,15 @@ export default function PrivacyContentV25({
                 time. What we send is shown on your application’s page and
                 emailed to your account’s address whatever your notification
                 settings, because it answers your application. You hold one
-                place a term unless an admin offers you a second. An admin can
-                change a decision that has been sent, and writes to you when
-                they do.
+                place a term unless an admin offers you a second, or the course
+                is one you can take alongside another, when you may hold a
+                place on both. An admin can change a decision that has been
+                sent, and writes to you when they do. If you haven’t answered
+                an offer, an admin or the course’s lead may remind you about
+                it, give you more time to answer, or withdraw it and write to
+                you to say so. We record who did each and when, and the reason
+                for withdrawing an offer, which admins and the course’s lead
+                read.
               </p>
               <p>
                 <strong>Your answer.</strong> When you tell us you are coming,
@@ -591,6 +651,12 @@ export default function PrivacyContentV25({
               <p>
                 <strong>Your place and your group.</strong> We record your
                 place, your group, when you were told it and any later move.
+                An admin or the programme&apos;s lead may also give you a place
+                without an application, and we record who did it and when. We
+                may email you to say so, and you can tell us if you can&apos;t
+                take it. If you don&apos;t have an account yet, they may ask us
+                to email you a link to make one, at an address they give us,
+                and we keep that email in our log of the emails we send.
                 Groups are made from the times people gave, and a person places
                 everybody.
               </p>
@@ -730,12 +796,16 @@ export default function PrivacyContentV25({
                 <strong>Leaving.</strong> If you leave, we record that you left
                 and when, and you leave your group at once. A reason you give is
                 read by admins and the programme&apos;s lead only, and is kept
-                with your place, not your application. The register keeps what
+                with your place, or, if you give your place back before the
+                programme begins, with your application, where the people who
+                read it can see it. The register keeps what
                 it said about you up to then, with the day you left, and what
                 you wrote stays in our records for the lead and admins. If we
-                take you off a programme, we record who did it and when, and we
-                may email you and your group&apos;s facilitators to say your
-                place has ended.
+                take you off a programme, or record for you that you left, we
+                record who did it and when, and may record why; the reason is
+                read by admins and the programme&apos;s lead. We may email you
+                and your group&apos;s facilitators to say your place has
+                ended.
               </p>
               <p>
                 <strong>Who finished, and certificates.</strong> After the last
@@ -803,6 +873,9 @@ export default function PrivacyContentV25({
                 after the session as late, with how late. If you change
                 something after it&apos;s been read or given feedback, we may
                 keep the earlier version, with its feedback, beside the new one.
+                If the people running your programme change how a question is
+                answered, for example from one box to several, we may also
+                keep what you had written as an earlier version.
               </p>
               <p>
                 <strong>Using your work later.</strong> What you write on a
@@ -934,7 +1007,9 @@ export default function PrivacyContentV25({
                 signing in. Anyone holding it could answer in your name, so keep
                 it to yourself. At the end of an event, its QR code opens its
                 survey. If you leave a programme while it has a survey about
-                leaving, a link to it appears where you are told you left.
+                leaving, a link to it appears where you are told you left. If
+                we take you off a programme, we may put that link in the email
+                that tells you.
               </p>
               <p>
                 <strong>Quoting you, and what we publish.</strong> Under a long
@@ -1121,7 +1196,10 @@ export default function PrivacyContentV25({
                 are made, such as reading applications, deciding event sign-ups
                 or approving a request, other people may see only a marker
                 asking them to talk to an admin first. Only a concern adds that
-                marker.
+                marker. Admins may take what is on your conduct record into
+                account when they choose people for something, such as a place
+                on a programme or facilitating a group. It can count for you as
+                well as against you, and nothing is decided by a record alone.
               </p>
               <p>
                 Conduct records aren&apos;t for health information or
@@ -1360,8 +1438,8 @@ export default function PrivacyContentV25({
                   how many people were in it and when. An event&apos;s list of
                   sign-ups and the subscriber list are made in the browser and
                   not recorded. We also record each time an admin opened an
-                  access-requirements answer, a message about access needs,
-                  sealed predictions or survey answers, and keep a log of
+                  access-requirements answer, a message about access needs, a
+                  conduct record, sealed predictions or survey answers, and keep a log of
                   decisions on applications. These
                   record what staff did, not what you wrote, and are kept
                   as long as we need them to look into problems and show we
