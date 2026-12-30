@@ -31,8 +31,9 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { CASCADE_FIRESTORE_STUB, makeCascadeDb } from "./lib/cascadeStore.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 import { sectionedWeekBlocks } from "./lib/weekBlocksFixture.mjs";
-import { NOW, RUN, makeWeekBlocksPageWorld } from "./lib/weekBlocksPageWorld.mjs";
+import { NOW, RUN, makeWeekBlocksPageWorld, textOf } from "./lib/weekBlocksPageWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -480,12 +481,22 @@ describe("5. done: a section, the week, and This week's count", () => {
     assert.match(page.text, /This week 0 of 4 sections done/);
     // CHANGED ON PURPOSE: each section of the rail says its time and when it is due, on one line; what
     // finishes it is said in the section's own head. CHANGED ON PURPOSE again: the time short wherever it is one
-    // number of minutes ("About 40 minutes" is "40 min").
+    // number of minutes ("About 40 minutes" is "40 min"). CHANGED ON PURPOSE once more: one markup carries the
+    // list's two forms, so each is read alone. Above the sections (a tablet, a phone) as before, the state in a
+    // chip after the line; beside them (a laptop) no chip, the state first in the line.
+    const listsOf = (html) => [textOf(asAboveSections(sectionListHtml(html))), textOf(asBesideSections(sectionListHtml(html)))];
+    let [above, beside] = listsOf(page.html);
     for (const row of [
       "Read: two short pieces 40 min · before your session, Tue 17 Nov Next",
       "Reflect on what you read 10 min · before your session, Tue 17 Nov",
     ]) {
-      assert.ok(page.text.includes(row), row);
+      assert.ok(above.includes(row), row);
+    }
+    for (const row of [
+      "Read: two short pieces Next · 40 min · before your session, Tue 17 Nov",
+      "Reflect on what you read 10 min · before your session, Tue 17 Nov",
+    ]) {
+      assert.ok(beside.includes(row), row);
     }
     // The first section is not done, so it is the one open, and the one in the middle on a laptop.
     const frames = [...page.html.matchAll(/data-open="(true|false)" data-selected="(true|false)"/g)].map((m) => `${m[1]} ${m[2]}`);
@@ -504,7 +515,11 @@ describe("5. done: a section, the week, and This week's count", () => {
     // CHANGED ON PURPOSE: and when it is due.
     // CHANGED ON PURPOSE: the row is its time and when it is due on one line; what finishes the section, in
     // the order of its blocks, is said once, in the section's own head.
-    assert.ok(page.text.includes("Try the tool 35 min · before your session, Tue 17 Nov Next"));
+    // CHANGED ON PURPOSE: read in each form, as above; beside the sections a done row says Done first.
+    [above, beside] = listsOf(page.html);
+    assert.ok(above.includes("Try the tool 35 min · before your session, Tue 17 Nov Next"), above);
+    assert.ok(beside.includes("Try the tool Next · 35 min · before your session, Tue 17 Nov"), beside);
+    assert.ok(beside.includes("Done: Read: two short pieces Done · 40 min"), beside);
     assert.ok(page.html.includes('<p class="partCloses">Leave a link and a short answer, leave a link, finish the task and write a short answer</p>'));
 
     // The task's own card, in its own words.

@@ -70,6 +70,7 @@ import {
   rangeSaidOnce,
   sectionCaptionWords,
   sectionClosesWords,
+  sectionListBesideWords,
   sectionListLineWords,
   sectionTimeWords,
   sectionWords,
@@ -1393,6 +1394,14 @@ function UncountedRow({ row }: { row: Extract<ThisWeekRow, { type: "none" | "opt
  * reader to its section (and names it, for a screen reader, by
  * `aria-controls`). A week with a This week of its own is never drawn in
  * sections (`drawnInSections`), so there is never a stored one to draw here.
+ *
+ * Two forms of a row, one markup, chosen by the stylesheet's width rule:
+ * above the sections (a tablet, a phone) a round mark, the line and a Done or
+ * Next chip; beside the sections (a laptop) a small mark, the title and one
+ * quiet line that starts with the state ("Done · 25 min", "Next · 25 min ·
+ * before your session"), with no chip column. Where the two lines are the
+ * same (a row with no state) the line is drawn once. The form not shown is
+ * `display: none`, so a screen reader hears the form on the screen.
  */
 function SectionsThisWeek({
   rows,
@@ -1440,8 +1449,14 @@ function SectionsThisWeek({
       <ul className={styles.tasks} role="list">
         {rows.map((row, index) => {
           const isDone = learner && done(row);
+          const time = sectionTimeWords(row);
+          const due = dueLineOf(row, index);
+          // The row's state, for somebody taking part: a chip above the sections, first in the line beside them.
+          const state = learner && counted(row) ? (isDone ? "done" : next === row.id ? "next" : null) : null;
           // One line: the time as the section's button says it, then when it is due ("25 min · before your session").
-          const line = sectionListLineWords(sectionTimeWords(row), dueLineOf(row, index));
+          const line = sectionListLineWords(time, due);
+          // Beside the sections, the state first: "Done · 25 min", "Next · 25 min · before your session".
+          const besideLine = sectionListBesideWords(state, time, due);
           return (
             <li key={row.id} className={styles.sectionItem}>
               <HydratedButton
@@ -1459,17 +1474,24 @@ function SectionsThisWeek({
                     )}
                     {row.title}
                   </span>
-                  {line && <span className={styles.taskMeta}>{line}</span>}
+                  {state === null ? (
+                    line && <span className={styles.taskMeta}>{line}</span>
+                  ) : (
+                    <>
+                      {line && <span className={`${styles.taskMeta} ${styles.sectionLineAbove}`}>{line}</span>}
+                      <span className={`${styles.taskMeta} ${styles.sectionLineBeside}`}>{besideLine}</span>
+                    </>
+                  )}
                 </span>
-                {learner && counted(row) && (isDone ? (
-                  <Chip tone="success" size="sm">
+                {state === "done" ? (
+                  <Chip tone="success" size="sm" className={styles.sectionChip}>
                     {TASK_DONE}
                   </Chip>
-                ) : next === row.id ? (
-                  <Chip tone="accent" size="sm">
+                ) : state === "next" ? (
+                  <Chip tone="accent" size="sm" className={styles.sectionChip}>
                     {NEXT_SECTION}
                   </Chip>
-                ) : null)}
+                ) : null}
               </HydratedButton>
               {lineOf(row)}
             </li>

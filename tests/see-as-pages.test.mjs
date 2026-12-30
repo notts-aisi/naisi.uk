@@ -53,6 +53,7 @@ import { COURSE } from "./lib/hubAttendanceWorld.mjs";
 import { B, NOW, RUN, makeWeekBlocksPageWorld, textOf } from "./lib/weekBlocksPageWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 import { glossaryDoc, startHereDoc } from "./lib/guideFixture.mjs";
+import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 import { STORED_CARD } from "./lib/sealedPredictionsWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
@@ -566,15 +567,24 @@ describe("4. a course with no groups yet", () => {
 
   test("each section is due in its words with no day, by the course's own day-before time", async () => {
     noGroups();
-    const { text } = await drawn("zach", "participant", 5);
+    const { text, html } = await drawn("zach", "participant", 5);
     // CHANGED ON PURPOSE: each section of the list says its time and when it is due on one line, the due words
     // starting lower case after the dot, and a time written as one number of minutes is said short ("40 min").
-    assert.ok(text.includes("30 min · by noon the day before your session"), text);
-    assert.ok(text.includes("40 min · before your session"), text);
+    // CHANGED ON PURPOSE again: one markup carries the list's two forms, so each is read alone. Above the
+    // sections (a tablet, a phone) as before; beside them (a laptop) the row to do next says so first.
+    const above = textOf(asAboveSections(sectionListHtml(html)));
+    const beside = textOf(asBesideSections(sectionListHtml(html)));
+    assert.ok(above.includes("30 min · by noon the day before your session"), above);
+    assert.ok(above.includes("40 min · before your session Next"), above);
+    assert.ok(beside.includes("30 min · by noon the day before your session"), beside);
+    assert.ok(beside.includes("Next · 40 min · before your session"), beside);
+    assert.ok(!beside.includes("before your session Next"), beside);
     assert.ok(!/(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} (Nov|Dec)/.test(text.slice(text.indexOf("This week"))), "a due line names a day");
-    // With the course's time unset, the same line says the end of the day.
+    // With the course's time unset, the same line says the end of the day, in both forms.
     world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
-    assert.ok((await drawn("zach", "participant", 5)).text.includes("30 min · by the end of the day before your session"));
+    const unset = sectionListHtml((await drawn("zach", "participant", 5)).html);
+    assert.ok(textOf(asAboveSections(unset)).includes("30 min · by the end of the day before your session"));
+    assert.ok(textOf(asBesideSections(unset)).includes("30 min · by the end of the day before your session"));
   });
 });
 

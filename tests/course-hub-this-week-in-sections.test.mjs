@@ -30,6 +30,7 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { BOXES, COURSE, NOW, ONE_BOX, RUN, makeWrittenAnswersWorld } from "./lib/writtenAnswersWorld.mjs";
 
@@ -305,18 +306,24 @@ describe("3. the programme page, Home's count and the progress page count the se
   });
 });
 
-/** The words of the week page's rail of sections (This week's list), alone. */
-function railOf(html) {
-  const from = html.indexOf('aria-label="This week’s sections"');
-  assert.ok(from >= 0, "the page draws no rail of sections");
-  const to = html.indexOf("</nav>", from);
-  return html
-    .slice(from, to)
+const wordsOf = (html) =>
+  html
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, " ")
     .trim();
+
+/**
+ * The words of the week page's rail of sections (This week's list), alone, as drawn ABOVE the sections (a
+ * tablet, a phone). CHANGED ON PURPOSE: one markup now carries the rail's form beside the sections too (no
+ * chip, the state first in a row's line), which `besideRailOf` reads; this reads the rail exactly as it was.
+ */
+function railOf(html) {
+  return wordsOf(asAboveSections(sectionListHtml(html)));
 }
+
+/** The same rail as drawn BESIDE the sections (a laptop). */
+const besideRailOf = (html) => wordsOf(asBesideSections(sectionListHtml(html)));
 
 /** The words of the This week box of the same week with its own table, alone. */
 function tableBoxOf(html) {
@@ -342,6 +349,10 @@ describe("4. the rail of sections says when each is due, in the words a table sa
     assert.ok(rail.includes("A keeper's diary 20 min · before your session, Tue 10 Nov"), rail);
     assert.ok(rail.includes("Your lamp plan, the week’s written answer 20 to 40 words · by noon on Mon 9 Nov"), rail);
     assert.doesNotMatch(rail, /tick the piece|send your answer/);
+    // Beside the sections the same lines, the first row's state first in it.
+    const beside = besideRailOf((await w.weekPage("chloe", 2)).html);
+    assert.ok(beside.includes("A keeper's diary Next · 20 min · before your session, Tue 10 Nov"), beside);
+    assert.ok(beside.includes("Your lamp plan, the week’s written answer 20 to 40 words · by noon on Mon 9 Nov"), beside);
     // On the day itself, and with no time set on the course.
     w.at("2026-11-09T08:00:00Z");
     assert.ok(railOf((await w.weekPage("chloe", 2)).html).includes("20 to 40 words · by noon today, Mon 9 Nov"));
@@ -373,5 +384,7 @@ describe("4. the rail of sections says when each is due, in the words a table sa
     assert.ok(rail.includes("20 min · before your session"), rail);
     assert.ok(rail.includes("20 to 40 words · by noon the day before your session"), rail);
     assert.doesNotMatch(rail, /Nov/);
+    // Somebody who takes no part has no state in a row: the rail beside the sections reads the same.
+    assert.equal(besideRailOf((await w.weekPage("zach", 2)).html), rail);
   });
 });

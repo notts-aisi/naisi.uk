@@ -40,6 +40,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, mock, test } from "node:test";
 import { NOW, RUN, blockWeekDoc, makePacksAndCasesWorld, packsSeed, textOf, weekBlocksFor } from "./lib/packsAndCasesWorld.mjs";
+import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 
 const w = await makePacksAndCasesWorld("__sectionListLine");
 const sectionWords = await w.loadTs(join("lib", "courses", "weekBlocks", "sectionWords.ts"));
@@ -66,12 +67,17 @@ function seedWeek(blocks) {
   w.reset(packsSeed({ [`courseRuns/${RUN.agi}/weeks/w03`]: blockWeekDoc(3, "How sure are you, again?", blocks) }));
 }
 
-/** The week page's list of sections (its rail), alone, as words. */
+/**
+ * The week page's list of sections (its rail), alone, as words, as drawn ABOVE the sections (a tablet, a
+ * phone). CHANGED ON PURPOSE: one markup now carries the list's form beside the sections too (no chip, the
+ * state first in a row's line), which `besideRailOf` reads; this reads the list exactly as it was.
+ */
 function railOf(html) {
-  const from = html.indexOf('aria-label="This week’s sections"');
-  assert.ok(from >= 0, "the page draws no list of sections");
-  return textOf(html.slice(from, html.indexOf("</nav>", from)));
+  return textOf(asAboveSections(sectionListHtml(html)));
 }
+
+/** The same list as drawn BESIDE the sections (a laptop). */
+const besideRailOf = (html) => textOf(asBesideSections(sectionListHtml(html)));
 
 /** The words on each section's button, which a phone shows, in page order. */
 const captionsOf = (html) => [...html.matchAll(/class="sectionToggleCaption">([^<]*)</g)].map((m) => m[1]);
@@ -166,6 +172,11 @@ describe("0. a section's time in the list is short wherever it is one number of 
     assert.ok(rail.includes("Start with a base rate 20 min · before your session, Tue 17 Nov"), rail);
     assert.ok(rail.includes("Your pack 20 to 30 minutes · before your session, Tue 17 Nov"), rail);
     assert.ok(rail.includes("Your forecast, the week’s written answer 30 min · by the end of Mon 16 Nov"), rail);
+    // Beside the sections the same short form, after the state where a row has one (the first, next to do).
+    const beside = besideRailOf(page.html);
+    assert.ok(beside.includes("Start with a base rate Next · 20 min · before your session, Tue 17 Nov"), beside);
+    assert.ok(beside.includes("Your pack 20 to 30 minutes · before your session, Tue 17 Nov"), beside);
+    assert.ok(beside.includes("Your forecast, the week’s written answer 30 min · by the end of Mon 16 Nov"), beside);
     assert.deepEqual(captionsOf(page.html), ["20 min", "20 to 30 minutes", "30 min"]);
     assert.deepEqual(headTimesOf(page.html), ["About 20 minutes", "20 to 30 minutes", "About 30 minutes"]);
     const card = cardOf((await w.programmeHome("chloe")).text);
@@ -272,12 +283,18 @@ describe("2. a section with its own Due and a ready mark not ticked: counted wit
     assert.ok(beforeRail.includes("0 of 1 section done"), beforeRail);
     assert.ok(beforeRail.includes("Write and pitch 30 min · by the end of Mon 16 Nov"), beforeRail);
     assert.ok(beforeRail.includes("Not ready yet"), beforeRail);
+    // Beside the sections: the row is next, said first in its line.
+    assert.ok(besideRailOf((await w.weekPage("chloe", 3)).html).includes("Write and pitch Next · 30 min · by the end of Mon 16 Nov"));
     w.at(AFTER);
     const page = await w.weekPage("chloe", 3);
     const rail = railOf(page.html);
     assert.ok(rail.includes("1 of 1 section done"), rail);
     assert.ok(rail.includes("Done: Write and pitch 30 min · by the end of Mon 16 Nov"), rail);
     assert.ok(!rail.includes("Not ready yet"), rail);
+    // Beside the sections a done row says so first, and its time, as the section's own button does.
+    const beside = besideRailOf(page.html);
+    assert.ok(beside.includes("Done: Write and pitch Done · 30 min"), beside);
+    assert.ok(!beside.includes("Not ready yet"), beside);
     // The pitch's control is still the person's to press.
     assert.match(page.text, /Ready for my pitch/);
     const row = (await w.overview("chloe")).body.weeks.find((week) => week.weekNumber === 3).thisWeek.rows[0];
@@ -306,6 +323,7 @@ describe("3. minutes added up from a section's blocks: one number in the list, o
     seedWeek(settled);
     const page = await w.weekPage("chloe", 3);
     assert.ok(railOf(page.html).includes("Start with a base rate 25 min · before your session, Tue 17 Nov"));
+    assert.ok(besideRailOf(page.html).includes("Start with a base rate Next · 25 min · before your session, Tue 17 Nov"));
     assert.deepEqual(captionsOf(page.html), ["25 min"]);
     assert.deepEqual(headTimesOf(page.html), ["About 25 minutes"]);
     const card = cardOf((await w.programmeHome("chloe")).text);
@@ -316,6 +334,7 @@ describe("3. minutes added up from a section's blocks: one number in the list, o
     seedWeek([numbered()]);
     const page = await w.weekPage("chloe", 3);
     assert.ok(railOf(page.html).includes("Start with a base rate 25 min · before your session, Tue 17 Nov"));
+    assert.ok(besideRailOf(page.html).includes("Start with a base rate Next · 25 min · before your session, Tue 17 Nov"));
     assert.deepEqual(captionsOf(page.html), ["25 min"]);
   });
 });

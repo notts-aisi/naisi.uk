@@ -88,5 +88,6 @@ export const STEPS = {
     "a section's title typed in place is not stored until Save, and after Save the saved line reads Saved at and the week holds the new title",
     "after a reload the section's title is the one saved",
     "with a title typed and not saved, the browser's Back asks first, and staying keeps the title typed",
+    "seen as a participant, the week's list of sections draws one form of each row for the width (the state first in its line beside the sections, a chip above them) and a screen reader is given each row's line once",
   ],
 };

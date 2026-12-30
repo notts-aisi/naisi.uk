@@ -29,6 +29,7 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { NOW, RUN, B, makeWeekBlocksPageWorld, textOf, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
+import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 import { COURSE } from "./lib/hubAttendanceWorld.mjs";
 import { syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
@@ -862,8 +863,10 @@ describe("4. counts by This week's tasks", () => {
     for (const line of ["Before your session, Tue 17 Nov", "By the end of Mon 16 Nov", "At your session, Tue 17 Nov"]) assert.ok(box.includes(line), `the table: ${box}`);
     w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, { ...doc, blocks: doc.blocks.filter((block) => block.type !== "thisWeek") });
     const html = (await w.weekPage("chloe", 3)).html;
-    const from = html.indexOf('aria-label="This week’s sections"');
-    const rail = textOf(html.slice(from, html.indexOf("</nav>", from)));
+    // CHANGED ON PURPOSE: one markup carries the rail's two forms; this reads it as drawn above the sections (a
+    // tablet, a phone), exactly as it was, and `beside` as drawn beside them (a laptop).
+    const rail = textOf(asAboveSections(sectionListHtml(html)));
+    const beside = textOf(asBesideSections(sectionListHtml(html)));
     // CHANGED ON PURPOSE: each row is its title and one line, its time and when it is due (lower case after the
     // " · ", its capital kept when there is no time); what finishes a section is said in its own head. CHANGED ON
     // PURPOSE again: the time short wherever it is one number of minutes ("About 20 minutes" is "20 min").
@@ -875,12 +878,22 @@ describe("4. counts by This week's tasks", () => {
     ]) {
       assert.ok(rail.includes(line), `the rail: ${rail}`);
     }
+    // Beside the sections the same lines; the first row, next to do, says so first.
+    for (const line of [
+      "Start with a base rate Next · 20 min · before your session, Tue 17 Nov",
+      "Your forecast, the week’s written answer 30 min · by the end of Mon 16 Nov",
+      "Plan and pitch 40 min · at your session, Tue 17 Nov",
+      "Your case study At your session, Tue 17 Nov",
+    ]) {
+      assert.ok(beside.includes(line), `the rail beside the sections: ${beside}`);
+    }
     for (const closes of [
       "tick both pieces and write a sentence or two",
       "send your answer",
       "tick your pick’s reading, fill in the boxes, tick both steps and get ready for your talk",
     ]) {
       assert.ok(!rail.includes(closes), `the rail still says what finishes a section: ${closes}`);
+      assert.ok(!beside.includes(closes), `the rail beside the sections still says what finishes a section: ${closes}`);
       // A line of its own in the head, so it starts with a capital.
       const head = `${closes.charAt(0).toUpperCase()}${closes.slice(1)}`;
       assert.ok(html.includes(`<p class="partCloses">${head}</p>`), `no section's own head says: ${head}`);
