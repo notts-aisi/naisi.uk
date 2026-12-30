@@ -2965,6 +2965,12 @@ const NOT_COVERED = {
     coverWhen:
       "When a printed or bookmarked preview address is found in use, so the forward itself earns a spec.",
   },
+  "/(app)/see-as/[runId]/[role]": {
+    reason:
+      "See it as, the course home: tests/see-as-home.test.mjs draws it for each reader and holds its gate for every caller, and draws it in the browser with every request failing the test while the time question is answered and Add to calendar pressed; tests/see-as-payload-agrees.test.mjs holds what it hands the course home's view to what the real page hands it; nothing on it writes.",
+    coverWhen:
+      "When the emulator suite opens a course's home, so a spec can open it from See it as as an admin and a lead.",
+  },
   "/(app)/see-as/[runId]/[role]/start-here": {
     reason:
       "See it as, Start here: tests/see-as-pages.test.mjs draws it for each reader, with On this site naming who reads their reflections as their own Start here does, and holds its gate for every caller; nothing on it writes.",

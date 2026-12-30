@@ -8,7 +8,7 @@ import * as O from "@/lib/courses/excused/ownWords";
 import type { AnotherSessionView } from "@/lib/courses/visitRequest/own";
 import { DISMISS, GO_TO_ANOTHER_SESSION, WAITING, withdrewWords } from "@/lib/courses/visitRequest/words";
 import { useCardRefresh } from "../nextSession/refresh";
-import { dismissVisitRequest, withdrawVisitRequest } from "./api";
+import { useMemberWrites } from "../memberWrites";
 import excuse from "../excused/Excuse.module.css";
 import styles from "./VisitRequest.module.css";
 
@@ -45,6 +45,7 @@ export function GoToAnotherSession({ runId, locked = false }: { runId: string; l
 export function VisitRequestWaiting({ waiting, locked = false }: { waiting: NonNullable<AnotherSessionView["waiting"]>; locked?: boolean }) {
   const router = useRouter();
   const refreshCard = useCardRefresh();
+  const writes = useMemberWrites();
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -53,7 +54,7 @@ export function VisitRequestWaiting({ waiting, locked = false }: { waiting: NonN
   async function press() {
     setBusy(true);
     setProblem(null);
-    const answer = await withdrawVisitRequest(waiting.requestId);
+    const answer = await writes.withdrawVisitRequest(waiting.requestId);
     setBusy(false);
     if (!answer.ok) {
       setProblem(answer.error ?? O.DIDNT_SEND);
@@ -105,6 +106,7 @@ export function VisitRequestWithdrawn({ line }: { line: string }) {
 export function VisitRequestDeclined({ declined, locked = false, className }: { declined: NonNullable<AnotherSessionView["declined"]>; locked?: boolean; className?: string }) {
   const router = useRouter();
   const refreshCard = useCardRefresh();
+  const writes = useMemberWrites();
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [gone, setGone] = useState(false);
@@ -113,7 +115,7 @@ export function VisitRequestDeclined({ declined, locked = false, className }: { 
   async function press() {
     setBusy(true);
     setProblem(null);
-    const answer = await dismissVisitRequest(declined.requestId);
+    const answer = await writes.dismissVisitRequest(declined.requestId);
     setBusy(false);
     if (!answer.ok) {
       setProblem(answer.error ?? O.DIDNT_SEND);

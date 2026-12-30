@@ -43,6 +43,7 @@ import {
   sessionOptionWords,
 } from "@/lib/courses/timeAnswer/words";
 import { TIME_ANSWER_ANCHOR } from "@/lib/courses/timeAnswer/emailSection";
+import { useMemberWrites } from "../memberWrites";
 import weekly from "../weekly/weekly.module.css";
 import styles from "./TimeAnswerCard.module.css";
 
@@ -87,6 +88,7 @@ export default function TimeAnswerCard({
   certificateNeeds?: string | null;
 }) {
   const hydrated = useHydrated();
+  const writes = useMemberWrites();
   const titleId = useId();
   const reasonId = useId();
   const alternativesId = useId();
@@ -123,17 +125,8 @@ export default function TimeAnswerCard({
           : kind === "mostWeeks"
             ? { groupId: question.groupId, kind, sessionKeys: sessions.map((each) => each.sessionKey).filter((key) => ticked.includes(key)) }
             : { groupId: question.groupId, kind, reason, alternatives };
-      const res = await fetch(`/api/courses/runs/${encodeURIComponent(runId)}/time-answer`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const reply = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        answer?: TimeAnswerView;
-        message?: string;
-      };
-      if (!res.ok || !reply.answer) {
+      const reply = await writes.answerTime({ runId, body });
+      if (!reply.ok || !reply.answer) {
         setError(reply.error ?? DIDNT_SAVE);
         return;
       }

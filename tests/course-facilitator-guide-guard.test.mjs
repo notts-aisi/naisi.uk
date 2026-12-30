@@ -179,6 +179,10 @@ const READERS = {
     gate: "facilitatorGuideReaderForGroup(",
     why: "Publish's plan: which weeks of the course's guide have something, by title, asked through the facilitators' door for each group it tells, so their email says week 1's guide is on their group page only while that page shows it; nothing a document says leaves the plan",
   },
+  "lib/courses/seeItAs/home.ts": {
+    gate: "facilitatorGuideReaderForGroup(",
+    why: "See it as's course home for a facilitator of a group, for an admin or the run's lead: which weeks of the course's guide have something, by title, asked through the facilitators' door for that group, as that facilitator's own home is handed them; the links are drawn and lead nowhere, and nothing a document says is read",
+  },
   "lib/courses/weekPlanEdit/guide.ts": {
     gate: null,
     why: "a run's week plan, before a week's number changes: which week numbers of the course's guide hold a session plan or notes, by slot alone, so no week moves under one; nothing a document says is read",
@@ -195,6 +199,10 @@ const READERS = {
  * store themselves. Each names that module.
  */
 const THROUGH = {
+  "app/(app)/see-as/[runId]/[role]/page.tsx": {
+    via: "lib/courses/seeItAs/home.ts",
+    why: "See it as's course home, behind its own gate (an admin or the run's lead): a facilitator's home is handed which weeks of the guide have something through See it as's builder, asked of the facilitators' door for the group, and the page reads nothing of the guide itself",
+  },
   "app/api/courses/[courseId]/destroy/route.ts": {
     via: "lib/firestore/courseDeletion.ts",
     why: "destroys a course, which deletes its facilitator guide by address in the engine's final batch",

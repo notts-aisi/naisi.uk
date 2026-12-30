@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { useHydrated } from "@/hooks/useHydrated";
+import { useMemberWrites } from "../memberWrites";
 import { FOR_JOINING_ONLINE } from "@/lib/courses/joiningOnline/words";
 import { JOIN_ONLINE, LINK_IS_HERE } from "@/lib/courses/sessionChange/words";
 import type { OverviewVisit } from "@/lib/courses/visit/view";
@@ -40,6 +41,7 @@ export default function VisitCard({
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
+  const writes = useMemberWrites();
   const ids = useId();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,13 +53,7 @@ export default function VisitCard({
     setRefused(null);
     let answer: { status: number; kind?: unknown } = { status: 0 };
     try {
-      const response = await fetch(`/api/courses/runs/${encodeURIComponent(runId)}/visit/cancel`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weekNumber: visit.weekNumber }),
-      });
-      const body = (await response.json().catch(() => null)) as { kind?: unknown } | null;
-      answer = { status: response.ok ? 200 : response.status, kind: body?.kind };
+      answer = await writes.cancelVisit({ runId, weekNumber: visit.weekNumber });
     } catch {
       // Never reached the server: said as not gone through, the visit standing.
     }

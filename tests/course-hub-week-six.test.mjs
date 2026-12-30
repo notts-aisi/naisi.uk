@@ -668,7 +668,7 @@ describe("week 6 in sections: what you keep finds its plan", () => {
     assert.equal(withBoxes.length, 1, "the plan is in one section");
     assert.deepEqual(withBoxes[0].needs.fillInIds, FB);
     assert.deepEqual(withBoxes[0].written, [FB[0]]);
-    const home = readFileSync(join(SRC, "features", "courses", "RunHome.tsx"), "utf8");
+    const home = readFileSync(join(SRC, "features", "courses", "RunHomeView.tsx"), "utf8");
     assert.match(home, /\(row\.type === "task" && row\.needs\.fillInIds\.length > 0 \? \[row\] : \[\]\)/);
     assert.match(home, /boxesFilled\(row\.needs, \(boxId\) => row\.written\.includes\(boxId\)\)/);
   });

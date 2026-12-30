@@ -33,6 +33,15 @@
  *     for word: before the session the case study's ready mark is counted;
  *     once the session has started a mark not ticked counts for nothing, so
  *     the case study's row leaves the count and carries no mark, in both.
+ *  6. The course home: what the course home's server page hands its shell,
+ *     with the overview the shell reads, for Chloe with nothing done and
+ *     nothing said, against what "See it as" a participant in Group B hands
+ *     the same view; a co-facilitator's the same as a participant's; Rahul's
+ *     against "See it as" a facilitator of Group B. The time question is
+ *     compared whole. Not compared: the ticks (each page's own hook or held
+ *     in the page) and the cards that read their own routes, which "See it
+ *     as" draws from what its server read (the group's people left out on
+ *     purpose; see `tests/see-as-home.test.mjs`).
  *
  * A change to what the overview hands a reader, or to how "See it as" builds
  * it, that is not one of the listed fields fails here.
@@ -298,3 +307,120 @@ describe("5. a week's list of sections and its sections' heads, before, during a
   });
 });
 
+
+// ---------------------------------------------------------------------------
+// 6. The course home
+// ---------------------------------------------------------------------------
+
+const HomePage = (await loadTs(join("app", "(app)", "learn", "[runId]", "page.tsx"))).default;
+const { seeAsHome, NO_MARKS_YET } = await loadTs(join("lib", "courses", "seeItAs", "home.ts"));
+
+/** What the course home's view is handed for `who`: the server page's props to its shell, and the overview the shell reads. */
+async function realHomeView(who) {
+  world.user = w.sessionOf(who);
+  world.course = true;
+  let props;
+  try {
+    const element = await HomePage({ params: Promise.resolve({ runId: RUN.agi }) });
+    assert.equal(element?.type?.name, "RunHome", `${who}: the course home did not draw its shell`);
+    props = structuredClone(element.props);
+  } finally {
+    world.course = false;
+  }
+  return { ...props, data: await overviewOf(who) };
+}
+
+/** What "See it as" hands the same view for `role` in `groupId`. */
+async function seeAsHomeView(role, groupId) {
+  world.course = true;
+  try {
+    const run = await readSeeAsRun(world.courseDb, RUN.agi);
+    const home = await seeAsHome(world.courseDb, run, role, run.groups.find((each) => each.id === groupId) ?? null, null, new Date());
+    assert.ok(home, `${role}: See it as drew no course home`);
+    return structuredClone(home.view);
+  } finally {
+    world.course = false;
+  }
+}
+
+/** The overview's own list, under the view's `data`. */
+const underData = (differs) => Object.fromEntries(Object.entries(differs).map(([field, why]) => [`data.${field}`, why]));
+
+/**
+ * WHAT IS LET DIFFER ON THE COURSE HOME, AND WHY. Every other prop, and every other field of the overview it
+ * draws, is the same.
+ */
+const HOME_PARTICIPANT_DIFFERS = {
+  uid: "the session's own uid, which marks them \"(you)\" and keys their ticks: \"See it as\" is nobody, and hands none",
+  canLeave:
+    "whether their own place came through the course's own door, which only their own row on the run's list says (Chloe's here came another way): \"See it as\" draws a place given through it, and held below for a seat that did",
+  // CHANGED ON PURPOSE: the session card's five answers are compared, field for field, but for these two.
+  "excused.sessions.*.register":
+    "their own line on each finished register of their group (Chloe came to weeks 1 and 2): \"See it as\" reads no register, so no past session has a line",
+  "excused.sessions.*.ask":
+    "whether a session can still be asked about, which their own line on a finished register decides (Chloe's says she came): held equal below for every session not yet over",
+  ...underData(PARTICIPANT_DIFFERS),
+};
+
+/** A facilitator's: the session's own uid, and what names them among the group's facilitators. */
+const HOME_FACILITATOR_DIFFERS = {
+  uid: HOME_PARTICIPANT_DIFFERS.uid,
+  ...underData(FACILITATOR_DIFFERS),
+};
+
+describe("6. the course home: Chloe's and Rahul's, and \"See it as\" a participant, a co-facilitator and a facilitator of Group B", () => {
+  test("a participant: the view is handed the same but for the listed fields, the time question and the session card's answers whole", async () => {
+    const real = await realHomeView("chloe");
+    const drawn = await seeAsHomeView("participant", B);
+    // Compared, not passed over: Chloe is asked the time question, with sessions still to come, and has said nothing.
+    assert.ok(real.timeQuestion && real.timeQuestion.answer === null && real.timeQuestion.sessions.length > 0, JSON.stringify(real.timeQuestion));
+    assert.deepEqual(drawn.timeQuestion, real.timeQuestion);
+    assert.deepEqual(without(drawn, Object.keys(HOME_PARTICIPANT_DIFFERS)), without(real, Object.keys(HOME_PARTICIPANT_DIFFERS)));
+    // The card's answers are there to compare, as a participant who has said nothing is offered them.
+    for (const field of ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "changeGroup"]) assert.ok(real[field], `Chloe's home is handed no ${field}, so it is not compared`);
+    assert.ok(real.anotherSession.offer && real.changeGroup.offer, "Chloe is offered neither another session nor a change of group");
+    // Every session not yet over is asked about the same; a past one reads, with no line, as not finished.
+    const now = Date.now();
+    for (const [at, session] of real.excused.sessions.entries()) {
+      const seen = drawn.excused.sessions[at];
+      if (session.endsAt && Date.parse(session.endsAt) <= now) assert.deepEqual([seen.register, seen.ask], [null, { open: false, why: "not-finished" }], session.sessionKey);
+      else assert.deepEqual([seen.register, seen.ask], [session.register, session.ask], session.sessionKey);
+    }
+    // What is let differ is only ever emptier in "See it as", but the way out, which follows the course's own door.
+    assert.equal(drawn.uid, "");
+    assert.deepEqual(drawn.data.ownAttendance, NO_MARKS_YET);
+  });
+
+  test("a participant whose place came through the course's own door: the way out agrees too", async () => {
+    world.db.seed(`courseApplications/${RUN.agi}__chloe`, {
+      uid: "chloe",
+      runId: RUN.agi,
+      status: "accepted",
+      fromForm: { roundId: "autumn-2026__sm4llt3rm", programmeId: "agi-strategy" },
+    });
+    const real = await realHomeView("chloe");
+    const drawn = await seeAsHomeView("participant", B);
+    assert.equal(real.canLeave, true, "Chloe's place through the form gives her no way out here");
+    assert.equal(drawn.canLeave, real.canLeave);
+    // Once the course's last session is over, neither has a way out.
+    mock.timers.setTime(new Date("2026-12-24T12:00:00Z").getTime());
+    assert.equal((await seeAsHomeView("participant", B)).canLeave, false);
+    assert.equal((await realHomeView("chloe")).canLeave, false);
+  });
+
+  test("a co-facilitator is handed a participant's home, prop for prop", async () => {
+    assert.deepEqual(await seeAsHomeView("co-facilitator", B), await seeAsHomeView("participant", B));
+  });
+
+  test("a facilitator: the same but for the listed fields, the facilitators' guide among what is compared", async () => {
+    const real = await realHomeView("rahul");
+    const drawn = await seeAsHomeView("facilitator", B);
+    assert.ok(real.facilitatorGuide, "Rahul's home is handed no facilitators' guide, so it is not compared");
+    assert.deepEqual(without(drawn, Object.keys(HOME_FACILITATOR_DIFFERS)), without(real, Object.keys(HOME_FACILITATOR_DIFFERS)));
+    assert.equal(drawn.uid, "");
+  });
+
+  test("every listed field says why it differs", () => {
+    for (const [field, why] of Object.entries({ ...HOME_PARTICIPANT_DIFFERS, ...HOME_FACILITATOR_DIFFERS })) assert.ok(why.length > 30, field);
+  });
+});

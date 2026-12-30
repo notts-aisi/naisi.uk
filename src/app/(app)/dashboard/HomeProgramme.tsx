@@ -9,6 +9,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import type { MyRunEntry } from "@/app/api/courses/me/route";
 import { weekHref } from "@/features/courses/links";
 import { ticketFacts } from "@/features/courses/sessionChange/cardFacts";
+import LiveMemberWrites from "@/features/courses/memberWritesLive";
 import NextSessionCards, { nextCardSession } from "@/features/courses/nextSession/NextSessionCards";
 import { CardRefresh } from "@/features/courses/nextSession/refresh";
 import { useNextSessionAnswers } from "@/features/courses/nextSession/useNextSessionAnswers";
@@ -252,17 +253,20 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
           comes first, else their group's session with a cancelled evening's
           notice over it, and the buttons the server's answers offer. */}
       {data && (group || (data.visits ?? []).length > 0) && (
-        <CardRefresh.Provider value={reload}>
-          <NextSessionCards
-            runId={entry.runId}
-            data={data}
-            answers={answers}
-            // Nothing can be pressed until the answers say this is not an admin looking as the member.
-            locked={answers ? answers.viewAs : true}
-            home
-            calendar={learner !== null && group !== null && learner.groupId === group.id}
-          />
-        </CardRefresh.Provider>
+        // Every press on the card is the route it always was.
+        <LiveMemberWrites>
+          <CardRefresh.Provider value={reload}>
+            <NextSessionCards
+              runId={entry.runId}
+              data={data}
+              answers={answers}
+              // Nothing can be pressed until the answers say this is not an admin looking as the member.
+              locked={answers ? answers.viewAs : true}
+              home
+              calendar={learner !== null && group !== null && learner.groupId === group.id}
+            />
+          </CardRefresh.Provider>
+        </LiveMemberWrites>
       )}
 
       {data && !(group && facts) && !cardSession && (

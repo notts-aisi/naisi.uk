@@ -433,7 +433,7 @@ const READERS = {
     proof: ["AttendanceSession"],
     why: "the push's confirmation names a column of the register route's own answer",
   },
-  "features/courses/RunHome.tsx": {
+  "features/courses/RunHomeView.tsx": {
     kind: "told",
     from: ["lib/courses/ownAttendance.ts"],
     via: ["session"],

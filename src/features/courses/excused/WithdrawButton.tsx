@@ -5,7 +5,7 @@ import { useCardRefresh } from "../nextSession/refresh";
 import { useState } from "react";
 import { useHydrated } from "@/hooks/useHydrated";
 import * as O from "@/lib/courses/excused/ownWords";
-import { withdrawExcused } from "./api";
+import { useMemberWrites } from "../memberWrites";
 import styles from "./Excuse.module.css";
 
 /**
@@ -28,6 +28,7 @@ export default function WithdrawButton({
 }) {
   const router = useRouter();
   const refreshCard = useCardRefresh();
+  const writes = useMemberWrites();
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<{ text: string; problem: boolean } | null>(null);
@@ -35,7 +36,7 @@ export default function WithdrawButton({
   async function press() {
     setBusy(true);
     setLine(null);
-    const answer = await withdrawExcused(requestId, sessionKey);
+    const answer = await writes.withdrawExcused(requestId, sessionKey);
     setBusy(false);
     if (!answer.ok) {
       setLine({ text: answer.error ?? O.DIDNT_SEND, problem: true });

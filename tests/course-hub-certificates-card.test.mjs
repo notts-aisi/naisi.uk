@@ -136,7 +136,7 @@ describe("the programme's page", () => {
     assert.match(page, /const viewAs = markerIsLive\(await getImpersonator\(\), access\.user\.uid\);/);
     assert.match(page, /readOwnCertificates\(db, access\.run\.id, access\.user\.uid, viewAs, process\.env\.NEXT_PUBLIC_APP_URL\)/);
     assert.match(page, /\{\.\.\.\(certificates\.length > 0 \? \{ certificates \} : \{\}\)\}/);
-    const home = readFileSync(join(SRC, "features", "courses", "RunHome.tsx"), "utf8");
+    const home = readFileSync(join(SRC, "features", "courses", "RunHomeView.tsx"), "utf8");
     assert.match(home, /<div className=\{weekly\.colMain\}>\s*<CertificateCard certificates=\{certificates\} \/>/);
   });
 

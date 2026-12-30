@@ -3,6 +3,7 @@ import OwnRequests from "@/features/courses/excused/OwnRequests";
 import styles from "@/features/courses/leaving/Leaving.module.css";
 import { ProgrammeBar } from "@/features/courses/leaving/Parts";
 import ChangeGroupForm from "@/features/courses/moveRequest/ChangeGroupForm";
+import LiveMemberWrites from "@/features/courses/memberWritesLive";
 import { MoveRequestWaiting } from "@/features/courses/moveRequest/CardParts";
 import { getRunAccess } from "@/features/courses/runAccess";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
@@ -73,23 +74,26 @@ export default async function ChangeGroupPage({ params }: { params: Promise<{ ru
   const moveRows = page?.card.rows ?? [];
 
   return (
-    <div className={styles.page}>
-      <ProgrammeBar backHref={home} backLabel={name} title={CHANGE_GROUP_FOR_GOOD} />
-      <div className={styles.body}>
-        <section className={styles.section}>
-          <h1 className={styles.pageTitle}>{CHANGE_GROUP_FOR_GOOD}</h1>
-          {failed ? null : page?.form ? (
-            <ChangeGroupForm runId={access.run.id} form={page.form} locked={locked} />
-          ) : waiting ? (
-            <MoveRequestWaiting waiting={waiting} locked={locked} />
-          ) : (
-            <p className={`${styles.text} ${styles.lede}`}>{otherWaits ? ASK_REFUSAL.alreadyWaiting : MOVE_ASK_REFUSAL.nothingToAsk}</p>
+    // Every press on the person's own requests is the route it always was.
+    <LiveMemberWrites>
+      <div className={styles.page}>
+        <ProgrammeBar backHref={home} backLabel={name} title={CHANGE_GROUP_FOR_GOOD} />
+        <div className={styles.body}>
+          <section className={styles.section}>
+            <h1 className={styles.pageTitle}>{CHANGE_GROUP_FOR_GOOD}</h1>
+            {failed ? null : page?.form ? (
+              <ChangeGroupForm runId={access.run.id} form={page.form} locked={locked} />
+            ) : waiting ? (
+              <MoveRequestWaiting waiting={waiting} locked={locked} />
+            ) : (
+              <p className={`${styles.text} ${styles.lede}`}>{otherWaits ? ASK_REFUSAL.alreadyWaiting : MOVE_ASK_REFUSAL.nothingToAsk}</p>
+            )}
+          </section>
+          {(excusedRows.length > 0 || visitRows.length > 0 || moveRows.length > 0) && (
+            <OwnRequests requests={excusedRows} visitRequests={visitRows} moveRequests={moveRows} />
           )}
-        </section>
-        {(excusedRows.length > 0 || visitRows.length > 0 || moveRows.length > 0) && (
-          <OwnRequests requests={excusedRows} visitRequests={visitRows} moveRequests={moveRows} />
-        )}
+        </div>
       </div>
-    </div>
+    </LiveMemberWrites>
   );
 }

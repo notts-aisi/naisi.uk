@@ -7,7 +7,6 @@ import {
   type Firestore,
   type Transaction,
 } from "firebase-admin/firestore";
-import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { resolveSessions, sessionInstants, sessionRange, type ResolvedSession } from "@/lib/courses/sessions";
 import { standingUserOf } from "@/lib/courses/programmeLead";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
@@ -39,6 +38,10 @@ import {
 import { excuseHoldsIn } from "@/lib/courses/excused/standing";
 import { differsByWeek, everInGroup, sessionsWithGroup } from "@/lib/courses/groupsByWeek";
 import { CANT_MAKE_IT_REFUSAL } from "./words";
+import { sessionDay, stillToCome } from "./ahead";
+
+// The two pure parts of a group's sessions still to come live in `./ahead.ts`, beside nothing that reads a register.
+export { sessionDay, stillToCome };
 
 /**
  * "CAN'T MAKE IT" ON THE PERSON'S OWN LINE OF A REGISTER: who may say it, the
@@ -262,24 +265,6 @@ export async function readSessionLinesNow(
   const refs = input.sessions.map((session) => registerRef(db, input.run, input.group, session));
   const snaps = await db.getAll(...refs);
   return input.sessions.map((session, at) => lineFrom(session, refs[at], snaps[at], input.uid, input.now));
-}
-
-/**
- * The group's sessions still to come that somebody may still say something
- * about, soonest first: those whose state is open (nothing on their line
- * yet) or told (excused on their word). A session started, called off, with
- * no day, finished, not held, or filled in by a facilitator is left out.
- */
-export function stillToCome(lines: readonly SessionLine[]): SessionLine[] {
-  return lines
-    .filter((line) => line.state.kind === "open" || line.state.kind === "told")
-    .sort((a, b) => (sessionInstants(a.session).startsAt?.getTime() ?? 0) - (sessionInstants(b.session).startsAt?.getTime() ?? 0));
-}
-
-/** "Tue 17 Nov": the day a session is on, as the ticket names it, or "" with none. */
-export function sessionDay(session: ResolvedSession): string {
-  const { startsAt } = sessionInstants(session);
-  return startsAt ? londonDayLabel(startsAt) : "";
 }
 
 /** Room for one more line: the register's cap is a property of its whole map, as the marking route counts it. */

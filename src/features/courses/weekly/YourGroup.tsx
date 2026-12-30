@@ -1,12 +1,7 @@
 "use client";
 
-import InitialsChip from "@/components/ui/InitialsChip";
-import Skeleton from "@/components/ui/Skeleton";
-import { firstName } from "@/app/(app)/dashboard/homeWords";
 import { useGroupRoster, type GroupRosterState } from "../useGroupRoster";
-import { NAMES_ONLY, YOU, YOUR_GROUP, facilitatorsLabel } from "@/lib/courses/memberPageWords";
-import { namesWords } from "@/lib/courses/sessionChange/words";
-import styles from "./weekly.module.css";
+import YourGroupView from "./YourGroupView";
 
 /**
  * "Your group": the people
@@ -40,56 +35,8 @@ type Props = {
   roster?: GroupRosterState;
 };
 
-export default function YourGroup({ groupId, groupName, selfUid, namesOnly, className, roster: given }: Props) {
-  const fetched = useGroupRoster(given ? "" : groupId);
-  const roster = given ?? fetched;
-  const members = [...roster.members].sort((a, b) => Number(b.uid === selfUid) - Number(a.uid === selfUid));
-  const facilitators = roster.facilitators.filter((person) => person.uid !== selfUid);
-
-  return (
-    <section className={[styles.card, className ?? ""].filter(Boolean).join(" ")} aria-labelledby={`your-group-${groupId}`}>
-      <div className={`${styles.cardHead} ${styles.cardHeadSpaced}`}>
-        <h2 id={`your-group-${groupId}`} className={styles.cardTitle}>
-          {YOUR_GROUP}
-        </h2>
-        <span className={styles.cardMeta}>{groupName}</span>
-      </div>
-      {roster.group === null && roster.loading && <Skeleton height="2.25rem" ariaLabel="Loading your group…" />}
-      {roster.group === null && !roster.loading && roster.error && (
-        <p className={styles.cardLine}>We couldn’t load your group just now.</p>
-      )}
-      {roster.group !== null && (
-        <>
-          <ul className={styles.people} role="list">
-            {members.map((person) => {
-              const you = person.uid === selfUid;
-              return (
-                <li key={person.uid} className={you ? styles.personYou : styles.person}>
-                  <InitialsChip name={person.displayName} uid={person.uid} size="sm" />
-                  <span className={styles.personName}>
-                    {firstName(person.displayName) || person.displayName}
-                    {you && <span className={styles.you}> {YOU}</span>}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          {facilitators.length > 0 && (
-            <p className={styles.facilitators}>
-              <span className={styles.faces} aria-hidden="true">
-                {facilitators.map((person) => (
-                  <InitialsChip key={person.uid} name={person.displayName} uid={person.uid} size="sm" />
-                ))}
-              </span>
-              <span>
-                {facilitatorsLabel(facilitators.length)}{" "}
-                <strong>{namesWords(facilitators.map((person) => firstName(person.displayName) || person.displayName))}</strong>
-              </span>
-            </p>
-          )}
-        </>
-      )}
-      {namesOnly && <p className={styles.groupNote}>{NAMES_ONLY}</p>}
-    </section>
-  );
+/** The card as a member's own pages draw it: the roster read here, unless the page hands the one it read; the drawing is `YourGroupView`. */
+export default function YourGroup({ roster: given, ...props }: Props) {
+  const fetched = useGroupRoster(given ? "" : props.groupId);
+  return <YourGroupView {...props} roster={given ?? fetched} />;
 }

@@ -5,26 +5,38 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
 import type { PackCaseWire } from "@/app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route";
 import type { PredictionAnswer, PredictionAnswers } from "@/lib/courses/predictions/model";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
+import { SEE_AS_NO_CALENDAR_LINK } from "@/lib/courses/seeItAs/words";
+import { parseTimeAnswer, type TimeAnswerView } from "@/lib/courses/timeAnswer/model";
+import { savedWords } from "@/lib/courses/timeAnswer/words";
 import { countWords, answerWords } from "@/lib/courses/writtenAnswers/model";
 import type { WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
 import { courseProgressId, type CourseProgressDoc, type ProgressItemKind } from "@/lib/firestore/courseProgress";
+import type { Answer } from "./excused/api";
 import type { SaveReflectionArgs } from "./progressMutations";
+import type { TimeAnswerPress } from "./timeAnswer/timeAnswerWrites";
 import type { MaterialTicks, TickOutcome } from "./weekly/useMaterialTicks";
 
 /**
- * EVERY WRITE A MEMBER'S WEEK PAGE MAKES, BEHIND ONE INTERFACE (`MemberWrites`).
+ * EVERY WRITE A MEMBER'S WEEK PAGE AND COURSE HOME MAKE, BEHIND ONE
+ * INTERFACE (`MemberWrites`).
  *
  * The cards on a week written as blocks (a reflection box, a fill-in box, a
  * task and its Finish, a link box, the written answer's save and its Send, the
  * sealed predictions card, a pack picked or a talk marked ready, the rating
- * and private note under a reading) and the notes a group shares each ask
- * `useMemberWrites()` for the write they make, and never make one of their
- * own. Two providers answer:
+ * and private note under a reading), the notes a group shares, and the cards
+ * on the course home (the next session's card: "Can't make it", joining
+ * online, a visit cancelled, Add to calendar, asking to be excused and the
+ * person's own requests withdrawn or put away; and "Can you make this time
+ * most weeks?") each ask `useMemberWrites()` for the write they make, and
+ * never make one of their own. Two providers answer:
  *
- *  - THE LIVE ONE (`./memberWritesLive.tsx`, the one module the week page's
- *    writes live behind): today's functions, unchanged, each the route or the
- *    one client write it always was. The member's week page is drawn inside
- *    it (`WeekView`).
+ *  - THE LIVE ONE (`./memberWritesLive.tsx`, the one module these writes live
+ *    behind): today's functions, unchanged, each the route or the one client
+ *    write it always was. The member's week page (`WeekView`), the course
+ *    home (`RunHome`), Home's card for the next session and the pages of the
+ *    person's own requests are drawn inside it
+ *    (`tests/see-as-writes-by-construction.test.mjs` holds that every page
+ *    drawing such a card has a provider above it).
  *  - "SEE IT AS" (`useSeeAsStore` and `SeeAsWrites`, below): an in-memory
  *    store held in the page's own state. What is typed, ticked, picked, sent
  *    or finished shows as it would, and is gone on reload. It makes no
@@ -71,10 +83,42 @@ export type MemberWrites = {
   /** A note shared with a group: null when it was taken, else the sentence that says why not. */
   addSharedNote(args: { groupId: string; body: string; weekNumber: number }): Promise<string | null>;
   deleteSharedNote(args: { groupId: string; noteId: string }): Promise<string | null>;
+  /** "Can't make it" said on a session's card, or taken back: where they stand now. */
+  cantMakeIt(args: { groupId: string; sessionKey: string; cantMakeIt: boolean }): Promise<{ ok: boolean; told?: boolean; error?: string }>;
+  /** Joining a session online, or not after all: where they stand now. */
+  joiningOnline(args: { groupId: string; sessionKey: string; online: boolean }): Promise<{ ok: boolean; online?: boolean; error?: string }>;
+  /** A one-week visit cancelled: the status the card reads (200 when it went through), and the route's kind of refusal. */
+  cancelVisit(args: { runId: string; weekNumber: number }): Promise<{ status: number; kind?: unknown }>;
+  /** The person's own calendar link, opened or replaced: whether it was handed back, and what was said. */
+  calendarLink(args: { action: "open" | "replace" }): Promise<{ ok: boolean; body: unknown }>;
+  /** "Can you make this time most weeks?" answered: the answer as kept, and its line. */
+  answerTime(args: { runId: string; body: Record<string, unknown> }): Promise<TimeAnswerPress>;
+  /** Asking to be excused from sessions of the group, with why and what they confirmed. */
+  askToBeExcused(
+    groupId: string,
+    sessionKeys: readonly string[],
+    reason: string,
+    confirmed: { inPerson: boolean; ownOnline: boolean; otherOnline: boolean },
+  ): Promise<Answer>;
+  /** One week of their own request to be excused, withdrawn while it waits. */
+  withdrawExcused(requestId: string, sessionKey: string): Promise<Answer>;
+  /** Their own request to go to another group's session, withdrawn while it waits, or a declined one put away. */
+  withdrawVisitRequest(requestId: string): Promise<Answer>;
+  dismissVisitRequest(requestId: string): Promise<Answer>;
+  /** Their own request to change group for good, withdrawn while it waits, or a declined one put away. */
+  withdrawMoveRequest(requestId: string): Promise<Answer>;
+  dismissMoveRequest(requestId: string): Promise<Answer>;
 };
 
 /** A write made with no provider above it: refused, and nothing sent. */
 const refused = (): Promise<never> => Promise.reject(new Error(""));
+
+/**
+ * A request's press made with no provider above it, or one "See it as" never
+ * offers: nothing sent, and answered as a request that did not go through,
+ * with no words of its own, so the card says its own.
+ */
+const unsent = (): Promise<Answer> => Promise.resolve({ ok: false, status: 0, body: null, error: null });
 
 const NO_WRITES: MemberWrites = {
   keeps: true,
@@ -91,6 +135,17 @@ const NO_WRITES: MemberWrites = {
   saveReadingNote: refused,
   addSharedNote: refused,
   deleteSharedNote: refused,
+  cantMakeIt: refused,
+  joiningOnline: refused,
+  cancelVisit: refused,
+  calendarLink: refused,
+  answerTime: refused,
+  askToBeExcused: unsent,
+  withdrawExcused: unsent,
+  withdrawVisitRequest: unsent,
+  dismissVisitRequest: unsent,
+  withdrawMoveRequest: unsent,
+  dismissMoveRequest: unsent,
 };
 
 const MemberWritesContext = createContext<MemberWrites>(NO_WRITES);
@@ -157,8 +212,9 @@ function heldRow(weekId: string, itemId: string, fields: Partial<ExerciseRespons
 }
 
 /**
- * The store "See it as" draws a week page from, held in the page's own state.
- * Every write answers from memory, as the route would, and goes nowhere.
+ * The store "See it as" draws a week page or the course home from, held in
+ * the page's own state. Every write answers from memory, as the route would,
+ * and goes nowhere.
  * `predictions` is the sealed card the page draws, if any: sealing or opening
  * it answers with the card as the route would hand it back.
  */
@@ -306,6 +362,30 @@ export function useSeeAsStore(runId: string, weekNumber: number, predictions: Pr
       // A group's notes are never drawn in "See it as".
       addSharedNote: () => Promise.reject(new Error("")),
       deleteSharedNote: () => Promise.reject(new Error("")),
+      // The session card is drawn with no answers (nobody has said anything), so none of its own presses is offered.
+      cantMakeIt: refused,
+      joiningOnline: refused,
+      cancelVisit: refused,
+      // Each person gets their own calendar link; "See it as" makes none, and says so where the link would be.
+      calendarLink: async () => ({ ok: false, body: { error: SEE_AS_NO_CALENDAR_LINK } }),
+      // The time question, answered as the route would answer it, and kept nowhere but the card.
+      answerTime: async ({ body }) => {
+        const parsed = parseTimeAnswer(body);
+        if (!parsed.ok) return { ok: false, error: parsed.error };
+        const asked = parsed.value;
+        const answer: TimeAnswerView =
+          asked.kind === "mostWeeks"
+            ? { kind: "mostWeeks", reason: null, alternatives: null, sessionKeys: [...asked.sessionKeys] }
+            : { kind: asked.kind, reason: asked.reason, alternatives: asked.alternatives };
+        return { ok: true, answer, message: savedWords(asked.kind) };
+      },
+      // Nobody's requests are drawn, so none of these is offered.
+      askToBeExcused: unsent,
+      withdrawExcused: unsent,
+      withdrawVisitRequest: unsent,
+      dismissVisitRequest: unsent,
+      withdrawMoveRequest: unsent,
+      dismissMoveRequest: unsent,
     };
   }, []);
 

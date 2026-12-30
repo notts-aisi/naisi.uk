@@ -67,6 +67,31 @@ const UNREADABLE = new Map([
     "src/features/tasks/components/CommentComposer.tsx:Props",
     "A union of CreateProps and EditProps, both declared in the same file and both read by this guard.",
   ],
+  [
+    "src/features/courses/RunHome.tsx:RunHomeProps",
+    "Declared in RunHomeView.tsx, which this guard reads; the course home's shell reads two of them for its hooks and hands every prop on to the view whole.",
+  ],
+  [
+    "src/features/courses/RunHome.tsx:Props",
+    "An alias of RunHomeProps (the entry above), declared in RunHomeView.tsx, which this guard reads.",
+  ],
+  [
+    "src/features/courses/FacilitatorGroupPanel.tsx:FacilitatorGroupPanelProps",
+    "Declared in FacilitatorGroupPanelView.tsx, which this guard reads; the card reads the group's roster and hands every prop on to the view whole.",
+  ],
+  [
+    "src/features/courses/weekly/ThisWeekCard.tsx:ThisWeekCardProps",
+    "Declared in ThisWeekCardView.tsx, which this guard reads; the card reads the week for the readings it lists and hands every prop on to the view whole.",
+  ],
+  // ADDED with the course home in See it as: its two cards drawn from what the server read.
+  [
+    "src/features/courses/seeItAs/SeeAsHome.tsx:FacilitatorGroupPanelProps",
+    "Declared in FacilitatorGroupPanelView.tsx, which this guard reads; See it as's card hands every prop on to the view whole, with a roster that has nobody in it.",
+  ],
+  [
+    "src/features/courses/seeItAs/SeeAsHome.tsx:ThisWeekCardProps",
+    "Declared in ThisWeekCardView.tsx, which this guard reads; See it as's card hands every prop on to the view whole, with the week the server read.",
+  ],
 ]);
 
 function walk(dir, out = []) {

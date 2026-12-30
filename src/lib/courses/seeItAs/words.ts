@@ -59,6 +59,16 @@ export const CO_FACILITATOR_LINE =
 export const NO_GROUP_YET_LINE =
   "This follows today’s rules for somebody with a place and no group yet. Those rules are changing, and this view will follow them.";
 
+/**
+ * On the course home seen as a facilitator: the group's card is drawn with
+ * nobody taking part in it, since each of them is a real person; the group's
+ * facilitators are named, as everybody in the group reads them. Staff only.
+ */
+export const FACILITATOR_HOME_LINE = "The names and work of the people taking part aren’t shown when you see the course as a facilitator.";
+
+/** The course home, among the bar's pages. Staff only. */
+export const COURSE_HOME = "Course home";
+
 /** A course with no group yet: no session, and no day for anything to be due. Staff only. */
 export const NO_GROUPS_YET_LINE = "This course has no groups yet, so there is no session or due day to show.";
 
@@ -94,3 +104,9 @@ export const STAFF_NO_GROUP_LINE =
 
 /** The card on the right of a week in sections: the week before and the week after, each the reader can open. */
 export const OTHER_WEEKS = "Other weeks";
+
+/**
+ * Where "Add to calendar" would hand the person their own calendar link:
+ * everybody's is their own, and "See it as" makes none. Staff only.
+ */
+export const SEE_AS_NO_CALENDAR_LINK = "Each person gets their own calendar link here. See it as doesn’t make one.";

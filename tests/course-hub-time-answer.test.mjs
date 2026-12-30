@@ -1078,7 +1078,16 @@ describe("6. the person, the programme's lead and admins read it; nobody else do
       "one request to be excused, an admin's alone: the sessions ticked under most weeks, counted apart from approved weeks and earlier lines, through the stale-answer rule",
     ],
     ["features/courses/timeAnswer/TimeAnswerCard.tsx", "the person's own card, drawing what they said"],
-    ["features/courses/RunHome.tsx", "hands the person's own card what the server page worked out"],
+    ["features/courses/timeAnswer/timeAnswerWrites.ts", "the person's own card's press, sending their answer to the route and reading back what it kept"],
+    [
+      "features/courses/memberWrites.tsx",
+      "the page's writes: the card's press handed to the route on the person's own page, and in See it as answered in the page from what was typed, as the route would, kept nowhere",
+    ],
+    ["features/courses/RunHomeView.tsx", "hands the person's own card what the server page worked out"],
+    [
+      "lib/courses/seeItAs/home.ts",
+      "See it as's course home: the card as somebody told their group reads it before answering, worked out from the group's sessions and no register, with no answer",
+    ],
     ["app/(app)/learn/[runId]/page.tsx", "the person's own programme page, which works out their own card behind its gate"],
     ["app/api/courses/runs/[runId]/allocation/route.ts", "the board's rows, for an admin and the programme's lead alone"],
     ["features/courses/useAllocation.ts", "the board's wire type for those rows"],

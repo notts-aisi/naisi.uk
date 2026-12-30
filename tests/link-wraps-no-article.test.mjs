@@ -69,7 +69,12 @@ const posix = (path) => path.split(sep).join("/");
  * met, with why it is safe. Empty: every article in the tree can be followed
  * to the place Next renders it.
  */
-const CANNOT_FOLLOW = new Map([]);
+const CANNOT_FOLLOW = new Map([
+  [
+    "src/features/courses/RunHome.tsx: RunUpdates, which renders an article, used as a value: RunUpdates",
+    "the course home hands its updates to the view as one of the cards that read as the signed-in person (`LIVE_CARDS`); the view draws it as `<RunUpdates runId={runId} />` in a plain div of its own, after the marks, inside no link, which the last describe of this file holds for every card the view is handed",
+  ],
+]);
 
 /** React's own components, which render their children where they stand. */
 const REACT_CONTAINERS = new Set(["Fragment", "Suspense", "StrictMode", "Profiler"]);
@@ -921,5 +926,88 @@ describe("no layout puts its children inside a link", () => {
     // Each is handed its children as Next hands it a page, and followed.
     const wrappers = layouts.flatMap((file) => walker.childrenLinks(file).map((link) => `${posix(relative(ROOT, file))}: ${link}`));
     assert.deepEqual(wrappers, []);
+  });
+});
+
+/**
+ * THE CARDS THE COURSE HOME IS HANDED, FOLLOWED INTO ITS VIEW. The walk above
+ * cannot follow a component handed to the view as a value (`CANNOT_FOLLOW`:
+ * the course home's live cards, and "See it as"'s), so this follows them by
+ * name: every card the view takes from `readingCards`, and every component of
+ * the view's own module that draws one, is drawn inside no link (an `<a>`, a
+ * `Link` of any kind, a `PageLink`) anywhere in the view. A link later put
+ * round one of them fails here.
+ */
+describe("the course home's view draws each card it is handed inside no link", () => {
+  const VIEW = join(SRC, "features", "courses", "RunHomeView.tsx");
+  const sf = ts.createSourceFile(VIEW, readFileSync(VIEW, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const LINK_TAGS = new Set(["a", "Link", "PageLink", "NextLink"]);
+  const tagOf = (node) =>
+    ts.isJsxElement(node) ? node.openingElement.tagName.getText(sf) : ts.isJsxSelfClosingElement(node) ? node.tagName.getText(sf) : null;
+
+  /** The names the view takes out of its `readingCards`. */
+  function handedCards() {
+    const names = new Set();
+    const visit = (node) => {
+      if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer?.getText(sf) === "readingCards") {
+        for (const element of node.name.elements) names.add(element.name.getText(sf));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    // A helper of the view handed one of them as a prop (`FacilitatedPanels`'s `FacilitatorGroupPanel`).
+    for (const [, type] of sf.text.matchAll(/(\w+): RunHomeCards\["(\w+)"\]/g)) names.add(type);
+    return names;
+  }
+
+  /** Every element drawn with one of `names`, with whether a link stands anywhere above it in the module. */
+  function drawnInLinks(names) {
+    const out = [];
+    const visit = (node, inLink) => {
+      const tag = tagOf(node);
+      if (tag && names.has(tag)) out.push({ tag, inLink, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1 });
+      const nowIn = inLink || (tag !== null && LINK_TAGS.has(tag) && ts.isJsxElement(node));
+      ts.forEachChild(node, (child) => visit(child, nowIn));
+    };
+    visit(sf, false);
+    return out;
+  }
+
+  test("each of the four cards, and each helper of the view that draws one, is drawn and never inside a link", () => {
+    const cards = handedCards();
+    for (const name of ["RunUpdates", "ThisWeekCard", "YourGroup", "FacilitatorGroupPanel"]) assert.ok(cards.has(name), `the view no longer takes ${name} from readingCards`);
+    // A component of this module that draws a card is followed too, to wherever it is drawn.
+    const helpers = new Set();
+    for (const statement of sf.statements) {
+      if (!ts.isFunctionDeclaration(statement) || !statement.name) continue;
+      const inside = new Set();
+      const visit = (node) => {
+        const tag = tagOf(node);
+        if (tag && cards.has(tag)) inside.add(tag);
+        ts.forEachChild(node, visit);
+      };
+      visit(statement);
+      if (inside.size > 0 && statement.name.text !== "RunHomeView") helpers.add(statement.name.text);
+    }
+    assert.ok(helpers.has("FacilitatedPanels"), "the walk no longer finds the view's own helper that draws the facilitators' cards");
+    const drawn = drawnInLinks(new Set([...cards, ...helpers]));
+    for (const name of ["RunUpdates", "ThisWeekCard", "YourGroup", "FacilitatorGroupPanel", "FacilitatedPanels"]) {
+      assert.ok(drawn.some((each) => each.tag === name), `${name} is no longer drawn in the view`);
+    }
+    assert.deepEqual(drawn.filter((each) => each.inLink).map((each) => `${each.tag}, line ${each.line}`), [], "a card the course home is handed is drawn inside a link");
+  });
+
+  test("it finds a card put inside a link", () => {
+    const text = readFileSync(VIEW, "utf8").replace("<RunUpdates runId={runId} />", '<Link href="/x"><RunUpdates runId={runId} /></Link>');
+    assert.notEqual(text, readFileSync(VIEW, "utf8"), "the view no longer draws <RunUpdates runId={runId} />");
+    const red = ts.createSourceFile(VIEW, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let found = false;
+    const visit = (node, inLink) => {
+      const tag = ts.isJsxElement(node) ? node.openingElement.tagName.getText(red) : ts.isJsxSelfClosingElement(node) ? node.tagName.getText(red) : null;
+      if (tag === "RunUpdates" && inLink) found = true;
+      ts.forEachChild(node, (child) => visit(child, inLink || (tag !== null && LINK_TAGS.has(tag) && ts.isJsxElement(node))));
+    };
+    visit(red, false);
+    assert.ok(found, "a card inside a link is not found");
   });
 });

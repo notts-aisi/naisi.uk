@@ -25,20 +25,41 @@ export function readsAsAGroup(role: SeeAsRole): boolean {
   return role !== "no-group";
 }
 
-/** One of the pages "See it as" draws. */
-export type SeeAsPage = { kind: "week"; weekNumber: number } | { kind: "start-here" } | { kind: "glossary" };
+/** One of the pages "See it as" draws: the course home, a week, Start here or the Glossary. */
+export type SeeAsPage = { kind: "home" } | { kind: "week"; weekNumber: number } | { kind: "start-here" } | { kind: "glossary" };
 
-/** `/see-as/<run>/<role>/weeks/3?group=<id>`, and the same for Start here and the Glossary. */
+/** `/see-as/<run>/<role>/weeks/3?group=<id>`, the same for Start here and the Glossary, and `/see-as/<run>/<role>` for the course home. */
 export function seeAsPath(runId: string, role: SeeAsRole, page: SeeAsPage, groupId: string | null = null): string {
   const base = `/see-as/${encodeURIComponent(runId)}/${role}`;
-  const tail = page.kind === "week" ? `/weeks/${page.weekNumber}` : `/${page.kind}`;
+  const tail = page.kind === "home" ? "" : page.kind === "week" ? `/weeks/${page.weekNumber}` : `/${page.kind}`;
   return `${base}${tail}${groupId ? `?group=${encodeURIComponent(groupId)}` : ""}`;
 }
 
 /** The member's own address of the same page, under `/learn`. */
 export function memberPagePath(runId: string, page: SeeAsPage): string {
   const base = `/learn/${encodeURIComponent(runId)}`;
+  if (page.kind === "home") return base;
   return page.kind === "week" ? `${base}/weeks/${page.weekNumber}` : `${base}/${page.kind}`;
+}
+
+/**
+ * A member's own address on the run (`memberPagePath`) as "See it as" leads
+ * to it, for the same reader and group: the course home, a week, Start here
+ * and the Glossary, each a page "See it as" draws, with any `#part` kept.
+ * Null for every other address (My programmes, progress, a group's page,
+ * leaving, Messages, another site), which has no "See it as" of its own.
+ */
+export function seeAsTwinOf(href: string, runId: string, role: SeeAsRole, groupId: string | null): string | null {
+  const at = href.indexOf("#");
+  const path = at === -1 ? href : href.slice(0, at);
+  const part = at === -1 ? "" : href.slice(at);
+  const base = memberPagePath(runId, { kind: "home" });
+  const twin = (page: SeeAsPage) => `${seeAsPath(runId, role, page, groupId)}${part}`;
+  if (path === base) return twin({ kind: "home" });
+  if (path === `${base}/start-here`) return twin({ kind: "start-here" });
+  if (path === `${base}/glossary`) return twin({ kind: "glossary" });
+  const weekNumber = path.startsWith(`${base}/weeks/`) ? weekNumberOfParam(path.slice(`${base}/weeks/`.length)) : null;
+  return weekNumber === null ? null : twin({ kind: "week", weekNumber });
 }
 
 /** A week number as an address carries it: 1 to 60, one spelling ("3", never "03"). */

@@ -27,3 +27,12 @@ export function seeAsWeekOf(stored: CourseWeekDoc & { blocks: WeekBlock[] }, wee
     updatedByUid: null,
   };
 }
+
+/**
+ * Any week as "See it as" hands it to the page, written in blocks or the
+ * older way: the same plain fields, with its blocks only when it has them.
+ */
+export function seeAsPlainWeekOf(stored: CourseWeekDoc): CourseWeekDoc {
+  const { blocks, ...older } = seeAsWeekOf({ ...stored, blocks: stored.blocks ?? [] }, stored.weekNumber);
+  return Array.isArray(stored.blocks) ? { ...older, blocks } : older;
+}

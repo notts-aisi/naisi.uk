@@ -32,11 +32,15 @@ export const SRC = join(REPO_ROOT, "src");
 
 /**
  * What an import is reported as when it resolves to a file the walk does not
- * read (a `.js` file under `src`, say): reported, never passed over, because
- * a module the walk cannot read is a module no guard on it can see. Each walk
- * hands these back as `unread`, apart from `unresolved` (a specifier that
- * resolves to nothing), so a guard that reads only `unresolved` reads what it
- * always read, and a guard that holds every module it reaches reads both.
+ * read (a `.js` file under `src`, say): handed back rather than dropped,
+ * because a module the walk cannot read is a module no guard on it can see.
+ * Each walk hands these back as `unread`, apart from `unresolved` (a
+ * specifier that resolves to nothing), so a guard that reads only
+ * `unresolved` reads what it always read, and a guard that holds every module
+ * it reaches reads both. Today only `tests/see-as-writes-by-construction.test.mjs`
+ * reads `unread`; the other callers pass over the one such import there is
+ * (`src/features/hero/scene.ts` to `./engine.js`, frozen by
+ * `tests/hero-scene.test.mjs`).
  */
 const UNREAD = "resolves to a file the walk does not read";
 
@@ -436,6 +440,14 @@ export function importersOf(targets) {
 
 /** A module's text with its comments taken out, strings kept: what a guard reads code from. */
 export { stripComments };
+
+/**
+ * The walk's own reading of an `import` or `export ... from` statement, for a
+ * guard that reads the names each statement takes: the same rule for where a
+ * statement ends, so a guard and the walk cannot disagree on what a module
+ * imports. Group 1 is the statement, group 2 its specifier.
+ */
+export { FROM_STATEMENT };
 
 /**
  * Where a relative or `@/` specifier in `fromFile` resolves, read the way the

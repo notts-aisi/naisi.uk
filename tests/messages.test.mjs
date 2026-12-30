@@ -2023,10 +2023,10 @@ describe("the old composers hand over to Messages", () => {
   });
 
   test("the run's home and its group card say where to write", () => {
-    const panel = read("src", "features", "courses", "FacilitatorGroupPanel.tsx");
+    const panel = read("src", "features", "courses", "FacilitatorGroupPanelView.tsx");
     assert.match(panel, /href=\{emailGroupHref \?\? `\$\{groupHref\}\/email`\}/);
     assert.match(panel, /href=\{emailCohortHref \?\? `\/learn\/\$\{encodeURIComponent\(runId\)\}\/email`\}/);
-    const home = read("src", "features", "courses", "RunHome.tsx");
+    const home = read("src", "features", "courses", "RunHomeView.tsx");
     assert.match(home, /href=\{messages\.cohort \?\? `\/learn\/\$\{encodeURIComponent\(runId\)\}\/email`\}/);
     assert.equal((home.match(/emailGroupHref=\{messages\.groups\[facilitated\.id\] \?\? null\}/g) ?? []).length, 2);
     const page = read("src", "app", "(app)", "learn", "[runId]", "page.tsx");

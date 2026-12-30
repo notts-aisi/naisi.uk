@@ -311,10 +311,12 @@ describe("2. each reader, as the member's own page draws them", () => {
     assert.ok(other.text.includes("Week five in sections") && !other.text.includes("Group B's own week five"), other.text.slice(0, 400));
   });
 
-  test("the course's name at the top and the way to progress are drawn and lead nowhere: those pages have no See it as", async () => {
+  test("the way to progress is drawn and leads nowhere, having no See it as; the course's name at the top leads to the course home in See it as", async () => {
     const { text, html } = await drawn("zach", "participant", 5, { group: B });
     assert.ok(text.includes("See your progress week by week"), "the way to progress is not drawn");
     for (const href of [`href="/learn/${RUN.agi}"`, `href="/learn/${RUN.agi}/progress"`, 'href="/learn"']) assert.ok(!html.includes(href), `${href} leaves See it as`);
+    // CHANGED ON PURPOSE: the course home has a See it as of its own now, for the same reader and group.
+    assert.ok(html.includes(`href="/see-as/${RUN.agi}/participant?group=${B}"`), "the course's name does not lead to the course home in See it as");
     // The member's own page keeps both links.
     const own = await w.weekPage("chloe", 5);
     assert.ok(own.html.includes(`href="/learn/${RUN.agi}"`) && own.html.includes(`href="/learn/${RUN.agi}/progress"`));

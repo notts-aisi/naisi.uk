@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import OwnRequests from "@/features/courses/excused/OwnRequests";
+import LiveMemberWrites from "@/features/courses/memberWritesLive";
 import styles from "@/features/courses/leaving/Leaving.module.css";
 import { ProgrammeBar } from "@/features/courses/leaving/Parts";
 import { getRunAccess } from "@/features/courses/runAccess";
@@ -74,31 +75,34 @@ export default async function AnotherSessionPage({ params }: { params: Promise<{
   const visitRows = page?.card.rows ?? [];
 
   return (
-    <div className={styles.page}>
-      <ProgrammeBar backHref={home} backLabel={name} title={ANOTHER_SESSION_TITLE} />
-      <div className={styles.body}>
-        <section className={styles.section}>
-          <h1 className={styles.pageTitle}>{ANOTHER_SESSION_TITLE}</h1>
-          {page?.card.withdrawn && <VisitRequestWithdrawn line={page.card.withdrawn.line} />}
-          {failed ? null : page?.form ? (
-            <>
-              <AnotherSessionForm runId={access.run.id} form={page.form} locked={locked} />
-              {change?.offer && (
-                <p className={styles.text}>
-                  {NEED_A_DIFFERENT_GROUP} <Link href={`${home}/change-group`}>{CHANGE_GROUP_FOR_GOOD}</Link>.
-                </p>
-              )}
-            </>
-          ) : waiting ? (
-            <VisitRequestWaiting waiting={waiting} locked={locked} />
-          ) : (
-            <p className={`${styles.text} ${styles.lede}`}>
-              {ASK_REFUSAL.nothingToAsk}
-            </p>
-          )}
-        </section>
-        {(excusedRows.length > 0 || visitRows.length > 0) && <OwnRequests requests={excusedRows} visitRequests={visitRows} />}
+    // Every press on the person's own requests is the route it always was.
+    <LiveMemberWrites>
+      <div className={styles.page}>
+        <ProgrammeBar backHref={home} backLabel={name} title={ANOTHER_SESSION_TITLE} />
+        <div className={styles.body}>
+          <section className={styles.section}>
+            <h1 className={styles.pageTitle}>{ANOTHER_SESSION_TITLE}</h1>
+            {page?.card.withdrawn && <VisitRequestWithdrawn line={page.card.withdrawn.line} />}
+            {failed ? null : page?.form ? (
+              <>
+                <AnotherSessionForm runId={access.run.id} form={page.form} locked={locked} />
+                {change?.offer && (
+                  <p className={styles.text}>
+                    {NEED_A_DIFFERENT_GROUP} <Link href={`${home}/change-group`}>{CHANGE_GROUP_FOR_GOOD}</Link>.
+                  </p>
+                )}
+              </>
+            ) : waiting ? (
+              <VisitRequestWaiting waiting={waiting} locked={locked} />
+            ) : (
+              <p className={`${styles.text} ${styles.lede}`}>
+                {ASK_REFUSAL.nothingToAsk}
+              </p>
+            )}
+          </section>
+          {(excusedRows.length > 0 || visitRows.length > 0) && <OwnRequests requests={excusedRows} visitRequests={visitRows} />}
+        </div>
       </div>
-    </div>
+    </LiveMemberWrites>
   );
 }

@@ -9,7 +9,7 @@ import type { ChangeGroupView } from "@/lib/courses/moveRequest/own";
 import { CHANGE_GROUP_FOR_GOOD } from "@/lib/courses/moveRequest/words";
 import { DISMISS, WAITING } from "@/lib/courses/visitRequest/words";
 import { useCardRefresh } from "../nextSession/refresh";
-import { dismissMoveRequest, withdrawMoveRequest } from "./api";
+import { useMemberWrites } from "../memberWrites";
 import excuse from "../excused/Excuse.module.css";
 import styles from "../visitRequest/VisitRequest.module.css";
 
@@ -49,6 +49,7 @@ export function ChangeGroupButton({ runId, locked = false }: { runId: string; lo
 export function MoveRequestWaiting({ waiting, locked = false }: { waiting: NonNullable<ChangeGroupView["waiting"]>; locked?: boolean }) {
   const router = useRouter();
   const refreshCard = useCardRefresh();
+  const writes = useMemberWrites();
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -56,7 +57,7 @@ export function MoveRequestWaiting({ waiting, locked = false }: { waiting: NonNu
   async function press() {
     setBusy(true);
     setProblem(null);
-    const answer = await withdrawMoveRequest(waiting.requestId);
+    const answer = await writes.withdrawMoveRequest(waiting.requestId);
     setBusy(false);
     if (!answer.ok) {
       setProblem(answer.error ?? O.DIDNT_SEND);
@@ -89,6 +90,7 @@ export function MoveRequestWaiting({ waiting, locked = false }: { waiting: NonNu
 export function MoveRequestDeclined({ declined, locked = false, className }: { declined: NonNullable<ChangeGroupView["declined"]>; locked?: boolean; className?: string }) {
   const router = useRouter();
   const refreshCard = useCardRefresh();
+  const writes = useMemberWrites();
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [gone, setGone] = useState(false);
@@ -97,7 +99,7 @@ export function MoveRequestDeclined({ declined, locked = false, className }: { d
   async function press() {
     setBusy(true);
     setProblem(null);
-    const answer = await dismissMoveRequest(declined.requestId);
+    const answer = await writes.dismissMoveRequest(declined.requestId);
     setBusy(false);
     if (!answer.ok) {
       setProblem(answer.error ?? O.DIDNT_SEND);

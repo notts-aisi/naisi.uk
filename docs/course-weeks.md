@@ -1060,7 +1060,8 @@ anything in it is left as it is."
 ## See it as
 
 An admin, or the lead of the programme or intake that names a run, sees the
-run's week pages as one of four readers would: a participant placed in a
+run's week pages, Start here, the Glossary and the course home as one of
+four readers would: a participant placed in a
 group, a facilitator of a group, a co-facilitator (a participant's page, with
 a line for staff), or somebody with a place and no group yet. The pages live
 at `/see-as/[runId]/[role]/weeks/[n]` (`?group=<id>` chooses the group; the
@@ -1076,31 +1077,62 @@ from the Weeks tab's "See it as" (where the old preview address forwards).
 - **Who may open what** is asked of the member pages' own functions
   (`canLearnWith`, `guideDoor`, week 1's door asked for a place that is
   nobody's), never a rule of "See it as"'s own.
-- **Nothing leaves the page.** Every write a member's week page makes goes
-  through one interface (`src/features/courses/memberWrites.tsx`); the live
-  writes are in `memberWritesLive.tsx`, which no "See it as" page reaches.
+- **Nothing leaves the page.** Every write a member's week page and course
+  home make goes through one interface (`src/features/courses/memberWrites.tsx`);
+  the live writes are in `memberWritesLive.tsx`, which no "See it as" page
+  reaches. The course home is drawn by `RunHomeView`, which reads nothing:
+  `RunHome` reads the overview and the ticks as the signed-in person, hands
+  the view the cards that read their own routes, and draws it inside the
+  live writes. Every page that draws a card asking for a write has a
+  provider above it, which the guard below holds too.
   In "See it as" what is typed, ticked, sent, sealed or finished is held in
   the page and gone on reload, and nothing says it was saved.
   `tests/see-as-writes-by-construction.test.mjs` holds the class: nothing the
   pages run in the browser imports the Firebase client or the Admin SDK,
-  reaches the app's client handle, sends, loads or keeps anything (`fetch`
-  in any form, a beacon, a socket, an image or a frame, a navigation built
-  in code, a worker, the browser's storage but one banner's dismissal, a
-  dynamic import it cannot read), or carries `"use server"`; and nothing the
-  pages, `src/features/courses/seeItAs/` or `src/lib/courses/seeItAs/`
-  import, at any depth, imports a person's store (every module under
+  reaches the app's client handle, or does any of the ways it lists to send,
+  load or keep (`fetch` in any form, a beacon, a socket, an image, a frame,
+  a video or a style that loads an address, a navigation built in code, an
+  address put in the history, a cookie, a worker, the browser's storage, a
+  form with nothing to stop it, a link or a router push built from what the
+  page holds, a dynamic import it cannot read), but for a few named
+  modules each with why, or carries `"use server"`; and nothing the pages,
+  `src/features/courses/seeItAs/` or `src/lib/courses/seeItAs/` import, at
+  any depth, imports a person's store (every module under
   `src/lib/firestore/` is classified a person's or nobody's there) but for
-  named limits and ids, calls another route's handler, or reads a collection
-  not listed for the module that reads it. Its own self-test puts each way
-  round it back in memory and holds that it is found.
+  named pure imports, calls another route's handler, sends a request from
+  the server, or reads a collection not listed for the module that reads it
+  (a read by a path in a variable counts as one it cannot name). Its own
+  self-test puts each way round it back in memory and holds that it is
+  found.
+- **The course home** (`/see-as/[runId]/[role]`) is drawn by the home's own
+  view (`RunHomeView`), never its shell, from props built on the server by
+  `src/lib/courses/seeItAs/home.ts`: the overview as above, the time question
+  unanswered with the group's sessions still to come, marks with none filled
+  in, the way out as somebody placed through the course's own door reads it,
+  the next session's card with everything somebody who has said and asked
+  nothing is offered (`src/lib/courses/nextSession/nothingSaid.ts`, on no
+  register and no request), drawn locked as a view-as session draws it, the
+  run's Start here and Glossary, and for a facilitator the guide asked of
+  its door for the group. Nobody's answers, requests, team, certificate,
+  survey or messages are handed. A participant's group card names its
+  facilitators and nobody else; a facilitator's names nobody, under one staff
+  line. It opens to a reader exactly when the learning space does
+  (`canLearn`); somebody with a place and no group yet is told in one line
+  that they cannot open it today. `tests/see-as-payload-agrees.test.mjs`
+  holds what it hands the view equal to what the real page and its shell
+  hand it for a seeded participant and facilitator, but for listed fields.
+  The real course home offers "See it as" to whoever "See it as" admits.
 - **The sealed predictions card** is the one a reader who has sealed nothing
   meets on the week (`src/lib/courses/seeItAs/predictions.ts`, through the
   member's own `viewFor` and the card's own clock for the chosen group);
   sealing it is held in the page like everything else.
 - **Never handed**: a meeting link, anybody's answers, ticks, picks, pairs,
   notes, attendance or survey cards. The staff member stays signed in as
-  themselves. The course's name at the top and the way to progress are drawn
-  and lead nowhere: those pages have no "See it as" yet.
+  themselves. A link to the course home, a week, Start here or the Glossary
+  leads to the same page in "See it as" for the same reader and group; every
+  other link (progress, My programmes, a group's page, leaving, Messages, the
+  facilitators' guide) is drawn and leads nowhere (`PageLink`, through
+  `usePageLinks().page`, which is the address itself on a member's own page).
 
 ## Saving a week from the week editor
 

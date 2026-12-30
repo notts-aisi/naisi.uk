@@ -696,6 +696,12 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "Reached from the Attendance tab, where a group's shared notes are drawn inside the live writes: a note added or " +
       "deleted, each addressed by one group's id through one helper (base(groupId)). Neither lists a run's groups.",
   ],
+  [
+    "src/features/courses/excused/api.ts",
+    "Reached from the Attendance tab through the live writes, which hand on the person's own request presses: asking to be " +
+      "excused and the request routes' decisions, each a POST addressed by one group's or one request's id through one " +
+      "sender (send(url, body)). None lists a run's groups.",
+  ],
 ]);
 
 // ---------------------------------------------------------------------------

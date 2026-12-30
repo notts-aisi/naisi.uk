@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./PageLink";
 import type { GuideLinks } from "@/lib/courses/guide/model";
 import { GUIDE_READERS_LINE } from "@/lib/courses/facilitatorGuide/words";
 import { standingGuideLink, type FacilitatorGuideProp } from "@/lib/courses/facilitatorGuide/links";
