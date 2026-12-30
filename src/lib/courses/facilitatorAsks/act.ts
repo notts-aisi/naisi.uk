@@ -2,7 +2,7 @@ import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import FacilitatorAskEmail from "@/emails/FacilitatorAskEmail";
 import { enrolmentRefsFor, seatFor } from "@/lib/courses/groupFacilitators";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { readSigningLead } from "@/lib/courses/programmeLead";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { sendEmail } from "@/lib/email/send";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -136,8 +136,13 @@ async function deliver(
 /** What every email of this run says, apart from who and which group. */
 type RunFacts = { leadName: string; training: AskEmailInput["training"] };
 
-async function runFacts(db: Firestore, runId: string): Promise<RunFacts> {
-  const [lead, training] = await Promise.all([readRunLead(db, runId), readTraining(db, runId)]);
+/**
+ * `leadName` signs the email: the lead who pressed, while they stand as one
+ * (an intake's co-lead signs their own ask), else the first lead who stands,
+ * so an admin pressing signs as the lead, as before (`readSigningLead`).
+ */
+async function runFacts(db: Firestore, runId: string, actorUid: string): Promise<RunFacts> {
+  const [lead, training] = await Promise.all([readSigningLead(db, runId, actorUid), readTraining(db, runId)]);
   return { leadName: lead?.firstName ?? "", training: trainingWords(training) };
 }
 
@@ -284,7 +289,7 @@ export async function sendAskTest(
 
   const wording: AskWording = request.case !== null ? "case" : "offered";
   const email = composeAskEmail(
-    emailInput(context, found.person, found.facts, await runFacts(db, context.run.id), request.replyBy, link, request.case),
+    emailInput(context, found.person, found.facts, await runFacts(db, context.run.id, actor.uid), request.replyBy, link, request.case),
   );
   if (!email) return refuse(409, notWholeWords(found.facts.name));
 
@@ -347,7 +352,7 @@ export async function askToFacilitate(
   const ref = db.collection(FACILITATING_COLLECTION).doc();
   const link = askLinkFor(ref.id);
   if (!link) return refuse(409, NO_SITE_ADDRESS);
-  const run = await runFacts(db, context.run.id);
+  const run = await runFacts(db, context.run.id, actor.uid);
   const email = composeAskEmail(emailInput(context, person, facts, run, request.replyBy, link, request.case));
   if (!email) return refuse(409, notWholeWords(facts.name));
 
@@ -443,7 +448,7 @@ export async function remindAsk(
   if (!link) return refuse(409, NO_SITE_ADDRESS);
   // Called what the ask called them, by the facts as they stand now.
   const firstName = ask.firstName || "there";
-  const run = await runFacts(db, context.run.id);
+  const run = await runFacts(db, context.run.id, actor.uid);
   const email = composeAskReminder(emailInput(context, { firstName }, facts, run, ask.replyBy, link, ask.case), {
     lastDay: ask.replyBy.dateKey === londonDateKey(now),
   });

@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { redirect } from "next/navigation";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import { guideEyebrow } from "@/lib/courses/guide/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
@@ -28,7 +28,10 @@ export type GuidePage = {
   programmeName: string;
   /** "Fellowship: AGI Strategy". */
   eyebrow: string;
+  /** The lead's first name: the first of {@link GuidePage.leadFirstNames}. */
   leadFirstName: string | null;
+  /** Every lead's first name, the lead first: each reads reflections, so Start here names each. */
+  leadFirstNames: string[];
   /** The programme page, week 1 for somebody who holds a place before groups go out, or the intake's Weeks tab for its lead. */
   backHref: string;
 };
@@ -46,21 +49,23 @@ export async function openGuidePage(runId: string, page: "start-here" | "glossar
     redirect(access.isReviewer || access.isTrackLead ? `/learn/${encodeURIComponent(runId)}/admissions` : "/learn");
   }
   const db = getAdminDb() ?? null;
-  const [programme, lead] = db
+  const [programme, leads] = db
     ? await Promise.all([
         runProgrammeOf(db, access.run.id).catch(() => null),
-        // Who leads the programme or intake that names the run, while they stand: they read reflections, on an
-        // intake as on a programme, so Start here's line about who reads them names them.
-        readRunLead(db, access.run.id).catch(() => null),
+        // Everybody who leads the programme or intake that names the run, while they stand (an intake's co-leads
+        // too): they read reflections, so Start here's line about who reads them names every one of them.
+        readRunLeads(db, access.run.id).catch(() => []),
       ])
-    : [null, null];
+    : [null, []];
+  const leadFirstNames = leadFirstNamesOf(leads);
   const programmeName = programme?.shortName || access.run.courseTitle || "Your programme";
   return {
     access,
     db,
     programmeName,
     eyebrow: guideEyebrow(programme?.kind ?? null, programmeName),
-    leadFirstName: lead?.firstName || null,
+    leadFirstName: leadFirstNames[0] ?? null,
+    leadFirstNames,
     backHref:
       door === "week-one"
         ? weekHref(runId, 1)

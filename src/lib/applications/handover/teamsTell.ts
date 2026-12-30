@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import TeamEmail from "@/emails/TeamEmail";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { readSigningLead } from "@/lib/courses/programmeLead";
 import { TEAMS_COLLECTION, normalizeTeam, type TeamsView } from "@/lib/courses/teams/model";
 import {
   MAX_TEAM_EMAILS_PER_PRESS,
@@ -107,8 +107,10 @@ async function writeLetters(
   db: Firestore,
   context: TeamsContext,
   members: readonly TeamMemberStanding[],
+  senderUid: string,
 ): Promise<{ ok: true; letters: Letter[] } | ActRefusal> {
-  const lead = members.length > 0 ? await readRunLead(db, context.run.id) : null;
+  // Signed by the lead who pressed (an intake's co-lead signs their own), else the lead.
+  const lead = members.length > 0 ? await readSigningLead(db, context.run.id, senderUid) : null;
   const programmeName = context.programme.shortName.trim() || context.programme.name.trim();
   const nameOf = (uid: string) => context.takingPart.get(uid)?.name ?? "";
   const letters: Letter[] = [];
@@ -188,7 +190,7 @@ export async function sendTeamEmailTest(
   const members = membersAsTold(context.standing);
   const first = members.find((member) => member.owed) ?? members[0];
   if (!first) return { ok: false, status: 409, error: NOBODY_IN_A_TEAM };
-  const written = await writeLetters(db, context, [first]);
+  const written = await writeLetters(db, context, [first], user.uid);
   if (!written.ok) return written;
   const { words } = written.letters[0];
   const subject = testSubject(words.subject);
@@ -277,7 +279,7 @@ export async function sendTeamEmails(
   if (!(await hasTestedTeams(db, context.run.id, user.uid))) return { ok: false, status: 409, error: TEST_FIRST };
 
   const owed = membersAsTold(context.standing).filter((member) => member.owed);
-  const written = await writeLetters(db, context, owed);
+  const written = await writeLetters(db, context, owed, user.uid);
   if (!written.ok) return written;
   const noAddress = written.letters.filter((letter) => !letter.address).map((letter) => letter.name);
   const batch = written.letters.filter((letter) => letter.address).slice(0, MAX_TEAM_EMAILS_PER_PRESS);

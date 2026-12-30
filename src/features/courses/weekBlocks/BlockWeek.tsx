@@ -78,6 +78,7 @@ import {
 } from "@/lib/courses/weekBlocks/sectionWords";
 import { wordRuleOf, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { facilitatorTaskReadersWords, taskReadersWords } from "@/lib/courses/handIns/words";
+import { leadNamesOf, leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import {
   boxesFilled,
   isCounted,
@@ -275,8 +276,13 @@ type Props = {
     askedThen?: Readonly<Record<string, AskedWords>>;
   };
   sharedNotes: WeekSharedNotes;
-  /** The programme's lead's first name, for who reads a reflection; null when no programme names the run. */
-  leadFirstName: string | null;
+  /**
+   * Every lead's first name, the lead first (an intake's co-leads after the
+   * lead), or one lead's, for who reads a reflection, a box, an answer and a
+   * task; null or empty when nobody leads the run who stands. Every line that
+   * says who reads names each of them (`leadNames.ts`).
+   */
+  leadFirstName: LeadNames;
   /** Cards drawn above This week by later pieces (week 1's line before groups go out, a survey waiting). */
   leadCards?: ReactNode;
   /** A card drawn above one piece of a part, by the piece's block id (a piece asked for again, once its new version is read). */
@@ -530,15 +536,15 @@ export default function BlockWeek({
   // Who reads a task's link and answer, and a link box's link: the group's own facilitators, the lead and
   // admins (a facilitator's own, the lead and admins alone). Never a group visited for one week.
   const handInOpenFor = ownWorkIsTheLeads
-    ? [...(leadFirstName ? [leadFirstName] : []), "the admins"]
-    : [...groupFacilitatorNames, ...(leadFirstName ? [leadFirstName] : []), "the admins"];
+    ? [...leadNamesOf(leadFirstName), "the admins"]
+    : [...groupFacilitatorNames, ...leadNamesOf(leadFirstName), "the admins"];
   const handInReaders = ownWorkIsTheLeads
     ? facilitatorTaskReadersWords(leadFirstName)
-    : taskReadersWords([...groupFacilitatorNames, ...(leadFirstName ? [leadFirstName] : [])]);
+    : taskReadersWords([...groupFacilitatorNames, ...leadNamesOf(leadFirstName)]);
   // The same, under a piece drawn read only (`readOnlyPieces`): without "You can change it later.".
   const handInReadersFixed = ownWorkIsTheLeads
     ? facilitatorTaskReadersWords(leadFirstName, false)
-    : taskReadersWords([...groupFacilitatorNames, ...(leadFirstName ? [leadFirstName] : [])], false);
+    : taskReadersWords([...groupFacilitatorNames, ...leadNamesOf(leadFirstName)], false);
   /** "Draft" for a part or a task whose fill-in boxes are started and not done; null otherwise. */
   const draftOf = (needs: TaskNeeds, done: boolean): string | null => {
     if (!participant || done || needs.fillInIds.length === 0) return null;
@@ -613,7 +619,7 @@ export default function BlockWeek({
           due,
           runs: ownRuns,
           meets: placementGroupName ?? (facilitatedGroups.length === 1 ? facilitatedGroups[0].name : null),
-          readers: leadFirstName ? `${leadFirstName} and admins` : "admins",
+          readers: leadsAndAdminsWords(leadFirstName),
           now,
         })
       : sessionMetWords({ due, weekNumber, groupName: payload.group?.name ?? null, done: weekIsDone, now });
@@ -1787,7 +1793,7 @@ type ChildContext = {
   /** What the written answer's card needs beside its block. */
   answer: {
     readers: AnswerReaders;
-    leadName: string | null;
+    leadName: LeadNames;
     /** The first piece of feedback on a written answer, for its "Feedback from Rahul"; null with none. */
     feedbackOf: (answerId: string) => OwnFeedbackCard | null;
     dueOf: (answerId: string) => { dateKey: string } | null;
@@ -1823,7 +1829,7 @@ type ChildContext = {
   readOnlyPieces?: ReadonlySet<string>;
 };
 
-type AnswerReaders = { kind: "facilitators"; names: string[]; alsoRead?: string[] } | { kind: "lead"; leadName: string | null };
+type AnswerReaders = { kind: "facilitators"; names: string[]; alsoRead?: string[] } | { kind: "lead"; leadName: LeadNames };
 
 /**
  * One block of a part, drawn; sources that follow one another share one card,

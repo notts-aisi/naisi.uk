@@ -44,10 +44,11 @@ async function readIntake(db: Firestore, tx: Transaction | null, termId: string,
   return { entry, settingsRef, settingsSnap, closed: termRefusesWrites(termSnap.data()) };
 }
 
-const accessOf = (termId: string, intakeId: string, entry: { leadUid: string | null; reviewerUids: readonly string[] }) => ({
+const accessOf = (termId: string, intakeId: string, entry: { leadUid: string | null; coLeadUids: readonly string[]; reviewerUids: readonly string[] }) => ({
   termId,
   intakeId,
   leadUid: entry.leadUid,
+  coLeadUids: entry.coLeadUids,
   reviewerUids: entry.reviewerUids,
 });
 

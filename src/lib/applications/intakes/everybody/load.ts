@@ -4,6 +4,7 @@ import { canReadApplication, opensProgrammeGroups, roleOnProgramme } from "@/lib
 import { placementFor } from "@/lib/applications/decisions";
 import { RUN_APPLICATIONS_COLLECTION, RUNS_COLLECTION, readRun } from "@/lib/applications/handover/run";
 import { own } from "@/lib/applications/keys";
+import { leadsOf } from "@/lib/applications/leads";
 import type { ApplicationDoc, DecisionDoc, ProgrammeSettings } from "@/lib/applications/model";
 import { isId, type ApplicationForm } from "@/lib/applications/normalise";
 import { listPlaceHolders } from "@/lib/applications/people/load";
@@ -568,7 +569,7 @@ export async function loadEverybodyOnIntake(
   ]);
 
   const named = [
-    programme.leadUid ?? "",
+    ...leadsOf(programme),
     ...programme.reviewerUids,
     ...(run?.trackLeadUids ?? []),
     ...groupDocs.flatMap((group) => group.facilitatorUids),
@@ -587,6 +588,7 @@ export async function loadEverybodyOnIntake(
       courseName: programme.shortName.trim() || programme.name.trim(),
       runId: run?.id ?? null,
       leadUid: programme.leadUid,
+      ...(programme.coLeadUids && programme.coLeadUids.length > 0 ? { coLeadUids: [...programme.coLeadUids] } : {}),
       runLeadUid: runLead?.uid ?? null,
       reviewerUids: programme.reviewerUids,
       groups: groupDocs.map((group) => ({ id: group.id, name: groupNameOf(group), facilitatorUids: group.facilitatorUids })),

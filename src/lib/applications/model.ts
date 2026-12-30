@@ -172,6 +172,14 @@ export type ProgrammeSettings = {
   groupSize: string;
   /** Decides this programme. Admins and SU-recognised committee only. */
   leadUid: string | null;
+  /**
+   * More leads beside `leadUid`, at most three: carried only by an intake of a
+   * per-course term (`IntakeEntryFields`), and on the course hub's reading of
+   * one only when there are any. A combined form's programme never has it: its
+   * normaliser never reads it and its writers never write it. Read through
+   * `leadsOf` (`./leads.ts`), never by itself.
+   */
+  coLeadUids?: string[];
   /** Read, score and comment. They cannot decide. Same bar as the lead. */
   reviewerUids: string[];
   /** Whether reviewers score this programme's scored answers at all. */

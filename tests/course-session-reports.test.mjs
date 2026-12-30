@@ -640,7 +640,8 @@ describe("4. the pages", () => {
     assert.deepEqual(form.inGroup.map((person) => person.uid), ["chloe", "farah", "kofi"]);
     assert.deepEqual(form.parts.map((each) => each.id), ["pt-power", "pt-races", "pt-compute"]);
     assert.equal(form.answers, null);
-    assert.equal(form.leadFirstName, "Claudia");
+    // CHANGED ON PURPOSE: every lead who stands, the lead first (an intake may have co-leads); one lead here.
+    assert.deepEqual(form.leadFirstName, ["Claudia"]);
     assert.equal(form.changeUntil, "You can change it until week 3 starts, Tue 17 Nov at 6pm.");
     for (const said of [
       "After the register · 2 minutes",

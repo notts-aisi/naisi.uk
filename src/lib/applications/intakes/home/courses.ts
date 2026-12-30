@@ -14,7 +14,8 @@ import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
 import { countPlaces, readPlaceHolders } from "../decide/places";
 import { hubTermOf } from "../normalise";
 import { weekOf } from "../stands";
-import { leadNameFor } from "./leadName";
+import { leadNamesFor, leadsWords } from "./leadName";
+import { leadsOf } from "../../leads";
 import { loadIntakeStanding, type IntakeStanding } from "./standing";
 
 /**
@@ -188,7 +189,7 @@ export async function loadIntakeCards(db: Firestore, user: SessionUser, now: Dat
       if (!staff && standing.facts.joinMode === "invitation") continue;
       const base = `${applicationFormPath(form.round.id)}/programmes/${encodeURIComponent(intakeId)}`;
       // The lead by the name staff see for them everywhere else on the hub, the head over the intake's pages included.
-      const leadName = await leadNameFor(db, user, standing.view.leadUid);
+      const leadNames = await leadNamesFor(db, user, leadsOf(standing.view));
       cards.push({
         termId: form.round.id,
         intakeId,
@@ -196,7 +197,7 @@ export async function loadIntakeCards(db: Firestore, user: SessionUser, now: Dat
         shownCrest: standing.view.crest,
         line: standing.head.slice(0, 2).join(" · "),
         numbers: staff ? await numbersOf(db, standing, form.round.id, intakeId, now) : [],
-        lead: leadName ? `Lead: ${leadName}` : "No lead yet",
+        lead: leadsWords(leadNames.map((each) => each.name)),
         open: staff ? { href: `${base}/home`, label: "Open" } : { href: `${base}/review`, label: "Open" },
         role,
       });

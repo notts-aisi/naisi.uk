@@ -11,14 +11,8 @@
  * (`src/lib/courses/moveRequest/words.ts`).
  */
 
+import { leadNamesOf, leadsInWords, leadsVerb, type LeadNames } from "@/lib/courses/leadNames";
 import { FULL, MOVE_ASK_REFUSAL, TICK_IT_AND_WE_ASK } from "@/lib/courses/moveRequest/words";
-
-/** "A, B and C" ("A" alone, "A and B" for two). */
-function andList(items: readonly string[]): string {
-  const clean = items.map((each) => each.replace(/\s+/g, " ").trim()).filter(Boolean);
-  if (clean.length <= 1) return clean[0] ?? "";
-  return `${clean.slice(0, -1).join(", ")} and ${clean[clean.length - 1]}`;
-}
 
 /** "A, B or C" ("A" alone, "A or B" for two). */
 function orList(items: readonly string[]): string {
@@ -54,17 +48,21 @@ export const SENDING = "Sending…";
 /** For somebody asking from an offer that named a group, over its button. */
 export const SENDING_ACCEPTS = "Sending this accepts your place";
 
-/** Who an ask goes to: "{name}, who leads the course,", "{a} and {b}, who lead the course,", or nobody named. */
-function goesTo(leads: readonly string[]): string {
-  const names = andList(leads);
+/**
+ * Who an ask goes to: "{name}, who leads the course,", "{a} and {b}, who lead the course,", or nobody named. Every
+ * lead who stands, named and agreed through the one helper for a course's leads in words.
+ */
+function goesTo(leads: LeadNames): string {
+  const named = leadNamesOf(leads).map((each) => each.replace(/\s+/g, " "));
+  const names = leadsInWords(named);
   if (!names) return "Your ask goes to NAISI’s admins.";
-  return `Your ask goes to ${names}, who ${leads.filter((each) => each.trim()).length > 1 ? "lead" : "leads"} the course, and NAISI’s admins.`;
+  return `Your ask goes to ${names}, who ${leadsVerb(named, "leads", "lead")} the course, and NAISI’s admins.`;
 }
 
 /** Under "Sending this accepts your place", for somebody asking from an offer: "It’s safe while we sort out the group. …" */
-export const offerAskNote = (leads: readonly string[]) => `It’s safe while we sort out the group. ${goesTo(leads)} One of them will email you.`;
+export const offerAskNote = (leads: LeadNames) => `It’s safe while we sort out the group. ${goesTo(leads)} One of them will email you.`;
 /** For somebody asking from their group email, their place already accepted: "Your place is safe while we sort out the group. …" */
-export const groupAskNote = (leads: readonly string[]) => `Your place is safe while we sort out the group. ${goesTo(leads)} One of them will email you.`;
+export const groupAskNote = (leads: LeadNames) => `Your place is safe while we sort out the group. ${goesTo(leads)} One of them will email you.`;
 
 /** While the ask is open, on this page and their own: "You asked for a different group on {day}. …" */
 export const askedOn = (day: string | null) =>

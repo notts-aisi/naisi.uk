@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { roomOrCampus } from "@/lib/courses/campus";
-import { readRunLead, standingUserOf, firstNameOfUser } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads, standingUserOf, firstNameOfUser } from "@/lib/courses/programmeLead";
 import { displayNameOf } from "@/lib/courses/registerAccess";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { updateAudienceCounts } from "@/lib/courses/updates/audience";
@@ -127,7 +127,8 @@ async function namesOf(
 type Context = {
   run: CourseRunDoc;
   names: Awaited<ReturnType<typeof namesOf>>;
-  leadFirst: string;
+  /** Every lead who stands, the lead first, by first name: each of them can change a session. */
+  leadFirsts: string[];
   trackLeadFirsts: string[];
   counts: Map<string, { people: number; emails: number; members: number; refused: boolean }>;
   now: Date;
@@ -143,9 +144,9 @@ async function contextFor(
 ): Promise<Context> {
   const trackLeadUids = Array.isArray(run.trackLeadUids) ? run.trackLeadUids.filter((uid) => typeof uid === "string") : [];
   const only = { groupIds: groups.map((group) => group.id) };
-  const [names, lead, counted, members] = await Promise.all([
+  const [names, leads, counted, members] = await Promise.all([
     namesOf(db, [...groups.flatMap((group) => group.facilitatorUids), ...trackLeadUids]),
-    readRunLead(db, run.id),
+    readRunLeads(db, run.id),
     // A change's update is emailed to the group's facilitators too: every
     // email it sends, and, apart, how many of them are the group's people.
     groups.length ? updateAudienceCounts(db, run, groups, only, viewerUid, { withFacilitators: true }) : Promise.resolve([]),
@@ -175,7 +176,7 @@ async function contextFor(
   return {
     run,
     names,
-    leadFirst: lead?.firstName ?? "",
+    leadFirsts: leadFirstNamesOf(leads),
     trackLeadFirsts,
     counts,
     now,
@@ -271,7 +272,7 @@ function dialogFor(group: CourseGroupDoc, session: ResolvedSession, context: Con
     tell: { ...count, line: tellLine(name, count.people, count.emails, counted.members) },
     whoCan: whoCanLine([
       ...facilitators.map((person) => person.first),
-      context.leadFirst,
+      ...context.leadFirsts,
       ...context.trackLeadFirsts,
     ]),
   };

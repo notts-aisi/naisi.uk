@@ -259,6 +259,14 @@
   overflow-wrap: anywhere;
 }
 
+/* The buttons beside the leads' heading, and a lead's own Take off once asked. */
+.whoActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
 .pickRow {
   display: flex;
   flex-wrap: wrap;
@@ -560,5 +568,9 @@
   .row {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+  }
+  /* A lead's row wraps, so its Take off goes under the name rather than squeezing it. */
+  .people .personRow {
+    flex-wrap: wrap;
   }
 }

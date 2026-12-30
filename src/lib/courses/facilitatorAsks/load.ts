@@ -4,7 +4,7 @@ import type { MarkedRange, SessionSlot } from "@/lib/admissions/availability";
 import { hasSessionTime } from "@/lib/applications/handover/times";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import type { ProgrammeKind } from "@/lib/applications/model";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { readSigningLead } from "@/lib/courses/programmeLead";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import type { SessionUser } from "@/lib/firebase/session";
 import { hubAskContext, type AskRefusal } from "./context";
@@ -161,7 +161,8 @@ export async function loadFacilitatorsModel(
     readTraining(db, run.id),
     readAskTest(db, run.id),
     context.viewer === "admin" ? readAskTest(db, run.id, "case") : Promise.resolve(null),
-    readRunLead(db, run.id),
+    // The name an ask from this reader is signed with: theirs while they lead, else the first lead who stands.
+    readSigningLead(db, run.id, actor.uid),
     // Names of everybody who facilitates a group, for the groups card.
     (async () => {
       const uids = [...new Set(groups.flatMap((group) => group.facilitatorUids))];

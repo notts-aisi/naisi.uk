@@ -11,7 +11,10 @@ export type WeekOwner = {
   uid: string;
   /** Their name as the reader is shown it, as the lead's tabs name people. */
   name: string;
-  /** The programme's lead, who every week starts as owned by; a helper otherwise. */
+  /**
+   * The programme's lead, who every week starts as owned by (stored as null); a co-lead or a helper otherwise,
+   * stored by their account.
+   */
   lead: boolean;
 };
 

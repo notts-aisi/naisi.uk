@@ -153,6 +153,18 @@ export const AUTHORITY: Record<string, StandingBar> = {
       "may change the lead, and nothing clears the name when that document changes, so it is " +
       "asked again here.",
   },
+  // AN INTAKE'S CO-LEADS, beside its lead on a per-course term's entry. They
+  // lead the intake as the lead does, so they stand behind the lead's bar.
+  "admissionRounds.coLeadUids": {
+    field: "admissionRounds.coLeadUids",
+    appointedBy: "src/lib/applications/intakes/write.ts, via cannotBeNamed (isEligibleAdmissionsReviewer)",
+    test: (user) => isEligibleAdmissionsReviewer(user),
+    why:
+      "A co-lead does everything the lead does on their intake (reads and decides every application, " +
+      "places people, reads their work), so the bar is the lead's. `updateIntake` checks it against " +
+      "each new co-lead's live user document, only an admin may change the list, and nothing clears a " +
+      "name when that document changes, so it is asked again here.",
+  },
 
   // ── Course runs and groups ────────────────────────────────────────────────
   // A DELIBERATELY WIDE BAR. The run roles route offers every approved account

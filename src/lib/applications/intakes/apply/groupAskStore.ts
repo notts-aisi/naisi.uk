@@ -15,8 +15,10 @@ import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
 import { courseRunChannel, type CourseRunDoc } from "@/lib/firestore/courses";
 import { subscribe } from "@/lib/firestore/subscriptions";
 import { goByNameOf } from "@/lib/names/staffName";
+import { standingUserOf } from "@/lib/courses/programmeLead";
 import { RUN_APPLICATIONS_COLLECTION, readRun, runRef, runStanding } from "../../handover/run";
 import { isId } from "../../keys";
+import { leadsOf, leadsWithStanding } from "../../leads";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { normaliseIntakeSettings } from "../normalise";
 import { loadApplyContext, readerOf, type Reader } from "./context";
@@ -38,8 +40,9 @@ import { ApplyRefusal, openContext, type Applicant } from "./store";
  * WHAT IS READ: the term and the intake, the person's OWN application to it,
  * their OWN learner's seat on the run the intake names, the run's groups
  * (counts only), the intake's people in a group, their OWN requests on the
- * run, and the account of the intake's lead (the name they go by, said to the
- * person as who their ask goes to). Nothing anybody else holds.
+ * run, and the account of each of the intake's leads (the name they go by,
+ * said to the person as who their ask goes to, for each lead who still meets
+ * the bar). Nothing anybody else holds.
  *
  * WHAT THE ASK WRITES: one `courseRequests` document of the move kind with
  * the groups ticked (`normalizeGroupAsk`), in a transaction that reads the
@@ -453,7 +456,10 @@ export type GroupAskPage =
       /** The group they were given: its name and when it meets ("{weekdays} {start} to {end}"). */
       given: { name: string; when: string | null };
       rows: GroupAskRow[];
-      /** The names the intake's lead goes by: who their ask goes to, beside the admins. */
+      /**
+       * The name each lead of the intake who stands goes by (the lead first, then each co-lead): who their ask goes
+       * to, beside the admins.
+       */
       leads: string[];
     };
 
@@ -523,10 +529,12 @@ export async function loadGroupAskPage(db: Firestore, uid: string, termId: strin
   if (open) return { state: "open", ...shown, askedOn: open.askedAt ? londonDayLabel(open.askedAt) : null };
   if (!offeredId && !askedNow(own)) return MISSING;
 
-  const [groups, settingsSnap, leadSnap, offers] = await Promise.all([
+  // Every lead of the intake (the lead first, then each co-lead), never the person themselves: who decides the ask.
+  const leadUids = leadsOf(ctx.entry).filter((each) => isIdPart(each) && each !== uid);
+  const [groups, settingsSnap, leadSnaps, offers] = await Promise.all([
     liveGroups(db, read, runId),
     db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)).get(),
-    ctx.entry.leadUid && isIdPart(ctx.entry.leadUid) && ctx.entry.leadUid !== uid ? db.collection("users").doc(ctx.entry.leadUid).get() : Promise.resolve(null),
+    Promise.all(leadUids.map((each) => db.collection("users").doc(each).get())),
     openOffersOn(db, termId, intakeId, runId),
   ]);
   const theirs = groups.find((group) => group.id === (offeredId ?? own.seat?.groupId)) ?? null;
@@ -535,7 +543,12 @@ export async function loadGroupAskPage(db: Firestore, uid: string, termId: strin
   // page's address reaches this), said where the form would be, with the way back.
   if (!groups.some((group) => group.id !== theirs.id)) return { state: "none", ...shown };
   const settings = normaliseIntakeSettings(settingsSnap.id, settingsSnap.exists ? settingsSnap.data() : {});
-  const lead = leadSnap?.exists ? goByNameOf(leadSnap.data()) : null;
+  // The name each goes by, for every lead who still meets the bar a lead is held to, so decides the ask, in that order.
+  const leads = leadSnaps.flatMap((snap) => {
+    const data = snap.exists ? (snap.data() ?? {}) : null;
+    const name = data && leadsWithStanding(standingUserOf(snap.id, data), ctx.entry) ? goByNameOf(data) : null;
+    return name ? [name] : [];
+  });
   const when = groupAnswerWhen(theirs.session);
   return {
     state: "ask",
@@ -551,6 +564,6 @@ export async function loadGroupAskPage(db: Firestore, uid: string, termId: strin
         campus: campusOf(group),
         places: groupPlacesLeft(group, settings.peoplePerGroup, offers.get(group.id) ?? 0),
       })),
-    leads: lead ? [lead] : [],
+    leads,
   };
 }

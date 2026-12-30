@@ -11,6 +11,10 @@ import Modal from "@/components/ui/Modal";
 import Notice from "@/components/ui/Notice";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import Select from "@/components/ui/Select";
+import { changeReviewer } from "@/features/applications/intakeReview/reviewClient";
+import { saveIntakeRequest } from "@/features/courses/intakeMutations";
+import type { AddRoles } from "@/lib/applications/intakes/byHand/dialog";
+import * as R from "@/lib/applications/intakes/byHand/roleWords";
 import * as W from "@/lib/applications/intakes/byHand/words";
 import styles from "./AddSomebody.module.css";
 
@@ -37,9 +41,20 @@ import styles from "./AddSomebody.module.css";
  * comes from `GET …/people/find`, each person as a uid, a name, its initials
  * and one line. On a phone the dialog is the kit's sheet; every control is the
  * kit's, 44px there.
+ *
+ * WHAT THEY WILL BE: a participant, as above; or a reviewer (an admin or the
+ * lead gives it, through the reviewers' own route, `setIntakeReviewers`); or a
+ * lead (an admin's alone, through the intake's own writer, `updateIntake`,
+ * which adds them beside the lead). Somebody below the bar a lead and a
+ * reviewer stand behind sees both cards shut with "Not on the SU’s committee
+ * list", and each writer asks the bar again against their live account. A
+ * role emails nobody: those two say so, and their one button names no email.
+ * Making somebody a lead first says what a lead can do on this intake (only the
+ * lines whose every action exists), who stays a lead, and why they can lead.
  */
 
 type Group = { id: string; label: string };
+type Role = "participant" | "reviewer" | "lead";
 type Tested = { added: boolean; joinLink: boolean };
 type Found = { uid: string; name: string; initials: string; line: string };
 type Warning = { kind: string; words: string };
@@ -54,12 +69,14 @@ export default function AddSomebody({
   intakeId,
   groups,
   tested,
+  roles,
 }: {
   termId: string;
   intakeId: string;
   groups: Group[];
   groupsOut: boolean;
   tested: Tested;
+  roles?: AddRoles;
 }) {
   const router = useRouter();
   const ids = useId();
@@ -83,6 +100,7 @@ export default function AddSomebody({
             intakeId={intakeId}
             groups={groups}
             tested={tested}
+            roles={roles ?? null}
             onDone={(line) => {
               setSaid(line);
               dismiss();
@@ -102,6 +120,7 @@ function AddForm({
   intakeId,
   groups,
   tested: testedAtFirst,
+  roles,
   onDone,
   onCancel,
 }: {
@@ -110,6 +129,7 @@ function AddForm({
   intakeId: string;
   groups: Group[];
   tested: Tested;
+  roles: AddRoles | null;
   onDone: (line: string) => void;
   onCancel: () => void;
 }) {
@@ -153,7 +173,32 @@ function AddForm({
     return () => clearTimeout(timer);
   }, [query, termId, intakeId]);
 
+  const [role, setRole] = useState<Role>("participant");
   const first = chosen ? firstOf(chosen.name) : "";
+  const { standing, reviews, reviewerShut, leadShut, options: roleOptions } = roleCardsFor(chosen, roles);
+  // A card that has shut for the person now chosen is no longer what they will be.
+  const chosenRole: Role = (role === "reviewer" && reviewerShut) || (role === "lead" && leadShut) ? "participant" : role;
+
+  /** Give the role chosen: a reviewer through the reviewers' route, one lead added through the intake's writer. */
+  async function giveRole() {
+    if (!chosen || !roles || busy || chosenRole === "participant") return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (chosenRole === "reviewer") {
+        await changeReviewer(roles.reviewApi, { add: chosen.uid });
+        onDone(R.addedAsReviewer(first));
+      } else {
+        // One lead added, applied by the server to the list it reads: the lead when there is none, else beside them.
+        await saveIntakeRequest(termId, intakeId, { addLead: chosen.uid });
+        onDone(R.madeALead(first));
+      }
+    } catch (err) {
+      setProblem(err instanceof Error && err.message ? err.message : R.COULD_NOT_GIVE);
+    } finally {
+      setBusy(false);
+    }
+  }
   const placing = when === "now" ? groupId || null : null;
 
   async function add(email: boolean, warningsSeen: string[] = yeses) {
@@ -299,14 +344,41 @@ function AddForm({
         </div>
       ) : null}
 
-      <ChoiceCards<"participant">
+      <ChoiceCards<Role>
         name={`${idPrefix}-role`}
         legend={W.THEYLL_BE_A}
-        options={[{ value: "participant", label: W.PARTICIPANT, note: W.PARTICIPANT_LINE }]}
-        value="participant"
-        onChange={() => {}}
+        options={roleOptions}
+        value={chosenRole}
+        onChange={(next) => {
+          setRole(next);
+          setProblem(null);
+        }}
       />
 
+      {chosenRole !== "participant" && roles ? (
+        <RoleSay role={chosenRole} roles={roles} name={chosen?.name ?? null} first={first} reviews={reviews} admin={standing?.admin === true} />
+      ) : null}
+      {chosenRole !== "participant" && roles ? (
+        <>
+          {problem ? (
+            <p className={styles.problem} role="alert">
+              {problem}
+            </p>
+          ) : null}
+          <div className={styles.actions}>
+            <HydratedUiButton type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+              {reviews && chosenRole === "lead" ? R.KEEP_AS_REVIEWER : W.CANCEL}
+            </HydratedUiButton>
+            <HydratedUiButton type="button" onClick={() => void giveRole()} disabled={busy || !chosen}>
+              {/* A plain label until somebody is chosen, never "Make Lead a lead". */}
+              {chosenRole === "lead" ? (first ? R.makeALead(first) : R.LEAD) : first ? R.addAsReviewer(first) : R.REVIEWER}
+            </HydratedUiButton>
+          </div>
+        </>
+      ) : null}
+
+      {chosenRole === "participant" ? (
+      <>
       <fieldset className={styles.group}>
         <legend className={styles.legend}>{W.GROUP}</legend>
         <div className={styles.groupRow}>
@@ -401,6 +473,73 @@ function AddForm({
           {W.addAndEmail(first)}
         </HydratedUiButton>
       </div>
+      </>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * What giving a role says before it is done. A reviewer: nobody is emailed. A lead: who they are now and will be,
+ * what a lead can do on this intake, who stays a lead, why they can lead, and that nobody is emailed. Exported so
+ * every place that gives a role says the same words.
+ */
+/**
+ * THE ROLE CARDS for the person chosen, or for nobody chosen yet (every card
+ * open, each with its role's line): what each card says and whether it is
+ * shut. Who may hold a role is decided by the bar, asked again by each writer.
+ * Pure, so a test draws the cards for any person without a browser.
+ */
+export function roleCardsFor(chosen: { uid: string } | null, roles: AddRoles | null) {
+  const standing = chosen && roles ? roles.eligible.find((each) => each.uid === chosen.uid) ?? null : null;
+  const reviews = Boolean(chosen && roles?.reviewerUids.includes(chosen.uid));
+  const leads = Boolean(chosen && roles && (roles.leadUid === chosen.uid || roles.coLeadUids.includes(chosen.uid)));
+  const reviewerShut = Boolean(chosen) && (!standing || reviews);
+  const leadShut = Boolean(chosen) && (!standing || leads || !roles?.roomForALead);
+  const shutWhy = (shut: boolean, already: boolean, line: string, alreadyWords: string) =>
+    !shut ? line : already ? alreadyWords : !standing ? R.NOT_ON_THE_LIST : R.NO_ROOM_FOR_A_LEAD;
+  const options: { value: Role; label: string; note: string; disabled?: boolean }[] = [
+    { value: "participant" as const, label: W.PARTICIPANT, note: W.PARTICIPANT_LINE },
+    ...(roles
+      ? [{ value: "reviewer" as const, label: R.REVIEWER, note: shutWhy(reviewerShut, reviews, R.REVIEWER_LINE, R.ALREADY_REVIEWS), disabled: reviewerShut }]
+      : []),
+    ...(roles?.reader === "admin"
+      ? [{ value: "lead" as const, label: R.LEAD, note: shutWhy(leadShut, leads, R.LEAD_LINE, R.ALREADY_LEADS), disabled: leadShut }]
+      : []),
+  ];
+  return { standing, reviews, reviewerShut, leadShut, options };
+}
+
+export function RoleSay({
+  role,
+  roles,
+  name,
+  first,
+  reviews,
+  admin,
+}: {
+  role: "reviewer" | "lead";
+  roles: AddRoles;
+  name: string | null;
+  first: string;
+  reviews: boolean;
+  admin: boolean;
+}) {
+  if (role === "reviewer" || !name) return <p className={styles.quiet}>{R.NOBODY_EMAILED}</p>;
+  const stays = R.staysALead(roles.leadNames);
+  return (
+    <div className={styles.roleSay}>
+      <h3 className={styles.roleTitle}>{R.makeLeadTitle(name)}</h3>
+      <p className={styles.quiet}>{R.nowAndAfter(first, reviews ? [R.REVIEWER] : [])}</p>
+      <p className={styles.roleCanTitle}>{R.leadCanTitle(roles.courseName, roles.termLabel)}</p>
+      <ul className={styles.roleCan}>
+        {R.LEAD_CAN.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      {stays ? <p>{stays}</p> : null}
+      <p>{R.canLeadBecause(first, admin)}</p>
+      <p>{R.findsItUnderCourses(first)}</p>
     </div>
   );
 }

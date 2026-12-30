@@ -53,7 +53,8 @@ type Person = { uid: string; name: string; firstName: string };
 type Props = {
   groupId: string;
   sessionKey: string;
-  leadFirstName: string;
+  /** Every lead's first name, the lead first (one lead's as before), for who the last box is for. */
+  leadFirstName: readonly string[];
   came: Person[];
   /** False while the session's register is not finished: `came` is who is down as here so far. */
   registerFinished: boolean;

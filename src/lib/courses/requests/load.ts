@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { listTermsForHub } from "@/lib/applications/handover/run";
 import { own } from "@/lib/applications/keys";
+import { leadsOf } from "@/lib/applications/leads";
 import { namingProgrammeIn, programmeLedBy, type NamingProgramme } from "@/lib/courses/programmeLead";
 import { gateGroupRegister, isAddressableId } from "@/lib/courses/registerAccess";
 import { lineOf, sameLine, wordsOf } from "@/lib/courses/registerCorrection/model";
@@ -157,7 +158,8 @@ async function ledRuns(db: Firestore, actor: SessionUser): Promise<{ runIds: str
       if (!programme?.runId) continue;
       const named = namingProgrammeIn(forms, programme.runId);
       if (named) naming.set(programme.runId, named);
-      if (programme.leadUid === actor.uid) candidates.add(programme.runId);
+      // Its lead, or an intake's co-lead: a candidate only, held to the lead's gate below.
+      if (leadsOf(programme).includes(actor.uid)) candidates.add(programme.runId);
     }
   }
   if (actor.role === "admin") return { runIds: [], naming };

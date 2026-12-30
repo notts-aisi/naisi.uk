@@ -134,8 +134,8 @@ describe("1. every gate a run's track lead passes, the programme's lead passes",
 const ASKS_THE_LEAD_BAR = {
   "lib/courses/programmeLead.ts":
     "THE ONE ANSWER to who leads the programme that names a course run, and whether they still stand, for a gate and for a sender",
-  "lib/applications/access.ts":
-    "roleOnProgramme: a programme's lead on their own form, read from the form the request names; it says nothing about any run",
+  "lib/applications/leads.ts":
+    "THE ONE ANSWER to who leads a programme or an intake (`leadsOf`) and whether somebody stands as one of them (`leadsWithStanding`: the lead's bar, and an intake's co-leads' bar beside it), asked by programmeLead.ts for a run, by roleOnProgramme on a form and roleOnIntake on an intake, and by inviterStillMay; it reads nothing",
   "lib/applications/roles.ts":
     "the writer of a programme's lead and reviewers, which asks whether the caller leads the programme they are changing",
   "lib/applications/programmes/list.ts":
@@ -147,10 +147,6 @@ const ASKS_THE_LEAD_BAR = {
     "who a message may be for: the programmes the caller leads on the term's form, for that programme's tags, and each programme's lead, held to the bar, for the Leading and everyone tags; it says nothing about any run",
   "lib/events/eventProgramme.ts":
     "which of the term's programmes the caller may make an event for chosen people part of: those they lead on the term's form, held to the bar, or any for an admin; it says nothing about any run",
-  "lib/applications/intakes/accountApproval.ts":
-    "inviterStillMay: whether the person who sent an invitation to an intake still leads THAT intake with the standing the lead's appointment needs, read from the intake the caller hands it, before an accepted invitation approves a waiting account in their name; it says nothing about any run",
-  "lib/applications/intakes/access.ts":
-    "roleOnIntake: an intake's lead deciding that intake's applications, read from the intake the caller hands it; it says nothing about any run",
   "lib/applications/intakes/everybody/model.ts":
     "everybody on one course in a term: whether the lead the term's entry names still stands, to mark that role held or lapsed on the list, read from the term the loader read; it grants nothing and says nothing about who leads a run",
 };
@@ -182,17 +178,23 @@ describe("2. the lead of the programme that names a run is found in one module",
     }
   });
 
-  test("the one module asks the bar through isNamedWithStanding, once", () => {
+  test("the one module asks the bar through the leads helper, which asks isNamedWithStanding once for each list", () => {
     const code = read("lib/courses/programmeLead.ts");
-    assert.equal([...code.matchAll(/isNamedWithStanding\(/g)].length, 1);
-    assert.match(code, /return isNamedWithStanding\(person, "admissionRounds\.leadUid", naming\.leadUid\);/);
-    // A sender's lead is read from their own account, never a copy.
-    assert.match(code, /leadsNamingProgramme\(standingUserOf\(named\.leadUid, data\), named\)/);
+    assert.equal([...code.matchAll(/isNamedWithStanding\(/g)].length, 0);
+    assert.match(code, /return leadsWithStanding\(person, naming\);/);
+    const leads = read("lib/applications/leads.ts");
+    assert.equal([...leads.matchAll(/isNamedWithStanding\(/g)].length, 2);
+    assert.match(leads, /isNamedWithStanding\(person, "admissionRounds\.leadUid", entry\.leadUid\)/);
+    assert.match(leads, /isNamedWithStanding\(person, "admissionRounds\.coLeadUids", entry\.coLeadUids \?\? \[\]\)/);
+    // A sender's lead, and every lead a reader names, is read from their own account, never a copy.
+    assert.match(code, /leadsNamingProgramme\(standingUserOf\(uids\[index\], data\), named\)/);
+    assert.match(code, /return \(await readRunLeads\(db, runId, naming\)\)\[0\] \?\? null;/);
   });
 
   test("Publish's facilitators' email is signed through the one module", () => {
     const code = read("lib/courses/allocationPublish.ts");
-    assert.match(code, /const lead = await readRunLead\(db, runId, naming\);/);
+    // CHANGED ON PURPOSE: signed by the lead who pressed while they stand, else the first lead, through the one module.
+    assert.match(code, /const lead = await readSigningLead\(db, runId, signerUid, naming\);/);
     assert.ok(!/\.leadUid\b/.test(code), "Publish reads a programme's lead itself");
   });
 });

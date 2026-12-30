@@ -9,6 +9,7 @@ import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { roleOnProgramme } from "../../access";
 import { eligibleReviewers } from "../../editor/people";
 import { own } from "../../keys";
+import { leadsOf } from "../../leads";
 import { isId } from "../../normalise";
 import { formRef } from "../../repo";
 import { roleOnIntake } from "../access";
@@ -17,6 +18,7 @@ import { confirmationTestStanding } from "../confirmationTest";
 import { countPlaces, readPlaceHolders } from "../decide/places";
 import { outcomeTestIsCurrent } from "../decide/outcomeTest";
 import { loadSections } from "../formLoad";
+import { INTAKE_LIMITS } from "../model";
 import { hubTermOf, normaliseIntakeSettings } from "../normalise";
 import { intakeViewOf, readTerm } from "../view";
 import { promisedTheDayCount, type ReviewerNote, type SetUpView } from "./model";
@@ -80,13 +82,14 @@ export async function loadIntakeSetUp(
   }
   const entry = own(read.term.programmes, intakeId);
   if (!entry) return { status: "none" };
-  const role = roleOnIntake(user, { termId, intakeId, leadUid: entry.leadUid, reviewerUids: entry.reviewerUids });
+  const role = roleOnIntake(user, { termId, intakeId, leadUid: entry.leadUid, coLeadUids: entry.coLeadUids, reviewerUids: entry.reviewerUids });
   if (role === "reviewer") return { status: "not-yours" };
   if (role !== "admin" && role !== "lead") return { status: "none" };
 
   const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
   const runRef = entry.runId && isId(entry.runId) ? db.collection("courseRuns").doc(entry.runId) : null;
-  const named = [...new Set([...(entry.leadUid ? [entry.leadUid] : []), ...entry.reviewerUids])];
+  const leads = leadsOf(entry);
+  const named = [...new Set([...leads, ...entry.reviewerUids])];
   const [settingsSnap, runSnap, holders, accounts, choices, sections] = await Promise.all([
     settingsRef.get(),
     runRef ? runRef.get() : Promise.resolve(null),
@@ -114,7 +117,7 @@ export async function loadIntakeSetUp(
     });
   }
   const nameOf = (uid: string) => people.get(uid)?.name ?? "A former member";
-  const noteOf = (uid: string): ReviewerNote => (uid === entry.leadUid ? "lead" : people.get(uid)?.admin ? "admin" : "reviewer");
+  const noteOf = (uid: string): ReviewerNote => (leads.includes(uid) ? "lead" : people.get(uid)?.admin ? "admin" : "reviewer");
 
   const startedFrom = settings.startedFrom ? await startedFromOf(db, settings.startedFrom) : null;
   // The earlier term it could be started from, for the guided page alone, only while Start from would overwrite nothing.
@@ -172,9 +175,11 @@ export async function loadIntakeSetUp(
       peoplePerGroup: settings.peoplePerGroup,
       sessionsMode: settings.sessionsMode,
       lead: entry.leadUid ? { uid: entry.leadUid, name: nameOf(entry.leadUid) } : null,
+      coLeads: leads.filter((uid) => uid !== entry.leadUid).map((uid) => ({ uid, name: nameOf(uid) })),
+      roomForALead: leads.length < INTAKE_LIMITS.maxCoLeads + 1,
       reviewers: entry.reviewerUids.map((uid) => ({ uid, name: nameOf(uid), note: noteOf(uid) })),
-      // Naming a lead is an admin's alone, so the lead is handed nobody to name.
-      leadChoices: role === "admin" ? choices.map((person) => ({ uid: person.uid, name: person.fullName })) : [],
+      // Naming a lead is an admin's alone, so the lead is handed nobody to name; somebody who leads already is not offered.
+      leadChoices: role === "admin" ? choices.filter((person) => !leads.includes(person.uid)).map((person) => ({ uid: person.uid, name: person.fullName })) : [],
       reviewerChoices: choices.map((person) => ({ uid: person.uid, name: person.fullName })),
       confirmation: confirmationTestStanding(settings).state,
       outcomeEmailsUntested: USUAL_OUTCOMES.filter((kind) => !outcomeTestIsCurrent(kind, settings)).length,

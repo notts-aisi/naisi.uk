@@ -5,6 +5,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { ROUNDS_COLLECTION } from "@/lib/firestore/admissionRounds";
 import { isEligibleAdmissionsReviewer, normalizeUser } from "@/lib/firestore/users";
 import { own } from "./keys";
+import { leadsOf } from "./leads";
 import { APPLICATION_LIMITS } from "./model";
 import { isApplicationForm, normaliseForm, type ApplicationForm } from "./normalise";
 
@@ -61,13 +62,13 @@ function refuse(
   return uids ? { ok: false, status, error, uids } : { ok: false, status, error };
 }
 
-/** Everybody a form names: every lead and every reviewer, once each. */
+/** Everybody a form names: every lead (an intake's co-leads among them) and every reviewer, once each. */
 export function everyoneNamedOn(form: Pick<ApplicationForm, "programmeIds" | "programmes">): string[] {
   const named: string[] = [];
   for (const programmeId of form.programmeIds) {
     const programme = own(form.programmes, programmeId);
     if (!programme) continue;
-    for (const uid of [programme.leadUid, ...programme.reviewerUids]) {
+    for (const uid of [...leadsOf(programme), ...programme.reviewerUids]) {
       if (uid && !named.includes(uid)) named.push(uid);
     }
   }
@@ -97,6 +98,20 @@ function notTheirs(
   }
   if (change.leadUid !== undefined && !isAdmin) {
     return { ok: false, status: 403, error: "Only an admin can change the lead." };
+  }
+  return null;
+}
+
+/**
+ * Of these accounts, in the order handed, the first that may be named as a
+ * lead: it has an account, and is an admin or SU-recognised committee (the
+ * bar {@link cannotBeNamed} holds every new name to). Null when none may.
+ * What moves a co-lead up when the lead goes, so a co-lead who has since lost
+ * the bar never becomes the lead while another still meets it.
+ */
+export function firstWhoMayBeNamed(docs: readonly DocumentSnapshot[]): string | null {
+  for (const doc of docs) {
+    if (doc.exists && isEligibleAdmissionsReviewer(normalizeUser(doc.id, doc.data() ?? {}))) return doc.id;
   }
   return null;
 }

@@ -1,3 +1,4 @@
+import { leadNamesOf, leadsAndAdminsWords, type LeadNames } from "../leadNames";
 import { readOutWords, readersWords } from "../memberPageWords";
 
 /**
@@ -32,11 +33,12 @@ export const ON_THIS_SITE = "On this site:";
  * admins only, and nobody reads theirs out (Zach, Mon 26 Oct; not drawn on
  * the boards).
  */
-export function onThisSiteWords(input: { facilitatorFirstNames: readonly string[]; leadFirstName: string | null; asFacilitator: boolean }): string {
-  const lead = input.leadFirstName?.trim() || null;
+export function onThisSiteWords(input: { facilitatorFirstNames: readonly string[]; leadFirstName: LeadNames; asFacilitator: boolean }): string {
+  // Every lead who reads them: one name, or each lead's, the lead first.
+  const leads = leadNamesOf(input.leadFirstName);
   const where = "write your reflections in the boxes on each week’s page. They save as you type. You don’t need to send them.";
-  if (input.asFacilitator) return `${where} ${lead ? `Only ${lead} and admins` : "Only admins"} can read them.`;
-  return `${where} ${readersWords(input.facilitatorFirstNames, lead)} can read them; other fellows can’t. ${readOutWords(input.facilitatorFirstNames)}`;
+  if (input.asFacilitator) return `${where} Only ${leadsAndAdminsWords(leads)} can read them.`;
+  return `${where} ${readersWords(input.facilitatorFirstNames, leads)} can read them; other fellows can’t. ${readOutWords(input.facilitatorFirstNames)}`;
 }
 
 /** The Glossary's find box. */

@@ -164,7 +164,7 @@ async function loadTs(relativePath) {
 // used for.
 // ---------------------------------------------------------------------------
 
-function makeDb(rounds) {
+function makeDb(rounds, accounts = {}) {
   const docs = new Map(
     Object.entries(rounds).map(([id, data]) => [id, structuredClone(data)]),
   );
@@ -229,6 +229,18 @@ function makeDb(rounds) {
   }
 
   function collection(name) {
+    // The accounts a co-lead moving up is read from: only `doc(id).get()`.
+    if (name === "users") {
+      return {
+        doc: (id) => ({
+          id,
+          async get() {
+            const data = accounts[id];
+            return { id, exists: data !== undefined, data: () => (data === undefined ? undefined : { ...data }) };
+          },
+        }),
+      };
+    }
     if (name !== "admissionRounds") throw new Error(`unexpected collection ${name}`);
     return {
       doc: (id) => ({ id, path: id }),
@@ -511,4 +523,69 @@ test("the programme fields are edited in place, never by rewriting the map", () 
     "and a programme's reviewer list is edited by arrayRemove, for the same reason " +
       "the round's own list is.",
   );
+});
+
+// ---------------------------------------------------------------------------
+// An intake's co-leads
+// ---------------------------------------------------------------------------
+
+/** A per-course term with one intake that names a lead and co-leads beside it. */
+function termRound(intake) {
+  return {
+    formVersion: 3,
+    programmeIds: ["tech"],
+    programmes: { tech: { kind: "fellowship", name: "Technical AI Safety", reviewerUids: ["keep"], ...intake } },
+    reviewerUids: ["lead", "co", "next", "keep"],
+    finalDeciderUid: null,
+  };
+}
+
+test("a deleted co-lead comes off the intake's co-leads by arrayRemove, and the lead stays", async () => {
+  const db = makeDb({ term: termRound({ leadUid: "lead", coLeadUids: ["co", "next"] }) });
+  assert.equal(await clearAdmissionRoundRoles(db, "co"), 1);
+  const term = db.raw.get("term");
+  assert.equal(term.programmes.tech.leadUid, "lead");
+  assert.deepEqual(term.programmes.tech.coLeadUids, ["next"]);
+  assert.deepEqual(term.reviewerUids, ["lead", "next", "keep"]);
+  const [, pairs] = db.updates[0];
+  const coLeadWrite = pairs.find(([segments]) => segments.join(".") === "programmes.tech.coLeadUids");
+  assert.deepEqual(coLeadWrite[1], { __op: "arrayRemove", values: ["co"] });
+});
+
+/** An account at the lead's bar (SU-recognised committee), or below it. */
+const standing = (su = true) => ({ role: "committee", suRecognised: su, email: "x@example.com", displayName: "X" });
+
+test("a deleted lead with co-leads left is followed by the first of them who still stands, in one update", async () => {
+  const db = makeDb({ term: termRound({ leadUid: "lead", coLeadUids: ["co", "next"] }) }, { co: standing(), next: standing() });
+  assert.equal(await clearAdmissionRoundRoles(db, "lead"), 1);
+  const term = db.raw.get("term");
+  assert.equal(term.programmes.tech.leadUid, "co", "the first co-lead moves up into the lead's place");
+  assert.deepEqual(term.programmes.tech.coLeadUids, ["next"]);
+  assert.deepEqual(term.reviewerUids, ["co", "next", "keep"]);
+  assert.equal(db.batches, 1);
+});
+
+test("a deleted lead's first co-lead who lost the bar is passed over for the next who stands", async () => {
+  const db = makeDb({ term: termRound({ leadUid: "lead", coLeadUids: ["co", "next"] }) }, { co: standing(false), next: standing() });
+  assert.equal(await clearAdmissionRoundRoles(db, "lead"), 1);
+  const term = db.raw.get("term");
+  assert.equal(term.programmes.tech.leadUid, "next", "the co-lead below the bar never becomes the lead");
+  assert.deepEqual(term.programmes.tech.coLeadUids, ["co"]);
+  assert.equal(db.batches, 1);
+});
+
+test("a deleted lead whose co-leads all lost the bar, or whose accounts are gone, leaves no lead and keeps the co-leads", async () => {
+  const db = makeDb({ term: termRound({ leadUid: "lead", coLeadUids: ["co", "gone"] }) }, { co: standing(false) });
+  assert.equal(await clearAdmissionRoundRoles(db, "lead"), 1);
+  const term = db.raw.get("term");
+  assert.equal(term.programmes.tech.leadUid, null);
+  assert.deepEqual(term.programmes.tech.coLeadUids, ["co", "gone"]);
+});
+
+test("a deleted lead whose intake names no co-leads leaves no lead, as before", async () => {
+  const db = makeDb({ term: termRound({ leadUid: "lead" }) });
+  assert.equal(await clearAdmissionRoundRoles(db, "lead"), 1);
+  const term = db.raw.get("term");
+  assert.equal(term.programmes.tech.leadUid, null);
+  assert.equal("coLeadUids" in term.programmes.tech, false, "nothing is written about co-leads it never had");
 });

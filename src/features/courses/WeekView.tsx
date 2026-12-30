@@ -384,7 +384,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
             askedThen: myExercises.askedThen,
           }}
           sharedNotes={sharedNotes}
-          leadFirstName={payload.leadFirstName ?? payload.programme?.leadFirstName ?? null}
+          leadFirstName={payload.leadFirstNames ?? payload.leadFirstName ?? payload.programme?.leadFirstName ?? null}
           leadCards={
             beforeGroups || survey || askedAgain.some((card) => card.state !== "read") ? (
               <>

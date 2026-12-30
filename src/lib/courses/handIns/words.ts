@@ -1,4 +1,5 @@
 import type { WordRange } from "@/lib/courses/weekBlocks/model";
+import { leadNamesOf, type LeadNames } from "@/lib/courses/leadNames";
 import { namesAnd, rangeLineWords } from "@/lib/courses/writtenAnswerWords";
 import type { FinishProblem, LinkProblem } from "./model";
 
@@ -93,8 +94,9 @@ export function taskReadersWords(names: readonly string[], changeable = true): s
   return `${namesAnd([...names, "the admins"])} can read this, with your name. Other people in your group can’t.${changeable ? ` ${CHANGE_IT_LATER}` : ""}`;
 }
 
-export function facilitatorTaskReadersWords(leadName: string | null, changeable = true): string {
-  return `Only ${leadName ? `${leadName} and the admins` : "the admins"} can read this, with your name.${changeable ? ` ${CHANGE_IT_LATER}` : ""}`;
+/** A facilitator's own: "Only Claudia and the admins …", every lead named ("Only Claudia, Tess and the admins …"). */
+export function facilitatorTaskReadersWords(leadName: LeadNames, changeable = true): string {
+  return `Only ${namesAnd([...leadNamesOf(leadName), "the admins"])} can read this, with your name.${changeable ? ` ${CHANGE_IT_LATER}` : ""}`;
 }
 
 /** The last sentence of who reads a task or a link box, while it can still be changed. */

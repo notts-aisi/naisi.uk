@@ -571,6 +571,7 @@ export async function GET(
     adminOnly: served.length < rows.length,
     formPlaces: formFacts,
     intake,
+    signerUid: actor.uid,
   });
   const batch = pressBatch(plan);
   let testedBy: string | null = null;

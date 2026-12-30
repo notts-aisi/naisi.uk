@@ -1,3 +1,4 @@
+import { leadNamesOf, leadsAndAdminsWords, leadsInWords, leadsOrTheAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import type { HowWord } from "@/lib/firestore/courseSessionReports";
 
@@ -96,11 +97,12 @@ export function reportTitle(weekNumber: number, occurrence = 1): string {
 /**
  * The line under the heading: "Group C, Wed 18 Nov. Claudia and admins read
  * this. Nobody in the group does on the site, though anyone can ask for
- * what’s written about them." Admins alone when the run has no lead.
+ * what’s written about them." Every lead where an intake has co-leads
+ * ("Claudia, Tess and admins read this."); admins alone when the run has no lead.
  */
-export function reportIntro(groupName: string, day: string, leadFirstName: string): string {
+export function reportIntro(groupName: string, day: string, leadFirstName: LeadNames): string {
   const where = [groupName.trim() || "Your group", day].filter(Boolean).join(", ");
-  const readers = leadFirstName.trim() ? `${leadFirstName.trim()} and admins read this.` : "Admins read this.";
+  const readers = leadNamesOf(leadFirstName).length > 0 ? `${leadsAndAdminsWords(leadFirstName)} read this.` : "Admins read this.";
   return `${where}. ${readers} Nobody in the group does on the site, though anyone can ask for what’s written about them.`;
 }
 
@@ -114,9 +116,13 @@ export function aWordAboutLabel(firstName: string): string {
   return `A word about ${firstName.trim() || "them"}`;
 }
 
-/** "Anything for Claudia or the admins?", or "Anything for the admins?" when the run has no lead. */
-export function forLeadLabel(leadFirstName: string): string {
-  return leadFirstName.trim() ? `Anything for ${leadFirstName.trim()} or the admins?` : "Anything for the admins?";
+/**
+ * "Anything for Claudia or the admins?", "Anything for Claudia, Tess or the
+ * admins?" where an intake has co-leads, or "Anything for the admins?" when
+ * the run has no lead.
+ */
+export function forLeadLabel(leadFirstName: LeadNames): string {
+  return `Anything for ${leadsOrTheAdminsWords(leadFirstName)}?`;
 }
 
 /** "Wed 18 Nov at 6pm". */
@@ -252,21 +258,34 @@ function andList(names: readonly string[]): string {
   return kept.length <= 1 ? (kept[0] ?? "") : `${kept.slice(0, -1).join(", ")} and ${kept[kept.length - 1]}`;
 }
 
+/**
+ * "{lead} and the admins read this.", every lead who stands named (an
+ * intake's co-leads after the lead, "{lead}, {co-lead} and the admins read
+ * this."); "The admins read this." with no lead.
+ */
+function readersOfReportWords(leadFirstNames: LeadNames): string {
+  const names = leadNamesOf(leadFirstNames);
+  return names.length > 0 ? `${leadsInWords([...names, "the admins"])} read this.` : "The admins read this.";
+}
+
 /** Over part one: who reads the notes, and that the person and their group are not told. */
-export function mentionReadersLine(leadFirstNames: string): string {
-  const readers = leadFirstNames.trim() ? `${leadFirstNames.trim()} and the admins read this.` : "The admins read this.";
-  return `${readers} The person isn’t told, and neither is the rest of the group.`;
+export function mentionReadersLine(leadFirstNames: LeadNames): string {
+  return `${readersOfReportWords(leadFirstNames)} The person isn’t told, and neither is the rest of the group.`;
 }
 
 /** Under part two: who reads it, that the group doesn't, and that nobody is emailed. */
-export function questionsReadersLine(leadFirstNames: string): string {
-  const readers = leadFirstNames.trim() ? `${leadFirstNames.trim()} and the admins read this.` : "The admins read this.";
-  return `${readers} Your group doesn’t. Nobody is emailed.`;
+export function questionsReadersLine(leadFirstNames: LeadNames): string {
+  return `${readersOfReportWords(leadFirstNames)} Your group doesn’t. Nobody is emailed.`;
 }
 
-/** "Anything Odile should know?", or "Anything the admins should know?" with no lead. */
-export function shouldKnowLabel(leadFirstNames: string): string {
-  return leadFirstNames.trim() ? `Anything ${leadFirstNames.trim()} should know?` : "Anything the admins should know?";
+/**
+ * "Anything Odile should know?", with every lead who stands named (an
+ * intake's co-leads after the lead, joined as the helper joins them), or
+ * "Anything the admins should know?" with no lead.
+ */
+export function shouldKnowLabel(leadFirstNames: LeadNames): string {
+  const leads = leadsInWords(leadFirstNames);
+  return leads ? `Anything ${leads} should know?` : "Anything the admins should know?";
 }
 
 /** Beside a visitor: "From Lakeside", the group they belong to that week. */

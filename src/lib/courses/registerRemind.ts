@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { namesInWords } from "@/lib/courses/facilitatingEmail";
-import { firstNameOfUser, readRunLead } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, leadNameSlotOf, readRunLeads } from "@/lib/courses/programmeLead";
 import { displayNameOf } from "@/lib/courses/registerAccess";
 import { sendRegisterReminderEmail, type RegisterReminderFacts, type ReminderOpens } from "@/lib/email/registerReminderEmail";
 import type { CoursesConfig } from "@/lib/firestore/config";
@@ -152,12 +152,13 @@ export async function sendReminders(
     pressedByUid: string;
   },
 ): Promise<RemindOutcome> {
-  const lead = args.switches.tasksOn ? await readRunLead(db, args.run.id) : null;
+  // Every lead who stands is given the task (`registerTaskPeople.ts`), so the reminder names each of them.
+  const leads = args.switches.tasksOn ? await readRunLeads(db, args.run.id) : [];
   const facts: RegisterReminderFacts = {
     groupName: args.group.name,
     sessionStartsAt: args.sessionStartsAt,
     scheduled: args.switches.scheduled,
-    task: args.switches.tasksOn ? { hours: args.config.registerTaskHours, leadName: lead?.firstName ?? "" } : null,
+    task: args.switches.tasksOn ? { hours: args.config.registerTaskHours, leadName: leadNameSlotOf(leads) } : null,
   };
   const outcome: RemindOutcome = { emailed: 0, failed: 0, names: [] };
   for (const person of args.sendable) {

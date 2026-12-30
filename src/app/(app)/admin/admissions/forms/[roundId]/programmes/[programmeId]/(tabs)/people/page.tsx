@@ -35,7 +35,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  *
  * AN INTAKE'S TAB ALSO OFFERS "ADD SOMEBODY" (`AddSomebody`), to an admin and
  * the intake's lead (`loadAddDialog`, its own gate), with the groups a place
- * can be given in as the placing board says them.
+ * can be given in as the placing board says them, and what giving a role there
+ * needs: who may hold one (uids of admins and SU-recognised committee, whom
+ * both readers may already read), and who leads and reviews now.
  *
  * `?person=<uid>` opens the tab on one person's row, drawn: the filter that
  * holds it, the search set to the name it already carries, and enough pages
@@ -81,7 +83,14 @@ export default async function ProgrammePeoplePage({
   return (
     <>
       {adding ? (
-        <AddSomebody termId={adding.termId} intakeId={adding.intakeId} groups={adding.groups} groupsOut={adding.groupsOut} tested={adding.tested} />
+        <AddSomebody
+          termId={adding.termId}
+          intakeId={adding.intakeId}
+          groups={adding.groups}
+          groupsOut={adding.groupsOut}
+          tested={adding.tested}
+          roles={adding.roles}
+        />
       ) : null}
       <ProgrammePeople key={person ?? ""} view={view} person={person} {...adminFlags} />
     </>

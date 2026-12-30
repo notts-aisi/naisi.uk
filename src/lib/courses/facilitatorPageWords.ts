@@ -1,3 +1,4 @@
+import { leadNamesOf, type LeadNames } from "./leadNames";
 import { clockWords, dayWords, namesWords, weeksWords } from "./sessionChange/words";
 
 /**
@@ -385,14 +386,16 @@ export function notesTitle(otherFirstNames: readonly string[], readerFacilitates
 
 /**
  * Who reads them: "Only Group B’s facilitators, Claudia and admins see
- * these." The lead is named by first name; "you" when the reader is the lead;
- * left out when the programme names no lead.
+ * these." The lead is named by first name, and every lead where an intake has
+ * co-leads ("…, Claudia, Tess and admins …"); "you" when the reader is the
+ * lead; left out when the programme names no lead.
  */
-export function notesWhoLine(groupName: string, lead: { firstName: string; isReader: boolean } | null): string {
+export function notesWhoLine(groupName: string, lead: { firstName: LeadNames; isReader: boolean } | null): string {
   const group = groupName.trim() || "the group";
   const owner = `${group}’s facilitators`;
-  if (!lead || (!lead.isReader && !lead.firstName.trim())) return `Only ${owner} and admins see these.`;
-  return `Only ${owner}, ${lead.isReader ? "you" : lead.firstName.trim()} and admins see these.`;
+  const leads = lead?.isReader ? ["you"] : leadNamesOf(lead?.firstName);
+  if (leads.length === 0) return `Only ${owner} and admins see these.`;
+  return `Only ${[owner, ...leads].join(", ")} and admins see these.`;
 }
 
 /** "Sofia · Wed 11 Nov", over one note. */

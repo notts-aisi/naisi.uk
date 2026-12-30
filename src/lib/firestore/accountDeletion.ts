@@ -54,6 +54,7 @@ import { HAND_REMINDERS_COLLECTION, HAND_REMINDER_KIND } from "./courseHandRemin
 import { FREE_ASK_KIND } from "./courseFreeAsks";
 import { ELSEWHERE_ASK_KIND } from "./courseElsewhereAsks";
 import { heldBackUnnamed, heldBackWithout } from "@/lib/applications/intakes/placing/heldBack";
+import { firstWhoMayBeNamed } from "@/lib/applications/roles";
 import { OFFER_REMINDER_KIND } from "./offerReminders";
 import { GROUP_REMINDER_KIND } from "./groupReminders";
 import { COURSE_FEEDBACK_COLLECTION, COURSE_FEEDBACK_SENDS_COLLECTION } from "./courseFeedback";
@@ -1991,7 +1992,8 @@ async function deleteAdmissionApplications(
  * ## The programmes of an application form
  *
  * A form names people a second way: each entry in its `programmes` map has a
- * `leadUid` and its own `reviewerUids`, and the round's top-level
+ * `leadUid` (and, on an intake of a per-course term, `coLeadUids`, its
+ * co-leads) and its own `reviewerUids`, and the round's top-level
  * `reviewerUids` is kept as their union (`src/lib/applications/roles.ts`).
  * Clearing the union alone would leave the account as a programme's lead with
  * nothing saying so anywhere a query can see, and the next save of that
@@ -2040,8 +2042,23 @@ export async function clearAdmissionRoundRoles(
     for (const [programmeId, entry] of Object.entries(programmes as Record<string, unknown>)) {
       if (!entry || typeof entry !== "object") continue;
       const programme = entry as Record<string, unknown>;
-      if (programme.leadUid === uid) {
+      // An intake of a per-course term may name co-leads beside its lead (`coLeadUids`). The account comes off
+      // that list; when it was the lead and co-leads remain, the first of them who STILL meets the lead's bar (read
+      // on their accounts now) moves up into the lead's place, as taking the lead off in Settings does. With none
+      // who does, the intake has no lead and keeps its co-leads listed.
+      const coLeads = Array.isArray(programme.coLeadUids)
+        ? programme.coLeadUids.filter((each): each is string => typeof each === "string" && each !== "")
+        : [];
+      const coLeadsLeft = coLeads.filter((each) => each !== uid);
+      if (programme.leadUid === uid && coLeadsLeft.length === 0) {
         edits.push([new FieldPath("programmes", programmeId, "leadUid"), null]);
+      } else if (programme.leadUid === uid) {
+        const next = firstWhoMayBeNamed(await Promise.all(coLeadsLeft.map((each) => db.collection("users").doc(each).get())));
+        edits.push([new FieldPath("programmes", programmeId, "leadUid"), next]);
+        // The list is written whole here, because the one who moves up leaves it for the lead's place.
+        if (next !== null) edits.push([new FieldPath("programmes", programmeId, "coLeadUids"), coLeadsLeft.filter((each) => each !== next)]);
+      } else if (coLeads.includes(uid)) {
+        edits.push([new FieldPath("programmes", programmeId, "coLeadUids"), FieldValue.arrayRemove(uid)]);
       }
       if (Array.isArray(programme.reviewerUids) && programme.reviewerUids.includes(uid)) {
         edits.push([

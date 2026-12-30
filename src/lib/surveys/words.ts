@@ -1,6 +1,7 @@
 import type { SurveyAudience, SurveyKind, SurveyProgrammeKind } from "@/lib/firestore/surveys";
 import type { SurveyChoiceQuestion, SurveyQuestion } from "./items";
 import type { IncubatorStrand, SurveyTemplate } from "./templates";
+import { leadsInWords, leadsVerb, type LeadNames } from "@/lib/courses/leadNames";
 
 /**
  * EVERY SENTENCE A SURVEY SAYS, in one place: the answer page, the
@@ -8,7 +9,8 @@ import type { IncubatorStrand, SurveyTemplate } from "./templates";
  * ones designed for them, with their apostrophes; every value in them comes
  * from a record and arrives here as an argument.
  *
- * No imports but a type, so the server and the browser word a survey alike.
+ * No imports but types and the leads' names in words (pure, no imports of
+ * its own), so the server and the browser word a survey alike.
  * Dates are read in London, never the machine's own zone.
  */
 
@@ -318,8 +320,11 @@ export const STATE_WORDS = {
 export type ConfidentialFacts = {
   /** Which of the programme's surveys it is: a follow-up compares with what was said during it; leaving has its own words. */
   stage?: SurveyKind;
-  /** The programme lead's first name, or null when the programme has no lead who stands. */
-  leadName: string | null;
+  /**
+   * The first name of each lead who stands, the lead first (`readRunLeads`),
+   * or one lead's name; null or empty when the programme has none.
+   */
+  leadName: LeadNames;
   /**
    * The first names of the person's group's facilitators, or null when they
    * are in no group they have been told about yet.
@@ -341,13 +346,16 @@ export const CONFIDENTIAL_HEADING = "Confidential";
 /**
  * The line at the top of a course's own leaving survey, in the words the
  * owner approved (27 Dec 2026): who reads the answers, with the name and
- * without it. With no lead who stands, nobody reads them without the name,
- * so only its first sentence is said.
+ * without it. Every lead who stands is named, the lead first and an intake's
+ * co-leads after, with the verbs agreeing ("who lead", "read them"). With no
+ * lead who stands, nobody reads them without the name, so only its first
+ * sentence is said.
  */
-export function courseLeavingTopLine(leadName: string | null, course: string): string {
+export function courseLeavingTopLine(leadName: LeadNames, course: string): string {
   const admins = "NAISI’s admins read your answers with your name.";
-  if (!leadName) return admins;
-  return `${admins} ${leadName}, who leads ${course.trim() || "this course"}, reads them without it; on a small course they may be able to tell whose they are.`;
+  const leads = leadsInWords(leadName);
+  if (!leads) return admins;
+  return `${admins} ${leads}, who ${leadsVerb(leadName, "leads", "lead")} ${course.trim() || "this course"}, ${leadsVerb(leadName, "reads", "read")} them without it; on a small course they may be able to tell whose they are.`;
 }
 
 /**
@@ -383,7 +391,8 @@ export function confidentialPoints(facts: ConfidentialFacts): { points: string[]
     };
   }
   const who: string[] = [];
-  if (facts.leadName) who.push(`${facts.leadName} sees totals and comments, never names.`);
+  const leads = leadsInWords(facts.leadName);
+  if (leads) who.push(`${leads} ${leadsVerb(facts.leadName, "sees", "see")} totals and comments, never names.`);
   if (facilitatorsLine) who.push(facilitatorsLine);
   const points = ["Only NAISI’s admins can see who said what."];
   if (who.length > 0) points.push(who.join(" "));

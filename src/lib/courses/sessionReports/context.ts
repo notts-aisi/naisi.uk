@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { runNamedByIntakeIfKnown } from "@/lib/applications/intakes/placing/intakeRun";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/addressableId";
 import {
   gateGroupRegister,
@@ -294,7 +294,10 @@ export async function readOwnReport(
   return report && report.runId === run.id && report.groupId === group.id && report.writerUid === writerUid ? report : null;
 }
 
-/** The first name of the programme's lead, for "Claudia and admins read this", or "". */
-export async function leadFirstName(db: Firestore, runId: string): Promise<string> {
-  return (await readRunLead(db, runId))?.firstName ?? "";
+/**
+ * Every lead's first name, the lead first (an intake's co-leads after the
+ * lead), for "Claudia and admins read this"; empty with no lead who stands.
+ */
+export async function leadFirstNames(db: Firestore, runId: string): Promise<string[]> {
+  return leadFirstNamesOf(await readRunLeads(db, runId));
 }

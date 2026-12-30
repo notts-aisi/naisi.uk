@@ -1,3 +1,4 @@
+import { leadNamesOf, type LeadNames } from "../leadNames";
 import { londonClockLabel, londonDayLabel } from "../londonLabels";
 import type { WordsStand } from "../weekBlocks/wordRule";
 import { namesAnd, numberWords, underFewestWords } from "../writtenAnswerWords";
@@ -148,7 +149,8 @@ export type Readers =
        */
       alsoRead?: string[];
     }
-  | { kind: "lead"; leadName: string | null };
+  /** `leadName`: one lead's first name, or every lead's, the lead first (`leadNames.ts`). */
+  | { kind: "lead"; leadName: LeadNames };
 
 // ---------------------------------------------------------------------------
 // What isn't done (the reminders, and the routes' refusals)
@@ -408,11 +410,11 @@ export function staffChangedSinceSentWords(firstName: string): string {
  * and admins can read your written answer." A facilitator's own: the lead and
  * admins.
  */
-export function answerReadersWords(readers: Readers, leadName: string | null): string {
+export function answerReadersWords(readers: Readers, leadName: LeadNames): string {
   const names =
     readers.kind === "facilitators"
-      ? [...readers.names, ...(readers.alsoRead ?? []).filter((name) => !readers.names.includes(name)), ...(leadName ? [leadName] : []), "admins"]
-      : [...(readers.leadName ? [readers.leadName] : []), "admins"];
+      ? [...readers.names, ...(readers.alsoRead ?? []).filter((name) => !readers.names.includes(name)), ...leadNamesOf(leadName), "admins"]
+      : [...leadNamesOf(readers.leadName), "admins"];
   return `Once you send it, or once your session has started, ${namesAnd(names)} can read your written answer.`;
 }
 

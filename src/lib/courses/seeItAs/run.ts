@@ -6,7 +6,7 @@ import { runNamedByIntake, runOpensWeeksWhenReady } from "@/lib/applications/int
 import { campusLabel } from "@/lib/courses/campus";
 import { guideLinksOf } from "@/lib/courses/guide/load";
 import type { GuideLinks } from "@/lib/courses/guide/model";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import type { PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
@@ -40,8 +40,10 @@ export type SeeAsRun = {
   /** The run's course. */
   courseDoc: CourseDoc | null;
   programme: RunProgramme | null;
-  /** Whoever leads the programme or intake that names the run, while they stand, or null. */
+  /** Whoever leads the programme or intake that names the run, while they stand, or null: the first of `leadFirstNames`. */
   leadFirstName: string | null;
+  /** Every lead's first name, the lead first (an intake's co-leads too), as the member's own pages name who reads. */
+  leadFirstNames: string[];
   /** The course's word rule, as the member's own page reads it (`wordRuleOfRun`; "unread" on a read that fails, so the page blocks nothing and each route decides at the press). */
   wordRule: PageWordRule;
   shownCrest: ShownCrest;
@@ -109,7 +111,12 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
   const perCourse = named ?? (await runOpensWeeksWhenReady(db, run.id));
   const course = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null;
   // As the member's own pages name the lead: the programme's, else whoever leads the intake naming the run.
-  const leadFirstName = programme ? programme.leadFirstName : (await readRunLead(db, run.id).catch(() => null))?.firstName || null;
+  const leadFirstNames = programme
+    ? programme.leadFirstName
+      ? [programme.leadFirstName]
+      : []
+    : leadFirstNamesOf(await readRunLeads(db, run.id).catch(() => []));
+  const leadFirstName = leadFirstNames[0] ?? null;
   const namesByUid = new Map<string, string>();
   for (const doc of userDocs) if (doc.exists) namesByUid.set(doc.id, displayNameOf(doc.data() ?? {}));
   return {
@@ -118,6 +125,7 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
     courseDoc: course,
     programme,
     leadFirstName,
+    leadFirstNames,
     wordRule,
     shownCrest: crests.get(run.id) ?? null,
     guide,

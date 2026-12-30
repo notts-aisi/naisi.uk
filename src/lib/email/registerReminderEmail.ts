@@ -1,5 +1,6 @@
 import "server-only";
 import RegisterReminderEmail from "@/emails/RegisterReminderEmail";
+import { leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import { londonDayLabel } from "@/lib/courses/registerChase";
 import { sendEmail } from "./send";
 
@@ -29,7 +30,8 @@ export type RegisterReminderFacts = {
    */
   scheduled: boolean;
   /** The task that follows if nothing does, or null when no task will. */
-  task: { hours: number; leadName: string } | null;
+  /** `leadName`: the lead's first name, "" with none, or every lead's when co-leads stand (`leadNames.ts`). */
+  task: { hours: number; leadName: LeadNames } | null;
 };
 
 export type RegisterReminderWords = {
@@ -42,8 +44,8 @@ export type RegisterReminderWords = {
 };
 
 /** "Claudia and admins", or "admins" for a run no programme names. */
-function taskPeople(leadName: string): string {
-  return leadName ? `${leadName} and admins` : "admins";
+function taskPeople(leadName: LeadNames): string {
+  return leadsAndAdminsWords(leadName);
 }
 
 /**

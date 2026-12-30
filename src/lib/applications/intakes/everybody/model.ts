@@ -1,5 +1,6 @@
 import "server-only";
 import type { PlaceHolder } from "@/lib/applications/handover/holders";
+import { leadsOf } from "@/lib/applications/leads";
 import type { ApplicationDoc } from "@/lib/applications/model";
 import { gaveBackOn } from "@/lib/applications/people/model";
 import type { PersonCategory } from "@/lib/applications/people/views";
@@ -296,6 +297,8 @@ export type EverybodyFacts = {
   courseName: string;
   runId: string | null;
   leadUid: string | null;
+  /** An intake's co-leads beside its lead (`leadsOf`): none on a combined form. */
+  coLeadUids?: readonly string[];
   /**
    * Who leads the programme that names the run, while they stand, as the one
    * door says it (`readRunLead`): what a session given to somebody is held to.
@@ -573,6 +576,11 @@ function rolesOf(facts: EverybodyFacts): Map<string, HeldRole[]> {
     roles.set(uid, list);
   };
   if (facts.leadUid) add(facts.leadUid, { kind: "lead", from: "term", standing: standingOf(facts.accounts, facts.leadUid, "admissionRounds.leadUid") });
+  // An intake's co-leads lead it as the lead does, each held to the co-leads' bar (the lead's).
+  for (const uid of leadsOf({ leadUid: null, coLeadUids: facts.coLeadUids })) {
+    if (uid === facts.leadUid) continue;
+    add(uid, { kind: "lead", from: "term", standing: standingOf(facts.accounts, uid, "admissionRounds.coLeadUids") });
+  }
   for (const uid of new Set(facts.reviewerUids)) {
     add(uid, { kind: "reviewer", from: "term", standing: standingOf(facts.accounts, uid, "admissionRounds.reviewerUids") });
   }

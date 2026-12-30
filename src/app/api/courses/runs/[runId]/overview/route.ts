@@ -16,7 +16,7 @@ import {
   type WeekSource,
 } from "@/lib/courses/groupResolve";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import { runCrests } from "@/lib/crests/runs";
 import type { ShownCrest } from "@/lib/crests/resolve";
 import type { ProgrammeKind } from "@/lib/applications/model";
@@ -573,19 +573,28 @@ export type OverviewThisWeekRow =
   | { type: "optional"; what: string; time: string; note: string };
 
 /**
- * The first name of whoever leads the programme or intake that names the run,
- * while they stand, or null: a combined form's programme as `runProgrammeOf`
- * already read it, and otherwise the one answer for a term of either kind
- * (`readRunLead`), so an intake's lead is named where they read somebody's
- * work. A read that fails names nobody.
+ * The first names of whoever leads the programme or intake that names the
+ * run, while they stand, the lead first: a combined form's programme's one
+ * lead as `runProgrammeOf` already read them, and otherwise every lead of a
+ * term of either kind (`readRunLeads`), so an intake's lead and each of its
+ * co-leads is named where they read somebody's work. A read that fails names
+ * nobody.
  */
-async function runLeadFirstName(
+async function runLeadFirstNames(
   db: NonNullable<ReturnType<typeof getAdminDb>>,
   runId: string,
   programme: { leadFirstName: string | null } | null,
-): Promise<string | null> {
-  if (programme) return programme.leadFirstName;
-  return (await readRunLead(db, runId).catch(() => null))?.firstName || null;
+): Promise<string[]> {
+  if (programme) return programme.leadFirstName ? [programme.leadFirstName] : [];
+  return leadFirstNamesOf(await readRunLeads(db, runId).catch(() => []));
+}
+
+/**
+ * The payload's `leadFirstName` and, only when more than one lead stands,
+ * `leadFirstNames`: one lead reads exactly as before, with no new key.
+ */
+function leadNamesFields(names: readonly string[]): Pick<OverviewPayload, "leadFirstName" | "leadFirstNames"> {
+  return { leadFirstName: names[0] ?? null, ...(names.length > 1 ? { leadFirstNames: [...names] } : {}) };
 }
 
 export type OverviewPayload = {
@@ -708,13 +717,20 @@ export type OverviewPayload = {
   programme: { name: string; kind: ProgrammeKind; leadFirstName: string | null } | null;
   /**
    * The first name of whoever leads the programme or the intake that names
-   * this run, while they stand (`runLeadFirstName`), or null. What a week
+   * this run, while they stand (`runLeadFirstNames`), or null. What a week
    * page says when it tells somebody who reads their reflections, ticks,
    * boxes and answers: an intake's lead reads them as a programme's does,
    * and an intake names no programme above. For a programme it is
-   * `programme.leadFirstName`, the same answer.
+   * `programme.leadFirstName`, the same answer. The first of
+   * `leadFirstNames` when that is present.
    */
   leadFirstName: string | null;
+  /**
+   * OPTIONAL: every lead's first name, the lead first, present only when more
+   * than one lead stands (an intake's co-leads), so every line about who
+   * reads names each of them. Absent with one lead or none.
+   */
+  leadFirstNames?: string[];
   /**
    * The course's word rule (`wordRuleOfRun`, `weekBlocks/wordRule.ts`): on an
    * intake's course a written answer's and a task's short answer's fewest
@@ -1091,7 +1107,7 @@ async function beforeGroupsPayload(
     run,
     week,
     programme,
-    leadFirstName: await runLeadFirstName(db, run.id, programme),
+    ...leadNamesFields(await runLeadFirstNames(db, run.id, programme)),
     wordRule,
     shownCrest: shownCrests.get(run.id) ?? null,
     thisWeekCourse: course,
@@ -1114,6 +1130,8 @@ export function beforeGroupsPayloadOf(input: {
   week: ReturnType<typeof normalizeCourseWeek> | null;
   programme: { shortName: string; kind: ProgrammeKind; leadFirstName: string | null } | null;
   leadFirstName: string | null;
+  /** Every lead's first name, the lead first, when the caller has them (absent: `leadFirstName` alone). */
+  leadFirstNames?: readonly string[];
   wordRule: PageWordRule;
   shownCrest: ShownCrest;
   thisWeekCourse: ThisWeekCourse;
@@ -1172,7 +1190,7 @@ export function beforeGroupsPayloadOf(input: {
     askToSwap: [],
     askToSwapPicked: [],
     programme: programme ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName } : null,
-    leadFirstName: input.leadFirstName,
+    ...leadNamesFields(input.leadFirstNames ?? (input.leadFirstName ? [input.leadFirstName] : [])),
     wordRule: input.wordRule,
     shownCrest: input.shownCrest,
     forkedWeekIds: [],
@@ -1254,7 +1272,7 @@ async function placeNoGroupPayload(
     run,
     weekEntries,
     programme,
-    leadFirstName: await runLeadFirstName(db, run.id, programme),
+    ...leadNamesFields(await runLeadFirstNames(db, run.id, programme)),
     shownCrest: shownCrests.get(run.id) ?? null,
     thisWeekCourse: thisWeekCourseOf(courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null),
     work,
@@ -1278,6 +1296,8 @@ export function placeNoGroupPayloadOf(input: {
   weekEntries: ReadonlyArray<ResolvedWeekEntry>;
   programme: { shortName: string; kind: ProgrammeKind; leadFirstName: string | null } | null;
   leadFirstName: string | null;
+  /** Every lead's first name, the lead first, when the caller has them (absent: `leadFirstName` alone). */
+  leadFirstNames?: readonly string[];
   shownCrest: ShownCrest;
   thisWeekCourse: ThisWeekCourse;
   work: OwnWork;
@@ -1343,7 +1363,7 @@ export function placeNoGroupPayloadOf(input: {
     askToSwap: [],
     askToSwapPicked: [],
     programme: programme ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName } : null,
-    leadFirstName: input.leadFirstName,
+    ...leadNamesFields(input.leadFirstNames ?? (input.leadFirstName ? [input.leadFirstName] : [])),
     shownCrest: input.shownCrest,
     forkedWeekIds: [],
     enrolment: null,
@@ -2028,7 +2048,7 @@ export async function GET(
     programme: programme
       ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName }
       : null,
-    leadFirstName: await runLeadFirstName(db, run.id, programme),
+    ...leadNamesFields(await runLeadFirstNames(db, run.id, programme)),
     wordRule,
     shownCrest: shownCrests.get(run.id) ?? null,
     forkedWeekIds,

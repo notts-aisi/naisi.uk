@@ -6,7 +6,7 @@ import GroupNotesCard from "@/features/courses/facilitator/GroupNotesCard";
 import JoiningOnlineBox from "@/features/courses/facilitator/JoiningOnlineBox";
 import NotForYou from "@/features/courses/facilitator/NotForYou";
 import ArchivedGroupNotice from "@/features/courses/facilitator/ArchivedGroupNotice";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLead, readRunLeads } from "@/lib/courses/programmeLead";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { isAddressableId } from "@/lib/addressableId";
 import {
@@ -450,14 +450,14 @@ export default async function GroupHomePage({
   // counts, and the updates this group's page shows, through the one reader.
   // An archived group has no count, so no way to write to it.
   const runGroups = await loadRunGroups(db, runId);
-  const [[groupCount], reading, model, programme, runLead, notes, queueRead] = await Promise.all([
+  const [[groupCount], reading, model, programme, runLeads, notes, queueRead] = await Promise.all([
     updateAudienceCounts(db, access.run, runGroups, { groupIds: [groupId] }, access.user.uid),
     updateReadingOf(db, access.user, access.run, runGroups),
     loadFacilitatorGroup(db, access.run, group, { isAdmin: access.isAdmin, actor: access.user }, now),
     runProgrammeOf(db, runId),
-    // Who leads the programme or intake that names the run, while they stand, for the lines saying who reads the
-    // group's notes and a facilitator's own work: an intake's lead reads both, as a programme's does.
-    readRunLead(db, runId).catch(() => null),
+    // Every lead of the programme or intake that names the run, while they stand, for the lines saying who reads the
+    // group's notes and a facilitator's own work: an intake's leads read both, as a programme's lead does.
+    readRunLeads(db, runId).catch(() => []),
     readGroupNotes(db, group, access.user),
     // The review queue's written answers half: null on a run of the summer's weeks. With it, whose weeks this
     // reader may open in the reading view.
@@ -741,7 +741,7 @@ export default async function GroupHomePage({
           others.map((person) => person.firstName || firstNameOf(person.name)),
           model.facilitators.some((person) => person.uid === access.user.uid),
         )}
-        whoLine={notesWhoLine(groupName, runLead?.firstName ? { firstName: runLead.firstName, isReader: false } : null)}
+        whoLine={notesWhoLine(groupName, { firstName: leadFirstNamesOf(runLeads), isReader: false })}
         notes={notes}
         writeFor={facilitatesThisGroup ? groupId : null}
         headingId="group-notes"
@@ -893,7 +893,7 @@ export default async function GroupHomePage({
             boxesFirstRead={boxesRead ? { runId, ...boxesRead } : null}
             ownLine={
               groupWeek.ownLeftOut
-                ? facilitatorsWorkLine(runLead?.firstName || null)
+                ? facilitatorsWorkLine(leadFirstNamesOf(runLeads))
                 : groupWeek.ownApart
                   ? ownCountedApartLine(groupWeek.of)
                   : null

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import type { CheckInSurveyDoc } from "@/lib/firestore/surveys";
 import type { AnswerPage, AnswerSubmit, AnswerSurvey } from "../answerView";
 import { CONFIDENTIAL_HEADING } from "../words";
@@ -20,8 +20,8 @@ import {
  * questions on one page, and "Send check-in". No line about which questions
  * need an answer: the one that does not says "(optional)" beside it.
  *
- * The box names the programme's lead while they still stand as its lead,
- * from records, and says what the group's facilitators see: the group's
+ * The box names every lead of the programme while they still stand as one
+ * (the lead and an intake's co-leads, `readRunLeads`), from records, and says what the group's facilitators see: the group's
  * totals, never the person's answers. Nothing about anybody else is read.
  * Reading this writes nothing.
  */
@@ -30,7 +30,7 @@ export async function checkInSurveyFor(
   survey: CheckInSurveyDoc,
   input: { pages: AnswerPage[]; submit: AnswerSubmit; now: Date },
 ): Promise<AnswerSurvey> {
-  const lead = await readRunLead(db, survey.runId);
+  const leads = await readRunLeads(db, survey.runId);
   return {
     eyebrow: [CHECK_IN_PAGE_WORDS.eyebrow, checkInMinutesWords(survey.minutes)],
     title: survey.title,
@@ -39,7 +39,7 @@ export async function checkInSurveyFor(
     box: {
       heading: CONFIDENTIAL_HEADING,
       points: checkInBoxPoints({
-        leadName: lead?.firstName || null,
+        leadName: leadFirstNamesOf(leads),
         programmeName: survey.programmeName,
         namesOffOn: survey.namesOffOn ?? "",
         programmeKind: survey.programmeKind,

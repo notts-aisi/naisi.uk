@@ -151,6 +151,7 @@ export async function GET(req: Request, ctx: Ctx) {
     formPlaces,
     intake,
     groupReplyBy: day && isValidDateKey(day) ? day : null,
+    signerUid: actor.uid,
   });
   if (plan.adminOnly) return NextResponse.json({ error: PUBLISH_ADMIN_ONLY }, { status: 403 });
 

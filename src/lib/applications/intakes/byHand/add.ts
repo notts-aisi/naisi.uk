@@ -138,7 +138,7 @@ function gateOf(actor: SessionUser, termId: string, intakeId: string, stored: un
   const term = normalisePerCourseTerm(id, stored);
   const entry = own(term.programmes, intakeId);
   if (!entry) return null;
-  const access: IntakeAccess = { termId, intakeId, leadUid: entry.leadUid, reviewerUids: [...entry.reviewerUids] };
+  const access: IntakeAccess = { termId, intakeId, leadUid: entry.leadUid, coLeadUids: entry.coLeadUids, reviewerUids: [...entry.reviewerUids] };
   const role = roleOnIntake(actor, access);
   return role === "admin" || role === "lead" ? { entry, access, role, termLabel: term.round.label } : null;
 }

@@ -6,6 +6,7 @@ import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
 import { SAVED } from "@/lib/courses/memberPageWords";
 import type { OwnFeedbackCard } from "@/lib/courses/feedback/model";
+import type { LeadNames } from "@/lib/courses/leadNames";
 import { feedbackLinkWords } from "@/lib/courses/feedback/words";
 import type { WrittenAnswerBlock } from "@/lib/courses/weekBlocks/model";
 import { proseText } from "@/lib/courses/weekBlocks/prose";
@@ -127,7 +128,7 @@ import own from "./writtenAnswer.module.css";
  * first, then `POST .../written-answers/[answerId]/send`.
  */
 
-type Readers = { kind: "facilitators"; names: string[] } | { kind: "lead"; leadName: string | null };
+type Readers = { kind: "facilitators"; names: string[] } | { kind: "lead"; leadName: LeadNames };
 
 type Props = {
   block: WrittenAnswerBlock;
@@ -151,8 +152,8 @@ type Props = {
   readSince?: boolean;
   /** Who reads it and gives feedback: their group's facilitators, or the lead and admins for a facilitator's own. */
   readers: Readers;
-  /** The programme's lead's first name, for who else reads it. */
-  leadName: string | null;
+  /** Every lead's first name, the lead first (or one lead's), for who else reads it. */
+  leadName: LeadNames;
   /** The first piece of feedback on it (the week's Feedback has them all), or null with none. */
   feedback: OwnFeedbackCard | null;
   /** When it is due for the person's group (`dueMoment`), or null with no date to give. */

@@ -110,7 +110,7 @@ type TickState = {
   deadlineMs: number;
   /** Read the first time a card is needed, then kept. */
   adminUids: string[] | null;
-  leads: Map<string, RunLead | null>;
+  leads: Map<string, RunLead[]>;
 };
 
 async function readCandidateRunIds(db: Firestore): Promise<string[]> {

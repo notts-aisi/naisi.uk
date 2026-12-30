@@ -83,7 +83,7 @@ import { gaveTheirPlaceBack, type PlaceOnTheForm } from "./placeGivenBack";
 import { noteStandingFor, withPlacementNote, type NoteStanding } from "./placementNotes/model";
 import { withTimeQuestion } from "./timeAnswer/emailSection";
 import { readPlacementNotes } from "./placementNotes/store";
-import { readNamingProgramme, readRunLead, type RunLead } from "./programmeLead";
+import { readNamingProgramme, readSigningLead, type RunLead } from "./programmeLead";
 import { readRunsAwaitingWeekOne } from "@/lib/applications/intakes/weekOneWait";
 import { settledOutOfByAsk } from "./settledOutOf";
 import { meetingFromOf, resolveSessions, sessionRange, type ResolvedSession } from "./sessions";
@@ -354,6 +354,14 @@ export type PlanInput = {
    * refuse without one). Read by nothing else.
    */
   groupReplyBy?: string | null;
+  /**
+   * Who is reading or pressing: the facilitators' email is signed by them
+   * while they stand as a lead of the programme that names the run (an
+   * intake's co-lead signs what they send), else by the first lead who
+   * stands, so an admin pressing signs as the lead, as before
+   * (`readSigningLead`). Absent: the first lead who stands.
+   */
+  signerUid?: string;
 };
 
 /** What a plan of a run an intake names is held to: its placing board's facts, every campus counted. */
@@ -1277,12 +1285,14 @@ const NAMED_BY_NOBODY: Naming = { lead: null, programmeName: null, kind: null };
  * Both come from the one answer (`./programmeLead.ts`): one programme naming
  * the run or nobody, and its lead only while they still meet the bar, so a
  * lead who has been replaced, or no longer stands, signs nothing: the
- * facilitators' sign-off is an optional unit, and goes without them.
+ * facilitators' sign-off is an optional unit, and goes without them. The
+ * lead who signs is the one reading or pressing while they stand as a lead
+ * (`signerUid`), else the first who stands.
  */
-async function namingOf(db: Firestore, runId: string): Promise<Naming> {
+async function namingOf(db: Firestore, runId: string, signerUid: string): Promise<Naming> {
   const naming = await readNamingProgramme(db, runId);
   if (!naming) return NAMED_BY_NOBODY;
-  const lead = await readRunLead(db, runId, naming);
+  const lead = await readSigningLead(db, runId, signerUid, naming);
   return { lead, programmeName: naming.shortName, kind: naming.kind };
 }
 
@@ -1359,7 +1369,7 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   const [groupSnap, testSnap, naming] = await Promise.all([
     db.collection("courseGroups").where("runId", "==", runId).limit(50).get(),
     db.collection(NUDGES).doc(publishTestId(runId)).get(),
-    namingOf(db, runId),
+    namingOf(db, runId, input.signerUid ?? ""),
   ]);
   const [inAGroup, onAnIncubator, facilitating] = await templatesRead;
   // The people's email is the one for the kind of programme that names the

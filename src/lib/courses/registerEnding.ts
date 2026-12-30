@@ -9,7 +9,8 @@ import {
   nextWeekEmailTiming,
   sessionLine,
 } from "@/lib/courses/registerChase";
-import { firstNameOfUser, readRunLead, standingUserOf } from "@/lib/courses/programmeLead";
+import type { LeadNames } from "@/lib/courses/leadNames";
+import { firstNameOfUser, leadNameSlotOf, readRunLeads, standingUserOf } from "@/lib/courses/programmeLead";
 import { readPushEmails, sessionAfter, type PushEmailLine } from "@/lib/courses/pushEmail";
 import { sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { missingWeekOpenWords } from "@/lib/courses/weekEmails/words";
@@ -103,8 +104,12 @@ export type RegisterEnding = {
    * covered it, whoever took or gave it, never the facilitators covered).
    */
   reminder: { hours: number; names: string[] } | null;
-  /** The lead's and admins' task, when its job is on. "" when the run has no lead. */
-  task: { hours: number; leadName: string } | null;
+  /**
+   * The leads' and admins' task, when its job is on: the lead's first name, ""
+   * when the run has no lead, or every lead's when an intake's co-leads stand
+   * too (each is given the task, `registerTaskPeople.ts`).
+   */
+  task: { hours: number; leadName: LeadNames } | null;
 };
 
 /** One column of the register, as the GET route already holds it. */
@@ -278,9 +283,9 @@ export async function readRegisterEnding(
     }
     return facilitatorNames(db, group);
   };
-  const [names, lead] = await Promise.all([
+  const [names, leads] = await Promise.all([
     switches.remindersOn ? reminderNames() : Promise.resolve([] as string[]),
-    switches.tasksOn ? readRunLead(db, run.id) : Promise.resolve(null),
+    switches.tasksOn ? readRunLeads(db, run.id) : Promise.resolve([]),
   ]);
 
   return {
@@ -295,6 +300,6 @@ export async function readRegisterEnding(
       switches.remindersOn && (group.facilitatorUids.length > 0 || names.length > 0)
         ? { hours: config.unmarkedRegisterGraceHours, names }
         : null,
-    task: switches.tasksOn ? { hours: config.registerTaskHours, leadName: lead?.firstName ?? "" } : null,
+    task: switches.tasksOn ? { hours: config.registerTaskHours, leadName: leadNameSlotOf(leads) } : null,
   };
 }

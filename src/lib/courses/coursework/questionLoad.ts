@@ -3,6 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { readRunCoursework } from "@/lib/courses/facilitatorWeek/readers";
 import type { WeekViewer } from "@/lib/courses/facilitatorWeek/model";
 import type { StaffFeedbackCard } from "@/lib/courses/feedback/model";
+import type { LeadNames } from "@/lib/courses/leadNames";
 import { cardNamesOf } from "@/lib/courses/feedback/readers";
 import { facilitatorsOwnLine, namedReadersLine } from "@/lib/courses/facilitatorWeek/words";
 import { boxesReaderFor } from "@/lib/courses/fillInBoxes/access";
@@ -259,8 +260,12 @@ export type QuestionDoor = {
   personBase: string;
   back: ReadingStep;
   crumb: ReadingStep;
-  /** The programme's lead's first name, for who reads a facilitator's own work; null with none who stands. */
-  leadFirstName: string | null;
+  /**
+   * The programme's lead's first name, or every lead's, the lead first (an
+   * intake's co-leads after the lead), for who reads a facilitator's own work
+   * and reflections with names; null or empty with none who stands.
+   */
+  leadFirstName: LeadNames;
   /** The page where lines are picked to read out for this group, on a reflection, for a reader it admits; null otherwise. */
   readOutHref: ((weekNumber: number) => string) | null;
   /**
@@ -606,7 +611,7 @@ export async function loadGroupQuestion(db: Firestore, actor: SessionUser, input
     // Who reads a facilitator's own work, where one is listed: only ever to the lead and admins, who alone are shown one.
     ownLine:
       input.viewer !== "facilitator" && shown.some((row) => row.facilitating)
-        ? facilitatorsOwnLine(input.viewer === "lead" ? { firstName: "", isReader: true } : input.leadFirstName ? { firstName: input.leadFirstName, isReader: false } : null)
+        ? facilitatorsOwnLine(input.viewer === "lead" ? { firstName: "", isReader: true } : { firstName: input.leadFirstName, isReader: false })
         : null,
     readOut:
       question?.kind === "reflection" && input.readOutHref

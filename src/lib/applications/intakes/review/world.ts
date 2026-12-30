@@ -64,8 +64,9 @@ export type World = {
   savedShared: Map<string, Record<string, AnswerValue>>;
 };
 
-export function accessOfIntake(termId: string, intakeId: string, entry: { leadUid: string | null; reviewerUids: readonly string[] }): IntakeAccess {
-  return { termId, intakeId, leadUid: entry.leadUid, reviewerUids: [...entry.reviewerUids] };
+/** An intake's access, from its entry: `coLeadUids` is required, so a caller handing a shape without it fails the typecheck rather than refusing every co-lead. */
+export function accessOfIntake(termId: string, intakeId: string, entry: { leadUid: string | null; coLeadUids: readonly string[]; reviewerUids: readonly string[] }): IntakeAccess {
+  return { termId, intakeId, leadUid: entry.leadUid, coLeadUids: [...entry.coLeadUids], reviewerUids: [...entry.reviewerUids] };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import type { PushEmailLine } from "@/lib/courses/pushEmail";
 import type { NextEmailLine, RegisterEnding } from "@/lib/courses/registerEnding";
 import { notAnsweredYetLine } from "@/lib/courses/facilitatorPageWords";
@@ -63,8 +64,8 @@ function getsAReminder(names: readonly string[]): string {
 }
 
 /** Who gets the task: the lead and admins, or admins alone. */
-function taskPeople(leadName: string): string {
-  return leadName ? `${leadName} and admins` : "admins";
+function taskPeople(leadName: LeadNames): string {
+  return leadsAndAdminsWords(leadName);
 }
 
 /** The sentence about the next "Week N is open", while it is on its schedule. */

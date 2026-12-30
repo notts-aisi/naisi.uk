@@ -9,9 +9,11 @@
  * from a record by the caller: the programme's short name, the group, the
  * lead, the day they left.
  *
- * Pure, with no imports, so the confirmation form in the browser, the server
- * pages and the tests all read the same sentences.
+ * Pure, importing only the one helper that names every lead (`leadNames.ts`,
+ * pure too), so the confirmation form in the browser, the server pages and the
+ * tests all read the same sentences.
  */
+import { leadsInWords, leadsVerb, type LeadNames } from "./leadNames";
 
 /** The society's address, as the boards write it. */
 export const SOCIETY_ADDRESS = "ai-safety@uonsu.com";
@@ -53,17 +55,20 @@ export const REASON_LABEL = "Why are you leaving? (optional)";
 
 /**
  * Who reads the reason, said beside the box. On a programme the form places
- * people on, its lead and admins read it on the programme's Overview; on an
- * open run nobody reads it but admins.
+ * people on, its lead and admins read it on the programme's Overview, and on
+ * an intake with co-leads every lead does, each named ("Only Claudia and
+ * Tess, who lead …"); on an open run nobody reads it but admins.
  */
 export function reasonReaders(input: {
   kind: "open" | "form";
-  leadFirstName: string | null;
+  /** One lead's first name, or every lead's, the lead first. */
+  leadFirstName: LeadNames;
   name: string;
 }): string {
   if (input.kind === "open") return "Only admins read this.";
-  return input.leadFirstName
-    ? `Only ${input.leadFirstName}, who leads ${input.name}, and admins read this.`
+  const leads = leadsInWords(input.leadFirstName);
+  return leads
+    ? `Only ${leads}, who ${leadsVerb(input.leadFirstName, "leads", "lead")} ${input.name}, and admins read this.`
     : "Only the programme’s lead and admins read this.";
 }
 

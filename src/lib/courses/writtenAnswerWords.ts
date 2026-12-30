@@ -1,3 +1,4 @@
+import { leadNamesOf, type LeadNames } from "./leadNames";
 import { londonClockLabel, londonDayLabel } from "./londonLabels";
 import { clockWords, dayWords } from "./sessionChange/words";
 import type { When, WordRange } from "./weekBlocks/model";
@@ -184,12 +185,13 @@ export function dueLineWords(
  * give feedback on it." A facilitator's own is read by the lead and admins,
  * outside the session. No rubric level comes back: feedback is a comment.
  */
-export function readersFeedbackWords(readers: { kind: "facilitators"; names: string[] } | { kind: "lead"; leadName: string | null }): string {
+export function readersFeedbackWords(readers: { kind: "facilitators"; names: string[] } | { kind: "lead"; leadName: LeadNames }): string {
   if (readers.kind === "facilitators") {
     const who = readers.names.length > 0 ? namesAnd(readers.names) : "Your facilitators";
     return `${who} read it before your session and may give feedback on it.`;
   }
-  const who = readers.leadName ? `${readers.leadName} and admins` : "Admins";
+  const leads = leadNamesOf(readers.leadName);
+  const who = leads.length > 0 ? namesAnd([...leads, "admins"]) : "Admins";
   return `${who} read it and may give feedback on it.`;
 }
 

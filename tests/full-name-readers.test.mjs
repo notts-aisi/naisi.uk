@@ -238,6 +238,14 @@ const READERS = new Map([
       "(committee or an admin), so it is the whole name. Its pickers still carry the editor picker's display name " +
       "(eligibleReviewers' fullName), never the full name a person gave",
   }],
+  ["src/lib/applications/intakes/byHand/dialog.ts", {
+    who: "rule",
+    proof: ['named.set(doc.id, nameForViewer({ role: actor.role }, accountNamesOf(doc.data()), "Somebody with no name set"));'],
+    why:
+      "an intake's leads, named in Add somebody's lead card (\"{name} stays a lead too.\") through `nameForViewer` with the " +
+      "session's own viewer; the dialog's loader answers only an admin and the intake's lead (or co-lead) held to the " +
+      "lead's bar, so it is the whole name, as Settings names them",
+  }],
   ["src/lib/applications/intakes/home/leadName.ts", {
     who: "rule",
     proof: ["return snap.exists ? nameForViewer({ role: viewer.role }, accountNamesOf(snap.data()), FALLBACK_NAME) : null;"],

@@ -63,6 +63,8 @@ export type IntakeView = {
   /** Its own crest, else its course's, else none (the NAISI emblem). */
   crest: ShownCrest;
   leadUid: string | null;
+  /** The co-leads beside the lead (an intake of a per-course term only; none on a combined form). */
+  coLeadUids: string[];
   reviewerUids: string[];
   places: number | null;
   joinMode: JoinMode;
@@ -194,6 +196,7 @@ export function intakeViewOf(
       kind: programme.kind,
       crest: crestForProgramme(programme, course),
       leadUid: programme.leadUid,
+      coLeadUids: [],
       reviewerUids: [...programme.reviewerUids],
       places: programme.places,
       joinMode: "form",
@@ -221,6 +224,7 @@ export function intakeViewOf(
     kind: entry.kind,
     crest: crestForProgramme(entry, course),
     leadUid: entry.leadUid,
+    coLeadUids: [...entry.coLeadUids],
     reviewerUids: [...entry.reviewerUids],
     places: entry.places,
     joinMode: entry.joinMode,

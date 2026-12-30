@@ -4144,7 +4144,12 @@ export const ROUTES = {
       // `leadFirstName`: the first name of whoever leads the programme or
       // intake naming the run, while they stand, or null: the lead a week
       // page names where it says who reads somebody's work, an intake's lead
-      // among them (tests/course-intake-first-week.test.mjs). `wordRule`:
+      // among them (tests/course-intake-first-week.test.mjs).
+      // `leadFirstNames`: OPTIONAL, present only when more than one lead of
+      // the intake naming the run stands (its lead and co-leads), every one's
+      // first name, the lead first: the same people `leadFirstName` names one
+      // of, the leads who read the caller's work, and nobody else's
+      // (tests/course-intake-who-reads.test.mjs). `wordRule`:
       // which rule a word count holds to on this run, one of three words and
       // a fact of the run, nobody's own
       // (tests/course-week-fewest-and-most-words.test.mjs).
@@ -4154,7 +4159,7 @@ export const ROUTES = {
       // door: the "Your session" card's one sentence, nothing of a group
       // (tests/course-intake-place-no-group.test.mjs); absent for everybody
       // else, and on the battery's combined-form world for everybody.
-      fields: ["run", "calendarSource", "currentWeek", "weeks", "askToSwap", "askToSwapPicked", "weekSchedule", "programme", "leadFirstName", "shownCrest", "forkedWeekIds", "forkedWeekGroups", "visits", "visitReaders", "enrolment", "group", "groups", "ownAttendance", "finished", "access", "beforeGroups", "placeNoGroup", "whatsNext", "certificateNeeds", "wordRule"],
+      fields: ["run", "calendarSource", "currentWeek", "weeks", "askToSwap", "askToSwapPicked", "weekSchedule", "programme", "leadFirstName", "leadFirstNames", "shownCrest", "forkedWeekIds", "forkedWeekGroups", "visits", "visitReaders", "enrolment", "group", "groups", "ownAttendance", "finished", "access", "beforeGroups", "placeNoGroup", "whatsNext", "certificateNeeds", "wordRule"],
       why:
         "Session required, then the document is read and its own membership decides. The " +
         "battery's id addresses nothing, so every signed-in persona is told that the document " +

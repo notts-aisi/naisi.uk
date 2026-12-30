@@ -533,6 +533,9 @@ describe("the follow-up task", () => {
     ]);
     // A run no programme names: the admins alone.
     assert.deepEqual(registerTaskCompleters(null, ["admin1", "admin2"], 10), ["admin1", "admin2"]);
+    // Every lead of an intake, the lead first, then the admins; a lead who is an admin once.
+    assert.deepEqual(registerTaskCompleters(["lead1", "co1", "admin1"], ["admin1", "admin2"], 10), ["lead1", "co1", "admin1", "admin2"]);
+    assert.deepEqual(registerTaskCompleters([], ["admin1"], 10), ["admin1"]);
     // Over the tasks rules' ten, the lead keeps their place and the last admin goes.
     const admins = Array.from({ length: 10 }, (_, i) => `admin${i}`);
     const capped = registerTaskCompleters("lead1", admins, 10);

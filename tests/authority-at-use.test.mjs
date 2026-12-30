@@ -455,18 +455,6 @@ const RAW_SITES = {
       "the caller as a facilitator (a facilitator who holds a place has a learner's row), " +
       "before any of them adds the `facilitator` role.",
   },
-  "src/lib/courses/requests/load.ts": {
-    role: "not-a-gate",
-    matches: { leadUid: 1 },
-    provedBy: ["if ((await programmeLedBy(db, actor, runId)) !== null) runIds.push(runId);"],
-    // The control runs after the read, as on the course hub: it only finds
-    // the runs that might be the reader's, and decides nothing.
-    controlAfter: true,
-    why:
-      "The Requests page finds the runs a reader might lead: the runs whose programme names the caller " +
-      "as its lead on the forms. That grants nothing: every candidate is held to the lead's gate, " +
-      "`programmeLedBy`, which asks the lead's standing, before any of its requests is read.",
-  },
   "src/lib/courses/facilitatingMenuRead.ts": {
     role: "not-a-gate",
     matches: { facilitatorUids: 1 },
@@ -652,6 +640,89 @@ describe("the raw comparison, walked over the whole tree", () => {
           `${path}: registered as a client component but does not declare "use client"`,
         );
       }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 1b. Every lead of an intake, read through `leadsOf`, against the caller
+// ---------------------------------------------------------------------------
+
+/**
+ * `leadsOf(entry)` (`src/lib/applications/leads.ts`) hands every lead of an
+ * intake, the lead then each co-lead, with NO bar asked. Comparing what it
+ * hands to the caller's own uid is a raw authority test the field scan above
+ * cannot see, because no field name is written at the site. So it is walked
+ * for separately: every such site is listed here with why it is not a gate and
+ * the control literal that holds the caller to the lead's bar after it.
+ */
+const LEADS_OF_SITES = {
+  "src/lib/courses/requests/load.ts": {
+    matches: 1,
+    provedBy: "if ((await programmeLedBy(db, actor, runId)) !== null) runIds.push(runId);",
+    why:
+      "The Requests page finds the runs a reader might lead: the runs whose intake or programme names the caller " +
+      "among its leads. That grants nothing: every candidate is held to the lead's gate, `programmeLedBy`, " +
+      "which asks the lead's standing, before any of its requests is read.",
+  },
+};
+
+/** Every shape a raw comparison of `leadsOf(…)` with the caller is written in. */
+function leadsOfPatterns(self = SELF) {
+  const call = "leadsOf\\([^()]*\\)";
+  return [
+    new RegExp(`${call}[\\s\\S]{0,12}\\.(?:includes|indexOf)\\(\\s*${self}\\s*\\)`, "g"),
+    new RegExp(`${call}[\\s\\S]{0,12}\\.(?:some|find|filter|findIndex)\\([\\s\\S]{0,120}?${self}`, "g"),
+    new RegExp(`new Set\\(\\s*${call}\\s*\\)[\\s\\S]{0,12}\\.has\\(\\s*${self}\\s*\\)`, "g"),
+  ];
+}
+
+function leadsOfHits(code) {
+  const self = selfExpressionFor(code);
+  const starts = new Set();
+  for (const pattern of leadsOfPatterns(self)) for (const m of code.matchAll(pattern)) starts.add(m.index);
+  return [...starts].sort((a, b) => a - b);
+}
+
+describe("every lead, read through leadsOf, against the caller: walked over the whole tree", () => {
+  const found = new Map();
+  for (const file of walk(SRC)) {
+    const path = repoPath(file);
+    if (path === "src/lib/applications/leads.ts") continue;
+    const code = scannableSource(file);
+    if (!code.includes("leadsOf(")) continue;
+    const hits = leadsOfHits(code);
+    if (hits.length > 0) found.set(path, hits);
+  }
+
+  test("each shape is seen, and the one place that answers with the bar is not", () => {
+    for (const snippet of [
+      "if (leadsOf(programme).includes(actor.uid)) x();",
+      "const i = leadsOf(entry).indexOf(user.uid);",
+      "leadsOf(entry).some((uid) => uid === session.uid)",
+      "new Set(leadsOf(entry)).has(viewer.uid)",
+      "const uid = actor.uid; if (leadsOf(entry).includes(uid)) x();",
+    ]) {
+      assert.equal(leadsOfHits(snippet).length, 1, `not seen: ${snippet}`);
+    }
+    assert.equal(leadsOfHits("if (leadsWithStanding(actor, entry)) x(); const names = leadsOf(entry).map(nameOf);").length, 0);
+  });
+
+  test("every raw comparison of leadsOf with the caller is listed, and every listed one is still there, once", () => {
+    const unlisted = [...found.keys()].filter((path) => !(path in LEADS_OF_SITES));
+    assert.deepEqual(unlisted, [], "these files compare leadsOf(...) with the caller without the lead's bar: ask leadsWithStanding, or list the file in LEADS_OF_SITES with why it is not a gate");
+    for (const [path, entry] of Object.entries(LEADS_OF_SITES)) {
+      assert.equal(found.get(path)?.length ?? 0, entry.matches, `${path}: the comparisons are no longer the ones listed`);
+      assert.ok(typeof entry.why === "string" && entry.why.length > 60, `${path}: needs a written reason`);
+    }
+  });
+
+  test("the control each listed site claims is in its file, after the comparison it holds", () => {
+    for (const [path, entry] of Object.entries(LEADS_OF_SITES)) {
+      const code = scannableSource(join(REPO_ROOT, path));
+      const at = code.indexOf(entry.provedBy.replace(/\s+/g, " "));
+      assert.notEqual(at, -1, `${path}: the control is gone: ${entry.provedBy}`);
+      assert.ok(at > (found.get(path)?.[0] ?? Infinity), `${path}: the control no longer follows the comparison it holds`);
     }
   });
 });
@@ -852,6 +923,7 @@ const MATRIX = {
   "admissionRounds.reviewerUids": "-- - - - - Y Y".replace(/ /g, ""),
   "admissionRounds.finalDeciderUid": "-- - - - - Y Y".replace(/ /g, ""),
   "admissionRounds.leadUid": "-- - - - - Y Y".replace(/ /g, ""),
+  "admissionRounds.coLeadUids": "-- - - - - Y Y".replace(/ /g, ""),
   "courseRuns.admissionsReviewerUids": "-- Y Y - Y Y Y".replace(/ /g, ""),
   "courseRuns.trackLeadUids": "-- Y Y - Y Y Y".replace(/ /g, ""),
   "courseRuns.runFacilitatorUids": "-- Y Y - Y Y Y".replace(/ /g, ""),
@@ -992,6 +1064,7 @@ describe("each bar agrees with the bar its appointment applied", () => {
     for (const key of [
       "admissionRounds.reviewerUids",
       "admissionRounds.finalDeciderUid",
+      "admissionRounds.coLeadUids",
     ]) {
       for (const persona of ORDER) {
         assert.equal(
