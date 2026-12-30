@@ -1282,6 +1282,13 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/weeks/CourseDocuments.tsx",
+    {
+      built: ["page.editHref"],
+      from: "the editor's address for a course page (editCoursePagePath in src/lib/courses/weekEditor/pagePaths.ts), made on the server by the card's loader from the run's id the tab read and the page's fixed name, each encoded, never from stored text",
+    },
+  ],
+  [
     "src/features/applications/weeks/WeeksList.tsx",
     {
       built: [

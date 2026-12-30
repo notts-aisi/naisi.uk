@@ -28,6 +28,13 @@
  *     converter's `proseOut` / `runsOut`, nowhere else. They import nothing
  *     of the HTML editors' (`@/components/blocks`, `@/lib/html`), and the
  *     HTML editors import nothing of a week's.
+ *  2a. A COURSE PAGE'S EDITOR IS HELD THE SAME WAY, TO ITS OWN CONVERTER.
+ *     Start here is typed as one text editor with a heading
+ *     (`COURSE_PAGE_EDITOR`): its users sit in the week editor's folder, are
+ *     held to rule 2's names, and the document put in is exactly the course
+ *     page's converter's own (`startHereToEditor`, imported from it and never
+ *     declared beside it), and what they take out (`getJSON()`) goes to its
+ *     `startHereOut`, nowhere else.
  *  2b. A PASTE IS TAKEN IN ONE PLACE, AND ITS HTML READ IN ONE PLACE. Of
  *     the week editor's modules, only the paste's extension (`pastePlugin.ts`)
  *     names a way to take a clipboard (`clipboardData`, `handlePaste`,
@@ -88,6 +95,26 @@ const WEEK_EDITOR = new Map([
   ],
 ]);
 
+/**
+ * The course page's users of the editor (Start here, typed where it stands):
+ * a week's words and a heading of two levels, in and out as data through the
+ * course page's own converter.
+ */
+const COURSE_PAGE_EDITOR = new Map([
+  [
+    "src/features/courses/weekEditor/coursePage/StartHereWords.tsx",
+    "types Start here's opening and sections where they stand, as one text editor with a heading: the stored words go in " +
+      "through startHereToEditor and the document comes out through startHereOut (the course page's converter, then the " +
+      "reader of weeks) to the page's own store; a paste is read by the week editor's own reading and put in as its document",
+  ],
+  [
+    "src/features/courses/weekEditor/coursePageSchema.ts",
+    "the extensions a course page's one text editor is made with: a week's words and a heading of levels 2 and 3, Start " +
+      "here's limits, and a quiet staff line drawn beside the words and never part of them; it reads a document only through " +
+      "the course page's converter",
+  ],
+]);
+
 /** The older editors, which save HTML or a text format of their own, and whose output never reaches a week. */
 const HTML_EDITORS = new Map([
   [
@@ -145,6 +172,12 @@ const HTML_READER = "src/lib/courses/weekEditor/pasteDoc.ts";
 const CONVERTER = "@/lib/courses/weekEditor/proseDoc";
 const CONVERTER_NAMES = ["proseToEditor", "runsToEditor", "proseOut", "runsOut"];
 
+/** The course page's converter: the names a course page's module hands the editor or the store, imported from it, never its own. */
+const PAGE_CONVERTER = "@/lib/courses/weekEditor/coursePageDoc";
+const PAGE_CONVERTER_NAMES = ["startHereToEditor", "startHereOut"];
+/** Exactly the course page's converter's document, and nothing else. */
+const PAGE_DOCUMENT = /^startHereToEditor\([^()]*\)$/;
+
 /** Exactly the converter's document: `line ? runsToEditor(x) : proseToEditor(y)`, or one of the two alone, and nothing else. */
 const CONVERTER_DOCUMENT = /^(?:line\s*\?\s*runsToEditor\([^()]*\)\s*:\s*proseToEditor\([^()]*\)|runsToEditor\([^()]*\)|proseToEditor\([^()]*\))$/;
 
@@ -198,20 +231,20 @@ function argumentAfter(code, start) {
  * Every problem in a tree: `files` maps a path under the repository to its
  * source, `lists` the two registries. Empty when the tree keeps every rule.
  */
-function problemsOf(files, { week = WEEK_EDITOR, html = HTML_EDITORS } = {}) {
+function problemsOf(files, { week = WEEK_EDITOR, html = HTML_EDITORS, page = COURSE_PAGE_EDITOR } = {}) {
   const problems = [];
   const users = new Set();
   for (const [path, source] of files) {
     const specs = specifiersOf(source);
     if (specs.some((spec) => spec.startsWith("@tiptap/"))) users.add(path);
   }
-  const listed = new Set([...week.keys(), ...html.keys()]);
-  for (const path of users) if (!listed.has(path)) problems.push(`${path} uses the text editor and is not listed: add it to WEEK_EDITOR or HTML_EDITORS with why`);
+  const listed = new Set([...week.keys(), ...page.keys(), ...html.keys()]);
+  for (const path of users) if (!listed.has(path)) problems.push(`${path} uses the text editor and is not listed: add it to WEEK_EDITOR, COURSE_PAGE_EDITOR or HTML_EDITORS with why`);
   for (const path of listed) if (!users.has(path)) problems.push(`${path} is listed but no longer uses the text editor: take it off`);
 
   // Every module of the week editor's own, whether it uses the editor or not.
   for (const [path, source] of files) {
-    if (!WEEK_FOLDERS.some((folder) => path.startsWith(folder)) && !week.has(path)) continue;
+    if (!WEEK_FOLDERS.some((folder) => path.startsWith(folder)) && !week.has(path) && !page.has(path)) continue;
     const code = stripSource(source);
     for (const name of MARKUP_NAMES) {
       const found = new RegExp(`\\b${name}\\b`).exec(code);
@@ -258,6 +291,35 @@ function problemsOf(files, { week = WEEK_EDITOR, html = HTML_EDITORS } = {}) {
       if (spec.startsWith("@/components/blocks") || spec.startsWith("@/lib/html")) problems.push(`${path} imports ${spec}, an HTML editor's`);
     }
   }
+  // A course page's users: the same rules, to the course page's own converter.
+  for (const path of page.keys()) {
+    const source = files.get(path);
+    if (source === undefined) continue;
+    if (!path.startsWith(WEEK_FOLDER)) problems.push(`${path}: a course page's use of the text editor sits in ${WEEK_FOLDER}`);
+    const code = stripSource(source);
+    const withStrings = stripSource(source, { keepStrings: true });
+    const imported = new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*"${PAGE_CONVERTER.replace(/[/@]/g, "\\$&")}"`).exec(withStrings)?.[1] ?? "";
+    for (const name of PAGE_CONVERTER_NAMES) {
+      if (!new RegExp(`\\b${name}\\b`).test(code)) continue;
+      if (!new RegExp(`\\b${name}\\b`).test(imported)) problems.push(`${path} uses ${name} without importing it from ${PAGE_CONVERTER}`);
+      if (new RegExp(`\\b(?:function|const|let|var|class)\\s+${name}\\b`).test(code)) problems.push(`${path} declares a ${name} of its own`);
+    }
+    for (const match of withStrings.matchAll(/\bsetContent\s*\(/g)) {
+      const argument = firstOf(argumentAfter(withStrings, match.index + match[0].length));
+      if (!PAGE_DOCUMENT.test(argument)) problems.push(`${path}: setContent is handed ${argument.slice(0, 60)}, not exactly the course page converter's own document`);
+    }
+    for (const match of withStrings.matchAll(/\buseEditor\s*\(/g)) {
+      const content = valueOf(argumentAfter(withStrings, match.index + match[0].length), "content");
+      if (content === null || !PAGE_DOCUMENT.test(content)) problems.push(`${path}: the editor's first document is not exactly the course page converter's own`);
+    }
+    if (/\bgetJSON\s*\(/.test(code)) {
+      if (!/\bstartHereOut\s*\(/.test(code)) problems.push(`${path} reads the editor's document without handing it to startHereOut`);
+      if (/\bgetText\s*\(/.test(code)) problems.push(`${path} reads the editor's words as text past the converter`);
+    }
+    for (const spec of specifiersOf(source)) {
+      if (spec.startsWith("@/components/blocks") || spec.startsWith("@/lib/html")) problems.push(`${path} imports ${spec}, an HTML editor's`);
+    }
+  }
   for (const path of html.keys()) {
     const source = files.get(path);
     if (source === undefined) continue;
@@ -281,7 +343,7 @@ describe("1 and 2. every user of the text editor is listed, and the week editor'
   });
 
   test("every reason says why", () => {
-    for (const [path, why] of [...WEEK_EDITOR, ...HTML_EDITORS]) assert.ok(why.length > 40, path);
+    for (const [path, why] of [...WEEK_EDITOR, ...COURSE_PAGE_EDITOR, ...HTML_EDITORS]) assert.ok(why.length > 40, path);
   });
 
   test("the week editor's modules hand what is typed to the converter, and the converter to the store", () => {
@@ -351,6 +413,18 @@ describe("1 and 2. every user of the text editor is listed, and the week editor'
       fails(with_(SLOT, (s) => `${s}\nexport const listen = (el) => el.addEventListener("paste", () => {});\n`), /ProseSlot\.tsx listens for a paste/);
       fails(with_(SLOT, (s) => `import { Parser } from "htmlparser2";\n${s}\nexport const P = Parser;\n`), /ProseSlot\.tsx imports the HTML parser/);
       fails(with_("src/lib/courses/weekEditor/pasteDoc.ts", (s) => s.replace(/proseFromEditor\(/g, "ownReading(")), /reads HTML without reading what it made back through the converter/);
+    });
+    test("a course page's editor: a document that is not its converter's, read past its converter, or a converter of its own", () => {
+      const WORDS = "src/features/courses/weekEditor/coursePage/StartHereWords.tsx";
+      fails(with_(WORDS, (s) => s.replace(".setContent(startHereToEditor(value)", '.setContent("<h2>x</h2>", { emitUpdate: false }).setContent(startHereToEditor(value)')), /setContent is handed "<h2>x<\/h2>", not exactly the course page converter's own/);
+      fails(with_(WORDS, (s) => s.replace("content: startHereToEditor(value),", 'content: "<p></p>",')), /first document is not exactly the course page converter's own/);
+      fails(with_(WORDS, (s) => s.replace(/startHereOut\(/g, "ownReading(")), /without handing it to startHereOut/);
+      fails(with_(WORDS, (s) => `${s}\nfunction startHereToEditor(html) { return html; }\n`), /declares a startHereToEditor of its own/);
+      fails(with_(WORDS, (s) => `${s}\nexport const leak = (e) => e.getHTML();\n`), /StartHereWords\.tsx names getHTML/);
+      const files = tree();
+      files.set("src/features/elsewhere/Page.tsx", files.get(WORDS));
+      const page = new Map([...COURSE_PAGE_EDITOR, ["src/features/elsewhere/Page.tsx", "a course page typed somewhere else"]]);
+      fails(problemsOf(files, { page }), /elsewhere\/Page\.tsx: a course page's use of the text editor sits in/);
     });
     test("an HTML editor that imports a week's words", () => {
       fails(with_("src/components/blocks/RichTextEditor.tsx", (s) => `import { proseOut } from "@/lib/courses/weekEditor/proseDoc";\n${s}`), /an HTML editor's output never reaches a week/);

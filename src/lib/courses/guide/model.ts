@@ -191,6 +191,39 @@ export function runGuideFields(run: unknown): { startHere?: StartHereDoc; glossa
 }
 
 // ---------------------------------------------------------------------------
+// When and by whom: two keys inside each stored map, read by nothing else
+// ---------------------------------------------------------------------------
+
+/**
+ * The two keys a save from the editor writes inside the stored map, beside
+ * the document's own (`startHere.changedAt`, `startHere.changedByUid`). Every
+ * reader above reads the document's named fields alone, so neither reaches a
+ * page, a copy (`runGuideFields`) or the Markdown; only the Weeks tab's card
+ * and the save's own refusal read them, through `readGuideChange`. A page
+ * stored before (a load from Markdown, which replaces the map whole) has
+ * neither.
+ */
+export const GUIDE_CHANGE_KEYS = ["changedAt", "changedByUid"] as const;
+
+/** When and by whom a run's page was last saved from the editor: each null when it does not say. */
+export type GuideChange = { at: Date | null; byUid: string | null };
+
+function dateOf(raw: unknown): Date | null {
+  const date =
+    raw instanceof Date ? raw
+    : raw && typeof raw === "object" && typeof (raw as { toDate?: unknown }).toDate === "function" ? (raw as { toDate: () => unknown }).toDate()
+    : null;
+  return date instanceof Date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+/** THE ONE READER of when and by whom a run's Start here or Glossary was last saved from the editor. */
+export function readGuideChange(run: unknown, doc: GuideDocName): GuideChange {
+  const field = asRecord(asRecord(run)?.[GUIDE_FIELD[doc]]);
+  const byUid = field?.changedByUid;
+  return { at: dateOf(field?.changedAt), byUid: typeof byUid === "string" && byUid.trim() !== "" ? byUid : null };
+}
+
+// ---------------------------------------------------------------------------
 // The check: what stops a document being stored
 // ---------------------------------------------------------------------------
 

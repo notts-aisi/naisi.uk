@@ -2998,12 +2998,6 @@ const NOT_COVERED = {
     coverWhen:
       "When the emulator suite opens a course's home, so a spec can open it from See it as as an admin and a lead.",
   },
-  "/(app)/see-as/[runId]/[role]/start-here": {
-    reason:
-      "See it as, Start here: tests/see-as-pages.test.mjs draws it for each reader, with On this site naming who reads their reflections as their own Start here does, and holds its gate for every caller; nothing on it writes.",
-    coverWhen:
-      "When the emulator suite opens a course's Start here, so a spec can open it from See it as as an admin and a lead.",
-  },
   "/(app)/see-as/[runId]/[role]/glossary": {
     reason:
       "See it as, the Glossary: tests/see-as-pages.test.mjs draws it for each reader and holds its gate for every caller; nothing on it writes.",

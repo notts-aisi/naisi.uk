@@ -1,0 +1,108 @@
+/*
+ * The frame of an editor page that is not a week: the kit's top bar, a quiet
+ * line under its main button, and the page in one column under it. Tokens
+ * only; the top bar itself is the kit's (EditorParts).
+ */
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--color-bg);
+}
+
+/* ---- The top bar's words ------------------------------------------------- */
+.whereWords {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.whereCourse {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wherePage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text-soft);
+  font-size: var(--text-sm);
+}
+.crumb {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+.pageName {
+  overflow: hidden;
+  color: var(--color-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.savedLine {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.tool {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.toolLine {
+  max-width: 16rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+/* What a Save does, under the main button. */
+.saveNote {
+  margin: 0;
+  padding: var(--space-1) var(--space-6) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+/* ---- The page's menu: the kit's editor menu, placed under its press -------- */
+.menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---- The page ------------------------------------------------------------ */
+.page {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-6) var(--space-6) var(--space-16);
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 47.5rem;
+  min-width: 0;
+  margin: 0 auto;
+}
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+@media (max-width: 48rem) {
+  .saveNote {
+    padding: var(--space-1) var(--space-4) 0;
+    text-align: left;
+  }
+  .page {
+    padding: var(--space-4) var(--space-4) var(--space-12);
+  }
+}

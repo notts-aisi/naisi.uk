@@ -24,6 +24,7 @@ import { InstallLink } from "@/features/pwa/InstallLink";
 import { FOOTER_LINK } from "@/lib/societyFeedback/words";
 import { ASK_THE_TEAM, ASK_THE_TEAM_PATH } from "@/lib/courses/teamAsk/words";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
+import { isEditorPagePath } from "@/lib/courses/weekEditor/pagePaths";
 import { isWeekEditorPath } from "@/lib/courses/weekEditor/paths";
 import {
   BOTTOM_BAR_MENU_LABEL,
@@ -229,6 +230,10 @@ const OWN_FRAME_ROUTES: ((pathname: string) => boolean)[] = [
   // panel beside the week, which together take the whole window. Its gate is
   // its own tree's (`src/app/(app)/edit/[runId]/weeks/[weekId]/layout.tsx`).
   (pathname) => isWeekEditorPath(pathname),
+  // The editor's pages that are not a week (a course's Start here and Glossary, its details): the same kind of page
+  // of its own, its top bar the way back to the Weeks tab, the page's name and Save, the page under it. Each tree
+  // asks its own gate (`src/app/(app)/edit/[runId]/pages/[page]/layout.tsx` and its siblings).
+  (pathname) => isEditorPagePath(pathname),
 ];
 
 function drawsOwnFrame(pathname: string): boolean {

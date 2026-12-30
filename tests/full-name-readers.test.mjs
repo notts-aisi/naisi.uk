@@ -618,6 +618,11 @@ const READERS = new Map([
     proof: ['const nameOf = (uid: string) => nameForViewer(viewer, accountNamesOf(accounts.get(uid) ?? {}), "NAISI member");'],
     why: "session reports, for the programme's lead and admins and for each writer's own: the writer and the people a report picks, named for the reader",
   }],
+  ["src/lib/courses/weeksTab/documents.ts", {
+    who: "rule",
+    proof: ["return snap.exists ? nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), COURSE_PAGES_WORDS.somebody) : COURSE_PAGES_WORDS.somebody;"],
+    why: "who last saved each of an intake's course pages, on the Weeks tab's Course pages card, named for the admin or the intake's lead reading it",
+  }],
   ["src/lib/courses/weeksTab/load.ts", {
     who: "rule",
     proof: ['const nameOf = (data: Record<string, unknown>) => nameForViewer(viewer, accountNamesOf(data), "NAISI member");'],

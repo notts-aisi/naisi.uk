@@ -1421,6 +1421,13 @@ const USERS = new Map([
       "stubbed",
   ],
   [
+    "course-page-editor-words.test.mjs",
+    "loads the course page's converter between Start here's words and the text editor's document " +
+      "(src/lib/courses/weekEditor/coursePageDoc.ts) and the editor's extensions with a heading (.ts), and builds the " +
+      "editor's own schema from them, because what a heading does and what a round trip keeps are decided by the code " +
+      "that runs. Only `server-only` is stubbed",
+  ],
+  [
     "registration-status.test.mjs",
     "it executes the signup tracker end to end: the status rule, the three write helpers, and the " +
       "list, summary and profile-complete routes against one small fake database, because the claim " +

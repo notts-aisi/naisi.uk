@@ -228,6 +228,20 @@ const GATES = {
     proof: { first: "requireWeekEditor", refuses: ["!intake", '"status" in loaded', "loaded.exists && !isBlockWeek(loaded.week) && holdsOlderContent(loaded.week)"] },
     why: "the week editor's page asks the tree's gate again, then reads the week",
   },
+  requireCoursePageEditor: {
+    from: "@/features/courses/weekEditor/coursePage/open",
+    proves:
+      "the session, then not a view-as session, then an admin or the lead of the intake that names the run while they stand " +
+      "(intakeLedBy, the gate the course page's Save asks); everybody else is redirected",
+    proof: { first: "getSessionUser", refuses: ["!actor", "markerIsLive(await getImpersonator(), actor.uid)", "!db", 'actor.role !== "admin" && (await intakeLedBy(db, actor, runId)) === null'] },
+    why: "the editor's course pages' tree's gate, which its layout calls",
+  },
+  openStartHereEditor: {
+    from: "@/features/courses/weekEditor/coursePage/open",
+    proves: "requireCoursePageEditor, then the run an intake names and its Start here, forwarding a run no intake names, and any page but Start here, to where it is changed today",
+    proof: { first: "requireCoursePageEditor", refuses: ["!intake", 'page !== "start-here"', "!raw || raw.destroying === true"] },
+    why: "the editor's course page asks the tree's gate again, then reads the run's Start here",
+  },
 };
 
 /** The gates that ask only whether somebody is signed in, and who. */
@@ -302,6 +316,13 @@ const IMPLIES = {
   openWeekEditor: {
     [APPROVED]: "it awaits requireWeekEditor first: an admin or a lead held to the lead's bar, neither pending nor rejected",
     requireWeekEditor: "it awaits requireWeekEditor first and refuses everybody that refuses",
+  },
+  requireCoursePageEditor: {
+    [APPROVED]: "an admin, or a lead held to the lead's bar (admin or SU-recognised committee), neither of which is pending or rejected",
+  },
+  openStartHereEditor: {
+    [APPROVED]: "it awaits requireCoursePageEditor first: an admin or a lead held to the lead's bar, neither pending nor rejected",
+    requireCoursePageEditor: "it awaits requireCoursePageEditor first and refuses everybody that refuses",
   },
 };
 

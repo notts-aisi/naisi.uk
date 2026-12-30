@@ -48,37 +48,19 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+// The emulator browser suite's specs read the same product ids, so they are held to the same two-way check. The
+// walk is shared with the guard that every browser spec parses (`tests/e2e-specs-parse.test.mjs`).
+import { EMULATOR_SPECS_DIR, HELPERS_DIR, REPO_ROOT, SPECS_DIR, rel, walk } from "./lib/e2eFiles.mjs";
 
-const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC_DIR = join(REPO_ROOT, "src");
-const SPECS_DIR = join(REPO_ROOT, "tests", "e2e");
-const HELPERS_DIR = join(REPO_ROOT, "scripts", "e2e", "lib");
-// The emulator browser suite's specs read the same product ids, so they are held to the same two-way check.
-const EMULATOR_SPECS_DIR = join(REPO_ROOT, "tests", "e2e-emulators");
 /** Trees searched for a consumer that put itself somewhere unscanned. */
 const HARNESS_ROOTS = [join(REPO_ROOT, "scripts"), join(REPO_ROOT, "tests")];
 
 /** `<area>-<thing>`: lowercase, digits allowed, at least one hyphen. */
 const ID_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
-
-const rel = (path) => relative(REPO_ROOT, path).split("\\").join("/");
-
-function walk(dir, ends, out = []) {
-  if (!existsSync(dir)) return out;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (["node_modules", ".next", ".git"].includes(entry.name)) continue;
-      walk(path, ends, out);
-    } else if (ends.some((suffix) => entry.name.endsWith(suffix))) {
-      out.push(path);
-    }
-  }
-  return out;
-}
 
 /**
  * Source with comment CONTENT blanked out but every newline kept, so a line

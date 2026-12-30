@@ -1,0 +1,29 @@
+/* The Course pages card on an intake's Weeks tab: who each group of pages is for, and the folded Markdown loaders. */
+.group {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-soft);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.fromMarkdown {
+  margin-top: var(--space-4);
+}
+.fromMarkdown > summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-text-soft);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.fromMarkdown > summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 36rem) {
+  .group {
+    margin-top: var(--space-3);
+  }
+}

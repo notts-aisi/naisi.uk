@@ -4,13 +4,16 @@ A week of an intake's course is changed on a page of its own,
 `/edit/<run>/weeks/<week>`, reached by **Edit** on each week of the
 intake's Weeks tab. The site's menu is not drawn round it: `AppShell` draws
 no frame for the addresses in its list of pages that draw their own
-(`OWN_FRAME_ROUTES`), and the editor is the only one. Each part of the
+(`OWN_FRAME_ROUTES`), and the editor's pages are the only ones. Each part of the
 editor that has settings of its own is described in a file of its own
 beside this one, `docs/week-editor-<part>.md`.
 
 - The intake's Weeks tab as an outline, where each week is opened from:
   [week-editor-outline.md](week-editor-outline.md).
 - [The outcomes, In the session and Go further](week-editor-outcomes-session-further.md), and the panel's list of things inside a block.
+- The editor's pages that are not a week (a course's Start here, and the
+  frame they share), which draw their own frame as well:
+  [week-editor-course-pages.md](week-editor-course-pages.md).
 
 The Save it calls, and every rule a Save is held to, are in
 [course-weeks.md](course-weeks.md).

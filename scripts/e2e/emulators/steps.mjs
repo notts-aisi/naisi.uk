@@ -98,6 +98,7 @@ export const STEPS = {
     "readings dragged by the keyboard and the mouse land where the line shows and are saved, and one is copied to week 2",
     "the Weeks tab says week 1's sections, its minutes so far and what it lacks, and its Edit opens the editor",
     "outcomes with two lines put in order and Go further with a piece and its link are saved and seen as a participant",
+    "Start here opened from the Weeks tab takes a heading typed in place, is saved, and See it as shows the new section",
     "Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
   ],
 };

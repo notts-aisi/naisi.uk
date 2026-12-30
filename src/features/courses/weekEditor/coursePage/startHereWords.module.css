@@ -1,0 +1,83 @@
+/*
+ * Start here's opening and sections typed as one text editor: the member's
+ * Start here's own classes draw the words (guide.module.css), and these add a
+ * heading drawn as that page draws its sections' headings, the toolbar kept
+ * in view over a long page, and the quiet staff line.
+ */
+
+.slot {
+  margin-top: var(--space-4);
+}
+
+.words {
+  min-height: 12rem;
+}
+
+/* A section's heading, as the member's Start here draws it (its .h2 and .h3). */
+.words h2,
+.words h3 {
+  scroll-margin-top: 24px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.words h2 {
+  margin: clamp(2.25rem, 4cqi, 3.25rem) 0 0;
+  font-size: clamp(1.375rem, 2cqi, 1.6875rem);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+.words h3 {
+  margin: clamp(1.75rem, 3cqi, 2.5rem) 0 0;
+  font-size: clamp(1.25rem, 1.7cqi, 1.4375rem);
+  line-height: 1.25;
+}
+.words > :first-child {
+  margin-top: 0;
+}
+.heading {
+  text-wrap: balance;
+}
+
+/* The toolbar stays over the words while a long page is typed. */
+.tools {
+  position: sticky;
+  top: var(--space-2);
+  z-index: 5;
+  margin-bottom: var(--space-2);
+}
+
+.content {
+  min-width: 0;
+}
+
+/* Where the member's page names who reads each person's reflections: a quiet line for staff, never part of the words. */
+.staffLine {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  user-select: none;
+}
+
+/* What an empty page asks for, over the words. */
+.asks {
+  position: absolute;
+  top: calc(var(--space-4) + 1px);
+  left: calc(var(--space-3) + 1px);
+  right: var(--space-3);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+@media (max-width: 48rem) {
+  .tools {
+    top: 0;
+  }
+  .words {
+    min-height: 8rem;
+  }
+}
