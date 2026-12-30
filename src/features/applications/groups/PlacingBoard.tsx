@@ -69,6 +69,7 @@ import PlacingWeek from "./PlacingWeek";
 import RemoveGroup from "./RemoveGroup";
 import SendGroups from "./SendGroups";
 import StartGroupDialog, { type StartAt } from "./StartGroupDialog";
+import SuggestGroups from "./SuggestGroups";
 import WeekHours from "./WeekHours";
 import styles from "./PlacingBoard.module.css";
 
@@ -978,6 +979,7 @@ export default function PlacingBoard({
               ) : null}
               {view.foot.sentence ? <p className={`${styles.line} ${styles.quiet}`}>{view.foot.sentence}</p> : null}
             </div>
+            <SuggestGroups roundId={view.roundId} programmeId={view.programmeId} />
             {view.noGroups ? null : <SendGroups runId={view.runId} send={view.send} admin={admin} />}
           </footer>
         ) : null}

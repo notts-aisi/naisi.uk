@@ -1,0 +1,209 @@
+/* Suggest groups on an intake's placing board: the button in the foot, and the dialog that shows a suggestion campus by campus. */
+
+.suggest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: 0 0 auto;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.lede,
+.line {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.quiet {
+  display: block;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.warnLine,
+.warn {
+  margin: 0;
+  color: var(--color-warning);
+}
+
+.warn {
+  display: block;
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+/* Each campus's table scrolls inside its own box, never the page. */
+.scroll {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.table {
+  width: 100%;
+  min-width: 40rem;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.campus {
+  font-family: var(--font-display);
+  font-size: var(--text-base, 1rem);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.column {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.group {
+  font-weight: 400;
+}
+
+.groupName {
+  display: block;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.cell {
+  display: block;
+  color: var(--color-text);
+}
+
+.change + .change {
+  display: block;
+  margin-top: var(--space-2);
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.boxHeading {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.boxLine,
+.couldntRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.couldnt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.couldntHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: 2px;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  /* A phone: the button full width in the foot, the tables scroll in their own boxes, the asks and the dialog's buttons stacked, the press first. */
+  .suggest {
+    align-items: stretch;
+  }
+
+  .ask {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .actions {
+    width: 100%;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
