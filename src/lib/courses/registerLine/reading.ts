@@ -22,7 +22,7 @@ export type DueRow = {
 /**
  * Whether a row is due at this group's session in a week: the one rule's
  * answer (`isDueAt`, which the register's loader asks of each row's place,
- * `RegisterRoster.dueAt`), never worked out again here.
+ * `RegisterRoster.dueHere`), never worked out again here.
  */
 export type DueAtWeek = (uid: string, weekNumber: number) => boolean;
 
@@ -124,13 +124,13 @@ export function runningUids(input: {
 
 /**
  * THE ROWS DUE AT THIS WEEK'S SESSION: the rows the one rule puts there
- * (`dueAt`), joined by then. Somebody whose place is at another session that
+ * (`dueHere`), joined by then. Somebody whose place is at another session that
  * week is drawn beside the register with where they are going (`awayAt`):
  * they are no line Everyone else is here sets or Finish waits for, and the
  * person taking the register may still set them as having come here.
  */
-export function rowsDueIn<T extends DueRow>(rows: readonly T[], weekNumber: number, dueAt: DueAtWeek): T[] {
-  return rows.filter((row) => dueAt(row.uid, weekNumber) && weekNumber >= row.joinedWeekNumber);
+export function rowsDueIn<T extends DueRow>(rows: readonly T[], weekNumber: number, dueHere: DueAtWeek): T[] {
+  return rows.filter((row) => dueHere(row.uid, weekNumber) && weekNumber >= row.joinedWeekNumber);
 }
 
 /** The rows with a place at another group's session this week. */
@@ -151,13 +151,13 @@ export type PressedLine = { mark: "present"; online: boolean };
 export function everyoneElseLines(input: {
   rows: readonly DueRow[];
   weekNumber: number;
-  dueAt: DueAtWeek;
+  dueHere: DueAtWeek;
   register: Pick<CourseAttendanceDoc, "records" | "online" | "excusedInAdvance" | "onlineSaid"> | null;
   running: ReadonlySet<string>;
   heldOnlineForAll: boolean;
 }): Map<string, PressedLine> {
   const lines = new Map<string, PressedLine>();
-  for (const row of rowsDueIn(input.rows, input.weekNumber, input.dueAt)) {
+  for (const row of rowsDueIn(input.rows, input.weekNumber, input.dueHere)) {
     const facts = lineFactsOf(input.register, row.uid, input.running);
     if (facts.mark !== null) continue;
     lines.set(row.uid, countedWrite(facts, input.heldOnlineForAll) ?? { mark: "present", online: input.heldOnlineForAll || facts.saidOnline });
@@ -173,14 +173,14 @@ export function everyoneElseLines(input: {
 export function linesAtFinish(input: {
   rows: readonly DueRow[];
   weekNumber: number;
-  dueAt: DueAtWeek;
+  dueHere: DueAtWeek;
   register: Pick<CourseAttendanceDoc, "records" | "online" | "excusedInAdvance" | "onlineSaid"> | null;
   running: ReadonlySet<string>;
   heldOnlineForAll: boolean;
 }): { unset: string[]; counted: Map<string, PressedLine> } {
   const unset: string[] = [];
   const counted = new Map<string, PressedLine>();
-  for (const row of rowsDueIn(input.rows, input.weekNumber, input.dueAt)) {
+  for (const row of rowsDueIn(input.rows, input.weekNumber, input.dueHere)) {
     const facts = lineFactsOf(input.register, row.uid, input.running);
     const write = countedWrite(facts, input.heldOnlineForAll);
     if (write) counted.set(row.uid, write);

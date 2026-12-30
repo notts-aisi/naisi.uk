@@ -187,7 +187,7 @@ function parseWanted(body: Record<string, unknown>): { ok: true; value: Wanted }
 /**
  * Somebody a save names must be a row of the caller's register due at this
  * session, in the register's own words: an active member of the group named
- * to the caller, due at this session by the one rule (`dueAt`), and joined by
+ * to the caller, due at this session by the one rule (`dueHere`), and joined by
  * then. Somebody of the group with a place at another group's session that
  * week is answered apart (`away`): a line saying they came here calls that
  * place off, and anything else on their line is refused.
@@ -195,11 +195,11 @@ function parseWanted(body: Record<string, unknown>): { ok: true; value: Wanted }
 function rowRefusal(
   member: RegisterMember | undefined,
   weekNumber: number,
-  dueAt: (uid: string, weekNumber: number) => boolean,
+  dueHere: (uid: string, weekNumber: number) => boolean,
 ): { away: true } | string | null {
   if (!member) return LINE_REFUSAL.notARow;
   if (member.awayAt?.some((each) => each.weekNumber === weekNumber)) return { away: true };
-  if (!dueAt(member.uid, weekNumber)) return `${member.displayName} wasn't in this group in week ${weekNumber}.`;
+  if (!dueHere(member.uid, weekNumber)) return `${member.displayName} wasn't in this group in week ${weekNumber}.`;
   if (weekNumber < member.joinedWeekNumber) return `${member.displayName} hadn't joined the group in week ${weekNumber}.`;
   return null;
 }
@@ -317,7 +317,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
     return NextResponse.json({ error: LINE_REFUSAL.noteOwnLine }, { status: 403 });
   }
 
-  const [{ members, firstNames, awayHosts, dueAt }, holdsOnline, coverable] = await Promise.all([
+  const [{ members, firstNames, awayHosts, dueHere }, holdsOnline, coverable] = await Promise.all([
     loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }),
     intakeHoldsSessionsOnline(db, intake),
     facilitates ? Promise.resolve([]) : facilitatorsByFirstName(db, group),
@@ -329,7 +329,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
   let cameHere: string | null = null;
   if (wanted.kind === "line" || wanted.kind === "lineNote") {
     const member = members.find((each) => each.uid === wanted.uid);
-    const refusal = rowRefusal(member, session.weekNumber, dueAt);
+    const refusal = rowRefusal(member, session.weekNumber, dueHere);
     if (typeof refusal === "string") return NextResponse.json({ error: refusal }, { status: 400 });
     if (refusal?.away && member) {
       const firstName = firstNames.get(member.uid) || member.displayName;
@@ -430,14 +430,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
           if (cameBy(mark)) online[uid] = wanted.on;
         }
       } else {
-        const due = rowsDueIn(members, session.weekNumber, dueAt);
+        const due = rowsDueIn(members, session.weekNumber, dueHere);
         const running = runningUids({
           rows: due.map((row) => row.uid),
           facilitatorUids: group.facilitatorUids,
           facilitatorRecord: stored.facilitatorRecord,
           cover: stored.cover,
         });
-        const lines = everyoneElseLines({ rows: members, weekNumber: session.weekNumber, dueAt, register: stored, running, heldOnlineForAll: heldAfter });
+        const lines = everyoneElseLines({ rows: members, weekNumber: session.weekNumber, dueHere, register: stored, running, heldOnlineForAll: heldAfter });
         for (const [uid, line] of lines) writeLine(uid, line.mark, line.online, null);
       }
 

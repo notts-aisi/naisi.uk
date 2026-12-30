@@ -70,8 +70,8 @@ export function registerLineExtras(input: {
   /** A course an intake names: an untaken column is of the new kind. */
   intakesCourse: boolean;
   rows: readonly (DueRow & { uid: string })[];
-  /** Whether a row is due at this group's session in a week (the one rule, `RegisterRoster.dueAt`). */
-  dueAt: DueAtWeek;
+  /** Whether a row is due at this group's session in a week (the one rule, `RegisterRoster.dueHere`). */
+  dueHere: DueAtWeek;
   /** Whether the reader reads the notes on lines of this session (`readsLineNotesAt`). */
   readsLineNotesAt: (sessionKey: string) => boolean;
   /** Who is reading: never sent the note on their own line. */
@@ -101,7 +101,7 @@ export function registerLineExtras(input: {
     if (!newKind) continue;
     const key = column.sessionKey;
     out.shape[key] = INTAKE_REGISTER_SHAPE;
-    const due = rowsDueIn(input.rows, column.weekNumber, input.dueAt);
+    const due = rowsDueIn(input.rows, column.weekNumber, input.dueHere);
     const running = runningUids({
       rows: due.map((row) => row.uid),
       facilitatorUids: input.facilitatorUids,

@@ -826,7 +826,7 @@ async function lineExtrasFor(
     registerBySessionKey: ReadonlyMap<string, CourseAttendanceDoc>;
     members: RegisterMember[];
     awayHosts: ReadonlyMap<string, Array<{ weekNumber: number; groupId: string }>> | undefined;
-    dueAt: (uid: string, weekNumber: number) => boolean;
+    dueHere: (uid: string, weekNumber: number) => boolean;
     readsLineNotesAt: (sessionKey: string) => boolean;
     viewerUid: string;
     now: Date;
@@ -898,7 +898,7 @@ async function lineExtrasFor(
     untaken,
     intakesCourse: intake !== null,
     rows: input.members,
-    dueAt: input.dueAt,
+    dueHere: input.dueHere,
     readsLineNotesAt: input.readsLineNotesAt,
     viewerUid: input.viewerUid,
     facilitatorUids: group.facilitatorUids,
@@ -991,7 +991,7 @@ export async function GET(
   // The run's records too, for who left this group: the lead's grid works
   // that out from the whole run (somebody staff took off is listed where a
   // register last marked them), and the register asks the same function.
-  const [runSnap, { members: groupRows, notYetTold, awayHosts, dueAt }, runRecords] = await Promise.all([
+  const [runSnap, { members: groupRows, notYetTold, awayHosts, dueHere }, runRecords] = await Promise.all([
     db.collection("courseRuns").doc(runId).get(),
     loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }),
     onlyGiven ? Promise.resolve(null) : readRunRecords(db, runId),
@@ -1277,7 +1277,7 @@ export async function GET(
   // readers alone), held online for everybody, who has a place at a later
   // session that week and who runs the session. Absent for every other
   // register, whose answer is as it was (`src/lib/courses/registerLine/view.ts`).
-  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, dueAt, readsLineNotesAt: (sessionKey) => readsLineNotesAt(gated, sessionKey), viewerUid: actor.uid, now });
+  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, dueHere, readsLineNotesAt: (sessionKey) => readsLineNotesAt(gated, sessionKey), viewerUid: actor.uid, now });
 
   const payload: AttendancePayload = {
     group: { id: group.id, name: group.name },

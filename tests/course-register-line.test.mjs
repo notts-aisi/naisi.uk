@@ -146,8 +146,8 @@ describe("1. the six answers, what counts as set, and the order check", () => {
     ];
     const register = { records: { a: "absent" }, online: {}, excusedInAdvance: {}, onlineSaid: { b: new Date() } };
     // Who is due is the one rule's answer, handed in: here, everybody but c, who is away.
-    const dueAt = (uid) => uid !== "c";
-    const lines = reading.everyoneElseLines({ rows, weekNumber: 1, dueAt, register, running: new Set(), heldOnlineForAll: false });
+    const dueHere = (uid) => uid !== "c";
+    const lines = reading.everyoneElseLines({ rows, weekNumber: 1, dueHere, register, running: new Set(), heldOnlineForAll: false });
     assert.deepEqual([...lines], [["b", { mark: "present", online: true }]]);
   });
 

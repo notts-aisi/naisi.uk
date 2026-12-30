@@ -688,7 +688,7 @@ export type RegisterRoster = {
    * one rule (`isDueAt`) on the row's own place: a visitor in for that week,
    * never somebody away at another group's session. Never sent with the rows.
    */
-  dueAt: (uid: string, weekNumber: number) => boolean;
+  dueHere: (uid: string, weekNumber: number) => boolean;
 };
 
 /**
@@ -852,11 +852,11 @@ export async function loadRegisterMembers(
   const awayHosts = new Map(
     [...visitsByUid].filter(([, visits]) => visits.away.length > 0).map(([uid, visits]) => [uid, visits.away.map((visit) => ({ weekNumber: visit.weekNumber, groupId: visit.atGroupId }))]),
   );
-  const dueAt = (uid: string, weekNumber: number) => {
+  const dueHere = (uid: string, weekNumber: number) => {
     const place = byUid.get(uid);
     return place !== undefined && isDueAt(place, { groupId, weekNumber });
   };
-  return { members, notYetTold, firstNames, awayHosts, dueAt };
+  return { members, notYetTold, firstNames, awayHosts, dueHere };
 }
 
 /**

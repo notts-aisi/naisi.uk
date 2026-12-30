@@ -225,16 +225,16 @@ class LinesToSetError extends Error {
 
 /** What Finish still waits for on a register of an intake's course, and the counted lines it writes, among the presser's rows (`linesAtFinish`). */
 function finishOf(
-  roster: Pick<RegisterRoster, "members" | "dueAt">,
+  roster: Pick<RegisterRoster, "members" | "dueHere">,
   weekNumber: number,
   group: { facilitatorUids: readonly string[] },
   stored: Pick<CourseAttendanceDoc, "records" | "online" | "excusedInAdvance" | "onlineSaid" | "cover" | "heldOnlineForAll"> & {
     facilitatorRecord: Readonly<Record<string, Pick<FacilitatorPresence, "state">>>;
   },
 ): ReturnType<typeof linesAtFinish> {
-  const due = rowsDueIn(roster.members, weekNumber, roster.dueAt);
+  const due = rowsDueIn(roster.members, weekNumber, roster.dueHere);
   const running = runningUids({ rows: due.map((row) => row.uid), facilitatorUids: group.facilitatorUids, facilitatorRecord: stored.facilitatorRecord, cover: stored.cover });
-  return linesAtFinish({ rows: roster.members, weekNumber, dueAt: roster.dueAt, register: stored, running, heldOnlineForAll: stored.heldOnlineForAll !== null });
+  return linesAtFinish({ rows: roster.members, weekNumber, dueHere: roster.dueHere, register: stored, running, heldOnlineForAll: stored.heldOnlineForAll !== null });
 }
 
 /**
@@ -526,7 +526,7 @@ export async function POST(
   // draws them. Every other register is finished exactly as before.
   const intakeShape = preData.shape === INTAKE_REGISTER_SHAPE;
   const rowsOfPresser = () => loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role });
-  let lineRows: Pick<RegisterRoster, "members" | "dueAt"> | null = intakeShape && !preData.pushedAt ? await rowsOfPresser() : null;
+  let lineRows: Pick<RegisterRoster, "members" | "dueHere"> | null = intakeShape && !preData.pushedAt ? await rowsOfPresser() : null;
   // Lines still to set, and an intake's register with nothing set or
   // counted, are refused here too, before the slot is spent.
   const preStored = normalizeCourseAttendance(preSnap.id, preData);

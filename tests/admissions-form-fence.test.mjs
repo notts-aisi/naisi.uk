@@ -6855,6 +6855,10 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],
   [
+    "src/app/api/courses/groups/[groupId]/attendance/route.ts",
+    { doors: [], why: "readRunLead for the first name of who leads the run, which the register's GET tells the readers of the notes on lines of an intake's register (who else reads them): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
     "src/app/api/courses/groups/[groupId]/ratings/route.ts",
     { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
   ],

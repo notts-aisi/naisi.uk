@@ -1021,7 +1021,9 @@ const RECIPIENT_SOURCES = new Map([
   [
     "src/app/api/courses/groups/[groupId]/attendance/push/route.ts#group.facilitatorUids",
     {
-      reads: 3,
+      // One more: Finish's check of the lines still to set, made before the press is spent, asks who
+      // Finish would record as there from the same facilitators, as the transaction asks it.
+      reads: 4,
       origin: "roster",
       writtenBy: "src/app/api/courses/groups/[groupId]/facilitators/route.ts",
       why:
