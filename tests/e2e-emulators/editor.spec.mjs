@@ -9,6 +9,8 @@
  * editor, the lead sets section 1's Due in This week's panel, a reading's
  * minutes in its panel and a second question on the reflection typed in
  * place, saves, and finds all three stored.
+ * Then it types a section's opening words, makes two of them bold and a
+ * link from the keyboard, saves, and finds them stored as a week's own words.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -40,6 +42,7 @@ const SECTION = "Two short readings";
 const RETITLED = "Two short readings, slowly";
 const TYPED_AGAIN = "Two short readings, then a third";
 const SECOND_QUESTION = "What would you check first?";
+const LINKED = "https://example.org/both";
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -221,6 +224,38 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         ["What would change your mind?", SECOND_QUESTION],
       );
       assert.equal(reflection.prompts[0].id, "rp-ed1", "the first question keeps its id");
+    });
+
+    await step(STEPS.editor[6], async () => {
+      // Section 1's opening words: nothing written yet, typed where they stand.
+      const framing = page.getByRole("textbox", { name: "Section 1’s opening words" });
+      await framing.waitFor({ timeout: WAIT });
+      await framing.click();
+      await page.keyboard.type("Read both");
+      for (let i = 0; i < "both".length; i += 1) await page.keyboard.press("Shift+ArrowLeft");
+      await page.keyboard.press("ControlOrMeta+b");
+      await page.keyboard.press("ControlOrMeta+k");
+      const link = page.getByRole("dialog", { name: "Link" });
+      await link.waitFor({ timeout: WAIT });
+      await link.getByRole("textbox", { name: "Link" }).fill(LINKED);
+      await page.keyboard.press("Enter");
+      await link.waitFor({ state: "hidden", timeout: WAIT });
+      await framing.locator(`a[href="${LINKED}"]`).waitFor({ timeout: WAIT });
+      const before = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.deepEqual(before.blocks.find((block) => block.id === "pt-ed1").framing, [], "nothing typed is stored before Save");
+      const saved = page.waitForResponse((res) => new URL(res.url()).pathname.endsWith("/weeks/w01/save") && res.request().method() === "PUT", { timeout: WAIT });
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      assert.equal((await saved).status(), 200);
+      const stored = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.deepEqual(stored.blocks.find((block) => block.id === "pt-ed1").framing, [
+        { type: "p", runs: [{ text: "Read " }, { text: "both", bold: true, href: LINKED }] },
+      ]);
+      // After a reload the words read with their marks, as the member's page draws them.
+      await page.reload({ waitUntil: "domcontentloaded" });
+      const again = page.getByRole("textbox", { name: "Section 1’s opening words" });
+      await again.waitFor({ timeout: WAIT });
+      await again.locator("strong", { hasText: "both" }).waitFor({ timeout: WAIT });
+      assert.equal(await again.locator(`a[href="${LINKED}"]`).count(), 1);
     });
   } finally {
     recorder.writeMarker();

@@ -138,7 +138,11 @@ describe("1. the converter, pure", () => {
     const keys = new Set();
     const walk = (node) => {
       if (Array.isArray(node)) return node.forEach(walk);
-      if (node && typeof node === "object") for (const [key, value] of Object.entries(node)) (keys.add(key), walk(value));
+      if (!node || typeof node !== "object") return;
+      for (const [key, value] of Object.entries(node)) {
+        keys.add(key);
+        walk(value);
+      }
     };
     walk(prose);
     for (const key of keys) assert.ok(["type", "runs", "text", "lang", "items", "header", "rows", "cells", "bold", "italic", "href"].includes(key), key);
