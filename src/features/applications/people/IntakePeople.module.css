@@ -287,6 +287,13 @@
     padding: 0 8px 0 0;
   }
 
+  /* The name is the row's way to the person's page: a 44px target on a phone. */
+  .nameLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
   .table > tbody > tr.menuRow {
     display: block;
     padding: 0 0 12px;
