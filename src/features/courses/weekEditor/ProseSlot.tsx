@@ -120,8 +120,13 @@ export function linkRefusalWords(raw: string): string {
  * page) is read into a week's words (`src/lib/courses/weekEditor/pasteDoc.ts`)
  * and put in through the converter's document; what it kept and left out is
  * said in one calm line under the field, with Undo, which goes after the
- * next change or a minute (never while it has the focus). Nothing is stored
- * until Save. A paste of plain words is typed as words, with no line.
+ * next change or a minute (never while it has the focus). Ctrl or Cmd+Z
+ * straight after a paste that made new texts does what Undo does, once, and
+ * no redo then brings back half of it. What the line counts is counted again
+ * from the field's own words once the editor has taken the paste. A paste no
+ * field could hold, or one with nothing a week's words can hold, puts
+ * nothing in and says so in the line for what was not taken. Nothing is
+ * stored until Save. A paste of plain words is typed as words, with no line.
  *
  * NEVER HTML. What is typed leaves through the converter
  * (`src/lib/courses/weekEditor/proseDoc.ts`) and the reader of weeks
