@@ -13757,7 +13757,7 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     assert.match(withoutComments(read("src/lib/applications/intakes/byHand/email.ts")), /export async function sendAddedEmail\(/);
     const reply = withoutComments(read("src/lib/applications/intakes/apply/replyStore.ts"));
     assert.match(reply, /if \(application\.via === "hand" && answer !== "cannot"\) throw new ApplyRefusal\(409, DOES_NOT_FIT\);/, "a place given by hand takes an answer other than I can't make it");
-    assert.match(reply, /if \(answer === "cannot" && rowIsOurs && rowStatus === "accepted"\) \{\s+tx\.update\(rowRef, \{ status: "withdrawn",/, "I can't make it no longer gives the place back");
+    assert.match(reply, /const closesRow = answer === "cannot" && rowIsOurs && rowStatus === "accepted";\s+if \(closesRow\) tx\.update\(rowRef, \{ status: "withdrawn",/, "I can't make it no longer gives the place back");
   });
 
   test("a link to make an account: asked for by an admin or the course's lead, sent to the address they type, and kept in the email log", () => {
@@ -13785,7 +13785,7 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     assert.match(read("src/lib/firestore/courseFreeAsks.ts"), /`count`, how many asks are claimed and not let go/);
     assert.match(withoutComments(read("src/lib/firestore/courseFreeAsks.ts")), /export const FREE_ASKS_PER_DAY = 1;\s+export const FREE_ASKS_IN_ALL = 3;/);
     // Deleted with the account, both kinds of ask.
-    assert.match(withoutComments(read("src/lib/firestore/accountDeletion.ts")), /const kinds: unknown\[\] = \[HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND, OFFER_REMINDER_KIND\];/);
+    assert.match(withoutComments(read("src/lib/firestore/accountDeletion.ts")), /const kinds: unknown\[\] = \[HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND, OFFER_REMINDER_KIND, GROUP_REMINDER_KIND\];/);
     // Who reads where somebody can get to, and who asks: an admin or the course's lead (the Groups tab's own gate).
     const reading = withoutComments(read("src/lib/applications/intakes/whenFree/read.ts"));
     assert.match(reading, /const role = roleOnProgramme\(actor, form, intakeId\);\s+if \(role === null\) return NONE;\s+if \(!opensProgrammeGroups\(role\)\) return \{ status: "not-yours" \};/, "when people are free, and where they can get to, is read by somebody other than an admin or the course's lead");
