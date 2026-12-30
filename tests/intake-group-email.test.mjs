@@ -740,6 +740,35 @@ describe("4b. \"Who has joined\" waits for the yes", () => {
     await noAskLeft("ola");
   });
 
+  test("their own leave with an ask open: one write ends the place on their application and closes the ask, by them, and Needs you no longer lists it", async () => {
+    await ready(seed());
+    assert.equal((await pressAsRead()).status, 200);
+    mock.timers.tick(60_000);
+    assert.equal((await call("ola", R.ask.POST, ASK_PARAMS, { body: { tickedGroupIds: [G.wed] } })).status, 200);
+    const askId = askIdOf("ola");
+    const offers = await loadTs(join("lib", "applications", "intakes", "decide", "offers.ts"));
+    const needsYou = async () => {
+      const outcome = await offers.loadOffersView(world.db, made.sessionOf("tess"), TERM, INTAKE, new Date());
+      assert.equal(outcome.status, "ok");
+      return outcome.view.chase.lines.filter((line) => line.kind === "ask").map((line) => line.title);
+    };
+    assert.deepEqual(await needsYou(), ["Ola Hart asked for a different group"], "listed while it is open");
+    mock.timers.tick(60_000);
+    const left = await call("ola", R.enrol.DELETE, RUN_PARAMS, { body: { confirmName: world.db.read(`courseRuns/${SPRING}`).courseTitle, reason: "" }, course: true });
+    assert.equal(left.status, 200, JSON.stringify(left.body));
+    assert.equal(seatOf("ola").status, "withdrawn");
+    // The place their application held has ended, as staff's "They've left" ends one: how, and who, their own account.
+    const application = world.db.read(appPath("ola"));
+    assert.deepEqual([application.placeEnded?.how, application.placeEnded?.byUid], ["left", "ola"]);
+    // The ask is closed in the same write, withdrawn, by them: open nowhere, and gone from Needs you.
+    assert.deepEqual(closedBy(askId), ["withdrawn", "withdrawn", "ola"]);
+    assert.equal((await askStore.openGroupAsksOn(world.db, SPRING, ["ola"])).size, 0);
+    assert.deepEqual(await needsYou(), []);
+    // Their own page: the ended place alone, nothing about their group or the ask.
+    const page = await mine.loadOwnApplicationPage(world.db, { uid: "ola", email: "ola@example.com", role: "member", displayName: PEOPLE.ola }, TERM, INTAKE, new Date());
+    assert.match(page.outcome.ended ?? "", /has ended, as you asked\.$/);
+  });
+
   test("\"they’ve left\" recorded by staff closes the ask in the same write, by whoever recorded it", async () => {
     await ready(seed());
     assert.equal((await pressAsRead()).status, 200);
