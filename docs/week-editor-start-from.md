@@ -1,8 +1,8 @@
 # The week editor: Start from another term
 
 This part of the week editor (`docs/week-editor.md`) fills the empty weeks of
-an intake's run from an earlier term of the same course, or from a saved set
-of it. It is pressed from the head of the intake's Weeks tab
+an intake's run from another term of the same course, or from a saved set of
+it. It is pressed from the head of the intake's Weeks tab
 (`OutlineHead.tsx`), opens a dialog over the tab
 (`src/features/applications/weeks/outline/StartFromAnotherTerm.tsx`), and
 calls one route, `/api/courses/runs/[runId]/start-from`. What it fills, keeps
@@ -27,23 +27,41 @@ the gate's own word, as the week editor's See it as refuses such a run.
 
 - `POST` reads what would happen and writes nothing. The body may name the
   source (`{ source: { kind: "term" | "saved", id } }`); with none, the first
-  offered is read. The answer: the term's name (`term`); the course's other
-  terms that hold weeks, newest first (`loadCopySources`), then its saved
-  sets with who saved them (`loadTemplateList`) (`sources`); the source read
-  (`source`); and, for it, the weeks that will be filled (`fills`), the weeks
-  that have something in them and stay as they are (`stays`), the source
-  weeks written the older way (`older`) and past this term's weeks
-  (`pastPlan`), the empty weeks whose source week could not be stored as it
-  is, each with the Save's own sentence (`refused`), and which of Start here
-  and the Glossary come (`guide`).
+  offered is read. The answer:
+  - `term`: the term's name.
+  - `sources`: first the course's other runs that hold at least one week with
+    something in it, newest start first (`loadTermSources`, the route's own,
+    not the older page's `loadCopySources`), each `{ kind: "term", id, label,
+    weeks, earlier }`: `weeks` counts the weeks that hold something (a title,
+    a summary, blocks, or the older kind of content), never the week pages,
+    and `earlier` is true only when both runs have a start day and its is
+    earlier. Then its saved sets (`loadTemplateList`), each `{ kind:
+    "saved", id, label, by, savedOn }`: who saved it, and the day, or null
+    when none is stored.
+  - `source`: the source read.
+  - For it: `fills`, the week numbers that will be filled; `stays`, every
+    taught week of this run's plan that is not empty, lowest first, each
+    `{ weekNumber, source, why }`: `source` is the source week it would be
+    replaced from (`{ weekNumber, title }`), or null when the source has none
+    written as blocks for it, and `why` is the step's own sentence for why it
+    stays (`STAY_REASON`: it has something in it; a group reads its own copy
+    of it); `older` and `pastPlan`, the source weeks written the older way
+    and past this term's weeks; `refused`, each empty week that will not be
+    filled with why (somebody else has it open, in the lock's own sentence;
+    or its source week could not be stored as it is, in the Save's own
+    sentence); and `guide`, which of Start here and the Glossary come: only
+    with a week to fill, and only where this run has none.
 - `PUT` names its source, reads the same again, then fills. The answer: the
   weeks filled (`filled`), each week not filled with why (`notFilled`), which
   of Start here and the Glossary came (`guide`), and every id given a new one,
   by week (`reminted`: where it sat, the id it came with, the new one, why).
 - The source is checked as the older copies check theirs: another run of the
-  same course, or a saved set of it. This term itself, a term or a set of
-  another course, and one that is not there are refused (400 or 404), and
-  nothing is written.
+  same course, or a saved set of it. This term itself is refused (400). A
+  term or a set of another course and one that is not there are refused
+  alike (400, "That isn't a term or a saved set of this course, so its weeks
+  can't come here."), so a lead learns nothing of another course's ids. A
+  term of this course that is being deleted is said to be gone (404).
+  Nothing is written.
 
 ## What comes, and where
 
@@ -57,7 +75,12 @@ week N by, and only:
 - where this run's week N is empty: no page, or a page holding only
   bookkeeping, and no group's own copy of it (`weekDocIsEmpty`, the copy
   page's own rule, unchanged). A week with anything in it stays as it is.
-  Whether to replace it is not asked here.
+  Whether to replace it is not asked here;
+- where nobody else has week N open. The read asks each week's lock, so a
+  week somebody else holds is said, in the lock's own sentence, as not to be
+  filled, and is not counted in "Fill {n} weeks": the count before the press
+  is the count the press can fill. The press meets the lock again inside
+  each week's save.
 
 A source week that holds no title, summary or blocks is not listed at all.
 
@@ -82,13 +105,17 @@ an id the stored week holds, so it is not used here: an empty week holds none.
 
 ## Each week is a Save
 
-Each week is held to exactly what the week editor's Save holds a week to,
-through the one function both call (`weekToStore` in
+Each week is held to the week editor's Save's own checks, through the one
+function both call (`weekToStore` in
 `src/lib/courses/weekEdit/storeCheck.ts`: what the reader of weeks stores,
 settled, the paste's checks, facilitator material, and what the course may
 not set), asked of the source week as the week before. So a week is copied as
-its source stands: a This week of its author's own comes with it, nothing is
-settled again, and only what could not be stored as it is refuses a week.
+its source stands: what the source already stores passes, as it would pass
+the source's own next Save; a This week of its author's own comes with it;
+nothing is settled again; and only what could not be stored as it is (a block
+the reader would cut, facilitator material) refuses a week. The read builds
+each week the same way, so such a week is said before the press as not to be
+filled.
 
 Then it is written through the one save of a week (`saveWeekBlocks`):
 
@@ -108,20 +135,36 @@ Every reader of a save's kind reads `copied` as it reads `editor`
 
 ## Start here and the Glossary
 
-Each comes only where this run has none, read through its one reader
+They come only with a fill that fills at least one week: a press that fills
+none writes neither, and a read with no week to fill offers neither. Each
+comes only where this run has none, read through its one reader
 (`runGuideFields`) and written onto the run through the Admin SDK as the
 guide's own route writes it, in a transaction that reads the run again. They
 have no publish step, so people with a place read them as soon as they
-arrive, and the dialog says so.
+arrive: the dialog says so before the press, and the line afterwards says
+which came ("Start here came across.", "The Glossary came across." or "Start
+here and the Glossary came across.").
 
 ## The dialog
 
-The sources as a choice, an earlier term first, then saved sets, each read
-again when it is chosen; the weeks it fills, the weeks that stay, the weeks not
-copied and why; What comes across and What doesn't; Nobody is emailed;
-Cancel and Fill {n} weeks, which is on once there is a week to fill.
-Afterwards one line under the head's buttons says how many weeks were filled,
-with a line for each week that was not, and the tab is read again.
+The sources as a choice, the course's other terms first, then saved sets,
+each read again when it is chosen. A term's card is its label, with "An
+earlier term. {n} weeks." under it when it is one and the count alone ("{n}
+weeks.") otherwise; a saved set's is "{label}, saved {day}" when the day is
+stored, with "A saved set, by {name}." under it. Then the weeks it fills, the
+weeks that stay (those the source has a week for), the weeks that will not be
+filled and why, the weeks not copied and why; What comes across and What
+doesn't, only when there is a week to fill; Nobody is emailed; Cancel and
+Fill {n} weeks, which is on once there is a week to fill. Afterwards lines
+under the head's buttons say how many weeks were filled, which of Start here
+and the Glossary came, and why each week that was not filled was not, and
+the tab is read again.
+
+What the dialog decides is pure, in `src/lib/courses/weeksTab/startFromDialog.ts`:
+the card ticked (the source asked for while its read is on its way, else the
+source last read; after a failed read of a newly chosen source, the choice
+goes back to the source last read, which is what Fill sends), each card's
+name and line, the weeks the stay line names, and the lines afterwards.
 
 ## Known limits
 
@@ -130,14 +173,24 @@ with a line for each week that was not, and the tab is read again.
   seen, nor a group's own copy of an empty week made in that moment.
 - An id this run's weeks held only in an earlier version (their histories) is
   not read.
+- A filled week's copied version can be restored like any other, but
+  restoring the version before the fill does not undo it. A week that had no
+  page has no earlier version to go back to. A week filled over a page
+  holding only bookkeeping goes back to no blocks but keeps the copied title,
+  since a restore never writes an empty title, so it is no longer empty and a
+  later Start from another term leaves it as it is.
 
 ## Tests
 
-- `tests/week-editor-start-from.test.mjs`: what fills, stays and is not
-  copied over the tree's week fixtures; the ids; the words; the route as the
-  intake's lead and an admin; everybody refused; a view-as session; a combined
-  form's run; a source of another course; a week somebody else holds; a week
-  given something after the read.
+- `tests/week-editor-start-from.test.mjs`: what fills, stays (with its
+  source week and why) and is not copied over the tree's week fixtures; the
+  ids; the words; the dialog's choice, card lines and lines afterwards; the
+  route as the intake's lead and an admin; the terms offered and their
+  counts; everybody refused; a view-as session; a combined form's run; a
+  source of another course and one not there, alike; a week somebody else
+  holds, before and at the press; a press that fills no week, which writes
+  and says nothing of the guide; a source week the Save would not store; a
+  week given something after the read.
 - `tests/week-save-kind-readers.test.mjs`: every reader of a save's kind.
 - The editor's Save keeps its own suites, unedited
   (`tests/course-week-save.test.mjs`, `tests/course-week-save-intake.test.mjs`).

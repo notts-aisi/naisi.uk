@@ -16,7 +16,7 @@ beside this one, `docs/week-editor-<part>.md`.
   [week-editor-course-pages.md](week-editor-course-pages.md).
 - Bringing a whole week in from a document:
   [week-editor-bringing-in.md](week-editor-bringing-in.md).
-- Start from another term, which fills the tab's empty weeks from an earlier
+- Start from another term, which fills the tab's empty weeks from another
   term of the course or a saved set:
   [week-editor-start-from.md](week-editor-start-from.md).
 
