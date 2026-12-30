@@ -1553,14 +1553,14 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
   test("the roles from People: who is offered which, and what a lead's change sends", () => {
     const roles = (over = {}) => ({
       reader: "admin",
-      eligible: [{ uid: "tess", admin: false }, { uid: "lloyd", admin: false }, { uid: "zach", admin: true }, { uid: "hugo2", admin: false }],
+      eligible: [{ uid: "tess", admin: false }, { uid: "lloyd", admin: false }, { uid: "siteadmin", admin: true }, { uid: "quill", admin: false }],
       leadUid: "tess",
       coLeadUids: [],
       reviewerUids: ["lloyd", "below"],
       leadNames: ["Tess Okoro"],
       roomForALead: true,
-      courseName: "AGI Strategy",
-      termLabel: "Spring 2027",
+      courseName: "Course name",
+      termLabel: "Term label",
       reviewApi: "/api/x/review",
       ...over,
     });
@@ -1568,21 +1568,21 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     // An admin: a reviewer who meets the bar can be made a lead or taken off as a reviewer; the lead taken off as one.
     assert.deepEqual(roleActionsFor(roles(), "lloyd"), ["make-lead", "take-off-reviewer"]);
     assert.deepEqual(roleActionsFor(roles(), "tess"), ["add-reviewer", "take-off-lead"]);
-    assert.deepEqual(roleActionsFor(roles(), "hugo2"), ["make-lead", "add-reviewer"]);
+    assert.deepEqual(roleActionsFor(roles(), "quill"), ["make-lead", "add-reviewer"]);
     // Below the bar: neither role is offered; a reviewer named all the same can be taken off.
     assert.deepEqual(roleActionsFor(roles(), "amara"), []);
     assert.deepEqual(roleActionsFor(roles(), "below"), ["take-off-reviewer"]);
     // No room for a lead: none is offered.
-    assert.deepEqual(roleActionsFor(roles({ roomForALead: false }), "hugo2"), ["add-reviewer"]);
+    assert.deepEqual(roleActionsFor(roles({ roomForALead: false }), "quill"), ["add-reviewer"]);
     // A lead: reviewers alone, never a lead, never taking a lead off.
-    assert.deepEqual(roleActionsFor(roles({ reader: "lead" }), "hugo2"), ["add-reviewer"]);
+    assert.deepEqual(roleActionsFor(roles({ reader: "lead" }), "quill"), ["add-reviewer"]);
     assert.deepEqual(roleActionsFor(roles({ reader: "lead" }), "lloyd"), ["take-off-reviewer"]);
-    assert.deepEqual(roleActionsFor(roles({ reader: "lead", coLeadUids: ["zach"] }), "zach"), ["add-reviewer"]);
+    assert.deepEqual(roleActionsFor(roles({ reader: "lead", coLeadUids: ["siteadmin"] }), "siteadmin"), ["add-reviewer"]);
     // What a lead's change sends to the intake's writer.
     assert.deepEqual(leadChangeBody({ leadUid: null, coLeadUids: [] }, "lloyd", "add"), { leadUid: "lloyd" });
-    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["zach"] }, "lloyd", "add"), { coLeadUids: ["zach", "lloyd"] });
-    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["zach"] }, "tess", "remove"), { leadUid: null });
-    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["zach", "lloyd"] }, "zach", "remove"), { coLeadUids: ["lloyd"] });
+    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["siteadmin"] }, "lloyd", "add"), { coLeadUids: ["siteadmin", "lloyd"] });
+    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["siteadmin"] }, "tess", "remove"), { leadUid: null });
+    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["siteadmin", "lloyd"] }, "siteadmin", "remove"), { coLeadUids: ["lloyd"] });
     // The words: each asked once, and nobody emailed.
     assert.equal(roleWordsLib.takeOffLeadTitle("Lloyd Brandon"), "Take Lloyd Brandon off as a lead?");
     assert.equal(roleWordsLib.takeOffReviewerTitle("Lloyd Brandon"), "Take Lloyd Brandon off as a reviewer?");
@@ -1611,13 +1611,13 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: roleLib.leadChangeBody(after, "lloyd", "remove") })).status, 200);
     assert.deepEqual(entry().coLeadUids, []);
     // The lead adds a reviewer who meets the bar, and takes them off.
-    world.db.seed("users/hugo2", userDoc(session("hugo2", "committee", true, "Hugo Lind")));
+    world.db.seed("users/quill", userDoc(session("quill", "committee", true, "Quill Harrow")));
     const api = choices.reviewApi;
     assert.ok(api.endsWith(`/programmes/${INTAKE}/review`));
-    assert.equal((await ask("tess", reviewersRoute.PUT, on(), { body: { add: "hugo2" } })).status, 200);
-    assert.ok(entry().reviewerUids.includes("hugo2"));
-    assert.equal((await ask("tess", reviewersRoute.PUT, on(), { body: { remove: "hugo2" } })).status, 200);
-    assert.ok(!entry().reviewerUids.includes("hugo2"));
+    assert.equal((await ask("tess", reviewersRoute.PUT, on(), { body: { add: "quill" } })).status, 200);
+    assert.ok(entry().reviewerUids.includes("quill"));
+    assert.equal((await ask("tess", reviewersRoute.PUT, on(), { body: { remove: "quill" } })).status, 200);
+    assert.ok(!entry().reviewerUids.includes("quill"));
     assert.equal(world.mail.length, 0, "a role emails nobody");
     // The page's role loader answers an admin and the lead, and nobody else.
     assert.equal((await roleChoicesLib.loadRoleChoices(world.db, sessionOf("tess"), TERM, INTAKE)).reader, "lead");
@@ -1667,14 +1667,14 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
   });
 
   test("a place given by hand says who gave it and the day; one offered says the day; an invitation says Invited", () => {
-    const day = (words) => ({ key: "2027-01-01", words });
+    const day = (words) => ({ key: "a-day", words });
     const base = { status: "coming", offeredOn: null, replyBy: null, saidYesOn: null, group: null, endedOn: null, placeWithoutOffer: false, noApplication: false, applicationKeptBack: false };
-    const hand = { ...base, placeWithoutOffer: true, noApplication: true, marks: { secondPlace: false, byInvitation: false, byHand: { byUid: "tess", by: "Tess Okoro", on: day("Mon 1 Feb") } } };
-    assert.deepEqual(panelLib.joinedLinesOf(hand), [{ label: "Added by hand", value: "Mon 1 Feb, by Tess Okoro" }]);
-    const gone = { ...hand, marks: { ...hand.marks, byHand: { byUid: null, by: null, on: day("Mon 1 Feb") } } };
-    assert.deepEqual(panelLib.joinedLinesOf(gone), [{ label: "Added by hand", value: "Mon 1 Feb" }]);
-    const offered = { ...base, offeredOn: day("Fri 29 Jan"), saidYesOn: day("Sat 30 Jan"), marks: { secondPlace: false, byInvitation: false, byHand: null } };
-    assert.deepEqual(panelLib.joinedLinesOf(offered), [{ label: "Offered", value: "Fri 29 Jan" }, { label: "Said yes", value: "Sat 30 Jan" }]);
+    const hand = { ...base, placeWithoutOffer: true, noApplication: true, marks: { secondPlace: false, byInvitation: false, byHand: { byUid: "tess", by: "Tess Okoro", on: day("Tue 5 Jan") } } };
+    assert.deepEqual(panelLib.joinedLinesOf(hand), [{ label: "Added by hand", value: "Tue 5 Jan, by Tess Okoro" }]);
+    const gone = { ...hand, marks: { ...hand.marks, byHand: { byUid: null, by: null, on: day("Tue 5 Jan") } } };
+    assert.deepEqual(panelLib.joinedLinesOf(gone), [{ label: "Added by hand", value: "Tue 5 Jan" }]);
+    const offered = { ...base, offeredOn: day("Thu 7 Jan"), saidYesOn: day("Sun 10 Jan"), marks: { secondPlace: false, byInvitation: false, byHand: null } };
+    assert.deepEqual(panelLib.joinedLinesOf(offered), [{ label: "Offered", value: "Thu 7 Jan" }, { label: "Said yes", value: "Sun 10 Jan" }]);
     assert.deepEqual(panelLib.joinedLinesOf({ ...offered, marks: { ...offered.marks, byInvitation: true } })[0].label, "Invited");
     // The list's rows: a place by hand is marked so, with no "Second course".
     const view = {

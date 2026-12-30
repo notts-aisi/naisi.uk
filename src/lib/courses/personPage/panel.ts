@@ -24,7 +24,7 @@ export type PersonPanelView = {
   firstName: string;
   pills: ListPill[];
   under: string | null;
-  /** "Group C · Wednesdays at 3pm", or "Not in a group yet", as their page's head says it; null where it says none. */
+  /** Their group and its weekly time, or "Not in a group yet", as their page's head says it; null where it says none. */
   group: string | null;
   /** Their page on the course, for everything the panel does not draw; null for somebody with none. */
   page: string | null;
