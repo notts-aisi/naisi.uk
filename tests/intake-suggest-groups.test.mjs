@@ -70,6 +70,11 @@ const dialogLib = await loadTs(join("features", "applications", "groups", "Sugge
 const TABS = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)");
 const { default: GroupsPage } = await loadTs(join(TABS, "groups", "page.tsx"));
 const R = { suggest: await formRoute("programmes", "[programmeId]", "placing", "suggest") };
+const suggestLib = await made.lib("applications", "intakes", "placing", "suggest.ts");
+const loadLib = await made.lib("applications", "intakes", "placing", "load.ts");
+const boardWords = await made.lib("applications", "intakes", "placing", "words.ts");
+const doorsLib = await made.lib("courses", "groupTimes", "startDoors.ts");
+const { default: AskElsewhere } = await loadTs(join("features", "applications", "groups", "AskElsewhere.tsx"));
 
 const text = (html) =>
   html
@@ -147,7 +152,7 @@ const shown = (planned, people, groups = []) =>
   viewLib.suggestViewOf({
     plan: planned,
     people: people.map((each) => ({ uid: each.uid, name: each.name, campuses: each.campuses, week: each.week, placed: each.groupId !== null, heldBack: each.heldBack })),
-    groups: groups.map((each) => ({ id: each.id, name: each.name, room: each.room ?? "Room 1", campus: each.campus })),
+    groups: groups.map((each) => ({ id: each.id, name: each.name, room: each.room ?? "Room 1", campus: each.campus, session: each.session })),
     grid: GRID,
     askTested: true,
   });
@@ -167,17 +172,17 @@ describe("1. the campus planner", () => {
   });
 
   test("a weekday group: somebody from another campus goes there only when they would otherwise have no group, and the row says so", () => {
-    const groups = [group("a", 2, "14:00", UP, { count: 5 }), group("b", 5, "13:00", SB, { count: 4 })];
-    const people = [person("cy", { 2: [["14:00", "16:00"]] }, SB, [UP])];
+    const groups = [group("a", 2, "14:00", JU, { count: 5 }), group("b", 5, "13:00", UP, { count: 4 })];
+    const people = [person("cy", { 2: [["14:00", "16:00"]] }, UP, [JU])];
     const planned = plan(groups, people);
     assert.deepEqual(seatsOf(planned), { a: ["cy:also"] });
-    assert.deepEqual(planned.tooFew, [{ campus: SB, uids: ["cy"] }]);
+    assert.deepEqual(planned.tooFew, [{ campus: UP, uids: ["cy"] }]);
     const view = shown(planned, people, groups);
-    assert.deepEqual(rowsOf(view)["Group A"].changes, [{ text: "Adds Cy Hollis", sub: "From Sutton Bonington: can get here on weekdays" }]);
+    assert.deepEqual(rowsOf(view)["Group A"].changes, [{ text: "Adds Cy Hollis", sub: "From University Park: can get here on weekdays" }]);
     assert.deepEqual(view.boxes, [
       {
-        heading: "Sutton Bonington: 1 person, too few for a new group.",
-        lines: [{ strong: null, text: "Cy Hollis can get to University Park on weekdays, so they’re in Group A above.", ask: null }],
+        heading: "University Park: 1 person, too few for a new group.",
+        lines: [{ strong: null, text: "Cy Hollis can get to Jubilee on weekdays, so they’re in Group A above.", ask: null }],
       },
     ]);
   });
@@ -207,7 +212,7 @@ describe("1. the campus planner", () => {
 
   test("a campus with two people: too few for a new group, each with no group possible at their campus and the board's ask", () => {
     const wednesday = { 3: [["10:00", "12:00"]] };
-    const people = [person("ed", wednesday, SB), person("fay", wednesday, SB)];
+    const people = [person("ed", wednesday, JU), person("fay", wednesday, JU)];
     const planned = plan([], people);
     assert.deepEqual(seatsOf(planned), {});
     assert.deepEqual(planned.groups, [], "two are too few to start a group");
@@ -215,7 +220,7 @@ describe("1. the campus planner", () => {
     const view = shown(planned, people);
     assert.deepEqual(view.boxes, [
       {
-        heading: "Sutton Bonington: 2 people, too few for a new group.",
+        heading: "Jubilee: 2 people, too few for a new group.",
         lines: [
           { strong: "Ed Quill: no group possible at their campus.", text: " They ticked nowhere else.", ask: { uid: "ed", name: "Ed Quill" } },
           { strong: "Fay Orme: no group possible at their campus.", text: " They ticked nowhere else.", ask: { uid: "fay", name: "Fay Orme" } },
@@ -340,20 +345,62 @@ describe("1. the campus planner", () => {
   });
 
   test("the words for why somebody is left, from what Worth knowing says of their week", () => {
-    assert.equal(words.whoIsWords({ noWeek: false, summary: "Only before noon", mainCampus: true }), "only free before noon");
-    assert.equal(words.whoIsWords({ noWeek: false, summary: "Only Saturdays after 2pm", mainCampus: true }), "only free on Saturdays after 2pm");
-    assert.equal(words.whoIsWords({ noWeek: false, summary: "No Tuesdays or Wednesdays", mainCampus: true }), "not free on Tuesdays or Wednesdays");
-    assert.equal(words.whoIsWords({ noWeek: false, summary: null, mainCampus: false }), "yet to say a main campus");
-    assert.equal(words.whoIsWords({ noWeek: false, summary: null, mainCampus: true }), "free at no time a group meets");
+    const why = (over) => words.whoIsWords({ noWeek: false, summary: null, mainCampus: true, freeAtNoGroupTime: false, ...over });
+    assert.equal(why({ summary: "Only before noon" }), "only free before noon");
+    assert.equal(why({ summary: "Only Saturdays after 2pm" }), "only free on Saturdays after 2pm");
+    assert.equal(why({ summary: "No Tuesdays or Wednesdays" }), "not free on Tuesdays or Wednesdays");
+    assert.equal(why({ mainCampus: false }), "yet to say a main campus");
+    assert.equal(why({ freeAtNoGroupTime: true }), "free at no time a group meets");
+    assert.equal(why({}), null, "none of those is the reason: the board's own words instead");
+    assert.equal(words.noGroupFitsWords("Ada Moss"), "Place Ada Moss. No group fits.");
   });
 
-  test("everybody placed: there is nothing to suggest", () => {
+  // A week with no summary to say: free on every weekday, morning and afternoon.
+  const EVERY_WEEKDAY = Object.fromEntries([1, 2, 3, 4, 5].map((day) => [day, [["10:00", "12:00"], ["14:00", "16:00"]]]));
+  const leftLine = (groups, people) => shown(plan(groups, people), people, groups).couldnt.map((each) => each.text);
+
+  test("\"free at no time a group meets\" only when that is so; left for another reason, the board's words for somebody no group fits", () => {
+    // Free when Group A meets, at a campus they are counted out of (lists not said: their main campus only).
+    assert.deepEqual(leftLine([group("a", 1, "10:00", SB, { count: 3 })], [person("di", EVERY_WEEKDAY, UP, "", "")]), ["Place Di Marsh. No group fits."]);
+    // Free when the only group meets, and it has no campus: left as it is.
+    assert.deepEqual(leftLine([group("z", 2, "14:00", null, { count: 3 })], [person("ed", EVERY_WEEKDAY, UP)]), ["Place Ed Quill. No group fits.", "Choose a campus for Group Z."]);
+    // Free when Group A meets, which is when their group on another course meets.
+    const clash = person("fay", EVERY_WEEKDAY, UP, [], [UP], { otherSessions: [{ weekday: 3, startTimeLocal: "10:00", durationMinutes: 120 }] });
+    assert.deepEqual(leftLine([group("a", 3, "10:00", UP, { count: 3 })], [clash]), ["Place Fay Orme. No group fits."]);
+    // Not a minute of any group's time in their week.
+    const afternoons = Object.fromEntries([1, 2, 3, 4, 5].map((day) => [day, [["14:00", "16:00"]]]));
+    assert.deepEqual(leftLine([group("a", 3, "10:00", UP, { count: 3 })], [person("gus", afternoons, UP, "", "")]), ["Place Gus Penn, who is free at no time a group meets."]);
+  });
+
+  test("nothing to suggest: \"Everybody is placed\" only when everybody is; somebody held back and not placed, nobody left to place", () => {
     const groups = [group("a", 1, "10:00", UP, { count: 1, memberUids: ["kit"] })];
-    const people = [member("kit", "a", { 1: [["10:00", "12:00"]] }, UP), person("lu", {}, UP, [], [UP], { heldBack: true })];
-    const view = shown(plan(groups, people), people, groups);
-    assert.equal(view.nothing, true);
-    const html = renderToStaticMarkup(createElement(dialogLib.SuggestionShown, { view: { ...view, print: "0".repeat(64) }, roundId: TERM, programmeId: INTAKE, onChanged() {} }));
-    assert.equal(text(html), "Everybody is placed. There is nothing to suggest.");
+    const kit = member("kit", "a", { 1: [["10:00", "12:00"]] }, UP);
+    const drawn = (view) =>
+      text(renderToStaticMarkup(createElement(dialogLib.SuggestionShown, { view: { ...view, print: "0".repeat(64) }, roundId: TERM, programmeId: INTAKE, onChanged() {} })));
+    const everybody = shown(plan(groups, [kit]), [kit], groups);
+    assert.equal(everybody.nothing, words.EVERYBODY_PLACED);
+    assert.equal(drawn(everybody), "Everybody is placed. There is nothing to suggest.");
+    const people = [kit, person("lu", {}, UP, [], [UP], { heldBack: true })];
+    const held = shown(plan(groups, people), people, groups);
+    assert.equal(held.nothing, words.NOBODY_LEFT_TO_PLACE);
+    assert.equal(drawn(held), "Nobody is left to place. There is nothing to suggest.");
+    assert.equal(shown(plan(groups, []), [], groups).nothing, words.NOBODY_LEFT_TO_PLACE, "nobody holds a place");
+    const one = person("ada", { 1: [["10:00", "12:00"]] }, UP);
+    assert.equal(shown(plan(groups, [kit, one]), [kit, one], groups).nothing, null, "somebody is left to place");
+  });
+
+  test("a campus's too-few box names only those who went elsewhere or have no group possible, and is not drawn with nobody to name", () => {
+    // Two of Jubilee's own left after its group is full: one goes past its size there, the other only fits part of it.
+    const groups = [group("a", 4, "10:00", JU, { count: 3, size: 3, memberUids: [] })];
+    const people = [person("ivy", { 4: [["10:00", "12:00"]] }, JU), person("jo", { 4: [["10:00", "11:00"]] }, JU)];
+    const planned = plan(groups, people);
+    assert.deepEqual(seatsOf(planned), { a: ["ivy:main", "jo:main:60"] });
+    assert.deepEqual(shown(planned, people, groups).boxes, [], "both are at their own campus: no box");
+    // Two of University Park's own whom nothing fits: no box with a heading alone; each is under what else it couldn't do.
+    const nowhere = [person("hal", EVERY_WEEKDAY, UP, "", ""), person("kit", EVERY_WEEKDAY, UP, "", "")];
+    const view = shown(plan([group("s", 2, "10:00", SB, { count: 3 })], nowhere), nowhere, [group("s", 2, "10:00", SB)]);
+    assert.deepEqual(view.boxes, []);
+    assert.deepEqual(view.couldnt.map((each) => each.text), ["Place Hal Vane. No group fits.", "Place Kit Rowe. No group fits."]);
   });
 });
 
@@ -397,8 +444,8 @@ const row = (uid) => ({ runId: SPRING, courseId: "c", uid, displayName: NAMES[ui
  * University Park (Room 3; Kit sits in it) and Sundays at 2pm at Jubilee (no
  * room, nobody in it). To place: Ada and Bo free Mondays 10am to noon at
  * University Park (into Group A); Cy, Di and Ed free Wednesdays 4pm to 6pm
- * at Sutton Bonington (a new group); Fay, Sutton Bonington and nowhere else,
- * free Fridays only (no group possible at her campus).
+ * at Sutton Bonington (a new group); Fay, Jubilee and nowhere else, free
+ * Thursday mornings only (no group possible at their campus).
  */
 function seed(over = {}) {
   const base = applySeed({ intake: { week1: "2027-02-15" } });
@@ -417,7 +464,7 @@ function seed(over = {}) {
   base["availability/bo"] = saved({ usual: monday, main: UP });
   base["availability/kit"] = saved({ usual: monday, main: UP });
   for (const uid of ["cy", "di", "ed"]) base[`availability/${uid}`] = saved({ usual: wednesday, main: SB });
-  base["availability/fay"] = saved({ usual: week({ 5: [["10:00", "12:00"]] }), main: SB });
+  base["availability/fay"] = saved({ usual: week({ 4: [["09:00", "11:00"]] }), main: JU });
   base[`courseEnrolments/${SPRING}__kit`] = { runId: SPRING, uid: "kit", courseId: "c", groupId: G.mon, status: "active", role: "learner" };
   return { ...base, ...over };
 }
@@ -450,6 +497,7 @@ describe("3. the route", () => {
       assert.deepEqual(Object.keys(answer.body), ["suggestion"]);
       const view = answer.body.suggestion;
       assert.deepEqual(Object.keys(view).sort(), ["askTested", "boxes", "columns", "couldnt", "nothing", "placed", "places", "print", "tables"]);
+      assert.equal(view.nothing, null, "people are left to place");
       assert.match(view.print, /^[0-9a-f]{64}$/);
       assert.deepEqual(view.placed, { strong: "6 of 7 placed.", rest: " Main campus first. People go to another campus they can get to only if they’d have no group." });
       const rows = rowsOf(view);
@@ -457,7 +505,7 @@ describe("3. the route", () => {
       assert.deepEqual(rows["Group A"].people, "3 of 15");
       assert.deepEqual([rows["Group B"].fits, rows["Group B"].changes], ["Nobody in it", [{ text: "Nothing.", sub: null }]]);
       assert.deepEqual([rows["Group C"].when, rows["Group C"].changes], ["New group, Wednesdays, 4pm to 6pm", [{ text: "Starts with Cy Hollis, Di Marsh and Ed Quill", sub: null }]]);
-      assert.deepEqual(view.boxes.map((box) => box.heading), ["Sutton Bonington: 1 person, too few for a new group."]);
+      assert.deepEqual(view.boxes.map((box) => box.heading), ["Jubilee: 1 person, too few for a new group."]);
       assert.deepEqual(view.couldnt.map((each) => each.text), ["Find a room for Group B.", "Find a room for Group C."]);
       assert.equal(view.places, 5);
       const json = JSON.stringify(view);
@@ -542,6 +590,81 @@ describe("3. the route", () => {
     assert.equal(world.mail.length, 0);
   });
 
+  test("an offer naming a group holds one of its places in the suggestion exactly as on the board; one whose person staff seated in another group holds none", async () => {
+    const OFFER_A = { id: G.mon, name: "Group A", when: "Mondays, 10am to 12pm", campus: "University Park", room: "Room 3", firstSession: "2027-02-15" };
+    const offered = (uid) => sentApp(uid, { reply: null, result: { ...sentApp(uid).result, group: OFFER_A } });
+    reset(
+      seed({
+        // Gus has not answered an offer naming Group A; Hal neither, and staff have seated Hal in Group B since.
+        [appPath("gus")]: offered("gus"),
+        [`courseApplications/${SPRING}__gus`]: row("gus"),
+        [appPath("hal")]: offered("hal"),
+        [`courseApplications/${SPRING}__hal`]: row("hal"),
+        [`courseEnrolments/${SPRING}__hal`]: { runId: SPRING, uid: "hal", courseId: "c", groupId: G.sun, status: "active", role: "learner" },
+      }),
+    );
+    const actor = made.sessionOf("tess");
+    const suggested = await suggestLib.readSuggestedGroups(world.db, actor, TERM, INTAKE);
+    const board = await loadLib.loadPlacingBoard(world.db, actor, TERM, INTAKE, "all");
+    assert.equal(suggested.status, "ok");
+    assert.equal(board.status, "ok");
+    const byId = Object.fromEntries(suggested.plan.groups.filter((each) => each.id).map((each) => [each.id, each]));
+    assert.deepEqual([byId[G.mon].offers, byId[G.sun].offers], [1, 0], "Gus's offer is one of Group A's places; Hal's is none of them");
+    for (const id of [G.mon, G.sun]) {
+      const shownOnBoard = board.view.groups[id];
+      assert.deepEqual([byId[id].count, byId[id].size], [shownOnBoard.count, shownOnBoard.size], id);
+      assert.equal(boardWords.placesLeftWords(byId[id].count + byId[id].offers, byId[id].size), shownOnBoard.left, `${id}: the suggestion's places are the board's`);
+    }
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a press that stops part way says it, and its count is read again from the board: never one worked out before the writes", async (t) => {
+    t.mock.method(console, "error", () => {});
+    reset(seed());
+    const { print } = (await read("tess")).body.suggestion;
+    world.user = made.sessionOf("tess");
+    const real = doorsLib.startDoorsFor(new Request("https://naisi.invalid/api", { method: "POST" }));
+    let presses = 0;
+    const doors = {
+      facilitators: real.facilitators,
+      // The new group's people go in; the request for the run's own groups places the first of them and then stops.
+      place: async (runId, placements) => {
+        presses += 1;
+        if (presses === 1) return real.place(runId, placements);
+        await real.place(runId, placements.slice(0, 1));
+        throw new Error("stopped part way");
+      },
+    };
+    const outcome = await suggestLib.placeSuggestedGroups(world.db, made.sessionOf("tess"), TERM, INTAKE, print, doors);
+    assert.equal(outcome.ok, true, JSON.stringify(outcome));
+    assert.equal(presses, 2);
+    assert.equal([seatOf("ada"), seatOf("bo")].filter(Boolean).length, 1, "one of the two went in before it stopped");
+    assert.deepEqual(outcome.lines.slice(-2), [words.PLACING_DIDNT_FINISH, "5 of 7 placed. Nobody is emailed."], JSON.stringify(outcome.lines));
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("the board's panel and the dialog draw the one Ask if they can get elsewhere, and neither asks of its own", async () => {
+    const SRC_GROUPS = join(SRC, "features", "applications", "groups");
+    const control = readFileSync(join(SRC_GROUPS, "AskElsewhere.tsx"), "utf8");
+    assert.match(control, /placing\/ask-elsewhere`/);
+    assert.match(control, /placing\/ask-elsewhere\/test`/);
+    for (const file of ["PlacingBoard.tsx", "SuggestGroups.tsx"]) {
+      const source = readFileSync(join(SRC_GROUPS, file), "utf8");
+      assert.match(source, /^import AskElsewhere from "\.\/AskElsewhere";$/m, `${file} imports the one control`);
+      assert.match(source, /<AskElsewhere\b/, `${file} draws it`);
+      assert.doesNotMatch(source, /ask-elsewhere|ASK_ELSEWHERE|SEND_A_TEST|askedWords|testSentWords/, `${file} asks nothing of its own`);
+    }
+    // The dialog's line draws exactly what the control draws for the same person.
+    reset(seed());
+    const view = (await read("tess")).body.suggestion;
+    const asked = view.boxes.flatMap((box) => box.lines).find((line) => line.ask);
+    assert.ok(asked, JSON.stringify(view.boxes));
+    const roundApi = `/api/admissions/forms/${encodeURIComponent(TERM)}/programmes/${encodeURIComponent(INTAKE)}`;
+    const control1 = renderToStaticMarkup(createElement(AskElsewhere, { roundApi, uid: asked.ask.uid, name: asked.ask.name, tested: view.askTested, onTested() {} }));
+    const dialog = renderToStaticMarkup(createElement(dialogLib.SuggestionShown, { view, roundId: TERM, programmeId: INTAKE, onChanged() {} }));
+    assert.ok(dialog.includes(control1), `${control1}\n${dialog}`);
+  });
+
   test("the dialog draws the suggestion in its own words", async () => {
     reset(seed());
     const view = (await read("tess")).body.suggestion;
@@ -551,8 +674,9 @@ describe("3. the route", () => {
       "University Park People How well it fits What changes",
       "Group A Mondays, 10am to 12pm 3 of 15 All of it for 3 Adds Ada Moss and Bo Linden Main campus is here",
       "Group C New group, Wednesdays, 4pm to 6pm 3 of 15 All of it for 3 Starts with Cy Hollis, Di Marsh and Ed Quill",
-      "Sutton Bonington: 1 person, too few for a new group.",
-      "Fay Orme: no group possible at their campus. They ticked nowhere else. Emails Fay Orme a link to the form",
+      "Jubilee: 1 person, too few for a new group.",
+      "Fay Orme: no group possible at their campus. They ticked nowhere else.",
+      "Emails Fay Orme a link to the form",
       "What else it couldn’t do Find a room for Group B. Add a room Find a room for Group C.",
     ]) {
       assert.ok(said.includes(words), `${words}\n${said}`);

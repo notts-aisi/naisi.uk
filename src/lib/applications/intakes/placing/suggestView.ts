@@ -1,14 +1,18 @@
-import { minutesFromTimeLocal, type AvailabilityGrid } from "@/lib/admissions/availability";
+import { minutesFromTimeLocal, type AvailabilityGrid, type SessionSlot } from "@/lib/admissions/availability";
 import type { CampusPlan, SuggestedGroup } from "@/lib/applications/arrange/campusPlan";
 import type { PaintedWeek } from "@/lib/applications/handover/paintedWeek";
+import { hasSessionTime } from "@/lib/applications/handover/times";
 import { MAIN_CAMPUSES, type CampusAnswer } from "@/lib/courses/campus";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { isWeekendDay } from "@/lib/courses/campusPlacing";
 import { FEWEST_TO_START, weekSummary } from "../whenFree/counts";
 import { weeklySlotWords } from "../whenFree/words";
+import { timeShareOf } from "./model";
 import { needsARoom } from "./sendFacts";
 import {
   COLUMNS,
+  EVERYBODY_PLACED,
+  NOBODY_LEFT_TO_PLACE,
   addsWords,
   alreadyInWords,
   chooseCampusWords,
@@ -16,6 +20,7 @@ import {
   fitsWords,
   fromCampusWords,
   newGroupWords,
+  noGroupFitsWords,
   noGroupPossibleParts,
   onlyCouldMakeWords,
   placeWords,
@@ -45,7 +50,7 @@ import { MAIN_CAMPUS_IS_HERE, placesLeftWords } from "./words";
 export type SuggestRow = {
   key: string;
   name: string;
-  /** "Mondays, 5pm to 7pm", or for a new group "New group, Thursdays, 6pm to 8pm". */
+  /** "Tuesdays, 3pm to 5pm", or for a new group "New group, Fridays, 1pm to 3pm". */
   when: string;
   /** "{n} of {N}": its people after the suggestion, against its size. */
   people: string;
@@ -79,8 +84,12 @@ export type SuggestCouldnt = SuggestLine & {
 export type SuggestView = {
   /** The plan's fingerprint: "Use these groups" sends it back. */
   print: string;
-  /** Nobody is left to place: "Everybody is placed. There is nothing to suggest." */
-  nothing: boolean;
+  /**
+   * Nobody is left to place, and the sentence that says so: "Everybody is placed. There is nothing to suggest." when
+   * everybody is, and "Nobody is left to place. There is nothing to suggest." when somebody held back is not (or
+   * nobody holds a place). Null while anybody is left to place.
+   */
+  nothing: string | null;
   placed: { strong: string; rest: string };
   columns: typeof COLUMNS;
   tables: SuggestTable[];
@@ -106,7 +115,7 @@ export type SuggestPersonFacts = {
 const byName = (names: ReadonlyMap<string, string>) => (a: string, b: string) =>
   (names.get(a) ?? "").localeCompare(names.get(b) ?? "", "en") || a.localeCompare(b);
 
-/** "Mondays, 5pm to 7pm", from a group's weekly time. */
+/** "Tuesdays, 3pm to 5pm", from a group's weekly time. */
 function whenOf(group: SuggestedGroup): string {
   return weeklySlotWords(group.session.weekday, minutesFromTimeLocal(group.session.startTimeLocal) ?? 0, group.session.durationMinutes);
 }
@@ -114,8 +123,11 @@ function whenOf(group: SuggestedGroup): string {
 export function suggestViewOf(input: {
   plan: CampusPlan;
   people: readonly SuggestPersonFacts[];
-  /** The run's groups by id, with their room and campus, for "Find a room" and "Choose a campus". */
-  groups: readonly { id: string; name: string; room: string; campus: string | null }[];
+  /**
+   * The run's groups that still meet, with their room and campus, for "Find a room" and "Choose a campus", and their
+   * weekly time, for whether somebody left is free at any time a group meets.
+   */
+  groups: readonly { id: string; name: string; room: string; campus: string | null; session: SessionSlot }[];
   grid: AvailabilityGrid;
   askTested: boolean;
 }): Omit<SuggestView, "print"> {
@@ -129,6 +141,8 @@ export function suggestViewOf(input: {
   const adds = plan.groups.reduce((sum, group) => sum + group.adds.length, 0);
   const placedBefore = input.people.filter((person) => person.placed).length;
   const notPlaced = input.people.filter((person) => !person.placed && !person.heldBack).length;
+  const everybodyPlaced = input.people.length > 0 && placedBefore === input.people.length;
+  const timedGroups = input.groups.filter((group) => hasSessionTime(group.session));
 
   function rowOf(group: SuggestedGroup): SuggestRow {
     const weekend = isWeekendDay(group.session.weekday);
@@ -202,19 +216,23 @@ export function suggestViewOf(input: {
     return { strong: parts.strong, text: parts.rest, ask: { uid, name } };
   }
 
-  // A box for each campus whose own people were too few for a new group: where each of them went.
+  // A box for each campus whose own people were too few for a new group: where each of them went. Somebody seated at
+  // their own campus after all (in its group past its size, or for part of its time) is not one of them; a box with
+  // nothing to say of anybody is not drawn (they are under "What else it couldn't do").
   const boxed = new Set<string>();
   const boxes: SuggestBox[] = [];
   for (const { campus, uids } of plan.tooFew) {
     if (uids.length >= FEWEST_TO_START) continue;
+    const away = uids.filter((uid) => where.get(uid)?.campus !== campus);
     const lines: SuggestLine[] = [];
-    for (const uid of [...uids].sort(sortNames)) {
+    for (const uid of [...away].sort(sortNames)) {
       const line = wentLine(uid);
       if (!line) continue;
       boxed.add(uid);
       lines.push(line);
     }
-    boxes.push({ heading: tooFewWords(campus, uids.length), lines });
+    if (lines.length === 0) continue;
+    boxes.push({ heading: tooFewWords(campus, away.length), lines });
   }
 
   // What else it couldn't do: each person left (but those a box says), then each group with no room, then each with no campus.
@@ -235,8 +253,18 @@ export function suggestViewOf(input: {
             input.grid,
           )
         : null;
-    const why = whoIsWords({ noWeek: left.reason === "no-week", summary, mainCampus: person?.campuses.mainCampus != null });
-    couldnt.push({ strong: null, text: placeWords(name, why), ask: null, room: null, campus: null });
+    // Free at no time a group meets only when not a minute of any group's time is in their week; left out for another
+    // reason (a campus they cannot get to, a group with no campus, their group on another course at that time), the
+    // board's own words for somebody no group fits.
+    const week = person?.week;
+    const freeWhenOneMeets = week !== undefined && timedGroups.some((group) => timeShareOf(week, group.session).kind !== "none");
+    const why = whoIsWords({
+      noWeek: left.reason === "no-week",
+      summary,
+      mainCampus: person?.campuses.mainCampus != null,
+      freeAtNoGroupTime: timedGroups.length > 0 && !freeWhenOneMeets,
+    });
+    couldnt.push({ strong: null, text: why === null ? noGroupFitsWords(name) : placeWords(name, why), ask: null, room: null, campus: null });
   }
   for (const group of plan.groups) {
     const live = group.id === null ? null : input.groups.find((each) => each.id === group.id);
@@ -258,7 +286,7 @@ export function suggestViewOf(input: {
   }
 
   return {
-    nothing: notPlaced === 0,
+    nothing: notPlaced > 0 ? null : everybodyPlaced ? EVERYBODY_PLACED : NOBODY_LEFT_TO_PLACE,
     placed: placedLede(placedBefore + adds, input.people.length),
     columns: COLUMNS,
     tables,

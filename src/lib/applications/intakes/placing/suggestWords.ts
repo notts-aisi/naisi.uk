@@ -1,7 +1,7 @@
 import type { MainCampus } from "@/lib/courses/campus";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { lengthWords } from "@/lib/courses/sessionLength";
-import { ONLY_BEFORE_NOON } from "../whenFree/words";
+import { NO_GROUP_FITS, ONLY_BEFORE_NOON } from "../whenFree/words";
 import { NOBODY_IS_EMAILED, listWords, placedLine } from "./words";
 
 /**
@@ -26,10 +26,13 @@ export function placedLede(placed: number, of: number): { strong: string; rest: 
 
 export const EVERYBODY_PLACED = "Everybody is placed. There is nothing to suggest.";
 
+/** Nobody is left to place while somebody held back is not placed, or while nobody holds a place. */
+export const NOBODY_LEFT_TO_PLACE = "Nobody is left to place. There is nothing to suggest.";
+
 /** Each campus's table: its columns after the campus's name. */
 export const COLUMNS = { people: "People", fits: "How well it fits", changes: "What changes" } as const;
 
-/** A new group's line under its name: "New group, {Thursdays, 6pm to 8pm}". */
+/** A new group's line under its name: "New group, {Fridays, 1pm to 3pm}". */
 export function newGroupWords(slot: string): string {
   return `New group, ${slot}`;
 }
@@ -122,15 +125,26 @@ export function noGroupPossibleParts(name: string): { strong: string; rest: stri
 
 export const COULDNT_HEADING = "What else it couldn’t do";
 
-/** Why somebody is not placed, said after "who is": from what Worth knowing says of their week, where it says anything. */
-export function whoIsWords(input: { noWeek: boolean; summary: string | null; mainCampus: boolean }): string {
+/**
+ * Why somebody is not placed, said after "who is": from what Worth knowing says of their week, where it says
+ * anything. "free at no time a group meets" only when that is so (`freeAtNoGroupTime`: groups with a time exist, and
+ * not a minute of any of them is in their week). Null when none of these is the reason: the dialog then says the
+ * board's own words for somebody no group fits (`noGroupFitsWords`).
+ */
+export function whoIsWords(input: { noWeek: boolean; summary: string | null; mainCampus: boolean; freeAtNoGroupTime: boolean }): string | null {
   if (input.noWeek) return "yet to say when they’re free";
   const summary = input.summary;
   if (summary === ONLY_BEFORE_NOON) return "only free before noon";
   if (summary?.startsWith("Only ")) return `only free on ${summary.slice("Only ".length)}`;
   if (summary?.startsWith("No ")) return `not free on ${summary.slice("No ".length)}`;
   if (!input.mainCampus) return "yet to say a main campus";
-  return "free at no time a group meets";
+  if (input.freeAtNoGroupTime) return "free at no time a group meets";
+  return null;
+}
+
+/** Somebody no group fits, in the board's own words (Worth knowing's): "Place {name}. No group fits." */
+export function noGroupFitsWords(name: string): string {
+  return `Place ${name}. ${NO_GROUP_FITS}.`;
 }
 
 /** "Place {name}, who is {why}." */

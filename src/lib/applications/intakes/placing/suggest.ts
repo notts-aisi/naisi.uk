@@ -8,18 +8,13 @@ import { notMovedWords } from "@/features/applications/groups/peopleInGroupsWord
 import { nextGroupName } from "@/lib/courses/groupTimes/rules";
 import { startGroup, type StartDoors, type StartWanted } from "@/lib/courses/groupTimes/start";
 import type { SessionUser } from "@/lib/firebase/session";
-import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
-import { normaliseIntakeApplication } from "../apply/normalise";
-import { normaliseIntakeSettings } from "../normalise";
 import { readPlacingWeeks, type PlacingReading } from "../whenFree/read";
 import { ASK_REFUSAL } from "../whenFree/words";
-import { elsewhereTestIsCurrent } from "./elsewhereTest";
-import { heldBackOf } from "./heldBack";
-import { readOtherPlaces } from "./load";
-import { placingBoardOf, type PlacingBoardView } from "./model";
-import { openOffersByGroup } from "./size";
+import { placingBoardFrom } from "./load";
+import type { PlacingBoardView } from "./model";
 import { askBeforeStart } from "./slotLoad";
 import { PLACING_DIDNT_FINISH, SUGGESTION_CHANGED, usedWords } from "./suggestWords";
+import { NOBODY_IS_EMAILED } from "./words";
 import { suggestViewOf, type SuggestView } from "./suggestView";
 
 /**
@@ -34,15 +29,15 @@ import { suggestViewOf, type SuggestView } from "./suggestView";
  *
  * ## What is read
  *
- * What the board reads (`./load.ts`), each by id or the reader's one
- * equality on `runId`: the placing reader's answer, the intake's settings
- * (who is held back, whether the ask about another campus is tested), the
- * people's groups on the term's other courses (`readOtherPlaces`), and the
- * offers naming a group not answered yet (`openOffersByGroup`, the one count
- * of them). The board is worked out from it by the board's own function
- * (`placingBoardOf`), so every count and size the suggestion sets a group
- * against, and who is placed or held back, is the board's; the campus plan
- * (`src/lib/applications/arrange/campusPlan.ts`) is worked out over it.
+ * The placing reader's answer, then the board's own read of everything else
+ * (`placingBoardFrom` in `./load.ts`, the function the board is drawn from):
+ * the intake's settings (who is held back, whether the ask about another
+ * campus is tested), the people's groups on the term's other courses, and the
+ * offers naming a group not answered yet, each by id or the reader's one
+ * equality on `runId`. So every count, size and open offer the suggestion
+ * sets a group against, and who is placed or held back, is the board's; the
+ * campus plan (`src/lib/applications/arrange/campusPlan.ts`) is worked out
+ * over it.
  * Nothing is written by a read, and what leaves is the dialog's words
  * (`./suggestView.ts`) and the plan's fingerprint.
  *
@@ -57,21 +52,22 @@ import { suggestViewOf, type SuggestView } from "./suggestView";
  * the run's groups, in one request to the run's allocate route, in
  * `placementOrder`, through the doors the caller hands in (the routes
  * themselves, with the caller's session, so each asks its own gate again).
- * Each refusal is said by name. NOBODY IS EMAILED by any of it.
+ * Each refusal is said by name. NOBODY IS EMAILED by any of it. The count
+ * said last is read again from the board once every write is done, so a
+ * press that stopped part way, or another press at the same moment, never
+ * makes it wrong; when that read fails, no count is said.
+ *
+ * ONE RACE IS ACCEPTED: somebody placed by another hand between the read
+ * again and the allocate request is moved by it, through the allocate route's
+ * own move (a history row, nobody emailed), exactly as a drag made on a board
+ * that has not caught up would move them. New groups are not open to it:
+ * `askBeforeStart` reads each group's people again and refuses the placed.
  */
 
 export type SuggestRead =
   | { status: "ok"; view: SuggestView; plan: CampusPlan; runId: string; reading: PlacingReading; board: PlacingBoardView }
   | { status: "none" }
   | { status: "not-yours" };
-
-/** The offers naming a group and not answered yet, by group: the board's own read, counted by `openOffersByGroup`. */
-async function readOpenOffers(db: Firestore, reading: PlacingReading): Promise<Map<string, number>> {
-  const uids = reading.offered.map((person) => person.uid).filter((uid) => isIdPart(uid));
-  if (uids.length === 0) return new Map();
-  const snaps = await db.getAll(...uids.map((uid) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(reading.termId, reading.intakeId, uid))));
-  return openOffersByGroup(snaps.filter((snap) => snap.exists).flatMap((snap) => normaliseIntakeApplication(snap.id, snap.data()) ?? []));
-}
 
 /**
  * THE PLAN'S FINGERPRINT: every group it puts anybody in (the run's by id,
@@ -98,40 +94,8 @@ export async function readSuggestedGroups(db: Firestore, actor: SessionUser | nu
   const { reading } = read;
   if (!reading.run) return { status: "none" };
 
-  const [settingsSnap, otherPlaces, openOffers] = await Promise.all([
-    db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(reading.termId, reading.intakeId)).get(),
-    readOtherPlaces(db, reading),
-    readOpenOffers(db, reading),
-  ]);
-  const settingsData = settingsSnap.exists ? settingsSnap.data() : undefined;
-  const settings = normaliseIntakeSettings(settingsSnap.id, settingsData ?? {});
-  const board = placingBoardOf({
-    roundId: reading.termId,
-    programmeId: reading.intakeId,
-    runId: reading.run.id,
-    choice: "all",
-    kind: reading.kind,
-    grid: reading.grid,
-    peoplePerGroup: reading.peoplePerGroup,
-    groups: reading.groups,
-    people: reading.people.map((person) => ({
-      uid: person.uid,
-      name: person.name,
-      status: person.status,
-      group: person.group ? { id: person.group.id, name: person.group.name, told: person.group.told } : null,
-      week: person.week,
-      campuses: person.campuses,
-      confirmedAt: person.confirmedAt,
-      offerUnanswered: person.offerUnanswered,
-      place: person.place,
-    })),
-    facilitators: reading.facilitators,
-    offered: reading.offered,
-    openOffers,
-    heldBack: new Set(heldBackOf(settingsData?.heldBack).keys()),
-    otherPlaces,
-    askElsewhereTested: settingsSnap.exists && elsewhereTestIsCurrent(settings),
-  });
+  // The board's own read and view, every campus at once: the places, offers and held back the board shows.
+  const { view: board, openOffers, otherPlaces } = await placingBoardFrom(db, reading, reading.run.id, "all", now);
 
   const groupOf = (uid: string) => own(board.people, uid)?.groupId ?? null;
   const plan = planByCampus({
@@ -173,7 +137,7 @@ export async function readSuggestedGroups(db: Firestore, actor: SessionUser | nu
       placed: groupOf(person.uid) !== null,
       heldBack: own(board.people, person.uid)?.heldBack === true,
     })),
-    groups: reading.groups.map((group) => ({ id: group.id, name: group.name, room: group.room, campus: group.campus })),
+    groups: reading.groups.map((group) => ({ id: group.id, name: group.name, room: group.room, campus: group.campus, session: group.session })),
     grid: reading.grid,
     askTested: board.askElsewhereTested,
   });
@@ -188,6 +152,25 @@ export type UseOutcome =
 
 const isOk = (status: number) => status >= 200 && status < 300;
 const errorOf = (body: Record<string, unknown>): string | null => (typeof body.error === "string" && body.error.trim() ? body.error : null);
+
+/**
+ * The last line after "Use these groups": "{n} of {m} placed. Nobody is emailed.", counted from the board read again
+ * once every write is done (whoever placed them), so it is never a count worked out from a read made before the
+ * writes. When that read fails, no count is said: "Nobody is emailed." alone.
+ */
+async function countedAfter(db: Firestore, actor: SessionUser, termId: string, intakeId: string, now: Date): Promise<string> {
+  try {
+    const again = await readPlacingWeeks(db, actor, termId, intakeId, now);
+    if (again.status === "ok" && again.reading.run) {
+      const { view } = await placingBoardFrom(db, again.reading, again.reading.run.id, "all", now);
+      const people = again.reading.people;
+      return usedWords(people.filter((person) => own(view.people, person.uid)?.groupId != null).length, people.length);
+    }
+  } catch (err) {
+    console.error("[suggest groups] the board could not be read again for the count", termId, intakeId, err);
+  }
+  return NOBODY_IS_EMAILED;
+}
 
 /** The allocate route's `rejected`, read field by field: a uid and a reason each, and its sentence when it gave one. */
 function refusedOf(body: Record<string, unknown>): { uid: string; reason: string; words?: string }[] {
@@ -218,7 +201,6 @@ export async function placeSuggestedGroups(
   const { plan, runId, reading } = read;
   const nameOf = (uid: string) => reading.people.find((person) => person.uid === uid)?.name ?? "";
   const lines: string[] = [];
-  let placed = reading.people.filter((person) => own(read.board.people, person.uid)?.groupId != null).length;
 
   // The new groups first, each through the one make-a-group function, after the board's own questions.
   for (const group of plan.groups.filter((each) => each.id === null && each.adds.length > 0)) {
@@ -249,7 +231,6 @@ export async function placeSuggestedGroups(
     }
     lines.push(made.message);
     if (made.placing) {
-      placed += made.placing.placed.length;
       for (const refused of made.placing.refused) lines.push(notMovedWords(nameOf(refused.uid), group.name, refused.reason, refused.words));
       if (made.placing.error) lines.push(made.placing.error);
       if (made.placing.unsure) lines.push(PLACING_DIDNT_FINISH);
@@ -270,7 +251,6 @@ export async function placeSuggestedGroups(
           const to = places.find((place) => place.uid === each.uid)?.to ?? "";
           lines.push(notMovedWords(nameOf(each.uid), groupName.get(to) ?? "", each.reason, each.words));
         }
-        placed += places.length - refused.length;
       } else if (answer.status >= 500) {
         lines.push(PLACING_DIDNT_FINISH);
       } else {
@@ -282,6 +262,6 @@ export async function placeSuggestedGroups(
     }
   }
 
-  lines.push(usedWords(placed, reading.people.length));
+  lines.push(await countedAfter(db, actor, termId, intakeId, now));
   return { ok: true, lines };
 }

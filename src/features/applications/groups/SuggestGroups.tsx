@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 import Modal from "@/components/ui/Modal";
 import { LOAD_FAILED } from "@/lib/applications/intakes/placing/sendWords";
@@ -10,7 +10,6 @@ import {
   ADD_A_ROOM,
   CHOOSE_A_CAMPUS,
   COULDNT_HEADING,
-  EVERYBODY_PLACED,
   KEEP_WHAT_I_HAVE,
   LOADING,
   SUGGESTED_TITLE,
@@ -18,8 +17,8 @@ import {
   USE_THESE_GROUPS,
   USING_EMAILS_NOBODY,
 } from "@/lib/applications/intakes/placing/suggestWords";
-import { ASK_ELSEWHERE, CLOSE, ELSEWHERE_REFUSAL, WARNING_MARK, emailsLinkWords } from "@/lib/applications/intakes/placing/words";
-import { SEND_A_TEST, SENDING, SENDING_THE_TEST, askedWords, testSentWords } from "@/lib/applications/intakes/whenFree/words";
+import { CLOSE, WARNING_MARK } from "@/lib/applications/intakes/placing/words";
+import AskElsewhere from "./AskElsewhere";
 import GroupCampusPicker from "./GroupCampusPicker";
 import GroupRoomField from "./GroupRoomField";
 import styles from "./SuggestGroups.module.css";
@@ -33,7 +32,8 @@ import styles from "./SuggestGroups.module.css";
  * lead, and arrives as words: a table for each campus with a group (people,
  * how well it fits, what changes), a box for each campus whose own people
  * were too few for a new group (with "Ask if they can get elsewhere" for
- * somebody with no group possible at their campus, the board's own ask), and
+ * somebody with no group possible at their campus: the board's own control,
+ * `./AskElsewhere.tsx`, the one its panel draws), and
  * what else it could not do ("Add a room" and "Choose a campus" open the
  * group's own room and campus, each saved through its own route). "Keep what
  * I have" writes nothing. "Use these groups" sends back the plan's
@@ -62,64 +62,6 @@ const viewOf = (body: unknown): SuggestView | null => {
   const view = body && typeof body === "object" ? (body as { suggestion?: unknown }).suggestion : undefined;
   return view && typeof view === "object" && typeof (view as SuggestView).print === "string" ? (view as SuggestView) : null;
 };
-
-/** The ask route's answer, counted, as the board's panel counts it. */
-const tallyOf = (body: Record<string, unknown>) => {
-  const n = (key: string) => (typeof body[key] === "number" && Number.isFinite(body[key]) ? Math.max(0, Math.floor(body[key] as number)) : 0);
-  return { sent: n("sent"), failed: n("failed"), held: n("held"), suppressed: n("suppressed") };
-};
-
-/** "Ask if they can get elsewhere" for one person, the board's own ask: a test first while the email is untested. */
-function AskElsewhere({ roundApi, uid, name, tested, onTested }: { roundApi: string; uid: string; name: string; tested: boolean; onTested: () => void }) {
-  const [sending, setSending] = useState<"test" | "ask" | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
-  const [went, setWent] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const sendTest = async () => {
-    setSending("test");
-    setProblem(null);
-    const answer = await call(`${roundApi}/placing/ask-elsewhere/test`, "POST", {});
-    setSending(null);
-    if (!answer.ok) return setProblem(problemOf(answer.body));
-    setSaid(testSentWords(String(answer.body.sentTo ?? "")));
-    onTested();
-  };
-  const ask = async () => {
-    setSending("ask");
-    setProblem(null);
-    const answer = await call(`${roundApi}/placing/ask-elsewhere`, "POST", { uid });
-    setSending(null);
-    if (!answer.ok) return setProblem(problemOf(answer.body));
-    const tally = tallyOf(answer.body);
-    setWent(tally.sent > 0);
-    setSaid(askedWords(tally));
-  };
-  return (
-    <div className={styles.ask}>
-      <span className={styles.quiet}>{emailsLinkWords(name)}</span>
-      {tested ? (
-        <HydratedUiButton type="button" variant="secondary" disabled={sending !== null || went} onClick={() => void ask()}>
-          {sending === "ask" ? SENDING : ASK_ELSEWHERE}
-        </HydratedUiButton>
-      ) : (
-        <HydratedUiButton type="button" variant="secondary" disabled={sending !== null} onClick={() => void sendTest()}>
-          {sending === "test" ? SENDING_THE_TEST : SEND_A_TEST}
-        </HydratedUiButton>
-      )}
-      {tested ? null : <span className={styles.quiet}>{ELSEWHERE_REFUSAL.testFirst}</span>}
-      {said ? (
-        <span className={styles.line} role="status">
-          {said}
-        </span>
-      ) : null}
-      {problem ? (
-        <span className={styles.problem} role="alert">
-          {problem}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 function LineWords({ line }: { line: SuggestLine }) {
   return (
@@ -171,7 +113,7 @@ export function SuggestionShown({
   onChanged: () => void;
 }) {
   const roundApi = `/api/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
-  if (view.nothing) return <p className={styles.line}>{EVERYBODY_PLACED}</p>;
+  if (view.nothing !== null) return <p className={styles.line}>{view.nothing}</p>;
   return (
     <>
       <p className={styles.lede}>
@@ -313,11 +255,20 @@ function Dialog({ roundId, programmeId, onClose }: { roundId: string; programmeI
     setProblem(problemOf(answer.body));
   };
 
+  // The press that had the keyboard (Close while loading, Use these groups) is replaced when the suggestion or its
+  // lines arrive: the keyboard goes to the heading then, never to the page behind the dialog.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (read.state === "reading") return;
+    const active = document.activeElement;
+    if (active === null || active === document.body || !active.isConnected) heading.current?.focus();
+  }, [read, lines]);
+
   const titleId = `${ids}-title`;
-  const usable = view !== null && !view.nothing && lines === null;
+  const usable = view !== null && view.nothing === null && lines === null;
   return (
     <div className={styles.dialog} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.title}>
+      <h2 id={titleId} ref={heading} tabIndex={-1} className={styles.title}>
         {SUGGESTED_TITLE}
       </h2>
       {read.state === "reading" ? (
@@ -373,11 +324,18 @@ function Dialog({ roundId, programmeId, onClose }: { roundId: string; programmeI
   );
 }
 
-/** The foot's part: the button, and the dialog it opens. */
+/** The foot's part: the button, and the dialog it opens; closing it gives the keyboard back to the button. */
 export default function SuggestGroups({ roundId, programmeId }: { roundId: string; programmeId: string }) {
   const [open, setOpen] = useState(false);
+  const foot = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    // The dialog is mounted only while open, so the kit's own restore never runs: the button is focused here instead.
+    if (wasOpen.current && !open) foot.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    wasOpen.current = open;
+  }, [open]);
   return (
-    <div className={styles.suggest}>
+    <div ref={foot} className={styles.suggest}>
       <HydratedUiButton type="button" variant="secondary" onClick={() => setOpen(true)}>
         {SUGGEST_GROUPS}
       </HydratedUiButton>
