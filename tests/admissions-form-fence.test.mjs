@@ -7433,11 +7433,53 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/surveys/checkIns/programme.ts",
     {
+      doors: ["checkInProgrammeOf"],
+      why:
+        "loads the term by the naming's roundId through loadTermForHub, a term of either kind, for the name, the kind and the ids a " +
+        "check-in is opened with: an intake's run opens one as a programme's does, keyed by the term's id and the intake's; " +
+        "nothing else of the term is read or handed on",
+    },
+  ],
+  [
+    "src/lib/surveys/checkIns/open.ts",
+    { doors: [], why: "checkInProgrammeOf for the name a check-in carries and the term's and intake's ids its audience is keyed by, for an intake's run as for a programme's; nothing else of the term is read or handed on" },
+  ],
+  [
+    "src/lib/surveys/checkIns/facilitatorView.ts",
+    { doors: [], why: "checkInProgrammeOf asked only for whether it can be read, so the register's card offers nothing when it cannot; nothing of the term is read or handed on" },
+  ],
+  [
+    "src/lib/surveys/create.ts",
+    {
       doors: [],
       why:
-        "loads the term by the naming's roundId through loadForm, which answers null for a per-course term, so for an intake's run " +
-        "it says so: the opener refuses it, no check-in opens for an intake's group, and the register's card offers nothing to open",
+        "New survey's list reads every term of either kind (listTermsForHub) and a survey is made through loadTermForHub, so an " +
+        "intake's surveys are made as a programme's, keyed by the term's id and the intake's; whether anybody holds a place on " +
+        "an intake is the hub's one answer (intakePlaceHolders); hands on each choice's names and what blocks it, never the term",
     },
+  ],
+  [
+    "src/lib/surveys/audience.ts",
+    {
+      doors: [],
+      why:
+        "who a survey is for, the term read through loadTermForHub: a combined form's place holders as before, an intake's by " +
+        "the hub's one answer (intakePlaceHolders) as the admin reading; its read carries the term beside the holders, and its " +
+        "two callers (sending and the survey hub) use the holders alone",
+    },
+  ],
+  [
+    "src/lib/surveys/hub/load.ts",
+    {
+      doors: [],
+      why:
+        "every term of either kind (listTermsForHub) names the survey cards, an intake's under its term; the term the tab opens on " +
+        "is chosen from the combined forms alone; hands on labels and counts, never the term",
+    },
+  ],
+  [
+    "src/lib/scheduler/jobs/surveyCheckInWeeks.ts",
+    { doors: [], why: "every term of either kind (listTermsForHub) for the runs a programme or intake names, so an intake's weeks of check-ins are fixed as a programme's; only the naming's ids are used" },
   ],
   [
     "src/lib/surveys/personFacts.ts",

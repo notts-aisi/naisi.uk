@@ -1,13 +1,16 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { own } from "@/lib/applications/keys";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { isId, type ApplicationForm } from "@/lib/applications/normalise";
-import { loadForm } from "@/lib/applications/repo";
-import { listForms } from "@/lib/applications/handover/run";
+import { loadTermForHub } from "@/lib/applications/repo";
+import { listTermsForHub } from "@/lib/applications/handover/run";
 import { isValidDateKey, londonDateKey, londonWallClockToInstant } from "@/lib/courses/weekPlan";
+import type { SessionUser } from "@/lib/firebase/session";
 import { SURVEYS_COLLECTION, SURVEY_LIMITS, isEventSurvey, isProgrammeAudience, normalizeSurvey, type SurveyAudience, type SurveyDoc } from "@/lib/firestore/surveys";
 import { alignWalkInEmails, eventNamesOffDay } from "./events/records";
 import { sameQuestions, sanitizeSurveyItems, surveyQuestionsOf, validateSurveyItems, type SurveyItem } from "./items";
+import { intakePlaceHolders } from "./intakePlaces";
 import { namesOffDayFor } from "./namesOff";
 import { programmeTemplateItems } from "./questionSetsStore";
 import { mintSurveyToken } from "./token";
@@ -48,6 +51,18 @@ import { REFUSAL, STAGE_WORDS, introFor, surveyNameFor } from "./words";
  *
  * The day names come off is worked out from records when the survey is made
  * and each time it is saved, and fixed by the first send.
+ *
+ * AN INTAKE OF A PER-COURSE TERM has its surveys made the same way, keyed by
+ * the term's id and the intake's as a programme's are by its form's and its
+ * own (both kinds of term are listed, `listTermsForHub`, and one is read by
+ * the hub's door for either kind, `loadTermForHub`). An intake has no
+ * decision day, each place being its own, so what blocks a stage differs in
+ * one way: the survey before it can be made once the intake names its run and
+ * somebody holds a place on it, by the hub's one answer for an intake
+ * (`intakePlaceHolders`, asked as the admin making it), and the survey at the end
+ * and the leaving survey once it names its run. The follow-ups wait for the
+ * before survey to be sent, as a programme's do. Everything else about making
+ * one is a programme's.
  *
  * THE LEAVING SURVEY is made the same way, one per programme, from its
  * own template, and differs in four things: it pairs with no other survey; it
@@ -130,6 +145,10 @@ const HAS_ONE: Record<SurveyTemplate, string> = {
   leaving: "It has its leaving survey already.",
 };
 const NO_BEFORE = "Its before survey asks who may be contacted for follow-ups, and it hasn’t been sent.";
+/** An intake that names no run: nothing can be made for it. */
+const INTAKE_NO_RUN = "This course has no course record yet.";
+/** An intake's survey before it, before anybody holds a place. */
+const INTAKE_NOBODY = "Nobody holds a place on this course yet.";
 
 function programmeNameOf(form: ApplicationForm, programmeId: string): string {
   const programme = own(form.programmes, programmeId);
@@ -157,6 +176,39 @@ function pairFor(stage: SurveyTemplate, made: Map<SurveyTemplate, SurveyDoc>): S
   return null;
 }
 
+/**
+ * Whether anybody holds a place on an intake now, by the hub's one answer for
+ * an intake (`intakePlaceHolders`), asked as `reader` (the admin making the
+ * survey). A reader it refuses answers no, so nothing is made on a reading
+ * that did not happen.
+ */
+async function anybodyHoldsAPlace(db: Firestore, reader: SessionUser | null, form: ApplicationForm, programmeId: string): Promise<boolean> {
+  const holders = await intakePlaceHolders(db, reader, form, programmeId);
+  return holders !== null && holders.length > 0;
+}
+
+/**
+ * Why an intake cannot have a survey of `stage` yet, or "". `holds` says
+ * whether anybody holds a place on it, asked only for a survey before it
+ * that is not made yet and has a run to be about.
+ */
+async function blockedForIntake(
+  stage: SurveyTemplate,
+  runId: string | null,
+  made: Map<SurveyTemplate, SurveyDoc>,
+  holds: () => Promise<boolean>,
+): Promise<string> {
+  if (made.has(stage)) return HAS_ONE[stage];
+  if (stage === "leaving" || stage === "after") return runId === null ? INTAKE_NO_RUN : "";
+  if (stage === "before") {
+    if (runId === null) return INTAKE_NO_RUN;
+    return (await holds()) ? "" : INTAKE_NOBODY;
+  }
+  const before = made.get("before");
+  if (!before || !before.firstSentAt) return NO_BEFORE;
+  return "";
+}
+
 /** Why a programme cannot have a survey of `stage` yet, or "". */
 function blockedFor(stage: SurveyTemplate, form: ApplicationForm, runId: string | null, made: Map<SurveyTemplate, SurveyDoc>): string {
   if (made.has(stage)) return HAS_ONE[stage];
@@ -172,9 +224,18 @@ function blockedFor(stage: SurveyTemplate, form: ApplicationForm, runId: string 
   return "";
 }
 
-/** Every programme on a form, with whether a survey of `stage` can be made for it now. */
-export async function listProgrammeChoices(db: Firestore, surveys: readonly SurveyDoc[], stage: SurveyTemplate = "before"): Promise<ProgrammeChoice[]> {
-  const forms = await listForms(db);
+/**
+ * Every programme on a form and every intake of a per-course term, with
+ * whether a survey of `stage` can be made for it now. `reader` is the admin
+ * the page is drawn for, by whom an intake's places are read.
+ */
+export async function listProgrammeChoices(
+  db: Firestore,
+  surveys: readonly SurveyDoc[],
+  stage: SurveyTemplate = "before",
+  reader: SessionUser | null = null,
+): Promise<ProgrammeChoice[]> {
+  const forms = await listTermsForHub(db);
   const out: ProgrammeChoice[] = [];
   for (const form of forms) {
     for (const programmeId of form.programmeIds) {
@@ -187,21 +248,27 @@ export async function listProgrammeChoices(db: Firestore, surveys: readonly Surv
         name: programmeNameOf(form, programmeId),
         formName: form.round.label.trim() || "An application form",
         kind: programme.kind,
-        blocked: blockedFor(stage, form, programme.runId, made),
+        blocked: isPerCourseReading(form)
+          ? await blockedForIntake(stage, programme.runId, made, () => anybodyHoldsAPlace(db, reader, form, programmeId))
+          : blockedFor(stage, form, programme.runId, made),
       });
     }
   }
   return out.sort((a, b) => a.formName.localeCompare(b.formName, "en") || a.name.localeCompare(b.name, "en"));
 }
 
-/** Make one stage's survey for one programme. The route has held the caller to admin. */
+/**
+ * Make one stage's survey for one programme or intake. The route has held the
+ * caller (`actor`, who makes it) to admin.
+ */
 export async function createSurvey(
   db: Firestore,
-  createdByUid: string,
+  actor: SessionUser,
   input: CreateInput,
   now: Date,
 ): Promise<{ ok: true; id: string } | Refused> {
-  const form = await loadForm(db, input.roundId);
+  const createdByUid = actor.uid;
+  const form = await loadTermForHub(db, input.roundId);
   const programme = form ? own(form.programmes, input.programmeId) : undefined;
   if (!form || !programme) return { ok: false, status: 404, error: "That programme isn’t on a form any more." };
 
@@ -211,7 +278,9 @@ export async function createSurvey(
     input.roundId,
     input.programmeId,
   );
-  const blocked = blockedFor(input.stage, form, programme.runId, made);
+  const blocked = isPerCourseReading(form)
+    ? await blockedForIntake(input.stage, programme.runId, made, () => anybodyHoldsAPlace(db, actor, form, input.programmeId))
+    : blockedFor(input.stage, form, programme.runId, made);
   if (blocked) return { ok: false, status: 409, error: blocked };
 
   const pair = pairFor(input.stage, made);
@@ -275,11 +344,11 @@ export async function createSurvey(
 /** Make a programme's before survey: the first stage. */
 export async function createBeforeSurvey(
   db: Firestore,
-  createdByUid: string,
+  actor: SessionUser,
   input: Omit<CreateInput, "stage" | "strand"> & { strand?: IncubatorStrand | null },
   now: Date,
 ): Promise<{ ok: true; id: string } | Refused> {
-  return createSurvey(db, createdByUid, { ...input, stage: "before", strand: input.strand ?? null }, now);
+  return createSurvey(db, actor, { ...input, stage: "before", strand: input.strand ?? null }, now);
 }
 
 /** An editor's save. `closesOn` is null for a leaving survey, which has no closing day. */

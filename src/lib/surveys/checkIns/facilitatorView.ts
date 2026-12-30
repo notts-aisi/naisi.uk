@@ -25,10 +25,10 @@ import {
  * view of a check-in a facilitator ever reads.
  *
  *  - Before it is opened, within its window (from the session's start until
- *    11pm the next day), on a run no intake names (`checkInProgrammeOf`, the
- *    opener's own question: check-ins are not made for an intake yet, so
- *    nothing is offered there, nor when that question cannot be read): that
- *    it can be opened, when it would close, and
+ *    11pm the next day), on a run a programme or an intake names
+ *    (`checkInProgrammeOf`, the opener's own question, the same for both;
+ *    nothing is offered when that question cannot be read): that it can be
+ *    opened, when it would close, and
  *    which of the register's rows it can reach (the rows
  *    Publish has told, never the group's facilitators), so the button counts
  *    who it is for from the marks on the screen. An admin's register also
@@ -131,14 +131,17 @@ export async function checkInsOpened(db: Firestore, runId: string, groupId: stri
 }
 
 /**
- * Whether the card may offer a check-in to open on this run: not on a run an
- * intake names, which the opener refuses (`checkInProgrammeOf`, its own
- * question). A read that fails answers no, as for an intake: the register
+ * Whether the card may offer a check-in to open on this run: once the
+ * opener's own question (`checkInProgrammeOf`) can be read. A run a
+ * programme or an intake names is offered it, and so, as it always has been,
+ * is a run neither names, which the opener refuses in a sentence that sends
+ * the facilitator to an admin. A read that fails answers no: the register
  * still draws, with nothing to open, and the failure is logged.
  */
 async function mayOpenOn(db: Firestore, runId: string): Promise<boolean> {
   try {
-    return (await checkInProgrammeOf(db, runId)).state !== "intake";
+    await checkInProgrammeOf(db, runId);
+    return true;
   } catch (err) {
     console.error("[check-ins] could not read the programme naming the run, so no check-in is offered", runId, err);
     return false;
@@ -181,7 +184,7 @@ export async function checkInRegisterView(
       ...totalsLines(count),
     };
   } else if (window && !session.cancelled && windowState(window, now) === "now" && (await mayOpenOn(db, runId))) {
-    // Nothing to open on a run an intake names: the opener refuses it, by the same question.
+    // Who it would reach: the register's told rows, as the opener reads them.
     const [register, roster] = await Promise.all([
       readRegisterMarks(db, runId, group.id, session),
       loadToldRegisterMembers(db, runId, group.id, session.weekNumber),

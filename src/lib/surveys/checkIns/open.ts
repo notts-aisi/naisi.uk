@@ -55,9 +55,10 @@ import {
  *     moved since the button was drawn, nothing is opened and the answer
  *     carries the new number.
  *  3. THE PROGRAMME that names the run, for its name, the day names come off
- *     and the box's lead; refused when the run is no programme's, an
- *     intake's run among them (`checkInProgrammeOf`, which the register's
- *     card asks too, so it offers nothing to open there).
+ *     and the box's lead: a programme on a combined form, or an intake of a
+ *     per-course term, opened the same way and keyed by the term's id and
+ *     the programme's or intake's (`checkInProgrammeOf`, which the register's
+ *     card asks too); refused when neither names the run.
  *  4. THE CAP: two check-ins a London day per group, by the notice lane's
  *     durable counter.
  *  5. THE CLAIM: the check-in's document is CREATED, at an id worked out from
@@ -148,9 +149,8 @@ export async function openCheckIn(
   if (here.length > MAX_CHECK_IN_PEOPLE) return refuse(400, CHECK_IN_REFUSAL.tooMany, { people: here.length });
   if (here.length !== input.people) return refuse(409, hereChangedWords(here.length), { people: here.length });
 
-  // 3. The programme that names the run: the register's card asks the same
-  // question (`checkInProgrammeOf`), and offers nothing to open on a run an
-  // intake names, which is refused here.
+  // 3. The programme or intake that names the run: the register's card asks
+  // the same question (`checkInProgrammeOf`). A run neither names is refused.
   const named = await checkInProgrammeOf(db, runId);
   if (named.state !== "programme") return refuse(409, CHECK_IN_REFUSAL.noProgramme);
   const { naming, programme } = named;

@@ -1,0 +1,424 @@
+/**
+ * CHECK-INS AND THE COURSE'S SURVEYS FOR AN INTAKE OF A PER-COURSE TERM
+ * (docs/surveys.md, "Check-ins at the end of a session", "Stages and pairs",
+ * "The leaving survey").
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * The world is `tests/lib/intakeHubWorld.mjs`: Autumn's AGI Strategy
+ * programme on its combined form, and beside it a per-course term whose AGI
+ * Strategy intake names the course's Spring run (its lead and reviewer named
+ * on the intake, two groups, each with a facilitator and told members, one
+ * placed and not told, one who left, one taken off, one accepted in no
+ * group), and the term's other intake, on a run nobody holds a place on.
+ * The Kairos report's page is drawn at the address of each.
+ *
+ * Held:
+ *
+ *  1. THE WEEKS OF AN INTAKE'S CHECK-INS. Both groups' first sessions have a
+ *     check-in opened by their facilitators through the opener, answered by
+ *     their own links. The scheduler's `surveys-check-in-weeks` job fixes the
+ *     intake's week 1 the first tick after it is whole, keyed by the run, and
+ *     never before; the lead's reader, asked with the term's and the intake's
+ *     ids, shows nothing until it is fixed, then the week with the floors
+ *     (totals from three answers, comments from five), and nothing of
+ *     another programme's.
+ *  2. MAKING AN INTAKE'S SURVEYS. New survey lists each intake under its
+ *     term, with what blocks each stage: the survey before it once somebody
+ *     holds a place (by the hub's own answer for an intake), the survey at
+ *     the end and the leaving survey once it names its run, the follow-ups
+ *     once the before survey was sent. An admin makes each through the
+ *     route, keyed by the term's id and the intake's; nobody else can.
+ *  3. SENDING ONE. The first send reaches exactly the people the hub says
+ *     hold a place, never somebody who left or was taken off, each by a
+ *     notice; the number on the button is the number emailed; Remind reaches
+ *     the people sent it who have not answered.
+ *  4. KAIROS NEVER READS AN INTAKE: the Kairos programmes, the file's route
+ *     and the report's loader leave the intake out, and Autumn's programme
+ *     stays in.
+ *  5. EVERY READER OF TERMS UNDER THE SURVEYS, THE SCHEDULER'S JOBS AND
+ *     KAIROS SAYS WHICH KIND IT READS: each call of `listForms` (the combined
+ *     forms) and `listTermsForHub` (both kinds) is listed with its reason,
+ *     both ways.
+ */
+import { beforeEach, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { walkSource } from "./lib/functionScan.mjs";
+import { AGI, INTAKE, INTAKE_TWO, ROUND, SPRING, TERM, THURSDAYS, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
+import { withEveryRequired } from "./lib/surveyAnswers.mjs";
+import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Mon 1 Feb 2027, noon in London: a week before the Spring run's first session. */
+const EARLY = new Date("2027-02-01T12:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: EARLY });
+const at = (when) => mock.timers.setTime(new Date(when).getTime());
+
+const w = await makeWeeksTabWorld("__surveysIntakeMade");
+const { world, call, courseRoute, loadTs } = w;
+
+const R = {
+  register: await courseRoute("groups", "[groupId]", "attendance"),
+  checkIn: await courseRoute("groups", "[groupId]", "check-in"),
+  create: await loadTs(join("app", "api", "surveys", "route.ts")),
+  test: await loadTs(join("app", "api", "surveys", "[surveyId]", "test", "route.ts")),
+  send: await loadTs(join("app", "api", "surveys", "[surveyId]", "send", "route.ts")),
+  remind: await loadTs(join("app", "api", "surveys", "[surveyId]", "remind", "route.ts")),
+  open: await loadTs(join("app", "api", "surveys", "[surveyId]", "open", "route.ts")),
+  answer: await loadTs(join("app", "api", "surveys", "answer", "route.ts")),
+  kairosFile: await loadTs(join("app", "api", "kairos", "export", "route.ts")),
+};
+const lib = {
+  items: await loadTs(join("lib", "surveys", "items.ts")),
+  ids: await loadTs(join("lib", "surveys", "checkIns", "ids.ts")),
+  leadView: await loadTs(join("lib", "surveys", "checkIns", "leadView.ts")),
+  attendance: await loadTs(join("lib", "courses", "programmeAttendance.ts")),
+  create: await loadTs(join("lib", "surveys", "create.ts")),
+  places: await loadTs(join("lib", "applications", "intakes", "everybody", "load.ts")),
+  repo: await loadTs(join("lib", "applications", "repo.ts")),
+  kairos: await loadTs(join("lib", "kairos", "programmes.ts")),
+  kairosWords: await loadTs(join("lib", "kairos", "words.ts")),
+};
+const kairosReportPage = (await loadTs(join("app", "(app)", "admin", "(admin-only)", "surveys", "kairos", "[roundId]", "[programmeId]", "page.tsx"))).default;
+const { surveyCheckInWeeksJob } = await loadTs(join("lib", "scheduler", "jobs", "surveyCheckInWeeks.ts"));
+
+beforeEach(() => {
+  at(EARLY);
+  w.reset(intakeHubSeed());
+});
+
+const sessionOf = (uid) => w.sessionFor(uid);
+const short = (answer) => [answer.status, answer.body?.error];
+const everything = () => JSON.stringify(world.db.paths().sort().map((path) => [path, world.db.read(path)]));
+
+// ---------------------------------------------------------------------------
+// 1. The weeks of an intake's check-ins
+// ---------------------------------------------------------------------------
+
+/** Tue 9 Feb 2027, 7:30pm in London: during Spring Tuesdays' first session. */
+const DURING_TUESDAY = new Date("2027-02-09T19:30:00Z");
+/** Thu 11 Feb 2027, 7:30pm in London: during Spring Thursdays' first session. */
+const DURING_THURSDAY = new Date("2027-02-11T19:30:00Z");
+/** Fri 12 Feb 2027, 10pm: Thursdays' check-in is still open until 11pm. */
+const BEFORE_WHOLE = new Date("2027-02-12T22:00:00Z");
+/** Sat 13 Feb 2027, noon: every check-in of week 1 has closed. */
+const WHOLE = new Date("2027-02-13T12:00:00Z");
+
+/** A group's facilitator marks its first register and opens its check-in for the people marked there; the check-in's id. */
+async function markAndOpen(who, groupId, uids, when) {
+  at(when);
+  const marked = await call(who, R.register.POST, { groupId }, { body: { weekNumber: 1, marks: uids.map((uid) => ({ uid, status: "present" })) }, course: true });
+  assert.equal(marked.status, 200, JSON.stringify(marked.body));
+  const opened = await call(who, R.checkIn.POST, { groupId }, { body: { session: "w01", people: uids.length }, course: true });
+  assert.equal(opened.status, 200, `${who} opening: ${JSON.stringify(opened.body)}`);
+  return lib.ids.checkInSurveyId(SPRING, groupId, "w01");
+}
+
+/** One person's answers by their own link: every required question answered plainly, and a comment. */
+async function answerByLink(surveyId, uid) {
+  const row = world.db.read(`surveyPeople/${surveyId}__${uid}`);
+  assert.ok(row?.token, `${uid} has no row on ${surveyId}`);
+  const survey = world.db.read(`surveys/${surveyId}`);
+  const answers = withEveryRequired(lib.items, survey.items, { q_ci_most: { type: "text", text: `What stuck for ${uid}.` } });
+  const answered = await call(null, R.answer.POST, {}, { body: { token: row.token, answers } });
+  assert.equal(answered.status, 200, `${uid}: ${JSON.stringify(answered.body)}`);
+}
+
+/** One tick of the job at the clock's now, with the course routes' view of the store. It emails nobody. */
+async function tick() {
+  world.course = true;
+  const mail = world.mail.length;
+  try {
+    return await surveyCheckInWeeksJob.handler({
+      now: new Date(),
+      budget: { remainingMs: () => 20_000, expired: () => false },
+      log: () => {},
+      policy: { reclaimAfterMinutes: 20, maxAttempts: 3 },
+      maxPerTick: surveyCheckInWeeksJob.maxPerTick,
+      maxLateHours: surveyCheckInWeeksJob.maxLateHours,
+    });
+  } finally {
+    world.course = false;
+    assert.equal(world.mail.length, mail, "the job sent an email");
+  }
+}
+
+/** The lead's week 1 of the intake's check-ins, read with the term's and the intake's ids. */
+async function intakeWeekOne(roundId = TERM, programmeId = INTAKE) {
+  const records = await lib.attendance.readRunRecords(world.courseDb, SPRING);
+  const read = await lib.leadView.readProgrammeCheckIns(world.courseDb, {
+    roundId,
+    programmeId,
+    run: records.run,
+    groups: records.groups,
+    weeks: lib.attendance.weeksOf(records),
+    viewer: "lead",
+    now: new Date(),
+  });
+  return read.weeks.find((week) => week.weekNumber === 1) ?? null;
+}
+
+describe("1. an intake's weeks of check-ins are fixed by the job and read with the term's and the intake's ids", () => {
+  test("opened on both groups, answered by three of four: nothing for the lead until the week is whole and the job has fixed it; then totals and no comments", async () => {
+    const tuesdays = await markAndOpen("fern", TUESDAYS, ["mo", "gwen"], DURING_TUESDAY);
+    // Keyed by the term and the intake: the check-in is the intake's.
+    assert.deepEqual(world.db.read(`surveys/${tuesdays}`).audience, { kind: "checkIn", roundId: TERM, programmeId: INTAKE, groupId: TUESDAYS, sessionKey: "w01", weekNumber: 1 });
+    await answerByLink(tuesdays, "mo");
+    await answerByLink(tuesdays, "gwen");
+    const thursdays = await markAndOpen("kai", THURSDAYS, ["paula", "lena"], DURING_THURSDAY);
+    await answerByLink(thursdays, "paula");
+    world.mail.length = 0;
+
+    // Thursdays' check-in is still open: the week is not whole, and nothing is fixed or read.
+    at(BEFORE_WHOLE);
+    await tick();
+    assert.equal(world.db.read(`checkInWeeks/${SPRING}__w01`), undefined, "a week fixed while a check-in was open");
+    assert.deepEqual(await intakeWeekOne(), { weekNumber: 1, state: "waiting" });
+
+    // Whole now, and not yet fixed: the lead still reads nothing of it.
+    at(WHOLE);
+    assert.deepEqual(await intakeWeekOne(), { weekNumber: 1, state: "waiting" });
+    await tick();
+    const record = world.db.read(`checkInWeeks/${SPRING}__w01`);
+    assert.ok(record, "the job did not fix the intake's week 1");
+    assert.deepEqual([...record.surveyIds].sort(), [thursdays, tuesdays].sort());
+
+    // Three answers of four: totals, and no comments until five.
+    const week = await intakeWeekOne();
+    assert.equal(week.state, "shown", JSON.stringify(week));
+    assert.deepEqual([week.answered, week.of], [3, 4]);
+    assert.equal(week.comments, null, "comments shown under five answers");
+    // Another programme's keys read nothing of the intake's check-ins.
+    const other = await intakeWeekOne(ROUND, AGI);
+    assert.notEqual(other?.state, "shown", JSON.stringify(other));
+
+    // A second tick changes nothing.
+    const before = everything();
+    await tick();
+    assert.equal(everything(), before, "a second tick wrote something");
+  });
+
+  test("a week with one group's check-in at too few answers is fixed and read as too few", async () => {
+    const tuesdays = await markAndOpen("fern", TUESDAYS, ["mo", "gwen"], DURING_TUESDAY);
+    await answerByLink(tuesdays, "mo");
+    // Thursdays never opens one: its session keeps the week waiting until an admin could no longer open it late.
+    at(new Date("2027-02-13T19:00:00Z"));
+    await tick();
+    assert.equal(world.db.read(`checkInWeeks/${SPRING}__w01`), undefined, "fixed while a late opening was still possible");
+    at(new Date("2027-02-14T12:00:00Z"));
+    await tick();
+    assert.deepEqual(world.db.read(`checkInWeeks/${SPRING}__w01`).surveyIds, [tuesdays]);
+    assert.deepEqual(await intakeWeekOne(), { weekNumber: 1, state: "too-few", answered: 1, of: 2 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. Making an intake's surveys
+// ---------------------------------------------------------------------------
+
+const CLOSES_ON = "2027-02-07";
+/** An admin's press of New survey's Make for one of the term's intakes. */
+const make = (who, programmeId, stage, over = {}) =>
+  call(who, R.create.POST, {}, { body: { roundId: TERM, programmeId, stage, closesOn: CLOSES_ON, ...over } });
+
+/** What New survey lists for one stage, for the admin drawing it, keyed by the two ids. */
+async function choicesFor(stage) {
+  const choices = await lib.create.listProgrammeChoices(world.db, [], stage, sessionOf("zach"));
+  return new Map(choices.map((choice) => [`${choice.roundId}:${choice.programmeId}`, choice]));
+}
+
+/** The term with one intake's entry changed. */
+function withIntake(programmeId, over) {
+  const term = world.db.read(`admissionRounds/${TERM}`);
+  world.db.seed(`admissionRounds/${TERM}`, { ...term, programmes: { ...term.programmes, [programmeId]: { ...term.programmes[programmeId], ...over } } });
+}
+
+/** Who holds a place on the intake, by the hub's own answer, for an admin. */
+async function holdersNow() {
+  const form = await lib.repo.loadTermForHub(world.db, TERM);
+  const places = await lib.places.hubPlacesOn(world.db, sessionOf("zach"), form, INTAKE);
+  assert.equal(places.status, "ok");
+  return places.places.holders.map((holder) => holder.uid).sort();
+}
+
+const NOBODY = "Nobody holds a place on this course yet.";
+const NO_RECORD = "This course has no course record yet.";
+
+describe("2. New survey lists an intake under its term, and an admin makes its surveys", () => {
+  test("each stage's list: the intake beside Autumn's programme, blocked only by what an intake has", async () => {
+    const before = await choicesFor("before");
+    const spring = before.get(`${TERM}:${INTAKE}`);
+    assert.deepEqual(
+      { name: spring.name, formName: spring.formName, kind: spring.kind, blocked: spring.blocked },
+      { name: "AGI Strategy", formName: "Spring 2027", kind: "fellowship", blocked: "" },
+    );
+    // The term's other intake names a run nobody holds a place on.
+    assert.equal(before.get(`${TERM}:${INTAKE_TWO}`).blocked, NOBODY);
+    // Autumn's programme is listed as before, under its own form.
+    assert.ok(before.has(`${ROUND}:${AGI}`), "Autumn's programme left out");
+    for (const stage of ["after", "leaving"]) {
+      const list = await choicesFor(stage);
+      assert.equal(list.get(`${TERM}:${INTAKE}`).blocked, "", stage);
+      assert.equal(list.get(`${TERM}:${INTAKE_TWO}`).blocked, "", stage);
+    }
+    for (const stage of ["followUp6", "followUp12"]) {
+      assert.equal((await choicesFor(stage)).get(`${TERM}:${INTAKE}`).blocked, "Its before survey asks who may be contacted for follow-ups, and it hasn’t been sent.", stage);
+    }
+    // An intake that names no run: nothing can be made for it.
+    withIntake(INTAKE_TWO, { runId: null });
+    for (const stage of ["before", "after", "leaving"]) {
+      assert.equal((await choicesFor(stage)).get(`${TERM}:${INTAKE_TWO}`).blocked, NO_RECORD, stage);
+    }
+  });
+
+  test("an admin makes the before survey, keyed by the term and the intake; nobody else can, a view-as session is refused first, and a blocked stage is refused in its words", async () => {
+    const before = everything();
+    for (const [who, status] of [["tess", 403], ["lloyd", 403], ["fern", 403], ["mo", 403], ["yusuf", 403], ["nobody", 403], [null, 401]]) {
+      assert.equal((await make(who, INTAKE, "before")).status, status, String(who));
+    }
+    assert.equal((await call("zach", R.create.POST, {}, { body: { roundId: TERM, programmeId: INTAKE, stage: "before", closesOn: CLOSES_ON }, viewAs: true })).status, 403);
+    assert.equal(everything(), before, "a refused press wrote something");
+
+    const made = await make("zach", INTAKE, "before");
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    const survey = world.db.read(`surveys/${made.body.survey.id}`);
+    assert.deepEqual(survey.audience, { kind: "programme", roundId: TERM, programmeId: INTAKE });
+    assert.deepEqual([survey.roundId, survey.runId, survey.programmeName, survey.programmeKind, survey.kind], [TERM, SPRING, "AGI Strategy", "fellowship", "before"]);
+    assert.match(survey.namesOffOn, /^\d{4}-\d{2}-\d{2}$/, "no day the names come off");
+    assert.equal(world.mail.length, 0, "making a survey emailed somebody");
+
+    assert.deepEqual(short(await make("zach", INTAKE, "before")), [409, "It has its before survey already."]);
+    assert.deepEqual(short(await make("zach", INTAKE_TWO, "before")), [409, NOBODY]);
+    withIntake(INTAKE_TWO, { runId: null });
+    assert.deepEqual(short(await make("zach", INTAKE_TWO, "after")), [409, NO_RECORD]);
+  });
+
+  test("the survey at the end pairs with the before survey; the leaving survey is made and opened; a follow-up waits for the before survey to be sent", async () => {
+    const before = (await make("zach", INTAKE, "before")).body.survey.id;
+    const after = await make("zach", INTAKE, "after");
+    assert.equal(after.status, 200, JSON.stringify(after.body));
+    assert.equal(world.db.read(`surveys/${after.body.survey.id}`).pairOf, before);
+    assert.deepEqual(short(await make("zach", INTAKE, "followUp6")), [409, "Its before survey asks who may be contacted for follow-ups, and it hasn’t been sent."]);
+
+    const leaving = await call("zach", R.create.POST, {}, { body: { roundId: TERM, programmeId: INTAKE, stage: "leaving" } });
+    assert.equal(leaving.status, 200, JSON.stringify(leaving.body));
+    const leavingDoc = world.db.read(`surveys/${leaving.body.survey.id}`);
+    assert.deepEqual([leavingDoc.audience, leavingDoc.closesAt, leavingDoc.pairOf], [{ kind: "leaving", roundId: TERM, programmeId: INTAKE }, null, null]);
+    const opened = await call("zach", R.open.POST, { surveyId: leaving.body.survey.id }, {});
+    assert.equal(opened.status, 200, JSON.stringify(opened.body));
+    assert.equal(world.mail.length, 0, "opening the leaving survey emailed somebody");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Sending one
+// ---------------------------------------------------------------------------
+
+describe("3. an intake's survey is sent to the people the hub says hold a place, and reminded", () => {
+  test("the first send reaches exactly the hub's holders, by a notice each; a stale number sends nothing; Remind reaches those who have not answered", async () => {
+    const id = (await make("zach", INTAKE, "before")).body.survey.id;
+    const holders = await holdersNow();
+    // Somebody who left the run and somebody taken off it hold no place.
+    for (const gone of ["milo", "noor"]) assert.ok(!holders.includes(gone), `${gone} holds a place`);
+    assert.ok(holders.includes("mo") && holders.includes("paula"), JSON.stringify(holders));
+
+    assert.equal((await call("zach", R.test.POST, { surveyId: id }, { body: { email: "survey" } })).status, 200);
+    world.mail.length = 0;
+    const stale = await call("zach", R.send.POST, { surveyId: id }, { body: { to: "everyone", emails: holders.length + 1 } });
+    assert.equal(stale.status, 409, JSON.stringify(stale.body));
+    assert.equal(stale.body.emails, holders.length);
+    assert.equal(world.mail.length, 0, "a stale press emailed somebody");
+
+    const sent = await call("zach", R.send.POST, { surveyId: id }, { body: { to: "everyone", emails: holders.length } });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal(sent.body.sent, holders.length);
+    assert.deepEqual(
+      world.mail.map((message) => [message.to, message.kind, message.surface]).sort(),
+      holders.map((uid) => [`${uid}@example.com`, "notice", "course-survey"]).sort(),
+    );
+
+    // Mo answers by their own link; Remind reaches everybody else it was sent to.
+    const row = world.db.read(`surveyPeople/${id}__mo`);
+    const survey = world.db.read(`surveys/${id}`);
+    assert.equal((await call(null, R.answer.POST, {}, { body: { token: row.token, answers: withEveryRequired(lib.items, survey.items, {}) } })).status, 200);
+    assert.equal((await call("zach", R.test.POST, { surveyId: id }, { body: { email: "reminder" } })).status, 200);
+    world.mail.length = 0;
+    const reminded = await call("zach", R.remind.POST, { surveyId: id }, { body: { emails: holders.length - 1 } });
+    assert.equal(reminded.status, 200, JSON.stringify(reminded.body));
+    assert.deepEqual(world.mail.map((message) => message.to).sort(), holders.filter((uid) => uid !== "mo").map((uid) => `${uid}@example.com`).sort());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Kairos never reads an intake
+// ---------------------------------------------------------------------------
+
+describe("4. Kairos reads the combined forms alone", () => {
+  test("the Kairos programmes, the file's route and the report's loader leave the intake out; Autumn's programme stays in", async () => {
+    const listed = await lib.kairos.listKairosProgrammes(world.db);
+    assert.ok(listed.some((each) => each.roundId === ROUND && each.programmeId === AGI), "Autumn's programme left out");
+    assert.ok(!listed.some((each) => each.roundId === TERM), "an intake reached the Kairos programmes");
+    assert.equal(await lib.kairos.loadKairosProgramme(world.db, TERM, INTAKE), null);
+    assert.equal(await lib.kairos.loadKairosProgramme(world.db, TERM, INTAKE_TWO), null);
+    // The report's page, at an intake's address, says there is no programme here; at Autumn's, it draws the report.
+    const { KAIROS_REPORT_WORDS } = lib.kairosWords;
+    const spring = await w.draw("zach", kairosReportPage, { roundId: TERM, programmeId: INTAKE });
+    assert.ok(spring.text.includes(KAIROS_REPORT_WORDS.missingTitle), spring.text);
+    const autumn = await w.draw("zach", kairosReportPage, { roundId: ROUND, programmeId: AGI });
+    assert.ok(!autumn.text.includes(KAIROS_REPORT_WORDS.missingTitle), autumn.text);
+    const before = everything();
+    for (const [programmeId] of [[INTAKE], [INTAKE_TWO]]) {
+      const file = await call("zach", R.kairosFile.POST, {}, { body: { roundId: TERM, programmeId } });
+      assert.equal(file.status, 404, JSON.stringify(file.body));
+    }
+    assert.equal(everything(), before, "asking for an intake's Kairos file wrote something");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Every reader of terms says which kind it reads
+// ---------------------------------------------------------------------------
+
+/**
+ * EVERY CALL OF `listForms` (the combined forms alone) AND `listTermsForHub`
+ * (both kinds of term) under the surveys, the scheduler's jobs and Kairos,
+ * by file and name, with why it reads that kind. A new survey reader is a
+ * conversation: it fails here until it says which kind it reads.
+ */
+const TERM_READERS = new Map([
+  ["src/lib/surveys/create.ts listTermsForHub", "New survey lists every programme and every intake, and an intake's surveys are made as a programme's"],
+  ["src/lib/surveys/hub/load.ts listTermsForHub", "Run NAISI's surveys name each card by its term, an intake's among them; the term the tab opens on is chosen from the combined forms alone"],
+  ["src/lib/scheduler/jobs/surveyCheckInWeeks.ts listTermsForHub", "an intake's weeks of check-ins are fixed as a programme's, so the job reads the runs both kinds name"],
+  ["src/lib/surveys/publicNumbersLoad.ts listForms", "public numbers are made for a combined form's programmes alone: nobody has asked for an intake's"],
+  ["src/lib/surveys/term/load.ts listForms", "This term in numbers is drawn for a combined form alone: nobody has asked for a per-course term's"],
+  ["src/lib/kairos/programmes.ts listForms", "nothing goes to Kairos automatically for a course of a per-course term, so the file and the report list the combined forms alone"],
+  ["src/lib/scheduler/jobs/applicationInvitationReminders.ts listForms", "the job's own function of that name: invitations are a combined form's, and it reads the combined forms alone"],
+  ["src/lib/scheduler/jobs/applicationPlaceConfirmations.ts listForms", "the job's own function of that name: asking people to confirm a place is a combined form's, and it reads the combined forms alone"],
+]);
+
+const SCANNED = ["src/lib/surveys", "src/lib/scheduler/jobs", "src/lib/kairos"];
+
+describe("5. every reader of terms under the surveys, the jobs and Kairos says which kind it reads", () => {
+  test("each call of listForms and listTermsForHub is listed with its reason, and each entry is a call that is there", () => {
+    const found = new Set();
+    for (const root of SCANNED) {
+      for (const file of walkSource(join(REPO_ROOT, root))) {
+        const code = stripSource(readFileSync(file, "utf8"));
+        const path = relative(REPO_ROOT, file).split("\\").join("/");
+        for (const name of ["listForms", "listTermsForHub"]) {
+          if (new RegExp(`\\b${name}\\s*\\(`).test(code)) found.add(`${path} ${name}`);
+        }
+      }
+    }
+    for (const key of found) assert.ok(TERM_READERS.has(key), `${key} reads terms and does not say which kind, or why`);
+    for (const [key, why] of TERM_READERS) {
+      assert.ok(found.has(key), `${key} is listed but makes no such call`);
+      assert.ok(why.length > 20, `${key} gives no reason`);
+    }
+  });
+});

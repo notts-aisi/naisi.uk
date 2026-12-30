@@ -5,6 +5,7 @@ import SurveyEmail from "@/emails/SurveyEmail";
 import { openAnonymousForm } from "@/lib/anonymousFeedback/forms";
 import type { PlaceHolder } from "@/lib/applications/handover/holders";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
+import type { SessionUser } from "@/lib/firebase/session";
 import { dispatchSends } from "@/lib/email/dispatch";
 import { sendNotice } from "@/lib/email/notice";
 import {
@@ -116,8 +117,9 @@ export function remindReach(people: readonly SurveyPersonDoc[], audience: Audien
     .sort((a, b) => a.respondent.uid.localeCompare(b.respondent.uid));
 }
 
-export async function readSendPlan(db: Firestore, survey: SurveyDoc): Promise<SendPlan> {
-  const [audience, people] = await Promise.all([readAudience(db, survey.audience), peopleOf(db, survey.id)]);
+/** `reader` is the admin the plan is read for, by whose session an intake's places are read (`readAudience`). */
+export async function readSendPlan(db: Firestore, survey: SurveyDoc, reader: SessionUser | null = null): Promise<SendPlan> {
+  const [audience, people] = await Promise.all([readAudience(db, survey.audience, reader), peopleOf(db, survey.id)]);
   const holders = audience.status === "ok" ? audience.holders : [];
   const sentTo = new Set(people.filter((person) => person.sentAt !== null).map((person) => person.respondent.uid));
   const unanswered = remindReach(people, audience);
@@ -333,6 +335,8 @@ async function sendOne(
 export type PressInput = {
   survey: SurveyDoc;
   presserUid: string;
+  /** The admin pressing, by whose session an intake's places are read (`readAudience`); a combined form's never reads it. */
+  presser?: SessionUser | null;
   /** The number on the button that was pressed. */
   emails: number;
   /** The day names come off, worked out just now (the first send fixes it). */
@@ -348,7 +352,7 @@ export type PressInput = {
 export async function pressSend(db: Firestore, kind: "first" | "joined", input: PressInput): Promise<PressOutcome> {
   const { survey, presserUid, now } = input;
   if (!siteAddress()) return { ok: false, status: 503, error: REFUSAL.noAddress };
-  const plan = await readSendPlan(db, survey);
+  const plan = await readSendPlan(db, survey, input.presser ?? null);
   if (plan.gone) return { ok: false, status: 409, error: REFUSAL.formGone };
   const owed = plan.owed;
   if (owed.length !== input.emails) {
@@ -456,7 +460,7 @@ export async function pressSend(db: Firestore, kind: "first" | "joined", input: 
 export async function pressRemind(db: Firestore, input: PressInput): Promise<PressOutcome> {
   const { survey, presserUid, now } = input;
   if (!siteAddress()) return { ok: false, status: 503, error: REFUSAL.noAddress };
-  const plan = await readSendPlan(db, survey);
+  const plan = await readSendPlan(db, survey, input.presser ?? null);
   if (plan.gone) return { ok: false, status: 409, error: REFUSAL.formGone };
   const owed = plan.unanswered;
   if (owed.length !== input.emails) {

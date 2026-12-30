@@ -28,7 +28,7 @@ function sizeOf(stage: SurveyTemplate): string {
 }
 
 /**
- * New survey: a programme's survey at each stage, made from the
+ * New survey: a programme's survey at each stage, an intake's beside it, made from the
  * programme impact questionnaire's templates, its leaving survey, and
  * the survey after an event ("After a social"), which `?event=<id>` starts on
  * that event. Admins only, by the `(admin-only)` group's layout. The board's
@@ -37,7 +37,7 @@ function sizeOf(stage: SurveyTemplate): string {
  */
 export default async function NewSurveyPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const query = (await searchParams) ?? {};
-  await requireAdminPage();
+  const admin = await requireAdminPage();
   const db = getAdminDb();
   const now = new Date();
   const surveys = db ? await listSurveys(db) : [];
@@ -46,7 +46,8 @@ export default async function NewSurveyPage({ searchParams }: { searchParams?: P
   const cards = await Promise.all(
     SURVEY_TEMPLATES.map(async (stage) => ({
       stage,
-      programmes: (db ? await listProgrammeChoices(db, surveys, stage) : []).map(
+      // An intake's places are read as the admin looking (`hubPlacesOn`), for whether its survey before it can be made.
+      programmes: (db ? await listProgrammeChoices(db, surveys, stage, admin) : []).map(
         (choice): ProgrammeOption => ({
           roundId: choice.roundId,
           programmeId: choice.programmeId,

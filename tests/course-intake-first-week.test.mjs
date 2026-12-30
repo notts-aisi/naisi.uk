@@ -28,8 +28,9 @@
  *     of request the list carries; the lead of the term's other intake and
  *     an Autumn lead see none of them; the lead decides it.
  *  2. A REGISTER, TAKEN AND FINISHED by the group's facilitator.
- *  3. THE CHECK-IN CARD is not offered on the intake's register in the
- *     session's last minutes, as the opener refuses it there; an Autumn
+ *  3. THE CHECK-IN CARD is offered on the intake's register in the
+ *     session's last minutes, counting the rows Publish has told, and the
+ *     press opens it for the one marked there and emails them; an Autumn
  *     facilitator is offered it as before.
  *  4. A VISIT to another group's session for one week, asked by a member and
  *     approved by an admin.
@@ -114,7 +115,6 @@ const { openByKind } = await loadTs(join("lib", "courses", "requests", "kinds.ts
 const { loadVisitRequestPage } = await loadTs(join("lib", "courses", "visitRequest", "page.ts"));
 const { loadMoveRequestPage } = await loadTs(join("lib", "courses", "moveRequest", "page.ts"));
 const { loadExcusedRequestPage } = await loadTs(join("lib", "courses", "excused", "page.ts"));
-const { CHECK_IN_REFUSAL } = await loadTs(join("lib", "surveys", "checkIns", "words.ts"));
 const { NO_MORE_REQUESTS } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
 const { askForVisit } = await loadTs(join("lib", "courses", "visitRequest", "ask.ts"));
 const { parseVisitAsk } = await loadTs(join("lib", "courses", "visitRequest", "model.ts"));
@@ -373,19 +373,23 @@ describe("2. Spring Tuesdays' first register, taken during the session and finis
 // 3. The check-in card
 // ---------------------------------------------------------------------------
 
-describe("3. the check-in card is not offered on the intake's register, where the opener refuses it; Autumn's is offered as before", () => {
-  test("Spring Tuesdays' facilitator and an admin, in the session's last minutes with the register taken: no card; the press, made anyway, is refused as before", async () => {
+// CHANGED ON PURPOSE with check-ins for an intake: the opener opens one on a run an intake names as on a programme's,
+// so the card is offered on the intake's register and the press opens it.
+describe("3. the check-in card is offered on the intake's register, as Autumn's is", () => {
+  test("Spring Tuesdays' facilitator and an admin, in the session's last minutes with the register taken: the card counts the told rows; the press opens it for the one marked there and emails them", async () => {
     await tuesdayTaken();
     for (const who of ["fern", "zach"]) {
       const answer = await ask(who, R.checkIn.GET, { groupId: TUESDAYS }, { query: "?session=w01" });
       assert.equal(answer.status, 200, `${who}: ${JSON.stringify(answer.body)}`);
-      assert.deepEqual([answer.body.sessionKey, answer.body.card, answer.body.last], ["w01", null, null], who);
+      assert.equal(answer.body.card?.state, "ready", `${who}: ${JSON.stringify(answer.body)}`);
+      // Mo and Gwen, told their group: never Keira (not told), Milo (left), Noor (taken off) or the facilitator.
+      assert.deepEqual(answer.body.card.counted, ["gwen", "mo"], who);
     }
-    const before = everything();
     const pressed = await ask("fern", R.checkIn.POST, { groupId: TUESDAYS }, { body: { session: "w01", people: 1 } });
-    assert.deepEqual([pressed.status, pressed.body.error], [409, CHECK_IN_REFUSAL.noProgramme]);
-    assert.equal(everything(), before);
-    assert.deepEqual(world.mail, []);
+    assert.deepEqual(pressed.body, { ok: true, people: 1, emailed: 1, failed: 0, noAddress: 0 }, JSON.stringify(pressed.body));
+    assert.deepEqual(world.mail.map((message) => [message.to, message.surface]), [["mo@example.com", "course-check-in"]]);
+    const card = await ask("fern", R.checkIn.GET, { groupId: TUESDAYS }, { query: "?session=w01" });
+    assert.equal(card.body.card?.state, "open", JSON.stringify(card.body));
   });
 
   test("when the terms cannot be read, nobody is offered the card, on the intake's run or Autumn's; the register answers, the failure is logged, and the press opens nothing", async () => {

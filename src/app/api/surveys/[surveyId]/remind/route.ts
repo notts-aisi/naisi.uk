@@ -68,7 +68,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const refusal = testRefusal(testStateFor(survey, "reminder", await signerOf(db, actor.uid)));
   if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });
 
-  const outcome = await pressRemind(db, { survey, presserUid: actor.uid, emails, namesOffOn: survey.namesOffOn, now });
+  const outcome = await pressRemind(db, { survey, presserUid: actor.uid, presser: actor, emails, namesOffOn: survey.namesOffOn, now });
   if (!outcome.ok) {
     const headers = outcome.retryAfterSeconds ? { "Retry-After": String(outcome.retryAfterSeconds) } : undefined;
     return NextResponse.json(

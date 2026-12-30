@@ -9,7 +9,8 @@ import { REFUSAL } from "@/lib/surveys/words";
 
 /**
  * MAKE ONE OF A PROGRAMME'S SURVEYS from its stage's template: the
- * programme, the stage (before it, at its end, 6 or 12 months on), the day
+ * programme (or an intake of a per-course term, by the same two ids), the
+ * stage (before it, at its end, 6 or 12 months on), the day
  * it closes and, for an incubator, its research strand. Or, with
  * `template: "event"`, the survey after an event ("After a social"): the
  * event, who its email goes to (`audience`: "came" or "signups") and the day
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const made = await createSurvey(db, actor.uid, parsed.input, now);
+  const made = await createSurvey(db, actor, parsed.input, now);
   if (!made.ok) return NextResponse.json({ error: made.error }, { status: made.status });
   return NextResponse.json({ ok: true, survey: { id: made.id } });
 }

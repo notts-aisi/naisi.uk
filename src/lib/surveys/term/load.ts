@@ -223,6 +223,7 @@ async function readProgramme(
  */
 export async function loadTermNumbers(db: Firestore, viewer: SessionUser, now: Date): Promise<LoadedTerm | { term: null } | null> {
   if (!canRunSurveys(viewer) || !runsCheckIn(viewer)) return null;
+  // The combined forms alone: This term in numbers is not drawn for a per-course term, which nobody has asked for.
   const form = chooseTerm(await listForms(db), now);
   const opensAt = form?.round.opensAt ?? null;
   if (!form || !opensAt) return { term: null };

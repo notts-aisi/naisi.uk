@@ -115,6 +115,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const outcome = await pressSend(db, to === "everyone" ? "first" : "joined", {
     survey,
     presserUid: actor.uid,
+    presser: actor,
     emails,
     namesOffOn,
     now,
