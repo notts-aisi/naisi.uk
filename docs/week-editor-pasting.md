@@ -26,20 +26,29 @@ of the editor is described in [week-editor.md](week-editor.md).
   section's or the week's number of blocks; the line says which.
 - **Undo** on the line puts the page back as it was before the paste: the
   blocks, their ids and the block chosen, in the page only. **Ctrl or Cmd+Z**
-  straight after a paste that made new texts does the same, once; after that
-  the field's undo is its own again. A redo after either brings back none of
-  the paste (it would bring back the words without the texts). Nothing pasted
-  is stored until Save, and then as a week's own words, never HTML.
+  straight after a paste that made new texts does the same, once, and so
+  does the Edit menu's Undo; after that the field's undo is its own again.
+  Any other change straight after the paste is an edit like any other, even
+  one that leaves the field's words as they were before it (choosing
+  everything and deleting it, a cut): the line goes and the new texts stay.
+  A redo after an undo brings back none of the paste (it would bring back the
+  words without the texts). Nothing pasted is stored until Save, and then as
+  a week's own words, never HTML.
 - **What the line counts** is what the field holds once the editor has taken
   the paste: a link is counted once however its words are marked, and where
   the editor fits a piece to the place it lands (in a list's item or a block
   of code it may close the item or drop a link) the line says less, never
   more.
 - **A paste no field could hold** is not read to its end: a table wider or
-  longer than a week's table, more words under one heading than a text holds,
+  longer than a week's table (as wide as it will be drawn: a cell that spans
+  rows down takes its places in the rows below, so the cells of those rows
+  are drawn further right), more words under one heading than a text holds,
   or more than a week holds in all. Nothing is put in, and the field says so
   in its own line for a limit (for example "Not added: that would make 9
-  columns in a table; the most is 8."). A paste with
+  columns in a table; the most is 8."). Words refused before the paste was
+  read to its end have no count that would be true, so the line says only
+  that they are more than the most ("Not added: that would make more than
+  8,000 characters, the most this can hold."). A paste with
   nothing a week's words can hold, or one built deeper than any document,
   puts nothing in and says "Not added: nothing in this paste could be taken."
   What lies too deep to keep its shape (past 64 elements one inside the next)
@@ -50,7 +59,9 @@ of the editor is described in [week-editor.md](week-editor.md).
   as words, with no line. A copy from a text editor built the same way (the
   week editor's own, the site's other editors, others of their kind) is read
   by the field's own schema, as typing is. Code copied from a code editor
-  comes in as one block of code, kept exactly. Cells copied from a
+  (its copy names the code's language) comes in as one block of code, kept
+  exactly; a copy whose mark names no language that way is read like any
+  other paste. Cells copied from a
   spreadsheet or a table and pasted into a cell of a week's table fill the
   table's cells.
 
