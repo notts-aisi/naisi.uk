@@ -41,7 +41,7 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
@@ -211,7 +211,7 @@ describe("1. the rules, pure", () => {
   test("what each reader is shown: how a suggestion was settled is an admin's alone", () => {
     const report = stored("a", { mentions: [m("mo", { committee: true })], over: { committeeSettled: { mo: { byUid: "zach", at: null, how: "flag" } } } });
     const [row] = model.noteRowsOf([report]);
-    const place = { groupName: "Wednesdays", sessionAt: new Date("2027-02-09T18:00:00Z") };
+    const place = { groupName: "Lakeside", sessionAt: new Date("2027-02-09T18:00:00Z") };
     assert.equal("settled" in model.noteViewFor("lead", row, report, place), false);
     assert.equal(model.noteViewFor("admin", row, report, place).settled.how, "flag");
     assert.deepEqual([model.noteViewFor("lead", row, report, place).groupName, model.noteViewFor("lead", row, report, place).sessionAt], [place.groupName, place.sessionAt]);
@@ -229,19 +229,19 @@ describe("1. the rules, pure", () => {
 
   test("the words: the three choices, a staff line, and every sentence a facilitator reads, exactly", () => {
     assert.deepEqual(model.NOTE_WORDS, { notRead: "Hadn’t done the reading", stoodOut: "Stood out", committee: "One for the committee" });
-    assert.equal(model.mentionLineWords("Ines Moreau", m("x", { notRead: true, stoodOut: true })), "Ines Moreau: Hadn’t done the reading, Stood out");
-    assert.equal(model.notedBeforeWords(5, "Ines", "Theo"), "You noted this in week 5 too, so Ines will be asked to talk to Theo.");
-    assert.equal(model.notedBeforeWords(5, "", "Theo"), "");
-    assert.equal(words.mentionReadersLine("Ines"), "Ines and the admins read this. The person isn’t told, and neither is the rest of the group.");
+    assert.equal(model.mentionLineWords("Odile Fenn", m("x", { notRead: true, stoodOut: true })), "Odile Fenn: Hadn’t done the reading, Stood out");
+    assert.equal(model.notedBeforeWords(5, "Odile", "Bastian"), "You noted this in week 5 too, so Odile will be asked to talk to Bastian.");
+    assert.equal(model.notedBeforeWords(5, "", "Bastian"), "");
+    assert.equal(words.mentionReadersLine("Odile"), "Odile and the admins read this. The person isn’t told, and neither is the rest of the group.");
     assert.equal(words.mentionReadersLine(""), "The admins read this. The person isn’t told, and neither is the rest of the group.");
-    assert.equal(words.questionsReadersLine("Ines"), "Ines and the admins read this. Your group doesn’t. Nobody is emailed.");
+    assert.equal(words.questionsReadersLine("Odile"), "Odile and the admins read this. Your group doesn’t. Nobody is emailed.");
     assert.equal(words.questionsReadersLine(""), "The admins read this. Your group doesn’t. Nobody is emailed.");
-    assert.equal(words.shouldKnowLabel("Ines"), "Anything Ines should know?");
+    assert.equal(words.shouldKnowLabel("Odile"), "Anything Odile should know?");
     assert.equal(words.onlyCameLine([]), "Only people who came are listed.");
-    assert.equal(words.onlyCameLine(["Theo Park"]), "Only people who came are listed. Theo Park wasn’t here.");
-    assert.equal(words.onlyCameLine(["Theo Park", "Ines Moreau", "Rui Sato"]), "Only people who came are listed. Theo Park, Ines Moreau and Rui Sato weren’t here.");
-    assert.equal(words.clearAskWords(["Theo", "Rui"]), "Clear what you chose for Theo and Rui?");
-    assert.equal(words.fromGroupWords("Wednesdays"), "From Wednesdays");
+    assert.equal(words.onlyCameLine(["Bastian Kerr"]), "Only people who came are listed. Bastian Kerr wasn’t here.");
+    assert.equal(words.onlyCameLine(["Bastian Kerr", "Odile Fenn", "Marit Solberg"]), "Only people who came are listed. Bastian Kerr, Odile Fenn and Marit Solberg weren’t here.");
+    assert.equal(words.clearAskWords(["Bastian", "Marit"]), "Clear what you chose for Bastian and Marit?");
+    assert.equal(words.fromGroupWords("Lakeside"), "From Lakeside");
     assert.equal(words.sendItLine(4), "Send it and you’re all done for week 4");
     assert.equal(words.allDoneLine(4), "All done for week 4");
     assert.equal(words.changeUntilSessionLine(new Date("2027-03-09T18:00:00Z"), 5), "You can change it until week 5’s session, Tue 9 Mar at 6pm.");
@@ -880,6 +880,20 @@ const TOUCHES_NOTES = {
   "features/courses/report/ReportCard.tsx": "the card on the programme's reports page (lead and admins) and the writer's own report once closed",
 };
 
+/**
+ * The files under `src` a file's imports reach inside the notes' module, by the
+ * alias or by a relative path (`../facilitatorNotes/model`), static or
+ * dynamic: what the door walk reads, so a relative import is not missed.
+ */
+function notesImportsOf(file, code) {
+  const reached = [];
+  for (const [, spec] of code.matchAll(/(?:\bfrom|\bimport\s*\(|\bimport|\brequire\s*\()\s*["'`]([^"'`]+)["'`]/g)) {
+    const path = spec.startsWith("@/") ? spec.slice(2) : spec.startsWith(".") ? posix.normalize(posix.join(posix.dirname(file), spec)) : null;
+    if (path && (path === "lib/courses/facilitatorNotes" || path.startsWith("lib/courses/facilitatorNotes/"))) reached.push(path);
+  }
+  return reached;
+}
+
 /** Every importer of the module, with the gate it passes. */
 const DOOR = {
   "lib/courses/sessionReports/readers.ts": "the model's words alone, behind the programme's reports page's own gate (loadHubProgrammeRun: the lead or an admin)",
@@ -906,18 +920,36 @@ describe("7. the one reader and the one door", () => {
 
   test("every importer of the module is listed with its gate; none is a member's page, a public page or another route", () => {
     const importers = files
-      .filter(([file, code]) => !file.startsWith("lib/courses/facilitatorNotes/") && /from "@\/lib\/courses\/facilitatorNotes\//.test(code))
+      .filter(([file, code]) => !file.startsWith("lib/courses/facilitatorNotes/") && notesImportsOf(file, code).length > 0)
       .map(([file]) => file)
       .sort();
     assert.deepEqual(importers, Object.keys(DOOR).sort());
     for (const [file, code] of files) {
-      if (!/from "@\/lib\/courses\/facilitatorNotes\//.test(code)) continue;
+      const reached = notesImportsOf(file, code);
+      if (reached.length === 0 || file.startsWith("lib/courses/facilitatorNotes/")) continue;
       const own = DOOR[file]?.startsWith("own:");
       if (/^app\/\(app\)\/learn\/|^app\/\(public\)\/|^app\/api\//.test(file)) assert.ok(own, `${file} reaches the notes from a page or route a member can reach`);
       // The reader is the server's: a client file imports the model's words alone.
-      if (/^\s*["']use client["']/.test(code)) assert.doesNotMatch(code, /facilitatorNotes\/reader/, `${file} is a client file and imports the reader`);
+      if (/^\s*["']use client["']/.test(code)) assert.ok(!reached.some((path) => /facilitatorNotes\/reader/.test(path)), `${file} is a client file and imports the reader`);
     }
     assert.match(readFileSync(join(SRC, "lib", "courses", "facilitatorNotes", "reader.ts"), "utf8"), /^import "server-only";/);
+  });
+
+  test("the door walk sees the module reached by a relative path, static or dynamic, as surely as by the alias", () => {
+    const red = [
+      ["lib/courses/sessionReports/nearby.ts", 'import { NOTE_WORDS } from "../facilitatorNotes/model";'],
+      ["features/courses/report/Nearby.tsx", 'import { notesAbout } from "../../../lib/courses/facilitatorNotes/reader";'],
+      ["app/api/courses/nearby/route.ts", 'const reader = await import("../../../../lib/courses/facilitatorNotes/reader");'],
+      ["lib/courses/nearby.ts", 'export { NOTE_KINDS } from "./facilitatorNotes/model";'],
+      ["lib/courses/other.ts", 'import { x } from "@/lib/courses/facilitatorNotes/model";'],
+    ];
+    for (const [file, code] of red) assert.equal(notesImportsOf(file, code).length, 1, `${file} reaches the module unseen`);
+    const green = [
+      ["lib/courses/sessionReports/nearby.ts", 'import { x } from "./facilitatorNotesWords";'],
+      ["lib/other/thing.ts", 'import { x } from "../facilitatorNotes/model";'],
+      ["lib/courses/other.ts", 'import { x } from "@/lib/courses/facilitatorNotesElsewhere/model";'],
+    ];
+    for (const [file, code] of green) assert.deepEqual(notesImportsOf(file, code), [], `${file} is read as reaching the module`);
   });
 
   test("the name of a facilitator's remark is a note, never a flag, in every name a person can read in code", () => {

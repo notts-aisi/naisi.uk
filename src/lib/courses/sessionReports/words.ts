@@ -246,7 +246,7 @@ export const HOW_WORD_LABELS: Record<HowWord, string> = {
   "hard-going": "Hard going",
 };
 
-/** "Ines and Theo", or "Ines, Theo and Rui". */
+/** "Odile and Bastian", or "Odile, Bastian and Marit". */
 function andList(names: readonly string[]): string {
   const kept = names.map((name) => name.trim()).filter(Boolean);
   return kept.length <= 1 ? (kept[0] ?? "") : `${kept.slice(0, -1).join(", ")} and ${kept[kept.length - 1]}`;
@@ -264,12 +264,12 @@ export function questionsReadersLine(leadFirstNames: string): string {
   return `${readers} Your group doesn’t. Nobody is emailed.`;
 }
 
-/** "Anything Ines should know?", or "Anything the admins should know?" with no lead. */
+/** "Anything Odile should know?", or "Anything the admins should know?" with no lead. */
 export function shouldKnowLabel(leadFirstNames: string): string {
   return leadFirstNames.trim() ? `Anything ${leadFirstNames.trim()} should know?` : "Anything the admins should know?";
 }
 
-/** Beside a visitor: "From Wednesdays", the group they belong to that week. */
+/** Beside a visitor: "From Lakeside", the group they belong to that week. */
 export function fromGroupWords(groupName: string): string {
   return `From ${groupName.trim() || "another group"}`;
 }
@@ -281,7 +281,7 @@ export function onlyCameLine(notHere: readonly string[]): string {
   return `Only people who came are listed. ${andList(named)} ${named.length === 1 ? "wasn’t" : "weren’t"} here.`;
 }
 
-/** The ask before "Nobody this week" clears what was chosen: "Clear what you chose for Ines and Theo?" */
+/** The ask before "Nobody this week" clears what was chosen: "Clear what you chose for Odile and Bastian?" */
 export function clearAskWords(names: readonly string[]): string {
   return `Clear what you chose for ${andList(names) || "them"}?`;
 }

@@ -50,7 +50,7 @@ export function noteKindsOf(mention: Pick<ReportMention, NoteKind>): NoteKind[] 
   return NOTE_KINDS.filter((kind) => mention[kind]);
 }
 
-/** "Ines Moreau: Hadn’t done the reading, Stood out", for a staff page. */
+/** "Marit Solberg: Hadn’t done the reading, Stood out", for a staff page. */
 export function mentionLineWords(name: string, mention: Pick<ReportMention, NoteKind>): string {
   return `${name}: ${noteKindsOf(mention)
     .map((kind) => NOTE_WORDS[kind])
@@ -225,7 +225,7 @@ export function noteViewFor(
 }
 
 /**
- * "You noted this in week 5 too, so Ines will be asked to talk to Theo.",
+ * "You noted this in week 5 too, so Odile will be asked to talk to Bastian.",
  * under the note, from the writer's own earlier notes. NOT DRAWN until the
  * lead is prompted on their Home after a second note: the sentence promises
  * that prompt. `leadFirstNames` is every lead's first name; with no lead

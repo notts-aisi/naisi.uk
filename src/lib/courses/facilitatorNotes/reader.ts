@@ -31,11 +31,18 @@ import {
 } from "./model";
 
 /**
- * THE ONE READER OF FACILITATORS' NOTES ABOUT PEOPLE, on the server. Every
- * page that shows a facilitator's notes about somebody reads them here, and
- * nowhere else reads `mentions`, `spokenTo`, `committeeSettled` or
- * `forCommittee` off a report (`tests/facilitator-notes.test.mjs` walks the
- * tree for both).
+ * THE READER OF FACILITATORS' NOTES ABOUT PEOPLE, on the server, by person
+ * and across reports: one person's notes, the second notes and the
+ * suggestions for the committee are read here and nowhere else. Two other
+ * readers draw notes report by report, each behind its page's own gate: the
+ * programme's reports page (its lead and admins, `loadHubProgrammeRun`) and
+ * the writer's own closed page ("What you sent", their own report alone),
+ * both through `twoPartViewOf` in `src/lib/courses/sessionReports/readers.ts`;
+ * and the writer's own form reads their own report so far
+ * (`src/lib/courses/sessionReports/page.ts`). No other file names
+ * `mentions`, `spokenTo`, `committeeSettled` or `forCommittee` off a report
+ * (`tests/facilitator-notes.test.mjs` walks the tree for each file that does,
+ * and for every importer of this module).
  *
  * EACH FUNCTION TAKES A READER MINTED BY ITS OWN GATE, here, and refuses
  * anything else, so a caller cannot ask before deciding who is reading:

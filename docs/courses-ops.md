@@ -8635,8 +8635,22 @@ same gate as the eight questions: the group's live facilitators, each their
 own report, and whoever took the session's register. Before any note is kept
 the route asks `writesNotesAboutPeople(gated)`
 (`src/lib/courses/sessionReports/context.ts`), the one predicate for who may
-note people. The eight questions are refused on such a course, and the two
-parts on any other, each a 400 that writes nothing.
+note people. Part two sends only the notes that still stand: about people the
+register still has down as having come, and none from a writer that
+predicate answers no for, so a register corrected between the two parts
+leaves no note about somebody who was not there.
+
+**Which kind a press takes.** A report already stored decides its own kind,
+and neither kind is ever written over the other: a report of the eight
+questions sent on a course before it took two parts is drawn and changed as
+the eight questions, and a report in two parts never takes them. With none
+stored, the course decides: two parts where an intake names it, the eight
+questions anywhere else. A press of the other kind is a 400 that writes
+nothing. When the terms cannot be read and nothing stored decides, every
+press is a 503 that stores nothing ("Your report wasn’t sent. Check your
+connection and try again."), except on a run a combined form names, where the
+eight questions go on as they always have (`runNamedByIntakeIfKnown`, which
+reads the combined forms again as `runOpensWeeksWhenReady` does).
 
 ### How it is kept
 
@@ -8660,15 +8674,25 @@ Staff's lines sit on the same report and no save of the writer's touches them:
 `"not-now"` otherwise) and `followUp` (somebody followed up the hand asked
 for). `forCommittee` is true while any mention is one for the committee, so
 the admins' list is one equality. Every uid those maps are keyed by is in
-`aboutUids`, so a writer of either map adds it there.
+`aboutUids`, and every member of staff named inside them (`byUid`,
+`followUp.doneByUid`) is in `staffUids`. A writer of staff's lines writes them
+only through the store's patches (`spokenToPatch`, `committeeSettledPatch`,
+`followUpPatch` in `src/lib/firestore/courseSessionReports.ts`), inside a
+transaction over the report it read: each writes its map whole and works both
+arrays out again, so neither can be forgotten.
 
 ### Who reads them
 
 The course's lead and admins, and nobody else: never the person, never their
 group, never another facilitator of the group (each writer reads their own
-report back on their own form). Every page that shows a note reads it through
-`src/lib/courses/facilitatorNotes/reader.ts`, whose functions each take a
-reader its own gate mints:
+report back on their own form). Notes are read in three places. By person and
+across reports (one person's notes, the second notes, the suggestions for the
+committee), only through `src/lib/courses/facilitatorNotes/reader.ts`, whose
+functions each take a reader its own gate mints. Report by report, behind each
+page's own gate, through `twoPartViewOf` in
+`src/lib/courses/sessionReports/readers.ts`: the programme's reports page (its
+lead and admins) and the writer's own closed page (their own report). And the
+writer's own form, their own report so far. The reader's gates:
 
 - `forLeadOrAdmin(db, user, runId)` (an admin, or the lead of the programme
   or intake that names the run): `notesAbout(reader, runId, uid)` and
@@ -8676,8 +8700,16 @@ reader its own gate mints:
   admin alone.
 - `forAdmin(user)`: `suggestedForCommittee(reader)`, the open suggestions
   across every course.
-- `forReportWriter(db, uid, gated, session)`: `ownEarlierNotes(writer, runId,
-  uid)`, the writer's own earlier notes and nobody else's.
+- `forReportWriter(db, user, groupId, sessionKey)`: the signed-in writer,
+  through the report's own gate asked inside it, minted for their own uid:
+  `ownEarlierNotes(writer, runId, uid)`, their own earlier notes and nobody
+  else's.
+
+Each note it hands on carries its group's name and when its session starts
+(`sessionPlacesOf`, the reports page's own), and its writer's name, or "A
+former facilitator" once the writer's account is gone. A second note carries
+who wrote the notes it counts. Each report on the programme's reports page has
+an anchor of its own (`reportAnchorId`), for a link to that one report.
 
 The programme's reports page (lead and admins) draws a report in two parts
 with each note as "Name: Hadn’t done the reading, Stood out" and its note,
@@ -8700,6 +8732,9 @@ questions' picks only.
 Deleting an account takes the person's mention out of every report, and
 their lines out of `spokenTo` and `committeeSettled` (written whole inside
 the report's own transaction, so no uid is read as a dotted path);
-`forCommittee` and `aboutUids` are worked out again. The staff named inside
-those lines and in `followUp` stay, as ids. A report the account wrote stays,
-in two parts, with no writer, as any report does.
+`forCommittee`, `aboutUids` and `staffUids` are worked out again. Deleting the
+account of a member of staff named inside a line (found by `staffUids`) makes
+that `byUid` or `doneByUid` null and keeps the line with its time and its
+`how`, as who pressed is cleared elsewhere. A report the account wrote and
+sent stays, in two parts, with no writer, as any report does; part one it
+never sent, which nobody else could read, is deleted with the account.
