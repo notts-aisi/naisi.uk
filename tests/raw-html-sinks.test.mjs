@@ -165,10 +165,10 @@ const SINKS = [
     proof: ['sandbox="allow-same-origin"'],
   },
   {
-    file: "src/features/applications/groups/PublishGroups.tsx",
+    file: "src/features/applications/groups/PublishLetter.tsx",
     names: { srcDoc: 1 },
     kind: "frame",
-    draws: "a whole email as the server renders it, for the groups email's sample",
+    draws: "a whole email as the server renders it, for the groups email's sample on Publish's page and in an intake's Send groups dialog",
     safe: "a frame whose sandbox runs no script; the email's rich text passed through the cleaner when it was rendered",
     proof: ['sandbox="allow-same-origin"'],
   },

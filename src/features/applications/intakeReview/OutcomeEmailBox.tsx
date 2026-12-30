@@ -36,13 +36,16 @@ export default function OutcomeEmailBox({ email, heading, clipped = false }: { e
       <strong>{email.subject}</strong>
       {email.greeting ? <span>{email.greeting}</span> : null}
       <span>{email.first}</span>
-      {offer ? (
+      {offer?.promise ? (
         <span>
           {offer.promise.before}
           <strong>{offer.promise.day}</strong>
           {offer.promise.after}
         </span>
       ) : null}
+      {offer?.box
+        ? offer.box.map((line, at) => (at === 0 ? <strong key={at}>{line}</strong> : <span key={at}>{line}</span>))
+        : null}
       {open ? (
         <>
           {email.paragraphs.map((text, at) => (

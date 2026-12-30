@@ -297,6 +297,17 @@ describe("2. every other writer of a place's group", () => {
       changesGroup: false,
       why: "Publish writes the group it told somebody about beside its stamp, and never moves anybody",
     },
+    // ADDED (December 2026), with asking for a different group.
+    "lib/applications/intakes/decide/groupAsks.ts": {
+      changesGroup: false,
+      why: "a move to a group somebody asked for changes the group through the move writer (moveFromWeek), which keeps the record; beside it this writes only the group its own email told them about, with its told stamp, once that email is told",
+    },
+    // ADDED (December 2026), with the offer that names a group. CHANGED ON PURPOSE: the seat's one writer moved here
+    // from replyStore.ts, so the yes and an ask for a different group sent from the offer make it alike.
+    "lib/applications/intakes/apply/groupAskStore.ts": {
+      changesGroup: false,
+      why: "a person's own answer to a place that named a group (their yes, or their ask for a different group sent from the offer) makes their first seat through the one writer of a first placement, born told with the group the offer named beside its stamp; it never moves anybody (a seat that exists is left as it is)",
+    },
     // ADDED (December 2026), with a place given by hand.
     "lib/applications/intakes/byHand/add.ts": {
       changesGroup: false,

@@ -154,6 +154,14 @@ export type DrawGate =
   | { ok: false };
 
 /**
+ * Whether the draw's reader is staff of the intake, named everybody placed in the group (`placementIsNamedTo`): an
+ * admin, or the programme's lead who does not facilitate the group, as the register asks it.
+ */
+export function drawStaff(gate: Extract<DrawGate, { ok: true }>): boolean {
+  return gate.isAdmin || gate.leadOf !== null;
+}
+
+/**
  * The draw's gate, for the draw page and its route alike: a live facilitator
  * of this group (the group not archived, the account standing), the lead of
  * the programme that names the group's run, or an admin. Nobody else: not
@@ -264,7 +272,8 @@ export async function readDrawRoster(
   db: Firestore,
   runId: string,
   group: CourseGroupDoc,
-  viewer: { isAdmin: boolean },
+  /** `staff`: an admin, or the lead of the programme naming the run who does not facilitate the group (`drawStaff`). */
+  viewer: { isAdmin: boolean; staff?: boolean },
   now: Date,
 ): Promise<DrawRoster | null> {
   const records = await readRunRecords(db, runId);
@@ -278,7 +287,7 @@ export async function readDrawRoster(
  * Overview): the pathways and cases page's people, which the group page's card
  * counts too, for every reader either admits.
  */
-export function drawRosterOf(records: RunRecords, group: CourseGroupDoc, viewer: { isAdmin: boolean }, now: Date, perCourse = false): DrawRoster {
+export function drawRosterOf(records: RunRecords, group: CourseGroupDoc, viewer: { isAdmin: boolean; staff?: boolean }, now: Date, perCourse = false): DrawRoster {
   // The run's close for work, by the kind of course it is (`workCloseOf`): none on a course of a per-course term.
   const { closesAt } = workCloseOf(records.run, records.groups, perCourse);
   const withGroup = records.groups.some((candidate) => candidate.id === group.id)
@@ -297,7 +306,7 @@ export async function readDrawPeople(
   db: Firestore,
   runId: string,
   group: CourseGroupDoc,
-  viewer: { isAdmin: boolean },
+  viewer: { isAdmin: boolean; staff?: boolean },
   now: Date,
 ): Promise<DrawPerson[] | null> {
   return (await readDrawRoster(db, runId, group, viewer, now))?.people ?? null;

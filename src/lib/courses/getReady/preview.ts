@@ -6,6 +6,8 @@
  * address is in it: names, ids, the subject and the email's own body.
  */
 
+import type { GroupEmailKind } from "@/lib/courses/sendGroups/choose";
+
 /** One email as the page shows it: who it is to, the envelope, and its body. */
 export type PreviewEmail = {
   /** The name it is to. */
@@ -55,4 +57,12 @@ export type PublishPreview = {
   notesNeeded: string[];
   /** Why an email cannot be written, a sentence each: the plan's own refusals. */
   refusals: string[];
+  /**
+   * ON A RUN AN INTAKE NAMES, each kind of email that tells people their
+   * group a press would send, in the order it first sends one: who gets it,
+   * each once, and the first one drawn from its own sender (null for the
+   * group email that takes an answer while no day to answer by was handed
+   * over). Absent on every other run.
+   */
+  kinds?: { kind: GroupEmailKind; names: { uid: string; name: string }[]; email: PreviewEmail | null }[];
 };

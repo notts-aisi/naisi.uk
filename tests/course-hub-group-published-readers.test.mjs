@@ -52,6 +52,18 @@
  * update's email, "Week N is open" and the reminders before a session) each
  * ask `placementIsTold`.
  *
+ * WHO IS NAMED (`NAMING` below). A told seat whose owner was asked to accept
+ * their group and has not is named to staff of the intake alone (an admin, or
+ * its lead): never to the group's facilitators, co-facilitators, somebody
+ * given one of its sessions or its other members, by a page or by an email.
+ * One function says it, `placementIsNamedTo` (and, for a group somebody has
+ * left, `placementWasNamedIn`, made of it). Every reader that shows somebody
+ * a placement says which way it goes: it asks the rule, as many times as its
+ * entry says; it shows the caller their own seat alone; it is staff's alone,
+ * with the gate; it reaches a group that never holds an asked seat; or it
+ * names one person's own group beside their name on a screen that is not the
+ * group's. A file that asks the rule and is not listed fails.
+ *
  * WHAT THE READERS THEN DO is executed in
  * `tests/course-hub-group-published-{member,facilitator,mail}.test.mjs` and
  * `tests/course-notice-reach.test.mjs`.
@@ -224,6 +236,16 @@ const READERS = {
       "the card under a request for a place at an event, for the people organising it: a place names its group only " +
       "where the placement may be shown to the person looking, so anybody but an admin reads a seat nobody has told as " +
       "not in a group yet",
+  },
+  "lib/messages/sent.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "Messages' Sent, for a reader who is not staff of the course: the seats behind a message to a group are read at " +
+      "their ids only to leave out of its names somebody asked to accept their group, told or not (taking somebody off " +
+      "deletes the told stamp and keeps the day of somebody asked who never accepted, so such a seat is untold and still " +
+      "unnamed); it asks whether a seat is told only to count somebody still asked, so an untold seat is never counted, " +
+      "and nothing about any seat is shown but a count",
   },
   "lib/courses/termRoomsEmail/send.ts": {
     kind: "told",
@@ -489,7 +511,33 @@ const READERS = {
     why:
       "a person's answer to what they were sent, for an intake of a per-course term: it reads the caller's own seat only " +
       "to refuse somebody already in a group, and asks whether Publish has told them, so a seat nobody has told them " +
-      "about is answered in words that say nothing of a group, and no placement is shown to anybody",
+      "about is answered in words that say nothing of a group, and no placement is shown to anybody. A told seat asked " +
+      "to accept its group and not yet answered is ended by their own decline, which emails nobody, and whom the group's facilitators were never named (placementIsNamedTo), so nobody left to them",
+  },
+  "lib/applications/intakes/apply/groupAnswerStore.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "a person accepting their group: it reads the caller's own seat only, by their uid, and asks whether Send groups " +
+      "has told them, so a seat nobody has told is answered as nothing to answer yet, and it shows nobody a placement",
+  },
+  "lib/applications/intakes/decide/groupAsks.ts": {
+    kind: "staff",
+    proof: ["if (!groupAskIsOpen(ask, askSeatOf(facts.place))) return refuse(409, A.DECIDE_REFUSAL.notOpen);"],
+    why:
+      "deciding an ask for a different group, for an admin or the intake's lead alone (asked first): the person's seat is " +
+      "read through the staff move's own reader, which refuses a seat nobody has told, and a move is made only while the " +
+      "ask is open, so a seat Send groups has not told is never moved here",
+  },
+  "lib/applications/intakes/apply/groupAskStore.ts": {
+    kind: "told",
+    asks: 2,
+    derived: { groupAnswerAsked: 1 },
+    why:
+      "asking for a different group: it reads the caller's own seat only, by their uid, and asks whether Send groups has " +
+      "told them (through the one rule of who is asked about their group), so a seat nobody has told can ask nothing; it " +
+      "shows nobody a placement; whether an ask is open asks whether the seat is still asked about its group " +
+      "(groupAnswerAsked, once, in askSeatOf), which every other reader of an ask borrows",
   },
   "lib/courses/placeOnRun.ts": {
     kind: "told",
@@ -561,6 +609,26 @@ const READERS = {
       "(lib/applications/intake/secondPlace.ts), which is an admin's alone and asks canRunTerm first: it names no group " +
       "and shows nobody a placement",
   },
+  "lib/applications/intakes/decide/groupRemind.ts": {
+    kind: "told",
+    asks: 2,
+    derived: { movedSinceTold: 2 },
+    why:
+      "chasing a group answer, for an intake's deciders alone (an admin or its lead, asked first): it reads the seats of " +
+      "people who said yes to their offer, by id, and asks whether Send groups has told each, since only a told seat asked " +
+      "by a day and not answered waits, and whether each was moved since (movedSinceTold: such a seat is not reminded about a " +
+      "group nobody has told them of); it emails the person their own group email again, or its test to the presser, and shows " +
+      "nobody else a placement",
+  },
+  "lib/applications/intakes/decide/offers.ts": {
+    kind: "told",
+    asks: 1,
+    derived: { groupAnswerAsked: 1 },
+    why:
+      "the Offers view's Group pill, for an intake's deciders alone (an admin or its lead, a view-as session refused " +
+      "first): the seat of each person holding a place, read by id, names their group only once Publish has told them " +
+      "it, with whether they were asked to accept it and have not; an untold seat names no group",
+  },
   "lib/applications/intakes/placing/load.ts": {
     kind: "staff",
     proof: ['if (seat.runId !== other.runId || seat.uid !== uid || seat.role !== "learner" || enrolmentHasLeft(seat.status) || !seat.groupId) continue;'],
@@ -622,7 +690,8 @@ const READERS = {
     why:
       "Approving a week of a request to be excused, for admins alone: the person's seat is read by its address only " +
       "to check they still hold an active learner's place in the request's group before a line is written; it shows " +
-      "no member a placement and names nobody to a facilitator",
+      "no member a placement, and its email to the group's facilitators names the person only where the one rule " +
+      "names them to those facilitators (`placementIsNamedTo`)",
   },
   "lib/courses/visitRequest/page.ts": {
     kind: "staff",
@@ -725,20 +794,22 @@ const READERS = {
   "lib/courses/allocationPublish.ts": {
     kind: "board",
     proof: [
-      "if (input.adminOnly) return { ...empty, adminOnly: true };",
+      // A run an intake names whose placing board the caller cannot read is answered as a row the caller is not served.
+      "if (input.adminOnly || input.intake === \"unreadable\") return { ...empty, adminOnly: true };",
       "return group && !told(row.uid) ? [{ row, group }] : [];",
-      "if (!group || !seat || !movedSinceTold(seat) || gaveBack(row.uid)) return [];",
+      // On a run an intake names, nobody seated before they answered their offer is written either, until they say yes.
+      "if (!group || !seat || !movedSinceTold(seat) || gaveBack(row.uid) || waitsForTheirYes(row.uid)) return [];",
       "const size = toldBefore + (writesIn.get(group.id) ?? 0);",
     ],
     told: 1,
-    derived: { groupToldAbout: 1, movedSinceTold: 1 },
+    derived: { groupToldAbout: 1, movedSinceTold: 1, groupAnswerAsked: 2 },
     why:
       "Publish's plan, read behind the board's gate by the board's count, \"Send a test to me\" and Publish, and an admin's " +
       "alone on a run the form fills: it reads each seat Publish has not told to write its owner's first email, and never " +
       "writes that email to a told seat; a told seat moved since it was told is written \"You’ve moved\" instead, a press " +
       "sending them to them and a test, the first of each only, to the presser alone; its facilitators' email counts only " +
-      "the people in the group told by the end of the press, never an untold seat; and its answers name only the people " +
-      "it cannot write to",
+      "the people in the group told by the end of the press, never an untold seat; on a run an intake names it writes " +
+      "nothing to a seat whose owner has not answered their offer yet; and its answers name only the people it cannot write to",
   },
   "lib/courses/coursework/gather.ts": {
     kind: "staff",
@@ -1060,17 +1131,114 @@ const READERS = {
     proof: ['byRunId("courseEnrolments")'],
     why: "destroying a run counts and deletes its rows, wherever they came from",
   },
+  "lib/applications/intakes/placing/openOfferSeats.ts": {
+    kind: "writer",
+    proof: [
+      'db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid))',
+      'if (seat.role === "learner" && seat.status === "active" && seat.groupId) out.set(seat.uid, seat.groupId);',
+    ],
+    why:
+      "the seats of the people holding an open offer that names a group, read at their ids only to count such an offer " +
+      "nowhere once staff have seated its person in another group (the placing board's own rule), told or not, since an " +
+      "untold seat still holds its place; it answers group ids by uid to the counters of places and shows nobody anything",
+  },
 };
+
+/**
+ * WHO IS NAMED: what each reader does about a seat asked to accept its group
+ * that has not (`placementIsNamedTo`). Every `shown` entry above is here, and
+ * every file that asks the rule.
+ *
+ *  - `asks`: how many times it asks `placementIsNamedTo` (and `was`, how many
+ *    times `placementWasNamedIn`), each about whether the reader is staff.
+ *  - `own`: it shows the caller their own seat alone.
+ *  - `staff`: it names people to an admin or the programme's lead alone;
+ *    `proof` is the gate.
+ *  - `never`: the people it names are never asked to accept a group.
+ *  - `beside`: it names one person's own group beside their name on a screen
+ *    that is not the group's (an event's organisers, the intake's deciders),
+ *    never the group's people to anybody.
+ */
+const NAMING = {
+  "app/api/courses/me/route.ts": { own: "the member hub: the caller's own seats" },
+  "features/courses/runAccess.ts": { own: "the gate of the caller's own run pages: their own seat opens them" },
+  "app/api/courses/runs/[runId]/overview/route.ts": { own: "the run home: the caller's own seat and their group's card, which names its facilitators, never its members" },
+  "app/api/courses/groups/[groupId]/roster/route.ts": {
+    asks: 1,
+    why: "the group's names, to its members and facilitators: never somebody who has not accepted the group, but to themselves; its facilitators are told how many (`notAnsweredYet`), which the group email's and room notice's buttons count",
+  },
+  "lib/courses/pitching/people.ts": { never: "pitching week is an incubator's, whose people Send groups never asks to accept a group (`groupEmailFor`)" },
+  "lib/courses/coursework/load.ts": { staff: ["const outcome = await loadHubProgrammeRun(db, actor, roundId, programmeId);"], why: "the Coursework tab, behind the programme's own door: the lead and admins" },
+  "lib/courses/personPage/load.ts": {
+    via: ["ownerFactsFromSeat(uid, seat, liveGroups, facts)", "attendanceFacts(records, uid, { isAdmin: false, role: \"member\" }, now, groupId)"],
+    why: "a facilitator's cut of one person's page refuses somebody whose work the one gate keeps from them (writtenAnswers/access.ts) and reads their row of the grid (programmeAttendance.ts), both of which ask the rule; the team's page is the lead's and admins'",
+  },
+  "lib/courses/coursework/readingLoad.ts": { asks: 1, why: "whose weeks a reader may open in a group: never somebody who has not accepted it, but for the lead and admins" },
+  "lib/courses/updates/readers.ts": { own: "who reads a run's updates: the caller's own seat" },
+  "lib/names/load.ts": { beside: "a committee screen's tell-apart line: one person's own programme and group, beside their name, for an event's organisers and the intake's deciders" },
+  "lib/events/requestCard.ts": { beside: "the card under one person's own request for an event: their own group, for the event's organisers" },
+  "lib/courses/registerAccess.ts": {
+    asks: 1,
+    was: 1,
+    why: "the register's rows, its notes and what a write may mark: never somebody who has not accepted the group, for anybody but the lead and admins, and a row for the weeks somebody was in it only where they were named in it, an acceptance of another group read against when they left this one (`leftGroupAt`: the week their record says, dated by the run)",
+  },
+  "lib/courses/programmeAttendance.ts": {
+    asks: 1,
+    why: "the one lister behind the facilitators' group page and Home, the register's leavers, the group's attendance, the draw and search: never somebody who has not accepted the group, counted instead (`notAnsweredYet`), for anybody the caller does not say is staff",
+  },
+  "app/api/courses/groups/[groupId]/exercises/route.ts": { asks: 1, why: "the facilitator's review queue: never somebody who has not accepted the group, but for an admin, counted instead (`notAnsweredYet`), a number naming nobody" },
+  "app/api/courses/exercise-responses/[responseId]/review/route.ts": { asks: 1, why: "a facilitator acts on the work of somebody in their group: never somebody who has not accepted it" },
+  "app/api/courses/groups/[groupId]/email/route.ts": { reaches: "the group email reaches everybody told, asked or not, and its answer counts, naming nobody: the composer's button counts them through the roster's `sendsTo`, so it says how many it emails" },
+  "app/api/courses/groups/[groupId]/notice/route.ts": { reaches: "a room notice reaches everybody told, asked or not, and its answer counts, naming nobody, so somebody who may still come hears of the room; its button counts them as the group email's does" },
+  "app/api/courses/runs/[runId]/comments/route.ts": { own: "the run's comments: the caller's own seat opens them" },
+  "app/api/courses/runs/[runId]/my-exercises/route.ts": { own: "the caller's own answers" },
+  "app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route.ts": { own: "the caller answers an exercise" },
+  "app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route.ts": { own: "the caller picks a pack or marks their talk ready" },
+  "lib/courses/weekWork/own.ts": { own: "who takes part in their own week" },
+  "app/api/courses/runs/[runId]/reflections/[promptId]/route.ts": { own: "the caller's own reflection box" },
+  "app/api/courses/runs/[runId]/fill-in-boxes/[boxId]/route.ts": { own: "the caller's own fill-in box" },
+  "lib/courses/fillInBoxes/access.ts": { asks: 1, why: "who reads a fellow's fill-in boxes: the group's facilitators never read somebody who has not accepted it" },
+  "lib/courses/predictions/taker.ts": { own: "the caller's own predictions card" },
+  "app/api/courses/runs/[runId]/written-answers/[answerId]/route.ts": { own: "the caller's own written answer" },
+  "lib/courses/writtenAnswers/access.ts": { asks: 1, why: "whose work a reviewer may read: somebody who has not accepted their group is the lead's and admins' alone" },
+  "lib/courses/writtenAnswers/queue.ts": { asks: 1, why: "the review queue's written answers: never somebody who has not accepted their group, but for the lead and admins" },
+  "lib/courses/writtenAnswers/reviewPage.ts": { asks: 1, why: "This week's work's written answer column: as the queue" },
+  "app/api/courses/runs/[runId]/sync-tasks/route.ts": { own: "the caller's own weekly cards" },
+  "app/api/courses/runs/[runId]/enrol/route.ts": { own: "the caller's own row" },
+  "lib/courses/leaveRun.ts": { own: "the caller's own leave, whose email goes to them alone" },
+  "lib/courses/facilitatorWeek/readers.ts": { asks: 1, why: "the facilitator's This week's work: no visitor who has not accepted their group" },
+  "lib/courses/visit/reading.ts": { asks: 1, why: "a host group's facilitator reads a visitor's week: never one who has not accepted their group" },
+  "lib/courses/teamAsk/places.ts": { own: "the caller's own places, and every place for an admin" },
+  "lib/messages/sent.ts": {
+    asks: 1,
+    was: 1,
+    why: "Messages' Sent names nobody who has not accepted the group a message was for to anybody but an admin or the course's lead, counted instead in the group's own line (`notAnsweredYetLine`), and nobody who accepted another group only after leaving it or by the move out of it to the group they asked for",
+  },
+  "lib/audience/load.ts": { asks: 1, why: "a group's tag in the message picker reaches and counts somebody who has not accepted the group and names them only to the lead and admins (`asked`: See who says how many, never who)" },
+  "lib/courses/pushEmail.ts": { asks: 1, why: "the register's count of the people its push emails about the next week says how many of them are not its rows, for anybody but the lead and admins, and names nobody" },
+  "lib/courses/groupPage/load.ts": { asks: 1, why: "the facilitator's cut of a group's page counts nobody who has not accepted the group" },
+  "app/api/courses/groups/[groupId]/remind/route.ts": { asks: 1, why: "Remind previews, counts and reaches nobody who has not accepted the group, but for the lead and admins" },
+  "lib/courses/allocationPublish.ts": { asks: 0, was: 1, why: "Send groups' \"no longer in your group\" email names nobody to a group they were never named in: never accepted, accepted by the move out of it, told from its ask, or accepted another group only after they left it; decided once, on the press that tells them they moved, and a retry of a failed email never asks again; \"Who has joined\" waits for their yes (`groupAnswerAsked`)" },
+  "lib/courses/staffMove/plan.ts": { asks: 1, why: "a staff move's emails: both groups are told only of somebody named to them, asked of the seat before the move, which a staff move gives no acceptance" },
+  "lib/courses/visit/plan.ts": { asks: 1, why: "a visit's emails, and the visits Remove and a session called off end: no group's facilitators are told of somebody who has not accepted their group" },
+  "lib/courses/joiningOnline/seat.ts": { asks: 1, why: "joining online tells the group's facilitators of nobody who has not accepted the group" },
+  "lib/courses/excused/decide.ts": { asks: 1, why: "approving a week excused tells the group's facilitators of nobody who has not accepted the group" },
+  "lib/courses/excused/page.ts": { asks: 1, why: "the page says the approval tells the facilitators only where it does" },
+};
+const NAMED = /\bplacementIsNamedTo\s*\(/g;
+const WAS_NAMED = /\bplacementWasNamedIn\s*\(/g;
 
 const KINDS = ["shown", "told", "board", "staff", "writer"];
 const SHOWN = /\bplacementIsShownTo\s*\(/g;
 const TOLD = /\bplacementIsTold\s*\(/g;
 
 /**
- * The two questions made of `placementIsTold`, beside it in the rule's home:
- * every call of either outside it is counted on its file's entry (`derived`).
+ * The questions made of `placementIsTold`, beside it in the rule's home:
+ * every call of one outside it is counted on its file's entry (`derived`).
+ * `groupAnswerAsked` (a told seat asked to accept its group and not yet
+ * answered) joined with the group email that takes an answer.
  */
-const DERIVED = ["groupToldAbout", "movedSinceTold"];
+const DERIVED = ["groupToldAbout", "movedSinceTold", "groupAnswerAsked"];
 const callsOf = (code, name) => [...code.matchAll(new RegExp(`\\b${name}\\s*\\(`, "g"))].length;
 const importsFromRule = (code, name) =>
   new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*"@/lib/firestore/courseEnrolments"`).test(code);
@@ -1209,10 +1377,70 @@ describe("every reader of placements says what it does about a placement Publish
         // of that week (`forWeek`).
         assert.match(
           args,
-          /,\s*\{\s*isAdmin\s*:\s*gated\.isAdmin\s*(?:,\s*role\s*:\s*(?:actor|gated)\.role\s*)?\}\s*(?:,\s*(?:session\.)?weekNumber\s*)?$/,
-          `${file} calls it without the caller's role`,
+          /,\s*\{\s*isAdmin\s*:\s*gated\.isAdmin\s*,\s*staff\s*:\s*gated\.isAdmin(?:\s*\|\|\s*gated\.leadsProgramme)?\s*(?:,\s*role\s*:\s*(?:actor|gated)\.role\s*)?\}\s*(?:,\s*(?:session\.)?weekNumber\s*)?$/,
+          `${file} calls it without the caller's role, or without saying whether they are staff of the intake (\`placementIsNamedTo\`)`,
         );
       }
+    }
+  });
+
+  test("every reader that shows a placement says who it names, and every file that asks who is named is one", () => {
+    const shownFiles = Object.entries(READERS).filter(([, entry]) => entry.kind === "shown").map(([file]) => file);
+    assert.deepEqual(shownFiles.filter((file) => !Object.hasOwn(NAMING, file)), [], "These show a placement and do not say who they name.");
+    assert.deepEqual(Object.keys(NAMING).filter((file) => !Object.hasOwn(READERS, file)), [], "NAMING lists a file that reads no placement.");
+    const asking = files
+      .filter((file) => [...codeOf(file).matchAll(NAMED)].length + [...codeOf(file).matchAll(WAS_NAMED)].length > 0)
+      .map(inSrc)
+      .filter((file) => file !== RULE_HOME)
+      .sort();
+    assert.deepEqual(asking, Object.entries(NAMING).filter(([, entry]) => entry.asks !== undefined).map(([file]) => file).sort());
+    for (const [file, entry] of Object.entries(NAMING)) {
+      const ways = ["asks", "own", "staff", "never", "beside", "reaches", "via"].filter((way) => entry[way] !== undefined);
+      assert.equal(ways.length, 1, `${file} says one way it goes`);
+      const code = codeOf(join(SRC, ...file.split("/")));
+      if (entry.asks !== undefined) {
+        assert.ok(typeof entry.why === "string" && entry.why.length >= 40, `${file}: a reason`);
+        assert.equal([...code.matchAll(NAMED)].length, entry.asks, `${file} asks placementIsNamedTo a number of times its entry does not say`);
+        assert.equal([...code.matchAll(WAS_NAMED)].length, entry.was ?? 0, `${file} asks placementWasNamedIn a number of times its entry does not say`);
+        // Each time, about whether the reader is staff of the intake.
+        assert.equal(
+          [...code.matchAll(/\bplacementIsNamedTo\s*\(\s*[\w.]+\s*,\s*\{\s*staff(?:\s*:\s*[^}]+)?\s*\}\s*\)/g)].length,
+          entry.asks,
+          `${file} asks placementIsNamedTo without saying whether the reader is staff`,
+        );
+        if (entry.asks + (entry.was ?? 0) > 0) {
+          assert.match(code, /import\s*\{[^}]*\bplacement(?:IsNamedTo|WasNamedIn)\b[^}]*\}\s*from\s*"@\/lib\/firestore\/courseEnrolments"/, `${file} asks a rule of its own`);
+        }
+      } else if (entry.staff !== undefined || entry.via !== undefined) {
+        for (const literal of entry.staff ?? entry.via) assert.ok(code.includes(literal), `${file}: its reason is about \`${literal}\`, which it no longer contains`);
+      } else {
+        const why = entry[ways[0]];
+        assert.ok(typeof why === "string" && why.length >= 20, `${file}: a reason`);
+      }
+    }
+  });
+
+  test("who is named is one rule: an asked seat that has not accepted is named to staff alone, and a group left unless accepted by the move out of it", () => {
+    const code = codeOf(join(SRC, ...RULE_HOME.split("/")));
+    assert.match(
+      code,
+      /export function placementIsNamedTo\([\s\S]*?\{\s*return viewer\.staff \|\| enrolment\.groupReplyBy === undefined \|\| enrolment\.groupAcceptedAt !== undefined;\s*\}/,
+    );
+    assert.match(
+      code,
+      // CHANGED ON PURPOSE (twice): an acceptance of another group names them in a group they left only if made before
+      // they left it, and when they left it is worked out here (`leftGroupAt`), never by a caller: the week their
+      // record says, else the told moment while the group told about is that group; when the seat cannot say, never.
+      /export function placementWasNamedIn\([\s\S]*?\{\s*if \(!placementIsNamedTo\(enrolment, \{ staff: false \}\)\) return false;\s*if \(enrolment\.groupId === fromGroupId\) return true;\s*if \(settledOutOf === fromGroupId\) return false;\s*const accepted = enrolment\.groupAcceptedGroupId;\s*if \(enrolment\.groupReplyBy === undefined \|\| accepted === undefined \|\| accepted === fromGroupId\) return true;\s*const leftAt = leftGroupAt\(enrolment, fromGroupId, run\);\s*return leftAt !== null && enrolment\.groupAcceptedAt !== undefined && enrolment\.groupAcceptedAt\.getTime\(\) < leftAt\.getTime\(\);\s*\}/,
+    );
+    // When they left: the record of weeks first, dated by the run; else the told moment, while told about that group.
+    const left = /export function leftGroupAt\([\s\S]*?\n\}/.exec(code)?.[0] ?? "";
+    for (const clause of [
+      "groupForWeek(enrolment, week) === groupId",
+      "weekOpensOn(run, lastIn + 1)",
+      "placementIsTold(enrolment) && enrolment.allocatedEmailAt instanceof Date && groupToldAbout(enrolment) === groupId",
+    ]) {
+      assert.ok(left.includes(clause), `leftGroupAt no longer asks ${clause}`);
     }
   });
 

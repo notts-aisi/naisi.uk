@@ -805,6 +805,7 @@ const ADDRESSERS = {
   "app/api/courses/groups/[groupId]/shared-notes/[noteId]/route.ts": "deletes a note for the person who wrote it",
   "lib/firestore/courseDeletion.ts": "destroying the run counts the notes and drains them",
   "lib/courses/weekPlanEdit/kept.ts": "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them",
+  "lib/courses/sendGroups/remove.ts": "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it",
   "lib/firestore/accountDeletion.ts": "deleting an account deletes the notes it wrote",
 };
 const READER_CALLERS = {

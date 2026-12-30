@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { listForms, listTermsForHub, programmeNaming } from "@/lib/applications/handover/run";
 import { namingProgrammeIn } from "@/lib/courses/programmeLead";
+import { own } from "../../keys";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "../collections";
 import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
 
@@ -18,18 +19,21 @@ import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
  * (`namingProgrammeIn`: one programme on any term of either kind, or nobody),
  * from every term (`listTermsForHub`, one equality on one field for each
  * kind). A run no term names, and a run two programmes name, is no intake's.
+ * With the two ids comes the intake's own name, as its offer email says it
+ * ("You’re in: {course}, {term}"), from the same read.
  */
-export async function intakeNamingRun(db: Firestore, runId: string): Promise<{ termId: string; intakeId: string } | null> {
+export async function intakeNamingRun(db: Firestore, runId: string): Promise<{ termId: string; intakeId: string; name: string } | null> {
   if (!runId) return null;
   return intakeNamingIn(await listTermsForHub(db), runId);
 }
 
 /** The intake of a per-course term that names the run, among terms read already; null for any other run. */
-function intakeNamingIn(terms: Awaited<ReturnType<typeof listTermsForHub>>, runId: string): { termId: string; intakeId: string } | null {
+function intakeNamingIn(terms: Awaited<ReturnType<typeof listTermsForHub>>, runId: string): { termId: string; intakeId: string; name: string } | null {
   const naming = namingProgrammeIn(terms, runId);
   if (!naming) return null;
   const term = terms.find((each) => each.round.id === naming.roundId);
-  return term !== undefined && isPerCourseReading(term) ? { termId: naming.roundId, intakeId: naming.programmeId } : null;
+  if (term === undefined || !isPerCourseReading(term)) return null;
+  return { termId: naming.roundId, intakeId: naming.programmeId, name: own(term.programmes, naming.programmeId)?.name.trim() ?? "" };
 }
 
 /** Whether an intake of a per-course term names this run (`intakeNamingRun`). */

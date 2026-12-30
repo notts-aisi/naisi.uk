@@ -1,6 +1,6 @@
 import "server-only";
 import { isId } from "../../keys";
-import { readMeeting, readReplyBy, type ResultMeeting } from "../apply/outcome";
+import { readMeeting, readOfferGroup, readReplyBy, type OfferGroup, type ResultMeeting } from "../apply/outcome";
 import { parseIntakeApplicationId } from "../collections";
 
 /**
@@ -84,6 +84,8 @@ export type DecisionSend = {
   withdrawal: { reason: string; message: string } | null;
   /** A place sent as a second place in the term (an admin's, with their own message, naming no day). */
   second: boolean;
+  /** A place that named a group: the group as that send named it (`OfferGroup`), kept so it is sent again as it went. Null otherwise. */
+  group: OfferGroup | null;
 };
 
 /**
@@ -104,6 +106,11 @@ export type IntakeDecisionDoc = {
   message: string;
   bookingLink: string;
   suggestedIntake: SuggestedIntake | null;
+  /**
+   * The group a place is offered in, chosen with the decision (one of the intake's run's groups, by id), or null for a
+   * place that names none and for every other outcome. Copied onto the send that sends it (`DecisionSend.group`).
+   */
+  groupId: string | null;
   decidedByUid: string | null;
   decidedAt: Date | null;
   sentByUid: string | null;
@@ -179,6 +186,7 @@ function readSends(v: unknown): DecisionSend[] {
           ? { reason: str(raw.reason, DECISION_LIMITS.withdrawalReason), message: str(raw.message, DECISION_LIMITS.message) }
           : null,
       second: raw.second === true,
+      group: outcome === "accept" ? readOfferGroup(raw.group) : null,
     };
   });
 }
@@ -222,6 +230,7 @@ export function normaliseIntakeDecision(id: string, data: unknown): IntakeDecisi
     message: str(raw.message, DECISION_LIMITS.message),
     bookingLink: str(raw.bookingLink, DECISION_LIMITS.bookingLink),
     suggestedIntake: readSuggested(raw.suggestedIntake),
+    groupId: outcome === "accept" && isId(raw.groupId) ? raw.groupId : null,
     decidedByUid: uidOrNull(raw.decidedByUid),
     decidedAt: tsToDate(raw.decidedAt),
     sentByUid: uidOrNull(raw.sentByUid),

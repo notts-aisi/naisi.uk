@@ -2,6 +2,9 @@ import "server-only";
 import type { DocumentReference, DocumentSnapshot, Firestore, Query, QuerySnapshot, Transaction } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
 import { isInTerm } from "@/lib/applications/decisions";
+import { INTAKE_APPLICATIONS_COLLECTION } from "@/lib/applications/intakes/collections";
+import { normaliseIntakeApplication } from "@/lib/applications/intakes/apply/normalise";
+import { openOfferGroupOf } from "@/lib/applications/intakes/placing/size";
 import { normaliseApplication } from "@/lib/applications/normalise";
 import { standingOf } from "@/lib/applications/status/standing";
 import { APPLICATIONS_COLLECTION } from "@/lib/firestore/admissionApplications";
@@ -30,6 +33,20 @@ export function freedOffersIn(snap: QuerySnapshot, groupId: string): number {
     .map((doc) => normaliseApplication(doc.id, doc.data()))
     .filter((application) => application !== null && application.freedPlace?.groupId === groupId)
     .filter((application) => application !== null && isInTerm(application) && standingOf(application).kind === "invitation").length;
+}
+
+/**
+ * THE PLACES OFFERED THAT NAME THE GROUP AND ARE NOT ANSWERED YET, on a course's own intake: the intake applications
+ * whose result names it (one equality on `result.group.id`, the caller's query), each counted by the one function
+ * that says an offer still holds one of a group's places (`openOfferGroupOf`). Archiving waits on these: closing the
+ * group would leave each of them an offer of a group that no longer meets. `seatedIn` is each person's group on the
+ * run, from the places the caller read: an offer whose person staff have since seated in another group is not one.
+ */
+export function openOffersIn(snap: QuerySnapshot, groupId: string, seatedIn: ReadonlyMap<string, string> = new Map()): number {
+  return snap.docs.filter((doc) => {
+    const application = normaliseIntakeApplication(doc.id, doc.data());
+    return application !== null && openOfferGroupOf(application, seatedIn.get(application.uid) ?? null) === groupId;
+  }).length;
 }
 
 /** The query `freedOffersIn` counts: the applications a freed place in this group's name was offered on. */
@@ -80,16 +97,19 @@ export async function readGroupArchiveFacts(
       registers: new Map(),
       covers: new Map(),
       freedOffers: 0,
+      openOffers: 0,
       names: new Map(),
     };
   }
-  const [runSnap, groupsSnap, placesSnap, offersSnap, naming] = await Promise.all([
+  const [runSnap, groupsSnap, placesSnap, offersSnap, offeredSnap, naming] = await Promise.all([
     get(db.collection("courseRuns").doc(runId)),
     list(db.collection("courseGroups").where("runId", "==", runId)),
     list(db.collection("courseEnrolments").where("runId", "==", runId)),
     // The freed places offered in this group's name: one equality on a map
     // field, so no declared index.
     list(db.collection(APPLICATIONS_COLLECTION).where("freedPlace.groupId", "==", group.id)),
+    // The places offered on a course's own intake that name this group: one equality, so no declared index.
+    list(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("result.group.id", "==", group.id)),
     // Outside the transaction: the programme's name is said, never decided on.
     readNamingProgramme(db, runId).catch(() => null),
   ]);
@@ -103,6 +123,9 @@ export async function readGroupArchiveFacts(
   const places = placesSnap.docs
     .map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {}))
     .filter((place) => place.runId === runId);
+  // The seat wins: an offer whose person staff have since seated in another group of the run holds no place here.
+  const seatedIn = new Map(places.flatMap((place) => (place.role === "learner" && place.status === "active" && place.groupId ? [[place.uid, place.groupId] as const] : [])));
+  const openOffers = openOffersIn(offeredSnap, group.id, seatedIn);
 
   const registers = new Map<string, RegisterState>();
   const covers = new Map<string, RegisterCover>();
@@ -144,5 +167,5 @@ export async function readGroupArchiveFacts(
   }
   const programmeName = (naming?.shortName ?? "").trim() || (run?.courseTitle ?? "").trim();
 
-  return { group, run, destroying, programmeName, runGroups, places, registers, covers, freedOffers, names };
+  return { group, run, destroying, programmeName, runGroups, places, registers, covers, freedOffers, openOffers, names };
 }

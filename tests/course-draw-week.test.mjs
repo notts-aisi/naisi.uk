@@ -316,7 +316,8 @@ describe("2. one rule, asked by the draw page, its route and the group page's ca
     assert.match(overviewReads, /const toRead = pastHandOutToRead\(dates, now\);/);
     assert.match(readers, /const course = drawWeeksFrom\(\{ run, group, entries: await resolveWeekDocs\(db, run\.id, group\.id\), now \}\);/);
     assert.match(readers, /course\.rule\.toRead\.map\(/);
-    assert.match(overviewReads, /const \{ people \} = drawRosterOf\(records, group, viewer, now\);/);
+    // The Overview is the lead's and admins': staff of the intake, named everybody placed.
+    assert.match(overviewReads, /const \{ people \} = drawRosterOf\(records, group, \{ \.\.\.viewer, staff: true \}, now\);/);
     assert.match(overviewReads, /slipsWaitingOf\(\{ weeks: withDraws\(dates, states, people, now\), people, now \}\)/);
     // CHANGED ON PURPOSE: the roster reads the close by the kind of course (`perCourse`), the same reader otherwise.
     assert.match(readers, /if \(!records\) return null;\s*\/\/[^\n]*\n\s*return drawRosterOf\(records, group, viewer, now, await runNamedByIntake\(db, runId\)\);/);

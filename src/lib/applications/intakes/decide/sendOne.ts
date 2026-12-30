@@ -48,6 +48,9 @@ import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
 import { OUTCOME_KIND_LABEL, type OutcomeEmailKind } from "./words";
 import type { ResultMeeting } from "../apply/outcome";
 import { offerPromise, weekOneFirst, type OfferDays } from "../apply/offerDays";
+import type { OfferGroup } from "../apply/outcome";
+import { groupOfferDays, notMeeting, offerGroupNow, placesLeftWithThis, readLiveGroupIn } from "./offerGroup";
+import { seatsOfOpenOffers } from "../placing/openOfferSeats";
 import type { IntakeDecisionDoc } from "../review/decision";
 import type { Done, Refusal } from "./store";
 
@@ -79,7 +82,11 @@ import type { Done, Refusal } from "./store";
  *  - it is an accept and the person cannot be handed onto the intake's run;
  *  - it is an accept and the intake has no day for its groups to go out, or
  *    that day has gone in London: the offer promises it, so with none it
- *    says to set it and where (`../apply/offerDays.ts`);
+ *    says to set it and where (`../apply/offerDays.ts`). A place that NAMES A
+ *    GROUP (the decision's `groupId`, or "Offer and send now"'s) is never
+ *    asked this: it promises no day. It is refused instead when that group no
+ *    longer meets or has no first session its email can name, and it is
+ *    asked about its group's places as about the intake's (`./offerGroup.ts`);
  *  - it is an accept and the intake's week 1 is not set: the place's email
  *    says the day it starts, so it says to set it and where (`weekOneFirst`),
  *    a second place included, as the day groups go out is asked of one;
@@ -203,7 +210,7 @@ export async function sendDecision(
   termId: string,
   intakeId: string,
   uid: string,
-  input: { message: string; confirmOverPlaces?: boolean; offerNow?: boolean },
+  input: { message: string; confirmOverPlaces?: boolean; offerNow?: boolean; groupId?: string | null },
   now: Date = new Date(),
 ): Promise<Done<SentDecision> | SendRefusal> {
   if (!isIdPart(uid) || !isIdPart(intakeId)) return { ok: false, status: 404, error: NOT_FOUND_ERROR };
@@ -291,6 +298,20 @@ export async function sendDecision(
     const plan = outcome === "accept" ? await planHandOver(db, tx, termId, intakeId, entry, uid, now) : null;
     if (plan && !plan.ok) return refuse(409, plan.error);
 
+    // A PLACE THAT NAMES A GROUP (`./offerGroup.ts`): the group chosen with the decision, or with "Offer and send now".
+    // A second place names none: its email is the admin's own message. The group must still meet, and its first
+    // session must be one the email can name; it is read here, before anything is written.
+    const namedGroupId = outcome === "accept" && !secondPlace ? (offerNow ? (input.groupId ?? null) : (decision?.groupId ?? null)) : null;
+    let offered: OfferGroup | null = null;
+    let offeredDoc: Awaited<ReturnType<typeof readLiveGroupIn>> = null;
+    if (namedGroupId && plan && plan.ok) {
+      offeredDoc = await readLiveGroupIn(tx, db, plan.runId, namedGroupId);
+      if (!offeredDoc) return refuse(409, notMeeting(null));
+      const kept = offerGroupNow(plan.read.run, offeredDoc, now);
+      if (!kept.ok) return refuse(409, kept.error);
+      offered = kept.group;
+    }
+
     // THE DAY TO REPLY BY: a place asks for the intake's day as it is set now, copied onto this send and onto the
     // person's own result, so a later change of the setting leaves this offer as it was sent. A day already gone in
     // London is never asked for. A second place asks for none (its email is the admin's own message and names no day),
@@ -299,7 +320,8 @@ export async function sendDecision(
     if (replyBy && replyBy < londonDateKey(now)) return refuse(409, replyByGone(formatRunStartShort(replyBy) ?? replyBy));
     // THE PROMISE: a place names the day its group's day, time and campus will be confirmed by, the day the intake's
     // groups go out, as its run stores it. With no such day, or one already gone in London, nothing is sent.
-    const promise = plan && plan.ok ? offerPromise({ week1: entry.week1, groupsGoOutOn: plan.read.run.groupsGoOutOn, replyBy }, londonDateKey(now)) : null;
+    // A place that names a group promises no day: it names the group, so it is never asked this.
+    const promise = plan && plan.ok && !offered ? offerPromise({ week1: entry.week1, groupsGoOutOn: plan.read.run.groupsGoOutOn, replyBy }, londonDateKey(now)) : null;
     if (promise && !promise.ok) return refuse(409, promise.error);
     // WEEK 1 FIRST: a place is never sent while the intake's week 1 is not set, so its email always says the day.
     const noWeekOne = plan ? weekOneFirst(entry.week1) : null;
@@ -310,9 +332,20 @@ export async function sendDecision(
 
     // PLACES, COUNTED, in this transaction: an acceptance that would take the places held past the number set is
     // asked about first, whoever sends it. Everybody else's applications are counted, and this one is added.
-    if (outcome === "accept" && entry.places !== null && input.confirmOverPlaces !== true) {
-      const count = countPlaces(entry.places, await readPlaceHolders(db, termId, intakeId, tx), { termId, intakeId, exceptUid: uid });
-      const over = overPlaces(count, 1);
+    if (outcome === "accept" && (entry.places !== null || offeredDoc) && input.confirmOverPlaces !== true) {
+      const holders = await readPlaceHolders(db, termId, intakeId, tx);
+      const intakeOver = entry.places !== null ? overPlaces(countPlaces(entry.places, holders, { termId, intakeId, exceptUid: uid }), 1) : null;
+      // THE GROUP'S PLACES, counted in this same transaction: its people and the open offers naming it, with this one.
+      // Past its size it is asked about in the same words, and the same yes sends it. It warns; it never refuses.
+      let groupOver: OverPlaces | null = null;
+      if (offeredDoc && offered) {
+        // Where each person holding an open offer is seated, read in this transaction: seated elsewhere, it counts nowhere.
+        const seatedIn = await seatsOfOpenOffers(db, plan && plan.ok ? plan.runId : null, holders, (refs) => tx.getAll(...refs));
+        const { size, left } = placesLeftWithThis(offeredDoc, holders, settings?.peoplePerGroup ?? null, uid, seatedIn);
+        if (left < 0) groupOver = { offers: size - left, places: size };
+      }
+      // Both over: both in the one question, the intake's first, so one yes sends past both.
+      const over = intakeOver && groupOver && offered ? { ...intakeOver, group: { ...groupOver, name: offered.name } } : (intakeOver ?? groupOver);
       if (over) return { ok: false, status: 409, error: overPlacesQuestion(over), overPlaces: over };
     }
 
@@ -320,7 +353,12 @@ export async function sendDecision(
     const bookingLink = outcome === "interview" && decision ? decision.bookingLink : "";
     const wording = invitation ? (invitation.settings.outcomeWording[invitation.secondPlace ? "second-place" : "invitation"] ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null;
     const firstName = kind === "waiting-list" || kind === "accept" ? firstNameOf(app.displayName) : undefined;
-    const offer = promise && promise.ok && kind === "accept" ? promise.days : undefined;
+    const offer =
+      kind === "accept" && offered
+        ? groupOfferDays(offered, entry.week1, replyBy)
+        : promise && promise.ok && kind === "accept"
+          ? promise.days
+          : undefined;
     // A PLACE KEEPS ITS EMAIL AS IT GOES: the subject and the plain-text part, drawn here from exactly what the email
     // below is drawn from, so "Read the email" shows what this person was sent.
     const copy =
@@ -339,6 +377,8 @@ export async function sendDecision(
         ...(replyBy ? { replyBy } : {}),
         // The two days the place's email names, as they stand now, so it is sent again with the days the person was told.
         ...(promised ? { groupsBy: promised.groupsBy, ...(promised.week1 ? { week1: promised.week1 } : {}) } : {}),
+        // A place that names a group: the group as it went, and the day week 1 starts that its email names.
+        ...(offered ? { group: offered, ...(entry.week1 ? { week1: entry.week1 } : {}) } : {}),
         ...(copy ? { subject: copy.subject, text: copy.text } : {}),
       },
     ];
@@ -358,6 +398,7 @@ export async function sendDecision(
           message: "",
           bookingLink: "",
           suggestedIntake: null,
+          groupId: offered ? offered.id : null,
           decidedByUid: actor.uid,
           decidedAt: now,
           sentAt: now,
@@ -386,6 +427,8 @@ export async function sendDecision(
         ...(replyBy ? { replyBy } : {}),
         // The day this place promised the person their group by: what their own page says, whatever the intake's day becomes.
         ...(promised ? { groupsBy: promised.groupsBy } : {}),
+        // The group this place names, as it went: what their page and every email about this offer draw.
+        ...(offered ? { group: offered } : {}),
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -447,6 +490,7 @@ export function sendHistory(decision: Pick<IntakeDecisionDoc, "sent"> | null): R
     ...(each.replyBy ? { replyBy: each.replyBy } : {}),
     ...(each.groupsBy ? { groupsBy: each.groupsBy } : {}),
     ...(each.week1 ? { week1: each.week1 } : {}),
+    ...(each.group ? { group: each.group } : {}),
     ...(each.copy ? { subject: each.copy.subject, text: each.copy.text } : {}),
     // A withdrawal keeps the team's reason and the message as it went.
     ...(each.withdrawal ? { reason: each.withdrawal.reason, message: each.withdrawal.message } : {}),

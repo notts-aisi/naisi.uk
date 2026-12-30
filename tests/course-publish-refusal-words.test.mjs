@@ -8,24 +8,30 @@
  * is missing, what to do, then ", then publish again.". Publish's own page and
  * the older board draw them for a programme's lead and a run's track lead
  * too, who do not publish (only an admin does) and cannot open Email designs
- * or the run panel. `refusalFor` in `src/lib/courses/publishWords.ts` says
- * each to its reader.
+ * or the run panel. On a run an intake names the press is Send groups, which
+ * an admin and the intake's own lead both press: each reads the sentence
+ * ending "then send groups again.", never "publish". `refusalFor` in
+ * `src/lib/courses/publishWords.ts` says each to its reader.
  *
  * ## What this guards
  *
- *  1. EVERY SENTENCE, BOTH READERS. Each composer is asked every problem it
+ *  1. EVERY SENTENCE, EVERY READER. Each composer is asked every problem it
  *     knows (each missing value, each reason a run has no first session, a
  *     token the email cannot fill, every token in its subject and in a
  *     paragraph, one group and several, and a problem it does not know). An
  *     admin's sentence comes back exactly as written. The lead's never says
  *     "publish again" and never names Email designs, keeps what is missing
- *     word for word, and ends by asking an admin to publish.
+ *     word for word, and ends by asking an admin to publish. Whoever presses
+ *     Send groups (an admin, or the intake's lead) never reads "publish",
+ *     keeps what is missing word for word, and ends "then send groups
+ *     again."; the lead never reads Email designs.
  *  2. NO SENTENCE IS LEFT OUT OF THE WALK. Every string in `src` that says
  *     ", then publish again." is read from the source: each must sit in one of
  *     the three composers, and each must be one the walk in 1 produced. A new
  *     sentence that the walk does not reach, or one written anywhere else,
  *     fails here.
- *  3. BOTH VIEWS AND BOTH ROUTES SAY THEM THROUGH THE ONE HELPER.
+ *  3. EVERY VIEW AND BOTH ROUTES SAY THEM THROUGH THE ONE HELPER, the
+ *     routes and Send groups' foot in the words of whoever presses.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -41,6 +47,7 @@ const words = await loadTs(join("lib", "courses", "publishWords.ts"));
 const placement = await loadTs(join("lib", "courses", "placementEmail.ts"));
 const facilitating = await loadTs(join("lib", "courses", "facilitatingEmail.ts"));
 const incubator = await loadTs(join("lib", "courses", "incubatorStartEmail.ts"));
+const answer = await loadTs(join("lib", "courses", "sendGroups", "answerEmail.ts"));
 
 const AGAIN = ", then publish again.";
 
@@ -49,6 +56,9 @@ const COMPOSERS = {
   "lib/courses/placementEmail.ts": "the people's “Your group” email (`placementRefusal`)",
   "lib/courses/facilitatingEmail.ts": "the facilitators' “You’re facilitating” email (`facilitatingRefusal`)",
   "lib/courses/incubatorStartEmail.ts": "an incubator's “Placed on an incubator” email (`incubatorStartRefusal`)",
+  // Added with the group email that takes an answer: its own problems are said in the placement email's sentences, and
+  // the press and its test are refused for want of a day to answer by in these.
+  "lib/courses/sendGroups/answerEmail.ts": "the group email that takes an answer (`groupAnswerRefusal`) and the day it asks people to answer by (`answerDayRefusal`)",
 };
 
 // ---------------------------------------------------------------------------
@@ -103,9 +113,20 @@ function wholeEmailSentences(compose, tokens, missing) {
   return out;
 }
 
+/** The group email that takes an answer: each problem it knows, and the day to answer by, missing or gone, at the press and the test. */
+function answerSentences() {
+  const out = [];
+  for (const why of NO_FIRST) out.push(...asked(answer.groupAnswerRefusal, [{ kind: "no-first-session" }], { noFirstSession: why }));
+  out.push(...asked(answer.groupAnswerRefusal, [{ kind: "no-group-name" }]));
+  out.push(...asked(answer.groupAnswerRefusal, [{ kind: "no-site-address" }]));
+  for (const day of ["missing", "past"]) for (const what of ["press", "test"]) out.push(answer.answerDayRefusal(day, what));
+  return out;
+}
+
 const SENTENCES = [
   ...new Set([
     ...placementSentences(),
+    ...answerSentences(),
     ...wholeEmailSentences(facilitating.facilitatingRefusal, facilitating.FACILITATING_TOKENS, [
       "groupName",
       "weeklySlot",
@@ -151,6 +172,14 @@ describe("1. every sentence that stops a press, for an admin and for a lead", ()
       const problem = body.slice(0, body.lastIndexOf(". ") + 1);
       assert.ok(problem.length > 0, "a sentence with no problem before its instruction");
       assert.ok(lead.startsWith(`${problem} `), lead);
+      // Whoever presses Send groups: never "publish", the problem word for word, then "send groups again".
+      for (const reader of ["sends", "admin-sends"]) {
+        const said = words.refusalFor(sentence, reader);
+        assert.doesNotMatch(said, /publish/i, `${reader}: ${said}`);
+        assert.match(said, /, then send groups again\.$/, `${reader}: ${said}`);
+        assert.ok(said.startsWith(`${problem} `), `${reader}: ${said}`);
+        if (reader === "sends") assert.doesNotMatch(said, /Email designs/, said);
+      }
     });
   }
 
@@ -184,6 +213,37 @@ describe("1. every sentence that stops a press, for an admin and for a lead", ()
       ),
       "Group C has no room or meeting link, and the “You’re facilitating” email uses {where} in its subject, where it cannot be left out. Set its room, or ask an admin to change the email’s wording, then ask an admin to publish.",
     );
+  });
+
+  test("the forms of whoever presses Send groups, each exactly", () => {
+    const lead = (sentence) => words.refusalFor(sentence, "sends");
+    const admin = (sentence) => words.refusalFor(sentence, "admin-sends");
+    const time = "Group C has no session time, so its people cannot be told when they first meet. Set its day and time, then publish again.";
+    for (const said of [lead(time), admin(time)]) {
+      assert.equal(said, "Group C has no session time, so its people cannot be told when they first meet. Set its day and time, then send groups again.");
+    }
+    // Week 1: set on the intake's own Settings, under Dates, by an admin or the intake's lead, who both press here.
+    const week1 = placement.WEEK_ONE_NOT_SET;
+    for (const said of [lead(week1), admin(week1)]) {
+      assert.equal(
+        said,
+        "Week 1 has no day set yet, so nobody can be told when their first session is. Set when week 1 starts, in Settings under Dates, then send groups again.",
+      );
+      assert.doesNotMatch(said, /publish|the run\b|intake’s/, said);
+    }
+    const designs = "The “Your group” email uses {shoeSize}, which this email cannot fill. Correct its wording in Email designs, then publish again.";
+    assert.equal(lead(designs), "The “Your group” email uses {shoeSize}, which this email cannot fill. Ask an admin to change the email’s wording, then send groups again.");
+    assert.equal(admin(designs), "The “Your group” email uses {shoeSize}, which this email cannot fill. Correct its wording in Email designs, then send groups again.");
+    const either =
+      "Group C has no room or meeting link, and the “You’re facilitating” email uses {where} in its subject, where it cannot be left out. Set its room, or take {where} out of the subject in Email designs, then publish again.";
+    assert.equal(
+      lead(either),
+      "Group C has no room or meeting link, and the “You’re facilitating” email uses {where} in its subject, where it cannot be left out. Set its room, or ask an admin to change the email’s wording, then send groups again.",
+    );
+    const plan = "This run’s plan has no taught week, so there is no first session to tell anybody about. Add a week to the run’s plan, then publish again.";
+    assert.equal(lead(plan), "This run’s plan has no taught week, so there is no first session to tell anybody about. Ask an admin to add a week to the run’s plan, then send groups again.");
+    // Who reads whose words: an admin's on a run no intake names; on one an intake names, an admin's or its lead's who send groups.
+    assert.deepEqual([words.presserOf(true, false), words.presserOf(false, false), words.presserOf(true, true), words.presserOf(false, true)], ["admin", "admin", "admin-sends", "sends"]);
   });
 });
 
@@ -256,7 +316,7 @@ describe("2. no sentence that stops a press is written where the walk does not r
 // 3. Both views and both routes, through the one helper
 // ---------------------------------------------------------------------------
 
-describe("3. both views and both routes say them through the one helper", () => {
+describe("3. every view and both routes say them through the one helper", () => {
   const read = (path) => readFileSync(join(SRC, path), "utf8");
 
   test("Publish's own page and the older board's Publish area draw them for their reader", () => {
@@ -267,11 +327,15 @@ describe("3. both views and both routes say them through the one helper", () => 
     }
   });
 
-  test("the two routes, which only an admin passes, answer an admin's", () => {
+  // CHANGED ON PURPOSE: the two routes answered an admin's words, as only an admin pressed. On a run an intake names
+  // its lead sends its groups too: both answer in the words of whoever pressed, an admin's on every other run.
+  test("the two routes answer in the words of whoever pressed, and Send groups' foot draws them so", () => {
     for (const file of ["app/api/courses/runs/[runId]/allocation/publish/route.ts", "app/api/courses/runs/[runId]/allocation/publish/test/route.ts"]) {
       const code = read(file);
-      assert.match(code, /refusalsFor\(plan\.refusals, "admin"\)/, file);
+      assert.match(code, /refusalsFor\(plan\.refusals, presserOf\(staffing\.isAdmin, intake !== null\)\)/, file);
+      assert.doesNotMatch(code, /refusalsFor\(plan\.refusals, "admin"\)/, file);
       assert.doesNotMatch(code, /\.\.\.plan\.refusals\]/, `${file} answers a refusal as written`);
     }
+    assert.match(read("features/applications/groups/SendGroups.tsx"), /refusalsFor\(read\.refusals, presserOf\(admin, true\)\)/);
   });
 });

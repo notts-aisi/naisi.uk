@@ -367,6 +367,37 @@ export function sessionRange(
 }
 
 /**
+ * WHEN A GROUP'S FIRST SESSION STARTS: the earliest start of any session on
+ * the group's own calendar, a cancelled one included (a week's session counts
+ * from its start for whether somebody joined after it, cancelled or not), or
+ * null when the calendar cannot date one.
+ */
+export function firstSessionStartsAt(run: CourseRunDoc, group: CourseGroupDoc): Date | null {
+  let first: number | null = null;
+  for (const session of resolveSessions(run, group)) {
+    const start = sessionInstants(session).startsAt?.getTime();
+    if (start !== undefined && (first === null || start < first)) first = start;
+  }
+  return first === null ? null : new Date(first);
+}
+
+/**
+ * THE SESSION A GROUP IS SAID TO MEET FROM, wherever a person is told their
+ * group (Send groups' emails, and their own page): its first, or once that
+ * has finished, the next one, so somebody told after the group first met is
+ * told when they next meet it and never a day already past. The next session
+ * is the soonest still to finish on the group's own calendar
+ * (`sessionRange`); with none left, it is the first. `first` says whether it
+ * is the group's first. Null when the calendar cannot date a session.
+ */
+export function meetingFromOf(run: CourseRunDoc, group: CourseGroupDoc, now: Date): { dateKey: string; first: boolean } | null {
+  const range = sessionRange(resolveSessions(run, group), now);
+  const next = range.next?.dateKey ?? "";
+  if (next && range.firstDateKey && next > range.firstDateKey) return { dateKey: next, first: false };
+  return range.firstDateKey ? { dateKey: range.firstDateKey, first: true } : null;
+}
+
+/**
  * The session a (week, occurrence) pair names, or null when this group holds
  * no such session. The one lookup every write path uses before it touches a
  * register: a mark for a session the group does not hold must be refused, not

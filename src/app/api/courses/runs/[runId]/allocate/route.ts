@@ -4,6 +4,7 @@ import type { ApplicationForm } from "@/lib/applications/normalise";
 import { loadForm } from "@/lib/applications/repo";
 import { isId } from "@/lib/applications/normalise";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "@/lib/applications/intakes/collections";
+import { closeOwnAsk, openAskBeforeStaffMove, waitingAsksIn } from "@/lib/applications/intakes/apply/groupAskStore";
 import { heldBackOf } from "@/lib/applications/intakes/placing/heldBack";
 import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { askWarningsAgain, parseWarningsSeen, stillAsChecked, type WarningsChecked } from "@/lib/applications/intakes/placing/warningsAgain";
@@ -37,6 +38,7 @@ import {
   type BoardRefusal,
 } from "@/lib/courses/staffMove/board";
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import type { GroupAskDoc } from "@/lib/firestore/courseMemberRequests";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { writeFirstPlacement } from "@/lib/courses/firstPlacement";
@@ -162,7 +164,10 @@ import { writeFirstPlacement } from "@/lib/courses/firstPlacement";
  * (`movedSinceTold`): in a group other than the one they were told about,
  * the next Publish emails them "You’ve moved"; moved back, nothing is owed.
  * Their answer to "can you make this time?" stays too, and is shown only
- * while they are in the group it is about. Nothing here emails anybody.
+ * while they are in the group it is about. Nothing here emails anybody. An
+ * ask of theirs for a different group that is open is closed in the same
+ * write, withdrawn by whoever moved them: the move decides their group, so a
+ * move away and back never brings the ask back.
  *
  * A move of a seat nobody has told is the board's working copy, as always:
  * nothing to clear, and Publish tells them their group.
@@ -658,6 +663,26 @@ export async function POST(req: Request, ctx: Ctx) {
         const settingsIds = [...new Set(chunk.flatMap(({ uid, groupId }) => (groupId && settingsIdOf(uid) ? [settingsIdOf(uid) as string] : [])))];
         const settingsSnaps = settingsIds.length > 0 ? await tx.getAll(...settingsIds.map((id) => db.collection(INTAKE_SETTINGS_COLLECTION).doc(id))) : [];
         const heldIn = new Map(settingsIds.map((id, at) => [id, heldBackOf(settingsSnaps[at]?.exists ? (settingsSnaps[at].data() ?? {}).heldBack : undefined)] as const));
+        // Sixth read phase, still before any write: an ask for a different group open now for a told seat this chunk
+        // moves to another group (only a seat asked to accept its group can have one, so any other costs no read).
+        // A move here decides their group, so it closes the ask in its own write, withdrawn by whoever moved them.
+        // And every ask still waiting of somebody who left and is put back here (`waitingAsksIn`): closed in the put
+        // back's own write, by whoever put them back, so no ask from before comes back with their next telling.
+        const openAskByUid = new Map<string, GroupAskDoc>();
+        const waitingAsksByUid = new Map<string, GroupAskDoc[]>();
+        for (const { uid, groupId } of chunk) {
+          const seatSnap = enrolmentByUid.get(uid);
+          if (!servedRowByUid.has(uid) || !seatSnap?.exists) continue;
+          const seat = normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {});
+          if (seat.role === "learner" && enrolmentHasLeft(seat.status)) {
+            const waiting = await waitingAsksIn(tx, db, seat);
+            if (waiting.length > 0) waitingAsksByUid.set(uid, waiting);
+            continue;
+          }
+          if (seat.groupId === groupId || seat.role !== "learner") continue;
+          const open = await openAskBeforeStaffMove(tx, db, uid, runId, seat);
+          if (open) openAskByUid.set(uid, open);
+        }
         const holdsEnding = new Map<string, string[]>();
         const endHold = (uid: string) => {
           const id = settingsIdOf(uid);
@@ -861,6 +886,10 @@ export async function POST(req: Request, ctx: Ctx) {
           // left, which the branch below puts back afresh.
           const told =
             enrolment.role === "learner" && !enrolmentHasLeft(enrolment.status) && placementIsTold(enrolment);
+          // Somebody asked to accept their group who never did keeps the day they were asked by, through a move or a put
+          // back here, as taking them off keeps it: until they accept or the next Publish asks again, it keeps them
+          // unnamed to the group's facilitators and members (`placementIsNamedTo`). With no told stamp nothing asks it.
+          const keepsAskedDay = enrolment.groupReplyBy !== undefined && enrolment.groupAcceptedAt === undefined;
           if (enrolment.groupId !== groupId) {
             // A move here is for every week: the record of which group they
             // were in from which week (`groupsByWeek`, written only by a move
@@ -875,6 +904,9 @@ export async function POST(req: Request, ctx: Ctx) {
               patch.visits = kept ?? FieldValue.delete();
             }
             if (told) {
+              // An open ask for a different group is over: this move decides their group (read above).
+              const openAsk = openAskByUid.get(uid);
+              if (openAsk) write(() => closeOwnAsk(tx, db, openAsk, actor.uid, now));
               // THEY STAY TOLD (see the note at the top). A seat told before
               // the group it was told about was kept was told about the group
               // it leaves: written now, in the move's own write, so the next
@@ -889,6 +921,10 @@ export async function POST(req: Request, ctx: Ctx) {
               patch.allocatedEmailAt = FieldValue.delete();
               patch.toldGroupId = FieldValue.delete();
               patch.timeAnswer = FieldValue.delete();
+              // And any day to answer their group by (but the day kept above), and any answer to it, with the stamp they stood on.
+              if (!keepsAskedDay) patch.groupReplyBy = FieldValue.delete();
+              patch.groupAcceptedAt = FieldValue.delete();
+              patch.groupAcceptedGroupId = FieldValue.delete();
             }
           }
           if (!facilitatorRow && enrolmentHasLeft(enrolment.status)) {
@@ -903,8 +939,14 @@ export async function POST(req: Request, ctx: Ctx) {
             patch.toldGroupId = FieldValue.delete();
             // A fresh placement is asked afresh whether its time works.
             patch.timeAnswer = FieldValue.delete();
+            // And afresh, if at all, to accept its group: any day and answer from before go, but the day kept above.
+            if (!keepsAskedDay) patch.groupReplyBy = FieldValue.delete();
+            patch.groupAcceptedAt = FieldValue.delete();
+            patch.groupAcceptedGroupId = FieldValue.delete();
             patch.droppedOutAt = null;
             patch.dropOutReason = null;
+            // Any ask of theirs for a different group still waiting from before they left is over (read above).
+            for (const ask of waitingAsksByUid.get(uid) ?? []) write(() => closeOwnAsk(tx, db, ask, actor.uid, now));
             // Who recorded the leaving on an intake's course goes with it.
             patch.leaveRecordedByUid = FieldValue.delete();
             // THEIR PLACE ON THE FORM IS THEIRS AGAIN (`restorePlaces`, after

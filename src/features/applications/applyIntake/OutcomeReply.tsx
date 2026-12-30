@@ -35,9 +35,9 @@ import styles from "./outcome.module.css";
 /** What a refusal carries: its sentence, and where else to go when the route said. */
 type Problem = { text: string; leaveHref: string | null };
 
-/** A sentence with the society's address made a real link. */
+/** A sentence with the society's address made a real link. The group's choices (`GroupAnswer`) draw refusals with it too. */
 const ADDRESS = "ai-safety@uonsu.com";
-function WithAddress({ text }: { text: string }) {
+export function WithAddress({ text }: { text: string }) {
   const at = text.indexOf(ADDRESS);
   if (at < 0) return <>{text}</>;
   return (

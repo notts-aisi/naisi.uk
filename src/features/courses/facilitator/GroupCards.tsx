@@ -37,6 +37,7 @@ import {
   finishedWord,
   firstRegisterWords,
   groupMarkWords,
+  notAnsweredYetLine,
   notFinishedWord,
   paceWords,
   reviewWeekWords,
@@ -309,6 +310,7 @@ export function GroupPeopleCard({
   leavers,
   finishedWeeks,
   notYetTold,
+  notAnsweredYet = 0,
   groupName = "",
   personBase = null,
   unlinked = [],
@@ -319,6 +321,8 @@ export function GroupPeopleCard({
   leavers: GroupPersonRow[];
   finishedWeeks: number[];
   notYetTold: boolean;
+  /** How many were asked to accept the group and have not answered: one quiet line after the list, naming nobody. */
+  notAnsweredYet?: number;
   /** The group's name, for the line under somebody joining it from a later week. */
   groupName?: string;
   /**
@@ -398,6 +402,7 @@ export function GroupPeopleCard({
           ))}
         </ul>
       )}
+      {notAnsweredYet > 0 && <p className={weekly.cardLine}>{notAnsweredYetLine(notAnsweredYet)}</p>}
       <p className={styles.cardFootLine}>{NAMES_ONLY}</p>
     </section>
   );

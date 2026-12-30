@@ -81,6 +81,10 @@ const CREST_READERS = new Map([
     "hands ProgrammeMark the resolved crest the public reader projected, never a stored one",
   ],
   [
+    "src/lib/applications/intakes/apply/groupAskStore.ts",
+    "hands a person's own page for asking for a different group the intake view's crest, which the resolver chose (`crestForProgramme` in the intake view), never a stored one",
+  ],
+  [
     "src/lib/applications/intakes/apply/freePage.ts",
     "hands a person's own page about their week for a place the intake view's crest, which the resolver chose (`crestForProgramme` in the intake view), never a stored one",
   ],

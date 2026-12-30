@@ -193,7 +193,7 @@ export async function loadCourseworkTab(
   // Whose work this reader may read, by the one gate every reading page asks: never their own.
   const boxesRead = boxesReaderForStaff(facts) !== null;
   const readingOf = (person: CourseworkPerson) => {
-    const owner = ownerFactsFromSeat(person.uid, seats.get(person.uid) ?? null, groups, { isAdmin: facts.isAdmin });
+    const owner = ownerFactsFromSeat(person.uid, seats.get(person.uid) ?? null, groups, facts);
     return owner && writtenReviewRole(actor, facts, owner, groups).mayReview ? { boxes: boxesRead } : null;
   };
   const programmePath = programmePathOf(view);

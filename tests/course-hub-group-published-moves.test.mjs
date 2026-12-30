@@ -105,7 +105,9 @@ const STAMP_CLEARERS = {
 
 const STAMP_CLEARED = /\ballocatedEmailAt(?:\s*:|\s*=)\s*FieldValue\.delete\(\)/g;
 const TOLD_GROUP_CLEARED = /\btoldGroupId(?:\s*:|\s*=)\s*FieldValue\.delete\(\)/g;
-const STAMP_WRITTEN = /\ballocatedEmailAt\s*:\s*FieldValue\.serverTimestamp\(\)/g;
+// The stamp written as the server's time, or as an instant the writer names (a seat born told at the moment of the
+// write that also records something at that same moment); never a read of the field (`seat.allocatedEmailAt : …`).
+const STAMP_WRITTEN = /(?<![.\w])allocatedEmailAt\s*:\s*(?:FieldValue\.serverTimestamp\(\)|(?!FieldValue\b)[A-Za-z_][\w.]*(?=\s*[,}\n]))/g;
 const TOLD_GROUP_WRITTEN = /\btoldGroupId\s*:\s*(?!FieldValue\.delete\(\))[\w.]+/g;
 
 describe("1. the tree: the stamp and the group it was about are cleared and written together", () => {
@@ -126,7 +128,18 @@ describe("1. the tree: the stamp and the group it was about are cleared and writ
     const writing = files.filter(([, code]) => [...code.matchAll(STAMP_WRITTEN)].length > 0);
     // CHANGED ON PURPOSE: a place given by hand once the groups have gone out, with "Add and email", is told by that
     // email, as Publish tells a seat: the add stamps it, with its group, once that email went.
-    assert.deepEqual(writing.map(([file]) => file), ["app/api/courses/runs/[runId]/allocation/publish/route.ts", "lib/applications/intakes/byHand/add.ts"]);
+    // CHANGED ON PURPOSE: a move to a group somebody asked for is told by its own email, so it stamps the seat, with the
+    // group it moved them to, once that email is told (the next Send groups then names them to its facilitators).
+    // CHANGED ON PURPOSE: a place offered that named a group told the person that group, so their own answer to it (their
+    // yes, or their ask for a different group sent from the offer) makes their seat in it born told, with that group, in
+    // that answer's own transaction (no email goes: the offer was the telling). The one writer of that seat is in
+    // groupAskStore.ts, which both answers call.
+    assert.deepEqual(writing.map(([file]) => file), [
+      "app/api/courses/runs/[runId]/allocation/publish/route.ts",
+      "lib/applications/intakes/apply/groupAskStore.ts",
+      "lib/applications/intakes/byHand/add.ts",
+      "lib/applications/intakes/decide/groupAsks.ts",
+    ]);
     for (const [file, code] of writing) {
       assert.equal([...code.matchAll(TOLD_GROUP_WRITTEN)].length, [...code.matchAll(STAMP_WRITTEN)].length, `${file} stamps a seat without the group`);
     }

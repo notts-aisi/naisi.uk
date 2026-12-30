@@ -276,6 +276,14 @@ export function emptyPill(group: string): string {
   return `${group} is empty`;
 }
 
+/**
+ * A group nobody is in yet that places offered name, waiting for an answer: not empty, so it stops nothing. "Group D
+ * has nobody in it yet: 3 offers wait for an answer".
+ */
+export function offeredOnlyPill(group: string, offers: number): string {
+  return `${group} has nobody in it yet: ${offers === 1 ? "1 offer waits" : `${offers} offers wait`} for an answer`;
+}
+
 /** "1 can’t get to their group". */
 export function cantGetToGroupPill(count: number): string {
   return `${count} can’t get to their group`;
@@ -297,15 +305,25 @@ export function overPill(group: string, size: number): string {
  * {group} a room, and fill or remove {group}." with only the clauses that hold.
  */
 export function footSentence(input: { notPlaced: number; noRoom: readonly string[]; empty: readonly string[] }): string {
+  const first = "This counts every campus.";
+  const joined = sendClausesWords(input);
+  return joined === null ? first : `${first} To send groups, ${joined}.`;
+}
+
+/**
+ * What stands between the board and sending its groups, in the foot's own
+ * clauses: "place or hold back the {n}", "give {group} a room", "fill or
+ * remove {group}", only those that hold; null when none does. The foot's
+ * sentence and the press's refusal both say them, so they cannot differ.
+ */
+export function sendClausesWords(input: { notPlaced: number; noRoom: readonly string[]; empty: readonly string[] }): string | null {
   const clauses: string[] = [];
   if (input.notPlaced > 0) clauses.push(`place or hold back the ${input.notPlaced}`);
   if (input.noRoom.length > 0) clauses.push(`give ${listWords(input.noRoom)} a room`);
   if (input.empty.length > 0) clauses.push(`fill or remove ${listWords(input.empty)}`);
-  const first = "This counts every campus.";
-  if (clauses.length === 0) return first;
+  if (clauses.length === 0) return null;
   // Two clauses are joined by "and"; three by commas, the last with ", and", as the board says it.
-  const joined = clauses.length === 3 ? `${clauses[0]}, ${clauses[1]}, and ${clauses[2]}` : clauses.join(" and ");
-  return `${first} To send groups, ${joined}.`;
+  return clauses.length === 3 ? `${clauses[0]}, ${clauses[1]}, and ${clauses[2]}` : clauses.join(" and ");
 }
 
 // ---------------------------------------------------------------------------

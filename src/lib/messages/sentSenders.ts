@@ -80,6 +80,7 @@ export const SENT_KINDS: Record<EmailSendKind, SentEntry> = {
   "offer-reminder": { notListed: "An offer of a place sent again to the one person it was made to, with a line reminding them to answer." },
   "offer-more-time": { notListed: "An offer of a place sent again to the one person it was made to, with a later day to answer by." },
   "offer-withdrawn": { notListed: "The email to the one person whose unanswered offer of a place was withdrawn." },
+  "group-reminder": { notListed: "The email asking one person to accept their group, sent again to them alone, with a line reminding them to answer." },
   notice: { listed: { label: "Notice", byPerson: true } },
   "event-announcement": { listed: { label: "Event announcement", byPerson: true } },
   // An event for chosen people's invitation, to somebody reached by their

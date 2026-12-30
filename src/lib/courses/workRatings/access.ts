@@ -97,7 +97,7 @@ export async function workRatingGate(
   const run = await readRunForWork(db, runId);
   if (!run) return refused;
   const liveGroups = await liveGroupsOf(db, runId);
-  const owner = await ownerFactsOf(db, runId, uid, liveGroups, { isAdmin: facts.isAdmin });
+  const owner = await ownerFactsOf(db, runId, uid, liveGroups, facts);
   if (!owner || !mayRateWorkOf(actor, facts, owner, liveGroups)) return refused;
   return { ok: true, run, liveGroups, facts, owner, raterRole: workRatingRoleOf(facts) };
 }

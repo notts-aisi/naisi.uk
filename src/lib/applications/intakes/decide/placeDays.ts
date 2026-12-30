@@ -58,3 +58,13 @@ export function placeDaysSent(stored: { replyBy: string | null; groupsBy: string
   if (stored.groupsBy < today) return { ok: false, error: groupsDayGone(said(stored.groupsBy)) };
   return offerPromise({ week1: stored.week1, groupsGoOutOn: stored.groupsBy, replyBy: stored.replyBy }, today);
 }
+
+/**
+ * A place that NAMES A GROUP, sent now: the sentence it is refused with, or null. The intake's day to reply by gone,
+ * then week 1 not set (its email says the day week 1 starts). It promises no day, so the day groups go out is never
+ * asked of it: from that day on it is the only place that can be sent.
+ */
+export function groupPlaceRefusalNow(input: { replyBy: string | null; week1: string | null }, now: Date): string | null {
+  if (input.replyBy && input.replyBy < londonDateKey(now)) return replyByGone(said(input.replyBy));
+  return weekOneFirst(input.week1);
+}

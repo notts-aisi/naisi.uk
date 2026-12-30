@@ -164,8 +164,10 @@ export async function loadGroupAttendance(
   const group = records.groups.find((each) => each.id === groupId);
   if (!group) return { status: "none" };
 
-  const viewer = { isAdmin: gated.isAdmin, role: actor.role };
   const staff = gated.isAdmin || gated.leads;
+  // Named everybody placed (`placementIsNamedTo`): an admin, or the lead of the programme naming the run who does not
+  // facilitate the group, never a run's track lead; a facilitator is not named somebody asked to accept the group who has not.
+  const viewer = { isAdmin: gated.isAdmin, role: actor.role, staff: gated.isAdmin || gated.leadsProgramme };
   const record = readsFacilitatorRecord(gated);
   // The group's own taught weeks, in its plan's order.
   const weeks = [...new Set(resolveSessions(records.run, group).map((session) => session.weekNumber))].sort((a, b) => a - b);

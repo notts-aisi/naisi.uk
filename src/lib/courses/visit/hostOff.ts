@@ -121,7 +121,7 @@ export async function visitsEndingWith(
       firstName: data ? firstNameOfUser(data) || fullNameOfUser(data) : "",
     };
     // The person, and their own group's facilitators: the host's are the ones calling it off.
-    const recipients = visitRecipients({ person, personUid: place.uid, host: { facilitatorUids: [] }, home, accounts, actorUid: input.actorUid });
+    const recipients = visitRecipients({ person, personUid: place.uid, place, host: { facilitatorUids: [] }, home, accounts, actorUid: input.actorUid });
     return {
       uid: place.uid,
       name: data ? fullNameOfUser(data) : "NAISI member",

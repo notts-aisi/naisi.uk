@@ -18,6 +18,7 @@ import { currentTimeAnswer, timeQuestionSinceOf, type TimeAnswerView } from "@/l
 import { groupTagOf } from "@/lib/courses/programmeAttendance";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { doesTrackLeadWork, readsTimeAnswers, runStaffingOf } from "@/lib/courses/runStaffing";
+import { readIntakeSend } from "@/lib/courses/sendGroups/intake";
 import type { WeekPlanEntry } from "@/lib/courses/weekPlan";
 import {
   membershipKnownFromRow,
@@ -563,10 +564,13 @@ export async function GET(
   // A row this caller is not served holds the press for somebody who is. The
   // plan is handed the facts the cards above were drawn from, so a card that
   // says "Gave their place back" is somebody the press leaves out.
+  // On a run an intake names, its placing board's facts for this caller, as the press reads them.
+  const intake = await readIntakeSend(db, actor, run.id);
   const plan = await loadPublishPlan(db, run, {
     accepted,
     adminOnly: served.length < rows.length,
     formPlaces: formFacts,
+    intake,
   });
   const batch = pressBatch(plan);
   let testedBy: string | null = null;
@@ -577,6 +581,10 @@ export async function GET(
   const publish: PublishSummary = {
     adminOnly: plan.adminOnly,
     emails: batch.emails,
+    // On a run an intake names, how many different people a press emails: what Send groups says.
+    ...(plan.intake ? { headcount: batch.headcount } : {}),
+    // And how many of them it asks to accept their group, so Send groups asks for the day they answer by.
+    ...(plan.intake && batch.people.some((person) => person.asks !== null) ? { asks: batch.people.filter((person) => person.asks !== null).length } : {}),
     people: batch.people.length,
     facilitators: batch.facilitators.length,
     more: batch.more,

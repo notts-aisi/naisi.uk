@@ -1,5 +1,5 @@
 import { slipsTonightFrom } from "@/lib/courses/drawCard/reads";
-import { drawGate, readDrawRoster, type DrawWeeks } from "@/lib/courses/packsAndCases/readers";
+import { drawGate, drawStaff, readDrawRoster, type DrawWeeks } from "@/lib/courses/packsAndCases/readers";
 import { getAdminDb } from "@/lib/firebase/admin";
 import type { SessionUser } from "@/lib/firebase/session";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
@@ -69,7 +69,7 @@ async function slipsToShow({
     if (!db) return null;
     const gate = await drawGate(db, user, group);
     if (!gate.ok) return null;
-    const roster = await readDrawRoster(db, runId, group, { isAdmin: gate.isAdmin }, now);
+    const roster = await readDrawRoster(db, runId, group, { isAdmin: gate.isAdmin, staff: drawStaff(gate) }, now);
     if (!roster) return null;
     const slips = await slipsTonightFrom(db, { runId, dates, people: roster.people, now });
     if (!slips || (session !== null && session !== slips.handOut.session.sessionKey)) return null;

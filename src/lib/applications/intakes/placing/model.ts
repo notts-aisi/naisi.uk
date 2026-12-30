@@ -25,6 +25,7 @@ import {
   type WorthTone,
 } from "../whenFree/counts";
 import { ALL_CAMPUSES, DAY_SHORT, NOT_PLACED, NO_WEEK_ON_FILE, hourWords, weeklySlotWords } from "../whenFree/words";
+import { needsARoom, type SendFacts, type SendPersonRef, type SendPlace } from "./sendFacts";
 import { groupCountOf, groupSizeOf } from "./size";
 import {
   ALL_OF_IT,
@@ -56,6 +57,7 @@ import {
   confirmedOnWords,
   countOfWords,
   emptyPill,
+  offeredOnlyPill,
   footSentence,
   groupAtWords,
   groupNamesWords,
@@ -141,6 +143,10 @@ export type BoardPersonIn = {
   week: PaintedWeek;
   campuses: CampusAnswer;
   confirmedAt: string | null;
+  /** Seated before they answered their offer (the placing reader's `offerUnanswered`): placed, and told nothing until they say yes. */
+  offerUnanswered?: boolean;
+  /** How they came to hold their place (the placing reader's `place`); absent reads as nothing on file that says. */
+  place?: SendPlace;
 };
 
 export type BoardFacilitatorIn = { uid: string; name: string; groupIds: readonly string[]; week: PaintedWeek; campuses: CampusAnswer };
@@ -158,6 +164,11 @@ export type BoardInput = {
   facilitators: readonly BoardFacilitatorIn[];
   /** Offered a place and not answered yet: named in Not placed's last line, never placed. */
   offered: readonly { uid: string; name: string }[];
+  /**
+   * The offers that name a group and are not answered yet, by group (`openOffersByGroup`): each one of its places
+   * taken in "{n} places left" and its over, never one of its people. Absent reads as none.
+   */
+  openOffers?: ReadonlyMap<string, number>;
   /** Held back on purpose (`./heldBack.ts`), by uid. */
   heldBack: ReadonlySet<string>;
   /**
@@ -168,6 +179,8 @@ export type BoardInput = {
   otherPlaces: ReadonlyMap<string, readonly { courseName: string; sessions: readonly SessionSlot[] }[]>;
   /** "Ask if they can get elsewhere" has been tested as it is worded now, for this intake. */
   askElsewhereTested: boolean;
+  /** The day the last press asked people to answer about their group by, while it is today or later; null otherwise. */
+  groupReplyBy?: string | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -346,6 +359,8 @@ export type PlacingBoardView = {
   /** "Held back people get no email.", while anybody is. */
   heldBackLine: string | null;
   foot: FootView;
+  /** What sending groups meets, every campus counted (`./sendFacts.ts`): what stops it, and what only warns. */
+  send: SendFacts;
   /** "Ask if they can get elsewhere" has been tested as it is worded now. */
   askElsewhereTested: boolean;
   /** What "Start a group" starts from. */
@@ -663,6 +678,8 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
     const participants = people.filter((person) => placedIn(person) === group.id);
     const size = groupSizeOf(group, input.peoplePerGroup);
     const count = groupCountOf({ holders: participants.map((person) => person.uid) });
+    // Its places taken: its people and every open offer that names it (each one place, never one of its people).
+    const taken = count + Math.max(0, input.openOffers?.get(group.id) ?? 0);
     const meets = campusOf(group.campus);
     const noteLines: string[] = [];
     if (participants.length === 0) noteLines.push(NOBODY_IN_IT_YET);
@@ -684,8 +701,8 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
       count,
       size,
       countLine: countOfWords(count, size),
-      left: placesLeftWords(count, size),
-      over: count > size,
+      left: placesLeftWords(taken, size),
+      over: taken > size,
       members,
       note: heading || noteLines.length > 0 ? { heading, lines: noteLines } : null,
       problems,
@@ -785,8 +802,16 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
     const group = groups.find((each) => each.id === placedIn(person));
     return group !== undefined && campusFitOf(person.campuses, group) === "cannot-get-to";
   }).length;
-  const noRoom = groups.filter((group) => !group.room.trim()).map((group) => group.name);
-  const empty = groups.filter((group) => !people.some((person) => placedIn(person) === group.id)).map((group) => group.name);
+  // A group that meets online needs no room: the foot asks a room of the others alone, as the press does (`./sendFacts.ts`).
+  const roomless = groups.filter((group) => needsARoom(group));
+  // THE ONE PLACE A GROUP IS EMPTY: its count (`groupCountOf`, the people who hold a place in it) is 0, so a
+  // facilitator who holds no place does not fill it, and no place offered that names it waits for an answer (those
+  // people join it with their yes). The foot, Send groups and the press all read this.
+  const offeredTo = (group: { id: string }) => Math.max(0, input.openOffers?.get(group.id) ?? 0);
+  const emptyGroups = groups.filter((group) => own(groupViews, group.id)?.count === 0 && offeredTo(group) === 0);
+  const offeredOnly = groups.filter((group) => own(groupViews, group.id)?.count === 0 && offeredTo(group) > 0);
+  const noRoom = roomless.map((group) => group.name);
+  const empty = emptyGroups.map((group) => group.name);
   const noFacilitator = groups.filter((group) => group.facilitatorUids.length === 0).length;
   const over = groups.filter((group) => own(groupViews, group.id)?.over === true);
   const pills: Line[] = [];
@@ -794,9 +819,70 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
   if (clashCount > 0) pills.push({ text: clashPill(clashCount), tone: "danger" });
   for (const name of noRoom) pills.push({ text: noRoomPill(name), tone: "warn" });
   for (const name of empty) pills.push({ text: emptyPill(name), tone: "warn" });
+  for (const group of offeredOnly) pills.push({ text: offeredOnlyPill(group.name, offeredTo(group)), tone: "warn" });
   if (cannotCount > 0) pills.push({ text: cantGetToGroupPill(cannotCount), tone: "warn" });
   if (noFacilitator > 0) pills.push({ text: noFacilitatorPill(noFacilitator), tone: "warn" });
   for (const group of over) pills.push({ text: overPill(group.name, own(groupViews, group.id)?.size ?? 0), tone: "warn" });
+
+  // What sending groups meets: the foot's own three stops, and what only warns, by the same rules.
+  const ref = (person: { uid: string; name: string }): SendPersonRef => ({ uid: person.uid, name: person.name });
+  const groupOfPlaced = (person: (typeof people)[number]) => groups.find((each) => each.id === placedIn(person)) ?? null;
+  const partFit = new Map<number, SendPersonRef[]>();
+  for (const person of [...placedPeople].sort(byName)) {
+    const group = groupOfPlaced(person);
+    if (!group || !hasSessionTime(group.session)) continue;
+    const share = timeShareOf(person.week, group.session);
+    if (share.kind === "part") partFit.set(share.minutes, [...(partFit.get(share.minutes) ?? []), ref(person)]);
+  }
+  // Placed before they answered their offer: nobody tells them their group until they say yes, so the press neither
+  // counts nor emails them (`PlanIntake.unanswered`).
+  const unanswered = [...placedPeople].sort(byName).filter((person) => person.offerUnanswered === true);
+  // Before the press's own count is read, the button names the people it would tell their group: those placed and not
+  // told it yet (less anybody waiting to answer their offer), and those still to place.
+  const placedUntold = placedPeople.filter((person) => person.group?.told !== true && person.offerUnanswered !== true);
+  const send: SendFacts = {
+    holding: placedUntold.length + stillToPlace,
+    placed: placedPeople.length,
+    unanswered: unanswered.map(ref),
+    notPlaced: notPlaced.filter((person) => !held(person.uid)).sort(byName).map(ref),
+    heldBack: notPlaced
+      .filter((person) => held(person.uid))
+      .sort(byName)
+      .map((person) => {
+        // With no times on file nothing can be said of fitting; else by time alone first: the groups whose whole session
+        // falls when they are free, wherever they meet.
+        const timesGiven = person.week.kind === "given";
+        const freeFor = timesGiven ? timed.filter((group) => fitOf(person, group) !== "not-free") : [];
+        return {
+          ...ref(person),
+          noTimes: !timesGiven,
+          noGroupFits: timesGiven && timed.length > 0 && freeFor.length === 0,
+          noneTheyCanGetTo: freeFor.length > 0 && freeFor.every((group) => fitOf(person, group) === "cannot-get-to"),
+        };
+      }),
+    groups: groups.length,
+    online: groups.some((group) => group.campus === "online"),
+    empty: emptyGroups.map((group) => ({ id: group.id, name: group.name })),
+    noRoom: roomless.map((group) => ({ id: group.id, name: group.name })),
+    noFacilitator: groups.filter((group) => group.facilitatorUids.length === 0).map((group) => ({ id: group.id, name: group.name })),
+    partFit: [...partFit.entries()].sort(([a], [b]) => b - a).map(([minutes, list]) => ({ minutes, people: list })),
+    clashes: [...placedPeople]
+      .sort(byName)
+      .flatMap((person) => {
+        const group = groupOfPlaced(person);
+        return group && hasSessionTime(group.session) && timeShareOf(person.week, group.session).kind === "none" ? [{ ...ref(person), group: group.name }] : [];
+      }),
+    cannotGetThere: [...placedPeople]
+      .sort(byName)
+      .filter((person) => {
+        const group = groupOfPlaced(person);
+        return group !== null && campusFitOf(person.campuses, group) === "cannot-get-to";
+      })
+      .map(ref),
+    // How each person placed came to hold their place: what the press hands the choice of their email.
+    places: [...placedPeople].sort(byName).map((person) => ({ uid: person.uid, ...(person.place ?? { via: "none" as const, namedGroup: false, saidYes: false }) })),
+    groupReplyBy: input.groupReplyBy ?? null,
+  };
 
   const hours = hoursOf(grid);
   return {
@@ -815,6 +901,7 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
     offers: input.offered.length > 0 ? offersWaitingWords([...input.offered].sort(byName).map((person) => person.name)) : null,
     heldBackLine: notPlaced.some((person) => held(person.uid)) ? HELD_BACK_GET_NO_EMAIL : null,
     foot: { pills, sentence: pills.length > 0 ? footSentence({ notPlaced: stillToPlace, noRoom, empty }) : null },
+    send,
     askElsewhereTested: input.askElsewhereTested,
     start: startFactsOf(input, minutes),
   };

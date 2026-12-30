@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsShownTo,
 } from "@/lib/firestore/courseEnrolments";
 import {
@@ -226,7 +227,8 @@ export async function POST(
       // owner Publish has not told their group yet: the group's facilitators
       // are not shown that placement, so they cannot act on it either, and the
       // answer is the same refusal.
-      if (enrolment?.groupId && placementIsShownTo(enrolment, { isAdmin })) {
+      // Nor an owner asked to accept their group who has not: they are not named to its facilitators yet.
+      if (enrolment?.groupId && placementIsShownTo(enrolment, { isAdmin }) && placementIsNamedTo(enrolment, { staff: isAdmin })) {
         const groupSnap = await db
           .collection("courseGroups")
           .doc(enrolment.groupId)

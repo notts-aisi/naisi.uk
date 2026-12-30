@@ -192,7 +192,8 @@ export async function leadSurveysOverview(
   const latestReported = reportWeeks[reportWeeks.length - 1] ?? null;
   const reportsWeek = chosen ? (chosenReports ?? { weekNumber: chosen.weekNumber, reports: 0, how: null }) : latestReported;
 
-  const attendance = buildRunAttendance(records, { isAdmin: programme.viewer === "admin" }, now);
+  // The lead's and admins' overview: staff of the intake, named everybody placed (`placementIsNamedTo`).
+  const attendance = buildRunAttendance(records, { isAdmin: programme.viewer === "admin", staff: true }, now);
   // What was booked from the chosen week's review: counts alone.
   const booked = chosen ? await explainersBookedFrom(db, records.run.id, chosen.weekNumber) : null;
   return {

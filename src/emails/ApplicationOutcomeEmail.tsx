@@ -14,7 +14,8 @@ type Props = {
  * day and a time, another course's name, an invitation to an invitation-only
  * course, the waiting list, a kind no, a reversal, a second place and an
  * offer withdrawn. One template for all ten, because they differ only in their
- * words. A place's two choices are buttons that open the person's own page,
+ * words. A place's choices (two, or three for a place that names a group,
+ * whose group is drawn in a box) are buttons that open the person's own page,
  * and nothing more; a place sent again to chase an answer has one line above
  * it.
  *
@@ -59,12 +60,21 @@ export default function ApplicationOutcomeEmail({ lines, applicationUrl }: Props
           </Text>
         </Section>
       ) : null}
-      {lines.offer ? (
+      {lines.offer?.promise ? (
         <Text style={paragraph}>
           {lines.offer.promise.before}
           <strong>{lines.offer.promise.day}</strong>
           {lines.offer.promise.after}
         </Text>
+      ) : null}
+      {lines.offer?.box ? (
+        <Section style={card}>
+          {lines.offer.box.map((line, at) => (
+            <Text key={at} style={at === 0 ? cardWhen : cardLine}>
+              {line}
+            </Text>
+          ))}
+        </Section>
       ) : null}
       {lines.paragraphs.map((text, at) => (
         <Text key={at} style={paragraph}>

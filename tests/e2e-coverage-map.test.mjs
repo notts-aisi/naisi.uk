@@ -1356,6 +1356,11 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec seats a facilitator in the group they run, or the route goes once the instant button has settled.",
   },
+  "/api/courses/groups/[groupId]/remove": {
+    reason:
+      "Removing an intake's empty group from its placing board, and its GET, whether removing it would delete it: asked and pressed as every kind of caller, with every record that keeps a group (a seat now or once, a register, a marker, a history row, each kind of record the run's destroy counts) on its own, against the real route by tests/intake-send-groups.test.mjs, which also holds that a group is deleted nowhere else. No spec opens an intake's placing board.",
+    coverWhen: "When a browser spec drives an intake's placing board, the term the owner first places an intake on.",
+  },
   "/api/courses/groups/[groupId]/archive": {
     reason:
       "Archiving or restoring a group, from the group's page (an admin or the programme's lead) and the older run editor's switch (an admin), and its GET, the restore question All groups reads as its Restore is pressed (asked as every kind of caller by tests/course-hub-sessions-pages.test.mjs, its words against the archived page's): pressed as every kind of caller and in every state it refuses (a run that is over or being destroyed, the run's last live group, people still in it, a freed place unanswered, a move, a visit or a given cover still to come, an unfinished register, another live group with the name) against the real route by tests/course-group-archive.test.mjs, which also restores a group whose facilitator now sits elsewhere and holds every route behind the six rows to refusing an archived group; the page's question, its archived state and the facilitator's sentence by tests/course-group-page.test.mjs; and the four fields' pins by scripts/rules-tests/tests/course-group-archived.test.mjs. No spec archives a group, and no verified spec reaches the group's page with a group it could empty.",
@@ -2329,7 +2334,7 @@ const NOT_COVERED = {
   // ADDED (December 2026): chasing an offer nobody has answered.
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind": {
     reason:
-      "Reminding one person of the offer they have not answered: executed as the lead and an admin, and refused as a reviewer, a facilitator of the run, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session, with two presses at once and the cap of three, by tests/intake-offer-chase.test.mjs, with every email door recorded and none sent.",
+      "Reminding one person of the offer they have not answered: executed as the lead and an admin, and refused as a reviewer, a facilitator of the run, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session, with two presses at once and the cap of three, by tests/intake-offer-chase.test.mjs; and of their group answer (`about: \"group\"`) by tests/intake-group-chase.test.mjs and tests/intake-group-email.test.mjs the same ways, with every email door recorded and none sent.",
     coverWhen:
       "When the emulator journeys of a lead's decisions send a place and a seeded day passes for it, so a spec can press it from the Offers view's Needs you.",
   },
@@ -2350,7 +2355,7 @@ const NOT_COVERED = {
   // ADDED (December 2026): chasing an offer nobody has answered.
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone": {
     reason:
-      "Reminding everybody whose offer waits for an answer: executed as the lead and an admin, and refused as a reviewer, a facilitator of the run, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session, with the email log seeded and the count that changed refused, by tests/intake-offer-chase.test.mjs, with every email door recorded and none sent.",
+      "Reminding everybody whose offer waits for an answer: executed as the lead and an admin, and refused as a reviewer, a facilitator of the run, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session, with the email log seeded and the count that changed refused, by tests/intake-offer-chase.test.mjs; with group answers beside place answers by tests/intake-group-chase.test.mjs, with every email door recorded and none sent.",
     coverWhen:
       "When the emulator journeys of a lead's decisions send a place and a seeded day passes for it, so a spec can press it from the Offers view's Needs you.",
   },
@@ -2676,6 +2681,28 @@ const NOT_COVERED = {
       "A person's answer to what they were sent about one course of a per-course term (I'm coming, I can't make it, accept the invitation, no thanks). Executed by tests/intake-outcome-reply.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, another member trying the first one's application), against the real handler; no browser spec yet.",
     coverWhen:
       "When a browser spec signs in as a member with a sent application and a place, presses I'm coming and then I can't make it with a reason, and finds the card say so.",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group": {
+    reason:
+      "A person accepts the group Send groups asked them to accept (Accept this group). Executed by tests/intake-group-answer.test.mjs as every kind of caller (the person, another member, signed out, a view-as session, the intake's lead, an admin), against the real handler; no browser spec draws a group on a person's own page yet.",
+    coverWhen:
+      "When an emulator spec has the lead send groups to somebody who accepted an offer with no group, signs in as them, opens their application page and accepts the group.",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/group/ask": {
+    reason:
+      "A person asked to accept their group asks for a different one, ticking the groups they could make. Executed by tests/intake-group-ask.test.mjs as every kind of caller (the person, a place by hand, an invitation, somebody not told, somebody who accepted, signed out, a view-as session), against the real handler; no browser spec draws a group on a person's own page yet.",
+    coverWhen:
+      "When an emulator spec has the lead send groups to somebody who accepted an offer with no group, signs in as them, opens their application page and asks for a different group.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/different-group": {
+    reason:
+      "The intake's lead or an admin decides an ask for a different group (a move with one email, Write back with one email) and tests the two emails. Executed by tests/intake-group-ask.test.mjs and tests/intake-group-email.test.mjs as every kind of caller (the lead, an admin, another committee member, a member, the person, signed out, a view-as session), against the real handler.",
+    coverWhen: "When an emulator spec asks for a different group as a person and then decides it as the intake's lead from the Offers view.",
+  },
+  "/(public)/applications/[roundId]/[intakeId]/different-group": {
+    reason:
+      "The page a person asked to accept their group uses to ask for a different one. Its reader (loadGroupAskPage) is executed by tests/intake-group-ask.test.mjs for the person asked, after asking, and for people nothing asks it of; no browser spec opens it yet.",
+    coverWhen: "When an emulator spec signs in as somebody asked to accept their group and opens \"I’d like a different group\" from their application page.",
   },
   "/api/admissions/applications/me/university-email": {
     reason:

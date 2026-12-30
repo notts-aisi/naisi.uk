@@ -8,7 +8,10 @@ import {
   DECIDE_LIMITS,
   INTERVIEW_DIALOG,
   NOT_DELIVERED_PREFIX,
+  NO_GROUP_YET,
+  CHOOSE_A_GROUP,
   OFFER_DIALOG,
+  OFFER_GROUP_LABEL,
   OFFER_PLACE,
   OUTCOME_LABEL,
   SENT_OFFER,
@@ -128,6 +131,8 @@ export default function DecidePanel({
   const [confirming, setConfirming] = useState(false);
   const [asking, setAsking] = useState<OverPlaces | null>(null);
   const [reading, setReading] = useState<SentEmailView | null>(null);
+  // The group a place names: "" is "No group yet" (or, once groups have gone out, nothing chosen).
+  const [offerGroup, setOfferGroup] = useState("");
 
   const show = useCallback((loaded: PanelView) => {
     setPanel(loaded);
@@ -143,6 +148,7 @@ export default function DecidePanel({
       }
     }
     setReverseMessage(reversalTemplate({ firstName: loaded.firstName, course: loaded.course, term: loaded.term }));
+    setOfferGroup(loaded.offer?.groupId ?? "");
     setError(null);
   }, []);
   const refresh = useCallback(
@@ -201,7 +207,7 @@ export default function DecidePanel({
     setError(null);
     setSaid(null);
     try {
-      const done = await offerNow(api, uid, yes);
+      const done = await offerNow(api, uid, yes, offerGroup || null);
       setSaid(toldOf(done, "Sent", panel?.name ?? ""));
       setPicked(null);
       await refresh();
@@ -266,6 +272,11 @@ export default function DecidePanel({
     </p>
   ) : null;
 
+  // A place that names a group is refused only for what such a place asks (the day to reply by, week 1); with none
+  // named it is refused as before, and once groups have gone out that refusal says a group must be chosen.
+  const chosenGroup = panel.offer?.groups.find((group) => group.id === offerGroup) ?? null;
+  const offerBlocked = panel.offer ? (chosenGroup ? panel.offer.blockedWithGroup : panel.offer.blocked) : null;
+
   function confirm() {
     if (picked === "hold") {
       return act(() => saveDecision(api, uid, { kind: "hold", reason, lookAgainOn: lookAgain.trim() || null }).then(() => undefined), "Put on hold. Nothing is emailed.");
@@ -278,6 +289,7 @@ export default function DecidePanel({
           outcome: picked,
           message: picked === "suggest" || picked === "waiting-list" ? line : "",
           suggestedIntakeId: picked === "suggest" ? suggest : null,
+          ...(picked === "accept" ? { groupId: offerGroup || null } : {}),
         }).then(() => undefined),
       "Added to Ready to send. Nothing has been sent.",
     );
@@ -495,13 +507,27 @@ export default function DecidePanel({
             <div className={styles.offerBlock} aria-label={OFFER_PLACE.title}>
               <strong>{OFFER_PLACE.title}</strong>
               {panel.offer.placesLeft !== null ? <span className={review.note}>{OFFER_PLACE.placesLeft(panel.offer.placesLeft, panel.offer.ready)}</span> : null}
+              {panel.offer.groups.length > 0 && !panel.secondPlace ? (
+                <label className={review.field}>
+                  {OFFER_GROUP_LABEL}
+                  <Select value={offerGroup} onChange={(event) => setOfferGroup(event.target.value)}>
+                    {/* Once groups have gone out a place must name one: the choice opens with nothing chosen. */}
+                    <option value="">{panel.offer.groupRequired ? CHOOSE_A_GROUP : NO_GROUP_YET}</option>
+                    {panel.offer.groups.map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {`${group.label} (${group.places})`}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              ) : null}
               {panel.secondPlace ? (
                 <span className={review.note}>{OFFER_PLACE.secondPlace}</span>
               ) : (
                 <HydratedButton
                   type="button"
                   className={styles.confirm}
-                  disabled={busy || panel.offer.blocked !== null || panel.offer.untested !== null}
+                  disabled={busy || offerBlocked !== null || panel.offer.untested !== null}
                   onClick={() => setConfirming(true)}
                 >
                   {OFFER_PLACE.sendNow}
@@ -511,8 +537,8 @@ export default function DecidePanel({
                 {OFFER_PLACE.addToReady}
               </HydratedButton>
               {panel.secondPlace ? null : <span className={review.note}>{OFFER_PLACE.how}</span>}
-              {panel.secondPlace ? null : panel.offer.blocked ? (
-                <p className={review.error}>{panel.offer.blocked}</p>
+              {panel.secondPlace ? null : offerBlocked ? (
+                <p className={review.error}>{offerBlocked}</p>
               ) : panel.offer.untested ? (
                 <p className={review.note}>{panel.offer.untested}</p>
               ) : null}
@@ -589,6 +615,7 @@ export default function DecidePanel({
               <ul className={styles.ticks}>
                 {[
                   OFFER_DIALOG.onPeople,
+                  chosenGroup ? chosenGroup.line : null,
                   panel.offer?.replyBy ? OFFER_DIALOG.until(panel.offer.replyBy) : null,
                   panel.offer?.placesLeft !== null && panel.offer?.placesLeft !== undefined && panel.offer.placesLeft >= 0
                     ? `${OFFER_DIALOG.stayOpen} ${OFFER_DIALOG.placesLeft(panel.offer.placesLeft, panel.offer.ready)}`
@@ -602,7 +629,12 @@ export default function DecidePanel({
                     </li>
                   ))}
               </ul>
-              {panel.offer?.email ? <OutcomeEmailBox email={panel.offer.email} heading={OFFER_DIALOG.theEmail} clipped /> : null}
+              {/* The email they will get: with a group chosen, the email that names it. */}
+              {chosenGroup ? (
+                chosenGroup.email ? <OutcomeEmailBox email={chosenGroup.email} heading={OFFER_DIALOG.theEmail} clipped /> : null
+              ) : panel.offer?.email ? (
+                <OutcomeEmailBox email={panel.offer.email} heading={OFFER_DIALOG.theEmail} clipped />
+              ) : null}
               {panel.offer?.tested?.on ? (
                 <p className={review.note}>{panel.offer.tested.byYou ? OFFER_DIALOG.testedByYou(panel.offer.tested.on) : OFFER_DIALOG.testedOn(panel.offer.tested.on)}</p>
               ) : null}

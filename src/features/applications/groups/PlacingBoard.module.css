@@ -600,6 +600,22 @@
   flex-wrap: wrap;
 }
 
+/* The foot's words on the left, Send groups on the right. */
+.footRow {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.footWords {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 @media (max-width: 60rem) { /* --bp-lg */
   /* Below this the panel is drawn inside the kit's sheet (Modal), never beside the board. */
   .panel {
@@ -652,5 +668,11 @@
   }
   .foot {
     padding: var(--space-3) var(--space-4);
+  }
+
+  /* A phone: Send groups under the foot's words, full width. */
+  .footRow {
+    flex-direction: column;
+    align-items: stretch;
   }
 }

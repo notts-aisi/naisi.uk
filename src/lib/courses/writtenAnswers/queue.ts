@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
-import { normalizeCourseEnrolment, placementIsShownTo } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseEnrolment, placementIsNamedTo, placementIsShownTo } from "@/lib/firestore/courseEnrolments";
 import { isReflectionResponse } from "@/lib/firestore/courseExercises";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
@@ -143,7 +143,9 @@ async function readWrittenQueues(
         (enrolment.status === "active" || enrolment.status === "completed") &&
         enrolment.groupId !== null &&
         live.has(enrolment.groupId) &&
-        placementIsShownTo(enrolment, { isAdmin: facts.isAdmin }),
+        placementIsShownTo(enrolment, { isAdmin: facts.isAdmin }) &&
+        // Asked to accept their group and not answered: named to the lead and admins alone.
+        placementIsNamedTo(enrolment, { staff: facts.isAdmin || facts.isLead }),
     )
     .map((enrolment) => ({ uid: enrolment.uid, placedGroupId: enrolment.groupId }));
 

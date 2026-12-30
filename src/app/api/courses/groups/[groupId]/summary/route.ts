@@ -79,6 +79,11 @@ export type FacilitatorSummary = {
   expected: number;
   /** Somebody placed in the group has not been told it yet. Never for an admin. */
   notYetTold: boolean;
+  /**
+   * How many people in the group were asked to accept it and have not answered yet, named to nobody here
+   * (`placementIsNamedTo`), for the quiet line after Who's coming. Present only when somebody is; never for an admin.
+   */
+  notAnsweredYet?: number;
   /** Rows of exercises waiting for a review, as the group page lists them. */
   toReview: number;
   /**
@@ -191,6 +196,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ groupId: strin
     groupId: group.id,
     expected: model.expected,
     notYetTold: model.notYetTold,
+    ...(model.notAnsweredYet > 0 ? { notAnsweredYet: model.notAnsweredYet } : {}),
     toReview: model.toReview.length,
     ...(writtenQueue !== null ? { writtenToGive: writtenQueue.length, writtenWeeks: writtenQueue.map((row) => row.weekNumber) } : {}),
     ...(writtenQueue && writtenQueue[0] ? { writtenNext: { weekNumber: writtenQueue[0].weekNumber, uid: writtenQueue[0].uid } } : {}),

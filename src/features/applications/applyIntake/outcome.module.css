@@ -332,6 +332,78 @@
   outline-offset: 2px;
 }
 
+/* === Their group, once they are asked to accept it ===
+   The box: "Your group: {name}" small, when it meets large, then label and
+   value rows (campus over room, facilitators, the first session), each row
+   ruled off from the next. The three choices below it are `.choices`. */
+
+.groupBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.groupName {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.groupWhen {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: var(--text-xl, 1.25rem);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.groupFacts {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-2) 0 0;
+}
+
+.groupFact {
+  display: grid;
+  grid-template-columns: minmax(7rem, 2fr) minmax(0, 3fr);
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.groupFact:first-child {
+  border-top: 0;
+  padding-top: var(--space-1);
+}
+
+.groupFactLabel {
+  color: var(--color-text-muted);
+}
+
+.groupFactValue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.groupFactSub {
+  color: var(--color-text-muted);
+}
+
+/* "I'd like a different group" is a link drawn as the secondary button. */
+a.secondary {
+  text-decoration: none;
+}
+
 /* === Giving the place back === */
 
 .ask {
@@ -394,7 +466,8 @@
   .offer {
     padding: 0;
   }
-  .promise {
+  .promise,
+  .groupBox {
     padding: var(--space-4);
   }
 }
@@ -405,5 +478,9 @@
   }
   .link {
     min-height: 44px;
+  }
+  .groupFact {
+    grid-template-columns: minmax(6rem, 2fr) minmax(0, 3fr);
+    gap: var(--space-2);
   }
 }

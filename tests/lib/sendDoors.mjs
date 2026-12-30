@@ -62,6 +62,7 @@ export const SEND_DOOR_NAMES = [
   "sendIntakeOutcome",
   "sendIntakeOutcomeTest",
   "sendSecondPlaceMessage",
+  "sendGroupReminder",
   "sendIntakeStageEmail",
   "sendIntakeStageTest",
   "sendFreeAsks",

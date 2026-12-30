@@ -5,6 +5,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsShownTo,
 } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
@@ -91,7 +92,9 @@ export async function boxesReaderFor(
     enrolment.groupId !== null &&
     // A placement Publish has not told its owner about is nobody's to read yet.
     // The caller is not an admin: an admin was answered at the top.
-    placementIsShownTo(enrolment, { isAdmin: false });
+    placementIsShownTo(enrolment, { isAdmin: false }) &&
+    // Nor is a placement whose owner was asked to accept their group and has not: the lead was answered at the top.
+    placementIsNamedTo(enrolment, { staff: false });
   if (!placed) return null;
 
   const group = liveGroups.find((candidate) => candidate.id === enrolment.groupId) ?? null;

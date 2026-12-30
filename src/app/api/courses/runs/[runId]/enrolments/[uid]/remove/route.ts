@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { formPlaceFactsFor } from "@/lib/applications/handover/board";
 import { applicationRef, loadForm } from "@/lib/applications/repo";
 import { givePlaceBack, placeGoingBack, readPlaceToGiveBack } from "@/lib/applications/status/record";
+import { closeOwnAsk, waitingAsksIn } from "@/lib/applications/intakes/apply/groupAskStore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
@@ -209,7 +210,9 @@ import { visitLimitRefusal, visitLimitsIn } from "@/lib/courses/visit/limits";
  *    come gone), with who recorded it (`leaveRecordedByUid`), and the same
  *    people are told as for a take-off, visit hosts included: a withdrawn
  *    seat is due at no session. NEVER A REASON ON THE SEAT, which its owner
- *    can read once told.
+ *    can read once told. Either way, an ask of theirs for a different group
+ *    still waiting is closed in the same write, withdrawn by whoever pressed
+ *    (`waitingAsksIn`): nothing about their group waits once the seat ends.
  *  - THE PERSON'S APPLICATION: on their own intake application, when it
  *    gave the place, `placeEnded` (how, when, who: no words), in the same
  *    transaction, so the place stops counting as held. Putting them back on
@@ -674,8 +677,13 @@ export async function POST(req: Request, ctx: Ctx) {
         flagEntries = next.entries;
       }
 
+      // An ask of theirs for a different group still waiting is over with the seat, taken off or left: closed in this
+      // write, withdrawn by whoever took them off or recorded that they left (`waitingAsksIn`).
+      const asksEnding = await waitingAsksIn(tx, db, stored);
+
       limits?.write();
       visitLimits?.write();
+      for (const ask of asksEnding) closeOwnAsk(tx, db, ask, actor.uid, now);
 
       const groupId =
         typeof existing.groupId === "string" && existing.groupId
@@ -730,9 +738,21 @@ export async function POST(req: Request, ctx: Ctx) {
           // An answer about the group's time was about a group they are no
           // longer in.
           timeAnswer: FieldValue.delete(),
+          // And any day to answer their group by, and any answer to it, with
+          // the stamp they stood on, but the day of somebody asked who never
+          // accepted, which keeps them unnamed to the group (see below).
+          ...(stored.groupReplyBy !== undefined && stored.groupAcceptedAt === undefined
+            ? {}
+            : { groupReplyBy: FieldValue.delete() }),
+          groupAcceptedAt: FieldValue.delete(),
+          groupAcceptedGroupId: FieldValue.delete(),
           // And the record of which group they were in from which week: with
           // no group it would disagree with the place.
           groupsByWeek: FieldValue.delete(),
+          // (The day kept above: somebody asked who never accepted the group
+          // is never named to its facilitators, `placementIsNamedTo`, so a
+          // mark the lead made does not list them there as having left. With
+          // no told stamp left, nothing reads it as a question to answer.)
           // And any one-week visit to another group's session still to come:
           // somebody taken off the run goes to no session of it.
           visits: FieldValue.delete(),

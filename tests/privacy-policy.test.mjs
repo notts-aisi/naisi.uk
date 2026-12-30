@@ -292,16 +292,17 @@ const CHANGED_25 =
  * "Leaving."'s sentences about a reason, as the page carries them: v24's, and
  * v25's. ONE PLACE: every check of these words on the page reads
  * `LEAVING_REASON`. v25 scopes "only" to a reason given at leaving (kept with
- * the seat, §2g) and points a reason given with a place given back before its
- * holder is told their group at the two sentences in "Applying to a
- * programme" that say who reads it on each kind of course (the version 25
+ * the seat, §2g) and points a reason given with an offer declined, or with a
+ * group declined when its holder is asked to accept it, at the two sentences
+ * in "Applying to a programme" that say who reads it on each kind of course
+ * (the version 25
  * describe holds the boundary and both sentences to the code). Should v25
  * keep v24's sentence instead, set `LEAVING_REASON` to `LEAVING_REASON_24`
  * and put the same words back in v25.tsx: nothing else changes.
  */
 const LEAVING_REASON_24 = "A reason you give is read by admins and the programme&apos;s lead only, and is kept with your place, not your application.";
 const LEAVING_REASON =
-  'A reason you give for leaving is read by admins and the programme&apos;s lead only, and is kept with your place. If you give your place back before you are told your group, a reason you give is kept with your application, and read as{" "} <a href="#applying">&quot;Applying to a programme&quot;</a> says.';
+  'A reason you give for leaving is read by admins and the programme&apos;s lead only, and is kept with your place. If you decline an offer of a place, or decline your group when we ask you to accept it, a reason you give is kept with your application, and read as{" "} <a href="#applying">&quot;Applying to a programme&quot;</a> says.';
 /** "What's changed in version 24", as the page carries it (the apostrophes are the policy's own curly ones). */
 const CHANGED_24 =
   "From Spring 2027 you apply to each course on its own. We now say what that keeps about you: your saved answers, the order you put your courses in and when you are free; who reads an application; how you hear a decision and how you answer it; and that past fellows’ words can appear on a course’s page with their agreement.";
@@ -1096,9 +1097,10 @@ const MUST_NAME = [
   ["leaving, with its day", /<strong>Leaving\.<\/strong> If you leave, we record that you left and when, and you leave your group at once\./],
   // CHANGED ON PURPOSE (v25): one entry for "Leaving."'s sentences about a
   // reason, read from `LEAVING_REASON` (their one place). A reason given at
-  // leaving is the programme's lead's and admins' (§2g); one given with a
-  // place given back before its holder is told their group is kept on the
-  // application and read as "Applying to a programme" says (the version 25
+  // leaving is the programme's lead's and admins' (§2g); one given with an
+  // offer declined, or a group declined when its holder is asked to accept
+  // it, is kept on the application and read as "Applying to a programme"
+  // says (the version 25
   // describe). v15 to v24 named who reads a leaver's reason and where it is
   // kept in two entries; v24's words are held in frozen v24.
   ["who reads a leaver's reason, where it is kept, and where a reason for giving a place back early is", new RegExp(LEAVING_REASON.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))],
@@ -3872,8 +3874,9 @@ describe("the course hub passage", () => {
     // with the account, as the place it is kept on does.
     // CHANGED ON PURPOSE (v25): "Leaving." says "only" of a reason given at
     // leaving, which is kept with the seat and read out as below; a reason
-    // given with a place given back before its holder is told their group is
-    // kept on the application, held by the version 25 describe. The words are
+    // given with an offer declined, or a group declined when its holder is
+    // asked to accept it, is kept on the application, held by the version 25
+    // describe. The words are
     // `LEAVING_REASON`, their one place; v24's are held in frozen v24.
     assert.ok(
       hubPassageOf("<strong>Leaving.</strong>").includes(` ${LEAVING_REASON} `),
@@ -3907,6 +3910,11 @@ describe("the course hub passage", () => {
         [
           "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
           "staff recording that somebody left an intake's course at their request write leaving's own seat with no reason of theirs (null); the team's reason is kept on the course's History, never here",
+        ],
+        // ADDED (December 2026): "Decline" on the group somebody was asked to accept ends their seat.
+        [
+          "src/lib/applications/intakes/apply/replyStore.ts",
+          "a decline of the group somebody was asked to accept ends their seat with no reason on it (null): the reason they typed is on their reply, as for any place given back, never copied to the seat",
         ],
       ]),
       "naming the reason somebody gave for leaving",
@@ -4489,6 +4497,7 @@ describe("the course hub passage", () => {
         ["src/lib/courses/facilitatorAsks/answer.ts", "the answer, from the person asked and nobody else"],
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every ask sent to it"],
         ["src/lib/firestore/courseDeletion.ts", "destroying a run deletes its asks"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
       ]),
       "addressing the record of asks to facilitate",
       "The policy says what an ask keeps and who sees it, and does not say a deletion leaves it. " +
@@ -5564,6 +5573,7 @@ describe("the course hub passage", () => {
         ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person out of every report, and keeps the reports they wrote with no writer"],
         ["src/lib/firestore/courseDeletion.ts", "destroying the run deletes its reports with the rest of its course record"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
       ]),
       "addressing session reports",
       "Session reports are kept while the account exists, taken out with the person's account and deleted with the run. " +
@@ -5714,6 +5724,7 @@ describe("the course hub passage", () => {
         ["src/app/api/courses/groups/[groupId]/shared-notes/[noteId]/route.ts", "deleting a note, for the person who wrote it alone"],
         ["src/lib/firestore/courseDeletion.ts", "destroying a run deletes its groups' notes"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every note it wrote"],
       ]),
       "addressing the notes shared with a group",
@@ -5944,6 +5955,7 @@ describe("the course hub passage", () => {
         ["src/app/api/courses/groups/[groupId]/pairs/route.ts", "the one writer, for the group's live facilitators, the programme's lead or an admin"],
         ["src/lib/firestore/courseDeletion.ts", "destroying a run deletes its records"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every record of theirs"],
         [
           "src/lib/courses/weekEdit/counts.ts",
@@ -11297,7 +11309,7 @@ describe("v15 lets the people running a programme rate written work for each oth
     for (const step of [
       "const facts = await reviewerFactsOf(db, actor, runId);",
       "if (!readsWorkRatings(facts)) return refused;",
-      "const owner = await ownerFactsOf(db, runId, uid, liveGroups, { isAdmin: facts.isAdmin });",
+      "const owner = await ownerFactsOf(db, runId, uid, liveGroups, facts);",
       "if (!owner || !mayRateWorkOf(actor, facts, owner, liveGroups)) return refused;",
     ]) {
       const next = gate.indexOf(step);
@@ -11534,6 +11546,7 @@ describe("v15 lets admins ask Claude to review a week's coursework, check-ins an
         ["src/lib/firestore/accountDeletion.ts", "an account's deletion takes the account out of every review that names it"],
         ["src/lib/firestore/courseDeletion.ts", "the run's destroy counts the reviews and deletes them with the run, as the policy says"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any review on the run names the group, by its groupIds alone, and reads nothing Claude returned"],
       ]),
       "addressing Claude's week reviews",
       "What Claude returns is an admin's and stays with the run: read it from the review's own store, or change the policy first.",
@@ -12249,11 +12262,18 @@ describe("v16 says a register records the room or online, and you may tell us in
       sourceFilesNaming(/\bonlineWordsGoWithVisitsIn\(/).sort(),
       [
         "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+        "src/lib/applications/intakes/apply/replyStore.ts",
         "src/lib/courses/groupFacilitators.ts",
         "src/lib/courses/joiningOnline/gone.ts",
         "src/lib/courses/leaveRun.ts",
       ],
       "a new caller of the words that go with a place's visits",
+    );
+    // ADDED (December 2026): a decline of the group somebody was asked to accept ends their seat, and takes their
+    // own word away with it, for the caller's own uid and nobody else's.
+    assert.match(
+      withoutComments(read("src/lib/applications/intakes/apply/replyStore.ts")),
+      /onlineWordsGoWithVisitsIn\(tx, db, \{ run: run\.run, uid: user\.uid, visits: seat\.visits \?\? \[\], now \}\)/,
     );
     assert.match(seat, /if \(seat\.uid !== user\.uid \|\| seat\.runId !== runId\) return false;/);
     assert.match(seat, /tx\.get\(db\.collection\("courseEnrolments"\)\.doc\(courseEnrolmentId\(group\.runId, user\.uid\)\)\)/);
@@ -13740,7 +13760,7 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     assert.match(withoutComments(read("src/lib/applications/intakes/byHand/email.ts")), /export async function sendAddedEmail\(/);
     const reply = withoutComments(read("src/lib/applications/intakes/apply/replyStore.ts"));
     assert.match(reply, /if \(application\.via === "hand" && answer !== "cannot"\) throw new ApplyRefusal\(409, DOES_NOT_FIT\);/, "a place given by hand takes an answer other than I can't make it");
-    assert.match(reply, /if \(answer === "cannot" && rowIsOurs && rowStatus === "accepted"\) \{\s+tx\.update\(rowRef, \{ status: "withdrawn",/, "I can't make it no longer gives the place back");
+    assert.match(reply, /const closesRow = answer === "cannot" && rowIsOurs && rowStatus === "accepted";\s+if \(closesRow\) tx\.update\(rowRef, \{ status: "withdrawn",/, "I can't make it no longer gives the place back");
   });
 
   test("a link to make an account: asked for by an admin or the course's lead, sent to the address they type, and kept in the email log", () => {
@@ -13768,7 +13788,7 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     assert.match(read("src/lib/firestore/courseFreeAsks.ts"), /`count`, how many asks are claimed and not let go/);
     assert.match(withoutComments(read("src/lib/firestore/courseFreeAsks.ts")), /export const FREE_ASKS_PER_DAY = 1;\s+export const FREE_ASKS_IN_ALL = 3;/);
     // Deleted with the account, both kinds of ask.
-    assert.match(withoutComments(read("src/lib/firestore/accountDeletion.ts")), /const kinds: unknown\[\] = \[HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND, OFFER_REMINDER_KIND\];/);
+    assert.match(withoutComments(read("src/lib/firestore/accountDeletion.ts")), /const kinds: unknown\[\] = \[HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND, OFFER_REMINDER_KIND, GROUP_REMINDER_KIND\];/);
     // Who reads where somebody can get to, and who asks: an admin or the course's lead (the Groups tab's own gate).
     const reading = withoutComments(read("src/lib/applications/intakes/whenFree/read.ts"));
     assert.match(reading, /const role = roleOnProgramme\(actor, form, intakeId\);\s+if \(role === null\) return NONE;\s+if \(!opensProgrammeGroups\(role\)\) return \{ status: "not-yours" \};/, "when people are free, and where they can get to, is read by somebody other than an admin or the course's lead");
@@ -13853,7 +13873,7 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     assert.ok(asked !== -1 && asked < panelBody.indexOf("await offerHistory("), "the decide panel reads an offer's history before asking whether the caller decides");
   });
 
-  test("a reason given at leaving is kept with the place; one given with a place given back before its holder is told their group is kept on the application, on both kinds of course; and the two sentences Leaving points at say who reads it", () => {
+  test("a reason given at leaving is kept with the place; one given with an offer declined, or a group declined when its holder is asked to accept it, is kept on the application, on both kinds of course; and the two sentences Leaving points at say who reads it", () => {
     // The words, in their one place (`LEAVING_REASON`), on the page once.
     assert.equal(PAGE_FLAT.split(LEAVING_REASON).length, 2, "Leaving's sentences about a reason are not on the page exactly once");
     // "Only" holds for a reason given at LEAVING: it is kept on the seat
@@ -13870,11 +13890,22 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     assert.match(combined.slice(leaves, combined.indexOf("});", leaves)), /reason: said \? said\.slice\(0, ENROLMENT_LIMITS\.dropOutReason\) : null,/, "on a combined form, the reason given by somebody told their group no longer goes with their seat");
     assert.match(withoutComments(read("src/lib/courses/placeOnRun.ts")), /if \(!placementIsTold\(seat\)\) return NOT_IN_A_GROUP;/, "a combined form's in a group no longer means told their group");
     assert.match(withoutComments(read("src/lib/applications/status/record.ts")), /if \(decision\.releases && reason\) update\.releaseReason = \{ kind: reason\.kind, other: reason\.other \};/, "on a combined form, a place given back no longer keeps its reason on the application");
-    // THE BOUNDARY, on an intake: a seat is never given back by a reply (told,
-    // they are sent to leave; placed and not told, refused); with no seat the
-    // reason is kept with the reply on the application.
+    // THE BOUNDARY, on an intake: placed and not told, a reply is refused;
+    // told their group and NOT asked to accept it, they are sent to leave (the
+    // reason goes on the seat, as above); told and ASKED to accept it, Decline
+    // gives the place back by the reply, its reason kept with the reply on the
+    // application and none on the seat it ends. With no seat the reason is
+    // kept with the reply on the application too.
     const intake = withoutComments(read("src/lib/applications/intakes/apply/replyStore.ts"));
-    assert.match(intake, /if \(!placementIsTold\(seat\)\) throw new ApplyRefusal\(409, PLACEMENT_IN_HAND\);\s+throw new ApplyRefusal\(409, inAGroup\(entry\.name\), \{ leaveHref: `\/learn\/\$\{encodeURIComponent\(runId\)\}\/leave` \}\);/, "on an intake, somebody with a seat gives it back by a reply");
+    const gate = intake.match(/const told = placementIsTold\(seat\);\s+if \(!told\) throw new ApplyRefusal\(409, PLACEMENT_IN_HAND\);\s+if \(groupAnswerStateOf\(application, \{ \.\.\.seat, told \}\) !== "asked"\) \{\s+throw new ApplyRefusal\(409, inAGroup\(entry\.name\), \{ leaveHref: `\/learn\/\$\{encodeURIComponent\(runId\)\}\/leave` \}\);\s+\}/);
+    assert.ok(gate, "on an intake, somebody told their group and not asked to accept it gives their place back by a reply, or somebody placed and not told does");
+    assert.equal(intake.split(/\bending = /).length, 2, "on an intake, a reply ends a seat somewhere other than past the asked gate");
+    const endsAsked = intake.indexOf("ending = { seatRef,");
+    assert.ok(endsAsked > gate.index + gate[0].length, "on an intake, a reply ends a seat other than one told their group and asked to accept it");
+    // Past the gate, only Send groups sending for the run holds the reply back.
+    const asked = intake.slice(gate.index + gate[0].length, endsAsked).replace("if (pressIsUnderWay(lockSnap.exists ? lockSnap.data() : undefined, now.getTime())) throw new ApplyRefusal(409, COULD_NOT_RECORD_REPLY);", "");
+    assert.doesNotMatch(asked, /\bthrow\b/, "on an intake, somebody asked to accept their group no longer gives the place back by Decline");
+    assert.match(intake, /tx\.update\(ending\.seatRef, \{\s+status: "withdrawn",\s+droppedOutAt: FieldValue\.serverTimestamp\(\),\s+dropOutReason: null,/, "on an intake, a group declined by somebody asked to accept it keeps a reason with the seat it ends");
     assert.match(intake, /reply: \{ answer, at: FieldValue\.serverTimestamp\(\), reason: answer === "cannot" \? reason : "" \},/, "on an intake, a place given back no longer keeps its reason with the reply on the application");
     // THE TWO SENTENCES IT POINTS AT, which say who reads it on each kind of
     // course. Leaving leans on them: either changed or gone fails here.

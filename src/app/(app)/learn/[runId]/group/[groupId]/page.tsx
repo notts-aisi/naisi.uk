@@ -715,6 +715,7 @@ export default async function GroupHomePage({
         leavers={model.leavers}
         finishedWeeks={model.finishedWeeks}
         notYetTold={model.notYetTold}
+        notAnsweredYet={model.notAnsweredYet}
         groupName={groupName}
         personBase={facilitatesThisGroup ? `${groupPath}/people` : null}
         unlinked={[access.user.uid, ...group.facilitatorUids]}

@@ -113,6 +113,10 @@ const STYLESHEETS = [
   // The placing board starts a group in a dialog and has a Week view: their own sheets.
   "./StartGroupDialog.module.css",
   "./PlacingWeek.module.css",
+  // Its foot sends groups and an empty group can be removed: their sheet, Publish's email frame's, and the archive's panel's.
+  "./SendGroups.module.css",
+  "./PublishGroups.module.css",
+  "./GroupPage.module.css",
 ];
 const { loadTs } = createLoader({
   stubs: new Map([

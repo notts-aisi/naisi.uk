@@ -1,0 +1,125 @@
+/* ============================================================
+   "Which groups could you make?": the page somebody asked to
+   accept their group uses to ask for a different one.
+
+   One reading column: the way back, the heading and its line,
+   one ticked row per group (the kit's OptionRow, the whole row
+   its target), the optional line, the note on who the ask goes
+   to, and "Send my ask". Public surface: 44px floor on every
+   interactive element (docs/touch-targets.md).
+   ============================================================ */
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* The way back's chevron, drawn and not read out. */
+.back::before {
+  content: "‹" / "";
+  margin-right: 6px;
+  font-size: 1.25em;
+  line-height: 1;
+}
+
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.back:focus-visible {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.lede {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-lg);
+  line-height: 1.55;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+  max-width: 40rem;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+/* When it meets, with its places at the end of the line. */
+.rowHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-weight: 600;
+}
+
+.line {
+  display: block;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  font-weight: 600;
+}
+
+.optional {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.note {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.noteTitle {
+  margin: 0 0 var(--space-1);
+  font-weight: 600;
+}
+
+.noteBody {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.send {
+  align-self: stretch;
+  min-height: 44px;
+}
+
+.asked {
+  margin: 0;
+  max-width: 40rem;
+  line-height: 1.55;
+}
+
+@media (max-width: 36rem) { /* --bp-sm */
+  .rowHead {
+    flex-wrap: wrap;
+  }
+}

@@ -65,12 +65,15 @@ import { sendNoticePush } from "@/lib/push/noticeNotifications";
  * never hands an address back — `sent`/`skipped` are counts, and even the
  * console lines log uids, never addresses.
  *
- * EXACTLY THE PEOPLE THE SENDER'S ROSTER LISTS. A facilitator's message
+ * EXACTLY THE PEOPLE THE SENDER'S ROSTER COUNTS. A facilitator's message
  * reaches the members Publish has told their group, and nobody placed there
  * who has not been told yet (`placementIsShownTo`): an email about the group
- * would tell them before Publish does. An admin is shown everybody placed,
- * and reaches everybody placed. The composer counts the same roster, so the
- * number on its button is the number this sends to.
+ * would tell them before Publish does. Somebody told and asked to accept the
+ * group who has not is reached too (they hold a place), though the roster
+ * never names them to a facilitator: it counts them (`notAnsweredYet`). An
+ * admin is shown everybody placed, and reaches everybody placed. The
+ * roster's `sendsTo` is worked out as this route works it out, never the
+ * sender, so the number on the composer's button is the number this sends to.
  *
  * ── SUBSCRIPTION vs SUPPRESSION (the distinction that matters) ──────────────
  * This is OPERATIONAL mail, so it does NOT require the marketing subscription

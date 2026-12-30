@@ -33,10 +33,17 @@ import {
   notesNeededLine,
   PUBLISH_ADMIN_ONLY,
   PUBLISH_ONLY_ADMINS,
+  presserOf,
+  refusalFor,
   refusalsFor,
   type PublishReport,
 } from "@/lib/courses/publishWords";
 import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
+import { intakeOfRun, readIntakeSend, sendsGroups } from "@/lib/courses/sendGroups/intake";
+import { answerDayRefusal } from "@/lib/courses/sendGroups/answerEmail";
+import { isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "@/lib/applications/intakes/collections";
+import { SEND_GROUPS_CHANGED, SEND_GROUPS_HELD, sendStoppedWords } from "@/lib/applications/intakes/placing/sendWords";
 import { normalizeCourseApplication, rowIsServedTo } from "@/lib/firestore/courseApplications";
 import { courseEnrolmentId } from "@/lib/firestore/courseEnrolments";
 import { courseRunChannel, normalizeCourseRun } from "@/lib/firestore/courses";
@@ -50,17 +57,33 @@ import { mirrorCourseDecisionToPush } from "@/lib/push/courseNotifications";
  * joins the run's cohort channel, and each facilitator of a group with
  * somebody in it gets "You’re facilitating", once per group.
  *
- * WHO MAY PUBLISH: AN ADMIN, AND NOBODY ELSE. The press emails everybody on
- * the run their group, so it is kept with admins: the run's `trackLeadUids`
- * and the lead of the programme that names the run (`runStaffingOf`), who
- * still place people on the board through the allocate route, are refused
- * with one sentence (`PUBLISH_ONLY_ADMINS`) once they are known to be staff,
- * before the press is held and before any application row is read. Anybody
- * who is not staff of the run at all is refused as before. An admin who also
- * leads the programme publishes as an admin. The plan's own `adminOnly` (a
- * row the form wrote that the caller is not served, `rowIsServedTo`) is kept
- * as a second refusal: an admin is served every row, so it holds nothing
- * today, and it would refuse a press before anything is done.
+ * WHO MAY PUBLISH: AN ADMIN, AND NOBODY ELSE, ON A RUN NO INTAKE NAMES. The
+ * press emails everybody on the run their group, so it is kept with admins:
+ * the run's `trackLeadUids` and the lead of the programme that names the run
+ * (`runStaffingOf`), who still place people on the board through the
+ * allocate route, are refused with one sentence (`PUBLISH_ONLY_ADMINS`) once
+ * they are known to be staff, before the press is held and before any
+ * application row is read. Anybody who is not staff of the run at all is
+ * refused as before. An admin who also leads the programme publishes as an
+ * admin. The plan's own `adminOnly` (a row the form wrote that the caller is
+ * not served, `rowIsServedTo`) is kept as a second refusal: an admin is
+ * served every row, so it holds nothing today, and it would refuse a press
+ * before anything is done.
+ *
+ * ON A RUN AN INTAKE NAMES THIS IS SEND GROUPS
+ * (`src/lib/courses/sendGroups/intake.ts`, `sendsGroups`): the lead of THAT
+ * intake presses it as well as an admin.
+ * Which intake names the run is asked once (`intakeOfRun`), after the run's
+ * staff are known and before anything about its people is read; the run's
+ * track leads, the lead of the term's other intake and everybody else are
+ * answered exactly as on any other run. The plan is held to the intake's
+ * placing board (`readIntakeSend`), so three refusals take the place of the
+ * first one below: somebody holding a place in no group and not held back,
+ * a group nobody holding a place sits in, and a group that does not meet
+ * online with no room, said in one sentence in the board's own clauses
+ * (`sendStoppedWords`), with the names of the people not placed. Held back
+ * people are not waited for and are never emailed. Nobody on an intake is
+ * waited on for a note (refusal 3 never holds there).
  *
  * WHAT A PRESS DOES, AND WHAT STOPS IT, is worked out by `loadPublishPlan`
  * (`src/lib/courses/allocationPublish.ts`), the same plan the board's count
@@ -93,7 +116,9 @@ import { mirrorCourseDecisionToPush } from "@/lib/push/courseNotifications";
  *     wording in Email designs needs a fresh test.
  *  5. THE NUMBER ON THE BUTTON IS A PROMISE. The body says how many emails
  *     the board showed, and the press is refused when that is no longer
- *     what it would send.
+ *     what it would send. Send groups (a run an intake names) also says how
+ *     many people its button named (`headcount`), and is refused when either
+ *     has changed, in its own words.
  *  6. ONE PRESS AT A TIME. A press holds the run while it works
  *     (`takePressLock`), and reads its plan only once it holds it, so two
  *     presses cannot both send to the same people.
@@ -208,6 +233,12 @@ export async function POST(req: Request, ctx: Ctx) {
     raw = null;
   }
   const emails = raw && typeof raw === "object" ? (raw as { emails?: unknown }).emails : undefined;
+  // Send groups' button names people: the number it named, when the page sent one.
+  const named = raw && typeof raw === "object" ? (raw as { headcount?: unknown }).headcount : undefined;
+  const headcount = typeof named === "number" && Number.isInteger(named) && named >= 0 ? named : null;
+  // The day the group email that takes an answer asks its people to answer by, chosen in Send groups' dialog.
+  const day = raw && typeof raw === "object" ? (raw as { replyBy?: unknown }).replyBy : undefined;
+  const replyBy = typeof day === "string" && isValidDateKey(day) ? day : null;
   if (typeof emails !== "number" || !Number.isInteger(emails) || emails < 0) {
     return NextResponse.json(
       { error: "Say how many emails this press is for. Reload the page and press Publish again." },
@@ -233,19 +264,23 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   // Only an admin publishes: the press emails everybody on the run their
   // group. A programme's lead and a run's track lead are told so, before the
-  // press is held and before anything about the run's people is read.
-  if (!staffing.isAdmin) {
+  // press is held and before anything about the run's people is read. On a
+  // run an intake names, that intake's lead sends its groups too: which
+  // intake names the run is asked once, here, from the terms alone.
+  const intake = await intakeOfRun(db, runId);
+  if (!sendsGroups(staffing, intake)) {
     return NextResponse.json({ error: PUBLISH_ONLY_ADMINS, unplaced: [] }, { status: 403 });
   }
 
   // ── One press at a time ───────────────────────────────────────────────────
   // Held before the plan is read, so a second press reads what the first one
   // left and cannot send to anybody it told.
+  // On a run an intake names the hold may be a place given by hand, not a press, so Send groups says either.
   const lock = await takePressLock(db, runId, actor.uid);
   if (!lock.ok) {
     return NextResponse.json(
       {
-        error: "Another press of Publish for this run is still sending. Wait a minute, then reload the page.",
+        error: intake ? SEND_GROUPS_HELD : "Another press of Publish for this run is still sending. Wait a minute, then reload the page.",
         unplaced: [],
       },
       { status: 409 },
@@ -266,7 +301,8 @@ export async function POST(req: Request, ctx: Ctx) {
     // A row the application form put here is served to an admin and to the
     // lead of the programme that names the run (`rowIsServedTo`): a run that
     // holds one this caller is not served is refused below without a word
-    // about who is on it. Only an admin reaches here, and is served them all.
+    // about who is on it. Only an admin reaches here, and is served them all,
+    // or on a run an intake names, that intake's lead, served its rows.
     const appSnap = await db.collection("courseApplications").where("runId", "==", runId).limit(500).get();
     const rows = appSnap.docs.map((d) => normalizeCourseApplication(d.id, d.data() ?? {}));
     const served = rows.filter((a) => rowIsServedTo(a, staffing));
@@ -284,16 +320,28 @@ export async function POST(req: Request, ctx: Ctx) {
       accepted.filter((a) => a.fromForm !== null),
       await readGroupSessions(db, runId),
     );
+    // On a run an intake names, its placing board's facts, read for this
+    // caller now the press is held (null on every other run).
+    const intakeSend = await readIntakeSend(db, actor, runId, intake);
     const plan = await loadPublishPlan(db, run, {
       accepted,
       adminOnly: served.length < rows.length,
       formPlaces,
+      intake: intakeSend,
+      groupReplyBy: replyBy,
     });
     if (plan.adminOnly) {
       return NextResponse.json({ error: PUBLISH_ADMIN_ONLY, unplaced: [] }, { status: 403 });
     }
 
     // ── The preconditions ───────────────────────────────────────────────────
+    // On a run an intake names, the placing board's three, in its own
+    // clauses: the people not placed are named as the first refusal names
+    // them. (Its `unplaced` is the board's, so the one below never holds there.)
+    const stopped = plan.intake ? sendStoppedWords(plan.intake.stops) : null;
+    if (stopped) {
+      return NextResponse.json({ error: stopped, unplaced: plan.unplaced }, { status: 409 });
+    }
     if (plan.unplaced.length > 0) {
       const n = plan.unplaced.length;
       return NextResponse.json(
@@ -305,11 +353,13 @@ export async function POST(req: Request, ctx: Ctx) {
       );
     }
     if (plan.refusals.length > 0) {
+      // In the words of whoever presses: an admin's, or on a run an intake names, an admin's or its lead's who send
+      // groups, which never say "publish" (its refusal begins as Send groups' other refusals do).
+      const reasons = refusalsFor(plan.refusals, presserOf(staffing.isAdmin, intake !== null));
       return NextResponse.json(
         {
-          // An admin's words: only an admin reaches here.
-          error: ["Nothing was published and nobody was emailed.", ...refusalsFor(plan.refusals, "admin")].join(" "),
-          reasons: refusalsFor(plan.refusals, "admin"),
+          error: [intake ? "Nobody was emailed." : "Nothing was published and nobody was emailed.", ...reasons].join(" "),
+          reasons,
           unplaced: [],
         },
         { status: 409 },
@@ -328,11 +378,23 @@ export async function POST(req: Request, ctx: Ctx) {
     }
 
     const batch = pressBatch(plan);
+    // A press that asks somebody to accept their group asks them by a day: chosen in the dialog, today or later in
+    // London. Checked here, from the day the press carries, never as a refusal of the plan (the dialog that chooses
+    // it opens only while the plan is refused nothing).
+    const asking = batch.people.some((who) => who.asks !== null);
+    if (asking && (replyBy === null || replyBy < londonDateKey(new Date()))) {
+      const reasons = [refusalFor(answerDayRefusal(replyBy === null ? "missing" : "past", "press"), presserOf(staffing.isAdmin, intake !== null))];
+      return NextResponse.json({ error: reasons[0], reasons, unplaced: [] }, { status: 409 });
+    }
     if (batch.emails > 0) {
       const untested = publishTestBlocker(plan.test.state);
       if (untested) {
         return NextResponse.json({ error: `Nothing was published. ${untested}`, unplaced: [] }, { status: 409 });
       }
+    }
+    // On a run an intake names, Send groups' own words, and the people its button named are held to as well.
+    if (intake && (batch.emails !== emails || (headcount !== null && batch.headcount !== headcount))) {
+      return NextResponse.json({ error: SEND_GROUPS_CHANGED, unplaced: [] }, { status: 409 });
     }
     if (batch.emails !== emails) {
       const would = `${batch.emails} ${batch.emails === 1 ? "email" : "emails"}`;
@@ -352,6 +414,14 @@ export async function POST(req: Request, ctx: Ctx) {
       allocationPublishedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
+    // The day this press asks people to answer about their group by is kept on the intake, for the next press's
+    // dialog to open with. Each seat asked gets the same day beside its told stamp, below.
+    if (asking && intake && replyBy) {
+      await db
+        .collection(INTAKE_SETTINGS_COLLECTION)
+        .doc(intakeSettingsId(intake.termId, intake.intakeId))
+        .set({ groupReplyBy: replyBy, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
 
     const channel = courseRunChannel(runId);
     const actorLabel =
@@ -367,8 +437,8 @@ export async function POST(req: Request, ctx: Ctx) {
       joined: plan.templates.facilitating.fromName,
       left: plan.templates.facilitating.fromName,
     };
-    /** People whose email went, for the push pass below the loop. */
-    const placed: { uid: string; groupName: string }[] = [];
+    /** People whose email went, for the push pass below the loop, with the push of an email that asked them something. */
+    const placed: { uid: string; groupName: string; push: { title: string; body: string; url: string } | null }[] = [];
     const counted = (letter: Letter, delivery: CourseEmailDelivery) => {
       const side =
         letter.kind === "allocated"
@@ -505,7 +575,9 @@ export async function POST(req: Request, ctx: Ctx) {
           kind: letter.kind,
           to: who.to,
           composed,
-          fromName: fromName[letter.kind],
+          // A person's first email goes from the sender its own wording names
+          // (`PlannedPerson.fromName`, from the one choice of their email).
+          fromName: letter.kind === "allocated" ? letter.who.fromName : fromName[letter.kind],
           uid: who.uid,
           runId,
         });
@@ -523,6 +595,17 @@ export async function POST(req: Request, ctx: Ctx) {
               allocatedEmailAt: FieldValue.serverTimestamp(),
               allocatedEmailDelivery: delivery,
               toldGroupId: who.groupId,
+              // An email that asked them to accept their group: the day it asked them to answer by, in the same write.
+              // A first email is only ever owed to a seat nobody had told (never told, taken off and put back, or
+              // moved before it was told), so any day or answer an earlier telling left on it goes, in this write:
+              // the seat then reads asked only when THIS email asked, and accepted only once they answer it.
+              ...(letter.kind === "allocated"
+                ? {
+                    groupReplyBy: letter.who.asks?.replyBy ? letter.who.asks.replyBy : FieldValue.delete(),
+                    groupAcceptedAt: FieldValue.delete(),
+                    groupAcceptedGroupId: FieldValue.delete(),
+                  }
+                : {}),
               updatedAt: FieldValue.serverTimestamp(),
             });
           toldNow.add(who.uid);
@@ -543,7 +626,7 @@ export async function POST(req: Request, ctx: Ctx) {
           }
           // Owed the mirror push only when the email really went. Recorded
           // here and sent after the loop, never inside it: see the pass below.
-          if (delivery === "sent") placed.push({ uid: who.uid, groupName: who.groupName });
+          if (delivery === "sent") placed.push({ uid: who.uid, groupName: who.groupName, push: letter.who.asks?.push ?? null });
         } else if (letter.kind === "facilitating") {
           await settleFacilitatorEmail(db, letter.who, delivery);
         } else if (letter.kind === "joined") {
@@ -590,7 +673,12 @@ export async function POST(req: Request, ctx: Ctx) {
     // Awaited, because Cloud Run may reap work that outlives the response. The
     // mirror never throws, and with no VAPID configuration it returns before
     // doing any I/O at all.
-    for (const { uid, groupName } of placed.slice(0, MAX_PUSHES_PER_REQUEST)) {
+    for (const { uid, groupName, push } of placed.slice(0, MAX_PUSHES_PER_REQUEST)) {
+      // The group email that takes an answer has its own words, to the person's own application page.
+      if (push) {
+        await mirrorCourseDecisionToPush(uid, push);
+        continue;
+      }
       await mirrorCourseDecisionToPush(uid, {
         title: "You've got a place",
         // `groupName` is a group's name: committee-authored text, not member

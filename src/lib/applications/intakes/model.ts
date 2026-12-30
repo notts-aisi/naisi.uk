@@ -234,7 +234,9 @@ export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
  * with no group possible at their campus whether they could get to another
  * (`free-elsewhere`, tested only, the same way), and the two emails of giving
  * somebody a place by hand: "You have a place on …" (`added-by-hand`) and
- * "Join NAISI" (`join-link`), each tested only, the same way.
+ * "Join NAISI" (`join-link`), each tested only, the same way; and the two
+ * emails about an ask for a different group, the move to a group they asked
+ * for and "Write back" (`different-group`, one test of both, tested only).
  */
 export type IntakeEmailKind =
   | IntakeOutcome
@@ -247,7 +249,8 @@ export type IntakeEmailKind =
   | "free-confirm"
   | "free-elsewhere"
   | "added-by-hand"
-  | "join-link";
+  | "join-link"
+  | "different-group";
 
 export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   ...INTAKE_OUTCOMES,
@@ -261,6 +264,7 @@ export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   "free-elsewhere",
   "added-by-hand",
   "join-link",
+  "different-group",
 ];
 
 /**
@@ -343,6 +347,15 @@ export type IntakeSettingsDoc = {
    * offers already sent as they were. Nothing lapses on the day.
    */
   offerReplyBy: string | null;
+  /**
+   * The day the last press of Send groups that asked anybody to accept their
+   * group asked them to answer by, a London civil date, or null while no
+   * press has. Written by that press, beside the same day on each seat it
+   * asked (`groupReplyBy` on the seat); read only to open the next press's
+   * dialog with it, while it is today or later. Changing it later leaves the
+   * seats already asked as they were.
+   */
+  groupReplyBy: string | null;
   /**
    * The term's other intakes a place on this one may be held beside, by id
    * (`../heldAlongside.ts`): an admin's ticks on Settings, written on both

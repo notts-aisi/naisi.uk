@@ -133,6 +133,11 @@ export type EmailSendKind =
   | "offer-reminder"
   | "offer-more-time"
   | "offer-withdrawn"
+  // The group email that asked somebody to accept their group, sent again by
+  // hand to that one person with the reminder's line above it. Its own kind,
+  // apart from the group email's `course-application` row, as an offer's
+  // reminder is apart from the offer. Its `referenceId` is the run's.
+  | "group-reminder"
   // The NOTICE LANE (the notification grid's third class). A person
   // responsible for an audience addressing that audience about something they
   // signed up for: an event's organiser, a group's facilitator, a run's staff.

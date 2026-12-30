@@ -21,6 +21,7 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
+import { normalizeCourseEnrolment, placementIsNamedTo } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 
@@ -127,6 +128,14 @@ export async function POST(req: Request, ctx: Ctx) {
     .where("status", "==", "active")
     .get();
   const seatUids = seats.docs.map((doc) => String((doc.data() ?? {}).uid ?? "")).filter(Boolean);
+  // Somebody asked to accept the group who has not answered is named to the lead and admins alone
+  // (`placementIsNamedTo`), so a facilitator's Remind neither previews, counts nor reaches them: the page lists them not.
+  const unnamed = new Set(
+    seats.docs
+      .map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {}))
+      .filter((seat) => !placementIsNamedTo(seat, { staff: isAdmin || leads }))
+      .map((seat) => seat.uid),
+  );
   const got = await readGroupWeek(db, { run, group: found, weekNumber: press.weekNumber, uids: seatUids, now });
   if (!got.ok) {
     return NextResponse.json({ error: REMIND_REFUSAL[got.why] }, { status: 400 });
@@ -134,7 +143,8 @@ export async function POST(req: Request, ctx: Ctx) {
   const { read } = got;
   if (read.closed) return NextResponse.json({ error: REMIND_REFUSAL.closed }, { status: 400 });
 
-  const audience = await readRemindAudience(db, { run, group: found, read, presserUid: actor.uid, onlyUid: press.onlyUid });
+  const reached = await readRemindAudience(db, { run, group: found, read, presserUid: actor.uid, onlyUid: press.onlyUid });
+  const audience = { ...reached, people: reached.people.filter((person) => !unnamed.has(person.uid)) };
   if (audience.refusal) return NextResponse.json({ error: REMIND_REFUSAL.overCap }, { status: 400 });
   if (press.onlyUid && audience.people.length === 0) {
     return NextResponse.json({ error: REMIND_REFUSAL.person, count: 0 }, { status: 409 });

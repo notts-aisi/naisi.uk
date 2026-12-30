@@ -191,6 +191,11 @@ export const dayToEmailPassed = (day: string) =>
 export const NO_ADDRESS = "They have no email address on file, so add them without emailing.";
 export const TOO_MANY = "Too many attempts. Please wait a few minutes and try again.";
 export const COULD_NOT_ADD = "We could not add them. Try again in a moment.";
+/**
+ * An add with a group and its email while the course's run is held: by a press of Send groups, or by another such add,
+ * which hold it the same way. Refused, nothing written. True of either.
+ */
+export const RUN_HELD = "Groups are being sent or somebody else is being added. Try again in a minute.";
 /** After an add: who was added, and whether they were emailed. */
 export const added = (first: string, emailed: boolean) => (emailed ? `Added ${first} and emailed them.` : `Added ${first}. Nobody was emailed.`);
 export const addedNotEmailed = (first: string) => `Added ${first}. The email didn’t go, so tell them yourself.`;

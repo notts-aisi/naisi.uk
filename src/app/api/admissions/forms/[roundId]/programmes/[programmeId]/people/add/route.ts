@@ -5,6 +5,7 @@ import { sendAddedEmail } from "@/lib/applications/intakes/byHand/email";
 import * as W from "@/lib/applications/intakes/byHand/words";
 import { isIdPart } from "@/lib/applications/intakes/collections";
 import { isId } from "@/lib/applications/keys";
+import { releasePressLock, takePressLock } from "@/lib/courses/publishLock";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -30,7 +31,14 @@ import { rateLimit } from "@/lib/rateLimit";
  * the group of is stamped told once it went, or once its mail call threw in a
  * way that may have handed it over (it may have gone, and is never sent
  * again); a refusal, or a throw known to hand nothing over, leaves it untold.
- * The group's facilitators are not emailed.
+ * The group's facilitators are not emailed. An add with a group and its
+ * email holds the run's press lock throughout (`takePressLock`), so a press
+ * of Send groups or Publish cannot tell the same person in between; while a
+ * press or another such add holds it, the add is refused (409) with nothing
+ * written. The hold is the press's own document (`courseNudges/publishing__`
+ * the run), created here and deleted once the email is done; one left by a
+ * crash counts for five minutes (`PRESS_STALE_MS`), then the next press or
+ * add takes it over.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
@@ -73,33 +81,53 @@ export async function POST(req: Request, ctx: Ctx) {
   const hit = rateLimit(`intake-add-by-hand:${user.uid}`, PRESSES, WINDOW_MS);
   if (!hit.ok) return NextResponse.json({ error: W.TOO_MANY }, { status: 429 });
 
-  let outcome: Awaited<ReturnType<typeof addByHand>>;
+  // A PLACE GIVEN WITH ITS GROUP AND ITS EMAIL holds the run's press lock (`takePressLock`, the one Send groups and
+  // Publish take) from before its seat is written until its email has gone and the seat is stamped told: so a press
+  // never reads that seat between the two, untold, and tells them a second time. Only such an add can name a group in
+  // its email; while a press or another such add holds the run, it is refused with nothing written, and a hold that
+  // cannot be taken at all is refused as an add that could not be made.
+  const lockRun = email && groupId !== null && isId(gate.entry.runId) ? gate.entry.runId : null;
+  let lock: Awaited<ReturnType<typeof takePressLock>> | null = null;
   try {
-    outcome = await addByHand(db, user, roundId, programmeId, { uid, groupId, email, warningsSeen });
+    lock = lockRun ? await takePressLock(db, lockRun, user.uid) : null;
   } catch (err) {
-    console.error("[add by hand] could not add", roundId, programmeId, err);
+    console.error("[add by hand] could not hold the run", lockRun, err);
     return NextResponse.json({ error: W.COULD_NOT_ADD }, { status: 500 });
   }
-  if (!outcome.ok) {
-    return NextResponse.json(
-      { error: outcome.error, ...(outcome.question ? { warnings: outcome.question.warnings } : {}), ...(outcome.marker ? { marker: outcome.marker } : {}) },
-      { status: outcome.status },
-    );
+  if (lock && !lock.ok) return NextResponse.json({ error: W.RUN_HELD }, { status: 409 });
+  try {
+    let outcome: Awaited<ReturnType<typeof addByHand>>;
+    try {
+      outcome = await addByHand(db, user, roundId, programmeId, { uid, groupId, email, warningsSeen });
+    } catch (err) {
+      console.error("[add by hand] could not add", roundId, programmeId, err);
+      return NextResponse.json({ error: W.COULD_NOT_ADD }, { status: 500 });
+    }
+    if (!outcome.ok) {
+      return NextResponse.json(
+        { error: outcome.error, ...(outcome.question ? { warnings: outcome.question.warnings } : {}), ...(outcome.marker ? { marker: outcome.marker } : {}) },
+        { status: outcome.status },
+      );
+    }
+    const added = outcome.value;
+    const first = added.firstName || "them";
+    if (!added.emailing) return NextResponse.json({ ok: true, emailed: false, said: W.added(first, false) });
+    const fate = await sendAddedEmail(db, added, user, { termId: roundId, intakeId: programmeId });
+    // An email that named their group and did not go (a refusal included) leaves the seat untold: publishing the groups
+    // tells them, which only an admin does. One whose mail call threw in a way that may have handed it over: nobody can
+    // say, and it is not sent again.
+    const said =
+      fate === "went"
+        ? W.added(first, true)
+        : fate === "may-have-gone"
+          ? W.addedMayHaveGone(first)
+          : added.tells
+            ? W.addedNotEmailedUntold(first, gate.role === "admin")
+            : W.addedNotEmailed(first);
+    return NextResponse.json({ ok: true, emailed: fate === "went", said });
+  } finally {
+    if (lockRun && lock?.ok) {
+      await releasePressLock(db, lockRun, lock.token).catch((err) => console.error("[add by hand] could not give the run back", lockRun, err));
+    }
   }
-  const added = outcome.value;
-  const first = added.firstName || "them";
-  if (!added.emailing) return NextResponse.json({ ok: true, emailed: false, said: W.added(first, false) });
-  const fate = await sendAddedEmail(db, added, user, { termId: roundId, intakeId: programmeId });
-  // An email that named their group and did not go (a refusal included) leaves the seat untold: publishing the groups
-  // tells them, which only an admin does. One whose mail call threw in a way that may have handed it over: nobody can
-  // say, and it is not sent again.
-  const said =
-    fate === "went"
-      ? W.added(first, true)
-      : fate === "may-have-gone"
-        ? W.addedMayHaveGone(first)
-        : added.tells
-          ? W.addedNotEmailedUntold(first, gate.role === "admin")
-          : W.addedNotEmailed(first);
-  return NextResponse.json({ ok: true, emailed: fate === "went", said });
 }

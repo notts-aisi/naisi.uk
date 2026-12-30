@@ -28,7 +28,7 @@ import {
   registerIsTaken,
 } from "@/lib/firestore/courseAttendance";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
-import { normalizeCourseEnrolment, ownGroupForWeek, placementIsTold, visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseEnrolment, ownGroupForWeek, placementIsNamedTo, placementIsTold, visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { awayAtWords, visitingLineWords } from "@/lib/courses/visit/words";
 import { weekLinkKind } from "@/lib/courses/meetingLink/plan";
 import {
@@ -179,11 +179,13 @@ export async function loadGroupPage(
   // The group's people: fellows holding a place, and its facilitators apart.
   // Admins and the programme's lead are shown every place, told or not, as
   // the Groups tab shows them; a facilitator never learns of a place Publish
-  // has not told its owner about.
+  // has not told its owner about, nor of one whose owner was asked to accept
+  // the group and has not (`placementIsNamedTo`), and counts neither.
   const seatsRead = seatRead.then((snap) =>
     snap.docs
       .map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {}))
       .filter((seat) => seat.runId === run.id && seat.groupId === group.id && seat.role === "learner")
+      .filter((seat) => placementIsNamedTo(seat, { staff }))
       .filter((seat) => staff || placementIsTold(seat)),
   );
   const facilitatorSet = new Set(group.facilitatorUids);

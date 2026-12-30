@@ -5,7 +5,7 @@ import { previewNextWeekEmails, type NextWeekEmailPreview } from "@/lib/courses/
 import type { ResolvedSession } from "@/lib/courses/sessions";
 import { dayWords } from "@/lib/courses/sessionChange/words";
 import type { CoursesConfig } from "@/lib/firestore/config";
-import { normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseEnrolment, placementIsNamedTo, placementIsTold } from "@/lib/firestore/courseEnrolments";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 
@@ -67,6 +67,12 @@ export type PushEmailLine =
       cancelled: boolean;
       emails: number;
       people: number;
+      /**
+       * How many of `people` are not rows of the reader's register: asked to
+       * accept the group and not answered, never named to anybody but staff
+       * of the intake. Present only while one is.
+       */
+      notAnsweredYet?: number;
     }
   /** Nobody is emailed about week `weekNumber`, and why. */
   | { kind: "held"; why: PushEmailHeld; weekNumber: number };
@@ -96,18 +102,24 @@ async function peopleInGroupByWeek(
   runId: string,
   groupId: string,
   weekNumbers: readonly number[],
-): Promise<Map<number, number>> {
+  staff: boolean,
+): Promise<Map<number, { people: number; notAnsweredYet: number }>> {
   const snap = await db.collection("courseEnrolments").where("runId", "==", runId).get();
   const told = new Map(weekNumbers.map((weekNumber) => [weekNumber, new Set<string>()] as const));
+  const unnamed = new Set<string>();
   for (const doc of snap.docs) {
     const enrolment = normalizeCourseEnrolment(doc.id, doc.data() ?? {});
     if (enrolment.runId !== runId || !enrolment.groupId) continue;
     if (enrolment.status !== "active" || !enrolment.uid || !placementIsTold(enrolment)) continue;
+    // Counted, and no row of the reader's register: asked to accept the group and not answered.
+    if (!placementIsNamedTo(enrolment, { staff })) unnamed.add(enrolment.uid);
     for (const [weekNumber, uids] of told) {
       if (dueSessionOf(enrolment, weekNumber)?.groupId === groupId) uids.add(enrolment.uid);
     }
   }
-  return new Map([...told].map(([weekNumber, uids]) => [weekNumber, uids.size] as const));
+  return new Map(
+    [...told].map(([weekNumber, uids]) => [weekNumber, { people: uids.size, notAnsweredYet: [...uids].filter((uid) => unnamed.has(uid)).length }] as const),
+  );
 }
 
 /**
@@ -127,6 +139,12 @@ export async function readPushEmails(
     scheduled: boolean;
     config: CoursesConfig;
     appUrl: string;
+    /**
+     * The reader is staff of the intake (an admin, or the programme's lead who
+     * does not facilitate the group), whose register has everybody placed as
+     * a row. Absent reads as not.
+     */
+    staff?: boolean;
   },
 ): Promise<Record<string, PushEmailLine>> {
   const { run, group, sessions } = args;
@@ -161,11 +179,12 @@ export async function readPushEmails(
   });
   const goes = [...previews.values()].some((preview) => preview.goes);
   const people = goes
-    ? await peopleInGroupByWeek(db, run.id, group.id, [...new Set([...after.values()].map((next) => next.weekNumber))])
-    : new Map<number, number>();
+    ? await peopleInGroupByWeek(db, run.id, group.id, [...new Set([...after.values()].map((next) => next.weekNumber))], args.staff === true)
+    : new Map<number, { people: number; notAnsweredYet: number }>();
   for (const [key, next] of after) {
     const preview = previews.get(next.sessionKey);
     if (!preview) continue;
+    const counted = people.get(next.weekNumber);
     lines[key] = preview.goes
       ? {
           kind: "sends",
@@ -174,7 +193,8 @@ export async function readPushEmails(
           cancelled: next.cancelled,
           emails: preview.emails,
           // Never fewer than it reaches: everyone it reaches is placed and told.
-          people: Math.max(people.get(next.weekNumber) ?? 0, preview.emails),
+          people: Math.max(counted?.people ?? 0, preview.emails),
+          ...(counted && counted.notAnsweredYet > 0 ? { notAnsweredYet: counted.notAnsweredYet } : {}),
         }
       : { kind: "held", why: preview.why, weekNumber: next.weekNumber };
   }

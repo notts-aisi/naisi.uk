@@ -141,7 +141,7 @@ export async function ownVisitsOf(
   const firstOf = (uids: readonly string[]) => uids.filter((uid) => uid !== actor.uid).map((uid) => firstNames.get(uid) ?? "").filter(Boolean);
   // "... are told": exactly the people the person's own cancel emails (`visitRecipients`), their own group's first.
   const toldOf = (host: CourseGroupDoc, home: CourseGroupDoc) => {
-    const recipients = visitRecipients({ person: null, personUid: place.uid, host, home, accounts, actorUid: actor.uid });
+    const recipients = visitRecipients({ person: null, personUid: place.uid, place, host, home, accounts, actorUid: actor.uid });
     return [...recipients.filter((each) => each.as === "home"), ...recipients.filter((each) => each.as === "host")].map((each) => each.firstName).filter(Boolean);
   };
   const paired = sessionsWithGroup(place, (groupId) => {

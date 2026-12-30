@@ -20,7 +20,7 @@ import { readRunFeedback } from "@/lib/courses/feedback/readers";
 import type { CourseFeedbackDoc } from "@/lib/firestore/courseFeedback";
 import { isFillInResponse, isHandInResponse, isHandedIn, isOwnBoxResponse, isReflectionResponse } from "@/lib/firestore/courseExercises";
 import type { SessionUser } from "@/lib/firebase/session";
-import { courseEnrolmentId, normalizeCourseEnrolment, placementIsShownTo, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import { courseEnrolmentId, normalizeCourseEnrolment, placementIsNamedTo, placementIsShownTo, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { weekDocId, type CourseRunDoc, type CourseWeekDoc } from "@/lib/firestore/courses";
@@ -387,6 +387,9 @@ async function visitorRowsOf(
     const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
     // A place Publish has not told is shown to nobody but an admin (the group's model lists none anyway).
     if (!placementIsShownTo(seat, { isAdmin: input.viewer === "admin" })) continue;
+    // Nor is somebody asked to accept their group who has not (the group's model lists none anyway).
+    // The lead's door and an admin's are staff's (`WeekViewer`).
+    if (!placementIsNamedTo(seat, { staff: input.viewer !== "facilitator" })) continue;
     const copy = copyGroupIdFor(seat, weekNumber, seat.groupId) ?? seat.groupId;
     if (!copy) continue;
     let read = copies.get(copy);

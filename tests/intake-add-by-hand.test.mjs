@@ -574,6 +574,10 @@ describe("2. every reader of a place given by hand", () => {
     "src/lib/applications/intakes/stageEmail/groups.ts#inGroup": { asks: "acceptedNoReply" },
     "src/lib/applications/intakes/apply/placeCard.ts#placeReachedOf": { asks: "placeReachedOf" },
     "src/lib/applications/intakes/apply/view.ts#loadApplyPage": { why: "the apply page's card for the person's own place given back or ended, which asks placeGoneOf first: the day they said they couldn't make it, for the sentence their own page says" },
+    "src/lib/applications/intakes/apply/groupAnswer.ts#groupAnswerStateOf": { why: "whether a person's own seat asks them to accept their group: only an offer said yes to and still held is ever asked, and it asks `via` first, so a place given by hand is never an offer; never whether an offer waits for an answer" },
+    "src/lib/applications/intakes/apply/groupAnswerStore.ts#recordGroupAnswer": { why: "a person accepting their group: refuses a place given back or ended and reads their seat through groupAnswerStateOf, which asks `via` first; it never asks whether an offer waits for an answer" },
+    "src/lib/applications/intakes/placing/size.ts#openOfferGroupOf": { why: "whether an offer that named a group still holds one of its places: answered at all (any reply) counts it no more, since a yes seats them and a no gives the place back; a place given by hand never names a group, so it is never one" },
+    "src/lib/applications/intakes/whenFree/read.ts#sendPlaceOf": { why: "how a place somebody HOLDS was reached, for the one choice of the email that tells them their group: asked only of people the placing reader already holds a place for, never whether an offer waits for an answer; it asks `via` first, so a place given by hand is never an offer" },
     "src/lib/applications/intakes/apply/placeCard.ts#placeGoneOf": { why: "how a place that no longer holds was once reached, for the apply page: it asks holdsAPlace first, so an offer still waiting is never one gone" },
     "src/lib/applications/intakes/apply/model.ts#(module)": { why: "the record's type: `replyWasGiven` is a field of it" },
     "src/lib/applications/intakes/apply/normalise.ts#normaliseIntakeApplication": { why: "reads the stored record into its type" },
@@ -600,6 +604,14 @@ describe("2. every reader of a place given by hand", () => {
     "src/lib/courses/moveRequest/decide.ts#declineMoveRequest": { why: "the reply a decider writes to a request to change group, not an application's answer" },
     "src/lib/courses/moveRequest/decide.ts#replyToMoveRequest": { why: "the reply a decider writes to a request to change group, not an application's answer" },
     "src/lib/courses/teamAsk/model.ts#parseReply": { why: "an answer to the team's ask, not an application's" },
+    "src/lib/applications/intakes/apply/groupAskStore.ts#recordGroupAsk": { why: "a person asking for a different group: refuses a place given back or ended and reads their seat through groupAnswerStateOf, which asks `via` first; with no seat it asks offerWaitsWithGroup, which asks `via` first too, before it accepts the place" },
+    "src/lib/applications/intakes/decide/groupRemind.ts#readGroupAsked": {
+      why: "who Remind everyone could remind about their group: it reads a reply only to keep the people who said yes to their offer before it reads their seats, and asks groupAnswerStateOf of each, which asks the answer and the place held again; never whether an offer waits",
+    },
+    // ADDED (December 2026): the ask page and its send for somebody whose offer names a group.
+    "src/lib/applications/intakes/apply/groupAskStore.ts#offerWaitsWithGroup": { why: "whether the person's own offer that names a group waits for their answer, for the page that asks for a different group and its send: it asks `via` first, so a place given by hand is never one (and a place given by hand never names a group)" },
+    "src/lib/applications/intakes/decide/groupAsks.ts#parseGroupAskPress": { why: "a decider's press on an ask for a different group: its body names the press, not an application's answer" },
+    "src/features/applications/intakeReview/GroupAskDecision.tsx#GroupAskDecision": { why: "the answer of its own route to a decider's press, not an application's" },
     "src/features/courses/timeAnswer/TimeAnswerCard.tsx#TimeAnswerCard": { why: "an answer about a group's time, not an application's" },
   };
   /** The ways of naming an answer anywhere in the tree: its answer, whether one was given, a fact made of it. */

@@ -714,7 +714,7 @@ async function prepareWrite(
 
   const [runSnap, { members, firstNames }] = await Promise.all([
     db.collection("courseRuns").doc(gated.runId).get(),
-    loadRegisterMembers(db, gated.runId, groupId, { isAdmin: gated.isAdmin, role: actor.role }),
+    loadRegisterMembers(db, gated.runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }),
   ]);
   if (!runSnap.exists) return fail("Run not found", 404);
   const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
@@ -846,13 +846,13 @@ export async function GET(
   // register last marked them), and the register asks the same function.
   const [runSnap, { members: groupRows, notYetTold }, runRecords] = await Promise.all([
     db.collection("courseRuns").doc(runId).get(),
-    loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, role: actor.role }),
+    loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }),
     onlyGiven ? Promise.resolve(null) : readRunRecords(db, runId),
   ]);
   if (!runSnap.exists) {
     return NextResponse.json({ error: "Run not found" }, { status: 404 });
   }
-  const leaving = runRecords ? leaversOfGroup(runRecords, groupId, now) : [];
+  const leaving = runRecords ? leaversOfGroup(runRecords, groupId, now, { staff: gated.isAdmin || gated.leadsProgramme }) : [];
   const leaverMarks = new Map(leaving.map((leaver) => [leaver.uid, {} as Record<string, AttendanceStatus>]));
   const leaverOnline = new Map(leaving.map((leaver) => [leaver.uid, [] as string[]]));
   const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
@@ -1008,6 +1008,8 @@ export async function GET(
     })),
     now,
     registers: registerBySessionKey,
+    // Who the register's rows are for: its count of the people placed says how many more it leaves out.
+    staff: gated.isAdmin || gated.leadsProgramme,
   });
 
   const leavers: AttendanceLeaver[] = leaving

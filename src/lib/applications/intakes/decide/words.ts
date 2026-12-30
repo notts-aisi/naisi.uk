@@ -1,5 +1,7 @@
 import {
   ACCEPT_MY_PLACE,
+  DIFFERENT_GROUP,
+  OFFER_ACCEPT_PLACE_AND_GROUP,
   answerBy,
   bookATimeOn,
   bookingLinkTarget,
@@ -14,6 +16,8 @@ import {
   type ResultMeeting,
 } from "../apply/outcome";
 import type { EmailWording } from "../../model";
+import { GROUP_ANSWER_ONLINE, groupAnswerFirstSession, groupAnswerWhere } from "@/lib/courses/sendGroups/answerEmail";
+import type { OfferGroup } from "../apply/outcome";
 import { secondPlaceMessageTemplate } from "../../intake/secondPlaceWords";
 import { paragraphsOf } from "../confirmationWords";
 
@@ -30,7 +34,7 @@ import { paragraphsOf } from "../confirmationWords";
  *
  * | Kind | To | Says |
  * | --- | --- | --- |
- * | `accept` | the applicant | a place on the course, this term, before the groups are made: when week 1 starts, the day their group's day, time and campus will be confirmed by, the day to answer by, and two choices that open their page |
+ * | `accept` | the applicant | a place on the course, this term, in one of two forms. Before the groups are made: when week 1 starts, the day their group's day, time and campus will be confirmed by, the day to answer by, and two choices that open their page. With a group (`offer.group`): when week 1 starts, the group's box (its name, when it meets, where, its first session), the day to answer by, and three choices that open their page |
  * | `lets-talk` | the applicant | the decider's own message, and a booking link if there is one (an interview chosen the older way) |
  * | `interview` | the applicant | the day, time and place or link of an interview, the decider's line and name |
  * | `another-course` | the applicant | that another course suits them better |
@@ -127,7 +131,7 @@ export type OutcomeValues = {
    * first day), when the person's group's day, time and campus will be confirmed by (the day groups go out), and the
    * day to answer by ("" when none was set). Read by the Accepted email alone, which is never drawn without the second.
    */
-  offer?: { week1: string; groupsBy: string; replyBy: string } | null;
+  offer?: { week1: string; groupsBy: string; replyBy: string; group?: OfferGroupSaid | null } | null;
   /**
    * One line above a place's email when it is sent again to chase an answer: the reminder's
    * (`OFFER_REMINDER_LINE`) or more time's (`moreTimeLine`). Read by the Accepted email alone; never in the sample a
@@ -164,11 +168,35 @@ export type OutcomeLines = {
    * the Accepted email alone, and drawn after the first line.
    */
   offer?: {
-    promise: { before: string; day: string; after: string };
+    /** Null for a place that names a group: it promises no day, it names the group. */
+    promise: { before: string; day: string; after: string } | null;
+    /** A place that names a group: the box's lines, the group's name first (drawn bold). Absent otherwise. */
+    box?: string[];
     answerBy: string | null;
     choices: { label: string; href: string }[];
   };
 };
+
+/**
+ * THE GROUP A PLACE NAMES, as its email says it: its name, when it meets ("Wednesdays, 2pm to 3:30pm"), where
+ * ("{room}, {campus} campus", "{campus} campus", "{room}", or "Online", never a link; null with neither) and its first
+ * session's day as the site says it ("Wed 3 Mar").
+ */
+export type OfferGroupSaid = { name: string; when: string; where: string | null; firstSession: string };
+
+/** A group's where, as the box says it, from the group an offer keeps: the group email's own words for it. */
+export function offerGroupWhere(group: Pick<OfferGroup, "campus" | "room">): string | null {
+  if (group.campus === GROUP_ANSWER_ONLINE) return GROUP_ANSWER_ONLINE;
+  return groupAnswerWhere(group.room ?? "", group.campus ?? "") || null;
+}
+
+/** The group an offer keeps, as its email says it, with its first session's day said by the caller. */
+export const offerGroupSaid = (group: OfferGroup, firstSession: string): OfferGroupSaid => ({
+  name: group.name,
+  when: group.when,
+  where: offerGroupWhere(group),
+  firstSession,
+});
 
 /** The values the fingerprint draws every kind with. Fixed: never a person's. */
 export const OUTCOME_SAMPLE: OutcomeValues = {
@@ -183,6 +211,21 @@ export const OUTCOME_SAMPLE: OutcomeValues = {
   senderName: "Sample sender",
   // Read by the Accepted email alone: every sentence it can carry, the day to answer by included.
   offer: { week1: "Mon 14 Jan", groupsBy: "Wed 9 Jan", replyBy: "Fri 4 Jan" },
+};
+
+/**
+ * The Accepted email's other form: a place that names a group. Its test sends this as well as the first, and its
+ * fingerprint covers both, so either form a place then takes has reached the sender. Fixed: never a person's or a
+ * group's.
+ */
+export const OUTCOME_SAMPLE_WITH_GROUP: OutcomeValues = {
+  ...OUTCOME_SAMPLE,
+  offer: {
+    week1: "Mon 14 Jan",
+    groupsBy: "",
+    replyBy: "Fri 4 Jan",
+    group: { name: "Sample group", when: "Mondays, 10am to 11:30am", where: groupAnswerWhere("Sample room", "Sample"), firstSession: "Mon 14 Jan" },
+  },
 };
 
 /**
@@ -207,6 +250,9 @@ export const INTERVIEW_MOVED_FIRST = "We’ve found a new time for our conversat
 /** The interview email's closing line, its first words in bold. */
 export const INTERVIEW_CANT_MAKE_IT = { strong: "If you can’t make it, reply to this email", rest: " and we’ll find another time." } as const;
 export { INTERVIEW_FIRST, WAITING_LIST_FIRST, WAITING_LIST_WE_WILL_EMAIL };
+/** A place that names a group: "We’d love you to join us. Week 1 starts on {day}, and this is your group:". */
+export const offerWithGroupFirst = (week1: string) =>
+  week1 ? `${OFFER_WELCOME} Week 1 starts on ${week1}, and this is your group:` : `${OFFER_WELCOME} This is your group:`;
 /** A place's subject: "You’re in: {course}, {term}". */
 export const offerSubject = (course: string, term: string) => `You’re in: ${course}, ${term}`;
 /** "Week 1 starts on Mon 15 Feb.", after the welcome, in the email. */
@@ -272,6 +318,30 @@ function outcomeLinesRaw(
       const replyBy = offer?.replyBy.trim() ?? "";
       // Sent again to chase an answer: the one line above it, which a mail app shows beside the subject.
       const above = v.above?.trim() ?? "";
+      // A PLACE THAT NAMES A GROUP: the group's box in place of the promise, and three choices, each opening the
+      // person's page and recording nothing there. The decider's note and the intake's own wording follow the box.
+      const group = offer?.group ?? null;
+      if (group) {
+        return {
+          ...base,
+          subject: ownSubject || offerSubject(v.course, v.term),
+          greeting: greetingOf(v.firstName),
+          ...(above ? { above, preheader: above } : {}),
+          received: offerWithGroupFirst(week1),
+          paragraphs: [...own, ...said],
+          offer: {
+            promise: null,
+            box: [group.name, group.when, ...(group.where ? [group.where] : []), groupAnswerFirstSession(group.firstSession)],
+            answerBy: replyBy ? answerBy(replyBy) : null,
+            choices: [
+              { label: OFFER_ACCEPT_PLACE_AND_GROUP, href: v.applicationUrl },
+              { label: DIFFERENT_GROUP, href: v.applicationUrl },
+              { label: DECLINE_THE_PLACE, href: v.applicationUrl },
+            ],
+          },
+          signOff: SIGN_OFF,
+        };
+      }
       return {
         ...base,
         subject: ownSubject || offerSubject(v.course, v.term),

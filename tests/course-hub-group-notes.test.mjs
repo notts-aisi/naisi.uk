@@ -353,6 +353,7 @@ const ADDRESSERS = {
   "app/api/courses/groups/[groupId]/notes/route.ts": "the one writer, a live facilitator of the group",
   "lib/firestore/courseDeletion.ts": "destroying the run counts the notes and drains them",
   "lib/firestore/accountDeletion.ts": "deleting an account deletes the notes it wrote",
+  "lib/courses/sendGroups/remove.ts": "removing an intake's empty group asks whether any note names the group, by one equality on the group's id, and reads none of it",
 };
 const READER_CALLERS = {
   "app/(app)/learn/[runId]/group/[groupId]/page.tsx": "the group page: its live facilitators and admins",

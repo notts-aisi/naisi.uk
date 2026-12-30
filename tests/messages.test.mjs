@@ -1394,6 +1394,11 @@ const handover = await lib("messages", "handover.ts");
 const pushRule = await lib("messages", "pushTarget.ts");
 const pushing = await lib("messages", "pushing.ts");
 const SentPage = (await w.loadTs(join("app", "(app)", "messages", "sent", "page.tsx"))).default;
+// The board's put back, and the facilitators' group page, for a person Sent names or does not.
+const allocate = await w.courseRoute("runs", "[runId]", "allocate");
+const facilitatorGroup = await lib("courses", "facilitatorGroup.ts");
+const { normalizeCourseRun } = await lib("firestore", "courses.ts");
+const { normalizeCourseGroup } = await lib("firestore", "courseGroups.ts");
 
 /**
  * The store, answering `orderBy` on the field its range is on: Sent asks for
@@ -1640,6 +1645,268 @@ describe("Sent: what a message says, for the person reading", () => {
     w.world.db.poke(path, { tags: [{ id: amara, label: "Somebody else entirely", sign: "include" }] });
     const [send] = (await sentAs("claudia")).sends;
     assert.deepEqual(send.tags, [{ label: "Amara Okafor", sign: "include" }]);
+  });
+});
+
+describe("Sent: somebody asked to accept their group is named to nobody but an admin and the course's lead", () => {
+  // Group C (Tom's): Tariq asked by Send groups and not answered, Omar asked and accepted, Wen never asked.
+  const seatIn = (uid, extra = {}) => ({ ...seed()[`courseEnrolments/${RUN.agi}__tariq`], uid, ...extra });
+  const groupC = () => ({
+    [`courseEnrolments/${RUN.agi}__tariq`]: seatIn("tariq", { groupReplyBy: "2026-12-20" }),
+    [`courseEnrolments/${RUN.agi}__omar`]: seatIn("omar", { groupReplyBy: "2026-12-20", groupAcceptedAt: new Date("2026-12-01T10:00:00Z"), groupAcceptedGroupId: C }),
+    [`courseEnrolments/${RUN.agi}__wen`]: seatIn("wen"),
+  });
+  const TARIQ = /tariq|Tariq|Mensah/;
+  const namesIn = (send) => send.people.map((person) => person.name).sort();
+
+  test("a facilitator's own send and the lead's send to the group: two names and the count line to the facilitator, nothing of the third in what Sent answers; three names to the lead and an admin", async (t) => {
+    freshTerm(t, groupC());
+    withOrdering(t);
+    assert.equal((await testAndSend("tom", [T.groupC], { post: false })).status, 200);
+    mock.timers.tick(60_000);
+    assert.equal((await testAndSend("claudia", [T.groupC], { post: false })).status, 200);
+    // Both sends reached all three: the record keeps Tariq like anybody.
+    for (const path of recordPaths()) assert.ok(w.world.db.read(path).people.some((person) => person.uid === "tariq"), path);
+
+    const tom = await sentAs("tom");
+    assert.deepEqual(tom.sends.map((send) => send.from), ["Claudia", "you"]);
+    for (const send of tom.sends) {
+      assert.deepEqual(namesIn(send), ["Omar", "Wen"], send.from);
+      assert.equal(send.notAnsweredYet, "1 more has been asked and hasn’t answered yet.", send.from);
+    }
+    assert.doesNotMatch(JSON.stringify(tom), TARIQ, "Sent's answer to the facilitator carries the person asked");
+    // The page draws the line where the names are.
+    w.world.user = sessionFor("tom");
+    const html = textOf(renderToStaticMarkup(await SentPage({ searchParams: Promise.resolve({}) })));
+    assert.ok(html.includes("1 more has been asked and hasn’t answered yet."), html);
+    assert.doesNotMatch(html, TARIQ);
+
+    for (const who of ["claudia", "zach"]) {
+      const view = await sentAs(who);
+      const sends = view.sends.filter((send) => send.source === "messages");
+      assert.equal(sends.length, 2, who);
+      for (const send of sends) {
+        assert.deepEqual(namesIn(send), ["Omar Haddad", "Tariq Mensah", "Wen Zhao"], `${who}: ${send.from}`);
+        assert.equal(send.notAnsweredYet, null, who);
+      }
+    }
+  });
+
+  test("the same send read again after the person accepts names all three to the facilitator; somebody who declined is never there", async (t) => {
+    freshTerm(t, groupC());
+    withOrdering(t);
+    assert.equal((await testAndSend("tom", [T.groupC], { post: false })).status, 200);
+    assert.deepEqual(namesIn((await sentAs("tom")).sends[0]), ["Omar", "Wen"]);
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__tariq`, { groupAcceptedAt: new Date("2026-12-10T12:30:00Z"), groupAcceptedGroupId: C });
+    const [after] = (await sentAs("tom")).sends;
+    assert.deepEqual(namesIn(after), ["Omar", "Tariq", "Wen"]);
+    assert.equal(after.notAnsweredYet, null);
+    // Declined instead (the seat ended, the day kept, never accepted): neither named nor counted.
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__tariq`, { ...seatIn("tariq", { groupReplyBy: "2026-12-20" }), status: "withdrawn", groupAcceptedAt: null, groupAcceptedGroupId: null });
+    const [declined] = (await sentAs("tom")).sends;
+    assert.deepEqual(namesIn(declined), ["Omar", "Wen"]);
+    assert.equal(declined.notAnsweredYet, null);
+    assert.doesNotMatch(JSON.stringify(declined), TARIQ);
+    // Moved by staff to Group A while asked, then accepting Group A: never named in Group C.
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__tariq`, { ...seatIn("tariq", { groupReplyBy: "2026-12-20", groupId: A }), groupAcceptedAt: new Date("2026-12-10T12:30:00Z"), groupAcceptedGroupId: A });
+    const [moved] = (await sentAs("tom")).sends;
+    assert.deepEqual(namesIn(moved), ["Omar", "Wen"]);
+    assert.equal(moved.notAnsweredYet, null);
+  });
+
+  test("somebody asked who never accepted and is then taken off, declines or leaves is never named to the facilitator, and counted no more; the lead and an admin still see the name", async (t) => {
+    // Omar asked and not answered too, so the line is there and says how many are STILL asked.
+    freshTerm(t, { ...groupC(), [`courseEnrolments/${RUN.agi}__omar`]: seatIn("omar", { groupReplyBy: "2026-12-20" }) });
+    withOrdering(t);
+    assert.equal((await testAndSend("tom", [T.groupC], { post: false })).status, 200);
+    const before = (await sentAs("tom")).sends[0];
+    assert.deepEqual(namesIn(before), ["Wen"]);
+    assert.equal(before.notAnsweredYet, "2 more have been asked and haven’t answered yet.");
+    const tariq = `courseEnrolments/${RUN.agi}__tariq`;
+    const gone = {
+      // Taken off by staff: what the remove route writes (no group, no told stamp, the day of somebody asked who never
+      // accepted KEPT), so the seat is untold now.
+      "taken off": { status: "removed", groupId: null, allocatedEmailAt: null, toldGroupId: null, groupAcceptedAt: null, groupAcceptedGroupId: null },
+      // Their own decline: the seat ends, the group, the stamp and the day stay.
+      declined: { status: "withdrawn", groupAcceptedAt: null, groupAcceptedGroupId: null },
+      // Their own leave: the same, with when they left.
+      "their own leave": { status: "withdrawn", droppedOutAt: new Date("2026-12-10T11:00:00Z"), dropOutReason: null },
+    };
+    for (const [how, patch] of Object.entries(gone)) {
+      w.world.db.poke(tariq, { ...seatIn("tariq", { groupReplyBy: "2026-12-20" }), ...patch });
+      const view = await sentAs("tom");
+      const [send] = view.sends;
+      assert.deepEqual(namesIn(send), ["Wen"], how);
+      assert.equal(send.notAnsweredYet, "1 more has been asked and hasn’t answered yet.", how);
+      assert.doesNotMatch(JSON.stringify(view), TARIQ, `${how}: Sent's answer to the facilitator carries the person`);
+      w.world.user = sessionFor("tom");
+      const html = textOf(renderToStaticMarkup(await SentPage({ searchParams: Promise.resolve({}) })));
+      assert.ok(html.includes("1 more has been asked and hasn’t answered yet."), `${how}: ${html}`);
+      assert.doesNotMatch(html, TARIQ, how);
+      for (const who of ["claudia", "zach"]) {
+        const [own] = (await sentAs(who)).sends.filter((each) => each.source === "messages");
+        assert.deepEqual(namesIn(own), ["Omar Haddad", "Tariq Mensah", "Wen Zhao"], `${how}: ${who}`);
+        assert.equal(own.notAnsweredYet, null, `${how}: ${who}`);
+      }
+    }
+  });
+
+  test("somebody asked who never accepted, taken off, declined or left, then put back on the board, stays unnamed to the facilitator on Sent and on the group page until they accept; asked again, counted; told without being asked, named", async (t) => {
+    const tariq = `courseEnrolments/${RUN.agi}__tariq`;
+    // How the seat ended, as each writer leaves it: the day of somebody asked who never accepted is KEPT by all three.
+    const ended = {
+      // Taken off by staff (the remove route): no group, no told stamp.
+      "taken off": { status: "removed", groupId: null, allocatedEmailAt: null, toldGroupId: null, groupAcceptedAt: null, groupAcceptedGroupId: null },
+      // Their own decline of the group (the reply route): the seat ends, the group and the stamp stay.
+      declined: { status: "withdrawn", droppedOutAt: new Date("2026-12-09T15:00:00Z"), dropOutReason: null },
+      // Their own leave (the course page's Leave): the same, with when they left.
+      "their own leave": { status: "withdrawn", droppedOutAt: new Date("2026-12-10T11:00:00Z"), dropOutReason: null },
+    };
+    const groupPageAs = async (who, viewer) =>
+      facilitatorGroup.loadFacilitatorGroup(
+        w.world.db,
+        normalizeCourseRun(RUN.agi, w.world.db.read(`courseRuns/${RUN.agi}`)),
+        normalizeCourseGroup(C, w.world.db.read(`courseGroups/${C}`)),
+        { ...viewer, actor: sessionFor(who) },
+        new Date(),
+      );
+    const facilitatorSees = async (how, names, line) => {
+      const view = await sentAs("tom");
+      assert.deepEqual(namesIn(view.sends[0]), names, how);
+      assert.equal(view.sends[0].notAnsweredYet, line, how);
+      w.world.user = sessionFor("tom");
+      const html = textOf(renderToStaticMarkup(await SentPage({ searchParams: Promise.resolve({}) })));
+      if (line) assert.ok(html.includes(line), `${how}: ${html}`);
+      const page = await groupPageAs("tom", { isAdmin: false });
+      if (!names.includes("Tariq")) {
+        assert.doesNotMatch(JSON.stringify(view), TARIQ, `${how}: Sent's answer to the facilitator carries the person`);
+        assert.doesNotMatch(html, TARIQ, how);
+        assert.ok(!page.people.some((row) => row.uid === "tariq"), `${how}: the group page names the person`);
+        assert.doesNotMatch(JSON.stringify(page), TARIQ, how);
+      }
+      return page;
+    };
+    for (const [how, patch] of Object.entries(ended)) {
+      for (const next of ["asks", "tells"]) {
+        const at = `${how}, then a press that ${next}`;
+        await t.test(at, async (st) => {
+        // Their row on the course's list, accepted, which the board places from.
+        freshTerm(st, { ...groupC(), [`courseApplications/${RUN.agi}__tariq`]: { runId: RUN.agi, uid: "tariq", status: "accepted" } });
+        withOrdering(st);
+        assert.equal((await testAndSend("tom", [T.groupC], { post: false })).status, 200, at);
+        w.world.db.poke(tariq, patch);
+        // Put back in Group C through the board's own route, by an admin.
+        const put = await w.call("zach", allocate.POST, { runId: RUN.agi }, { body: { placements: [{ uid: "tariq", groupId: C }] }, course: true });
+        assert.equal(put.status, 200, `${at}: ${JSON.stringify(put.body)}`);
+        assert.equal(put.body.placed, 1, `${at}: ${JSON.stringify(put.body)}`);
+        const seat = w.world.db.read(tariq);
+        assert.deepEqual(
+          [seat.status, seat.groupId, seat.groupReplyBy ?? null, seat.groupAcceptedAt ?? null, seat.allocatedEmailAt ?? null],
+          ["active", C, "2026-12-20", null, null],
+          `${at}: the put back keeps the day of somebody asked who never accepted, and they are not told yet`,
+        );
+        // Not told since the put back: named nowhere and counted nowhere, the group page saying somebody is not told yet.
+        const untold = await facilitatorSees(at, ["Omar", "Wen"], null);
+        assert.equal(untold.notYetTold, true, at);
+        assert.equal(untold.notAnsweredYet, 0, at);
+        // The lead and an admin read the name throughout.
+        for (const who of ["claudia", "zach"]) {
+          const [own] = (await sentAs(who)).sends.filter((each) => each.source === "messages");
+          assert.deepEqual(namesIn(own), ["Omar Haddad", "Tariq Mensah", "Wen Zhao"], `${at}: ${who}`);
+        }
+        if (next === "tells") {
+          // The next Send groups tells them without asking (the stamp, and the day deleted, as it writes them): named.
+          w.world.db.poke(tariq, { allocatedEmailAt: new Date(), groupReplyBy: null });
+          await facilitatorSees(at, ["Omar", "Tariq", "Wen"], null);
+          return;
+        }
+        // Asked again by the next Send groups (the stamp and a day, as it writes them): the count line, never the name.
+        w.world.db.poke(tariq, { allocatedEmailAt: new Date(), groupReplyBy: "2026-12-24" });
+        const asked = await facilitatorSees(at, ["Omar", "Wen"], "1 more has been asked and hasn’t answered yet.");
+        assert.equal(asked.notAnsweredYet, 1, at);
+        // Once they accept, named like anybody.
+        w.world.db.poke(tariq, { groupAcceptedAt: new Date(), groupAcceptedGroupId: C });
+        const accepted = await facilitatorSees(at, ["Omar", "Tariq", "Wen"], null);
+        assert.ok(accepted.people.some((row) => row.uid === "tariq"), at);
+        });
+      }
+    }
+  });
+
+  test("moved out of the group by the lead's Move to the group they asked for, from week 2: never named in the group they left", async (t) => {
+    freshTerm(t, groupC());
+    withOrdering(t);
+    assert.equal((await testAndSend("tom", [T.groupC], { post: false })).status, 200);
+    // Tariq asked for Group A and the lead moved them there from week 2, deciding it on Tue 1 Sep (before week 2 opened,
+    // so the record alone would say they were still in Group C when they accepted): the move's own acceptance.
+    const DECIDED = new Date("2026-09-01T10:00:00Z");
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__tariq`, {
+      groupId: A,
+      toldGroupId: A,
+      groupsByWeek: [{ groupId: C, fromWeek: 1 }, { groupId: A, fromWeek: 2 }],
+      groupAcceptedAt: DECIDED,
+      groupAcceptedGroupId: A,
+    });
+    await w.world.db.collection("courseRequests").doc("ask-tariq").set({
+      kind: "move",
+      runId: RUN.agi,
+      groupId: C,
+      subjectUid: "tariq",
+      askedByUid: "tariq",
+      status: "approved",
+      reason: "",
+      decidedByUid: "claudia",
+      decidedAt: DECIDED,
+      change: { tickedGroupIds: [A], toGroupId: A, fromWeek: 2, recordAsked: "" },
+    });
+    const view = await sentAs("tom");
+    assert.deepEqual(namesIn(view.sends[0]), ["Omar", "Wen"]);
+    assert.equal(view.sends[0].notAnsweredYet, null);
+    assert.doesNotMatch(JSON.stringify(view), TARIQ);
+    const [lead] = (await sentAs("claudia")).sends.filter((each) => each.source === "messages");
+    assert.deepEqual(namesIn(lead), ["Omar Haddad", "Tariq Mensah", "Wen Zhao"]);
+  });
+
+  test("the same, with another message on the page for the group they were moved to, and somebody else moved after accepting: still never named in the group they left", async (t) => {
+    freshTerm(t, groupC());
+    withOrdering(t);
+    // Tom facilitates Group A as well, and writes to each group: two messages on one page.
+    const groupA = w.world.db.read(`courseGroups/${A}`);
+    w.world.db.poke(`courseGroups/${A}`, { facilitatorUids: [...new Set([...(groupA.facilitatorUids ?? []), "tom"])] });
+    assert.equal((await testAndSend("tom", [T.groupC], { post: false })).status, 200);
+    mock.timers.tick(60_000);
+    assert.equal((await testAndSend("tom", [T.groupA], { post: false })).status, 200);
+    // Tariq asked for Group A and the lead's Move took them there from week 2, decided before week 2 opened.
+    const DECIDED = new Date("2026-09-01T10:00:00Z");
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__tariq`, {
+      groupId: A,
+      toldGroupId: A,
+      groupsByWeek: [{ groupId: C, fromWeek: 1 }, { groupId: A, fromWeek: 2 }],
+      groupAcceptedAt: DECIDED,
+      groupAcceptedGroupId: A,
+    });
+    await w.world.db.collection("courseRequests").doc("ask-tariq").set({
+      kind: "move",
+      runId: RUN.agi,
+      groupId: C,
+      subjectUid: "tariq",
+      askedByUid: "tariq",
+      status: "approved",
+      reason: "",
+      decidedByUid: "claudia",
+      decidedAt: DECIDED,
+      change: { tickedGroupIds: [A], toGroupId: A, fromWeek: 2, recordAsked: "" },
+    });
+    // Omar accepted Group C and staff moved them to Group B since: a seat in a group no message here was for.
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__omar`, { groupId: B });
+    const view = await sentAs("tom");
+    const forGroup = (letter) => view.sends.find((send) => send.tags.some((tag) => tag.label.endsWith(`Group ${letter}`)));
+    assert.equal(view.sends.length, 2, "both of Tom's messages are on the page");
+    assert.deepEqual(namesIn(forGroup("C")), ["Omar", "Wen"], "named in the group they left because another message tagged the group they are in now");
+    assert.equal(forGroup("C").notAnsweredYet, null);
+    assert.doesNotMatch(JSON.stringify(forGroup("C")), TARIQ);
+    const [lead] = (await sentAs("claudia")).sends.filter((each) => each.source === "messages" && each.tags.some((tag) => tag.label.endsWith("Group C")));
+    assert.deepEqual(namesIn(lead), ["Omar Haddad", "Tariq Mensah", "Wen Zhao"]);
   });
 });
 

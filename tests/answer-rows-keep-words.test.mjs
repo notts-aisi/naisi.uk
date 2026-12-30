@@ -174,6 +174,7 @@ const STAGING_LINE = {
       "a place handed over to a course: its application row, the course record's status and the audit entry; no answer row",
     ],
     ["src/lib/applications/intakes/decide/invite.ts", { "sets whole": 1, creates: 1, updates: 1 }, "an invitation's intake application, and the course record's status; no answer row"],
+    ["src/lib/applications/intakes/decide/offerGroup.ts", { updates: 1 }, "the group a chase of an offer said, kept on the decision's send entry; no answer row"],
     ["src/lib/applications/intakes/decide/outcomeTest.ts", { updates: 1 }, HASH],
     ["src/lib/applications/intakes/decide/sendOne.ts", { "sets merged": 1, updates: 2 }, "a decision's send, marked on the decision and on the application; no answer row"],
     ["src/lib/applications/roles.ts", { updates: 3 }, "an account's reviewer flag (`users`) and a term's form record; no answer row"],

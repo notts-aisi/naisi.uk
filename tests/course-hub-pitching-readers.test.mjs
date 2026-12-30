@@ -93,6 +93,10 @@ const READERS = {
     proof: ["FieldValue.arrayRemove(uid)"],
     why: "account deletion takes the person off every pitch and every list of who would join one",
   },
+  "lib/courses/sendGroups/remove.ts": {
+    proof: ['{ collection: "coursePitches", by: "group", field: "groupId", trace: "a pitch" }'],
+    why: "removing an intake's empty group asks whether any pitch names the group, by one equality on the group's id, and reads none of it",
+  },
   "lib/courses/weekPlanEdit/kept.ts": {
     proof: ['[PITCHES_COLLECTION, "runId"]'],
     why: "the week plan's check counts a run's pitches by one equality on the run, before a week moves, and reads none of them",

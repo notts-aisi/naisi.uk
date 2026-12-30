@@ -301,6 +301,7 @@ const STORE_MODULES = {
   "src/lib/firestore/newsletterDrafts.ts": [NOBODYS, "newsletter drafts the committee writes for everybody"],
   "src/lib/firestore/notifications.ts": [PERSON, "a person's notification settings"],
   "src/lib/firestore/offerReminders.ts": [PERSON, "chasing one person's offer"],
+  "src/lib/firestore/groupReminders.ts": [PERSON, "chasing one person's answer about their group"],
   "src/lib/firestore/projects.ts": [PERSON, "a project and the people on it"],
   "src/lib/firestore/recordOpenings.ts": [PERSON, "each opening of a person's confidential record"],
   "src/lib/firestore/registrationProfiles.ts": [PERSON, "whether an account has a profile behind it"],

@@ -181,6 +181,26 @@ describe("a send past the places, on the screen", () => {
     assert.match(receiptWords(roomAgain), /There is room for them now: press Send again\.$/);
   });
 
+  test("rows a group's places stopped: the receipt never says there is room, and the question asked again keeps the group's line", async () => {
+    const { receiptWords, askAfterBatch } = await loadTs("features/applications/intakeReview/ReadyToSendScreen.tsx");
+    const { overPlacesQuestion } = await loadTs("lib/applications/intakes/decide/model.ts");
+    // The intake has room; Group A has none: the server's question names the group alone.
+    const groupA = { id: "g-a", offers: 3, places: 2, name: "Group A" };
+    const stopped = receipt({ sent: 1, emailed: 1, pastPlaces: 1, pastPlacesUids: ["cora"], overPlaces: { offers: 0, places: 0, groups: [groupA] } });
+    assert.equal(receiptWords(stopped), "1 sent, 1 emailed. 1 left where they were, because sending them would go past the places.");
+    const ready = [row({ uid: "cora", name: "Cora Hale", groupId: "g-a" }), row({ uid: "dina", name: "Dina Ward" })];
+    const asked = askAfterBatch(stopped, ready);
+    assert.deepEqual(asked, { kind: "all", uids: ["cora"], emailing: 1, over: { offers: 0, places: 0, groups: [groupA] } });
+    assert.equal(overPlacesQuestion(asked.over), "That’s 3 offers for 2 places in Group A. Send anyway?");
+    // Cora is no longer waiting: nothing to ask.
+    assert.equal(askAfterBatch(stopped, ready.filter((each) => each.uid !== "cora")), null);
+    // Both: the intake's line first, then each group's.
+    assert.equal(
+      overPlacesQuestion({ offers: 13, places: 12, groups: [groupA, { id: "g-b", offers: 2, places: 1, name: "Group B" }] }),
+      "That’s 13 offers for 12 places. That’s 3 offers for 2 places in Group A. That’s 2 offers for 1 place in Group B. Send anyway?",
+    );
+  });
+
   test("the client carries the two numbers of the server's question on the error it throws", async () => {
     const client = await loadTs("features/applications/intakeReview/decideClient.ts");
     const realFetch = globalThis.fetch;

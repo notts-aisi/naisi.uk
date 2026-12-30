@@ -1,5 +1,6 @@
 import type { PushEmailLine } from "@/lib/courses/pushEmail";
 import type { NextEmailLine, RegisterEnding } from "@/lib/courses/registerEnding";
+import { notAnsweredYetLine } from "@/lib/courses/facilitatorPageWords";
 
 /**
  * THE WORDS UNDER A REGISTER'S BUTTON, and the confirm's line
@@ -198,8 +199,10 @@ export function pushEmailSentence(groupName: string, line: PushEmailLine): strin
       const about = line.cancelled
         ? `saying ${line.day ? `${line.day}’s` : `week ${line.weekNumber}’s`} session is cancelled`
         : `about week ${line.weekNumber}${line.day ? ` on ${line.day}` : ""}`;
-      if (line.emails >= line.people) return `Everyone in ${group} gets one email ${about}: ${people(line.emails)}.`;
-      return `${line.emails} of the ${people(line.people)} in ${group} ${line.emails === 1 ? "gets" : "get"} one email ${about}.`;
+      // Beside a count larger than the register's rows, how many more it counts: asked to accept the group, never named.
+      const more = line.notAnsweredYet ? ` ${notAnsweredYetLine(line.notAnsweredYet)}` : "";
+      if (line.emails >= line.people) return `Everyone in ${group} gets one email ${about}: ${people(line.emails)}.${more}`;
+      return `${line.emails} of the ${people(line.people)} in ${group} ${line.emails === 1 ? "gets" : "get"} one email ${about}.${more}`;
     }
     case "held":
       return `Nobody is emailed: ${heldReason(group, line)}.`;

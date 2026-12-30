@@ -41,6 +41,8 @@ export async function placingWarningsOfAdd(
     confirmedAt: null,
     placeBy: null,
     offerUnanswered: false,
+    // Somebody about to be given a place by hand.
+    place: { via: "hand", namedGroup: false, saidYes: false },
   });
   if (board.status !== "ok") return [];
   return warningsOfPlacing(board.view, person.uid, groupId).filter((warning) => (ADD_PLACING_KINDS as readonly string[]).includes(warning.kind));

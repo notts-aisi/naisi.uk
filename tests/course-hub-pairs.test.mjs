@@ -859,6 +859,7 @@ describe("6. who sees what, and every file that addresses the record", () => {
         ["src/app/api/courses/groups/[groupId]/pairs/route.ts", "the one writer, behind the draw's gate, for the group's live facilitators, the programme's lead and admins"],
         ["src/lib/firestore/courseDeletion.ts", "destroying a run counts and deletes its records, by `runId`"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
+        ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every record of that person's, by `uid`"],
         [
           "src/lib/courses/weekEdit/counts.ts",

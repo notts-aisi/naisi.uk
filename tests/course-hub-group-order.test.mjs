@@ -417,6 +417,18 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "addressed by the term's and the intake's ids or the run's. The panel's week lists the run's groups through the " +
       "placing reader, which orders them with the comparator; the board's own groups come from the server, ordered there.",
   ],
+  // ADDED (December 2026), with Send groups and removing an empty group on an intake's placing board.
+  [
+    "src/features/applications/groups/SendGroups.tsx",
+    "Send groups' reads and presses through one helper (call(path, method, body)): Publish's summary of the run (the board's " +
+      "summary route), its preview, its test and its press, each addressed by the run's id. None lists a run's groups: what " +
+      "the dialog checks comes from the placing board's view, worked out on the server.",
+  ],
+  [
+    "src/features/applications/groups/RemoveGroup.tsx",
+    "Removing an empty group through one helper (call(path, method)): whether it would go for good and the delete, each " +
+      "addressed by the group's id. Neither lists a run's groups.",
+  ],
   // ADDED (December 2026), with an intake's Settings tab and the guided page that starts it.
   [
     "src/features/courses/intakeMutations.ts",
@@ -491,6 +503,13 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "Moving one person to another group for good: the move route of the one person the page is for (previewed, then " +
       "pressed). The groups it offers come from the server page, already ordered by `compareGroupsByMeeting` " +
       "(`moveChoices`); the route lists no run's groups.",
+  ],
+  // ADDED (December 2026), with asking for a different group.
+  [
+    "src/features/applications/intakeReview/GroupAskDecision.tsx",
+    "Deciding one person's ask for a different group, under Needs you: the intake's decide route for that one ask. " +
+      "The groups it offers come from the server, already ordered by `compareGroupsByMeeting` (`groupAskViewsOf`); " +
+      "the route lists no run's groups.",
   ],
   // ADDED (November 2026), with covering a register.
   [

@@ -132,6 +132,8 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
   );
   // A PLACE NOT GIVEN BACK OR ENDED: the course and its term beside its crest, "You're in" with their name, and the
   // place's own card in the named place, then what they sent. No bar of tabs: nobody on this page has a course yet.
+  // Once Send groups has asked them to accept their group, "Your group is ready" over the group's card; a place that
+  // named its group keeps "You're in" over it, answered or not.
   if (page.outcome?.kind === "accept" && page.outcome.reply?.answer !== "cannot" && !page.outcome.ended) {
     return (
       <section className={styles.page}>
@@ -141,7 +143,7 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
               <ProgrammeMark shown={page.shownCrest} size={28} />
               <span>{O.courseAndTerm(page.course, page.term)}</span>
             </p>
-            <h1 className={styles.title}>{O.offerTitle(page.outcome.offer.firstName)}</h1>
+            <h1 className={styles.title}>{page.outcome.group && !page.outcome.namedGroup ? O.GROUP_READY : O.offerTitle(page.outcome.offer.firstName)}</h1>
           </header>
           <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
           {answers}

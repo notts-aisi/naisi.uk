@@ -33,13 +33,16 @@ import { lastTaughtWeek } from "./weekPlan";
  * about was kept, that group in `toldGroupId`, so the seat stays told and the
  * next Publish knows what changed.
  *
- * IT ASKS NO GATE AND EMAILS NOBODY. Its two callers are the staff move
+ * IT ASKS NO GATE AND EMAILS NOBODY. Its callers are the staff move
  * (`src/lib/courses/staffMove/save.ts`, behind the route
  * `POST /api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move`
- * and its own gate), which emails after this has committed, and a move made
+ * and its own gate), which emails after this has committed; a move made
  * mid-term on the allocation board (`POST /api/courses/runs/[runId]/allocate`,
  * behind its own gate), which emails nobody: the next Publish tells the
- * person (`toldAtPublish`). It refuses, with a reason a caller can turn into
+ * person (`toldAtPublish`); and a move to a group somebody asked for
+ * (`src/lib/applications/intakes/decide/groupAsks.ts`, behind its own route
+ * and gate), written as a move told at Publish, whose own email then tells
+ * the person (and if it does not go, the next Publish does). It refuses, with a reason a caller can turn into
  * words, and never throws for a document that is not there:
  *  - `bad-week`: the week is not a whole week from 1 to the limit, or it is
  *    past the last week of the run's plan (`lastTaughtWeek`);
@@ -85,9 +88,14 @@ import { lastTaughtWeek } from "./weekPlan";
  *    markers of the group they leave and the `left__` markers of the group
  *    they join, so the next Publish says nothing about this move and a later
  *    move back is announced afresh.
- * It NEVER writes `allocatedEmailAt`: that is the instant Late is measured
- * from, and restamping it would read every week met before the move as
- * joined late.
+ * This writer never writes `allocatedEmailAt`: that is the instant Late is
+ * measured from, and restamping it would read every week met before the move
+ * as joined late. ONE CALLER DOES, after this has committed: a move to a group
+ * somebody asked for (`src/lib/applications/intakes/decide/groupAsks.ts`,
+ * which calls this as a move told at Publish, `toldAtPublish`, and tells the
+ * person itself) writes the told group and the told moment once its own email
+ * is told, and the moment only while none of their sessions in the new group
+ * has begun; after that it keeps the moment, as a staff move does.
  */
 
 /** What the transaction read, handed to a staff move's own check and writes. */

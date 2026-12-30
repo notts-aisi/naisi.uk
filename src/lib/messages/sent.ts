@@ -1,12 +1,25 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import type { TermRoles } from "@/lib/audience/load";
 import { reasonsForViewer } from "@/lib/audience/resolve";
-import { mayUse, scopeOf, seesReasonsByName, type Scope } from "@/lib/audience/scope";
+import { mayUse, programmeKey, scopeOf, seesReasonsByName, type Scope } from "@/lib/audience/scope";
 import { parseTag } from "@/lib/audience/tags";
 import { LEFT_OUT_REASONS, NO_NAME, PICKER_WORDS, leftOutWords, type LeftOutReason } from "@/lib/audience/words";
+import { notAnsweredYetLine } from "@/lib/courses/facilitatorPageWords";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
+import { settledOutOfByAsk } from "@/lib/courses/settledOutOf";
 import { addDaysToKey, londonDateKey, londonWallClockToInstant } from "@/lib/courses/weekPlan";
 import type { SessionUser } from "@/lib/firebase/session";
+import {
+  courseEnrolmentId,
+  enrolmentHasLeft,
+  normalizeCourseEnrolment,
+  placementIsNamedTo,
+  placementIsTold,
+  placementWasNamedIn,
+  type CourseEnrolmentDoc,
+} from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import {
   MESSAGE_SENDS_COLLECTION,
   normalizeMessageSend,
@@ -52,6 +65,19 @@ import type { MessageWriter } from "./writers";
  * NO ADDRESS LEAVES THIS FILE, and no account id: an address the log holds is
  * matched to an account to name it, and one no account holds is counted. A
  * person with no account (a guest, a walk-in) is a count.
+ *
+ * NOBODY ASKED TO ACCEPT THEIR GROUP IS NAMED TO A READER WHO IS NOT STAFF OF
+ * THE COURSE until they accept it (`placementIsNamedTo`), as the group's tag
+ * in the picker never names them (`src/lib/audience/load.ts`). A message to a
+ * group reaches them, and its record keeps them by account like everybody,
+ * so for anybody but an admin or the course's lead Sent reads, at the moment
+ * of reading, the seats behind a record that was for a group
+ * (`unnamedBySend`): somebody still asked is left out of the names and
+ * counted in the group's own line ("1 more has been asked and hasn’t answered
+ * yet.", `notAnsweredYetLine`); somebody who never accepted and has since
+ * declined, left or been taken off, or who accepted another group only after leaving the one
+ * the message was for (`placementWasNamedIn`), is neither named nor counted.
+ * Once they accept, the same send names them.
  *
  * TWO WEEKS AT A TIME, in London days, the newest first (`sentWindowOf`).
  * The email log is read a window at a time up to a ceiling, and the page
@@ -169,6 +195,12 @@ export type SentSendView = {
   people: SentPersonView[];
   /** Everybody with no account, counted: "2 people with no account". */
   noAccount: string | null;
+  /**
+   * For a reader who is not staff of the course, the people it reached who
+   * were asked to accept their group and have not answered, counted and never
+   * named: "1 more has been asked and hasn’t answered yet.". Null otherwise.
+   */
+  notAnsweredYet: string | null;
   /** Who was left out, by why: a message's, from its record. */
   reasons: { why: string; count: number }[];
 };
@@ -363,6 +395,124 @@ const byName = (a: SentPersonView, b: SentPersonView) => a.name.localeCompare(b.
 const whenWords = (at: Date) => `${londonDayLabel(at)}, ${londonClockLabel(at)}`;
 
 // ---------------------------------------------------------------------------
+// Who a send reached that this reader is not named
+// ---------------------------------------------------------------------------
+
+/** Of one send's people: who this reader is not named, and how many of them are still asked. */
+type Unnamed = { uids: Set<string>; asked: number };
+
+/**
+ * One seat on the run of a group a message was for, as this reader (not staff
+ * of the course) reads its owner: named, still asked (counted, never named),
+ * or neither (asked, never accepted and since gone; or accepted another group
+ * only after leaving the one the message was for). A seat that is not a
+ * learner's says nothing of its owner here.
+ *
+ * A LEARNER'S SEAT ALWAYS GOES THROUGH THE NAMING RULE, told or not: taking
+ * somebody off deletes the told stamp and keeps the day to answer by of
+ * somebody asked who never accepted (the remove route), so such a seat is
+ * untold now and still unnamed. It is counted only while it is told and on
+ * the run; taken off, declined or left, it is neither named nor counted. An
+ * untold seat never asked is named by the rule as it always was.
+ */
+function seatToReader(seat: CourseEnrolmentDoc, groups: ReadonlySet<string>, left: LeftFacts): "named" | "asked" | "unnamed" {
+  if (seat.role !== "learner") return "named";
+  if (!placementIsNamedTo(seat, { staff: false })) {
+    return placementIsTold(seat) && !enrolmentHasLeft(seat.status) ? "asked" : "unnamed";
+  }
+  if (seat.groupId && groups.has(seat.groupId)) return "named";
+  const settledOutOf = left.settledOutOf.get(seat.uid) ?? null;
+  const run = left.runs.get(seat.runId) ?? null;
+  return [...groups].some((groupId) => placementWasNamedIn(seat, groupId, settledOutOf, run)) ? "named" : "unnamed";
+}
+
+/**
+ * What "named in a group they have left" reads beyond the seat (`placementWasNamedIn`): the group a move to the group
+ * they asked for took each person out of (`settledOutOfByAsk`), and each run, which dates the week a record of groups
+ * by week says they left.
+ */
+type LeftFacts = { settledOutOf: Map<string, string>; runs: Map<string, CourseRunDoc> };
+
+/**
+ * For each record that was for a group whose course this reader does not
+ * lead, the people it reached they are not named (`seatToReader`), read from
+ * the seats at their ids, 300 at a time. An admin is named everybody and
+ * reads nothing here; so is the course's lead on their own course. For every
+ * seat that accepted a group after being asked, the asks behind its acceptance
+ * and its run are read too, whatever else is on the page.
+ */
+async function unnamedBySend(db: Firestore, roles: TermRoles, records: readonly MessageSendDoc[]): Promise<Map<string, Unnamed>> {
+  const runOfGroup = new Map<string, string>();
+  for (const run of roles.runs) {
+    const leads = roles.form !== null && roles.leads.includes(programmeKey(roles.form.round.id, run.programmeId));
+    if (!leads) for (const group of run.groups) runOfGroup.set(group.id, run.runId);
+  }
+  // Per record: the groups it was for, by run, on runs this reader does not lead.
+  const groupsOf = new Map<string, Map<string, Set<string>>>();
+  const wanted = new Set<string>();
+  for (const record of records) {
+    const byRun = new Map<string, Set<string>>();
+    for (const each of record.tags) {
+      const tag = parseTag(each.id);
+      const runId = each.sign === "include" && tag?.kind === "group" ? runOfGroup.get(tag.groupId) : undefined;
+      if (!runId || tag?.kind !== "group") continue;
+      byRun.set(runId, (byRun.get(runId) ?? new Set<string>()).add(tag.groupId));
+    }
+    if (byRun.size === 0) continue;
+    groupsOf.set(record.id, byRun);
+    for (const runId of byRun.keys()) {
+      for (const person of record.people) if (person.uid && !person.uid.includes("/")) wanted.add(courseEnrolmentId(runId, person.uid));
+    }
+  }
+  const seats = new Map<string, CourseEnrolmentDoc>();
+  const ids = [...wanted];
+  for (let at = 0; at < ids.length; at += 300) {
+    const snaps = await db.getAll(...ids.slice(at, at + 300).map((id) => db.collection("courseEnrolments").doc(id)));
+    for (const snap of snaps) {
+      if (!snap.exists) continue;
+      const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
+      // Held to the id it lives at.
+      if (seat.uid && seat.runId && snap.id === courseEnrolmentId(seat.runId, seat.uid)) seats.set(snap.id, seat);
+    }
+  }
+  // Somebody asked who accepted a group: whether they were named in a group a record was for, and they are in another
+  // group now, reads the asks behind the acceptance and the run. Read for EVERY such seat, never only for those outside
+  // every group some record on the page tagged: each record asks with its own groups (`seatToReader`), so what one seat
+  // is told must not depend on what else is on the page.
+  const elsewhere = [...seats.values()].filter(
+    (seat) => seat.role === "learner" && seat.groupReplyBy !== undefined && seat.groupAcceptedGroupId !== undefined,
+  );
+  const left: LeftFacts = { settledOutOf: new Map(), runs: new Map() };
+  if (elsewhere.length > 0) {
+    const runIds = [...new Set(elsewhere.map((seat) => seat.runId))];
+    const [settledOutOf, runSnaps] = await Promise.all([
+      settledOutOfByAsk(db, elsewhere),
+      db.getAll(...runIds.map((runId) => db.collection("courseRuns").doc(runId))),
+    ]);
+    left.settledOutOf = settledOutOf;
+    for (const snap of runSnaps) if (snap.exists) left.runs.set(snap.id, normalizeCourseRun(snap.id, snap.data() ?? {}));
+  }
+  const out = new Map<string, Unnamed>();
+  for (const [recordId, byRun] of groupsOf) {
+    const record = records.find((each) => each.id === recordId);
+    if (!record) continue;
+    const unnamed: Unnamed = { uids: new Set(), asked: 0 };
+    for (const person of record.people) {
+      if (!person.uid || unnamed.uids.has(person.uid)) continue;
+      const answers = [...byRun].map(([runId, groups]) => {
+        const seat = seats.get(courseEnrolmentId(runId, person.uid as string));
+        return seat ? seatToReader(seat, groups, left) : "named";
+      });
+      if (answers.every((answer) => answer === "named")) continue;
+      unnamed.uids.add(person.uid);
+      if (answers.includes("asked")) unnamed.asked += 1;
+    }
+    out.set(recordId, unnamed);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // A message from Messages
 // ---------------------------------------------------------------------------
 
@@ -387,7 +537,7 @@ function whyOf(person: MessagePerson, record: MessageSendDoc): string | null {
   }
 }
 
-function messageView(reader: Reader, record: MessageSendDoc): SentSendView {
+function messageView(reader: Reader, record: MessageSendDoc, unnamed: Unnamed | undefined): SentSendView {
   const reasonsByName = seesReasonsByName(reader.scope);
   const people: SentPersonView[] = [];
   let noAccount = 0;
@@ -396,6 +546,8 @@ function messageView(reader: Reader, record: MessageSendDoc): SentSendView {
       noAccount += 1;
       continue;
     }
+    // Somebody this reader is not named: counted in the line below, or not at all (`unnamedBySend`).
+    if (unnamed?.uids.has(person.uid)) continue;
     const emailed = person.leftOut === null && person.outcome === "sent";
     people.push({
       name: nameOf(reader, person.uid),
@@ -437,6 +589,7 @@ function messageView(reader: Reader, record: MessageSendDoc): SentSendView {
     posted: record.postedUpdateId !== null,
     people: people.sort(byName),
     noAccount: noAccount > 0 ? noAccountWords(noAccount) : null,
+    notAnsweredYet: notAnsweredYetLine(unnamed?.asked ?? 0) || null,
     reasons,
   };
 }
@@ -501,6 +654,7 @@ function logView(reader: Reader, send: LogSend, index: number, byAddress: Readon
     posted: false,
     people: people.sort(byName),
     noAccount: others.size > 0 ? noAccountWords(others.size) : null,
+    notAnsweredYet: null,
     reasons: [],
   };
 }
@@ -576,9 +730,11 @@ export async function loadSent(db: Firestore, viewer: SessionUser, writer: Messa
       );
   const reader: Reader = { viewer, scope, accounts };
   const byAddress = scope.admin ? accountsByAddress(accounts) : new Map<string, string>();
+  // Who each record reached that this reader is not named: nobody, for an admin.
+  const unnamed = scope.admin ? new Map<string, Unnamed>() : await unnamedBySend(db, writer.roles, records);
 
   const sends = [
-    ...records.map((record) => messageView(reader, record)),
+    ...records.map((record) => messageView(reader, record, unnamed.get(record.id))),
     ...logSends.map((send, index) => logView(reader, send, index, byAddress)),
   ].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   return view(sends, logSnap !== null && logSnap.docs.length >= MAX_LOG_ROWS);

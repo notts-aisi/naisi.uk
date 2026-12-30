@@ -100,7 +100,7 @@ export async function feedbackGate(db: Firestore, actor: SessionUser, runId: str
   const run = await readRunForWork(db, runId);
   const liveGroups = run ? await liveGroupsOf(db, runId) : [];
   const facts = await reviewerFactsOf(db, actor, runId);
-  const owner = run ? await ownerFactsOf(db, runId, uid, liveGroups, { isAdmin: facts.isAdmin }) : null;
+  const owner = run ? await ownerFactsOf(db, runId, uid, liveGroups, facts) : null;
   const role = owner ? writtenReviewRole(actor, facts, owner, liveGroups) : null;
   if (!run || !owner || !role?.mayReview) return { ok: false, status: 403, error: "Forbidden" };
   return { ok: true, run, liveGroups, facts, owner, byRole: feedbackRoleOf(actor, facts, owner, liveGroups) };

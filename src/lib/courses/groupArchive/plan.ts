@@ -18,6 +18,7 @@ import type { CourseRunDoc } from "@/lib/firestore/courses";
 import {
   ARCHIVE_REFUSAL,
   freedOffersWords,
+  openOffersWords,
   givenCoverWords,
   lastGroupWords,
   movingLaterWords,
@@ -99,6 +100,8 @@ export type GroupArchiveFacts = {
   covers: ReadonlyMap<string, RegisterCover>;
   /** Freed places offered in this group's name and not answered yet (`freedPlace.groupId`, an invitation standing). */
   freedOffers: number;
+  /** Places offered on a course's own intake that name this group and are not answered yet (`openOffersIn`). */
+  openOffers?: number;
   /** The people a sentence may name (visitors, whoever covers, the group's facilitators), by uid. */
   names: ReadonlyMap<string, NamedPerson>;
 };
@@ -215,6 +218,9 @@ export function archiveRefusal(facts: GroupArchiveFacts, now: Date): ArchiveRefu
   // A freed place offered in this group's name and not answered: the email
   // named this group's weekly time, and the board could not seat them in it.
   if (facts.freedOffers > 0) return refused(freedOffersWords(group.name, facts.freedOffers));
+  // A place offered that names this group and is not answered: closing the group would leave the offer naming a group
+  // that no longer meets. Answered or withdrawn first.
+  if ((facts.openOffers ?? 0) > 0) return refused(openOffersWords(group.name, facts.openOffers ?? 0));
 
   // A group that names no run that is there has no sessions to lose.
   if (!run) return null;

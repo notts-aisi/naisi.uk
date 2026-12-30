@@ -18,6 +18,7 @@ import {
   courseEnrolmentId,
   enrolmentHasLeft,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsTold,
 } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
@@ -267,14 +268,20 @@ async function readPlaces(db: Firestore, form: ApplicationForm, applications: re
   return { holders, invited };
 }
 
-type GroupPeople = { told: string[]; left: string[] };
+type GroupPeople = { told: string[]; left: string[]; asked: string[] };
 
 /**
  * The people of each of these runs' groups, by group id: told and still on
  * the run (or finished), and told and since left. A placement Publish has not
- * told its owner about is nobody's here, whoever is asking.
+ * told its owner about is nobody's here, whoever is asking. For anybody but
+ * staff of the intake that names the run (`staffOn`: an admin or its lead), a
+ * seat whose owner was asked to accept their group and has not
+ * (`placementIsNamedTo`) is `asked`: a facilitator's group tag reaches and
+ * counts them, as the group's email does, and never names them; and if they
+ * have since left the group, it is nobody's here, since they were never
+ * named in it.
  */
-async function readGroupPeople(db: Firestore, runIds: readonly string[]): Promise<Map<string, GroupPeople>> {
+async function readGroupPeople(db: Firestore, runIds: readonly string[], staffOn: (runId: string) => boolean): Promise<Map<string, GroupPeople>> {
   const out = new Map<string, GroupPeople>();
   const snaps = await Promise.all(runIds.map((runId) => db.collection("courseEnrolments").where("runId", "==", runId).get()));
   snaps.forEach((snap, index) => {
@@ -284,8 +291,10 @@ async function readGroupPeople(db: Firestore, runIds: readonly string[]): Promis
       // Held to the id it lives at, as the notice audience holds it.
       if (enrolment.runId !== runId || !enrolment.uid || doc.id !== courseEnrolmentId(runId, enrolment.uid)) continue;
       if (enrolment.role !== "learner" || !enrolment.groupId || !placementIsTold(enrolment)) continue;
-      const group = out.get(enrolment.groupId) ?? { told: [], left: [] };
-      (enrolmentHasLeft(enrolment.status) ? group.left : group.told).push(enrolment.uid);
+      const named = placementIsNamedTo(enrolment, { staff: staffOn(runId) });
+      if (!named && enrolmentHasLeft(enrolment.status)) continue;
+      const group = out.get(enrolment.groupId) ?? { told: [], left: [], asked: [] };
+      (!named ? group.asked : enrolmentHasLeft(enrolment.status) ? group.left : group.told).push(enrolment.uid);
       out.set(enrolment.groupId, group);
     }
   });
@@ -504,14 +513,18 @@ export async function loadAudienceWorld(
     }
 
     const groupRuns = runs.filter((run) => run.published && run.groups.some((group) => scope.admin || scope.groups.has(group.id)));
-    const groupPeople = await readGroupPeople(db, groupRuns.map((run) => run.runId));
+    // Staff of the intake that names a run (an admin, or its lead) are named everybody in its groups.
+    const staffOn = (runId: string) =>
+      scope.admin || groupRuns.some((run) => run.runId === runId && form !== null && leads.includes(programmeKey(form.round.id, run.programmeId)));
+    const groupPeople = await readGroupPeople(db, groupRuns.map((run) => run.runId), staffOn);
     for (const run of groupRuns) {
       const programme = programmes.find((each) => each.programmeId === run.programmeId);
       if (!programme) continue;
       for (const group of run.groups) {
         // The people a facilitator runs: the people Publish has told are in their group.
         if (!isNamedWithStanding(viewer, "courseGroups.facilitatorUids", group.facilitatorUids)) continue;
-        for (const uid of groupPeople.get(group.id)?.told ?? []) markRun(accountKey(uid), programme.key);
+        const people = groupPeople.get(group.id);
+        for (const uid of [...(people?.told ?? []), ...(people?.asked ?? [])]) markRun(accountKey(uid), programme.key);
       }
     }
 
@@ -539,10 +552,11 @@ export async function loadAudienceWorld(
         }
       }
       for (const group of groups) {
-        const people = groupPeople.get(group.id) ?? { told: [], left: [] };
+        const people = groupPeople.get(group.id) ?? { told: [], left: [], asked: [] };
         const members = new Map<PersonKey, Membership>();
         for (const uid of people.left) members.set(accountKey(uid), "left");
         for (const uid of people.told) members.set(accountKey(uid), "in");
+        for (const uid of people.asked) members.set(accountKey(uid), "asked");
         const name = group.name.trim() || UNNAMED_GROUP;
         addTag({ kind: "group", groupId: group.id }, { label: groupTagLabel(programme.name, name), listLabel: name, heading }, members);
       }

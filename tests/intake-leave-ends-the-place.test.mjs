@@ -604,9 +604,10 @@ const SEAT_ENDERS = {
     proof: [
       'if (seat.uid === user.uid && seat.runId === runId && seat.role === "learner" && seat.status === "active") {',
       'tx.update(rowRef, { status: "withdrawn", updatedAt: FieldValue.serverTimestamp() });',
+      "tx.update(ending.seatRef, {",
     ],
     unresolved: { OFFER_MOVES_DRAFT_TO: "the run's own status, moved on from a draft when an invitation is accepted" },
-    why: "the person's own answer, a decline included, never ends a seat: an active seat refuses it, so it writes only their reply (which ends the place as holdsAPlace reads it) and closes the row on the run's list",
+    why: "the person's own answer: a decline of the group Send groups asked them to accept ends their seat, and in the same transaction writes their reply \"cannot\" on their own application, which ends the place wherever a place is counted (holdsAPlace false, sentOf gave-back, the Place pill Declined); every other active seat refuses it. It is not marked as an ended place (placeEnded), the mark of a place held and then left or taken off, whose words (\"Your place … has ended\", the pill \"Left\") would be untrue of a place given back before it started.",
   },
   "lib/applications/intakes/decide/withdraw.ts": {
     ends: false,
@@ -655,8 +656,18 @@ const SEAT_ENDERS = {
   },
   "lib/courses/allocationPublish.ts": {
     ends: false,
-    proof: ["const ref = db.collection(NUDGES).doc(facilitator.markerId);", "const ref = db.collection(NUDGES).doc(pressLockId(runId));"],
-    why: "Publish deletes its own markers (a facilitator's email that failed, the press's lock); the seats it tells are written as told, never ended",
+    proof: ["const ref = db.collection(NUDGES).doc(facilitator.markerId);", "await ref.delete();", 'export { PRESS_STALE_MS, pressLockId, releasePressLock, takePressLock, type PressLock } from "./publishLock";'],
+    why: "Publish deletes its own markers (a facilitator's email that failed, a moved person's markers once their email has gone), and its press's lock is taken and released in ./publishLock.ts; the seats it tells, and asks to accept their group, are written as told, never ended",
+  },
+  "lib/applications/intakes/apply/groupAskStore.ts": {
+    ends: false,
+    proof: ["tx.update(db.collection(COURSE_REQUESTS_COLLECTION).doc(ask.id), {", 'status: "withdrawn",', "if (seatSnap.exists) return null;"],
+    why: "an ask for a different group: closing one writes the ask's own status (withdrawn), a request's and never a seat's; the only seat it writes is a first seat for somebody who sends their ask from an offer, made only when they have none, so no seat ends",
+  },
+  "lib/courses/sendGroups/remove.ts": {
+    ends: false,
+    proof: ['{ collection: "courseEnrolments", by: "run", field: "runId", trace: "a seat" },', 'tx.delete(db.collection("courseGroups").doc(group.id));'],
+    why: "removing a group for good deletes the group's own document, and only when nothing names it: a seat of the run that names the group is one of the traces that keeps it, read and never written, so no seat ends",
   },
   "lib/courses/feedback/send.ts": {
     ends: false,

@@ -344,6 +344,11 @@ const sourceOf = (file) => readFileSync(file, "utf8");
 /** Every file in `src` whose code names them, and why. Checked both ways. */
 const NAMES_THE_INTAKE_STAFF_DATA = new Map([
   [
+    "src/lib/courses/sendGroups/remove.ts",
+    "removing an empty group: one equality on a decision's chosen group (limit 1), to keep a group a place offered names; " +
+      "reads whether one exists, never a decision's contents, and writes nothing there",
+  ],
+  [
     INTAKE_STAFF_MODULE,
     "declares the three names, once each, beside nothing else; server-only, and reached by no applicant " +
       "root or public page",

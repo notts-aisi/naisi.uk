@@ -31,8 +31,24 @@ export function adminFirstOf(raw: unknown): { admins: string[] } | null {
 /** The two numbers of a send's question about the places, as the route answered them, or null. */
 function overPlacesOf(raw: unknown): OverPlaces | null {
   if (!raw || typeof raw !== "object") return null;
-  const { offers, places } = raw as Record<string, unknown>;
-  return Number.isInteger(offers) && Number.isInteger(places) ? { offers: offers as number, places: places as number } : null;
+  const { offers, places, group, groups } = raw as Record<string, unknown>;
+  if (!Number.isInteger(offers) || !Number.isInteger(places)) return null;
+  // The group a place names, when it would go over too: asked in the same question.
+  const inGroup = group && typeof group === "object" ? (group as Record<string, unknown>) : null;
+  const named =
+    inGroup && Number.isInteger(inGroup.offers) && Number.isInteger(inGroup.places) && typeof inGroup.name === "string"
+      ? { offers: inGroup.offers as number, places: inGroup.places as number, name: inGroup.name }
+      : null;
+  // "Send n now": each group its places would take past its size, each a line of the same question.
+  const each = Array.isArray(groups)
+    ? groups.flatMap((one) => {
+        const g = one && typeof one === "object" ? (one as Record<string, unknown>) : null;
+        return g && typeof g.id === "string" && Number.isInteger(g.offers) && Number.isInteger(g.places) && typeof g.name === "string"
+          ? [{ id: g.id, offers: g.offers as number, places: g.places as number, name: g.name }]
+          : [];
+      })
+    : [];
+  return { offers: offers as number, places: places as number, ...(named ? { group: named } : {}), ...(each.length > 0 ? { groups: each } : {}) };
 }
 
 async function call<T>(url: string, method: string, body?: unknown): Promise<T> {
@@ -61,7 +77,7 @@ async function call<T>(url: string, method: string, body?: unknown): Promise<T> 
 export const decideApiOf = (api: string) => api.replace(/\/(review|decide)$/, "") + "/decide";
 
 export type DecideBody =
-  | { kind: "decide"; outcome: string; message?: string; suggestedIntakeId?: string | null }
+  | { kind: "decide"; outcome: string; message?: string; suggestedIntakeId?: string | null; groupId?: string | null }
   | { kind: "hold"; reason: string; lookAgainOn: string | null }
   | { kind: "clear" }
   | { kind: "met"; notes: string };
@@ -80,9 +96,18 @@ export const loadReadyAdminFirst = async (api: string) =>
 export const loadPreview = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}`, "GET");
 /** "Read the email": a place's email as that person was sent it, kept when it went or drawn from today's words. */
 export const loadSentOffer = (api: string, uid: string) => call<SentEmailView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}&sent=1`, "GET");
-/** "Offer and send now": a place decided and sent in one press; `confirmOverPlaces` after the sender was asked. */
-export const offerNow = (api: string, uid: string, confirmOverPlaces = false) =>
-  call<Told>(`${decideApiOf(api)}/send`, "POST", confirmOverPlaces ? { uid, message: "", offerNow: true, confirmOverPlaces } : { uid, message: "", offerNow: true });
+/**
+ * "Offer and send now": a place decided and sent in one press, naming a group or none (`groupId`);
+ * `confirmOverPlaces` after the sender was asked.
+ */
+export const offerNow = (api: string, uid: string, confirmOverPlaces = false, groupId: string | null = null) =>
+  call<Told>(`${decideApiOf(api)}/send`, "POST", {
+    uid,
+    message: "",
+    offerNow: true,
+    ...(confirmOverPlaces ? { confirmOverPlaces } : {}),
+    ...(groupId ? { groupId } : {}),
+  });
 /** The day places sent from now ask to be answered by ("2027-01-22"), or null for none: the intake's own setting. */
 export const saveReplyBy = (api: string, day: string | null) => call<{ intake: unknown }>(`${decideApiOf(api).replace(/\/decide$/, "")}/intake`, "PUT", { offerReplyBy: day });
 export type Told = { ok: true; emailed: boolean; why: string | null; accountStillWaiting?: true };

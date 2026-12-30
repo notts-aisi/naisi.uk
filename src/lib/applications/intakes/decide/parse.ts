@@ -84,12 +84,21 @@ export function parseDecideChange(body: unknown): Parsed<DecideChange> {
     if (!isIdPart(body.suggestedIntakeId)) return bad(NEEDS_A_SUGGESTED_COURSE);
     suggestedIntakeId = body.suggestedIntakeId;
   }
+  // A place may name one of the run's groups (its id), or none; every other outcome names none, whatever is sent.
+  const groupId = outcome === "accept" ? offerGroupIdOf(body.groupId) : null;
+  if (groupId === undefined) return bad();
   // Words belong to the outcomes that carry them; for every other outcome they are dropped, not stored.
   const keepsMessage = outcome === "suggest" || outcome === "accept" || outcome === "waiting-list";
   return {
     ok: true,
-    value: { kind: "decide", outcome, message: keepsMessage ? message : "", suggestedIntakeId },
+    value: { kind: "decide", outcome, message: keepsMessage ? message : "", suggestedIntakeId, groupId },
   };
+}
+
+/** A group named for an offer: an id, or null for none (absent, null or ""); undefined for anything else, which refuses the body. */
+export function offerGroupIdOf(v: unknown): string | null | undefined {
+  if (v === undefined || v === null || v === "") return null;
+  return isId(v) ? v : undefined;
 }
 
 const WALL_CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -137,13 +146,15 @@ export function parseInterviewInvite(body: unknown): Parsed<InterviewInvite> {
  * decides a place and sends it in the same press ("Offer and send now"); absent is an ordinary send of what is
  * decided, and anything else is refused, so a body that cannot say which is never read as either.
  */
-export function parseSendOne(body: unknown): Parsed<{ uid: string; message: string; confirmOverPlaces: boolean; offerNow: boolean }> {
+export function parseSendOne(body: unknown): Parsed<{ uid: string; message: string; confirmOverPlaces: boolean; offerNow: boolean; groupId: string | null }> {
   if (!isRecord(body) || !isIdPart(body.uid)) return bad();
   const message = text(body.message, DECIDE_LIMITS.message);
   const confirmOverPlaces = confirmation(body.confirmOverPlaces);
   const offerNow = confirmation(body.offerNow);
-  if (message === null || confirmOverPlaces === null || offerNow === null) return bad();
-  return { ok: true, value: { uid: body.uid, message, confirmOverPlaces, offerNow } };
+  // "Offer and send now" may name one of the run's groups; an ordinary send sends what was decided, group and all.
+  const groupId = offerNow ? offerGroupIdOf(body.groupId) : body.groupId === undefined ? null : undefined;
+  if (message === null || confirmOverPlaces === null || offerNow === null || groupId === undefined) return bad();
+  return { ok: true, value: { uid: body.uid, message, confirmOverPlaces, offerNow, groupId } };
 }
 
 /** A reversal: why, and the admin's message to the person. Both are checked for being there inside the writer too. */

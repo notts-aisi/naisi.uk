@@ -923,7 +923,7 @@ describe("10. Needs you and its dialogs, drawn", () => {
           "export function HydratedButton({ children, ...rest }) { globalThis.__chaseScreens.buttons.push({ words: words(children), disabled: rest.disabled === true, press: rest.onClick }); return globalThis.__chaseH('button', { type: 'button', disabled: rest.disabled }, children); }\n" +
           "export function HydratedUiButton({ children, trailing, variant, size, ...rest }) { globalThis.__chaseScreens.buttons.push({ words: words(children), disabled: rest.disabled === true, press: rest.onClick, variant }); return globalThis.__chaseH('button', { type: 'button', disabled: rest.disabled }, children, trailing); }",
       ],
-      ...["./decide.module.css", "./chase.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css", "./Notice.module.css"].map((path) => [path, CLASS_NAMES]),
+      ...["./decide.module.css", "./chase.module.css", "./groupAskDecision.module.css", "./Modal.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css", "./Notice.module.css"].map((path) => [path, CLASS_NAMES]),
     ]),
   });
   const textOf = (html) => html.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "’").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -1104,7 +1104,7 @@ describe("10b. the dialogs' presses", () => {
           "export function HydratedButton({ children, ...rest }) { globalThis.__chasePress.buttons.push({ words: words(children), press: rest.onClick }); return globalThis.__chasePressH('button', { type: 'button' }, children); }\n" +
           "export function HydratedUiButton({ children, trailing, variant, size, ...rest }) { globalThis.__chasePress.buttons.push({ words: words(children), disabled: rest.disabled === true, press: rest.onClick }); return globalThis.__chasePressH('button', { type: 'button' }, children, trailing); }",
       ],
-      ...["./decide.module.css", "./chase.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css", "./Notice.module.css"].map((path) => [path, CLASS_NAMES]),
+      ...["./decide.module.css", "./chase.module.css", "./groupAskDecision.module.css", "./Modal.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css", "./Notice.module.css"].map((path) => [path, CLASS_NAMES]),
     ]),
   });
   const API = `/api/admissions/forms/${TERM}/programmes/${INTAKE}/decide`;
@@ -1924,7 +1924,7 @@ describe("14b. who asks the marker as a person's dialog opens", () => {
         "./useAdminFirst",
         "export function useAdminFirst(api, uid, admin) { globalThis.__chaseAsked.push({ api, uid, admin }); return { adminFirst: admin ? { state: 'clear' } : { state: 'asking' }, retry() {}, marked() {} }; }",
       ],
-      ...["./decide.module.css", "./chase.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css", "./Notice.module.css"].map((path) => [path, CLASS_NAMES]),
+      ...["./decide.module.css", "./chase.module.css", "./groupAskDecision.module.css", "./Modal.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css", "./Notice.module.css"].map((path) => [path, CLASS_NAMES]),
     ]),
   });
   test("the lead's dialog asks the recorded marker request for that person, an admin's says it is an admin's and asks nothing", async () => {

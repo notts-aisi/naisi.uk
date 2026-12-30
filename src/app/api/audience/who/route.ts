@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { loadAudienceWorld, resolveAudience } from "@/lib/audience/load";
-import { projectWhoLines } from "@/lib/audience/resolve";
+import { countUnnamed, projectWhoLines } from "@/lib/audience/resolve";
 import { scopeOf } from "@/lib/audience/scope";
 import { parseAudienceBody } from "@/lib/audience/tags";
 import { AUDIENCE_REFUSAL } from "@/lib/audience/words";
@@ -44,5 +44,9 @@ export async function POST(req: Request) {
   if (!world) return NextResponse.json({ error: AUDIENCE_REFUSAL.notApproved }, { status: 403 });
   const answer = await resolveAudience(db, world, body.selection, { row: body.row });
   if (!answer.ok) return NextResponse.json({ error: AUDIENCE_REFUSAL.notYours }, { status: 403 });
-  return NextResponse.json({ people: projectWhoLines(world, answer.resolution) });
+  // Beside the names, how many more it reaches who are never named to the
+  // caller (asked to accept their group and not answered): a count, present
+  // only while one is.
+  const notAnsweredYet = countUnnamed(answer.resolution);
+  return NextResponse.json({ people: projectWhoLines(world, answer.resolution), ...(notAnsweredYet > 0 ? { notAnsweredYet } : {}) });
 }

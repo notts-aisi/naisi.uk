@@ -743,6 +743,10 @@ const WRITERS = {
   // ---- files that carry rich text, or name where it is held, and write, but no rich text ----
   // Courses.
   "src/app/api/courses/[courseId]/crest/route.ts": { none: "writes the crest a course is drawn with, and when it changed" },
+  // Applications: a group answer's reminder carries the group email's blocks to the mail door, and stores none.
+  "src/lib/applications/intakes/decide/groupRemind.ts": {
+    none: "writes the record of one person's group email reminders (the claim, the count, who and when); the email's blocks go to the mail door and are never stored",
+  },
   "src/app/api/courses/[courseId]/kind-and-colour/route.ts": { none: "writes a course's kind and colour, and when they changed" },
   "src/app/api/courses/[courseId]/page/generate-themes/route.ts": {
     none: "writes a course page's weekly themes, made from its weeks' titles, and where they came from, merged into the page",

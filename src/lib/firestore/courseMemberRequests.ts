@@ -276,13 +276,89 @@ export function normalizeVisitRequest(id: string, data: Raw): VisitRequestDoc | 
 const RECORD_ASKED_MAX = 2000;
 
 /**
+ * AN ASK FOR A DIFFERENT GROUP (`kind: "move"` carrying `change.tickedGroupIds`):
+ * somebody Send groups asked to accept their group asks instead for another,
+ * ticking every group of the run they could make. Stored as a move request
+ * with ONE field of its own, the groups ticked (at least one, each a group of
+ * the run other than their own), and their optional line in the request's
+ * own words field (`reason`, "" for none). It names no group to move to
+ * (`toGroupId`) until somebody decides it: a move writes the group chosen,
+ * from the week it was made (`fromWeek`); "Write back" writes the decline and
+ * its words in the decline's own fields.
+ *
+ * Read by its own normaliser (`normalizeGroupAsk`), never by the move
+ * request's: `normalizeMoveRequest` answers null for any document that
+ * carries the field, so no reader of requests to change group for good (the
+ * course page's card and form, "Your requests", the Requests page, one
+ * request's page, its routes) ever counts, lists or decides one, before its
+ * decision or after.
+ */
+export const GROUP_ASK_MOST = 20;
+
+/** An ask's own payload. */
+export type GroupAskChange = {
+  /** The groups they ticked, in the order ticked: at least one, never their own. */
+  tickedGroupIds: string[];
+  /** The group a move took them to, written by that decision; null before, and after "Write back". */
+  toGroupId: string | null;
+  /** The first week in that group, written with it; null before. */
+  fromWeek: number | null;
+  /** The place's record of groups by week when they asked (`placeRecordKey`): "" for none. */
+  recordAsked: string;
+};
+
+export type GroupAskDoc = MemberRequestBase & { kind: typeof MOVE_KIND; change: GroupAskChange };
+
+/** Whether a stored request of the move kind is an ask for a different group: it carries the groups ticked. */
+function isGroupAskChange(change: Raw): boolean {
+  return Object.hasOwn(change, "tickedGroupIds");
+}
+
+/**
+ * A stored ask for a different group as every reader may trust it, or null
+ * for a document of another kind (an ordinary move request included), or one
+ * that names no real run, no person, no group they are in or no group they
+ * ticked. A ticked id that is not one, their own group, or a repeat is left
+ * out; with none left it is no ask.
+ */
+export function normalizeGroupAsk(id: string, data: Raw): GroupAskDoc | null {
+  if (data.kind !== MOVE_KIND) return null;
+  const change = (data.change && typeof data.change === "object" && !Array.isArray(data.change) ? data.change : {}) as Raw;
+  if (!isGroupAskChange(change) || !Array.isArray(change.tickedGroupIds)) return null;
+  const base = memberRequestBaseOf(id, data, change);
+  if (!base || !base.runId || !base.subjectUid || !base.groupId) return null;
+  const ticked: string[] = [];
+  for (const each of change.tickedGroupIds) {
+    const groupId = uidOrEmpty(each);
+    if (!groupId || groupId === base.groupId || ticked.includes(groupId)) continue;
+    if (ticked.length >= GROUP_ASK_MOST) break;
+    ticked.push(groupId);
+  }
+  if (ticked.length === 0) return null;
+  const toGroupId = uidOrEmpty(change.toGroupId);
+  const fromWeek = typeof change.fromWeek === "number" && Number.isInteger(change.fromWeek) && change.fromWeek >= 1 && change.fromWeek <= 99 ? change.fromWeek : null;
+  return {
+    ...base,
+    kind: MOVE_KIND,
+    change: {
+      tickedGroupIds: ticked,
+      toGroupId: toGroupId && toGroupId !== base.groupId ? toGroupId : null,
+      fromWeek,
+      recordAsked: typeof change.recordAsked === "string" && change.recordAsked.length <= RECORD_ASKED_MAX ? change.recordAsked : "",
+    },
+  };
+}
+
+/**
  * A stored move request as every reader may trust it, or null for a document
  * of another kind, or one that names no real run, no person, no group they
- * are in or no group they ask for.
+ * are in or no group they ask for. An ask for a different group is null here
+ * whatever it holds: it is read by `normalizeGroupAsk` alone.
  */
 export function normalizeMoveRequest(id: string, data: Raw): MoveRequestDoc | null {
   if (data.kind !== MOVE_KIND) return null;
   const change = (data.change && typeof data.change === "object" && !Array.isArray(data.change) ? data.change : {}) as Raw;
+  if (isGroupAskChange(change)) return null;
   const base = memberRequestBaseOf(id, data, change);
   if (!base || !base.runId || !base.subjectUid || !base.groupId) return null;
   const toGroupId = uidOrEmpty(change.toGroupId);

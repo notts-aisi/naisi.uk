@@ -309,6 +309,50 @@ const INEQUALITY_OPS = new Set(["<", "<=", ">", ">=", "!=", "not-in"]);
  */
 const UNRESOLVED_SITES = new Map([
   [
+    'src/lib/courses/sendGroups/remove.ts :: check.collection.where(check.field,"==")',
+    {
+      why:
+        "removalTraces(db, group, tx) asks whether anything names an intake's empty group before it is deleted: one query " +
+        "per entry of REMOVAL_CHECKS in the same file, each ONE equality on one field (the group's id, or the run's) with a " +
+        "limit and no orderBy, at collection scope, so AUTOMATIC_SINGLE_FIELD covers every one; " +
+        "tests/intake-send-groups.test.mjs drives each with a record of its own.",
+      shapes: [
+        { collection: "courseEnrolments", filters: [["runId", "=="]], orders: [] },
+        { collection: "courseAttendance", filters: [["groupId", "=="]], orders: [] },
+        { collection: "courseNudges", filters: [["groupId", "=="]], orders: [] },
+        { collection: "courseRequests", filters: [["runId", "=="]], orders: [] },
+        { collection: "courseGroupNotes", filters: [["groupId", "=="]], orders: [] },
+        { collection: "courseGroupSharedNotes", filters: [["groupId", "=="]], orders: [] },
+        { collection: "courseSessionReports", filters: [["groupId", "=="]], orders: [] },
+        { collection: "coursePlacementNotes", filters: [["groupId", "=="]], orders: [] },
+        { collection: "courseUpdates", filters: [["groupId", "=="]], orders: [] },
+        { collection: "courseExplainers", filters: [["groupId", "=="]], orders: [] },
+        { collection: "courseTeams", filters: [["groupId", "=="]], orders: [] },
+        { collection: "courseTeamEntries", filters: [["groupId", "=="]], orders: [] },
+        { collection: "coursePitches", filters: [["groupId", "=="]], orders: [] },
+        { collection: "coursePairs", filters: [["groupId", "=="]], orders: [] },
+        { collection: "courseFacilitating", filters: [["groupId", "=="]], orders: [] },
+        { collection: "programmeRatings", filters: [["groupId", "=="]], orders: [] },
+        { collection: "schedulerMarkers", filters: [["groupId", "=="]], orders: [] },
+        { collection: "emailSends", filters: [["referenceId", "=="]], orders: [] },
+        { collection: "dataExports", filters: [["scope.groupId", "=="]], orders: [] },
+        { collection: "admissionApplications", filters: [["freedPlace.groupId", "=="]], orders: [] },
+        { collection: "courseApplications", filters: [["reviewerPreferredGroupId", "=="]], orders: [] },
+        { collection: "courseWeekReviews", filters: [["runId", "=="]], orders: [] },
+        { collection: "tasks", filters: [["sourceRef.cohortId", "=="]], orders: [] },
+      ],
+    },
+  ],
+  [
+    'src/lib/courses/sendGroups/remove.ts :: check.collection.where("groupId","==")',
+    {
+      why:
+        "removalTraces' read of the history rows that name the group (REMOVAL_CHECKS' one history entry, courseAudit): " +
+        "one equality on groupId, no orderBy, at collection scope.",
+      shapes: [{ collection: "courseAudit", filters: [["groupId", "=="]], orders: [] }],
+    },
+  ],
+  [
     'src/lib/courses/weekPlanEdit/kept.ts :: collection.where(field,"==")',
     {
       why:

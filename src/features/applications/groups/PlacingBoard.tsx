@@ -10,6 +10,7 @@ import Modal from "@/components/ui/Modal";
 import Notice from "@/components/ui/Notice";
 import { askMidTermMoves } from "@/features/courses/askMidTermMoves";
 import type { PlacePreview, Placement, PreviewResult } from "@/features/courses/useAllocation";
+import type { ArchiveFixLinks } from "@/features/courses/groupPage/ArchiveGroup";
 import { own } from "@/lib/applications/keys";
 import type { CampusChoice } from "@/lib/applications/intakes/whenFree/counts";
 import {
@@ -65,6 +66,8 @@ import CampusSwitch from "./CampusSwitch";
 import { GroupsFrame, groupsPath } from "./GroupsViews";
 import { GO_TO_ALL_GROUPS, NO_GROUPS_INTAKE, RETRY, notMovedWords, panelFailedWords } from "./peopleInGroupsWords";
 import PlacingWeek from "./PlacingWeek";
+import RemoveGroup from "./RemoveGroup";
+import SendGroups from "./SendGroups";
 import StartGroupDialog, { type StartAt } from "./StartGroupDialog";
 import WeekHours from "./WeekHours";
 import styles from "./PlacingBoard.module.css";
@@ -111,6 +114,11 @@ import styles from "./PlacingBoard.module.css";
  * SHOWN AS THE BOARD OR THE WEEK (`PlacingWeek`: the groups on a calendar of
  * the week, beside Not placed, above the same foot), the choice kept in the
  * address (`?show=week`) and nowhere else.
+ *
+ * SEND GROUPS is in the foot (`SendGroups`), beside what is left: Publish for
+ * this run, held to the board's own facts (`view.send`), with its dialog. A
+ * group nobody holding a place is in has "Remove {group}" (`RemoveGroup`): an
+ * admin is asked whether it goes for good, and the intake's lead archives it.
  */
 
 /** A placement a bar is asking about: the warnings shown, those already said yes to, and the press's placements once the mid-term question has been asked. */
@@ -249,6 +257,7 @@ function GroupColumn({
   onPick,
   onPlaceHere,
   busy,
+  remove,
 }: {
   group: BoardGroupView;
   pickedPerson: PersonView | null;
@@ -257,6 +266,8 @@ function GroupColumn({
   onPick: (uid: string) => void;
   onPlaceHere: () => void;
   busy: boolean;
+  /** "Remove {group}", on a group nobody holding a place is in; null on every other. */
+  remove: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `group:${group.id}` });
   const fit = pickedPerson ? (own(pickedPerson.fits, group.id) ?? null) : null;
@@ -304,11 +315,12 @@ function GroupColumn({
         ) : null}
       </ul>
       <p className={[styles.drop, group.over ? styles.warn : ""].filter(Boolean).join(" ")}>{group.left}</p>
+      {remove}
     </section>
   );
 }
 
-function QuietCard({ group }: { group: BoardGroupView }) {
+function QuietCard({ group, remove }: { group: BoardGroupView; remove: ReactNode }) {
   return (
     <li className={styles.quietCard}>
       <span className={styles.groupName}>{group.name}</span>
@@ -320,6 +332,7 @@ function QuietCard({ group }: { group: BoardGroupView }) {
       {group.problems.map((problem) => (
         <LineText key={problem.text} line={problem} />
       ))}
+      {remove}
     </li>
   );
 }
@@ -526,7 +539,18 @@ function Panel({
 // The board
 // ---------------------------------------------------------------------------
 
-export default function PlacingBoard({ view, views, show: shownAs = "board" }: { view: PlacingBoardView; views: ReactNode; show?: PlacingShow }) {
+export default function PlacingBoard({
+  view,
+  views,
+  show: shownAs = "board",
+  admin = false,
+}: {
+  view: PlacingBoardView;
+  views: ReactNode;
+  show?: PlacingShow;
+  /** An admin is looking, as the server page decided from the session: only an admin is asked whether an empty group goes for good. */
+  admin?: boolean;
+}) {
   const router = useRouter();
   const [choice, setChoice] = useState<CampusChoice>(view.choice);
   const [showAs, setShowAs] = useState<PlacingShow>(shownAs);
@@ -546,6 +570,19 @@ export default function PlacingBoard({ view, views, show: shownAs = "board" }: {
   const roundApi = `/api/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
   const allocatePath = `/api/courses/runs/${encodeURIComponent(view.runId)}/allocate`;
   const boardHref = groupsPath(view.roundId, view.programmeId);
+  const programmeBase = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
+  // "Remove {group}" on a group nobody holding a place is in: the remedy for an empty group, which stops groups being sent.
+  const emptyIds = new Set(view.send.empty.map((group) => group.id));
+  const removeFor = (group: BoardGroupView) => {
+    if (!emptyIds.has(group.id)) return null;
+    const links: ArchiveFixLinks = {
+      people: boardHref,
+      register: `${programmeBase}/groups/${encodeURIComponent(group.id)}/register`,
+      person: `${programmeBase}/people`,
+      self: `${programmeBase}/groups/${encodeURIComponent(group.id)}`,
+    };
+    return <RemoveGroup groupId={group.id} groupName={group.name} admin={admin} links={links} className={styles.link} />;
+  };
 
   // The panel's chart: read once, when a panel first opens; read again by "Try again" after a read that failed.
   useEffect(() => {
@@ -891,6 +928,7 @@ export default function PlacingBoard({ view, views, show: shownAs = "board" }: {
                         onPick={(uid) => setPickedUid(pickedUid === uid ? null : uid)}
                         onPlaceHere={() => picked && attempt(picked.uid, group.id)}
                         busy={busy}
+                        remove={removeFor(group)}
                       />
                     ))}
                   </div>
@@ -903,7 +941,7 @@ export default function PlacingBoard({ view, views, show: shownAs = "board" }: {
                     </h3>
                     <ul className={styles.quietList}>
                       {quiet.map((group) => (
-                        <QuietCard key={group.id} group={group} />
+                        <QuietCard key={group.id} group={group} remove={removeFor(group)} />
                       ))}
                     </ul>
                     <HydratedButton type="button" className={styles.link} onClick={() => choose("all")}>
@@ -925,16 +963,22 @@ export default function PlacingBoard({ view, views, show: shownAs = "board" }: {
           </Modal>
         ) : null}
 
-        {view.foot.pills.length > 0 ? (
-          <footer className={styles.foot}>
-            <ul className={styles.pills}>
-              {view.foot.pills.map((pill) => (
-                <li key={pill.text}>
-                  <Badge tone={PILL_TONE[pill.tone]}>{pill.text}</Badge>
-                </li>
-              ))}
-            </ul>
-            {view.foot.sentence ? <p className={`${styles.line} ${styles.quiet}`}>{view.foot.sentence}</p> : null}
+        {/* The foot counts every campus and stays in view: what is left, and Send groups beside it, once there is a group. */}
+        {view.foot.pills.length > 0 || !view.noGroups ? (
+          <footer className={`${styles.foot} ${styles.footRow}`}>
+            <div className={styles.footWords}>
+              {view.foot.pills.length > 0 ? (
+                <ul className={styles.pills}>
+                  {view.foot.pills.map((pill) => (
+                    <li key={pill.text}>
+                      <Badge tone={PILL_TONE[pill.tone]}>{pill.text}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {view.foot.sentence ? <p className={`${styles.line} ${styles.quiet}`}>{view.foot.sentence}</p> : null}
+            </div>
+            {view.noGroups ? null : <SendGroups runId={view.runId} send={view.send} admin={admin} />}
           </footer>
         ) : null}
         {starting ? (

@@ -10,6 +10,7 @@ import { Field } from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
 import Skeleton from "@/components/ui/Skeleton";
 import type { GroupSessionMode } from "@/lib/firestore/courseGroups";
+import { groupSendReachWords } from "@/lib/courses/facilitatorPageWords";
 import { NAMES_WHEN_GROUPS_GO_OUT } from "./groupNamesWords";
 import { ONLINE_NOTICE_LINK_LINE } from "@/lib/courses/sessionChange/words";
 import { groupNoticeUrl } from "./useGroupWeeks";
@@ -297,9 +298,11 @@ export default function RoomNoticeComposer({
             </p>
           ) : (
             <>
+              {/* The people named to the sender, then how many more it
+                  reaches who were asked to accept the group and have not
+                  answered: counted on the button, never named. */}
               <p className={styles.recipientsLine}>
-                This goes to the {count} active{" "}
-                {count === 1 ? "member" : "members"} of {groupName}.
+                {groupSendReachWords(groupName, count - roster.notAnsweredYet, roster.notAnsweredYet)}
               </p>
               <p className={styles.recipientsNote}>
                 One message each — nobody sees who else it went to. It is an

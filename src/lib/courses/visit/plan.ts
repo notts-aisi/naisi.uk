@@ -17,6 +17,7 @@ import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
   ownGroupForWeek,
+  placementIsNamedTo,
   placementIsTold,
   visitInWeek,
   type CourseEnrolmentDoc,
@@ -208,6 +209,8 @@ function facilitatorFirstNames(group: Pick<CourseGroupDoc, "facilitatorUids">, a
 export function visitRecipients(input: {
   person: { uid: string; email: string; firstName: string } | null;
   personUid: string;
+  /** Their place: a group's facilitators are told only of somebody named to them (`placementIsNamedTo`). */
+  place: Pick<CourseEnrolmentDoc, "groupReplyBy" | "groupAcceptedAt">;
   host: Pick<CourseGroupDoc, "facilitatorUids">;
   home: Pick<CourseGroupDoc, "facilitatorUids">;
   accounts: Map<string, Record<string, unknown>>;
@@ -216,6 +219,8 @@ export function visitRecipients(input: {
   const out: VisitRecipient[] = [];
   if (input.person?.email) out.push({ uid: input.person.uid, firstName: input.person.firstName, email: input.person.email, as: "person" });
   const seen = new Set([input.personUid, input.actorUid]);
+  // Somebody asked to accept their group who has not is named to no group's facilitators: they are told nothing.
+  if (!placementIsNamedTo(input.place, { staff: false })) return out;
   for (const [as, group] of [
     ["host", input.host],
     ["home", input.home],
@@ -580,7 +585,7 @@ export function planVisit(
   const left = placesLeftInWeek(host, facts.places, weekNumber);
   const overLimit = left !== null && left <= 0 && host.capacity !== null ? overLimitWords(host.name, inWeek.length + 1, host.capacity) : null;
 
-  const recipients = visitRecipients({ person, personUid: place.uid, host, home: own.home, accounts, actorUid });
+  const recipients = visitRecipients({ person, personUid: place.uid, place, host, home: own.home, accounts, actorUid });
   const hostFirst = facilitatorFirstNames(host, accounts, place.uid);
   const homeFirst = facilitatorFirstNames(own.home, accounts, place.uid);
   const hostFacts = sessionFacts(host, hostSession);
@@ -859,6 +864,7 @@ export function planCallOff(facts: VisitFacts, weekNumber: number, byStaff: bool
   const recipients = visitRecipients({
     person: byStaff ? facts.person : null,
     personUid: facts.place.uid,
+    place: facts.place,
     host,
     home,
     accounts: facts.accounts,

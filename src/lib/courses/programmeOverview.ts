@@ -557,8 +557,9 @@ export async function buildProgrammeOverview(
   /** The week the groups are shown for (`?week=`), or null for the week the page opens on. */
   chosenWeek: number | null = null,
 ): Promise<OverviewModel> {
-  const attendance: RunAttendance = buildRunAttendance(records, viewer, now);
-  const listed = listGroups(records, viewer, now, weeksOf(records));
+  // The lead's and admins' tab: staff of the intake, named everybody placed (`placementIsNamedTo`).
+  const attendance: RunAttendance = buildRunAttendance(records, { ...viewer, staff: true }, now);
+  const listed = listGroups(records, { ...viewer, staff: true }, now, weeksOf(records));
   const ending = attendance.ending;
   // The slips not copied in read beside the settings and the lead: nothing for a group not past a hand-out session.
   const [config, lead, slips] = await Promise.all([

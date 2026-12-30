@@ -13,6 +13,7 @@ import {
   courseEnrolmentId,
   groupForWeek,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsTold,
   type CourseEnrolmentDoc,
 } from "@/lib/firestore/courseEnrolments";
@@ -217,11 +218,17 @@ function standingFacilitators(group: Pick<CourseGroupDoc, "facilitatorUids">, ac
  * person, with an address; then each facilitator of the new group, then of
  * the old, who stands behind the role and has an address, never the person
  * moved and never whoever pressed, and once each (somebody who facilitates
- * both groups is told as one of the new group's).
+ * both groups is told as one of the new group's). A group's facilitators are
+ * told only of somebody named to them (`placementIsNamedTo`), asked of the
+ * seat as it is BEFORE the move (`place`): a staff move writes no acceptance,
+ * so somebody still asked to accept their group was named in neither group,
+ * and somebody who accepted any group, the one they leave or one before it,
+ * is named in both, however many times they have been moved.
  */
 export function moveRecipients(input: {
   person: { uid: string; email: string; firstName: string };
-  from: Pick<CourseGroupDoc, "facilitatorUids">;
+  place: Pick<CourseEnrolmentDoc, "groupReplyBy" | "groupAcceptedAt" | "groupAcceptedGroupId">;
+  from: Pick<CourseGroupDoc, "id" | "facilitatorUids">;
   to: Pick<CourseGroupDoc, "facilitatorUids">;
   accounts: Map<string, Record<string, unknown>>;
   actorUid: string;
@@ -229,10 +236,12 @@ export function moveRecipients(input: {
   const out: MoveRecipient[] = [];
   if (input.person.email) out.push({ uid: input.person.uid, firstName: input.person.firstName, email: input.person.email, as: "person" });
   const seen = new Set([input.person.uid, input.actorUid]);
+  const named = placementIsNamedTo(input.place, { staff: false });
   for (const [as, group] of [
     ["new", input.to],
     ["old", input.from],
   ] as const) {
+    if (!named) continue;
     for (const uid of standingFacilitators(group, input.accounts)) {
       if (seen.has(uid)) continue;
       const data = input.accounts.get(uid);
@@ -639,7 +648,7 @@ export async function planMove(
   const weekNumber = week.weekNumber;
   const weeks = weeksThatCome(place.joinedWeekNumber, weekNumber);
   const stayNames = stayNamesOf(facts, weeks);
-  const recipients = moveRecipients({ person, from, to, accounts, actorUid });
+  const recipients = moveRecipients({ person, place, from, to, accounts, actorUid });
   const [feedback, differ, leftBehind, writtenAhead] = await Promise.all([
     readOwnFeedback(db, facts.run.id, person.uid),
     copiesDiffer(db, facts.run.id, from, to, weeks),
@@ -739,6 +748,41 @@ export function emailFor(plan: Pick<MovePlan, "emailFacts" | "feedbackFrom">, re
   if (recipient.as === "person") return personEmailWords(plan.emailFacts);
   if (recipient.as === "new") return newFacilitatorsEmailWords(plan.emailFacts);
   return oldFacilitatorsEmailWords(plan.emailFacts, plan.feedbackFrom.includes(recipient.uid));
+}
+
+/**
+ * THE GROUP JOINED, TOLD ALONE: what a move on the People tab sends the new
+ * group's facilitators (`newFacilitatorsEmailWords`, to the same people,
+ * `moveRecipients` as "new"), for a move that settles somebody's ask for a
+ * different group once a session of theirs has begun, when Send groups no
+ * longer names them at its next press. The old group's facilitators are told
+ * nothing: they were never named the person (`placementWasNamedIn`, asked of
+ * the move that settled the ask). The seat is read as settled for `to`, as
+ * the move writes it.
+ */
+export function joinedGroupEmail(input: {
+  facts: MoveFacts;
+  to: CourseGroupDoc;
+  weekNumber: number;
+  firstSessionDateKey: string;
+  actorUid: string;
+  now: Date;
+}): { recipients: MoveRecipient[]; words: MoveEmailWords } {
+  const { facts, to, weekNumber } = input;
+  const place = { ...facts.place, groupAcceptedAt: input.now, groupAcceptedGroupId: to.id };
+  const recipients = moveRecipients({ person: { ...facts.person, email: "" }, place, from: facts.from, to, accounts: facts.accounts, actorUid: input.actorUid }).filter(
+    (recipient) => recipient.as === "new",
+  );
+  const words = newFacilitatorsEmailWords({
+    personName: facts.person.name,
+    personFirstName: facts.person.firstName,
+    weekNumber,
+    weeksThatCome: weeksThatCome(facts.place.joinedWeekNumber, weekNumber),
+    to: lineFacts(to, facts.accounts, facts.person.uid),
+    fromName: facts.from.name.trim(),
+    firstSessionDateKey: input.firstSessionDateKey,
+  });
+  return { recipients, words };
 }
 
 /** Inside the save's transaction: the accounts of the person and the two groups' facilitators, read there. */

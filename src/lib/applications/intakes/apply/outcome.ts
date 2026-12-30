@@ -75,6 +75,23 @@ export const answerBy = (day: string) => `Please answer by ${day}.`;
 export const ACCEPT_MY_PLACE = "Accept my place";
 export const DECLINE_THE_PLACE = "Decline";
 
+/**
+ * THEIR GROUP, ONCE SEND GROUPS ASKS THEM TO ACCEPT IT: the words the group
+ * email that takes an answer (`src/lib/courses/sendGroups/answerEmail.ts`, its
+ * push title and its first two buttons) and the person's own page share,
+ * written here once. Its third choice is `DECLINE_THE_PLACE`. The first
+ * button is "Accept this group": their place is accepted already.
+ */
+export const GROUP_READY = "Your group is ready";
+export const ACCEPT_THIS_GROUP = "Accept this group";
+export const DIFFERENT_GROUP = "I’d like a different group";
+/**
+ * THE OFFER THAT NAMES A GROUP's first button, for its email and page:
+ * accepting it accepts the place and the group at once. Never the
+ * group email's or the card's, which say `ACCEPT_THIS_GROUP`.
+ */
+export const OFFER_ACCEPT_PLACE_AND_GROUP = "Accept my place and this group";
+
 /** How an interview is held: in a room the decider names, or remotely by a link they paste. */
 export type MeetingMode = "in-person" | "remote";
 
@@ -144,7 +161,42 @@ export type ApplicationResult = {
    * no day), and for a place sent before it was kept.
    */
   groupsBy: string | null;
+  /**
+   * A place that NAMED A GROUP: the group as it was when the place was sent (`OfferGroup`), so their page and every
+   * email about this offer say what was sent whatever the group becomes. Null for an offer that named none, for a
+   * second place and for every other outcome.
+   */
+  group: OfferGroup | null;
 };
+
+/**
+ * THE GROUP AN OFFER NAMED, as it was sent: its id, its name, when it meets each week as said
+ * ("Wednesdays, 2pm to 3:30pm"), where (`campus` is the campus's own word, or "Online" for a group that meets
+ * online, with no room; `room` is the room's text, or null), and the London day of its first session
+ * ("2027-02-11"). Every field but the id and the day is words already said, kept as they went.
+ */
+export type OfferGroup = { id: string; name: string; when: string; campus: string | null; room: string | null; firstSession: string };
+
+const shortText = (v: unknown, max: number): string | null => {
+  if (typeof v !== "string") return null;
+  const text = plainOutcomeText(v, max).replace(/\s+/g, " ").trim();
+  return text ? text : null;
+};
+
+/** The group an offer named, as stored, or null: fail closed, so a group that cannot be read is no group shown. */
+export function readOfferGroup(v: unknown): OfferGroup | null {
+  if (!isRecord(v) || !isId(v.id)) return null;
+  const name = shortText(v.name, 200);
+  const when = shortText(v.when, 120);
+  const firstSession = typeof v.firstSession === "string" && isValidDateKey(v.firstSession) ? v.firstSession : null;
+  if (!name || !when || !firstSession) return null;
+  return { id: v.id, name, when, campus: shortText(v.campus, 80), room: shortText(v.room, 200), firstSession };
+}
+
+/** Whether a stored `result` names a group in any way, readable or not: what refuses a yes that names none. */
+export function storedResultNamesGroup(v: unknown): boolean {
+  return isRecord(v) && v.group !== undefined && v.group !== null;
+}
 
 /** What the person answered. */
 export type ApplicationReply = {
@@ -245,6 +297,7 @@ export function readResult(v: unknown): ApplicationResult | null {
     replyBy: outcome === "accept" || outcome === "withdrawn" ? readReplyBy(v.replyBy) : null,
     groupsBy: outcome === "accept" ? readReplyBy(v.groupsBy) : null,
     offeredOn: outcome === "withdrawn" ? readReplyBy(v.offeredOn) : null,
+    group: outcome === "accept" ? readOfferGroup(v.group) : null,
   };
 }
 

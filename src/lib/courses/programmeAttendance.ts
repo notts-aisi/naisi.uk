@@ -21,6 +21,7 @@ import {
 import {
   enrolmentHasLeft,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsShownTo,
   type CourseEnrolmentDoc,
 } from "@/lib/firestore/courseEnrolments";
@@ -50,6 +51,10 @@ import { registerSwitchesIn, type RegisterSwitches } from "@/lib/scheduler/regis
  *    once the run is over), shown to this viewer by the register's own rule
  *    (`placementIsShownTo`): an admin sees everybody placed, anybody else only
  *    the people Publish has told their group. The register reads the same way.
+ *    And of those, a seat whose owner was asked to accept their group and has
+ *    not is a row only for staff of the intake (`placementIsNamedTo`): for
+ *    anybody else it is counted (`notAnsweredYet`) while it takes part, and
+ *    is nobody's row once declined.
  *  - Somebody who LEFT: an enrolment that has left the run, withdrawn by its
  *    owner or removed by staff, listed with the marks they had before they
  *    left, for every viewer alike, and only where a register of the
@@ -281,7 +286,16 @@ export type RunRecords = {
  * every row reads by the name people go by, which is what the Kairos file,
  * who finished's record and a certificate want.
  */
-export type GridViewer = { isAdmin: boolean; role?: string | null };
+export type GridViewer = {
+  isAdmin: boolean;
+  role?: string | null;
+  /**
+   * Staff of the intake (an admin, or the lead of the intake that names the run), who are named everybody placed
+   * whether or not they have accepted their group (`placementIsNamedTo`). Absent reads as `isAdmin`, so a reader that
+   * forgets to say is the stricter one.
+   */
+  staff?: boolean;
+};
 
 /** The name one account is shown by on these tabs, for this viewer. Never an address. */
 function personName(viewer: NameViewer, data: Record<string, unknown> | undefined): string {
@@ -449,13 +463,22 @@ function takesPart(row: Pick<CourseEnrolmentDoc, "status">): boolean {
 }
 
 /**
- * WHETHER A ROW IS LISTED FOR THIS VIEWER: somebody taking part by the
- * register's own rule (`placementIsShownTo`, about the caller's role);
- * somebody who has left only where a register of the group marked them.
+ * WHETHER A ROW IS LISTED FOR THIS VIEWER, and if not, why: somebody taking
+ * part by the register's own rule (`placementIsShownTo`, about the caller's
+ * role), and then only where they are named to this viewer
+ * (`placementIsNamedTo`: asked to accept their group and not answered is
+ * "not-answered"); somebody who has left only where a register of the group
+ * marked them, and they are named to this viewer.
  */
-function isListed(enrolment: CourseEnrolmentDoc, viewer: { isAdmin: boolean }, marked: boolean): boolean {
-  if (hasLeft(enrolment)) return marked;
-  return placementIsShownTo(enrolment, viewer);
+function listingOf(enrolment: CourseEnrolmentDoc, viewer: GridViewer, marked: boolean): "listed" | "not-told" | "not-answered" | "none" {
+  if (hasLeft(enrolment)) return marked && namedTo(enrolment, viewer) ? "listed" : "none";
+  if (!placementIsShownTo(enrolment, viewer)) return "not-told";
+  return namedTo(enrolment, viewer) ? "listed" : "not-answered";
+}
+
+/** Whether this viewer is named this seat's owner at all (`placementIsNamedTo`): staff of the intake, everybody. */
+function namedTo(enrolment: CourseEnrolmentDoc, viewer: GridViewer): boolean {
+  return placementIsNamedTo(enrolment, { staff: viewer.staff ?? viewer.isAdmin });
 }
 
 /** One group's sessions, a week each, with what the clock and the register say of them. */
@@ -683,6 +706,12 @@ export type ListedGroup = {
    */
   people: { enrolment: CourseEnrolmentDoc; row: GridPerson; sessionOf: WeekSessions }[];
   notYetTold: boolean;
+  /**
+   * How many people taking part in the group are left out because they were asked to accept it and have not answered
+   * (`placementIsNamedTo`), for a viewer who is not staff of the intake; always 0 for staff. Nobody who declined is
+   * counted: they no longer take part.
+   */
+  notAnsweredYet: number;
 };
 
 /** A group archived since that a place's record names, and the sessions of it that still count. */
@@ -744,6 +773,7 @@ export function listGroups(
   return records.groups.map((group) => {
     const sessions = sessionsByGroup.get(group.id) ?? new Map<number, GroupSessionFacts>();
     let notYetTold = false;
+    let notAnsweredYet = 0;
     const people: ListedGroup["people"] = [];
     const seen = new Set<string>();
     for (const enrolment of records.enrolments) {
@@ -759,8 +789,10 @@ export function listGroups(
         return live ? live.get(weekNumber) : archivedSessions.get(weekGroup)?.get(weekNumber);
       };
       const marked = lastMarkedWeekOf(sessionOf, weeks, enrolment.uid) > 0;
-      if (!isListed(enrolment, viewer, marked)) {
-        if (takesPart(enrolment)) notYetTold = true;
+      const listing = listingOf(enrolment, viewer, marked);
+      if (listing !== "listed") {
+        if (listing === "not-told") notYetTold = true;
+        if (listing === "not-answered") notAnsweredYet += 1;
         continue;
       }
       seen.add(enrolment.uid);
@@ -768,7 +800,7 @@ export function listGroups(
       people.push({ enrolment, row: personRow(enrolment, name, weeks, sessionOf, over), sessionOf });
     }
     people.sort((a, b) => a.row.name.localeCompare(b.row.name, "en-GB") || a.row.uid.localeCompare(b.row.uid));
-    return { group, sessions, facilitators: facilitatorsOf(records, group, viewer), people, notYetTold };
+    return { group, sessions, facilitators: facilitatorsOf(records, group, viewer), people, notYetTold, notAnsweredYet };
   });
 }
 
@@ -801,10 +833,13 @@ export type GroupLeaver = {
  * having left, with the same words for when, so the register and the grid
  * can never disagree about who left a group or when. Listed for every
  * viewer alike, where a register of the group marked them (see "Who is a
- * row" above).
+ * row" above), but for somebody asked to accept the group who never did,
+ * who is listed to staff of the intake alone (`viewer.staff`: an admin, or
+ * the programme's lead who does not facilitate the group), as the grid
+ * lists them to the lead.
  */
-export function leaversOfGroup(records: RunRecords, groupId: string, now: Date): GroupLeaver[] {
-  const listed = listGroups(records, { isAdmin: false }, now, weeksOf(records)).find(
+export function leaversOfGroup(records: RunRecords, groupId: string, now: Date, viewer: { staff: boolean } = { staff: false }): GroupLeaver[] {
+  const listed = listGroups(records, { isAdmin: false, staff: viewer.staff }, now, weeksOf(records)).find(
     (entry) => entry.group.id === groupId,
   );
   if (!listed) return [];
@@ -1001,8 +1036,10 @@ export async function countRunGroups(db: Firestore, runId: string): Promise<numb
 
 /**
  * Read only what the line needs: the run, its groups and its enrolments.
- * Who counts as taking part is the grid's own rule (`isListed`), so the line
- * and the Overview's "taking part" never differ.
+ * Who counts as taking part is the grid's own rule (`listingOf`), so the line
+ * and the Overview's "taking part" never differ. Its two callers draw it for
+ * the programme's lead and admins alone, staff of the intake, who are named
+ * everybody placed.
  */
 export async function readRunHeader(
   db: Firestore,
@@ -1029,7 +1066,7 @@ export async function readRunHeader(
     const row = normalizeCourseEnrolment(doc.id, doc.data() ?? {});
     if (row.role !== "learner" || row.runId !== runId || !takesPart(row)) continue;
     if (!row.groupId || !live.has(row.groupId)) continue;
-    if (isListed(row, viewer, false)) takingPart += 1;
+    if (listingOf(row, { ...viewer, staff: true }, false) === "listed") takingPart += 1;
   }
   let lastKey = "";
   for (const group of groups) {

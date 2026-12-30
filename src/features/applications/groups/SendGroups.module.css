@@ -1,0 +1,120 @@
+/* Send groups on an intake's placing board: the button in the foot, and the dialog before the press. */
+
+.send {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.line {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.warnLine {
+  margin: 0;
+  color: var(--color-warning);
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ok,
+.warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.ok {
+  color: var(--color-text);
+}
+
+.ok .icon {
+  color: var(--color-success);
+  flex: 0 0 auto;
+  margin-top: 3px;
+}
+
+.warn .mark {
+  color: var(--color-warning);
+  flex: 0 0 auto;
+}
+
+.icon {
+  display: inline-block;
+}
+
+.held {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  /* A phone: the button under the foot's words, and the dialog's buttons stacked, the press first. */
+  .send {
+    align-items: stretch;
+  }
+
+  .actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}

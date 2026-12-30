@@ -735,9 +735,15 @@ const WITHDRAWN_WRITERS = {
     why: "the one leave: what leaving writes to the seat, for both doors",
   },
   "lib/applications/intakes/apply/replyStore.ts": {
+    writes: 2,
+    proof: 'tx.update(ending.seatRef, { status: "withdrawn", droppedOutAt: FieldValue.serverTimestamp(), dropOutReason: null,',
+    why: "giving a place back, for an intake of a per-course term, closes the person's own row on the run's list; and \"Decline\" from somebody Send groups asked to accept their group, who has not, ends their seat with leaving's own writes (withdrawn, the day, no reason on the seat, the group kept, its count down), in the reply's transaction. Not through the one leave because that one emails them and offers the leaving survey, and this decline emails nobody: no email goes to their facilitators, whose pages never named them (placementIsNamedTo). Everybody else already in a group is refused and leaves through the one leave",
+  },
+  // ADDED (December 2026): asking for a different group. "withdrawn" here is a REQUEST's status, never a seat's.
+  "lib/applications/intakes/apply/groupAskStore.ts": {
     writes: 1,
-    proof: 'tx.update(rowRef, { status: "withdrawn", updatedAt: FieldValue.serverTimestamp() });',
-    why: "giving a place back, for an intake of a per-course term, closes the person's own row on the run's list (never a seat: the seat is only read, to refuse somebody who is already in a group, who leaves through the one leave)",
+    proof: 'tx.update(db.collection(COURSE_REQUESTS_COLLECTION).doc(ask.id), { status: "withdrawn", withdrawnAt: now,',
+    why: "closes the person's own open ask for a different group, by their own accept of their group or decline of the place, in the same write: a request in courseRequests, never a seat",
   },
   // ADDED (December 2026): an offer nobody answered, withdrawn by a decider.
   "lib/applications/intakes/decide/withdraw.ts": {

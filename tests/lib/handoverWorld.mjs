@@ -461,10 +461,13 @@ const NEXT_SERVER_STUB =
  * throws, and nothing is written down). Unset, every message is handed over.
  * `world.mailError`, when a suite sets it, is thrown as it is by every message: a
  * transport's own error, which can quote the address it refused.
+ * `world.mailWait`, when a suite sets it, is awaited before each message is
+ * written down: something that happens while the mail call is on its way.
  */
 const MAIL_DOOR = (handle) =>
   "export async function sendEmail(args) {\n" +
   `  const w = ${handle};\n` +
+  "  if (w.mailWait) await w.mailWait(args);\n" +
   "  const fate = w.mailFate ? w.mailFate(args) : 'sent';\n" +
   "  if (w.mailError) throw w.mailError;\n" +
   "  if (fate === 'fail') throw new Error('the mail door refused');\n" +
@@ -506,6 +509,8 @@ export function makeWorld(key = "__handover", extraStubs = []) {
     mail: [],
     /** What the door answers for a message, when a suite says: see `MAIL_DOOR`. */
     mailFate: null,
+    /** Awaited before each message, when a suite says: see `MAIL_DOOR`. */
+    mailWait: null,
     /** Every notification handed to the push mirror. */
     pushes: [],
   };
@@ -562,6 +567,7 @@ export function makeWorld(key = "__handover", extraStubs = []) {
     world.viewAs = false;
     world.mail.length = 0;
     world.mailFate = null;
+    world.mailWait = null;
     world.pushes.length = 0;
     return world.db;
   }

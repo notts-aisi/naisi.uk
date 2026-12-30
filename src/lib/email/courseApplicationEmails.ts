@@ -102,7 +102,7 @@ export type CourseApplicationEmailKind =
  * facilitators of the group they were told about (`left`,
  * `src/lib/courses/leftEmail.ts`).
  */
-export type ComposedCourseEmailKind = "allocated" | "facilitating" | "joined" | "moved" | "left";
+export type ComposedCourseEmailKind = "allocated" | "facilitating" | "joined" | "moved" | "left" | "moved-as-asked" | "written-back";
 
 /** What each composed email is called when one is refused at the door. */
 const COMPOSED_EMAIL_NAME: Record<ComposedCourseEmailKind, string> = {
@@ -111,6 +111,8 @@ const COMPOSED_EMAIL_NAME: Record<ComposedCourseEmailKind, string> = {
   joined: "joined email",
   moved: "moved email",
   left: "no-longer-in email",
+  "moved-as-asked": "email about the group they asked for",
+  "written-back": "written-back email",
 };
 
 const TEMPLATE_FOR_KIND: Record<Exclude<CourseApplicationEmailKind, ComposedCourseEmailKind>, CourseTemplateId> = {

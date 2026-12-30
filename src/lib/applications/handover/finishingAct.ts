@@ -173,7 +173,7 @@ export async function decideFinished(
   // The role decides the name each person is shown by, as on the page.
   const viewer = { isAdmin: view.viewer === "admin", uid: actor.uid, role: actor.role };
   // The person as this viewer's list shows them: the same rows the section draws.
-  const row = listGroups(records, { isAdmin: viewer.isAdmin, role: viewer.role }, now, weeksOf(records))
+  const row = listGroups(records, { isAdmin: viewer.isAdmin, role: viewer.role, staff: true }, now, weeksOf(records))
     .flatMap((listed) => listed.people)
     .find((person) => person.row.uid === change.uid)?.row;
   if (!row) return refuse(404, NOT_ON_THE_LIST);

@@ -5,9 +5,13 @@ import type { SessionUser } from "@/lib/firebase/session";
 import {
   ENROLMENT_STATUSES,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsShownTo,
+  placementWasNamedIn,
   type CourseEnrolmentStatus,
 } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { settledOutOfByAsk } from "./settledOutOf";
 import { isDueAt, onRegisterOf, visitsAt } from "./dueAt/rule";
 import { differsByWeek, everInGroup, isRowForWeek, stretchesIn } from "./groupsByWeek";
 export { awayMarkRefusal } from "./visit/words";
@@ -666,7 +670,15 @@ export type RegisterRoster = {
  * what anything that reaches the people themselves wants
  * (`loadToldRegisterMembers`).
  */
-export type RegisterViewer = { isAdmin: boolean; role?: string | null };
+export type RegisterViewer = {
+  isAdmin: boolean;
+  role?: string | null;
+  /**
+   * Staff of the intake (an admin, or the lead of the intake that names the run), who are named everybody placed in
+   * the group whether or not they have accepted it (`placementIsNamedTo`). Absent reads as `isAdmin`.
+   */
+  staff?: boolean;
+};
 
 /**
  * The group's ACTIVE members, name-sorted, with the joined week that scopes
@@ -689,6 +701,18 @@ export type RegisterViewer = { isAdmin: boolean; role?: string | null };
  * register: not named, not markable, not noted (`placementIsShownTo`). The
  * rows are also the marks a write may carry, so a facilitator cannot mark
  * somebody they cannot see.
+ *
+ * AND ONLY PEOPLE NAMED TO THE VIEWER (`placementIsNamedTo`): somebody asked
+ * to accept their group who has not answered is a row for staff of the intake
+ * alone (`viewer.staff`), so a facilitator, a co-facilitator or somebody given
+ * the session can neither see nor mark them, and the register says nothing of
+ * them. Once they accept, they are a row like anybody. And a row for the
+ * weeks somebody was in this group, while they are in another now, is a row
+ * for a viewer who is not staff only where they were named in THIS group
+ * (`placementWasNamedIn`): somebody asked here who accepted only by the move
+ * to the group they asked for was never named here, nor was somebody who
+ * accepted another group only after the week their record says they left
+ * this one, so its facilitators see no row for them; the lead and admins do.
  */
 export async function loadRegisterMembers(
   db: Firestore,
@@ -709,6 +733,9 @@ export async function loadRegisterMembers(
   // costs nothing.
   const byUid = new Map<string, ReturnType<typeof normalizeCourseEnrolment>>();
   let notYetTold = false;
+  const staff = viewer.staff ?? viewer.isAdmin;
+  // Somebody in another group now who accepted theirs: named here only if that acceptance was not the move out of here.
+  const askOfMove: ReturnType<typeof normalizeCourseEnrolment>[] = [];
   for (const d of memberSnap.docs) {
     const e = normalizeCourseEnrolment(d.id, d.data() ?? {});
     if (!e.uid || byUid.has(e.uid) || e.runId !== runId || e.status !== "active") continue;
@@ -718,8 +745,23 @@ export async function loadRegisterMembers(
       notYetTold = true;
       continue;
     }
+    if (!placementIsNamedTo(e, { staff })) continue;
+    if (!staff && e.groupId !== groupId && e.groupReplyBy !== undefined) {
+      askOfMove.push(e);
+      continue;
+    }
     if (byUid.size >= MAX_REGISTER_MEMBERS) break;
     byUid.set(e.uid, e);
+  }
+  if (askOfMove.length > 0) {
+    // The run dates the week their record of groups by week says they left this group (`leftGroupAt`), against which
+    // their acceptance of another group tells one made while they were still due here from one made after.
+    const [settledOutOf, runSnap] = await Promise.all([settledOutOfByAsk(db, askOfMove), db.collection("courseRuns").doc(runId).get()]);
+    const run = runSnap.exists ? normalizeCourseRun(runSnap.id, runSnap.data() ?? {}) : null;
+    for (const e of askOfMove) {
+      if (byUid.size >= MAX_REGISTER_MEMBERS) break;
+      if (placementWasNamedIn(e, groupId, settledOutOf.get(e.uid) ?? null, run)) byUid.set(e.uid, e);
+    }
   }
 
   const uids = [...byUid.keys()];

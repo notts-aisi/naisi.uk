@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { formPlaceFactsFor } from "@/lib/applications/handover/board";
 import { loadPublishPlan, pressBatch, readGroupSessions, recordPublishTest } from "@/lib/courses/allocationPublish";
-import { PUBLISH_ADMIN_ONLY, PUBLISH_ONLY_ADMINS, refusalsFor } from "@/lib/courses/publishWords";
+import { PUBLISH_ADMIN_ONLY, PUBLISH_ONLY_ADMINS, presserOf, refusalFor, refusalsFor } from "@/lib/courses/publishWords";
 import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
+import { answerDayRefusal } from "@/lib/courses/sendGroups/answerEmail";
+import { intakeOfRun, readIntakeSend, sendsGroups } from "@/lib/courses/sendGroups/intake";
+import { isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { sendCourseApplicationEmail, type CourseEmailDelivery } from "@/lib/email/courseApplicationEmails";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
@@ -21,7 +24,9 @@ import { normalizeCourseRun } from "@/lib/firestore/courses";
  * else. The lead of the programme that names the run and the run's track
  * leads are refused with Publish's own sentence (`PUBLISH_ONLY_ADMINS`)
  * before any application row is read: a test is what unlocks a press, and
- * neither may press. The address is the session's and is
+ * neither may press. On a run an intake names, that intake's own lead sends
+ * its groups, so sends this test too (`sendsGroups`), and the plan is held
+ * to the intake's placing board as the press's is. The address is the session's and is
  * never taken from the request, so a test reaches nobody but whoever asked
  * for it. It tells no applicant or facilitator anything, and stamps no
  * enrolment and no marker.
@@ -47,11 +52,18 @@ import { normalizeCourseRun } from "@/lib/firestore/courses";
  * moved" to somebody moved since they were told, which is their test as
  * their first email is everybody else's, and the first "Ana is no longer in
  * Group D" to a facilitator of the group they were told about.
+ *
+ * ONE PEOPLE'S EMAIL OF EACH KIND A PRESS WOULD SEND (`PlannedPerson.chosen`):
+ * on a run an intake names, the group email that takes an answer beside the
+ * group's own email, when a press would send both, each from its own sender
+ * (`PlannedPerson.fromName`). The first is drawn with the day to answer by
+ * the dialog carries (`replyBy`), today or later in London, and the test is
+ * refused without one; a test of it is recorded as of its words too.
  */
 
 type Ctx = { params: Promise<{ runId: string }> };
 
-export async function POST(_req: Request, ctx: Ctx) {
+export async function POST(req: Request, ctx: Ctx) {
   const blocked = await assertNotImpersonating();
   if (blocked) return blocked;
 
@@ -59,6 +71,15 @@ export async function POST(_req: Request, ctx: Ctx) {
 
   const actor = await getCurrentUser();
   if (!actor) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  // The day the dialog would ask people to answer about their group by: the group email that takes an answer names it.
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    raw = null;
+  }
+  const day = raw && typeof raw === "object" ? (raw as { replyBy?: unknown }).replyBy : undefined;
+  const replyBy = typeof day === "string" && isValidDateKey(day) ? day : null;
   if (!actor.email) {
     return NextResponse.json(
       { error: "Your account has no email address on file, so there is nowhere to send a test." },
@@ -81,8 +102,10 @@ export async function POST(_req: Request, ctx: Ctx) {
   if (!found) return NextResponse.json({ error: "Run not found" }, { status: 404 });
   const run = found;
   // Only an admin publishes, so only an admin tests it: the test is what
-  // unlocks the press. Refused before any application row is read.
-  if (!staffing.isAdmin) return NextResponse.json({ error: PUBLISH_ONLY_ADMINS }, { status: 403 });
+  // unlocks the press. Refused before any application row is read. On a run
+  // an intake names, its lead sends its groups, and tests them.
+  const intake = await intakeOfRun(db, runId);
+  if (!sendsGroups(staffing, intake)) return NextResponse.json({ error: PUBLISH_ONLY_ADMINS }, { status: 403 });
 
   // The run's rows, each asked who it is served to with the caller's own
   // standing on the run, exactly as Publish reads them: the test is
@@ -99,22 +122,33 @@ export async function POST(_req: Request, ctx: Ctx) {
     accepted.filter((a) => a.fromForm !== null),
     await readGroupSessions(db, runId),
   );
+  const intakeSend = await readIntakeSend(db, actor, runId, intake);
   const plan = await loadPublishPlan(db, run, {
     accepted,
     adminOnly: served.length < rows.length,
     formPlaces,
+    intake: intakeSend,
+    groupReplyBy: replyBy,
   });
   if (plan.adminOnly) return NextResponse.json({ error: PUBLISH_ADMIN_ONLY }, { status: 403 });
   if (plan.refusals.length > 0) {
-    return NextResponse.json(
-      // An admin's words: only an admin reaches here.
-      { error: ["No test was sent.", ...refusalsFor(plan.refusals, "admin")].join(" "), reasons: refusalsFor(plan.refusals, "admin") },
-      { status: 409 },
-    );
+    // In the words of whoever presses: an admin's, or on a run an intake names, an admin's or its lead's who send groups.
+    const reasons = refusalsFor(plan.refusals, presserOf(staffing.isAdmin, intake !== null));
+    return NextResponse.json({ error: ["No test was sent.", ...reasons].join(" "), reasons }, { status: 409 });
   }
 
   const batch = pressBatch(plan);
-  const person = batch.people.find((candidate) => candidate.email) ?? null;
+  // The group email that takes an answer names the day to answer by: without one, or with one gone, no test.
+  if (batch.people.some((candidate) => candidate.asks !== null) && (replyBy === null || replyBy < londonDateKey(new Date()))) {
+    const reason = refusalFor(answerDayRefusal(replyBy === null ? "missing" : "past", "test"), presserOf(staffing.isAdmin, intake !== null));
+    return NextResponse.json({ error: reason, reasons: [reason] }, { status: 409 });
+  }
+  // The first person's email of each kind a press would send, in the order it sends them.
+  const firstOfEach: typeof batch.people = [];
+  for (const candidate of batch.people) {
+    if (candidate.email && !firstOfEach.some((first) => first.chosen === candidate.chosen)) firstOfEach.push(candidate);
+  }
+  const person = firstOfEach[0] ?? null;
   const moved = batch.moved.find((candidate) => candidate.email) ?? null;
   const facilitator = batch.facilitators.find((candidate) => candidate.email) ?? null;
   const joined = batch.joined.find((candidate) => candidate.email) ?? null;
@@ -125,17 +159,17 @@ export async function POST(_req: Request, ctx: Ctx) {
       ? null
       : (batch.people.find((candidate) => candidate.email && notedUids.has(candidate.uid)) ?? null);
   const letters = [
-    ...(person?.email ? [{ kind: "allocated" as const, email: person.email }] : []),
-    ...(noted?.email ? [{ kind: "allocated" as const, email: noted.email }] : []),
-    ...(moved?.email ? [{ kind: "moved" as const, email: moved.email }] : []),
-    ...(facilitator?.email ? [{ kind: "facilitating" as const, email: facilitator.email }] : []),
-    ...(joined?.email ? [{ kind: "joined" as const, email: joined.email }] : []),
-    ...(left?.email ? [{ kind: "left" as const, email: left.email }] : []),
+    ...firstOfEach.flatMap((first) => (first.email ? [{ kind: "allocated" as const, email: first.email, fromName: first.fromName }] : [])),
+    ...(noted?.email ? [{ kind: "allocated" as const, email: noted.email, fromName: noted.fromName }] : []),
+    ...(moved?.email ? [{ kind: "moved" as const, email: moved.email, fromName: plan.templates.allocated.fromName }] : []),
+    ...(facilitator?.email ? [{ kind: "facilitating" as const, email: facilitator.email, fromName: plan.templates.facilitating.fromName }] : []),
+    ...(joined?.email ? [{ kind: "joined" as const, email: joined.email, fromName: plan.templates.facilitating.fromName }] : []),
+    ...(left?.email ? [{ kind: "left" as const, email: left.email, fromName: plan.templates.facilitating.fromName }] : []),
   ];
-  // Each email from its own sender, as a press sends it: the people's two
+  // Each email from its own sender, as a press sends it: each person's from
+  // the sender of its own wording (`PlannedPerson.fromName`), "You’ve moved"
   // from the people's template, the facilitators' three from theirs.
-  const senderOf = (kind: (typeof letters)[number]["kind"]) =>
-    plan.templates[kind === "allocated" || kind === "moved" ? "allocated" : "facilitating"].fromName;
+  const senderOf = (letter: (typeof letters)[number]) => letter.fromName;
   if (letters.length === 0) {
     return NextResponse.json(
       { error: "Publishing now would send no email, so there is nothing to test." },
@@ -151,7 +185,7 @@ export async function POST(_req: Request, ctx: Ctx) {
           kind: letter.kind,
           to: actor.email,
           composed: letter.email,
-          fromName: senderOf(letter.kind),
+          fromName: senderOf(letter),
           uid: actor.uid,
           runId,
           test: true,
@@ -173,7 +207,7 @@ export async function POST(_req: Request, ctx: Ctx) {
     return NextResponse.json({ ok: true, delivery, emails: letters.length, recorded: false });
   }
   try {
-    await recordPublishTest(db, runId, actor.uid, plan.wording);
+    await recordPublishTest(db, runId, actor.uid, plan.wording, firstOfEach.some((first) => first.asks !== null) ? plan.answerWording : null);
   } catch (err) {
     console.error("[allocation publish test] could not record the test", runId, err);
     return NextResponse.json(

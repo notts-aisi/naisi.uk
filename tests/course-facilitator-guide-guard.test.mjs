@@ -231,6 +231,26 @@ const THROUGH = {
     via: "lib/firestore/courseDeletion.ts",
     why: "counts what a run's destroy would take, through the same engine, and no course's guide is in it",
   },
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/different-group/route.ts": {
+    via: "lib/courses/allocationPublish.ts",
+    why: "moves somebody to a group they asked for through the move writer, which names Publish's markers from allocationPublish; it reads nothing of the guide",
+  },
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind/route.ts": {
+    via: "lib/courses/allocationPublish.ts",
+    why: "a reminder of a group answer writes the group email from the facts the press writes it from (groupAnswerFactsOf) and asks the press's test of it; it reads nothing of the guide",
+  },
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone/route.ts": {
+    via: "lib/courses/allocationPublish.ts",
+    why: "Remind everyone reminds group answers through the same reminder, which writes the group email from the press's facts and asks the press's test of it; it reads nothing of the guide",
+  },
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time/route.ts": {
+    via: "lib/courses/allocationPublish.ts",
+    why: "more time draws the offer's days through the reminder's module, which also holds Remind everyone and so the group reminder's import of the press's facts; it reads nothing of the guide",
+  },
+  "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/offers/page.tsx": {
+    via: "lib/courses/allocationPublish.ts",
+    why: "the Offers view, whose asks for a different group are decided through the move writer, which names Publish's markers from allocationPublish; it reads nothing of the guide",
+  },
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move/route.ts": {
     via: "lib/courses/allocationPublish.ts",
     why: "moving somebody to another group for good mid-term forgets Publish's markers for the move by Publish's own marker ids, and reads nothing of the guide",

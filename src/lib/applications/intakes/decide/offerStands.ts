@@ -1,3 +1,4 @@
+import type { GroupCampus } from "@/lib/courses/campus";
 import type { IntakeApplicationDoc } from "../apply/model";
 import type { IntakeDecisionDoc } from "../review/decision";
 import { interviewIsOpen, lastSentOutcome, pendingOutcome, waitingListIsOpen } from "./state";
@@ -16,11 +17,14 @@ import { interviewIsOpen, lastSentOutcome, pendingOutcome, waitingListIsOpen } f
  * a later state (a withdrawn offer, a place given by hand, the group's
  * answers) is one more member and one more word, and no caller changes.
  *
- * THE GROUP CAN ONLY BE NOT TOLD YET for now, because no offer names a group:
- * with the day it is promised by when a place was sent before the groups were
- * made. `GroupStands` is a union on `state`, so being told and waiting, having
- * accepted it, and having asked to move are each one more member, with the
- * facts they need added to `GroupFacts`, and no caller changes.
+ * THE GROUP: not told yet, with the day it is promised by when a place was
+ * sent before the groups were made; told by Send groups' email that takes an
+ * answer and not answered yet ("Emailed, no answer"); or told with no answer
+ * asked (a place given by hand, an invitation, a facilitator in their own
+ * group), or answered yes ("Accepted"). Each names the group they are in now.
+ * `GroupStands` is a union on `state`: having asked for a different group,
+ * while that ask is open, is "Asked to move", over the group they asked
+ * from (`GroupFacts.told.asking`).
  */
 
 export type PillTone = "grey" | "amber" | "green" | "red";
@@ -197,19 +201,36 @@ export function placeStandsOf(
 // Group
 // ---------------------------------------------------------------------------
 
+/** The group somebody was told, as the Group pill's line names it: the group they are in now. */
+export type ToldGroup = { name: string; weekday: number; startTimeLocal: string; campus: GroupCampus | null };
+
 export type GroupStands =
   /**
    * Nobody has told them a group yet. `promisedBy` is the day ("YYYY-MM-DD") their own place promised it by, the day
    * its email named, while that place is held or waiting; null otherwise, and for a place that named no day.
    */
-  { state: "not-told"; tone: "grey"; promisedBy: string | null };
+  | { state: "not-told"; tone: "grey"; promisedBy: string | null }
+  /** Told their group by the email that asks them to accept it, and no answer yet. */
+  | { state: "emailed"; tone: "amber"; group: ToldGroup }
+  /** Offered a place that names a group, and no answer yet: the group as the offer's send named it. */
+  | { state: "emailed"; tone: "amber"; offered: OfferedGroupSaid }
+  /** Told their group with no answer asked of them, or asked and accepted it. */
+  | { state: "accepted"; tone: "green"; group: ToldGroup }
+  /** Asked to accept their group, and asked for a different one instead: the ask is open. `group` is the one they are in. */
+  | { state: "asking"; tone: "amber"; group: ToldGroup };
 
 /** The Group pill's words, and the line under it for a place sent before the groups were made. */
 export const GROUP_PILL: Record<GroupStands["state"], string> = {
   "not-told": "Not emailed",
+  emailed: "Emailed, no answer",
+  accepted: "Accepted",
+  asking: "Asked to move",
 };
 /** "Timings by {day}", under the Group pill. */
 export const timingsBy = (day: string) => `Timings by ${day}`;
+
+/** The group an unanswered offer names, as its send kept it: its name, when it meets as said, and its campus as said. */
+export type OfferedGroupSaid = { name: string; when: string; campus: string | null };
 
 /** What the Group pill is worked out from. More facts join this as the ways a group can stand do. */
 export type GroupFacts = {
@@ -221,10 +242,33 @@ export type GroupFacts = {
    * that named no day (a second place), and for one sent before that day was kept.
    */
   promisedBy: string | null;
+  /**
+   * Their seat on the intake's course, while it is active, in a group and told: the group it is in now, and whether
+   * they were asked to accept it and have not (`groupAnswerAsked`). Null otherwise. Absent reads as null.
+   */
+  told?: { asked: boolean; group: ToldGroup; asking?: boolean } | null;
+  /**
+   * The group their place's offer named, from its send (`result.group`), while that offer waits for their answer: there
+   * is no seat until their yes. Absent reads as null.
+   */
+  offered?: OfferedGroupSaid | null;
 };
 
-/** Where a person's group stands: the day their place promised, while that place is emailed or accepted. */
+/**
+ * Where a person's group stands. While they hold their place and their seat is told: "Emailed, no answer" while they
+ * were asked to accept their group and have not, else "Accepted", naming the group they are in now. An offer that named
+ * a group and waits for their answer: "Emailed, no answer", naming the group the offer named. Otherwise not told, with
+ * the day their place promised, while that place is emailed or accepted.
+ */
 export function groupStandsOf(facts: GroupFacts): GroupStands {
+  const told = facts.told ?? null;
+  if (told && facts.place.state === "accepted") {
+    // An ask for a different group, while it is open, says so over the group they asked from.
+    if (told.asked && told.asking === true) return { state: "asking", tone: "amber", group: told.group };
+    return told.asked ? { state: "emailed", tone: "amber", group: told.group } : { state: "accepted", tone: "green", group: told.group };
+  }
+  // An offer that names a group, not answered yet: "Emailed, no answer" over the group the offer named.
+  if (facts.offered && facts.place.state === "emailed") return { state: "emailed", tone: "amber", offered: facts.offered };
   const waitingOrHeld = facts.place.state === "emailed" || facts.place.state === "accepted";
   return { state: "not-told", tone: "grey", promisedBy: waitingOrHeld ? facts.promisedBy : null };
 }

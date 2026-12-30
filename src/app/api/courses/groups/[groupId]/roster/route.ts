@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsShownTo,
 } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
@@ -38,6 +39,12 @@ import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
  * (`placementIsShownTo`), so before then the group's facilitators and its
  * other members are not shown that name, and the person themselves cannot
  * open this roster. An admin is shown everybody placed.
+ *
+ * NOR, TO A FACILITATOR OR A MEMBER, IS SOMEBODY ASKED TO ACCEPT THE GROUP
+ * WHO HAS NOT (`placementIsNamedTo`), but to themselves. They are told and
+ * hold a place, so the group email and the room notice reach them: a
+ * facilitator is given how many (`notAnsweredYet`) and how many a send
+ * reaches (`sendsTo`), counts and never a name, uid or initial.
  */
 
 // ---------------------------------------------------------------------------
@@ -50,10 +57,25 @@ export type GroupRosterPayload = {
   facilitators: Array<{ uid: string; displayName: string }>;
   /**
    * Active members whose placement has been told (everybody placed, for an
-   * admin). Names only. A group send reaches exactly these people, so this
-   * list is also the count a composer states.
+   * admin), and named to the caller (`placementIsNamedTo`). Names only.
    */
   members: Array<{ uid: string; displayName: string }>;
+  /**
+   * For a facilitator of the group: how many people its group email and room
+   * notice reach who are not in `members`, because they were asked to accept
+   * the group and have not answered (told, so the sends reach them). A count
+   * and nothing else, present only while above 0; never for an admin, who is
+   * named everybody, or for a member.
+   */
+  notAnsweredYet?: number;
+  /**
+   * For a facilitator of the group and an admin, who may send to it: how many
+   * people the group email and the room notice reach when the caller sends
+   * one, worked out as those two routes work it out (every active seat in the
+   * group told, asked or not, never the sender). The count a composer states
+   * on its button. A count and nothing else; absent for a member.
+   */
+  sendsTo?: number;
   /**
    * True for a facilitator of the group when somebody placed in it is left
    * out of `members` because Publish has not told them their group yet. It
@@ -156,8 +178,15 @@ export async function GET(
   const placed = memberSnap.docs
     .map((d) => normalizeCourseEnrolment(d.id, d.data() ?? {}))
     .filter((e) => Boolean(e.uid));
-  // Somebody Publish has not told is not named here to anybody but an admin.
-  const shown = placed.filter((e) => placementIsShownTo(e, { isAdmin }));
+  // Somebody Publish has not told is not named here to anybody but an admin,
+  // nor somebody asked to accept the group who has not, but to themselves.
+  // The second kind is told, so a group send reaches them: a facilitator is
+  // given how many, and nothing else of them.
+  const told = placed.filter((e) => placementIsShownTo(e, { isAdmin }));
+  const shown = told.filter((e) => e.uid === actor.uid || placementIsNamedTo(e, { staff: isAdmin }));
+  const notAnsweredYet = isGroupFacilitator ? told.length - shown.length : 0;
+  // Who a send by the caller reaches, as the group email and room notice routes filter it: never the sender.
+  const sendsTo = told.filter((e) => e.uid !== actor.uid).length;
   const memberUids = shown.map((e) => e.uid);
 
   // One `getAll` for every name the payload needs — facilitators and members
@@ -185,7 +214,9 @@ export async function GET(
       .sort(
         (a, b) => a.displayName.localeCompare(b.displayName) || a.uid.localeCompare(b.uid),
       ),
-    notYetTold: isGroupFacilitator && shown.length < placed.length,
+    notYetTold: isGroupFacilitator && told.length < placed.length,
+    ...(notAnsweredYet > 0 ? { notAnsweredYet } : {}),
+    ...(isAdmin || isGroupFacilitator ? { sendsTo } : {}),
   };
 
   return NextResponse.json(payload);

@@ -5,6 +5,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
+  placementIsNamedTo,
   placementIsShownTo,
   type CourseEnrolmentDoc,
 } from "@/lib/firestore/courseEnrolments";
@@ -89,7 +90,7 @@ export async function ownerFactsOf(
   runId: string,
   uid: string,
   liveGroups: readonly CourseGroupDoc[],
-  viewer: { isAdmin: boolean },
+  viewer: { isAdmin: boolean; isLead: boolean },
 ): Promise<OwnerFacts | null> {
   const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get();
   const enrolment = snap.exists ? normalizeCourseEnrolment(snap.id, snap.data() ?? {}) : null;
@@ -105,7 +106,7 @@ export function ownerFactsFromSeat(
   uid: string,
   enrolment: CourseEnrolmentDoc | null,
   liveGroups: readonly CourseGroupDoc[],
-  viewer: { isAdmin: boolean },
+  viewer: { isAdmin: boolean; isLead: boolean },
 ): OwnerFacts | null {
   const placed =
     enrolment !== null &&
@@ -113,7 +114,9 @@ export function ownerFactsFromSeat(
     (enrolment.status === "active" || enrolment.status === "completed") &&
     enrolment.groupId !== null &&
     liveGroups.some((group) => group.id === enrolment.groupId) &&
-    placementIsShownTo(enrolment, viewer);
+    placementIsShownTo(enrolment, viewer) &&
+    // Asked to accept their group and not answered: their work is the lead's and admins' alone until they do.
+    placementIsNamedTo(enrolment, { staff: viewer.isAdmin || viewer.isLead });
   const facilitates = facilitatesOnRun(uid, liveGroups);
   if (!placed && !facilitates) return null;
   return { uid, placedGroupId: placed ? enrolment.groupId : null };

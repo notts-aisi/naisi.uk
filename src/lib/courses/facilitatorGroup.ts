@@ -156,6 +156,12 @@ export type FacilitatorGroupModel = {
   finishedWeeks: number[];
   /** Somebody placed in the group has not been told it yet. Never for an admin. */
   notYetTold: boolean;
+  /**
+   * How many people in the group were asked to accept it and have not answered yet, left out of every list and count
+   * here for a viewer who is not staff of the intake (`placementIsNamedTo`); 0 for staff. Nobody who declined is
+   * counted.
+   */
+  notAnsweredYet: number;
   registers: GroupRegisterRow[];
   /** The group's first session's day, for the line shown before any register. */
   firstSessionDateKey: string;
@@ -314,6 +320,7 @@ const EMPTY: FacilitatorGroupModel = {
   leavers: [],
   finishedWeeks: [],
   notYetTold: false,
+  notAnsweredYet: 0,
   registers: [],
   firstSessionDateKey: "",
   expected: 0,
@@ -331,12 +338,12 @@ export async function loadFacilitatorGroup(
   db: Firestore,
   run: CourseRunDoc,
   group: CourseGroupDoc,
-  viewer: { isAdmin: boolean; actor: SessionUser },
+  viewer: { isAdmin: boolean; staff?: boolean; actor: SessionUser },
   now: Date,
 ): Promise<FacilitatorGroupModel> {
   const records = await recordsWith(db, run, group);
   if (!records) return EMPTY;
-  const allListed = listGroups(records, { isAdmin: viewer.isAdmin, role: viewer.actor.role }, now, weeksOf(records));
+  const allListed = listGroups(records, { isAdmin: viewer.isAdmin, role: viewer.actor.role, staff: viewer.staff }, now, weeksOf(records));
   const listed = allListed.find((entry) => entry.group.id === group.id);
   if (!listed) return EMPTY;
 
@@ -432,6 +439,7 @@ export async function loadFacilitatorGroup(
     leavers,
     finishedWeeks,
     notYetTold: listed.notYetTold,
+    notAnsweredYet: listed.notAnsweredYet,
     registers,
     firstSessionDateKey: ordered[0]?.session.dateKey ?? "",
     expected: people.length,

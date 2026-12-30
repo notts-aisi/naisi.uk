@@ -667,7 +667,8 @@ export async function loadIntakeHome(
     run && (stage === "placing" || stage === "groups-out" || stage === "weeks" || stage === "finished")
       ? await readRunRecords(db, run.id).then((records) => {
           if (!records) return null;
-          const viewer = { isAdmin: reader === "admin", role: user.role };
+          // The intake's Home is its lead's and admins': staff of the intake, named everybody placed.
+          const viewer = { isAdmin: reader === "admin", role: user.role, staff: true };
           const listed = listGroups(records, viewer, now, weeksOf(records));
           return { records, listed, ending: registerEnding(records.switches) };
         })
