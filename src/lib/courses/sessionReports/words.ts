@@ -246,7 +246,7 @@ export const HOW_WORD_LABELS: Record<HowWord, string> = {
   "hard-going": "Hard going",
 };
 
-/** "Ines and Theo", or "Ines, Theo and Ola". */
+/** "Ines and Theo", or "Ines, Theo and Rui". */
 function andList(names: readonly string[]): string {
   const kept = names.map((name) => name.trim()).filter(Boolean);
   return kept.length <= 1 ? (kept[0] ?? "") : `${kept.slice(0, -1).join(", ")} and ${kept[kept.length - 1]}`;

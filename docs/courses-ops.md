@@ -8606,3 +8606,100 @@ Things worth knowing before you do it:
   started, and reopening it would take applications that finishing the destroy
   would then delete. The only way forward is to resume, and the marker
   disappears with the round.
+
+## Facilitators' notes about people
+
+On a course an intake of a per-course term names, a facilitator's session
+report comes in two parts. A combined form's course keeps the eight
+questions, exactly as before, and every report already stored keeps every
+answer and every reader.
+
+### The two parts
+
+1. **"Anybody to mention?"** Every person the session's register has down as
+   having come (present, late or left early; in the room or online; a visitor
+   from another group too), each with three choices that are on or off, any
+   number at once: "Hadn’t done the reading", "Stood out", "One for the
+   committee", and an optional note (at most 300 characters) with the quiet
+   line under it. Never the writer or the group's facilitators, and never
+   somebody asked to accept their group who has not (they are no row for a
+   facilitator). "Save and go to the questions" keeps the notes; "Nobody this
+   week" keeps an empty list, and asks first when something is chosen.
+2. **Three questions**: how it went (really well, well, mixed, hard going),
+   anything the lead should know, and whether the writer wants a hand (with
+   what would help, kept only beside a yes). "Send my report" sends it.
+
+Both are `PUT /api/courses/groups/[groupId]/session-report`, the one writer,
+told apart by the body (`part: "people"` or `part: "questions"`), behind the
+same gate as the eight questions: the group's live facilitators, each their
+own report, and whoever took the session's register. Before any note is kept
+the route asks `writesNotesAboutPeople(gated)`
+(`src/lib/courses/sessionReports/context.ts`), the one predicate for who may
+note people. The eight questions are refused on such a course, and the two
+parts on any other, each a 400 that writes nothing.
+
+### How it is kept
+
+On the report itself (`courseSessionReports`, closed to every browser), never
+in a collection of its own: `kind: "two-part"`, and in `answers` the
+`mentions` (`{uid, notRead, stoodOut, committee, note}`, one entry a person
+with at least one choice), `howWord`, `forLead`, `wantsHand`, `handNote`
+(`how` stays null). `mentionsSavedAt` is when part one was last saved.
+
+**Part one alone is not sent.** It stores `sentAt: null`, and every reader
+of reports reads sent reports only (`isSentReport`): the programme's reports
+page, the Overview's counts, an intake's home, the admins' week review, the
+lines beside written work and the notes' own reader. What asks only whether
+a record is kept against a session (the week plan's check, a group's removal,
+pushing a session back) counts it, since it is kept by the week as a sent
+report is.
+
+Staff's lines sit on the same report and no save of the writer's touches them:
+`spokenTo.{uid}` (the lead's talk after a second note), `committeeSettled.{uid}`
+(`how: "flag"` when an admin set the Prioritise flag from a suggestion,
+`"not-now"` otherwise) and `followUp` (somebody followed up the hand asked
+for). `forCommittee` is true while any mention is one for the committee, so
+the admins' list is one equality. Every uid those maps are keyed by is in
+`aboutUids`, so a writer of either map adds it there.
+
+### Who reads them
+
+The course's lead and admins, and nobody else: never the person, never their
+group, never another facilitator of the group (each writer reads their own
+report back on their own form). Every page that shows a note reads it through
+`src/lib/courses/facilitatorNotes/reader.ts`, whose functions each take a
+reader its own gate mints:
+
+- `forLeadOrAdmin(db, user, runId)` (an admin, or the lead of the programme
+  or intake that names the run): `notesAbout(reader, runId, uid)` and
+  `secondNotesOn(reader, runId)`. How a suggestion was settled is shown to an
+  admin alone.
+- `forAdmin(user)`: `suggestedForCommittee(reader)`, the open suggestions
+  across every course.
+- `forReportWriter(db, uid, gated, session)`: `ownEarlierNotes(writer, runId,
+  uid)`, the writer's own earlier notes and nobody else's.
+
+The programme's reports page (lead and admins) draws a report in two parts
+with each note as "Name: Hadn’t done the reading, Stood out" and its note,
+through the module's words. `tests/facilitator-notes.test.mjs` walks `src`
+for every file naming the stored keys and every importer of the module.
+
+**A second note**: "Hadn’t done the reading" about one person on two
+different sessions of one course, whoever wrote them (two facilitators on one
+evening count once). The lead's prompt is open while some report holding such
+a note has no `spokenTo` line for the person; another such note on a report
+not yet marked opens it again. Nothing lapses by itself: it is worked out
+when it is read.
+
+**Not sent out**: the admins' week review sends no note and no `handNote` to
+the outside model, and the lines beside written work read the eight
+questions' picks only.
+
+### Deletion
+
+Deleting an account takes the person's mention out of every report, and
+their lines out of `spokenTo` and `committeeSettled` (written whole inside
+the report's own transaction, so no uid is read as a dotted path);
+`forCommittee` and `aboutUids` are worked out again. The staff named inside
+those lines and in `followUp` stay, as ids. A report the account wrote stays,
+in two parts, with no writer, as any report does.

@@ -1,0 +1,657 @@
+/**
+ * A facilitator's notes about people after a session, on a course an intake
+ * names: the session report in two parts ("Anybody to mention?", then three
+ * questions), the one store those notes live in, and the one module that
+ * reads them.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ *   PUT /api/courses/groups/[groupId]/session-report   part one, part two, or the eight questions
+ *   src/lib/courses/facilitatorNotes/                  the model and the one reader
+ *   /learn/[runId]/group/[groupId]/report              the form, in two parts on an intake's course
+ *   .../programmes/[programmeId]/surveys/reports       the lead's and admins' page
+ *
+ * ## What this guards
+ *
+ *  1. THE RULES, pure: what a mention is, the second note (two different
+ *     sessions, whoever wrote them; two writers on one session count once; a
+ *     note taken back by a later save is gone), open suggestions for the
+ *     committee, and what each reader is shown.
+ *  2. WHO WRITES. The group's facilitators, each their own report, and the
+ *     person given the session; nobody else, and never a view-as session.
+ *     Notes only about people the register has down as having come (a
+ *     visitor too), never the writer, never somebody asked to accept their
+ *     group who has not; the route asks `writesNotesAboutPeople` first.
+ *  3. PART ONE ALONE COUNTS NOWHERE: the lead's page, the Overview's counts,
+ *     the module's reads. Part two sends it, keeping the notes and staff's
+ *     lines as they were.
+ *  4. WHO READS. The course's lead and admins, through gates the module mints
+ *     itself; the list across courses is an admin's alone; a co-facilitator
+ *     of the group never reads the other's notes; the person never.
+ *  5. THE PAGES: the form in the boards' words, and the lead's page drawing a
+ *     report in two parts. A combined form's course keeps its eight questions.
+ *  6. DELETION: the person out of the notes and staff's lines, the writer's
+ *     report kept with no writer.
+ *  7. THE ONE READER AND THE ONE DOOR, walked over `src`.
+ *
+ * Real: the route, the loaders, the readers, the module, the cascade and the
+ * pages, against the in-memory store of the intake hub's world
+ * (`tests/lib/intakeHubWorld.mjs`). Every address is `example.com`.
+ */
+import { beforeEach, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { renderToStaticMarkup } from "react-dom/server";
+import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+import { account } from "./lib/hubAttendanceWorld.mjs";
+import { INTAKE, RUN, SPRING, TERM, THURSDAYS, TUESDAYS, fourMoreStates, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { B } from "./lib/weeksTabWorld.mjs";
+import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+
+/** Tue 9 Feb 2027, 7:30pm in London: during Spring Tuesdays' first session. */
+const WEEK_ONE = new Date("2027-02-09T19:30:00Z");
+/** Tue 16 Feb 2027, 7:30pm: during its second. */
+const WEEK_TWO = new Date("2027-02-16T19:30:00Z");
+
+mock.timers.enable({ apis: ["Date"], now: WEEK_ONE });
+const at = (when) => mock.timers.setTime(new Date(when).getTime());
+
+/** The Firestore module as the routes import it, with the `FieldPath` the account sweep names. */
+const FIRESTORE = FIELD_VALUE_STUB.replace(
+  "export class Timestamp {}",
+  "export class Timestamp {" +
+    " static now() { return new Date(); }" +
+    " static fromDate(date) { return date; }" +
+    " static fromMillis(ms) { return new Date(ms); }" +
+    " }" +
+    " export class FieldPath { constructor(...parts) { this.parts = parts; } static documentId() { return '__name__'; } }",
+);
+
+const w = await makeWeeksTabWorld("__facilitatorNotes", [["firebase-admin/firestore", FIRESTORE]]);
+const { world, call, courseRoute, loadTs, draw, tabsPage } = w;
+
+const route = await courseRoute("groups", "[groupId]", "session-report");
+const reader = await loadTs(join("lib", "courses", "facilitatorNotes", "reader.ts"));
+const model = await loadTs(join("lib", "courses", "facilitatorNotes", "model.ts"));
+const record = await loadTs(join("lib", "firestore", "courseSessionReports.ts"));
+const readers = await loadTs(join("lib", "courses", "sessionReports", "readers.ts"));
+const page = await loadTs(join("lib", "courses", "sessionReports", "page.ts"));
+const words = await loadTs(join("lib", "courses", "sessionReports", "words.ts"));
+const { sessionReportPageTree } = await loadTs(join("features", "courses", "report", "SessionReportPageBody.tsx"));
+const accountDeletion = await loadTs(join("lib", "firestore", "accountDeletion.ts"));
+const reportsPage = await tabsPage("surveys", "reports", "page.tsx");
+
+const registerPath = (week) => `courseAttendance/${SPRING}__${TUESDAYS}__w0${week}`;
+const reportPath = (writer, week = 1) => `courseSessionReports/${SPRING}__${TUESDAYS}__w0${week}__${writer}`;
+const reportPaths = () => world.db.paths().filter((path) => path.startsWith("courseSessionReports/")).sort();
+const seatPath = (uid) => `courseEnrolments/${SPRING}__${uid}`;
+
+/**
+ * Spring Tuesdays with a second facilitator, Sana, and Paula from Spring
+ * Thursdays at its first session. Its week 1 register, finished: Mo came and
+ * joined online, Paula came late, Gwen was not here. Week 2's: Mo and Gwen came.
+ */
+function fresh() {
+  w.reset(intakeHubSeed());
+  at(WEEK_ONE);
+  world.db.seed("users/sana", account("sana", "Sana Aziz"));
+  world.db.poke(`courseGroups/${TUESDAYS}`, { facilitatorUids: ["fern", "sana"] });
+  world.db.poke(seatPath("paula"), { visits: [{ weekNumber: 1, groupId: TUESDAYS, arrangedByUid: null, arrangedAt: null }] });
+  for (const [week, records, online] of [
+    [1, { mo: "present", paula: "late", gwen: "absent" }, { mo: true }],
+    [2, { mo: "present", gwen: "present" }, {}],
+  ]) {
+    world.db.seed(registerPath(week), {
+      runId: SPRING,
+      groupId: TUESDAYS,
+      weekNumber: week,
+      occurrence: 1,
+      sessionKey: `w0${week}`,
+      records,
+      online,
+      held: true,
+      pushedAt: new Date(week === 1 ? "2027-02-09T19:00:00Z" : "2027-02-16T19:00:00Z"),
+      pushedByUid: "fern",
+    });
+  }
+}
+
+const put = (who, body, { groupId = TUESDAYS, viewAs = false } = {}) => call(who, route.PUT, { groupId }, { body, course: true, viewAs });
+const people = (mentions, sessionKey = "w01") => ({ sessionKey, part: "people", mentions });
+const questions = (answers, sessionKey = "w01") => ({ sessionKey, part: "questions", answers: { howWord: "well", forLead: "", ...answers } });
+const NOT_READ = { uid: "mo", notRead: true, note: "Skipped both readings this time." };
+
+/** A normalised report in two parts, for the pure rules. */
+function stored(id, { runId = SPRING, groupId = TUESDAYS, week = 1, occurrence = 1, writer = "fern", mentions = [], sent = true, over = {} } = {}) {
+  return record.normalizeSessionReport(id, {
+    runId,
+    groupId,
+    sessionKey: `w0${week}${occurrence > 1 ? `-${occurrence}` : ""}`,
+    weekNumber: week,
+    occurrence,
+    writerUid: writer,
+    kind: "two-part",
+    answers: { how: null, forLead: "", howWord: "well", wantsHand: null, handNote: "", mentions },
+    mentionsSavedAt: new Date("2027-02-09T20:00:00Z"),
+    sentAt: sent ? new Date("2027-02-09T20:05:00Z") : null,
+    updatedAt: new Date("2027-02-09T20:05:00Z"),
+    ...over,
+  });
+}
+const m = (uid, choices, note = "") => ({ uid, notRead: false, stoodOut: false, committee: false, ...choices, note });
+
+beforeEach(() => fresh());
+
+// ---------------------------------------------------------------------------
+// 1. The rules, pure
+// ---------------------------------------------------------------------------
+
+describe("1. the rules, pure", () => {
+  test("a mention is a person with at least one choice; anything else stored is read as nobody", () => {
+    assert.deepEqual(
+      record.normalizeMentions([m("mo", { notRead: true }, "x".repeat(400)), m("mo", { stoodOut: true }), m("gwen", {}), { uid: "" }, "paula", m("lena", { committee: "yes" })]),
+      [m("mo", { notRead: true }, "x".repeat(300))],
+    );
+    const read = stored("r1", { mentions: [m("mo", { committee: true }), m("gwen", { stoodOut: true })], over: { spokenTo: { pia: { byUid: "tess", at: new Date() } } } });
+    assert.equal(read.forCommittee, true);
+    assert.deepEqual(read.aboutUids, ["gwen", "mo", "pia"], "staff's lines keep their uid findable");
+    assert.equal(read.answers.how, null);
+    assert.equal(read.twoPart.howWord, "well");
+    // A report of the eight questions has none of it.
+    const eight = record.normalizeSessionReport("r2", { runId: SPRING, groupId: TUESDAYS, sessionKey: "w01", weekNumber: 1, answers: { how: 3, mentions: [m("mo", { notRead: true })] } });
+    assert.equal(eight.twoPart, null);
+    assert.equal(eight.forCommittee, false);
+    assert.deepEqual(eight.aboutUids, []);
+    assert.equal(eight.unsent, false, "a report written before the field could be null is sent");
+    assert.equal(stored("r3", { sent: false }).unsent, true);
+  });
+
+  test("a second note: two different sessions, whoever wrote each; two writers on one session count once; a note taken back is gone", () => {
+    const one = stored("a", { week: 1, writer: "fern", mentions: [m("mo", { notRead: true })] });
+    const sameSession = stored("b", { week: 1, writer: "sana", mentions: [m("mo", { notRead: true })] });
+    assert.deepEqual(model.secondNotesIn([one, sameSession]), [], "two writers on one evening are one session");
+    const two = stored("c", { week: 2, writer: "sana", mentions: [m("mo", { notRead: true })] });
+    const [second] = model.secondNotesIn([one, sameSession, two]);
+    assert.deepEqual(second.sessions.map((session) => session.weekNumber), [1, 2]);
+    assert.equal(second.open, true);
+    // The second note taken back by a later save of week 2's report.
+    const takenBack = stored("c", { week: 2, writer: "sana", mentions: [m("mo", { stoodOut: true })] });
+    assert.deepEqual(model.secondNotesIn([one, takenBack]), []);
+    // Part one alone, not sent, counts for nothing.
+    assert.deepEqual(model.secondNotesIn([one, stored("d", { week: 3, mentions: [m("mo", { notRead: true })], sent: false })]), []);
+    // A session on another group counts: a visitor noted there.
+    assert.equal(model.secondNotesIn([one, stored("e", { groupId: THURSDAYS, week: 2, writer: "kai", mentions: [m("mo", { notRead: true })] })]).length, 1);
+  });
+
+  test("spoken to on every report counted closes the prompt; another such note opens it again", () => {
+    const line = { byUid: "tess", at: new Date("2027-02-18T10:00:00Z") };
+    const one = stored("a", { week: 1, mentions: [m("mo", { notRead: true })], over: { spokenTo: { mo: line } } });
+    const two = stored("b", { week: 2, mentions: [m("mo", { notRead: true })], over: { spokenTo: { mo: line } } });
+    const [closed] = model.secondNotesIn([one, two]);
+    assert.equal(closed.open, false);
+    assert.deepEqual(closed.spokenTo, line);
+    const [again] = model.secondNotesIn([one, two, stored("c", { week: 3, mentions: [m("mo", { notRead: true })] })]);
+    assert.equal(again.open, true);
+  });
+
+  test("suggestions for the committee: open until settled on their own report; a new report suggesting again is a new line", () => {
+    const one = stored("a", { week: 1, mentions: [m("mo", { committee: true, stoodOut: true }, "Led the whole debate.")] });
+    assert.deepEqual(model.openSuggestionsIn([one]).map((each) => [each.uid, each.rows.length]), [["mo", 1]]);
+    const settled = stored("a", { week: 1, mentions: [m("mo", { committee: true })], over: { committeeSettled: { mo: { byUid: "zach", at: new Date(), how: "not-now" } } } });
+    assert.deepEqual(model.openSuggestionsIn([settled]), []);
+    assert.deepEqual(model.openSuggestionsIn([settled, stored("b", { week: 2, mentions: [m("mo", { committee: true })] })]).map((each) => each.rows.map((row) => row.reportId)), [["b"]]);
+  });
+
+  test("what each reader is shown: how a suggestion was settled is an admin's alone", () => {
+    const report = stored("a", { mentions: [m("mo", { committee: true })], over: { committeeSettled: { mo: { byUid: "zach", at: null, how: "flag" } } } });
+    const [row] = model.noteRowsOf([report]);
+    assert.equal("settled" in model.noteViewFor("lead", row, report), false);
+    assert.equal(model.noteViewFor("admin", row, report).settled.how, "flag");
+  });
+
+  test("the writer's own earlier notes: their own sent reports before this session, never another facilitator's", () => {
+    const reports = [
+      stored("a", { week: 1, writer: "fern", mentions: [m("mo", { notRead: true })] }),
+      stored("b", { week: 1, writer: "sana", mentions: [m("gwen", { notRead: true })] }),
+      stored("c", { week: 3, writer: "fern", mentions: [m("mo", { notRead: true })] }),
+    ];
+    assert.deepEqual(model.ownEarlierIn(reports, { writerUid: "fern", uid: "mo", before: { weekNumber: 2, occurrence: 1 } }), [{ sessionKey: "w01", weekNumber: 1, occurrence: 1 }]);
+    assert.deepEqual(model.ownEarlierIn(reports, { writerUid: "fern", uid: "gwen", before: { weekNumber: 2, occurrence: 1 } }), []);
+  });
+
+  test("the words: the three choices, a staff line, and every sentence a facilitator reads, exactly", () => {
+    assert.deepEqual(model.NOTE_WORDS, { notRead: "Hadn’t done the reading", stoodOut: "Stood out", committee: "One for the committee" });
+    assert.equal(model.mentionLineWords("Ines Moreau", m("x", { notRead: true, stoodOut: true })), "Ines Moreau: Hadn’t done the reading, Stood out");
+    assert.equal(model.notedBeforeWords(5, "Ines", "Theo"), "You noted this in week 5 too, so Ines will be asked to talk to Theo.");
+    assert.equal(model.notedBeforeWords(5, "", "Theo"), "");
+    assert.equal(words.mentionReadersLine("Ines"), "Ines and the admins read this. The person isn’t told, and neither is the rest of the group.");
+    assert.equal(words.mentionReadersLine(""), "The admins read this. The person isn’t told, and neither is the rest of the group.");
+    assert.equal(words.questionsReadersLine("Ines"), "Ines and the admins read this. Your group doesn’t. Nobody is emailed.");
+    assert.equal(words.questionsReadersLine(""), "The admins read this. Your group doesn’t. Nobody is emailed.");
+    assert.equal(words.shouldKnowLabel("Ines"), "Anything Ines should know?");
+    assert.equal(words.onlyCameLine([]), "Only people who came are listed.");
+    assert.equal(words.onlyCameLine(["Theo Park"]), "Only people who came are listed. Theo Park wasn’t here.");
+    assert.equal(words.onlyCameLine(["Theo Park", "Ines Moreau", "Rui Sato"]), "Only people who came are listed. Theo Park, Ines Moreau and Rui Sato weren’t here.");
+    assert.equal(words.clearAskWords(["Theo", "Rui"]), "Clear what you chose for Theo and Rui?");
+    assert.equal(words.fromGroupWords("Wednesdays"), "From Wednesdays");
+    assert.equal(words.sendItLine(4), "Send it and you’re all done for week 4");
+    assert.equal(words.allDoneLine(4), "All done for week 4");
+    assert.equal(words.changeUntilSessionLine(new Date("2027-03-02T18:00:00Z"), 5), "You can change it until week 5’s session, Tue 2 Mar at 6pm.");
+    for (const file of [join(SRC, "lib", "courses", "facilitatorNotes", "model.ts"), join(SRC, "features", "courses", "report", "TwoPartReportForm.tsx")]) {
+      const source = readFileSync(file, "utf8");
+      assert.doesNotMatch(source, /[–—]/, `${file} carries a dash`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. Who writes
+// ---------------------------------------------------------------------------
+
+describe("2. who writes notes on Spring Tuesdays' first session", () => {
+  test("its two facilitators, each their own report; nobody else, and nothing is written for a refusal", async () => {
+    const said = {};
+    for (const who of ["fern", "sana", "kai", "tess", "zach", "nadia", "claudia", "mo", "paula", "nobody"]) {
+      said[who] = (await put(who, people([NOT_READ]))).status;
+    }
+    assert.deepEqual(said, { fern: 200, sana: 200, kai: 403, tess: 403, zach: 403, nadia: 403, claudia: 403, mo: 403, paula: 403, nobody: 403 });
+    assert.deepEqual(reportPaths(), [reportPath("fern"), reportPath("sana")]);
+    assert.equal((await put(null, people([NOT_READ]))).status, 401);
+  });
+
+  test("a view-as session is refused first, even as the group's own facilitator", async () => {
+    assert.deepEqual([(await put("fern", people([NOT_READ]), { viewAs: true })).status], [403]);
+    assert.deepEqual(reportPaths(), []);
+  });
+
+  test("the person given the session writes their own report, with its notes", async () => {
+    // A session is given before its register is finished.
+    world.db.poke(registerPath(1), { pushedAt: null, pushedByUid: "" });
+    await fourMoreStates(w, (ms) => mock.timers.setTime(ms));
+    at(WEEK_ONE);
+    const answer = await put("iris", people([NOT_READ]));
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.deepEqual(world.db.read(reportPath("iris")).answers.mentions, [{ uid: "mo", notRead: true, stoodOut: false, committee: false, note: "Skipped both readings this time." }]);
+  });
+
+  test("only people the register has down as having come, a visitor included; never the writer, nobody absent, nobody not yet told", async () => {
+    assert.equal((await put("fern", people([m("paula", { stoodOut: true })]))).status, 200, "a visitor from another group who came");
+    for (const uid of ["gwen", "keira", "fern", "sana", "lena", "nobody"]) {
+      const answer = await put("fern", people([m(uid, { notRead: true })]));
+      assert.deepEqual([uid, answer.status, answer.body.error], [uid, 400, words.REPORT_REFUSAL.mentionedCame]);
+    }
+    assert.deepEqual(world.db.read(reportPath("fern")).answers.mentions.map((each) => each.uid), ["paula"], "a refusal changed what was kept");
+  });
+
+  test("somebody asked to accept their group who has not is no row for a facilitator, so cannot be noted", async () => {
+    world.db.poke(seatPath("mo"), { groupReplyBy: "2027-02-20" });
+    const answer = await put("fern", people([NOT_READ]));
+    assert.deepEqual([answer.status, answer.body.error], [400, words.REPORT_REFUSAL.mentionedCame]);
+    assert.deepEqual(reportPaths(), []);
+  });
+
+  test("a note over its limit, a body that is not one, and the eight questions on this course are refused, writing nothing", async () => {
+    const long = await put("fern", people([{ ...NOT_READ, note: "x".repeat(301) }]));
+    assert.deepEqual([long.status, long.body.error], [400, "Your note about somebody you mentioned is too long: keep it to 300 characters."]);
+    assert.equal((await put("fern", { sessionKey: "w01", part: "elsewhere" })).status, 400);
+    assert.equal((await put("fern", people([{ uid: "mo", notRead: "yes" }]))).status, 400);
+    const eight = await put("fern", { sessionKey: "w01", answers: { how: 4 } });
+    assert.deepEqual([eight.status, eight.body.error], [400, words.REPORT_REFUSAL.twoParts]);
+    assert.equal((await put("fern", questions({ howWord: "fine" }))).body.error, words.REPORT_REFUSAL.howWord);
+    assert.deepEqual(reportPaths(), []);
+  });
+
+  test("the route asks the one predicate before it keeps any note about a person", () => {
+    const source = readFileSync(join(SRC, "app", "api", "courses", "groups", "[groupId]", "session-report", "route.ts"), "utf8");
+    const asked = source.indexOf("if (!writesNotesAboutPeople(gated))");
+    assert.ok(asked !== -1, "the route no longer asks writesNotesAboutPeople");
+    assert.ok(asked < source.indexOf("mentionRefusal(parsed.mentions"), "the route checks the people before it asks who may note them");
+    assert.ok(asked < source.lastIndexOf("tx.set(ref, {"), "the route keeps notes before it asks");
+    const context = readFileSync(join(SRC, "lib", "courses", "sessionReports", "context.ts"), "utf8");
+    assert.equal(context.match(/export function writesNotesAboutPeople\(/g)?.length, 1);
+    // The notes' writer gate asks it too, so a writer it answers no for reads none of their own back.
+    assert.match(readFileSync(join(SRC, "lib", "courses", "facilitatorNotes", "reader.ts"), "utf8"), /!writesNotesAboutPeople\(gated\)/);
+  });
+
+  test("on a combined form's course the two parts are refused and the eight questions go on", async () => {
+    at("2026-11-10T19:30:00Z");
+    const answer = await put("rahul", people([], "w02"), { groupId: B });
+    assert.deepEqual([answer.status, answer.body.error], [400, words.REPORT_REFUSAL.body]);
+    assert.equal(reportPaths().length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Part one alone, then part two
+// ---------------------------------------------------------------------------
+
+describe("3. part one alone counts nowhere; part two sends it", () => {
+  test("part one keeps the notes, not sent; nobody's page or count has it", async () => {
+    const saved = await put("fern", people([NOT_READ, m("paula", { stoodOut: true, committee: true })]));
+    assert.deepEqual(saved, { status: 200, body: { ok: true, mentionsSavedAt: WEEK_ONE.toISOString() } });
+    const kept = world.db.read(reportPath("fern"));
+    assert.equal(kept.kind, "two-part");
+    assert.equal(kept.sentAt, null);
+    assert.equal(kept.forCommittee, true);
+    assert.deepEqual(kept.aboutUids, ["mo", "paula"]);
+    assert.deepEqual(await readers.readRunSessionReports(world.courseDb, SPRING, { role: "committee" }), []);
+    assert.deepEqual(await readers.countRunReportsByWeek(world.courseDb, SPRING), []);
+    assert.deepEqual(await readers.weekReportsForReview(world.courseDb, SPRING, 1), []);
+    const lead = await reader.forLeadOrAdmin(world.courseDb, w.sessionOf("tess"), SPRING);
+    assert.deepEqual((await reader.notesAbout(lead, SPRING, "mo")).notes, []);
+    const admin = reader.forAdmin(w.sessionOf("zach"), world.courseDb);
+    assert.deepEqual(await reader.suggestedForCommittee(admin), []);
+    // "Nobody this week" keeps an empty list, still not sent.
+    assert.equal((await put("sana", people([]))).status, 200);
+    assert.deepEqual([world.db.read(reportPath("sana")).answers.mentions, world.db.read(reportPath("sana")).sentAt], [[], null]);
+  });
+
+  test("part two sends it, keeping the notes; a later part one keeps part two and staff's lines whole", async () => {
+    await put("fern", people([NOT_READ]));
+    at("2027-02-09T19:40:00Z");
+    const sent = await put("fern", questions({ howWord: "mixed", forLead: "The room was cold.", wantsHand: true, handNote: "Time with the lead before the next session." }));
+    assert.deepEqual(sent, { status: 200, body: { ok: true, sentAt: "2027-02-09T19:40:00.000Z", updatedAt: "2027-02-09T19:40:00.000Z" } });
+    const report = world.db.read(reportPath("fern"));
+    assert.deepEqual(report.answers, {
+      how: null,
+      forLead: "The room was cold.",
+      howWord: "mixed",
+      wantsHand: true,
+      handNote: "Time with the lead before the next session.",
+      mentions: [{ uid: "mo", notRead: true, stoodOut: false, committee: false, note: "Skipped both readings this time." }],
+    });
+    // Staff's lines, as the lead's and admins' pieces write them.
+    const lines = {
+      spokenTo: { mo: { byUid: "tess", at: new Date("2027-02-10T10:00:00Z") } },
+      committeeSettled: { paula: { byUid: "zach", at: new Date("2027-02-10T11:00:00Z"), how: "not-now" } },
+      followUp: { doneByUid: "tess", doneAt: new Date("2027-02-10T12:00:00Z") },
+    };
+    world.db.poke(reportPath("fern"), lines);
+    at("2027-02-10T09:00:00Z");
+    assert.equal((await put("fern", people([m("mo", { stoodOut: true })]))).status, 200);
+    const after = world.db.read(reportPath("fern"));
+    assert.deepEqual([after.spokenTo, after.committeeSettled, after.followUp], [lines.spokenTo, lines.committeeSettled, lines.followUp]);
+    assert.equal(after.sentAt.toISOString(), "2027-02-09T19:40:00.000Z", "a later part one unsent the report");
+    assert.equal(after.answers.howWord, "mixed");
+    assert.deepEqual(after.aboutUids, ["mo", "paula"], "a staff line's uid left aboutUids");
+    // "No, all fine" keeps no note of what would help.
+    assert.equal((await put("fern", questions({ wantsHand: false, handNote: "Typed, then changed my mind." }))).status, 200);
+    assert.equal(world.db.read(reportPath("fern")).answers.handNote, "");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Who reads
+// ---------------------------------------------------------------------------
+
+describe("4. who reads the notes", () => {
+  beforeEach(async () => {
+    await put("fern", people([NOT_READ, m("paula", { stoodOut: true, committee: true }, "Kept the group going.")]));
+    await put("fern", questions({}));
+    await put("sana", people([m("mo", { notRead: true }, "SANANOTE")]));
+    await put("sana", questions({}));
+    at(WEEK_TWO);
+    await put("fern", people([m("mo", { notRead: true })], "w02"));
+    await put("fern", questions({}, "w02"));
+  });
+
+  test("the course's lead and admins, through the module's own gates; nobody else", async () => {
+    const minted = {};
+    for (const who of ["zach", "tess", "nadia", "claudia", "fern", "sana", "kai", "mo", "yusuf"]) {
+      minted[who] = (await reader.forLeadOrAdmin(world.courseDb, w.sessionOf(who), SPRING))?.kind ?? null;
+    }
+    assert.deepEqual(minted, { zach: "admin", tess: "lead", nadia: null, claudia: null, fern: null, sana: null, kai: null, mo: null, yusuf: null });
+    assert.equal(await reader.forLeadOrAdmin(world.courseDb, null, SPRING), null);
+    assert.equal(reader.forAdmin(w.sessionOf("tess"), world.courseDb), null);
+    assert.equal(reader.forAdmin(w.sessionOf("zach"), world.courseDb).kind, "admin");
+    // A reader made anywhere else is refused, and one minted for a course reads no other.
+    await assert.rejects(() => reader.notesAbout({ kind: "admin", runId: SPRING, uid: "zach", viewer: { role: "admin" }, db: world.courseDb }, SPRING, "mo"));
+    const lead = await reader.forLeadOrAdmin(world.courseDb, w.sessionOf("tess"), SPRING);
+    assert.deepEqual((await reader.notesAbout(lead, RUN.agi, "mo")).notes, []);
+  });
+
+  test("one person's notes, oldest first, with who wrote each; how a suggestion was settled is an admin's alone", async () => {
+    world.db.poke(reportPath("fern"), { committeeSettled: { paula: { byUid: "zach", at: new Date("2027-02-17T09:00:00Z"), how: "flag" } } });
+    const lead = await reader.forLeadOrAdmin(world.courseDb, w.sessionOf("tess"), SPRING);
+    const mo = await reader.notesAbout(lead, SPRING, "mo");
+    assert.equal(mo.name, "Mo Lindgren");
+    assert.deepEqual(mo.notes.map((note) => [note.weekNumber, note.writerName, note.notRead, note.note]), [
+      [1, "Fern Adler", true, "Skipped both readings this time."],
+      [1, "Sana Aziz", true, "SANANOTE"],
+      [2, "Fern Adler", true, ""],
+    ]);
+    assert.deepEqual(mo.second.sessions.map((session) => session.sessionKey), ["w01", "w02"], "two writers on one session counted twice");
+    const paulaForLead = await reader.notesAbout(lead, SPRING, "paula");
+    assert.equal("settled" in paulaForLead.notes[0], false, "the lead is shown how an admin settled a suggestion");
+    const admin = await reader.forLeadOrAdmin(world.courseDb, w.sessionOf("zach"), SPRING);
+    assert.equal((await reader.notesAbout(admin, SPRING, "paula")).notes[0].settled.how, "flag");
+    assert.deepEqual((await reader.secondNotesOn(lead, SPRING)).map((each) => [each.uid, each.name, each.open]), [["mo", "Mo Lindgren", true]]);
+  });
+
+  test("the list across courses is an admin's: settled lines leave it", async () => {
+    const admin = reader.forAdmin(w.sessionOf("zach"), world.courseDb);
+    assert.deepEqual((await reader.suggestedForCommittee(admin)).map((each) => [each.uid, each.name, each.rows.map((row) => row.writerName)]), [["paula", "Paula Grant", ["Fern Adler"]]]);
+    world.db.poke(reportPath("fern"), { committeeSettled: { paula: { byUid: "zach", at: new Date(), how: "not-now" } } });
+    assert.deepEqual(await reader.suggestedForCommittee(admin), []);
+  });
+
+  test("a co-facilitator of the group never reads the other's notes: each writer's earlier notes are their own", async () => {
+    const gate = await loadTs(join("lib", "courses", "sessionReports", "context.ts"));
+    const asSana = await gate.gateReportWriter(world.courseDb, w.sessionOf("sana"), TUESDAYS);
+    const writer = reader.forReportWriter(world.courseDb, "sana", asSana, { sessionKey: "w02", weekNumber: 2, occurrence: 1 });
+    assert.deepEqual(await reader.ownEarlierNotes(writer, SPRING, "mo"), [{ sessionKey: "w01", weekNumber: 1, occurrence: 1 }]);
+    const asFern = await gate.gateReportWriter(world.courseDb, w.sessionOf("fern"), TUESDAYS);
+    const fern = reader.forReportWriter(world.courseDb, "fern", asFern, { sessionKey: "w03", weekNumber: 3, occurrence: 1 });
+    assert.deepEqual((await reader.ownEarlierNotes(fern, SPRING, "mo")).map((each) => each.sessionKey), ["w01", "w02"]);
+    // Sana's own page carries nothing of Fern's notes.
+    const view = await page.loadReportPage(world.courseDb, w.sessionOf("sana"), SPRING, TUESDAYS, "w02", new Date());
+    assert.equal(view.kind, "two-part");
+    assert.deepEqual(view.form.writer.mentions, []);
+    assert.doesNotMatch(JSON.stringify(view), /Skipped both/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. The pages
+// ---------------------------------------------------------------------------
+
+const pageText = (view) =>
+  renderToStaticMarkup(sessionReportPageTree({ view, backHref: "/learn" }))
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+
+describe("5. the pages", () => {
+  test("the form in two parts, in the boards' words, from the register as it stands", async () => {
+    const view = await page.loadReportPage(world.courseDb, w.sessionOf("fern"), SPRING, TUESDAYS, "w01", new Date());
+    assert.equal(view.kind, "two-part");
+    assert.deepEqual(
+      view.form.session.people.map((person) => [person.uid, person.online, person.from]),
+      [
+        ["mo", true, ""],
+        ["paula", false, "Spring Thursdays"],
+      ],
+    );
+    const text = pageText(view);
+    for (const said of [
+      "Report Part 1 of 2 Anybody to mention?",
+      "Tess and the admins read this. The person isn’t told, and neither is the rest of the group.",
+      "Nobody this week",
+      "Online Hadn’t done the reading Stood out One for the committee",
+      "From Spring Thursdays Hadn’t done the reading Stood out One for the committee",
+      "Only people who came are listed. Gwen Price wasn’t here.",
+      "Write what you saw. People can ask to see what NAISI holds about them, so leave out anything about their health.",
+      "Save and go to the questions",
+      "Report Part 2 of 2 · About two minutes How did it go? Really well Well Mixed Hard going",
+      "Anything Tess should know?",
+      "Do you want a hand with anything? No, all fine Yes, please",
+      "Tess and the admins read this. Your group doesn’t. Nobody is emailed.",
+      "Send it and you’re all done for week 1",
+      "You can change it until week 2’s session, Tue 16 Feb at 6pm.",
+      "Send my report",
+    ]) {
+      assert.ok(text.includes(said), `the form does not say: ${said}\n${text}`);
+    }
+    assert.doesNotMatch(text, /Write this as if the person may read it\./, "no note box is open yet");
+    // Once a note is kept, its box is open with the quiet line under it.
+    await put("fern", people([NOT_READ]));
+    const again = pageText(await page.loadReportPage(world.courseDb, w.sessionOf("fern"), SPRING, TUESDAYS, "w01", new Date()));
+    assert.ok(again.includes("A note, if it helps Skipped both readings this time. Write this as if the person may read it."), again);
+  });
+
+  test("a combined form's course keeps the eight questions", async () => {
+    at("2026-11-10T19:30:00Z");
+    const view = await page.loadReportPage(world.courseDb, w.sessionOf("rahul"), RUN.agi, B, "w02", new Date());
+    assert.equal(view.kind, "open");
+  });
+
+  test("the lead's page draws a report in two parts: how it went, what to know, the hand and the notes, by name", async () => {
+    await put("fern", people([NOT_READ, m("paula", { stoodOut: true, committee: true })]));
+    await put("fern", questions({ howWord: "really-well", forLead: "The room booking clashed.", wantsHand: true, handNote: "A second reader for week 3." }));
+    for (const who of ["tess", "zach"]) {
+      const drawn = await draw(who, reportsPage, { roundId: TERM, programmeId: INTAKE });
+      for (const said of [
+        "How it went Really well",
+        "For the lead and admins The room booking clashed.",
+        "Asked for a hand A second reader for week 3.",
+        "Notes about people Mo Lindgren: Hadn’t done the reading Skipped both readings this time. Paula Grant: Stood out, One for the committee",
+      ]) {
+        assert.ok(drawn.text.includes(said), `${who}'s page does not say: ${said}\n${drawn.text}`);
+      }
+    }
+    for (const who of ["fern", "mo", "nadia"]) {
+      const drawn = await draw(who, reportsPage, { roundId: TERM, programmeId: INTAKE });
+      assert.doesNotMatch(drawn.text, /Skipped both/, `${who} is shown a note`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Deletion
+// ---------------------------------------------------------------------------
+
+describe("6. deleting an account", () => {
+  test("the person comes out of the notes and staff's lines; the staff named inside stay as ids", async () => {
+    await put("fern", people([NOT_READ, m("paula", { committee: true })]));
+    await put("fern", questions({}));
+    world.db.poke(reportPath("fern"), {
+      spokenTo: { mo: { byUid: "tess", at: new Date() } },
+      committeeSettled: { paula: { byUid: "zach", at: new Date(), how: "not-now" }, mo: { byUid: "zach", at: new Date(), how: "flag" } },
+      aboutUids: ["mo", "paula"],
+      followUp: { doneByUid: "tess", doneAt: new Date() },
+    });
+    assert.equal(await accountDeletion.clearSessionReports(world.courseDb, "paula"), 1);
+    let left = world.db.read(reportPath("fern"));
+    assert.deepEqual(left.answers.mentions.map((each) => each.uid), ["mo"]);
+    assert.equal(left.forCommittee, false);
+    assert.deepEqual(Object.keys(left.committeeSettled), ["mo"]);
+    assert.deepEqual(left.aboutUids, ["mo"]);
+    assert.equal(await accountDeletion.clearSessionReports(world.courseDb, "mo"), 1);
+    left = world.db.read(reportPath("fern"));
+    assert.deepEqual([left.answers.mentions, left.spokenTo, left.committeeSettled, left.aboutUids], [[], {}, {}, []]);
+    assert.equal(left.followUp.doneByUid, "tess");
+    assert.ok(!JSON.stringify(left).includes('"mo"') && !JSON.stringify(left).includes('"paula"'));
+  });
+
+  test("the writer's account: the report stays, in two parts, with no writer at all", async () => {
+    await put("fern", people([NOT_READ]));
+    await put("fern", questions({ forLead: "Kept." }));
+    assert.equal(await accountDeletion.clearSessionReports(world.courseDb, "fern"), 1);
+    const [moved] = reportPaths().map((path) => world.db.read(path));
+    assert.equal(reportPaths().some((path) => path.includes("fern")), false);
+    assert.deepEqual([moved.writerUid, moved.kind, moved.answers.forLead, moved.answers.mentions.map((each) => each.uid)], [null, "two-part", "Kept.", ["mo"]]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The one reader and the one door
+// ---------------------------------------------------------------------------
+
+function sourceFiles(dir = SRC, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) sourceFiles(path, out);
+    else if (/\.(ts|tsx)$/.test(entry.name)) out.push(path);
+  }
+  return out;
+}
+const inSrc = (path) => relative(SRC, path).split(sep).join("/");
+const withoutComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+/**
+ * EVERY FILE THAT TOUCHES A FACILITATOR'S NOTES ABOUT PEOPLE as stored: staff's
+ * lines by their names anywhere, and `mentions` in a file that reaches session
+ * reports. Each is here with why; a new one fails until somebody decides.
+ */
+const TOUCHES_NOTES = {
+  "lib/firestore/courseSessionReports.ts": "the store: the shape, the normaliser, and what a deletion writes over it",
+  "lib/courses/facilitatorNotes/model.ts": "the module's pure model: the second note, the suggestions and what each reader is shown",
+  "lib/courses/facilitatorNotes/reader.ts": "the one reader, for the course's lead and admins, each function behind its own gate",
+  "app/api/courses/groups/[groupId]/session-report/route.ts": "the one writer: part one's notes, kept with staff's lines whole on every save",
+  "lib/courses/sessionReports/model.ts": "the route's check of part one's body, before anything is read",
+  "lib/courses/sessionReports/page.ts": "the writer's own form's loader: their own report so far",
+  "lib/courses/sessionReports/formProps.ts": "the writer's own form's props, types alone",
+  "features/courses/report/TwoPartReportForm.tsx": "the writer's own form",
+  "lib/courses/sessionReports/readers.ts": "the programme's reports page's reader (lead and admins), drawing each note through the module's words; and the writer's own report once closed",
+  "features/courses/report/ReportCard.tsx": "the card on the programme's reports page (lead and admins) and the writer's own report once closed",
+};
+
+/** Every importer of the module, with the gate it passes. */
+const DOOR = {
+  "lib/courses/sessionReports/readers.ts": "the model's words alone, behind the programme's reports page's own gate (loadHubProgrammeRun: the lead or an admin)",
+  "features/courses/report/TwoPartReportForm.tsx": "own: the model's words alone, on the writer's own form",
+};
+
+describe("7. the one reader and the one door", () => {
+  const files = sourceFiles().map((path) => [inSrc(path), readFileSync(path, "utf8")]);
+  assert.ok(files.length > 500, `the walk found only ${files.length} files`);
+
+  test("only the listed files name a note's stored keys, and every listed file does", () => {
+    const touching = files
+      .filter(([, code]) => {
+        const plain = withoutComments(code);
+        if (/\b(?:spokenTo|committeeSettled|forCommittee|mentionsSavedAt)\b/.test(plain)) return true;
+        const reachesReports = /courseSessionReports|sessionReports\/|facilitatorNotes\//.test(plain);
+        return reachesReports && /\bmentions\b/.test(plain);
+      })
+      .map(([file]) => file)
+      .sort();
+    assert.deepEqual(touching, Object.keys(TOUCHES_NOTES).sort());
+  });
+
+  test("every importer of the module is listed with its gate; none is a member's page, a public page or another route", () => {
+    const importers = files
+      .filter(([file, code]) => !file.startsWith("lib/courses/facilitatorNotes/") && /from "@\/lib\/courses\/facilitatorNotes\//.test(code))
+      .map(([file]) => file)
+      .sort();
+    assert.deepEqual(importers, Object.keys(DOOR).sort());
+    for (const [file, code] of files) {
+      if (!/from "@\/lib\/courses\/facilitatorNotes\//.test(code)) continue;
+      const own = DOOR[file]?.startsWith("own:");
+      if (/^app\/\(app\)\/learn\/|^app\/\(public\)\/|^app\/api\//.test(file)) assert.ok(own, `${file} reaches the notes from a page or route a member can reach`);
+      // The reader is the server's: a client file imports the model's words alone.
+      if (/^\s*["']use client["']/.test(code)) assert.doesNotMatch(code, /facilitatorNotes\/reader/, `${file} is a client file and imports the reader`);
+    }
+    assert.match(readFileSync(join(SRC, "lib", "courses", "facilitatorNotes", "reader.ts"), "utf8"), /^import "server-only";/);
+  });
+
+  test("the name of a facilitator's remark is a note, never a flag, in every name a person can read in code", () => {
+    for (const [file, code] of files) {
+      if (!(file in TOUCHES_NOTES)) continue;
+      // The admins' own flag is named only where an admin settles a suggestion with it.
+      const named = withoutComments(code).replace(/how: "flag" \| "not-now"|raw\.how === "flag"|"flag"/g, "");
+      assert.doesNotMatch(named, /\bflag/i, `${file} names a facilitator's note a flag`);
+    }
+  });
+
+  test("the week's review reads no note: its gathering names none of the new answers", () => {
+    const gather = withoutComments(readFileSync(join(SRC, "lib", "courses", "weekReview", "gather.ts"), "utf8"));
+    assert.doesNotMatch(gather, /\bmentions\b|handNote|wantsHand|howWord|twoPart|\.\.\.report\.answers/);
+  });
+});
