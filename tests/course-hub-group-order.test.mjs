@@ -750,6 +750,13 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "excused and the request routes' decisions, each a POST addressed by one group's or one request's id through one " +
       "sender (send(url, body)). None lists a run's groups.",
   ],
+  // ADDED (December 2026), with Suggest groups on an intake's placing board.
+  [
+    "src/features/applications/groups/SuggestGroups.tsx",
+    "Suggest groups' reads and presses through one helper (call(path, method, body)): the suggestion and Use these groups " +
+      "(the suggest route), and the ask about another campus and its test, each addressed by the term's and the intake's " +
+      "ids. None lists a run's groups: the suggestion's tables come from the server, in the placing reader's order.",
+  ],
 ]);
 
 // ---------------------------------------------------------------------------
