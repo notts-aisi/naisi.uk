@@ -30,12 +30,19 @@
  *     the line says why.
  *  6. WHERE IT IS WIRED: the field's paste, the line under it with Undo, and
  *     the Text handing its words the split.
+ *  7. A HOSTILE PASTE, FROM THE CLIPBOARD TO WHAT IS STORED AND DRAWN: a
+ *     script, an event attribute, a `javascript:` address, a picture's
+ *     address (`tests/fixtures/paste/hostile.html`), and a paste built to be
+ *     huge or deep, each followed from the clipboard through the plan, the
+ *     editor's document, the Save and the member's page.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
@@ -53,6 +60,7 @@ const P = await loadTs(join("lib", "courses", "weekBlocks", "prose.ts"));
 const { WEEK_BLOCK_LIMITS: L } = await loadTs(join("lib", "courses", "weekBlocks", "limits.ts"));
 const S = await loadTs(join("features", "courses", "weekEditor", "proseSchema.ts"));
 const PP = await loadTs(join("features", "courses", "weekEditor", "pastePlugin.ts"));
+const MemberProse = (await loadTs(join("features", "courses", "weekBlocks", "Prose.tsx"))).default;
 const { getSchema } = await import("@tiptap/react");
 const { Node: PMNode } = await import("@tiptap/pm/model");
 const { EditorState, TextSelection } = await import("@tiptap/pm/state");
@@ -160,13 +168,13 @@ describe("1. each source: what is kept, what is left out, and the line", () => {
     assert.ok(answer.into.some((p) => p.type === "p" && P.runsText(p.runs) === "Column one | Column two"));
   });
 
-  test("a web page: its heading, list, table, link, code and quote kept; its picture, video, older link, footnote, rule, colours and fonts left out", () => {
+  test("a web page: its heading, list, table, link and code kept; its picture, video, older link, quote (its words kept), footnote, rule, colours and fonts left out", () => {
     const r = read("web-page.html");
     const plan = M.planPaste(r, TEXT, ROOM);
     assert.equal(
       plan.words,
-      "Pasted from a web page. Kept: 1 heading, as a text of its own; 1 list; 1 table; 1 link; 1 block of code; 1 quote, as words. " +
-        "Left out: 1 picture; 1 video or embed; 1 link left as words; 1 footnote; 1 dividing line; colours and fonts.",
+      "Pasted from a web page. Kept: 1 heading, as a text of its own; 1 list; 1 table; 1 link; 1 block of code. " +
+        "Left out: 1 picture; 1 video or embed; 1 link left as words; 1 quote left as words; 1 footnote; 1 dividing line; colours and fonts.",
     );
     assert.deepEqual(plan.into, [], "the page's words start with the heading: nothing goes into the text pasted into");
     const body = plan.texts[0].body;
@@ -179,6 +187,10 @@ describe("1. each source: what is kept, what is left out, and the line", () => {
     const table = body.find((p) => p.type === "table");
     assert.deepEqual(table.rows[1].cells, [{ runs: [{ text: "Across both columns" }] }, { runs: [] }], "a merged cell's words in its first place");
     assert.ok(!JSON.stringify(plan).includes("The note itself"), "the page's own list of footnotes goes with the footnote");
+    assert.ok(
+      body.some((p) => p.type === "p" && P.runsText(p.runs) === "Words set apart as a quote."),
+      "a quote is left out as a quote and its words kept as words",
+    );
   });
 
   test("plain words, with no marks: typed as words, and nothing is said", () => {
@@ -237,7 +249,6 @@ function keptSaid(words) {
       ["links", /^(\d+) links?$/],
       ["code", /^(\d+) blocks? of code$/],
       ["codeAsWords", /^(\d+) blocks? of code, as words$/],
-      ["quotes", /^(\d+) quotes?, as words$/],
     ];
     const hit = patterns.find(([, pattern]) => pattern.test(item));
     assert.ok(hit, `a kept part the guard cannot read: "${item}"`);
@@ -307,6 +318,36 @@ describe("2. the guard: what the line says was kept is exactly what the words ho
 // 3. Nothing pasted is HTML
 // ---------------------------------------------------------------------------
 
+const WEEK_KEYS = new Set(["type", "runs", "text", "lang", "items", "header", "rows", "cells", "bold", "italic", "href"]);
+
+/**
+ * What would make some words not a week's words (none when they are): the
+ * reader of weeks keeps them exactly, every key is a week's own, every
+ * address is one the reader keeps, and drawn on the member's page every
+ * string is text (no element but a week's own, nothing that runs).
+ */
+function weekWordsProblems(prose) {
+  if (!Array.isArray(prose)) return ["not a week's words: a week's words are a list of paragraphs"];
+  const problems = [];
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (!WEEK_KEYS.has(key)) problems.push(`a key that is not a week's: ${key}`);
+      if (key === "href" && P.safeLinkUrl(value) !== value) problems.push(`an address the reader of weeks does not keep: ${value}`);
+      walk(value);
+    }
+  };
+  walk(prose);
+  if (problems.length > 0) return problems;
+  if (JSON.stringify(P.sanitizeProse(prose)) !== JSON.stringify(prose)) problems.push("the reader of weeks does not keep these words exactly");
+  const html = renderToStaticMarkup(createElement(MemberProse, { prose }));
+  const elements = new Set([...html.matchAll(/<([a-z][a-z0-9]*)/g)].map((m) => m[1]));
+  for (const tag of elements) if (!["p", "ul", "ol", "li", "strong", "em", "a", "div", "table", "thead", "tbody", "tr", "th", "td", "pre", "code"].includes(tag)) problems.push(`drawn as <${tag}>`);
+  if (/\son[a-z]+=|javascript:|<script|<img|\ssrc=/i.test(html)) problems.push(`drawn with something that runs or loads: ${html.slice(0, 200)}`);
+  return problems;
+}
+
 describe("3. nothing pasted is ever HTML", () => {
   test("every fixture's words, to the editor's document and back through the reader of weeks, are the same words", () => {
     for (const [name] of SOURCES) {
@@ -322,6 +363,19 @@ describe("3. nothing pasted is ever HTML", () => {
         }
       }
     }
+  });
+
+  test("the property the typed words hold (only a week's own keys; drawn, every string is text) holds over every fixture's result, and fails on markup", () => {
+    for (const name of [...SOURCES.map(([n]) => n), "hostile.html"]) {
+      for (const field of [TEXT, ANSWER, ONE_LINE]) {
+        const plan = M.planPaste(read(name), field, field === TEXT ? ROOM : null);
+        for (const prose of [plan.into, ...plan.texts.map((text) => text.body)]) assert.deepEqual(weekWordsProblems(prose), [], `${name}`);
+      }
+    }
+    // The red case: words holding markup as markup, or a key that is not a week's, are found.
+    assert.match(weekWordsProblems([{ type: "p", html: "<b>bold</b>", runs: [] }]).join(" "), /a key that is not a week's: html/);
+    assert.match(weekWordsProblems([{ type: "p", runs: [{ text: "x", href: "javascript:alert(1)" }] }]).join(" "), /an address the reader of weeks does not keep/);
+    assert.match(weekWordsProblems("<p>Words</p>").join(" "), /not a week's words/);
   });
 
   test("markup written as words in a document is words: four characters stay four characters", () => {
@@ -388,6 +442,16 @@ describe("4. in the editor: put in where the cursor is, one step of the history"
     );
   });
 
+  test("a field of one line reads a paste as the converter reads a document as one line", () => {
+    for (const [name] of [...SOURCES, ["hostile.html"]]) {
+      const r = read(name);
+      const all = r.pieces.flatMap((piece) => (piece.heading === null ? piece.prose : [{ type: "p", runs: [{ text: piece.heading, bold: true }] }, ...piece.prose]));
+      const line = M.planPaste(r, ONE_LINE, null).into;
+      const runs = D.runsFromEditor(D.proseToEditor(all));
+      assert.deepEqual(line, runs.length > 0 ? [{ type: "p", runs }] : [], name);
+    }
+  });
+
   test("in a table's cell words are one line", () => {
     const table = D.proseToEditor([{ type: "table", header: [{ runs: [{ text: "h" }] }], rows: [{ cells: [{ runs: [{ text: "c" }] }] }] }]);
     const inCell = startOf(PROSE, table, 4);
@@ -414,6 +478,11 @@ describe("4. in the editor: put in where the cursor is, one step of the history"
     plugin.props.handleKeyDown(view, { shiftKey: true });
     assert.equal(plugin.props.handlePaste(view, pasteOf({ "text/html": "<p>y</p>" })), false, "Shift held: paste as plain words");
     plugin.props.handleDOMEvents.keyup(view, { shiftKey: false });
+    assert.equal(
+      plugin.props.handlePaste(view, pasteOf({ "text/html": '<meta charset="utf-8"><p data-pm-slice="1 1 []">Copied in the editor</p>' })),
+      false,
+      "a copy from a text editor is left to the editor's own schema",
+    );
     const unheard = { dom: { dispatchEvent: () => true } };
     assert.equal(plugin.props.handlePaste(unheard, pasteOf({ "text/html": "<p>z</p>" })), false, "a field nobody listens round is left to the editor");
     assert.equal(said.length, 1);
@@ -578,5 +647,131 @@ describe("6. where it is wired", () => {
     assert.match(text, /<PastedTogether id=\{block\.id\} className=\{blockStyles\.section\}>/);
     // No other kind hands a split: a heading pasted anywhere else is bold words.
     for (const kind of ["section.tsx", "task.tsx", "writtenAnswer.tsx"]) assert.ok(!/\bpaste=\{/.test(read_("features", "courses", "weekEditor", "kinds", kind)), kind);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. A hostile paste, from the clipboard to what is stored and drawn
+// ---------------------------------------------------------------------------
+
+describe("7. a hostile paste: from the clipboard to what is stored and drawn", () => {
+  const HOSTILE = fixture("hostile.html");
+
+  /** The clipboard as the editor's paste extension takes it: what it hands the field. */
+  function fromTheClipboard(html) {
+    const [plugin] = PP.pasteExtension().config.addProseMirrorPlugins.call({});
+    const handed = [];
+    const view = { dom: { dispatchEvent: (event) => (handed.push(event.detail.html), event.preventDefault(), false) } };
+    assert.equal(plugin.props.handlePaste(view, { clipboardData: { getData: (type) => (type === "text/html" ? html : "") } }), true);
+    assert.equal(handed.length, 1);
+    return handed[0];
+  }
+
+  /** Every link mark in the editor's document, as the editor draws it. */
+  function editorLinks(prose) {
+    const doc = PROSE.nodeFromJSON(D.proseToEditor(prose));
+    const drawn = [];
+    doc.descendants((node) => {
+      for (const mark of node.marks) if (mark.type.name === "link") drawn.push(mark.type.spec.toDOM(mark, true));
+    });
+    return drawn;
+  }
+
+  test("a script, an event attribute, a script for an address and a picture's address: none reaches the plan, the editor, the store or the page", async () => {
+    const handed = fromTheClipboard(HOSTILE);
+    const plan = M.planPaste(M.readPastedHtml(handed), TEXT, ROOM);
+    assert.equal(
+      plan.words,
+      "Pasted from a web page. Kept: 1 heading, as a text of its own; 1 link. Left out: 3 pictures; 1 drawing; 2 videos or embeds; 7 links left as words.",
+    );
+    const made = JSON.stringify(plan);
+    for (const never of ["window.pasted = 'a", "javascript:", "JAVASCRIPT", "data:text", "pixel.gif", "track.png", "secret@", "no-scheme", "Hidden words", "Template words", "Words nobody sees", "Words in a drawing", "A button", "typed", "elsewhere"])
+      assert.ok(!made.includes(never), `the plan holds ${never}`);
+    assert.deepEqual(
+      P.proseLines(plan.texts[0].body).flat().filter((run) => run.href).map((run) => run.href),
+      ["https://example.org/kept"],
+      "the one link kept is the https one",
+    );
+    // Markup written as words stays words.
+    assert.equal(P.runsText(plan.texts[0].body[1].runs), "Type <script>window.pasted = 1</script> to see it.");
+
+    // The editor draws only the kept address, through its own link mark.
+    for (const prose of [plan.into, plan.texts[0].body]) {
+      for (const spec of editorLinks(prose)) {
+        assert.equal(spec[0], "a");
+        assert.equal(spec[1].href, "https://example.org/kept");
+        assert.ok(!Object.keys(spec[1]).some((key) => /^on/i.test(key)), JSON.stringify(spec[1]));
+      }
+    }
+
+    // Through the store and the Save, as the intake's lead.
+    const state = await openAs("tess");
+    const { next } = pasteInto(state, "tx-s1", handed);
+    const built = store.saveBodyOf(next);
+    assert.ok(built.ok, JSON.stringify(built));
+    const answer = await call("tess", SAVE.PUT, AT, { body: built.body, course: true });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    const stored = world.db.read(W1).blocks;
+    const text = stored.find((b) => b.type === "text" && b.heading === "A heading with a link in it");
+    assert.ok(text, "the heading stored as a text of its own, its link left as words");
+    assert.deepEqual(text.body, plan.texts[0].body, "stored as planned");
+    const storedText = JSON.stringify(stored);
+    for (const never of ["javascript:", "onerror", "onclick", "onmouseover", "pixel.gif", "<img", "srcdoc"]) assert.ok(!storedText.includes(never), `stored: ${never}`);
+
+    // Drawn on the member's page: the words escaped, one link, nothing that runs or loads.
+    const html = renderToStaticMarkup(createElement(MemberProse, { prose: text.body }));
+    assert.deepEqual(weekWordsProblems(text.body), []);
+    assert.ok(html.includes("Type &lt;script&gt;window.pasted = 1&lt;/script&gt; to see it."));
+    assert.deepEqual([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]), ["https://example.org/kept"]);
+  });
+
+  test("a paste nested thousands deep is read without running out of room, and past a thousand open elements reading stops", () => {
+    const deep = (n, tag = "div") => `<meta charset="utf-8">${`<${tag}>`.repeat(n)}Deep words${`</${tag}>`.repeat(n)}<p>After</p>`;
+    for (const [n, tag] of [
+      [300, "div"],
+      [900, "span"],
+      [5_000, "div"],
+      [100_000, "span"],
+      [20_000, "li"],
+      [5_000, "td"],
+    ]) {
+      assert.doesNotThrow(() => M.planPaste(M.readPastedHtml(deep(n, tag)), TEXT, ROOM), `${n} ${tag}`);
+    }
+    // Deeper than the tree is made, words are still words, and a script there is still passed over.
+    const below = M.planPaste(M.readPastedHtml(`<meta charset="utf-8">${"<div>".repeat(300)}<script>window.pasted = 1</script><b>Deep words</b>${"</div>".repeat(300)}`), TEXT, ROOM);
+    assert.deepEqual(below.into, [{ type: "p", runs: [{ text: "Deep words" }] }]);
+    assert.deepEqual(P.proseLines(M.planPaste(M.readPastedHtml(deep(900, "span")), TEXT, ROOM).into).flat().map((run) => run.text), ["Deep words", "After"]);
+    assert.deepEqual(M.planPaste(M.readPastedHtml(deep(1_500)), TEXT, ROOM).into, [], "past a thousand open, nothing more is read");
+  });
+
+  test("a paste built to be huge: no call runs out of room, a cell's span is not drawn out, and the field's limits refuse it", () => {
+    const caps = D.capsFor(L.proseChars);
+    const none = D.measureProse([]);
+    const rows = `<meta charset="utf-8"><table>${"<tr><td>a</td><td>b</td></tr>".repeat(200_000)}</table>`;
+    const wide = '<meta charset="utf-8"><table><tr><td colspan="100000000">x</td></tr></table>';
+    const stairs = `<meta charset="utf-8"><table>${'<tr><td rowspan="100000">x</td></tr>'.repeat(5_000)}</table>`;
+    const many = `<meta charset="utf-8">${"<p>Some words in a line.</p>".repeat(50_000)}`;
+    const long = `<meta charset="utf-8"><p>${"word ".repeat(600_000)}</p>`;
+    const items = `<meta charset="utf-8"><ul><ul>${"<li>a</li>".repeat(200_000)}</ul></ul>`;
+    const spans = `<meta charset="utf-8"><p>${"<span>word </span>".repeat(200_000)}</p>`;
+    for (const [name, html] of Object.entries({ rows, wide, stairs, many, long, items, spans })) {
+      for (const field of [TEXT, ANSWER, ONE_LINE]) {
+        let plan;
+        assert.doesNotThrow(() => (plan = M.planPaste(M.readPastedHtml(html), field, field === TEXT ? ROOM : null)), `${name}`);
+        // What would go into the field is past a limit the field refuses (the field says which); a wide table is one line where no table is held.
+        if (name === "wide" && field !== TEXT) assert.equal(plan.into.length, 1, `${name}: one line`);
+        else assert.ok(D.refusedBy(none, D.measureProse(plan.into), field.line ? D.capsFor(L.inlineChars) : caps), `${name}: refused`);
+      }
+    }
+    const read_ = M.readPastedHtml(wide);
+    const table = read_.pieces[0].prose[0];
+    assert.equal(table.header.length, L.maxProseTableColumns + 1, "a span is drawn out one past what a week's table holds, no further");
+    // With a heading: the new Text past a limit is refused by the plan itself.
+    const headed = M.planPaste(M.readPastedHtml(`<meta charset="utf-8"><h2>A heading</h2>${many.slice(22)}`), TEXT, ROOM);
+    assert.equal(headed.refusal?.limit, "chars");
+    // Many headings: no room for them all, so each is bold words and the line says why.
+    const headings = M.planPaste(M.readPastedHtml(`<meta charset="utf-8">${"<h2>H</h2><p>w</p>".repeat(5_000)}`), TEXT, { place: "week", room: 30 });
+    assert.deepEqual(headings.texts, []);
+    assert.match(headings.words, /^Pasted from a web page\. Kept: 5000 headings, as bold words, because the week has room for only 30 more blocks\.$/);
   });
 });

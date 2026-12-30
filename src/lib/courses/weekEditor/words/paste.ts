@@ -58,8 +58,6 @@ export const PASTE_WORDS = {
   tablesAsLines: (n: number) => `${some(n, "table", "tables")}, as lines`,
   links: (n: number) => some(n, "link", "links"),
   code: (n: number) => some(n, "block of code", "blocks of code"),
-  /** Quotes: their words kept, as words (a week's words hold no quote). */
-  quotes: (n: number) => `${some(n, "quote", "quotes")}, as words`,
   /** In a field of one line: lists, tables and code put into the line. */
   listsAsWords: (n: number) => `${some(n, "list", "lists")}, as words`,
   tablesAsWords: (n: number) => `${some(n, "table", "tables")}, as words`,
@@ -71,6 +69,8 @@ export const PASTE_WORDS = {
   media: (n: number) => some(n, "video or embed", "videos or embeds"),
   /** Links a week cannot hold (not https or mailto, a place in the same document): their words kept. */
   linksAsWords: (n: number) => some(n, "link left as words", "links left as words"),
+  /** Quotes: a week's words hold no quote, so each is left out as a quote and its words kept as words. */
+  quotes: (n: number) => some(n, "quote left as words", "quotes left as words"),
   footnotes: (n: number) => some(n, "footnote", "footnotes"),
   comments: (n: number) => some(n, "comment", "comments"),
   rules: (n: number) => some(n, "dividing line", "dividing lines"),

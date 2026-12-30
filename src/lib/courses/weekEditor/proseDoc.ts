@@ -188,7 +188,8 @@ function tableRowsOf(table: EditorNode): TableCell[][] {
       c += across;
     }
   });
-  const width = Math.max(0, ...grid.map((cells) => cells.length));
+  // Counted in a loop, never spread into a call: a pasted table may have more rows than a call takes arguments.
+  const width = grid.reduce((most, cells) => Math.max(most, cells.length), 0);
   return grid.map((cells) => Array.from({ length: width }, (_, i) => cells[i] ?? { runs: [] }));
 }
 
@@ -321,7 +322,7 @@ export function measureProse(prose: Prose): ProseMeasure {
       m.listItems = Math.max(m.listItems, p.items.length);
       for (const item of p.items) line(item.runs);
     } else if (p.type === "table") {
-      m.columns = Math.max(m.columns, p.header.length, ...p.rows.map((r) => r.cells.length));
+      m.columns = p.rows.reduce((most, r) => Math.max(most, r.cells.length), Math.max(m.columns, p.header.length));
       m.rows = Math.max(m.rows, p.rows.length);
       for (const cell of [...p.header, ...p.rows.flatMap((r) => r.cells)]) {
         line(cell.runs);

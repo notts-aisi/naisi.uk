@@ -3,7 +3,7 @@ import { WEEK_BLOCK_LIMITS as L } from "../weekBlocks/limits";
 import { ID_PREFIX, newWeekItemId, type IdPrefix, type TextBlock, type WeekBlock } from "../weekBlocks/model";
 import { canonicalRuns, proseLines, runsText, safeLinkUrl, type Prose, type ProseParagraph, type Run } from "../weekBlocks/prose";
 import { findBlock, sectionNumberOf } from "./moves";
-import { capsFor, measureProse, proseFromEditor, proseToEditor, refusedBy, runsFromEditor, type EditorMark, type EditorNode, type Refusal } from "./proseDoc";
+import { capsFor, measureProse, proseFromEditor, proseToEditor, refusedBy, type EditorMark, type EditorNode, type Refusal } from "./proseDoc";
 import { PASTE_SOURCE_WORDS, PASTE_WORDS, type PasteRoomPlace } from "./words/paste";
 
 /**
@@ -39,7 +39,7 @@ import { PASTE_SOURCE_WORDS, PASTE_WORDS, type PasteRoomPlace } from "./words/pa
  * week cannot hold (their words kept), footnotes, comments, dividing lines,
  * colours and fonts (said when the words carried more than one colour, more
  * than one named font, or a highlight), underlining and crossing out
- * (outside a link). A quote's words are kept as words. Word's own fallbacks
+ * (outside a link), quotes (their words kept as words). Word's own fallbacks
  * (a list's number drawn by hand, a footnote's number, a comment's
  * initials) and its lists written as paragraphs are read as Word means them.
  */
@@ -115,28 +115,64 @@ export type PastePlan = {
 type HtmlElement = { kind: "element"; tag: string; attrs: Record<string, string>; children: HtmlNode[] };
 type HtmlNode = HtmlElement | { kind: "text"; text: string } | { kind: "comment"; text: string };
 
+/**
+ * Deeper than this, the tree is made no deeper: an element's words join the
+ * deepest element kept, and nothing more is made of its shape (a paste of a
+ * few thousand elements one inside the next would otherwise outrun every
+ * walk below). What is never words (`NOT_WORDS`) is still passed over there.
+ */
+const TREE_DEPTH = 64;
+
+/**
+ * Open this deep, reading stops: what came before is read and the rest is
+ * not. No document nests anywhere near this; the parser's own count of open
+ * elements grows slower with every one, so a paste built only to be deep
+ * would hold the page for seconds.
+ */
+const MOST_OPEN = 1000;
+
 /** The HTML as a tree: elements, text (entities read) and comments. Nothing else is kept. */
 function treeOf(html: string): HtmlElement {
   const root: HtmlElement = { kind: "element", tag: "#root", attrs: {}, children: [] };
   const stack: HtmlElement[] = [root];
   const top = () => stack[stack.length - 1];
+  // Past `TREE_DEPTH`: the tags still open, each marked when it holds no words (a script, a style).
+  const deeper: boolean[] = [];
+  let notWords = 0;
   const parser = new Parser(
     {
       onopentag(name, attrs) {
-        const element: HtmlElement = { kind: "element", tag: name.toLowerCase(), attrs, children: [] };
+        const tag = name.toLowerCase();
+        if (stack.length + deeper.length >= MOST_OPEN) {
+          parser.pause();
+          return;
+        }
+        if (stack.length > TREE_DEPTH || deeper.length > 0) {
+          const hidden = NOT_WORDS.has(tag);
+          deeper.push(hidden);
+          if (hidden) notWords += 1;
+          return;
+        }
+        const element: HtmlElement = { kind: "element", tag, attrs, children: [] };
         top().children.push(element);
         stack.push(element);
       },
       onclosetag() {
+        if (deeper.length > 0) {
+          if (deeper.pop()) notWords -= 1;
+          return;
+        }
         if (stack.length > 1) stack.pop();
       },
       ontext(text) {
+        if (notWords > 0) return;
         const children = top().children;
         const last = children[children.length - 1];
         if (last?.kind === "text") last.text += text;
         else children.push({ kind: "text", text });
       },
       oncomment(text) {
+        if (notWords > 0) return;
         top().children.push({ kind: "comment", text });
       },
     },
@@ -220,16 +256,12 @@ type Context = {
   nested: boolean;
   /** Where a hand-drawn list marker's words are put (Word's), when one is being read. */
   marker: { text: string } | null;
-  depth: number;
 };
 
 /** Where blocks are put: a list of blocks, and the paragraph being filled. */
 type Container = { blocks: EditorNode[]; para: EditorNode[] | null; top: boolean; wordList: EditorNode | null; wordListId: string };
 
 const newContainer = (top = false): Container => ({ blocks: [], para: null, top, wordList: null, wordListId: "" });
-
-/** Deeper than this, an element's words are still read, but nothing more is made of its shape. */
-const MOST_DEPTH = 200;
 
 /** Elements whose content is never words. */
 const NOT_WORDS = new Set([
@@ -354,6 +386,22 @@ function newFound(): PasteFound {
 
 const tally = (map: Map<string, number>, key: string, n: number) => map.set(key, (map.get(key) ?? 0) + n);
 
+/**
+ * How many columns or rows a cell spans: 1 unless a whole number above it,
+ * and never more than one past what a week's table holds. A table that wide
+ * or that long is refused either way; a span written as a million is not
+ * drawn out a million times first.
+ */
+function spanOf(value: string | undefined, most: number): number {
+  const n = Number.parseInt(value ?? "1", 10);
+  return Number.isFinite(n) && n > 1 ? Math.min(n, most) : 1;
+}
+
+/** Items put on the end of a list one by one, never spread into a call: a paste may hold more than a call takes arguments. */
+function append<T>(list: T[], items: readonly T[]): void {
+  for (const item of items) list.push(item);
+}
+
 /** The walk over one paste. */
 class Walk {
   readonly found = newFound();
@@ -393,7 +441,14 @@ class Walk {
     if (ctx.bold) marks.push({ type: "bold" });
     if (ctx.italic) marks.push({ type: "italic" });
     if (ctx.href) marks.push({ type: "link", attrs: { href: ctx.href } });
-    (c.para ??= []).push(marks.length > 0 ? { type: "text", text, marks } : { type: "text", text });
+    const para = (c.para ??= []);
+    // Words with the same marks as the words just before them join them here, once, rather than at every reading after.
+    const last = para[para.length - 1];
+    if (last?.type === "text" && JSON.stringify(last.marks ?? []) === JSON.stringify(marks)) {
+      last.text = `${last.text ?? ""}${text}`;
+      return;
+    }
+    para.push(marks.length > 0 ? { type: "text", text, marks } : { type: "text", text });
   }
 
   /** Children in order, Word's fallbacks for older readers (`<![if !support…]>`) passed over; their words are handed back. */
@@ -419,8 +474,7 @@ class Walk {
   node(node: HtmlNode, ctx: Context, c: Container): void {
     if (node.kind === "text") return this.text(node.text, ctx, c);
     if (node.kind === "comment") return;
-    if (ctx.depth > MOST_DEPTH) return this.text(textOf(node), ctx, c);
-    this.element(node, { ...ctx, depth: ctx.depth + 1 }, c);
+    this.element(node, ctx, c);
   }
 
   element(element: HtmlElement, ctx: Context, c: Container): void {
@@ -589,7 +643,7 @@ class Walk {
       this.node(child, { ...ctx, nested: true }, inside);
       this.flush(inside);
       for (const block of inside.blocks) {
-        if (block.type === "bulletList" || block.type === "orderedList") items.push(...(block.content ?? []));
+        if (block.type === "bulletList" || block.type === "orderedList") append(items, block.content ?? []);
         else items.push({ type: "listItem", content: [block] });
       }
     }
@@ -612,11 +666,9 @@ class Walk {
             const inside = newContainer();
             this.children(cell.children, { ...this.marks(cell, styleOf(cell), cellCtx), nested: true }, inside);
             this.flush(inside);
-            const colspan = Number.parseInt(cell.attrs.colspan ?? "1", 10);
-            const rowspan = Number.parseInt(cell.attrs.rowspan ?? "1", 10);
             cells.push({
               type: "tableCell",
-              attrs: { colspan: Number.isFinite(colspan) ? colspan : 1, rowspan: Number.isFinite(rowspan) ? rowspan : 1 },
+              attrs: { colspan: spanOf(cell.attrs.colspan, L.maxProseTableColumns + 1), rowspan: spanOf(cell.attrs.rowspan, L.maxProseTableRows + 1) },
               content: inside.blocks.length > 0 ? inside.blocks : [{ type: "paragraph" }],
             });
           }
@@ -627,7 +679,7 @@ class Walk {
     readRows(element);
     this.flush(caption);
     this.flush(c);
-    c.blocks.push(...caption.blocks);
+    append(c.blocks, caption.blocks);
     if (rows.length > 0) c.blocks.push({ type: "table", content: rows });
   }
 
@@ -636,7 +688,7 @@ class Walk {
     const inside = newContainer();
     this.children(element.children, { ...ctx, nested: true, bold: false, italic: false }, inside);
     this.flush(inside);
-    const runs = runsFromEditor({ type: "doc", content: inside.blocks });
+    const runs = oneLineOf({ type: "doc", content: inside.blocks });
     const text = runsText(runs);
     if (!text) return;
     // A heading keeps no link: each one's words stay, as words.
@@ -688,7 +740,6 @@ const START: Context = {
   strike: false,
   nested: false,
   marker: null,
-  depth: 0,
 };
 
 /** The clipboard's HTML, read as a week's words: its pieces, where it came from, and what it passed over. */
@@ -714,7 +765,7 @@ function rowsAsLines(table: Extract<ProseParagraph, { type: "table" }>): ProsePa
     const runs: Run[] = [];
     cells.forEach((cell, index) => {
       if (index > 0) runs.push({ text: " | " });
-      runs.push(...cell.runs);
+      append(runs, cell.runs);
     });
     const line = canonicalRuns(runs, Number.MAX_SAFE_INTEGER);
     if (runsText(line).replace(/[|\s]/g, "")) out.push({ type: "p", runs: line });
@@ -722,18 +773,59 @@ function rowsAsLines(table: Extract<ProseParagraph, { type: "table" }>): ProsePa
   return out;
 }
 
+/**
+ * Some words as one line, exactly as the converter reads a document as one
+ * line (`runsFromEditor`: every stretch of words in order, a space between
+ * two blocks), with neighbours of the same marks put together as they are
+ * met, so a paste of many thousands of lines is read in one pass rather than
+ * joined again at every line.
+ */
+function oneLineOf(doc: EditorNode): Run[] {
+  const runs: Run[] = [];
+  let parts: string[] = [];
+  let marks: Run | null = null;
+  const keyOf = (run: Run) => `${run.bold ? "b" : ""}${run.italic ? "i" : ""}:${run.href ?? ""}`;
+  const add = (run: Run) => {
+    if (marks === null || keyOf(marks) !== keyOf(run)) {
+      if (marks !== null) runs.push({ ...marks, text: parts.join("") });
+      marks = run;
+      parts = [];
+    }
+    parts.push(run.text);
+  };
+  const under = (node: EditorNode) => {
+    if (node.type === "text") {
+      const run: Run = { text: node.text ?? "" };
+      for (const mark of node.marks ?? []) {
+        if (mark.type === "bold") run.bold = true;
+        else if (mark.type === "italic") run.italic = true;
+        else if (mark.type === "link" && typeof mark.attrs?.href === "string" && mark.attrs.href) run.href = mark.attrs.href;
+      }
+      return add(run);
+    }
+    if (node.type === "hardBreak") return add({ text: " " });
+    (node.content ?? []).forEach((child, index) => {
+      if (index > 0 && child.type !== "text" && child.type !== "hardBreak") add({ text: " " });
+      under(child);
+    });
+  };
+  under(doc);
+  if (marks !== null) runs.push({ ...(marks as Run), text: parts.join("") });
+  return canonicalRuns(runs, Number.MAX_SAFE_INTEGER);
+}
+
 /** Words fitted to the field: a field of one line takes one line; lists and tables a field does not hold, as lines. */
 function fitted(prose: Prose, field: PasteField): { prose: Prose; lists: number; tables: number; code: number } {
   const lists = prose.filter((p) => p.type === "ul" || p.type === "ol").length;
   const tables = prose.filter((p) => p.type === "table").length;
   if (field.line) {
-    const runs = runsFromEditor(proseToEditor(prose));
+    const runs = oneLineOf(proseToEditor(prose));
     return { prose: runs.length > 0 ? [{ type: "p", runs }] : [], lists, tables, code: prose.filter((p) => p.type === "code").length };
   }
   const out: Prose = [];
   for (const p of prose) {
-    if ((p.type === "ul" || p.type === "ol") && !field.lists) out.push(...p.items.map((item): ProseParagraph => ({ type: "p", runs: item.runs })));
-    else if (p.type === "table" && !field.table) out.push(...rowsAsLines(p));
+    if ((p.type === "ul" || p.type === "ol") && !field.lists) append(out, p.items.map((item): ProseParagraph => ({ type: "p", runs: item.runs })));
+    else if (p.type === "table" && !field.table) append(out, rowsAsLines(p));
     else out.push(p);
   }
   return { prose: out, lists: field.lists ? 0 : lists, tables: field.table ? 0 : tables, code: 0 };
@@ -771,7 +863,6 @@ export function planPaste(read: PasteRead, field: PasteField, room: PasteRoom | 
   const code = all.filter((p) => p.type === "code").length;
   if (code > 0) kept.push(PASTE_WORDS.code(code));
   if (fit.code > 0) kept.push(PASTE_WORDS.codeAsWords(fit.code));
-  if (read.found.quotes > 0) kept.push(PASTE_WORDS.quotes(read.found.quotes));
 
   const f = read.found;
   const leftOut: string[] = [];
@@ -779,6 +870,7 @@ export function planPaste(read: PasteRead, field: PasteField, room: PasteRoom | 
   if (f.drawings > 0) leftOut.push(PASTE_WORDS.drawings(f.drawings));
   if (f.media > 0) leftOut.push(PASTE_WORDS.media(f.media));
   if (f.linksAsWords > 0) leftOut.push(PASTE_WORDS.linksAsWords(f.linksAsWords));
+  if (f.quotes > 0) leftOut.push(PASTE_WORDS.quotes(f.quotes));
   if (f.footnotes > 0) leftOut.push(PASTE_WORDS.footnotes(f.footnotes));
   if (f.comments > 0) leftOut.push(PASTE_WORDS.comments(f.comments));
   if (f.rules > 0) leftOut.push(PASTE_WORDS.rules(f.rules));

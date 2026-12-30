@@ -15,7 +15,9 @@ import type { EditorNode } from "@/lib/courses/weekEditor/proseDoc";
  *    `{ html }`), which reads it into a week's words (`pasteDoc.ts`) and puts
  *    them in. The slot takes the paste by calling `preventDefault` on the
  *    event. A paste of plain words (no HTML), or one made with Shift held
- *    (paste as plain words), is left to the editor: typed as words.
+ *    (paste as plain words), is left to the editor: typed as words. So is
+ *    a copy from a text editor (`FROM_AN_EDITOR`), read by the field's own
+ *    schema as before.
  *  - `pastedSlice(schema, doc)`: the converter's document (`proseToEditor` /
  *    `runsToEditor`) as the piece put in where the cursor is: a first and a
  *    last paragraph join the words they land beside.
@@ -27,6 +29,15 @@ import type { EditorNode } from "@/lib/courses/weekEditor/proseDoc";
  * back a week's words; the editor is handed the converter's own document of
  * them, never a string.
  */
+
+/**
+ * The mark a text editor of this kind puts on what it copies (a slice of its
+ * own document). Words copied inside the week editor, or from another of the
+ * site's editors, are left to the editor: its schema holds only what the
+ * field holds, it keeps the open ends of what was copied, and they come from
+ * no document, so there is nothing to say about them.
+ */
+const FROM_AN_EDITOR = /\sdata-pm-slice=/;
 
 /** A paste carrying HTML, said to the slot round the field. */
 export const PASTE_EVENT = "week-editor-paste";
@@ -58,7 +69,7 @@ export function pasteExtension() {
             handlePaste(view, event) {
               if (plain) return false;
               const html = event.clipboardData?.getData("text/html") ?? "";
-              if (!html.trim()) return false;
+              if (!html.trim() || FROM_AN_EDITOR.test(html)) return false;
               const said = new CustomEvent<PasteDetail>(PASTE_EVENT, { bubbles: true, cancelable: true, detail: { html } });
               view.dom.dispatchEvent(said);
               return said.defaultPrevented;
