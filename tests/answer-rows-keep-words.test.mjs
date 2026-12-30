@@ -165,8 +165,9 @@ const STAGING_LINE = {
   ],
   helpers: [
     // CHANGED ON PURPOSE: a session report in two parts whose writer's account goes is moved to an automatic id by a
-    // create and a delete of its own, beside the eight questions' (one more of each).
-    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 29, updates: 38, "deletes tree": 1, creates: 2, "deletes field": 13 }, ACCOUNT_DELETION],
+    // create and a delete of its own, beside the eight questions' (one more of each); and a member of staff named in
+    // staff's lines on such a report is made nobody there by an update of its own (one more update).
+    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 29, updates: 39, "deletes tree": 1, creates: 2, "deletes field": 13 }, ACCOUNT_DELETION],
     ["src/lib/firestore/courseDeletion.ts", { "deletes document": 9, updates: 11, "deletes tree": 1, "sets whole": 1, creates: 1 }, COURSE_DELETION],
     ["src/lib/courses/weekWork/readers.ts", { "sets whole": 7 }, MAPS],
     ["src/lib/courses/facilitatorWeek/readers.ts", { "sets whole": 13 }, MAPS],

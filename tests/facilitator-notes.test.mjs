@@ -707,6 +707,54 @@ describe("6. deleting an account", () => {
     assert.ok(!JSON.stringify(left).includes('"mo"') && !JSON.stringify(left).includes('"paula"'));
   });
 
+  test("staff's lines written through the store's patches keep who pressed findable, and a writer's save keeps them", async () => {
+    await put("fern", people([NOT_READ, m("paula", { committee: true })]));
+    await put("fern", questions({}));
+    const T1 = new Date("2027-02-11T10:00:00Z");
+    const T2 = new Date("2027-02-11T11:00:00Z");
+    const T3 = new Date("2027-02-11T12:00:00Z");
+    const write = (patch) => world.db.poke(reportPath("fern"), patch(world.db.read(reportPath("fern"))));
+    write((data) => record.spokenToPatch(data, "mo", { byUid: "tess", at: T1 }));
+    write((data) => record.committeeSettledPatch(data, "paula", { byUid: "zach", at: T2, how: "not-now" }));
+    write((data) => record.followUpPatch(data, { doneByUid: "tess", doneAt: T3 }));
+    let kept = world.db.read(reportPath("fern"));
+    assert.deepEqual([kept.staffUids, kept.aboutUids], [["tess", "zach"], ["mo", "paula"]]);
+    // A writer's later save keeps the lines and who pressed.
+    at("2027-02-11T13:00:00Z");
+    assert.equal((await put("fern", people([m("paula", { stoodOut: true })]))).status, 200);
+    kept = world.db.read(reportPath("fern"));
+    assert.deepEqual([kept.staffUids, kept.aboutUids, kept.spokenTo.mo.byUid], [["tess", "zach"], ["mo", "paula"], "tess"]);
+    // A line taken off works both arrays out again.
+    write((data) => record.followUpPatch(data, null));
+    write((data) => record.spokenToPatch(data, "mo", null));
+    kept = world.db.read(reportPath("fern"));
+    assert.deepEqual([kept.staffUids, kept.aboutUids, kept.followUp, kept.spokenTo], [["zach"], ["paula"], null, {}]);
+  });
+
+  test("a member of staff's account: who pressed becomes nobody, each line stays with its time and how, and they leave staffUids", async () => {
+    await put("fern", people([NOT_READ, m("paula", { committee: true })]));
+    await put("fern", questions({}));
+    const T1 = new Date("2027-02-11T10:00:00Z");
+    const write = (patch) => world.db.poke(reportPath("fern"), patch(world.db.read(reportPath("fern"))));
+    write((data) => record.spokenToPatch(data, "mo", { byUid: "tess", at: T1 }));
+    write((data) => record.committeeSettledPatch(data, "paula", { byUid: "tess", at: T1, how: "flag" }));
+    write((data) => record.followUpPatch(data, { doneByUid: "zach", doneAt: T1 }));
+    assert.equal(await accountDeletion.clearSessionReports(world.courseDb, "tess"), 1);
+    const left = world.db.read(reportPath("fern"));
+    assert.deepEqual(left.spokenTo, { mo: { byUid: null, at: T1 } });
+    assert.deepEqual(left.committeeSettled, { paula: { byUid: null, at: T1, how: "flag" } });
+    assert.deepEqual(left.followUp, { doneByUid: "zach", doneAt: T1 });
+    assert.deepEqual(left.staffUids, ["zach"]);
+    assert.deepEqual(left.aboutUids, ["mo", "paula"], "the people the lines are about stay");
+    assert.doesNotMatch(JSON.stringify(left), /"tess"/);
+    assert.equal(await accountDeletion.clearSessionReports(world.courseDb, "zach"), 1);
+    const after = world.db.read(reportPath("fern"));
+    assert.deepEqual([after.followUp, after.staffUids], [{ doneByUid: null, doneAt: T1 }, []]);
+    // The person a line is about still goes as before, and their lines with them.
+    assert.equal(await accountDeletion.clearSessionReports(world.courseDb, "mo"), 1);
+    assert.deepEqual(world.db.read(reportPath("fern")).spokenTo, {});
+  });
+
   test("the writer's account: the report stays, in two parts, with no writer at all", async () => {
     await put("fern", people([NOT_READ]));
     await put("fern", questions({ forLead: "Kept." }));
@@ -734,8 +782,11 @@ const withoutComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(
 
 /**
  * EVERY FILE THAT TOUCHES A FACILITATOR'S NOTES ABOUT PEOPLE as stored: staff's
- * lines by their names anywhere, and `mentions` in a file that reaches session
- * reports. Each is here with why; a new one fails until somebody decides.
+ * lines by their names anywhere (or by the store's patches that write them,
+ * which every writer of staff's lines calls), and `mentions` in a file that
+ * reaches session reports. Each is here with why; a new one fails until
+ * somebody decides. The account cascade is left out: it takes people out of
+ * every collection through the store's own patches and reads none of it.
  */
 const TOUCHES_NOTES = {
   "lib/firestore/courseSessionReports.ts": "the store: the shape, the normaliser, and what a deletion writes over it",
@@ -764,7 +815,8 @@ describe("7. the one reader and the one door", () => {
     const touching = files
       .filter(([, code]) => {
         const plain = withoutComments(code);
-        if (/\b(?:spokenTo|committeeSettled|forCommittee|mentionsSavedAt)\b/.test(plain)) return true;
+        // Staff's lines by their stored names, and by the store's patches that write them.
+        if (/\b(?:spokenTo|committeeSettled|forCommittee|mentionsSavedAt|spokenToPatch|committeeSettledPatch|followUpPatch)\b/.test(plain)) return true;
         const reachesReports = /courseSessionReports|sessionReports\/|facilitatorNotes\//.test(plain);
         return reachesReports && /\bmentions\b/.test(plain);
       })

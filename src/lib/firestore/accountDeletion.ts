@@ -68,6 +68,7 @@ import {
   answersWithout,
   normalizeReportAnswers,
   reportPatchWithout,
+  reportPatchWithoutStaff,
 } from "./courseSessionReports";
 import { PLACEMENT_NOTES_COLLECTION } from "@/lib/courses/placementNotes/model";
 import { MEMBER_NOTES_COLLECTION, noteSourcesOf, sourcesWithout } from "@/lib/memberNotes/model";
@@ -1579,9 +1580,11 @@ export async function deleteCoursePredictions(db: Firestore, uid: string): Promi
  *
  * On a report in two parts the person's mention comes out, and so do their
  * lines in staff's two maps (`spokenTo`, `committeeSettled`), whose keys
- * `aboutUids` holds; `forCommittee` is worked out again. The staff named
- * inside those lines, and in `followUp`, stay as ids
- * (`reportPatchWithout`).
+ * `aboutUids` holds; `forCommittee` is worked out again
+ * (`reportPatchWithout`). An account named inside staff's lines as who
+ * pressed (`byUid`, `followUp.doneByUid`), found by `staffUids`, becomes
+ * nobody there, and the line stays with its time and its `how`
+ * (`reportPatchWithoutStaff`), as who pressed is cleared elsewhere.
  */
 export async function clearSessionReports(db: Firestore, uid: string): Promise<number> {
   const rows = db.collection(COURSE_SESSION_REPORTS_COLLECTION);
@@ -1611,6 +1614,18 @@ export async function clearSessionReports(db: Firestore, uid: string): Promise<n
       const answers = answersWithout(normalizeReportAnswers(data.answers), uid);
       tx.create(rows.doc(), { ...data, writerUid: null, answers, aboutUids: aboutUidsOf(answers) });
       tx.delete(doc.ref);
+    });
+    touched.add(doc.id);
+  }
+  // A member of staff named inside staff's lines on a report in two parts
+  // (who marked a talk, settled a suggestion or followed up a hand) is found
+  // by `staffUids`: who pressed becomes nobody, and the line stays.
+  const staffed = await rows.where("staffUids", "array-contains", uid).get();
+  for (const doc of staffed.docs) {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(doc.ref);
+      if (!snap.exists) return;
+      tx.update(doc.ref, reportPatchWithoutStaff((snap.data() ?? {}) as Record<string, unknown>, uid));
     });
     touched.add(doc.id);
   }

@@ -39,6 +39,7 @@ import {
   forCommitteeOf,
   normalizeSessionReport,
   sessionReportId,
+  staffUidsOf,
   twoPartAboutUids,
 } from "@/lib/firestore/courseSessionReports";
 
@@ -219,12 +220,16 @@ export async function PUT(req: Request, ctx: { params: Promise<{ groupId: string
 /** A press refused inside the write, which then writes nothing. */
 type Refusal = { status: 400 | 503; error: string };
 
-/** Staff's lines on a report, as stored: every save of the writer's keeps them whole. */
+/**
+ * Staff's lines on a report, as stored: every save of the writer's keeps them
+ * whole, with the staff they name (`staffUids`) worked out again from them.
+ */
 function staffLinesOf(stored: Record<string, unknown>): Record<string, unknown> {
   const kept: Record<string, unknown> = {};
   for (const key of ["spokenTo", "committeeSettled", "followUp"] as const) {
     if (stored[key] !== undefined) kept[key] = stored[key];
   }
+  if (Object.keys(kept).length > 0 || stored.staffUids !== undefined) kept.staffUids = staffUidsOf(kept);
   return kept;
 }
 

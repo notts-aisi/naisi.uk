@@ -53,8 +53,11 @@
  * the Prioritise flag set, or not now) and `followUp` (somebody followed up
  * the hand the writer asked for). `forCommittee` is true while any mention
  * is one for the committee, so the admins' list is one equality. Every uid
- * those maps are keyed by is in `aboutUids` too, so an account deletion finds
- * and clears them; a staff writer of either map adds the uid there.
+ * those maps are keyed by is in `aboutUids` too, and every member of staff
+ * named inside them (`byUid`, `doneByUid`) is in `staffUids`, so an account
+ * deletion finds both with one `array-contains` each. A staff writer writes a
+ * line only through this file's patches (`spokenToPatch`,
+ * `committeeSettledPatch`, `followUpPatch`), which keep both arrays.
  *
  * Pure, with no imports, so the form in the browser reads its limits here.
  */
@@ -445,33 +448,129 @@ export function normalizeSessionReport(id: string, data: Raw): CourseSessionRepo
   };
 }
 
+/** A stored map, or an empty one for anything that is not a map. */
+function mapOf(value: unknown): Raw {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : {};
+}
+
+/**
+ * EVERY MEMBER OF STAFF NAMED INSIDE STAFF'S LINES on a report, once each,
+ * sorted: who marked a talk (`spokenTo.{uid}.byUid`), who settled a
+ * suggestion (`committeeSettled.{uid}.byUid`) and who followed up the hand
+ * (`followUp.doneByUid`). Stored as `staffUids`, so an account deletion finds
+ * them with one `array-contains`.
+ */
+export function staffUidsOf(lines: { spokenTo?: unknown; committeeSettled?: unknown; followUp?: unknown }): string[] {
+  const uids = new Set<string>();
+  for (const map of [lines.spokenTo, lines.committeeSettled]) {
+    for (const line of Object.values(mapOf(map))) {
+      const by = mapOf(line).byUid;
+      if (isUid(by)) uids.add(by);
+    }
+  }
+  const done = mapOf(lines.followUp).doneByUid;
+  if (isUid(done)) uids.add(done);
+  return [...uids].sort();
+}
+
+/** Whether a stored report holds any of staff's lines, or the array that finds their writers. */
+function holdsStaffLines(data: Raw): boolean {
+  return data.spokenTo !== undefined || data.committeeSettled !== undefined || data.followUp !== undefined || data.staffUids !== undefined;
+}
+
+/** The mentions a stored report in two parts holds. */
+function storedMentions(data: Raw): ReportMention[] {
+  return normalizeMentions(mapOf(data.answers).mentions);
+}
+
+/**
+ * THE PATCH ONE STAFF LINE WRITES ON A STORED REPORT IN TWO PARTS, inside the
+ * caller's transaction over the report it read: the map written whole with
+ * the line set, or taken out when `line` is null, and with it `aboutUids` and
+ * `staffUids` worked out again, so neither can be forgotten by a writer of
+ * staff's lines. No uid is ever read as a dotted path.
+ */
+function staffLinePatch(data: Raw, next: { spokenTo?: Raw; committeeSettled?: Raw; followUp?: Raw | null }): Raw {
+  const lines = {
+    spokenTo: next.spokenTo ?? data.spokenTo,
+    committeeSettled: next.committeeSettled ?? data.committeeSettled,
+    followUp: next.followUp !== undefined ? next.followUp : data.followUp,
+  };
+  return {
+    ...next,
+    aboutUids: twoPartAboutUids(storedMentions(data), { spokenTo: mapOf(lines.spokenTo), committeeSettled: mapOf(lines.committeeSettled) }),
+    staffUids: staffUidsOf(lines),
+  };
+}
+
+/** The map with one person's line set, or taken out when `line` is null. */
+function withLine(map: unknown, uid: string, line: Raw | null): Raw {
+  const kept = Object.fromEntries(Object.entries(mapOf(map)).filter(([key]) => key !== uid));
+  return line ? { ...kept, [uid]: line } : kept;
+}
+
+/** The lead's talk with `uid` marked on a report (`spokenTo.{uid}`), or taken off with null. */
+export function spokenToPatch(data: Raw, uid: string, line: { byUid: string; at: Date } | null): Raw {
+  return staffLinePatch(data, { spokenTo: withLine(data.spokenTo, uid, line) });
+}
+
+/** How an admin settled "One for the committee" about `uid` on a report (`committeeSettled.{uid}`), or taken off with null. */
+export function committeeSettledPatch(data: Raw, uid: string, line: { byUid: string; at: Date; how: "flag" | "not-now" } | null): Raw {
+  return staffLinePatch(data, { committeeSettled: withLine(data.committeeSettled, uid, line) });
+}
+
+/** Somebody followed up the hand the report's writer asked for (`followUp`), or taken off with null. */
+export function followUpPatch(data: Raw, line: { doneByUid: string; doneAt: Date } | null): Raw {
+  return staffLinePatch(data, { followUp: line ? { ...line } : null });
+}
+
 /**
  * WHAT AN ACCOUNT DELETION WRITES OVER A STORED REPORT to take one person out
  * of it, of either kind. The eight questions: the person out of every answer
  * that picks them, as always. A report in two parts: the person's mention
- * out, their lines in staff's two maps out, `forCommittee` worked out again;
- * the uids of the staff inside those lines (`byUid`) and in `followUp` are
- * kept, as ids. The maps are written whole, inside the caller's transaction,
- * so no uid is ever read as a dotted path.
+ * out, their lines in staff's two maps out, `forCommittee` and `staffUids`
+ * worked out again. The staff named inside the other lines stay; a member of
+ * staff's own account deletion takes them out of those
+ * (`reportPatchWithoutStaff`). The maps are written whole, inside the
+ * caller's transaction, so no uid is ever read as a dotted path.
  */
 export function reportPatchWithout(data: Raw, uid: string): Raw {
   if (data.kind !== TWO_PART_REPORT) {
     const answers = answersWithout(normalizeReportAnswers(data.answers), uid);
     return { answers, aboutUids: aboutUidsOf(answers) };
   }
-  const stored = data.answers && typeof data.answers === "object" && !Array.isArray(data.answers) ? (data.answers as Raw) : {};
+  const stored = mapOf(data.answers);
   const mentions = normalizeMentions(stored.mentions).filter((mention) => mention.uid !== uid);
-  const without = (value: unknown): Raw => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-    return Object.fromEntries(Object.entries(value as Raw).filter(([key]) => key !== uid));
-  };
-  const spokenTo = without(data.spokenTo);
-  const committeeSettled = without(data.committeeSettled);
+  const spokenTo = withLine(data.spokenTo, uid, null);
+  const committeeSettled = withLine(data.committeeSettled, uid, null);
   return {
     answers: { ...stored, mentions },
     aboutUids: twoPartAboutUids(mentions, { spokenTo, committeeSettled }),
     forCommittee: forCommitteeOf(mentions),
     ...(data.spokenTo !== undefined ? { spokenTo } : {}),
     ...(data.committeeSettled !== undefined ? { committeeSettled } : {}),
+    ...(holdsStaffLines(data) ? { staffUids: staffUidsOf({ spokenTo, committeeSettled, followUp: data.followUp }) } : {}),
+  };
+}
+
+/**
+ * WHAT AN ACCOUNT DELETION WRITES OVER A STORED REPORT to take one MEMBER OF
+ * STAFF out of staff's lines, as the tree clears who pressed elsewhere: each
+ * `byUid` of theirs in `spokenTo` and `committeeSettled`, and `followUp`'s
+ * `doneByUid`, made null, with the time and the `how` kept, so the line still
+ * says it was done; and `staffUids` worked out again. The person a line is
+ * about stays. The maps are written whole, inside the caller's transaction.
+ */
+export function reportPatchWithoutStaff(data: Raw, uid: string): Raw {
+  const cleared = (map: unknown): Raw =>
+    Object.fromEntries(Object.entries(mapOf(map)).map(([key, line]) => [key, mapOf(line).byUid === uid ? { ...mapOf(line), byUid: null } : line]));
+  const spokenTo = cleared(data.spokenTo);
+  const committeeSettled = cleared(data.committeeSettled);
+  const followUp = data.followUp && mapOf(data.followUp).doneByUid === uid ? { ...mapOf(data.followUp), doneByUid: null } : data.followUp;
+  return {
+    ...(data.spokenTo !== undefined ? { spokenTo } : {}),
+    ...(data.committeeSettled !== undefined ? { committeeSettled } : {}),
+    ...(data.followUp !== undefined ? { followUp: followUp ?? null } : {}),
+    staffUids: staffUidsOf({ spokenTo, committeeSettled, followUp }),
   };
 }
