@@ -153,12 +153,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
         const written = readWrittenAnswer(data);
         const last = lastSentAt(answerPiece(written));
         const unsent = last === null || (written.savedAt !== null && written.savedAt.getTime() > last.getTime());
-        const sends = written.words > 0 && unsent;
         const stand = wordsAgainst(written.words, answer.words);
-        if ((rule === "combined" || sends) && (stand.kind === "under" || stand.kind === "over") && stopsSending(stand, rule)) {
+        const held = rule === "combined" || (written.words > 0 && unsent);
+        if (held && (stand.kind === "under" || stand.kind === "over") && stopsSending(stand, rule)) {
           throw new SubmitRefusal(stoppedSendWords(stand), 409);
         }
-        if (sends) toSend.push({ index, first: !written.firstSentAt });
+        if (written.words > 0 && unsent) toSend.push({ index, first: !written.firstSentAt });
       });
 
       const at = FieldValue.serverTimestamp();
