@@ -1156,7 +1156,7 @@ describe("9. the doors, and the lines by each reason box", () => {
     assert.match(doorCode, /useEffect\(\(\) => \{\s*if \(answeredWhileShut\(open, said\)\) router\.refresh\(\);\s*\}, \[open, said, router\]\);/);
   });
 
-  test("the mark that a place ended is written in one file, and only the take-off, putting back and a reversal reach its writers", () => {
+  test("the mark that a place ended is written in one file, and only the take-off, the person's own leave, putting back and a reversal reach its writers", () => {
     const SRC = join(fileURLToPath(new URL("..", import.meta.url)), "src");
     const all = [...walkSource(SRC)].map((file) => [relative(SRC, file).split(sep).join("/"), readFileSync(file, "utf8")]);
     // Writing the field: `placeEnded:` as a key of a write. The model, the reader and the card name it otherwise.
@@ -1171,6 +1171,9 @@ describe("9. the doors, and the lines by each reason box", () => {
       "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
       // A reversal clears it with the result and the reply.
       "lib/applications/intakes/decide/reverse.ts",
+      // CHANGED ON PURPOSE (December 2026): leaving an intake's course themselves ends the place their seat held, as
+      // staff's "They've left" ends it, in the same transaction as the seat.
+      "lib/courses/leaveRun.ts",
     ]);
   });
 

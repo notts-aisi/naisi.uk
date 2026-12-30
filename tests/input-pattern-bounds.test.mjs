@@ -29,6 +29,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { timeBoxed } from "./lib/timeBox.mjs";
+import { assertCostUnder, costOfAsync } from "./lib/workCost.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -36,7 +37,9 @@ const REGISTER = "src/app/api/register/route.ts";
 const codeOf = (path) => stripSource(readFileSync(join(REPO_ROOT, path), "utf8"), { keepStrings: true });
 
 // A pattern that has gone slow blocks the thread it runs on, so each probe
-// runs in a worker that is stopped at the limit (tests/lib/timeBox.mjs).
+// runs in a worker that is stopped at the limit (tests/lib/timeBox.mjs). What
+// a probe is held to is what it cost its own thread, read from the CPU time
+// it used, to which a busy machine cannot add a wait (tests/lib/workCost.mjs).
 const LIMIT_MS = 6000;
 const BOUND_MS = 250;
 
@@ -111,12 +114,9 @@ describe("/api/register bounds the address before it reads it", () => {
     // The shape that makes a backtracking pattern quadratic, at a size that
     // would pin a worker for minutes.
     const hostile = `!@${"!.".repeat(400_000)}`;
-    let answer;
-    const started = performance.now();
-    answer = await register({ email: hostile });
-    const took = performance.now() - started;
-    assert.deepEqual(answer, INVALID);
-    assert.ok(took < 1000, `took ${Math.round(took)} ms`);
+    const cost = await costOfAsync(() => register({ email: hostile }));
+    assert.deepEqual(cost.result, INVALID);
+    assertCostUnder(cost, 1000, "an address of 800,000 characters");
     assert.deepEqual(globalThis.__regOutcomes, ["invalid-email"]);
   });
 
@@ -195,7 +195,7 @@ describe("the address pattern reads its input once", () => {
       const run = await timeBoxed({ kind: "regex-test", source: literal[1], repeat }, LIMIT_MS);
       const what = `${repeat[0]}${repeat[1]}${repeat[1]}...${repeat[3]}`;
       assert.ok(run.finished, `${what}: still running after ${LIMIT_MS} ms and was stopped`);
-      assert.ok(run.took < BOUND_MS, `${what}: took ${Math.round(run.took)} ms`);
+      assertCostUnder(run, BOUND_MS, what);
     }
   });
 });
@@ -242,9 +242,9 @@ describe("the course email preheader is words, so no pattern reads it", () => {
       },
       "Priya",
     );
-    const started = performance.now();
-    const html = await render(WeekEmail({ words, notice: null }));
-    assert.ok(performance.now() - started < 2000, "rendering a long tag-shaped title took too long");
+    const cost = await costOfAsync(() => render(WeekEmail({ words, notice: null })));
+    assertCostUnder(cost, 2000, "rendering a long tag-shaped title");
+    const html = cost.result;
     assert.ok(!html.includes("<<a<a"), "a title shaped like a tag reached the email as markup");
     assert.ok(html.includes("&lt;&lt;a&lt;a"), "the title is not in the email as text");
   });

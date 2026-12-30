@@ -92,8 +92,9 @@ export type KeptBack = {
 
 /**
  * THE PLACE THIS APPLICATION GAVE HAS ENDED: written by staff taking the person off the intake's course (the run's
- * remove route), in the same transaction as their seat, on an application that held a place (a sent accept, or an
- * accepted invitation). `left` is "They've left" (they asked to leave), `taken-off` is the team's choice. It holds no
+ * remove route), or by the person's own leave (`leaveRun`, "Leave the programme"), in the same transaction as their
+ * seat, on an application that held a place (a sent accept, or an accepted invitation). `left` is "They've left" (they
+ * asked to leave, or left themselves, when `byUid` is their own account), `taken-off` is the team's choice. It holds no
  * words: why is kept on the course's History, never here, because the person reads their own application. Cleared
  * (the field deleted) by putting them back on the run. A stored value that is there and cannot be read FAILS CLOSED
  * as `taken-off`: the place does not count as held, and nothing is answered on it.

@@ -29,6 +29,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { assertCostUnder, costOf } from "./lib/workCost.mjs";
 
 /** A stylesheet: every class it is asked for is its own name. */
 const STYLES = "export default new Proxy({}, { get: (_, name) => String(name) });";
@@ -263,11 +264,9 @@ describe("how long an answer can be", () => {
       "bold, thousands of times": fill("**bold** and "),
     };
     for (const [name, answer] of Object.entries(answers)) {
-      const before = performance.now();
-      const blocks = answerBlocks(answer);
-      const took = performance.now() - before;
-      assert.ok(took < 3000, `${name}: ${Math.round(took)} ms for ${answer.length} characters`);
-      assert.ok(Array.isArray(blocks), name);
+      const cost = costOf(() => answerBlocks(answer));
+      assertCostUnder(cost, 3000, `${name}, ${answer.length} characters`);
+      assert.ok(Array.isArray(cost.result), name);
     }
     // The last one is full of bold, so it proves the others were read at all.
     const [block] = answerBlocks(answers["bold, thousands of times"]);
@@ -534,9 +533,9 @@ describe("an answer of addresses", () => {
 
   test("a long run of marks costs its length once", () => {
     const text = `https://example.org/${",".repeat(100_000)}x${";".repeat(100_000)}`;
-    const before = performance.now();
-    const read = answerLinks(text);
-    assert.ok(performance.now() - before < 3000);
+    const cost = costOf(() => answerLinks(text));
+    assertCostUnder(cost, 3000, `a run of ${text.length} characters`);
+    const read = cost.result;
     assert.equal(read.lines[0].target, null, "longer than an address may be");
   });
 

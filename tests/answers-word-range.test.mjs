@@ -27,6 +27,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { assertCostUnder, costOf } from "./lib/workCost.mjs";
 
 const STYLES = "export default new Proxy({}, { get: (_, name) => String(name) });";
 const { loadTs } = createLoader({ stubs: new Map([["./WordMeter.module.css", STYLES]]) });
@@ -129,9 +130,9 @@ describe("what counts as a word", () => {
 
   test("a very long answer is counted in time that grows with its length", () => {
     const text = "word \u200b".repeat(100_000);
-    const before = performance.now();
-    assert.equal(countAnswerWords(text), 100_000);
-    assert.ok(performance.now() - before < 3000);
+    const cost = costOf(() => countAnswerWords(text));
+    assert.equal(cost.result, 100_000);
+    assertCostUnder(cost, 3000, `${text.length} characters`);
   });
 
   test("the fit at every edge of a range", () => {

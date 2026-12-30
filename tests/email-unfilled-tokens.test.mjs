@@ -90,6 +90,7 @@ import { calls, scanModule, walkSource } from "./lib/functionScan.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { assertCostUnder, costOf } from "./lib/workCost.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(REPO_ROOT, "src");
@@ -890,11 +891,13 @@ describe("long hostile wording and rooms are answered in step with their length"
    * again from every unit, the quickest of them takes several seconds, and
    * most take tens of seconds.
    *
-   * THE BOUND IS THREE SECONDS for each case, for work that takes a few
-   * hundredths of one here and under a fifth of one with the whole suite
-   * running beside it, so a slow machine passes and a wrong shape does not.
-   * A case that runs over is run once more before it fails, so one stall of
-   * the machine is not a failure. Nothing here prints what it was handed.
+   * THE BOUND IS THREE SECONDS for each case, for work that costs a few
+   * hundredths of one here, so a core many times slower passes and a wrong
+   * shape does not. It is what the work cost its own thread, read from the
+   * CPU time it used, not how long the clock ran alone, so a machine busy
+   * with other work adds no wait to it; a slower or shared core multiplies it,
+   * which three seconds has room for (tests/lib/workCost.mjs). Nothing here
+   * prints what it was handed.
    */
   const N = 300_000;
   const BOUND_MS = 3_000;
@@ -903,15 +906,9 @@ describe("long hostile wording and rooms are answered in step with their length"
 
   /** Run it, and hold it to the bound. What it answers is handed back to be checked. */
   function inTime(name, run) {
-    let answer;
-    let took = Infinity;
-    for (let attempt = 0; attempt < 2 && took > BOUND_MS; attempt += 1) {
-      const from = performance.now();
-      answer = run();
-      took = Math.min(took, performance.now() - from);
-    }
-    assert.ok(took <= BOUND_MS, `${name}: ${Math.round(took)} ms for ${N} characters, which is not in step with their length`);
-    return answer;
+    const cost = costOf(run);
+    assertCostUnder(cost, BOUND_MS, `${name}, ${N} characters, which is not in step with their length`);
+    return cost.result;
   }
   /** A long answer compared without printing it. */
   const same = (actual, expected, name) => assert.ok(actual === expected, `${name}: not what was expected (${actual.length} characters against ${expected.length})`);
@@ -2636,16 +2633,11 @@ describe("a link to an address token is the token's own address, in every email 
   test("mended in a long wording in step with its length", () => {
     const { seed, sample } = emailOf(SERVED["lib/courses/facilitatingEmail.ts"]);
     const facts = facilitating.facilitatingFactsFromSample(sample);
-    // About 300,000 characters each, held to three seconds, run once more before it fails (as above).
+    // About 300,000 characters each, held to three seconds of what they cost (as above).
     for (const hostile of ['<a href="https://{groupUrl}">x</a>'.repeat(9000), 'href="'.repeat(50000), "href=://{".repeat(33000), 'href="https://{'.repeat(20000)]) {
       const template = { ...seed, blocks: [...seed.blocks, { id: "h", type: "richText", html: `<p>${hostile}</p>` }] };
-      let took = Infinity;
-      for (let attempt = 0; attempt < 2 && took > 3_000; attempt += 1) {
-        const from = performance.now();
-        facilitating.composeFacilitatingEmail(template, facts);
-        took = Math.min(took, performance.now() - from);
-      }
-      assert.ok(took <= 3_000, `${hostile.slice(0, 20)}: ${Math.round(took)} ms, which is not in step with its length`);
+      const cost = costOf(() => facilitating.composeFacilitatingEmail(template, facts));
+      assertCostUnder(cost, 3_000, `${hostile.slice(0, 20)}, which is not in step with its length`);
     }
   });
 });

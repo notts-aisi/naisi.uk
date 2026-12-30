@@ -372,6 +372,9 @@ describe("2. leaving a run the application form placed you on", () => {
       subscriptionPath("amara"),
       taskPath("amara"),
     ].sort());
+    // A combined form's leave gives the place back on the form, as it always has: nothing at an intake is ended,
+    // which is what the same leave does on an intake's course (`tests/intake-leave-ends-the-place.test.mjs`).
+    assert.ok(!changedSince(before).some((path) => path.startsWith("intakeApplications/")), "the leave wrote to an intake");
 
     // The seat: withdrawn, the day and the reason, the group and Publish's stamp kept.
     const seat = read(enrolmentPath("amara"));

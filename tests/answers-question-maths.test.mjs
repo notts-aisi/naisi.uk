@@ -27,6 +27,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import katex from "katex";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { assertCostUnder, costOf } from "./lib/workCost.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { loadTs } = createLoader({ stubs: new Map([["server-only", "export {};"]]) });
@@ -175,9 +176,9 @@ describe("where maths starts and stops", () => {
 
   test("macros defined in three levels in a 600-character question come back as one text segment, quickly", () => {
     const text = "$\\def\\a{\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b}\\def\\b{\\c\\c\\c\\c\\c\\c\\c\\c\\c\\c}\\def\\c{xxxxxxxxxx}\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a$ " + "y".repeat(400);
-    const started = Date.now();
-    const segments = questionSegments(text);
-    assert.ok(Date.now() - started < 500, "slow");
+    const cost = costOf(() => questionSegments(text));
+    assertCostUnder(cost, 500, "macros in three levels");
+    const segments = cost.result;
     assert.deepEqual(shape(segments), [T(text)]);
   });
 
@@ -208,10 +209,7 @@ describe("where maths starts and stops", () => {
       "backslashes": fill("\\"),
       "prices": fill("$5 and "),
     })) {
-      const before = performance.now();
-      questionSegments(text);
-      const took = performance.now() - before;
-      assert.ok(took < 3000, `${name}: ${Math.round(took)} ms for ${text.length} characters`);
+      assertCostUnder(costOf(() => questionSegments(text)), 3000, `${name}, ${text.length} characters`);
     }
   });
 });
