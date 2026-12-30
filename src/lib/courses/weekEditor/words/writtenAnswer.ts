@@ -21,7 +21,7 @@ export const WORD_RANGE_WORDS = {
   /** Said while the fewest is more than the most: the Save refuses it until it is put right. */
   backwards: "The fewest can’t be more than the most.",
   /** What a words field says when it does not take what was typed. */
-  refused: (cap: number) => `Words are a whole number, from 1 to ${cap}. What you typed wasn’t taken.`,
+  refused: (cap: number) => `Type a whole number from 1 to ${cap}. What you typed wasn’t taken.`,
 } as const;
 
 export const WRITTEN_ANSWER_WORDS = {
@@ -52,6 +52,18 @@ export const WRITTEN_ANSWER_WORDS = {
    * counts people who wrote in the answer, never in which box.
    */
   boxTakenOut: (n: number) => `${people(n)} written in this answer. If a box they wrote in is taken out, Save asks first, and their words are kept.`,
+  /** Said to a screen reader after "Add a box", a move and "Remove", from the page's one region for it. */
+  boxAdded: (n: number) => `Box ${n} added.`,
+  boxMoved: (n: number, count: number) => `Moved. Now box ${n} of ${count}.`,
+  boxRemoved: (n: number, left: number) => `Box ${n} removed. ${left === 1 ? "1 box" : `${left} boxes`} left.`,
+  /**
+   * At the top of the panel (the question is typed on the page) and over the
+   * boxes, on an answer people have written in, before anything is changed:
+   * rewording keeps their words, which then sit under the new words. The page
+   * counts people who wrote in the answer, never in which box.
+   */
+  questionReworded: (n: number) => `${people(n)} written in this answer. If you change its question, what they wrote stays, under the new question.`,
+  boxLabelReworded: (n: number) => `${people(n)} written in this answer. If you change a box’s label, what they wrote in that box stays, under the new label.`,
   due: "Due",
   /** "Before the session · set on the section". */
   setOnSection: (when: When) => `${SECTION_WORDS.dueChoice[when]} · set on the section`,

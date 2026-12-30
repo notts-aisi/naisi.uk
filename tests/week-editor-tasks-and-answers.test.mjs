@@ -12,23 +12,32 @@
  * course the editor opens is.
  *
  *  1. A LINK BOX: its label and the line under it typed on the page, its
- *     minutes in the panel, saved and drawn on the member's card; whether
- *     only Google Drive or Docs is taken is drawn on the page and kept by
- *     every Save, on and off (it has no control yet).
+ *     minutes in the panel, saved and drawn on the member's card; the switch
+ *     "Google Drive or Docs only" in the panel, pressed from on and from off
+ *     and saved, the participant's line on the page while it is on and what
+ *     any link takes said in the panel while it is off.
  *  2. A TASK: each way of closing it, its parts shown and emptied and brought
- *     back; "Fewest words" and "Most words", one end alone, both, neither, a
- *     short answer with no most; what is not taken; the fewest over the most
- *     said and refused by the Save; closed by a tick where people left links,
- *     said first, asked at Save, what they left kept.
+ *     back; its switch beside the link's label, pressed and saved, and kept
+ *     as stored by a Save of a task that asks for no link; "Fewest words" and
+ *     "Most words", one end alone, both, neither, a short answer with no
+ *     most; what is not taken, said in a status region the fields name; the
+ *     fewest over the most said and refused by the Save; closed by a tick
+ *     where people left links, said first, asked at Save, what they left
+ *     kept; its label and question reworded where people left something,
+ *     said first, nothing asked or refused, what they left kept.
  *  3. A WRITTEN ANSWER: one box to labelled boxes before anybody wrote, and
  *     not after (off, with the Save's own sentence; a forced Save refused);
  *     the boxes as a list (added, renamed, moved up, taken out with words in
  *     it, asked at Save, the words kept; the count when near; the last never
- *     taken out); its range; its Due set on its section, shown as such and
- *     locked once sent; its own Due outside one, locked once sent.
+ *     taken out; the focus left in the list and each change said); its
+ *     question and a box's label reworded where people wrote, said first,
+ *     nothing asked or refused; its range; its Due set on its section, shown
+ *     as such and locked once sent, a forced Save of either Due refused; its
+ *     own Due outside one, locked once sent, a forced Save refused.
  *  4. EACH KIND DRAWN AS THE MEMBER'S CARD DRAWS IT, with nothing done, on a
  *     course that takes its own applications: a range with one end draws the
- *     member's own words for it.
+ *     member's own words for it; a written answer in a section with a Due of
+ *     its own draws that Due before a Save writes it onto the answer.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -68,6 +77,8 @@ const { WEEK_BLOCK_LIMITS } = await loadTs(join("lib", "courses", "weekBlocks", 
 const { kindHasForm } = await loadTs(join(EDITOR, "kindList.ts"));
 const P = await loadTs(join(EDITOR, "kinds", "participant.ts"));
 const { SEND_MY_ANSWER } = await loadTs(join("lib", "courses", "weekWork", "words.ts"));
+const { driveOnlyHintWords } = await loadTs(join("lib", "courses", "handIns", "words.ts"));
+const { dueLineWords } = await loadTs(join("lib", "courses", "writtenAnswerWords.ts"));
 const KINDS = {
   task: (await loadTs(join(EDITOR, "kinds", "task.tsx"))).default,
   linkBox: (await loadTs(join(EDITOR, "kinds", "linkBox.tsx"))).default,
@@ -307,6 +318,72 @@ const press = async (r, element) => {
   await r.settle();
 };
 const blockIn = (state, id) => state.blocks.flatMap((block) => [block, ...(block.type === "part" ? block.blocks : [])]).find((block) => block.id === id);
+/** The kit's switch named `words`: the tick box inside the label that says them. */
+const switchesNamed = (r, words) =>
+  r
+    .elements()
+    .filter((el) => el.type === "label" && wordsIn(el).replace(/\s+/g, " ").trim() === words)
+    .map((label) => within(label).find((el) => el.type === "input" && el.props.type === "checkbox"));
+const switchNamed = (r, words) => {
+  const found = switchesNamed(r, words);
+  assert.equal(found.length, 1, `one switch named ${words}`);
+  return found[0];
+};
+const flip = async (r, box) => {
+  box.props.onChange({ target: { checked: !box.props.checked }, currentTarget: { checked: !box.props.checked } });
+  await r.settle();
+};
+/** The line a participant reads under a link box while only Google Drive or Docs is taken. */
+const DRIVE_LINE = driveOnlyHintWords(P.PARTICIPANT_LINES.handIn.openFor);
+
+/**
+ * A press whose panel then moves the focus and says something: a stand-in
+ * page (its `window` and `document`, there only while the press and what it
+ * left to run after the drawing run) records which element by id was given
+ * the focus, once the list is drawn again, and what was said to a screen
+ * reader from the page's one region for it.
+ */
+async function pressWatched(r, element) {
+  const focused = [];
+  const said = [];
+  const later = [];
+  const appended = new Map();
+  const page = {
+    window: { setTimeout: (fn) => later.push(fn) },
+    document: {
+      getElementById: (id) => appended.get(id) ?? (r.elements().some((el) => el.props?.id === id) ? { focus: () => focused.push(id) } : null),
+      createElement: () => ({
+        setAttribute() {},
+        set textContent(words) {
+          if (words) said.push(words);
+        },
+      }),
+      body: { appendChild: (el) => appended.set(el.id, el) },
+    },
+  };
+  const was = { window: Object.getOwnPropertyDescriptor(globalThis, "window"), document: Object.getOwnPropertyDescriptor(globalThis, "document") };
+  const install = () => Object.assign(globalThis, page);
+  const restore = () => {
+    for (const name of ["window", "document"]) {
+      if (was[name]) Object.defineProperty(globalThis, name, was[name]);
+      else delete globalThis[name];
+    }
+  };
+  install();
+  try {
+    element.props.onClick({ stopPropagation() {}, preventDefault() {} });
+  } finally {
+    restore();
+  }
+  await r.settle();
+  install();
+  try {
+    while (later.length > 0) later.shift()();
+  } finally {
+    restore();
+  }
+  return { focused, said };
+}
 
 // ---------------------------------------------------------------------------
 
@@ -316,16 +393,16 @@ describe("1. a link box", () => {
       const r = await editor(await dataFor(who), "lb-s1", ["lb-s1"]);
       assert.equal(named(r, LINK_BOX_WORDS.labelLabel).props.maxLength, L.linkBoxLabel);
       await typeInto(r, named(r, LINK_BOX_WORDS.labelLabel), "A made-up story of a check");
-      await typeInto(r, named(r, LINK_BOX_WORDS.hintLabel), "Leave a link to it here.");
+      await typeInto(r, named(r, LINK_BOX_WORDS.hintLabel), "One made-up story, by its address.");
       assert.ok(r.text().includes(LINK_BOX_WORDS.minutes) && r.text().includes(LINK_BOX_WORDS.min));
       await typeInto(r, fieldLabelled(r, LINK_BOX_WORDS.minutes), "12");
-      assert.deepEqual(blockIn(live.state, "lb-s1"), { id: "lb-s1", type: "linkBox", label: "A made-up story of a check", hint: "Leave a link to it here.", driveOnly: false, minutes: 12 });
+      assert.deepEqual(blockIn(live.state, "lb-s1"), { id: "lb-s1", type: "linkBox", label: "A made-up story of a check", hint: "One made-up story, by its address.", driveOnly: false, minutes: 12 });
       const { answer } = await saveAs(who, live.state);
       assert.equal(answer.status, 200, JSON.stringify(answer.body));
       const saved = storedBlock("lb-s1");
-      assert.deepEqual([saved.label, saved.hint, saved.minutes, saved.driveOnly], ["A made-up story of a check", "Leave a link to it here.", 12, false]);
+      assert.deepEqual([saved.label, saved.hint, saved.minutes, saved.driveOnly], ["A made-up story of a check", "One made-up story, by its address.", 12, false]);
       const member = textOf(renderToStaticMarkup(linkBoxCard(saved)));
-      for (const words of ["A made-up story of a check", "Leave a link to it here."]) assert.ok(member.includes(words), words);
+      for (const words of ["A made-up story of a check", "One made-up story, by its address."]) assert.ok(member.includes(words), words);
     });
   }
 
@@ -341,18 +418,33 @@ describe("1. a link box", () => {
     assert.equal(storedBlock("lb-s1").minutes, null);
   });
 
-  for (const driveOnly of [true, false]) {
-    test(`Google Drive or Docs only ${driveOnly ? "on" : "off"}: drawn on the page as a participant reads it, set by nothing in the panel, and kept by a Save`, async () => {
+  for (const [driveOnly, who] of [
+    [true, "tess"],
+    [false, "zach"],
+  ]) {
+    test(`${who === "tess" ? "the intake's lead" : "an admin"}: Google Drive or Docs only, ${driveOnly ? "on" : "off"} as stored, turned the other way by its switch in the panel and saved; the page's line while it is on, the panel's while it is off`, async () => {
       w.reset(seed(sectionedWeekBlocks().map((block) => (block.id === "pt-s3" ? { ...block, blocks: block.blocks.map((child) => (child.id === "lb-s1" ? { ...child, driveOnly } : child)) } : block))));
-      const r = await editor(await dataFor("zach"), "lb-s1", ["lb-s1"]);
-      assert.equal(r.text().includes("Google Drive or Docs only."), driveOnly, "the participant's line, while it is on");
-      assert.ok(!r.elements().some((el) => el.type === "input" && el.props.type === "checkbox"), "no switch yet");
-      await typeInto(r, named(r, LINK_BOX_WORDS.labelLabel), "Another made-up label");
-      const { answer } = await saveAs("zach", live.state);
+      const r = await editor(await dataFor(who), "lb-s1", ["lb-s1"]);
+      const box = switchNamed(r, LINK_BOX_WORDS.driveOnly);
+      assert.equal(box.props.checked, driveOnly);
+      assert.equal(r.text().includes(DRIVE_LINE), driveOnly, "the participant's line, while it is on");
+      assert.equal(r.text().includes(LINK_BOX_WORDS.anyHttps), !driveOnly, "what any link takes, while it is off");
+      assert.equal(LINK_BOX_WORDS.anyHttps, "Any link that starts https:// is taken.");
+      await flip(r, box);
+      assert.equal(blockIn(live.state, "lb-s1").driveOnly, !driveOnly);
+      assert.equal(r.text().includes(DRIVE_LINE), !driveOnly);
+      assert.equal(r.text().includes(LINK_BOX_WORDS.anyHttps), driveOnly);
+      const { answer } = await saveAs(who, live.state);
       assert.equal(answer.status, 200, JSON.stringify(answer.body));
-      assert.equal(storedBlock("lb-s1").driveOnly, driveOnly);
+      assert.equal(storedBlock("lb-s1").driveOnly, !driveOnly);
+      assert.equal(textOf(renderToStaticMarkup(linkBoxCard(storedBlock("lb-s1")))).includes(DRIVE_LINE), !driveOnly, "the member's card reads it as stored");
     });
   }
+
+  test("while somebody else holds the week, its switch is off", async () => {
+    const r = await editor(await dataFor("tess"), "lb-s1", [], true);
+    assert.equal(switchNamed(r, LINK_BOX_WORDS.driveOnly).props.disabled, true);
+  });
 });
 
 /** The member's own link box card, for somebody taking part. */
@@ -427,6 +519,28 @@ describe("2. a task", () => {
     });
   }
 
+  test("Google Drive or Docs only: its switch sits with the link's label while it asks for a link, pressed and saved; on a task closed by a tick there is none, and a Save keeps it as stored", async () => {
+    const r = await editor(await dataFor("tess"), "tk-s1", ["tk-s1"]);
+    const box = switchNamed(r, TASK_WORDS.driveOnly);
+    assert.equal(TASK_WORDS.driveOnly, "Google Drive or Docs only");
+    assert.equal(box.props.checked, true);
+    assert.ok(r.text().includes(DRIVE_LINE), "the participant's line, while it is on");
+    await flip(r, box);
+    assert.equal(blockIn(live.state, "tk-s1").driveOnly, false);
+    assert.ok(!r.text().includes(DRIVE_LINE));
+    let { answer } = await saveAs("tess", live.state);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.equal(storedBlock("tk-s1").driveOnly, false);
+    assert.ok(!textOf(renderToStaticMarkup(taskCard(storedBlock("tk-s1")))).includes(DRIVE_LINE), "the member's card reads it as stored");
+    // A task closed by a tick asks for no link: no switch, and what is stored stays.
+    const tick = await editor(await dataFor("zach"), "tk-s2", ["tk-s2"]);
+    assert.equal(switchesNamed(tick, TASK_WORDS.driveOnly).length, 0);
+    await typeInto(tick, named(tick, TASK_WORDS.titleLabel), "Install the made-up tool first");
+    ({ answer } = await saveAs("zach", live.state));
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.equal(storedBlock("tk-s2").driveOnly, true);
+  });
+
   test("its title and what to do are typed on the page and saved", async () => {
     const r = await editor(await dataFor("tess"), "tk-s3", ["tk-s3"]);
     await typeInto(r, named(r, TASK_WORDS.titleLabel), "A made-up line on the tool");
@@ -464,15 +578,24 @@ describe("2. a task", () => {
 
   test("words that are not a whole number from 1 to 300 are not taken, and said; the fewest over the most is said, and the Save refuses it", async () => {
     const r = await editor(await dataFor("tess"), "tk-s3");
+    // Both lines are said in one status region, always drawn, that both fields name as their description.
+    const said = () => {
+      const named = [fieldLabelled(r, WORD_RANGE_WORDS.fewest), fieldLabelled(r, WORD_RANGE_WORDS.most)].map((field) => field.props["aria-describedby"]);
+      assert.ok(named[0] && named[0] === named[1], "both fields name one description");
+      const region = r.elements().find((el) => el.props?.id === named[0]);
+      assert.equal(region?.props.role, "status");
+      return wordsIn(region).replace(/\s+/g, " ").trim();
+    };
+    assert.equal(said(), "");
     for (const typed of ["abc", "0", "301", "2.5"]) {
       await typeInto(r, fieldLabelled(r, WORD_RANGE_WORDS.most), typed);
       assert.equal(blockIn(live.state, "tk-s3").answerWords, 30, `${typed}: kept what it had`);
-      assert.ok(r.text().includes(WORD_RANGE_WORDS.refused(300)), typed);
+      assert.equal(said(), WORD_RANGE_WORDS.refused(300), typed);
     }
-    assert.equal(WORD_RANGE_WORDS.refused(300), "Words are a whole number, from 1 to 300. What you typed wasn’t taken.");
+    assert.equal(WORD_RANGE_WORDS.refused(300), "Type a whole number from 1 to 300. What you typed wasn’t taken.");
     await typeInto(r, fieldLabelled(r, WORD_RANGE_WORDS.fewest), "40");
     assert.ok(!r.text().includes(WORD_RANGE_WORDS.refused(300)), "the line goes once a number is taken");
-    assert.ok(r.text().includes(WORD_RANGE_WORDS.backwards), "taken as typed, and said");
+    assert.equal(said(), WORD_RANGE_WORDS.backwards, "taken as typed, and said");
     // The page's own check before anything is sent, in the model's sentence; and the route's, for a Save sent all the same.
     const built = store.saveBodyOf(live.state);
     assert.equal(built.ok, false);
@@ -509,10 +632,43 @@ describe("2. a task", () => {
     });
   }
 
+  for (const who of ["tess", "zach"]) {
+    test(`${who === "tess" ? "the intake's lead" : "an admin"}: where people left a link or a short answer, a line under the label and under the question says so before either is reworded; nothing is asked or refused, and what they left is kept`, async () => {
+      // With nobody's work, no line.
+      let r = await editor(await dataFor(who), "tk-s1");
+      assert.ok(!r.text().includes(TASK_WORDS.labelReworded(1)) && !r.text().includes(TASK_WORDS.questionReworded(1)));
+      wrote("mo", "tk-s1", { kind: "task", text: "A short answer of mine.", linkUrl: "https://docs.google.com/document/d/a-made-up-doc" });
+      const row = world.db.read(`courseExerciseResponses/${SPRING}__mo__w01__tk-s1`);
+      r = await editor(await dataFor(who), "tk-s1");
+      assert.equal(
+        TASK_WORDS.labelReworded(1),
+        "1 person has left a link or a short answer in this task. If you change this label, any link they left stays, under the new label.",
+      );
+      assert.equal(
+        TASK_WORDS.questionReworded(2),
+        "2 people have left a link or a short answer in this task. If you change this question, any short answer they left stays, under the new question.",
+      );
+      assert.ok(r.text().includes(TASK_WORDS.labelReworded(1)) && r.text().includes(TASK_WORDS.questionReworded(1)), "said before anything is changed");
+      // Each line sits in the part it belongs to: the label's under the label, the question's under the question.
+      const partOf = (field) => r.elements().find((el) => el.props?.className === "part" && within(el).includes(field));
+      assert.ok(wordsIn(partOf(fieldLabelled(r, TASK_WORDS.linkLabel))).includes(TASK_WORDS.labelReworded(1)));
+      assert.ok(wordsIn(partOf(fieldLabelled(r, TASK_WORDS.question))).includes(TASK_WORDS.questionReworded(1)));
+      await typeInto(r, fieldLabelled(r, TASK_WORDS.linkLabel), "Link to your made-up notes, reworded");
+      await typeInto(r, fieldLabelled(r, TASK_WORDS.question), "What did you name it?");
+      const before = everything();
+      const { answer } = await saveAs(who, live.state);
+      assert.equal(answer.status, 200, `nothing asked: ${JSON.stringify(answer.body)}`);
+      assert.notEqual(everything(), before);
+      assert.deepEqual([storedBlock("tk-s1").linkLabel, storedBlock("tk-s1").question], ["Link to your made-up notes, reworded", "What did you name it?"]);
+      assert.deepEqual(world.db.read(`courseExerciseResponses/${SPRING}__mo__w01__tk-s1`), row, "what they left is kept");
+    });
+  }
+
   test("while somebody else holds the week, nothing in the panel changes it", async () => {
     const r = await editor(await dataFor("tess"), "tk-s1", [], true);
     for (const el of radios(r, TASK_WORDS.closes)) assert.equal(el.props.disabled, true);
     for (const words of [TASK_WORDS.linkLabel, TASK_WORDS.question, WORD_RANGE_WORDS.fewest, WORD_RANGE_WORDS.most, TASK_WORDS.minutes]) assert.equal(fieldLabelled(r, words).props.readOnly, true, words);
+    assert.equal(switchNamed(r, TASK_WORDS.driveOnly).props.disabled, true);
   });
 });
 
@@ -646,6 +802,75 @@ describe("3. a written answer", () => {
     });
   }
 
+  test("the boxes list leaves the focus in the list and says each change: the new box's label after Add, the press after a move or the other way at either end, the box before after Remove", async () => {
+    w.reset(seed(withAnswer({ boxes: BOXES, words: null })));
+    const r = await editor(await dataFor("tess"), "wa-s1");
+    const labelId = (at) => fieldsLabelled(r, WRITTEN_ANSWER_WORDS.boxLabel)[at].props.id;
+    const pressId = (words, at) => buttons(r, words)[at].props.id;
+    // Add: the new box's label, said.
+    let page = await pressWatched(r, buttons(r, WRITTEN_ANSWER_WORDS.addBox)[0]);
+    assert.deepEqual(page, { focused: [labelId(2)], said: ["Box 3 added."] });
+    const added = blockIn(live.state, "wa-s1").boxes[2].id;
+    // Up from the last place to the middle: Move up is still on, and keeps the focus.
+    page = await pressWatched(r, buttons(r, WRITTEN_ANSWER_WORDS.moveUp)[2]);
+    assert.deepEqual(blockIn(live.state, "wa-s1").boxes.map((box) => box.id), ["wb-b1", added, "wb-b2"]);
+    assert.deepEqual(page, { focused: [pressId(WRITTEN_ANSWER_WORDS.moveUp, 1)], said: ["Moved. Now box 2 of 3."] });
+    // Up into the first place: Move up is off there, so the focus goes to its Move down.
+    page = await pressWatched(r, buttons(r, WRITTEN_ANSWER_WORDS.moveUp)[1]);
+    assert.equal(buttons(r, WRITTEN_ANSWER_WORDS.moveUp)[0].props.disabled, true);
+    assert.deepEqual(page, { focused: [pressId(WRITTEN_ANSWER_WORDS.moveDown, 0)], said: ["Moved. Now box 1 of 3."] });
+    // Down into the last place: Move down is off there, so the focus goes to its Move up.
+    page = await pressWatched(r, buttons(r, WRITTEN_ANSWER_WORDS.moveDown)[1]);
+    assert.deepEqual(blockIn(live.state, "wa-s1").boxes.map((box) => box.id), [added, "wb-b2", "wb-b1"]);
+    assert.equal(buttons(r, WRITTEN_ANSWER_WORDS.moveDown)[2].props.disabled, true);
+    assert.deepEqual(page, { focused: [pressId(WRITTEN_ANSWER_WORDS.moveUp, 2)], said: ["Moved. Now box 3 of 3."] });
+    // Remove the middle box: the focus goes to the label of the box before it.
+    page = await pressWatched(r, buttons(r, WRITTEN_ANSWER_WORDS.remove)[1]);
+    assert.deepEqual(blockIn(live.state, "wa-s1").boxes.map((box) => box.id), [added, "wb-b1"]);
+    assert.deepEqual(page, { focused: [labelId(0)], said: ["Box 2 removed. 2 boxes left."] });
+    // Remove the first box: there is none before it, so the box now first.
+    page = await pressWatched(r, buttons(r, WRITTEN_ANSWER_WORDS.remove)[0]);
+    assert.deepEqual(blockIn(live.state, "wa-s1").boxes.map((box) => box.id), ["wb-b1"]);
+    assert.deepEqual(page, { focused: [labelId(0)], said: ["Box 1 removed. 1 box left."] });
+  });
+
+  for (const who of ["tess", "zach"]) {
+    test(`${who === "tess" ? "the intake's lead" : "an admin"}: where people wrote, a line says so before its question or a box's label is reworded; nothing is asked or refused, and their words are kept`, async () => {
+      w.reset(seed(withAnswer({ boxes: BOXES, words: null })));
+      let r = await editor(await dataFor(who), "wa-s1", ["wa-s1"]);
+      assert.ok(!r.text().includes(WRITTEN_ANSWER_WORDS.questionReworded(1)) && !r.text().includes(WRITTEN_ANSWER_WORDS.boxLabelReworded(1)), "nobody's work: no line");
+      wrote("mo", "wa-s1", { text: null, boxes: { "wb-b1": "Words of mine in the first box." } });
+      const row = world.db.read(`courseExerciseResponses/${SPRING}__mo__w01__wa-s1`);
+      r = await editor(await dataFor(who), "wa-s1", ["wa-s1"]);
+      assert.equal(
+        WRITTEN_ANSWER_WORDS.questionReworded(1),
+        "1 person has written in this answer. If you change its question, what they wrote stays, under the new question.",
+      );
+      assert.equal(
+        WRITTEN_ANSWER_WORDS.boxLabelReworded(3),
+        "3 people have written in this answer. If you change a box’s label, what they wrote in that box stays, under the new label.",
+      );
+      assert.ok(r.text().includes(WRITTEN_ANSWER_WORDS.questionReworded(1)) && r.text().includes(WRITTEN_ANSWER_WORDS.boxLabelReworded(1)), "said before anything is changed");
+      // The box's line sits over the boxes, before the first box's label.
+      const text = r.text();
+      assert.ok(text.indexOf(WRITTEN_ANSWER_WORDS.boxLabelReworded(1)) < text.indexOf(WRITTEN_ANSWER_WORDS.box(1)));
+      await typeInto(r, named(r, WRITTEN_ANSWER_WORDS.questionLabel), JSON.stringify([{ type: "p", runs: [{ text: "What would you check, reworded?" }] }]));
+      await typeInto(r, fieldsLabelled(r, WRITTEN_ANSWER_WORDS.boxLabel)[0], "What I would check first");
+      const { answer } = await saveAs(who, live.state);
+      assert.equal(answer.status, 200, `nothing asked: ${JSON.stringify(answer.body)}`);
+      assert.equal(storedBlock("wa-s1").boxes[0].label, "What I would check first");
+      assert.equal(storedBlock("wa-s1").boxes[0].id, "wb-b1", "the box keeps its id, so their words sit under the new label");
+      assert.deepEqual(world.db.read(`courseExerciseResponses/${SPRING}__mo__w01__wa-s1`), row, "their words are kept");
+    });
+  }
+
+  test("in one box, written in: the question's line, and no box's", async () => {
+    wrote("mo", "wa-s1");
+    const r = await editor(await dataFor("tess"), "wa-s1");
+    assert.ok(r.text().includes(WRITTEN_ANSWER_WORDS.questionReworded(1)));
+    assert.ok(!r.text().includes(WRITTEN_ANSWER_WORDS.boxLabelReworded(1)));
+  });
+
   test("the count is said when the most is near; at the most, Add a box is off and the count says why", async () => {
     const many = (n) => Array.from({ length: n }, (_, i) => ({ id: `wb-many${String(i).padStart(2, "0")}`, label: `A made-up heading ${i + 1}`, hint: "" }));
     w.reset(seed(withAnswer({ boxes: many(8), words: null })));
@@ -676,7 +901,7 @@ describe("3. a written answer", () => {
     }
   });
 
-  test("Due set on its section: words and a lock, no choice; once anybody has sent it, why it can't change", async () => {
+  test("Due set on its section: words and a lock, no choice; once anybody has sent it, why it can't change, and a Save forced either way is refused", async () => {
     w.reset(seed(withAnswer({ due: "dayBefore" }, "dayBefore")));
     let r = await editor(await dataFor("tess"), "wa-s1");
     assert.equal(groupNamed(r, WRITTEN_ANSWER_WORDS.due), undefined, "no choice");
@@ -684,8 +909,26 @@ describe("3. a written answer", () => {
     assert.equal(WRITTEN_ANSWER_WORDS.setOnSection("before"), "Before the session · set on the section");
     assert.ok(!r.text().includes("It can’t change now"));
     wrote("mo", "wa-s1", { firstSentAt: NOW, submittedAt: NOW });
-    r = await editor(await dataFor("tess"), "wa-s1");
+    const data = await dataFor("tess");
+    r = await editor(data, "wa-s1");
     assert.ok(r.text().includes(SECTION_WORDS.lockedSent(1)));
+    // The answer's own due changed where its section sets one: refused, whoever has sent it.
+    let state = store.openEditor(data.stored);
+    state = store.editorReducer(state, { type: "setBlock", id: "wa-s1", next: { ...blockIn(state, "wa-s1"), due: "atSession" } });
+    let before = everything();
+    const own = await saveAs("tess", state);
+    assert.equal(own.answer.status, 400, JSON.stringify(own.answer.body));
+    assert.equal(own.answer.body.error, EDIT_REFUSAL.dueOnSection);
+    assert.equal(everything(), before);
+    // The section's Due changed once somebody sent the answer in it: refused, as the rule they sent against stays.
+    state = store.openEditor(data.stored);
+    const part = state.blocks.find((block) => block.id === "pt-s4");
+    state = store.editorReducer(state, { type: "setBlock", id: "pt-s4", next: { ...part, due: "atSession", blocks: part.blocks.map((child) => ({ ...child, due: "atSession" })) } });
+    before = everything();
+    const section = await saveAs("tess", state);
+    assert.equal(section.answer.status, 409, JSON.stringify(section.answer.body));
+    assert.equal(section.answer.body.error, EDIT_REFUSAL.dueAfterSent(1));
+    assert.equal(everything(), before);
   });
 
   test("its own Due outside a section with one: the choice of three, saved; once anybody has sent it, words and a lock, and a forced Save is refused", async () => {
@@ -812,6 +1055,16 @@ describe("4. each kind drawn as the member's card draws it, with nothing done, o
     }
     const fewest = wordsOf(renderToStaticMarkup(h(KINDS.writtenAnswer, { block: { ...base, words: { min: 200, max: null } }, ctx })));
     assert.ok(fewest.includes("At least 200 words") && fewest.includes("0 of at least 200 words"), "a fewest alone draws the member's words for it");
+  });
+
+  test("a written answer in a section with a Due of its own (moved there, not saved yet) draws the section's Due, as its panel says, not its own", () => {
+    const week = blocks.map((block) => (block.id === "pt-s4" ? { ...block, due: "atSession" } : block));
+    const answer = week.find((block) => block.id === "pt-s4").blocks[0];
+    assert.equal(answer.due, "before", "its own, until a Save writes the section's onto it");
+    const options = { todayKey: "", dayBeforeTime: null, first: false };
+    const drawn = wordsOf(renderToStaticMarkup(h(KINDS.writtenAnswer, { block: answer, ctx: { ...ctx, blocks: week } })));
+    assert.ok(drawn.includes(dueLineWords("atSession", null, options)), drawn);
+    assert.ok(!drawn.includes(dueLineWords("before", null, options)), drawn);
   });
 });
 

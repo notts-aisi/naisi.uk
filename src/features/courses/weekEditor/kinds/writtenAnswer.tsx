@@ -5,6 +5,7 @@ import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
 import own from "@/features/courses/weekBlocks/writtenAnswer.module.css";
 import type { WrittenAnswerBlock } from "@/lib/courses/weekBlocks/model";
 import type { Prose } from "@/lib/courses/weekBlocks/prose";
+import { answerDueOf } from "@/lib/courses/weekEditor/tasksAndAnswers";
 import { SEND_MY_ANSWER, answerReadersWords, othersReadWords } from "@/lib/courses/weekWork/words";
 import { WRITTEN_ANSWER_WORDS } from "@/lib/courses/weekEditor/words/writtenAnswer";
 import { WRITTEN_ANSWER, YOUR_ANSWER, dueLineWords, rangeLineWords, readersFeedbackWords, wordCountAgainstWords } from "@/lib/courses/writtenAnswerWords";
@@ -32,10 +33,11 @@ const READERS: { kind: "facilitators"; names: string[] } = { kind: "facilitators
  * and what a strong answer does, each typed in place through the words slot,
  * and the range said once under them; then, drawn and inert, "Your answer"
  * (one box, or a box per label), the count against the range, when it is
- * due, "Send my answer" and who reads it. How people answer, the boxes, the
- * range, its Due and its minutes are set in its panel
- * (`panels/writtenAnswer.tsx`); nothing in the drawn boxes can be typed,
- * saved or sent.
+ * due (its section's Due where its section has one, as its panel says, even
+ * before a Save writes it onto the answer), "Send my answer" and who reads
+ * it. How people answer, the boxes, the range, its Due and its minutes are
+ * set in its panel (`panels/writtenAnswer.tsx`); nothing in the drawn boxes
+ * can be typed, saved or sent.
  */
 export default function WrittenAnswerKind({ block, ctx }: KindProps<WrittenAnswerBlock>) {
   const rangeLine = rangeLineWords(block.words);
@@ -86,7 +88,7 @@ export default function WrittenAnswerKind({ block, ctx }: KindProps<WrittenAnswe
           <p className={own.count}>{wordCountAgainstWords(0, block.words)}</p>
         </div>
         <p className={own.line}>
-          {dueLineWords(block.due, null, { todayKey: "", dayBeforeTime: null, first: false })} {readersFeedbackWords(READERS)}
+          {dueLineWords(answerDueOf(ctx.blocks, block).due, null, { todayKey: "", dayBeforeTime: null, first: false })} {readersFeedbackWords(READERS)}
         </p>
         <div className={own.sendBlock}>
           <div className={own.sendRow}>

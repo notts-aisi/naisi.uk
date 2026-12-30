@@ -12,10 +12,7 @@ import type { KindFields, KindProps } from "./types";
 export const FIELDS: KindFields<LinkBoxBlock> = {
   label: { place: "page", why: "typed in place where a participant reads it, over the box" },
   hint: { place: "page", why: "the line under the label, typed in place where a participant reads it" },
-  driveOnly: {
-    place: "not settable yet",
-    why: "its switch waits for the editor's field guard to use a switch, which it cannot yet; shown on the page under the box while it is on",
-  },
+  driveOnly: { place: "panel", why: "the switch “Google Drive or Docs only” in the panel; shown on the page under the box while it is on" },
   minutes: { place: "panel", why: "a whole number in the panel, or none (null)" },
 };
 
@@ -25,8 +22,9 @@ export const FIELDS: KindFields<LinkBoxBlock> = {
  * classes): its label and the line under it, each typed in place where the
  * participant reads them, then the box ("Paste a link"), the line about
  * Google Drive or Docs while only those are taken, and who reads it, drawn
- * and inert: nothing in it can be typed or sent. Its minutes are in its
- * panel (`panels/linkBox.tsx`).
+ * and inert: nothing in it can be typed or sent. Its minutes and whether
+ * only Google Drive or Docs is taken are set in its panel
+ * (`panels/linkBox.tsx`).
  */
 export default function LinkBoxKind({ block, ctx }: KindProps<LinkBoxBlock>) {
   return (

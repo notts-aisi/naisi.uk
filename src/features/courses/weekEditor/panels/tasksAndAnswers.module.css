@@ -1,7 +1,8 @@
 /* The forms of a task, a link box and a written answer in the editor's panel
    (panels/task.tsx, linkBox.tsx, writtenAnswer.tsx). Every colour, space and
-   radius from the theme's tokens; every control 44px tall on a phone (the
-   last block). */
+   radius from the theme's tokens. Every control is the kit's (Input, Button,
+   Switch, the choice), each at least 44px tall on a phone by its own sheet;
+   the last block here only stacks the two words fields. */
 
 .fields {
   display: flex;
@@ -13,13 +14,22 @@
 .range {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 .pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-3);
   align-items: start;
+}
+
+/* What is said under both fields: one status region, always drawn, spaced only when it says something. */
+.said {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.said:not(:empty) {
+  margin-top: var(--space-2);
 }
 
 /* A number of words: a number, not a sentence. */

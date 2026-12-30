@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { ChoiceOfFew, PanelHint, PanelPart } from "@/components/ui/EditorParts";
 import { Field, Input } from "@/components/ui/Input";
+import Switch from "@/components/ui/Switch";
 import { TASK_CLOSES, closesWithAnswer, closesWithLink, type TaskBlock, type TaskCloses } from "@/lib/courses/weekBlocks/model";
 import {
   ASKS_NOTHING,
@@ -30,15 +31,19 @@ export const HAS_FORM = true;
 /**
  * THE PANEL FOR A CHOSEN TASK (its title and what to do are typed on the
  * page): its minutes; what closes it, one of four; with a link, the label on
- * its link box; with a short answer, its question and "Fewest words" and
- * "Most words", either left empty.
+ * its link box and the switch "Google Drive or Docs only"; with a short
+ * answer, its question and "Fewest words" and "Most words", either left
+ * empty.
  *
  * Closed another way, a part it no longer asks for is emptied (a task keeps
- * none), and comes back as it was if it is asked for again, typed or stored.
- * On a task people have left a link or a short answer in, a line under the
- * choice says the Save asks first once it no longer asks for what they left
- * (the Save's one question; what they left is kept). Whether only a Google
- * Drive or Docs link is taken is not set here yet.
+ * none), and comes back as it was if it is asked for again, typed or stored;
+ * the switch is left as it is. On a task people have left a link or a short
+ * answer in (the page's counts, people never named):
+ *  - a line under the choice says the Save asks first once it no longer asks
+ *    for what they left (the Save's one question; what they left is kept);
+ *  - a line under the label and under the question says, before either is
+ *    changed, that what they left stays and sits under the new words.
+ *    Nothing is refused and nothing more is stored.
  */
 export default function TaskPanel({ block, stored, setBlock, readOnly, counts, limits }: PanelProps<TaskBlock>) {
   const id = useId();
@@ -83,6 +88,8 @@ export default function TaskPanel({ block, stored, setBlock, readOnly, counts, l
               <Field id={`${id}-link`} label={TASK_WORDS.linkLabel}>
                 <Input id={`${id}-link`} value={block.linkLabel} maxLength={limits.taskLinkLabel} readOnly={readOnly} onChange={(event) => set({ ...block, linkLabel: event.target.value })} />
               </Field>
+              {counts.answers > 0 && <PanelHint>{TASK_WORDS.labelReworded(counts.answers)}</PanelHint>}
+              <Switch id={`${id}-drive`} checked={block.driveOnly} label={TASK_WORDS.driveOnly} disabled={readOnly} onChange={(driveOnly) => set({ ...block, driveOnly })} />
             </div>
           )}
           {closesWithAnswer(block.closes) && (
@@ -90,6 +97,7 @@ export default function TaskPanel({ block, stored, setBlock, readOnly, counts, l
               <Field id={`${id}-question`} label={TASK_WORDS.question}>
                 <Input id={`${id}-question`} value={block.question} maxLength={limits.taskQuestion} readOnly={readOnly} onChange={(event) => set({ ...block, question: event.target.value })} />
               </Field>
+              {counts.answers > 0 && <PanelHint>{TASK_WORDS.questionReworded(counts.answers)}</PanelHint>}
               <WordRangeFields
                 id={`${id}-words`}
                 blockId={block.id}

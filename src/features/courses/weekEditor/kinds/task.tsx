@@ -22,10 +22,7 @@ export const FIELDS: KindFields<TaskBlock> = {
   question: { place: "panel", why: "the question for its short answer, typed in the panel while it asks for one" },
   answerWords: { place: "panel", why: "Most words, a whole number in the panel, or empty for no most (null)" },
   answerFewest: { place: "panel", why: "Fewest words, a whole number in the panel, or empty for no fewest (no key)" },
-  driveOnly: {
-    place: "not settable yet",
-    why: "its switch waits for the editor's field guard to use a switch, which it cannot yet; shown on the page under the link box while it is on",
-  },
+  driveOnly: { place: "panel", why: "the switch “Google Drive or Docs only” in the panel, beside its link box’s label while it asks for a link; shown on the page under the link box while it is on" },
   minutes: { place: "panel", why: "a whole number in the panel, or none (null)" },
 };
 
@@ -38,9 +35,10 @@ export const FIELDS: KindFields<TaskBlock> = {
  * inert: the link box with its label ("Paste a link") and the line about
  * Google Drive or Docs while only those are taken, the short answer with its
  * question and its range, "Finish the task" with what to add first, and who
- * reads it. What closes it, the link box's label, the question and the words
- * are set in its panel (`panels/task.tsx`); nothing in the drawn boxes can be
- * typed, pressed or sent.
+ * reads it. What closes it, the link box's label, whether only Google Drive
+ * or Docs is taken, the question and the words are set in its panel
+ * (`panels/task.tsx`); nothing in the drawn boxes can be typed, pressed or
+ * sent.
  */
 export default function TaskKind({ block, ctx }: KindProps<TaskBlock>) {
   const wantsLink = closesWithLink(block.closes);

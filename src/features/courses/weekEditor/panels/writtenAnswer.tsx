@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { ChoiceOfFewWithOff } from "@/components/ui/EditorChoice";
+import { afterTheDraw, announce } from "@/components/ui/EditorMenu";
 import { ChoiceOfFew, FieldWithWord, NearLimit, PanelHint, PanelPart, SetElsewhere } from "@/components/ui/EditorParts";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { Field, Input } from "@/components/ui/Input";
@@ -46,6 +47,11 @@ export const HAS_FORM = true;
  * THE PANEL FOR A CHOSEN WRITTEN ANSWER (its question and what a strong
  * answer does are typed on the page):
  *
+ *  - ON AN ANSWER PEOPLE HAVE WRITTEN IN (the page's counts, people never
+ *    named), a line at the top, before anything is changed: its question is
+ *    typed on the page, and rewording it keeps their words, which then sit
+ *    under the new question. Over the labelled boxes, the same for a box's
+ *    label. Nothing is refused and nothing more is stored.
  *  - PEOPLE ANSWER IN one box or in labelled boxes. Once anybody has written
  *    in it (the page's counts), the other way is off, with the Save's own
  *    sentence: their words fit the way it was asked, and the Save refuses
@@ -55,8 +61,11 @@ export const HAS_FORM = true;
  *    labelled boxes, no range, and the boxes as a list: each its label and
  *    the line under it, moved up or down, taken out (never the last: one box
  *    is the other choice), and "Add a box" up to the model's most, the count
- *    said when it is near. A box taken out of an answer people have written
- *    in is asked about at Save, which keeps their words.
+ *    said when it is near. Each of Add, a move and Remove is said to a screen
+ *    reader and leaves the focus in the list (the new box's label; the press
+ *    that moved, or the other way once it is off at an end; the label of the
+ *    box before the one taken out). A box taken out of an answer people have
+ *    written in is asked about at Save, which keeps their words.
  *  - DUE: set on its section where the section has a Due of its own (words
  *    and a lock), otherwise its own choice of three; once anybody has sent
  *    it, words and a lock, as the Save refuses a change.
@@ -83,6 +92,7 @@ export default function WrittenAnswerPanel({ block, blocks, stored, setBlock, re
     <>
       <PanelPart>
         <div className={styles.fields}>
+          {counts.answers > 0 && <PanelHint>{WRITTEN_ANSWER_WORDS.questionReworded(counts.answers)}</PanelHint>}
           <ChoiceOfFewWithOff<AnswerShape>
             label={WRITTEN_ANSWER_WORDS.answerIn}
             options={[
@@ -106,6 +116,7 @@ export default function WrittenAnswerPanel({ block, blocks, stored, setBlock, re
           ) : (
             <>
               <PanelHint>{WRITTEN_ANSWER_WORDS.noRangeInBoxes}</PanelHint>
+              {counts.answers > 0 && <PanelHint>{WRITTEN_ANSWER_WORDS.boxLabelReworded(counts.answers)}</PanelHint>}
               <AnswerBoxes id={`${id}-boxes`} block={block} set={set} readOnly={readOnly} max={limits.maxAnswerBoxes} limits={limits} />
             </>
           )}
@@ -149,6 +160,39 @@ function AnswerBoxes({
 }) {
   const count = block.boxes.length;
   const full = count >= max;
+  const labelId = (boxId: string) => `${id}-${boxId}-label`;
+  const moveId = (boxId: string, by: -1 | 1) => `${id}-${boxId}-${by < 0 ? "up" : "down"}`;
+  // Once the page has drawn the list again: the focus where the press leaves it, and what changed said.
+  const afterwards = (focusId: string, said: string) =>
+    afterTheDraw(() => {
+      document.getElementById(focusId)?.focus();
+      announce(said);
+    });
+  const add = () => {
+    const next = withBoxAdded(block, max);
+    if (next === block) return;
+    set(next);
+    afterwards(labelId(next.boxes[next.boxes.length - 1].id), WRITTEN_ANSWER_WORDS.boxAdded(next.boxes.length));
+  };
+  const move = (boxId: string, by: -1 | 1) => {
+    const next = withBoxMoved(block, boxId, by);
+    if (next === block) return;
+    const at = next.boxes.findIndex((box) => box.id === boxId);
+    // The press stays with its box; one now off at the first or the last place hands the focus to the other way.
+    const stillOn = by < 0 ? at > 0 : at < next.boxes.length - 1;
+    const other: -1 | 1 = by < 0 ? 1 : -1;
+    set(next);
+    afterwards(moveId(boxId, stillOn ? by : other), WRITTEN_ANSWER_WORDS.boxMoved(at + 1, next.boxes.length));
+  };
+  const takeOut = (boxId: string) => {
+    const at = block.boxes.findIndex((box) => box.id === boxId);
+    const next = withBoxRemoved(block, boxId);
+    if (next === block) return;
+    // The box before it, or for the first, the box now first: never the last box, so one is always left.
+    const near = next.boxes[Math.max(0, at - 1)];
+    set(next);
+    afterwards(labelId(near.id), WRITTEN_ANSWER_WORDS.boxRemoved(at + 1, next.boxes.length));
+  };
   return (
     <>
       <ol className={styles.boxes}>
@@ -156,9 +200,9 @@ function AnswerBoxes({
           <li key={box.id}>
             <fieldset className={styles.box}>
               <legend className={styles.boxName}>{WRITTEN_ANSWER_WORDS.box(index + 1)}</legend>
-              <Field id={`${id}-${box.id}-label`} label={WRITTEN_ANSWER_WORDS.boxLabel}>
+              <Field id={labelId(box.id)} label={WRITTEN_ANSWER_WORDS.boxLabel}>
                 <Input
-                  id={`${id}-${box.id}-label`}
+                  id={labelId(box.id)}
                   value={box.label}
                   maxLength={limits.answerBoxLabel}
                   readOnly={readOnly}
@@ -175,14 +219,14 @@ function AnswerBoxes({
                 />
               </Field>
               <div className={styles.boxTools}>
-                <HydratedUiButton type="button" variant="secondary" size="md" disabled={readOnly || index === 0} onClick={() => set(withBoxMoved(block, box.id, -1))}>
+                <HydratedUiButton id={moveId(box.id, -1)} type="button" variant="secondary" size="md" disabled={readOnly || index === 0} onClick={() => move(box.id, -1)}>
                   {WRITTEN_ANSWER_WORDS.moveUp}
                 </HydratedUiButton>
-                <HydratedUiButton type="button" variant="secondary" size="md" disabled={readOnly || index === count - 1} onClick={() => set(withBoxMoved(block, box.id, 1))}>
+                <HydratedUiButton id={moveId(box.id, 1)} type="button" variant="secondary" size="md" disabled={readOnly || index === count - 1} onClick={() => move(box.id, 1)}>
                   {WRITTEN_ANSWER_WORDS.moveDown}
                 </HydratedUiButton>
                 {count > 1 && (
-                  <HydratedUiButton type="button" variant="secondary" size="md" disabled={readOnly} onClick={() => set(withBoxRemoved(block, box.id))}>
+                  <HydratedUiButton type="button" variant="secondary" size="md" disabled={readOnly} onClick={() => takeOut(box.id)}>
                     {WRITTEN_ANSWER_WORDS.remove}
                   </HydratedUiButton>
                 )}
@@ -194,7 +238,7 @@ function AnswerBoxes({
       {boxWithoutLabel(block) && <PanelHint>{WRITTEN_ANSWER_WORDS.boxNeedsLabel}</PanelHint>}
       <div className={styles.add}>
         {count >= max - NEAR_LIMIT_WITHIN && <NearLimit words={WRITTEN_ANSWER_WORDS.boxesNear(count, max)} />}
-        <HydratedUiButton type="button" variant="secondary" size="md" disabled={readOnly || full} onClick={() => set(withBoxAdded(block, max))}>
+        <HydratedUiButton type="button" variant="secondary" size="md" disabled={readOnly || full} onClick={add}>
           {WRITTEN_ANSWER_WORDS.addBox}
         </HydratedUiButton>
       </div>
@@ -242,7 +286,9 @@ function AnswerDue({
  * Anything else typed is not taken: the field keeps what it had and says
  * why. A fewest over the most is taken as typed and said under both (the
  * Save refuses it until it is put right), so lowering the most a digit at a
- * time never sticks.
+ * time never sticks. Both lines sit in one status region under the pair,
+ * always drawn and named by both fields as their description, so a screen
+ * reader hears a refused keystroke and a range the wrong way round.
  */
 export function WordRangeFields({
   id,
@@ -262,12 +308,13 @@ export function WordRangeFields({
   readOnly: boolean;
   onRange: (fewest: number | null, most: number | null) => void;
 }) {
-  const [refused, setRefused] = useState<{ blockId: string; end: "fewest" | "most" } | null>(null);
-  const said = (end: "fewest" | "most") => (refused?.blockId === blockId && refused.end === end ? WORD_RANGE_WORDS.refused(cap) : null);
+  // Which block's fields last refused what was typed: what they say belongs to that block alone.
+  const [refused, setRefused] = useState<string | null>(null);
+  const saidId = `${id}-said`;
   const typed = (end: "fewest" | "most", text: string) => {
     const read = wordsTyped(text, cap);
     if (read === "refused") {
-      setRefused({ blockId, end });
+      setRefused(blockId);
       return;
     }
     setRefused(null);
@@ -277,14 +324,34 @@ export function WordRangeFields({
   return (
     <div className={styles.range}>
       <div className={styles.pair}>
-        <FieldWithWord id={`${id}-fewest`} label={WORD_RANGE_WORDS.fewest} word={WORD_RANGE_WORDS.words} hint={said("fewest")}>
-          <Input id={`${id}-fewest`} className={styles.number} inputMode="numeric" value={wordsShown(fewest)} readOnly={readOnly} onChange={(event) => typed("fewest", event.target.value)} />
+        <FieldWithWord id={`${id}-fewest`} label={WORD_RANGE_WORDS.fewest} word={WORD_RANGE_WORDS.words}>
+          <Input
+            id={`${id}-fewest`}
+            className={styles.number}
+            inputMode="numeric"
+            value={wordsShown(fewest)}
+            readOnly={readOnly}
+            aria-describedby={saidId}
+            onChange={(event) => typed("fewest", event.target.value)}
+          />
         </FieldWithWord>
-        <FieldWithWord id={`${id}-most`} label={WORD_RANGE_WORDS.most} word={WORD_RANGE_WORDS.words} hint={said("most")}>
-          <Input id={`${id}-most`} className={styles.number} inputMode="numeric" value={wordsShown(most)} readOnly={readOnly} onChange={(event) => typed("most", event.target.value)} />
+        <FieldWithWord id={`${id}-most`} label={WORD_RANGE_WORDS.most} word={WORD_RANGE_WORDS.words}>
+          <Input
+            id={`${id}-most`}
+            className={styles.number}
+            inputMode="numeric"
+            value={wordsShown(most)}
+            readOnly={readOnly}
+            aria-describedby={saidId}
+            onChange={(event) => typed("most", event.target.value)}
+          />
         </FieldWithWord>
       </div>
-      {fewestOverMost(fewest, most, cap) && <NearLimit words={WORD_RANGE_WORDS.backwards} />}
+      {/* Always drawn, so a screen reader hears each line the moment it is put in. */}
+      <div id={saidId} role="status" className={styles.said}>
+        {refused === blockId && <PanelHint>{WORD_RANGE_WORDS.refused(cap)}</PanelHint>}
+        {fewestOverMost(fewest, most, cap) && <NearLimit words={WORD_RANGE_WORDS.backwards} />}
+      </div>
     </div>
   );
 }
