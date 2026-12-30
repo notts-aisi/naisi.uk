@@ -385,6 +385,29 @@ describe("5. Finish waits for every line, and writes the lines that count as set
     assert.equal(doc.records.mo, "present");
   });
 
+  test("a register stored as neither kind whose every line counts as set is finished as an intake's, and stores its kind", async () => {
+    at(MONDAY);
+    // Both said on the site they are joining online; nobody has saved a line.
+    world.db.seed(W1, { runId: SPRING, groupId: TUESDAYS, weekNumber: 1, occurrence: 1, onlineSaid: { mo: MONDAY, gwen: MONDAY } });
+    at(WEDNESDAY);
+    const got = await getRegister("fern");
+    assert.deepEqual(got.body.shape, { w01: 2 }, "the register reads as an intake's, every line set");
+    const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(finished.status, 200, JSON.stringify(finished.body));
+    await settle();
+    const doc = read(W1);
+    assert.deepEqual([doc.shape, doc.records, doc.online], [2, { mo: "present", gwen: "present" }, { mo: true, gwen: true }]);
+    assert.ok(doc.pushedAt);
+  });
+
+  test("a register stored as neither kind with a line still to set is refused as one", async () => {
+    world.db.seed(W1, { runId: SPRING, groupId: TUESDAYS, weekNumber: 1, occurrence: 1, onlineSaid: { mo: MONDAY } });
+    at(WEDNESDAY);
+    const waiting = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.deepEqual([waiting.status, waiting.body.error], [409, "1 line to set."]);
+    assert.equal(read(W1).shape, undefined, "nothing was written");
+  });
+
   test("a Finish refused for lines to set uses up none of the presses an hour allows", async () => {
     at(DURING_TUESDAY);
     await tap("fern", "mo", "here", null);

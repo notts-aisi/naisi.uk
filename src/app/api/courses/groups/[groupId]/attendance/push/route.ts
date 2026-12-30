@@ -29,7 +29,9 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 import { FACILITATOR_RECORD, attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
-import { INTAKE_REGISTER_SHAPE, ONLINE, SET_BY, type CourseAttendanceDoc, type FacilitatorPresence } from "@/lib/firestore/courseAttendance";
+import { HELD_ONLINE_FOR_ALL, INTAKE_REGISTER_SHAPE, ONLINE, SET_BY, SHAPE, registerIsTaken, type CourseAttendanceDoc, type FacilitatorPresence } from "@/lib/firestore/courseAttendance";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
 import { loadRegisterMembers, type RegisterRoster } from "@/lib/courses/registerAccess";
 import { setterHow } from "@/lib/courses/registerCover/model";
 import { linesAtFinish, runningUids, rowsDueIn, type PressedLine } from "@/lib/courses/registerLine/reading";
@@ -223,7 +225,12 @@ class LinesToSetError extends Error {
   }
 }
 
-/** What Finish still waits for on a register of an intake's course, and the counted lines it writes, among the presser's rows (`linesAtFinish`). */
+/**
+ * What Finish still waits for on a register of an intake's course, and the
+ * counted lines it writes, among the presser's rows (`linesAtFinish`).
+ * `startsOnline`: a register Finish is the first save of, which that save
+ * switches to held online for everybody, as the line route's first save does.
+ */
 function finishOf(
   roster: Pick<RegisterRoster, "members" | "dueHere">,
   weekNumber: number,
@@ -231,10 +238,11 @@ function finishOf(
   stored: Pick<CourseAttendanceDoc, "records" | "online" | "excusedInAdvance" | "onlineSaid" | "cover" | "heldOnlineForAll"> & {
     facilitatorRecord: Readonly<Record<string, Pick<FacilitatorPresence, "state">>>;
   },
+  startsOnline = false,
 ): ReturnType<typeof linesAtFinish> {
   const due = rowsDueIn(roster.members, weekNumber, roster.dueHere);
   const running = runningUids({ rows: due.map((row) => row.uid), facilitatorUids: group.facilitatorUids, facilitatorRecord: stored.facilitatorRecord, cover: stored.cover });
-  return linesAtFinish({ rows: roster.members, weekNumber, dueHere: roster.dueHere, register: stored, running, heldOnlineForAll: stored.heldOnlineForAll !== null });
+  return linesAtFinish({ rows: roster.members, weekNumber, dueHere: roster.dueHere, register: stored, running, heldOnlineForAll: stored.heldOnlineForAll !== null || startsOnline });
 }
 
 /**
@@ -524,7 +532,26 @@ export async function POST(
   // due at the session is set, and writes the lines that count as set with
   // no mark (`linesAtFinish`); its rows are the presser's, as the register
   // draws them. Every other register is finished exactly as before.
-  const intakeShape = preData.shape === INTAKE_REGISTER_SHAPE;
+  // A register on a course an intake names that is stored as neither kind
+  // yet (nothing taken on it the older way) is finished as an intake's, as
+  // the register's GET reads it: whether an intake names the run is asked,
+  // never the stored shape alone. Finish is then its first save, and stores
+  // the shape (and held online for everybody where the line route's first
+  // save would switch it on).
+  let firstSaveOnIntake = false;
+  let startsOnline = false;
+  if (!preData.pushedAt && preData.shape !== INTAKE_REGISTER_SHAPE && !registerIsTaken(preData)) {
+    try {
+      const intake = await intakeNamingRun(db, runId);
+      if (intake) {
+        firstSaveOnIntake = true;
+        startsOnline = (await intakeHoldsSessionsOnline(db, intake)) || sessionHeldOnline(group, session);
+      }
+    } catch (err) {
+      console.error("[courses push] could not read which intake names the run", runId, err instanceof Error ? err.message : String(err));
+    }
+  }
+  const intakeShape = preData.shape === INTAKE_REGISTER_SHAPE || firstSaveOnIntake;
   const rowsOfPresser = () => loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role });
   let lineRows: Pick<RegisterRoster, "members" | "dueHere"> | null = intakeShape && !preData.pushedAt ? await rowsOfPresser() : null;
   // Lines still to set, and an intake's register with nothing set or
@@ -543,7 +570,7 @@ export async function POST(
   });
   const preFinish =
     lineRows && preData.held !== false
-      ? finishOf(lineRows, session.weekNumber, group, { ...preStored, facilitatorRecord: { ...preStored.facilitatorRecord, ...prePresence } })
+      ? finishOf(lineRows, session.weekNumber, group, { ...preStored, facilitatorRecord: { ...preStored.facilitatorRecord, ...prePresence } }, firstSaveOnIntake && startsOnline)
       : null;
   if (!preData.pushedAt && preFinish && preFinish.unset.length > 0) {
     return NextResponse.json({ error: linesToSetWords(preFinish.unset.length) }, { status: 409 });
@@ -613,12 +640,15 @@ export async function POST(
         endsAt: sessionInstants(session).endsAt,
       });
       let counted = new Map<string, PressedLine>();
-      if (stored.shape === INTAKE_REGISTER_SHAPE && data.held !== false) {
+      // Still stored as neither kind, and still nothing taken the older way: this Finish is its first save.
+      const firstSave = firstSaveOnIntake && stored.shape !== INTAKE_REGISTER_SHAPE && !registerIsTaken(data);
+      const heldFirst = firstSave && startsOnline && stored.heldOnlineForAll === null;
+      if ((stored.shape === INTAKE_REGISTER_SHAPE || firstSave) && data.held !== false) {
         // Stored as an intake's since the pre-read: the presser's rows, read now.
         lineRows ??= await rowsOfPresser();
         // Running it is asked of the record as Finish leaves it: a facilitator
         // Finish records as not there is not counted as here.
-        const finish = finishOf(lineRows, session.weekNumber, group, { ...stored, facilitatorRecord: { ...stored.facilitatorRecord, ...presence } });
+        const finish = finishOf(lineRows, session.weekNumber, group, { ...stored, facilitatorRecord: { ...stored.facilitatorRecord, ...presence } }, heldFirst);
         if (finish.unset.length > 0) throw new LinesToSetError(finish.unset.length);
         counted = finish.counted;
       }
@@ -668,6 +698,9 @@ export async function POST(
           pushedByUid: actor.uid,
           updatedAt: FieldValue.serverTimestamp(),
           ...(Object.keys(presenceWrites).length > 0 ? { [FACILITATOR_RECORD]: presenceWrites } : {}),
+          // Finish as an intake's register's first save stores its kind, as the line route's first save does.
+          ...(firstSave ? { [SHAPE]: INTAKE_REGISTER_SHAPE } : {}),
+          ...(heldFirst ? { [HELD_ONLINE_FOR_ALL]: { byUid: actor.uid, at: now } } : {}),
           // The lines Finish counted as set with no mark, written as what they count as.
           ...(counted.size > 0
             ? {
