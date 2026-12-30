@@ -103,11 +103,11 @@ export function pasteExtension() {
     addProseMirrorPlugins() {
       let plain = false;
       return [
-        new Plugin({
+        new Plugin<EditorDoc | null>({
           key: PASTE_KEY,
           state: {
-            init: () => null,
-            apply(tr, redoTo) {
+            init: (): EditorDoc | null => null,
+            apply(tr, redoTo: EditorDoc | null): EditorDoc | null {
               const told = tr.getMeta(PASTE_KEY) as EditorDoc | undefined;
               if (told !== undefined) return told;
               return tr.docChanged && !isHistoryTransaction(tr) ? null : redoTo;
