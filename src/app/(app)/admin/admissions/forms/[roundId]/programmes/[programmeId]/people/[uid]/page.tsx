@@ -76,7 +76,10 @@ export default async function TeamPersonPage({ params }: { params: Promise<{ rou
   }
   // An intake's person: on a phone the top of the page is their panel, drawn as a page, with "More" at its foot.
   const tab = (await termIsPerCourse(db, roundId)) ? await loadHubPeopleTab(db, user, roundId, programmeId) : null;
-  const panel = tab && tab.status === "ok" && "list" in tab ? await loadPersonPanel(db, user, roundId, programmeId, uid, tab, outcome.view) : null;
+  const panel =
+    tab && tab.status === "ok" && tab.list && tab.everybody
+      ? await loadPersonPanel(db, user, roundId, programmeId, uid, { view: tab.view, list: tab.list, everybody: tab.everybody }, outcome.view)
+      : null;
   const roles = panel ? await loadRoleChoices(db, user, roundId, programmeId) : null;
   return (
     <ApplicationsRoot className={shared.page}>

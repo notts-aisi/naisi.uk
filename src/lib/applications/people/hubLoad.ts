@@ -70,6 +70,11 @@ export async function loadHubProgrammePeople(
   return { status: "ok", view: outcome.view };
 }
 
+/** The People tab's answer: an intake's carries its list and the list of everybody; a combined form's carries neither. */
+export type PeopleTabOutcome =
+  | Exclude<PeopleOutcome, { status: "ok" }>
+  | { status: "ok"; view: PeopleView; list: IntakeListView | null; everybody: EverybodyView | null };
+
 /**
  * THE PEOPLE TAB'S OWN READ, the same gate and the same reads as
  * `loadHubProgrammePeople`, answering an intake with its list of everybody on
@@ -87,12 +92,15 @@ export async function loadHubPeopleTab(
   roundId: string,
   programmeId: string,
   now: Date = new Date(),
-): Promise<PeopleOutcome | { status: "ok"; view: PeopleView; list: IntakeListView; everybody: EverybodyView }> {
+): Promise<PeopleTabOutcome> {
   if (!isId(roundId) || !isId(programmeId)) return { status: "none" };
   const term = await loadTermForHub(db, roundId);
   if (!term) return { status: "none" };
-  // A programme on a combined form: the tab's own loader, read as it always was.
-  if (!isPerCourseReading(term)) return loadProgrammePeople(db, actor, roundId, programmeId);
+  // A programme on a combined form: the tab's own loader, read as it always was, and no list.
+  if (!isPerCourseReading(term)) {
+    const answer = await loadProgrammePeople(db, actor, roundId, programmeId);
+    return answer.status === "ok" ? { ...answer, list: null, everybody: null } : answer;
+  }
 
   const everybody = await loadEverybodyOnIntake(db, actor, roundId, programmeId, now);
   if (everybody.status === "not-yours") return { status: "not-yours", perCourse: true };

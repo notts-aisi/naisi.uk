@@ -85,7 +85,8 @@ export default async function ProgrammePeoplePage({
   // time" with a tick on each row, which an intake's becomes then too.
   const column = view.viewer === "admin" ? await peopleFlagColumn(db, user, roundId, programmeId) : null;
   const adminFlags = column ? { flags: { forNextTime: column.forNextTime, self: user.uid } } : {};
-  if (!("list" in outcome)) {
+  const { list, everybody } = outcome;
+  if (!list || !everybody) {
     // A programme on a combined form: today's table. One person's row, among the rows the tab has loaded.
     const person = typeof personParam === "string" && view.rows.some((row) => row.uid === personParam) ? personParam : null;
     return <ProgrammePeople key={person ?? ""} view={view} person={person} {...adminFlags} />;
@@ -93,16 +94,16 @@ export default async function ProgrammePeoplePage({
   // An intake: the list of everybody on the course. "Add somebody" for an admin and its lead (its own gate), with the
   // dialog's groups as the placing board says them, and what giving a role needs, which the list's menus use too.
   const adding = await loadAddDialog(db, user, roundId, programmeId);
-  const person = typeof personParam === "string" && outcome.list.rows.some((row) => row.uid === personParam) ? personParam : null;
+  const person = typeof personParam === "string" && list.rows.some((row) => row.uid === personParam) ? personParam : null;
   // The panel of the person `?person=` names, beside the list: read through their page's own loader and gate.
-  const panel = person ? await loadPersonPanel(db, user, roundId, programmeId, person, outcome) : null;
+  const panel = person ? await loadPersonPanel(db, user, roundId, programmeId, person, { view, list, everybody }) : null;
   const peoplePath = `/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/people`;
   return (
     <div className={panel ? layout.withPanel : layout.alone}>
       <IntakePeople
         key={person ?? ""}
         view={view}
-        list={outcome.list}
+        list={list}
         person={person}
         roles={adding?.roles ?? null}
         {...adminFlags}
