@@ -443,6 +443,12 @@ const FILLED = {
   linkBox: (block) => ({ ...block, label: "A link to your notes" }),
   writtenAnswer: (block) => ({ ...block, prompt: [{ type: "p", runs: [{ text: "Why does it matter?" }] }] }),
   text: (block) => ({ ...block, heading: "A heading", body: [{ type: "p", runs: [{ text: "Some words." }] }] }),
+  outcomes: (block) => ({ ...block, items: ["Sort the made-up cards by colour."] }),
+  inTheSession: (block) => ({ ...block, body: [{ type: "p", runs: [{ text: "We compare what each of us found." }] }] }),
+  goFurther: (block) => ({
+    ...block,
+    items: [{ kind: "read", lead: "", title: "A made-up piece", url: "https://example.com/further", by: "", date: "", time: "", compute: "", why: [] }],
+  }),
 };
 
 const EVERY_KIND = Object.keys(KIND_NAMES);
@@ -475,9 +481,10 @@ describe("2. the add menu", () => {
         assert.ok(grouped.every((group) => group.offers.length > 0), "an empty group is not drawn");
       }
     }
-    // The kinds with a shape to start from, every kind given a form: a section offers six, the top a Text alone.
-    assert.deepEqual(moves.offeredKinds("section", () => true), ["source", "reflection", "task", "writtenAnswer", "linkBox", "text"]);
-    assert.deepEqual(moves.offeredKinds("top", () => true), ["text"]);
+    // The kinds with a shape to start from, every kind given a form: a section offers eight, the top four (the
+    // outcomes at the top only; In the session and Go further in both places).
+    assert.deepEqual(moves.offeredKinds("section", () => true), ["source", "reflection", "task", "writtenAnswer", "linkBox", "text", "inTheSession", "goFurther"]);
+    assert.deepEqual(moves.offeredKinds("top", () => true), ["text", "outcomes", "inTheSession", "goFurther"]);
   });
 
   test("every kind the kinds' own list gives a form, wherever it may sit, has a shape to start from", async () => {
@@ -521,11 +528,51 @@ describe("2. the add menu", () => {
     assert.equal(moves.startingBlock("text", "top").role, "section", "never a second Why this week or Before the session");
   });
 
+  test("a kind a week holds once is never offered, at any place, on a week that already holds one, and adding it there is refused; a week without one is offered it where it may sit", () => {
+    let refused = 0;
+    for (const [name, blocks] of WEEKS) {
+      for (const place of moves.addLinePlaces(blocks)) {
+        const where = place.sectionId === null ? "top" : "section";
+        const anyWeek = moves.offeredKinds(where, () => true);
+        const thisWeek = moves.offeredKinds(where, () => true, blocks);
+        for (const type of anyWeek) {
+          // The block it would start as, held to the list of kinds a week holds once (`heldOnce`), never a list of its own.
+          const second = moves.holdsOneAlready(blocks, moves.startingBlock(type, where));
+          assert.equal(thisWeek.includes(type), !second, `${name}: ${type} at ${JSON.stringify(place)}`);
+          assert.deepEqual(moves.addMenuOf(where, () => true, blocks).flatMap((group) => group.offers.map((offer) => offer.type)), thisWeek);
+          if (!second) continue;
+          refused += 1;
+          assert.equal(moves.addBlock(blocks, place, type), null, `${name}: a second ${type} is refused`);
+        }
+        assert.ok(thisWeek.every((type) => anyWeek.includes(type)), "the week only ever takes kinds away");
+      }
+    }
+    assert.ok(refused > 0, "a fixture week holds the outcomes, so the rule is reached");
+    // The outcomes: a week that holds them is offered them nowhere; the same week without them is offered them at
+    // the top; once added, they are not offered again.
+    const withThem = FIXTURES.syntheticWeekBlocks();
+    assert.ok(withThem.some((block) => block.type === "outcomes"));
+    for (const place of moves.addLinePlaces(withThem)) {
+      assert.ok(!moves.offeredKinds(place.sectionId === null ? "top" : "section", () => true, withThem).includes("outcomes"), JSON.stringify(place));
+    }
+    const without = withThem.filter((block) => block.type !== "outcomes");
+    assert.ok(moves.offeredKinds("top", () => true, without).includes("outcomes"));
+    assert.ok(!moves.offeredKinds("section", () => true, without).includes("outcomes"), "still at the top only");
+    const added = moves.addBlock(without, { sectionId: null, index: 0 }, "outcomes");
+    assert.equal(added.blocks[0].type, "outcomes");
+    assert.ok(!moves.offeredKinds("top", () => true, added.blocks).includes("outcomes"), "added once, not offered again");
+    assert.equal(moves.addBlock(added.blocks, { sectionId: null, index: 1 }, "outcomes"), null);
+    // A Text at the top starts as a section of the week's own, which a week holds any number of: still offered
+    // beside its Why this week and its Before the session.
+    assert.ok(withThem.some((block) => block.type === "text" && (block.role === "why" || block.role === "before")));
+    assert.ok(moves.offeredKinds("top", () => true, withThem).includes("text"));
+  });
+
   test("a block added goes exactly where it was asked for, every other block as it was", () => {
     for (const [name, blocks] of WEEKS) {
       for (const place of moves.addLinePlaces(blocks)) {
         const where = place.sectionId === null ? "top" : "section";
-        for (const type of moves.offeredKinds(where, () => true)) {
+        for (const type of moves.offeredKinds(where, () => true, blocks)) {
           const { blocks: next, id } = moves.addBlock(blocks, place, type);
           const found = moves.findBlock(next, id);
           assert.equal(found.sectionId, place.sectionId, `${name}: ${type} at ${JSON.stringify(place)}`);
@@ -722,6 +769,28 @@ describe("3. drawn and pressed", () => {
       const [{ next, select }] = spy.seen.replaced;
       assert.deepEqual(next.map((block) => [block.type, block.role]), [["text", "section"]]);
       assert.equal(next[0].id, select);
+    } finally {
+      restore();
+    }
+  });
+
+  test("the add line asks about its own week: at the top of a week that holds the outcomes they are not offered; a week without them is", async () => {
+    browser();
+    try {
+      FORMS.clear();
+      for (const type of ["text", "outcomes"]) FORMS.add(type);
+      const withThem = FIXTURES.syntheticWeekBlocks();
+      const holds = await drawn(AddLine, { ...lineProps({ sectionId: null, index: 0, at: "between", blocks: withThem, stored: withThem }), ...spies() });
+      await press(holds, pressOf(holds, named(MOVE_WORDS.addHere)));
+      assert.ok(holds.text().includes("Text"), holds.text());
+      assert.ok(!holds.text().includes(KIND_NAMES.outcomes), "a week holds its outcomes once");
+      const without = withThem.filter((block) => block.type !== "outcomes");
+      const spy = spies();
+      const offers = await drawn(AddLine, { ...lineProps({ sectionId: null, index: 0, at: "between", blocks: without, stored: without }), ...spy });
+      await press(offers, pressOf(offers, named(MOVE_WORDS.addHere)));
+      await press(offers, pressOf(offers, saying(KIND_NAMES.outcomes)));
+      const [{ next, select }] = spy.seen.replaced;
+      assert.deepEqual([next[0].type, next[0].id], ["outcomes", select]);
     } finally {
       restore();
     }

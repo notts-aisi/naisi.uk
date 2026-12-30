@@ -97,6 +97,7 @@ export const STEPS = {
     "a Google Doc's words pasted into a text make each of its headings a text of its own and say under the words what was kept and left out; Ctrl or Cmd+Z straight after takes the whole paste back with nothing stored and a redo brings none of it back, the line's Undo does the same, and a last paste is stored by Save as a week's own words",
     "readings dragged by the keyboard and the mouse land where the line shows and are saved, and one is copied to week 2",
     "the Weeks tab says week 1's sections, its minutes so far and what it lacks, and its Edit opens the editor",
+    "outcomes with two lines put in order and Go further with a piece and its link are saved and seen as a participant",
     "Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
   ],
 };

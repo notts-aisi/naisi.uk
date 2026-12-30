@@ -1,0 +1,26 @@
+/* Go further on the week editor's page (kinds/goFurther.tsx): the member's
+   card, drawn open, so its heading is typed in place where the member's
+   page has the press that opens it. */
+
+/* The member's head is a press that opens the card; here it holds a field, so it is not. */
+.head {
+  cursor: auto;
+}
+
+/* The heading's field takes the room the heading has. */
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Drawn open, as the member's open card turns it. */
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 36rem) {
+  .head {
+    flex-wrap: wrap;
+    padding-block: var(--space-2);
+  }
+}

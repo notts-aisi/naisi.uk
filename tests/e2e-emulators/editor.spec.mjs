@@ -40,7 +40,10 @@
  * saves it there at once, and opens week 2 from the dialog. Then, on a week and
  * a page of its own (the week put back as it found it), the lead opens the
  * Weeks tab, reads week 1's row say its sections, its minutes so far and the
- * one thing it lacks, and opens the editor from its Edit. Last, a step that
+ * one thing it lacks, and opens the editor from its Edit. Then, on a week and a page of its own (the week put back
+ * as it found it), the lead adds the outcomes at the top from the add line, adds two lines from the panel's list,
+ * types them on the page and puts the second first with the keyboard by its handle; adds Go further to a section, a
+ * piece from its panel with its link and title; saves; and sees both as a participant. Last, a step that
  * stands alone (a week and a
  * page of its own, the week put back as it found it): Mark as ready off while
  * the week lacks minutes, then, with its minutes written on the stored week
@@ -98,6 +101,11 @@ const OTHER_EDITOR = `/edit/${RUN.policy}/weeks/w02`;
 /** Week 2 read through the editor's own read, by the dialog Copy to another week opens. */
 const OTHER_READ = `/api/courses/runs/${RUN.policy}/weeks/w02/editor`;
 const OTHER_LOCK = `/api/courses/runs/${RUN.policy}/weeks/w02/lock`;
+/** The outcomes and Go further step's two lines of the outcomes, and its one piece with its link. */
+const LINE_ONE = "Sort the made-up cards by colour";
+const LINE_TWO = "Write one made-up rule of thumb";
+const PIECE = "A made-up piece to go further";
+const PIECE_LINK = "https://example.com/further";
 /** The drag and copy step's two readings: one dragged to another section, one copied to week 2. */
 const TO_MOVE = "A made-up piece to move";
 const TO_COPY = "A made-up piece to copy";
@@ -217,6 +225,15 @@ function dragWeek() {
       },
       { id: "pt-dg2", type: "part", title: "One more made-up piece", time: "", framing: [], blocks: [source("src-dg3", "A made-up piece already there", "https://example.com/there")] },
     ],
+  };
+}
+
+/** A week of one section holding one reading: the step that adds the outcomes and Go further, its own week. */
+function furtherWeek() {
+  return {
+    ...weekOne(),
+    title: "A made-up week to go further in",
+    blocks: [{ id: "pt-gf1", type: "part", title: "One made-up section", time: "", framing: [], blocks: [{ ...source("src-gf1", "A made-up piece to read first", "https://example.com/first"), minutes: 13 }] }],
   };
 }
 
@@ -921,6 +938,76 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[13], async () => {
+      // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      try {
+        await seedDb().doc(WEEK_PATH).set(furtherWeek());
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        await opened;
+        const panel = own.getByRole("complementary", { name: "Settings" });
+        // The outcomes, from the add line before section 1 (the first on the page): at the top, chosen.
+        await own.getByRole("button", { name: "Add a block here", exact: true }).first().click();
+        await own.getByRole("button", { name: /^Outcomes/ }).click();
+        const addLine = panel.getByRole("button", { name: "Add a line", exact: true });
+        await addLine.waitFor({ timeout: WAIT });
+        await addLine.click();
+        await own.getByRole("textbox", { name: "Line 1", exact: true }).fill(LINE_ONE);
+        await addLine.click();
+        await own.getByRole("textbox", { name: "Line 2", exact: true }).fill(LINE_TWO);
+        // The second line put first by the keyboard, by its handle: each key held until the page has done what the
+        // last one asked (the handle pressed while it is picked up; the list's own words, from the drag package's
+        // region for them, for where it would go and where it went).
+        const said = (words) => own.locator('[id^="DndLiveRegion"]').filter({ hasText: words }).waitFor({ state: "attached", timeout: WAIT });
+        const handle = panel.getByRole("button", { name: `Drag ${LINE_TWO}`, exact: true });
+        await handle.focus();
+        await handle.press("Space");
+        await panel.getByRole("button", { name: `Drag ${LINE_TWO}`, exact: true, pressed: true }).waitFor({ timeout: WAIT });
+        // As in the drag step above: the package starts listening for the arrows in a timer of no length queued as
+        // the drag begins, and a key pressed before that timer runs is not heard. A timer of no length queued now runs
+        // after it, so the arrow that follows is heard. This waits on the order of tasks, never a length of time.
+        await own.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        await own.keyboard.press("ArrowUp");
+        await said(`${LINE_TWO} will go to line 1 of 2.`);
+        await own.keyboard.press("Space");
+        await said(`${LINE_TWO} is now line 1 of 2.`);
+        assert.equal(await own.getByRole("textbox", { name: "Line 1", exact: true }).inputValue(), LINE_TWO, "put first on the page too");
+        // Go further, from the foot of section 1, with one piece: its link first, then its title.
+        await own.getByRole("button", { name: "Add to section 1", exact: true }).click();
+        await own.getByRole("button", { name: /^Go further/ }).click();
+        await panel.getByRole("button", { name: "Add a piece", exact: true }).click();
+        const link = panel.getByLabel("Link for this piece", { exact: true });
+        await link.waitFor({ timeout: WAIT });
+        await link.fill(PIECE_LINK);
+        await panel.getByLabel("Title", { exact: true }).fill(PIECE);
+        const before = (await seedDb().doc(WEEK_PATH).get()).data();
+        assert.deepEqual(before.blocks.map((block) => block.type), ["part"], "nothing is stored before Save");
+        await own.getByRole("button", { name: "Save", exact: true }).click();
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await seedDb().doc(WEEK_PATH).get()).data().blocks;
+        assert.equal(stored[0].type, "outcomes", "the outcomes at the top");
+        assert.deepEqual(stored[0].items, [LINE_TWO, LINE_ONE]);
+        const further = stored[1].blocks.at(-1);
+        assert.equal(further.type, "goFurther", "Go further at the foot of section 1");
+        assert.deepEqual([further.items.length, further.items[0].title, further.items[0].url], [1, PIECE, PIECE_LINK]);
+        // The week as a participant reads it, after the Save: both drawn by the member's own page.
+        await own.goto(`${origin}${SEE_AS_WEEK}`, { waitUntil: "domcontentloaded" });
+        await own.locator(`${SECTIONS_NAV}:not([aria-busy="true"])`).waitFor({ timeout: WAIT });
+        await own.getByText("After this week you can", { exact: true }).first().waitFor({ timeout: WAIT });
+        await own.getByText(LINE_TWO, { exact: true }).first().waitFor({ timeout: WAIT });
+        // Go further starts closed for a participant: opened, its piece is its link.
+        await own.getByText("Go further (optional)", { exact: true }).first().click();
+        const pieceLink = own.getByRole("link", { name: PIECE }).first();
+        await pieceLink.waitFor({ timeout: WAIT });
+        assert.equal(await pieceLink.getAttribute("href"), PIECE_LINK);
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
+      }
+    });
+
+    await step(STEPS.editor[14], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.
