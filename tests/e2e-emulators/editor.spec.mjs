@@ -18,7 +18,10 @@
  * title another step typed. Then, on a week and a page of its own (the week
  * put back as it found it), the lead sets a task's Fewest words and a written
  * answer's Most words in their panels, saves, and sees the week as a
- * participant say each range. Last, a step that stands alone (a week and a
+ * participant say each range. Back on the journey's page, the lead types the
+ * week's title, presses See it as, reads the typed title in the week drawn as
+ * a participant sees it, goes back to editing, finds the typing still there
+ * and nothing saved, and types the title back. Last, a step that stands alone (a week and a
  * page of its own, the week put back as it found it): Mark as ready off while
  * the week lacks minutes, then, with its minutes written on the stored week
  * and the page read again, the week marked ready, which publishes it.
@@ -47,6 +50,10 @@ const EDITOR = `/edit/${RUN.policy}/weeks/w01`;
 const LOCK = `/api/courses/runs/${RUN.policy}/weeks/w01/lock`;
 /** The one route that stores Ready, pressed from the top bar. */
 const READY = `/api/courses/runs/${RUN.policy}/weeks/w01/ready`;
+/** The route See it as asks, in the top bar, with the week as typed: it reads and writes nothing. */
+const SEE_AS_TYPED = `/api/courses/runs/${RUN.policy}/weeks/w01/see-as`;
+/** A week title typed and never saved, read in See it as. */
+const SEEN_TYPED = "A week title typed and seen as a participant";
 const WEEK_PATH = `courseRuns/${RUN.policy}/weeks/w01`;
 /** The same week as a participant reads it, seen by its lead. */
 const SEE_AS_WEEK = `/see-as/${RUN.policy}/participant/weeks/1`;
@@ -407,6 +414,28 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[9], async () => {
+      // On the journey's page, which holds the week as it was last saved: a title typed and not saved, seen as a
+      // participant through See it as, then typed back so the page is as it was.
+      const before = (await seedDb().doc(WEEK_PATH).get()).data();
+      const title = page.getByRole("textbox", { name: "The week’s title", exact: true });
+      await title.fill(SEEN_TYPED);
+      await page.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+      const drawn = page.waitForResponse((res) => new URL(res.url()).pathname === SEE_AS_TYPED && res.request().method() === "POST", { timeout: WAIT });
+      await page.getByRole("button", { name: "See it as", exact: true }).click();
+      assert.equal((await drawn).status(), 200, "drawn by its route");
+      const view = page.getByRole("region", { name: "Week 1 as you typed it" });
+      await view.getByText("You’re seeing this as a participant. Nothing you type here is saved.", { exact: true }).waitFor({ timeout: WAIT });
+      await view.getByRole("heading", { level: 1, name: SEEN_TYPED }).waitFor({ timeout: WAIT });
+      await view.getByRole("button", { name: "Back to editing", exact: true }).click();
+      await view.waitFor({ state: "detached", timeout: WAIT });
+      assert.equal(await title.inputValue(), SEEN_TYPED, "the typing is still there");
+      await page.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+      assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), before, "nothing was saved");
+      await title.fill(before.title);
+      await page.getByText("Not saved yet", { exact: true }).waitFor({ state: "detached", timeout: WAIT });
+    });
+
+    await step(STEPS.editor[10], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.
