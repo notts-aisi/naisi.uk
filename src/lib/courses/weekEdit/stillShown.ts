@@ -93,7 +93,7 @@ export const SAVE_STORES: Readonly<Record<string, { read: boolean; why: string }
     read: true,
     why:
       "run, group, person and the In the session block's id: a pair and a laptop, shown only while that block is the week's session in pairs " +
-      "(`pairsAskOf`: its words before you come still pair people)",
+      "(`pairsAskOf`: its switches or words still pair people), and a laptop only while it still asks for laptops",
   },
   courseFeedback: {
     read: false,
@@ -268,10 +268,12 @@ export type HeldWork = {
   taskAnswers: Map<string, People>;
   /** An In the session block's id: the people with a pair recorded on it. */
   pairs: Map<string, People>;
+  /** An In the session block's id: the people recorded on it as bringing a laptop. */
+  laptops: Map<string, People>;
 };
 
 export function emptyHeldWork(): HeldWork {
-  return { byId: new Map(), packs: new Map(), cases: new Map(), boxes: new Map(), oneBox: new Map(), taskLinks: new Map(), taskAnswers: new Map(), pairs: new Map() };
+  return { byId: new Map(), packs: new Map(), cases: new Map(), boxes: new Map(), oneBox: new Map(), taskLinks: new Map(), taskAnswers: new Map(), pairs: new Map(), laptops: new Map() };
 }
 
 /** Add a person under a key. */
@@ -303,9 +305,10 @@ export type LostChange = "removed" | "kind" | "reading" | "items" | "moved" | "s
 /**
  * Which change to how a block is answered: a task that no longer asks for a
  * link, a short answer, or either; a written answer turned into labelled
- * boxes, or into one box; a session that no longer pairs people.
+ * boxes, or into one box; a session that no longer pairs people, or that
+ * still does and no longer asks who is bringing a laptop.
  */
-export type ShapeChange = "link" | "answer" | "linkAndAnswer" | "boxes" | "oneBox" | "pairs";
+export type ShapeChange = "link" | "answer" | "linkAndAnswer" | "boxes" | "oneBox" | "pairs" | "laptops";
 
 /** One block of the week as stored whose people's work a Save would stop showing. */
 export type LostRow = {
@@ -386,8 +389,10 @@ export function lostOnSave(
 ): LostRow[] {
   const nextIds = new Set(weekItems(next).map((item) => item.id));
   const nextById = new Map(allBlocks(next).map((block) => [block.id, block] as const));
-  const pairsBefore = pairsAskOf(stored)?.blockId ?? null;
-  const pairsAfter = pairsAskOf(next)?.blockId ?? null;
+  const askBefore = pairsAskOf(stored);
+  const askAfter = pairsAskOf(next);
+  const pairsBefore = askBefore?.blockId ?? null;
+  const pairsAfter = askAfter?.blockId ?? null;
   const rows: LostRow[] = [];
   for (const block of allBlocks(stored)) {
     const after = nextById.get(block.id);
@@ -469,6 +474,10 @@ export function lostOnSave(
     // 4. A session that no longer pairs people, or whose pairs another session now holds.
     if (block.type === "inTheSession" && pairsBefore === block.id && pairsAfter !== block.id) {
       if (count(reshaped, held.pairs.get(block.id))) shape = "pairs";
+    }
+    // 4. A session still in pairs that no longer asks who is bringing a laptop, where somebody is noted as bringing one.
+    if (block.type === "inTheSession" && pairsBefore === block.id && pairsAfter === block.id && askBefore?.laptops === true && askAfter?.laptops === false) {
+      if (count(reshaped, held.laptops.get(block.id))) shape = "laptops";
     }
     const parts: LostChange[] = [];
     if (gone.size > 0) parts.push("items");

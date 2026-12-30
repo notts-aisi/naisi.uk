@@ -480,7 +480,7 @@ export function firstWords(label: string, max = 50): string {
 export type TakeOutChange = "removed" | "kind" | "reading" | "items" | "moved" | "shape" | "changed";
 
 /** For "shape": what about how a block is answered changes (`ShapeChange` in `stillShown.ts`). */
-export type TakeOutShape = "link" | "answer" | "linkAndAnswer" | "boxes" | "oneBox" | "pairs";
+export type TakeOutShape = "link" | "answer" | "linkAndAnswer" | "boxes" | "oneBox" | "pairs" | "laptops";
 
 export type TakeOutLine = {
   type: BlockType;
@@ -506,6 +506,7 @@ const SHAPE_WORDS: Record<TakeOutShape, string> = {
   boxes: "now in labelled boxes",
   oneBox: "now in one box",
   pairs: "which no longer pairs people",
+  laptops: "which no longer asks who is bringing a laptop",
 };
 
 export const SAVE_WORDS = {

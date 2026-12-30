@@ -508,10 +508,10 @@ async function saveAs(who, confirm = null) {
   return call(who, R.save.PUT, AT, { body: built.body, course: true });
 }
 
-/** The group's pairs for week 1, put in by an admin through the pairs route (Mo and Fern, Fern the group's facilitator). */
-const pairUp = (blockId) =>
+/** The group's pairs for week 1, put in by an admin through the pairs route (Mo and Fern, Fern the group's facilitator, bringing a laptop when `fernLaptop`). */
+const pairUp = (blockId, fernLaptop = false) =>
   call("zach", R.pairs.PUT, { groupId: SPRING_GROUP }, {
-    body: { weekId: "w01", blockId, entries: [{ uid: "mo", pair: 1, laptop: false }, { uid: "fern", pair: 1, laptop: false }] },
+    body: { weekId: "w01", blockId, entries: [{ uid: "mo", pair: 1, laptop: false }, { uid: "fern", pair: 1, laptop: fernLaptop }] },
     course: true,
   });
 const pairRecords = () => world.db.paths().filter((path) => path.startsWith("coursePairs/")).sort().map((path) => [path, world.db.read(path)]);
@@ -566,6 +566,50 @@ describe("4. through the Save", () => {
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.deepEqual(P.pairsAskOf(world.db.read(W1).blocks), { blockId: id, laptops: true });
   });
+
+  test("Bring a laptop switched off where a facilitator has noted one asks first, counting how many, keeps the notes, and on again asks nothing", async () => {
+    w.reset(seed({ blocks: syntheticWeekBlocks().map((b) => (b.type === "inTheSession" ? { ...b, beforeYouCome: PAIRS_WITH_LAPTOPS } : b)) }));
+    const id = storedSession().id;
+    assert.deepEqual(P.pairsAskOf(world.db.read(W1).blocks), { blockId: id, laptops: true }, "the words ask for laptops");
+    // Paired with nobody bringing one: switching it off takes nothing out of view, so the Save asks nothing.
+    assert.equal((await pairUp(id)).status, 200);
+    let r = await panel("tess");
+    await press(r, switchNamed(r, WORDS.laptop));
+    assert.deepEqual(switchesOf(chosen()), [true, false]);
+    let saved = await saveAs("tess");
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    // On again, and Fern noted as bringing one.
+    r = await panel("tess");
+    await press(r, switchNamed(r, WORDS.laptop));
+    assert.equal((await saveAs("tess")).status, 200);
+    assert.equal((await pairUp(id, true)).status, 200);
+    const records = pairRecords();
+    assert.equal(records.filter(([, row]) => row.laptop === true).length, 1);
+
+    // Off where one is noted: the one question, how many and never who, before anything is written.
+    r = await panel("tess");
+    await press(r, switchNamed(r, WORDS.laptop));
+    assert.deepEqual(switchesOf(chosen()), [true, false]);
+    const before = everything();
+    const asked = await saveAs("tess");
+    assert.equal(asked.status, 409, JSON.stringify(asked.body));
+    assert.deepEqual(asked.body.takesOut.map((row) => [row.blockId, row.change, row.people, row.line]), [[id, "shape", 1, "In the session, which no longer asks who is bringing a laptop (1 person)"]]);
+    assert.doesNotMatch(JSON.stringify(asked.body), /fern|Fern Adler/, "never who");
+    assert.equal(everything(), before, "nothing written before the question is answered");
+    saved = await saveAs("tess", asked.body.confirm);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(P.pairsAskOf(world.db.read(W1).blocks), { blockId: id, laptops: false });
+    assert.deepEqual(pairRecords(), records, "the notes are kept");
+
+    // On again: nothing is taken out of view, so nothing is asked, and the same notes are asked for again.
+    r = await panel("tess");
+    await press(r, switchNamed(r, WORDS.laptop));
+    saved = await saveAs("tess");
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(P.pairsAskOf(world.db.read(W1).blocks), { blockId: id, laptops: true });
+    assert.deepEqual(pairRecords(), records);
+    assert.equal(world.mail.length, 0, "nobody is emailed");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -617,7 +661,10 @@ const READS = {
   "features/courses/weekBlocks/BlockWeek.tsx": { reads: ["{ pairs = NO_PAIRS }", "ctx.pairs", "{ pairs }"], why: "the reader's own pairs, handed by the page, not a block" },
   "layout/appNav.ts": { reads: ["FACILITATING_ADDRESSES.pairs"], why: "the pairs page's address, not a block" },
   "lib/courses/pairs/readers.ts": { reads: ["record.laptop", "own.laptop"], why: "stored pair records, not a block; which week asks is pairsAskOf's" },
-  "lib/courses/weekEdit/counts.ts": { reads: ["held.pairs"], why: "pair records held by block id for the Save's question, not a block" },
+  "lib/courses/weekEdit/counts.ts": {
+    reads: ["held.pairs", "row.laptop"],
+    why: "pair records held by block id for the Save's question, and which of them note a laptop, not a block",
+  },
   "lib/courses/weekEdit/stillShown.ts": { reads: ["held.pairs"], why: "pair records held by block id, counted where pairsAskOf stops asking, not a block" },
   "lib/firestore/coursePairs.ts": { reads: ["data.laptop"], why: "a stored pair record, not a block" },
 };

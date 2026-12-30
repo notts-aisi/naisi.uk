@@ -100,6 +100,10 @@ asked only of a session in pairs.
   people are already paired and the Save would stop the week asking for
   pairs, the Save asks its one question first, with the count ("In the
   session, which no longer pairs people (2 people)"); their pairs are kept.
+  The same where "Bring a laptop" goes off on a week still in pairs and
+  facilitators have noted somebody bringing one ("In the session, which no
+  longer asks who is bringing a laptop (1 person)"): how many, never who.
+  The notes are kept, and shown again if it is switched back on.
 - **Read only**, the switches show where they stand and take no press.
 - In the Markdown they travel as marks on In the session's line (see
   `docs/course-weeks.md`, "In the session").

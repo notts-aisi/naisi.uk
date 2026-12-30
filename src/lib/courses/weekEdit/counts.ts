@@ -246,7 +246,8 @@ function hasText(value: unknown): boolean {
  * (`answersOnRemoved`: any progress row, any answers row of the week, any
  * facilitator's note), and beside them what the paste does not read: picks,
  * cases given and ready marks by their block, a written answer's words by
- * its shape, a task's link and short answer, and pairs. Whether a row holds
+ * its shape, a task's link and short answer, and pairs with the laptops noted
+ * on them. Whether a row holds
  * something, never what.
  */
 export function heldWorkOf(rows: HeldRows, weekId: string): HeldWork {
@@ -286,7 +287,9 @@ export function heldWorkOf(rows: HeldRows, weekId: string): HeldWork {
     if (who(row) && typeof row.itemId === "string" && row.itemId) hold(held.byId, row.itemId, who(row));
   }
   for (const row of rows.coursePairs) {
-    if (who(row) && typeof row.blockId === "string" && row.blockId) hold(held.pairs, row.blockId, who(row));
+    if (!who(row) || typeof row.blockId !== "string" || !row.blockId) continue;
+    hold(held.pairs, row.blockId, who(row));
+    if (row.laptop === true) hold(held.laptops, row.blockId, who(row));
   }
   return held;
 }
