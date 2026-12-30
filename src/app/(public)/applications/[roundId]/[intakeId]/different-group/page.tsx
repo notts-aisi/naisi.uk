@@ -88,11 +88,14 @@ export default async function GroupAskPage({ params }: Params) {
     );
   }
 
+  // THE WAY BACK, built here where it is drawn, from this page's own params under a fixed path on this site (the
+  // person's own application page, as `ownApplicationPath` says it): never an address read from anywhere else.
+  const back = `/applications/${encodeURIComponent(roundId)}/${encodeURIComponent(intakeId)}`;
   return (
     <section className={styles.page}>
       <div className="container">
         <header className={styles.hero}>
-          <Link href={page.back} className={askStyles.back}>
+          <Link href={back} className={askStyles.back}>
             {page.fromOffer ? A.BACK_TO_YOUR_OFFER : A.BACK_TO_YOUR_GROUP}
           </Link>
           <p className={styles.courseLine}>
@@ -111,7 +114,7 @@ export default async function GroupAskPage({ params }: Params) {
           // Reached by its address with no other group that meets: one line where the form would be, and the way back.
           <p className={askStyles.asked}>
             {A.NO_OTHER_GROUP}{" "}
-            <Link href={page.back}>{page.fromOffer ? A.BACK_TO_YOUR_OFFER : A.BACK_TO_YOUR_GROUP}</Link>
+            <Link href={back}>{page.fromOffer ? A.BACK_TO_YOUR_OFFER : A.BACK_TO_YOUR_GROUP}</Link>
           </p>
         ) : (
           <GroupAskForm

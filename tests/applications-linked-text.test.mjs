@@ -865,8 +865,8 @@ const BUILT = new Map([
   [
     "src/app/(public)/applications/[roundId]/[intakeId]/different-group/page.tsx",
     {
-      built: ["page.back", "page.back"],
-      from: "the way back to the person's own application page, at the top and beside the line that says the course has no other group to ask for: a path on this site built on the server from the term and course ids (encoded, `ownApplicationPath`) and a fixed path, never from stored text",
+      built: ["back", "back"],
+      from: "the way back to the person's own application page, at the top and beside the line that says the course has no other group to ask for: one path on this site built in the page itself, where both are drawn, from the term and course ids in its own address (encoded) under the fixed /applications/ path, never from stored text or an address made elsewhere",
     },
   ],
   [
