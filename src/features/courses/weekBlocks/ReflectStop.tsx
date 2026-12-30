@@ -15,7 +15,7 @@ import type { WeekDue } from "@/lib/courses/weekWork/model";
 import { savedLineWords } from "@/lib/courses/weekWork/words";
 import { YOU_ANSWERED_AN_EARLIER_WORDING, earlierQuestionWords, type AskedWords } from "@/lib/courses/weekEdit/wordsThen";
 import type { ReflectionBlock, ReflectionPrompt } from "@/lib/courses/weekBlocks/model";
-import { wordRuleOf, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { wordRuleOf, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { countWords } from "@/lib/courses/writtenAnswers/model";
 import { plainCountWords } from "@/lib/courses/writtenAnswerWords";
 import { REFLECTION_MAX_CHARS } from "@/lib/firestore/courseExercises";
@@ -88,7 +88,7 @@ type Props = {
   /** Hands each stored row back to the page, so its counts move as the box saves. */
   onSaved: (row: ExerciseResponseWire) => void;
   /** The course's word rule, from the page's payload; the combined form's when none is given. */
-  wordRule?: WordRule;
+  wordRule?: PageWordRule;
 };
 
 export default function ReflectStop({

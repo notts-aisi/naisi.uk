@@ -6,7 +6,7 @@ import { campusLabel } from "@/lib/courses/campus";
 import { guideLinksOf } from "@/lib/courses/guide/load";
 import type { GuideLinks } from "@/lib/courses/guide/model";
 import { readRunLead } from "@/lib/courses/programmeLead";
-import type { WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import type { PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
 import { slotRangeWords } from "@/lib/courses/sessionChange/words";
@@ -41,8 +41,8 @@ export type SeeAsRun = {
   programme: RunProgramme | null;
   /** Whoever leads the programme or intake that names the run, while they stand, or null. */
   leadFirstName: string | null;
-  /** The course's word rule, as the member's own page reads it (`wordRuleOfRun`; the combined form's on a read that fails). */
-  wordRule: WordRule;
+  /** The course's word rule, as the member's own page reads it (`wordRuleOfRun`; "unread" on a read that fails, so the page blocks nothing and each route decides at the press). */
+  wordRule: PageWordRule;
   shownCrest: ShownCrest;
   guide: GuideLinks | null;
   routes: CourseRoutes | null;
@@ -88,7 +88,7 @@ export async function readSeeAsRun(db: Firestore, runId: string): Promise<SeeAsR
     runCrests(db, [{ id: run.id, courseId: run.courseId }]).catch(() => new Map<string, ShownCrest>()),
     guideLinksOf(db, run.id).catch(() => null),
     facilitatorUids.length ? db.getAll(...facilitatorUids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
-    wordRuleOfRun(db, run.id).catch((): WordRule => "combined"),
+    wordRuleOfRun(db, run.id).catch((): PageWordRule => "unread"),
   ]);
   const course = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null;
   // As the member's own pages name the lead: the programme's, else whoever leads the intake naming the run.

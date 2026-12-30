@@ -91,6 +91,37 @@ const stored = (uid) => world.db.read(answerPath(uid));
 const sendButtonOf = (html) => /<button[^>]*>(?:(?!<\/button>).)*Send my answer(?:(?!<\/button>).)*<\/button>/s.exec(html)?.[0].match(/^<button[^>]*>/)?.[0] ?? "";
 const later = (minutes) => mock.timers.setTime(NOW.getTime() + minutes * 60_000);
 
+/**
+ * `run` while every read of the per-course terms fails, as a store that cannot be reached would: the one read
+ * the course's word rule asks (`wordRuleOfRun`). Every other read answers as before.
+ */
+async function withTermsUnread(run) {
+  const view = world.courseDb;
+  const own = view.collection;
+  const failing = (query) =>
+    new Proxy(query, {
+      get: (target, key) => (key === "get" ? () => Promise.reject(new Error("the terms could not be read")) : Reflect.get(target, key)),
+    });
+  view.collection = (path) => {
+    const collection = own.call(view, path);
+    if (path !== "admissionRounds") return collection;
+    return new Proxy(collection, {
+      get: (target, key) =>
+        key === "where"
+          ? (field, op, value) => {
+              const query = target.where(field, op, value);
+              return field === "formVersion" && value === 3 ? failing(query) : query;
+            }
+          : Reflect.get(target, key),
+    });
+  };
+  try {
+    return await run();
+  } finally {
+    view.collection = own;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 1. Which rule the run takes
 // ---------------------------------------------------------------------------
@@ -418,6 +449,42 @@ describe("5. the week page: the range said once, the count in words, Send by the
     const combined = await w.weekPage("chloe", 3);
     assert.equal(countRow(combined.html), "");
     assert.ok(combined.text.includes("20 of 30 words"));
+  });
+
+  test("a page that could not read the course's rule blocks nothing and shows no rule's refusal; the route decides at the press", async () => {
+    intakesRun();
+    // Over the most: never the combined form's "cut your answer" on a course an intake names.
+    await save("chloe", lamps(300));
+    await saveTask("chloe", lamps(40));
+    const over = await withTermsUnread(() => w.weekPage("chloe", 3));
+    assert.equal(w.ui.overview.wordRule, "unread", "the payload says it could not read the rule");
+    assert.doesNotMatch(sendButtonOf(over.html), /disabled/, "Send is on");
+    assert.ok(!over.text.includes("Cut your written answer"));
+    assert.ok(!over.html.includes('class="countOver"'), "no count in the colour of a refusal");
+    assert.ok(!over.text.includes("The most is"), "nothing stops Finish");
+    assert.ok(!/class="error"[^>]*>40 of 30 words/.test(over.html), "the task's count is not drawn as a refusal");
+    assert.equal((await send("chloe")).status, 200, "the press: over the most sends on an intake's course");
+
+    // Under the fewest: Send and Finish are on, and the routes, which read the rule for themselves, refuse in their own words.
+    later(1);
+    await save("chloe", lamps(50));
+    await saveTask("chloe", lamps(5));
+    const under = await withTermsUnread(() => w.weekPage("chloe", 3));
+    assert.doesNotMatch(sendButtonOf(under.html), /disabled/);
+    assert.ok(!under.text.includes("Write at least"), "no line under Send, no caption under Finish");
+    const refused = await send("chloe");
+    assert.deepEqual([refused.status, refused.body.error], [409, "Your written answer is 50 words. Write at least 100 to send it."]);
+    const unfinished = await finish("chloe");
+    assert.deepEqual([unfinished.status, unfinished.body.error], [409, "Your short answer is 5 words. Write at least 10 to finish the task."]);
+
+    // See it as: the same "unread", from its own read.
+    world.course = true;
+    try {
+      const seeAs = await withTermsUnread(() => readSeeAsRun(world.courseDb, RUN.agi));
+      assert.equal(seeAs.wordRule, "unread");
+    } finally {
+      world.course = false;
+    }
   });
 });
 

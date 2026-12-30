@@ -21,12 +21,18 @@ import type { TaskBlock, WordRange } from "./model";
  *
  * Which rule a course takes is asked of one function on the server
  * (`wordRuleOfRun`), which the week page's payload carries; a page given no
- * rule draws the combined one.
+ * rule (an older payload) draws the combined one. Where the payload's read of
+ * the rule failed it says "unread" (`PageWordRule`): the page then blocks
+ * nothing and shows no rule's refusal, and the route, which reads the rule
+ * for itself at the press, decides and says its own sentence.
  *
  * Pure: the same functions run on the server, in the browser and in a test.
  */
 
 export type WordRule = "intake" | "combined";
+
+/** The rule a page draws by: the course's, or "unread" where the server could not read it. */
+export type PageWordRule = WordRule | "unread";
 
 /** Where a count stands: nothing written, under the fewest, between the ends (or with none), or over the most. */
 export type WordsStand =
@@ -35,9 +41,9 @@ export type WordsStand =
   | { kind: "within"; words: number }
   | { kind: "over"; words: number; most: number };
 
-/** The rule a payload names, the combined one for anything else (a page drawn from an older payload). */
-export function wordRuleOf(value: unknown): WordRule {
-  return value === "intake" ? "intake" : "combined";
+/** The rule a payload names ("unread" kept as it is), the combined one for anything else (a page drawn from an older payload). */
+export function wordRuleOf(value: unknown): PageWordRule {
+  return value === "intake" || value === "unread" ? value : "combined";
 }
 
 /** Where `words` stands against `range` (null: no range, so anything written is within). */
@@ -48,13 +54,18 @@ export function wordsAgainst(words: number, range: WordRange | null): WordsStand
   return { kind: "within", words };
 }
 
-/** Whether a send, the week's Submit or a task's Finish is stopped: under the fewest on an intake's course, over the most on any other. */
-export function stopsSending(stand: WordsStand, rule: WordRule): boolean {
+/**
+ * Whether a send, the week's Submit or a task's Finish is stopped: under the
+ * fewest on an intake's course, over the most on any other; never on a page
+ * that could not read the rule, where the route decides at the press.
+ */
+export function stopsSending(stand: WordsStand, rule: PageWordRule): boolean {
+  if (rule === "unread") return false;
   return rule === "intake" ? stand.kind === "under" : stand.kind === "over";
 }
 
-/** Whether a change to an answer already sent is not saved: over the most on a combined form's course; never on an intake's. */
-export function stopsChangeToSent(stand: WordsStand, rule: WordRule): boolean {
+/** Whether a change to an answer already sent is not saved: over the most on a combined form's course; never on an intake's, nor on a page that could not read the rule. */
+export function stopsChangeToSent(stand: WordsStand, rule: PageWordRule): boolean {
   return rule === "combined" && stand.kind === "over";
 }
 

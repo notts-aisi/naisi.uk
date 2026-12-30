@@ -51,7 +51,7 @@ import { handOutOf } from "@/lib/courses/weekWork/handOut";
 import { NOTHING_GIVEN_OUT, givenOutOf, waitingParts, waitingPartsIn, type WaitingPart } from "@/lib/courses/weekWork/waiting";
 import type { HandOut } from "@/lib/courses/weekWork/waitingWords";
 import { workClosesAt } from "@/lib/courses/weekWork/closes";
-import type { WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import type { PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { NO_GROUP } from "@/lib/courses/weekWork/sessionDue";
 import type { WeekWorkWire } from "@/lib/courses/weekWork/model";
@@ -714,9 +714,10 @@ export type OverviewPayload = {
    * intake's course a written answer's and a task's short answer's fewest
    * stops a send and their most is a suggestion, and the page says a range
    * once, on the answer; on any other course, the rule there always was. A
-   * read that fails answers the combined form's.
+   * read that fails answers "unread": the page then blocks nothing and shows
+   * no rule's refusal, and each route decides at the press.
    */
-  wordRule: WordRule;
+  wordRule: PageWordRule;
   /**
    * The crest the run's page shows beside its name: `crestForRun`'s answer
    * (the programme that names the run, else its course's), or null for the
@@ -1266,8 +1267,8 @@ async function beforeGroupsPayload(
   const course = thisWeekCourseOf(courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null);
   const week = weekSnap.exists ? normalizeCourseWeek(weekSnap.id, weekSnap.data() ?? {}) : null;
   const work = await ownWorkOf(db, ownAnswerSnap.docs, actor.uid, run.id, true);
-  // The course's word rule. A read that fails answers the combined form's.
-  const wordRule = await wordRuleOfRun(db, run.id).catch((): WordRule => "combined");
+  // The course's word rule. A read that fails answers "unread": the page blocks nothing, and each route decides.
+  const wordRule = await wordRuleOfRun(db, run.id).catch((): PageWordRule => "unread");
   // Where their week 1 stands: with no group there is no session, and nothing of theirs is late; it closes with the programme.
   const weekWork =
     week && Array.isArray(week.blocks)
@@ -1302,7 +1303,7 @@ export function beforeGroupsPayloadOf(input: {
   week: ReturnType<typeof normalizeCourseWeek> | null;
   programme: { shortName: string; kind: ProgrammeKind; leadFirstName: string | null } | null;
   leadFirstName: string | null;
-  wordRule: WordRule;
+  wordRule: PageWordRule;
   shownCrest: ShownCrest;
   thisWeekCourse: ThisWeekCourse;
   work: OwnWork;
@@ -1655,8 +1656,8 @@ export async function GET(
   // and only their own: `uid` is the session's.
   // Equalities on (uid, runId), the existing composite.
   const readsOwnAnswers = liveEnrolment?.role === "learner";
-  // The course's word rule, read beside everything below. A read that fails answers the combined form's.
-  const wordRuleRead = wordRuleOfRun(db, runId).catch((): WordRule => "combined");
+  // The course's word rule, read beside everything below. A read that fails answers "unread": the page blocks nothing, and each route decides.
+  const wordRuleRead = wordRuleOfRun(db, runId).catch((): PageWordRule => "unread");
   const [userDocs, weekEntries, ownRegisterDocs, programme, ownAnswerSnap, courseSnap, shownCrests] = await Promise.all([
     facilitatorUids.length
       ? db.getAll(...facilitatorUids.map((uid) => db.collection("users").doc(uid)))
@@ -2071,7 +2072,7 @@ export function weekEntryFacts(
   blocks: WeekBlock[] | undefined,
   ctx: {
     /** The course's word rule: on an intake's course, a section's drawn time leaves out a range its answer says (`rangeSaidOnce`). */
-    wordRule: WordRule;
+    wordRule: PageWordRule;
     /** Where the caller's own week stands, or null. */
     work: WeekWorkWire | null;
     /** The caller takes part: a learner on the run, or a facilitator of one of its live groups. */

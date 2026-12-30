@@ -9,7 +9,7 @@ import type { OwnFeedbackCard } from "@/lib/courses/feedback/model";
 import { feedbackLinkWords } from "@/lib/courses/feedback/words";
 import type { WrittenAnswerBlock } from "@/lib/courses/weekBlocks/model";
 import { proseText } from "@/lib/courses/weekBlocks/prose";
-import { stopsSending, wordRuleOf, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { stopsSending, wordRuleOf, wordsAgainst, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { YOU_ANSWERED_AN_EARLIER_WORDING, earlierQuestionWords, type AskedWords } from "@/lib/courses/weekEdit/wordsThen";
 import { answerWords, countWords } from "@/lib/courses/writtenAnswers/model";
 import { holdsAny, wordsElsewhere, type PlacedWords } from "@/lib/courses/weekWork/versions";
@@ -156,7 +156,7 @@ type Props = {
   /** The question's words when the person first wrote their answer, only where reworded since; else null. */
   askedThen?: AskedWords | null;
   /** The course's word rule, from the page's payload; the combined form's when none is given. */
-  wordRule?: WordRule;
+  wordRule?: PageWordRule;
   onSaved: (row: ExerciseResponseWire) => void;
 };
 

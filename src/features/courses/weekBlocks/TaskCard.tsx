@@ -29,7 +29,7 @@ import {
 } from "@/lib/courses/handIns/words";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { closesWithAnswer, closesWithLink, type TaskBlock } from "@/lib/courses/weekBlocks/model";
-import { taskWordRange, wordRuleOf, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { stopsSending, taskWordRange, wordRuleOf, wordsAgainst, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { rangeLineWords, wordCountAgainstWords } from "@/lib/courses/writtenAnswerWords";
 import type { WeekDue } from "@/lib/courses/weekWork/model";
 import { savedLineWords } from "@/lib/courses/weekWork/words";
@@ -100,7 +100,7 @@ type Props = {
   /** Hands the stored row back to the page, so its counts move as it saves and finishes. */
   onSaved: (row: ExerciseResponseWire) => void;
   /** The course's word rule, from the page's payload; the combined form's when none is given. */
-  wordRule?: WordRule;
+  wordRule?: PageWordRule;
 };
 
 export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, canWrite, openFor, readers, due, now, onSaved, wordRule }: Props) {
@@ -292,7 +292,8 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
                   </div>
                 ))
               : block.answerWords !== null && (
-                  <p className={stand.kind === "over" ? styles.error : styles.hint}>
+                  // Red only where the rule stops Finish over the most; a page that could not read the rule stops nothing.
+                  <p className={stopsSending(stand, rule) ? styles.error : styles.hint}>
                     {words === 0 ? upToWords(block.answerWords, writes.keeps) : wordsOfWords(words, block.answerWords)}
                   </p>
                 )}

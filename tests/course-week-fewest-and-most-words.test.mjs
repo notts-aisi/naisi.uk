@@ -111,6 +111,21 @@ describe("1. the one rule: where a count stands, and what that stops on each kin
     assert.equal(rule.wordRuleOf("intake"), "intake");
     for (const value of [undefined, null, "combined", "Intake", 1, {}]) assert.equal(rule.wordRuleOf(value), "combined");
   });
+
+  test("a page that could not read the rule stops nothing: neither a send, nor a change, nor a Finish", () => {
+    assert.equal(rule.wordRuleOf("unread"), "unread");
+    for (const n of [0, 120, 250, 340]) {
+      const stand = rule.wordsAgainst(n, { min: 200, max: 300 });
+      assert.equal(rule.stopsSending(stand, "unread"), false, String(n));
+      assert.equal(rule.stopsChangeToSent(stand, "unread"), false, String(n));
+    }
+    const task = { closes: "answer", driveOnly: false, answerFewest: 10, answerWords: 30 };
+    assert.equal(handIns.finishProblem(task, "", lamps(5), "unread"), null);
+    assert.equal(handIns.finishProblem(task, "", lamps(40), "unread"), null);
+    // The section's drawn time is as stored: only an intake's course says the range on the answer instead.
+    const blocks = weekWith({ sectionTime: "100 to 250 words, about 30 minutes" });
+    assert.equal(sectionWords.rangeSaidOnce(blocks, "unread"), blocks);
+  });
 });
 
 // ---------------------------------------------------------------------------

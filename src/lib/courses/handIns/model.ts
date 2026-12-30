@@ -3,7 +3,7 @@ import { answerLinkTarget } from "@/lib/answers/answerLink";
 import { linkProblem as applicationLinkProblem } from "@/lib/applications/intakes/apply/answers";
 import { EXERCISE_LIMITS, TASK_ANSWER_MAX_CHARS } from "@/lib/firestore/courseExercises";
 import { closesWithAnswer, closesWithLink, type LinkBoxBlock, type TaskBlock } from "../weekBlocks/model";
-import { stopsSending, taskWordRange, wordsAgainst, type WordRule } from "../weekBlocks/wordRule";
+import { stopsSending, taskWordRange, wordsAgainst, type PageWordRule } from "../weekBlocks/wordRule";
 
 /**
  * A PERSON'S OWN TASK AND LINK BOX, AS ARITHMETIC: whether a link is one the
@@ -84,7 +84,7 @@ export function finishProblem(
   task: Pick<TaskBlock, "closes" | "driveOnly" | "answerWords" | "answerFewest">,
   linkUrl: string,
   text: string,
-  rule: WordRule = "combined",
+  rule: PageWordRule = "combined",
 ): FinishProblem | null {
   const wantsLink = closesWithLink(task.closes);
   const wantsAnswer = closesWithAnswer(task.closes);

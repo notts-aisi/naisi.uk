@@ -75,7 +75,7 @@ import {
   sectionWords,
   sectionsDoneWords,
 } from "@/lib/courses/weekBlocks/sectionWords";
-import { wordRuleOf, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { wordRuleOf, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { facilitatorTaskReadersWords, taskReadersWords } from "@/lib/courses/handIns/words";
 import {
   boxesFilled,
@@ -1731,7 +1731,7 @@ type ChildContext = {
   firstStopId: string | null;
   firstSourceId: string | null;
   /** The course's word rule: what each card's count, range line and Send or Finish follow. */
-  wordRule: WordRule;
+  wordRule: PageWordRule;
   readers: { access: string; readOut: string | null };
   ticksLine: string;
   privateNoteHint: string;

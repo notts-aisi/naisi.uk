@@ -2,7 +2,7 @@ import { namesAnd } from "@/lib/courses/writtenAnswerWords";
 import { minutesInTime, simpleTime } from "./minutes";
 import { closesWithAnswer, type PartBlock, type WeekBlock } from "./model";
 import type { SectionCloses, SectionRow } from "./sections";
-import { taskWordRange, type WordRule } from "./wordRule";
+import { taskWordRange, type PageWordRule } from "./wordRule";
 
 /**
  * THE WORDS OF A WEEK IN SECTIONS, as a participant reads them: "Section 2",
@@ -173,7 +173,7 @@ export function carriesWordSetting(part: PartBlock): boolean {
  * Nothing stored is rewritten: this is how the page reads the stored words.
  * On any other course (`rule` "combined") the week as stored, the same array.
  */
-export function rangeSaidOnce(blocks: WeekBlock[], rule: WordRule): WeekBlock[] {
+export function rangeSaidOnce(blocks: WeekBlock[], rule: PageWordRule): WeekBlock[] {
   if (rule !== "intake") return blocks;
   let changed = false;
   const out = blocks.map((block) => {
