@@ -21,7 +21,7 @@ export type CoursePageFrameData = {
 
 /** Start here, in the editor. */
 export type StartHereEditorData = CoursePageFrameData & {
-  /** "Fellowship: AI Governance", over the page, as the member's Start here draws it. */
+  /** "Fellowship: Lighthouse Studies", over the page, as the member's Start here draws it. */
   eyebrow: string;
   /** "See it as" a participant, on the saved Start here. */
   seeItAsHref: string;

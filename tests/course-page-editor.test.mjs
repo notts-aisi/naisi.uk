@@ -210,7 +210,7 @@ describe("2. what the Save stores", () => {
     const opened = markNow();
     assert.equal((await save("tess", { mark: opened, page: typed("Tess's section") })).status, 200);
     const after = everything();
-    const late = await save("zach", { mark: opened, page: typed("Zach's section") });
+    const late = await save("zach", { mark: opened, page: typed("The admin's section") });
     assert.equal(late.status, 409);
     assert.match(late.body.error, /^Nothing was saved: Tess changed Start here at \S+ on \w{3} \d{1,2} \w{3}, after you opened it\. Open it again to see their change\.$/);
     assert.equal(late.body.changed.name, "Tess");

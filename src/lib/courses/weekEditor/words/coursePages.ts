@@ -16,7 +16,7 @@ import { LIMIT_WORDS, counted } from "./text";
 export const COURSE_PAGES_WORDS = {
   /** The Weeks tab's card, and the crumb in a course page's top bar. */
   title: "Course pages",
-  /** "These belong to Spring 2027." */
+  /** "These belong to Summer 2031." */
   belongTo: (term: string) => `These belong to ${term}.`,
   forParticipants: "For participants",
   forFacilitators: "For facilitators",
