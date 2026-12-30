@@ -1,36 +1,69 @@
+import type { BlockType } from "../../weekBlocks/model";
+
 /**
- * THE WEEK EDITOR'S WORDS FOR READY, THE WEEK'S SETTINGS, ITS MENU, "SEE IT
- * AS" ON WHAT IS TYPED, AND THE LINE ON THE TEST COPY OF THE SITE. Staff only
- * (admins and the course's lead): nothing here is read by a member.
+ * THE WEEK EDITOR'S WORDS FOR READY, THE WEEK'S SETTINGS, ITS MENU, AND THE
+ * LINE ON THE TEST COPY OF THE SITE. Staff only (admins and the course's
+ * lead): nothing here is read by a member.
  *
- * Three lines here say what the owner decides (when a week opens, why "Mark
- * as ready" is off, and the line on the test copy): each is written once, so
- * a change of mind is a change of one line.
+ * Three lines here carry decisions that may yet change (when a week opens,
+ * why "Mark as ready" is off, and the line on the test copy): each is
+ * written once, so a change of mind is a change of one line.
  *
  * Pure: words and nothing else.
  */
 
+/** The kinds of block that take time (`takesTime`), each as the line about its missing minutes names it. */
+export type TimedKind = Extract<BlockType, "source" | "reflection" | "chooseOne" | "writtenAnswer" | "cases" | "fillIn" | "checklist" | "task" | "linkBox" | "inTheSession">;
+
+/** "Section N has a reading with no minutes": one phrase a kind, so every line reads as English. */
+export const UNTIMED_PHRASES: Record<TimedKind, string> = {
+  source: "a reading",
+  reflection: "a reflection",
+  chooseOne: "the Choose one",
+  writtenAnswer: "a written answer",
+  cases: "the cases",
+  fillIn: "the fill-in boxes",
+  checklist: "a checklist",
+  task: "a task",
+  linkBox: "a link box",
+  inTheSession: "the In the session part",
+};
+
 export const READY_WORDS = {
   /** The top bar's press that marks the week ready (the Weeks tab keeps its own "Mark ready"). */
   markAsReady: "Mark as ready",
-  /** Why "Mark as ready" is off: something the week still lacks. */
-  addWhatIsMissing: "Add what’s missing first: the panel says what.",
+  /** Why "Mark as ready" is off: things the week still lacks, listed in the panel with nothing chosen. */
+  missingLine: (count: number) => `${count === 1 ? "1 thing is" : `${count} things are`} missing: press Escape to see what.`,
+  /** Why "Mark as ready" is off: the week has nothing in it. */
+  addSomething: "Add something to the week first.",
   /** Why "Mark as ready" is off: the week as typed is not the week as stored, and Ready marks the stored one. */
   saveFirst: "Save your changes first.",
+  /** A refusal with no sentence of the route's own. */
+  notSaved: "That didn’t save. Try again.",
+  /** The request never came back. */
+  unreachable: "Couldn’t reach the site. Check your connection and try again.",
+
+  /** Before "Not ready" takes Ready back from a week people have work in (counted from the page's counts, never named). */
+  notReadyTitle: (weekNumber: number) => `Mark week ${weekNumber} not ready?`,
+  notReadyPeople: (count: number, weekNumber: number) =>
+    count === 1 ? `Somebody has work in week ${weekNumber}.` : `At least ${count} people have work in week ${weekNumber}.`,
+  notReadyShut: "Once it isn’t ready, they can’t open it until it’s marked ready again.",
+  notReadyConfirm: "Mark not ready",
+  keepReady: "Keep it ready",
 
   /** The panel at rest: what the week still lacks before it can be marked ready. */
   beforeReady: "Before it can be ready",
   /** The same list on a week already marked ready: nothing is taken back. */
   stillMissing: "Still missing",
-  /** "2 things", "1 thing". */
+  /** "1 thing", "N things". */
   things: (count: number) => (count === 1 ? "1 thing" : `${count} things`),
   /** The press beside each missing thing: choose that block and bring it into view. */
   goToIt: "Go to it",
 
-  /** A section none of whose blocks carries minutes, or with no block that takes time. */
+  /** A section none of whose blocks that take time carries minutes. */
   sectionNoMinutes: (n: number) => `Section ${n} has no minutes`,
-  /** A section some of whose blocks carry minutes, and one does not: "Section 3 has a task with no minutes". */
-  sectionBlockNoMinutes: (n: number, kind: string) => `Section ${n} has a ${kind.toLowerCase()} with no minutes`,
+  /** A section some of whose blocks carry minutes, and one that takes time does not. */
+  sectionBlockNoMinutes: (n: number, kind: TimedKind) => `Section ${n} has ${UNTIMED_PHRASES[kind]} with no minutes`,
   /** A written answer with no question, in a section. */
   sectionNoQuestion: (n: number) => `Section ${n} has no question`,
   /** A written answer with no question, outside any section. */
@@ -40,6 +73,8 @@ export const READY_WORDS = {
   weeksSettings: "The week’s settings",
   /** When the week opens. Its line is `OPENS_LINE`, drawn once there is one function for when a week opens. */
   opens: "Opens",
+  /** Under the owner, on a week not saved with anything in it yet: the owner's route needs the week's page. */
+  ownerOnceSaved: "The owner can be chosen once the week is saved with something in it.",
 
   /** The week's menu, in the top bar, to assistive technology. */
   menuLabel: (weekNumber: number) => `More for week ${weekNumber}`,
@@ -71,10 +106,13 @@ export const OPENS_LINE = {
 export const TEST_COPY_LINE =
   "This is the test copy of the site. Weeks are finished here and carried to the live site once. After that, change them on the live site, not here.";
 
-/** "SEE IT AS" ON WHAT IS TYPED: the words of the editor's own view of the week as a reader would see it. */
+/**
+ * "SEE IT AS" ON WHAT IS TYPED: NOT BUILT. Its words, kept for the step that
+ * builds it; nothing draws them.
+ */
 export const SEE_TYPED_WORDS = {
   /** Back from the view to the editor, with what is typed kept. */
   backToEditing: "Back to editing",
-  /** Under "Still missing" in the view: "Week 4 can’t be marked as ready until these are done." */
+  /** Under "Still missing" in the view: "Week N can’t be marked as ready until these are done." */
   notReadyUntil: (weekNumber: number) => `Week ${weekNumber} can’t be marked as ready until these are done.`,
 } as const;

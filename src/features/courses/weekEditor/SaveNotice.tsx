@@ -57,11 +57,10 @@ export function noticeOf(outcome: SaveOutcome): Notice | null {
     case "stopped":
       // Reading the week again would lose what was typed, and would not save it: the way on keeps it. Signed out,
       // the route's own sentence says so; refused by the gate, its sentence is a bare code, so the page's own says it;
-      // refused with a sentence of the route's own, that sentence.
-      if (outcome.signedOut) return { words: outcome.error, lines: [EDITOR_WORDS.signedOut], tone: "warn", reopen: false };
-      return outcome.error === GATE_REFUSAL
-        ? { words: EDITOR_WORDS.notAllowed, lines: [], tone: "warn", reopen: false }
-        : { words: outcome.error, lines: [], tone: "warn", reopen: false };
+      // refused with a sentence of the route's own (a view-as session, left by signing in again), that sentence, with
+      // the same way on as signed out.
+      if (outcome.error === GATE_REFUSAL && !outcome.signedOut) return { words: EDITOR_WORDS.notAllowed, lines: [], tone: "warn", reopen: false };
+      return { words: outcome.error, lines: [EDITOR_WORDS.signedOut], tone: "warn", reopen: false };
     case "offline":
       return { words: EDITOR_WORDS.offline, lines: [], tone: "warn", reopen: false };
     case "failed":

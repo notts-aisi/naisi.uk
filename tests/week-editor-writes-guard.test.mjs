@@ -331,6 +331,20 @@ describe("the guard's own red cases", () => {
     assert.ok(!half.modules.has(abs("src/features/applications/weeks/WeekControls.tsx")), "and nothing else of the Weeks tab's controls");
     assert.deepEqual(problems, []);
   });
+  test("a route called from outside the editor's folder, by the telling dialog or the Owner field, and not listed, is found", () => {
+    // What the changed case above no longer proves on its own: a request made by a module of the Weeks tab that the
+    // page draws is read and held to ROUTES like the editor's own.
+    const tell = "src/features/applications/weeks/edit/TellDialog.tsx";
+    const owner = "src/features/applications/weeks/WeekOwnerField.tsx";
+    const overrides = new Map([
+      [abs(tell), read(tell).replace("/tell?save=${", "/told?save=${")],
+      [abs(owner), read(owner).replace("/owner`", "/owners`")],
+    ]);
+    for (const [file, text] of overrides) assert.notEqual(text, readFileSync(file, "utf8"), `the red case changed ${file}`);
+    const { problems } = findings(overrides);
+    assert.ok(problems.some((problem) => /TellDialog\.tsx: a request to \/api\/courses\/runs\/\[x\]\/weeks\/\[x\]\/told\?save=\[x\], which is not a route/.test(problem)), JSON.stringify(problems));
+    assert.ok(problems.some((problem) => /WeekOwnerField\.tsx: a request to \/api\/courses\/runs\/\[x\]\/weeks\/\[x\]\/owners, which is not a route/.test(problem)), JSON.stringify(problems));
+  });
   test("the Ready press calling a route not listed is found", () => {
     const ready = "src/features/courses/weekEditor/MarkAsReady.tsx";
     const text = read(ready).replace("/ready`, {", "/progress`, {");

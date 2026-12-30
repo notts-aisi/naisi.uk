@@ -1,7 +1,7 @@
 /*
  * The week editor's Ready press, the panel at rest's settings, the week's
- * menu, the save notice's line on the test copy, and "See it as" on what is
- * typed. Every colour, space and radius is a token.
+ * menu, and the save notice's line on the test copy. Every colour, space and
+ * radius is a token.
  */
 
 /* ---- Mark as ready ------------------------------------------------------- */
@@ -106,44 +106,6 @@
   color: var(--color-text-muted);
 }
 
-/* ---- "See it as" on what is typed --------------------------------------- */
-.seeBar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-elevated);
-}
-.seeLineRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.seeLine {
-  margin: 0;
-  font-weight: 600;
-  color: var(--color-text);
-}
-.seeMissing {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.seeMissingHead {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.seeHint {
-  margin: 0;
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-}
-
 @media (max-width: 48rem) {
   .ready {
     flex-wrap: wrap;
@@ -154,9 +116,5 @@
   }
   .menuItem {
     min-height: 44px;
-  }
-  .seeLineRow {
-    flex-direction: column;
-    align-items: stretch;
   }
 }

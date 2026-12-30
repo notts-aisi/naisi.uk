@@ -19,14 +19,17 @@ import own from "../ready.module.css";
  *    already marked ready the head reads "Still missing" and nothing is
  *    taken back. Not drawn when nothing is missing.
  *  - "The week’s settings": its owner, through the Weeks tab's own field and
- *    route, the answer told to the store. When the week opens is not drawn
+ *    route, the answer told to the store, once the week is stored with
+ *    something in it (the route needs its page). When the week opens is not drawn
  *    yet: there is no one function for it to read (see `OPENS_LINE`).
  *  - The week's minutes in all, added up from the sections, and how to
  *    choose something.
  */
-export default function RestingPanel({ data, blocks, facts, owner, owners, setFacts, select }: ToolProps) {
+export default function RestingPanel({ data, blocks, unsaved, facts, owner, owners, setFacts, select }: ToolProps) {
   const { runId, weekId } = data;
   const missing = missingOf(blocks);
+  // The owner's route needs the week's page: stored with something in it, as the page opened or by a Save since.
+  const hasPage = data.stored.blocks.length > 0 || (!unsaved && blocks.length > 0);
   return (
     <>
       {missing.length > 0 && (
@@ -42,12 +45,13 @@ export default function RestingPanel({ data, blocks, facts, owner, owners, setFa
         </PanelPart>
       )}
       <PanelPart title={READY_WORDS.weeksSettings}>
-        {owners.length > 0 ? (
+        {owners.length > 0 && hasPage ? (
           <WeekOwnerField runId={runId} weekId={weekId} owners={owners} value={owner?.uid ?? owners[0].uid} onChosen={(ownerUid) => setFacts({ ownerUid })} />
         ) : (
           <div className={own.setting}>
             <span className={own.settingLabel}>{OWNER_LABEL}</span>
-            <span>{NO_OWNER}</span>
+            <span>{owner?.name ?? NO_OWNER}</span>
+            {owners.length > 0 && <PanelHint>{READY_WORDS.ownerOnceSaved}</PanelHint>}
           </div>
         )}
       </PanelPart>

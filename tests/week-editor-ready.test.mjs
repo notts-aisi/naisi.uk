@@ -8,7 +8,7 @@
  *
  * The world is the week editor's own suite's (`tests/week-editor-page.test.mjs`):
  * Spring 2027's AGI Strategy intake names the AGI course's Spring run, Tess
- * leads it, Zach is an admin; its week 1 is written in sections
+ * leads it, an admin opens it too; its week 1 is written in sections
  * (`sectionedWeekBlocks`), not published.
  *
  * Held:
@@ -70,10 +70,10 @@ const R = {
   ready: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "ready"),
   tell: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "tell"),
 };
-const { missingOf, readyPressOf } = await loadTs(join("lib", "courses", "weekEditor", "missing.ts"));
-const { READY_WORDS, TEST_COPY_LINE, OPENS_LINE } = await loadTs(join("lib", "courses", "weekEditor", "words", "ready.ts"));
+const { missingOf, readyPressOf, peopleWithWorkOf } = await loadTs(join("lib", "courses", "weekEditor", "missing.ts"));
+const { READY_WORDS, TEST_COPY_LINE, OPENS_LINE, UNTIMED_PHRASES } = await loadTs(join("lib", "courses", "weekEditor", "words", "ready.ts"));
 const { EDITOR_WORDS, KIND_NAMES } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
-const { isTestCopy } = await loadTs(join("lib", "courses", "weekEditor", "testCopy.ts"));
+const { isTestCopy, TEST_PROJECT_ID } = await loadTs(join("lib", "courses", "weekEditor", "testCopy.ts"));
 const { PRODUCTION_PROJECT_ID } = await loadTs(join("lib", "email", "audience.ts"));
 const { noticeOf, tellableSaveOf, GATE_REFUSAL } = await loadTs(join("features", "courses", "weekEditor", "SaveNotice.tsx"));
 const { blockMinutes, takesTime } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
@@ -149,7 +149,7 @@ const answerOf = (blocks) => sectionsOf(blocks).flatMap((part) => part.blocks).f
 // ---------------------------------------------------------------------------
 
 describe("1. what a week still lacks, alone", () => {
-  test("the board's two: a written answer with no question and a section with no minutes, in the rail's order, each with what Go to it chooses", () => {
+  test("the two things the panel names: a written answer with no question and a section with no minutes, in the rail's order, each with what Go to it chooses", () => {
     const full = complete(sectionedWeekBlocks());
     assert.deepEqual(missingOf(full), [], "a week that lacks nothing");
     const answer = answerOf(full);
@@ -167,7 +167,7 @@ describe("1. what a week still lacks, alone", () => {
     assert.equal(READY_WORDS.things(1), "1 thing");
   });
 
-  test("one block of several without minutes is missing too, named by its kind; a section with nothing that takes time is the section's; a question at the top is named so", () => {
+  test("one block of several without minutes is missing too, named by its kind; a section with nothing that takes time needs none; a question at the top is named so", () => {
     const full = complete(sectionedWeekBlocks());
     const three = sectionsOf(full)[2];
     const timed = three.blocks.filter((child) => takesTime(child));
@@ -175,22 +175,39 @@ describe("1. what a week still lacks, alone", () => {
     const bare = withSection(full, 3, (part) => ({ ...part, blocks: part.blocks.map((child) => (child.id === timed[1].id ? { ...child, minutes: null } : child)) }));
     assert.deepEqual(missingOf(bare), [{ blockId: timed[1].id, words: `Section 3 has a ${KIND_NAMES[timed[1].type].toLowerCase()} with no minutes` }]);
 
-    const textOnly = { id: "pt-only01", type: "part", title: "Before you come", time: "", framing: [], blocks: [{ id: "tx-only01", type: "text", role: "plain", heading: "", time: "", body: [{ type: "p", runs: [{ text: "Bring a pen." }] }] }] };
-    const withText = [...full, textOnly];
-    assert.deepEqual(missingOf(withText), [{ blockId: "pt-only01", words: `Section ${sectionsOf(withText).length} has no minutes` }]);
+    // Only a block that takes time needs minutes: a section of words only, and a section with nothing in it, are not listed.
+    const textOnly = { id: "pt-only01", type: "part", title: "Words only", time: "", framing: [], blocks: [{ id: "tx-only01", type: "text", role: "plain", heading: "", time: "", body: [{ type: "p", runs: [{ text: "Bring a pen." }] }] }] };
+    const nothingIn = { id: "pt-none01", type: "part", title: "A section added just now", time: "", framing: [], blocks: [] };
+    assert.deepEqual(missingOf([...full, textOnly, nothingIn]), []);
 
     const topAnswer = { ...answerOf(full), id: "wa-top01", prompt: [] };
     assert.deepEqual(missingOf([topAnswer, ...full]), [{ blockId: "wa-top01", words: READY_WORDS.noQuestion }]);
   });
 
+  test("every kind that takes time has its own phrase, and every line about its minutes reads as English", () => {
+    const timedKinds = Object.keys(KIND_NAMES).filter((type) => takesTime({ type, minutes: null, packs: [] }));
+    assert.deepEqual(Object.keys(UNTIMED_PHRASES).sort(), timedKinds.sort(), "one phrase for each kind that takes time, and none for any other");
+    for (const kind of timedKinds) {
+      const line = READY_WORDS.sectionBlockNoMinutes(2, kind);
+      assert.match(line, /^Section 2 has (?:a|the) [A-Za-z][\w -]* with no minutes$/, line);
+      assert.ok(!/ has (?:a|the) (?:a|the|in) /.test(line), line);
+    }
+  });
+
   test("the Ready press: off while anything is missing, then while anything is unsaved, each with its line; Not ready is never held up by either", () => {
     const one = [{ blockId: "x", words: "Section 1 has no minutes" }];
-    assert.deepEqual(readyPressOf({ ready: false, missing: one, unsaved: true, readOnly: false, busy: false }), { label: "Mark as ready", on: false, why: READY_WORDS.addWhatIsMissing, ready: false });
-    assert.deepEqual(readyPressOf({ ready: false, missing: [], unsaved: true, readOnly: false, busy: false }), { label: "Mark as ready", on: false, why: READY_WORDS.saveFirst, ready: false });
-    assert.deepEqual(readyPressOf({ ready: false, missing: [], unsaved: false, readOnly: false, busy: false }), { label: "Mark as ready", on: true, why: null, ready: false });
-    assert.equal(readyPressOf({ ready: false, missing: [], unsaved: false, readOnly: true, busy: false }).on, false, "while the page reads only");
-    assert.equal(readyPressOf({ ready: false, missing: [], unsaved: false, readOnly: false, busy: true }).on, false, "while a press is on its way");
-    assert.deepEqual(readyPressOf({ ready: true, missing: one, unsaved: true, readOnly: false, busy: false }), { label: NOT_READY, on: true, why: null, ready: true });
+    const base = { ready: false, empty: false, missing: [], unsaved: false, readOnly: false, busy: false };
+    assert.deepEqual(readyPressOf({ ...base, empty: true, unsaved: true }), { label: "Mark as ready", on: false, why: READY_WORDS.addSomething, ready: false });
+    assert.deepEqual(readyPressOf({ ...base, missing: one, unsaved: true }), { label: "Mark as ready", on: false, why: "1 thing is missing: press Escape to see what.", ready: false });
+    assert.equal(READY_WORDS.missingLine(2), "2 things are missing: press Escape to see what.");
+    assert.deepEqual(readyPressOf({ ...base, unsaved: true }), { label: "Mark as ready", on: false, why: READY_WORDS.saveFirst, ready: false });
+    assert.deepEqual(readyPressOf(base), { label: "Mark as ready", on: true, why: null, ready: false });
+    assert.equal(readyPressOf({ ...base, readOnly: true }).on, false, "while the page reads only");
+    assert.equal(readyPressOf({ ...base, busy: true }).on, false, "while a press is on its way");
+    assert.deepEqual(readyPressOf({ ...base, ready: true, empty: true, missing: one, unsaved: true }), { label: NOT_READY, on: true, why: null, ready: true });
+    // How many have work, at least: the largest count of any one block, never a sum over blocks that may count the same people.
+    assert.equal(peopleWithWorkOf({}), 0);
+    assert.equal(peopleWithWorkOf({ a: { ticks: 3, answers: 1, sent: 0 }, b: { ticks: 2, answers: 2, sent: 2 } }), 3);
     assert.notEqual(READY_WORDS.markAsReady, MARK_READY, "the Weeks tab keeps its own words");
   });
 });
@@ -351,7 +368,7 @@ describe("3. the page in a browser that is no browser", () => {
         for (const thing of missing) assert.ok(text.includes(thing.words), thing.words);
         const mark = buttonSaying(renderer, READY_WORDS.markAsReady);
         assert.equal(mark.props.disabled, true, "off while anything is missing");
-        assert.ok(text.includes(READY_WORDS.addWhatIsMissing));
+        assert.ok(text.includes(READY_WORDS.missingLine(missing.length)));
         // Go to it: that block chosen.
         await press(renderer, renderer.elements().filter((el) => el.type === "button" && textOf(el.children).includes(`"${READY_WORDS.goToIt}"`))[0]);
         assert.ok(chosen(renderer, missing[0].blockId), "Go to it chose the block");
@@ -388,16 +405,51 @@ describe("3. the page in a browser that is no browser", () => {
     });
   }
 
-  test("a mark the route refuses (an empty week) is said in the route's own words", async () => {
+  test("an empty week: Mark as ready off with its own line, the owner shown and not offered", async () => {
     world.db.poke(W1, { blocks: [] });
     const { renderer } = await mount("tess");
     try {
-      const mark = buttonSaying(renderer, READY_WORDS.markAsReady);
-      assert.equal(mark.props.disabled, false, "nothing is missing from an empty week: the route says why");
-      await press(renderer, mark);
+      assert.equal(buttonSaying(renderer, READY_WORDS.markAsReady).props.disabled, true);
+      assert.ok(renderer.text().includes(READY_WORDS.addSomething));
+      assert.ok(renderer.text().includes(READY_WORDS.ownerOnceSaved));
+      assert.ok(!renderer.elements().some((el) => el.props?.id === "week-owner-w01"), "no owner to choose until the week has a page");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("a mark the route refuses (the week emptied since the page opened) is said in the route's own words", async () => {
+    world.db.poke(W1, { blocks: complete(sectionedWeekBlocks()) });
+    const { renderer } = await mount("tess");
+    try {
+      world.db.poke(W1, { blocks: [] });
+      await press(renderer, buttonSaying(renderer, READY_WORDS.markAsReady));
       const alert = renderer.elements().find((el) => el.props?.role === "alert");
       assert.ok(alert && textOf(alert.children).includes("Week 1 has nothing in it yet."), textOf(alert?.children));
       assert.notEqual(world.db.read(W1).ready, true);
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("Not ready on a week people have work in asks first, with how many at least and never who; with nobody's work in it, it goes ahead", async () => {
+    world.db.poke(W1, { blocks: complete(sectionedWeekBlocks()), published: true, ready: true });
+    world.db.seed(`courseProgress/${SPRING}__mo__src-s1`, { runId: SPRING, uid: "mo", weekNumber: 1, itemKind: "material", itemId: "src-s1", completed: true, completedAt: NOW });
+    const { data, renderer } = await mount("tess");
+    try {
+      assert.equal(peopleWithWorkOf(data.counts), 1);
+      await press(renderer, buttonSaying(renderer, NOT_READY));
+      const dialog = renderer.elements().find((el) => el.props?.role === "dialog");
+      assert.ok(dialog, "asked first");
+      const said = renderer.text();
+      for (const words of [READY_WORDS.notReadyTitle(1), READY_WORDS.notReadyPeople(1, 1), READY_WORDS.notReadyShut]) assert.ok(said.includes(words), words);
+      assert.ok(!said.includes("Mo"), "nobody named");
+      assert.ok(!requests.some((line) => line.endsWith("/ready")), "nothing sent before the answer");
+      await press(renderer, buttonSaying(renderer, READY_WORDS.keepReady));
+      assert.equal(world.db.read(W1).ready, true, "kept");
+      await press(renderer, buttonSaying(renderer, NOT_READY));
+      await press(renderer, buttonSaying(renderer, READY_WORDS.notReadyConfirm));
+      assert.equal(world.db.read(W1).ready, false, "taken back once the person says so");
     } finally {
       stopTimers();
     }
@@ -514,24 +566,31 @@ describe("4. telling and refusals, alone", () => {
     assert.match(gate, /status: 403, error: "Forbidden"/, "the Save's gate still refuses with the bare code the notice reads");
     assert.deepEqual(noticeOf({ kind: "stopped", error: "Forbidden", signedOut: false }), { words: EDITOR_WORDS.notAllowed, lines: [], tone: "warn", reopen: false });
     const own = "A sentence of the route's own.";
-    assert.deepEqual(noticeOf({ kind: "stopped", error: own, signedOut: false }), { words: own, lines: [], tone: "warn", reopen: false });
+    assert.deepEqual(noticeOf({ kind: "stopped", error: own, signedOut: false }), { words: own, lines: [EDITOR_WORDS.signedOut], tone: "warn", reopen: false });
   });
   test("a Save refused because a view-as session started in another tab says the route's own sentence", async () => {
     const save = R.save.PUT;
     const answer = await call("zach", save, AT, { body: {}, course: true, viewAs: true });
     assert.equal(answer.status, 403);
     const { saveOutcomeOf } = await loadTs(join("lib", "courses", "weekEditor", "store.ts"));
-    assert.equal(noticeOf(saveOutcomeOf(answer.status, answer.body)).words, answer.body.error);
+    assert.deepEqual(noticeOf(saveOutcomeOf(answer.status, answer.body)), { words: answer.body.error, lines: [EDITOR_WORDS.signedOut], tone: "warn", reopen: false }, "with the way on that keeps the typing");
     assert.notEqual(answer.body.error, "Forbidden");
   });
 });
 
 describe("5. the test copy of the site", () => {
-  test("decided from the project this copy runs as: the live project is not the test copy; any other, or none, is", () => {
-    assert.equal(isTestCopy({ NEXT_PUBLIC_FIREBASE_PROJECT_ID: PRODUCTION_PROJECT_ID }), false);
-    assert.equal(isTestCopy({ NEXT_PUBLIC_FIREBASE_PROJECT_ID: ` ${PRODUCTION_PROJECT_ID} ` }), false);
-    assert.equal(isTestCopy({ NEXT_PUBLIC_FIREBASE_PROJECT_ID: "naisi-uk-dev" }), true);
-    assert.equal(isTestCopy({}), true);
+  test("shown only when the copy knows it is the test copy: the test project's own id; never the live id, an empty, misspelt or unknown one", () => {
+    assert.equal(isTestCopy({ NEXT_PUBLIC_FIREBASE_PROJECT_ID: TEST_PROJECT_ID }), true);
+    assert.equal(isTestCopy({ NEXT_PUBLIC_FIREBASE_PROJECT_ID: ` ${TEST_PROJECT_ID} ` }), true);
+    assert.equal(isTestCopy({ NEXT_PUBLIC_FIREBASE_PROJECT_ID: PRODUCTION_PROJECT_ID }), false, "the live site");
+    assert.equal(isTestCopy({}), false, "missing");
+    assert.equal(isTestCopy({ NEXT_PUBLIC_FIREBASE_PROJECT_ID: "" }), false, "empty");
+    assert.equal(isTestCopy({ NEXT_PUBLIC_FIREBASE_PROJECT_ID: "naisi-uk-dve" }), false, "misspelt");
+    assert.equal(isTestCopy({ NEXT_PUBLIC_FIREBASE_PROJECT_ID: "naisi-uk-staging" }), false, "unknown");
+    // The test project's id is the one the repository's project aliases name for it.
+    const aliases = JSON.parse(readFileSync(join(SRC, "..", ".firebaserc"), "utf8")).projects;
+    assert.equal(aliases.dev, TEST_PROJECT_ID, ".firebaserc's test alias and TEST_PROJECT_ID are changed together");
+    assert.notEqual(TEST_PROJECT_ID, PRODUCTION_PROJECT_ID);
     // Nothing about a hostname is read.
     const source = readFileSync(join(SRC, "lib", "courses", "weekEditor", "testCopy.ts"), "utf8");
     assert.ok(!/\bhost|location|naisi\.uk\b/i.test(source.replace(/\/\*\*[\s\S]*?\*\//g, "")));
@@ -539,7 +598,7 @@ describe("5. the test copy of the site", () => {
   test("the line is drawn on the test copy and not on the live site, and the opens line waits for its one function", async () => {
     const kept = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
     try {
-      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "naisi-uk-dev";
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = TEST_PROJECT_ID;
       const test = await draw("tess", Page, AT);
       assert.equal(test.element.props.data.testCopy, true);
       assert.ok(test.text.includes(TEST_COPY_LINE), "drawn on the test copy");
@@ -547,6 +606,9 @@ describe("5. the test copy of the site", () => {
       const live = await draw("tess", Page, AT);
       assert.equal(live.element.props.data.testCopy, false);
       assert.ok(!live.text.includes(TEST_COPY_LINE), "never on the live site");
+      delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+      const unknown = await draw("tess", Page, AT);
+      assert.ok(!unknown.text.includes(TEST_COPY_LINE), "nor where the copy does not know what it is");
       for (const line of Object.values(OPENS_LINE)) assert.ok(!live.text.includes(line) && !test.text.includes(line));
     } finally {
       if (kept === undefined) delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;

@@ -10,11 +10,14 @@ course's lead; nothing here is read by a member.
 the week, as typed, still lacks before it can be marked ready. It is built on
 the rail's rows (`railOf`), in the rail's order:
 
-- a written answer with no question ("Section 3 has no question");
-- a section with no minutes ("Section 4 has no minutes"), and a section where
-  one block that takes time has none though others have some ("Section 3 has
-  a task with no minutes"): a section's time is written down only when every
-  such block carries its own (`wholeMinutesOf`).
+- a written answer with no question ("Section N has no question");
+- only a block that takes time needs minutes: a section whose blocks that
+  take time carry none ("Section N has no minutes"), and a section where one
+  such block has none though others have some ("Section N has a reading with
+  no minutes", one phrase a kind, `UNTIMED_PHRASES`): a section's time is
+  written down only when every such block carries its own (`wholeMinutesOf`).
+  A section with nothing that takes time (words only, or nothing in it yet)
+  is not listed.
 
 Each thing names the block "Go to it" chooses. Two places read the list and
 none works any part of it out again (held by `tests/week-editor-ready.test.mjs`):
@@ -25,11 +28,14 @@ already marked ready), and the top bar's "Mark as ready".
 
 `MarkAsReady.tsx`, through the one route that stores Ready
 (`PUT /api/courses/runs/[runId]/weeks/[weekId]/ready`). It publishes the week
-it marks and emails nobody. The press is off while anything is missing and
-while anything typed is not saved (it marks the week as stored), each with one
-line saying why (`readyPressOf`). On a ready week it reads "Not ready" and
-takes Ready back through the same route; Published is left as it is. A refusal
-(a week with nothing in it) is said in the route's own words.
+it marks and emails nobody. The press is off while the week has nothing in
+it, while anything is missing, and while anything typed is not saved (it
+marks the week as stored), each with one line saying why (`readyPressOf`). On
+a ready week it reads "Not ready" and takes Ready back through the same route;
+Published is left as it is. On a week people have work in, "Not ready" asks
+first in the kit's dialog, with how many at least (`peopleWithWorkOf`: the
+largest count any one block has, from the page's counts, never a name). A
+refusal is said in the route's own words.
 
 The route itself is not changed: the Weeks tab's "Mark ready" still marks a
 week with things missing.
@@ -38,7 +44,8 @@ week with things missing.
 
 The panel at rest draws the week's owner through the Weeks tab's own field
 (`WeekOwnerField`, with `onChosen`), so the route's answer is told to the page
-and nothing is read again. When the week opens is not drawn yet: its line
+and nothing is read again. Until the week is stored with something in it the
+owner is shown, not offered: the owner's route needs the week's page. When the week opens is not drawn yet: its line
 (`OPENS_LINE` in `words/ready.ts`) is drawn only beside the one function that
 says when a week opens, which this page does not have.
 
@@ -63,17 +70,17 @@ dialog and the `tell` route are unchanged.
 
 A Save refused by the gate's bare "Forbidden" says the page's own sentence;
 any other refusal of who is asking (a view-as session started in another tab)
-says the route's sentence.
+says the route's sentence, with the same way on as signed out.
 
 ## The line on the test copy
 
 The save notice draws one staff line on the test copy of the site only
 (`TestCopyLine.tsx`, words in `TEST_COPY_LINE`). Whether a copy is the test
 copy is decided on the server (`isTestCopy` in
-`src/lib/courses/weekEditor/testCopy.ts`) from `NEXT_PUBLIC_FIREBASE_PROJECT_ID`,
-which both backends set, against the project the live site runs as
-(`PRODUCTION_PROJECT_ID`, the email audience's). Any other project, or none,
-is a test copy. No hostname is read.
+`src/lib/courses/weekEditor/testCopy.ts`) from `NEXT_PUBLIC_FIREBASE_PROJECT_ID`:
+the line shows only when it EQUALS the test project's own id
+(`TEST_PROJECT_ID`, held to `.firebaserc`). A missing, misspelt or new id
+shows nothing, and neither does the live site. No hostname is read.
 
 ## The routes
 
