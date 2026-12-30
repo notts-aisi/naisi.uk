@@ -1,0 +1,62 @@
+/* The link's little box: floated under the text toolbar, over the words. */
+.pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 21.25rem;
+  max-width: 100%;
+  padding: 0.875rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-row);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-lg);
+  cursor: auto;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+/* Why the address was not set: its own words, and the warning's colour as well. */
+.refusal {
+  margin: 0;
+  color: var(--color-warning);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.presses {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.press {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 48rem) {
+  .pop {
+    width: 100%;
+  }
+
+  .press {
+    min-height: 2.75rem;
+  }
+}

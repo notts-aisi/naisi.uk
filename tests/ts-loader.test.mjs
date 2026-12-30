@@ -266,6 +266,17 @@ const USERS = new Map([
     "renders the link an applicant gave to HTML, a .tsx component, to show a stored http address gets no button on a per-course screen",
   ],
   [
+    "week-editor-words.test.mjs",
+    "loads the converter between a week's words and the text editor's document and the editor's extensions (.ts), and " +
+      "renders a Text's drawing and its panel (.tsx), with their stylesheets and Next's link stubbed, beside the Weeks tab " +
+      "world's loader for the Save",
+  ],
+  [
+    "week-editor-words-guard.test.mjs",
+    "runs the converter and the reader of weeks (.ts modules) over every week the tree's fixtures build, the Markdown " +
+      "paste among them; only `server-only` is stubbed",
+  ],
+  [
     "answers-plain-text.test.mjs",
     "renders the answer renderer, the link an applicant gave and the format hint, .tsx components, to HTML over " +
       "tables of hostile answers, with their stylesheets stubbed",
