@@ -886,6 +886,10 @@ export async function POST(req: Request, ctx: Ctx) {
           // left, which the branch below puts back afresh.
           const told =
             enrolment.role === "learner" && !enrolmentHasLeft(enrolment.status) && placementIsTold(enrolment);
+          // Somebody asked to accept their group who never did keeps the day they were asked by, through a move or a put
+          // back here, as taking them off keeps it: until they accept or the next Publish asks again, it keeps them
+          // unnamed to the group's facilitators and members (`placementIsNamedTo`). With no told stamp nothing asks it.
+          const keepsAskedDay = enrolment.groupReplyBy !== undefined && enrolment.groupAcceptedAt === undefined;
           if (enrolment.groupId !== groupId) {
             // A move here is for every week: the record of which group they
             // were in from which week (`groupsByWeek`, written only by a move
@@ -917,8 +921,8 @@ export async function POST(req: Request, ctx: Ctx) {
               patch.allocatedEmailAt = FieldValue.delete();
               patch.toldGroupId = FieldValue.delete();
               patch.timeAnswer = FieldValue.delete();
-              // And any day to answer their group by, and any answer to it, with the stamp they stood on.
-              patch.groupReplyBy = FieldValue.delete();
+              // And any day to answer their group by (but the day kept above), and any answer to it, with the stamp they stood on.
+              if (!keepsAskedDay) patch.groupReplyBy = FieldValue.delete();
               patch.groupAcceptedAt = FieldValue.delete();
               patch.groupAcceptedGroupId = FieldValue.delete();
             }
@@ -935,8 +939,8 @@ export async function POST(req: Request, ctx: Ctx) {
             patch.toldGroupId = FieldValue.delete();
             // A fresh placement is asked afresh whether its time works.
             patch.timeAnswer = FieldValue.delete();
-            // And afresh, if at all, to accept its group: any day and answer from before go.
-            patch.groupReplyBy = FieldValue.delete();
+            // And afresh, if at all, to accept its group: any day and answer from before go, but the day kept above.
+            if (!keepsAskedDay) patch.groupReplyBy = FieldValue.delete();
             patch.groupAcceptedAt = FieldValue.delete();
             patch.groupAcceptedGroupId = FieldValue.delete();
             patch.droppedOutAt = null;

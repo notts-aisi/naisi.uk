@@ -285,8 +285,11 @@ export async function POST(req: Request, ctx: Ctx) {
         // Asked afresh, with the placement email the next publish sends.
         timeAnswer: FieldValue.delete(),
         // And any day to answer their group by, and any answer to it: they
-        // were about a telling this placement no longer stands on.
-        groupReplyBy: FieldValue.delete(),
+        // were about a telling this placement no longer stands on. But the
+        // day of somebody asked who never accepted, as taking them off keeps
+        // it: it keeps them unnamed to the group (`placementIsNamedTo`) until
+        // they accept or the next Publish asks again.
+        ...(row.groupReplyBy !== undefined && row.groupAcceptedAt === undefined ? {} : { groupReplyBy: FieldValue.delete() }),
         groupAcceptedAt: FieldValue.delete(),
         groupAcceptedGroupId: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),

@@ -610,7 +610,7 @@ describe("5. the Group pill and the page after each answer; staff moves; the pre
     assert.equal(typeof plan.loadPublishPlan, "function");
   });
 
-  test("wherever the told stamp is cleared (taking off, putting back, re-placing, appointing, a session changed by its owner), the day and the answer go with it", () => {
+  test("wherever the told stamp is cleared (taking off, putting back, re-placing, appointing, a session changed by its owner), the day and the answer go with it, but the day of somebody asked who never accepted, which taking off and putting back keep", () => {
     const CLEARS_STAMP = /allocatedEmailAt: FieldValue\.delete\(\)|\.allocatedEmailAt = FieldValue\.delete\(\)/g;
     const found = {};
     for (const file of walkSource(SRC)) {
@@ -628,6 +628,15 @@ describe("5. the Group pill and the page after each answer; staff moves; the pre
     // never named to the group's facilitators as having left (`placementIsNamedTo`).
     const removal = readFileSync(join(SRC, "app", "api", "courses", "runs", "[runId]", "enrolments", "[uid]", "remove", "route.ts"), "utf8");
     assert.match(removal, /\.\.\.\(stored\.groupReplyBy !== undefined && stored\.groupAcceptedAt === undefined\s*\?\s*\{\}\s*:\s*\{ groupReplyBy: FieldValue\.delete\(\) \}\)/);
+    // CHANGED ON PURPOSE: putting them back keeps that day too, on the board (through its move and its put back) and
+    // through reinstate, so somebody asked who never accepted stays unnamed until they accept or Publish asks again.
+    // Every other clearing of the stamp takes the day with it, as the walk above holds.
+    const allocate = readFileSync(join(SRC, "app", "api", "courses", "runs", "[runId]", "allocate", "route.ts"), "utf8");
+    assert.match(allocate, /const keepsAskedDay = enrolment\.groupReplyBy !== undefined && enrolment\.groupAcceptedAt === undefined;/);
+    assert.equal(allocate.match(/if \(!keepsAskedDay\) patch\.groupReplyBy = FieldValue\.delete\(\);/g)?.length, 2, "the board's move of an untold seat and its put back each keep the day");
+    assert.equal(allocate.match(/patch\.groupReplyBy = FieldValue\.delete\(\);/g)?.length, 2, "the board clears the day somewhere it does not keep the asked day");
+    const reinstate = readFileSync(join(SRC, "app", "api", "courses", "runs", "[runId]", "enrolments", "[uid]", "reinstate", "route.ts"), "utf8");
+    assert.match(reinstate, /\.\.\.\(row\.groupReplyBy !== undefined && row\.groupAcceptedAt === undefined \? \{\} : \{ groupReplyBy: FieldValue\.delete\(\) \}\)/);
     // Each path, by name: a new writer that clears the stamp is held to the same rule by the walk above.
     assert.deepEqual(found, {
       "app/api/courses/runs/[runId]/allocate/route.ts": 2,

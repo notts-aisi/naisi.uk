@@ -3429,7 +3429,9 @@ the two composers, See who, the register's count of who its push emails), the li
 haven’t answered yet." ("1 more has been asked and hasn’t answered yet.") sits beside it; with nobody named yet, the
 composers say "Nobody is in this group yet." and the line, and Send stays on. Somebody who declined is never counted
 or mentioned, and somebody taken off before accepting keeps the day they were asked to answer by, so is never shown
-to the group's facilitators as having left. Once they accept, or a move settles their ask, they are named as anybody
+to the group's facilitators as having left. Putting them back keeps that day too (the board's put back, a move of
+theirs on the board before the next press, and reinstate), so they stay unnamed until they accept or the next Send
+groups asks them again: not told since, they are named and counted nowhere; asked again, counted. Once they accept, or a move settles their ask, they are named as anybody
 is in every group they are in from then on, and if they leave later they are listed as having left; a staff move
 asks this of the seat before it moves, so somebody who accepted and is moved twice is told about to each group they
 leave. FOR A GROUP SOMEBODY HAS LEFT there is one rule (`placementWasNamedIn`), asked by Send groups' "no longer in
