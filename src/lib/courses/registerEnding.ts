@@ -58,6 +58,8 @@ export type NextEmailLine =
   | { state: "went"; at: string; weekNumber: number }
   /** Due, and waiting for its week to be published. */
   | { state: "waiting-for-week"; weekNumber: number }
+  /** Due, on a course of a per-course term, and waiting for its week to be marked ready. */
+  | { state: "waiting-for-ready"; weekNumber: number }
   /** Due, and held because a fact it carries is empty. */
   | { state: "held"; missing: string[]; weekNumber: number }
   /** Due and whole: the next tick sends it. */
@@ -194,6 +196,7 @@ export async function nextEmailLineFor(
     appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "",
   });
   if (!reading.published) return { state: "waiting-for-week", weekNumber };
+  if (!reading.opens) return { state: "waiting-for-ready", weekNumber };
   if (reading.missing.length > 0) {
     return { state: "held", missing: missingWeekOpenWords(reading.missing, weekNumber), weekNumber };
   }

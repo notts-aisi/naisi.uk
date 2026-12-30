@@ -321,10 +321,20 @@ describe("2. Spring Tuesdays' first register, taken during the session and finis
     }
   });
 
-  test("Finish with week 2 published sends Week 2 is open to the group's told members and nobody else; a view-as session is refused first", async () => {
+  // CHANGED ON PURPOSE with the weekly email of a course of a per-course term: it goes only for a week marked ready,
+  // as "This week: ...". A week published and not ready holds it, by this lane and on its schedule (section 9).
+  test("Finish with week 2 published and not marked ready emails nobody, and says why; marked ready, it sends This week to the group's told members and nobody else; a view-as session is refused first", async () => {
     const seed = firstWeekSeed();
-    seed[`courseRuns/${SPRING}/weeks/w02`] = { ...seed[`courseRuns/${RUN.agi}/weeks/w02`] };
+    seed[`courseRuns/${SPRING}/weeks/w02`] = { ...seed[`courseRuns/${RUN.agi}/weeks/w02`], published: true, ready: false };
     start(seed);
+    await tuesdayTaken();
+    at(WEDNESDAY);
+    const held = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(held.status, 200, JSON.stringify(held.body));
+    await settle();
+    assert.deepEqual(world.mail, [], "a week not marked ready emails nobody");
+    assert.ok(JSON.stringify(held.body).includes("Week 2 isn’t marked ready yet, so nobody was emailed."), JSON.stringify(held.body));
+    start({ ...seed, [`courseRuns/${SPRING}/weeks/w02`]: { ...seed[`courseRuns/${SPRING}/weeks/w02`], ready: true } });
     await tuesdayTaken();
     at(WEDNESDAY);
     const before = everything();
@@ -335,6 +345,9 @@ describe("2. Spring Tuesdays' first register, taken during the session and finis
     await settle();
     // Mo and Gwen, told their group: never Keira (not told), Milo (left), Noor (taken off), the facilitator or anybody on Thursdays.
     assert.deepEqual(mailed().sort(), ["gwen", "mo"]);
+    // In the per-course term's words, from the one function.
+    const title = read(`courseRuns/${SPRING}/weeks/w02`).title;
+    for (const message of world.mail) assert.equal(message.subject, title ? `This week: ${title}` : "This week: week 2");
   });
 });
 
@@ -773,10 +786,15 @@ describe("9. the register reminder, the unmarked registers card and the next wee
     assert.deepEqual(world.mail.map((message) => message.to), ["tess@example.com"]);
   });
 
-  test("next week's email, on its schedule, goes to the told members of each group whose week is published", async () => {
+  // CHANGED ON PURPOSE: on a course of a per-course term the email goes only for a week marked ready.
+  test("next week's email, on its schedule, goes to the told members of each group whose week is marked ready, and waits for a week published and not ready", async () => {
     const seed = firstWeekSeed();
-    seed[`courseRuns/${SPRING}/weeks/w02`] = { ...seed[`courseRuns/${RUN.agi}/weeks/w02`] };
+    seed[`courseRuns/${SPRING}/weeks/w02`] = { ...seed[`courseRuns/${RUN.agi}/weeks/w02`], published: true, ready: false };
     start(seed);
+    await runJob(nextWeekEmailJob, new Date("2027-02-10T09:15:00Z"));
+    await settle();
+    assert.deepEqual(world.mail, [], "a week not marked ready waits");
+    world.db.poke(`courseRuns/${SPRING}/weeks/w02`, { ready: true });
     await runJob(nextWeekEmailJob, new Date("2027-02-10T09:15:00Z"));
     await settle();
     // Six days before Spring Tuesdays' second session at 9am: its told members, as a notice.
@@ -788,6 +806,50 @@ describe("9. the register reminder, the unmarked registers card and the next wee
     await settle();
     assert.deepEqual(world.mail.map((message) => [message.to, message.kind]).sort(), [["lena@example.com", "notice"], ["paula@example.com", "notice"]]);
     assert.deepEqual(tasksAbout().map((task) => [task.title, task.completerUids]), [["Week 2’s room holds a link: Spring Thursdays", ["tess", "zach"]]]);
+  });
+});
+
+const emailWords = await loadTs(join("lib", "courses", "weekEmails", "words.ts"));
+
+describe("9b. the weekly email's words on a course of a per-course term, from one function", () => {
+  const facts = {
+    courseTitle: "AGI Strategy",
+    weekNumber: 3,
+    weekTitle: "Power and incentives",
+    sessionAt: new Date("2027-02-23T18:00:00Z"),
+    where: "Room S1",
+    first: false,
+    cancelled: false,
+    change: "",
+    asks: [],
+    weekUrl: "https://naisi.invalid/learn/run/weeks/3",
+    feedbackUrl: "",
+    staysOpen: true,
+  };
+
+  test("the subject and the first sentence are its own, with a title and without", () => {
+    const words = emailWords.thisWeekEmailWords(facts, "Mo");
+    assert.equal(words.subject, "This week: Power and incentives");
+    assert.ok(words.paragraphs[0].startsWith("This week is week 3 of AGI Strategy: Power and incentives. "), words.paragraphs[0]);
+    const untitled = emailWords.thisWeekEmailWords({ ...facts, weekTitle: "" }, "Mo");
+    assert.equal(untitled.subject, "This week: week 3");
+    assert.ok(untitled.paragraphs[0].startsWith("This week is week 3 of AGI Strategy. "), untitled.paragraphs[0]);
+  });
+
+  test("everything after the first sentence is Week N is open's, word for word", () => {
+    for (const each of [facts, { ...facts, weekTitle: "" }, { ...facts, first: true }, { ...facts, cancelled: true, change: "This session is off." }]) {
+      const ours = emailWords.thisWeekEmailWords(each, "Mo", { earlierNotDone: [1] });
+      const today = emailWords.weekOpenEmailWords(each, "Mo", { earlierNotDone: [1] });
+      const afterFirst = (text) => text.replace(/^[^.]*\./, "");
+      assert.equal(afterFirst(ours.paragraphs[0]), afterFirst(today.paragraphs[0]));
+      assert.deepEqual(ours.paragraphs.slice(1), today.paragraphs.slice(1));
+      assert.deepEqual(
+        [ours.greeting, ours.lists, ours.button, ours.link, ours.after, ours.feedback],
+        [today.greeting, today.lists, today.button, today.link, today.after, today.feedback],
+      );
+      // A combined form's email is as before.
+      assert.ok(today.subject.startsWith("Week 3 is open"), today.subject);
+    }
   });
 });
 
@@ -818,10 +880,13 @@ async function pageAs(who, Page, params, searchParams = {}) {
   }
 }
 
-/** Spring's first week, with week 1 published on the run, its weeks as Autumn's first weeks. */
+/**
+ * Spring's first week, with week 1 published and marked ready on the run, its weeks as Autumn's first weeks.
+ * CHANGED ON PURPOSE: on a course of a per-course term a week opens to the people taking part once it is marked ready.
+ */
 function weekOneSeed() {
   const seed = firstWeekSeed();
-  seed[`courseRuns/${SPRING}/weeks/w01`] = { ...seed[`courseRuns/${RUN.agi}/weeks/w01`] };
+  seed[`courseRuns/${SPRING}/weeks/w01`] = { ...seed[`courseRuns/${RUN.agi}/weeks/w01`], published: true, ready: true };
   return seed;
 }
 

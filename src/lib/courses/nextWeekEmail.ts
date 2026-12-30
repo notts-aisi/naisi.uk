@@ -1,7 +1,9 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import WeekEmail from "@/emails/WeekEmail";
-import { unpublishedHeldWords } from "@/features/courses/registerEndingWords";
+import { notReadyHeldWords, unpublishedHeldWords } from "@/features/courses/registerEndingWords";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
 import { memberExplainerOn } from "@/lib/courses/explainers/model";
 import { readRunExplainers } from "@/lib/courses/explainers/readers";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
@@ -13,6 +15,7 @@ import { weekTaskNeeds } from "@/lib/courses/weekBlocks/thisWeekRows";
 import { blockWeekAsks, legacyWeekAsks } from "@/lib/courses/weekEmails/model";
 import {
   missingWeekOpenValues,
+  thisWeekEmailWords,
   weekOpenEmailWords,
   type WeekOpenFacts,
   type WeekOpenValue,
@@ -162,6 +165,7 @@ export type NextWeekEmailOutcome = {
   held:
     | "no-date"
     | "unpublished"
+    | "not-ready"
     | "missing"
     | "refused"
     | "nobody"
@@ -210,6 +214,14 @@ export function nextWeekEmailMarkerId(
 /** What one group's email would say, and whether it can go. */
 export type NextWeekEmailReading = {
   published: boolean;
+  /**
+   * An intake of a per-course term names the run: the email is the pointer
+   * to the current week (`thisWeekEmailWords`), and goes only for a week the
+   * one function opens to people taking part (`weekOpensTo`: marked ready).
+   */
+  perCourse: boolean;
+  /** The week opens to people taking part (`weekOpensTo`): marked ready on a per-course term, published elsewhere. */
+  opens: boolean;
   /** The facts it carries that are empty, of the ones a whole email needs. */
   missing: WeekOpenValue[];
   /** Everything it says, but the greeting. */
@@ -245,9 +257,12 @@ export async function readNextWeekEmail(
      * group's either way.
      */
     copyGroupId?: string;
+    /** Whether an intake of a per-course term names the run, when the caller has read it; read here otherwise. */
+    perCourse?: boolean;
   },
 ): Promise<NextWeekEmailReading> {
   const { run, group, session } = args;
+  const perCourse = args.perCourse ?? (await runNamedByIntake(db, run.id));
   // Asked beside the week, and waited for after it.
   const explainersRead = readRunExplainers(db, run.id).catch((err: unknown) => {
     console.error("[courses week open email] explainers could not be read", run.id, err);
@@ -283,7 +298,12 @@ export async function readNextWeekEmail(
   // held online, nor a group that meets online.
   facts.roomToBeConfirmed = !session.cancelled && place.roomToBeConfirmed;
   const missing = week ? missingWeekOpenValues(facts) : [];
-  return { published: Boolean(week?.published), missing, facts, week, roomHoldsLink: !session.cancelled && place.roomHoldsLink };
+  // Whether the week opens to people taking part, by the one function: on a per-course term the RUN's own week,
+  // where ready lives, marked ready; elsewhere the week as this group reads it, published, as before.
+  const opens = perCourse
+    ? weekOpensTo((await resolveWeekDoc(db, run.id, null, session.weekId)).week, "participant", true)
+    : Boolean(week?.published);
+  return { published: Boolean(week?.published), perCourse, opens, missing, facts, week, roomHoldsLink: !session.cancelled && place.roomHoldsLink };
 }
 
 /**
@@ -389,7 +409,8 @@ async function planRecipients(
         feedbackUrl: args.config.weeklyFeedbackUrl,
         appUrl: args.appUrl,
         copyGroupId: copy,
-      }).then((own) => (own.week && own.published && !(args.whole && own.missing.length > 0) ? own : null));
+        perCourse: args.reading.perCourse,
+      }).then((own) => (own.week && own.published && own.opens && !(args.whole && own.missing.length > 0) ? own : null));
       readings.set(key, reading);
     }
     return reading;
@@ -522,6 +543,19 @@ async function prepareNextWeekEmail(
         args.lane === "push"
           ? unpublishedHeldWords(session.weekNumber)
           : `Week ${session.weekNumber} isn't published yet, so its email is waiting.`,
+      ),
+    };
+  }
+  // On a course of a per-course term the email goes only for a week marked ready (`weekOpensTo`): a week
+  // published and not ready waits, as an unpublished one does, and the words say which.
+  if (!reading.opens) {
+    return {
+      ready: false,
+      outcome: heldOutcome(
+        "not-ready",
+        args.lane === "push"
+          ? notReadyHeldWords(session.weekNumber)
+          : `Week ${session.weekNumber} isn’t marked ready yet, so its email is waiting.`,
       ),
     };
   }
@@ -793,7 +827,9 @@ export async function sendNextWeekEmail(args: {
     if (!theirs) return;
     // The placeholder-free name: "" drops the greeting rather than addressing
     // somebody as "NAISI member".
-    const words = weekOpenEmailWords((readingOf.get(recipient.uid) ?? reading).facts, firstWord(recipient.ownName), {
+    // On a course of a per-course term, the pointer to the current week, in its own words (`thisWeekEmailWords`).
+    const wordsOf = reading.perCourse ? thisWeekEmailWords : weekOpenEmailWords;
+    const words = wordsOf((readingOf.get(recipient.uid) ?? reading).facts, firstWord(recipient.ownName), {
       earlierNotDone: earlier.get(recipient.uid) ?? [],
     });
     try {

@@ -22,7 +22,7 @@ import { didNotHappenLine } from "@/lib/courses/programmeAttendance";
 import { firstNameOfUser, readRunLead } from "@/lib/courses/programmeLead";
 import { finishCounts, holdsGivenCover, presenceAtFinish } from "@/lib/courses/registerCover/model";
 import { REGISTER_COVER_REFUSAL, finishedDetail } from "@/lib/courses/registerCover/words";
-import { unpublishedPushWords, type MarksReady } from "@/features/courses/registerEndingWords";
+import { notReadyPushWords, unpublishedPushWords, type MarksReady } from "@/features/courses/registerEndingWords";
 import { namesAnd } from "@/lib/courses/writtenAnswerWords";
 import { missingWeekOpenWords } from "@/lib/courses/weekEmails/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -782,7 +782,10 @@ export async function POST(
         ? // Only the programme's lead and admins mark a week ready, so who
           // pressed decides what the answer asks of them.
           unpublishedPushWords(nextSession.weekNumber, await marksReadyFor(db, actor, runId))
-        : outcome.reason;
+        : outcome.held === "not-ready"
+          ? // On a course of a per-course term the email goes only for a week marked ready.
+            notReadyPushWords(nextSession.weekNumber, await marksReadyFor(db, actor, runId))
+          : outcome.reason;
 
   console.log("[courses push] pushed", groupId, session.sessionKey, {
     mirrored,
