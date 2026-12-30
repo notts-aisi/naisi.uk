@@ -37,9 +37,15 @@ import type { WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
  * the URL check (`validateSubmissionUrl`) is string parsing rules cannot do at
  * all. So the definition is read here, the type is ASSERTED onto the stored doc
  * from the definition, and a client-sent type is never consulted. The field
- * belonging to the other type is deleted on every write, so an author flipping
- * an exercise from text to link cannot leave a stale answer of the wrong kind
- * behind.
+ * belonging to the other type is left on the row as it is: an author flipping
+ * an exercise from text to link (or back) never deletes what the person wrote
+ * under the other kind. The writer's own read (my-exercises) sends both fields
+ * as stored, and their card shows only the field the exercise asks for now,
+ * so after a switch back their earlier words are in the box they type in and
+ * their next save edits them rather than replacing words they cannot see.
+ * Staff readers send one field, the kind the row's type names
+ * (`exerciseAnswerFields` in `courseExercises.ts`), so the other kind's words
+ * go to nobody but their writer.
  *
  * WHICH week doc is the MEMBER's, resolved group-first through
  * `groupResolve.ts` (V2-3) — their group's fork when their facilitator has
@@ -115,9 +121,14 @@ export type ExerciseResponseWire = {
   savedAt?: string | null;
   /** Server-asserted from the exercise definition — never the client's word. */
   responseType: "text" | "link";
-  /** Non-null only on a `"text"` exercise. Plain text, rendered as text nodes. */
+  /**
+   * The answer of a `"text"` exercise. Plain text, rendered as text nodes.
+   * Only the writer's own read (my-exercises) sends it on a `"link"` row too,
+   * as stored from before the exercise was switched; every other reader
+   * sends it only on a `"text"` row.
+   */
   text: string | null;
-  /** Non-null only on a `"link"` exercise. Passed `validateSubmissionUrl`. */
+  /** The answer of a `"link"` exercise. Passed `validateSubmissionUrl`. Sent the same way. */
   linkUrl: string | null;
   /** ISO 8601. Null while the row is still an autosaved draft. */
   submittedAt: string | null;
@@ -452,12 +463,11 @@ export async function POST(
         reviewStatus: "unreviewed",
         updatedAt: FieldValue.serverTimestamp(),
       };
+      // Only the kind the exercise asks for: the other kind's words stay on the row, as they are.
       if (exercise.responseType === "text") {
         write.text = text ? text : FieldValue.delete();
-        write.linkUrl = FieldValue.delete();
       } else {
         write.linkUrl = linkUrl ? linkUrl : FieldValue.delete();
-        write.text = FieldValue.delete();
       }
       if (submit) {
         // Re-submitting an already-submitted-but-unreviewed row restamps it:

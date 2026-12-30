@@ -12,9 +12,11 @@ import type { WrittenAnswerBlock } from "@/lib/courses/weekBlocks/model";
 import { proseText } from "@/lib/courses/weekBlocks/prose";
 import { YOU_ANSWERED_AN_EARLIER_WORDING, earlierQuestionWords, type AskedWords } from "@/lib/courses/weekEdit/wordsThen";
 import { answerWords, countWords } from "@/lib/courses/writtenAnswers/model";
+import { holdsAny, wordsElsewhere, type PlacedWords } from "@/lib/courses/weekWork/versions";
 import {
   ANSWER_NOT_SAVED,
   WRITTEN_ANSWER,
+  WRITTEN_BEFORE_THE_BOXES_CHANGED,
   YOUR_ANSWER,
   dueLineWords,
   readersFeedbackWords,
@@ -35,6 +37,7 @@ import {
   sentLineWords,
   type RestOfWeek,
 } from "@/lib/courses/weekWork/words";
+import EarlierVersion, { versionBoxes } from "../feedback/EarlierVersion";
 import { useRegisterFlush } from "./weekSaves";
 import EarlierWording from "./EarlierWording";
 import Prose from "./Prose";
@@ -81,6 +84,20 @@ import own from "./writtenAnswer.module.css";
  * first wrote their answer (`askedThen`), "You answered an earlier wording:"
  * and the question as it was then sit under their answer. A change to the
  * range or the due rule alone shows nothing: the question reads as it did.
+ *
+ * WORDS FROM BEFORE THE BOXES CHANGED. Where a paste or a restore of the
+ * week moved where the answer asks for words (one box to labelled boxes or
+ * back, a box dropped, boxes brought back under new ids), what they wrote
+ * where it no longer asks is drawn above the box, read only, as the week's
+ * Feedback draws an earlier version: "What you wrote before this answer’s
+ * boxes changed" and when it was saved. From the row until they next save,
+ * and after that from the version that save kept (`keptShapes`), so the
+ * words stay in view while they write. Back in a shape they wrote in before,
+ * the words kept from it are drawn the same way, box by box: for each box it
+ * asks for that was empty when the page opened, the newest words kept for
+ * that box. They are read from the row as the page opened it, so they stay
+ * in view while the person types in that box; after a reload, a box they
+ * have written in no longer draws them, and every box still empty does.
  *
  * THE WRITE is `PUT /api/courses/runs/[runId]/written-answers/[answerId]`
  * through `useDebouncedWrite` (one writer, newest value wins, flushed on
@@ -163,6 +180,58 @@ function storedValue(block: WrittenAnswerBlock, row: ExerciseResponseWire | null
   return { text: row?.text ?? "" };
 }
 
+/** No session to tell a saved time against: the time alone. */
+const NO_SESSION = { at: null, by: "no-group" } as const;
+
+/** Words from before the boxes changed, to draw above the box, with when they were saved. */
+type WordsBefore = PlacedWords & { savedAt: string | null; labelled: boolean };
+
+/** The words in `piece` that sit where the answer asks now (`asked`, its boxes' ids; none for one box). */
+function wordsHere(piece: { text?: string | null; boxes?: Record<string, string> | null }, asked: readonly string[]): PlacedWords {
+  if (asked.length === 0) return { text: (piece.text ?? "").trim() ? (piece.text ?? "") : "", boxes: {} };
+  const boxes = Object.fromEntries(Object.entries(piece.boxes ?? {}).filter(([id, words]) => asked.includes(id) && words.trim()));
+  return { text: "", boxes };
+}
+
+/**
+ * What the writer wrote before this answer's boxes changed: the words the
+ * row still holds where the answer no longer asks (nothing saved since the
+ * change), else the newest version kept because the block changed that
+ * holds such words (`keptShapes`); and, box by box, for each place it asks
+ * for now that was empty on the row as the page opened it (`opened`), the
+ * newest words kept for that place, one entry per version they come from.
+ */
+export function wordsBeforeTheChange(block: WrittenAnswerBlock, row: ExerciseResponseWire | null, opened: ExerciseResponseWire | null): WordsBefore[] {
+  const written = row?.written ?? null;
+  if (!written) return [];
+  const asked = block.boxes.map((box) => box.id);
+  const out: WordsBefore[] = [];
+  const onRow = { text: row?.text ?? "", boxes: written.boxes };
+  const elsewhere = wordsElsewhere(onRow, asked);
+  const keptElsewhere = [...(written.keptShapes ?? [])].reverse().find((version) => holdsAny(wordsElsewhere(version, asked)));
+  if (holdsAny(elsewhere)) out.push({ ...elsewhere, savedAt: written.savedAt, labelled: false });
+  else if (keptElsewhere) out.push({ ...wordsElsewhere(keptElsewhere, asked), savedAt: keptElsewhere.savedAt, labelled: false });
+  const then = opened?.written ?? null;
+  if (!then) return out;
+  const kept = [...(then.keptShapes ?? [])].reverse();
+  const atOpening = { text: opened?.text ?? "", boxes: then.boxes };
+  if (asked.length === 0) {
+    const back = holdsAny(wordsHere(atOpening, asked)) ? undefined : kept.find((version) => holdsAny(wordsHere(version, asked)));
+    if (back) out.push({ ...wordsHere(back, asked), savedAt: back.savedAt, labelled: true });
+    return out;
+  }
+  let open = asked.filter((id) => !(atOpening.boxes?.[id] ?? "").trim());
+  for (const version of kept) {
+    if (open.length === 0) break;
+    const here = wordsHere(version, open);
+    const ids = Object.keys(here.boxes);
+    if (ids.length === 0) continue;
+    out.push({ ...here, savedAt: version.savedAt, labelled: true });
+    open = open.filter((id) => !ids.includes(id));
+  }
+  return out;
+}
+
 export default function WrittenAnswerCard(props: Props) {
   const { block, ownBox, loaded, loading, onRetry } = props;
   return (
@@ -236,6 +305,9 @@ function AnswerForm({
     setSeeded(storedKey);
     setValue(stored);
   }
+  // The first row this page was handed: the words kept from before the boxes changed are read against it, so they stay in view while the person writes.
+  const [rowAtOpening, setRowAtOpening] = useState(row);
+  if (rowAtOpening === null && row !== null) setRowAtOpening(row);
 
   const written = row?.written ?? null;
   const sentAt = at(written?.sentAt ?? written?.firstSentAt);
@@ -329,8 +401,26 @@ function AnswerForm({
       <p className={own.line}>{savedLineWords(savedAt, due, now)}</p>
     ) : null;
 
+  const before = wordsBeforeTheChange(block, row, rowAtOpening);
+
   return (
     <div className={own.form}>
+      {before.map((each, index) => {
+        // Boxes the answer still has keep their labels; boxes it no longer has, and its one box beside them, are drawn in turn.
+        const boxed = [
+          ...(each.text && Object.keys(each.boxes).length > 0 ? [{ label: "", text: each.text }] : []),
+          ...versionBoxes(Object.keys(each.boxes).length > 0 ? each.boxes : null, each.labelled ? block.boxes : []).filter((box) => box.text.trim()),
+        ];
+        return (
+          <EarlierVersion
+            key={index}
+            label={WRITTEN_BEFORE_THE_BOXES_CHANGED}
+            when={each.savedAt ? savedLineWords(new Date(each.savedAt), NO_SESSION, null) : ""}
+            text={each.text}
+            boxes={boxed}
+          />
+        );
+      })}
       {block.boxes.length > 0 ? (
         <fieldset className={own.boxes}>
           <legend className={own.label}>{YOUR_ANSWER}</legend>

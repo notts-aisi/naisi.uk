@@ -6,6 +6,7 @@ import { isSaveId, readWeekSaveById } from "@/lib/courses/weekEdit/history";
 import { weekFingerprint } from "@/lib/courses/weekEdit/model";
 import { answersOn, itemsARestoreTakesOut } from "@/lib/courses/weekEdit/restore";
 import { saveWeekBlocks } from "@/lib/courses/weekEdit/save";
+import { answersOnRemovedItems } from "@/lib/courses/weekPaste";
 import { EDIT_REFUSAL, HISTORY_WORDS, RESTORE_WORDS } from "@/lib/courses/weekEdit/words";
 import { isBlockWeek, weekBlocksProblems } from "@/lib/courses/weekBlocks/model";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -85,7 +86,7 @@ export async function POST(req: Request, ctx: Params) {
   if (problems.length > 0) return NextResponse.json({ error: problems[0] }, { status: 400 });
 
   const takesOut = itemsARestoreTakesOut(nowBlocks, version.blocks);
-  const counted = await answersOn(db, runId, weekId, takesOut);
+  const counted = await answersOn(db, runId, weekId, takesOut, version.blocks);
   if (counted.total > 0 && confirm !== counted.total) {
     const items = takesOut.filter((item) => (counted.byItem.get(item.id) ?? 0) > 0).length;
     return NextResponse.json({ error: RESTORE_WORDS.takesOut(counted.total, items), answers: counted.total }, { status: 409 });
@@ -105,7 +106,8 @@ export async function POST(req: Request, ctx: Params) {
     kind: "restore",
     now: new Date(),
     reach: reach.saveReach,
-    work: { ticks: kept.ticks, answers: kept.answers, takenOut: counted.total },
+    // What people wrote where a written answer no longer asks is asked about, never counted here: the notice says what it said.
+    work: { ticks: kept.ticks, answers: kept.answers, takenOut: answersOnRemovedItems(takesOut, counted.byItem) },
     build: (stored) => {
       if (weekFingerprint(stored.blocks ?? []) !== base) {
         return { ok: false, status: 409, body: { error: RESTORE_WORDS.weekChanged } };
