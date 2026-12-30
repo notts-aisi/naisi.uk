@@ -84,6 +84,8 @@ const ROUTES = {
     "who could be told about the Save just made, read when the person presses Tell people about it after a Save of a published week (the Weeks tab's own TellDialog); a read, nothing sent",
   "/api/courses/runs/[x]/weeks/[x]/tell":
     "telling people about the Save just made, only when the person chooses who in the Weeks tab's own TellDialog (Nobody to start): the one way the page emails anybody, never by itself",
+  "/api/courses/runs/[x]/weeks/[x]/bring-in":
+    "Bring in a document, in the week's menu (BringIn): what the person pasted, sent when they paste it, read into the blocks it would make and answered; a read that writes nothing and keeps nothing of what was sent. What it made goes into the page only when the person presses Add these, and is stored only by Save",
   "/api/courses/runs/[x]/weeks/[x]/see-as":
     "See it as, in the top bar (SeeItAsTool): the week as typed, sent when the person presses See it as or chooses another reader or group in its view, and drawn as that reader would see it; a read that writes nothing and keeps nothing of what was sent",
 };

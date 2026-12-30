@@ -4414,6 +4414,16 @@ export const ROUTES = {
         "It writes nothing. No persona gets a 2xx in either pass (here the admin is stopped at the week's address, and in the second pass the world's run is a combined form's, refused before the body), so it carries no fields list: what it answers is in its own suite.",
     },
   },
+  "/api/courses/runs/[runId]/weeks/[weekId]/bring-in": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "View-as is refused first, then the session, then the gate: reading a document pasted into the week editor, for the blocks it would make, is for admins and the lead of the programme or intake that names the run, " +
+        "decided before the body or anything of the run is read (only the forms, for whether the caller leads it): every other session is forbidden, and the admin meets the week address check, which an id that is not w01 to w60 fails. " +
+        "Only then is the course asked whether an intake of a per-course term names it (only the forms again), and a course no intake names, the older combined form's included, is refused with the gate's own 403 before the body is read; the made-up week id stops the admin before that question here. " +
+        "It writes nothing. No persona gets a 2xx in either pass (here the admin is stopped at the week's address, and in the second pass the world's run is a combined form's, refused before the body), so it carries no fields list: what it answers is in its own suite.",
+    },
+  },
   "/api/courses/runs/[runId]/weeks/[weekId]/save": {
     PUT: {
       expect: adminOnly(400),
@@ -9529,6 +9539,15 @@ export const REAL_ROUTES = {
       c(
         403,
         "Admitted, then the course is asked whether an intake of a per-course term names it: the world's run is named by a section of a combined form, which is no intake, so it is refused in the gate's own word before the body is read, and nothing is read or written. The answers on an intake's course are executed by tests/week-editor-see-it-as.test.mjs.",
+      ),
+    ),
+  },
+  "/api/courses/runs/[runId]/weeks/[weekId]/bring-in": {
+    POST: leadOrAdmin(
+      "Reading a document pasted into the week editor",
+      c(
+        403,
+        "Admitted, then the course is asked whether an intake of a per-course term names it: the world's run is named by a section of a combined form, which is no intake, so it is refused in the gate's own word before the body is read, and nothing is read or written. The answers on an intake's course are executed by tests/week-editor-bring-in.test.mjs.",
       ),
     ),
   },

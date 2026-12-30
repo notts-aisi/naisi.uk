@@ -1,11 +1,13 @@
 "use client";
 
-import { useId, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { weekToMarkdown } from "@/lib/courses/weekBlocks/markdownWrite";
 import { HISTORY_PAGE } from "@/lib/courses/weekEdit/pageWords";
+import { BRING_IN_WORDS } from "@/lib/courses/weekEditor/words/bringIn";
 import { READY_WORDS } from "@/lib/courses/weekEditor/words/ready";
+import BringIn from "./BringIn";
 import type { ToolProps } from "./tools";
 import styles from "./ready.module.css";
 
@@ -20,20 +22,33 @@ export function historyHrefOf(data: ToolProps["data"]): string {
 }
 
 /**
- * THE WEEK'S MENU ("…", in the top bar), two things and nothing else:
+ * THE WEEK'S MENU ("…", in the top bar), three things and nothing else:
  *  - "Copy as Markdown": the week AS THE PAGE HOLDS IT, what is typed and not
  *    saved included, written by the paste's own writer (`weekToMarkdown`)
  *    with the course's day-before time, as the Weeks tab's copy writes it.
  *    Put on the clipboard; nothing is sent.
  *  - "History": the week's History page on the Weeks tab, after the page's
  *    own "Leave without saving?" when anything is unsaved (`leave`).
+ *  - "Bring in a document": a whole week written elsewhere, pasted, shown as
+ *    what it would make and added to the page only when the person says
+ *    (`BringIn.tsx`). Offered only while the page can be typed in.
  */
 export default function WeekMenu(props: ToolProps) {
-  const { data, unsaved, leave } = props;
+  const { data, unsaved, leave, readOnly } = props;
   const router = useRouter();
   const listId = useId();
+  const pressId = useId();
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  const [bringing, setBringing] = useState(false);
+  // Bring in a document closed with nothing added: the focus back on the menu's press, once the dialog is off the
+  // page (nothing under an open modal can take it). After Add, the first block added is chosen instead.
+  const backToPress = useRef(false);
+  useEffect(() => {
+    if (bringing || !backToPress.current) return;
+    backToPress.current = false;
+    document.getElementById(pressId)?.focus();
+  }, [bringing, pressId]);
 
   async function copy() {
     setOpen(false);
@@ -65,6 +80,7 @@ export default function WeekMenu(props: ToolProps) {
   return (
     <span className={styles.menu} onKeyDown={closeOnEscape} onBlur={closeWhenLeft}>
       <HydratedUiButton
+        id={pressId}
         size="md"
         variant="ghost"
         aria-label={READY_WORDS.menuLabel(data.weekNumber)}
@@ -89,8 +105,31 @@ export default function WeekMenu(props: ToolProps) {
               {HISTORY_PAGE.title}
             </HydratedUiButton>
           </li>
+          {!readOnly && (
+            <li>
+              <HydratedUiButton
+                variant="ghost"
+                size="md"
+                className={styles.menuItem}
+                onClick={() => {
+                  setOpen(false);
+                  setBringing(true);
+                }}
+              >
+                {BRING_IN_WORDS.menuItem}
+              </HydratedUiButton>
+            </li>
+          )}
         </ul>
       )}
+      <BringIn
+        tools={props}
+        open={bringing}
+        onClosed={(added) => {
+          backToPress.current = !added;
+          setBringing(false);
+        }}
+      />
       {said && (
         <span className={styles.menuSaid} role="status">
           {said}

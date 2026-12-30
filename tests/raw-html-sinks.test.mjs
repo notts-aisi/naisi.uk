@@ -237,6 +237,15 @@ const SINKS = [
     proof: ["escapeHtml(message)", "escapeHtml(formAction)"],
   },
   {
+    file: "src/features/courses/weekEditor/BringIn.tsx",
+    names: { "text/html": 1 },
+    // Read, not drawn: the name is the clipboard's type, asked for to read a paste.
+    kind: "read",
+    draws: "nothing: a pasted document's HTML is read off the clipboard as a string and sent to the bring-in route",
+    safe: "the route reads it into a week's blocks (src/lib/courses/weekEditor/bringIn.ts through pasteDoc.ts: data, never markup); the page draws only the words it answers, as text",
+    proof: ['data.getData("text/html")', "JSON.stringify(sent)"],
+  },
+  {
     file: "src/features/courses/weekEditor/pastePlugin.ts",
     names: { "text/html": 1 },
     // Read, not drawn: the name is the clipboard's type, asked for to read a paste.

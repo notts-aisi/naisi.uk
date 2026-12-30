@@ -8,8 +8,9 @@ import type { WeekOwner } from "@/lib/courses/weeksTab/owners";
  * ready") AND THE PANEL AT REST ARE HANDED: the page's data, the week as
  * typed, whether anything can be typed, where the week stands now (the
  * store's, so a press that changes it says so at once), who owns it and who
- * can, and the store's ways to say what a route answered and to go to a
- * block.
+ * can, the store's ways to say what a route answered and to go to a block,
+ * the block chosen now, and its way to put blocks into the page (bringing a
+ * document in).
  */
 export type ToolProps = {
   data: WeekEditorData;
@@ -27,6 +28,8 @@ export type ToolProps = {
   owners: readonly WeekOwner[];
   /** Tell the store what a route answered about the week (marked ready, published, a new owner). */
   setFacts: (facts: Partial<WeekFacts>) => void;
+  /** The block chosen now (the store's), read only: bringing a document in puts it back on Undo. */
+  selected: string | null;
   /** Choose a block, or This week (`THIS_WEEK`), and bring it into view: "Go to it". */
   select: (id: string) => void;
   /**
@@ -42,4 +45,12 @@ export type ToolProps = {
    * with the browser's close-tab warning off once the person chose to go.
    */
   leave: (go: () => void) => void;
+  /**
+   * The week's blocks replaced as typed (the store's `replaceBlocks`), the
+   * block `select` names chosen with them, and the title as typed set to
+   * `title` when one is given: bringing a document in adds what it made,
+   * and its Undo puts the page back. Nothing is stored until Save; nothing
+   * happens while the page reads only.
+   */
+  replaceBlocks: (next: WeekBlock[], select?: string | null, title?: string) => void;
 };

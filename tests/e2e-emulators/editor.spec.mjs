@@ -48,7 +48,10 @@
  * lead opens Start here from the Weeks tab's Course pages card, makes a
  * paragraph a Heading from the text toolbar, types a word into it and saves;
  * after a reload, See it as shows the saved page as a participant reads it,
- * the new section among its headings. Last, a step that stands alone (a week
+ * the new section among its headings. Then, on a week and a page of its own (week 1 put back
+ * as it found it), the lead opens Bring in a document from the week's menu, pastes a Google Doc's whole week, reads
+ * what it made and the one thing to check that names a block, adds it, finds it on the page and nothing stored,
+ * takes it back with the notice's Undo, adds it again, saves, and after a reload finds the new sections. Last, a step that stands alone (a week
  * and a page of its own, the week put back as it found it): Mark as ready off
  * while the week lacks minutes, then, with its minutes written on the stored
  * week and the page read again, the week marked ready, which publishes it.
@@ -116,6 +119,10 @@ const TO_COPY = "A made-up piece to copy";
 
 /** The Google Doc's clipboard, as the paste step pastes it: made by hand, with made-up words. */
 const GOOGLE_DOC = readFileSync(new URL("../fixtures/paste/google-docs.html", import.meta.url), "utf8");
+/** A Google Doc's whole week, as the bring-in step pastes it: made by hand, with made-up words. */
+const WHOLE_WEEK = readFileSync(new URL("../fixtures/bring-in/google-docs.html", import.meta.url), "utf8");
+/** The route that reads what Bring in a document is pasted: it reads and writes nothing. */
+const BRING_IN = `/api/courses/runs/${RUN.policy}/weeks/w01/bring-in`;
 /** The heading of the text the paste step pastes into, which names its words. */
 const PASTE_INTO = "A text to paste into";
 /** The line under the words after that paste. */
@@ -233,6 +240,15 @@ function pasteWeek() {
   };
 }
 
+/** A week of one section: the bring-in step's own week, which a whole week is brought in after. */
+function bringInWeek() {
+  return {
+    ...weekOne(),
+    title: "A made-up week to bring a document into",
+    blocks: [{ id: "pt-bi1", type: "part", title: "A section already here", time: "", framing: [], blocks: [source("src-bi1", "A made-up piece already here", "https://example.com/here")] }],
+  };
+}
+
 /** A week of two sections, the first holding two readings: the drag and copy step's own week 1. */
 function dragWeek() {
   return {
@@ -312,6 +328,58 @@ const caretTaken = async (page, field) =>
     await field.elementHandle(),
     { timeout: WAIT },
   );
+
+/**
+ * Holds until the text editor has taken words typed from the keyboard: its own document, read from the editor its
+ * element carries, holds exactly those words with its caret at their end. A key that chooses words pressed before
+ * then is read against the words as they were, and can be lost when the editor takes the typing in.
+ */
+const typedTaken = async (page, field, words) =>
+  page.waitForFunction(
+    ([el, want]) => {
+      const state = el.editor?.state;
+      return Boolean(state && state.doc.textContent === want && state.selection.empty && state.selection.from === state.selection.constructor.atEnd(state.doc).from);
+    },
+    [await field.elementHandle(), words],
+    { timeout: WAIT },
+  );
+
+/**
+ * Holds until a text field that was clicked takes typing: it has the focus, its text editor (read from the element)
+ * says it is focused and can be typed in, and its own caret is in it with nothing chosen. A key typed before then
+ * can land elsewhere on the page or before the editor reads the click.
+ */
+const caretIn = async (page, field) =>
+  page.waitForFunction(
+    (el) => {
+      const editor = el.editor;
+      return Boolean(editor && document.activeElement === el && editor.isFocused && editor.isEditable && editor.state.selection.empty);
+    },
+    await field.elementHandle(),
+    { timeout: WAIT },
+  );
+
+/**
+ * Holds until the text editor has taken one press of the key that widens the choice leftwards from the caret at the
+ * end of its words: its own choice, read from the editor its element carries, is exactly `chosen`, ending at the
+ * end. Held after each press, so the next is never sent while the editor is still reading the last; a press the
+ * editor loses is never met, and the step fails here, at that press.
+ */
+const choiceGrewTo = async (page, field, chosen) =>
+  page.waitForFunction(
+    ([el, want]) => {
+      const state = el.editor?.state;
+      if (!state) return false;
+      const { from, to } = state.selection;
+      return to === state.selection.constructor.atEnd(state.doc).from && state.doc.textBetween(from, to) === want;
+    },
+    [await field.elementHandle(), chosen],
+    { timeout: WAIT },
+  );
+
+/** Holds until a box filled through the page holds exactly what was filled and has the focus, so a key pressed next lands in it. */
+const filledHeld = async (page, box, words) =>
+  page.waitForFunction(([el, want]) => el.value === want && document.activeElement === el, [await box.elementHandle(), words], { timeout: WAIT });
 
 /** The caret at the end of a field's words, whatever the platform's keys for it. */
 const caretAtEnd = (field) =>
@@ -496,17 +564,27 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       const framing = page.getByRole("textbox", { name: "Section 1’s opening words" });
       await framing.waitFor({ timeout: WAIT });
       await framing.click();
-      await page.keyboard.type("Read both");
-      for (let i = 0; i < "both".length; i += 1) await page.keyboard.press("Shift+ArrowLeft");
-      // The text toolbar over the words being typed: a press keeps the words chosen.
+      // Each key below is pressed only once the editor holds what the last one did: first, the caret in the field
+      // and the field's text toolbar drawn for it (the slot's own sign that it has taken the focus).
       const toolbar = page.getByRole("toolbar", { name: "Text" });
+      await caretIn(page, framing);
+      await toolbar.waitFor({ timeout: WAIT });
+      await page.keyboard.type("Read both");
+      await typedTaken(page, framing, "Read both");
+      for (let i = 1; i <= "both".length; i += 1) {
+        await page.keyboard.press("Shift+ArrowLeft");
+        await choiceGrewTo(page, framing, "Read both".slice(-i));
+      }
+      // The text toolbar over the words being typed: a press keeps the words chosen.
       await wordsChosen(page, framing, "both");
       await toolbar.getByRole("button", { name: "Bold", exact: true }).click();
       await framing.locator("strong", { hasText: "both" }).waitFor({ timeout: WAIT });
       await toolbar.getByRole("button", { name: "Link", exact: true }).click();
       const link = page.getByRole("dialog", { name: "Link" });
       await link.waitFor({ timeout: WAIT });
-      await link.getByRole("textbox", { name: "Link" }).fill(LINKED);
+      const linkBox = link.getByRole("textbox", { name: "Link" });
+      await linkBox.fill(LINKED);
+      await filledHeld(page, linkBox, LINKED);
       await page.keyboard.press("Enter");
       // The words carry the link once it is set (the box closes with it).
       await framing.locator(`a[href="${LINKED}"]`).waitFor({ timeout: WAIT });
@@ -519,6 +597,8 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       assert.deepEqual(stored.blocks.find((block) => block.id === "pt-ed1").framing, [
         { type: "p", runs: [{ text: "Read " }, { text: "both", bold: true, href: LINKED }] },
       ]);
+      // The page has taken the Save's answer before it is reloaded.
+      await page.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
       // After a reload the words read with their marks, as the member's page draws them.
       await page.reload({ waitUntil: "domcontentloaded" });
       const again = page.getByRole("textbox", { name: "Section 1’s opening words" });
@@ -1122,6 +1202,73 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[15], async () => {
+      // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      try {
+        await seedDb().doc(WEEK_PATH).set(bringInWeek());
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        await opened;
+        const seeded = (await seedDb().doc(WEEK_PATH).get()).data();
+        const save = own.getByRole("button", { name: "Save", exact: true });
+        const added = own.getByRole("textbox", { name: "Section 2’s title" });
+        /** Bring in a document from the week's menu, the Google Doc pasted, read through its route, and what it made added. */
+        const bringItIn = async () => {
+          await own.getByRole("button", { name: "More for week 1", exact: true }).click();
+          await own.getByRole("button", { name: "Bring in a document", exact: true }).click();
+          const dialog = own.getByRole("dialog", { name: "Bring in a document for week 1" });
+          const box = dialog.getByRole("textbox", { name: "Paste the week here" });
+          // The paste box is drawn, enabled and has the focus: the dialog is open and takes a paste.
+          await box.waitFor({ timeout: WAIT });
+          await own.waitForFunction((el) => document.activeElement === el && !el.disabled, await box.elementHandle(), { timeout: WAIT });
+          const read = own.waitForResponse((res) => new URL(res.url()).pathname === BRING_IN && res.request().method() === "POST", { timeout: WAIT });
+          await pasteHtml(box, WHOLE_WEEK);
+          assert.equal((await read).status(), 200, "read through its route");
+          await dialog.getByText("Goes into 7 places", { exact: true }).waitFor({ timeout: WAIT });
+          await dialog.getByText("3 things", { exact: true }).waitFor({ timeout: WAIT });
+          await dialog.getByText("Left out: 1 picture; 1 link left as words.", { exact: true }).waitFor({ timeout: WAIT });
+          const toCheck = dialog.getByRole("listitem").filter({ hasText: "Section 2 has no minutes" });
+          await toCheck.getByRole("button", { name: "Go to it", exact: true }).waitFor({ timeout: WAIT });
+          await dialog.getByText("Reading a forecast", { exact: true }).first().waitFor({ timeout: WAIT });
+          await dialog.getByRole("button", { name: "Add these to week 1", exact: true, disabled: false }).click();
+          await own.getByText("Added 7 blocks to week 1. 3 things to check.", { exact: true }).waitFor({ timeout: WAIT });
+          await added.waitFor({ timeout: WAIT });
+        };
+        await bringItIn();
+        assert.equal(await added.inputValue(), "Start with a base rate", "the document's first part, after the section already here");
+        assert.equal(await own.getByRole("textbox", { name: "Section 3’s title" }).inputValue(), "A table of numbers");
+        assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), seeded, "nothing stored by Add");
+        // The notice's Undo puts the page back as it was: nothing unsaved, so Save is off again.
+        await own.getByRole("status").filter({ hasText: "Added 7 blocks" }).getByRole("button", { name: "Undo", exact: true }).click();
+        await own.getByRole("button", { name: "Save", exact: true, disabled: true }).waitFor({ timeout: WAIT });
+        assert.equal(await added.count(), 0, "what it made is gone from the page");
+        assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), seeded, "nothing stored by Undo");
+        // Added again, and stored by Save.
+        await bringItIn();
+        await save.click();
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await seedDb().doc(WEEK_PATH).get()).data();
+        assert.equal(stored.title, "A made-up week to bring a document into", "the week keeps its own title");
+        assert.deepEqual(
+          stored.blocks.map((block) => block.type),
+          ["part", "text", "outcomes", "text", "part", "part", "inTheSession", "text"],
+          "what it made, after the section already here",
+        );
+        assert.ok(!JSON.stringify(stored).includes("<"), "nothing brought in is stored as markup");
+        // After a reload, the page draws the new sections from what is stored.
+        const reopened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.reload({ waitUntil: "domcontentloaded" });
+        await reopened;
+        await added.waitFor({ timeout: WAIT });
+        assert.equal(await added.inputValue(), "Start with a base rate");
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
+      }
+    });
+
+    await step(STEPS.editor[16], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.

@@ -1,0 +1,419 @@
+/* The week editor's "Bring in a document": a dialog over the whole editor,
+   which stays where it is underneath with everything typed in it. What was
+   pasted on the left, what it made on the right; the notice after "Add these"
+   sits under the top bar. Every colour, space and radius from the theme's
+   tokens. */
+
+/* A modal <dialog> (in the browser's top layer while open): the browser's own
+   dialog box taken off, so it is the whole window, as a page is. */
+.view {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  color: var(--color-text);
+  background: var(--color-bg);
+  overscroll-behavior: contain;
+}
+
+.view::backdrop {
+  background: var(--color-bg);
+}
+
+.inner {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 90rem;
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-6) var(--space-16);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.headWords {
+  min-width: 0;
+  max-width: 48rem;
+}
+
+.eyebrow {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: 1.2;
+}
+
+.line {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+.presses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.saved {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.column {
+  min-width: 0;
+}
+
+.columnHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.columnTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.places {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* The box a document is pasted into. */
+.pasteBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.pasteLabel {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.paste {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 12rem;
+  padding: var(--space-3);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.paste:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.hint {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* What was pasted, as read: words only. */
+.pasted {
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+
+.h1,
+.h2,
+.h3,
+.words,
+.item {
+  margin: 0 0 var(--space-2);
+  line-height: 1.55;
+}
+
+.h1 {
+  margin-top: var(--space-2);
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+.h2 {
+  margin-top: var(--space-4);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.h3 {
+  margin-top: var(--space-3);
+  font-weight: 600;
+}
+
+.item {
+  display: flex;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+}
+
+.marker {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.code {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
+/* A wide table scrolls inside its own box, never the page. */
+.tableScroll {
+  max-width: 100%;
+  margin: 0 0 var(--space-3);
+  overflow-x: auto;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.reading {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.problem {
+  margin: var(--space-2) 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--color-danger-text);
+}
+
+/* To check, numbered. */
+.check {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.checkHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.checkTitle {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.checkList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checkThing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+}
+
+.checkThing:first-child {
+  border-top: 0;
+}
+
+.checkNumber {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--color-warning);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+}
+
+.checkWords {
+  flex: 1;
+  min-width: 0;
+}
+
+/* What it made: each block a card, drawn as the editor draws it. */
+.made {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.madeChild {
+  margin-top: var(--space-3);
+}
+
+.made:focus-visible,
+.madeChild:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* The notice after "Add these": just under the top bar, wherever its bottom is
+   (`--notice-top`, measured from the bar; 4rem until then), over the page. Its
+   words, Undo and its close stay at its top; the list of things to check
+   scrolls inside it, so it never reaches past the window's bottom. */
+.notice {
+  position: fixed;
+  top: calc(var(--notice-top, 4rem) + var(--space-2));
+  left: 50%;
+  z-index: 30;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(36rem, calc(100% - 2 * var(--space-4)));
+  max-height: calc(100dvh - var(--notice-top, 4rem) - var(--space-2) - var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-lg);
+  transform: translateX(-50%);
+}
+
+.noticeHead {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.noticeSaid {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.noticePresses {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.noticeWords {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.noticeList {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.noticeThing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 60rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 36rem) {
+  .inner {
+    padding: var(--space-4) var(--space-4) var(--space-12);
+  }
+
+  .notice {
+    width: calc(100% - 2 * var(--space-3));
+    padding: var(--space-3);
+  }
+
+  .presses {
+    width: 100%;
+  }
+
+  .checkThing,
+  .noticeThing {
+    flex-wrap: wrap;
+  }
+}

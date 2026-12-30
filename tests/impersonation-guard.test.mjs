@@ -303,6 +303,7 @@ const MUST_GUARD = [
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/tell/route.ts", "emails the people on a programme a notice about a change to a week, in the presser's name"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/save/route.ts", "saves a whole week from the week editor, live at once, in the editor's name in the week's history, and can take out items people have answered"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/see-as/route.ts", "draws the week as typed in the week editor for one of See it as's readers; it writes nothing, and is refused in a view-as session first as every route the editor calls is, since the admin there is the member"],
+  ["src/app/api/courses/runs/[runId]/weeks/[weekId]/bring-in/route.ts", "reads a document pasted into the week editor into the blocks it would make; it writes nothing, and is refused in a view-as session first as every route the editor calls is, since the admin there is the member"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/ready/route.ts", "stores a week's Ready, which opens week 1 to everybody holding a place"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/published/route.ts", "takes a published week back, once it is checked that nobody has started it"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/owner/route.ts", "chooses who owns a week of a run on its programme's Weeks tab"],

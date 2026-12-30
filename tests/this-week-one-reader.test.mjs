@@ -71,6 +71,10 @@ const READS_THE_TABLE = new Map([
     "lib/courses/weekEditor/copy.ts",
     "a block copied to another week: when the copy is an author's own table, what its rows cover is kept only where the other week holds it, so the copy points at nothing of this week; it reads nothing else of the table",
   ],
+  [
+    "lib/courses/weekEditor/bringInFit.ts",
+    "a document brought into a week: a This week table the document made is left out by its kind alone, because the week works its own out from its sections; it reads nothing of the table",
+  ],
 ]);
 
 const relOf = (file) => relative(SRC, file).split(sep).join("/");
