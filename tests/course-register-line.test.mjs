@@ -519,7 +519,7 @@ describe("8. what the register's page asks of the route", () => {
 
   test("where somebody else is going covers an earlier session too, and says once they were marked there", async () => {
     at(MONDAY);
-    world.db.poke(`courseEnrolments/${SPRING}__paula`, { visits: [{ weekNumber: 1, groupId: TUESDAYS, arrangedByUid: "zach", arrangedAt: MONDAY }] });
+    world.db.poke(`courseEnrolments/${SPRING}__paula`, { visits: [{ weekNumber: 1, groupId: TUESDAYS, arrangedByUid: "tess", arrangedAt: MONDAY }] });
     const before = await getRegister("kai", THURSDAYS);
     assert.equal(before.status, 200, JSON.stringify(before.body));
     assert.deepEqual(before.body.elsewhere, { w01: { paula: { groupName: "Spring Tuesdays", dateKey: "2027-02-09", went: false } } });
@@ -602,7 +602,7 @@ describe("10. the person given a session reads and writes the notes of that sess
 });
 
 describe("11. somebody with a place at another session that week", () => {
-  const away = () => world.db.poke(`courseEnrolments/${SPRING}__gwen`, { visits: [{ weekNumber: 1, groupId: THURSDAYS, arrangedByUid: "zach", arrangedAt: MONDAY }] });
+  const away = () => world.db.poke(`courseEnrolments/${SPRING}__gwen`, { visits: [{ weekNumber: 1, groupId: THURSDAYS, arrangedByUid: "tess", arrangedAt: MONDAY }] });
 
   test("their line may say only that they came here: anything else, or a note, is refused and nothing is written; Finish does not wait for them", async () => {
     at(DURING_TUESDAY);
@@ -642,7 +642,7 @@ describe("11. somebody with a place at another session that week", () => {
 
   test("somebody already marked at the session they had a place at is not set here", async () => {
     at(MONDAY);
-    world.db.poke(`courseEnrolments/${SPRING}__paula`, { visits: [{ weekNumber: 1, groupId: TUESDAYS, arrangedByUid: "zach", arrangedAt: MONDAY }] });
+    world.db.poke(`courseEnrolments/${SPRING}__paula`, { visits: [{ weekNumber: 1, groupId: TUESDAYS, arrangedByUid: "tess", arrangedAt: MONDAY }] });
     at(DURING_TUESDAY);
     assert.equal((await tap("fern", "paula", "here", null)).status, 200, "the host's facilitator marks them there");
     at("2027-02-11T18:30:00Z");
