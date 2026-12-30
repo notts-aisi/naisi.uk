@@ -11,8 +11,8 @@
  * it; Spring Tuesdays (Fern facilitates; Mo told, Keira placed and not told,
  * Milo left, Noor taken off) and Spring Thursdays (Kai facilitates). Pia holds
  * the run's accepted row and no group. Laid on here: the run under way with
- * three taught weeks (week 1 published and marked ready, week 2 published,
- * week 3 not published), the run's planned day groups go out (Fri 5 Feb
+ * three taught weeks (weeks 1 and 2 published and marked ready, week 3 not
+ * published), the run's planned day groups go out (Fri 5 Feb
  * 2027), and on the intake: Ola, who said yes to an offer that promised a
  * group by Thu 4 Feb; Ivo, who accepted an invitation; Uma, offered a place
  * and not answered; Gil, who gave the place back; Ian, invited and not
@@ -129,7 +129,7 @@ const W = (n) => `courseRuns/${SPRING}/weeks/w0${n}`;
 function springWeeks() {
   return {
     [W(1)]: { ...syntheticWeekDoc({ weekNumber: 1 }), title: "Spring week one", blocks: sectionedWeekBlocks(), published: true, ready: true },
-    [W(2)]: { ...syntheticWeekDoc({ weekNumber: 2 }), title: "Spring week two", published: true },
+    [W(2)]: { ...syntheticWeekDoc({ weekNumber: 2 }), title: "Spring week two", published: true, ready: true },
     [W(3)]: { ...syntheticWeekDoc({ weekNumber: 3 }), title: "Spring week three draft", blocks: sectionedWeekBlocks(), published: false },
   };
 }
@@ -332,8 +332,12 @@ describe("3. the overview: the course as somebody with a place, and nothing of a
     assert.equal(one.thisWeek.shape, "sections");
     assert.ok(one.thisWeek.rows.length > 0);
     for (const row of one.thisWeek.rows) assert.equal(row.due, null, JSON.stringify(row));
-    // Their own picks, none yet, and open: a pick stays open until a session starts, and they have none.
-    for (const week of body.weeks) assert.deepEqual(week.picks, { packs: {}, cases: {}, ready: [], open: true }, `week ${week.weekNumber}`);
+    // Their own picks in each week open to them, none yet, and open: a pick stays open until a session starts, and
+    // they have none. Week 3, shut to them, carries none.
+    for (const week of body.weeks.filter((each) => each.weekNumber < 3)) {
+      assert.deepEqual(week.picks, { packs: {}, cases: {}, ready: [], open: true }, `week ${week.weekNumber}`);
+    }
+    assert.equal(body.weeks.find((week) => week.weekNumber === 3).picks, null);
     assert.deepEqual([one.work.dueAt, one.work.dueBy], [null, "no-group"]);
   });
 
@@ -388,13 +392,17 @@ describe("4. Your session: one sentence, from the tree's own words", () => {
 // ---------------------------------------------------------------------------
 
 describe("5. the pages: the course's home, every week, Start here and the Glossary", () => {
-  test("a holder opens the course's home and every week of the plan as somebody taking part", async () => {
+  // CHANGED ON PURPOSE with the rule for when a week opens: every week of the plan marked ready opens to them (weeks 1
+  // and 2); week 3, not published and so not ready, answers "Week 3 isn't up yet." on the server.
+  test("a holder opens the course's home and every week of the plan marked ready as somebody taking part", async () => {
     for (const [who] of HOLDERS) {
       const home = await draw(who, Learn.home, { runId: SPRING });
       assert.equal(home.to, null, `${who}: the course's home sent them to ${home.to}`);
       assert.equal(home.element.type.name, "RunHome");
       assert.deepEqual([home.element.props.isAdmin, home.element.props.canEmailCohort, home.element.props.viewAs], [false, false, false]);
-      for (const n of ["1", "2", "3"]) {
+      const shut = await draw(who, Learn.week, { runId: SPRING, n: "3" });
+      assert.ok(shut.text.includes("Week 3 isn’t up yet.") && !shut.text.includes("Spring week three"), `${who}: ${shut.text}`);
+      for (const n of ["1", "2"]) {
         const week = await draw(who, Learn.week, { runId: SPRING, n });
         assert.equal(week.to, null, `${who}: week ${n} sent them to ${week.to}`);
         assert.equal(week.element.type.name, "WeekView");

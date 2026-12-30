@@ -174,8 +174,12 @@ describe("whether a week is ready is one answer", () => {
   });
 
   test("the pages that say whether a week is ready ask weekIsReady", () => {
+    // CHANGED ON PURPOSE: week 1's door asks the one function for whether a reader opens a week (`weekOpensTo`,
+    // its reader "before-groups"), and that function asks weekIsReady: both are held here.
+    assert.match(read("lib/courses/weekOne/door.ts"), /\bweekOpensTo\(weekOne, "before-groups", false\)/);
+    assert.match(read("lib/courses/weekOpens.ts"), /if \(reader === "before-groups"\) return weekIsReady\(week\);/);
     for (const file of [
-      "lib/courses/weekOne/door.ts",
+      "lib/courses/weekOpens.ts",
       "lib/courses/programmeOverview.ts",
       "features/courses/WeekEditor.tsx",
       "lib/courses/weekBlocks/reader.ts",

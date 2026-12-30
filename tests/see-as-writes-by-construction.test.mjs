@@ -485,6 +485,10 @@ const PINNED_RULES = {
     importers: { "src/lib/courses/seeItAs/reader.ts": ["placeNoGroupDoorForAPlace"] },
     why: "the door for a place with no group yet on a course of a per-course term, asked for a place with every personal step skipped: it reads the terms and the run, and nobody's seat, row or application",
   },
+  "src/lib/applications/intakes/placing/intakeRun.ts": {
+    importers: { "src/lib/courses/seeItAs/run.ts": ["runNamedByIntake"] },
+    why: "whether an intake of a per-course term names the run, from every term, for which rule opens a week to somebody taking part: it reads the terms alone, nobody's seat, row or application",
+  },
   "src/lib/applications/handover/run.ts": {
     importers: {
       "src/lib/courses/programmeLead.ts": ["listTermsForHub"],
@@ -577,7 +581,9 @@ const OVERVIEW_PIECES = new Set([
   "displayNameOf",
   "groupCardsFor",
   "groupWithNoFacts",
+  "openToParticipants",
   "placeNoGroupPayloadOf",
+  "shutWeeksEmptied",
   "thisWeekCourseOf",
   "weekEntryFacts",
   "weekIndexOf",
