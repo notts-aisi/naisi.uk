@@ -227,6 +227,7 @@ const HANDED_TO = new Map([
   ["normaliseIntakeSettings", "moveRequest/facts.ts hands it an intake's settings, from intakeSettings, for its people in a group"],
   ["normalizeCourseApplication", "groupAskStore.ts hands it the person's own row on the run, from courseApplications, before it seats them from an offer"],
   ["pressIsUnderWay", "groupAskStore.ts hands it Send groups' press lock, from courseNudges, for whether a press holds the run"],
+  ["reportPatchWithout", "the account cascade hands it a session report, from courseSessionReports, to take the deleted person out"],
 ]);
 
 /** What a listed file does to another collection's raw documents that would fail here, and why. */

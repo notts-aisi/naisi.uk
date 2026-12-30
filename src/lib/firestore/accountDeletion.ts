@@ -1592,12 +1592,8 @@ export async function clearSessionReports(db: Firestore, uid: string): Promise<n
       const snap = await tx.get(doc.ref);
       if (!snap.exists) return;
       const data = (snap.data() ?? {}) as Record<string, unknown>;
-      if (data.kind === TWO_PART_REPORT) {
-        tx.update(doc.ref, reportPatchWithout(data, uid));
-        return;
-      }
-      const answers = answersWithout(normalizeReportAnswers(data.answers), uid);
-      tx.update(doc.ref, { answers, aboutUids: aboutUidsOf(answers) });
+      const answers = data.kind === TWO_PART_REPORT ? null : answersWithout(normalizeReportAnswers(data.answers), uid);
+      tx.update(doc.ref, answers ? { answers, aboutUids: aboutUidsOf(answers) } : reportPatchWithout(data, uid));
     });
     touched.add(doc.id);
   }

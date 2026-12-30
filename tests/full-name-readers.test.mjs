@@ -759,6 +759,11 @@ const READERS = new Map([
     who: "other",
     why: "the form editor's picker of leads and reviewers, labelled with each candidate's display name",
   }],
+  ["src/lib/courses/facilitatorNotes/reader.ts", {
+    who: "rule",
+    proof: ['names.set(snap.id, nameForViewer(viewer, accountNamesOf(snap.exists ? (snap.data() ?? {}) : {}), "NAISI member"));'],
+    why: "facilitators' notes about people, for the course's lead and admins (and an admin across courses): the person and each writer, named for the reader",
+  }],
 ]);
 
 const WHO = ["rule", "shape", "own", "committee", "scrub", "viewer", "other"];

@@ -82,15 +82,15 @@ function held(reader: object): void {
 /** An admin, or the lead of the programme or intake that names the run; null for anybody else. */
 export async function forLeadOrAdmin(db: Firestore, user: SessionUser | null, runId: string): Promise<NotesReader | null> {
   if (!user || !runId) return null;
-  if (user.role === "admin") return mint({ kind: "admin", runId, uid: user.uid, viewer: user, db });
-  if (await programmeLedBy(db, user, runId)) return mint({ kind: "lead", runId, uid: user.uid, viewer: user, db });
+  if (user.role === "admin") return mint<NotesReader>({ kind: "admin", runId, uid: user.uid, viewer: user, db });
+  if (await programmeLedBy(db, user, runId)) return mint<NotesReader>({ kind: "lead", runId, uid: user.uid, viewer: user, db });
   return null;
 }
 
 /** An admin alone, for the list across every course; null for anybody else. */
 export function forAdmin(user: SessionUser | null, db: Firestore | null | undefined = getAdminDb()): NotesAdminReader | null {
   if (!user || user.role !== "admin" || !db) return null;
-  return mint({ kind: "admin", uid: user.uid, viewer: user, db });
+  return mint<NotesAdminReader>({ kind: "admin", uid: user.uid, viewer: user, db });
 }
 
 /** The writer of one session's report, as its gate admitted them, while they may write notes about people. */
@@ -101,7 +101,7 @@ export function forReportWriter(
   session: { sessionKey: string; weekNumber: number; occurrence: number },
 ): NotesWriter | null {
   if (!gated.ok || !writerUid || !writesNotesAboutPeople(gated)) return null;
-  return mint({ writerUid, runId: gated.run.id, session: { ...session }, db });
+  return mint<NotesWriter>({ writerUid, runId: gated.run.id, session: { ...session }, db });
 }
 
 /** Every sent report on one run, normalised and held to the run. */

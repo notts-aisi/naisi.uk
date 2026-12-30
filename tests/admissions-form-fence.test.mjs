@@ -7621,6 +7621,10 @@ const PER_COURSE_READERS = new Map([
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest/route.ts",
     { doors: [], why: "Suggest groups on an intake, through readSuggestedGroups and placeSuggestedGroups and the placing reader's gate" },
   ],
+  [
+    "src/lib/courses/facilitatorNotes/reader.ts",
+    { doors: [], why: "programmeLedBy as the gate of the reader of facilitators' notes on the run it is asked about: an intake's lead is admitted on their own intake's run, and nothing of the term is read" },
+  ],
 ]);
 
 /**
