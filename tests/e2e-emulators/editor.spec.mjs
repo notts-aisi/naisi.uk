@@ -27,9 +27,10 @@
  * Shift+Tab never leave for the editor, closes it with Escape and then with
  * Back to editing (the focus back on the press each time), finds the typing
  * still there and nothing saved, and types the title back. On a week and a page of its own (the week put back as it found
- * it), the lead pastes a Google Doc's words holding two headings into a text, reads the line that says what was
- * kept and left out, sees each heading made a text of its own, presses Undo and finds the week as it was and
- * nothing stored, pastes again and saves, and finds the texts stored as a week's own words. Last, a step that stands alone (a week and a
+ * it), the lead pastes a Google Doc's words holding three headings into a text, reads the line that says what was
+ * kept and left out, sees each heading made a text of its own, presses Ctrl or Cmd+Z and finds the week as it was
+ * and nothing stored, presses redo and finds none of the paste back, pastes again and takes it back with the
+ * line's Undo, pastes a last time and saves, and finds the texts stored as a week's own words. Last, a step that stands alone (a week and a
  * page of its own, the week put back as it found it): Mark as ready off while
  * the week lacks minutes, then, with its minutes written on the stored week
  * and the page read again, the week marked ready, which publishes it.
@@ -86,7 +87,9 @@ const GOOGLE_DOC = readFileSync(new URL("../fixtures/paste/google-docs.html", im
 /** The heading of the text the paste step pastes into, which names its words. */
 const PASTE_INTO = "A text to paste into";
 /** The line under the words after that paste. */
-const PASTED_LINE = "Pasted from a Google Doc. Kept: 2 headings, each as a text of its own; 1 list; 3 links. Left out: 1 picture.";
+const PASTED_LINE = "Pasted from a Google Doc. Kept: 3 headings, each as a text of its own; 2 lists; 4 links. Left out: 2 pictures.";
+/** The headings of that Google Doc, each a text of its own after the paste. */
+const PASTED_HEADINGS = ["A first heading", "A second heading", "A third heading"];
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -177,6 +180,27 @@ function pasteWeek() {
     ],
   };
 }
+
+/**
+ * Holds until the text editor has taken words chosen from the keyboard: its toolbar's Link press is on only while
+ * the editor's own choice is not empty, which it reads from the page after the key that made it. A press on the
+ * toolbar before then acts on the caret as it was.
+ */
+const wordsChosen = (toolbar) => toolbar.getByRole("button", { name: "Link", exact: true, disabled: false }).waitFor({ timeout: WAIT });
+
+/**
+ * Holds until the text editor has taken the caret put at the end of a field's words through the page (it reads
+ * the page's caret after the event that moved it): its own caret, read from the editor its element carries.
+ */
+const caretTaken = async (page, field) =>
+  page.waitForFunction(
+    (el) => {
+      const state = el.editor?.state;
+      return Boolean(state && state.selection.empty && state.selection.from === state.selection.constructor.atEnd(state.doc).from);
+    },
+    await field.elementHandle(),
+    { timeout: WAIT },
+  );
 
 /** The caret at the end of a field's words, whatever the platform's keys for it. */
 const caretAtEnd = (field) =>
@@ -365,6 +389,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       for (let i = 0; i < "both".length; i += 1) await page.keyboard.press("Shift+ArrowLeft");
       // The text toolbar over the words being typed: a press keeps the words chosen.
       const toolbar = page.getByRole("toolbar", { name: "Text" });
+      await wordsChosen(toolbar);
       await toolbar.getByRole("button", { name: "Bold", exact: true }).click();
       await framing.locator("strong", { hasText: "both" }).waitFor({ timeout: WAIT });
       await toolbar.getByRole("button", { name: "Link", exact: true }).click();
@@ -563,39 +588,53 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         await words.waitFor({ timeout: WAIT });
         await words.click();
         await caretAtEnd(words);
+        await caretTaken(own, words);
         await own.keyboard.press("Enter");
-        const firstPasted = own.getByRole("textbox", { name: "A first heading", exact: true });
-        const secondPasted = own.getByRole("textbox", { name: "A second heading", exact: true });
+        const pastedTexts = PASTED_HEADINGS.map((name) => own.getByRole("textbox", { name, exact: true }));
+        const firstPasted = own.getByRole("textbox", { name: PASTED_HEADINGS[0], exact: true });
         const said = own.getByRole("status").filter({ hasText: PASTED_LINE });
-        // Each heading a text of its own straight after this one, and one calm line under the words with Undo.
-        await pasteHtml(words, GOOGLE_DOC);
-        await said.getByText(PASTED_LINE, { exact: true }).waitFor({ timeout: WAIT });
-        await firstPasted.waitFor({ timeout: WAIT });
-        await secondPasted.waitFor({ timeout: WAIT });
+        /** The Google Doc pasted where the caret is: one calm line under the words with Undo, each heading a text of its own. */
+        const pasteTheDoc = async () => {
+          await pasteHtml(words, GOOGLE_DOC);
+          await said.getByText(PASTED_LINE, { exact: true }).waitFor({ timeout: WAIT });
+          for (const text of pastedTexts) await text.waitFor({ timeout: WAIT });
+        };
+        /** The caret at the end of the text's words again, once the editor has it. */
+        const atTheEnd = async () => {
+          await words.click();
+          await caretAtEnd(words);
+          await caretTaken(own, words);
+        };
+        /** The week as it was before the paste, in the page only: every text it made gone, its words taken back, nothing stored. */
+        const asBefore = async (how) => {
+          await firstPasted.waitFor({ state: "detached", timeout: WAIT });
+          for (const text of pastedTexts) assert.equal(await text.count(), 0, `${how}: every text the paste made is gone`);
+          assert.equal((await words.innerText()).trim(), "Words already here.", `${how}: the words pasted into the text are taken back`);
+          assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), seeded, `${how}: nothing stored`);
+        };
+        await pasteTheDoc();
         assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), seeded, "nothing pasted is stored before Save");
-        // Undo: the week as it was before the paste, in the page only.
+        // Ctrl or Cmd+Z straight after it takes the whole paste back, as the line's Undo does; a redo then brings back
+        // no half of it (the key is handled as it is pressed, so the page is read straight after it).
+        await own.keyboard.press("ControlOrMeta+KeyZ");
+        await asBefore("Ctrl or Cmd+Z");
+        await own.keyboard.press("ControlOrMeta+Shift+KeyZ");
+        assert.equal((await words.innerText()).trim(), "Words already here.", "a redo puts back none of the paste's words");
+        assert.equal(await firstPasted.count(), 0, "nor its texts");
+        // Pasted again, and taken back with the line's own Undo.
+        await atTheEnd();
+        await pasteTheDoc();
         await said.getByRole("button", { name: "Undo", exact: true }).click();
-        await firstPasted.waitFor({ state: "detached", timeout: WAIT });
-        assert.equal(await secondPasted.count(), 0, "both texts the paste made are gone");
-        assert.equal((await words.innerText()).trim(), "Words already here.", "the words pasted into the text are taken back");
-        assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), seeded, "Undo stores nothing");
-        // A second paste makes them again, and Save stores them as a week's own words.
-        await words.click();
-        await caretAtEnd(words);
-        await pasteHtml(words, GOOGLE_DOC);
-        await said.getByText(PASTED_LINE, { exact: true }).waitFor({ timeout: WAIT });
-        await secondPasted.waitFor({ timeout: WAIT });
+        await asBefore("Undo");
+        // A last paste makes them again, and Save stores them as a week's own words.
+        await atTheEnd();
+        await pasteTheDoc();
         await own.getByRole("button", { name: "Save", exact: true }).click();
         await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
         const stored = (await seedDb().doc(WEEK_PATH).get()).data().blocks;
         assert.deepEqual(
           stored.map((block) => [block.type, block.type === "text" ? block.heading : block.title]),
-          [
-            ["text", PASTE_INTO],
-            ["text", "A first heading"],
-            ["text", "A second heading"],
-            ["part", "One short reading"],
-          ],
+          [["text", PASTE_INTO], ...PASTED_HEADINGS.map((heading) => ["text", heading]), ["part", "One short reading"]],
           "each heading stored as a text of its own, straight after the text pasted into",
         );
         assert.deepEqual(stored[0].body, [
@@ -606,11 +645,11 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
           },
         ]);
         assert.deepEqual(
-          stored[1].body.map((block) => block.type),
-          ["p", "ul"],
-          "the words and the list under the first heading",
+          stored.slice(1, 4).map((text) => text.body.map((block) => block.type)),
+          [["p", "ul"], ["p"], ["ol"]],
+          "the words and the lists under each heading",
         );
-        assert.equal(new Set(stored.map((block) => block.id)).size, 4, "each text with an id of its own");
+        assert.equal(new Set(stored.map((block) => block.id)).size, 5, "each text with an id of its own");
         assert.ok(!JSON.stringify(stored).includes("<"), "nothing pasted is stored as markup");
       } finally {
         await own.close();

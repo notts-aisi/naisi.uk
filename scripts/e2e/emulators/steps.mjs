@@ -94,7 +94,7 @@ export const STEPS = {
     "a section added from the rail and titled, moved up among the sections with its menu, and a reading taken out with its block's menu, are stored by Save in that order, with section 1's title typed before them",
     "in the panel, a task's Fewest words and a written answer's Most words are set and saved, and the week seen as a participant says each range",
     "with a title typed and not saved, See it as draws the week as typed for a participant, Back to editing keeps the typing, and nothing is saved",
-    "a Google Doc's words pasted into a text make each of its headings a text of its own and say under the words what was kept and left out; Undo puts the week back with nothing stored, a second paste makes them again, and Save stores them as a week's own words",
+    "a Google Doc's words pasted into a text make each of its headings a text of its own and say under the words what was kept and left out; Ctrl or Cmd+Z straight after takes the whole paste back with nothing stored and a redo brings none of it back, the line's Undo does the same, and a last paste is stored by Save as a week's own words",
     "Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
   ],
 };
