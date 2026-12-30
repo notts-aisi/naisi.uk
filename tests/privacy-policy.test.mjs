@@ -7,11 +7,21 @@
  * The current version is v25: v24 with one sentence taken out of the
  * second paragraph of "Conduct", the one that said we would tell somebody
  * when a decision went against them because of a concern and that they could
- * reply; and "What's changed in version 25" at the top with version 24's,
+ * reply, and one added at the end of its first paragraph, that a conduct
+ * record may count for or against somebody when admins choose people; a
+ * place given without an application, in "Your place and your group." and
+ * "Your account while you apply."; the campuses, a place held alongside
+ * another and an unanswered offer chased, given more time or withdrawn, in
+ * the Spring 2027 part; where a reason for giving a place back is kept, and
+ * what taking somebody off records, in "Leaving."; the leaving survey's link
+ * in the email that says so; an earlier version kept when a question's way
+ * of being answered changes; a conduct record among the openings the logs
+ * record; and "What's changed in version 25" at the top with version 24's,
  * 23's, 22's, 21's, 20's, 19's, 18's and 17's lines kept under it, dated.
  * Told on Home, not asked. Every other word is v24's, so the sections below
- * that name v15 to v24 hold v25's text, and the describe for version 25
- * holds its change, sentence by sentence.
+ * that name v15 to v24 hold v25's text where v25 kept v24's, read v24's own
+ * file where v25 changed a sentence they held, and the describe for version
+ * 25 holds every change, sentence by sentence, each new one to its code.
  *
  * v24 is v23 with a new part, "From Spring 2027:
  * applying to a course", at the end of "Applying to a programme"; the end of
@@ -268,9 +278,30 @@ const V22_FLAT = read("src/content/legal/privacy/v22.tsx").replace(/\s+/g, " ");
 const V23_FLAT = read("src/content/legal/privacy/v23.tsx").replace(/\s+/g, " ");
 /** v24, frozen: read by the version 24 describe, which proves v24 is v23 with its changes, and by the version 25 describe, which proves v25 is v24 with its one. */
 const V24_FLAT = read("src/content/legal/privacy/v24.tsx").replace(/\s+/g, " ");
-/** "What's changed in version 25", as the page carries it (an apostrophe is `&apos;` in the source). */
+/**
+ * "What's changed in version 25", as the page carries it (an apostrophe is
+ * `&apos;` in the source). CHANGED ON PURPOSE: the two sentences about the
+ * conduct record it said first, then one about what a conduct record may
+ * count for, then one paragraph for every other change version 25 makes.
+ */
 const CHANGED_25 =
-  "We no longer say that we&apos;ll tell you if a decision goes against you because of a concern on your conduct record, or that you can reply to one. Your conduct record is still personal data about you, and you can still ask us for it.";
+  "We no longer say that we&apos;ll tell you if a decision goes against you because of a concern on your conduct record, or that you can reply to one. Your conduct record is still personal data about you, and you can still ask us for it. " +
+  "We now say that admins may take what is on your conduct record into account when they choose people for something, and that it can count for you as well as against you. " +
+  "We now say that an admin or a programme&apos;s lead may give you a place without an application, that we record who did it and when, and that if you have no account yet they may ask us to email you a link to make one. On courses from Spring 2027, we now say that you may hold a place on two courses taken alongside each other; that a course&apos;s lead, as well as an admin, may remind you about an offer you haven&apos;t answered, give you more time or withdraw it, and what we record when they do; and that we keep which campuses you can get to. We now say that we may record why we took somebody off a programme, and who reads it, and that the email telling them may carry the leaving survey&apos;s link; where a reason for giving a place back before a programme begins is kept; and that we may keep what you had written when the people running a programme change how a question is answered.";
+/**
+ * "Leaving."'s sentences about a reason, as the page carries them: v24's, and
+ * v25's. ONE PLACE: every check of these words on the page reads
+ * `LEAVING_REASON`. v25 scopes "only" to a reason given at leaving (kept with
+ * the seat, §2g) and points a reason given with a place given back before its
+ * holder is told their group at the two sentences in "Applying to a
+ * programme" that say who reads it on each kind of course (the version 25
+ * describe holds the boundary and both sentences to the code). Should v25
+ * keep v24's sentence instead, set `LEAVING_REASON` to `LEAVING_REASON_24`
+ * and put the same words back in v25.tsx: nothing else changes.
+ */
+const LEAVING_REASON_24 = "A reason you give is read by admins and the programme&apos;s lead only, and is kept with your place, not your application.";
+const LEAVING_REASON =
+  'A reason you give for leaving is read by admins and the programme&apos;s lead only, and is kept with your place. If you give your place back before you are told your group, a reason you give is kept with your application, and read as{" "} <a href="#applying">&quot;Applying to a programme&quot;</a> says.';
 /** "What's changed in version 24", as the page carries it (the apostrophes are the policy's own curly ones). */
 const CHANGED_24 =
   "From Spring 2027 you apply to each course on its own. We now say what that keeps about you: your saved answers, the order you put your courses in and when you are free; who reads an application; how you hear a decision and how you answer it; and that past fellows’ words can appear on a course’s page with their agreement.";
@@ -1031,7 +1062,10 @@ const MUST_NAME = [
   ["the decision-day email", /On the day an admin sends every outcome together: it is shown on your application page and emailed to your account&apos;s address whatever your notification settings, because it answers your application\./],
   ["the daily invitation reminder", /If you are invited, or hold a place, we may ask you to reply or confirm by a day, and email you a reminder once a day until you do\./],
   ["replies are recorded", /When you reply \(you are coming, you can&apos;t make it, you accept an invitation, or no thanks\), we record your answer, when you gave it and any reason\./],
-  ["an offered place or an admin approves the account, and who and when is recorded", /Being offered a place also approves your account if your university email is confirmed\. Otherwise an admin approves it\. We record when, and who approved it\./],
+  // CHANGED ON PURPOSE (v25): a place given by hand approves a waiting
+  // account as an offer does (`byHand/add.ts`, `approveWaiting` in the
+  // giver's name). v24's words are held in frozen v24 by its describe.
+  ["an offered or given place or an admin approves the account, and who and when is recorded", /Being offered a place, or given one, also approves your account if your university email is confirmed\. Otherwise an admin approves it\. We record when, and who approved it\./],
   ["what an applicant's own page does not show", /Not the scores, the comments, each programme&apos;s decision or your earlier versions:/],
   // A programme while it runs and when it ends. One entry per thing a
   // person taking part would not guess at; §2g holds each to the code.
@@ -1060,14 +1094,42 @@ const MUST_NAME = [
   ["what the team email says", /and we email you your team&apos;s name and who is in it\./],
   ["a team's page, and who reads what is written there", /Your team&apos;s page \(its project, a weekly update, its links and its hand-in\) is seen by your team, the lead and admins, and anybody in the team can change it\./],
   ["leaving, with its day", /<strong>Leaving\.<\/strong> If you leave, we record that you left and when, and you leave your group at once\./],
-  ["who reads a leaver's reason", /A reason you give is read by admins and the programme&apos;s lead only,/],
-  ["where a leaver's reason is kept", /and is kept with your place, not your application\./],
+  // CHANGED ON PURPOSE (v25): one entry for "Leaving."'s sentences about a
+  // reason, read from `LEAVING_REASON` (their one place). A reason given at
+  // leaving is the programme's lead's and admins' (§2g); one given with a
+  // place given back before its holder is told their group is kept on the
+  // application and read as "Applying to a programme" says (the version 25
+  // describe). v15 to v24 named who reads a leaver's reason and where it is
+  // kept in two entries; v24's words are held in frozen v24.
+  ["who reads a leaver's reason, where it is kept, and where a reason for giving a place back early is", new RegExp(LEAVING_REASON.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))],
   ["a leaver's marks stay on the register", /The register keeps what it said about you up to then, with the day you left,/],
   ["what a leaver wrote stays for the lead and admins", /and what you wrote stays in our records for the lead and admins\./],
   // The survey about leaving: who it reaches and how. Who reads it,
   // what it asks and when the names come off are what v15 says of every
   // survey, in the entries further down. §2g holds each to the code.
   ["the survey about leaving reaches somebody who leaves", /If you leave a programme while it has a survey about leaving, a link to it appears where you are told you left\./],
+  // v25: the email that tells somebody they were taken off may carry their
+  // own link to it (`takeOff/send.ts`), held to the code by v25's describe.
+  ["the survey about leaving may be linked in the email that says somebody was taken off", /a link to it appears where you are told you left\. If we take you off a programme, we may put that link in the email that tells you\./],
+  // v25: taking somebody off, or recording that they left, keeps who, when
+  // and, on an intake's course, the team's reason, read by the course's lead
+  // and admins. "May record why": a combined form's take-off asks none.
+  ["what taking somebody off or recording that they left keeps, and who reads why", /If we take you off a programme, or record for you that you left, we record who did it and when, and may record why; the reason is read by admins and the programme&apos;s lead\. We may email you and your group&apos;s facilitators to say your place has ended\./],
+  // v25: a place given by hand (`src/lib/applications/intakes/byHand/`).
+  ["a place given without an application, and who gave it and when", /<strong>Your place and your group\.<\/strong> We record your place, your group, when you were told it and any later move\. An admin or the programme&apos;s lead may also give you a place without an application, and we record who did it and when\./],
+  ["the email about a place given by hand, and giving it back", /We may email you to say so, and you can tell us if you can&apos;t take it\./],
+  ["a link to make an account, sent to an address staff give, kept in the email log", /If you don&apos;t have an account yet, they may ask us to email you a link to make one, at an address they give us, and we keep that email in our log of the emails we send\./],
+  // v25, the Spring 2027 part (curly apostrophes, as that part writes them).
+  ["the campuses kept with when somebody is free, and the asks to check them", /With it we keep your main campus, the other campuses you can get to on weekdays, the campuses you can get to at weekends, and when you last told us your week is still right\. If you hold a place, an admin or the course’s lead may email you to ask you to check when you are free and where you can get to, and we keep how many times we have asked and when, so we don’t ask too often\./],
+  ["who reads where somebody can get to", /When you are free, and where you can get to, is read by the admins and the course’s lead who place people into groups\./],
+  ["a place on two courses held alongside each other", /You hold one place a term unless an admin offers you a second, or the course is one you can take alongside another, when you may hold a place on both\./],
+  ["an unanswered offer reminded, given more time or withdrawn, and what is recorded", /If you haven’t answered an offer, an admin or the course’s lead may remind you about it, give you more time to answer, or withdraw it and write to you to say so\. We record who did each and when, and the reason for withdrawing an offer, which admins and the course’s lead read\./],
+  // v25: a written answer's change of shape keeps what was written
+  // (`weekWork/versions.ts`, `shape`). "May": the cap still holds.
+  ["an earlier version kept when a question's way of being answered changes", /If the people running your programme change how a question is answered, for example from one box to several, we may also keep what you had written as an earlier version\./],
+  // v25: what a conduct record may count for (`memberConductFlags.ts`, the
+  // kinds and their words; `decide/adminFirst.ts`, a person decides).
+  ["what a conduct record may count for, and that no record decides alone", /Only a concern adds that marker\. Admins may take what is on your conduct record into account when they choose people for something, such as a place on a programme or facilitating a group\. It can count for you as well as against you, and nothing is decided by a record alone\./],
   ["who finished", /<strong>Who finished, and certificates\.<\/strong> After the last session we record as finished everyone who came to the number of sessions the lead set;/],
   ["the lead's changes to who finished are recorded", /the lead can change anybody&apos;s, and we record who changed it and when\./],
   ["only the lead and admins see who finished", /Only the lead and admins see the list\./],
@@ -1224,7 +1286,9 @@ const MUST_NAME = [
   ["a quoted comment after a deletion", /a comment of yours quoted without your name \(email us and we will take it down\);/],
   ["a pitch with a partner and a team's page, after a deletion", /a pitch you sent with a partner, and what you wrote on your team&apos;s page, without your name;/],
   ["a certificate whose link is on, after a deletion", /and a certificate whose link is on, because it exists for the people you gave the link to \(email us and we will withdraw it\)\./],
-  ["the staff records a deletion leaves, the openings of sealed predictions and survey answers among them", /We also record each time an admin opened an access-requirements answer, a message about access needs, sealed predictions or survey answers, and keep a log of decisions on applications\. These record what staff did, not what you wrote, and are kept as long as we need them to look into problems and show we acted properly\.[\s\S]*the email log and suppression list; staff logs;/],
+  // CHANGED ON PURPOSE (v25): a conduct record among the openings, as
+  // Conduct already said each opening is recorded (`recordOpenings`).
+  ["the staff records a deletion leaves, the openings of sealed predictions and survey answers among them", /We also record each time an admin opened an access-requirements answer, a message about access needs, a conduct record, sealed predictions or survey answers, and keep a log of decisions on applications\. These record what staff did, not what you wrote, and are kept as long as we need them to look into problems and show we acted properly\.[\s\S]*the email log and suppression list; staff logs;/],
   ["saying no to Kairos on the profile, among the rights you serve yourself", /Most of this you can do yourself: edit your profile and notification choices, and say no to sharing with Kairos, on\{" "\} <a href="\/profile">your profile page<\/a>, and unsubscribe from optional email through the link in it\./],
   ["a copy of your data covers what others wrote about you, notes and ratings among it", /A copy of your data covers what other people wrote about you as well as what you wrote: reviewers&apos; scores and comments, each programme&apos;s decision and any reason noted, notes facilitators and admins wrote, session reports, ratings, and your conduct record\. Where a record also names somebody else, we may need to leave their part out\./],
 ];
@@ -2287,9 +2351,10 @@ describe("the application form passage", () => {
     // "These record what staff did, not what you wrote": the log row about an
     // opening holds no answer (v14 said "It never holds the answer that was
     // opened").
+    // CHANGED ON PURPOSE (v25): a conduct record among the openings.
     assert.match(
       PAGE_FLAT,
-      /We also record each time an admin opened an access-requirements answer, a message about access needs, sealed predictions or survey answers, and keep a log of decisions on applications\. These record what staff did, not what you wrote,/,
+      /We also record each time an admin opened an access-requirements answer, a message about access needs, a conduct record, sealed predictions or survey answers, and keep a log of decisions on applications\. These record what staff did, not what you wrote,/,
     );
 
     // A draft's answer is nobody's to open: until an application is sent,
@@ -3805,12 +3870,16 @@ describe("the course hub passage", () => {
     // The reason's readers and where it is kept, in Leaving; that the lead
     // reads it, in what the people leading a programme see; and that it goes
     // with the account, as the place it is kept on does.
+    // CHANGED ON PURPOSE (v25): "Leaving." says "only" of a reason given at
+    // leaving, which is kept with the seat and read out as below; a reason
+    // given with a place given back before its holder is told their group is
+    // kept on the application, held by the version 25 describe. The words are
+    // `LEAVING_REASON`, their one place; v24's are held in frozen v24.
     assert.ok(
-      hubPassageOf("<strong>Leaving.</strong>").includes(
-        "A reason you give is read by admins and the programme&apos;s lead only, and is kept with your place, not your application.",
-      ),
-      "the policy no longer says who reads a leaver's reason, and that it is kept with the place",
+      hubPassageOf("<strong>Leaving.</strong>").includes(` ${LEAVING_REASON} `),
+      "the policy no longer says who reads a leaver's reason, and where it and a reason for giving a place back early are kept",
     );
+    assert.ok(V24_FLAT.includes(LEAVING_REASON_24), "v24 is frozen and no longer says its own sentence about a leaver's reason");
     assert.ok(
       hubPassageOf("<strong>What the people leading a programme see.</strong>").includes(" the reasons people give for leaving,"),
       "the policy no longer names the reasons people give for leaving among what a programme's lead sees",
@@ -3887,8 +3956,16 @@ describe("the course hub passage", () => {
         ],
       ]),
       "reading the reason somebody gave when they gave a place on an intake back",
-      "Only an intake's lead and admins read it, as the Leaving sentence says. " +
+      "Only an intake's lead and admins read it, as the Spring part's Your answer. says, which Leaving points to. " +
         "If this file shows it to anybody else, the sentence is wrong and a new version has to say so.",
+    );
+    // CHANGED ON PURPOSE (v25): where it is kept. The one writer of the reply
+    // puts it on the person's own application, with the answer, and only for
+    // the answer that gives the place back.
+    assert.match(
+      withoutComments(read("src/lib/applications/intakes/apply/replyStore.ts")),
+      /tx\.update\(appRef, \{\s+reply: \{ answer, at: FieldValue\.serverTimestamp\(\), reason: answer === "cannot" \? reason : "" \},\s+\}\);/,
+      "a reason given when a place on an intake is given back is no longer kept with the reply on the person's own application",
     );
     // The Overview is built for the programme's lead and admins alone: its one
     // page answers anybody else before building it.
@@ -6036,9 +6113,10 @@ describe("the course hub passage", () => {
       ),
       "the policy no longer says who reads sealed predictions, and that each admin opening is recorded first",
     );
+    // CHANGED ON PURPOSE (v25): a conduct record among the openings.
     const logs = hubPassageOf("<strong>Logs:</strong>");
     assert.ok(
-      logs.includes(" We also record each time an admin opened an access-requirements answer, a message about access needs, sealed predictions or survey answers,") &&
+      logs.includes(" We also record each time an admin opened an access-requirements answer, a message about access needs, a conduct record, sealed predictions or survey answers,") &&
         logs.includes(" These record what staff did, not what you wrote,"),
       "the policy no longer says the record of an admin opening sealed predictions is a staff log of what staff did",
     );
@@ -9297,7 +9375,8 @@ describe("one person's answers, opened by an admin", () => {
   /** v15's words for who sees one person's answers, the record of each opening, and how long it is kept. */
   const BULLET = [
     "Only NAISI&apos;s admins can see who said what, and we record each time one of them does.",
-    "We also record each time an admin opened an access-requirements answer, a message about access needs, sealed predictions or survey answers,",
+    // CHANGED ON PURPOSE (v25): a conduct record among the openings.
+    "We also record each time an admin opened an access-requirements answer, a message about access needs, a conduct record, sealed predictions or survey answers,",
     "These record what staff did, not what you wrote, and are kept as long as we need them to look into problems and show we acted properly.",
     "the email log and suppression list; staff logs;",
   ];
@@ -9418,7 +9497,8 @@ describe("the last pass before version 7 goes live, held to v15", () => {
   const AS_TYPED = "<strong>Changing your work.</strong> Your reflections and the boxes you fill in save as you type, and the people who read your work can read them as you write.";
   const PAIRS = "When a session is in pairs, your partner sees your first name and whether you are bringing a laptop.";
   const OPENINGS = [
-    "We also record each time an admin opened an access-requirements answer, a message about access needs, sealed predictions or survey answers, and keep a log of decisions on applications.",
+    // CHANGED ON PURPOSE (v25): a conduct record among the openings.
+    "We also record each time an admin opened an access-requirements answer, a message about access needs, a conduct record, sealed predictions or survey answers, and keep a log of decisions on applications.",
     "These record what staff did, not what you wrote, and are kept as long as we need them to look into problems and show we acted properly.",
     "the email log and suppression list; staff logs;",
   ];
@@ -10299,7 +10379,8 @@ describe("the access-requirements read log", () => {
       PAGE_FLAT.includes("It is stored apart from your application, it is never scored, and it is never shown to reviewers or to a programme&apos;s lead. Only admins can open it, one application at a time, and we record each time one does."),
       "the policy no longer says only admins open an access-requirements answer and each opening is recorded",
     );
-    assert.ok(PAGE_FLAT.includes("We also record each time an admin opened an access-requirements answer, a message about access needs, sealed predictions or survey answers,"));
+    // CHANGED ON PURPOSE (v25): a conduct record among the openings.
+    assert.ok(PAGE_FLAT.includes("We also record each time an admin opened an access-requirements answer, a message about access needs, a conduct record, sealed predictions or survey answers,"));
     const notice = read("src/features/admissions/ApplicationPrivacyNotice.tsx");
     assert.match(notice.replace(/\s+/g, " "), /We record each time one of them/i);
   });
@@ -13079,7 +13160,11 @@ describe("v22 says who opens a message about access needs and that a host group'
     assert.ok(taking.includes(`${REQUESTS_LEAD} ${ACCESS_22}`), "the sentence about access needs is not in Taking part in a programme, after which only admins read, in those words");
     assert.ok(taking.includes(VISIT_22), "going to another group's session no longer says its facilitators are told of joining online, in those words");
     assert.equal(hubPassageOf("<strong>Explicit consent</strong>").trim(), CONSENT_22, "the explicit-consent basis is not v22's, in those words");
-    assert.ok(hubPassageOf("<strong>Logs:</strong>").includes(` ${LOGS_22} `), "the logs no longer name each opening of a message about access needs, in those words");
+    // CHANGED ON PURPOSE (v25): v25 names a conduct record among the
+    // openings, so v22's logs sentence is held in v22's own file, and the
+    // page is held to keep naming each opening of a message about access needs.
+    assert.ok(passageIn(V22_FLAT, "<strong>Logs:</strong>").includes(` ${LOGS_22} `), "v22 is frozen and its logs no longer name each opening of a message about access needs, in those words");
+    assert.ok(hubPassageOf("<strong>Logs:</strong>").includes(" a message about access needs, "), "the logs no longer name each opening of a message about access needs");
     for (const words of [ACCESS_22, CONSENT_22, LOGS_22, VISIT_22]) assert.ok(!V21_FLAT.includes(words), `v21 already says: ${words}`);
     assert.ok(V21_FLAT.includes(CONSENT_21) && V21_FLAT.includes(LOGS_21) && V21_FLAT.includes(VISIT_21));
   });
@@ -13223,12 +13308,17 @@ describe("v23 says what we record and who may be emailed when we take somebody o
   });
 
   test("the new sentence, word for word, last in Leaving, and not in v22", () => {
-    const leaving = hubPassageOf("<strong>Leaving.</strong>");
+    // CHANGED ON PURPOSE (v25): v25 rewrites the sentence (recording that
+    // somebody left, and why), held by the version 25 describe, so v23's own
+    // words are held in v23's own file.
+    const v23Page = V23_FLAT.slice(V23_FLAT.indexOf("export default function"));
+    const leaving = passageIn(v23Page, "<strong>Leaving.</strong>");
     assert.ok(leaving.endsWith(`${LEAVING_END} ${TAKEN_OFF_23} `), "the sentence about being taken off is not the last of Leaving, in those words");
-    const taking = PAGE_FLAT.slice(PAGE_FLAT.indexOf("<h2>Taking part in a programme</h2>"), PAGE_FLAT.indexOf('<section id="your-work"'));
+    const taking = v23Page.slice(v23Page.indexOf("<h2>Taking part in a programme</h2>"), v23Page.indexOf('<section id="your-work"'));
     assert.ok(taking.includes(TAKEN_OFF_23), "the sentence about being taken off is not in Taking part in a programme");
-    assert.equal(PAGE_FLAT.split(TAKEN_OFF_23).length, 2, "the sentence about being taken off is on the page more than once");
+    assert.equal(v23Page.split(TAKEN_OFF_23).length, 2, "the sentence about being taken off is in v23 more than once");
     assert.ok(!V22_FLAT.includes(TAKEN_OFF_23), "v22 already says it");
+    assert.ok(!PAGE_FLAT.includes(TAKEN_OFF_23), "the page still says v23's words, which v25 replaced");
   });
 
   test("we record who did it and when: the removal itself writes who and when, and the group's History names who", () => {
@@ -13368,19 +13458,36 @@ describe("v24 says what applying to each course keeps, who reads it, how a decis
   });
 
   test("the new part is the last thing in Applying to a programme, with its own heading, and says each paragraph once, in order, word for word", () => {
-    const applying = PAGE_FLAT.slice(PAGE_FLAT.indexOf("<h2>Applying to a programme</h2>"), PAGE_FLAT.indexOf('<section id="taking-part"'));
+    // CHANGED ON PURPOSE (v25): v25 adds to "What we keep.", "Who reads it."
+    // and "How you hear.", held by the version 25 describe, so v24's part is
+    // held in v24's own file; the page is held to keep the part, its heading
+    // and its paragraphs that v25 left as they were.
+    const v24Page = V24_FLAT.slice(V24_FLAT.indexOf("export default function"));
+    const applying = v24Page.slice(v24Page.indexOf("<h2>Applying to a programme</h2>"), v24Page.indexOf('<section id="taking-part"'));
     assert.ok(applying.endsWith(SPRING_PART_WORDS + "</section> "), "the new part is not the last thing in Applying to a programme");
-    assert.equal(PAGE_FLAT.split(`<h3>${SPRING_HEADING}</h3>`).length, 2, "the new part's heading is not on the page exactly once");
-    let at = SPRING_PART_START;
+    assert.equal(v24Page.split(`<h3>${SPRING_HEADING}</h3>`).length, 2, "the new part's heading is not in v24 exactly once");
+    const v24Start = v24Page.indexOf(`<h3>${SPRING_HEADING}</h3>`);
+    const v24Part = v24Page.slice(v24Start, v24Page.indexOf("</section>", v24Start));
+    let at = 0;
     for (const [lead, words] of SPRING_PARAGRAPHS) {
-      const found = SPRING_PART.indexOf(words);
-      assert.ok(found !== -1 && SPRING_PART_START + found >= at, `the new part no longer says, in this order, in those words: ${lead}`);
-      assert.equal(PAGE_FLAT.split(words).length, 2, `a paragraph of the new part is on the page more than once: ${lead}`);
+      const found = v24Part.indexOf(words);
+      assert.ok(found !== -1 && found >= at, `the new part no longer says, in this order, in those words: ${lead}`);
+      assert.equal(v24Page.split(words).length, 2, `a paragraph of the new part is in v24 more than once: ${lead}`);
       assert.ok(!V23_FLAT.includes(words), `v23 already says: ${lead}`);
-      at = SPRING_PART_START + found;
+      at = found;
     }
     // Its heading is the owner's, a subsection, and in the contents of nothing.
+    assert.ok(v24Part.startsWith(`<h3>${SPRING_HEADING}</h3>`));
+    // The page keeps the part, last in Applying to a programme, under the same heading, with every paragraph v25 did not change.
+    assert.equal(PAGE_FLAT.split(`<h3>${SPRING_HEADING}</h3>`).length, 2, "the new part's heading is not on the page exactly once");
     assert.ok(SPRING_PART.startsWith(`<h3>${SPRING_HEADING}</h3>`));
+    const pageApplying = PAGE_FLAT.slice(PAGE_FLAT.indexOf("<h2>Applying to a programme</h2>"), PAGE_FLAT.indexOf('<section id="taking-part"'));
+    assert.ok(pageApplying.endsWith(SPRING_PART + "</section> "), "the new part is not the last thing in Applying to a programme on the page");
+    const CHANGED_BY_25 = ["What we keep.", "Who reads it.", "How you hear."];
+    for (const [lead, words] of SPRING_PARAGRAPHS) {
+      if (CHANGED_BY_25.includes(lead)) assert.ok(!PAGE_FLAT.includes(words), `the page still says v24's words, which v25 replaced: ${lead}`);
+      else assert.equal(SPRING_PART.split(words).length, 2, `the new part on the page no longer says, once, in those words: ${lead}`);
+    }
   });
 
   test("the owner's last two changes are in: Links names applications, and Emails about your application opens with the sent or let-into-review sentence; nothing is left marked open", () => {
@@ -13391,7 +13498,10 @@ describe("v24 says what applying to each course keeps, who reads it, how a decis
   });
 
   test("the rewritten end of Your account while you apply: the sentence before it unchanged, the three new ones word for word, and v23's two clauses gone", () => {
-    const passage = hubPassageOf("<strong>Your account while you apply.</strong>");
+    // CHANGED ON PURPOSE (v25): v25 adds "or given one" to the first of the
+    // three, held by the version 25 describe, so v24's words are held in
+    // v24's own file.
+    const passage = passageIn(V24_FLAT.slice(V24_FLAT.indexOf("export default function")), "<strong>Your account while you apply.</strong>");
     assert.equal(
       passage,
       "<strong>Your account while you apply.</strong> You can apply while your request to join is waiting, and send once your university address is confirmed. Being offered a place also approves your account if your university email is confirmed. Otherwise an admin approves it. We record when, and who approved it. ",
@@ -13453,7 +13563,7 @@ describe("v24 says what applying to each course keeps, who reads it, how a decis
   });
 });
 
-describe("v25 takes out of Conduct the sentence that said we would tell you about a decision a concern caused and that you could reply, and keeps v24's, v23's, v22's, v21's, v20's, v19's, v18's and v17's What's changed under its own; every other word is v24's", () => {
+describe("v25 takes out of Conduct the sentence that said we would tell you about a decision a concern caused and that you could reply, says what a conduct record may count for, a place given without an application, the campuses, a place held alongside another, an unanswered offer chased or withdrawn, where a reason for giving a place back is kept, what taking somebody off records and an earlier version kept when a question changes, and keeps v24's, v23's, v22's, v21's, v20's, v19's, v18's and v17's What's changed under its own; every other word is v24's", () => {
   /**
    * A version's file from the end of its notes on: its imports, its contents
    * list, the address of the services page and its words as served. The
@@ -13465,15 +13575,60 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     return flat.slice(flat.indexOf(FIRST_IMPORT));
   };
 
-  /** The first paragraph of "Conduct", which v25 leaves as v24 has it, word for word. */
+  /** The first paragraph of "Conduct", as v24 has it, word for word. */
   const CONDUCT_FIRST =
     "<p> We may record how someone has behaved at NAISI, good or bad: a concern, or something done well, such as helping at an event or looking out for someone. Each entry says who recorded it, when and why. Only admins can add to a conduct record or read it, and we record each time one is opened. Where decisions about you are made, such as reading applications, deciding event sign-ups or approving a request, other people may see only a marker asking them to talk to an admin first. Only a concern adds that marker. </p>";
+  /** The sentence v25 adds at the end of that paragraph, word for word as the owner approved it. */
+  const COUNTS_25 =
+    "Admins may take what is on your conduct record into account when they choose people for something, such as a place on a programme or facilitating a group. It can count for you as well as against you, and nothing is decided by a record alone.";
   /** The second paragraph's first sentence, kept. */
   const NOT_FOR = "Conduct records aren&apos;t for health information or allegations of crimes, and we ask anyone adding to one to leave them out.";
   /** The sentence v25 takes out. */
   const REMOVED = "If a decision goes against you because of a concern, we&apos;ll tell you, and you can reply; we keep your reply with it.";
   /** The second paragraph's last sentence, kept: a person can still ask for what is held. */
   const ASK_FOR_IT = "Your conduct record is personal data about you, and you can ask us for it.";
+
+  // Each of v25's other sentences, word for word as the owner approved them.
+  // The parts written before Spring 2027 write an apostrophe as `&apos;`; the
+  // Spring 2027 part uses the owner's curly one, as each always has.
+  /** "Your place and your group.": after v24's first sentence. */
+  const PLACE_FIRST = "when you were told it and any later move.";
+  const BY_HAND_25 =
+    "An admin or the programme&apos;s lead may also give you a place without an application, and we record who did it and when. We may email you to say so, and you can tell us if you can&apos;t take it. If you don&apos;t have an account yet, they may ask us to email you a link to make one, at an address they give us, and we keep that email in our log of the emails we send.";
+  /** "Your account while you apply.": a place given by hand approves an account too. */
+  const GIVEN_24 = "Being offered a place also approves your account";
+  const GIVEN_25 = "Being offered a place, or given one, also approves your account";
+  /** The Spring part's "What we keep.": after when you are free. */
+  const FREE_KEPT = "changes you make week by week, and you can change it at any time.";
+  const CAMPUSES_25 =
+    "With it we keep your main campus, the other campuses you can get to on weekdays, the campuses you can get to at weekends, and when you last told us your week is still right. If you hold a place, an admin or the course’s lead may email you to ask you to check when you are free and where you can get to, and we keep how many times we have asked and when, so we don’t ask too often.";
+  /** The Spring part's "Who reads it.". */
+  const FREE_READ_24 = "When you are free is read by the admins and the course’s lead who place people into groups.";
+  const FREE_READ_25 = "When you are free, and where you can get to, is read by the admins and the course’s lead who place people into groups.";
+  /** The Spring part's "How you hear.": a place held alongside another, and an unanswered offer. */
+  const ONE_PLACE_24 = "You hold one place a term unless an admin offers you a second.";
+  const ONE_PLACE_25 = "You hold one place a term unless an admin offers you a second, or the course is one you can take alongside another, when you may hold a place on both.";
+  const CHANGE_DECISION = "An admin can change a decision that has been sent, and writes to you when they do.";
+  const OFFERS_25 =
+    "If you haven’t answered an offer, an admin or the course’s lead may remind you about it, give you more time to answer, or withdraw it and write to you to say so. We record who did each and when, and the reason for withdrawing an offer, which admins and the course’s lead read.";
+  /** "Leaving.": where a reason is kept, and what taking somebody off records. */
+  // Where a reason is kept: `LEAVING_REASON_24` and `LEAVING_REASON`, at the
+  // top of this file, the one place those words are held.
+  const LEAVING_END = "and what you wrote stays in our records for the lead and admins.";
+  const TAKEN_OFF_24 =
+    "If we take you off a programme, we record who did it and when, and we may email you and your group&apos;s facilitators to say your place has ended.";
+  const TAKEN_OFF_25 =
+    "If we take you off a programme, or record for you that you left, we record who did it and when, and may record why; the reason is read by admins and the programme&apos;s lead. We may email you and your group&apos;s facilitators to say your place has ended.";
+  /** "How a survey reaches you.": after the sentence about somebody who leaves. */
+  const SURVEY_LINK_AFTER = "a link to it appears where you are told you left.";
+  const SURVEY_LINK_25 = "If we take you off a programme, we may put that link in the email that tells you.";
+  /** "Changing your work.": after the sentence about an earlier version. */
+  const VERSIONS_AFTER = "with its feedback, beside the new one.";
+  const SHAPE_25 =
+    "If the people running your programme change how a question is answered, for example from one box to several, we may also keep what you had written as an earlier version.";
+  /** "Logs": a conduct record among the openings. */
+  const OPENINGS_24 = "a message about access needs, sealed predictions or survey answers,";
+  const OPENINGS_25 = "a message about access needs, a conduct record, sealed predictions or survey answers,";
 
   /**
    * EVERY CHANGE v25 MAKES TO v24, as [what, v24's words, v25's words], each
@@ -13487,8 +13642,22 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
       `<p id="whats-changed"> <strong>What&apos;s changed in version 24:</strong> ${CHANGED_24} </p>`,
       `<p id="whats-changed"> <strong>What&apos;s changed in version 25:</strong> ${CHANGED_25} </p> <p> <strong>What changed in version 24, on 10 December 2026:</strong> ${CHANGED_24} </p>`,
     ],
+    ["a place given or offered approves an account, in Your account while you apply.", GIVEN_24, GIVEN_25],
+    ["the campuses, and the asks to check them, in the Spring part's What we keep.", FREE_KEPT, `${FREE_KEPT} ${CAMPUSES_25}`],
+    ["who reads where somebody can get to, in the Spring part's Who reads it.", FREE_READ_24, FREE_READ_25],
+    ["a place held alongside another, in the Spring part's How you hear.", ONE_PLACE_24, ONE_PLACE_25],
+    ["an unanswered offer reminded, given more time or withdrawn, at the end of How you hear.", `${CHANGE_DECISION} </p>`, `${CHANGE_DECISION} ${OFFERS_25} </p>`],
+    ["a place given without an application, in Your place and your group.", PLACE_FIRST, `${PLACE_FIRST} ${BY_HAND_25}`],
+    ["who reads a reason given at leaving, and where a reason for giving a place back early is kept, in Leaving.", LEAVING_REASON_24, LEAVING_REASON],
+    ["what taking somebody off or recording that they left keeps, at the end of Leaving.", TAKEN_OFF_24, TAKEN_OFF_25],
+    ["an earlier version kept when a question's way of being answered changes, in Changing your work.", VERSIONS_AFTER, `${VERSIONS_AFTER} ${SHAPE_25}`],
+    ["the leaving survey's link in the email that says somebody was taken off", SURVEY_LINK_AFTER, `${SURVEY_LINK_AFTER} ${SURVEY_LINK_25}`],
+    ["what a conduct record may count for, at the end of Conduct's first paragraph", "Only a concern adds that marker. </p>", `Only a concern adds that marker. ${COUNTS_25} </p>`],
     ["the sentence about a decision a concern caused, out of Conduct", `<p> ${NOT_FOR} ${REMOVED} ${ASK_FOR_IT} </p>`, `<p> ${NOT_FOR} ${ASK_FOR_IT} </p>`],
+    ["a conduct record among the openings the logs record", OPENINGS_24, OPENINGS_25],
   ];
+  /** Every sentence v25 adds or rewrites, each as the page carries it. */
+  const NEW_25 = [COUNTS_25, BY_HAND_25, GIVEN_25, CAMPUSES_25, FREE_READ_25, ONE_PLACE_25, OFFERS_25, TAKEN_OFF_25, SURVEY_LINK_25, SHAPE_25, OPENINGS_25];
 
   test("v25 is v24 with these changes and no others", () => {
     let text = bodyOf(V24_FLAT);
@@ -13509,12 +13678,279 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     assert.ok(!/\breply\b|\btell you\b/i.test(conduct), "Conduct still says somebody is told, or can reply");
   });
 
-  test("Conduct: the first paragraph unchanged, and the second the two kept sentences, the last saying you can still ask for your record", () => {
+  test("Conduct: the first paragraph v24's with one sentence added at its end, and the second the two kept sentences, the last saying you can still ask for your record", () => {
+    // CHANGED ON PURPOSE: v25 adds what a conduct record may count for at the
+    // end of the first paragraph, which was otherwise v24's word for word.
+    assert.ok(CONDUCT_FIRST.endsWith(" Only a concern adds that marker. </p>"));
+    const conductFirst25 = `${CONDUCT_FIRST.slice(0, -" </p>".length)} ${COUNTS_25} </p>`;
     const at = PAGE_FLAT.indexOf('<section id="conduct"');
     const conduct = PAGE_FLAT.slice(at, PAGE_FLAT.indexOf("</section>", at));
-    assert.equal(conduct, `<section id="conduct" className={styles.section}> <h2>Conduct</h2> ${CONDUCT_FIRST} <p> ${NOT_FOR} ${ASK_FOR_IT} </p> `);
+    assert.equal(conduct, `<section id="conduct" className={styles.section}> <h2>Conduct</h2> ${conductFirst25} <p> ${NOT_FOR} ${ASK_FOR_IT} </p> `);
     assert.ok(V24_FLAT.includes(`<h2>Conduct</h2> ${CONDUCT_FIRST} <p> ${NOT_FOR} ${REMOVED} ${ASK_FOR_IT} </p>`), "v24's Conduct is not what v25 changed");
     assert.equal(PAGE_FLAT.split(ASK_FOR_IT).length, 2, "the sentence saying you can ask for your conduct record is not on the page exactly once");
+  });
+
+  test("each new or rewritten sentence is in its place, word for word, once, and none is in v24", () => {
+    assert.equal(
+      hubPassageOf("<strong>Your place and your group.</strong>"),
+      `<strong>Your place and your group.</strong> We record your place, your group, ${PLACE_FIRST} ${BY_HAND_25} Groups are made from the times people gave, and a person places everybody. `,
+      "Your place and your group. is not v24's first and last sentences with the three about a place given by hand between them",
+    );
+    assert.equal(
+      hubPassageOf("<strong>Your account while you apply.</strong>"),
+      `<strong>Your account while you apply.</strong> You can apply while your request to join is waiting, and send once your university address is confirmed. ${GIVEN_25} if your university email is confirmed. Otherwise an admin approves it. We record when, and who approved it. `,
+    );
+    assert.ok(springPassageOf("<strong>What we keep.</strong>").includes(` ${FREE_KEPT} ${CAMPUSES_25} What you tell us about access is kept apart,`), "the campuses are not kept, in the Spring part's What we keep., after when you are free");
+    assert.ok(springPassageOf("<strong>Who reads it.</strong>").includes(` ${FREE_READ_25} Nobody reads or decides their own application.`), "the Spring part's Who reads it. no longer says who reads where somebody can get to");
+    assert.ok(springPassageOf("<strong>How you hear.</strong>").endsWith(` ${ONE_PLACE_25} ${CHANGE_DECISION} ${OFFERS_25} `), "How you hear. no longer ends with a place held alongside another and an unanswered offer, in those words");
+    const leaving = hubPassageOf("<strong>Leaving.</strong>");
+    assert.ok(leaving.includes(`and you leave your group at once. ${LEAVING_REASON} The register keeps what it said about you`), "Leaving no longer says, in its place, who reads a reason given at leaving and where a reason for giving a place back early is kept");
+    assert.ok(leaving.endsWith(` ${LEAVING_END} ${TAKEN_OFF_25} `), "Leaving no longer ends with what taking somebody off records, in those words");
+    assert.ok(hubPassageOf("<strong>How a survey reaches you.</strong>").endsWith(` ${SURVEY_LINK_AFTER} ${SURVEY_LINK_25} `));
+    assert.ok(hubPassageOf("<strong>Changing your work.</strong>").endsWith(` ${VERSIONS_AFTER} ${SHAPE_25} `));
+    assert.ok(hubPassageOf("<strong>Logs:</strong>").includes(` We also record each time an admin opened an access-requirements answer, ${OPENINGS_25} and keep a log of decisions on applications.`));
+    for (const words of NEW_25) {
+      assert.equal(PAGE_FLAT.split(words).length, 2, `not on the page exactly once: ${words}`);
+      assert.ok(!V24_FLAT.includes(words), `v24 already says: ${words}`);
+    }
+    for (const words of [GIVEN_24, FREE_READ_24, ONE_PLACE_24, TAKEN_OFF_24, OPENINGS_24]) {
+      assert.ok(V24_FLAT.includes(words), `v24 is frozen and no longer says: ${words}`);
+      assert.ok(!PAGE_FLAT.includes(words), `the page still says what v25 replaced: ${words}`);
+    }
+  });
+
+  // EACH NEW SENTENCE TO THE CODE THAT MAKES IT TRUE.
+
+  test("a place given without an application: an admin or the course's lead gives it, the person's own record keeps who and when, and it approves a waiting account", () => {
+    const add = withoutComments(read("src/lib/applications/intakes/byHand/add.ts"));
+    // Who: an admin, or this intake's lead with standing, and nobody else.
+    assert.match(add, /return role === "admin" \|\| role === "lead" \? \{ entry, access, role, termLabel: term\.round\.label \} : null;/, "somebody other than an admin or the course's lead can give a place by hand");
+    // Who did it and when, on the person's own record, written by the add.
+    const record = add.slice(add.indexOf("const record = {"), add.indexOf("reply: null,", add.indexOf("const record = {")));
+    assert.match(record, /via: "hand",/, "a place given by hand is no longer marked as one");
+    assert.match(record, /addedByUid: actor\.uid,/, "a place given by hand no longer records who gave it");
+    assert.match(record, /result: \{\s+outcome: "accept",\s+sentAt: now,/, "a place given by hand no longer records when it was given");
+    // Being given one approves a waiting account, in the giver's name, as an offer does.
+    assert.match(add, /if \(isWaiting\(accountSnap\)\) approveWaiting\(tx, accountSnap, actor\.uid\);/, "a place given by hand no longer approves a waiting account");
+  });
+
+  test("a place given by hand: the email that says so is the giver's choice, and its one answer, I can't make it, gives it back", () => {
+    const input = withoutComments(read("src/lib/applications/intakes/byHand/add.ts"));
+    assert.match(input, /email: boolean;/, "the add no longer asks whether to email the person");
+    assert.match(withoutComments(read("src/lib/applications/intakes/byHand/email.ts")), /export async function sendAddedEmail\(/);
+    const reply = withoutComments(read("src/lib/applications/intakes/apply/replyStore.ts"));
+    assert.match(reply, /if \(application\.via === "hand" && answer !== "cannot"\) throw new ApplyRefusal\(409, DOES_NOT_FIT\);/, "a place given by hand takes an answer other than I can't make it");
+    assert.match(reply, /if \(answer === "cannot" && rowIsOurs && rowStatus === "accepted"\) \{\s+tx\.update\(rowRef, \{ status: "withdrawn",/, "I can't make it no longer gives the place back");
+  });
+
+  test("a link to make an account: asked for by an admin or the course's lead, sent to the address they type, and kept in the email log", () => {
+    const route = withoutComments(read("src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/join-link/route.ts"));
+    const gate = route.indexOf("const gate = await readAddGate(db, user, roundId, programmeId);");
+    const send = route.indexOf("await sendJoinLink(db, user, { termId: roundId, intakeId: programmeId }, gate, typed);");
+    assert.ok(gate !== -1 && send > gate, "the link to make an account is sent by somebody the add's own gate has not let in");
+    const email = withoutComments(read("src/lib/applications/intakes/byHand/email.ts"));
+    const join = email.slice(email.indexOf("export async function sendJoinLink("));
+    assert.match(join, /sendEmail\(\{[\s\S]*?kind: "course-join-link",/, "the link to make an account no longer goes through the send that logs it");
+    assert.match(email, /import \{ sendEmail \} from "@\/lib\/email\/send";/);
+    // The log is the one record of it: nothing new is kept about somebody with no account.
+    assert.match(join, /db\.collection\("emailSends"\)\.where\("kind", "==", "course-join-link"\)/);
+  });
+
+  test("the campuses kept with when somebody is free, the asks to check them, and who reads them: admins and the course's lead", () => {
+    const model = withoutComments(read("src/lib/applications/availability/model.ts"));
+    // The record of when somebody is free, as it is stored on their profile.
+    const stored = model.slice(model.indexOf("export type AvailabilityRecord = {"), model.indexOf("};", model.indexOf("export type AvailabilityRecord = {")));
+    assert.ok(stored.startsWith("export type AvailabilityRecord = {"), "the stored record of when somebody is free has moved");
+    for (const field of [/\bmainCampus: MainCampus \| null;/, /\bweekdayCampuses: CampusList;/, /\bweekendCampuses: CampusList;/, /\busualConfirmedAt: string \| null;/]) {
+      assert.match(stored, field, `when somebody is free no longer keeps ${field}`);
+    }
+    // How many times we asked and when, so nobody is asked too often: count, the day, and who asked last and when.
+    assert.match(read("src/lib/firestore/courseFreeAsks.ts"), /`count`, how many asks are claimed and not let go/);
+    assert.match(withoutComments(read("src/lib/firestore/courseFreeAsks.ts")), /export const FREE_ASKS_PER_DAY = 1;\s+export const FREE_ASKS_IN_ALL = 3;/);
+    // Deleted with the account, both kinds of ask.
+    assert.match(withoutComments(read("src/lib/firestore/accountDeletion.ts")), /const kinds: unknown\[\] = \[HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND, OFFER_REMINDER_KIND\];/);
+    // Who reads where somebody can get to, and who asks: an admin or the course's lead (the Groups tab's own gate).
+    const reading = withoutComments(read("src/lib/applications/intakes/whenFree/read.ts"));
+    assert.match(reading, /const role = roleOnProgramme\(actor, form, intakeId\);\s+if \(role === null\) return NONE;\s+if \(!opensProgrammeGroups\(role\)\) return \{ status: "not-yours" \};/, "when people are free, and where they can get to, is read by somebody other than an admin or the course's lead");
+    assert.equal(applicationAccess.opensProgrammeGroups("admin"), true);
+    assert.equal(applicationAccess.opensProgrammeGroups("lead"), true);
+    assert.equal(applicationAccess.opensProgrammeGroups("reviewer"), false, "a reviewer reads when people are free and where they can get to");
+    // Who may email somebody to ask: the same gate, before anything is sent,
+    // for both asks (to check a week and campuses, and to get elsewhere).
+    const ask = withoutComments(read("src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/route.ts"));
+    const gate = ask.indexOf("const read = await readPlacingWeeks(db, actor, roundId, programmeId, now);");
+    assert.ok(gate !== -1, "asking people to check when they are free no longer asks the placing board's gate");
+    assert.match(ask.slice(gate), /^const read = await readPlacingWeeks\(db, actor, roundId, programmeId, now\);\s+if \(read\.status === "none"\) return [^\n]+\s+if \(read\.status === "not-yours"\) return NextResponse\.json\(\{ error: ASK_REFUSAL\.notYours \}, \{ status: 403 \}\);/, "asking people to check when they are free is sent by somebody the placing board's gate refuses");
+    assert.match(withoutComments(read("src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/route.ts")), /const outcome = await askElsewhere\(db, actor, roundId, programmeId, uid\);/);
+    assert.match(withoutComments(read("src/lib/applications/intakes/placing/elsewhere.ts")), /const read = await readPlacingWeeks\(db, actor, termId, intakeId, now\);\s+if \(read\.status === "not-yours"\) return \{ ok: false, status: 403, error: ASK_REFUSAL\.notYours \};/, "asking somebody whether they can get elsewhere is sent by somebody the placing board's gate refuses");
+  });
+
+  test("a place held alongside another is an ordinary place, and nothing else is", async () => {
+    const { isSecondPlaceBeside } = await loadTs("lib/applications/intakes/heldAlongside.ts");
+    const place = { termId: "term", intakeId: "one" };
+    const held = { termId: "term", intakeId: "two" };
+    assert.equal(isSecondPlaceBeside(place, held, ["two"]), false, "a place on a course held alongside is counted as a second place");
+    assert.equal(isSecondPlaceBeside(place, held, []), true, "a place on a course not held alongside is not a second place");
+    assert.equal(isSecondPlaceBeside(place, held, null), true);
+    // Every place that decides a second place asks it, with the list the
+    // place's own intake holds, read from its settings: nothing decides it
+    // another way.
+    const CALLERS = new Map([
+      ["src/lib/applications/intakes/heldAlongside.ts", "the question itself, and alongsideOf, which reads an intake's settings for it"],
+      ["src/lib/applications/intakes/apply/replyStore.ts", "the person's own yes to an invitation, refused beside a place only when this asks so"],
+      ["src/lib/applications/intakes/byHand/add.ts", "giving a place by hand, marked a second place only when this asks so"],
+      ["src/lib/applications/intakes/decide/invite.ts", "planning an invitation"],
+      ["src/lib/applications/intakes/decide/read.ts", "the decide panel and Ready to send, which say who would hold a second place"],
+      ["src/lib/applications/intakes/decide/sendOne.ts", "sending one decision, and Send n now through it"],
+      ["src/lib/courses/takeOff/placeEnded.ts", "putting somebody back on a course after staff ended their place"],
+    ]);
+    assertExactlyTheseFiles(
+      sourceFilesNaming(/\bisSecondPlaceBeside\(/),
+      CALLERS,
+      "deciding whether a place is a second place in a term",
+      "Ask isSecondPlaceBeside with the list the place's own intake holds (alongsideOf), and list the file here with why.",
+    );
+    for (const file of [...CALLERS.keys()].filter((file) => !file.endsWith("heldAlongside.ts"))) {
+      const calls = [...withoutComments(read(file)).matchAll(/isSecondPlaceBeside\(([^\n]*)/g)].map(([, rest]) => rest);
+      assert.ok(calls.length > 0, `${file} no longer asks whether a place is a second place`);
+      for (const rest of calls) {
+        assert.match(rest, /^\{ termId, intakeId \}, \w+, alongsideOf\(settings\)\)/, `${file} asks whether a place is a second place without the list its intake holds`);
+      }
+    }
+  });
+
+  test("an unanswered offer: an admin or the course's lead reminds, gives more time or withdraws it, and who, when and the reason for withdrawing are recorded", () => {
+    const access = withoutComments(read("src/lib/applications/intakes/access.ts"));
+    assert.match(access, /export function isDecider\(user: Caller, intake: IntakeAccess\): boolean \{\s+const role = roleOnIntake\(user, intake\);\s+return role === "admin" \|\| role === "lead";/, "somebody other than an admin or the course's lead decides");
+    // Each of the three asks the one gate for an offer nobody has answered, inside its transaction: a decider.
+    for (const file of ["remind.ts", "moreTime.ts", "withdraw.ts"]) {
+      const code = withoutComments(read(`src/lib/applications/intakes/decide/${file}`));
+      assert.match(code, /const read = await readChaseFacts\(db, tx, actor, termId, intakeId, uid\);/, `${file} no longer asks who may chase an offer`);
+    }
+    assert.match(withoutComments(read("src/lib/applications/intakes/decide/chaseFacts.ts")), /if \(!canDecide\(actor, facts\.access, \{ termId, intakeId, uid \}\)\) return refuse\(404, NOT_FOUND_ERROR\);/, "chasing an offer no longer refuses everybody but an admin and the course's lead");
+    const withdraw = withoutComments(read("src/lib/applications/intakes/decide/withdraw.ts"));
+    assert.match(withdraw, /if \(!reason\) return refuse\(400, WITHDRAW_NEEDS_REASON\);/, "an offer is withdrawn without a reason");
+    assert.match(withdraw, /\{\s+at: now,\s+byUid: actor\.uid,\s+outcome: "withdrawn",\s+replyBy: offer\.replyBy,\s+reason,/, "withdrawing an offer no longer records who, when and the reason");
+    const reminders = read("src/lib/firestore/offerReminders.ts");
+    assert.match(reminders, /`at` and `byUid` of the latest;\s+\* `reminders`, each one's `at` and `byUid`/, "a reminder no longer records who sent it and when");
+    assert.match(reminders, /`moreTime`, each day given with who and when/, "more time no longer records who gave it and when");
+    // Who reads the reason for withdrawing: the offer's history, in the decide
+    // panel, which answers an admin or the course's lead and nobody else.
+    assertExactlyTheseFiles(
+      sourceFilesNaming(/\bofferHistory\(/),
+      new Map([
+        ["src/lib/applications/intakes/decide/chaseHistory.ts", "the history itself: each reminder, more time and withdrawal with who and when, and the reason for withdrawing"],
+        ["src/lib/applications/intakes/decide/read.ts", "the decide panel, read by the intake's deciders alone"],
+      ]),
+      "reading out an offer's history, the reason for withdrawing it among it",
+      "Admins and the course's lead read the reason for withdrawing an offer. If this file shows it to anybody else, the sentence is wrong and a new version has to say so.",
+    );
+    const decideRead = withoutComments(read("src/lib/applications/intakes/decide/read.ts"));
+    assert.match(decideRead, /async function isDeciderOn\([^)]*\): Promise<boolean> \{\s+const opened = await readRoleOnIntake\(db, user, termId, intakeId\);\s+return opened !== null && \(opened\.role === "admin" \|\| opened\.role === "lead"\);/, "the decide panel's gate lets in somebody other than an admin or the course's lead");
+    const panel = decideRead.slice(decideRead.indexOf("export async function readDecisionPanel("));
+    const panelBody = panel.slice(0, panel.indexOf("\nexport ", 1));
+    const asked = panelBody.indexOf("if (!(await isDeciderOn(db, user, termId, intakeId))) return notFound();");
+    assert.ok(asked !== -1 && asked < panelBody.indexOf("await offerHistory("), "the decide panel reads an offer's history before asking whether the caller decides");
+  });
+
+  test("a reason given at leaving is kept with the place; one given with a place given back before its holder is told their group is kept on the application, on both kinds of course; and the two sentences Leaving points at say who reads it", () => {
+    // The words, in their one place (`LEAVING_REASON`), on the page once.
+    assert.equal(PAGE_FLAT.split(LEAVING_REASON).length, 2, "Leaving's sentences about a reason are not on the page exactly once");
+    // "Only" holds for a reason given at LEAVING: it is kept on the seat
+    // (`dropOutReason`) and read out through `leaverReasonFor` to the
+    // programme's lead and admins alone, which §2g holds file by file.
+    assert.match(withoutComments(read("src/lib/courses/leaveRun.ts")), /dropOutReason/, "leaving no longer keeps its reason with the place");
+    // THE BOUNDARY, on a combined form: "I can't make it" from somebody told
+    // their group is leaving (the reason goes on the seat); from anybody else
+    // it gives the place back, and the reason goes on the application.
+    const combined = withoutComments(read("src/app/api/admissions/forms/[roundId]/application/reply/route.ts"));
+    const told = combined.indexOf('if (onRun?.kind === "in-a-group") {');
+    const leaves = combined.indexOf("const left = await leaveRun(db, {", told);
+    assert.ok(told !== -1 && leaves > told, "on a combined form, I can't make it from somebody told their group no longer leaves the programme");
+    assert.match(combined.slice(leaves, combined.indexOf("});", leaves)), /reason: said \? said\.slice\(0, ENROLMENT_LIMITS\.dropOutReason\) : null,/, "on a combined form, the reason given by somebody told their group no longer goes with their seat");
+    assert.match(withoutComments(read("src/lib/courses/placeOnRun.ts")), /if \(!placementIsTold\(seat\)\) return NOT_IN_A_GROUP;/, "a combined form's in a group no longer means told their group");
+    assert.match(withoutComments(read("src/lib/applications/status/record.ts")), /if \(decision\.releases && reason\) update\.releaseReason = \{ kind: reason\.kind, other: reason\.other \};/, "on a combined form, a place given back no longer keeps its reason on the application");
+    // THE BOUNDARY, on an intake: a seat is never given back by a reply (told,
+    // they are sent to leave; placed and not told, refused); with no seat the
+    // reason is kept with the reply on the application.
+    const intake = withoutComments(read("src/lib/applications/intakes/apply/replyStore.ts"));
+    assert.match(intake, /if \(!placementIsTold\(seat\)\) throw new ApplyRefusal\(409, PLACEMENT_IN_HAND\);\s+throw new ApplyRefusal\(409, inAGroup\(entry\.name\), \{ leaveHref: `\/learn\/\$\{encodeURIComponent\(runId\)\}\/leave` \}\);/, "on an intake, somebody with a seat gives it back by a reply");
+    assert.match(intake, /reply: \{ answer, at: FieldValue\.serverTimestamp\(\), reason: answer === "cannot" \? reason : "" \},/, "on an intake, a place given back no longer keeps its reason with the reply on the application");
+    // THE TWO SENTENCES IT POINTS AT, which say who reads it on each kind of
+    // course. Leaving leans on them: either changed or gone fails here.
+    const OLDER = "When you reply (you are coming, you can&apos;t make it, you accept an invitation, or no thanks), we record your answer, when you gave it and any reason. Your reason is kept with your application, where the people who read it can see it.";
+    const SPRING = "<strong>Your answer.</strong> When you tell us you are coming, that you can’t make it, or that you accept or decline an invitation, we record your answer and when you gave it. If you tell us why you can’t make it, that is kept with your application, for admins and the course’s lead. ";
+    const applying = PAGE_WITHOUT_SPRING_PART.slice(PAGE_WITHOUT_SPRING_PART.indexOf("<h2>Applying to a programme</h2>"), PAGE_WITHOUT_SPRING_PART.indexOf('<section id="taking-part"'));
+    assert.ok(applying.includes(`<li> ${OLDER} </li>`), "Applying to a programme no longer says, in those words, who reads a reason given with a reply on a combined form");
+    assert.equal(PAGE_FLAT.split(OLDER).length, 2);
+    assert.equal(springPassageOf("<strong>Your answer.</strong>"), SPRING, "the Spring part's Your answer. no longer says, in those words, who reads a reason given with a reply");
+    // Leaving points at the section that holds both.
+    assert.ok(CURRENT.includes(' id="applying"'), "Leaving points at a section the policy no longer has");
+    // WHO READS IT THERE, on a combined form: the people who read the
+    // application. Every file that names the reason or reads it out, and why.
+    assertExactlyTheseFiles(
+      sourceFilesNaming(/\bgaveBackOf\(|\breleaseReason\b/),
+      new Map([
+        ["src/lib/applications/model.ts", "the application's own shape, where the reason is kept with the reply that gave the place back"],
+        ["src/lib/applications/normalise.ts", "reading the stored reason back into that shape, nothing more"],
+        ["src/lib/applications/status/record.ts", "the one writer: the reply that gives a place or an invitation back"],
+        ["src/lib/applications/status/restore.ts", "putting a reply back as it was deletes the reason with it"],
+        ["src/lib/applications/status/load.ts", "asks only whether a reason is on record, to tell a take-off from a reply; reads none of it out"],
+        ["src/lib/applications/status/reasons.ts", "gaveBackOf and reasonInWords, the one way the reason is read out, beside its options"],
+        ["src/lib/applications/review/board.ts", "the programme's list of applications, built for anybody with a role on the programme: the people who read the application"],
+        ["src/lib/applications/review/detail.ts", "the screen for one application, built for the people who read it"],
+        ["src/lib/applications/people/model.ts", "the People tab, a row only for somebody whose application the viewer may read (canReadApplication)"],
+        ["src/lib/applications/decisionDay/pool.ts", "the pool after decision day, a page for admins alone (canRunTerm)"],
+      ]),
+      "naming or reading out the reason somebody gave when they gave a place back on a combined form",
+      "Applying to a programme says the people who read an application can see it. If this file shows it to anybody else, the sentence is wrong and a new version has to say so.",
+    );
+  });
+
+  test("taking somebody off, or recording that they left: who and when, the team's reason on an intake's course read by its lead and admins, and the leaving survey's link in the person's email alone", () => {
+    const route = withoutComments(read("src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts"));
+    // Which it is, and why: needed on an intake's course.
+    assert.match(route, /if \(!reason\) return \{ ok: false, error: INTAKE_REFUSAL\.reason \};/, "an intake's course takes somebody off without a reason kept");
+    // Recording that they left: who recorded it and when.
+    assert.match(route, /if \(intake && press\?\.how === "left"\) \{[\s\S]*?droppedOutAt: FieldValue\.serverTimestamp\(\),[\s\S]*?leaveRecordedByUid: actor\.uid,/, "recording that somebody left no longer records who did it and when");
+    // The reason, on the one History row, read by the course's lead and admins.
+    assert.match(route, /intakeHistoryRow\(\{[\s\S]*?reason: press\.reason,/);
+    assert.match(withoutComments(read("src/lib/courses/takeOff/intake.ts")), /reason: input\.reason,/);
+    const audit = withoutComments(read("src/lib/firestore/courseAudit.ts"));
+    const leadOnly = audit.slice(audit.indexOf("export const LEAD_ONLY_REASON_KINDS"), audit.indexOf("];", audit.indexOf("export const LEAD_ONLY_REASON_KINDS")));
+    assert.match(leadOnly, /"member-taken-off",/, "the reason somebody was taken off is read by more than the course's lead and admins");
+    assert.match(leadOnly, /"member-left-recorded",/, "the reason recorded with somebody's leaving is read by more than the course's lead and admins");
+    // The leaving survey's link: in the person's own email, and never a facilitator's.
+    assert.match(route, /const emails = await sendTakeOffEmails\(done, \{ actorUid: actor\.uid, runId, runLabel: run\.label, asked, line: typed\.value, surveyLink \}\);/);
+    const send = withoutComments(read("src/lib/courses/takeOff/send.ts"));
+    const person = send.slice(send.indexOf("personEmailWords({"), send.indexOf("facilitatorEmailWords({"));
+    assert.match(person, /surveyLink: input\.surveyLink \?\? null,/, "the take-off email no longer carries the person's own link to the leaving survey");
+    assert.doesNotMatch(send.slice(send.indexOf("facilitatorEmailWords({")), /surveyLink/, "a facilitator's email carries the leaving survey's link");
+  });
+
+  test("a written answer whose way of being answered changed keeps what was written as an earlier version", () => {
+    const versions = withoutComments(read("src/lib/courses/weekWork/versions.ts"));
+    assert.match(versions, /if \(input\.asked !== undefined && holdsAny\(wordsElsewhere\(prior, input\.asked\)\)\) reasons\.push\("shape"\);/, "a change of shape no longer keeps the words written");
+    const route = withoutComments(read("src/app/api/courses/runs/[runId]/written-answers/[answerId]/route.ts"));
+    assert.match(route, /const asked = answer\.boxes\.map\(\(box\) => box\.id\);/);
+    assert.match(route, /versionsToKeep\(\{ prior: record \? answerPiece\(record\) : null, itemId: answerId, standing: week, now: clock, asked \}\)/, "the written answer's save no longer says which boxes it asks for");
+  });
+
+  test("each opening of a conduct record is recorded, among the openings the logs name", () => {
+    const openings = withoutComments(read("src/lib/firestore/recordOpenings.ts"));
+    const recorded = openings.slice(openings.indexOf("export async function openConductFlagRecorded"));
+    assert.match(recorded, /\.create\(\{\s+kind: "conduct-flag",\s+actorUid: opening\.actorUid,/, "opening a conduct record is no longer recorded first");
+    assert.ok(recorded.indexOf('kind: "conduct-flag"') < recorded.indexOf("return { ok: true, value: await read() };"), "a conduct record is read before its opening is recorded");
+  });
+
+  test("what a conduct record may count for, for and against, and a person decides", () => {
+    const flags = withoutComments(read("src/lib/firestore/memberConductFlags.ts"));
+    assert.match(flags, /export const FLAG_KINDS = \["prioritise", "deprioritise", "record"\] as const;/);
+    assert.match(flags, /prioritise: "Consider first for places, facilitating and the incubators\. Only admins see it\.",/, "a flag no longer counts for somebody when people are chosen");
+    assert.match(flags, /deprioritise: `Consider after others\./, "a flag no longer counts against somebody when people are chosen");
+    // Nothing is decided by a record alone: a Deprioritise flag sends a decision to an admin, and an admin is never refused.
+    const adminFirst = withoutComments(read("src/lib/applications/intakes/decide/adminFirst.ts"));
+    assert.match(adminFirst, /if \(roleOnIntake\(actor, access\) === "admin"\) return false;/, "a flag decides for an admin");
   });
 
   test("what changed is at the top, newest first, each earlier version's line under it with its date", () => {
@@ -13532,10 +13968,16 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     // version 24's line moves with version 24's own date.
     assert.equal(POLICIES.privacy.versions.find((v) => v.version === 24)?.lastUpdated, "10 December 2026");
     assert.ok(!V24_FLAT.includes("What&apos;s changed in version 25"));
+    // ONE paragraph says what version 25 changed: what it took back about the
+    // conduct record, then what a conduct record may count for, then every
+    // other change, in the owner's approved words.
+    assert.ok(CHANGED_25.startsWith("We no longer say that we&apos;ll tell you if a decision goes against you because of a concern on your conduct record,"));
+    assert.ok(CHANGED_25.includes(" you can still ask us for it. We now say that admins may take what is on your conduct record into account when they choose people for something, and that it can count for you as well as against you. We now say that an admin or a programme&apos;s lead may give you a place without an application,"));
+    assert.ok(CHANGED_25.endsWith(" and that we may keep what you had written when the people running a programme change how a question is answered."));
   });
 
   test("the new words use no dash", () => {
-    assert.ok(!/[\u2013\u2014]/.test(CHANGED_25), "an em or en dash is in the new words");
+    for (const words of [CHANGED_25, ...NEW_25, LEAVING_REASON]) assert.ok(!/[\u2013\u2014]/.test(words), `an em or en dash is in the new words: ${words}`);
   });
 
   test("told on Home, not asked: nobody is asked to accept it", async () => {

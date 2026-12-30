@@ -118,7 +118,10 @@ export default async function ReConsentPage() {
             take somebody off a programme, version 24, which says what
             applying to each course on its own keeps about you, and version
             25, which no longer says we tell you about a decision a concern
-            on your conduct record caused.
+            on your conduct record caused, says a conduct record can count
+            for or against you when admins choose people, and says what we
+            record when a place is given without an application, held
+            alongside another, chased, withdrawn, given back or ended.
             Each clause is held to the current policy's own sentence by
             tests/privacy-policy.test.mjs. */}
         <p style={{ color: "var(--color-text-muted)", marginTop: "var(--space-4)", lineHeight: 1.6 }}>
@@ -236,7 +239,23 @@ export default async function ReConsentPage() {
           We no longer say that we&apos;ll tell you if a decision goes against
           you because of a concern on your conduct record, or that you can
           reply to one. Your conduct record is still personal data about you,
-          and you can still ask us for it.
+          and you can still ask us for it. We now say that admins may take
+          what is on your conduct record into account when they choose people
+          for something, and that it can count for you as well as against
+          you. We now say that an admin or a programme&apos;s lead may give you
+          a place without an application, that we record who did it and when,
+          and that if you have no account yet they may ask us to email you a
+          link to make one. On courses from Spring 2027, we now say that you
+          may hold a place on two courses taken alongside each other; that a
+          course&apos;s lead, as well as an admin, may remind you about an
+          offer you haven&apos;t answered, give you more time or withdraw it,
+          and what we record when they do; and that we keep which campuses
+          you can get to. We now say that we may record why we took somebody
+          off a programme, and who reads it, and that the email telling them
+          may carry the leaving survey&apos;s link; where a reason for giving
+          a place back before a programme begins is kept; and that we may
+          keep what you had written when the people running a programme
+          change how a question is answered.
         </p>
         <p style={{ color: "var(--color-text-muted)", marginTop: "var(--space-4)", lineHeight: 1.6 }}>
           Read the full{" "}
