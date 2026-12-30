@@ -6,11 +6,12 @@
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
  * The world is the Weeks tab's (`tests/lib/weeksTabWorld.mjs`: Autumn's AGI
- * Strategy programme names its run on a combined form, Claudia leads it) with
- * Spring 2027 beside it (`termDoc` in `tests/lib/perCourseTermWorld.mjs`): the
- * AGI Strategy intake names the AGI course's Spring run, Tess leads it and
- * Lloyd reviews it, the term's other intake is Nadia's, Fern facilitates the
- * Spring run's one group and Mo is placed in it. Here the Spring run's plan
+ * Strategy programme names its run on a combined form, and has its own lead)
+ * with the per-course term beside it (`termDoc` in
+ * `tests/lib/perCourseTermWorld.mjs`): the AGI Strategy intake names the AGI
+ * course's Spring run, with its own lead and reviewer, the term's other intake
+ * has another lead, and the Spring run's one group has a facilitator and a
+ * member placed in it. Here the Spring run's plan
  * has five weeks: week 1 is written the older way and holds something, week
  * 2 is a page holding only bookkeeping, week 3 has no page, week 4 has no page
  * but the group has its own copy of it, week 5 has no page. Autumn's run
@@ -70,7 +71,7 @@ const { weekItems } = await loadTs(join("lib", "courses", "weekBlocks", "model.t
 const { readWeekSave } = await loadTs(join("lib", "courses", "weekEdit", "history.ts"));
 
 const SPRING = RUN.agiSpring;
-const SPRING_GROUP = "agi-spring-2027-tuesdays__grp00009";
+const SPRING_GROUP = "agi-spring-made-up-group__grp00019";
 const SPRING_RUN = `courseRuns/${SPRING}`;
 const spring = (weekId) => `${SPRING_RUN}/weeks/${weekId}`;
 const autumn = (weekId) => `courseRuns/${RUN.agi}/weeks/${weekId}`;
@@ -79,7 +80,7 @@ const SAVED_LABEL = "A set kept for these tests";
 /** The id Autumn's week 3 gives its first section, which Spring's week 1 holds too. */
 const SHARED_ID = "pt-1";
 
-/** Everybody refused, with what each is on Spring 2027. */
+/** Everybody refused, with what each is on the per-course term. */
 const REFUSED = [
   ["nadia", 403, "the lead of the term's other intake"],
   ["claudia", 403, "the lead of an Autumn programme, on another run of the same course"],
@@ -96,28 +97,27 @@ const REFUSED = [
 /** A week written in sections, numbered `n`. */
 const sectioned = (n, over = {}) => ({ ...syntheticWeekDoc({ weekNumber: n, title: `A sectioned week ${n}`, summary: `Sections for week ${n}.`, blocks: sectionedWeekBlocks() }), ...over });
 
-/** Autumn's world as the Weeks tab's suites have it, and Spring 2027 beside it, as the module comment says. */
+/** Autumn's world as the Weeks tab's suites have it, and the per-course term beside it, as the module comment says. */
 function startFromSeed() {
   const seed = weeksTabSeed();
   seed[`admissionRounds/${TERM}`] = termDoc();
   seed[`courses/${COURSE_TWO}`] = { title: "Alignment Research", status: "published", kind: "incubator", colour: "alignment" };
-  seed[`courseRuns/${RUN_TWO}`] = runDoc({ courseId: COURSE_TWO, courseTitle: "Alignment Research", label: "Another course's term", status: "draft", startDate: "2027-02-08" });
+  seed[`courseRuns/${RUN_TWO}`] = runDoc({ courseId: COURSE_TWO, courseTitle: "Alignment Research", label: "Another course's term", status: "draft" });
   seed[SPRING_RUN] = {
     ...seed[SPRING_RUN],
-    startDate: "2027-02-08",
     weekPlan: [1, 2, 3, 4, 5].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}` })),
     // The term's own Glossary, which a start from another term never replaces.
     glossary: { ...glossaryDoc(), title: "The Spring term's own glossary" },
   };
-  seed["users/nadia"] = userDoc(session("nadia", "committee", true, "Nadia Hassan"));
-  seed["users/fern"] = account("fern", "Fern Adler");
-  seed["users/mo"] = account("mo", "Mo Lindgren");
-  seed["users/nico"] = account("nico", "Nico Brennan", "committee", false);
+  seed["users/nadia"] = userDoc(session("nadia", "committee", true, "The other intake's lead"));
+  seed["users/fern"] = account("fern", "A made-up facilitator");
+  seed["users/mo"] = account("mo", "A made-up member");
+  seed["users/nico"] = account("nico", "A made-up committee member", "committee", false);
   seed[`courseGroups/${SPRING_GROUP}`] = groupDoc({
     runId: SPRING,
-    name: "Spring Tuesdays",
+    name: "A made-up group",
     facilitatorUids: ["fern"],
-    session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 120, location: "Room S1", meetingUrl: null, notes: "" },
+    session: { weekday: 3, startTimeLocal: "19:15", durationMinutes: 75, location: "A made-up room", meetingUrl: null, notes: "" },
   });
   seed[`courseEnrolments/${SPRING}__mo`] = {
     runId: SPRING,
@@ -155,9 +155,9 @@ function savedSetSeed(courseId = COURSE.agi) {
       label: SAVED_LABEL,
       sourceRunId: RUN.agi,
       sourceGroupId: null,
-      savedAt: new Date("2026-11-02T10:00:00Z"),
+      savedAt: new Date("2026-11-03T08:20:00Z"),
       savedByUid: "zach",
-      savedByName: "Zach",
+      savedByName: "An admin",
       weekCount: 1,
       retrospective: null,
     },
@@ -476,7 +476,7 @@ describe("3. refused", () => {
   });
 
   test("a week somebody else holds is not filled, in the lock's own words, and the rest are", async () => {
-    // Zach has week 3 open in the editor, kept alive just now.
+    // The admin has week 3 open in the editor, kept alive just now.
     world.db.seed(`${spring("w03")}/editLock/current`, { holderUid: "zach", since: NOW, keptAt: NOW });
     const filled = await ask("tess", R.startFrom.PUT, { runId: SPRING }, { body: { source: AUTUMN_TERM() } });
     assert.equal(filled.status, 200, JSON.stringify(filled.body));
@@ -485,7 +485,7 @@ describe("3. refused", () => {
       filled.body.notFilled.map((week) => week.weekNumber),
       [3],
     );
-    assert.match(filled.body.notFilled[0].why, /Zach/, filled.body.notFilled[0].why);
+    assert.ok(filled.body.notFilled[0].why.includes(world.db.read("users/zach").displayName.split(" ")[0]), filled.body.notFilled[0].why);
     assert.equal(world.db.read(spring("w03")), undefined, "the held week is not written");
     assert.deepEqual(historyOf("w03"), []);
     assert.equal(historyOf("w02").filter((record) => record.kind === "copied").length, 1);
