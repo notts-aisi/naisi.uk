@@ -57,7 +57,9 @@ resolver, `resolveWeekDoc`, and marked as that page marks a group's copy), not
 the week as typed, with one more staff line over it: "{group} has its own copy
 of week {N}. Its people see that copy, shown here, not what you’ve typed."
 (`SEE_TYPED_WORDS.ownCopy`; staff only, as everything the route answers is).
-Every other reader and group sees the week as typed.
+A group's copy written the older way is not drawn, as that page does not draw
+it ("Week {N} is written the older way…"), and the same staff line says whose
+copy it is. Every other reader and group sees the week as typed.
 
 ## The view
 
@@ -78,6 +80,14 @@ nothing and writes nothing; every choice is handed back to the tool.
   happen once the view is off the page.
 - A closed view stays closed: an answer for another reader that lands after
   "Back to editing", Escape or "Go to it" is dropped.
+- The browser's Back closes the view first: while it is open the view keeps
+  one history entry of its own on top (`useHistoryDismiss`, as the kit's
+  `Modal` does), and Back takes it off and goes back to editing, the focus on
+  the press. With something typed the editor's "Leave without saving?" is not
+  asked from under the view (a second Back asks it, as before); with nothing
+  typed Back does not leave the editor. "Back to editing", Escape, the
+  browser's own request to close and "Go to it" take the same entry off
+  first, and only the first of them counts.
 
 - Across the top, as on every See it as page: the reader's line ("You're seeing
   this as a participant. Nothing you type here is saved."), the staff lines,
@@ -107,14 +117,20 @@ overview and See it as build every week by it.
   answer (the same for an admin as for the lead) and its refusals in the
   Save's sentences; only the week typed replaced; for a week typed and then
   saved, and for a group with its own copy, its answer and the See it as week
-  page's, reader by reader, the same and drawn the same; the tool on the page
-  as the lead and as an admin: the view a modal, Escape and the focus, a late
-  answer dropped, a link not followed, and nothing sent from the member's
-  page drawn in it.
+  page's, reader by reader, the same and drawn the same (no line about a copy
+  where the group has none, or has a copy of another week only; the line over
+  a copy written the older way, which is not drawn); the tool on the page
+  as the lead and as an admin: the view a modal, Escape and the focus, the
+  browser's Back closing the view first (with something typed and with
+  nothing), every way out taking the view's own history entry off once, a
+  late answer dropped, a link not followed, and nothing sent from the
+  member's page drawn in it.
 - `tests/e2e-emulators/editor.spec.mjs` (the editor's journey): in a real
-  browser, Tab and Shift+Tab stay in the view and the editor's Save cannot
-  take the focus while it is open; Escape and "Back to editing" close it with
-  the typing kept and the focus back on the press.
+  browser, the browser's Back closes the view and stays in the editor with
+  nothing typed, and with something typed asks nothing until a second Back;
+  Tab and Shift+Tab stay in the view and the editor's Save cannot take the
+  focus while it is open; Escape and "Back to editing" close it with the
+  typing kept and the focus back on the press.
 - `tests/see-as-writes-by-construction.test.mjs` walks the route, the view and
   the moved module with the See it as pages: nothing of anybody's read, nothing
   in the browser that sends.

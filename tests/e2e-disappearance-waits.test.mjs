@@ -68,8 +68,8 @@ const ALLOWED = [
   {
     file: "tests/e2e-emulators/editor.spec.mjs",
     wait: "view",
-    count: 1,
-    reason: "See it as's view of the week as typed, named for the week, which no press changes: it goes only when Back to editing closes it, and nothing is written for it to wait on (the step then reads that the week stored is unchanged).",
+    count: 3,
+    reason: "See it as's view of the week as typed, named for the week, which no press changes: it goes only when Back to editing or the browser's Back closes it (once with nothing typed, once with something typed, once by Back to editing), and nothing is written for it to wait on (the step then reads that the week stored is unchanged).",
   },
   {
     file: "tests/e2e-emulators/editor.spec.mjs",

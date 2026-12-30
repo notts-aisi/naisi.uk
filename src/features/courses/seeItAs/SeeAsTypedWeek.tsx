@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { MissingThing } from "@/components/ui/EditorParts";
 import Select from "@/components/ui/Select";
+import { useHistoryDismiss } from "@/hooks/useHistoryDismiss";
 import { useHydrated } from "@/hooks/useHydrated";
 import { SEE_AS_ROLES, readsAsAGroup, type SeeAsRole } from "@/lib/courses/seeItAs/roles";
 import type { SeeTypedAnswer } from "@/lib/courses/seeItAs/typed";
@@ -45,6 +46,17 @@ import own from "./seeTyped.module.css";
  * the accessibility tree; this view is the member's whole week page across
  * the whole window. Escape, and a phone's own request to close, go back to
  * editing through the tool, which takes the view off the page.
+ *
+ * BACK CLOSES IT FIRST: while it is open the view keeps one history entry of
+ * its own on top (`useHistoryDismiss`, the kit's hook as the kit's `Modal`
+ * uses it), so the browser's Back (a mouse button, a swipe) takes that entry
+ * off and goes back to editing, and nothing else is moved: with something
+ * typed, the editor's "Leave without saving?" is not asked from under the
+ * view, and with nothing typed, the editor is not left with the view still
+ * drawn. Every other way out ("Back to editing", Escape, the browser's own
+ * request to close, "Go to it") takes the same entry off first, so the
+ * history is as it was before the view opened, and only the first of them
+ * counts.
  */
 export default function SeeAsTypedWeek({
   runId,
@@ -89,6 +101,21 @@ export default function SeeAsTypedWeek({
   useEffect(() => {
     lineRef.current?.focus();
   }, [role, answer.groupId]);
+  // The block "Go to it" was pressed for, or null: what closing goes back to once the view's history entry is off.
+  const goingTo = useRef<string | null>(null);
+  const dismiss = useHistoryDismiss(true, () => {
+    const blockId = goingTo.current;
+    if (blockId === null) onBack();
+    else onGo(blockId);
+  });
+  // Only the first way out counts: a second (Escape and the browser's own close, say) would take a second entry off.
+  const closing = useRef(false);
+  const closeView = (blockId: string | null) => {
+    if (closing.current) return;
+    closing.current = true;
+    goingTo.current = blockId;
+    dismiss();
+  };
   const missing = missingOf(blocks);
   return (
     <dialog
@@ -102,12 +129,12 @@ export default function SeeAsTypedWeek({
         // underneath), and not the browser's own close of the dialog, which would leave it on the page.
         event.preventDefault();
         event.stopPropagation();
-        onBack();
+        closeView(null);
       }}
       onCancel={(event) => {
         // The browser's own request to close it (a phone's back gesture, say): back to editing, through the tool.
         event.preventDefault();
-        onBack();
+        closeView(null);
       }}
       // The member's page links to other weeks and pages; followed from here they would leave the editor and lose
       // what is typed in it, so none is followed but a link to a place on this same page.
@@ -122,7 +149,7 @@ export default function SeeAsTypedWeek({
             <p ref={lineRef} className={styles.line} role="status" tabIndex={-1}>
               {seeingAsWords(role)}
             </p>
-            <button type="button" className={`${styles.back} ${own.backButton}`} disabled={!hydrated} onClick={onBack}>
+            <button type="button" className={`${styles.back} ${own.backButton}`} disabled={!hydrated} onClick={() => closeView(null)}>
               {SEE_TYPED_WORDS.backToEditing}
             </button>
           </div>
@@ -192,7 +219,7 @@ export default function SeeAsTypedWeek({
             <ul className={own.missingList} role="list">
               {missing.map((thing, at) => (
                 <li key={`${thing.blockId}:${at}`}>
-                  <MissingThing words={thing.words} goLabel={READY_WORDS.goToIt} onGo={() => onGo(thing.blockId)} />
+                  <MissingThing words={thing.words} goLabel={READY_WORDS.goToIt} onGo={() => closeView(thing.blockId)} />
                 </li>
               ))}
             </ul>

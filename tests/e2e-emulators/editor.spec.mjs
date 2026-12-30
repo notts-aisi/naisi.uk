@@ -18,12 +18,15 @@
  * title another step typed. Then, on a week and a page of its own (the week
  * put back as it found it), the lead sets a task's Fewest words and a written
  * answer's Most words in their panels, saves, and sees the week as a
- * participant say each range. Back on the journey's page, the lead types the
- * week's title, presses See it as, reads the typed title in the week drawn as
- * a participant sees it in a modal view that Tab and Shift+Tab never leave
- * for the editor, closes it with Escape and then with Back to editing (the
- * focus back on the press each time), finds the typing still there and
- * nothing saved, and types the title back. Last, a step that stands alone (a week and a
+ * participant say each range. Back on the journey's page, the lead presses
+ * See it as with nothing typed and goes Back in the browser, which closes the
+ * view and stays in the editor; types the week's title, presses See it as
+ * again and goes Back, which closes the view and asks nothing, and a second
+ * Back asks "Leave without saving?" (Keep editing); reads the typed title in
+ * the week drawn as a participant sees it in a modal view that Tab and
+ * Shift+Tab never leave for the editor, closes it with Escape and then with
+ * Back to editing (the focus back on the press each time), finds the typing
+ * still there and nothing saved, and types the title back. Last, a step that stands alone (a week and a
  * page of its own, the week put back as it found it): Mark as ready off while
  * the week lacks minutes, then, with its minutes written on the stored week
  * and the page read again, the week marked ready, which publishes it.
@@ -420,22 +423,45 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       // participant through See it as, then typed back so the page is as it was.
       const before = (await seedDb().doc(WEEK_PATH).get()).data();
       const title = page.getByRole("textbox", { name: "The week’s title", exact: true });
-      await title.fill(SEEN_TYPED);
-      await page.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
       const seeItAs = page.getByRole("button", { name: "See it as", exact: true });
       const pressId = await seeItAs.getAttribute("id");
       assert.ok(pressId, "the press has an id for the focus to come back to");
       const view = page.getByRole("dialog", { name: "Week 1 as you typed it" });
-      /** See it as pressed, and the week as typed drawn by its route in the view. */
-      const openView = async () => {
+      /** See it as pressed, and the week as the page holds it drawn by its route in the view, under `heading`. */
+      const openView = async (heading = SEEN_TYPED) => {
         const drawn = page.waitForResponse((res) => new URL(res.url()).pathname === SEE_AS_TYPED && res.request().method() === "POST", { timeout: WAIT });
         await seeItAs.click();
         assert.equal((await drawn).status(), 200, "drawn by its route");
         await view.getByText("You’re seeing this as a participant. Nothing you type here is saved.", { exact: true }).waitFor({ timeout: WAIT });
-        await view.getByRole("heading", { level: 1, name: SEEN_TYPED }).waitFor({ timeout: WAIT });
+        await view.getByRole("heading", { level: 1, name: heading }).waitFor({ timeout: WAIT });
       };
       /** The focus back on the press once the view is closed: it is put there only once the view is off the page. */
       const focusOnThePress = () => page.waitForFunction((id) => document.activeElement?.id === id, pressId, { timeout: WAIT });
+      // With nothing typed, the browser's Back closes the view and stays in the editor: the view keeps an entry of
+      // its own on top of the history while it is open.
+      await openView(before.title);
+      await page.goBack();
+      await view.waitFor({ state: "detached", timeout: WAIT });
+      await focusOnThePress();
+      assert.equal(new URL(page.url()).pathname, EDITOR, "Back with nothing typed: still on the editor");
+      assert.equal(await page.getByRole("dialog").count(), 0, "and nothing asked");
+      await title.fill(SEEN_TYPED);
+      await page.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+      // With something typed, Back closes the view first and asks nothing from under it; a second Back meets the
+      // editor's own question, as it always has.
+      await openView();
+      await page.goBack();
+      await view.waitFor({ state: "detached", timeout: WAIT });
+      await focusOnThePress();
+      assert.equal(await page.getByRole("dialog").count(), 0, "Back with something typed: the view closed, nothing asked");
+      assert.equal(await title.inputValue(), SEEN_TYPED, "the typing is still there after Back");
+      await page.goBack();
+      const leaving = page.getByRole("dialog");
+      await leaving.waitFor({ timeout: WAIT });
+      assert.equal(await leaving.getAttribute("aria-label"), "Leave without saving?");
+      await leaving.getByRole("button", { name: "Keep editing", exact: true }).click();
+      await leaving.waitFor({ state: "hidden", timeout: WAIT });
+      assert.equal(new URL(page.url()).pathname, EDITOR, "still on the editor");
       await openView();
       // A modal (opened with showModal): the browser makes the editor underneath inert, so Tab and Shift+Tab from
       // either end of the view never reach the editor's own controls (its Save, Mark as ready, the way back).

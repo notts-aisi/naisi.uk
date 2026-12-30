@@ -33,8 +33,10 @@ import { cannotOpenWords, olderWeekWords, seeAsStaffLines } from "./words";
  * nothing typed in the editor reaches, so for a reader in that group the
  * answer is the copy, exactly as the See it as week page draws it (the same
  * resolver, `resolveWeekDoc`, marked as that page marks it), with one more
- * staff line saying so (`SEE_TYPED_WORDS.ownCopy`). Staff only: nobody but an
- * admin or the course's lead is ever answered.
+ * staff line saying so (`SEE_TYPED_WORDS.ownCopy`). A copy written the older
+ * way is not drawn, as that page does not draw it, and the same line says
+ * whose copy it is. Staff only: nobody but an admin or the course's lead is
+ * ever answered.
  *
  * READ AS THE SAVE READS IT: the body under the Save's own size limit, the
  * title by the Save's own check, the blocks by the Save's own reader
@@ -154,7 +156,9 @@ export async function seeTypedWeek(
   // drawn here in place of the typing, which never reaches its people, under one staff line that says so.
   const resolved = group ? await resolveWeekDoc(db, seeAs.run.id, group.id, weekDocId(weekNumber)) : null;
   const copy = resolved?.source === "group" ? resolved.week : null;
-  if (copy && !isBlockWeek(copy)) return { ...shut, cannot: olderWeekWords(weekNumber) };
+  // The line that says the group reads its own copy, under whichever way that copy is written.
+  const ownCopyLines = copy && group ? [...base.staffLines, SEE_TYPED_WORDS.ownCopy(group.name, weekNumber)] : base.staffLines;
+  if (copy && !isBlockWeek(copy)) return { ...shut, staffLines: ownCopyLines, cannot: olderWeekWords(weekNumber) };
   const ownCopy = copy && isBlockWeek(copy) ? copy : null;
   const [payload, predictions] = await Promise.all([
     seeAsPayload(db, seeAs, role, group, place, now, typed),
@@ -163,7 +167,7 @@ export async function seeTypedWeek(
   if (!payload) return shut;
   return {
     ...base,
-    staffLines: ownCopy && group ? [...base.staffLines, SEE_TYPED_WORDS.ownCopy(group.name, weekNumber)] : base.staffLines,
+    staffLines: ownCopyLines,
     cannot: null,
     notOpenYet: !opensToReaderOf(role, payload, weekNumber),
     week: seeAsWeekOf(ownCopy ?? typed, weekNumber),

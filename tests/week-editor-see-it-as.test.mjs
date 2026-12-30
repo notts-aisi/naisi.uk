@@ -102,6 +102,8 @@ const WEEK_TITLE = "Looking inside a made-up model";
 const TYPED = "A title typed and not saved";
 const TYPED_SECTION = "Read: two short pieces, typed again";
 const ROLES = ["participant", "facilitator", "co-facilitator", "no-group"];
+/** The end of the line that says a group has its own copy of week 1, whatever the group is called. */
+const OWN_COPY_TAIL = SEE_TYPED_WORDS.ownCopy("x", 1).slice(1);
 /** The keys the route answers, and no more. */
 const ANSWER_KEYS = ["cannot", "groupId", "groups", "guide", "notOpenYet", "payload", "predictions", "routes", "staffLines", "week"];
 
@@ -356,6 +358,8 @@ describe("3. a week typed and then saved: the route answers what the See it as w
         assert.equal(page.to, null, role);
         const answer = await seeAs("tess", { role, groupId: SPRING_GROUP, title: stored.title, blocks: stored.blocks });
         assert.equal(answer.status, 200, `${role}: ${JSON.stringify(answer.body)}`);
+        // The course's group has no copy of its own: no line says it has, for any reader.
+        assert.ok(!answer.body.staffLines.some((line) => line.endsWith(OWN_COPY_TAIL)), `${role}: no line about a group's own copy`);
         const element = seeAsWeekIn(page.element);
         if (!element) {
           assert.equal(answer.body.week, null, `${role}: the page draws no week, and the route answers none`);
@@ -424,6 +428,57 @@ describe("3. a week typed and then saved: the route answers what the See it as w
     const nobody = (await seeAs("tess", typedBody({ role: "no-group" }))).body;
     assert.ok(!nobody.staffLines.includes(line), "no line for a reader in no group");
     if (nobody.week) assert.equal(nobody.week.title, TYPED, "the week as typed");
+    assert.equal(everything(), before, "nothing written");
+  });
+
+  test("a group whose own copy of the week is written the older way: not drawn, as the See it as week page draws none, under the same line saying whose copy it is", async () => {
+    world.db.poke(W1, { published: true, ready: true });
+    const COPY = `courseGroups/${SPRING_GROUP}/weeks/w01`;
+    // Written before weeks were written in blocks: the copy carries no blocks at all.
+    const older = { ...world.db.read(W1), title: "Week one, kept the older way", forkedAt: NOW, forkedByUid: "tess" };
+    delete older.blocks;
+    world.db.seed(COPY, older);
+    const line = SEE_TYPED_WORDS.ownCopy("Spring Tuesdays", 1);
+    const before = everything();
+    for (const role of ["participant", "facilitator", "co-facilitator"]) {
+      const page = await draw("tess", SeeAsWeekPage, { runId: SPRING, role, n: "1" }, { searchParams: { group: SPRING_GROUP } });
+      assert.equal(seeAsWeekIn(page.element), null, `${role}: the page draws no week`);
+      const answer = await seeAs("tess", typedBody({ role, groupId: SPRING_GROUP }));
+      assert.equal(answer.status, 200, `${role}: ${JSON.stringify(answer.body)}`);
+      const { body } = answer;
+      assert.equal(body.cannot, seeAsWords.olderWeekWords(1), `${role}: the older-way sentence`);
+      assert.ok(page.text.includes(body.cannot), `${role}: the page's own sentence`);
+      assert.deepEqual([body.week, body.payload], [null, null], `${role}: nothing drawn, the typing included`);
+      assert.deepEqual(body.staffLines.filter((each) => each === line), [line], `${role}: the group's own copy, said once`);
+      assert.equal(body.staffLines.at(-1), line, `${role}: under the reader's own staff lines`);
+      const html = renderToStaticMarkup(
+        createElement(SeeAsTypedWeek, { runId: SPRING, weekNumber: 1, role, answer: body, blocks: typedBlocks(), ready: true, busy: false, problem: null, onRole() {}, onGroup() {}, onBack() {}, onGo() {} }),
+      );
+      assert.ok(html.includes(line) && html.includes(seeAsWords.olderWeekWords(1)), `${role}: the view draws the line and the sentence`);
+      assert.ok(!html.includes(TYPED), `${role}: and not the typing`);
+    }
+    assert.equal(everything(), before, "nothing written");
+  });
+
+  test("a group with its own copy of ANOTHER week, this one typed: the typing is drawn, with no line about a copy", async () => {
+    world.db.poke(W1, { published: true, ready: true });
+    const W2 = `courseRuns/${SPRING}/weeks/w02`;
+    world.db.seed(W2, { ...syntheticWeekDoc({ weekNumber: 2, published: true }), ready: true, title: "Week two as it is stored", blocks: sectionedWeekBlocks() });
+    world.db.seed(`courseGroups/${SPRING_GROUP}/weeks/w02`, { ...world.db.read(W2), title: "Week two, as the Tuesday group has it", forkedAt: NOW, forkedByUid: "tess" });
+    const before = everything();
+    for (const role of ["participant", "facilitator", "co-facilitator"]) {
+      const answer = await seeAs("tess", typedBody({ role, groupId: SPRING_GROUP }));
+      assert.equal(answer.status, 200, `${role}: ${JSON.stringify(answer.body)}`);
+      const { body } = answer;
+      assert.equal(body.groupId, SPRING_GROUP, `${role}: drawn for the group with the copy`);
+      assert.equal(body.week.title, TYPED, `${role}: week 1 as typed`);
+      assert.ok(!body.staffLines.some((each) => each.endsWith(OWN_COPY_TAIL)), `${role}: no line about a group's own copy`);
+      assert.ok(body.payload.forkedWeekIds.includes("w02") && !body.payload.forkedWeekIds.includes("w01"), `${role}: the group's copy is of week 2 alone`);
+      const html = renderToStaticMarkup(
+        createElement(SeeAsTypedWeek, { runId: SPRING, weekNumber: 1, role, answer: body, blocks: typedBlocks(), ready: true, busy: false, problem: null, onRole() {}, onGroup() {}, onBack() {}, onGo() {} }),
+      );
+      assert.ok(html.includes(TYPED) && !html.includes(OWN_COPY_TAIL), `${role}: the view draws the typing, with no such line`);
+    }
     assert.equal(everything(), before, "nothing written");
   });
 
@@ -752,6 +807,149 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
     } finally {
       notes.restore();
       stopTimers();
+    }
+  });
+
+  /**
+   * The history as a browser keeps it, for one test: its entries, where it stands, the page's listeners for a move
+   * and every move the page asks for, in order. `userBack()` is the browser's own Back; the page's `back()` and
+   * `go(n)` move it the same way. As in a browser, a move happens after the call has returned: until then the
+   * history stands where it stood (its state included), and then the page is told.
+   * Put on before the editor is drawn, so its listeners are these; `restore()` puts the section's stand-in back.
+   */
+  const keptHistory = () => {
+    const listeners = [];
+    const past = { entries: [{ before: true }, {}], at: 1 };
+    const moved = [];
+    const move = (by) =>
+      queueMicrotask(() => {
+        past.at += by;
+        for (const fn of [...listeners]) fn({ state: past.entries[past.at] });
+      });
+    const was = { history: globalThis.window.history, add: globalThis.window.addEventListener, remove: globalThis.window.removeEventListener };
+    globalThis.window.history = {
+      get state() {
+        return past.entries[past.at];
+      },
+      get length() {
+        return past.entries.length;
+      },
+      pushState: (state) => {
+        past.entries.splice(past.at + 1);
+        past.entries.push(state ?? {});
+        past.at += 1;
+        moved.push(["push"]);
+      },
+      back: () => {
+        moved.push(["back"]);
+        move(-1);
+      },
+      go: (n) => {
+        moved.push(["go", n]);
+        move(n);
+      },
+    };
+    globalThis.window.addEventListener = (name, fn) => {
+      if (name === "popstate") listeners.push(fn);
+    };
+    globalThis.window.removeEventListener = (name, fn) => {
+      if (name === "popstate" && listeners.includes(fn)) listeners.splice(listeners.indexOf(fn), 1);
+    };
+    return {
+      past,
+      moved,
+      /** Every move the page asked for but putting an entry on. */
+      movedBy: () => moved.filter(([what]) => what !== "push"),
+      userBack: () => move(-1),
+      restore: () => {
+        globalThis.window.history = was.history;
+        globalThis.window.addEventListener = was.add;
+        globalThis.window.removeEventListener = was.remove;
+      },
+    };
+  };
+  const asked = (renderer) => renderer.text().includes(EDITOR_WORDS.leaveTitle);
+
+  test("the browser's Back with the view open closes the view first: with something typed nothing is asked and a second Back meets the editor's own question; with nothing typed it stays in the editor", async () => {
+    for (const typed of [true, false]) {
+      const kept = keptHistory();
+      const { renderer } = await mount("tess");
+      const notes = noteFocus(renderer);
+      const how = typed ? "typed" : "nothing typed";
+      try {
+        if (typed) await typeTitle(renderer, TYPED);
+        const pressId = buttonSaying(renderer, seeAsWords.SEE_IT_AS).props.id;
+        const opened = kept.past.at;
+        await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+        await until(renderer, () => viewShown(renderer));
+        assert.equal(kept.past.at, opened + 1, `${how}: the view puts one entry of its own on top`);
+        assert.equal(kept.past.entries[kept.past.at].__naisiOverlays?.length, 1, `${how}: marked as an overlay's`);
+        // The browser's Back.
+        kept.userBack();
+        await until(renderer, () => !viewShown(renderer));
+        assert.ok(!viewShown(renderer), `${how}: Back closes the view`);
+        assert.ok(!asked(renderer), `${how}: and nothing is asked`);
+        assert.equal(kept.past.at, opened, `${how}: back on the entry the view was opened from`);
+        assert.deepEqual(kept.movedBy(), [], `${how}: nothing else moved: no Back of the page's own, no leaving`);
+        assert.deepEqual(browser.pushed, [], `${how}: the editor not left`);
+        assert.deepEqual(notes.focused, [{ id: pressId, viewOpen: false }], `${how}: the focus back on the press, once the view is off the page`);
+        if (typed) {
+          assert.equal(inputNamed(renderer, EDITOR_WORDS.weekTitleLabel).props.value, TYPED, "the typing is still there");
+          // A second Back: the editor's own guard, as before.
+          kept.userBack();
+          await until(renderer, () => asked(renderer));
+          assert.ok(asked(renderer), "a second Back asks the editor's own question");
+          assert.equal(inputNamed(renderer, EDITOR_WORDS.weekTitleLabel).props.value, TYPED, "with the typing kept");
+          assert.deepEqual(kept.movedBy(), [], "and leaves nothing yet");
+        } else {
+          assert.equal(kept.past.at, 1, "still on the editor's own entry");
+          await renderer.settle();
+          assert.ok(!asked(renderer), "and nothing asked");
+        }
+        assert.ok(!requests.some((line) => line.includes("/save")), `${how}: nothing saved`);
+      } finally {
+        notes.restore();
+        kept.restore();
+        stopTimers();
+      }
+    }
+  });
+
+  test("every way out of the view takes its own history entry off first, once: Back to editing, Escape, the browser's own close and Go to it; Escape and the browser's own close together count once", async () => {
+    const goToIt = (renderer) => within(dialogOf(renderer)).find((el) => el.type === "button" && textOf(el.children).includes(`"${READY_WORDS.goToIt}"`));
+    const ways = [
+      ["Back to editing", (renderer) => press(renderer, buttonSaying(renderer, SEE_TYPED_WORDS.backToEditing))],
+      [
+        "Escape, then the browser's own close",
+        async (renderer) => {
+          const view = dialogOf(renderer);
+          view.props.onKeyDown({ key: "Escape", stopPropagation() {}, preventDefault() {} });
+          view.props.onCancel({ preventDefault() {} });
+          await renderer.settle();
+        },
+      ],
+      ["Go to it", (renderer) => press(renderer, goToIt(renderer))],
+    ];
+    for (const [how, closeIt] of ways) {
+      const kept = keptHistory();
+      const { data, renderer } = await mount("tess");
+      try {
+        await typeTitle(renderer, TYPED);
+        const opened = kept.past.at;
+        await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+        await until(renderer, () => viewShown(renderer));
+        await closeIt(renderer);
+        await until(renderer, () => !viewShown(renderer));
+        assert.ok(!viewShown(renderer), `${how}: closed`);
+        assert.deepEqual(kept.movedBy(), [["back"]], `${how}: one entry taken off, the view's own`);
+        assert.equal(kept.past.at, opened, `${how}: the history as it was before the view opened`);
+        assert.ok(!asked(renderer), `${how}: nothing asked`);
+        assert.equal(inputNamed(renderer, EDITOR_WORDS.weekTitleLabel).props.value, TYPED, `${how}: the typing kept`);
+        if (how === "Go to it") assert.ok(chosen(renderer, missingOf(data.stored.blocks)[0].blockId), "on the block that lacks it");
+      } finally {
+        kept.restore();
+        stopTimers();
+      }
     }
   });
 
