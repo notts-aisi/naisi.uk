@@ -3969,7 +3969,8 @@ export const ROUTES = {
     PUT: {
       expect: signedIn(403),
       why:
-        "View-as is refused first, then the session, then the gate: saving a course's Start here or Glossary from the editor is for admins and the lead of the intake that names the run, " +
+        "View-as is refused first, then the session, then the gate: saving a course's Start here or Glossary from the editor is for admins and the lead of the intake that names the run " +
+        "(the lead saves Start here; the Glossary, until it has a form of its own, an admin alone, the lead refused 403 in its own words after the page name), " +
         "decided before the body or anything of the run is read (only the terms, for whether the caller leads that intake): every other session is forbidden. " +
         "The admin is then asked, on the terms alone, whether an intake of a per-course term names the run, and a run that is not there is named by none, " +
         "so it is refused with the gate's own 403 before the page name or the body is read. It writes nothing for anybody here. " +
@@ -10554,12 +10555,6 @@ function drawPage(what) {
 }
 
 /**
- * The week editor, asked about a real run. Its gate (`requireWeekEditor`, in its layout and in the page) admits
- * an admin and the lead of the programme or intake that names the run, and sends everybody else signed in to
- * /learn. The battery's runs are named by programmes on combined forms, which no intake names, so whoever is
- * admitted is forwarded to the week's page on the programme's Weeks tab, where those weeks are changed today.
- */
-/**
  * A course page in the editor, asked about a real run. Its gate (`requireCoursePageEditor`, in its layout and in
  * the page) admits an admin and the lead of the INTAKE that names the run, and sends everybody else signed in to
  * /learn. The world's run is named by a section of a combined form, which is no intake: its lead is refused, and an
@@ -10582,6 +10577,12 @@ function coursePageEditorPage() {
   };
 }
 
+/**
+ * The week editor, asked about a real run. Its gate (`requireWeekEditor`, in its layout and in the page) admits
+ * an admin and the lead of the programme or intake that names the run, and sends everybody else signed in to
+ * /learn. The battery's runs are named by programmes on combined forms, which no intake names, so whoever is
+ * admitted is forwarded to the week's page on the programme's Weeks tab, where those weeks are changed today.
+ */
 function weekEditorPage() {
   const forwarded = (who) =>
     c("weeksTabWeek", `${who}, so the gate admits them; no intake names the run, so the editor draws nothing and forwards them to the week's page on the Weeks tab, and reads nobody's work.`);

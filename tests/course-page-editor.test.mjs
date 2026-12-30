@@ -217,6 +217,26 @@ describe("2. what the Save stores", () => {
     assert.equal(everything(), after, "nothing written");
   });
 
+  test("a Save landing inside the write after the page was read outside it: refused, naming who, and nothing of it written", async () => {
+    const opened = markNow();
+    const theirs = { ...startHereDoc(), lead: [p(run("Words saved by somebody else meanwhile."))], changedAt: NOW, changedByUid: "nadia" };
+    // Somebody else's Save lands after the route has read the run and before its transaction reads it again.
+    const real = world.db.runTransaction;
+    world.db.runTransaction = async (fn) => {
+      world.db.runTransaction = real;
+      world.db.seed(RUN_PATH, { ...world.db.read(RUN_PATH), startHere: theirs });
+      return real.call(world.db, fn);
+    };
+    try {
+      const late = await save("tess", { mark: opened, page: typed() });
+      assert.equal(late.status, 409, JSON.stringify(late.body));
+      assert.match(late.body.error, /^Nothing was saved: Nadia changed Start here at /);
+    } finally {
+      world.db.runTransaction = real;
+    }
+    assert.deepEqual(world.db.read(RUN_PATH).startHere.lead, theirs.lead, "their Save stands, and nothing of this one is written");
+  });
+
   test("a page loaded from Markdown since, which says nobody: refused plainly", async () => {
     const opened = markNow();
     world.db.seed(RUN_PATH, { ...world.db.read(RUN_PATH), startHere: { ...startHereDoc(), lead: [p(run("Loaded again."))] } });
@@ -457,5 +477,83 @@ describe("5. the frame every editor page that is not a week shares", () => {
     assert.ok(html.includes(">A line of its own under Save.</p>"), html);
     assert.ok(!html.includes(COURSE_PAGES_WORDS.title), "no Course pages crumb");
     assert.ok(!html.includes(COURSE_PAGE_WORDS.liveAtOnce), "no live-at-once line");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. The pieces in the browser half
+// ---------------------------------------------------------------------------
+
+describe("6. the pieces the page's browser half is made of", () => {
+  const render = async (file, props, children = null) => {
+    const Component = (await loadTs(file)).default;
+    return renderToStaticMarkup(createElement(Component, props, children));
+  };
+
+  test("the Save's answer, as the page says it", async () => {
+    const { pageSaveOutcomeOf } = await loadTs(join("features", "courses", "weekEditor", "pageFrame", "sendPageSave.ts"));
+    const { EDITOR_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
+    const cases = [
+      [[200, { saved: true, mark: "m1" }], { kind: "saved", mark: "m1" }],
+      [[200, { saved: false, mark: "m2" }], { kind: "nothing", mark: "m2" }],
+      [[200, { saved: true }], { kind: "refused", problem: EDITOR_WORDS.failed, problems: [] }],
+      [[401, { error: "Not signed in" }], { kind: "refused", problem: EDITOR_WORDS.signedOut, problems: [] }],
+      [[403, { error: "Forbidden" }], { kind: "refused", problem: COURSE_PAGE_WORDS.notAllowed("Start here"), problems: [] }],
+      [[403, { error: PAGE_SAVE_WORDS.glossaryByAdmin }], { kind: "refused", problem: PAGE_SAVE_WORDS.glossaryByAdmin, problems: [] }],
+      [[409, { error: "Nothing was saved: a made-up refusal." }], { kind: "refused", problem: "Nothing was saved: a made-up refusal.", problems: [] }],
+      [[400, { error: "The first.", problems: ["The first.", "The second.", 3] }], { kind: "refused", problem: "The first.", problems: ["The second."] }],
+      [[500, "not an object"], { kind: "refused", problem: EDITOR_WORDS.failed, problems: [] }],
+      [[400, { error: "   " }], { kind: "refused", problem: EDITOR_WORDS.failed, problems: [] }],
+    ];
+    for (const [[status, body], want] of cases) assert.deepEqual(pageSaveOutcomeOf(status, body, "Start here"), want, `${status} ${JSON.stringify(body)}`);
+    assert.deepEqual(pageSaveOutcomeOf(null, null, "Start here", true), { kind: "refused", problem: EDITOR_WORDS.failed, problems: [] }, "no answer, online");
+    assert.deepEqual(pageSaveOutcomeOf(null, null, "Start here", false), { kind: "refused", problem: EDITOR_WORDS.offline, problems: [] }, "no answer, offline");
+  });
+
+  test("the addresses the site's frame is not drawn round: a course page and a course part, nothing above or below them", async () => {
+    const { isEditorPagePath, editCoursePartPath } = await loadTs(join("lib", "courses", "weekEditor", "pagePaths.ts"));
+    for (const path of [editCoursePagePath(SPRING, "start-here"), editCoursePagePath(SPRING, "glossary"), editCoursePartPath(SPRING, "details"), editCoursePagePath("a run/with a slash", "start-here")]) {
+      assert.equal(isEditorPagePath(path), true, path);
+    }
+    for (const path of [
+      `/edit/${SPRING}/pages`,
+      `/edit/${SPRING}/pages/`,
+      `/edit/${SPRING}/pages/start-here/more`,
+      `/edit/${SPRING}/course`,
+      `/edit/${SPRING}/weeks/week-1`,
+      `/edit/${SPRING}/other/start-here`,
+      `/edit//pages/start-here`,
+      `/learn/${SPRING}/pages/start-here`,
+      `/x/edit/${SPRING}/pages/start-here`,
+      weeksPath(TERM, INTAKE),
+    ]) {
+      assert.equal(isEditorPagePath(path), false, path);
+    }
+  });
+
+  test("the text toolbar: a week's presses with no choice; with one, the choice last, after the table, named with its word", async () => {
+    const TOOLBAR = join("components", "ui", "EditorToolbar.tsx");
+    const tools = ["Bold", "Italic", "Link", "Bulleted list", "Numbered list", "Table"].map((label, i) => ({ key: `k${i}`, label, icon: "bold", onPress: () => {} }));
+    const labels = (html) => [...html.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+    const week = await render(TOOLBAR, { label: "Text", tools, onLeave: () => {} });
+    assert.deepEqual(labels(week), ["Bold", "Italic", "Link", "Bulleted list", "Numbered list", "Table"]);
+    const choice = { key: "heading", label: "Heading", current: "Plain words", expanded: false, onPress: () => {} };
+    const page = await render(TOOLBAR, { label: "Text", tools, onLeave: () => {}, choice });
+    assert.deepEqual(labels(page), ["Bold", "Italic", "Link", "Bulleted list", "Numbered list", "Table", "Heading: Plain words"]);
+    assert.match(page, /aria-label="Heading: Plain words"[^>]*aria-expanded="false"[^>]*aria-haspopup="true"/);
+    assert.match(page, />Plain words<\/span>/, "drawn as its word");
+    // The tab stop is the bar's first press either way.
+    for (const html of [week, page]) assert.match(html, /<button[^>]*aria-label="Bold"[^>]*tabindex="0"/i);
+  });
+
+  test("the frame's menu is the kit's editor menu: its press named for the page, closed until pressed", async () => {
+    const FRAME = join("features", "courses", "weekEditor", "pageFrame", "PageFrame.tsx");
+    const data = { runId: SPRING, courseName: "A made-up course", termLabel: "A made-up term", shownCrest: null, weeksHref: weeksPath(TERM, INTAKE) };
+    const html = await render(FRAME, { data, pageName: "Start here", unsaved: false, saving: false, savedAt: null, onSave: () => {}, seeItAsHref: null, menu: [{ key: "copy", label: "Copy as Markdown", onPress: () => null }] }, "Words.");
+    assert.match(html, /<button[^>]*aria-label="More for Start here"[^>]*aria-expanded="false"/);
+    assert.ok(!html.includes("Copy as Markdown"), "closed until pressed");
+    assert.ok(!html.includes(">…<"), "not the copied menu's own press");
+    const none = await render(FRAME, { data, pageName: "Start here", unsaved: false, saving: false, savedAt: null, onSave: () => {}, seeItAsHref: null, menu: [] }, "Words.");
+    assert.ok(!none.includes("More for Start here"), "no items, no menu");
   });
 });

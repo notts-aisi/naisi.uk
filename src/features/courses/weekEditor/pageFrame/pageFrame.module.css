@@ -69,31 +69,12 @@
   text-align: right;
 }
 
-/* ---- The page's menu ----------------------------------------------------- */
+/* ---- The page's menu: the kit's editor menu, placed under its press -------- */
 .menu {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-}
-.menuList {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  right: 0;
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  min-width: 12rem;
-  margin: 0;
-  padding: var(--space-1);
-  list-style: none;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-elevated);
-}
-.menuItem {
-  width: 100%;
-  justify-content: flex-start;
 }
 
 /* ---- The page ------------------------------------------------------------ */
@@ -123,8 +104,5 @@
   }
   .page {
     padding: var(--space-4) var(--space-4) var(--space-12);
-  }
-  .menuItem {
-    min-height: 2.75rem;
   }
 }

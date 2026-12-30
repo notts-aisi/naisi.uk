@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import ProgrammeMark from "@/components/ProgrammeMark";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { EditorMenuButton, EditorMenuItem, EditorMenuPanel, useMenuDismiss } from "@/components/ui/EditorMenu";
 import { EditorBack, EditorTopBar } from "@/components/ui/EditorParts";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { SEE_IT_AS } from "@/lib/courses/seeItAs/words";
@@ -43,8 +44,10 @@ import styles from "./pageFrame.module.css";
  * so, beside the press, since it would show what is saved and not what is
  * typed. None: no See it as.
  *
- * THE MENU's items are the page's own; each says what came of it in a line
- * beside the press (`onPress` hands the line back, or null).
+ * THE MENU's items are the page's own, in the kit's editor menu (three dots;
+ * the arrow keys, Home and End move along it; Escape and a press outside close
+ * it); each says what came of it in a line beside the press (`onPress` hands
+ * the line back, or null).
  *
  * Props: `data` (the course, the term, the crest, the way back), `pageName`,
  * `crumb` (the words before the page's name; "Course pages" when none),
@@ -93,6 +96,12 @@ export default function PageFrame({
   const router = useRouter();
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const [seeFirst, setSeeFirst] = useState(false);
+  // Once nothing is unsaved (a Save), "Save first" has done its work: typing after it does not bring it back.
+  const [wasUnsaved, setWasUnsaved] = useState(unsaved);
+  if (wasUnsaved !== unsaved) {
+    setWasUnsaved(unsaved);
+    if (!unsaved) setSeeFirst(false);
+  }
   // Leaving on purpose, after the page asked: the browser's own warning has nothing left to say.
   const onPurpose = useRef(false);
 
@@ -163,7 +172,6 @@ export default function PageFrame({
                 <HydratedUiButton size="md" variant="secondary" onClick={seeItAs}>
                   {SEE_IT_AS}
                 </HydratedUiButton>
-                {/* Saved since: the line has done its work. */}
                 {seeFirst && unsaved && (
                   <span className={styles.toolLine} role="status">
                     {COURSE_PAGE_WORDS.saveFirst}
@@ -206,51 +214,48 @@ export default function PageFrame({
   );
 }
 
-/** The page's menu ("…"): its items, and a line beside it saying what came of the last one pressed. */
+/** The page's menu, the kit's editor menu: its items, and a line beside it saying what came of the last one pressed. */
 function FrameMenu({ label, items }: { label: string; items: readonly PageMenuItem[] }) {
-  const listId = useId();
+  const id = useId();
+  const buttonId = `${id}-more`;
+  const menuId = `${id}-menu`;
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  const root = useRef<HTMLSpanElement | null>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useMenuDismiss(root, open, close);
 
+  const backToButton = () => document.getElementById(buttonId)?.focus();
   const press = async (item: PageMenuItem) => {
     setOpen(false);
+    backToButton();
     setSaid(await item.onPress());
   };
   const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape" || !open) return;
     event.stopPropagation();
     setOpen(false);
-  };
-  const closeWhenLeft = (event: FocusEvent<HTMLElement>) => {
-    const next = event.relatedTarget as Node | null;
-    if (!next || !event.currentTarget.contains(next)) setOpen(false);
+    backToButton();
   };
 
   return (
-    <span className={styles.menu} onKeyDown={closeOnEscape} onBlur={closeWhenLeft}>
-      <HydratedUiButton
-        size="md"
-        variant="ghost"
-        aria-label={label}
-        aria-expanded={open}
-        aria-controls={listId}
-        onClick={() => {
+    <span ref={root} className={styles.menu} onKeyDown={closeOnEscape}>
+      <EditorMenuButton
+        id={buttonId}
+        label={label}
+        open={open}
+        controls={menuId}
+        onPress={() => {
           setSaid(null);
           setOpen((now) => !now);
         }}
-      >
-        …
-      </HydratedUiButton>
+      />
       {open && (
-        <ul id={listId} className={styles.menuList} role="list">
+        <EditorMenuPanel id={menuId} label={label} align="right">
           {items.map((item) => (
-            <li key={item.key}>
-              <HydratedUiButton variant="ghost" size="md" className={styles.menuItem} onClick={() => void press(item)}>
-                {item.label}
-              </HydratedUiButton>
-            </li>
+            <EditorMenuItem key={item.key} name={item.label} onPress={() => void press(item)} />
           ))}
-        </ul>
+        </EditorMenuPanel>
       )}
       {said && (
         <span className={styles.toolLine} role="status">
