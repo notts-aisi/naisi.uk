@@ -1444,6 +1444,8 @@ async function placeNoGroupPayload(
     runCrests(db, [{ id: run.id, courseId: run.courseId }]).catch(() => new Map<string, ShownCrest>()),
   ]);
   const work = await ownWorkOf(db, ownAnswerSnap.docs, actor.uid, run.id, true);
+  // The course's word rule, as every payload a week page is drawn from carries it.
+  const wordRule = await wordRuleOfRun(db, run.id).catch((): PageWordRule => "unread");
   // Their own packs, cases and ready marks across the run's weeks written as blocks, by their own uid.
   const picks = await readOwnPacksAndCases(
     db,
@@ -1470,6 +1472,7 @@ async function placeNoGroupPayload(
     work,
     weekWorks,
     picks,
+    wordRule,
     place,
     roles,
     now,
@@ -1493,6 +1496,8 @@ export function placeNoGroupPayloadOf(input: {
   weekWorks: ReadonlyMap<string, WeekWorkWire>;
   /** Their own packs, cases and ready marks, by week id; none for a week missing here. */
   picks: ReadonlyMap<string, OwnPicks>;
+  /** The course's word rule (`wordRuleOfRun`), as every payload carries it. */
+  wordRule: PageWordRule;
   place: Pick<PlaceNoGroup, "sent" | "groupsGoOutOn">;
   roles: { isReviewer: boolean; isTrackLead: boolean };
   now: Date;
@@ -1507,6 +1512,7 @@ export function placeNoGroupPayloadOf(input: {
   );
   for (const entry of weeks) {
     weekEntryFacts(entry, blocksByWeekId.get(entry.id), {
+      wordRule: input.wordRule,
       work: input.weekWorks.get(entry.id) ?? null,
       takesPart: true,
       ownWork: work,
@@ -1568,6 +1574,7 @@ export function placeNoGroupPayloadOf(input: {
     placeNoGroup: { sessionLine: yourSessionLine(input.place, londonDateKey(now)) },
     whatsNext: null,
     certificateNeeds: null,
+    wordRule: input.wordRule,
   };
 }
 

@@ -367,10 +367,12 @@ const READERS = {
     why: "the person's own application page",
   },
   "src/lib/applications/intakes/apply/ownOutcome.ts": {
-    days: ["week1"],
+    days: ["week1", "groupsGoOutOn"],
     audience: "outside",
-    says: "week 1's words are null when not set",
-    why: "what the person's outcome card is told",
+    says:
+      "week 1's words are null when not set; the run's day groups go out is handed to `placeByDay` (null when not set), " +
+      "which says the group is confirmed by email with no day to come",
+    why: "what the person's outcome card is told, the day of their group by the reader Your session asks",
   },
   "src/features/applications/applyIntake/OutcomeCard.tsx": {
     days: ["week1"],

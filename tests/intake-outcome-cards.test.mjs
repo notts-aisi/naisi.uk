@@ -412,7 +412,12 @@ describe("5b. the days a place promised, on the person's own page", () => {
     let html = decoded(await markup("bea"));
     assert.ok(html.includes("Your group’s day, time and campus will be confirmed by Tue 10 Feb"));
     assert.ok(!html.includes("3 Mar"), "never the intake's day as it is now");
+    // CHANGED ON PURPOSE: with no day kept on the place, the run's day while it is to come, by the one reader
+    // "Your session" and the confirm page ask (`placeByDay`); "by email." only with neither to come.
     plant("bea", result("accept"));
+    html = decoded(await markup("bea"));
+    assert.ok(html.includes("Your group’s day, time and campus will be confirmed by Tue 3 Mar"), html.slice(0, 400));
+    world.db.poke(`courseRuns/${"agi-strategy-spring-2027__run00002"}`, { groupsGoOutOn: null });
     html = decoded(await markup("bea"));
     assert.ok(html.includes("Your group’s day, time and campus will be confirmed by email."));
   });

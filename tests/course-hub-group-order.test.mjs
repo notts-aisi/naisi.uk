@@ -53,6 +53,16 @@ const COMPARATOR_HOME = "src/lib/firestore/courseGroups.ts";
  * the groups are handed on to, which must ask the comparator.
  */
 const READS_WITHOUT_A_LIST = new Map([
+  // ADDED: beside the Weeks tab's Mark ready on a course of a per-course term.
+  [
+    "src/lib/courses/weekEmails/onReady.ts",
+    {
+      why:
+        "Which groups marking a week ready would email at the next check: it reads the run's groups to ask each one's " +
+        "session and the weekly email's marker, and hands back their names for one staff sentence, never a list drawn " +
+        "group by group on a page.",
+    },
+  ],
   // ADDED (December 2026): reached through the placing board's "Start the group", which makes its group here.
   [
     "src/lib/courses/groupTimes/act.ts",

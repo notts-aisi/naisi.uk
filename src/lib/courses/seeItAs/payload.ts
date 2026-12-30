@@ -106,6 +106,7 @@ export async function seeAsPayload(
         weekWorks,
         // Nothing picked, as `NOTHING_PICKED` says of every week.
         picks: new Map<string, OwnPicks>(),
+        wordRule: seeAs.wordRule,
         place: place.place,
         roles: { isReviewer: false, isTrackLead: false },
         now,
