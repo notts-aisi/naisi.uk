@@ -923,19 +923,19 @@ const askWords = await lib("applications", "intakes", "apply", "groupAskWords.ts
 const ASKER = session("odette", "member", false, "Odette Varga");
 const ASK_RUN = RUN.agiSpring;
 const ASK_GROUPS = { first: "agi-spring-first__grp00801", second: "agi-spring-second__grp00802" };
-const ASK_SENT = new Date("2026-12-02T10:00:00Z");
+const ASK_SENT = new Date("2026-12-04T11:20:00Z");
 
 /**
  * Spring's AGI intake led by Tess with `coLeads` beside her, and Odette, who said yes to her place, was told her group
  * and is asked to accept it: the page for asking for a different group is hers to open.
  */
 function freshAsk(coLeads = []) {
-  const seed = applySeed({ intake: { week1: "2027-02-15" } });
+  const seed = applySeed({ intake: { week1: "2027-02-22" } });
   seed[TERM_PATH].programmes[INTAKE].coLeadUids = [...coLeads];
   seed["users/cole"] = userDoc(COLE);
   seed[`users/${ASKER.uid}`] = userDoc(ASKER);
-  seed[`courseRuns/${ASK_RUN}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-15", groupsGoOutOn: GROUPS_OUT });
-  const slot = (weekday) => ({ weekday, startTimeLocal: "17:00", durationMinutes: 90, location: "Room 4", meetingUrl: null, notes: "" });
+  seed[`courseRuns/${ASK_RUN}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-22", groupsGoOutOn: GROUPS_OUT });
+  const slot = (weekday) => ({ weekday, startTimeLocal: "16:30", durationMinutes: 90, location: "Room 4", meetingUrl: null, notes: "" });
   seed[`courseGroups/${ASK_GROUPS.first}`] = groupDoc({ runId: ASK_RUN, name: "First group", session: slot(2), campus: "jubilee", facilitatorUids: [], capacity: null, memberCount: 1 });
   seed[`courseGroups/${ASK_GROUPS.second}`] = groupDoc({ runId: ASK_RUN, name: "Second group", session: slot(4), campus: "jubilee", facilitatorUids: [], capacity: null, memberCount: 0 });
   seed[appPath(ASKER.uid)] = {
@@ -963,9 +963,9 @@ function freshAsk(coLeads = []) {
     groupId: ASK_GROUPS.first,
     status: "active",
     role: "learner",
-    allocatedEmailAt: new Date("2027-01-08T10:00:00Z"),
+    allocatedEmailAt: new Date("2027-01-06T09:40:00Z"),
     toldGroupId: ASK_GROUPS.first,
-    groupReplyBy: "2027-02-01",
+    groupReplyBy: "2027-02-03",
   };
   w.reset(seed);
   w.at(NOW);
