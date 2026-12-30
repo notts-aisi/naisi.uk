@@ -62,6 +62,10 @@ const BRINGS_THE_CLEANER = {
   "src/features/courses/courseMutations.ts": "the course tools' writes, which ask of an Introduction, a guide and a run's start-here blocks",
   "src/features/worksheets/worksheetMutations.ts": "the worksheet library's writes, which ask of each question's and section's body",
   "src/features/worksheets/circulation/CopyEditor.tsx": "the editor of a circulation's own copy of a worksheet, on its circulation page",
+  // ---- the parser alone, never the cleaner: a paste's HTML read into a week's words ----
+  "src/features/courses/weekEditor/ProseSlot.tsx":
+    "the week editor's words, which read a paste from a document with the cleaner's parser (`htmlparser2`, through " +
+    "`src/lib/courses/weekEditor/pasteDoc.ts`) into a week's words, never HTML; on the week editor's page, behind sign-in",
   // ---- the course page editor's read of the stored page ----
   "src/features/courses/useCoursePage.ts":
     "the course page editor's read of the stored page, which shapes the pitch as the public page does (`sanitizeCoursePageBlocks`)",
@@ -114,6 +118,23 @@ for (const [entry, walk] of ownWalks.walks) {
 const signedOutPages = pageFilesUnder(join(SRC, "app"));
 const pageWalks = walkEachFrom(signedOutPages, { stopAt: (_file, source) => isClientModule(source) });
 
+/**
+ * The listed modules that bring the cleaner's parser alone and never the cleaner: each must reach `htmlparser2`
+ * and nothing else of the cleaner's (not the cleaner, not `sanitize-html`, not `postcss`), in everything it sends
+ * the browser.
+ */
+const PARSER_ONLY = ["src/features/courses/weekEditor/ProseSlot.tsx"];
+
+/** What would make a walk not the parser alone (none when it is). */
+function parserOnlyProblems({ reached, packages }) {
+  const problems = [];
+  if (reached.has(CLEANER)) problems.push(`reaches the cleaner: ${reached.get(CLEANER).map((step) => (step.startsWith(REPO_ROOT) ? repoPath(step) : step)).join(" -> ")}`);
+  const named = [...packages.keys()].filter((specifier) => LIBRARY.test(specifier));
+  for (const specifier of named) if (!/^htmlparser2(?:\/|$)/.test(specifier)) problems.push(`reaches ${specifier}`);
+  if (!named.some((specifier) => /^htmlparser2(?:\/|$)/.test(specifier))) problems.push("does not reach the parser at all");
+  return problems;
+}
+
 const chainWords = (chain) => chain.map((step) => (typeof step === "string" && step.startsWith(REPO_ROOT) ? repoPath(step) : step)).join(" -> ");
 
 describe("the rich text cleaner in the browser", () => {
@@ -144,6 +165,13 @@ describe("the rich text cleaner in the browser", () => {
       "these listed modules no longer bring the cleaner: take them off BRINGS_THE_CLEANER",
     );
     for (const [file, why] of Object.entries(BRINGS_THE_CLEANER)) assert.ok(why.length > 30, `${file}: say what it is and where it is drawn`);
+  });
+
+  test("a module listed as bringing the parser alone sends the browser the parser and nothing else of the cleaner's", () => {
+    for (const file of PARSER_ONLY) {
+      assert.ok(file in BRINGS_THE_CLEANER, `${file} is listed`);
+      assert.deepEqual(parserOnlyProblems(fullWalks.walks.get(join(REPO_ROOT, ...file.split("/")))), [], file);
+    }
   });
 
   test("no page anybody can open signed out draws a client module that reaches the cleaner", () => {
@@ -182,6 +210,13 @@ test("the guard's reading, on the shapes it is for", () => {
   assert.deepEqual(cleanerIn({ reached: new Map(), packages: new Map([["sanitize-html", [CLEANER]]]) }), [CLEANER, "sanitize-html"]);
   assert.deepEqual(cleanerIn({ reached: new Map(), packages: new Map([["postcss/lib/parse", [CLEANER]]]) }), [CLEANER, "postcss/lib/parse"]);
   assert.equal(cleanerIn({ reached: new Map(), packages: new Map([["react", [CLEANER]]]) }), null);
+  // The parser alone: the cleaner, its library or its other parser reached is found, and so is no parser at all.
+  const at = join(SRC, "made.tsx");
+  assert.deepEqual(parserOnlyProblems({ reached: new Map(), packages: new Map([["htmlparser2", [at]]]) }), []);
+  assert.match(parserOnlyProblems({ reached: new Map([[CLEANER, [at, CLEANER]]]), packages: new Map([["htmlparser2", [at]]]) }).join(" "), /reaches the cleaner/);
+  assert.match(parserOnlyProblems({ reached: new Map(), packages: new Map([["htmlparser2", [at]], ["sanitize-html", [at]]]) }).join(" "), /reaches sanitize-html/);
+  assert.match(parserOnlyProblems({ reached: new Map(), packages: new Map([["postcss/lib/parse", [at]]]) }).join(" "), /reaches postcss/);
+  assert.match(parserOnlyProblems({ reached: new Map(), packages: new Map([["react", [at]]]) }).join(" "), /does not reach the parser/);
   // A page in the signed-in area is not walked; the public ones and the root layout are.
   assert.equal(signedOutPages.some((file) => file.split(sep).includes("(app)")), false);
   assert.ok(signedOutPages.includes(join(SRC, "app", "events", "[id]", "calendar", "page.tsx")));

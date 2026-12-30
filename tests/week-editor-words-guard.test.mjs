@@ -28,6 +28,14 @@
  *     converter's `proseOut` / `runsOut`, nowhere else. They import nothing
  *     of the HTML editors' (`@/components/blocks`, `@/lib/html`), and the
  *     HTML editors import nothing of a week's.
+ *  2b. A PASTE IS TAKEN IN ONE PLACE, AND ITS HTML READ IN ONE PLACE. Of
+ *     the week editor's modules, only the paste's extension (`pastePlugin.ts`)
+ *     names a way to take a clipboard (`clipboardData`, `handlePaste`,
+ *     `transformPasted…`, a clipboard parser, `onPaste`, a "paste" listener):
+ *     it hands the HTML to the field as data. Only the paste module
+ *     (`pasteDoc.ts`) imports the HTML parser, and it reads what it parsed
+ *     back through the converter (`proseFromEditor`), so what a paste makes
+ *     is a week's words.
  *  3. WHAT THE CONVERTER RETURNS IS WHAT THE STORE KEEPS. Over every week the
  *     tree's fixtures build, read as the store reads it (`sanitizeWeekBlocks`):
  *     every `Prose` and every line of `Run`s, to the editor's document and
@@ -72,6 +80,11 @@ const WEEK_EDITOR = new Map([
     "src/features/courses/weekEditor/proseSchema.ts",
     "the extensions the week's editor is made with: exactly a week's words (paragraphs, lists, a table, code, bold, " +
       "italic and a link a week keeps) and the limits; it reads a document only through the converter",
+  ],
+  [
+    "src/features/courses/weekEditor/pastePlugin.ts",
+    "a paste with HTML, handed to the field as a string to read (pasteDoc.ts reads it into a week's words); the editor is " +
+      "handed the converter's own document of those words as the piece put in, a step of its own in the history",
   ],
 ]);
 
@@ -118,6 +131,15 @@ const MARKUP_NAMES = [
   "createDocument",
   "createNodeFromContent",
 ];
+
+/** The one module of the week editor's that takes a clipboard: it hands a paste's HTML to the field, as data to read. */
+const CLIPBOARD_TAKER = "src/features/courses/weekEditor/pastePlugin.ts";
+
+/** Names that take a clipboard, each a pattern. */
+const CLIPBOARD_NAMES = ["clipboardData", "handlePaste", "transformPasted\\w*", "clipboardParser", "clipboardTextParser", "onPaste"];
+
+/** The one module of the week editor's that reads HTML: into a week's words, through the converter. */
+const HTML_READER = "src/lib/courses/weekEditor/pasteDoc.ts";
 
 /** The converter's names a week module may hand the editor or the store: imported from the converter, never its own. */
 const CONVERTER = "@/lib/courses/weekEditor/proseDoc";
@@ -195,7 +217,17 @@ function problemsOf(files, { week = WEEK_EDITOR, html = HTML_EDITORS } = {}) {
       const found = new RegExp(`\\b${name}\\b`).exec(code);
       if (found) problems.push(`${path} names ${found[0]}: a week's words are never markup`);
     }
+    if (path !== CLIPBOARD_TAKER) {
+      for (const name of CLIPBOARD_NAMES) {
+        const found = new RegExp(`\\b${name}\\b`).exec(code);
+        if (found) problems.push(`${path} names ${found[0]}: only ${CLIPBOARD_TAKER} takes a clipboard`);
+      }
+      if (/addEventListener\s*\(\s*["'`]paste["'`]/.test(stripSource(source, { keepStrings: true }))) problems.push(`${path} listens for a paste: only ${CLIPBOARD_TAKER} takes a clipboard`);
+    }
+    if (path !== HTML_READER && specifiersOf(source).some((spec) => /^htmlparser2(?:\/|$)/.test(spec))) problems.push(`${path} imports the HTML parser: only ${HTML_READER} reads HTML`);
   }
+  const reader = files.get(HTML_READER);
+  if (reader !== undefined && !/\bproseFromEditor\s*\(/.test(stripSource(reader))) problems.push(`${HTML_READER} reads HTML without reading what it made back through the converter (proseFromEditor)`);
 
   for (const path of week.keys()) {
     const source = files.get(path);
@@ -311,6 +343,14 @@ describe("1 and 2. every user of the text editor is listed, and the week editor'
     test("a helper in the week editor's folders that uses no editor import, and names a way to markup", () => {
       fails(with_("src/features/courses/weekEditor/helper.ts", () => "export const html = (editor) => editor.getHTML();\n"), /helper\.ts names getHTML/);
       fails(with_("src/lib/courses/weekEditor/helper.ts", () => "export const put = (editor, html) => editor.commands.insertContent(html);\n"), /helper\.ts names insertContent/);
+    });
+    test("a clipboard taken anywhere else in the week editor, the HTML parser imported anywhere else, the HTML read past the converter", () => {
+      fails(with_(SLOT, (s) => `${s}\nexport const take = (e) => e.clipboardData;\n`), /ProseSlot\.tsx names clipboardData: only .*pastePlugin\.ts takes a clipboard/);
+      fails(with_(SLOT, (s) => `${s}\nexport const props = { handlePaste: () => true };\n`), /ProseSlot\.tsx names handlePaste/);
+      fails(with_("src/lib/courses/weekEditor/helper.ts", () => "export const p = { transformPastedHTML: (h) => h };\n"), /helper\.ts names transformPastedHTML/);
+      fails(with_(SLOT, (s) => `${s}\nexport const listen = (el) => el.addEventListener("paste", () => {});\n`), /ProseSlot\.tsx listens for a paste/);
+      fails(with_(SLOT, (s) => `import { Parser } from "htmlparser2";\n${s}\nexport const P = Parser;\n`), /ProseSlot\.tsx imports the HTML parser/);
+      fails(with_("src/lib/courses/weekEditor/pasteDoc.ts", (s) => s.replace(/proseFromEditor\(/g, "ownReading(")), /reads HTML without reading what it made back through the converter/);
     });
     test("an HTML editor that imports a week's words", () => {
       fails(with_("src/components/blocks/RichTextEditor.tsx", (s) => `import { proseOut } from "@/lib/courses/weekEditor/proseDoc";\n${s}`), /an HTML editor's output never reaches a week/);

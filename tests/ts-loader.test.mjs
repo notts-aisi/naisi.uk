@@ -277,6 +277,12 @@ const USERS = new Map([
       "paste among them; only `server-only` is stubbed",
   ],
   [
+    "week-editor-paste.test.mjs",
+    "runs the paste module and the converter (.ts) over the clipboard fixtures, the paste's extension and the editor's " +
+      "schema (.ts) through the editor's own model, beside the Weeks tab world's loader for the store and the Save; only " +
+      "`server-only` is stubbed",
+  ],
+  [
     "answers-plain-text.test.mjs",
     "renders the answer renderer, the link an applicant gave and the format hint, .tsx components, to HTML over " +
       "tables of hostile answers, with their stylesheets stubbed",

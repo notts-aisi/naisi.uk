@@ -1,0 +1,22 @@
+/*
+ * Pasting from a document into a week's words: the line under the words
+ * after a paste, and the Texts one paste made, marked together until the
+ * next click. Colours and spacing from the theme's tokens.
+ */
+
+.notice {
+  margin-top: var(--space-2);
+}
+
+/* The Texts one paste split off at its headings: one selection, drawn as a ground and an edge, not by colour alone. */
+.together {
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  box-shadow: 0 0 0 2px var(--color-accent-line);
+}
+
+@media (max-width: 36rem) {
+  .notice {
+    margin-top: var(--space-1);
+  }
+}

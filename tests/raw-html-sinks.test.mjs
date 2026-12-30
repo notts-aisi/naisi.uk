@@ -237,6 +237,15 @@ const SINKS = [
     proof: ["escapeHtml(message)", "escapeHtml(formAction)"],
   },
   {
+    file: "src/features/courses/weekEditor/pastePlugin.ts",
+    names: { "text/html": 1 },
+    // Read, not drawn: the name is the clipboard's type, asked for to read a paste.
+    kind: "read",
+    draws: "nothing: a paste's HTML is read off the clipboard as a string and handed to the week editor's field",
+    safe: "the field reads it into a week's words (src/lib/courses/weekEditor/pasteDoc.ts: data, never markup) and puts in the converter's document of them",
+    proof: ['event.clipboardData?.getData("text/html")', "detail: { html }"],
+  },
+  {
     file: "src/lib/csv.ts",
     names: { "new Blob": 1, createObjectURL: 1 },
     kind: "download",
@@ -597,6 +606,21 @@ function framesIn(file, text) {
   return out;
 }
 
+/**
+ * What would make an entry of kind "read" not a read (none when it is one): its proof holds a `getData(` call, and
+ * every one of its names in the code is the type a `getData(` call asks for, written straight inside it.
+ */
+function readOnlyProblems(code, entry) {
+  const problems = [];
+  if (!entry.proof.some((literal) => literal.includes("getData("))) problems.push("no getData( in its proof");
+  for (const name of Object.keys(entry.names)) {
+    const written = code.split(JSON.stringify(name)).length - 1 + (code.split(`'${name}'`).length - 1);
+    const read = code.split(`getData(${JSON.stringify(name)})`).length - 1 + (code.split(`getData('${name}')`).length - 1);
+    if (written !== read) problems.push(`${name}: ${written - read} of ${written} not read off a clipboard by getData`);
+  }
+  return problems;
+}
+
 describe("every place that hands a string over as markup is listed", () => {
   const tree = new Map();
   for (const file of srcFiles()) {
@@ -622,7 +646,8 @@ describe("every place that hands a string over as markup is listed", () => {
   });
 
   test("every entry says what it draws and how, and its proof is still in the code", () => {
-    const KINDS = new Set(["cleaned", "static", "maths", "frame", "route", "download", "element", "window"]);
+    // "read": the name is asked for to read a string (a clipboard's HTML), which is never handed over as markup.
+    const KINDS = new Set(["cleaned", "static", "maths", "frame", "route", "download", "element", "window", "read"]);
     for (const entry of SINKS) {
       assert.ok(KINDS.has(entry.kind), `${entry.file}: kind ${entry.kind}`);
       assert.ok(entry.draws.length > 15 && entry.safe.length > 15, `${entry.file}: say what it draws and how it is made safe`);
@@ -656,6 +681,20 @@ describe("every place that hands a string over as markup is listed", () => {
       }
     }
     assert.equal(frames, SINKS.filter((e) => e.kind === "frame").length);
+  });
+
+  test("an entry of kind read only ever reads its names off a clipboard: each is the type asked of getData, and nothing else", () => {
+    const reads = SINKS.filter((entry) => entry.kind === "read");
+    assert.ok(reads.length > 0, "the kind is in use");
+    for (const entry of reads) {
+      const code = stripSource(readFileSync(join(REPO_ROOT, entry.file), "utf8"), { keepStrings: true });
+      assert.deepEqual(readOnlyProblems(code, entry), [], entry.file);
+    }
+    // The red case: the same name handed over as markup (a Blob of HTML), or an entry with no read in its proof, is found.
+    const entry = { names: { "text/html": 1 }, proof: ['getData("text/html")'] };
+    assert.deepEqual(readOnlyProblems('const html = event.clipboardData?.getData("text/html") ?? "";', entry), []);
+    assert.match(readOnlyProblems('getData("text/html"); new Blob([s], { type: "text/html" });', entry).join(" "), /not read off a clipboard/);
+    assert.match(readOnlyProblems('getData("text/html");', { ...entry, proof: ["detail: { html }"] }).join(" "), /no getData\( in its proof/);
   });
 
   test("only the cleaner imports the sanitising library", () => {
