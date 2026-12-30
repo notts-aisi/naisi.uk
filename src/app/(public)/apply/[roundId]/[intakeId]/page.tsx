@@ -7,6 +7,8 @@ import * as W from "@/features/applications/applyIntake/words";
 import { VIEW_AS_NOTICE } from "@/features/applications/viewAsNotice";
 import { loadApplyContext, readerOf } from "@/lib/applications/intakes/apply/context";
 import { loadApplyPage } from "@/lib/applications/intakes/apply/view";
+import { placeEndedWords } from "@/lib/applications/intakes/apply/ownOutcome";
+import { saidCannot } from "@/features/applications/applyIntake/outcomeWords";
 import { SEE_YOUR_PLACE } from "@/lib/applications/intakes/byHand/words";
 import { termRefusesWrites } from "@/lib/applications/intakes/writable";
 import { intakeTaking } from "@/lib/applications/intakes/apply/window";
@@ -120,6 +122,12 @@ export default async function ApplyIntakePage({ params }: Params) {
   if (page.state === "missing") return missing;
   // Their place, said as the email that gave it says it, and their own page for it: no other sentence.
   if (page.state === "place") return <ApplyCard title={page.title} actions={[{ href: page.href, label: SEE_YOUR_PLACE }]} />;
+  // Their place given back or ended, on a course taking applications: the sentence their own page says about it, by
+  // the function that writes it there, and the page's own way on. No form, and no other sentence.
+  if (page.state === "place-gone") {
+    const title = placeEndedWords(page, page.course) ?? saidCannot(page.cannotOn, false);
+    return <ApplyCard title={title} actions={[{ href: "/courses", label: W.SEE_COURSES }]} />;
+  }
   if (page.state === "no-profile") {
     return (
       <ApplyCard title={W.NO_PROFILE_TITLE} actions={[{ href: `/register?next=${next}`, label: W.NO_PROFILE_GO }]}>

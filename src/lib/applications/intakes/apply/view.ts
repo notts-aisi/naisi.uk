@@ -9,7 +9,7 @@ import { isIdPart } from "../collections";
 import type { FormQuestion, FormSet } from "../formModel";
 import { loadApplyContext, readerOf, type ApplyContext, type Reader } from "./context";
 import type { PlacingSeat } from "./placing";
-import type { AnswerValue } from "./model";
+import type { AnswerValue, IntakeApplicationDoc } from "./model";
 import type { ApplyProps, QuestionProps, RankItemProps, SectionProps } from "./props";
 import { applySections, askedQuestions, computeProgress } from "./progress";
 import { confirmTargetOf, type ConfirmTarget } from "./confirmTarget";
@@ -63,6 +63,13 @@ export type ApplyPage =
    * {term}.", and their own page for it. Nothing about an application.
    */
   | { state: "place"; title: string; href: string }
+  /**
+   * Somebody whose place on this course was given back or has ended, on the course while it takes applications: the
+   * page draws one card titled with the sentence their own page says about that place, and "See what’s running".
+   * What it is handed is what that sentence is made of: the record's end (`placeEndedWords`), the course as their own
+   * page names it, and the day they said they couldn't make it (`saidCannot`), nothing else of the record.
+   */
+  | { state: "place-gone"; placeEnded: IntakeApplicationDoc["placeEnded"]; course: string; cannotOn: string | null }
   /** Signed in, but the account has no profile yet: it finishes that first. */
   | { state: "no-profile"; course: string; term: string }
   | { state: "unavailable"; course: string; term: string; sentence: string; why: WhyNot | "closed"; opensLabel: string | null; started: boolean; sent: boolean; keptBack: boolean; confirm: ConfirmTarget | null }
@@ -131,6 +138,19 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
       sent: application?.wasSent === true,
       keptBack: application?.keptBack != null,
       confirm: application?.keptBack != null ? confirmTargetOf(account.about, applyPath) : null,
+    };
+  }
+  // A place given back or ended, on a course taking applications: none of the page's other words is true for them, so
+  // one card, titled with the sentence their own page says about that place (ended: "Your place on {course} has
+  // ended."; given back: "You told us you can’t make it on {day}."). Only theirs: it is read off their own record.
+  // A place whose seat they left with the record still holding it has no such sentence on their page, and reads as before.
+  const gone = state.application && application === null ? state.application : null;
+  if (gone && (gone.placeEnded || gone.reply?.answer === "cannot")) {
+    return {
+      state: "place-gone",
+      placeEnded: gone.placeEnded,
+      course: ctx.entry.shortName?.trim() || ctx.entry.name,
+      cannotOn: gone.reply?.answer === "cannot" && gone.reply.at ? sentLabelOf(gone.reply.at) : null,
     };
   }
   if (state.application?.wasSent) {
