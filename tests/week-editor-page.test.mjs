@@ -25,14 +25,19 @@
  *     nothing. A week the plan does not hold goes back to the Weeks tab.
  *  2. THE WAY IN: an intake's Weeks tab carries "Edit" on every week; a
  *     combined form's does not.
- *  3. THE STORE, alone: typing, choosing, unsaved, a Save's answer replacing
- *     the blocks with re-minted ids, a Save that changed nothing, a refused
- *     Save keeping the typing, and what a Save sends.
+ *  3. THE STORE, alone: typing, choosing (This week too), unsaved, a Save's
+ *     answer replacing the blocks with re-minted ids and keeping its record's
+ *     id and whether the week is live, a Save that changed nothing, a refused
+ *     Save keeping the typing (signed out or no longer the lead: the route's
+ *     sentence and a way on), where the week stands, a reading's choice, and
+ *     what a Save sends.
  *  4. THE PAGE DRAWN: its top bar, rail, This week, sections, panel; each of
  *     the six kinds drawn by the member's own card with the member's words
  *     (an agreement of the text, kind by kind), inert, with no write
  *     provider; "Also on the public page" on exactly what the public page
- *     shows, and only on the run it reads.
+ *     draws, read off its own drawing: only on a published week of the run
+ *     it reads, never on a draft, and following a Text typed into Why this
+ *     week.
  *  5. SAVE, through the real route, as the lead and as an admin: a section
  *     retitled, the record's line, the page's blocks after; the one question
  *     asked, in its dialog's words, and answered; a week saved elsewhere since
@@ -45,7 +50,17 @@
  *     the week is taken as the page opens; a section's title typed in place
  *     changes the rail and This week at once and writes nothing; Save sends
  *     the one request and the saved line reads "Saved at"; a hold given back
- *     from a hidden tab says so and keeps what was typed.
+ *     from a hidden tab says so and keeps what was typed; the browser's Back
+ *     with something typed asks first (staying keeps the typing, leaving goes
+ *     where Back would have gone) and is untouched once all is saved; a week
+ *     the site could not be reached to take is said and taken again.
+ *  8. THE SEAMS, each filled by a stand-in in memory as the later change
+ *     will fill it, with no other file changed: a words-with-marks slot
+ *     made typeable hands every caller's words to the store and reads only
+ *     while somebody else holds the week; the add line, the block's menu and
+ *     the rail's foot change the list and choose what they add; the tools
+ *     and the panel at rest change where the week stands; This week, a kind
+ *     with a form and the save notice each draw from their own file.
  */
 import { after, before, beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -870,8 +885,7 @@ const sheets = new Set();
 for (const file of walkSource(SRC)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) sheets.add(specifier);
 const browser = { h: createElement, pushed: [] };
 globalThis.__weekEditorBrowser = browser;
-const hand = createLoader({
-  stubs: new Map([
+const HAND_STUBS = [
     ["react", stubSource(HAND)],
     ["next/link", "export default function Link({ href, children, prefetch, scroll, ...rest }) { return globalThis.__weekEditorBrowser.h('a', { href, ...rest }, children); }"],
     [
@@ -887,9 +901,39 @@ const hand = createLoader({
     ],
     ["@/lib/firebase/client", "export function getClientDb() { throw new Error('the editor reached the browser database'); }"],
     ...[...sheets].map((specifier) => [specifier, CLASS_NAMES]),
-  ]),
-});
+  ];
+const hand = createLoader({ stubs: new Map(HAND_STUBS) });
 const HandEditor = (await hand.loadTs(join("features", "courses", "weekEditor", "WeekEditor.tsx"))).default;
+
+/**
+ * THE SEAMS, FILLED BY STAND-INS: each file a later step fills is replaced, in memory, by a stand-in that records
+ * what it is handed and uses it, as that step's file will. A stand-in for `ProseSlot` that can be typed in is one
+ * line. Nothing the page holds is replaced: if a seam needed a shared file changed to be filled, these fail.
+ */
+const SEAMS = "globalThis.__weekEditorSeams";
+const seen = { last: {}, all: {} };
+globalThis.__weekEditorSeams = seen;
+const standIn = (name, draws = "null", more = "") =>
+  `${more}export default function ${name}(p) { ${SEAMS}.last.${name} = p; (${SEAMS}.all.${name} ??= []).push(p); const h = globalThis.__weekEditorBrowser.h; return ${draws}; }`;
+const STAND_INS = [
+  // The one line that makes words typeable: every caller's words, handed back through its own onChange.
+  ["../ProseSlot", standIn("ProseSlot", "h('textarea', { 'aria-label': p.label, value: JSON.stringify(p.value), readOnly: p.readOnly, onChange: (e) => p.onChange(JSON.parse(e.target.value)) })")],
+  ["./AddLine", standIn("AddLine")],
+  ["./BlockMenu", standIn("BlockMenu")],
+  ["./RailFoot", standIn("RailFoot")],
+  ["./SeeItAsTool", standIn("SeeItAsTool")],
+  ["./WeekMenu", standIn("WeekMenu")],
+  ["./MarkAsReady", standIn("MarkAsReady")],
+  ["./SaveNotice", standIn("SaveNotice")],
+  ["./panels/resting", standIn("RestingPanel", "h('p', null, 'The panel at rest, filled')")],
+  ["./panels/thisWeek", standIn("ThisWeekPanel", "h('p', null, 'This week, filled')")],
+  // A kind given a form: its panel file alone, and its own HAS_FORM.
+  ["./panels/reading", standIn("ReadingPanel", "h('p', null, 'A reading, filled')", "export const HAS_FORM = true;\n")],
+];
+const seamHand = createLoader({ stubs: new Map([...HAND_STUBS, ...STAND_INS]) });
+const SeamEditor = (await seamHand.loadTs(join("features", "courses", "weekEditor", "WeekEditor.tsx"))).default;
+const seamKinds = await seamHand.loadTs(join("features", "courses", "weekEditor", "kindList.ts"));
+const { chooseIdOf, frameIdOf } = await loadTs(join("features", "courses", "weekEditor", "kinds", "types.tsx"));
 
 describe("7. the page in a browser that is no browser", () => {
   const kept = {};
@@ -897,6 +941,7 @@ describe("7. the page in a browser that is no browser", () => {
   let requests;
   let who;
   let moved;
+  const past = { entries: [], at: 0 };
   const unreachable = new Set();
   // The page's own timers (the lock's keep-alive and its read again), every one cleared when a test ends: the hand
   // renderer draws a new page from nothing and runs no clean-up of the old one.
@@ -920,11 +965,26 @@ describe("7. the page in a browser that is no browser", () => {
       addEventListener: on(listeners.window),
       removeEventListener: off(listeners.window),
       matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-      // What the page asks of the history, in order: an entry put on (with its state), Back, or a move by n.
+      // The history as the page sees it: its entries, where it stands, and every move the page asks for, in order
+      // (an entry put on, with its state; Back; a move by n). A test moves it itself, then fires popstate.
       history: {
-        go: (n) => moved.push(["go", n]),
-        back: () => moved.push(["back"]),
-        pushState: (state) => moved.push(["push", state]),
+        get state() {
+          return past.entries[past.at];
+        },
+        pushState: (state) => {
+          past.entries.splice(past.at + 1);
+          past.entries.push(state ?? {});
+          past.at += 1;
+          moved.push(["push", state]);
+        },
+        back: () => {
+          past.at -= 1;
+          moved.push(["back"]);
+        },
+        go: (n) => {
+          past.at += n;
+          moved.push(["go", n]);
+        },
       },
     };
     globalThis.document = { visibilityState: "visible", addEventListener: on(listeners.document), removeEventListener: off(listeners.document), getElementById: () => null };
@@ -950,6 +1010,8 @@ describe("7. the page in a browser that is no browser", () => {
   beforeEach(() => {
     requests = [];
     moved = [];
+    past.entries = [{}];
+    past.at = 0;
     unreachable.clear();
     listeners.window.clear();
     listeners.document.clear();
@@ -1037,6 +1099,19 @@ describe("7. the page in a browser that is no browser", () => {
     timers.clear();
   };
 
+  /** What the kit's dialog does with the history: an entry of its own on top while it is open (`useHistoryDismiss`). */
+  const dialogEntryOn = () => {
+    past.entries.splice(past.at + 1);
+    past.entries.push({ ...past.entries[past.at], __naisiOverlays: [7] });
+    past.at += 1;
+  };
+  /** Back, or an entry coming off: the history moves one back and the page is told. */
+  const backOne = () => {
+    past.at -= 1;
+    fire("popstate");
+  };
+  const pushes = () => moved.filter(([what]) => what === "push");
+
   test("the browser's Back with something typed asks first: staying keeps the typing, leaving goes where Back would have gone; with nothing typed, Back is untouched", async () => {
     who = "tess";
     const data = await dataFor("tess");
@@ -1049,31 +1124,42 @@ describe("7. the page in a browser that is no browser", () => {
       assert.deepEqual(moved, [], "nothing added to the history, nothing moved");
       assert.equal(dialogOpen(renderer), false);
 
-      // Typed: one entry of the page's own goes on the history, holding no state of its own.
+      // Typed: one entry of the page's own goes on the history, holding a mark and nothing typed.
       inputNamed(renderer, "Section 1’s title").props.onChange({ target: { value: "Read three short pieces" }, currentTarget: { value: "Read three short pieces" } });
       await renderer.settle();
-      assert.deepEqual(moved, [["push", null]]);
+      assert.equal(pushes().length, 1);
+      assert.deepEqual(Object.keys(pushes()[0][1]), ["__naisiWeekEditor"], "the history's state as it was, and the editor's mark");
+      assert.ok(!JSON.stringify(past.entries).includes("Read three"), "nothing typed is kept on the history");
 
       // Back takes that entry: the page puts it back and asks.
-      fire("popstate");
+      backOne();
       await renderer.settle();
       assert.equal(dialogOpen(renderer), true);
       assert.ok(renderer.text().includes(EDITOR_WORDS.leaveTitle));
-      assert.deepEqual(moved, [["push", null], ["push", null]]);
+      assert.equal(pushes().length, 2);
+      dialogEntryOn();
 
-      // Keep editing: the question goes, the typing stays, nobody moved.
+      // Keep editing: the question goes and its own entry comes off, which is no Back: nothing is asked again.
       await buttonSaying(renderer, EDITOR_WORDS.keepEditing).props.onClick();
+      backOne();
       await renderer.settle();
       assert.equal(dialogOpen(renderer), false);
+      assert.equal(pushes().length, 2, "nothing put back for the dialog's own entry");
       assert.equal(inputNamed(renderer, "Section 1’s title").props.value, "Read three short pieces");
       assert.ok(!moved.some(([what]) => what === "go"));
 
-      // Back again, and leave: two entries back, the page's own and the one Back would have left.
-      fire("popstate");
+      // Back again, and leave: once the question's own entry is off, two back, past the page's entry and the page.
+      backOne();
       await renderer.settle();
+      assert.equal(dialogOpen(renderer), true);
+      dialogEntryOn();
       await buttonSaying(renderer, EDITOR_WORDS.leaveWithout).props.onClick();
       await renderer.settle();
+      assert.ok(!moved.some(([what]) => what === "go"), "waits for the question's own entry to come off");
+      backOne();
+      await renderer.settle();
       assert.deepEqual(moved.at(-1), ["go", -2]);
+      assert.equal(past.at, -1, "where Back would have gone: before the editor");
     } finally {
       stopTimers();
     }
@@ -1090,16 +1176,24 @@ describe("7. the page in a browser that is no browser", () => {
       await buttonSaying(renderer, "Save").props.onClick();
       await renderer.settle();
       assert.equal(world.db.read(W1).blocks.find((block) => block.id === "pt-s1").title, "Read three short pieces");
-      assert.deepEqual(moved, [["push", null], ["back"]], "the page's own entry is taken off once nothing is unsaved");
+      assert.deepEqual(
+        moved.map(([what]) => what),
+        ["push", "back"],
+        "the page's own entry is taken off once nothing is unsaved",
+      );
+      assert.equal(past.at, 0);
       // The move that takes it off is not a person leaving: nothing is asked, nothing put back.
       fire("popstate");
       await renderer.settle();
       assert.equal(dialogOpen(renderer), false);
       // And the next Back is the browser's alone.
-      fire("popstate");
+      backOne();
       await renderer.settle();
       assert.equal(dialogOpen(renderer), false);
-      assert.deepEqual(moved, [["push", null], ["back"]]);
+      assert.deepEqual(
+        moved.map(([what]) => what),
+        ["push", "back"],
+      );
     } finally {
       stopTimers();
     }
@@ -1128,6 +1222,173 @@ describe("7. the page in a browser that is no browser", () => {
       assert.ok(!renderer.text().includes(EDITOR_WORDS.notHolding), "said no more once the week is held");
     } finally {
       globalThis.window.setTimeout = realTimeout;
+      stopTimers();
+    }
+  });
+
+  /** The stand-ins' records, emptied; then what each was handed when the page last drew. */
+  const forget = () => {
+    seen.last = {};
+    seen.all = {};
+  };
+  const tick = (who, item) => world.db.seed(`courseProgress/${SPRING}__${who}__${item}`, { runId: SPRING, uid: who, weekNumber: 1, itemKind: "material", itemId: item, completed: true, completedAt: NOW });
+  const press = async (renderer, element) => {
+    await element.props.onClick({ stopPropagation() {}, preventDefault() {} });
+    await renderer.settle();
+  };
+  const chosen = (renderer, id) => renderer.elements().find((el) => el.props?.id === chooseIdOf(id))?.props["aria-current"] === "true";
+  const typeProse = (text) => [{ type: "p", runs: [{ text }] }];
+
+  test("seam: every words-with-marks slot hands what is typed to the store once it can be typed, and is read only while somebody else holds the week", async () => {
+    who = "tess";
+    forget();
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(SeamEditor, { data: await dataFor("tess") }));
+    try {
+      const labels = [...new Set(seen.all.ProseSlot.map((p) => p.label))];
+      for (const label of ["Section 1’s opening words", "Section 2’s opening words", "Section 3’s opening words", "Section 4’s opening words", "Why this week"]) {
+        assert.ok(labels.includes(label), `a slot for ${label}`);
+      }
+      for (const label of labels) {
+        const slot = renderer.elements().find((el) => el.type === "textarea" && el.props["aria-label"] === label);
+        assert.equal(slot.props.readOnly, false, label);
+        slot.props.onChange({ target: { value: JSON.stringify(typeProse(`Typed into ${label}`)) } });
+        await renderer.settle();
+        const after = renderer.elements().find((el) => el.type === "textarea" && el.props["aria-label"] === label);
+        assert.equal(after.props.value, JSON.stringify(typeProse(`Typed into ${label}`)), `${label}: the store holds what was typed`);
+      }
+      assert.ok(renderer.text().includes("Not saved yet"));
+      await press(renderer, buttonSaying(renderer, "Save"));
+      const stored = JSON.stringify(world.db.read(W1).blocks);
+      for (const label of labels) assert.ok(stored.includes(`Typed into ${label}`), `${label}: saved`);
+    } finally {
+      stopTimers();
+    }
+    world.db.seed(`${W1}/editLock/current`, { holderUid: "zach", since: NOW, keptAt: NOW });
+    const held = makeHandRenderer(HAND);
+    await held.mount(createElement(SeamEditor, { data: await dataFor("tess") }));
+    try {
+      // The stand-in's own boxes, told apart by their names (the member's cards hold boxes of their own, inert).
+      const named = new Set(seen.all.ProseSlot.map((p) => p.label));
+      const slots = held.elements().filter((el) => el.type === "textarea" && named.has(el.props["aria-label"]));
+      assert.ok(slots.length >= 5);
+      for (const slot of slots) assert.equal(slot.props.readOnly, true, slot.props["aria-label"]);
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("seam: the add line, the block's menu and the rail's foot are handed the week and the one way to change it, and adding chooses what was added", async () => {
+    who = "tess";
+    tick("mo", "src-s1");
+    forget();
+    const data = await dataFor("tess");
+    assert.deepEqual(data.counts["src-s1"], { ticks: 1, answers: 0, sent: 0 }, "the page is handed the counts per block");
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(SeamEditor, { data }));
+    try {
+      // Where a block can be added: between two blocks and at the foot of every section and of the week's top.
+      const lines = new Map(seen.all.AddLine.map((p) => [`${p.sectionId}:${p.index}:${p.at}`, p]));
+      for (const section of data.stored.blocks.filter((block) => block.type === "part")) {
+        assert.ok(lines.has(`${section.id}:${section.blocks.length}:foot`), `${section.id}: its foot`);
+        for (let index = 1; index < section.blocks.length; index += 1) assert.ok(lines.has(`${section.id}:${index}:between`), `${section.id}: before its block ${index}`);
+      }
+      assert.ok(lines.has("null:1:foot"), "the foot of the blocks at the week's top, at their place in the week's own list");
+      // The block's menu: the week, the counts, and the one way to change the list.
+      const menu = seen.last.BlockMenu && seen.all.BlockMenu.find((p) => p.blockId === "src-s1");
+      assert.equal(menu.countsOf("src-s1").ticks, 1);
+      assert.equal(menu.countsOf("src-new"), menu.countsOf("rs-s1"), "a block nobody has done anything with counts none");
+      assert.deepEqual(menu.blocks, data.stored.blocks);
+
+      // A section's foot adds a block and chooses it.
+      const foot = lines.get(`pt-s2:${data.stored.blocks.find((block) => block.id === "pt-s2").blocks.length}:foot`);
+      const added = { id: "tx-added01", type: "text", role: "plain", heading: "", time: "", body: typeProse("Added at the foot.") };
+      foot.replaceBlocks(
+        foot.blocks.map((block) => (block.id === "pt-s2" ? { ...block, blocks: [...block.blocks, added] } : block)),
+        added.id,
+      );
+      await renderer.settle();
+      assert.ok(chosen(renderer, added.id), "what was added is chosen");
+      assert.ok(renderer.text().includes("Not saved yet"));
+
+      // The menu takes a block out, through the same one way.
+      forget();
+      await renderer.settle();
+      const lb = seen.all.BlockMenu.find((p) => p.blockId === "lb-s1");
+      lb.replaceBlocks(lb.blocks.map((block) => (block.type === "part" ? { ...block, blocks: block.blocks.filter((child) => child.id !== "lb-s1") } : block)));
+      await renderer.settle();
+      assert.ok(!renderer.elements().some((el) => el.props?.id === frameIdOf("lb-s1")), "taken off the page");
+
+      // The rail's foot adds a section and chooses it.
+      const railFoot = seen.last.RailFoot;
+      const section = { id: "pt-added01", type: "part", title: "A section added from the rail", time: "", framing: [], blocks: [] };
+      railFoot.replaceBlocks([...railFoot.blocks, section], section.id);
+      await renderer.settle();
+      assert.ok(chosen(renderer, section.id));
+      assert.ok(renderer.text().includes("5. A section added from the rail"), "the rail follows");
+      railFoot.select("rs-s1");
+      await renderer.settle();
+      assert.ok(chosen(renderer, "rs-s1"), "the rail's foot can choose a block");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("seam: the tools and the panel at rest are handed where the week stands, its owner and the ways to change both; This week, a kind with a form and the save notice each have a file of their own", async () => {
+    who = "tess";
+    tick("mo", "src-s1");
+    forget();
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(SeamEditor, { data: await dataFor("tess") }));
+    try {
+      const ready = seen.last.MarkAsReady;
+      assert.equal(ready.state, "draft");
+      assert.deepEqual(ready.facts, { published: false, ready: false, ownerUid: null });
+      assert.equal(ready.owner.uid, "tess", "the lead owns a week nobody was chosen for");
+      assert.equal(ready.owners[0].lead, true);
+      assert.equal(seen.last.RestingPanel.owner.uid, "tess", "the panel at rest is handed what the tools are");
+      assert.ok(renderer.text().includes("The panel at rest, filled"));
+      // A route's answer told to the store: the top bar says it at once.
+      ready.setFacts({ published: true, ready: true });
+      await renderer.settle();
+      assert.ok(renderer.text().includes("Ready"));
+      assert.equal(seen.last.MarkAsReady.state, "ready");
+      // Go to it, from a tool.
+      seen.last.WeekMenu.select("rs-s1");
+      await renderer.settle();
+      assert.ok(chosen(renderer, "rs-s1"));
+      // See it as is handed the week as typed.
+      inputNamed(renderer, "The week’s title").props.onChange({ target: { value: "A week typed again" }, currentTarget: { value: "A week typed again" } });
+      await renderer.settle();
+      assert.equal(seen.last.SeeItAsTool.title, "A week typed again");
+      assert.equal(seen.last.SeeItAsTool.unsaved, true);
+
+      // This week, chosen from the rail: its own panel.
+      await press(renderer, buttonSaying(renderer, "This week"));
+      assert.ok(chosen(renderer, store.THIS_WEEK));
+      assert.ok(renderer.text().includes("This week, filled"));
+      assert.equal(seen.last.ThisWeekPanel.ids.runId, SPRING);
+
+      // A kind given a form: its panel file is drawn, handed its counts, its section, the ids and the limits.
+      assert.equal(seamKinds.kindHasForm("source"), true);
+      assert.equal(seamKinds.kindHasForm("reflection"), false);
+      await press(renderer, renderer.elements().find((el) => el.props?.id === chooseIdOf("src-s1")));
+      assert.ok(renderer.text().includes("A reading, filled"));
+      const reading = seen.last.ReadingPanel;
+      assert.equal(reading.block.id, "src-s1");
+      assert.deepEqual(reading.counts, { ticks: 1, answers: 0, sent: 0 });
+      assert.equal(reading.sectionNumber, 1);
+      assert.deepEqual(reading.ids, { runId: SPRING, weekId: "w01", weekNumber: 1 });
+      assert.equal(typeof reading.limits.partTitle, "number");
+
+      // The save notice is handed the Save's whole answer: the record's id and whether people read the week.
+      await press(renderer, buttonSaying(renderer, "Save"));
+      const said = seen.last.SaveNotice.said;
+      assert.equal(said.kind, "outcome");
+      assert.equal(said.outcome.kind, "saved");
+      assert.equal(typeof said.outcome.saveId, "string");
+      assert.equal(said.outcome.live, false);
+    } finally {
       stopTimers();
     }
   });

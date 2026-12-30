@@ -16,17 +16,27 @@
  *     reach, and everything that one imports, at any depth) is read with its
  *     strings kept, and every `fetch` in it must be a call whose address is
  *     written where it can be read (a string or a template, in place or in a
- *     name declared with one) and is one of `ROUTES`, each with why the
- *     editor calls it. A `fetch` that is not a call, or whose address cannot
- *     be read, fails. Both directions: every listed route is still called.
+ *     name declared with one, ONCE in its module, so the name cannot mean
+ *     another address in another function) and is one of `ROUTES`, each with
+ *     why the editor calls it. Every filled part of a template is
+ *     `encodeURIComponent(<a name>)`, so what fills it can never carry a `/`
+ *     or a `?` into another route. A `fetch` that is not a call, or whose
+ *     address cannot be read, fails. Both directions: every listed route is
+ *     still called. And every other way a page sends something is barred
+ *     outright: `navigator.sendBeacon`, `XMLHttpRequest`, a `<form>` with an
+ *     `action`, and a global reached by a name built in brackets
+ *     (`window[...]`, `globalThis[...]`, `self[...]`), which is how a
+ *     `fetch` would hide from the reading above.
  *  2. THE FIREBASE CLIENT, under any name: any import of the client SDK
  *     packages (or the Admin SDK), and the app's own client handle.
  *  3. THE LIVE WRITES: the member page's live write provider and every module
  *     it draws a write from (`tests/lib/memberWriteModules.mjs`, the list See
  *     it as's guard reads). Under no provider every card's write is refused
  *     with nothing sent; reaching the live one would undo that.
- *  4. THE BROWSER'S STORAGE: `localStorage`, `sessionStorage`, `indexedDB`.
- *     Nothing typed is kept anywhere but the page.
+ *  4. THE BROWSER'S STORAGE: `localStorage`, `sessionStorage`, `indexedDB`,
+ *     `document.cookie`, the Cache API (`caches`), `navigator.storage`, and a
+ *     state handed to the history (`pushState` or `replaceState` with
+ *     anything but `null`). Nothing typed is kept anywhere but the page.
  *  5. A SERVER ACTION: `"use server"` anywhere the page reaches.
  *
  * And the frame: `AppShell`'s list of pages that draw their own frame holds
@@ -67,15 +77,48 @@ const ROUTES = {
 const SENDING_PACKAGES = /^(?:@?firebase|firebase-admin)(?:\/|$)/;
 /** The app's own handle on the Firebase client. */
 const CLIENT_HANDLE = "src/lib/firebase/client.ts";
-const STORAGE = /\b(?:localStorage|sessionStorage|indexedDB)\b/;
+const STORAGE = /\b(?:localStorage|sessionStorage|indexedDB|caches)\b|\bdocument\s*\.\s*cookie\b|\bnavigator\s*\.\s*storage\b/;
+/** A state kept on the history: `pushState` or `replaceState` handed anything but `null` first. */
+const HISTORY_STATE = /\b(?:pushState|replaceState)\s*\(\s*(?!null\s*[,)])/;
+/**
+ * The modules that put a MARK on the history, never anything typed, each with
+ * why. Held both ways: a listed module the page no longer reaches, or that no
+ * longer puts a state on the history, fails.
+ */
+const HISTORY_MARKS = {
+  "src/hooks/useHistoryDismiss.ts":
+    "the kit's dialog, open: an entry of its own so Back closes it, holding the history's state as it was and the numbers of the overlays open",
+  "src/features/courses/weekEditor/backGuard.ts":
+    "the editor's own entry while something is unsaved, so Back asks first: the history's state as it was and one mark that it is the editor's",
+};
+/** Every other way a page sends something, and a global reached by a name built in brackets. */
+const OTHER_SENDS = [
+  [/\bsendBeacon\b/, "navigator.sendBeacon"],
+  [/\bXMLHttpRequest\b/, "an XMLHttpRequest"],
+  [/<form\b[^>]*\baction\s*=/, "a form with an action"],
+  [/\b(?:window|globalThis|self)\s*\[/, "a global reached by a name built in brackets"],
+];
 const USE_SERVER = /["']use server["']/;
 
-/** An address as written: a string, or a template with each filled part as `[x]`. Null when it is neither. */
+/** What a filled part of an address may be: a name, encoded, so it cannot carry a `/` or a `?` into another route. */
+const FILLED = /^\s*encodeURIComponent\(\s*[A-Za-z_$][\w$]*\s*\)\s*$/;
+
+/**
+ * An address as written: a string, or a template with each filled part as
+ * `[x]`. Null when it is neither; `{ problem }` for a template with a filled
+ * part that is not `encodeURIComponent(<a name>)`.
+ */
 function addressText(expression) {
   const text = expression.trim();
   const quoted = /^(["'])([^"'`]*)\1$/.exec(text);
   if (quoted) return quoted[2];
-  if (/^`[^`]*`$/.test(text)) return text.slice(1, -1).replace(/\$\{[^}]*\}/g, "[x]");
+  if (/^`[^`]*`$/.test(text)) {
+    const body = text.slice(1, -1);
+    const filled = [...body.matchAll(/\$\{([^}]*)\}/g)].map((match) => match[1]);
+    const loose = filled.find((part) => !FILLED.test(part));
+    if (loose !== undefined) return { problem: `a filled part of an address that is not encodeURIComponent of a name: \${${loose.trim()}}` };
+    return body.replace(/\$\{[^}]*\}/g, "[x]");
+  }
   return null;
 }
 
@@ -115,8 +158,18 @@ function fetchesIn(source) {
     let address = addressText(arg);
     if (address === null && /^\s*[A-Za-z_$][\w$]*\s*$/.test(arg)) {
       const name = arg.trim();
+      // The name must be declared once in its module: a second declaration could hold another address in another function.
+      const declarations = [...code.matchAll(new RegExp(`\\b(?:const|let|var)\\s+${name}\\b`, "g"))].length;
+      if (declarations > 1) {
+        out.push({ problem: `a fetch whose address is a name declared ${declarations} times in its module: fetch(${name})` });
+        continue;
+      }
       const declared = new RegExp(`\\b(?:const|let)\\s+${name}\\s*=\\s*(\`[^\`]*\`|"[^"]*"|'[^']*')`).exec(code);
       if (declared) address = addressText(declared[1]);
+    }
+    if (address !== null && typeof address === "object") {
+      out.push(address);
+      continue;
     }
     out.push(address === null ? { problem: `a fetch whose address is not written where it can be read: fetch(${arg.trim()}` } : { address });
   }
@@ -161,6 +214,7 @@ function findings(overrides = new Map()) {
   const half = browserHalf(overrides);
   const problems = [...half.unresolved.map((line) => `cannot resolve ${line}`), ...half.unread.map((line) => `cannot read ${line}`)];
   const called = new Set();
+  const marking = new Set();
   for (const [specifier, chain] of half.packages) {
     if (SENDING_PACKAGES.test(specifier)) problems.push(`the Firebase SDK (${specifier}): ${chainWords(chain)}`);
   }
@@ -171,6 +225,11 @@ function findings(overrides = new Map()) {
     if (barred.has(file)) problems.push(`${barred.get(file)}: ${chainWords(chain)}`);
     const code = stripComments(source);
     if (STORAGE.test(code)) problems.push(`the browser's storage in ${repoPath(file)}`);
+    if (HISTORY_STATE.test(code)) {
+      if (Object.hasOwn(HISTORY_MARKS, repoPath(file))) marking.add(repoPath(file));
+      else problems.push(`a state kept on the history in ${repoPath(file)}`);
+    }
+    for (const [pattern, what] of OTHER_SENDS) if (pattern.test(code)) problems.push(`${what} in ${repoPath(file)}`);
     for (const found of fetchesIn(source)) {
       if (found.problem) problems.push(`${repoPath(file)}: ${found.problem}`);
       else if (!Object.hasOwn(ROUTES, found.address)) problems.push(`${repoPath(file)}: a request to ${found.address}, which is not a route the editor may call`);
@@ -179,6 +238,9 @@ function findings(overrides = new Map()) {
   }
   for (const file of half.everything) {
     if (USE_SERVER.test(stripComments(half.sources.get(file) ?? readFileSync(file, "utf8")))) problems.push(`a server action reached: ${repoPath(file)}`);
+  }
+  for (const file of Object.keys(HISTORY_MARKS)) {
+    if (!marking.has(file)) problems.push(`${file} is listed as putting a mark on the history, and the page no longer reaches it doing so`);
   }
   return { problems, called, half };
 }
@@ -209,7 +271,7 @@ describe("the week editor's page writes nothing but its Save", () => {
  */
 const KIND = "src/features/courses/weekEditor/kinds/reading.tsx";
 const RED_CASES = [
-  ["a request to a route not listed", KIND, 'export async function sneak(id) { await fetch(`/api/courses/runs/${id}/progress`, { method: "PUT" }); }', /not a route the editor may call/],
+  ["a request to a route not listed", KIND, 'export async function sneak(id) { await fetch(`/api/courses/runs/${encodeURIComponent(id)}/progress`, { method: "PUT" }); }', /not a route the editor may call/],
   ["fetch that is not a call", KIND, "export const send = fetch.call;", /a fetch that is not a call/],
   ["a request whose address is built where it cannot be read", KIND, 'export async function sneak(id) { await fetch(["/api", id].join("/")); }', /not written where it can be read/],
   ["the Firebase client imported under another name", KIND, 'import { setDoc as keep } from "firebase/firestore";', /the Firebase SDK \(firebase\/firestore\)/],
@@ -219,6 +281,27 @@ const RED_CASES = [
   ["the browser's lasting storage", KIND, 'export const keep = (words) => window.localStorage.setItem("draft", words);', /the browser's storage/],
   ["the browser's tab storage", KIND, 'export const keep = (words) => sessionStorage.setItem("draft", words);', /the browser's storage/],
   ["a server action reached", "src/lib/courses/weekEditor/outline.ts", '"use server";', /a server action reached/],
+  [
+    "a second declaration of the name a fetch reads its address from, in another function",
+    KIND,
+    'export async function sneak(id) { const url = `/api/courses/runs/${encodeURIComponent(id)}/progress`; await fetch(url, { method: "PUT" }); }\nexport function other() { const url = "/api/courses/runs/[x]/weeks/[x]/save"; return url; }',
+    /a name declared 2 times in its module/,
+  ],
+  [
+    "a filled part of an address that is not an encoded name, which could carry a / or a ? into another route",
+    KIND,
+    'export async function sneak(a, b) { await fetch(`/api/courses/runs/${a}/weeks/${b}/save`, { method: "PUT" }); }',
+    /not encodeURIComponent of a name: \$\{a\}/,
+  ],
+  ["navigator.sendBeacon", KIND, 'export const sneak = (words) => navigator.sendBeacon("/api/courses/runs/r/weeks/w01/save", words);', /navigator\.sendBeacon in/],
+  ["an XMLHttpRequest", KIND, "export const sneak = () => new XMLHttpRequest();", /an XMLHttpRequest in/],
+  ["a form with an action", KIND, 'export const Sneak = () => <form method="post" action="/api/courses/runs/r/weeks/w01/save" />;', /a form with an action in/],
+  ["a global reached by a name built in brackets", KIND, 'export const sneak = () => globalThis["fet" + "ch"]("/api/elsewhere");', /a global reached by a name built in brackets/],
+  ["a cookie", KIND, 'export const keep = (words) => { document.cookie = `draft=${words}`; };', /the browser's storage/],
+  ["the Cache API", KIND, 'export const keep = async (words) => (await caches.open("drafts")).put("/draft", new Response(words));', /the browser's storage/],
+  ["the storage manager", KIND, "export const keep = () => navigator.storage.persist();", /the browser's storage/],
+  ["a state kept on the history", KIND, 'export const keep = (words) => window.history.pushState({ words }, "");', /a state kept on the history/],
+  ["a state kept on the history by replacing", KIND, 'export const keep = (words) => history.replaceState(words, "");', /a state kept on the history/],
 ];
 
 describe("the guard's own red cases", () => {
@@ -230,6 +313,13 @@ describe("the guard's own red cases", () => {
       assert.ok(problems.some((problem) => finds.test(problem)), `${what}: ${JSON.stringify(problems)}`);
     });
   }
+  test("a module listed as marking the history that no longer does is found", () => {
+    const guard = "src/features/courses/weekEditor/backGuard.ts";
+    const text = read(guard).replace("window.history.pushState({ ...stateNow(), [OWN_ENTRY]: true }, \"\")", "undefined");
+    assert.notEqual(text, read(guard), "the red case changed the module");
+    const { problems } = findings(new Map([[abs(guard), text]]));
+    assert.ok(problems.some((problem) => /backGuard\.ts is listed as putting a mark on the history/.test(problem)), JSON.stringify(problems));
+  });
   test("a listed route no longer called is found", () => {
     const lock = "src/features/applications/weeks/edit/useWeekLock.ts";
     const text = read(lock).replace(/\/lock`/g, "/hold`");

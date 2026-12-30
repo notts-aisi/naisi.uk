@@ -30,6 +30,7 @@ import SaveNotice, { type Said } from "./SaveNotice";
 import SeeItAsTool from "./SeeItAsTool";
 import ThisWeekBox from "./ThisWeekBox";
 import WeekMenu from "./WeekMenu";
+import { useBackGuard } from "./backGuard";
 import { chooseIdOf, frameIdOf, type KindContext } from "./kinds/types";
 import { useSendSave } from "./sendSave";
 import type { ToolProps } from "./tools";
@@ -150,41 +151,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
 
-  // THE BROWSER'S BACK (a swipe, a mouse's back button) while something is typed: a move inside the site, so
-  // no warning of the browser's comes. While anything is unsaved the page keeps one entry of its own on top of
-  // the history, at its own address; Back takes that entry, the page puts it back and asks, and "Leave without
-  // saving" goes where Back would have gone. Once nothing is unsaved the entry is taken off again, so Back
-  // then leaves at the first press, as on any page.
-  const guard = useRef<"none" | "held" | "dropping">("none");
-  const unsavedNow = useRef(unsaved);
-  useEffect(() => {
-    unsavedNow.current = unsaved;
-    if (unsaved && guard.current === "none") {
-      window.history.pushState(null, "");
-      guard.current = "held";
-    } else if (!unsaved && guard.current === "held") {
-      guard.current = "dropping";
-      window.history.back();
-    }
-  }, [unsaved]);
-  useEffect(() => {
-    const onBack = () => {
-      if (guard.current === "dropping") {
-        guard.current = "none";
-        // Typed again while the entry was being taken off: it goes back on.
-        if (unsavedNow.current) {
-          window.history.pushState(null, "");
-          guard.current = "held";
-        }
-        return;
-      }
-      if (guard.current !== "held" || onPurpose.current) return;
-      window.history.pushState(null, "");
-      setLeaving({ go: () => window.history.go(-2) });
-    };
-    window.addEventListener("popstate", onBack);
-    return () => window.removeEventListener("popstate", onBack);
-  }, []);
+  // The browser's Back (a swipe, a mouse's back button) while something is typed asks the same question first.
+  useBackGuard(unsaved, onPurpose, (go) => setLeaving({ go }));
 
   /** Leave, asking first when something is not saved. */
   const leave = useCallback(
@@ -203,8 +171,9 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const backToWeeks = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!unsaved) return;
     event.preventDefault();
-    // The page's own entry on the history is replaced, so Back from Weeks comes straight back here.
-    setLeaving({ go: () => (guard.current === "held" ? router.replace(data.weeksHref) : router.push(data.weeksHref)) });
+    // Replacing the page's own entry on the history (put on while anything is unsaved, `useBackGuard`), so Back
+    // from Weeks comes straight back to the editor.
+    setLeaving({ go: () => router.replace(data.weeksHref) });
   };
 
   const save = async (confirm: string | null = null) => {
