@@ -2621,7 +2621,14 @@ Neither puts a reason on the seat. In the same transaction the person's own
 application, when it gave the place, gains `placeEnded` (how, when, who, no
 words), so `holdsAPlace` stops counting it, their page says the first
 sentence of their email in place of its choices, and a reply is refused;
-putting them back on the run (the allocate route) clears it. Putting back
+putting them back on the run (the allocate route) clears it. The person's
+own leave ("Leave the programme", `leaveRun`) writes the same mark in the
+transaction that ends their seat, with how "left" and their own account as
+who recorded it, so their page says "Your place on {course} has ended, as you
+asked." and every count of places, every second-place check on the term's
+other courses and Add somebody read a place that has ended. Every writer that
+ends a seat either ends the mark this way or is listed with why it need not
+(`tests/intake-leave-ends-the-place.test.mjs`). Putting back
 never makes a second place without an admin: when the person meanwhile
 holds a place on another intake of the term, a put-back by anybody else is
 refused in the second place's own sentence with nothing written, and an
@@ -2973,8 +2980,9 @@ transaction, `apply/replyStore.ts`; the rules are pure in `apply/replyRules.ts`)
 - Somebody who already holds an active seat in a group is refused "cannot" (nothing written). If
   Publish has told them their group the sentence says so and names the society's address, and the
   refusal carries a link to the member's own leave page (`/learn/<run>/leave`, which exists and opens for an active
-  learner seat on the run; it leaves the seat and, for a per-course term, does not close the row on
-  the run's list); if not, it says nothing of a group. That leave tells their
+  learner seat on the run; it leaves the seat and, for a per-course term, ends the place their application holds
+  in the same transaction, as recording that they left does, and leaves the row on the run's list as it is);
+  if not, it says nothing of a group. That leave tells their
   facilitators and sends its own note, which this route never does.
 - The term refuses writes while it is archived or being destroyed (`openContext`).
 
@@ -3472,8 +3480,8 @@ own page, decided by one function of how the place was reached (`apply/placeCard
 same card is read by somebody who accepted an offer (while they are coming and the place has not ended) or accepted
 an invitation (until it ends). The page also reads the caller's own learner's seat on the intake's run, by the
 session's uid, and asks it as placing does (`placingHoldOf`): a seat they left, were taken off or finished holds
-nothing, so the place has gone though their record still holds it ("Leave the programme" ends the seat and, for a
-per-course term, leaves the record as it was). No seat yet (not placed in a group) ends nothing. Once a place reached
+nothing, so the place has gone even where their record still holds it (a finished seat, or a seat left before "Leave
+the programme" ended the place on the record as well). No seat yet (not placed in a group) ends nothing. Once a place reached
 any of those ways is given back, ended or left with its seat (`placeGoneOf`), a course that is a draft or takes no
 applications (closed, not open yet, by invitation, or a closed term) answers as for anybody with no application; one
 taking applications answers as before (the card about an application), since the form would refuse their first save
