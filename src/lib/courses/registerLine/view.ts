@@ -16,8 +16,8 @@ import { lateByOf, rowsDueIn, rowsElsewhereIn, runningUids, type DueRow } from "
  *    it). A column taken the older way has none.
  *  - `lateBy`: how late, beside each Late line, rows only.
  *  - `lineNotes`: the note on each line, rows only, and only to a reader of
- *    them (`readsLineNotes`); the key is absent for anybody else. Never the
- *    note on the reader's own line.
+ *    that session's notes (`readsLineNotesAt`); the key is absent for
+ *    anybody who reads none. Never the note on the reader's own line.
  *  - `heldOnlineForAll`: when it was switched on, for a column held online
  *    for everybody; `at` null for a column not taken yet that its first save
  *    will switch on (the intake holds its sessions online, or the session is
@@ -70,7 +70,8 @@ export function registerLineExtras(input: {
   /** A course an intake names: an untaken column is of the new kind. */
   intakesCourse: boolean;
   rows: readonly (DueRow & { uid: string })[];
-  readsLineNotes: boolean;
+  /** Whether the reader reads the notes on lines of this session (`readsLineNotesAt`). */
+  readsLineNotesAt: (sessionKey: string) => boolean;
   /** Who is reading: never sent the note on their own line. */
   viewerUid: string;
   facilitatorUids: readonly string[];
@@ -84,7 +85,9 @@ export function registerLineExtras(input: {
   givenFirstName: (sessionKey: string) => string | null;
 }): RegisterLineExtras | null {
   const out: RegisterLineExtras = { shape: {}, lateBy: {}, heldOnlineForAll: {}, elsewhere: {}, running: {} };
-  if (input.readsLineNotes) {
+  // The notes, and who reads them, only to a reader of them: the keys are
+  // absent for a reader of no session's notes.
+  if (input.columns.some((column) => input.readsLineNotesAt(column.sessionKey))) {
     out.lineNotes = {};
     out.noteReaders = {};
   }
@@ -110,7 +113,8 @@ export function registerLineExtras(input: {
       if (host) away[row.uid] = { groupName: host.groupName, dateKey: host.dateKey, went: host.went };
     }
     if (Object.keys(away).length > 0) out.elsewhere[key] = away;
-    if (out.noteReaders) out.noteReaders[key] = { leads: [...input.leadFirstNames], given: input.givenFirstName(key) };
+    const readsHere = input.readsLineNotesAt(key);
+    if (out.noteReaders && readsHere) out.noteReaders[key] = { leads: [...input.leadFirstNames], given: input.givenFirstName(key) };
     if (register?.shape !== INTAKE_REGISTER_SHAPE && input.startsOnline(key)) out.heldOnlineForAll[key] = { at: null };
     if (!register) continue;
     const late: Record<string, LateBy> = {};
@@ -119,7 +123,7 @@ export function registerLineExtras(input: {
       if (by !== null) late[uid] = by;
     }
     if (Object.keys(late).length > 0) out.lateBy[key] = late;
-    if (out.lineNotes) {
+    if (out.lineNotes && readsHere) {
       const notes: Record<string, { text: string; at: string }> = {};
       for (const [uid, note] of Object.entries(register.lineNotes)) {
         // Never the note on the reader's own line: a reader who holds a place

@@ -96,6 +96,7 @@ import { INTAKE_REGISTER_SHAPE, LATE_BY, registerIsTaken } from "@/lib/firestore
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { firstNameOfUser, readRunLead } from "@/lib/courses/programmeLead";
 import { coverIsLive } from "@/lib/courses/registerCover/model";
+import { readsLineNotesAt } from "@/lib/courses/registerAccess";
 
 /**
  * THE ATTENDANCE REGISTER for one group: the whole grid on GET, one session's
@@ -825,7 +826,7 @@ async function lineExtrasFor(
     registerBySessionKey: ReadonlyMap<string, CourseAttendanceDoc>;
     members: RegisterMember[];
     awayHosts: ReadonlyMap<string, Array<{ weekNumber: number; groupId: string }>> | undefined;
-    readsLineNotes: boolean;
+    readsLineNotesAt: (sessionKey: string) => boolean;
     viewerUid: string;
     now: Date;
   },
@@ -889,14 +890,14 @@ async function lineExtrasFor(
   // Who reads a note on a line, beside the facilitators and the admins: the
   // course's lead, and the person given each session while it is theirs, by
   // first name. Read only for a reader of the notes.
-  const readers = input.readsLineNotes ? await noteReadersFor(db, { runId, group, registers: registerBySessionKey, now: input.now }) : null;
+  const readers = columns.some((column) => input.readsLineNotesAt(column.sessionKey)) ? await noteReadersFor(db, { runId, group, registers: registerBySessionKey, now: input.now }) : null;
   return registerLineExtras({
     columns: columns.map((column) => ({ sessionKey: column.sessionKey, weekNumber: column.weekNumber })),
     registers: registerBySessionKey,
     untaken,
     intakesCourse: intake !== null,
     rows: input.members,
-    readsLineNotes: input.readsLineNotes,
+    readsLineNotesAt: input.readsLineNotesAt,
     viewerUid: input.viewerUid,
     facilitatorUids: group.facilitatorUids,
     startsOnline: (sessionKey) => {
@@ -1274,7 +1275,7 @@ export async function GET(
   // readers alone), held online for everybody, who has a place at a later
   // session that week and who runs the session. Absent for every other
   // register, whose answer is as it was (`src/lib/courses/registerLine/view.ts`).
-  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, readsLineNotes: gated.readsLineNotes, viewerUid: actor.uid, now });
+  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, readsLineNotesAt: (sessionKey) => readsLineNotesAt(gated, sessionKey), viewerUid: actor.uid, now });
 
   const payload: AttendancePayload = {
     group: { id: group.id, name: group.name },

@@ -329,8 +329,9 @@ export type CourseAttendanceDoc = {
    * keyed by the uid of the person it is about: the words (plain text, at
    * most `ATTENDANCE_LIMITS.lineNote`), who wrote them and when. Written and
    * read by the people who take that register and lead the course: the
-   * group's facilitators, somebody given the session, the course's lead and
-   * admins (`readsLineNotes` on the register's gate). Never sent to the
+   * group's facilitators, the person given that session, the course's lead
+   * and admins (`readsLineNotesAt`, asked of the register's gate for one
+   * session). Never sent to the
    * person it is about, their group or a run's track lead by that alone.
    * Saving empty words deletes the entry. Apart from the older notes about
    * named people on purpose: those were written under the promise that the

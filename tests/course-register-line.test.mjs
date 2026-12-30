@@ -496,6 +496,32 @@ describe("9. nobody is sent the note on their own line", () => {
   });
 });
 
+describe("10. the person given a session reads and writes the notes of that session alone", () => {
+  test("given week 1, they read its notes and write one; week 2's notes they neither read nor write; a run's track lead is told who notes are for", async () => {
+    await fourMoreStates({ world, call, courseRoute }, (ms) => mock.timers.setTime(ms));
+    const W2 = `courseAttendance/${SPRING}__${TUESDAYS}__w02`;
+    at(DURING_TUESDAY);
+    assert.equal((await line("fern", { lineNote: { uid: "mo", text: "Week one words." } })).status, 200);
+    const second = await ask("fern", R.line.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w02", lineNote: { uid: "mo", text: "Week two words." } } });
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    assert.equal(read(W2).lineNotes.mo.text, "Week two words.");
+    for (const query of ["?week=1", "?week=2", ""]) {
+      const given = await ask("iris", R.register.GET, { groupId: TUESDAYS }, { query });
+      assert.equal(given.status, 200, query);
+      assert.deepEqual(Object.keys(given.body.lineNotes), ["w01"], `only the session given (${query || "no week"})`);
+      assert.equal(given.body.lineNotes.w01.mo.text, "Week one words.");
+      assert.deepEqual(Object.keys(given.body.noteReaders), ["w01"]);
+    }
+    assert.equal((await line("iris", { lineNote: { uid: "gwen", text: "Quiet tonight." } })).status, 200, "they write a note on the session given");
+    const before = JSON.stringify(read(W2));
+    const other = await ask("iris", R.line.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w02", lineNote: { uid: "mo", text: "Not mine to write." } } });
+    assert.equal(other.status, 403);
+    assert.equal(JSON.stringify(read(W2)), before, "nothing was written on another session");
+    const track = await line("rhea", { lineNote: { uid: "mo", text: "A note." } });
+    assert.deepEqual([track.status, track.body.error], [403, "Notes on lines are for the people running this session, the course’s lead and admins, so this wasn’t saved."]);
+  });
+});
+
 describe("7. a register of the older combined form", () => {
   test("is refused by the line route in one sentence, before its body is read, and nothing is written", async () => {
     const before = JSON.stringify(w.everything());

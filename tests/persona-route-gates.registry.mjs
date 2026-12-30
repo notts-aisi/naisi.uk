@@ -2966,9 +2966,10 @@ export const ROUTES = {
         "excusalStands",
         // A register of an intake's course (`shape: 2`), and only while a
         // column is one: the kind of each such column, how late beside each
-        // Late line, the notes on lines (to their readers alone, `readsLineNotes`:
-        // the group's facilitators, somebody given the session, the course's lead
-        // and admins; the key is absent for anybody else), held online for
+        // Late line, the notes on lines (to their readers alone, `readsLineNotesAt`:
+        // the group's facilitators, the person given that session for its register
+        // alone, the course's lead and admins; the key is absent for anybody
+        // else, and nobody is sent the note on their own line), held online for
         // everybody, who has a place at another session that week and whether
         // that session's register records them as having come, and who runs
         // the session. Rows only; nobody else's, and absent from the answer about

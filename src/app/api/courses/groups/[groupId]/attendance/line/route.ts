@@ -9,6 +9,7 @@ import {
   gateGroupRegister,
   isAddressableId,
   loadRegisterMembers,
+  readsLineNotesAt,
   type RegisterMember,
 } from "@/lib/courses/registerAccess";
 import { holdsGivenCover, lineMoved, presenceOnSave, saveTakesCover, sessionHasEnded, setterHow } from "@/lib/courses/registerCover/model";
@@ -77,7 +78,7 @@ import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
  * save may name are the caller's rows (`loadRegisterMembers`, under the rule
  * of who is named to whom: somebody asked to accept their group and not yet
  * accepted is a row for the course's lead and admins alone). A note on a line
- * is written by its readers alone (`readsLineNotes`). Every one of the six
+ * is written by the readers of that session's notes alone (`readsLineNotesAt`). Every one of the six
  * answers is set by everybody who takes the register, "Not here: told us
  * beforehand" included: a missed week needs nobody's approval, so the person
  * taking the register records what they were told.
@@ -249,7 +250,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
     return NextResponse.json({ error: didNotHappenLine(group.name.trim() || "This group", session.dateKey) }, { status: 409 });
   }
   const writesNote = wanted.kind === "lineNote" || (wanted.kind === "line" && wanted.note !== null);
-  if (writesNote && !gated.readsLineNotes) {
+  if (writesNote && !readsLineNotesAt(gated, session.sessionKey)) {
     return NextResponse.json({ error: LINE_REFUSAL.noteNotYours }, { status: 403 });
   }
   // A note is about the person on the line and never reaches them, so nobody
