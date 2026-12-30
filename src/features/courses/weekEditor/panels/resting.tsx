@@ -5,7 +5,8 @@ import { WeekOwnerField } from "@/features/applications/weeks/WeekOwnerField";
 import { missingOf } from "@/lib/courses/weekEditor/missing";
 import { weekMinutesWords } from "@/lib/courses/weekEditor/outline";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
-import { READY_WORDS } from "@/lib/courses/weekEditor/words/ready";
+import { OPENS_LINE, READY_WORDS } from "@/lib/courses/weekEditor/words/ready";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
 import { NO_OWNER, OWNER_LABEL } from "@/lib/courses/weeksTab/words";
 import type { ToolProps } from "../tools";
 import styles from "../weekEditor.module.css";
@@ -20,8 +21,11 @@ import own from "../ready.module.css";
  *    taken back. Not drawn when nothing is missing.
  *  - "The week’s settings": its owner, through the Weeks tab's own field and
  *    route, the answer told to the store, once the week is stored with
- *    something in it (the route needs its page). When the week opens is not drawn
- *    yet: there is no one function for it to read (see `OPENS_LINE`).
+ *    something in it (the route needs its page); and when it opens to the
+ *    people with a place ("Opens"), asked of the one function for when a week
+ *    opens (`weekOpensTo`) with the week as the store holds it now, for a
+ *    participant on a course of a per-course term (the editor opens only on
+ *    such a course), so marking it ready, or not, says so at once.
  *  - The week's minutes in all, added up from the sections, and how to
  *    choose something.
  */
@@ -45,6 +49,10 @@ export default function RestingPanel({ data, blocks, unsaved, facts, owner, owne
         </PanelPart>
       )}
       <PanelPart title={READY_WORDS.weeksSettings}>
+        <div className={own.setting}>
+          <span className={own.settingLabel}>{READY_WORDS.opens}</span>
+          <span>{weekOpensTo(facts, "participant", true) ? OPENS_LINE.ready : OPENS_LINE.notReady}</span>
+        </div>
         {owners.length > 0 && hasPage ? (
           <WeekOwnerField runId={runId} weekId={weekId} owners={owners} value={owner?.uid ?? owners[0].uid} onChosen={(ownerUid) => setFacts({ ownerUid })} />
         ) : (

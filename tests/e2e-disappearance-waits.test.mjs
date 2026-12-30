@@ -66,6 +66,18 @@ const TOAST_AFTER_ITS_ANSWER =
 /** Waits picked out by fixed words, and why each cannot end before the write its step depends on has landed. `wait` is the waited-on expression as written. */
 const ALLOWED = [
   {
+    file: "tests/e2e-emulators/editor.spec.mjs",
+    wait: "view",
+    count: 3,
+    reason: "See it as's view of the week as typed, named for the week, which no press changes: it goes only when Back to editing or the browser's Back closes it (once with nothing typed, once with something typed, once by Back to editing), and nothing is written for it to wait on (the step then reads that the week stored is unchanged).",
+  },
+  {
+    file: "tests/e2e-emulators/editor.spec.mjs",
+    wait: 'page.getByText("Not saved yet", { exact: true })',
+    count: 1,
+    reason: "The editor's own line while what is typed differs from the week as stored; it goes when the title is typed back to the stored one, which writes nothing, so there is no write for it to end before.",
+  },
+  {
     file: "tests/e2e-emulators/waiting.spec.mjs",
     wait: "admin.getByText(BLOCK_HEADING)",
     count: 2,

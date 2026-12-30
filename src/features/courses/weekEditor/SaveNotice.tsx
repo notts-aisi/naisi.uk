@@ -5,8 +5,9 @@ import { CalmNotice } from "@/components/ui/EditorParts";
 import TellDialog from "@/features/applications/weeks/edit/TellDialog";
 import { PANEL_WORDS, TELL_PAGE } from "@/lib/courses/weekEdit/pageWords";
 import type { WeekEditorData } from "@/lib/courses/weekEditor/pageData";
-import type { SaveOutcome } from "@/lib/courses/weekEditor/store";
+import type { SaveOutcome, WeekFacts } from "@/lib/courses/weekEditor/store";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
+import { weekOpensTo } from "@/lib/courses/weekOpens";
 import TestCopyLine from "./TestCopyLine";
 
 /**
@@ -17,13 +18,20 @@ import TestCopyLine from "./TestCopyLine";
  * test copy of the site only, the one staff line about where weeks are
  * finished (`TestCopyLine`).
  *
- * TELLING PEOPLE IS ALWAYS ASKED, NEVER DONE: after a Save of a published
- * week, and only while nothing has been typed since, the notice reads
- * "Saved. Tell people about it?" with "Tell people about it", which opens the
- * Weeks tab's own dialog (`TellDialog`, Nobody to start, its preview and its
- * send through the `tell` route, which tells only about the newest save of a
- * published week). No dialog opens by itself, and a Save of a week nobody
- * reads yet offers nothing.
+ * TELLING PEOPLE IS ALWAYS ASKED, NEVER DONE: after a Save of a week the
+ * people with a place can open, and only while nothing has been typed since,
+ * the notice reads "Saved. Tell people about it?" with "Tell people about
+ * it", which opens the Weeks tab's own dialog (`TellDialog`, Nobody to start,
+ * its preview and its send through the `tell` route, which tells only about
+ * the newest save of a week they can open). No dialog opens by itself, and a
+ * Save of a week nobody with a place can open yet offers nothing: a draft, or
+ * on these courses a published week not marked ready. It asks two things: the
+ * Save's own `live` (the week was published when it was saved), and the one
+ * function (`weekOpensTo`) of the week as the page holds it now (`facts`, a
+ * press of Mark as ready or Not ready since included). So marking a published
+ * week ready offers its newest Save at once, taking Ready back takes the offer
+ * away, and a Save of a draft offers nothing even once the week is marked
+ * ready (which publishes it): nobody could have seen that Save.
  */
 
 /** What the page has to say about a Save: its answer, or what stopped it being sent. */
@@ -76,25 +84,45 @@ export function noticeOfSaid(said: Said): Notice | null {
   return { words: said.problems[0] ?? "", lines: said.problems.slice(1), tone: "warn", reopen: false };
 }
 
-/** The save the page may offer to tell people about: a Save of a published week, with nothing typed since; else null. */
-export function tellableSaveOf(said: Said | null, unsaved: boolean): string | null {
-  if (unsaved || said?.kind !== "outcome" || said.outcome.kind !== "saved" || !said.outcome.live) return null;
+/**
+ * The save the page may offer to tell people about: the newest Save, with
+ * nothing typed since, of a week the people with a place can open now (the
+ * one function, for a participant on a course of a per-course term, which is
+ * the only kind the editor opens); else null.
+ */
+export function tellableSaveOf(said: Said | null, unsaved: boolean, facts: Pick<WeekFacts, "published" | "ready">): string | null {
+  if (unsaved || said?.kind !== "outcome" || said.outcome.kind !== "saved") return null;
+  // Published when it was saved (the Save's own `live`), and open to them now.
+  if (!(said.outcome.live && weekOpensTo(facts, "participant", true))) return null;
   return said.outcome.saveId;
 }
 
 /**
  * Props: `data` (the page's), `said` (the Save's answer, or the problems that
  * stopped it), `unsaved` (something has been typed since: an offer about the
- * Save just made no longer holds), `reopen()` (read the week again, asking
- * first when something is unsaved).
+ * Save just made no longer holds), `facts` (where the week stands now, as the
+ * page's store holds it: published and marked ready), `reopen()` (read the
+ * week again, asking first when something is unsaved).
  */
-export default function SaveNotice({ data, said, unsaved, reopen }: { data: WeekEditorData; said: Said | null; unsaved: boolean; reopen: () => void }) {
+export default function SaveNotice({
+  data,
+  said,
+  unsaved,
+  facts,
+  reopen,
+}: {
+  data: WeekEditorData;
+  said: Said | null;
+  unsaved: boolean;
+  facts: Pick<WeekFacts, "published" | "ready">;
+  reopen: () => void;
+}) {
   const { runId, weekId } = data;
   const [telling, setTelling] = useState<string | null>(null);
   // The saves people were told about in this sitting: the offer is not made again for one of them.
   const [told, setTold] = useState<readonly string[]>([]);
   const notice = said ? noticeOfSaid(said) : null;
-  const tellable = tellableSaveOf(said, unsaved);
+  const tellable = tellableSaveOf(said, unsaved, facts);
   const offer = tellable !== null && !told.includes(tellable) ? tellable : null;
   return (
     <>

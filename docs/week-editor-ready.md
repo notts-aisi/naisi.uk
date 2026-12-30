@@ -45,9 +45,24 @@ week with things missing.
 The panel at rest draws the week's owner through the Weeks tab's own field
 (`WeekOwnerField`, with `onChosen`), so the route's answer is told to the page
 and nothing is read again. Until the week is stored with something in it the
-owner is shown, not offered: the owner's route needs the week's page. When the week opens is not drawn yet: its line
-(`OPENS_LINE` in `words/ready.ts`) is drawn only beside the one function that
-says when a week opens, which this page does not have.
+owner is shown, not offered: the owner's route needs the week's page.
+
+"Opens" says when the week opens to everybody with a place (`OPENS_LINE` in
+`words/ready.ts`), asked of the one function for when a week opens
+(`weekOpensTo` in `src/lib/courses/weekOpens.ts`) with the week as the page's
+store holds it now, for a participant on a course of a per-course term (the
+only kind the editor opens). Marking the week ready, or taking it back, says so
+at once. The editor has no rule of its own for it.
+
+Beside "Mark as ready", while the week is not marked ready and has a page with
+something in it (one function, `readySendsEmailShown`, which the Weeks tab's
+week page asks too), the Weeks tab's own staff line when marking it ready would
+send the week's email to groups whose session is in the email's window
+(`readySendsEmailWords`), of the groups the page's server half read as it
+opened with the Weeks tab's own read (`groupsEmailedOnReady`, into
+`data.readyEmails`). The question before "Not ready" ("…they can't open it
+until it's marked ready again.") is the one function's answer on these
+courses.
 
 ## The week's menu
 
@@ -62,11 +77,17 @@ says when a week opens, which this page does not have.
 
 ## Telling people after a Save
 
-`SaveNotice.tsx`. After a Save of a published week, and only while nothing is
-typed since, the notice reads "Saved. Tell people about it?" with "Tell people
-about it", which opens the Weeks tab's own `TellDialog` (Nobody to start).
-Nothing opens by itself, and a Save of a week nobody reads offers nothing. The
-dialog and the `tell` route are unchanged.
+`SaveNotice.tsx`. After a Save of a week the people with a place can open, and
+only while nothing is typed since, the notice reads "Saved. Tell people about
+it?" with "Tell people about it", which opens the Weeks tab's own `TellDialog`
+(Nobody to start). It asks two things: the Save's own `live` (the week was
+published when it was saved), and the one function's answer (`weekOpensTo`) of
+the week as the page's store holds it now (a press of Mark as ready or Not
+ready since included). A Save of a published week not marked ready offers
+nothing until the week is marked ready, which offers that Save at once; a Save
+of a draft offers nothing, even once the week is marked ready (which publishes
+it), since nobody could have seen it. Nothing opens by itself. The dialog, the
+`tell` route and the Save's `live` are unchanged.
 
 A Save refused by the gate's bare "Forbidden" says the page's own sentence;
 any other refusal of who is asking (a view-as session started in another tab)

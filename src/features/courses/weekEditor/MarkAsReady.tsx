@@ -5,6 +5,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { missingOf, peopleWithWorkOf, readyPressOf } from "@/lib/courses/weekEditor/missing";
 import { READY_WORDS } from "@/lib/courses/weekEditor/words/ready";
+import { readySendsEmailShown, readySendsEmailWords } from "@/lib/courses/weeksTab/words";
 import type { ToolProps } from "./tools";
 import styles from "./ready.module.css";
 
@@ -19,15 +20,29 @@ import styles from "./ready.module.css";
  * dialog, saying how many at least (counted, never named). The route's
  * answer is told to the store (`setFacts`), so the top bar says it at once;
  * a refusal is said in the route's own words.
+ *
+ * Beside it, while the week is not marked ready and has a page with something
+ * in it, the Weeks tab's own staff line when marking it ready would send the
+ * week's email to groups whose session is in the email's window
+ * (`readySendsEmailWords`, of the groups the server read as the page opened,
+ * `data.readyEmails`), shown when that tab shows it beside its Mark ready:
+ * both ask the one function (`readySendsEmailShown`).
  */
 export default function MarkAsReady({ data, blocks, unsaved, readOnly, facts, setFacts }: ToolProps) {
   const { runId, weekId, weekNumber } = data;
   const whyId = useId();
+  const emailsId = useId();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const press = readyPressOf({ ready: facts.ready, empty: blocks.length === 0, missing: missingOf(blocks), unsaved, readOnly, busy });
   const people = peopleWithWorkOf(data.counts);
+  // Whether the week has a page with something in it, as stored when the page opened or saved since (with nothing
+  // typed since a Save, the page's blocks are the stored ones); the editor opens only on a course of a per-course term.
+  const somethingStored = data.stored.blocks.length > 0 || (!unsaved && blocks.length > 0);
+  const stands = { hasPage: somethingStored, empty: !somethingStored, ready: facts.ready };
+  const emails = readySendsEmailShown(stands, true, data.readyEmails) ? readySendsEmailWords(weekNumber, data.readyEmails) : null;
+  const described = [press.why ? whyId : null, emails ? emailsId : null].filter(Boolean).join(" ");
 
   async function send(ready: boolean) {
     setBusy(true);
@@ -64,12 +79,17 @@ export default function MarkAsReady({ data, blocks, unsaved, readOnly, facts, se
 
   return (
     <span className={styles.ready}>
-      <HydratedUiButton size="md" variant="secondary" disabled={!press.on} aria-describedby={press.why ? whyId : undefined} onClick={pressed}>
+      <HydratedUiButton size="md" variant="secondary" disabled={!press.on} aria-describedby={described || undefined} onClick={pressed}>
         {press.label}
       </HydratedUiButton>
       {press.why && (
         <span id={whyId} className={styles.why}>
           {press.why}
+        </span>
+      )}
+      {emails && (
+        <span id={emailsId} className={styles.why}>
+          {emails}
         </span>
       )}
       {problem && (

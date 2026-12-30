@@ -13,6 +13,7 @@ import type { WeekEditorData } from "@/lib/courses/weekEditor/pageData";
 import { editWeekPath } from "@/lib/courses/weekEditor/paths";
 import { publicPageDrawsWeeksOf } from "@/lib/courses/weekEditor/publicMarks";
 import { isTestCopy } from "@/lib/courses/weekEditor/testCopy";
+import { groupsEmailedOnReady } from "@/lib/courses/weekEmails/onReady";
 import { weekIsReady } from "@/lib/courses/weekReady";
 import { weekOwnersOf } from "@/lib/courses/weeksTab/load";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
@@ -89,13 +90,15 @@ export async function openWeekEditor(runId: string, weekId: string): Promise<Ope
 
   const { run, week, weekNumber, exists } = loaded;
   const blocks = isBlockWeek(week) ? week.blocks : [];
-  const [courseSnap, lockSnap, work, owners] = await Promise.all([
+  const [courseSnap, lockSnap, work, owners, readyEmails] = await Promise.all([
     run.courseId ? db.collection("courses").doc(run.courseId).get() : Promise.resolve(null),
     weekLockRef(db, runId, weekId).get(),
     // What people have done with each block, read as the editor's own read reads it: counts only.
     readWeekWork(db, runId, weekId, blocks),
     // Who the week's owner can be, named as the Weeks tab's Owner list names them to this reader.
     weekOwnersOf(db, run, actor),
+    // The groups marking it ready would email at the next check, as the Weeks tab's week page reads them beside its Mark ready.
+    groupsEmailedOnReady(db, run, weekNumber, new Date()),
   ]);
   const course = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null;
   const lock = await lockStateFor(db, readHold(lockSnap), actor.uid, weekNumber, new Date());
@@ -123,6 +126,7 @@ export async function openWeekEditor(runId: string, weekId: string): Promise<Ope
     limits: { weekTitle: COURSE_FIELD_LIMITS.weekTitle, sectionTitle: WEEK_BLOCK_LIMITS.partTitle },
     dayBeforeTime: loaded.dayBeforeTime,
     testCopy: isTestCopy(process.env),
+    readyEmails,
   };
   return { db, actor, loaded, data };
 }

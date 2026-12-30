@@ -1,4 +1,4 @@
-import type { SeeAsRole } from "./roles";
+import { readsAsAGroup, type SeeAsPage, type SeeAsRole } from "./roles";
 
 /**
  * THE WORDS OF "SEE IT AS". The line across the top ("You're seeing this as
@@ -57,6 +57,20 @@ export const CO_FACILITATOR_LINE =
  * facilitators are named, as everybody in the group reads them. Staff only.
  */
 export const FACILITATOR_HOME_LINE = "The names and work of the people taking part aren’t shown when you see the course as a facilitator.";
+
+/**
+ * The staff lines under the reader's line, for `role` on `page` of a run
+ * with `groupCount` live groups: a co-facilitator's, the facilitator's on the
+ * course home, and a course with no groups yet for a reader in a group.
+ */
+export function seeAsStaffLines(role: SeeAsRole, page: SeeAsPage, groupCount: number): string[] {
+  return [
+    ...(role === "co-facilitator" ? [CO_FACILITATOR_LINE] : []),
+    // The course home draws a facilitator's group with nobody in it.
+    ...(role === "facilitator" && page.kind === "home" ? [FACILITATOR_HOME_LINE] : []),
+    ...(readsAsAGroup(role) && groupCount === 0 ? [NO_GROUPS_YET_LINE] : []),
+  ];
+}
 
 /** The course home, among the bar's pages. Staff only. */
 export const COURSE_HOME = "Course home";

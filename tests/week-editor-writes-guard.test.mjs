@@ -36,7 +36,9 @@
  *  4. THE BROWSER'S STORAGE: `localStorage`, `sessionStorage`, `indexedDB`,
  *     `document.cookie`, the Cache API (`caches`), `navigator.storage`, and a
  *     state handed to the history (`pushState` or `replaceState` with
- *     anything but `null`). Nothing typed is kept anywhere but the page.
+ *     anything but `null`). Nothing typed is kept anywhere but the page. The
+ *     one module allowed storage (`STORAGE_KEEPS`, held both ways) keeps
+ *     whether a banner was closed, never a word typed.
  *  5. A SERVER ACTION: `"use server"` anywhere the page reaches.
  *
  * And the frame: `AppShell`'s list of pages that draw their own frame holds
@@ -79,6 +81,8 @@ const ROUTES = {
     "who could be told about the Save just made, read when the person presses Tell people about it after a Save of a published week (the Weeks tab's own TellDialog); a read, nothing sent",
   "/api/courses/runs/[x]/weeks/[x]/tell":
     "telling people about the Save just made, only when the person chooses who in the Weeks tab's own TellDialog (Nobody to start): the one way the page emails anybody, never by itself",
+  "/api/courses/runs/[x]/weeks/[x]/see-as":
+    "See it as, in the top bar (SeeItAsTool): the week as typed, sent when the person presses See it as or chooses another reader or group in its view, and drawn as that reader would see it; a read that writes nothing and keeps nothing of what was sent",
 };
 
 /** Packages no module in the browser may import, under any name: the Firebase client and the Admin SDK. */
@@ -98,6 +102,15 @@ const HISTORY_MARKS = {
     "the kit's dialog, open: an entry of its own so Back closes it, holding the history's state as it was and the numbers of the overlays open",
   "src/features/courses/weekEditor/backGuard.ts":
     "the editor's own entry while something is unsaved, so Back asks first: the history's state as it was and one mark that it is the editor's",
+};
+/**
+ * The modules the page reaches that keep something in the browser's storage,
+ * never anything typed, each with why. Held both ways: a listed module the
+ * page no longer reaches, or that no longer keeps anything, fails.
+ */
+const STORAGE_KEEPS = {
+  "src/features/courses/PacingBanner.tsx":
+    "the member's week page's banner that says the reader is looking ahead, drawn in See it as's view of the week as typed: whether the reader closed it, kept for the tab; it holds no word anybody typed",
 };
 /** Every other way a page sends something, and a global reached by a name built in brackets. */
 const OTHER_SENDS = [
@@ -223,6 +236,7 @@ function findings(overrides = new Map()) {
   const problems = [...half.unresolved.map((line) => `cannot resolve ${line}`), ...half.unread.map((line) => `cannot read ${line}`)];
   const called = new Set();
   const marking = new Set();
+  const keeping = new Set();
   for (const [specifier, chain] of half.packages) {
     if (SENDING_PACKAGES.test(specifier)) problems.push(`the Firebase SDK (${specifier}): ${chainWords(chain)}`);
   }
@@ -232,7 +246,10 @@ function findings(overrides = new Map()) {
     const source = half.sources.get(file) ?? "";
     if (barred.has(file)) problems.push(`${barred.get(file)}: ${chainWords(chain)}`);
     const code = stripComments(source);
-    if (STORAGE.test(code)) problems.push(`the browser's storage in ${repoPath(file)}`);
+    if (STORAGE.test(code)) {
+      if (Object.hasOwn(STORAGE_KEEPS, repoPath(file))) keeping.add(repoPath(file));
+      else problems.push(`the browser's storage in ${repoPath(file)}`);
+    }
     if (HISTORY_STATE.test(code)) {
       if (Object.hasOwn(HISTORY_MARKS, repoPath(file))) marking.add(repoPath(file));
       else problems.push(`a state kept on the history in ${repoPath(file)}`);
@@ -249,6 +266,9 @@ function findings(overrides = new Map()) {
   }
   for (const file of Object.keys(HISTORY_MARKS)) {
     if (!marking.has(file)) problems.push(`${file} is listed as putting a mark on the history, and the page no longer reaches it doing so`);
+  }
+  for (const file of Object.keys(STORAGE_KEEPS)) {
+    if (!keeping.has(file)) problems.push(`${file} is listed as keeping something in the browser's storage, and the page no longer reaches it doing so`);
   }
   return { problems, called, half };
 }
@@ -351,6 +371,23 @@ describe("the guard's own red cases", () => {
     assert.notEqual(text, read(ready), "the red case changed the module");
     const { problems } = findings(new Map([[abs(ready), text]]));
     assert.ok(problems.some((problem) => /MarkAsReady\.tsx: a request to \/api\/courses\/runs\/\[x\]\/weeks\/\[x\]\/progress, which is not a route/.test(problem)), JSON.stringify(problems));
+  });
+  test("the See it as press calling a route not listed is found", () => {
+    const tool = "src/features/courses/weekEditor/SeeItAsTool.tsx";
+    const text = read(tool).replace("/see-as`, {", "/see-it`, {");
+    assert.notEqual(text, read(tool), "the red case changed the module");
+    const { problems } = findings(new Map([[abs(tool), text]]));
+    assert.ok(problems.some((problem) => /SeeItAsTool\.tsx: a request to \/api\/courses\/runs\/\[x\]\/weeks\/\[x\]\/see-it, which is not a route/.test(problem)), JSON.stringify(problems));
+  });
+  test("the browser's storage in a module of See it as's view other than the one listed is found, and the listed one no longer keeping anything is found", () => {
+    const view = "src/features/courses/seeItAs/SeeAsTypedWeek.tsx";
+    const banner = "src/features/courses/PacingBanner.tsx";
+    const kept = findings(new Map([[abs(view), `${read(view)}\nexport const keep = (words: string) => sessionStorage.setItem("typed", words);\n`]])).problems;
+    assert.ok(kept.some((problem) => /the browser's storage in src\/features\/courses\/seeItAs\/SeeAsTypedWeek\.tsx/.test(problem)), JSON.stringify(kept));
+    const text = read(banner).replace(/window\.sessionStorage/g, "window.noStorage");
+    assert.notEqual(text, read(banner), "the red case changed the module");
+    const gone = findings(new Map([[abs(banner), text]])).problems;
+    assert.ok(gone.some((problem) => /PacingBanner\.tsx is listed as keeping something/.test(problem)), JSON.stringify(gone));
   });
   test("a module listed as marking the history that no longer does is found", () => {
     const guard = "src/features/courses/weekEditor/backGuard.ts";

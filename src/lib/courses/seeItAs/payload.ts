@@ -1,21 +1,19 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import {
-  NO_OWN_WORK,
   beforeGroupsPayloadOf,
   openToParticipants,
   shutWeeksEmptied,
   placeNoGroupPayloadOf,
   groupCardsFor,
   groupWithNoFacts,
-  thisWeekCourseOf,
-  weekEntryFacts,
   weekIndexOf,
   weekScheduleOf,
   type OverviewPayload,
 } from "@/app/api/courses/runs/[runId]/overview/route";
+import { NO_OWN_WORK, thisWeekCourseOf, weekEntryFacts } from "@/lib/courses/overviewWeek";
 import { readRunExplainers } from "@/lib/courses/explainers/readers";
-import { resolveGroupCalendar, resolveGroupCalendars, resolveWeekDocs, type GroupCalendar } from "@/lib/courses/groupResolve";
+import { resolveGroupCalendar, resolveGroupCalendars, resolveWeekDocs, type GroupCalendar, type ResolvedWeekEntry } from "@/lib/courses/groupResolve";
 import type { OwnPicks } from "@/lib/courses/packsAndCases/readers";
 import { resolveSessions, type ResolvedSession } from "@/lib/courses/sessions";
 import { workCloseOf, workClosesAt } from "@/lib/courses/weekWork/closes";
@@ -24,7 +22,7 @@ import { weekWorkState, weekWorkWire, type WeekWorkWire } from "@/lib/courses/we
 import { NO_GROUP, weekDueOf, type SessionSource } from "@/lib/courses/weekWork/sessionDue";
 import type { CourseExplainerDoc } from "@/lib/firestore/courseExplainers";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
-import { normalizeCourseWeek, weekDocId } from "@/lib/firestore/courses";
+import { normalizeCourseWeek, weekDocId, type CourseWeekDoc } from "@/lib/firestore/courses";
 import type { SeeAsPlace } from "./reader";
 import type { SeeAsRole } from "./roles";
 import type { SeeAsRun } from "./run";
@@ -58,7 +56,23 @@ import type { SeeAsRun } from "./run";
  * participant and facilitator with nothing done, and a holder before groups
  * go out, this deep-equals the route's own answer but for the fields that
  * name them or their place.
+ *
+ * A WEEK AS TYPED (`typed`): the week editor's "See it as" hands the run's
+ * week as its page holds it, saved or not (the week as stored, with the title
+ * and blocks typed laid over it). It is put in the place of the run's own
+ * week, and every other week is read as it is stored. A group with its own
+ * copy of that week reads the copy, which the typing never reaches, so for
+ * its reader nothing changes. With none handed, nothing changes.
  */
+
+/** The weeks as the reader reads them, with the week as typed in the place of the same week: the run's own; none where their group has its own copy. */
+function withTyped(entries: ResolvedWeekEntry[], typed: CourseWeekDoc | null): ResolvedWeekEntry[] {
+  if (!typed) return entries;
+  if (entries.some((entry) => entry.week.id === typed.id && entry.source === "group")) return entries;
+  const laid: ResolvedWeekEntry[] = [...entries.filter((entry) => entry.week.id !== typed.id), { source: "run", week: typed }];
+  // In the order the weeks are read in (`resolveWeekDocs`: by id).
+  return laid.sort((a, b) => (a.week.id < b.week.id ? -1 : a.week.id > b.week.id ? 1 : 0));
+}
 
 /** No pack picked or given, no case, no ready mark. */
 const NOTHING_PICKED: OwnPicks = { packs: {}, cases: {}, ready: [] };
@@ -76,6 +90,7 @@ export async function seeAsPayload(
   group: CourseGroupDoc | null,
   place: SeeAsPlace | null,
   now: Date = new Date(),
+  typed: CourseWeekDoc | null = null,
 ): Promise<OverviewPayload | null> {
   const { run } = seeAs;
   const thisWeekCourse = thisWeekCourseOf(seeAs.courseDoc);
@@ -84,7 +99,7 @@ export async function seeAsPayload(
     if (!place) return null;
     if (place.kind === "no-group") {
       // A course of a per-course term: every week of the run as somebody with a place and no group reads it.
-      const weekEntries = await resolveWeekDocs(db, run.id, null);
+      const weekEntries = withTyped(await resolveWeekDocs(db, run.id, null), typed);
       // The door opens only on a course of a per-course term, whose weeks never close for work (`workCloseOf`).
       const close = workCloseOf(run, seeAs.groups, true);
       // Where each week written as blocks stands for somebody with no group: no session, nothing late.
@@ -113,7 +128,8 @@ export async function seeAsPayload(
       });
     }
     const weekSnap = await db.collection("courseRuns").doc(run.id).collection("weeks").doc(weekDocId(1)).get();
-    const week = weekSnap.exists ? normalizeCourseWeek(weekSnap.id, weekSnap.data() ?? {}) : null;
+    const stored = weekSnap.exists ? normalizeCourseWeek(weekSnap.id, weekSnap.data() ?? {}) : null;
+    const week = typed && typed.id === weekDocId(1) ? typed : stored;
     // Where week 1 stands for somebody with no group: no session, nothing late, open until the programme closes.
     const weekWork: WeekWorkWire | null =
       week && Array.isArray(week.blocks)
@@ -152,7 +168,7 @@ export async function seeAsPayload(
   const calendar = own.calendar;
 
   const [weekEntries, explainers] = await Promise.all([
-    resolveWeekDocs(db, run.id, ownGroup?.id ?? null),
+    resolveWeekDocs(db, run.id, ownGroup?.id ?? null).then((entries) => withTyped(entries, typed)),
     ownGroup
       ? readRunExplainers(db, run.id).catch(() => [] as CourseExplainerDoc[])
       : Promise.resolve([] as CourseExplainerDoc[]),

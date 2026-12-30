@@ -4333,6 +4333,16 @@ export const ROUTES = {
         "decided before anything of the run is read (only the forms, for whether the caller leads the programme that names it): every other session is forbidden, and the admin meets the week address check, which an id that is not w01 to w60 fails.",
     },
   },
+  "/api/courses/runs/[runId]/weeks/[weekId]/see-as": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "View-as is refused first, then the session, then the gate: seeing a week as typed in the week editor, as one of See it as's readers, is for admins and the lead of the programme or intake that names the run, " +
+        "decided before the body or anything of the run is read (only the forms, for whether the caller leads it): every other session is forbidden, and the admin meets the week address check, which an id that is not w01 to w60 fails. " +
+        "Only then is the course asked whether an intake of a per-course term names it (only the forms again), and a course no intake names, the older combined form's included, is refused with the gate's own 403 before the body is read; the made-up week id stops the admin before that question here. " +
+        "It writes nothing. No persona gets a 2xx in either pass (here the admin is stopped at the week's address, and in the second pass the world's run is a combined form's, refused before the body), so it carries no fields list: what it answers is in its own suite.",
+    },
+  },
   "/api/courses/runs/[runId]/weeks/[weekId]/save": {
     PUT: {
       expect: adminOnly(400),
@@ -9370,6 +9380,15 @@ export const REAL_ROUTES = {
   "/api/courses/runs/[runId]/weeks/[weekId]/tell": {
     GET: leadOrAdmin("Previewing a notice about a change to a week", c(400, "Admitted, then no save is named, so there is nothing to preview.")),
     POST: leadOrAdmin("Telling people about a change to a week", c(400, "Admitted, then the empty body names no save, and nothing is sent.")),
+  },
+  "/api/courses/runs/[runId]/weeks/[weekId]/see-as": {
+    POST: leadOrAdmin(
+      "Seeing a week as typed in the week editor, as one of See it as's readers",
+      c(
+        403,
+        "Admitted, then the course is asked whether an intake of a per-course term names it: the world's run is named by a section of a combined form, which is no intake, so it is refused in the gate's own word before the body is read, and nothing is read or written. The answers on an intake's course are executed by tests/week-editor-see-it-as.test.mjs.",
+      ),
+    ),
   },
   "/api/courses/runs/[runId]/weeks/[weekId]/save": {
     PUT: leadOrAdmin(
