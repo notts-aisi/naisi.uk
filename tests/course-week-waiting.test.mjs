@@ -452,7 +452,10 @@ describe("4. the guard: every reader of a week's progress asks the one decision"
     assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /taskWaitsOn\(counting, waiting, state\)/);
     assert.match(read("features", "courses", "weekBlocks", "BlockWeek.tsx"), /const counting = neededNow\(needs\);/);
     assert.match(read("features", "courses", "weekly", "ThisWeekCardView.tsx"), /handedTaskWaitsOn\(task, ticks\.isDone\)/);
-    assert.match(read("app", "api", "courses", "runs", "[runId]", "overview", "route.ts"), /waitingPartsIn\(needs, waiting\)/);
+    // CHANGED ON PURPOSE: This week's rows moved, word for word, out of the overview route into the module it builds
+    // each week by (as "See it as" does); the route asks it.
+    assert.match(read("lib", "courses", "overviewWeek.ts"), /waitingPartsIn\(needs, waiting\)/);
+    assert.match(read("app", "api", "courses", "runs", "[runId]", "overview", "route.ts"), /import \{[^}]*\bweekEntryFacts\b[^}]*\} from "@\/lib\/courses\/overviewWeek";/);
     // No file in the tree names a count that leaves a waiting task out.
     for (const file of walkSource(SRC)) assert.doesNotMatch(readFileSync(file, "utf8"), /\bcount(Handed)?Tasks\(/, file);
   });
