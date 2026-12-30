@@ -271,6 +271,12 @@ const USERS = new Map([
       "tables of hostile answers, with their stylesheets stubbed",
   ],
   [
+    "week-editor-sections-and-readings.test.mjs",
+    "besides the Weeks tab world's loader, it loads the week editor's panel and the section, reading and reflection " +
+      "kinds (.tsx) on their own with React's hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link, the browser's " +
+      "database and every stylesheet stood in, so each form is pressed and typed into over the page's own store",
+  ],
+  [
     "answers-question-maths.test.mjs",
     "runs the question maths module, a .ts module that imports KaTeX for real, and renders QuestionText, a .tsx " +
       "component, with the server-only marker stubbed",
