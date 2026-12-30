@@ -330,6 +330,11 @@ const USERS = new Map([
       "hub's whole reach, which the shared loader compiles to one file a module",
   ],
   [
+    "certificate-needs-one-function.test.mjs",
+    "runs the words of a certificate's rule and the course page's Apply view, .ts modules, renders the Apply block, a .tsx " +
+      "component, with its stylesheets and Next's link stubbed, and runs the one function that says what a certificate needs",
+  ],
+  [
     "ai-survey-totals.test.mjs",
     "runs the AI at Nottingham survey's totals as a plain function, a .ts module, to hold what each count and each " +
       "share is out of",

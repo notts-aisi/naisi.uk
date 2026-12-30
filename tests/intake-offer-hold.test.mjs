@@ -198,19 +198,19 @@ const addRoute = await formRoute("programmes", "[programmeId]", "people", "add")
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
 
 for (const [uid, name] of [["cora", "Cora Hale"]]) CAST[uid] = CAST[uid] ?? session(uid, "member", false, name);
-const NAMES = { bea: "Bea Lindqvist", ines: "Ines Carvalho" };
+const NAMES = { bea: "Bea Thornfield", ines: "Ines Marlowe" };
 const P = (extra = {}) => ({ roundId: TERM, programmeId: INTAKE, ...extra });
 const sentApp = (uid) => ({
   termId: TERM, intakeId: INTAKE, uid, courseId: null, email: `${uid}-hold@example.com`, displayName: NAMES[uid], via: "form",
-  stage: "sent", answers: { [OWN_A]: { explain: "something" } }, sharedSnapshot: null, sentAt: new Date("2027-01-13T10:00:00Z"),
-  afterDeadline: false, createdAt: new Date("2027-01-12T10:00:00Z"), updatedAt: new Date("2027-01-13T10:00:00Z"),
+  stage: "sent", answers: { [OWN_A]: { explain: "something" } }, sharedSnapshot: null, sentAt: new Date("2027-01-14T09:40:00Z"),
+  afterDeadline: false, createdAt: new Date("2027-01-11T09:40:00Z"), updatedAt: new Date("2027-01-14T09:40:00Z"),
 });
 const seed = () => {
   const base = applySeed();
   for (const uid of Object.keys(NAMES)) base[appPath(uid)] = sentApp(uid);
   base[settingsPath(INTAKE)] = {
     termId: TERM, intakeId: INTAKE, reviewMode: "everyone", reviewsNeeded: 1, batches: [], questionsLockedAt: null, outcomeWording: {},
-    emailTests: Object.fromEntries(["accept", "not-this-time"].map((kind) => [kind, { byUid: "zach", at: new Date(), wording: testLib.outcomeWordingFingerprint(kind, { outcomeWording: {} }) }])),
+    emailTests: Object.fromEntries(["accept", "not-this-time"].map((kind) => [kind, { byUid: "tess", at: new Date(), wording: testLib.outcomeWordingFingerprint(kind, { outcomeWording: {} }) }])),
   };
   base["users/cora"] = userDoc(CAST.cora);
   base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
