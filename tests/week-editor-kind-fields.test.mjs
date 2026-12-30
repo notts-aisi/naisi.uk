@@ -599,7 +599,7 @@ describe("what each formed kind's forms draw is what its FIELDS says", () => {
     assert.deepEqual(await seen("writtenAnswer"), { page: ["guidance", "prompt"], panel: ["boxes", "due", "minutes", "words"], switch: null });
   });
 
-  test("and for the outcomes, In the session and Go further: words typed on the page; minutes and Go further's pieces in the panel", async () => {
+  test("and for the outcomes, In the session and Go further: words typed on the page; minutes, In the session's two switches and Go further's pieces in the panel", async () => {
     const kinds = await formedKinds();
     const seen = async (type) => {
       const { reached, unusable, unnamed } = await reachedBy(kinds.get(type), SAMPLES.get(type), SAMPLE_WEEK);
@@ -607,7 +607,10 @@ describe("what each formed kind's forms draw is what its FIELDS says", () => {
       return { page: [...reached.page.keys()].sort(), panel: [...reached.panel.keys()].sort() };
     };
     assert.deepEqual(await seen("outcomes"), { page: ["heading", "items"], panel: [] }, "the lines are typed on the page; the panel's list only puts them in order");
-    assert.deepEqual(await seen("inTheSession"), { page: ["beforeYouCome", "body"], panel: ["minutes"] });
+    // Its sample's words say nothing of pairs: the pairs switch is pressed, which stores both, and the laptop switch it brings is pressed in turn.
+    assert.deepEqual(await seen("inTheSession"), { page: ["beforeYouCome", "body"], panel: ["laptop", "minutes", "pairs"] });
+    const session = await reachedBy(kinds.get("inTheSession"), SAMPLES.get("inTheSession"), SAMPLE_WEEK);
+    assert.match(session.reached.panel.get("pairs"), /^People work in pairs this week\b/, "the switch is pressed by its name");
     assert.deepEqual(await seen("goFurther"), { page: ["heading", "intro"], panel: ["items"] }, "the open piece's settings change the pieces");
   });
 

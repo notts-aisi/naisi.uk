@@ -506,12 +506,12 @@ describe("3. in the session", () => {
   };
 
   test("what to do before coming says the rule it is held to under its slot, from the one words entry; read only, nothing is said there", async () => {
-    assert.equal(IN_THE_SESSION_WORDS.beforeRule, "Start with a line that begins “Before you come”.");
+    assert.equal(IN_THE_SESSION_WORDS.beforeRule, "Start with a sentence, not a list, that begins “Before you come”.");
     const r = await editor(await dataFor("tess"));
     await addFromMenu(r, { sectionId: "pt-s1", index: 0 }, "inTheSession");
     assert.deepEqual(under(r, IN_THE_SESSION_WORDS.beforeLabel), [IN_THE_SESSION_WORDS.beforeRule], "said before anything is typed");
     // Written in one place: nothing else under src holds the line.
-    const holding = [...walkSource(SRC)].filter((file) => readFileSync(file, "utf8").includes("Start with a line that begins"));
+    const holding = [...walkSource(SRC)].filter((file) => readFileSync(file, "utf8").includes("Start with a sentence, not a list, that begins"));
     assert.deepEqual(holding.map((file) => file.slice(SRC.length + 1).split("\\").join("/")), ["lib/courses/weekEditor/words/inTheSession.ts"]);
     w.reset(seed([{ id: "is-held", type: "inTheSession", body: [p("We compare notes.")], beforeYouCome: [p("Read the made-up page.")] }, ...sectionedWeekBlocks()]));
     const held = await editor(await dataFor("tess"), true);
@@ -545,13 +545,13 @@ describe("3. in the session", () => {
     assert.deepEqual(under(r, IN_THE_SESSION_WORDS.beforeLabel), [IN_THE_SESSION_WORDS.beforeRule], "but not at what to do before coming");
   });
 
-  test("the part of the panel under the minutes, for how the session runs, is there and draws nothing yet", async () => {
+  test("the part of the panel under the minutes, for how the session runs, draws its switches (held in full in the switches' own suite)", async () => {
     assert.equal(typeof handInTheSession.SessionRuns, "function");
     const r = await editor(await dataFor("tess"));
     await addFromMenu(r, { sectionId: null, index: 0 }, "inTheSession");
     const panelText = r.text();
     assert.ok(panelText.includes(IN_THE_SESSION_WORDS.minutes));
-    assert.equal(handInTheSession.SessionRuns({ block: blockIn(live.state.selected) }), null);
+    assert.ok(panelText.indexOf(IN_THE_SESSION_WORDS.pairs) > panelText.indexOf(IN_THE_SESSION_WORDS.minutes), "under the minutes");
   });
 });
 

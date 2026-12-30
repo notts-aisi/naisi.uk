@@ -16,6 +16,14 @@ export const FIELDS: KindFields<InTheSessionBlock> = {
     why: "what to do before coming, typed in place under the session's words, starting “Before you come” as the week's reader knows it",
   },
   minutes: { place: "panel", why: "a whole number in the panel, or none (no key); it counts toward the section that holds it" },
+  pairs: {
+    place: "panel",
+    why: "the switch “People work in pairs this week” in the panel; changing it stores the laptop switch too, so the words before you come no longer decide",
+  },
+  laptop: {
+    place: "panel",
+    why: "the switch “Bring a laptop” in the panel, offered while the session is in pairs; changing it stores the pairs switch too",
+  },
 };
 
 /**
