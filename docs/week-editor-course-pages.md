@@ -41,10 +41,13 @@ reflections, a quiet staff line is drawn beside the words, never in them.
 
 - **The text editor** holds a week's words and one thing more, a heading of
   two levels (`src/features/courses/weekEditor/coursePageSchema.ts`). The
-  toolbar is a week's with one more part first, Heading: Heading, Smaller
+  toolbar is a week's with one more part last, Heading: Heading, Smaller
   heading, Plain words (levels 2 and 3, or a paragraph again). A heading
-  made Plain words joins its words to the section above. Nothing is turned
-  into anything as it is typed: "## " stays words.
+  made Plain words joins its words to the section above. A heading's words
+  are plain: in a heading the toolbar offers no bold, italic or link, and
+  any mark that reaches one (a key, words made a heading, a paste) is taken
+  off in the same change, so nothing is shown that Save would drop. Nothing
+  is turned into anything as it is typed: "## " stays words.
 - **The converter** (`src/lib/courses/weekEditor/coursePageDoc.ts`):
   everything before the first heading is the opening; each heading and the
   words under it, a section; a heading's words are plain. A round trip of a
@@ -56,7 +59,9 @@ reflections, a quiet staff line is drawn beside the words, never in them.
   (`readPastedHtml`, `planPaste`). Each heading found becomes a Heading (the
   reading keeps no level, so it is never a Smaller heading); lists, tables
   and links are kept as a week's words keep them; one line says what was
-  kept and left out, with Undo.
+  kept and left out, with Undo. With the cursor in a heading, the words that
+  join the heading's line are made plain at the paste, and the line says
+  "bold, italic and links in a heading" were left out.
 - **See it as** opens the SAVED Start here as a participant sees it
   (`/see-as/<run>/participant/start-here`). With anything unsaved it opens
   nothing and says "Save first: See it as shows what is saved."

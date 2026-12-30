@@ -18,7 +18,12 @@
  *  4. THE LIMITS while typing: Start here's own and a week's inside a part,
  *     each refusing growth past it and never a cut.
  *  5. A PASTE: words before the first heading where the cursor is, each
- *     heading found a Heading with its words under it.
+ *     heading found a Heading with its words under it; with the cursor in a
+ *     heading, the words that join its line made plain, and the line saying
+ *     so and keeping no link the heading dropped.
+ *  6. A HEADING'S WORDS ARE PLAIN in the editor: a mark put on them (a key, a
+ *     paragraph made a heading, a mark waiting to be typed) is taken off in
+ *     the same change, so nothing is drawn that Save drops.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,6 +40,7 @@ const { WEEK_BLOCK_LIMITS: W } = await loadTs(join("lib", "courses", "weekBlocks
 const S = await loadTs(join("features", "courses", "weekEditor", "coursePageSchema.ts"));
 const Words = await loadTs(join("lib", "courses", "weekEditor", "words", "coursePages.ts"));
 const { getSchema } = await import("@tiptap/react");
+const { EditorState, TextSelection } = await import("@tiptap/pm/state");
 
 const CLASSES = { list: "list", link: "inlineLink", code: "code", heading: "heading", staffLine: "staffLine" };
 const SCHEMA = getSchema(S.pageExtensions(CLASSES, Words.COURSE_PAGE_WORDS.reflectionsLine));
@@ -83,6 +89,10 @@ describe("1. the round trip", () => {
     assert.ok(all.some((section) => section.level === 3) && all.some((section) => section.level === 2));
     const prose = FIXTURES.flatMap(([, doc]) => [...doc.lead, ...doc.sections.flatMap((section) => section.body)]);
     for (const type of ["p", "ul", "ol", "table", "code"]) assert.ok(prose.some((each) => each.type === type), type);
+    // Every run of words anywhere in the fixtures: a link and bold among them.
+    const runs = JSON.stringify(prose);
+    assert.match(runs, /"href":"https:\/\//, "a link");
+    assert.match(runs, /"bold":true/, "bold");
   });
 
   test("nothing written is one empty paragraph, and reads back as nothing", () => {
@@ -196,5 +206,67 @@ describe("5. a paste", () => {
     const doc = C.pastedPageDoc([p(run("Before."))], [{ heading: "Found", body: [p(run("Under it."))] }]);
     assert.deepEqual(doc.content.map((node) => [node.type, node.attrs?.level ?? null]), [["paragraph", null], ["heading", 2], ["paragraph", null]]);
     SCHEMA.nodeFromJSON(doc).check();
+  });
+
+  test("into a heading: the first paragraph, which joins the heading's line, is made plain, and the rest is as pasted", () => {
+    const link = "https://example.org/a-made-up-page";
+    const into = [p(run("Bold ", { bold: true }), run("and a link", { href: link }), run(" plain")), p(run("Kept bold.", { bold: true }))];
+    assert.deepEqual(C.plainHeadingStart(into), { into: [p(run("Bold "), run("and a link"), run(" plain")), into[1]], plain: true });
+    const plain = [p(run("Nothing marked.")), p(run("Bold after.", { bold: true }))];
+    assert.deepEqual(C.plainHeadingStart(plain), { into: plain, plain: false });
+    const list = [{ type: "ul", items: [{ runs: [run("An item", { bold: true })] }] }];
+    assert.deepEqual(C.plainHeadingStart(list), { into: list, plain: false }, "a list never joins a heading's line");
+    assert.deepEqual(C.plainHeadingStart([]), { into: [], plain: false });
+  });
+
+  test("into a heading: the line says what the heading's words left out, and keeps no link they dropped", () => {
+    const plan = { source: "googleDocs", kept: ["2 links", "1 list"], leftOut: ["underlining"], texts: [], words: "something" };
+    const line = Words.coursePagePasteLine(plan, { plain: true, linksPlanned: 2, linksKept: 1 });
+    assert.match(line, /^Pasted from a Google Doc\. Kept: 1 link; 1 list\./);
+    assert.match(line, new RegExp(`Left out: underlining; ${Words.MARKS_IN_HEADING}\\.$`));
+    const none = Words.coursePagePasteLine({ ...plan, kept: ["1 link"] }, { plain: true, linksPlanned: 1, linksKept: 0 });
+    assert.doesNotMatch(none, /Kept:/, "no link kept is not said as kept");
+    // A paste that said nothing else still says what the heading left out.
+    assert.match(Words.coursePagePasteLine({ ...plan, kept: [], leftOut: [], words: null }, { plain: true, linksPlanned: 0, linksKept: 0 }), new RegExp(`Left out: ${Words.MARKS_IN_HEADING}\\.$`));
+    // Out of a heading, the line is the plan's.
+    assert.equal(Words.coursePagePasteLine({ ...plan, words: null }), null);
+    assert.equal(Words.coursePagePasteLine(plan, { plain: false, linksPlanned: 2, linksKept: 2 }), Words.coursePagePasteLine(plan));
+  });
+});
+
+describe("6. a heading's words are plain in the editor", () => {
+  const stateOf = (content) => EditorState.create({ schema: SCHEMA, doc: SCHEMA.nodeFromJSON({ type: "doc", content }), plugins: [S.plainHeadingsPlugin()] });
+  const heading = (text) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
+  const para = (text, marks) => ({ type: "paragraph", content: [{ type: "text", text, ...(marks ? { marks } : {}) }] });
+  const marksIn = (state) => {
+    const found = [];
+    state.doc.forEach((node) => node.forEach((child) => found.push([node.type.name, child.marks.map((mark) => mark.type.name).join(",")])));
+    return found;
+  };
+
+  test("bold or a link put on a heading's words is taken off in the same change; a paragraph's stays", () => {
+    const start = stateOf([heading("A made-up heading"), para("Words under it.")]);
+    const end = start.doc.firstChild.nodeSize;
+    const bolded = start.applyTransaction(start.tr.addMark(1, end - 1, SCHEMA.marks.bold.create()).addMark(end + 1, end + 6, SCHEMA.marks.bold.create())).state;
+    assert.deepEqual(marksIn(bolded), [["heading", ""], ["paragraph", "bold"], ["paragraph", ""]]);
+    const linked = start.applyTransaction(start.tr.addMark(1, 4, SCHEMA.marks.link.create({ href: "https://example.org/" }))).state;
+    assert.deepEqual(marksIn(linked)[0], ["heading", ""]);
+  });
+
+  test("a bold paragraph made a heading keeps its words and drops its bold", () => {
+    const start = stateOf([para("Bold words to be a heading", [{ type: "bold" }])]);
+    const made = start.applyTransaction(start.tr.setBlockType(1, 1, SCHEMA.nodes.heading, { level: 2 })).state;
+    assert.equal(made.doc.firstChild.type.name, "heading");
+    assert.equal(made.doc.firstChild.textContent, "Bold words to be a heading");
+    assert.deepEqual(marksIn(made), [["heading", ""]]);
+  });
+
+  test("a mark waiting to be typed in a heading is let go", () => {
+    const start = stateOf([heading("Typed on")]);
+    const at = start.apply(start.tr.setSelection(TextSelection.create(start.doc, 3)));
+    const waiting = at.applyTransaction(at.tr.addStoredMark(SCHEMA.marks.bold.create())).state;
+    assert.deepEqual(waiting.storedMarks ?? [], []);
+    const typed = waiting.applyTransaction(waiting.tr.insertText("x")).state;
+    assert.deepEqual(marksIn(typed), [["heading", ""]]);
   });
 });

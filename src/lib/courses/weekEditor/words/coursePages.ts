@@ -100,17 +100,35 @@ export function headingsKept(n: number): string {
   return `${n} ${n === 1 ? "heading" : "headings"}`;
 }
 
+/** What a paste into a heading's line left out: a heading's words are plain. */
+export const MARKS_IN_HEADING = "bold, italic and links in a heading";
+
+/**
+ * What a paste with the cursor in a heading took off the words that joined
+ * the heading's line (`plainHeadingStart`): whether anything, and the links
+ * the line would have said were kept and the links it keeps.
+ */
+export type HeadingPaste = { plain: boolean; linksPlanned: number; linksKept: number };
+
 /**
  * The line after a paste onto a course page, from the week editor's own plan
  * of it (`planPaste`, given room for every heading), or null when there is
  * nothing to say: the week's line, with its headings said as Headings rather
- * than as texts of their own.
+ * than as texts of their own. With the cursor in a heading (`inHeading`), the
+ * line keeps no link the heading's plain words did not keep, and says what
+ * they left out.
  */
-export function coursePagePasteLine(plan: Pick<PastePlan, "source" | "kept" | "leftOut" | "texts" | "words">): string | null {
-  if (plan.words === null) return null;
+export function coursePagePasteLine(plan: Pick<PastePlan, "source" | "kept" | "leftOut" | "texts" | "words">, inHeading: HeadingPaste | null = null): string | null {
+  const plain = inHeading?.plain === true;
+  if (plan.words === null && !plain) return null;
   // The week's line says the headings first, as texts of their own: here each is a Heading.
-  const kept = plan.texts.length > 0 ? [headingsKept(plan.texts.length), ...plan.kept.slice(1)] : plan.kept;
-  return [PASTE_WORDS.pastedFrom(PASTE_SOURCE_WORDS[plan.source]), kept.length > 0 ? PASTE_WORDS.kept(kept) : null, plan.leftOut.length > 0 ? PASTE_WORDS.leftOut(plan.leftOut) : null]
+  let kept = plan.texts.length > 0 ? [headingsKept(plan.texts.length), ...plan.kept.slice(1)] : plan.kept;
+  if (inHeading && inHeading.linksKept !== inHeading.linksPlanned) {
+    const planned = PASTE_WORDS.links(inHeading.linksPlanned);
+    kept = kept.flatMap((part) => (part !== planned ? [part] : inHeading.linksKept > 0 ? [PASTE_WORDS.links(inHeading.linksKept)] : []));
+  }
+  const leftOut = plain ? [...plan.leftOut, MARKS_IN_HEADING] : plan.leftOut;
+  return [PASTE_WORDS.pastedFrom(PASTE_SOURCE_WORDS[plan.source]), kept.length > 0 ? PASTE_WORDS.kept(kept) : null, leftOut.length > 0 ? PASTE_WORDS.leftOut(leftOut) : null]
     .filter(Boolean)
     .join(" ");
 }

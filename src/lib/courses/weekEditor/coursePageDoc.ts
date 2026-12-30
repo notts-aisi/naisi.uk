@@ -96,6 +96,18 @@ export function startHereOut(doc: EditorNode): StartHerePage {
 }
 
 /**
+ * Pasted words as they land when the cursor is in a heading: a paste's first
+ * paragraph joins the heading's line, and a heading's words are plain, so
+ * that paragraph's bold, italic and links are taken off here, at the paste,
+ * and the rest is as it was. `plain` says whether anything was taken off.
+ */
+export function plainHeadingStart(into: Prose): { into: Prose; plain: boolean } {
+  const first = into[0];
+  if (!first || first.type !== "p" || !first.runs.some((run) => run.bold || run.italic || run.href)) return { into, plain: false };
+  return { into: [{ type: "p", runs: first.runs.map((run) => ({ text: run.text })) }, ...into.slice(1)], plain: true };
+}
+
+/**
  * Some pasted words as the piece a paste puts in: the words before the first
  * heading where the cursor is, then each heading the paste found as a
  * Heading (the reading keeps no level, so every one is level 2), with its

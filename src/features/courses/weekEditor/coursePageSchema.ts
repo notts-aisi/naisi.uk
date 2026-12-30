@@ -16,6 +16,9 @@ import { LIMIT_EVENT, LINK_KEY_EVENT, TOOLBAR_KEY_EVENT, VALUE_META } from "./pr
  * line a cell; code kept exactly) and ONE thing more, a heading of two levels
  * (Heading and Smaller heading), which starts a section. No quote, strike,
  * underline, inline code, rule or line break; no heading of any other level.
+ * A heading's words are plain: a mark that reaches one (a key pressed, words
+ * made a heading, a paste) is taken off in the same change
+ * (`plainHeadingsPlugin`), so the page never shows what Save would drop.
  *
  * Nothing is turned into anything as it is typed or pasted: the editor is
  * made with its input and paste rules off (`StartHereWords`), so "## " stays
@@ -81,6 +84,33 @@ export function pageLimitPlugin(onRefused: (refusal: PageRefusal) => void = () =
       const refusal = pageRefusedBy(measured(state.doc), measured(tr.doc));
       if (refusal) onRefused(refusal);
       return refusal === null;
+    },
+  });
+}
+
+/**
+ * The plugin that keeps a heading's words plain: after any change, every mark
+ * inside a heading is taken off, and a mark waiting to be typed in one is
+ * let go, in the same step of the history, so nothing is drawn that the
+ * converter would drop (`startHereFromEditor` reads a heading as plain words).
+ */
+export function plainHeadingsPlugin(): Plugin {
+  return new Plugin({
+    key: new PluginKey("coursePagePlainHeadings"),
+    appendTransaction(transactions, _before, state) {
+      if (!transactions.some((tr) => tr.docChanged || tr.storedMarksSet)) return null;
+      const tr = state.tr;
+      // A heading stands only at the top of the page: never in a list, a table or code.
+      state.doc.forEach((node, pos) => {
+        if (node.type.name !== "heading") return;
+        let marked = false;
+        node.forEach((child) => {
+          if (child.marks.length > 0) marked = true;
+        });
+        if (marked) tr.removeMark(pos + 1, pos + node.nodeSize - 1);
+      });
+      if (state.selection.$from.parent.type.name === "heading" && (state.storedMarks?.length ?? 0) > 0) tr.setStoredMarks([]);
+      return tr.docChanged || tr.storedMarksSet ? tr : null;
     },
   });
 }
@@ -182,6 +212,7 @@ export function pageExtensions(classes: PageClasses, reflectionsWords: string): 
             if (dom && typeof dom.dispatchEvent === "function") dom.dispatchEvent(new CustomEvent(LIMIT_EVENT, { bubbles: true, detail: refusal }));
           }),
           reflectionsMark(reflectionsWords, classes.staffLine),
+          plainHeadingsPlugin(),
         ];
       },
     }),

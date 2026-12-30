@@ -10,9 +10,9 @@ import Prose from "@/features/courses/weekBlocks/Prose";
 import { GUIDE_LIMITS as G } from "@/lib/courses/guide/limits";
 import { isReflectionsParagraph } from "@/lib/courses/guide/model";
 import { safeLinkUrl } from "@/lib/courses/weekBlocks/prose";
-import { measurePage, pastedPageDoc, startHereOut, startHereToEditor, type PageRefusal, type StartHerePage } from "@/lib/courses/weekEditor/coursePageDoc";
+import { measurePage, pastedPageDoc, plainHeadingStart, startHereOut, startHereToEditor, type PageRefusal, type StartHerePage } from "@/lib/courses/weekEditor/coursePageDoc";
 import { limitIsNear, type EditorNode } from "@/lib/courses/weekEditor/proseDoc";
-import { planPaste, readPastedHtml } from "@/lib/courses/weekEditor/pasteDoc";
+import { countsIn, planPaste, readPastedHtml } from "@/lib/courses/weekEditor/pasteDoc";
 import { COURSE_PAGE_WORDS, HEADING_WORDS, PAGE_LIMIT_WORDS, coursePagePasteLine } from "@/lib/courses/weekEditor/words/coursePages";
 import { PASTE_WORDS } from "@/lib/courses/weekEditor/words/paste";
 import { FIELD_WORDS, LIMIT_WORDS, LINK_WORDS, TABLE_WORDS, TOOLBAR_WORDS } from "@/lib/courses/weekEditor/words/text";
@@ -48,8 +48,11 @@ export function pageRefusalWords(refusal: PageRefusal): string {
  * EDITOR: a heading starts each section. Drawn with the member's Start here's
  * own classes, so the words read as a participant will read them. The text
  * toolbar is a week's (bold, italic, a link, the two lists, a table) with ONE
- * more part first, Heading (Heading, Smaller heading, Plain words: a level 2
- * or 3 heading, or a paragraph again). Where the member's page names who
+ * more part last, Heading (Heading, Smaller heading, Plain words: a level 2
+ * or 3 heading, or a paragraph again). A heading's words are plain: in a
+ * heading the toolbar offers no bold, italic or link, and the editor takes
+ * any off (`coursePageSchema`), so nothing is shown that Save would drop.
+ * Where the member's page names who
  * reads each person's reflections, a quiet staff line is drawn beside the
  * words, never in them.
  *
@@ -58,6 +61,8 @@ export function pageRefusalWords(refusal: PageRefusal): string {
  * (the reading keeps no level), lists, tables and links are kept as a week's
  * words keep them, and one calm line under the words says what was kept and
  * left out, with Undo. In a table's cell a paste is one line, as in a week.
+ * With the cursor in a heading, the words that join the heading's line are
+ * made plain at the paste (`plainHeadingStart`), and the line says so.
  *
  * Props: `value` and `onChange(next)` (the page's store: the opening and
  * the sections, as `startHereOut` hands them back, only when they changed),
@@ -158,7 +163,8 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
   }, [notice]);
 
   const openLink = () => {
-    if (!editor || readOnly) return;
+    // A heading's words are plain: no link is offered in one.
+    if (!editor || readOnly || editor.isActive("heading")) return;
     const href = editor.getAttributes("link").href;
     const existing = typeof href === "string" && href !== "";
     if (!existing && editor.state.selection.empty) return;
@@ -186,14 +192,21 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
       setNotTaken(PASTE_WORDS.nothingTaken);
       return;
     }
-    const piece = pastedPageDoc(plan.into, plan.texts);
+    // In a heading, the words that join its line are plain, taken off here and said on the line.
+    const inHeading = state.selection.$from.parent.type.name === "heading";
+    const landed = inHeading ? plainHeadingStart(plan.into) : { into: plan.into, plain: false };
+    const headings = plan.parts?.headings ?? [];
+    const linksInto = countsIn(plan.into, headings).links;
+    const linksPlanned = linksInto + (plan.parts?.inTexts.links ?? 0);
+    const heading = inHeading ? { plain: landed.plain, linksPlanned, linksKept: linksPlanned - linksInto + countsIn(landed.into, headings).links } : null;
+    const piece = pastedPageDoc(landed.into, plan.texts);
     const tr = pasteInto(state, (piece.content ?? []).length > 0 ? pastedSlice(state.schema, piece) : null);
     const before = state.doc;
     editor.view.dispatch(tr);
     const after = editor.state.doc;
     // The page's limits did not take it: the field has said which.
     if (tr.docChanged && after === before) return;
-    const words = coursePagePasteLine(plan);
+    const words = coursePagePasteLine(plan, heading);
     if (!words) return;
     setNotice({
       words,
@@ -248,6 +261,8 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
   };
   const inTable = Boolean(at?.table);
   const inList = Boolean(at?.bulletList) || Boolean(at?.orderedList);
+  // A heading's words are plain: bold, italic and a link are not offered in one.
+  const inHeading = Boolean(at) && at?.level !== "plain";
   const tableDo = (command: "addRowAfter" | "addColumnAfter" | "deleteRow" | "deleteColumn" | "deleteTable") => {
     editor.chain().focus()[command]().run();
     setMenu(null);
@@ -274,9 +289,9 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
     },
   };
   const tools: EditorTool[] = [
-    { key: "bold", label: TOOLBAR_WORDS.bold, icon: "bold", pressed: at?.bold, ruleBefore: true, onPress: () => editor.chain().focus().toggleBold().run() },
-    { key: "italic", label: TOOLBAR_WORDS.italic, icon: "italic", pressed: at?.italic, onPress: () => editor.chain().focus().toggleItalic().run() },
-    { key: "link", label: TOOLBAR_WORDS.link, icon: "link", pressed: at?.link, disabled: !at?.link && !at?.chosen, onPress: () => (link ? backToWords() : openLink()) },
+    { key: "bold", label: TOOLBAR_WORDS.bold, icon: "bold", pressed: at?.bold, disabled: inHeading, onPress: () => editor.chain().focus().toggleBold().run() },
+    { key: "italic", label: TOOLBAR_WORDS.italic, icon: "italic", pressed: at?.italic, disabled: inHeading, onPress: () => editor.chain().focus().toggleItalic().run() },
+    { key: "link", label: TOOLBAR_WORDS.link, icon: "link", pressed: at?.link, disabled: inHeading || (!at?.link && !at?.chosen), onPress: () => (link ? backToWords() : openLink()) },
     {
       key: "bulletList",
       label: TOOLBAR_WORDS.bulletList,
