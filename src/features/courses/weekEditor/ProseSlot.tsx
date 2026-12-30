@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type FocusEvent } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
-import { NearLimit } from "@/components/ui/EditorParts";
+import { CalmNotice, NearLimit } from "@/components/ui/EditorParts";
 import EditorLinkPopover from "@/components/ui/EditorLinkPopover";
 import EditorToolbar, { EditorToolMenu, type EditorTool } from "@/components/ui/EditorToolbar";
 import Prose, { Runs } from "@/features/courses/weekBlocks/Prose";
@@ -21,9 +21,16 @@ import {
   type EditorNode,
   type Refusal,
 } from "@/lib/courses/weekEditor/proseDoc";
+import { pasteRoomOf, planPaste, readPastedHtml, splitIntoTexts } from "@/lib/courses/weekEditor/pasteDoc";
+import type { PasteSplit } from "@/lib/courses/weekEditor/pasteDoc";
+import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { PASTE_WORDS } from "@/lib/courses/weekEditor/words/paste";
 import { FIELD_WORDS, LIMIT_WORDS, LINK_WORDS, TABLE_WORDS, TOOLBAR_WORDS } from "@/lib/courses/weekEditor/words/text";
+import { clearPasted, markPasted } from "./pastedTogether";
+import { inTableCell, PASTE_EVENT, pasteExtension, pastedSlice, pasteInto, type PasteDetail } from "./pastePlugin";
 import { LIMIT_EVENT, LINK_KEY_EVENT, proseExtensions, TOOLBAR_KEY_EVENT, VALUE_META, type ProseClasses } from "./proseSchema";
 import styles from "./ProseSlot.module.css";
+import pasteStyles from "./paste.module.css";
 
 /** The member page's classes, so words typed read as they will be read. */
 const CLASSES: ProseClasses = { list: blockStyles.list, link: blockStyles.inlineLink, code: blockStyles.code };
@@ -45,6 +52,17 @@ function attributesOf(label: string, line: boolean, className: string | undefine
   if (asks) attributes["aria-placeholder"] = asks;
   return attributes;
 }
+
+/** A minute: how long the line after a paste stays when nothing else takes it away. */
+const NOTICE_STAYS_MS = 60_000;
+
+/**
+ * The line after a paste that brought more than words: its words, the way
+ * to put the page back as it was before the paste (none when the paste
+ * changed nothing), and the week's blocks as they stood just after it (set
+ * on the first drawing after the paste), so any later change takes it away.
+ */
+type PasteNotice = { words: string; undo: (() => void) | null; blocks: readonly WeekBlock[] | null | undefined };
 
 /** What the field says when it did not take a change: the limit, in the reader of weeks' words. */
 export function refusalWords(refusal: Refusal): string {
@@ -85,6 +103,17 @@ export function linkRefusalWords(raw: string): string {
  *    does not hold are kept exactly; the toolbar offers only what it holds.
  *  - `className`: the class of the words' box, the member page's `body`
  *    when none is given (`lede` for Why this week).
+ *  - `paste` (added; none by default, never with `line`): a Text's own words
+ *    hand it, so a paste from a document splits at each heading into a new
+ *    Text straight after this one (`PasteSplit`). Without it a pasted
+ *    heading is kept as bold words.
+ *
+ * PASTING FROM A DOCUMENT: a paste carrying HTML (a Google Doc, Word, a web
+ * page) is read into a week's words (`src/lib/courses/weekEditor/pasteDoc.ts`)
+ * and put in through the converter's document; what it kept and left out is
+ * said in one calm line under the field, with Undo, which goes after the
+ * next change or a minute (never while it has the focus). Nothing is stored
+ * until Save. A paste of plain words is typed as words, with no line.
  *
  * NEVER HTML. What is typed leaves through the converter
  * (`src/lib/courses/weekEditor/proseDoc.ts`) and the reader of weeks
@@ -105,8 +134,8 @@ export default function ProseSlot(
     placeholder?: string;
     className?: string;
   } & (
-    | { line?: false; value: ProseData; onChange: (next: ProseData) => void; holds?: { lists?: boolean; table?: boolean } }
-    | { line: true; value: Run[]; onChange: (next: Run[]) => void; holds?: never }
+    | { line?: false; value: ProseData; onChange: (next: ProseData) => void; holds?: { lists?: boolean; table?: boolean }; paste?: PasteSplit | null }
+    | { line: true; value: Run[]; onChange: (next: Run[]) => void; holds?: never; paste?: never }
   ),
 ) {
   const { label, readOnly, max, placeholder, className, value } = props;
@@ -132,13 +161,22 @@ export default function ProseSlot(
   const [link, setLink] = useState<{ address: string; existing: boolean; refused: string | null } | null>(null);
   const [tableMenu, setTableMenu] = useState(false);
   const [notTaken, setNotTaken] = useState<string | null>(null);
+  const [notice, setNotice] = useState<PasteNotice | null>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const heldBack = useRef<{ body: ProseData | null } | null>(null);
+  const split = props.line ? null : (props.paste ?? null);
+  // The line after a paste goes with the next change to the week: its blocks are not the ones the paste left.
+  if (notice && split) {
+    if (notice.blocks === undefined) setNotice({ ...notice, blocks: split.blocks });
+    else if (notice.blocks !== split.blocks) setNotice(null);
+  }
   const linkId = useId();
   const linesId = useId();
   const nearId = `${linesId}-near`;
   const notTakenId = `${linesId}-not-taken`;
   const describedBy = `${nearId} ${notTakenId}`;
 
-  const extensions = useMemo(() => proseExtensions({ line, lists, table, offersLists }, cap, CLASSES), [line, lists, table, offersLists, cap]);
+  const extensions = useMemo(() => [...proseExtensions({ line, lists, table, offersLists }, cap, CLASSES), pasteExtension()], [line, lists, table, offersLists, cap]);
 
   const editor = useEditor(
     {
@@ -150,13 +188,19 @@ export default function ProseSlot(
       enablePasteRules: false,
       editorProps: { attributes: attributesOf(label, line, className, value.length === 0 ? placeholder : undefined, describedBy) },
       onUpdate: ({ editor: typed }) => {
-        // A change was taken: the line about the last one not taken has done its work.
+        // A change was taken: the line about the last one not taken has done its work, and so has the line after a paste.
         setNotTaken(null);
+        setNotice(null);
         const doc = typed.getJSON() as EditorNode;
         const next = props.line ? runsOut(doc, cap) : proseOut(doc, cap);
         const key = JSON.stringify(next);
         if (key === sent.current) return;
         sent.current = key;
+        // A paste that splits at headings hands these words to the store itself, with the Texts it makes.
+        if (heldBack.current) {
+          heldBack.current.body = next as ProseData;
+          return;
+        }
         if (props.line) props.onChange(next as Run[]);
         else props.onChange(next as ProseData);
       },
@@ -185,6 +229,7 @@ export default function ProseSlot(
   useEffect(() => {
     if (!editor || editor.isDestroyed || valueKey === sent.current) return;
     sent.current = valueKey;
+    setNotice(null);
     editor
       .chain()
       .setMeta(VALUE_META, true)
@@ -196,6 +241,16 @@ export default function ProseSlot(
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.setEditable(!readOnly, false);
   }, [editor, readOnly]);
+
+  // The line after a paste goes by itself after a minute, never while it has the focus.
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setInterval(() => {
+      if (noticeRef.current?.contains(document.activeElement)) return;
+      setNotice(null);
+    }, NOTICE_STAYS_MS);
+    return () => window.clearInterval(timer);
+  }, [notice]);
 
   const asks = at?.empty ?? value.length === 0 ? placeholder : undefined;
   useEffect(() => {
@@ -216,19 +271,105 @@ export default function ProseSlot(
     setTableMenu(false);
     editor?.commands.focus();
   };
+  /**
+   * A paste from a document: read into a week's words, put in where the
+   * cursor is through the converter's document, and in a Text's words split
+   * at each heading into new Texts straight after it. What it kept and left
+   * out is said under the field, with Undo.
+   */
+  const pasteFromDocument = (html: string) => {
+    if (!editor) return;
+    const state = editor.state;
+    const cell = inTableCell(state);
+    const splitting = cell ? null : split;
+    const plan = planPaste(
+      readPastedHtml(html),
+      { line: line || cell, lists: lists && !cell, table: table && !cell },
+      splitting ? pasteRoomOf(splitting.blocks, splitting.blockId) : null,
+    );
+    if (plan.refusal) {
+      setNotTaken(refusalWords(plan.refusal));
+      return;
+    }
+    const first = plan.into[0];
+    const into = plan.into.length === 0 ? null : line ? runsToEditor(first?.type === "p" ? first.runs : []) : proseToEditor(plan.into);
+    const tr = pasteInto(state, into ? pastedSlice(state.schema, into) : null);
+    const before = state.doc;
+    const shown = (undo: (() => void) | null) => {
+      if (plan.words) setNotice({ words: plan.words, undo, blocks: split ? undefined : null });
+    };
+    // Undo takes the paste back out of the field's history, only while nothing has changed the field since.
+    const takeBack = (after: typeof before) => {
+      if (!editor.isDestroyed && editor.state.doc === after) editor.commands.undo();
+    };
+
+    if (plan.texts.length === 0 || !splitting) {
+      editor.view.dispatch(tr);
+      const after = editor.state.doc;
+      // The field's limits did not take it: the field has said which.
+      if (tr.docChanged && after === before) return;
+      shown(
+        tr.docChanged
+          ? () => {
+              takeBack(after);
+              setNotice(null);
+              editor.commands.focus();
+            }
+          : null,
+      );
+      return;
+    }
+
+    // In a Text's words, at headings: the words before the first heading go in here, and a new Text for each heading
+    // after it. The field's words are handed to the store with the new Texts, in one change, not on their own.
+    let body = value as ProseData;
+    if (tr.docChanged) {
+      const held: { body: ProseData | null } = { body: null };
+      heldBack.current = held;
+      try {
+        editor.view.dispatch(tr);
+      } finally {
+        heldBack.current = null;
+      }
+      // The field's limits did not take it: the field has said which.
+      if (editor.state.doc === before) return;
+      body = held.body ?? body;
+    }
+    const made = splitIntoTexts(splitting.blocks, splitting.blockId, body, plan.texts);
+    if (!made) return;
+    const was = { blocks: splitting.blocks as WeekBlock[], selected: splitting.selected };
+    const after = editor.state.doc;
+    splitting.replaceBlocks(made.blocks, splitting.blockId);
+    markPasted(made.ids);
+    shown(() => {
+      if (tr.docChanged) takeBack(after);
+      splitting.replaceBlocks(was.blocks, was.selected);
+      clearPasted();
+      setNotice(null);
+      editor.commands.focus();
+    });
+  };
+
   // The field's own keys: Ctrl or Cmd and K opens the link's box; Alt and F10 goes to the toolbar.
   useEffect(() => {
     const slot = slotRef.current;
     if (!slot) return;
     const toToolbar = () => toolbarRef.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
     const refused = (event: Event) => setNotTaken(refusalWords((event as CustomEvent<Refusal>).detail));
+    const pasted = (event: Event) => {
+      if (!editor || editor.isDestroyed || readOnly) return;
+      event.preventDefault();
+      pasteFromDocument((event as CustomEvent<PasteDetail>).detail.html);
+    };
     slot.addEventListener(LINK_KEY_EVENT, openLink);
     slot.addEventListener(TOOLBAR_KEY_EVENT, toToolbar);
     slot.addEventListener(LIMIT_EVENT, refused);
+    slot.addEventListener(PASTE_EVENT, pasted);
     return () => {
       slot.removeEventListener(LINK_KEY_EVENT, openLink);
       slot.removeEventListener(TOOLBAR_KEY_EVENT, toToolbar);
       slot.removeEventListener(LIMIT_EVENT, refused);
+      slot.removeEventListener(PASTE_EVENT, pasted);
     };
   });
 
@@ -367,7 +508,7 @@ export default function ProseSlot(
     setTableMenu(false);
   };
 
-  return (
+  const field = (
     <div
       ref={slotRef}
       className={`${styles.slot} ${empty && !readOnly ? styles.empty : ""} ${line ? styles.lineSlot : ""} ${readOnly ? styles.held : ""}`}
@@ -392,5 +533,15 @@ export default function ProseSlot(
         {notTaken}
       </p>
     </div>
+  );
+  if (!notice || readOnly) return field;
+  // Under the field, outside it: pressing Undo is not leaving the words for the toolbar.
+  return (
+    <>
+      {field}
+      <div ref={noticeRef} className={pasteStyles.notice}>
+        <CalmNotice words={notice.words} action={notice.undo ? { label: PASTE_WORDS.undo, onPress: notice.undo } : null} />
+      </div>
+    </>
   );
 }

@@ -7,6 +7,7 @@ import { rolesHeading } from "@/lib/courses/weekEditor/textBlock";
 import { TEXT_WORDS } from "@/lib/courses/weekEditor/words/text";
 import LineSlot from "../LineSlot";
 import ProseSlot from "../ProseSlot";
+import { PastedTogether } from "../pastedTogether";
 import type { KindFields, KindProps } from "./types";
 
 /**
@@ -38,7 +39,10 @@ export const FIELDS: KindFields<TextBlock> = {
  * and Before the session carry their own; a heading and words has its
  * heading typed in place) or plain words; inside a section with a small
  * heading, typed in place, when it has one or is chosen. Its words go
- * through `ProseSlot`, handed to the store as typed.
+ * through `ProseSlot`, handed to the store as typed. A paste from a
+ * document into its words splits at each heading into a new Text straight
+ * after it (`paste`), and the Texts one paste made are marked together until
+ * the next click.
  */
 export default function TextKind({ block, ctx, inSection = false }: KindProps<TextBlock>) {
   const slot = (label: string, className?: string, placeholder: string = TEXT_WORDS.askWords) => (
@@ -50,6 +54,7 @@ export default function TextKind({ block, ctx, inSection = false }: KindProps<Te
       readOnly={ctx.readOnly}
       className={className}
       placeholder={placeholder}
+      paste={{ blockId: block.id, blocks: ctx.blocks, selected: ctx.selected, replaceBlocks: ctx.replaceBlocks }}
     />
   );
   const heading = (placeholder: string) => (
@@ -65,21 +70,26 @@ export default function TextKind({ block, ctx, inSection = false }: KindProps<Te
   if (inSection) {
     const showHeading = block.heading !== "" || ctx.selected === block.id;
     return (
-      <div className={blockStyles.partText}>
+      <PastedTogether id={block.id} className={blockStyles.partText}>
         {showHeading && <h4 className={blockStyles.h4}>{heading(TEXT_WORDS.askSmallHeading)}</h4>}
         {slot(block.heading || TEXT_WORDS.wordsLabel)}
-      </div>
+      </PastedTogether>
     );
   }
-  if (block.role === "plain") return <div className={blockStyles.section}>{slot(TEXT_WORDS.wordsLabel)}</div>;
+  if (block.role === "plain")
+    return (
+      <PastedTogether id={block.id} className={blockStyles.section}>
+        {slot(TEXT_WORDS.wordsLabel)}
+      </PastedTogether>
+    );
   if (block.role === "section") {
     return (
-      <div className={blockStyles.section}>
+      <PastedTogether id={block.id} className={blockStyles.section}>
         <div className={blockStyles.sectionHead}>
           <h2 className={blockStyles.h2}>{heading(TEXT_WORDS.askHeading)}</h2>
         </div>
         {slot(block.heading || TEXT_WORDS.wordsLabel)}
-      </div>
+      </PastedTogether>
     );
   }
   const shown = rolesHeading(block);

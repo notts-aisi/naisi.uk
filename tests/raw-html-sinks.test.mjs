@@ -237,6 +237,15 @@ const SINKS = [
     proof: ["escapeHtml(message)", "escapeHtml(formAction)"],
   },
   {
+    file: "src/features/courses/weekEditor/pastePlugin.ts",
+    names: { "text/html": 1 },
+    // Read, not drawn: the name is the clipboard's type, asked for to read a paste.
+    kind: "read",
+    draws: "nothing: a paste's HTML is read off the clipboard as a string and handed to the week editor's field",
+    safe: "the field reads it into a week's words (src/lib/courses/weekEditor/pasteDoc.ts: data, never markup) and puts in the converter's document of them",
+    proof: ['event.clipboardData?.getData("text/html")', "detail: { html }"],
+  },
+  {
     file: "src/lib/csv.ts",
     names: { "new Blob": 1, createObjectURL: 1 },
     kind: "download",
@@ -622,7 +631,8 @@ describe("every place that hands a string over as markup is listed", () => {
   });
 
   test("every entry says what it draws and how, and its proof is still in the code", () => {
-    const KINDS = new Set(["cleaned", "static", "maths", "frame", "route", "download", "element", "window"]);
+    // "read": the name is asked for to read a string (a clipboard's HTML), which is never handed over as markup.
+    const KINDS = new Set(["cleaned", "static", "maths", "frame", "route", "download", "element", "window", "read"]);
     for (const entry of SINKS) {
       assert.ok(KINDS.has(entry.kind), `${entry.file}: kind ${entry.kind}`);
       assert.ok(entry.draws.length > 15 && entry.safe.length > 15, `${entry.file}: say what it draws and how it is made safe`);

@@ -62,6 +62,10 @@ const BRINGS_THE_CLEANER = {
   "src/features/courses/courseMutations.ts": "the course tools' writes, which ask of an Introduction, a guide and a run's start-here blocks",
   "src/features/worksheets/worksheetMutations.ts": "the worksheet library's writes, which ask of each question's and section's body",
   "src/features/worksheets/circulation/CopyEditor.tsx": "the editor of a circulation's own copy of a worksheet, on its circulation page",
+  // ---- the parser alone, never the cleaner: a paste's HTML read into a week's words ----
+  "src/features/courses/weekEditor/ProseSlot.tsx":
+    "the week editor's words, which read a paste from a document with the cleaner's parser (`htmlparser2`, through " +
+    "`src/lib/courses/weekEditor/pasteDoc.ts`) into a week's words, never HTML; on the week editor's page, behind sign-in",
   // ---- the course page editor's read of the stored page ----
   "src/features/courses/useCoursePage.ts":
     "the course page editor's read of the stored page, which shapes the pitch as the public page does (`sanitizeCoursePageBlocks`)",
