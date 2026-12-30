@@ -3014,7 +3014,11 @@ export const ROUTES = {
       // to its readers alone),
       // whether it is held online for everybody (`heldOnlineForAll`), or how
       // many lines everyone else is here set and when (`set`, `at`). A save
-      // whose line moved on answers 409 with `line` beside the sentence. Each
+      // whose line moved on answers 409 with `line` beside the sentence; a
+      // line that would give up somebody's place at another session that
+      // week, not yet said yes to, answers 409 with `elsewhere` (that
+      // person's uid, the other group's name and the day) beside the
+      // question, to the person taking the register alone. Each
       // is about the register the caller takes, rows only; nobody else's
       // (tests/course-register-line.test.mjs). No `fields` list yet: the
       // battery's world is a combined form, which this route refuses for every

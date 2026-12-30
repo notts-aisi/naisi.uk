@@ -97,6 +97,15 @@ export function cameHereTooSoonWords(firstName: string, groupName: string, dateK
   return `${placeElsewhereWords(firstName, groupName, dateKey)} You can set this line once this session has started.`;
 }
 
+/**
+ * The question asked before an answer that says they came is saved on that
+ * line, once this session has started: saving it gives the other place up,
+ * and nothing on the register can give it back.
+ */
+export function cameHereAskWords(firstName: string, groupName: string, dateKey: string): string {
+  return `${placeElsewhereWords(firstName, groupName, dateKey)} Marking them here gives that place up, and the register can’t give it back. Mark them here?`;
+}
+
 /** A note longer than a line's note may be. */
 export function noteTooLongWords(max: number): string {
   return `That note is too long (maximum ${max} characters).`;

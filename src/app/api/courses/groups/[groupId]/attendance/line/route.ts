@@ -18,7 +18,7 @@ import { tookDetail } from "@/lib/courses/registerCover/words";
 import { answerCame, answerOf, isLateBy, isLineAnswer, storedOf, type LineAnswer, type LineNow, type LineSaveResult } from "@/lib/courses/registerLine/answers";
 import { everyoneElseLines, lateByOf, lineMovedOn, rowsDueIn, runningUids, seenOf } from "@/lib/courses/registerLine/reading";
 import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
-import { LINE_REFUSAL, cameHereTooSoonWords, elsewhereLineWords, lineMovedOnWords, noteTooLongWords } from "@/lib/courses/registerLine/words";
+import { LINE_REFUSAL, cameHereAskWords, cameHereTooSoonWords, elsewhereLineWords, lineMovedOnWords, noteTooLongWords } from "@/lib/courses/registerLine/words";
 import { resolveSessions } from "@/lib/courses/sessions";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
@@ -56,7 +56,7 @@ import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
  * answer, the note on one line, "Held online for everybody", or "Everyone
  * else is here". Each press saves; there is no Save button.
  *
- * `POST { sessionKey, line: { uid, answer, lateBy?, seen, note? } }`: one of
+ * `POST { sessionKey, line: { uid, answer, lateBy?, seen, note?, givesUpPlace? } }`: one of
  * the six answers (`src/lib/courses/registerLine/answers.ts`) on one line,
  * with how late beside Late alone, or `answer: null` to clear the line back
  * to no answer. `seen` is the line's stamp as the page last saw it (null for
@@ -65,6 +65,14 @@ import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
  * phones never land out of order. `note`, when sent, is the note on that
  * line saved in the same write (empty words take it away), so an answer
  * and its note land together or not at all.
+ * SOMEBODY WITH A PLACE AT ANOTHER SESSION THAT WEEK: their line takes only
+ * an answer that says they came here, which gives that place up in the same
+ * write (the visit called off, nobody emailed). It is refused before this
+ * session has started, and asked first: without `givesUpPlace: true` on the
+ * line (the person taking the register was asked, and said yes) it is
+ * refused, 409, with the question and `elsewhere: { uid, groupName,
+ * dateKey }` for the page to ask it, and nothing is written. On any other
+ * line `givesUpPlace` is ignored.
  * `POST { sessionKey, lineNote: { uid, text } }`: the note on one line, at
  * most 500 characters of plain text; empty text takes it away.
  * `POST { sessionKey, heldOnlineForAll: boolean }`: on, every line that says
@@ -126,6 +134,16 @@ class CameHereRefused extends Error {
     super(message);
   }
 }
+/**
+ * Marking somebody here gives their place at another session that week up,
+ * and the body did not say the person taking the register was asked: the
+ * question, and where that place is, for the page to ask it.
+ */
+class AskFirstError extends Error {
+  constructor(readonly elsewhere: { uid: string; groupName: string; dateKey: string }, message: string) {
+    super(message);
+  }
+}
 class MovedOnError extends Error {
   constructor(readonly line: LineNow) {
     super("moved on");
@@ -133,8 +151,14 @@ class MovedOnError extends Error {
 }
 
 type Wanted =
-  /** One line's answer, or null to clear it; and the note on it in the same write when `note` is not null ("" takes it away). */
-  | { kind: "line"; uid: string; answer: LineAnswer | null; lateBy: LateBy | null; seen: string | null; note: string | null }
+  /**
+   * One line's answer, or null to clear it; and the note on it in the same
+   * write when `note` is not null ("" takes it away). `givesUpPlace`: the
+   * person taking the register was asked whether marking somebody with a
+   * place at another session that week here gives that place up, and said
+   * yes; ignored on every other line.
+   */
+  | { kind: "line"; uid: string; answer: LineAnswer | null; lateBy: LateBy | null; seen: string | null; note: string | null; givesUpPlace: boolean }
   | { kind: "lineNote"; uid: string; text: string }
   | { kind: "heldOnlineForAll"; on: boolean }
   | { kind: "everyoneElse" };
@@ -174,6 +198,7 @@ function parseWanted(body: Record<string, unknown>): { ok: true; value: Wanted }
   if (answer === "late" && lateBy === null) return { ok: false, error: LINE_REFUSAL.lateByMissing };
   if (answer !== "late" && lateBy !== null) return { ok: false, error: LINE_REFUSAL.lateByNotLate };
   if (raw.seen !== null && typeof raw.seen !== "string") return { ok: false, error: "seen must be the line's stamp as last seen, or null." };
+  if (raw.givesUpPlace !== undefined && typeof raw.givesUpPlace !== "boolean") return { ok: false, error: "givesUpPlace must be true or false." };
   // The note on the line, saved with its answer in the same write.
   let note: string | null = null;
   if (raw.note !== undefined) {
@@ -181,7 +206,7 @@ function parseWanted(body: Record<string, unknown>): { ok: true; value: Wanted }
     if (!parsed.ok) return parsed;
     note = parsed.text;
   }
-  return { ok: true, value: { kind: "line", uid, answer, lateBy, seen: raw.seen as string | null, note } };
+  return { ok: true, value: { kind: "line", uid, answer, lateBy, seen: raw.seen as string | null, note, givesUpPlace: raw.givesUpPlace === true } };
 }
 
 /**
@@ -374,6 +399,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
         if (!fresh.startsAt || now.getTime() < fresh.startsAt.getTime()) {
           throw new CameHereRefused(409, cameHereTooSoonWords(cameHere.firstName, where.groupName, where.dateKey));
         }
+        // Asked first: the register cannot give that place back, so it is
+        // given up only once the person taking the register has said yes.
+        if (wanted.kind !== "line" || !wanted.givesUpPlace) {
+          throw new AskFirstError({ uid: cameHere.uid, ...where }, cameHereAskWords(cameHere.firstName, where.groupName, where.dateKey));
+        }
       }
 
       const heldBefore = firstSave ? (stored.heldOnlineForAll !== null || startsOnline) : stored.heldOnlineForAll !== null;
@@ -542,6 +572,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
       return NextResponse.json({ error: lineMovedOnWords(firstName, err.line.answer, err.line.lateBy), line: err.line }, { status: 409 });
     }
     if (err instanceof CameHereRefused) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof AskFirstError) return NextResponse.json({ error: err.message, elsewhere: err.elsewhere }, { status: 409 });
     if (err instanceof FinishedError) return NextResponse.json({ error: LINE_REFUSAL.finished }, { status: 409 });
     if (err instanceof OlderWayError) return NextResponse.json({ error: LINE_REFUSAL.olderWay }, { status: 409 });
     if (err instanceof NotYoursError) return NextResponse.json({ error: "Forbidden" }, { status: 403 });

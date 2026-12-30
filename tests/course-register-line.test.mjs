@@ -622,12 +622,24 @@ describe("11. somebody with a place at another session that week", () => {
     await settle();
   });
 
-  test("set as having come here, their place at the other session is called off in the same write, and nobody is emailed", async () => {
+  test("set as having come here, once the person taking the register says yes, their place at the other session is called off in the same write, and nobody is emailed", async () => {
     at(DURING_TUESDAY);
     away();
     world.mail.length = 0;
-    const came = await tap("fern", "gwen", "late", null, 15);
+    const before = JSON.stringify(w.everything());
+    const question = "Gwen has a place at Spring Thursdays on Thu. Marking them here gives that place up, and the register can’t give it back. Mark them here?";
+    for (const givesUpPlace of [undefined, false]) {
+      const asked = await line("fern", { line: { uid: "gwen", answer: "late", lateBy: 15, seen: null, ...(givesUpPlace === undefined ? {} : { givesUpPlace }) } });
+      assert.deepEqual(
+        [asked.status, asked.body.error, asked.body.elsewhere],
+        [409, question, { uid: "gwen", groupName: "Spring Thursdays", dateKey: "2027-02-11" }],
+        `asked first (${givesUpPlace})`,
+      );
+    }
+    assert.equal(JSON.stringify(w.everything()), before, "while asked, nothing is written and the place stands");
+    const came = await line("fern", { line: { uid: "gwen", answer: "late", lateBy: 15, seen: null, givesUpPlace: true } });
     assert.equal(came.status, 200, JSON.stringify(came.body));
+    assert.deepEqual(came.body.line, { uid: "gwen", answer: "late", lateBy: 15, seen: DURING_TUESDAY.toISOString() });
     assert.deepEqual([read(W1).records.gwen, read(W1).lateBy.gwen], ["late", 15]);
     assert.equal(Object.hasOwn(read(`courseEnrolments/${SPRING}__gwen`), "visits"), false, "their place at the other session is called off");
     const rows = world.db.paths().filter((path) => path.startsWith("courseAudit/")).map(read).filter((doc) => doc.kind === "member-visit-off");
@@ -656,6 +668,20 @@ describe("11. somebody with a place at another session that week", () => {
     const started = await line("fern", { line: { uid: "gwen", answer: "here", seen: null, givesUpPlace: true } });
     assert.equal(started.status, 200, JSON.stringify(started.body));
     assert.equal(Object.hasOwn(read(`courseEnrolments/${SPRING}__gwen`), "visits"), false, "once it has started, the line calls the place off");
+    await settle();
+  });
+
+  test("saying yes on a line that gives up no place is ignored, and saying it with anything but true or false is refused", async () => {
+    at(DURING_TUESDAY);
+    const saved = await line("fern", { line: { uid: "mo", answer: "here", seen: null, givesUpPlace: true } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body.line, { uid: "mo", answer: "here", lateBy: null, seen: DURING_TUESDAY.toISOString() });
+    assert.equal(read(W1).records.mo, "present");
+    const rows = world.db.paths().filter((path) => path.startsWith("courseAudit/")).map(read);
+    assert.equal(rows.some((row) => row.kind === "member-visit-off"), false, "nothing is called off");
+    const odd = await line("fern", { line: { uid: "gwen", answer: "here", seen: null, givesUpPlace: "yes" } });
+    assert.deepEqual([odd.status, odd.body.error], [400, "givesUpPlace must be true or false."]);
+    assert.equal(Object.hasOwn(read(W1).records, "gwen"), false);
     await settle();
   });
 
