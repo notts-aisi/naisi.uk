@@ -1550,6 +1550,21 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     for (const who of ["lloyd", "nadia"]) assert.equal(listOf(await draw(pages.people, who, on())), null, who);
   });
 
+  test("a co-lead is given the list and a person's panel as the lead is, and is offered reviewers alone", async () => {
+    fresh();
+    const lead = listOf(await draw(pages.people, "tess", on()));
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: ["nadia"] });
+    const drawn = await draw(pages.people, "nadia", on(), { person: "amara" });
+    const list = listOf(drawn);
+    assert.ok(list, "the co-lead is given the list");
+    assert.deepEqual(list.counts, { ...lead.counts, everybody: lead.counts.everybody + 1, leads: lead.counts.leads + 1 }, "the co-lead is counted among the leads");
+    assert.deepEqual(pillsOf(list.rows.find((each) => each.uid === "nadia")), ["Lead:accent"]);
+    assert.equal(panelOf(drawn)?.uid, "amara", "the co-lead opens a person's panel");
+    const choices = await roleChoicesLib.loadRoleChoices(world.db, sessionOf("nadia"), TERM, INTAKE);
+    assert.equal(choices.reader, "lead");
+    assert.ok(!roleLib.roleActionsFor(choices, "lloyd").includes("make-lead"), "a co-lead makes no lead");
+  });
+
   test("the roles from People: who is offered which, and what a lead's change sends", () => {
     const roles = (over = {}) => ({
       reader: "admin",
