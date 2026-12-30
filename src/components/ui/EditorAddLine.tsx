@@ -53,7 +53,8 @@ export function EditorAddLine({
     </svg>
   );
   return (
-    <div className={`${styles.line} ${styles[at]} ${footLabel ? styles.foot : ""} ${shown || open ? styles.shown : ""}`}>
+    // A foot with no words of its own (the foot of the blocks at a week's top) is drawn as the space between two blocks is.
+    <div className={`${styles.line} ${at === "gap" ? styles.gap : ""} ${footLabel ? styles.foot : ""} ${shown || open ? styles.shown : ""}`}>
       <div className={styles.row}>
         <span className={styles.rule} aria-hidden="true" />
         {footLabel ? (
