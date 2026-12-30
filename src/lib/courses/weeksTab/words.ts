@@ -297,3 +297,17 @@ export function readySendsEmailWords(weekNumber: number, groupNames: readonly st
   const listed = names.length <= 1 ? (names[0] ?? "a group") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return `Marking it ready sends week ${weekNumber}’s email to ${listed} shortly: it was due to go 6 days before ${names.length === 1 ? "its session" : "their sessions"}.`;
 }
+
+/**
+ * WHEN THAT LINE IS SHOWN beside the press, on the Weeks tab's week page and
+ * beside the week editor's "Mark as ready" alike: a week with a page that has
+ * something in it, not marked ready, on a course of a per-course term, with
+ * at least one group the email would go to.
+ */
+export function readySendsEmailShown(
+  week: { hasPage: boolean; empty: boolean; ready: boolean },
+  perCourse: boolean,
+  groupNames: readonly string[],
+): boolean {
+  return week.hasPage && !week.empty && perCourse && !week.ready && groupNames.length > 0;
+}

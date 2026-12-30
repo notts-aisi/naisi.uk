@@ -14,6 +14,7 @@ import {
   notPublishedWords,
   partlyOnlineWords,
   readyLineWords,
+  readySendsEmailShown,
   readySendsEmailWords,
 } from "@/lib/courses/weeksTab/words";
 import type { WeekEditorView } from "@/lib/courses/weekEdit/editor";
@@ -171,7 +172,7 @@ export default function WeekPageView({
           </Link>
         )}
         {page.hasPage && !page.empty && <WeekReady runId={runId} weekId={week.weekId} ready={page.ready} />}
-        {page.hasPage && !page.empty && perCourse && !page.ready && readyEmails.length > 0 && (
+        {readySendsEmailShown(page, perCourse, readyEmails) && (
           <p className={styles.note}>{readySendsEmailWords(week.weekNumber, readyEmails)}</p>
         )}
       </div>

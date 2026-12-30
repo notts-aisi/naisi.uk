@@ -59,15 +59,16 @@ import type { SeeAsRun } from "./run";
  *
  * A WEEK AS TYPED (`typed`): the week editor's "See it as" hands the run's
  * week as its page holds it, saved or not (the week as stored, with the title
- * and blocks typed laid over it). It is put in the place of that one week as
- * the reader would read it (the run's own, or their group's copy), as the
- * run's own week, and every other week is read as it is stored. With none
- * handed, nothing changes.
+ * and blocks typed laid over it). It is put in the place of the run's own
+ * week, and every other week is read as it is stored. A group with its own
+ * copy of that week reads the copy, which the typing never reaches, so for
+ * its reader nothing changes. With none handed, nothing changes.
  */
 
-/** The weeks as the reader reads them, with the week as typed in the place of the same week: the run's own. */
+/** The weeks as the reader reads them, with the week as typed in the place of the same week: the run's own; none where their group has its own copy. */
 function withTyped(entries: ResolvedWeekEntry[], typed: CourseWeekDoc | null): ResolvedWeekEntry[] {
   if (!typed) return entries;
+  if (entries.some((entry) => entry.week.id === typed.id && entry.source === "group")) return entries;
   const laid: ResolvedWeekEntry[] = [...entries.filter((entry) => entry.week.id !== typed.id), { source: "run", week: typed }];
   // In the order the weeks are read in (`resolveWeekDocs`: by id).
   return laid.sort((a, b) => (a.week.id < b.week.id ? -1 : a.week.id > b.week.id ? 1 : 0));

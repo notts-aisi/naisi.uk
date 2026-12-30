@@ -583,6 +583,8 @@ describe("4. telling and refusals, alone", () => {
     assert.equal(tellableSaveOf(saved(true), true, OPEN), null, "typed since");
     assert.equal(tellableSaveOf(saved(false), false, { published: false, ready: false }), null, "a week nobody reads");
     assert.equal(tellableSaveOf(saved(true), false, { published: true, ready: false }), null, "a published week not marked ready, which nobody with a place can open");
+    // A Save of a draft, then Mark as ready (which publishes it): the week opens to them now, and nobody could have seen that Save.
+    assert.equal(tellableSaveOf(saved(false), false, OPEN), null, "a Save of a draft, offered nothing even once the week is marked ready");
     assert.equal(tellableSaveOf({ kind: "problems", problems: ["Part 2 has no title."] }, false, OPEN), null);
     assert.equal(tellableSaveOf(null, false, OPEN), null);
   });

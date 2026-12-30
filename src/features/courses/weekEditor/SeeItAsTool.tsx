@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import SeeAsTypedWeek from "@/features/courses/seeItAs/SeeAsTypedWeek";
 import { readsAsAGroup, type SeeAsRole } from "@/lib/courses/seeItAs/roles";
@@ -17,10 +17,14 @@ import styles from "./seeItAs.module.css";
  * view, asks the one route that draws a typed week
  * (`POST /api/courses/runs/[runId]/weeks/[weekId]/see-as`), which reads and
  * writes nothing of anybody's; nothing is asked before the press. The answer
- * is drawn by `SeeAsTypedWeek`, over the editor, which stays where it is
- * underneath: "Back to editing" (or Escape) closes the view, and every word
- * typed is where it was. "Go to it" beside a missing thing closes it and
- * chooses that block.
+ * is drawn by `SeeAsTypedWeek`, a modal over the editor, which stays where it
+ * is underneath: "Back to editing" (or Escape) closes the view, and every word
+ * typed is where it was, with the focus back on the press. "Go to it" beside a
+ * missing thing closes it and chooses that block. Both happen once the view
+ * is off the page, since nothing under a modal can take the focus.
+ *
+ * A CLOSED VIEW STAYS CLOSED: an answer that lands after "Back to editing",
+ * Escape or "Go to it" (another reader was on its way) is dropped.
  *
  * While the request is on its way the press says so beside it; when it is
  * refused, or never comes back, one sentence says why, in the route's own
@@ -47,8 +51,20 @@ export default function SeeItAsTool({ data, title, blocks, facts, select }: Tool
   const [last, setLast] = useState<{ role: SeeAsRole; groupId: string | null }>({ role: "participant", groupId: null });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Each request's turn: an answer that comes back after the view was closed (or after a later request) is dropped.
+  const turn = useRef(0);
+  // What to do once the view is off the page: under the open modal nothing of the editor can take the focus.
+  const afterClose = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (shown) return;
+    const then = afterClose.current;
+    afterClose.current = null;
+    then?.();
+  }, [shown]);
 
   async function draw(role: SeeAsRole, groupId: string | null) {
+    turn.current += 1;
+    const mine = turn.current;
     setBusy(true);
     setProblem(null);
     let outcome: SeeTypedOutcome;
@@ -61,9 +77,10 @@ export default function SeeItAsTool({ data, title, blocks, facts, select }: Tool
       outcome = seeTypedOutcomeOf(res.status, await res.json().catch(() => null));
     } catch {
       outcome = { ok: false, problem: typeof navigator !== "undefined" && navigator.onLine === false ? SEE_TYPED_WORDS.offline : SEE_TYPED_WORDS.failed };
-    } finally {
-      setBusy(false);
     }
+    // Closed (or asked again) while it was on its way: the answer is dropped, and the view stays as it is.
+    if (turn.current !== mine) return;
+    setBusy(false);
     if (!outcome.ok) {
       setProblem(outcome.problem);
       return;
@@ -72,12 +89,17 @@ export default function SeeItAsTool({ data, title, blocks, facts, select }: Tool
     setLast({ role, groupId: outcome.answer.groupId });
   }
 
-  /** Back to editing: the view closed, the page underneath as it was, the focus back on the press. */
-  function back() {
+  /** The view closed, the page underneath as it was, anything still on its way dropped; then `then`, once it is off the page. */
+  function close(then: () => void) {
+    turn.current += 1;
+    afterClose.current = then;
     setShown(null);
+    setBusy(false);
     setProblem(null);
-    document.getElementById(pressId)?.focus();
   }
+
+  /** Back to editing (the press, or Escape): the focus back on the press. */
+  const back = () => close(() => document.getElementById(pressId)?.focus());
 
   return (
     <span className={styles.tool}>
@@ -107,11 +129,7 @@ export default function SeeItAsTool({ data, title, blocks, facts, select }: Tool
           onRole={(role) => void draw(role, readsAsAGroup(role) ? shown.answer.groupId : null)}
           onGroup={(groupId) => void draw(shown.role, groupId)}
           onBack={back}
-          onGo={(blockId) => {
-            setShown(null);
-            setProblem(null);
-            select(blockId);
-          }}
+          onGo={(blockId) => close(() => select(blockId))}
         />
       )}
     </span>

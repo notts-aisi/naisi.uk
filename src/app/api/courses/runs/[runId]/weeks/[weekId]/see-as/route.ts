@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { seeTypedWeek, readSeeTypedBody, typedWeekOf } from "@/lib/courses/seeItAs/typed";
 import { loadEditWeek, weekEditGate } from "@/lib/courses/weekEdit/gate";
 import { SEE_TYPED_REFUSAL } from "@/lib/courses/weekEditor/words/seeItAs";
@@ -27,7 +28,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * WHO: an admin, or the lead of the programme or intake that names the run
  * while they stand (`weekEditGate`, the gate of every route the editor
  * calls), after a view-as session and a missing session are refused, decided
- * before the body or anything of the run is read.
+ * before the body or anything of the run is read. ON WHAT: only a course an
+ * intake of a per-course term names (`intakeNamingRun`, which the editor's
+ * page asks before it opens), also before the body is read: a course of the
+ * older combined form is refused, as its editor's page forwards elsewhere.
  *
  * THE BODY is read as the Save reads a week (`readSeeTypedBody`,
  * `typedWeekOf`): under the Save's size limit, its title by the Save's check,
@@ -47,6 +51,9 @@ export async function POST(req: Request, ctx: Params) {
   const { runId, weekId } = await ctx.params;
   const gated = await weekEditGate(db, actor, { runId, weekId });
   if (!gated.ok) return NextResponse.json({ error: gated.error }, { status: gated.status });
+  // Only on a course an intake names, as the editor's page asks (`openWeekEditor`), which opens nowhere else: refused
+  // in the gate's own word, since no other route the editor calls refuses such a run in words of its own.
+  if (!(await intakeNamingRun(db, runId))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   // The body, before anything of the run is read.
   let text: string;

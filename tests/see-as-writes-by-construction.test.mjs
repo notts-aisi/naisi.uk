@@ -514,8 +514,13 @@ const PINNED_RULES = {
     why: "the sealed predictions card's own clock, asked of a taker handed in: it reads the run's week and the group's sessions; its other half, who has a card, reads the caller's own seat and is not called",
   },
   "src/lib/applications/intakes/placing/intakeRun.ts": {
-    importers: { "src/lib/courses/wordRuleOfRun.ts": ["runNamedByIntake"], "src/lib/courses/seeItAs/run.ts": ["runOpensWeeksWhenReady"] },
-    why: "whether an intake of a per-course term names the run, which decides the course's word rule (what a written answer's fewest and most stop), asked as the member's own page asks it, and, from See it as's run, which rule opens a week to somebody taking part, asked as the member's own page asks it (when the terms cannot be read, the combined forms alone): it reads every term and the programmes on them, and nobody's seat or application",
+    importers: {
+      "src/lib/courses/wordRuleOfRun.ts": ["runNamedByIntake"],
+      "src/lib/courses/seeItAs/run.ts": ["runOpensWeeksWhenReady"],
+      // ADDED with the week editor's "See it as" refusing a course no intake names.
+      "src/app/api/courses/runs/[runId]/weeks/[weekId]/see-as/route.ts": ["intakeNamingRun"],
+    },
+    why: "whether an intake of a per-course term names the run, which decides the course's word rule (what a written answer's fewest and most stop), asked as the member's own page asks it, and, from See it as's run, which rule opens a week to somebody taking part, asked as the member's own page asks it (when the terms cannot be read, the combined forms alone); and, from the route that draws a week as typed, the same question the week editor's page asks before it opens, so a course of the combined form is refused before the body is read: it reads every term and the programmes on them, and nobody's seat or application",
   },
   "src/lib/courses/registerAccess.ts": {
     importers: { "src/features/courses/guide/door.ts": ["displayNameOf"] },
@@ -1690,6 +1695,14 @@ const RED_CASES = [
     },
     finds: (overrides) => personFindings(personGraph(overrides)),
     expect: /weeks\/\[weekId\]\/see-as\/route\.ts reads courseEnrolments/,
+  },
+  {
+    name: "the route that draws a week as typed taking from the intake rule a name it is not pinned for",
+    files: {
+      [SEE_AS_ROUTE]: withEnd(SEE_AS_ROUTE, 'import { intakeGroupSizing } from "@/lib/applications/intakes/placing/intakeRun";', "export const sizing = intakeGroupSizing;"),
+    },
+    finds: (overrides) => personFindings(personGraph(overrides)),
+    expect: /see-as\/route\.ts takes (.*, )?intakeGroupSizing(, .*)? from src\/lib\/applications\/intakes\/placing\/intakeRun\.ts, .*\(a rule whose other half reads a person's seat or register: pinned\)/,
   },
   {
     name: "the route that draws a week as typed calling another route's handler",

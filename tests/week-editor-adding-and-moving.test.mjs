@@ -999,6 +999,7 @@ describe("4. the add lines the page draws are the places the moves know", () => 
     lock: { state: "free" },
     publicPage: { drawsWeeks: false },
     limits: { weekTitle: 120, sectionTitle: 120 },
+    readyEmails: [],
   });
 
   test("every week fixture, each with something taken out, and the shapes a week's top can take: the page's places are addLinePlaces, and every line for something taken out is one of them", async () => {

@@ -5,7 +5,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { missingOf, peopleWithWorkOf, readyPressOf } from "@/lib/courses/weekEditor/missing";
 import { READY_WORDS } from "@/lib/courses/weekEditor/words/ready";
-import { readySendsEmailWords } from "@/lib/courses/weeksTab/words";
+import { readySendsEmailShown, readySendsEmailWords } from "@/lib/courses/weeksTab/words";
 import type { ToolProps } from "./tools";
 import styles from "./ready.module.css";
 
@@ -25,8 +25,8 @@ import styles from "./ready.module.css";
  * in it, the Weeks tab's own staff line when marking it ready would send the
  * week's email to groups whose session is in the email's window
  * (`readySendsEmailWords`, of the groups the server read as the page opened,
- * `data.readyEmails`), shown exactly when that tab shows it beside its Mark
- * ready.
+ * `data.readyEmails`), shown when that tab shows it beside its Mark ready:
+ * both ask the one function (`readySendsEmailShown`).
  */
 export default function MarkAsReady({ data, blocks, unsaved, readOnly, facts, setFacts }: ToolProps) {
   const { runId, weekId, weekNumber } = data;
@@ -37,11 +37,11 @@ export default function MarkAsReady({ data, blocks, unsaved, readOnly, facts, se
   const [problem, setProblem] = useState<string | null>(null);
   const press = readyPressOf({ ready: facts.ready, empty: blocks.length === 0, missing: missingOf(blocks), unsaved, readOnly, busy });
   const people = peopleWithWorkOf(data.counts);
-  // The week has a page with something in it, as stored when the page opened or saved since: the Weeks tab's own condition.
-  const hasPage = data.stored.blocks.length > 0 || (!unsaved && blocks.length > 0);
-  // None when the page's data carries none (a page's data drawn by hand, as the line on the test copy reads its fact).
-  const readyEmails: readonly string[] = data.readyEmails ?? [];
-  const emails = !facts.ready && hasPage && readyEmails.length > 0 ? readySendsEmailWords(weekNumber, readyEmails) : null;
+  // Whether the week has a page with something in it, as stored when the page opened or saved since (with nothing
+  // typed since a Save, the page's blocks are the stored ones); the editor opens only on a course of a per-course term.
+  const somethingStored = data.stored.blocks.length > 0 || (!unsaved && blocks.length > 0);
+  const stands = { hasPage: somethingStored, empty: !somethingStored, ready: facts.ready };
+  const emails = readySendsEmailShown(stands, true, data.readyEmails) ? readySendsEmailWords(weekNumber, data.readyEmails) : null;
   const described = [press.why ? whyId : null, emails ? emailsId : null].filter(Boolean).join(" ");
 
   async function send(ready: boolean) {

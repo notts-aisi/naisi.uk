@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { MissingThing } from "@/components/ui/EditorParts";
 import Select from "@/components/ui/Select";
 import { useHydrated } from "@/hooks/useHydrated";
@@ -34,6 +34,17 @@ import own from "./seeTyped.module.css";
  * with "Go to it", which goes back to editing on that block. The member's
  * page's links to other pages are not followed from here: they would leave
  * the editor, and what is typed in it.
+ *
+ * A MODAL: a `<dialog>` opened with `showModal()` as it is drawn, so while it
+ * is open the browser itself makes everything else on the page inert: the
+ * editor underneath (its Week menu, "Mark as ready", Save, the way back, the
+ * "See it as" press) can be neither reached by the keyboard nor read by a
+ * screen reader, and Tab stays inside the view. The kit's `Modal` is a
+ * centred panel at most 56rem wide and 85% of the window high over a scrim,
+ * which holds Tab with a listener of its own and leaves the page behind it in
+ * the accessibility tree; this view is the member's whole week page across
+ * the whole window. Escape, and a phone's own request to close, go back to
+ * editing through the tool, which takes the view off the page.
  */
 export default function SeeAsTypedWeek({
   runId,
@@ -70,21 +81,32 @@ export default function SeeAsTypedWeek({
   // Drawn only after a press, so always hydrated; asked all the same, as every press on the site is gated.
   const hydrated = useHydrated();
   const lineRef = useRef<HTMLParagraphElement>(null);
+  // Opened as a modal the moment it is on the page, before the reader's line takes the focus below.
+  const openModal = useCallback((dialog: HTMLDialogElement | null) => {
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
   // The reader's line takes the focus when the view opens and each time another reader or group is drawn.
   useEffect(() => {
     lineRef.current?.focus();
   }, [role, answer.groupId]);
   const missing = missingOf(blocks);
   return (
-    <div
+    <dialog
+      ref={openModal}
       className={own.view}
-      role="region"
       aria-label={SEE_TYPED_WORDS.viewLabel(weekNumber)}
       aria-busy={busy || undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
-        // Escape goes back to editing, and is not the editor's own Escape (which would choose nothing underneath).
+        // Escape goes back to editing, through the tool: not the editor's own Escape (which would choose nothing
+        // underneath), and not the browser's own close of the dialog, which would leave it on the page.
+        event.preventDefault();
         event.stopPropagation();
+        onBack();
+      }}
+      onCancel={(event) => {
+        // The browser's own request to close it (a phone's back gesture, say): back to editing, through the tool.
+        event.preventDefault();
         onBack();
       }}
       // The member's page links to other weeks and pages; followed from here they would leave the editor and lose
@@ -197,6 +219,6 @@ export default function SeeAsTypedWeek({
           </>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }

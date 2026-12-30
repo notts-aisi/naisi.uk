@@ -5,14 +5,29 @@
    look like the bar's links, and sets out "Still missing". Every colour,
    space and radius from the theme's tokens. */
 
+/* A modal <dialog> (in the browser's top layer while open): the browser's own
+   dialog box taken off, so it is the whole window, as a page is. */
 .view {
   position: fixed;
   inset: 0;
   z-index: 40;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  color: var(--color-text);
   background: var(--color-bg);
   overscroll-behavior: contain;
+}
+
+.view::backdrop {
+  background: var(--color-bg);
 }
 
 .inner {

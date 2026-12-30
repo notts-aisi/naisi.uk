@@ -55,7 +55,8 @@ only kind the editor opens). Marking the week ready, or taking it back, says so
 at once. The editor has no rule of its own for it.
 
 Beside "Mark as ready", while the week is not marked ready and has a page with
-something in it, the Weeks tab's own staff line when marking it ready would
+something in it (one function, `readySendsEmailShown`, which the Weeks tab's
+week page asks too), the Weeks tab's own staff line when marking it ready would
 send the week's email to groups whose session is in the email's window
 (`readySendsEmailWords`), of the groups the page's server half read as it
 opened with the Weeks tab's own read (`groupsEmailedOnReady`, into
@@ -79,13 +80,14 @@ courses.
 `SaveNotice.tsx`. After a Save of a week the people with a place can open, and
 only while nothing is typed since, the notice reads "Saved. Tell people about
 it?" with "Tell people about it", which opens the Weeks tab's own `TellDialog`
-(Nobody to start). Whether they can open it is the one function's answer
-(`weekOpensTo`), asked of the week as the page's store holds it now (the Save's
-`live` is in it as Published, and so is a press of Mark as ready or Not ready
-since): a Save of a draft, or of a published week not marked ready, offers
-nothing, and marking the week ready offers the newest Save at once. Nothing
-opens by itself. The dialog, the `tell` route and the Save's `live` are
-unchanged.
+(Nobody to start). It asks two things: the Save's own `live` (the week was
+published when it was saved), and the one function's answer (`weekOpensTo`) of
+the week as the page's store holds it now (a press of Mark as ready or Not
+ready since included). A Save of a published week not marked ready offers
+nothing until the week is marked ready, which offers that Save at once; a Save
+of a draft offers nothing, even once the week is marked ready (which publishes
+it), since nobody could have seen it. Nothing opens by itself. The dialog, the
+`tell` route and the Save's `live` are unchanged.
 
 A Save refused by the gate's bare "Forbidden" says the page's own sentence;
 any other refusal of who is asking (a view-as session started in another tab)

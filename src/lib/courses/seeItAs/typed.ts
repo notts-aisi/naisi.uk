@@ -4,20 +4,21 @@ import type { OverviewPayload } from "@/app/api/courses/runs/[runId]/overview/ro
 import type { GuideLinks } from "@/lib/courses/guide/model";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
+import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { EditWeek } from "@/lib/courses/weekEdit/gate";
 import { MAX_SAVE_CHARS, readSentWeek, settleIds, titleAndSummary } from "@/lib/courses/weekEdit/saveWeek";
 import { EDIT_REFUSAL, SAVE_WORDS } from "@/lib/courses/weekEdit/words";
-import { SEE_TYPED_REFUSAL } from "@/lib/courses/weekEditor/words/seeItAs";
+import { SEE_TYPED_REFUSAL, SEE_TYPED_WORDS } from "@/lib/courses/weekEditor/words/seeItAs";
 import { courseWordProblems } from "@/lib/courses/wordRuleOfRun";
-import type { CourseWeekDoc } from "@/lib/firestore/courses";
+import { weekDocId, type CourseWeekDoc } from "@/lib/firestore/courses";
 import { seeAsPayload } from "./payload";
 import { seeAsPredictions } from "./predictions";
 import { opensWeek, placeOfNobody, seeAsAccess, seeAsDoor } from "./reader";
 import { isSeeAsRole, readsAsAGroup, type SeeAsRole } from "./roles";
 import { chosenGroup, groupChoiceWords, readSeeAsRun } from "./run";
 import { opensToReaderOf, seeAsWeekOf } from "./week";
-import { cannotOpenWords, seeAsStaffLines } from "./words";
+import { cannotOpenWords, olderWeekWords, seeAsStaffLines } from "./words";
 
 /**
  * "SEE IT AS" ON A WEEK AS TYPED, for the week editor: the week as its page
@@ -27,6 +28,13 @@ import { cannotOpenWords, seeAsStaffLines } from "./words";
  * (`seeAsAccess`, `seeAsDoor`), the same payload builder (`seeAsPayload`,
  * handed the week as typed for this week alone), the same sealed predictions
  * card, the same group choices and staff lines.
+ *
+ * A GROUP WITH ITS OWN COPY OF THE WEEK: its people read that copy, which
+ * nothing typed in the editor reaches, so for a reader in that group the
+ * answer is the copy, exactly as the See it as week page draws it (the same
+ * resolver, `resolveWeekDoc`, marked as that page marks it), with one more
+ * staff line saying so (`SEE_TYPED_WORDS.ownCopy`). Staff only: nobody but an
+ * admin or the course's lead is ever answered.
  *
  * READ AS THE SAVE READS IT: the body under the Save's own size limit, the
  * title by the Save's own check, the blocks by the Save's own reader
@@ -57,7 +65,7 @@ export type SeeTypedAnswer = {
   cannot: string | null;
   /** Nobody taking part can open this week yet: the page says so over it. */
   notOpenYet: boolean;
-  /** The week as typed, as the page hands it to the member's week page; null when the reader cannot open it. */
+  /** The week as typed (or the chosen group's own copy of it), as the page hands it to the member's week page; null when the reader cannot open it. */
   week: (CourseWeekDoc & { blocks: WeekBlock[] }) | null;
   payload: OverviewPayload | null;
   guide: GuideLinks | null;
@@ -142,6 +150,12 @@ export async function seeTypedWeek(
   const shut = { ...base, cannot: cannotOpenWords(role), notOpenYet: false, week: null, payload: null, predictions: null };
   const place = role === "no-group" ? await placeOfNobody(db, seeAs) : null;
   if (!opensWeek(seeAsDoor(seeAsAccess(seeAs, role, place)), weekNumber)) return shut;
+  // A group with its own copy of this week reads that copy, as the See it as week page draws it (the same resolver):
+  // drawn here in place of the typing, which never reaches its people, under one staff line that says so.
+  const resolved = group ? await resolveWeekDoc(db, seeAs.run.id, group.id, weekDocId(weekNumber)) : null;
+  const copy = resolved?.source === "group" ? resolved.week : null;
+  if (copy && !isBlockWeek(copy)) return { ...shut, cannot: olderWeekWords(weekNumber) };
+  const ownCopy = copy && isBlockWeek(copy) ? copy : null;
   const [payload, predictions] = await Promise.all([
     seeAsPayload(db, seeAs, role, group, place, now, typed),
     seeAsPredictions(db, seeAs, role, group, weekNumber, now),
@@ -149,9 +163,10 @@ export async function seeTypedWeek(
   if (!payload) return shut;
   return {
     ...base,
+    staffLines: ownCopy && group ? [...base.staffLines, SEE_TYPED_WORDS.ownCopy(group.name, weekNumber)] : base.staffLines,
     cannot: null,
     notOpenYet: !opensToReaderOf(role, payload, weekNumber),
-    week: seeAsWeekOf(typed, weekNumber),
+    week: seeAsWeekOf(ownCopy ?? typed, weekNumber),
     payload,
     predictions,
   };

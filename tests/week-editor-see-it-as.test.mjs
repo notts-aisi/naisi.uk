@@ -14,27 +14,36 @@
  *  1. THE ROUTE'S GATE (`POST .../weeks/[weekId]/see-as`), as every reader the
  *     editor's other routes are asked as: only the course's lead and an admin;
  *     a view-as session refused first, in its own sentence; nothing written
- *     for anybody. A combined form's course never reaches it: its editor's
- *     page forwards with nothing drawn, so the press is never there.
+ *     for anybody. A combined form's course: its editor's page forwards with
+ *     nothing drawn, so the press is never there, and the route refuses it
+ *     too, for its admin and its lead, before the body is read.
  *  2. WHAT IT ANSWERS: the week as typed and not saved, drawn for the reader
  *     (This week worked out again of the typed blocks), every other week as
- *     stored, its keys and no more; a week the Save would refuse for what it
+ *     stored (only the week typed replaced), its keys and no more, the same
+ *     for an admin as for the lead; a week the Save would refuse for what it
  *     holds refused in the Save's own sentence; nothing stored.
  *  3. AGREEMENT: for a week typed and then saved, what the route answers each
  *     reader in each group is what the "See it as" week page hands the member's
- *     week page, and both draw the same.
+ *     week page, and both draw the same; and for a group with its own copy of
+ *     the week, the same again (the copy, not the typing), under one staff line.
  *  4. THE TOOL, in a browser that is no browser, as the lead and as an admin:
  *     nothing asked before the press; the press sends the typing; the view
  *     draws it, marked as See it as marks its pages, with Still missing from
  *     the one list; another reader asks again; Back to editing keeps the
  *     typing; nothing saved; while the request is away, and when it is
- *     refused or never comes back, the tool says so.
+ *     refused or never comes back, the tool says so. The view is a modal
+ *     (a dialog opened with showModal, the editor's controls all outside it);
+ *     Escape closes it with the typing kept and the focus back on the press
+ *     once it is off the page; an answer that lands after it was closed is
+ *     dropped; a link in it is not followed; the member's page in it, with
+ *     every request failing, ticked and typed in, asks for nothing.
  *  5. WHERE THE EDITOR MEETS WHO CAN OPEN A WEEK: the Opens line from the one
  *     function; the staff line beside Mark as ready from the Weeks tab's own
- *     read and words; the question before Not ready true by the one function
- *     (the member's own overview says the week is shut); and the offer to tell
- *     people after a Save follows whether the week opens to them, Mark as
- *     ready and Not ready included.
+ *     read and words, shown when the one function the Weeks tab asks says so;
+ *     the question before Not ready true by the one function (the member's
+ *     own overview says the week is shut); and the offer to tell people after
+ *     a Save follows whether the week opens to them, Mark as ready and Not
+ *     ready included, and never for a Save of a draft.
  */
 import { after, before, beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -81,7 +90,7 @@ const { MAX_SAVE_CHARS } = await loadTs(join("lib", "courses", "weekEdit", "save
 const { TITLE_EMPTY } = await loadTs(join("lib", "courses", "weekSettings", "words.ts"));
 const { NOT_READY } = await loadTs(join("lib", "courses", "weekReady.ts"));
 const { TELL_PAGE } = await loadTs(join("lib", "courses", "weekEdit", "pageWords.ts"));
-const { readySendsEmailWords } = await loadTs(join("lib", "courses", "weeksTab", "words.ts"));
+const { readySendsEmailShown, readySendsEmailWords } = await loadTs(join("lib", "courses", "weeksTab", "words.ts"));
 const { blockMinutes, takesTime } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
 const { chooseIdOf } = await loadTs(join("features", "courses", "weekEditor", "kinds", "types.tsx"));
 
@@ -190,6 +199,27 @@ describe("1. the route: only the course's lead and an admin, a view-as session r
     assert.notEqual(page.to, null, "forwarded to where its weeks are changed today");
     assert.equal(page.element, null, "no editor, so no See it as to press");
   });
+
+  test("a course of the older combined form is refused at the route too, for an admin and for its lead, before the body is read, in the gate's own word", async () => {
+    const before = everything();
+    const autumn = { runId: RUN.agi, weekId: "w03" };
+    for (const [who, whom] of [
+      ["zach", "an admin"],
+      ["claudia", "the lead of the combined form's programme"],
+    ]) {
+      for (const [body, what] of [
+        [typedBody(), "a week it could read"],
+        ["a week", "a body it cannot read"],
+      ]) {
+        const answer = await call(who, R["see-as"].POST, autumn, { body, course: true });
+        assert.equal(answer.status, 403, `${whom}, ${what}: ${JSON.stringify(answer.body)}`);
+        assert.deepEqual(answer.body, { error: "Forbidden" }, `${whom}, ${what}: the gate's own word and nothing else`);
+      }
+    }
+    assert.equal(everything(), before, "nothing written");
+    const route = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "app", "api", "courses", "runs", "[runId]", "weeks", "[weekId]", "see-as", "route.ts"), "utf8");
+    assert.match(route, /import \{ intakeNamingRun \} from "@\/lib\/applications\/intakes\/placing\/intakeRun"/, "asked of the one function the editor's page asks");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -211,6 +241,42 @@ describe("2. what it answers: the week as typed, drawn for the reader; refusals 
     assert.match(answer.body.groups[0].label, /^Spring Tuesdays/);
     assert.equal(everything(), before, "nothing stored");
     assert.equal(world.db.read(W1).title, WEEK_TITLE);
+  });
+
+  test("an admin is answered exactly as the lead: the same keys, and every key inside them the same, for every reader", async () => {
+    for (const role of ROLES) {
+      const lead = await seeAs("tess", typedBody({ role, groupId: SPRING_GROUP }));
+      const admin = await seeAs("zach", typedBody({ role, groupId: SPRING_GROUP }));
+      assert.equal(admin.status, 200, `${role}: ${JSON.stringify(admin.body)}`);
+      assert.deepEqual(Object.keys(admin.body).sort(), ANSWER_KEYS, `${role}: the admin's keys`);
+      assert.deepEqual(Object.keys(lead.body).sort(), ANSWER_KEYS, `${role}: the lead's keys`);
+      assert.deepEqual(admin.body, lead.body, `${role}: every key inside, as the lead is answered`);
+    }
+  });
+
+  test("only the week typed is replaced: week 2, stored differently, is drawn as stored, as the See it as page reads it", async () => {
+    const W2 = `courseRuns/${SPRING}/weeks/w02`;
+    const STORED_TWO = "Week two as it is stored";
+    world.db.seed(W2, { ...syntheticWeekDoc({ weekNumber: 2, published: true }), ready: true, title: STORED_TWO, blocks: sectionedWeekBlocks() });
+    world.db.poke(W1, { published: true, ready: true });
+    const storedTwo = world.db.read(W2);
+    for (const role of ["participant", "facilitator"]) {
+      const answer = (await seeAs("tess", typedBody({ role, groupId: SPRING_GROUP }))).body;
+      const weekOf = (id) => answer.payload.weeks.find((week) => week.id === id);
+      assert.equal(weekOf("w01").title, TYPED, `${role}: week 1 as typed`);
+      assert.equal(weekOf("w02").title, STORED_TWO, `${role}: week 2 as stored`);
+      assert.ok(!weekOf("w02").thisWeek?.rows?.some((row) => row.what === TYPED_SECTION), `${role}: nothing typed in week 1 reaches week 2's This week`);
+      // Every week but the one typed is what the See it as week page hands the member's page.
+      const page = await draw("tess", SeeAsWeekPage, { runId: SPRING, role, n: "1" }, { searchParams: { group: SPRING_GROUP } });
+      const drawn = seeAsWeekIn(page.element).props.payload.weeks;
+      assert.deepEqual(
+        answer.payload.weeks.filter((week) => week.id !== "w01"),
+        drawn.filter((week) => week.id !== "w01"),
+        `${role}: every other week as stored`,
+      );
+      assert.notDeepEqual(weekOf("w01"), drawn.find((week) => week.id === "w01"), `${role}: and week 1 not`);
+    }
+    assert.deepEqual(world.db.read(W2), storedTwo, "week 2 untouched");
   });
 
   test("a participant: the week shut to them until it is marked ready, said over it; then drawn with the typing", async () => {
@@ -321,6 +387,45 @@ describe("3. a week typed and then saved: the route answers what the See it as w
       for (const role of ["participant", "facilitator", "co-facilitator"]) assert.ok(drew.includes(role), `${role}: the week was drawn and compared`);
     });
   }
+
+  test("a group with its own copy of the week: the route answers that copy, not the typing, as the See it as week page draws it, under one staff line; a reader in no group sees the typing", async () => {
+    world.db.poke(W1, { published: true, ready: true });
+    const COPY = `courseGroups/${SPRING_GROUP}/weeks/w01`;
+    const COPY_TITLE = "Week one, as the Tuesday group has it";
+    world.db.seed(COPY, { ...world.db.read(W1), title: COPY_TITLE, forkedAt: NOW, forkedByUid: "tess" });
+    const line = SEE_TYPED_WORDS.ownCopy("Spring Tuesdays", 1);
+    assert.equal(line, "Spring Tuesdays has its own copy of week 1. Its people see that copy, shown here, not what you’ve typed.");
+    const before = everything();
+    for (const role of ["participant", "facilitator", "co-facilitator"]) {
+      const page = await draw("tess", SeeAsWeekPage, { runId: SPRING, role, n: "1" }, { searchParams: { group: SPRING_GROUP } });
+      const element = seeAsWeekIn(page.element);
+      assert.ok(element, `${role}: the page draws the week`);
+      const answer = await seeAs("tess", typedBody({ role, groupId: SPRING_GROUP }));
+      assert.equal(answer.status, 200, `${role}: ${JSON.stringify(answer.body)}`);
+      const { body } = answer;
+      assert.equal(body.week.title, COPY_TITLE, `${role}: the group's copy, not what is typed`);
+      assert.deepEqual(body.week, element.props.week, `${role}: the week, as the page hands it`);
+      assert.deepEqual(body.payload, element.props.payload, `${role}: the payload`);
+      assert.ok(body.payload.forkedWeekIds.includes("w01"), `${role}: marked as the page marks a group's copy`);
+      assert.deepEqual([body.guide, body.routes, body.predictions], [element.props.guide ?? null, element.props.routes ?? null, element.props.predictions ?? null], role);
+      assert.equal(body.groupId, element.props.groupId, role);
+      assert.equal(body.notOpenYet, page.text.includes(seeAsWords.NOT_OPEN_YET_LINE), role);
+      const props = { runId: SPRING, weekNumber: 1, role, groupId: body.groupId, week: body.week, payload: body.payload, guide: body.guide, routes: body.routes, predictions: body.predictions };
+      assert.equal(renderToStaticMarkup(createElement(SeeAsWeek, props)), renderToStaticMarkup(element), `${role}: drawn the same`);
+      assert.deepEqual(body.staffLines.filter((each) => each === line), [line], `${role}: one staff line, once`);
+      assert.equal(body.staffLines.at(-1), line, `${role}: under the reader's own staff lines`);
+      const html = renderToStaticMarkup(
+        createElement(SeeAsTypedWeek, { runId: SPRING, weekNumber: 1, role, answer: body, blocks: typedBlocks(), ready: true, busy: false, problem: null, onRole() {}, onGroup() {}, onBack() {}, onGo() {} }),
+      );
+      assert.ok(html.includes(line), `${role}: the view draws the line`);
+      assert.ok(html.includes(COPY_TITLE) && !html.includes(TYPED), `${role}: and the copy, not the typing`);
+    }
+    // A reader in no group reads the run's own week: the typing, with no such line.
+    const nobody = (await seeAs("tess", typedBody({ role: "no-group" }))).body;
+    assert.ok(!nobody.staffLines.includes(line), "no line for a reader in no group");
+    if (nobody.week) assert.equal(nobody.week.title, TYPED, "the week as typed");
+    assert.equal(everything(), before, "nothing written");
+  });
 
   test("the editor's view draws the week it is answered, marked as See it as marks its pages, with Still missing from the one list", async () => {
     const answer = (await seeAs("tess", typedBody())).body;
@@ -524,8 +629,32 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
     });
   }
 
-  test("Go to it beside a missing thing closes the view and chooses that block", async () => {
+  /** The view, as drawn: the one dialog on the page. */
+  const dialogOf = (renderer) => renderer.elements().find((el) => el.type === "dialog");
+  /** Every element drawn inside `node`. */
+  const within = (node) => {
+    const out = [];
+    const walk = (nodes) => {
+      for (const each of nodes) {
+        if (typeof each === "string") continue;
+        out.push(each);
+        walk(each.children);
+      }
+    };
+    walk(node.children);
+    return out;
+  };
+  /** `document.getElementById` handing out elements that note each focus, and whether the view was still drawn then. */
+  const noteFocus = (renderer) => {
+    const focused = [];
+    const kept = globalThis.document.getElementById;
+    globalThis.document.getElementById = (id) => ({ focus: () => focused.push({ id, viewOpen: viewShown(renderer) }), scrollIntoView() {} });
+    return { focused, restore: () => (globalThis.document.getElementById = kept) };
+  };
+
+  test("Go to it beside a missing thing closes the view and chooses that block, with the focus on it once the view is off the page", async () => {
     const { data, renderer } = await mount("tess");
+    const notes = noteFocus(renderer);
     try {
       await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
       await until(renderer, () => viewShown(renderer));
@@ -536,7 +665,209 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
       await press(renderer, go[0]);
       assert.ok(!viewShown(renderer), "back to editing");
       assert.ok(chosen(renderer, first.blockId), "on the block that lacks it");
+      assert.deepEqual(
+        notes.focused.filter((each) => each.id === chooseIdOf(first.blockId)),
+        [{ id: chooseIdOf(first.blockId), viewOpen: false }],
+        "the focus on the block's press, once the view is off the page (nothing under a modal can take it)",
+      );
     } finally {
+      notes.restore();
+      stopTimers();
+    }
+  });
+
+  test("the view is a modal: a dialog opened with showModal as it is drawn, the editor's own controls all outside it, so none can be reached while it is open", async () => {
+    const { renderer } = await mount("tess");
+    try {
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => viewShown(renderer));
+      const dialogs = renderer.elements().filter((el) => el.type === "dialog");
+      assert.equal(dialogs.length, 1, "the view is drawn as a dialog");
+      const [view] = dialogs;
+      assert.equal(view.props["aria-label"], SEE_TYPED_WORDS.viewLabel(1));
+      assert.equal(view.props.open, undefined, "never opened by its attribute, which is not modal");
+      const opened = [];
+      const element = {
+        open: false,
+        showModal() {
+          opened.push("showModal");
+          this.open = true;
+        },
+        show() {
+          opened.push("show");
+          this.open = true;
+        },
+      };
+      assert.equal(typeof view.props.ref, "function", "opened as it is put on the page");
+      view.props.ref(element);
+      view.props.ref(element);
+      assert.deepEqual(opened, ["showModal"], "opened once, as a modal: the browser makes the rest of the page inert and keeps Tab inside");
+      // Everything of the editor's own is outside the view (and so inert while it is open); none of it is inside.
+      const inside = new Set(within(view));
+      for (const words of [EDITOR_WORDS.save, READY_WORDS.markAsReady, seeAsWords.SEE_IT_AS]) {
+        const outside = renderer.elements().find((el) => el.type === "button" && textOf(el.children).includes(`"${words}"`) && !inside.has(el));
+        assert.ok(outside, `${words}: drawn outside the view`);
+        assert.ok(!within(view).some((el) => el.type === "button" && textOf(el.children).includes(`"${words}"`)), `${words}: nothing of it inside the view`);
+      }
+      const back = renderer.elements().find((el) => el.type === "a" && textOf(el.children).includes(EDITOR_WORDS.back));
+      assert.ok(back && !inside.has(back), "the editor's way back: outside the view");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("Escape (and the browser's own request to close) closes the view and keeps the typing, with the focus back on the press once the view is off the page", async () => {
+    const { renderer } = await mount("tess");
+    const notes = noteFocus(renderer);
+    try {
+      await typeTitle(renderer, TYPED);
+      const pressId = buttonSaying(renderer, seeAsWords.SEE_IT_AS).props.id;
+      assert.ok(pressId, "the press has an id to come back to");
+      // Escape, pressed in the view.
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => viewShown(renderer));
+      const handled = [];
+      dialogOf(renderer).props.onKeyDown({ key: "Escape", stopPropagation: () => handled.push("stopped"), preventDefault: () => handled.push("prevented") });
+      await renderer.settle();
+      assert.ok(!viewShown(renderer), "Escape closes the view");
+      assert.deepEqual(handled.sort(), ["prevented", "stopped"], "and is neither the editor's own Escape nor the browser's own close");
+      assert.equal(inputNamed(renderer, EDITOR_WORDS.weekTitleLabel).props.value, TYPED, "the typing is still there");
+      assert.ok(renderer.text().includes(EDITOR_WORDS.notSavedYet));
+      assert.deepEqual(notes.focused, [{ id: pressId, viewOpen: false }], "the focus back on the press, once the view is off the page");
+      // The browser's own request to close it (a phone's back gesture): the same.
+      notes.focused.length = 0;
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => viewShown(renderer));
+      let prevented = false;
+      dialogOf(renderer).props.onCancel({
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      await renderer.settle();
+      assert.ok(!viewShown(renderer) && prevented, "closed by the tool, not left on the page closed by the browser");
+      assert.equal(inputNamed(renderer, EDITOR_WORDS.weekTitleLabel).props.value, TYPED);
+      assert.deepEqual(notes.focused, [{ id: pressId, viewOpen: false }]);
+      assert.ok(!requests.some((line) => line.includes("/save")), "nothing saved");
+    } finally {
+      notes.restore();
+      stopTimers();
+    }
+  });
+
+  test("a closed view stays closed: an answer for another reader that lands after Back to editing, Escape or Go to it is dropped", async () => {
+    const closers = [
+      ["Back to editing", (renderer) => press(renderer, buttonSaying(renderer, SEE_TYPED_WORDS.backToEditing))],
+      [
+        "Escape",
+        async (renderer) => {
+          dialogOf(renderer).props.onKeyDown({ key: "Escape", stopPropagation() {}, preventDefault() {} });
+          await renderer.settle();
+        },
+      ],
+      ["Go to it", (renderer) => press(renderer, within(dialogOf(renderer)).find((el) => el.type === "button" && textOf(el.children).includes(`"${READY_WORDS.goToIt}"`)))],
+    ];
+    for (const [how, closeIt] of closers) {
+      const { renderer } = await mount("tess");
+      try {
+        await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+        await until(renderer, () => viewShown(renderer));
+        let letGo;
+        hold = new Promise((resolve) => {
+          letGo = resolve;
+        });
+        const asked = sent.length;
+        await press(renderer, buttonSaying(renderer, seeAsWords.ROLE_CHOICE_WORDS.facilitator));
+        assert.ok(renderer.text().includes(SEE_TYPED_WORDS.drawing), `${how}: another reader on its way`);
+        await closeIt(renderer);
+        assert.ok(!viewShown(renderer), `${how}: closed`);
+        letGo();
+        hold = null;
+        await until(renderer, () => sent.length > asked);
+        for (let round = 0; round < 5; round += 1) await renderer.settle();
+        assert.equal(sent.length, asked + 1, `${how}: the answer for a facilitator came back`);
+        assert.ok(!viewShown(renderer), `${how}: and was dropped: the view stays closed`);
+        assert.ok(!renderer.text().includes(seeAsWords.seeingAsWords("facilitator")), `${how}: nothing drawn for it`);
+        assert.ok(!renderer.text().includes(SEE_TYPED_WORDS.drawing), `${how}: nothing said to be on its way`);
+      } finally {
+        hold = null;
+        stopTimers();
+      }
+    }
+  });
+
+  test("a link in the member's page drawn in the view is not followed; a link to a place on the same page, and a click on no link, are left alone", async () => {
+    world.db.poke(W1, { published: true, ready: true });
+    const { renderer } = await mount("tess");
+    const kept = Object.getOwnPropertyDescriptor(globalThis, "Element");
+    class Element {
+      constructor(link) {
+        this.link = link;
+      }
+      closest(selector) {
+        return selector === "a[href]" ? this.link : null;
+      }
+    }
+    globalThis.Element = Element;
+    try {
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => viewShown(renderer));
+      const view = dialogOf(renderer);
+      const clicked = (href) => {
+        let prevented = false;
+        const link = href === null ? null : { getAttribute: (name) => (name === "href" ? href : null) };
+        view.props.onClickCapture({
+          target: new Element(link),
+          preventDefault: () => {
+            prevented = true;
+          },
+        });
+        return prevented;
+      };
+      const links = within(view).filter((el) => el.type === "a" && typeof el.props.href === "string" && !el.props.href.startsWith("#"));
+      assert.ok(links.length > 0, "the member's page draws links to other pages");
+      for (const link of links) assert.equal(clicked(link.props.href), true, `not followed: ${link.props.href}`);
+      assert.equal(clicked("#week-top"), false, "a place on the same page");
+      assert.equal(clicked(null), false, "a click on no link");
+      assert.deepEqual([browser.pushed, browser.replaced], [[], []], "nowhere was gone");
+    } finally {
+      if (kept) Object.defineProperty(globalThis, "Element", kept);
+      else delete globalThis.Element;
+      stopTimers();
+    }
+  });
+
+  test("the member's page drawn in the view sends nothing: with every request failing, ticking and typing in it ask for nothing", async () => {
+    world.db.poke(W1, { published: true, ready: true });
+    const { renderer } = await mount("tess");
+    const real = globalThis.fetch;
+    try {
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => viewShown(renderer));
+      const asked = [];
+      globalThis.fetch = async (url, init = {}) => {
+        asked.push(`${init.method ?? "GET"} ${url}`);
+        throw new TypeError("Failed to fetch");
+      };
+      const boxes = () => within(dialogOf(renderer)).filter((el) => el.type === "input" && el.props.type === "checkbox" && typeof el.props.onChange === "function");
+      const boxesFound = boxes().length;
+      assert.ok(boxesFound > 0, "something to tick");
+      for (let at = 0; at < boxesFound; at += 1) {
+        const box = boxes()[at];
+        box.props.onChange({ target: { checked: !box.props.checked }, currentTarget: { checked: !box.props.checked } });
+        await renderer.settle();
+      }
+      const fields = () => within(dialogOf(renderer)).filter((el) => el.type === "textarea" && typeof el.props.onChange === "function");
+      const fieldsFound = fields().length;
+      assert.ok(fieldsFound > 0, "somewhere to type");
+      for (let at = 0; at < fieldsFound; at += 1) {
+        fields()[at].props.onChange({ target: { value: "Typed in See it as" }, currentTarget: { value: "Typed in See it as" } });
+        await renderer.settle();
+      }
+      assert.ok(viewShown(renderer), "the view is still open");
+      assert.deepEqual(asked, [], "nothing asked of the site by any of it");
+    } finally {
+      globalThis.fetch = real;
       stopTimers();
     }
   });
@@ -631,6 +962,28 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
     assert.match(open, /groupsEmailedOnReady\(db, run, weekNumber, new Date\(\)\)/, "the page reads the Weeks tab's own read");
   });
 
+  test("5b'. when that line is shown is one function, which the Weeks tab's week page and the editor's Mark as ready both ask, with no condition of their own and no stand-in for the groups", () => {
+    const week = { hasPage: true, empty: false, ready: false };
+    const names = ["Spring Tuesdays"];
+    assert.equal(readySendsEmailShown(week, true, names), true, "a page with something in it, not ready, on an intake's course, with a group in the window");
+    assert.equal(readySendsEmailShown({ ...week, ready: true }, true, names), false, "marked ready");
+    assert.equal(readySendsEmailShown({ ...week, hasPage: false }, true, names), false, "no page");
+    assert.equal(readySendsEmailShown({ ...week, empty: true }, true, names), false, "a page with nothing in it");
+    assert.equal(readySendsEmailShown(week, false, names), false, "a course of the combined form");
+    assert.equal(readySendsEmailShown(week, true, []), false, "no group in the window");
+    const tab = readFileSync(join(SRC, "features", "applications", "weeks", "WeekPageView.tsx"), "utf8");
+    const ready = readFileSync(join(SRC, "features", "courses", "weekEditor", "MarkAsReady.tsx"), "utf8");
+    assert.match(tab, /\{readySendsEmailShown\(page, perCourse, readyEmails\) && \(/, "the Weeks tab asks it");
+    assert.match(ready, /readySendsEmailShown\(stands, true, data\.readyEmails\) \?/, "the editor asks it");
+    for (const [file, text] of [
+      ["WeekPageView.tsx", tab],
+      ["MarkAsReady.tsx", ready],
+    ]) {
+      assert.doesNotMatch(text, /readyEmails\.length > 0/, `${file}: no condition of its own`);
+      assert.doesNotMatch(text, /readyEmails \?\? \[\]/, `${file}: no stand-in for page data that carries none`);
+    }
+  });
+
   test("5c. Not ready's question is true: once it is not ready, the member's own overview says the week is shut, and open again once ready", async () => {
     world.db.poke(W1, { blocks: complete(sectionedWeekBlocks()), published: true, ready: true });
     world.db.seed(`courseProgress/${SPRING}__mo__src-s1`, { runId: SPRING, uid: "mo", weekNumber: 1, itemKind: "material", itemId: "src-s1", completed: true, completedAt: NOW });
@@ -664,6 +1017,24 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
       await press(renderer, buttonSaying(renderer, NOT_READY));
       assert.ok(!renderer.text().includes(TELL_PAGE.titleAfterSave), "and taken away with Ready");
       assert.ok(!requests.some((line) => line.includes("/tell")), "nothing asked of the tell route by any of it");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("5e. a Save of a draft, then Mark as ready (which publishes it): nothing offered about that Save, which nobody could have seen", async () => {
+    world.db.poke(W1, { blocks: complete(sectionedWeekBlocks()), published: false, ready: false });
+    const { renderer } = await mount("tess");
+    try {
+      await typeTitle(renderer, "A title saved while the week is a draft");
+      await press(renderer, buttonSaying(renderer, EDITOR_WORDS.save));
+      assert.equal(world.db.read(W1).title, "A title saved while the week is a draft");
+      assert.ok(!renderer.text().includes(TELL_PAGE.titleAfterSave), "not offered: a draft");
+      await press(renderer, buttonSaying(renderer, READY_WORDS.markAsReady));
+      assert.deepEqual([world.db.read(W1).ready, world.db.read(W1).published], [true, true], "marked ready, and so published");
+      assert.ok(!renderer.text().includes(TELL_PAGE.titleAfterSave), "still not offered: that Save was of a draft");
+      assert.ok(!buttonSaying(renderer, TELL_PAGE.tellFromHistory));
+      assert.ok(!requests.some((line) => line.includes("/tell")), "nothing asked of the tell route");
     } finally {
       stopTimers();
     }

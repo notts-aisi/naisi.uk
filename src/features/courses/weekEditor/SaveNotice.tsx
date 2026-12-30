@@ -25,11 +25,13 @@ import TestCopyLine from "./TestCopyLine";
  * its preview and its send through the `tell` route, which tells only about
  * the newest save of a week they can open). No dialog opens by itself, and a
  * Save of a week nobody with a place can open yet offers nothing: a draft, or
- * on these courses a published week not marked ready. Whether they can open
- * it is the one function's answer (`weekOpensTo`), asked of the week as the
- * page holds it now (`facts`: the Save's `live` is in it, and so is a press of
- * Mark as ready or Not ready since), so marking the week ready offers the
- * newest Save at once, and taking Ready back takes the offer away.
+ * on these courses a published week not marked ready. It asks two things: the
+ * Save's own `live` (the week was published when it was saved), and the one
+ * function (`weekOpensTo`) of the week as the page holds it now (`facts`, a
+ * press of Mark as ready or Not ready since included). So marking a published
+ * week ready offers its newest Save at once, taking Ready back takes the offer
+ * away, and a Save of a draft offers nothing even once the week is marked
+ * ready (which publishes it): nobody could have seen that Save.
  */
 
 /** What the page has to say about a Save: its answer, or what stopped it being sent. */
@@ -90,7 +92,8 @@ export function noticeOfSaid(said: Said): Notice | null {
  */
 export function tellableSaveOf(said: Said | null, unsaved: boolean, facts: Pick<WeekFacts, "published" | "ready">): string | null {
   if (unsaved || said?.kind !== "outcome" || said.outcome.kind !== "saved") return null;
-  if (!weekOpensTo(facts, "participant", true)) return null;
+  // Published when it was saved (the Save's own `live`), and open to them now.
+  if (!(said.outcome.live && weekOpensTo(facts, "participant", true))) return null;
   return said.outcome.saveId;
 }
 

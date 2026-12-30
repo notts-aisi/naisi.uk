@@ -24,6 +24,9 @@ export const SEE_TYPED_WORDS = {
   notAllowed: "Only an admin or the course’s lead can see this week as somebody else.",
   /** The view, to assistive technology. */
   viewLabel: (weekNumber: number) => `Week ${weekNumber} as you typed it`,
+  /** The one staff line over the week when the chosen group has its own copy of it: the view draws that copy. A group with no name is called what the choice of group calls it. */
+  ownCopy: (groupName: string, weekNumber: number) =>
+    `${groupName.trim() || "A group with no name"} has its own copy of week ${weekNumber}. Its people see that copy, shown here, not what you’ve typed.`,
 } as const;
 
 /** The route's own refusals of a body it cannot read (the Save's sentences say the rest). */
