@@ -1,4 +1,4 @@
-import { leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
+import { leadsAndAdminsWords, leadsInWords, leadsVerb, type LeadNames, type NamedLead } from "@/lib/courses/leadNames";
 import type { PushEmailLine } from "@/lib/courses/pushEmail";
 import type { NextEmailLine, RegisterEnding } from "@/lib/courses/registerEnding";
 import { notAnsweredYetLine } from "@/lib/courses/facilitatorPageWords";
@@ -284,8 +284,11 @@ export type MarksReady =
   | { kind: "admin" }
   /** The person who pressed leads the programme that names the run. */
   | { kind: "you" }
-  /** The programme's lead, by the name they go by ("" when they have given none). */
-  | { kind: "lead"; firstName: string }
+  /**
+   * Every lead of the programme who stands, by the first name each goes by, the lead first (one name, or the list
+   * where an intake has co-leads; "" or an empty list when none has given one). Never the reader, who is "you".
+   */
+  | { kind: "lead"; firstName: LeadNames }
   /** No lead stands for the run: admins mark its weeks ready. */
   | { kind: "admins" };
 
@@ -307,6 +310,19 @@ export function notReadyPushWords(weekNumber: number, marksReady: MarksReady): s
   return `${notReadyHeldWords(weekNumber)} ${marksReadyWords(marksReady)}`;
 }
 
+/**
+ * WHO MARKS NEXT WEEK READY, for the person who pressed: an admin may mark it
+ * ready and resend; any lead who stands (the lead or a co-lead) may mark it
+ * ready, so is "you"; anybody else, a facilitator, is told every lead who
+ * stands, or an admin when none does. `leads` as `readRunLeads` gives them.
+ */
+export function marksReadyOf(reader: { uid: string; isAdmin: boolean }, leads: readonly NamedLead[]): MarksReady {
+  if (reader.isAdmin) return { kind: "admin" };
+  if (leads.length === 0) return { kind: "admins" };
+  if (leads.some((lead) => lead.uid === reader.uid)) return { kind: "you" };
+  return { kind: "lead", firstName: leads.map((lead) => lead.firstName) };
+}
+
 /** The sentence after it: who marks the week ready, said to the person who pressed. */
 function marksReadyWords(who: MarksReady): string {
   switch (who.kind) {
@@ -315,8 +331,8 @@ function marksReadyWords(who: MarksReady): string {
     case "you":
       return "Marking it ready publishes it.";
     case "lead": {
-      const name = who.firstName.trim();
-      return name ? `${name} marks it ready.` : "The programme’s lead marks it ready.";
+      const names = leadsInWords(who.firstName);
+      return names ? `${names} ${leadsVerb(who.firstName, "marks", "mark")} it ready.` : "The programme’s lead marks it ready.";
     }
     case "admins":
       return "An admin marks it ready.";
