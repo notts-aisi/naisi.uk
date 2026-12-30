@@ -238,6 +238,23 @@ export function mentionRefusal(mentions: readonly Pick<ReportMention, "uid">[], 
   return mentions.some((mention) => mention.uid === writerUid || !came.has(mention.uid)) ? REPORT_REFUSAL.mentionedCame : null;
 }
 
+/**
+ * The notes part two sends with the questions: those part one stored, kept
+ * only for people the register STILL has down as having come (never the
+ * writer), and none at all from a writer who may not note people. A note
+ * about somebody the register has since marked as not here goes without a
+ * word: part one no longer lists them.
+ */
+export function mentionsStillStanding(
+  stored: readonly ReportMention[],
+  came: ReadonlySet<string>,
+  writerUid: string,
+  mayNote: boolean,
+): ReportMention[] {
+  if (!mayNote) return [];
+  return stored.filter((mention) => mention.uid !== writerUid && came.has(mention.uid));
+}
+
 // ---------------------------------------------------------------------------
 // Which kind of report a press or the page takes
 // ---------------------------------------------------------------------------

@@ -81,6 +81,7 @@ const record = await loadTs(join("lib", "firestore", "courseSessionReports.ts"))
 const readers = await loadTs(join("lib", "courses", "sessionReports", "readers.ts"));
 const page = await loadTs(join("lib", "courses", "sessionReports", "page.ts"));
 const words = await loadTs(join("lib", "courses", "sessionReports", "words.ts"));
+const reportModel = await loadTs(join("lib", "courses", "sessionReports", "model.ts"));
 const { sessionReportPageTree } = await loadTs(join("features", "courses", "report", "SessionReportPageBody.tsx"));
 const accountDeletion = await loadTs(join("lib", "firestore", "accountDeletion.ts"));
 const reportsPage = await tabsPage("surveys", "reports", "page.tsx");
@@ -500,6 +501,34 @@ describe("3. part one alone counts nowhere; part two sends it", () => {
     // "No, all fine" keeps no note of what would help.
     assert.equal((await put("fern", questions({ wantsHand: false, handNote: "Typed, then changed my mind." }))).status, 200);
     assert.equal(world.db.read(reportPath("fern")).answers.handNote, "");
+  });
+});
+
+describe("3b. part two sends only the notes that still stand", () => {
+  test("the register corrected between the two parts: the note is not sent and does not count towards a second note", async () => {
+    await put("fern", people([NOT_READ, m("paula", { stoodOut: true }, "PAULASTANDS")]));
+    // The register now says Mo was not there.
+    world.db.poke(registerPath(1), { records: { mo: "absent", paula: "late", gwen: "absent" } });
+    assert.equal((await put("fern", questions({}))).status, 200);
+    const sent = world.db.read(reportPath("fern"));
+    assert.deepEqual(sent.answers.mentions.map((each) => [each.uid, each.note]), [["paula", "PAULASTANDS"]]);
+    assert.deepEqual(sent.aboutUids, ["paula"]);
+    // Week 2's note about Mo is the only one: no second note.
+    at(WEEK_TWO);
+    await put("fern", people([m("mo", { notRead: true })], "w02"));
+    await put("fern", questions({}, "w02"));
+    const lead = await reader.forLeadOrAdmin(world.courseDb, w.sessionOf("tess"), SPRING);
+    assert.deepEqual((await reader.notesAbout(lead, SPRING, "mo")).notes.map((note) => note.weekNumber), [2]);
+    assert.deepEqual(await reader.secondNotesOn(lead, SPRING), []);
+  });
+
+  test("the rule, pure: only people still down as having come, never the writer, none from a writer who may not note people", () => {
+    const stored = [m("mo", { notRead: true }), m("paula", { stoodOut: true }), m("fern", { stoodOut: true })];
+    const rules = reportModel;
+    assert.deepEqual(rules.mentionsStillStanding(stored, new Set(["paula", "fern"]), "fern", true).map((each) => each.uid), ["paula"]);
+    assert.deepEqual(rules.mentionsStillStanding(stored, new Set(["mo", "paula"]), "fern", false), []);
+    const source = readFileSync(join(SRC, "app", "api", "courses", "groups", "[groupId]", "session-report", "route.ts"), "utf8");
+    assert.match(source, /mentionsStillStanding\(was\?\.mentions \?\? \[\], new Set\(session\.came\.map\(\(person\) => person\.uid\)\), actorUid, mayNote\)/);
   });
 });
 

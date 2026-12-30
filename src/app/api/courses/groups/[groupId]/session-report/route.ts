@@ -14,6 +14,7 @@ import {
 import {
   kindRefusal,
   mentionRefusal,
+  mentionsStillStanding,
   parseAnyReportBody,
   pickRefusal,
   reportKindOf,
@@ -85,7 +86,10 @@ import {
  * (`mentionRefusal`, a 400 that writes nothing), and is stored only for a
  * writer `writesNotesAboutPeople` answers yes for. It leaves the report not
  * sent (`sentAt: null`) until part two is sent. Each press keeps the other
- * part's answers, and every press keeps staff's lines about the report
+ * part's answers, except that part two sends only the notes that still
+ * stand: about people the register still has down as having come, and none
+ * from a writer `writesNotesAboutPeople` answers no for
+ * (`mentionsStillStanding`). Every press keeps staff's lines about the report
  * (`spokenTo`, `committeeSettled`, `followUp`) as they are.
  *
  * WHICH KIND A PRESS MAY BE. A report already stored decides its own kind,
@@ -257,7 +261,12 @@ async function sendTwoParts(
     }
     const was = before?.twoPart ?? null;
     const kept = staffLinesOf(stored);
-    const mentions = parsed.form === "people" ? parsed.mentions : (was?.mentions ?? []);
+    // Part two sends only the notes that still stand: about people the
+    // register still has down as having come, from a writer who may note them.
+    const mentions =
+      parsed.form === "people"
+        ? parsed.mentions
+        : mentionsStillStanding(was?.mentions ?? [], new Set(session.came.map((person) => person.uid)), actorUid, mayNote);
     const questions =
       parsed.form === "questions"
         ? parsed.answers
