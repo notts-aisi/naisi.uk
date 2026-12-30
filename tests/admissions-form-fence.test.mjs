@@ -7061,6 +7061,16 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
   ],
   [
+    "src/features/courses/weekEditor/open.ts",
+    {
+      doors: [],
+      why:
+        "the week editor's page: weekEditGate for who may open it, then intakeNamingRun for whether an intake names the run (the editor opens " +
+        "only for one) and its two ids, used for nothing but the address of that intake's Weeks tab; readNamingProgramme for where a run no " +
+        "intake names keeps its weeks' page; nothing else of the term is read or handed on",
+    },
+  ],
+  [
     "src/lib/courses/weeksTab/load.ts",
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],

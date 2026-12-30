@@ -44,7 +44,10 @@
  *     (`const col = db.collection(X); col.doc(…)`); a reference a helper
  *     hands back (`weekHistoryRef(…)`, a local `const ref = (…) =>
  *     db.collection(…)`); and a row handed to a write with its reference
- *     (`tx.set(ref, { sourceId })`, `setDoc(ref, …)`). A collection is named
+ *     (`tx.set(ref, { sourceId })`, `setDoc(ref, …)`), the writer under any
+ *     name when the row is written out in place (`txn.set(ref, { … })`,
+ *     `b.set(ref, { … })`), and a row written straight through a reference
+ *     (`ref.set({ sourceId })`). A collection is named
  *     by a literal, or by a string constant of the file or exported from any
  *     file. WHAT IT CANNOT READ IT REPORTS, with the file and the line, as a
  *     failure: a collection whose name is built (a template with something
@@ -344,10 +347,20 @@ function storesKeyedOnAWeeksIds(files) {
             if (name) add(name, `a document addressed in ${path}`);
             else unread.push(where(node, `a document of a reference handed in, or of a path not written out: ${node.getText(source)}`));
           }
-        } else if (WRITES.has(method) && node.arguments.length >= 2 && ts.isIdentifier(on) && WRITERS.has(on.text)) {
-          const [ref, ...rows] = node.arguments;
-          const inline = ts.isCallExpression(ref) && ts.isPropertyAccessExpression(ref.expression) && ["collection", "collectionGroup", "doc"].some((m) => ref.getText(source).includes(`.${m}(`));
-          if (!inline && rows.some((arg) => namesAnId(arg))) {
+        } else if (WRITES.has(method)) {
+          // A row is written through a reference: a transaction's or a batch's write handed one (`tx.set(ref, row)`,
+          // under any name when the row is written out in place), or the reference's own write (`ref.set({ … })`).
+          // A row written out in place is what tells a write from a Map's `set` or a Set's `add`.
+          const [first, second] = node.arguments;
+          const rowInPlace = (arg) => Boolean(arg) && ts.isObjectLiteralExpression(arg) && namesAnId(arg);
+          const throughWriter = node.arguments.length >= 2 && ts.isIdentifier(on) && WRITERS.has(on.text) && node.arguments.slice(1).some((arg) => namesAnId(arg));
+          // A writer under another name is a name (`txn`, `b`) never made as a Map, a Set or a property of something else.
+          const isCollectionInMemory = (name) => lookup(name.text, name).some((entry) => ts.isNewExpression(entry.init) && /^(Map|Set|WeakMap|WeakSet)$/.test(entry.init.expression.getText(source)));
+          const inMemory = ts.isIdentifier(on) && isCollectionInMemory(on);
+          const otherWriter = node.arguments.length >= 2 && ts.isIdentifier(on) && !inMemory && rowInPlace(second);
+          const ref = throughWriter || otherWriter ? first : !inMemory && rowInPlace(first) && node.arguments.length <= 2 ? on : null;
+          const inline = ref && ts.isCallExpression(ref) && ts.isPropertyAccessExpression(ref.expression) && ["collection", "collectionGroup", "doc"].some((m) => ref.getText(source).includes(`.${m}(`));
+          if (ref && !inline) {
             const name = addressOf(ref);
             if (name) add(name, `a row written in ${path}`);
             else unread.push(where(node, `a row written through a reference the file does not address: ${ref.getText(source)}`));
@@ -570,6 +583,33 @@ const SHAPES = [
         "}\n",
     },
     reported: ["lib/courses/votesH.ts:2", "lib/courses/votesH.ts:5"],
+  },
+  {
+    shape: "a row written straight through a reference handed in, with or without a merge",
+    file: {
+      path: "lib/courses/votesI.ts",
+      raw:
+        "export async function vote(ref, sourceId) {\n" +
+        "  await ref.set({ sourceId, vote: 1 });\n" +
+        "  await ref.set({ sourceId, vote: 2 }, { merge: true });\n" +
+        "}\n",
+    },
+    reported: ["lib/courses/votesI.ts:2", "lib/courses/votesI.ts:3"],
+  },
+  {
+    shape: "a row written by a transaction or a batch under a name of its own",
+    file: {
+      path: "lib/courses/votesJ.ts",
+      raw:
+        "export function vote(txn, ref, sourceId) {\n" +
+        "  txn.set(ref, { sourceId, vote: 1 });\n" +
+        "}\n" +
+        "export function voteAll(db, ref, sourceId) {\n" +
+        "  const b = writeBatch(db);\n" +
+        "  b.set(ref, { sourceId, vote: 1 });\n" +
+        "}\n",
+    },
+    reported: ["lib/courses/votesJ.ts:2", "lib/courses/votesJ.ts:6"],
   },
 ];
 

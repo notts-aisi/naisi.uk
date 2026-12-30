@@ -1642,7 +1642,7 @@ const NOT_COVERED = {
   },
   "/api/courses/runs/[runId]/weeks/[weekId]/save": {
     reason:
-      "Course hub: the week editor's Save of a whole week, live at once, with the question it asks before taking out anything somebody has answered; no page sends it yet. Every caller, every refusal, the ids it keeps and re-mints, the question and its second asking, that it deletes no row of anybody's work, and that History, compare, restore and the notice read its record as before are executed by tests/course-week-save.test.mjs and tests/course-week-save-intake.test.mjs against the real route.",
+      "Course hub: the week editor's Save of a whole week, live at once, with the question it asks before taking out anything somebody has answered. The week editor's page sends it, and tests/e2e-emulators/editor.spec.mjs presses Save there, but that spec never writes the route's address down, so it is not counted as driving it. Every caller, every refusal, the ids it keeps and re-mints, the question and its second asking, that it deletes no row of anybody's work, and that History, compare, restore and the notice read its record as before are executed by tests/course-week-save.test.mjs and tests/course-week-save-intake.test.mjs against the real route.",
     coverWhen:
       "When the week editor's page sends it and a browser spec signs in as a programme's lead, changes a week, saves it, answers the question and reads the week back.",
   },

@@ -94,10 +94,12 @@ import type { CourseWeekDoc } from "@/lib/firestore/courses";
  * new mark, its title, summary and blocks as stored, every id given a new
  * one and why (`reminted`, by where it sat in the blocks sent), every time in
  * words the save wrote from minutes, in the paste's own words
- * (`timesWritten`: "Part 2 said …; what it holds adds up to …"), and whether
+ * (`timesWritten`: "Section 2 said …; what it holds adds up to …"), and whether
  * the week is live (the page may then offer to tell people, `/tell`, which
  * words this record as the whole week updated). A Save that changes nothing
- * writes nothing and says so. Nobody is emailed.
+ * writes nothing and says so, with any time in words it put back
+ * (`timesWritten`: a section's time typed by hand that its minutes overrule).
+ * Nobody is emailed.
  */
 
 type Params = { params: Promise<{ runId: string; weekId: string }> };
@@ -226,8 +228,9 @@ export async function PUT(req: Request, ctx: Params) {
 
   const before = opened;
   const after = { title: settings.title, summary: settings.summary, blocks: next };
+  // Nothing to store; any time in words the editor typed that settling put back is still said, so the typing is not lost unseen.
   if (changesNothing(before, after)) {
-    return NextResponse.json({ saved: false, saveId: null, summary: SAVE_WORDS.nothing, mark: body.mark, reminted: [] });
+    return NextResponse.json({ saved: false, saveId: null, summary: SAVE_WORDS.nothing, mark: body.mark, reminted: [], timesWritten: read.timesWritten });
   }
 
   // What the record keeps: the people whose work it stopped showing, block by block, as the
@@ -280,7 +283,7 @@ export async function PUT(req: Request, ctx: Params) {
     if (result.body.changed === true) return changedRefusal(db, runId, weekId);
     return NextResponse.json(result.body, { status: result.status });
   }
-  if (!result.saved) return NextResponse.json({ saved: false, saveId: null, summary: SAVE_WORDS.nothing, mark: body.mark, reminted: [] });
+  if (!result.saved) return NextResponse.json({ saved: false, saveId: null, summary: SAVE_WORDS.nothing, mark: body.mark, reminted: [], timesWritten: read.timesWritten });
   const said = settled.reminted.filter((entry) => SAID_REMINTS.includes(entry.why)).length;
   return NextResponse.json({
     saved: true,

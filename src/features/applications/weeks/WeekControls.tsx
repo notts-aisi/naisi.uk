@@ -8,15 +8,12 @@ import Select from "@/components/ui/Select";
 import MarkReady from "@/features/courses/MarkReady";
 import WeekBlocksLoader, { type PasteWeekEdit } from "@/features/courses/WeekBlocksLoader";
 import { useHydrated } from "@/hooks/useHydrated";
-import type { WeekOwner } from "@/lib/courses/weeksTab/load";
 import {
   GROUP_LABEL,
   IN_PERSON,
   NO_GROUPS_YET,
   ONLINE,
   ONLINE_HINT,
-  OWNER_HINT,
-  OWNER_LABEL,
   THIS_WEEK_IS,
   groupCopyLine,
   groupPasteLede,
@@ -69,61 +66,8 @@ export function WeekPaste(props: {
   return <WeekBlocksLoader {...props} weekEdit={weekEdit} onSaved={() => router.refresh()} />;
 }
 
-/** "Owner": the programme's lead or one of the run's helpers. */
-export function WeekOwnerField({
-  runId,
-  weekId,
-  owners,
-  value,
-}: {
-  runId: string;
-  weekId: string;
-  owners: WeekOwner[];
-  /** The uid the week is shown as owned by. */
-  value: string;
-}) {
-  const router = useRouter();
-  const hydrated = useHydrated();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  async function choose(uid: string) {
-    setBusy(true);
-    setProblem(null);
-    try {
-      const res = await fetch(`/api/courses/runs/${encodeURIComponent(runId)}/weeks/${encodeURIComponent(weekId)}/owner`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ownerUid: uid || null }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? "That didn’t save. Try again.");
-      router.refresh();
-    } catch (err) {
-      setProblem(err instanceof Error ? err.message : "That didn’t save. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const id = `week-owner-${weekId}`;
-  return (
-    <Field id={id} label={OWNER_LABEL} hint={OWNER_HINT} error={problem}>
-      <Select
-        id={id}
-        value={value}
-        onChange={(event) => void choose(event.target.value)}
-        disabled={!hydrated || busy || owners.length === 0}
-      >
-        {owners.map((owner) => (
-          <option key={owner.uid} value={owner.uid}>
-            {owner.name}
-          </option>
-        ))}
-      </Select>
-    </Field>
-  );
-}
+// "Owner": a module of its own, so a page that draws it alone (the week editor) reaches nothing else of these controls.
+export { WeekOwnerField } from "./WeekOwnerField";
 
 /** "This week is In person / Online", for every group of the run that week. */
 export function WeekModeField({

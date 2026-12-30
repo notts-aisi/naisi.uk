@@ -1552,9 +1552,10 @@ describe("13. a Save is settled and held to a sent answer's rule, as every save 
       ["About 45 minutes", "20 minutes", "About 25 minutes"],
       "the section follows its sum; a reading's own words stay while they say its number",
     );
+    // CHANGED ON PURPOSE: the editor's Save names a section by the editor's word ("Section 1"); the paste keeps "Part".
     assert.deepEqual(saved.body.timesWritten, [
       "The reading “A second made-up piece” said “20 minutes”; its time mark says 25 minutes, so its time is “About 25 minutes” now.",
-      "Part 1 said “About 40 minutes”; what it holds adds up to “About 45 minutes”, which is its time now.",
+      "Section 1 said “About 40 minutes”; what it holds adds up to “About 45 minutes”, which is its time now.",
     ]);
     assert.deepEqual(saved.body.blocks, week, "the answer hands back the week as settled and stored");
     assert.equal(saved.body.mark, (await open("zach", "w04")).mark);
@@ -1573,9 +1574,29 @@ describe("13. a Save is settled and held to a sent answer's rule, as every save 
     const saved = await save("zach", (held) => takeOut(held.blocks, "src-s2"), { weekId: "w04" });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.equal(blockIn(stored("w04").blocks, "pt-s1").time, "About 20 minutes");
-    assert.deepEqual(saved.body.timesWritten, ["Part 1 said “About 45 minutes”; what it holds adds up to “About 20 minutes”, which is its time now."]);
+    // CHANGED ON PURPOSE: "Section 1", the editor's word (was "Part 1").
+    assert.deepEqual(saved.body.timesWritten, ["Section 1 said “About 45 minutes”; what it holds adds up to “About 20 minutes”, which is its time now."]);
     assert.equal(saved.body.summary, "Changed: 1 · Removed: 1");
     assert.equal(historyOf("w04").at(-1).summary, "Changed: 1 · Removed: 1");
+  });
+
+  test("a section's time typed by hand that its minutes put back saves nothing, and the answer says the time it wrote in its place", async () => {
+    const numbered = await save(
+      "zach",
+      (held) => {
+        blockIn(held.blocks, "src-s1").minutes = 20;
+        blockIn(held.blocks, "src-s2").minutes = 25;
+      },
+      { weekId: "w04" },
+    );
+    assert.equal(numbered.status, 200, JSON.stringify(numbered.body));
+    const before = everything();
+    const typed = await save("zach", (held) => (blockIn(held.blocks, "pt-s1").time = "About 60 minutes"), { weekId: "w04" });
+    assert.equal(typed.status, 200, JSON.stringify(typed.body));
+    assert.equal(typed.body.saved, false);
+    assert.equal(typed.body.summary, "Nothing changed, so nothing was saved.");
+    assert.deepEqual(typed.body.timesWritten, ["Section 1 said “About 60 minutes”; what it holds adds up to “About 45 minutes”, which is its time now."]);
+    assert.equal(everything(), before, "nothing is written");
   });
 
   test("a written answer in a section with a Due takes the section's, whatever due it is sent with; a Save that sets none settles nothing", async () => {

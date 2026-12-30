@@ -1,0 +1,20 @@
+/* The space where a block can be added. Between two blocks it spaces them
+   apart; at a section's foot, and at the foot of the blocks at the week's
+   top, it is a small room the step that adds blocks fills; between two cards
+   it takes none. */
+.between {
+  height: var(--space-6);
+}
+.foot {
+  height: var(--space-2);
+}
+/* In the gap between two cards of the page: it takes no room, so the cards
+   keep the sheet's own gap (`.sheet` in weekEditor.module.css). */
+.gap {
+  height: 0;
+  margin: calc(var(--space-6) / -2) 0;
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  /* Nothing yet: the space is the same on a phone. */
+}

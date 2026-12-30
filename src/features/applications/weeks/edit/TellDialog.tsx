@@ -62,7 +62,10 @@ export default function TellDialog({
     let live = true;
     void (async () => {
       try {
-        const res = await fetch(`${url}?save=${encodeURIComponent(saveId)}`, { cache: "no-store" });
+        // Written in place, each filled part an encoded name, so a page that checks every address it calls can read it.
+        const res = await fetch(`/api/courses/runs/${encodeURIComponent(runId)}/weeks/${encodeURIComponent(weekId)}/tell?save=${encodeURIComponent(saveId)}`, {
+          cache: "no-store",
+        });
         const body = (await res.json().catch(() => ({}))) as Preview & { error?: string };
         if (!live) return;
         if (!res.ok) setProblem(body.error ?? "Couldn’t read who could be told.");
@@ -74,7 +77,7 @@ export default function TellDialog({
     return () => {
       live = false;
     };
-  }, [url, saveId]);
+  }, [runId, weekId, saveId]);
 
   const chosen = preview?.choices.find((choice) => choice.audience === audience) ?? null;
   const count = chosen && audience !== "nobody" ? chosen.count : 0;

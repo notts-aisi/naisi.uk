@@ -1160,3 +1160,10 @@ is `stillShown.ts` beside it.
   summary and blocks), and the restore is refused (409) when any of the
   three changed since, before the save and again inside it, so it never
   writes a title or summary over one somebody changed meanwhile.
+
+## The week editor
+
+A week of an intake's course is changed on a page of its own,
+`/edit/<run>/weeks/<week>`, reached by **Edit** on each week of the
+intake's Weeks tab. How it works is described in
+[week-editor.md](week-editor.md).

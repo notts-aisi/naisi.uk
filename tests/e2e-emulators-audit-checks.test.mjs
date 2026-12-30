@@ -64,7 +64,7 @@ test("every spec step and unit test a row names exists", () => {
 test("every step of every spec that runs is named by at least one row, so no step is idle", () => {
   const named = new Set();
   for (const row of rows) for (const [, spec, step] of row.checks.matchAll(/`([a-z]+)\.spec\.mjs` "([^"]+)"/g)) named.add(`${spec}:${step}`);
-  // The sign-up steps of the applicant, the smoke step and the staff reading steps do not answer a finding of their own.
+  // The sign-up steps of the applicant, the smoke step, the staff reading steps and the week editor's do not answer a finding of their own.
   const OWN_JOURNEY = new Set([
     "applicant:an account is made with an email address and the confirmation is read from the mail catcher",
     "applicant:the emailed link confirms the address and a password is set",
@@ -84,6 +84,11 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "approvals:one admin approves several waiting accounts one after another, reloading between them, and each card leaves the queue and each stored account is a member, approved by that admin just now",
     "approvals:an approval made while a second admin session has the queue open leaves no card for that account on the second session after its own refresh, and leaves the other waiting account there",
     "smoke:a seeded member signs in through the login form and reaches the member area",
+    // The week editor's steps belong to the course editor, which no audit of the apply, review and decide journey covers.
+    "editor:the intake's lead opens week 1 from Edit on the intake's Weeks tab, and the editor draws it on a page of its own",
+    "editor:a section's title typed in place is not stored until Save, and after Save the saved line reads Saved at and the week holds the new title",
+    "editor:after a reload the section's title is the one saved",
+    "editor:with a title typed and not saved, the browser's Back asks first, and staying keeps the title typed",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {

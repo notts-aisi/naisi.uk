@@ -524,7 +524,7 @@ export function readSentWeek(
   // Facilitator material never goes in a week: the paste's own refusal, asked of the week as its Markdown.
   const material = facilitatorMaterialIn(weekToMarkdown({ weekNumber: week.weekNumber, title: week.title, blocks }));
   if (material) return { ok: false, error: material };
-  return { ok: true, blocks, timesWritten: timesWorkedOut(read, blocks) };
+  return { ok: true, blocks, timesWritten: timesWorkedOut(read, blocks, "Section") };
 }
 
 // ---------------------------------------------------------------------------

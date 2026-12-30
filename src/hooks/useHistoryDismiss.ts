@@ -122,6 +122,17 @@ const STACK_KEY = "__naisiOverlays";
 let counter = Math.floor(Math.random() * 1_000_000_000);
 const nextId = () => ++counter;
 
+/**
+ * Whether the history's current entry is one an open overlay put on: a
+ * dismissal of that overlay (or a Back) takes it off before anything else
+ * moves. For a page that moves through the history itself as an overlay
+ * closes (the week editor leaving by Back), so it waits for that entry to
+ * come off first.
+ */
+export function overlayEntryOnTop(): boolean {
+  return typeof window !== "undefined" && currentStack().length > 0;
+}
+
 function currentStack(): number[] {
   const stack = (window.history.state as Record<string, unknown> | null)?.[STACK_KEY];
   return Array.isArray(stack) ? (stack as number[]) : [];

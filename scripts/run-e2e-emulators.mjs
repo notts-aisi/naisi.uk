@@ -397,9 +397,11 @@ async function startServer() {
  * applicant's page says. The waiting accounts' spec then lets applications
  * into review, which changes every count, so the details come last. The second
  * waiting spec runs after them: it adds applications of its own and changes a course's
- * questions, which no earlier spec may meet. A spec not listed runs after these.
+ * questions, which no earlier spec may meet. The week editor's spec writes a
+ * week of its own on a run no other spec reads, so it may run anywhere; it runs
+ * last. A spec not listed runs after these.
  */
-export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details", "waitingtwo", "approvals"];
+export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details", "waitingtwo", "approvals", "editor"];
 
 /**
  * Specs that own people the seed does not write: a module that, run on its own,

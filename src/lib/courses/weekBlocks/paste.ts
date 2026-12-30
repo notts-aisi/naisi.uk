@@ -115,9 +115,11 @@ export function readPastedWeek(input: {
  * add up to ("Part 2 said “About 25 minutes”; what it holds adds up to
  * “About 22 minutes”, which is its time now"), or that had none, and a
  * reading's or a pack's that give way to its own time mark. The week
- * editor's Save says the same lines for what it settles (`saveWeek.ts`).
+ * editor's Save says the same lines for what it settles (`saveWeek.ts`),
+ * naming a section by the editor's word (`noun`, "Section"); the paste keeps
+ * the Markdown's own "Part".
  */
-export function timesWorkedOut(read: readonly WeekBlock[], settled: readonly WeekBlock[]): string[] {
+export function timesWorkedOut(read: readonly WeekBlock[], settled: readonly WeekBlock[], noun: "Part" | "Section" = "Part"): string[] {
   const out: string[] = [];
   let part = 0;
   const ownTimes = (block: WeekBlock, now: WeekBlock | undefined) => {
@@ -142,8 +144,8 @@ export function timesWorkedOut(read: readonly WeekBlock[], settled: readonly Wee
     if (block.type === "part") {
       out.push(
         block.time
-          ? `Part ${part} said “${block.time}”; what it holds adds up to “${now.time}”, which is its time now.`
-          : `Part ${part}’s time is now “${now.time}”, what it holds adds up to.`,
+          ? `${noun} ${part} said “${block.time}”; what it holds adds up to “${now.time}”, which is its time now.`
+          : `${noun} ${part}’s time is now “${now.time}”, what it holds adds up to.`,
       );
     } else if (block.type === "text" && block.role === "before") {
       out.push(

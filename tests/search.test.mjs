@@ -647,7 +647,8 @@ describe("the pages", () => {
   test("the shell draws the box and listens for the key only for somebody the route answers", () => {
     const shell = read("src", "layout", "AppShell.tsx");
     assert.match(shell, /const \{ searches, programmes: findsProgrammes \} = useSearches\(writesMessages \|\| admissionsReviewer\);/);
-    assert.match(shell, /useSlashToSearch\(searches && !searchOpen && !loading,/);
+    // Never on a page that draws its own frame, where the search is not drawn.
+    assert.match(shell, /useSlashToSearch\(searches && !searchOpen && !loading && !drawsOwnFrame\(pathname\),/);
     assert.equal((shell.match(/\{searches && <SearchButton programmes=\{findsProgrammes\}/g) ?? []).length, 1);
     assert.equal((shell.match(/\{searches && \(\s*<SearchButton\s+programmes=\{findsProgrammes\}/g) ?? []).length, 1);
     assert.match(shell, /\{searches && <PeopleSearch open=\{searchOpen\} programmes=\{findsProgrammes\}/);

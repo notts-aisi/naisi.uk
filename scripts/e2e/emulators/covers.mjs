@@ -56,6 +56,10 @@ export const COVERS = {
       "/(public)/applications/[roundId]/[intakeId]",
     ],
   },
+  "editor.spec.mjs": {
+    routes: [],
+    pages: ["/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks", "/(app)/edit/[runId]/weeks/[weekId]"],
+  },
   "lead.spec.mjs": {
     routes: [
       "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup",
