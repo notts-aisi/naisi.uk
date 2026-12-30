@@ -191,6 +191,29 @@ export function answerWords(text: string, boxes: Record<string, string> | null):
 }
 
 /**
+ * The words of a stored answer WHERE ITS BLOCK ASKS FOR THEM NOW (`asked`:
+ * its labelled boxes' ids; none for an answer of one box, whose words are its
+ * text), as the week page counts them. After staff change an answer's boxes,
+ * the row's stored count is of the shape it was last saved in until its
+ * writer saves again; words left where the answer no longer asks are not
+ * counted here.
+ */
+export function wordsWhereAsked(data: Record<string, unknown>, asked: readonly string[]): number {
+  if (asked.length === 0) return typeof data.text === "string" ? countWords(data.text) : 0;
+  const boxes = data.boxes && typeof data.boxes === "object" && !Array.isArray(data.boxes) ? (data.boxes as Record<string, unknown>) : {};
+  return asked.reduce((sum, id) => sum + (typeof boxes[id] === "string" ? countWords(boxes[id] as string) : 0), 0);
+}
+
+/**
+ * A stored row read as Send and the week's old Submit hold it: its count is
+ * the words where the answer asks now (`wordsWhereAsked`), never a count kept
+ * from an older shape, so nothing is sent for words the page does not count.
+ */
+export function readWrittenAnswerAsAsked(data: Record<string, unknown>, asked: readonly string[]): WrittenAnswerRecord {
+  return { ...readWrittenAnswer(data), words: wordsWhereAsked(data, asked) };
+}
+
+/**
  * The name of the answer in running text, from its part's title: "your
  * threat model" from "Your threat model, the week’s written answer", or
  * "your written answer" when the title does not name it that way.

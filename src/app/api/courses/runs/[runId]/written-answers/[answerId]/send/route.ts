@@ -10,7 +10,7 @@ import { lastSentAt } from "@/lib/courses/weekWork/versions";
 import { stopsSending, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { NOTHING_TO_SEND, SEND_FAILED, closedWords, stoppedSendWords } from "@/lib/courses/weekWork/words";
 import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
-import { answerPiece, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
+import { answerPiece, isWordCountedAnswer, readWrittenAnswerAsAsked } from "@/lib/courses/writtenAnswers/model";
 import { writtenAnswerWire, type WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
 import { ANSWER_NOT_HERE } from "@/lib/courses/writtenAnswerWords";
 import { exerciseResponseId, isReflectionResponse } from "@/lib/firestore/courseExercises";
@@ -139,7 +139,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       if (!data || isReflectionResponse(data) || !isWordCountedAnswer(data) || data.uid !== actor.uid) {
         throw new SendRefusal(NOTHING_TO_SEND, 409);
       }
-      const record = readWrittenAnswer(data);
+      // Its words where the answer asks now, as the page counts them: never a count kept from the shape it had before staff changed its boxes.
+      const record = readWrittenAnswerAsAsked(data, answer.boxes.map((box) => box.id));
       if (record.words === 0) throw new SendRefusal(NOTHING_TO_SEND, 409);
       const last = lastSentAt(answerPiece(record));
       const sentAsItStands = last !== null && record.savedAt !== null && record.savedAt.getTime() <= last.getTime();

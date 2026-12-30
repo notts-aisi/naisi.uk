@@ -11,7 +11,7 @@ import { stopsSending, wordsAgainst, type WordRule } from "@/lib/courses/weekBlo
 import { NOTHING_TO_SUBMIT, NOT_A_SUBMIT_WEEK, closedWords, stoppedSendWords } from "@/lib/courses/weekWork/words";
 import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
 import { isReflectionResponse, exerciseResponseId } from "@/lib/firestore/courseExercises";
-import { answerPiece, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
+import { answerPiece, isWordCountedAnswer, readWrittenAnswerAsAsked } from "@/lib/courses/writtenAnswers/model";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -150,7 +150,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
         const snap = rows[index];
         const data = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;
         if (!data || isReflectionResponse(data) || !isWordCountedAnswer(data) || data.uid !== actor.uid) return;
-        const written = readWrittenAnswer(data);
+        // Its words where the answer asks now, as the page counts them: never a count kept from an older shape.
+        const written = readWrittenAnswerAsAsked(data, answer.boxes.map((box) => box.id));
         const last = lastSentAt(answerPiece(written));
         const unsent = last === null || (written.savedAt !== null && written.savedAt.getTime() > last.getTime());
         const stand = wordsAgainst(written.words, answer.words);
