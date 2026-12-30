@@ -674,6 +674,12 @@
   margin-right: calc(var(--space-4) * -1);
 }
 
+/* A page that draws its own frame has no <main> padding to escape, at any
+   width: the banner sits flush, so it never reaches past the window's edge. */
+.ownFrame .impersonationBanner {
+  margin: 0;
+}
+
 .impersonationText {
   display: inline;
   line-height: 1.4;
@@ -1164,6 +1170,5 @@
   /* A page of its own has no top strip: its banner sits at the very top. */
   .ownFrame .impersonationBanner {
     top: env(safe-area-inset-top, 0px);
-    margin: 0;
   }
 }

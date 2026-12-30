@@ -259,7 +259,9 @@ export default function AppShell({
   // promises programmes only to somebody a query can find one for.
   const { searches, programmes: findsProgrammes } = useSearches(writesMessages || admissionsReviewer);
   const [searchOpen, setSearchOpen] = useState(false);
-  useSlashToSearch(searches && !searchOpen && !loading, () => setSearchOpen(true));
+  // Never on a page that draws its own frame: the search is drawn only inside the site's frame, so a "/" there
+  // would open it unseen, and it would pop up on the next framed page.
+  useSlashToSearch(searches && !searchOpen && !loading && !drawsOwnFrame(pathname), () => setSearchOpen(true));
   const [exiting, setExiting] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Fade the main content in once when we arrive from the sign-in flow.
