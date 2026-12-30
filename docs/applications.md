@@ -3470,10 +3470,16 @@ say email 1's subject as a sentence, never "News on your application". The cours
 says the same while the place holds, whatever the course takes: one card, that sentence and "See your place" to their
 own page, decided by one function of how the place was reached (`apply/placeCard.ts`, `applyPageShowsThePlace`): the
 same card is read by somebody who accepted an offer (while they are coming and the place has not ended) or accepted
-an invitation (until it ends). Once a place reached any of those ways is given back or ended (`placeGoneOf`), a course
-that is a draft or takes no applications answers as for anybody with no application; one taking applications answers
-as before (the card about an application), since the form would refuse their first save (their record is at its
-address) and none of the page's other words is true for them. The intake's home never counts it as an
+an invitation (until it ends). The page also reads the caller's own learner's seat on the intake's run, by the
+session's uid, and asks it as placing does (`placingHoldOf`): a seat they left, were taken off or finished holds
+nothing, so the place has gone though their record still holds it ("Leave the programme" ends the seat and, for a
+per-course term, leaves the record as it was). No seat yet (not placed in a group) ends nothing. Once a place reached
+any of those ways is given back, ended or left with its seat (`placeGoneOf`), a course that is a draft or takes no
+applications (closed, not open yet, by invitation, or a closed term) answers as for anybody with no application; one
+taking applications answers as before (the card about an application), since the form would refuse their first save
+(their record is at its address) and none of the page's other words is true for them. An offer turned down ("I can't
+make it") without first being accepted reads the same as one accepted and given back, since the record cannot tell the
+two apart (the answer is overwritten). The intake's home never counts it as an
 application started. On a course people apply to it never moves the stage (the stage's "has an offer been sent"
 counts offers and invitations alone); on a course people join by invitation a place given by hand moves it on to
 placing, as an invitation sent does (`placeGiven`, one of the stage's facts, which the tabs read too: Groups is
