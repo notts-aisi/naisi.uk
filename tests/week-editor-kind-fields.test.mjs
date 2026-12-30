@@ -29,6 +29,20 @@
  *  - This week's panel, once it has a form, sets the sections' Due: the
  *    section's `FIELDS` says its Due is set in the panel.
  *
+ * And what the forms DRAW, not only what the list claims: each formed kind is
+ * drawn on the page (its kind's file) and in the panel (its panel's file),
+ * from a made-up block of its kind, with React's hooks drawn by hand and
+ * nothing of the editor stood in (the words-with-marks slot included), and
+ * every control a person can use there (outside anything inert, not read
+ * only, not off) is used: a field typed into, every other choice of a menu,
+ * every choice not chosen. What each use hands the store is compared with the
+ * block it was drawn from, and what the forms that appear then (a notebook's
+ * own field) are used in turn. A field the list says is set on the page or
+ * in the panel must be changed by something drawn there; a field it says is
+ * worked out or not in this cut must be changed by nothing; every control
+ * has a name. A field changed by what the page draws round a kind, not by
+ * the kind itself, is listed in `DRAWN_ELSEWHERE` with why, held both ways.
+ *
  * The compiler holds `FIELDS` to its type too (`KindFields` makes every key
  * required); this guard runs with the unit tests and says which field, in
  * words, and also catches what the compiler cannot (a kind formed with no
@@ -48,9 +62,12 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement as h } from "react";
 import ts from "typescript";
 import { walkSource } from "./lib/functionScan.mjs";
+import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { sectionedWeekBlocks } from "./lib/weekBlocksFixture.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src");
@@ -286,6 +303,225 @@ describe("every field of a kind with a form is accounted for", () => {
 });
 
 // ---------------------------------------------------------------------------
+// What the forms draw
+// ---------------------------------------------------------------------------
+
+/** A formed kind's field changed by what the page draws round the kind, not by the kind's own drawing: each with why. Held both ways. */
+const DRAWN_ELSEWHERE = {
+  "part.blocks":
+    "a section's blocks are drawn by the page under its title (renderSectionBlocks): the places to add a block, each block's menu and each block's own form",
+};
+
+const HAND = "__weekEditorKindFieldsHand";
+// Nothing of the editor stood in, the words-with-marks slot included: what is drawn is what a person meets.
+const hand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(HAND)],
+    ["next/link", "export default function Link() { return null; }"],
+    ["next/navigation", "export function useRouter() { return {}; }\nexport function usePathname() { return '/edit'; }"],
+    ["@/lib/firebase/client", "export function getClientDb() { throw new Error('no browser database here'); }"],
+    ...[...sheets].map((specifier) => [specifier, CLASS_NAMES]),
+  ]),
+});
+const handKinds = await hand.loadTs(join("features", "courses", "weekEditor", "kindList.ts"));
+const { WEEK_BLOCK_LIMITS } = await hand.loadTs(join("lib", "courses", "weekBlocks", "limits.ts"));
+const NONE = { ticks: 0, answers: 0, sent: 0 };
+const SAMPLE_WEEK = sectionedWeekBlocks();
+const allOf = (blocks) => blocks.flatMap((block) => [block, ...(block.type === "part" ? block.blocks : [])]);
+
+/** The first made-up block of each kind in the sample week: what each formed kind is drawn from. */
+const SAMPLES = new Map();
+for (const block of allOf(SAMPLE_WEEK)) if (!SAMPLES.has(block.type)) SAMPLES.set(block.type, block);
+
+const within = (node) => {
+  const out = [];
+  const walk = (each) => {
+    if (typeof each === "string") return;
+    out.push(each);
+    for (const child of each.children ?? []) walk(child);
+  };
+  walk(node);
+  return out;
+};
+const wordsIn = (node) => (typeof node === "string" ? node : (node.children ?? []).map(wordsIn).join(" ").trim());
+
+/** Every control a person can use in a drawing, in order: a description, and how to use it (each use a separate try). */
+function controlsIn(elements) {
+  const shut = new Set();
+  for (const el of elements) if (el.props?.inert) for (const inside of within(el)) shut.add(inside);
+  const groups = elements.filter((el) => el.props?.role === "radiogroup");
+  const labels = elements.filter((el) => el.type === "label");
+  const nameOf = (el) => {
+    if (el.props["aria-label"]) return el.props["aria-label"];
+    const label = el.props.id ? labels.find((each) => each.props.htmlFor === el.props.id) : null;
+    if (label) return wordsIn(label);
+    if (el.props.role === "radio") {
+      const group = groups.find((each) => within(each).includes(el));
+      if (group?.props["aria-label"]) return `${group.props["aria-label"]}: ${wordsIn(el)}`;
+    }
+    return null;
+  };
+  const out = [];
+  elements.forEach((el, at) => {
+    if (shut.has(el) || el.props?.disabled) return;
+    const field = (el.type === "input" && !["checkbox", "radio", "hidden"].includes(el.props.type)) || el.type === "textarea";
+    if (field && !el.props.readOnly && typeof el.props.onChange === "function") {
+      out.push({ at, name: nameOf(el), use: (now) => now.props.onChange({ target: { value: "12" }, currentTarget: { value: "12" } }) });
+    }
+    if (el.type === "select" && typeof el.props.onChange === "function") {
+      for (const option of within(el).filter((each) => each.type === "option" && each.props.value !== el.props.value)) {
+        const value = option.props.value;
+        out.push({ at, name: nameOf(el), use: (now) => now.props.onChange({ target: { value }, currentTarget: { value } }) });
+      }
+    }
+    if (el.props?.role === "radio" && el.props["aria-checked"] !== true && typeof el.props.onClick === "function") {
+      out.push({ at, name: nameOf(el), use: (now) => now.props.onClick({ stopPropagation() {}, preventDefault() {} }) });
+    }
+  });
+  return out;
+}
+
+/** A kind drawn on the page or in the panel, from `block`, with every change handed to the store recorded. */
+function drawingOf(place, { Kind, Panel }, block, blocks, record) {
+  const week = blocks.map((each) => (each.id === block.id ? block : each.type === "part" ? { ...each, blocks: each.blocks.map((child) => (child.id === block.id ? block : child)) } : each));
+  const setBlock = (id, next) => record.push(next);
+  const common = { blocks: week, stored: blocks, setBlock, replaceBlocks() {}, select() {}, readOnly: false, countsOf: () => NONE, readings: {}, chooseReading() {}, limits: WEEK_BLOCK_LIMITS };
+  if (place === "panel") return h(Panel, { ...common, block, counts: NONE, sectionNumber: 1, ids: { runId: "a-run", weekId: "w01", weekNumber: 1 } });
+  const ctx = {
+    ...common,
+    runId: "a-run",
+    weekId: "w01",
+    weekNumber: 1,
+    selected: null,
+    publicIds: new Set(),
+    firstStopId: null,
+    firstSourceId: null,
+    sectionTitleMax: WEEK_BLOCK_LIMITS.partTitle,
+    renderBlock: () => null,
+    renderSectionBlocks: () => null,
+  };
+  return h(Kind, { block, ctx, sectionNumber: 1, inSection: false });
+}
+
+const keysChanged = (before, after) =>
+  [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+
+/**
+ * What can be changed where, for one formed kind: every key each control
+ * drawn on the page and in the panel changes, used from the sample block and
+ * then from each block those uses make (so a form that appears after a choice
+ * is used too), and every control with no name.
+ */
+async function reachedBy(kind, sample, blocks) {
+  const reached = { page: new Map(), panel: new Map() };
+  const unnamed = [];
+  const seen = new Set([JSON.stringify(sample)]);
+  let frontier = [sample];
+  for (let depth = 0; depth < 2 && frontier.length > 0; depth += 1) {
+    const next = [];
+    for (const block of frontier) {
+      for (const place of ["page", "panel"]) {
+        const first = makeHandRenderer(HAND);
+        await first.mount(drawingOf(place, kind, block, blocks, []));
+        const controls = controlsIn(first.elements());
+        for (const control of controls) {
+          if (control.name === null && !unnamed.includes(`${place}: a control`)) unnamed.push(`${place}: a control`);
+          const record = [];
+          const fresh = makeHandRenderer(HAND);
+          await fresh.mount(drawingOf(place, kind, block, blocks, record));
+          await control.use(fresh.elements()[control.at]);
+          await fresh.settle();
+          for (const changed of record) {
+            for (const key of keysChanged(block, changed)) if (!reached[place].has(key)) reached[place].set(key, control.name ?? "a control with no name");
+            const mark = JSON.stringify(changed);
+            if (!seen.has(mark) && seen.size < 60) {
+              seen.add(mark);
+              next.push(changed);
+            }
+          }
+        }
+      }
+    }
+    frontier = next;
+  }
+  return { reached, unnamed };
+}
+
+/**
+ * Every way what a formed kind's forms draw differs from what its `FIELDS`
+ * says, in words. `kinds` is each formed kind's type with its two drawings
+ * and its `FIELDS` as the module exports them.
+ */
+export async function drawnProblems(kinds, { samples = SAMPLES, elsewhere = DRAWN_ELSEWHERE, blocks = SAMPLE_WEEK } = {}) {
+  const problems = [];
+  for (const [type, { Kind, Panel, fields }] of kinds) {
+    const sample = samples.get(type);
+    if (!sample) {
+      problems.push(`${type}: no made-up block of this kind to draw it from: add one to the sample week`);
+      continue;
+    }
+    const { reached, unnamed } = await reachedBy({ Kind, Panel }, sample, blocks);
+    for (const where of unnamed) problems.push(`${type}, ${where} with no name (no label, no aria-label, no named choice)`);
+    for (const [key, { place }] of Object.entries(fields ?? {})) {
+      const named = `${type}.${key}`;
+      if (place === "page" || place === "panel") {
+        if (place === "page" && named in elsewhere) continue;
+        if (!reached[place].has(key)) problems.push(`${named}: FIELDS says it is set ${place === "page" ? "on the page" : "in the panel"}, and nothing drawn there changes it`);
+      } else {
+        for (const where of ["page", "panel"]) {
+          if (reached[where].has(key)) problems.push(`${named}: FIELDS says it is ${place}, and “${reached[where].get(key)}” ${where === "page" ? "on the page" : "in the panel"} changes it`);
+        }
+      }
+    }
+  }
+  for (const named of Object.keys(elsewhere)) {
+    const [type, key] = named.split(".");
+    const kind = kinds.get(type);
+    if (kind && kind.fields?.[key]?.place !== "page") problems.push(`DRAWN_ELSEWHERE lists ${named}, which its FIELDS does not say is set on the page: take it off the list`);
+  }
+  return problems;
+}
+
+/** Each formed kind, its two drawings and its FIELDS, as the modules export them. */
+async function formedKinds() {
+  const out = new Map();
+  for (const [type, entry] of Object.entries(handKinds.EDITOR_KINDS)) {
+    if (!entry.hasForm) continue;
+    const file = kindFilesOf(parse("kindList.ts", REAL.kindList));
+    const base = [...file].find(([, each]) => each === type)?.[0];
+    const loaded = await hand.loadTs(join("features", "courses", "weekEditor", "kinds", `${base}.tsx`));
+    out.set(type, { Kind: entry.Kind, Panel: entry.Panel, fields: loaded.FIELDS });
+  }
+  return out;
+}
+
+describe("what each formed kind's forms draw is what its FIELDS says", () => {
+  test("the tree as it is: every field said to be set on the page or in the panel is changed by something drawn there, and nothing else is", async () => {
+    const kinds = await formedKinds();
+    assert.ok(kinds.size >= 3, [...kinds.keys()].join(", "));
+    assert.deepEqual(await drawnProblems(kinds), []);
+  });
+
+  test("the check uses the forms as a person would: what each drawing changes, for the three kinds formed first", async () => {
+    const kinds = await formedKinds();
+    const seen = async (type) => {
+      const { reached } = await reachedBy(kinds.get(type), SAMPLES.get(type), SAMPLE_WEEK);
+      return { page: [...reached.page.keys()].sort(), panel: [...reached.panel.keys()].sort() };
+    };
+    assert.deepEqual(await seen("source"), { page: [], panel: ["by", "compute", "date", "kind", "lead", "minutes", "title", "url"] }, "a notebook's own field is used once the menu has made it one");
+    assert.deepEqual(await seen("reflection"), { page: ["prompts"], panel: ["minutes", "prompts"] });
+    assert.deepEqual(await seen("part"), { page: ["title"], panel: ["due"] });
+  });
+
+  test("the fields listed as drawn elsewhere are each a formed kind's field said to be set on the page, each with why", () => {
+    for (const [named, why] of Object.entries(DRAWN_ELSEWHERE)) {
+      assert.match(named, /^[a-zA-Z]+\.[a-zA-Z]+$/);
+      assert.ok(why.length > 30, named);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Its own self-test
 // ---------------------------------------------------------------------------
 
@@ -370,4 +606,53 @@ describe("its own self-test: each way round it, put back in memory, is found", (
       assert.ok(problems.some((problem) => expected.test(problem)), `${what}: ${JSON.stringify(problems)}`);
     });
   }
+});
+
+const DRAWN_RED_CASES = [
+  [
+    "a panel that claims a form and draws none",
+    (kinds) => new Map([...kinds, ["reflection", { ...kinds.get("reflection"), Panel: () => null }]]),
+    /reflection\.minutes: FIELDS says it is set in the panel, and nothing drawn there changes it/,
+  ],
+  [
+    "a field said to be set in the panel that is only drawn there",
+    (kinds) => new Map([...kinds, ["source", { ...kinds.get("source"), fields: { ...kinds.get("source").fields, note: { place: "panel", why: "said to be set in the panel" } } }]]),
+    /source\.note: FIELDS says it is set in the panel, and nothing drawn there changes it/,
+  ],
+  [
+    "a field said not to be set in this cut that a form changes",
+    (kinds) => new Map([...kinds, ["source", { ...kinds.get("source"), fields: { ...kinds.get("source").fields, title: { place: "not in cut 1", why: "said not to be set yet" } } }]]),
+    /source\.title: FIELDS says it is not in cut 1, and “Title” in the panel changes it/,
+  ],
+  [
+    "a field said to be typed on the page that only its panel changes",
+    (kinds) => new Map([...kinds, ["reflection", { ...kinds.get("reflection"), fields: { ...kinds.get("reflection").fields, minutes: { place: "page", why: "said to be typed on the page" } } }]]),
+    /reflection\.minutes: FIELDS says it is set on the page, and nothing drawn there changes it/,
+  ],
+  [
+    "a control with no name",
+    (kinds) => {
+      const Panel = () => h("input", { value: "", onChange() {} });
+      return new Map([...kinds, ["reflection", { ...kinds.get("reflection"), Panel }]]);
+    },
+    /reflection, panel: a control with no name/,
+  ],
+  [
+    "a formed kind with no made-up block to draw it from",
+    (kinds) => new Map([...kinds, ["checklist", { Kind: () => null, Panel: () => null, fields: {} }]]),
+    /checklist: no made-up block of this kind to draw it from/,
+  ],
+];
+
+describe("its own self-test, for what the forms draw: each way round it, put back in memory, is found", () => {
+  for (const [what, make, expected] of DRAWN_RED_CASES) {
+    test(what, async () => {
+      const problems = await drawnProblems(make(await formedKinds()));
+      assert.ok(problems.some((problem) => expected.test(problem)), `${what}: ${JSON.stringify(problems)}`);
+    });
+  }
+  test("a field drawn elsewhere that its FIELDS no longer says is on the page", async () => {
+    const problems = await drawnProblems(await formedKinds(), { elsewhere: { ...DRAWN_ELSEWHERE, "source.title": "said to be drawn elsewhere" } });
+    assert.ok(problems.some((problem) => /DRAWN_ELSEWHERE lists source\.title/.test(problem)), JSON.stringify(problems));
+  });
 });

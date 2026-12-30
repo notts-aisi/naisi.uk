@@ -28,4 +28,14 @@ export const READING_WORDS = {
   different: "No, a different one",
   differentLine: "That makes a new reading, and ticks start again.",
   asked: "Asked once people have ticked it. The new link isn’t kept until one is chosen.",
+  /** Under the question on a reading nobody had ticked when the page opened: the Save decides then. */
+  askedNobody:
+    "Nobody had ticked it when you opened the week. If you don’t choose, Save keeps it as the same reading, and asks first if somebody has ticked, rated or written a note on it by then.",
+  /** A link longer than the most a reading keeps: said, never cut short. */
+  linkTooLong: (max: number) => `This link is longer than ${max} characters, so it can’t be saved. Use a shorter address.`,
+} as const;
+
+/** What a minutes field says when it does not take what was typed. */
+export const MINUTES_WORDS = {
+  refused: (max: number) => `Minutes are a whole number, up to ${max}. What you typed wasn’t taken.`,
 } as const;

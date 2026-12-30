@@ -12,8 +12,14 @@ Each kind's file exports `FIELDS` (`KindFields<TheBlock>` from
 `kinds/types.tsx`), saying for every field of its block where it is set:
 typed on the page, set in the panel, worked out, or not in this cut.
 
-- **A section** (`kinds/section.tsx`, `panels/section.tsx`). Its title and
-  its opening words are typed on the page. Its panel shows its minutes,
+Words with marks (a section's opening words, a reading's note) go through
+the one slot for them (`ProseSlot`), which today draws them and cannot be
+typed in. Until it can, those two fields are "not in cut 1": drawn where
+they stand, changed by pasting the week.
+
+- **A section** (`kinds/section.tsx`, `panels/section.tsx`). Its title is
+  typed on the page, and its opening words are drawn under it (typed there
+  once the words slot can be typed). Its panel shows its minutes,
   added up from its blocks as the rail says them (nobody types a section's
   total; the server writes its time in words from them at Save), and when
   it is due. Its title is never checked against what is in it.
@@ -25,8 +31,9 @@ typed on the page, set in the panel, worked out, or not in this cut.
   page as the member's card draws it for somebody with nothing ticked,
   inert. Every fact is set in the panel: its kind (seven, so the kit's
   menu), title, link (with Open it), who made it and when, minutes, the
-  line before its title, the note under it (one line with marks), and for a
-  notebook alone what it needs to run. Its time in words is the server's,
+  line before its title, and for a notebook alone what it needs to run. The
+  note under it (one line with marks) is drawn in the panel, and typed there
+  once the words slot can be typed. Its time in words is the server's,
   written from its minutes at Save; the card on the page draws what will be
   written.
 - **A reflection** (`kinds/reflection.tsx`, `panels/reflection.tsx`). Each
@@ -55,30 +62,45 @@ it, as the Save writes it anyway.
 
 ## Minutes
 
-A whole number from 0 to the model's most (`maxBlockMinutes`), typed as
-digits alone (a larger number is held at the most), or nothing. Nothing is
-no `minutes` key at all, never a null.
+A whole number from 0 to the model's most (`maxBlockMinutes`), or nothing.
+Anything else typed (a word, a point, more than the most) is not taken: the
+field keeps what it had and says why, so nothing typed is read as another
+number. Nothing is no `minutes` key at all, never a null.
 
 ## A reading's link
 
-The Save keeps a reading's id when its link changes only if it is told the
-reading is the same at a new address (`readings` in the Save's body); told
-it is a different one, the Save gives it a new id and asks before it takes
-the old one out, keeping its ticks, no longer shown.
+A changed link on a reading is either the same reading at a new address
+(its id kept, every tick, rating and note kept on it) or a different one (a
+new id; the Save asks before it takes the old one out, and keeps its ticks,
+no longer shown). The page sends which (`readings` in the Save's body) only
+when staff chose it in the panel; the Save decides otherwise, at the Save.
 
-- On a reading nobody has ticked, the page says "same" without asking:
-  nobody's ticks hang on it.
-- Once people have ticked it (the page's counts, `ticks`), the panel asks
-  "Is this the same reading at a new address?". The new link is held by the
-  panel, not kept, until one is chosen: a Save meanwhile keeps the old link.
+- The panel offers the choice on any changed link of a stored reading. On a
+  reading people had ticked when the page opened (the page's counts,
+  `ticks`), the new link is held by the panel, not kept, until one is
+  chosen: a Save meanwhile keeps the old link. On one nobody had ticked, the
+  link is kept as typed and choosing is optional.
+- Sent with no choice, the Save route counts, then, everybody with a row on
+  that reading (a tick, a rating, a private note, a tick taken back, or a
+  facilitator's note: `held.byId`, what the one question counts). Nobody: it
+  keeps the reading as the same. Anybody: nothing is saved, and it answers
+  409 with one sentence (`SAVE_WORDS.sayWhich`), each such reading with how
+  many people (`sayWhich`, never who) and the total. The page shows the
+  sentence; staff choose in that reading's panel and press Save again.
+  So a tick made after the page opened, and a rating or a note with no tick,
+  are never carried onto a different piece unasked.
 - Typed back to the stored link, any choice is taken back.
+- A link longer than a reading keeps is said under the field, never cut
+  short.
 
 ## Minutes and questions on a reflection
 
 Two to one takes the second question out, and nothing is asked on the
 page: the Save asks first when anybody wrote there, and keeps what they
-wrote. One to two adds an empty question with a new id; the first, and what
-people wrote to it, are untouched.
+wrote. One to two brings back the second question as stored, its words and
+its id, when the reflection as stored had one, and otherwise adds an empty
+question with a new id; the first, and what people wrote to it, are
+untouched.
 
 ## How it is held
 
@@ -92,6 +114,16 @@ people wrote to it, are untouched.
   with a form is accounted for: each formed kind's `FIELDS` against its type
   in the model, read with the compiler's parser; every file in `kinds/` a
   kind the list names or one listed as none; a kind has `FIELDS` exactly
-  when its panel has a form. A kind formed later sets its panel's
-  `HAS_FORM` and exports its `FIELDS` in the same change, and the guard
-  changes nothing.
+  when its panel has a form. And it holds what the forms draw: each formed
+  kind is drawn on the page and in the panel with nothing stood in, every
+  control a person can use there is used, and each field said to be set on
+  the page or in the panel must be changed by something drawn there, and a
+  field said to be worked out or not in this cut by nothing. A kind formed
+  later sets its panel's `HAS_FORM` and exports its `FIELDS` in the same
+  change, and the guard changes nothing.
+- The Save route's tests (`tests/course-week-save.test.mjs`, section 6, and
+  this step's suite, section 2b) hold the reading's question at the Save:
+  asked for a tick made after the page opened and for a rating and a note
+  with no tick, never asked with nobody on the reading, and staff's own
+  choice taken each way, as the intake's lead and as an admin, with the
+  callers it must refuse refused and nothing written.

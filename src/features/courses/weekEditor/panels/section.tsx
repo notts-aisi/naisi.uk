@@ -19,7 +19,7 @@ export const HAS_FORM = true;
 
 /**
  * ONE SECTION'S DUE, as its own panel and This week's panel both draw it:
- * the board's three choices, nothing chosen until somebody chooses (with one
+ * the three choices, nothing chosen until somebody chooses (with one
  * quiet line saying what the page works out now), and under a section that
  * holds a written answer the line saying the answer takes it. Choosing sets
  * the section's Due through the one function that sets it

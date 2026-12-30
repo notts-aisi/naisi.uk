@@ -577,6 +577,27 @@ export const SAVE_WORDS = {
   },
   /** The answers on what a Save takes out changed between the question and the yes: asked again, with the list as it is now. */
   countChanged: "Nothing was saved: the answers on what this save takes out have changed since you were asked. Here is the list as it stands now.",
+  /**
+   * A reading whose link changed, sent without saying which reading it is,
+   * that people have ticked, rated or written a note on by the time of the
+   * Save: "Nothing was saved: the link of the reading “A field guide …” (1
+   * person) has changed, and somebody has ticked, rated or written a note on
+   * it. Say in its panel whether it’s the same reading at a new address,
+   * which keeps every tick, or a different one." People counted, never named.
+   */
+  sayWhich: (lines: readonly { sourceKind: SourceKind; label: string; people: number }[]) => {
+    const listed = lines.map((line) => {
+      const named = theBlock("source", line.sourceKind);
+      const label = firstWords(line.label);
+      return `${label ? `${named} “${label}”` : named} (${plural(line.people, "person", "people")})`;
+    });
+    const people = lines.reduce((sum, line) => sum + line.people, 0);
+    if (listed.length === 1) {
+      return `Nothing was saved: the link of ${listed[0]} has changed, and ${people === 1 ? "somebody has" : "people have"} ticked, rated or written a note on it. Say in its panel whether it’s the same reading at a new address, which keeps every tick, or a different one.`;
+    }
+    const list = `${listed.slice(0, -1).join(", ")} and ${listed[listed.length - 1]}`;
+    return `Nothing was saved: the links of ${list} have changed, and people have ticked, rated or written notes on them. Say in each one’s panel whether it’s the same reading at a new address, which keeps every tick, or a different one.`;
+  },
   /** The question's presses. */
   takeOut: (blocks: number) => (blocks === 1 ? "Save and take it out" : "Save and take them out"),
   keep: (blocks: number) => (blocks === 1 ? "Keep it" : "Keep them"),

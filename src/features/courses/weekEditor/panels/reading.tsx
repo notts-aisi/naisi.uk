@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ChoiceOfFew, FieldWithWord, PanelHint, PanelPart } from "@/components/ui/EditorParts";
+import { ChoiceOfFew, FieldWithWord, NearLimit, PanelHint, PanelPart } from "@/components/ui/EditorParts";
 import { Field, Input } from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import { SOURCE_KIND_LABEL, type SourceBlock, type SourceKind } from "@/lib/courses/weekBlocks/model";
@@ -17,7 +17,7 @@ import {
   withMinutes,
   withSourceKind,
 } from "@/lib/courses/weekEditor/sectionsAndReadings";
-import { READING_WORDS } from "@/lib/courses/weekEditor/words/reading";
+import { MINUTES_WORDS, READING_WORDS } from "@/lib/courses/weekEditor/words/reading";
 import ProseSlot from "../ProseSlot";
 import styles from "./forms.module.css";
 import type { PanelProps } from "./types";
@@ -34,16 +34,23 @@ export const HAS_FORM = true;
  * card reads them. What it is (the kit's menu: seven kinds), its title, its
  * link (with "Open it" to check it), who made it and when, its minutes (its
  * time in words is the server's, written from them at Save), the line before
- * its title, the note under it (one line with marks), and for a notebook
- * alone what it needs to run.
+ * its title, and for a notebook alone what it needs to run. The note under
+ * it (one line with marks) is drawn here through the words slot, and can be
+ * typed once that slot can be.
  *
- * A LINK CHANGED. On a reading nobody has ticked, the new link is kept as the
- * same reading at a new address without asking: nobody's ticks hang on it.
- * Once people have ticked it, the form asks which it is, and the new link is
- * held here, not kept, until one is chosen: the same reading keeps every
- * tick; a different one is a new reading, and the Save asks before it takes
- * the old one out (its ticks are kept, and no longer shown). The answer goes
- * with the Save as its `readings`.
+ * A LINK CHANGED. The form asks whether it is the same reading at a new
+ * address; the answer goes with the Save as its `readings`, and only an
+ * answer somebody chose is sent. On a reading people had ticked when the page
+ * opened, the new link is held here, not kept, until one is chosen. On one
+ * nobody had ticked, the new link is kept and choosing is optional: with no
+ * answer, the Save decides when it is pressed, keeping it as the same reading
+ * when nobody has ticked, rated or written a note on it by then, and
+ * otherwise saving nothing and asking, in its own words, for the answer here.
+ * The same reading keeps every tick; a different one is a new reading, and
+ * the Save asks before it takes the old one out (its ticks are kept, and no
+ * longer shown).
+ *
+ * A link longer than a reading keeps is said, never cut short.
  */
 export default function ReadingPanel({ block, stored, setBlock, readOnly, counts, readings, chooseReading, limits }: PanelProps<SourceBlock>) {
   const id = useId();
@@ -53,7 +60,7 @@ export default function ReadingPanel({ block, stored, setBlock, readOnly, counts
   const before = storedSourceOf(stored, block.id);
   const shownUrl = held ?? block.url;
   const choice = readings[block.id] ?? null;
-  const asking = before !== null && counts.ticks > 0 && linkDiffers(before.url, shownUrl);
+  const asking = before !== null && linkDiffers(before.url, shownUrl);
   const href = safeSourceUrl(shownUrl.trim());
   const set = (next: Partial<SourceBlock>) => setBlock(block.id, { ...block, ...next });
 
@@ -90,7 +97,8 @@ export default function ReadingPanel({ block, stored, setBlock, readOnly, counts
           <Input id={`${id}-title`} value={block.title} maxLength={limits.sourceTitle} readOnly={readOnly} onChange={(event) => set({ title: event.target.value })} />
         </Field>
         <Field id={`${id}-link`} label={READING_WORDS.link}>
-          <Input id={`${id}-link`} type="url" inputMode="url" value={shownUrl} maxLength={limits.linkUrl} readOnly={readOnly} onChange={(event) => typeLink(event.target.value)} />
+          <Input id={`${id}-link`} type="url" inputMode="url" value={shownUrl} readOnly={readOnly} onChange={(event) => typeLink(event.target.value)} />
+          {shownUrl.length > limits.linkUrl && <NearLimit words={READING_WORDS.linkTooLong(limits.linkUrl)} />}
           <div className={styles.linkFoot}>
             <p className={styles.hint}>{READING_WORDS.opensInNewTab}</p>
             {href && (
@@ -116,7 +124,7 @@ export default function ReadingPanel({ block, stored, setBlock, readOnly, counts
               stacked
               disabled={readOnly}
             />
-            <PanelHint>{READING_WORDS.asked}</PanelHint>
+            <PanelHint>{counts.ticks > 0 ? READING_WORDS.asked : READING_WORDS.askedNobody}</PanelHint>
           </div>
         )}
         <div className={styles.pair}>
@@ -127,16 +135,16 @@ export default function ReadingPanel({ block, stored, setBlock, readOnly, counts
             <Input id={`${id}-date`} value={block.date} maxLength={limits.sourceDate} readOnly={readOnly} onChange={(event) => set({ date: event.target.value })} />
           </Field>
         </div>
-        <FieldWithWord id={`${id}-minutes`} label={READING_WORDS.minutes} word={READING_WORDS.min}>
-          <Input
-            id={`${id}-minutes`}
-            className={styles.minutes}
-            inputMode="numeric"
-            value={minutesShown(block.minutes)}
-            readOnly={readOnly}
-            onChange={(event) => setBlock(block.id, withMinutes(block, minutesTyped(event.target.value, limits.maxBlockMinutes)))}
-          />
-        </FieldWithWord>
+        <MinutesField
+          id={`${id}-minutes`}
+          blockId={block.id}
+          label={READING_WORDS.minutes}
+          word={READING_WORDS.min}
+          minutes={block.minutes}
+          max={limits.maxBlockMinutes}
+          readOnly={readOnly}
+          onMinutes={(minutes) => setBlock(block.id, withMinutes(block, minutes))}
+        />
         <Field id={`${id}-lead`} label={READING_WORDS.lead}>
           <Input
             id={`${id}-lead`}
@@ -158,5 +166,55 @@ export default function ReadingPanel({ block, stored, setBlock, readOnly, counts
         )}
       </div>
     </PanelPart>
+  );
+}
+
+/**
+ * A BLOCK'S MINUTES, as a reading's and a reflection's panels draw them: a
+ * whole number up to the most a block keeps, or nothing (the block then keeps
+ * no `minutes` key at all). Anything else typed (a word, a point, more than
+ * the most) is not taken: the field keeps what it had and says why, so
+ * nothing typed is ever read as another number.
+ */
+export function MinutesField({
+  id,
+  blockId,
+  label,
+  word,
+  minutes,
+  max,
+  readOnly,
+  onMinutes,
+}: {
+  id: string;
+  /** The block the field sets: what it said about the last typing belongs to that block alone. */
+  blockId: string;
+  label: string;
+  word: string;
+  minutes: number | undefined;
+  max: number;
+  readOnly: boolean;
+  onMinutes: (minutes: number | null) => void;
+}) {
+  const [refusedFor, setRefusedFor] = useState<string | null>(null);
+  return (
+    <FieldWithWord id={id} label={label} word={word} hint={refusedFor === blockId ? MINUTES_WORDS.refused(max) : null}>
+      <Input
+        id={id}
+        className={styles.minutes}
+        inputMode="numeric"
+        value={minutesShown(minutes)}
+        readOnly={readOnly}
+        onChange={(event) => {
+          const typed = minutesTyped(event.target.value, max);
+          if (typed === "refused") {
+            setRefusedFor(blockId);
+            return;
+          }
+          setRefusedFor(null);
+          onMinutes(typed.minutes);
+        }}
+      />
+    </FieldWithWord>
   );
 }

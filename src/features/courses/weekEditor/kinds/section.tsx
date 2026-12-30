@@ -16,7 +16,7 @@ import type { KindFields, KindProps } from "./types";
 export const FIELDS: KindFields<PartBlock> = {
   title: { place: "page", why: "typed in place over the section, in the heading's own type" },
   time: { place: "worked out", why: "the server writes it from its blocks' minutes at each Save: nobody types a section's total" },
-  framing: { place: "page", why: "its opening words, typed in place under the title (words with marks, through the one slot for them)" },
+  framing: { place: "not in cut 1", why: "its opening words, drawn under the title through the one slot for words with marks, which only draws them until it can be typed" },
   blocks: { place: "page", why: "what is in it, drawn in place: each block is added, moved and set on the page and in its own panel" },
   due: { place: "panel", why: "chosen once, in the section's panel or This week's, through the one function that sets it" },
 };
@@ -24,8 +24,8 @@ export const FIELDS: KindFields<PartBlock> = {
 /**
  * A SECTION ON THE EDITOR'S PAGE: its eyebrow ("Section 2 · 30 min": its
  * minutes added up, or the time it was written with, short), its title typed
- * in place, its opening words (handed to the store as typed, once they can be
- * typed), then its blocks, each in its frame with the space where a block
+ * in place, its opening words (drawn through the words slot, and handed to the
+ * store as typed once that slot can be typed), then its blocks, each in its frame with the space where a block
  * can be added between two and at the foot (`ctx.renderSectionBlocks`).
  * Drawn with the member page's own classes. Its minutes and its Due are in
  * its panel (`panels/section.tsx`); its title is never checked against what

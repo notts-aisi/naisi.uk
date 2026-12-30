@@ -55,11 +55,11 @@ const R = { save: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "sav
 const store = await loadTs(join("lib", "courses", "weekEditor", "store.ts"));
 const forms = await loadTs(join("lib", "courses", "weekEditor", "sectionsAndReadings.ts"));
 const { SECTION_WORDS, THIS_WEEK_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "section.ts"));
-const { READING_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "reading.ts"));
+const { MINUTES_WORDS, READING_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "reading.ts"));
 const { REFLECTION_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "reflection.ts"));
 const { EDITOR_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
 const { weekMinutesWords } = await loadTs(join("lib", "courses", "weekEditor", "outline.ts"));
-const { EDIT_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
+const { EDIT_REFUSAL, SAVE_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
 const { WEEK_BLOCK_LIMITS } = await loadTs(join("lib", "courses", "weekBlocks", "limits.ts"));
 const { thisWeekRows } = await loadTs(join("lib", "courses", "weekBlocks", "thisWeekRows.ts"));
 const { kindHasForm } = await loadTs(join(EDITOR, "kindList.ts"));
@@ -136,10 +136,26 @@ async function dataFor(who) {
   return page.element.props.data;
 }
 
-/** A Save of the store's week, through the real route, as `who`: the route's answer read as the page reads it. */
+/** Everybody the same Save must refuse, each with nothing written: the lead of the term's other intake, and a member placed in the course's group. */
+const REFUSED = [
+  ["nadia", "the lead of the term's other intake"],
+  ["mo", "a member placed in the course's group"],
+];
+
+/**
+ * A Save of the store's week, through the real route, as `who`: the route's
+ * answer read as the page reads it. The same Save is first sent by each
+ * caller it must refuse, and each is refused with nothing written.
+ */
 async function saveAs(who, state, confirm = null) {
   const built = store.saveBodyOf(state, confirm);
   assert.ok(built.ok, JSON.stringify(built));
+  for (const [refused, what] of REFUSED) {
+    const before = everything();
+    const answer = await call(refused, R.save.PUT, AT, { body: built.body, course: true });
+    assert.equal(answer.status, 403, `${what}: ${JSON.stringify(answer.body)}`);
+    assert.equal(everything(), before, `${what}: nothing written`);
+  }
   const answer = await call(who, R.save.PUT, AT, { body: built.body, course: true });
   return { answer, outcome: store.saveOutcomeOf(answer.status, answer.body) };
 }
@@ -293,7 +309,7 @@ describe("1. a section's Due, from its own panel and from This week's", () => {
     for (const words of [THIS_WEEK_WORDS.title, THIS_WEEK_WORDS.writesItself, THIS_WEEK_WORDS.due, THIS_WEEK_WORDS.inAll, weekMinutesWords(data.stored.blocks)]) {
       assert.ok(text.includes(words), `This week's panel: ${words}`);
     }
-    // Each section by its number and title, with the board's three choices and none chosen.
+    // Each section by its number and title, with the three choices and none chosen.
     const titles = data.stored.blocks.filter((block) => block.type === "part").map((part, index) => THIS_WEEK_WORDS.sectionLabel(index + 1, part.title));
     assert.deepEqual(titles, ["1. Read: two short pieces", "2. Reflect on what you read", "3. Try the tool", "4. Your written answer"]);
     for (const label of titles) {
@@ -373,7 +389,7 @@ describe("1. a section's Due, from its own panel and from This week's", () => {
       const text = r.text();
       assert.ok(text.includes(`${label} Before the session ${SECTION_WORDS.lockedSent(1)}`), text);
       assert.equal(SECTION_WORDS.lockedSent(1), "It can’t change now: 1 person has sent this answer.");
-      assert.equal(SECTION_WORDS.lockedSent(21), "It can’t change now: 21 people have sent this answer.");
+      assert.equal(SECTION_WORDS.lockedSent(3), "It can’t change now: 3 people have sent this answer.");
     }
     // The other sections can still be chosen.
     const r = await editor(data, store.THIS_WEEK);
@@ -442,12 +458,24 @@ describe("2. a reading", () => {
     });
   }
 
-  test("minutes are a whole number up to the model's most, or none: emptied, the reading keeps no key at all", async () => {
-    assert.equal(forms.minutesTyped("", 600), null);
-    assert.equal(forms.minutesTyped("2.5", 600), 25, "digits alone");
-    assert.equal(forms.minutesTyped("abc", 600), null);
-    assert.equal(forms.minutesTyped("007", 600), 7);
-    assert.equal(forms.minutesTyped("9999", 600), 600, "held at the most");
+  test("minutes are a whole number up to the model's most, or none: anything else is not taken, and said; emptied, the reading keeps no key at all", async () => {
+    assert.deepEqual(forms.minutesTyped("", 600), { minutes: null });
+    assert.deepEqual(forms.minutesTyped("007", 600), { minutes: 7 });
+    assert.deepEqual(forms.minutesTyped("600", 600), { minutes: 600 });
+    for (const typed of ["2.5", "abc", "1 hour", "15 to 20", "601", "-5"]) assert.equal(forms.minutesTyped(typed, 600), "refused", typed);
+    {
+      const r = await editor(await dataFor("tess"), "src-s1");
+      await typeInto(r, fieldLabelled(r, READING_WORDS.minutes), "15");
+      await typeInto(r, fieldLabelled(r, READING_WORDS.minutes), "15 to 20");
+      assert.equal(blockIn(live.state, "src-s1").minutes, 15, "words are never read as another number: the field keeps what it had");
+      assert.equal(fieldLabelled(r, READING_WORDS.minutes).props.value, "15");
+      assert.ok(r.text().includes(MINUTES_WORDS.refused(600)), "and says why");
+      assert.equal(MINUTES_WORDS.refused(600), "Minutes are a whole number, up to 600. What you typed wasn’t taken.");
+      await typeInto(r, fieldLabelled(r, READING_WORDS.minutes), "6000");
+      assert.equal(blockIn(live.state, "src-s1").minutes, 15, "more than the most is not taken either");
+      await typeInto(r, fieldLabelled(r, READING_WORDS.minutes), "20");
+      assert.ok(!r.text().includes(MINUTES_WORDS.refused(600)), "the line goes once a number is taken");
+    }
     const data = await dataFor("tess");
     const r = await editor(data, "src-s1");
     await typeInto(r, fieldLabelled(r, READING_WORDS.minutes), "20");
@@ -478,20 +506,38 @@ describe("2. a reading", () => {
     assert.ok(!back.text().includes(READING_WORDS.compute));
   });
 
-  test("a link changed on a reading nobody has ticked is kept as the same reading, without asking: saved, its id kept", async () => {
+  test("a link changed on a reading nobody had ticked: kept as typed, the choice offered and not needed; sent with no choice, the Save keeps it as the same reading", async () => {
     const r = await editor(await dataFor("tess"), "src-s1");
     await typeInto(r, fieldLabelled(r, READING_WORDS.link), "https://example.com/first-moved");
-    assert.ok(!r.text().includes(READING_WORDS.sameQuestion), "nothing asked");
-    assert.equal(blockIn(live.state, "src-s1").url, "https://example.com/first-moved");
-    assert.deepEqual(live.state.readings, { "src-s1": "same" });
+    assert.equal(blockIn(live.state, "src-s1").url, "https://example.com/first-moved", "kept as typed");
+    assert.deepEqual(live.state.readings, {}, "no choice is sent that nobody chose");
+    assert.ok(r.text().includes(READING_WORDS.sameQuestion) && r.text().includes(READING_WORDS.askedNobody), "the choice is offered, with what the Save does without it");
+    assert.ok(!r.text().includes(READING_WORDS.asked));
+    assert.ok(within(groupNamed(r, READING_WORDS.sameQuestion)).every((el) => el.props?.["aria-checked"] !== true), "nothing chosen");
     const { answer } = await saveAs("tess", live.state);
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.deepEqual(answer.body.reminted, []);
     assert.equal(storedBlock("src-s1").url, "https://example.com/first-moved");
-    // Typed back to the stored link, the choice is taken back.
+    // Typed back to the stored link, any choice is taken back, and nothing is asked.
     const again = await editor(await dataFor("tess"), "src-s1");
     await typeInto(again, fieldLabelled(again, READING_WORDS.link), "https://example.com/other");
+    await press(again, option(again, READING_WORDS.sameQuestion, READING_WORDS.same));
+    assert.deepEqual(live.state.readings, { "src-s1": "same" });
     await typeInto(again, fieldLabelled(again, READING_WORDS.link), "https://example.com/first-moved");
     assert.deepEqual(live.state.readings, {});
+    assert.ok(!again.text().includes(READING_WORDS.sameQuestion));
+  });
+
+  test("a link longer than a reading keeps is said, never cut short", async () => {
+    const r = await editor(await dataFor("tess"), "src-s1");
+    const field = fieldLabelled(r, READING_WORDS.link);
+    assert.equal(field.props.maxLength, undefined, "nothing cuts it");
+    const long = `https://example.com/${"a".repeat(WEEK_BLOCK_LIMITS.linkUrl)}`;
+    assert.ok(!r.text().includes(READING_WORDS.linkTooLong(WEEK_BLOCK_LIMITS.linkUrl)));
+    await typeInto(r, field, long);
+    assert.equal(fieldLabelled(r, READING_WORDS.link).props.value, long, "the whole address is there");
+    assert.ok(r.text().includes(READING_WORDS.linkTooLong(WEEK_BLOCK_LIMITS.linkUrl)));
+    assert.equal(READING_WORDS.linkTooLong(500), "This link is longer than 500 characters, so it can’t be saved. Use a shorter address.");
   });
 
   test("with ticks, the question; the new link held, not kept, until it is answered: a Save meanwhile keeps the old link", async () => {
@@ -548,6 +594,93 @@ describe("2. a reading", () => {
     assert.notEqual(fresh.id, "src-s1");
     assert.ok(world.db.read(`courseProgress/${SPRING}__mo__src-s1`), "the old tick is kept");
   });
+});
+
+describe("2b. a changed link sent with no choice: the Save decides, at the Save", () => {
+  const MOVED = "https://example.com/first-moved";
+  const QUESTION = () => SAVE_WORDS.sayWhich([{ sourceKind: "read", label: "A first made-up piece", people: 1 }]);
+  /** The Save's question about src-s1, with one person counted and nobody named, and nothing written. */
+  async function askedAbout(who, before) {
+    const { answer, outcome } = await saveAs(who, live.state);
+    assert.equal(answer.status, 409, JSON.stringify(answer.body));
+    assert.equal(answer.body.error, QUESTION());
+    assert.equal(
+      QUESTION(),
+      "Nothing was saved: the link of the reading “A first made-up piece” (1 person) has changed, and somebody has ticked, rated or written a note on it. Say in its panel whether it’s the same reading at a new address, which keeps every tick, or a different one.",
+    );
+    assert.equal(answer.body.question, answer.body.error);
+    assert.deepEqual(answer.body.sayWhich, [{ blockId: "src-s1", type: "source", label: "A first made-up piece", people: 1 }]);
+    assert.equal(answer.body.total, 1);
+    assert.ok(!/"mo"|Lindgren|"uid"/.test(JSON.stringify(answer.body)), "counted, never named");
+    // The page says the Save's own sentence.
+    assert.deepEqual([outcome.kind, outcome.error], ["refused", QUESTION()]);
+    assert.equal(everything(), before, "nothing written");
+  }
+
+  for (const who of ["tess", "zach"]) {
+    const as = who === "tess" ? "the intake's lead" : "an admin";
+
+    test(`${as}: a tick made after the page's data was read stops the Save, which asks; the page asks, and “the same reading” then saves, the id and the tick kept`, async () => {
+      const r = await editor(await dataFor(who), "src-s1");
+      await typeInto(r, fieldLabelled(r, READING_WORDS.link), MOVED);
+      assert.deepEqual(live.state.readings, {});
+      tick("mo", "src-s1");
+      await askedAbout(who, everything());
+      // The page's question, for that reading: answered, the Save is sent again with the answer.
+      await press(r, option(r, READING_WORDS.sameQuestion, READING_WORDS.same));
+      assert.deepEqual(live.state.readings, { "src-s1": "same" });
+      const { answer } = await saveAs(who, live.state);
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      assert.deepEqual(answer.body.reminted, []);
+      assert.equal(storedBlock("src-s1").url, MOVED);
+      assert.equal(world.db.read(`courseProgress/${SPRING}__mo__src-s1`).itemId, "src-s1", "the tick keys the reading still");
+    });
+
+    test(`${as}: a rating and a private note with no tick stop it too; “a different one” then makes a new reading, asked first, the rating and the note kept where they were`, async () => {
+      const path = `courseProgress/${SPRING}__mo__src-s1`;
+      world.db.seed(path, { runId: SPRING, uid: "mo", weekNumber: 1, itemKind: "material", itemId: "src-s1", completed: false, rating: 4, privateNote: "A made-up note of mine." });
+      const kept = world.db.read(path);
+      const data = await dataFor(who);
+      assert.equal(data.counts["src-s1"]?.ticks ?? 0, 0, "the page's counts see no tick");
+      const r = await editor(data, "src-s1");
+      await typeInto(r, fieldLabelled(r, READING_WORDS.link), "https://example.com/another-piece");
+      await askedAbout(who, everything());
+      await press(r, option(r, READING_WORDS.sameQuestion, READING_WORDS.different));
+      const yes = await saveSayingYes(who, live.state);
+      assert.equal(yes.answer.status, 200, JSON.stringify(yes.answer.body));
+      assert.equal(storedBlock("src-s1"), null, "the old reading is out");
+      assert.equal(world.db.read(W1).blocks.find((block) => block.id === "pt-s1").blocks[0].url, "https://example.com/another-piece");
+      assert.deepEqual(world.db.read(path), kept, "the rating and the note are kept, on the old reading");
+    });
+
+    test(`${as}: nobody with anything on it: saved as the same reading, nothing asked`, async () => {
+      const r = await editor(await dataFor(who), "src-s2");
+      await typeInto(r, fieldLabelled(r, READING_WORDS.link), "https://example.org/second-moved");
+      assert.deepEqual(live.state.readings, {});
+      const { answer } = await saveAs(who, live.state);
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      assert.deepEqual(answer.body.reminted, []);
+      assert.equal(storedBlock("src-s2").url, "https://example.org/second-moved");
+    });
+
+    test(`${as}: staff's own choice is sent and taken, each way, with nobody on it: the same keeps the id, a different one is a new reading and nothing is asked`, async () => {
+      const r = await editor(await dataFor(who), "src-s2");
+      await typeInto(r, fieldLabelled(r, READING_WORDS.link), "https://example.org/second-moved");
+      await press(r, option(r, READING_WORDS.sameQuestion, READING_WORDS.same));
+      assert.deepEqual(store.saveBodyOf(live.state).body.readings, { "src-s2": "same" });
+      let { answer } = await saveAs(who, live.state);
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      assert.deepEqual(answer.body.reminted, []);
+      const again = await editor(await dataFor(who), "src-s2");
+      await typeInto(again, fieldLabelled(again, READING_WORDS.link), "https://example.org/a-third-piece");
+      await press(again, option(again, READING_WORDS.sameQuestion, READING_WORDS.different));
+      assert.deepEqual(store.saveBodyOf(live.state).body.readings, { "src-s2": "different" });
+      ({ answer } = await saveAs(who, live.state));
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      assert.deepEqual(answer.body.reminted.map((entry) => [entry.from, entry.why]), [["src-s2", "differentReading"]]);
+      assert.equal(storedBlock("src-s2"), null);
+    });
+  }
 });
 
 /** The member's own card for one reading, as the member's page hands it to somebody taking part. */
@@ -622,6 +755,21 @@ describe("3. a reflection", () => {
     assert.equal(yes.answer.status, 200, JSON.stringify(yes.answer.body));
     assert.deepEqual(storedBlock("rs-s1").prompts.map((prompt) => prompt.id), ["rp-s1"]);
     assert.ok(world.db.read(`courseExerciseResponses/${SPRING}__mo__w01__rp-s2`), "what was written is kept");
+  });
+
+  test("one, then two again, brings back the second question as stored, its words and its id; a reflection stored with one gets an empty one", async () => {
+    const two = [{ id: "rp-s1", text: "What would change your mind?" }, { id: "rp-s2", text: "What would you check first?" }];
+    w.reset(seed(sectionedWeekBlocks().map((block) => (block.id === "pt-s2" ? { ...block, blocks: [{ id: "rs-s1", type: "reflection", prompts: two }] } : block))));
+    const r = await editor(await dataFor("tess"), "rs-s1");
+    await press(r, option(r, REFLECTION_WORDS.questions, REFLECTION_WORDS.one));
+    assert.equal(blockIn(live.state, "rs-s1").prompts.length, 1);
+    await press(r, option(r, REFLECTION_WORDS.questions, REFLECTION_WORDS.two));
+    assert.deepEqual(blockIn(live.state, "rs-s1").prompts, two);
+    assert.equal(live.state.unsaved, false, "nothing changed in the end");
+    // Pure: a reflection stored with one question, or none stored, gets an empty question with a new id.
+    const one = { id: "rs-x", type: "reflection", prompts: [two[0]] };
+    assert.deepEqual(forms.withQuestionCount(one, 2, one, () => "rp-new").prompts, [two[0], { id: "rp-new", text: "" }]);
+    assert.deepEqual(forms.withQuestionCount(one, 2, null, () => "rp-new").prompts, [two[0], { id: "rp-new", text: "" }]);
   });
 
   test("a question's limit is said only near it", async () => {

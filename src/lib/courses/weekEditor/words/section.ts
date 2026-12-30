@@ -31,7 +31,7 @@ export const SECTION_WORDS = {
    */
   notChosen: (now: When, followsAnswer: boolean) =>
     followsAnswer ? `Not chosen: it follows its written answer, ${DUE_CHOICE[now].toLowerCase()}.` : `Not chosen: ${DUE_CHOICE[now].toLowerCase()} for now.`,
-  /** A Due that can't change: "It can’t change now: 21 people have sent this answer." */
+  /** A Due that can't change: "It can’t change now: 3 people have sent this answer." */
   lockedSent: (sent: number) => `It can’t change now: ${people(sent)} sent this answer.`,
   /** What to write in a section's opening words, when nothing is written. */
   framingPlaceholder: "What this section is for, in a sentence or two",

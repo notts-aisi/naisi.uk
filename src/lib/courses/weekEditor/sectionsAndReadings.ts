@@ -77,14 +77,17 @@ export function minutesShown(minutes: number | undefined): string {
 }
 
 /**
- * Minutes as typed: the digits alone, as a whole number up to `max` (a larger
- * one is held at `max`), or null for nothing typed. A field that takes them
- * so can never hold anything a Save refuses.
+ * Minutes as typed: a whole number from 0 to `max`, or null for nothing typed;
+ * `refused` for anything else (a word, a point, more than `max`), which the
+ * field does not take: it keeps what it had and says why, so nothing typed is
+ * ever read as another number.
  */
-export function minutesTyped(text: string, max: number): number | null {
-  const digits = text.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, String(max).length + 1);
-  if (digits === "") return null;
-  return Math.min(Number(digits), max);
+export function minutesTyped(text: string, max: number): { minutes: number | null } | "refused" {
+  const typed = text.trim();
+  if (typed === "") return { minutes: null };
+  if (!/^\d+$/.test(typed)) return "refused";
+  const minutes = Number(typed);
+  return minutes > max ? "refused" : { minutes };
 }
 
 /** A block with its minutes set, or with no `minutes` key at all for none (never null as a value). */
@@ -118,20 +121,23 @@ export function linkDiffers(storedUrl: string, typed: string): boolean {
 /**
  * What a link typed into a reading's form does:
  *  - `keep`: the store takes the link as typed, with what the Save is told
- *    about the reading (`reading`: null takes any choice back). A reading not
- *    stored yet, or a link typed back to the stored one, needs no choice; one
- *    nobody has ticked is the same reading at a new address, said without
- *    asking (nobody's ticks hang on it); one already answered keeps its answer.
- *  - `ask`: people have ticked it and nobody has said which it is: the new
- *    link is held by the form, and not kept, until one is chosen.
+ *    about the reading (`changesChoice`: `reading` replaces any choice; null
+ *    takes it back). A reading not stored yet, or a link typed back to the
+ *    stored one, needs no choice; one already answered keeps its answer; one
+ *    nobody had ticked when the page opened is sent with NO choice, and the
+ *    Save decides: the same reading when nobody has ticked, rated or written
+ *    a note on it by then, and the question when anybody has.
+ *  - `ask`: people had ticked it when the page opened and nobody has said
+ *    which it is: the new link is held by the form, and not kept, until one
+ *    is chosen.
  */
 export type LinkStep = { kind: "keep"; url: string; reading: ReadingChoice | null; changesChoice: boolean } | { kind: "ask"; pending: string };
 
 export function readingLinkStep(storedUrl: string | null, typed: string, ticks: number, choice: ReadingChoice | null): LinkStep {
   if (storedUrl === null) return { kind: "keep", url: typed, reading: null, changesChoice: false };
   if (!linkDiffers(storedUrl, typed)) return { kind: "keep", url: typed, reading: null, changesChoice: true };
-  if (ticks === 0) return { kind: "keep", url: typed, reading: "same", changesChoice: true };
   if (choice !== null) return { kind: "keep", url: typed, reading: choice, changesChoice: true };
+  if (ticks === 0) return { kind: "keep", url: typed, reading: null, changesChoice: false };
   return { kind: "ask", pending: typed };
 }
 
@@ -141,13 +147,28 @@ export function readingLinkStep(storedUrl: string | null, typed: string, ticks: 
 
 /**
  * A reflection with one question or two. Two to one takes the second out
- * (the Save asks first when anybody wrote there); one to two adds an empty
- * question with a new id, the first untouched.
+ * (the Save asks first when anybody wrote there); one to two brings back the
+ * second question as stored, its words and its id, when the reflection as
+ * stored had one (`stored`), and otherwise adds an empty question with a new
+ * id. The first is untouched either way.
  */
-export function withQuestionCount(block: ReflectionBlock, count: 1 | 2, mint: () => string = () => newWeekItemId(ID_PREFIX.prompt)): ReflectionBlock {
+export function withQuestionCount(
+  block: ReflectionBlock,
+  count: 1 | 2,
+  stored: ReflectionBlock | null = null,
+  mint: () => string = () => newWeekItemId(ID_PREFIX.prompt),
+): ReflectionBlock {
   if (count === 1) return block.prompts.length <= 1 ? block : { ...block, prompts: block.prompts.slice(0, 1) };
   if (block.prompts.length >= 2) return block;
-  return { ...block, prompts: [...block.prompts, { id: mint(), text: "" }] };
+  const kept = stored?.prompts[1];
+  const back = kept && !block.prompts.some((prompt) => prompt.id === kept.id) ? { ...kept } : { id: mint(), text: "" };
+  return { ...block, prompts: [...block.prompts, back] };
+}
+
+/** The reflection as the week stores it, by its id, or null for one not stored yet. */
+export function storedReflectionOf(stored: readonly WeekBlock[], id: string): ReflectionBlock | null {
+  const block = blockById(stored, id);
+  return block?.type === "reflection" ? block : null;
 }
 
 /** A reflection with one question's words changed, where it stands. */
