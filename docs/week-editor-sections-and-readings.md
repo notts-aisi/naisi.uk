@@ -10,16 +10,15 @@ week's blocks already have.
 
 Each kind's file exports `FIELDS` (`KindFields<TheBlock>` from
 `kinds/types.tsx`), saying for every field of its block where it is set:
-typed on the page, set in the panel, worked out, or not in this cut.
+typed on the page, set in the panel, worked out, or not settable yet.
 
 Words with marks (a section's opening words, a reading's note) go through
-the one slot for them (`ProseSlot`), which today draws them and cannot be
-typed in. Until it can, those two fields are "not in cut 1": drawn where
-they stand, changed by pasting the week.
+the one slot for them (`ProseSlot`), and are typed there: a section's
+opening words on the page under its title, a reading's note in its panel.
 
 - **A section** (`kinds/section.tsx`, `panels/section.tsx`). Its title is
-  typed on the page, and its opening words are drawn under it (typed there
-  once the words slot can be typed). Its panel shows its minutes,
+  typed on the page, and its opening words are typed under it, through the
+  words slot. Its panel shows its minutes,
   added up from its blocks as the rail says them (nobody types a section's
   total; the server writes its time in words from them at Save), and when
   it is due. Its title is never checked against what is in it.
@@ -32,8 +31,8 @@ they stand, changed by pasting the week.
   inert. Every fact is set in the panel: its kind (seven, so the kit's
   menu), title, link (with Open it), who made it and when, minutes, the
   line before its title, and for a notebook alone what it needs to run. The
-  note under it (one line with marks) is drawn in the panel, and typed there
-  once the words slot can be typed. Its time in words is the server's,
+  note under it (one line with marks) is typed in the panel, through the
+  words slot. Its time in words is the server's,
   written from its minutes at Save; the card on the page draws what will be
   written.
 - **A reflection** (`kinds/reflection.tsx`, `panels/reflection.tsx`). Each
@@ -115,10 +114,12 @@ untouched.
   in the model, read with the compiler's parser; every file in `kinds/` a
   kind the list names or one listed as none; a kind has `FIELDS` exactly
   when its panel has a form. And it holds what the forms draw: each formed
-  kind is drawn on the page and in the panel with nothing stood in, every
+  kind is drawn on the page and in the panel with nothing stood in but the
+  words slot (one typeable line, since its editor brings a React of its own
+  that the hand-drawn hooks cannot run), every
   control a person can use there is used, and each field said to be set on
   the page or in the panel must be changed by something drawn there, and a
-  field said to be worked out or not in this cut by nothing. A kind formed
+  field said to be worked out or not settable yet by nothing. A kind formed
   later sets its panel's `HAS_FORM` and exports its `FIELDS` in the same
   change, and the guard changes nothing.
 - The Save route's tests (`tests/course-week-save.test.mjs`, section 6, and

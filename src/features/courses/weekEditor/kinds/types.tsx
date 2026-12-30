@@ -68,7 +68,7 @@ export type KindProps<B extends WeekBlock = WeekBlock> = {
 };
 
 /** Where each of a kind's own fields is set: typed on the page, set in the panel, worked out from others, or not settable yet. */
-export type FieldPlace = "page" | "panel" | "worked out" | "not in cut 1";
+export type FieldPlace = "page" | "panel" | "worked out" | "not settable yet";
 
 /**
  * A kind's fields, each accounted for: every key of its block's type but

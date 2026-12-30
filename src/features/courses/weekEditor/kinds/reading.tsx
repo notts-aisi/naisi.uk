@@ -21,7 +21,7 @@ export const FIELDS: KindFields<SourceBlock> = {
   date: { place: "panel", why: "typed in the panel beside who made it, as it should read on the page" },
   time: { place: "worked out", why: "the server writes it from its minutes at each Save; the page draws what it will write" },
   compute: { place: "panel", why: "a notebook's needs, typed in the panel for a notebook alone; any other kind keeps none" },
-  note: { place: "not in cut 1", why: "drawn in the panel through the one slot for words with marks, which only draws them until it can be typed" },
+  note: { place: "panel", why: "one line with marks under it, typed in the panel through the one slot for words with marks" },
   minutes: { place: "panel", why: "a whole number in the panel, or none (no key)" },
 };
 

@@ -13,7 +13,7 @@
  * screen, and the week's author finds out only when a participant reads the
  * old words. So each formed kind's file says, field by field, where it is set
  * (`export const FIELDS: KindFields<TheBlock>`: "page", "panel", "worked
- * out" or "not in cut 1", each with why), and this guard holds that
+ * out" or "not settable yet", each with why), and this guard holds that
  * declaration to the model's type, read with the compiler's parser from
  * `src/lib/courses/weekBlocks/model.ts`:
  *
@@ -32,7 +32,9 @@
  * And what the forms DRAW, not only what the list claims: each formed kind is
  * drawn on the page (its kind's file) and in the panel (its panel's file),
  * from a made-up block of its kind, with React's hooks drawn by hand and
- * nothing of the editor stood in (the words-with-marks slot included), and
+ * nothing of the editor stood in but the words-with-marks slot (its editor
+ * brings a React of its own, which cannot run under hooks drawn by hand: it
+ * is one typeable line, as the page suite's seams have it), and
  * every control a person can use there (outside anything inert, not read
  * only, not off) is used: a field typed into, every other choice of a menu,
  * every choice not chosen. What each use hands the store is compared with the
@@ -76,7 +78,7 @@ const EDITOR = "src/features/courses/weekEditor";
 const KINDS_DIR = `${EDITOR}/kinds`;
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
 
-const PLACES = new Set(["page", "panel", "worked out", "not in cut 1"]);
+const PLACES = new Set(["page", "panel", "worked out", "not settable yet"]);
 
 /** The files in `kinds/` that draw no kind of their own, each with why. Held both ways. */
 const NOT_A_KIND = {
@@ -313,10 +315,16 @@ const DRAWN_ELSEWHERE = {
 };
 
 const HAND = "__weekEditorKindFieldsHand";
-// Nothing of the editor stood in, the words-with-marks slot included: what is drawn is what a person meets.
+// Nothing of the editor stood in but the words-with-marks slot: what is drawn is what a person meets. The slot's
+// editor brings a React of its own that cannot run under these hand-drawn hooks, so it is one typeable line, named
+// by its label, that hands its caller the words typed as one line or one paragraph, as the real slot hands them.
 const hand = createLoader({
   stubs: new Map([
     ["react", stubSource(HAND)],
+    [
+      "../ProseSlot",
+      `export default function ProseSlot(p) { return globalThis[${JSON.stringify(`${HAND}React`)}].createElement('textarea', { 'aria-label': p.label, value: JSON.stringify(p.value), readOnly: p.readOnly, onChange: (e) => p.onChange(p.line ? [{ text: e.target.value }] : [{ type: 'p', runs: [{ text: e.target.value }] }]) }); }`,
+    ],
     ["next/link", "export default function Link() { return null; }"],
     ["next/navigation", "export function useRouter() { return {}; }\nexport function usePathname() { return '/edit'; }"],
     ["@/lib/firebase/client", "export function getClientDb() { throw new Error('no browser database here'); }"],
@@ -508,9 +516,9 @@ describe("what each formed kind's forms draw is what its FIELDS says", () => {
       const { reached } = await reachedBy(kinds.get(type), SAMPLES.get(type), SAMPLE_WEEK);
       return { page: [...reached.page.keys()].sort(), panel: [...reached.panel.keys()].sort() };
     };
-    assert.deepEqual(await seen("source"), { page: [], panel: ["by", "compute", "date", "kind", "lead", "minutes", "title", "url"] }, "a notebook's own field is used once the menu has made it one");
+    assert.deepEqual(await seen("source"), { page: [], panel: ["by", "compute", "date", "kind", "lead", "minutes", "note", "title", "url"] }, "a notebook's own field is used once the menu has made it one");
     assert.deepEqual(await seen("reflection"), { page: ["prompts"], panel: ["minutes", "prompts"] });
-    assert.deepEqual(await seen("part"), { page: ["title"], panel: ["due"] });
+    assert.deepEqual(await seen("part"), { page: ["framing", "title"], panel: ["due"] });
   });
 
   test("the fields listed as drawn elsewhere are each a formed kind's field said to be set on the page, each with why", () => {
@@ -589,7 +597,7 @@ const RED_CASES = [
   ],
   [
     "This week formed while the section's Due is set nowhere",
-    () => withKind("section.tsx", swap('due: { place: "panel"', 'due: { place: "not in cut 1"')),
+    () => withKind("section.tsx", swap('due: { place: "panel"', 'due: { place: "not settable yet"')),
     /This week's panel has a form, which sets each section's Due/,
   ],
   [
@@ -615,14 +623,15 @@ const DRAWN_RED_CASES = [
     /reflection\.minutes: FIELDS says it is set in the panel, and nothing drawn there changes it/,
   ],
   [
+    // A section's panel draws its minutes, added up from its blocks, and nothing there changes them.
     "a field said to be set in the panel that is only drawn there",
-    (kinds) => new Map([...kinds, ["source", { ...kinds.get("source"), fields: { ...kinds.get("source").fields, note: { place: "panel", why: "said to be set in the panel" } } }]]),
-    /source\.note: FIELDS says it is set in the panel, and nothing drawn there changes it/,
+    (kinds) => new Map([...kinds, ["part", { ...kinds.get("part"), fields: { ...kinds.get("part").fields, time: { place: "panel", why: "said to be set in the panel" } } }]]),
+    /part\.time: FIELDS says it is set in the panel, and nothing drawn there changes it/,
   ],
   [
     "a field said not to be set in this cut that a form changes",
-    (kinds) => new Map([...kinds, ["source", { ...kinds.get("source"), fields: { ...kinds.get("source").fields, title: { place: "not in cut 1", why: "said not to be set yet" } } }]]),
-    /source\.title: FIELDS says it is not in cut 1, and “Title” in the panel changes it/,
+    (kinds) => new Map([...kinds, ["source", { ...kinds.get("source"), fields: { ...kinds.get("source").fields, title: { place: "not settable yet", why: "said not to be set yet" } } }]]),
+    /source\.title: FIELDS says it is not settable yet, and “Title” in the panel changes it/,
   ],
   [
     "a field said to be typed on the page that only its panel changes",

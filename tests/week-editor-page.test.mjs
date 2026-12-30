@@ -933,7 +933,7 @@ describe("4c. what the stylesheets and the kinds' types hold", () => {
 
   test("a kind's fields are declared against one type the kinds' file gives, every key with where it is set and why", () => {
     const types = source("features", "courses", "weekEditor", "kinds", "types.tsx");
-    assert.match(types, /export type FieldPlace = "page" \| "panel" \| "worked out" \| "not in cut 1";/);
+    assert.match(types, /export type FieldPlace = "page" \| "panel" \| "worked out" \| "not settable yet";/);
     assert.match(types, /export type KindFields<B extends WeekBlock> = \{\n\s*readonly \[K in Exclude<keyof B, "id" \| "type">\]-\?: \{ readonly place: FieldPlace; readonly why: string \};\n\};/);
     // No kind declares a type of its own for it: each imports this one.
     for (const file of walkSource(join(SRC, "features", "courses", "weekEditor", "kinds"))) {
