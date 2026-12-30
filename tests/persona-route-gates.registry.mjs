@@ -4261,10 +4261,12 @@ export const ROUTES = {
   "/api/courses/runs/[runId]/weeks/[weekId]/editor": {
     GET: {
       expect: adminOnly(400),
-      fields: ["blockWeek", "blocks", "fingerprint", "hasPage", "items", "live", "lock", "reach", "runId", "title", "weekId", "weekNumber"],
+      fields: ["blockWeek", "blocks", "fingerprint", "hasPage", "items", "live", "lock", "mark", "olderWay", "openToPeople", "reach", "runId", "summary", "title", "weekId", "weekNumber"],
       why:
         "The session, then the gate: reading a week as the in-place editor does is for admins and the lead of the programme that names the run, " +
-        "decided before anything of the run is read (only the forms, for whether the caller leads the programme that names it): every other session is forbidden, and the admin meets the week address check, which an id that is not w01 to w60 fails.",
+        "decided before anything of the run is read (only the forms, for whether the caller leads the programme that names it): every other session is forbidden, and the admin meets the week address check, which an id that is not w01 to w60 fails. " +
+        "`summary` is the week's own summary (staff-written, set on the Weeks tab's settings) and `mark` the week editor's Save mark of the week as stored (`saveMarkOf`): both the week editor's alone, for a copy saved into this week from another week's editor, and nobody else's. " +
+        "`openToPeople` is whether the week is open to the people taking part (`weekOpensTo`, the one answer), and `olderWay` whether it is written the older way, which the editor's Save refuses: both the week editor's alone, so a copy into this week says before it is sent that the week is open to people or cannot take it, and nobody else's.",
     },
   },
   "/api/courses/runs/[runId]/weeks/[weekId]/history": {

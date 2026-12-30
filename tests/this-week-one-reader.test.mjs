@@ -67,6 +67,10 @@ const READS_THE_TABLE = new Map([
     "lib/courses/weekEditor/moves.ts",
     "the week editor's moves, which take what an author's own table's rows cover off a block taken out on the page, and put it back with the block, so the week stays one the model accepts; it reads nothing else of the table",
   ],
+  [
+    "lib/courses/weekEditor/copy.ts",
+    "a block copied to another week: when the copy is an author's own table, what its rows cover is kept only where the other week holds it, so the copy points at nothing of this week; it reads nothing else of the table",
+  ],
 ]);
 
 const relOf = (file) => relative(SRC, file).split(sep).join("/");

@@ -30,6 +30,7 @@ import Rail from "./Rail";
 import SaveNotice, { type Said } from "./SaveNotice";
 import SeeItAsTool from "./SeeItAsTool";
 import ThisWeekBox from "./ThisWeekBox";
+import WeekDrag from "./WeekDrag";
 import WeekMenu from "./WeekMenu";
 import { useBackGuard } from "./backGuard";
 import { chooseIdOf, frameIdOf, type KindContext } from "./kinds/types";
@@ -65,7 +66,8 @@ import styles from "./weekEditor.module.css";
  * panel at rest and This week's (`panels/resting.tsx`, `panels/thisWeek.tsx`),
  * the top bar's tools (`ToolProps`), the save notice (`SaveNotice.tsx`), the
  * space where a block is added (`AddLine.tsx`), the block's menu and handle,
- * and the rail's foot.
+ * and the rail's foot. Dragging, on the page and in the rail at once, and
+ * the copy to another week are `WeekDrag.tsx`'s, round the whole page.
  */
 
 const TONE: Record<"ready" | "draft" | "empty", ChipTone> = { ready: "success", draft: "warning", empty: "neutral" };
@@ -305,6 +307,13 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   );
 
   return (
+    <WeekDrag
+      blocks={blocks}
+      replaceBlocks={replaceBlocks}
+      readOnly={readOnly}
+      sentOf={(id) => countsOf(id).sent}
+      copy={{ runId, weekId, weekNumber, weeks: data.weeks ?? [], unsaved, leave }}
+    >
     <div
       className={styles.editor}
       onKeyDown={(event) => {
@@ -345,7 +354,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
 
       <Rail weekNumber={weekNumber} blocks={blocks} selected={state.selected} onPick={pick} readOnly={readOnly} replaceBlocks={replaceBlocks} />
 
-      <main className={styles.page} onClick={() => dispatch({ type: "select", id: null })}>
+      {/* The page's column: a block dragged over it lands on the page; let go outside it and the rail, it is put back. */}
+      <main className={styles.page} data-drag-view="page" onClick={() => dispatch({ type: "select", id: null })}>
         <div className={styles.sheet}>
           <header className={styles.sheetHead}>
             <p className={blockStyles.eyebrow}>{weekOfWords(weekNumber, data.totalWeeks)}</p>
@@ -454,5 +464,6 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
         }}
       />
     </div>
+    </WeekDrag>
   );
 }

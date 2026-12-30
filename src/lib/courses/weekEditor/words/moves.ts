@@ -116,3 +116,87 @@ export const MOVE_WORDS = {
   movedSection: (step: "up" | "down", section: number, sections: number) => `Moved ${step}: now section ${section} of ${sections}`,
   movedTo: (section: number, index: number, count: number) => `Moved to section ${section}: ${index} of ${count}`,
 } as const;
+
+/**
+ * DRAGGING A BLOCK OR A SECTION, in the rail and on the page, and its words to
+ * a screen reader. Staff only. `title` is how the page names a block
+ * ("Reading: A short piece", or its kind where it has no title yet).
+ */
+export const DRAG_WORDS = {
+  /** A block's handle on the page, to assistive technology. */
+  dragBlock: "Drag this block",
+  /** A section's handle in the rail. */
+  dragSection: (n: number) => `Drag section ${n}`,
+  /** Where the block being dragged stood, while it is dragged. */
+  wasHere: (title: string) => `${title} was here`,
+  /** Read with every handle: the way to drag without a pointer. */
+  howTo: "To move it without a mouse, press Space, then the up and down arrows to choose where it lands. Space puts it there; Escape puts it back.",
+  pickedUp: (title: string) => `Picked up ${title}.`,
+  /** Where it will land, as the arrows choose. */
+  inSectionAfter: (title: string, section: number, other: string) => `${title} will land in section ${section}, after ${other}.`,
+  inSectionFirst: (title: string, section: number) => `${title} will land at the start of section ${section}.`,
+  atTopAfter: (title: string, other: string) => `${title} will land at the top of the week, after ${other}.`,
+  atTopFirst: (title: string) => `${title} will land at the start of the week.`,
+  becomesSection: (title: string, section: number) => `${title} will become section ${section}.`,
+  staysPut: (title: string) => `${title} will stay where it was.`,
+  /** Once it is put down. */
+  droppedInSection: (title: string, section: number) => `${title} dropped in section ${section}.`,
+  droppedAtTop: (title: string) => `${title} dropped at the top of the week.`,
+  nowSection: (title: string, section: number) => `${title} is now section ${section}.`,
+  putBack: "Put back where it was.",
+  /** Another block or section, named after "after". */
+  sectionName: (n: number) => `section ${n}`,
+} as const;
+
+/**
+ * COPYING A BLOCK TO ANOTHER WEEK of the course: a Save of that other week,
+ * at once, through its own Save. Staff only.
+ */
+export const COPY_WORDS = {
+  /** The block's menu, and the dialog's title. */
+  copyToAnotherWeek: "Copy to another week",
+  week: "Week",
+  weekOption: (n: number) => `Week ${n}`,
+  section: "Section",
+  sectionOption: (n: number, title: string) => (title ? `Section ${n}: ${title}` : `Section ${n}`),
+  copy: "Copy",
+  copying: "Copying…",
+  cancel: "Cancel",
+  close: "Close",
+  /** What the dialog says of where the copy goes. */
+  atSectionEnd: "It goes at the end of the section, as a new block nobody has done anything with. The week you’re editing stays as it is.",
+  atWeekEnd: "It goes at the end of the week, as a new block nobody has done anything with. The week you’re editing stays as it is.",
+  /** That week is open to the people taking part: the copy reaches them as it is saved, and that week's history offers to tell them about its newest save. */
+  liveThere: (n: number) => `Week ${n} is live: people see this straight away. You can tell them about it from that week’s history.`,
+  /** While the other week is read. */
+  reading: (n: number) => `Opening week ${n}…`,
+  noOtherWeek: "This course has no other week to copy to.",
+  /** A copy that week cannot hold, said before anything is sent. */
+  cannotHold: (n: number, why: string) => `Week ${n} can’t hold this here: ${why}.`,
+  notInASection: "it can’t sit in a section",
+  onlyInASection: "it can only sit in a section, and that week has none",
+  sectionFull: "that section holds as many blocks as it can",
+  topFull: "the top of the week holds as many sections and blocks as it can",
+  heldOnce: "a week holds one of these, and it has one already",
+  tooLong: "the week would be too long to store",
+  /** That week has no title: its own Save would refuse it, for a reason of that week's, not this block's. */
+  noTitle: "that week has no title yet",
+  /** The author's own This week table, into a week with sections. */
+  thisWeekFromSections: "that week works out its This week from its sections",
+  /** That week is not written as blocks. */
+  olderWay: "that week is written the older way",
+  /** The section chosen went from that week after it was read. */
+  sectionGone: "that section isn’t there any more",
+  /** A check the week's own reader makes, said in its words. */
+  aProblem: (problem: string) => problem.replace(/\.$/, ""),
+  /** Once it is saved there. */
+  copiedToSection: (n: number, section: number) => `Copied to week ${n}, section ${section}.`,
+  copiedToWeek: (n: number) => `Copied to week ${n}.`,
+  open: (n: number) => `Open week ${n}`,
+  /** When the other week could not be read, or the copy not sent. */
+  couldNotOpen: (n: number) => `Couldn’t open week ${n}. Try again.`,
+  offline: "Couldn’t copy: you’re offline. Nothing was saved.",
+  failed: "Couldn’t copy: something went wrong. Nothing was saved. Try again.",
+  /** The answer never came back, and that week could not be read to see whether the copy is there: Copy looks first. */
+  notSure: (n: number) => `Couldn’t tell whether it was copied: week ${n} couldn’t be opened. Press Copy to look again before anything is sent.`,
+} as const;

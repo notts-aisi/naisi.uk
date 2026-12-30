@@ -6,7 +6,7 @@ import { readNamingProgramme } from "@/lib/courses/programmeLead";
 import { WEEK_BLOCK_LIMITS } from "@/lib/courses/weekBlocks/limits";
 import { allBlocks, isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { blockCounts, readWeekWork, type BlockCounts } from "@/lib/courses/weekEdit/counts";
-import { loadEditWeek, weekEditGate, type EditWeek } from "@/lib/courses/weekEdit/gate";
+import { holdsOlderContent, loadEditWeek, weekEditGate, type EditWeek } from "@/lib/courses/weekEdit/gate";
 import { lockStateFor, readHold, weekLockRef } from "@/lib/courses/weekEdit/lock";
 import { saveMarkOf } from "@/lib/courses/weekEdit/saveWeek";
 import type { WeekEditorData } from "@/lib/courses/weekEditor/pageData";
@@ -21,7 +21,7 @@ import { crestForCourse } from "@/lib/crests/resolve";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import type { SessionUser } from "@/lib/firebase/session";
-import { COURSE_FIELD_LIMITS, normalizeCourse, type CourseWeekDoc } from "@/lib/firestore/courses";
+import { COURSE_FIELD_LIMITS, normalizeCourse } from "@/lib/firestore/courses";
 import { getSessionUser } from "../runAccess";
 
 /**
@@ -59,11 +59,6 @@ export async function requireWeekEditor(runId: string, weekId: string): Promise<
   const gated = await weekEditGate(db, actor, { runId, weekId });
   if (!gated.ok) redirect("/learn");
   return { db, actor };
-}
-
-/** A page not written as blocks that holds the older kind of content, which the editor cannot hold (the Save refuses it). */
-function holdsOlderContent(week: CourseWeekDoc): boolean {
-  return week.guideBlocks.length > 0 || week.materials.length > 0 || week.exercises.length > 0 || week.checklist.length > 0;
 }
 
 /**
@@ -127,6 +122,7 @@ export async function openWeekEditor(runId: string, weekId: string): Promise<Ope
     dayBeforeTime: loaded.dayBeforeTime,
     testCopy: isTestCopy(process.env),
     readyEmails,
+    weeks: run.weekPlan.flatMap((entry) => (entry.kind === "week" ? [{ weekId: entry.weekId, weekNumber: entry.weekNumber }] : [])),
   };
   return { db, actor, loaded, data };
 }

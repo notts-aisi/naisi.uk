@@ -79,8 +79,8 @@ A section's frame carries "More for this section": Move up and Move down
 among the sections (the blocks at the top between them stay where they are),
 and Remove, which takes its blocks with it.
 
-The place for "Copy to another week" is marked in `BlockMenu.tsx`, before
-Duplicate.
+"Copy to another week" sits before Duplicate in a block's menu; it and
+dragging are described in `docs/week-editor-dragging-and-copying.md`.
 
 ## Where something was taken out
 

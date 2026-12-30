@@ -96,8 +96,8 @@ export function blockFits(block: WeekBlock, where: Where): boolean {
   return true;
 }
 
-/** How many plain Texts sit at the top after a section: the checks refuse each. */
-function plainAfterSection(blocks: readonly WeekBlock[]): number {
+/** How many plain Texts sit at the top after a section: the checks refuse each. A drop is held to it too (`drag.ts`). */
+export function plainAfterSection(blocks: readonly WeekBlock[]): number {
   let seen = false;
   let count = 0;
   for (const block of blocks) {
@@ -276,8 +276,8 @@ export function moveTargets(blocks: readonly WeekBlock[], id: string, sentOf: (i
   return targets.length > 0 ? targets : null;
 }
 
-/** The rule each written answer of a week is due by, as a Save writes it. */
-function dueRulesOf(blocks: readonly WeekBlock[]): Map<string, When> {
+/** The rule each written answer of a week is due by, as a Save writes it. A drop is held to it too (`drag.ts`). */
+export function dueRulesOf(blocks: readonly WeekBlock[]): Map<string, When> {
   const out = new Map<string, When>();
   for (const block of allBlocks(settleWeekBlocks(blocks, blocks))) if (block.type === "writtenAnswer") out.set(block.id, block.due);
   return out;
@@ -328,8 +328,8 @@ function swap(list: WeekBlock[], a: number, b: number): WeekBlock[] {
 // Duplicating
 // ---------------------------------------------------------------------------
 
-/** The kinds a week holds once: its This week, its outcomes, its Why this week and its Before the session. */
-function heldOnce(block: WeekBlock): boolean {
+/** The kinds a week holds once: its This week, its outcomes, its Why this week and its Before the session. A copy to another week is held to it too (`copy.ts`). */
+export function heldOnce(block: WeekBlock): boolean {
   return block.type === "thisWeek" || block.type === "outcomes" || (block.type === "text" && (block.role === "why" || block.role === "before"));
 }
 

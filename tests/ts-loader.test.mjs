@@ -1859,6 +1859,18 @@ const USERS = new Map([
       "Next's link stood in), and draws the add line, the block's menu and the rail's foot (.tsx) with React's hooks drawn " +
       "by hand, to press them",
   ],
+  [
+    "week-editor-dragging-and-copying.test.mjs",
+    "runs the week editor's drag and copy rules (.ts) over every week fixture beside the moves they must agree with, and " +
+      "draws the drag's handle and its lines (.tsx) with React's hooks drawn by hand, the kit's dialog, the menu's announcer " +
+      "and every stylesheet stood in, to press them; and draws the drag surface (.tsx) with the drag package stood in by its " +
+      "name, to drive what the surface hands it",
+  ],
+  [
+    "week-editor-dragging-and-copying-saved.test.mjs",
+    "besides the member pages world's loader, it draws the copy to another week's dialog (.tsx) with React's hooks drawn by " +
+      "hand, the kit's dialog, Next's navigation and every stylesheet stood in, so the copy is read and saved through the real routes",
+  ],
 ]);
 
 /**

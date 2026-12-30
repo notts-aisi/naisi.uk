@@ -70,7 +70,10 @@ const ENTRIES = [`${TREE}/page.tsx`, `${TREE}/layout.tsx`];
  * here with its reason.
  */
 const ROUTES = {
-  "/api/courses/runs/[x]/weeks/[x]/save": "the week editor's Save: the one write, sent whole when Save is pressed, never as anything is typed",
+  "/api/courses/runs/[x]/weeks/[x]/save":
+    "the week editor's Save: the one write, sent whole when Save is pressed, never as anything is typed; and Copy to another week (CopyToWeek), which is that other week's own Save, sent when the person presses Copy, with that week's blocks as read just before and one new block at the end of the section chosen",
+  "/api/courses/runs/[x]/weeks/[x]/editor":
+    "Copy to another week (CopyToWeek): the other week read through the editor's own read, when the person chooses it and again when Copy is pressed, for its sections and the mark its Save expects; a read, nothing written",
   "/api/courses/runs/[x]/weeks/[x]/lock":
     "one editor at a time (useWeekLock): taken as the page opens, kept alive, given back, read again while somebody else holds it; it holds the week and writes nothing of it",
   "/api/courses/runs/[x]/weeks/[x]/ready":

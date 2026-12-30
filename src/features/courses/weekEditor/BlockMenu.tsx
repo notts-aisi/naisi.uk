@@ -6,8 +6,9 @@ import { useHydrated } from "@/hooks/useHydrated";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { BlockCounts } from "@/lib/courses/weekEdit/counts";
 import { duplicate, duplicateOff, findBlock, moreIdOf, moveBy, moveTargets, moveToSection, movedWords, remove, takenOutIdOf } from "@/lib/courses/weekEditor/moves";
-import { MOVE_WORDS } from "@/lib/courses/weekEditor/words/moves";
+import { COPY_WORDS, MOVE_WORDS } from "@/lib/courses/weekEditor/words/moves";
 import styles from "./BlockMenu.module.css";
+import { useCopyPage } from "./WeekDrag";
 import { chooseIdOf, frameIdOf } from "./kinds/types";
 
 /** Once the page has drawn the week again: bring a block into view, give its own press the focus (which names its kind and title), and say `said`. */
@@ -35,6 +36,10 @@ function afterwards(blockId: string, said: string | null) {
  *    reader ("Moved up: N of M in section S").
  *  - An item that is off is still reached by the keyboard, its reason read
  *    with it.
+ *  - Copy to another week: the course's other week and its section; the
+ *    copy is saved into that week at once, through its own Save
+ *    (`CopyToWeek.tsx`). Drawn only on the editor's page, which knows the
+ *    course's weeks; off where the course has no other week.
  *  - Duplicate: a copy straight after it, every id inside it new, nobody's
  *    work with it, chosen. Off for a kind a week holds once, or a full place.
  *  - Remove: it goes from the page at once. Nothing is asked here and
@@ -67,6 +72,7 @@ export default function BlockMenu({
 }) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
+  const copyPage = useCopyPage();
   const root = useRef<HTMLDivElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
   useMenuDismiss(root, open, close);
@@ -153,7 +159,19 @@ export default function BlockMenu({
           <EditorMenuItem name={MOVE_WORDS.moveUp} disabled={!up} onPress={() => step(-1)} />
           <EditorMenuItem name={MOVE_WORDS.moveDown} disabled={!down} onPress={() => step(1)} />
           <EditorMenuRule />
-          {/* Copy to another week goes here, before Duplicate: the step that copies to another week draws it. */}
+          {!section && copyPage && (
+            <EditorMenuItem
+              name={COPY_WORDS.copyToAnotherWeek}
+              line={copyPage.weeks.some((week) => week.weekId !== copyPage.weekId) ? null : COPY_WORDS.noOtherWeek}
+              disabled={!copyPage.weeks.some((week) => week.weekId !== copyPage.weekId)}
+              onPress={() => {
+                setOpen(false);
+                // The dialog gives the focus back to what had it: the menu's own press, which stays.
+                document.getElementById(moreIdOf(blockId))?.focus();
+                copyPage.copy(found.block);
+              }}
+            />
+          )}
           {!section && (
             <EditorMenuItem
               name={MOVE_WORDS.duplicate}
