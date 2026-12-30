@@ -1708,6 +1708,43 @@ describe("Sent: somebody asked to accept their group is named to nobody but an a
     assert.deepEqual(namesIn(moved), ["Omar", "Wen"]);
     assert.equal(moved.notAnsweredYet, null);
   });
+
+  test("somebody asked who never accepted and is then taken off, declines or leaves is never named to the facilitator, and counted no more; the lead and an admin still see the name", async (t) => {
+    // Omar asked and not answered too, so the line is there and says how many are STILL asked.
+    freshTerm(t, { ...groupC(), [`courseEnrolments/${RUN.agi}__omar`]: seatIn("omar", { groupReplyBy: "2026-12-20" }) });
+    withOrdering(t);
+    assert.equal((await testAndSend("tom", [T.groupC], { post: false })).status, 200);
+    const before = (await sentAs("tom")).sends[0];
+    assert.deepEqual(namesIn(before), ["Wen"]);
+    assert.equal(before.notAnsweredYet, "2 more have been asked and haven’t answered yet.");
+    const tariq = `courseEnrolments/${RUN.agi}__tariq`;
+    const gone = {
+      // Taken off by staff: what the remove route writes (no group, no told stamp, the day of somebody asked who never
+      // accepted KEPT), so the seat is untold now.
+      "taken off": { status: "removed", groupId: null, allocatedEmailAt: null, toldGroupId: null, groupAcceptedAt: null, groupAcceptedGroupId: null },
+      // Their own decline: the seat ends, the group, the stamp and the day stay.
+      declined: { status: "withdrawn", groupAcceptedAt: null, groupAcceptedGroupId: null },
+      // Their own leave: the same, with when they left.
+      "their own leave": { status: "withdrawn", droppedOutAt: new Date("2026-12-10T11:00:00Z"), dropOutReason: null },
+    };
+    for (const [how, patch] of Object.entries(gone)) {
+      w.world.db.poke(tariq, { ...seatIn("tariq", { groupReplyBy: "2026-12-20" }), ...patch });
+      const view = await sentAs("tom");
+      const [send] = view.sends;
+      assert.deepEqual(namesIn(send), ["Wen"], how);
+      assert.equal(send.notAnsweredYet, "1 more has been asked and hasn’t answered yet.", how);
+      assert.doesNotMatch(JSON.stringify(view), TARIQ, `${how}: Sent's answer to the facilitator carries the person`);
+      w.world.user = sessionFor("tom");
+      const html = textOf(renderToStaticMarkup(await SentPage({ searchParams: Promise.resolve({}) })));
+      assert.ok(html.includes("1 more has been asked and hasn’t answered yet."), `${how}: ${html}`);
+      assert.doesNotMatch(html, TARIQ, how);
+      for (const who of ["claudia", "zach"]) {
+        const [own] = (await sentAs(who)).sends.filter((each) => each.source === "messages");
+        assert.deepEqual(namesIn(own), ["Omar Haddad", "Tariq Mensah", "Wen Zhao"], `${how}: ${who}`);
+        assert.equal(own.notAnsweredYet, null, `${how}: ${who}`);
+      }
+    }
+  });
 });
 
 describe("Sent: the site's other sends, from the email log, for an admin", () => {

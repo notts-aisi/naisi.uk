@@ -242,8 +242,10 @@ const READERS = {
     asks: 1,
     why:
       "Messages' Sent, for a reader who is not staff of the course: the seats behind a message to a group are read at " +
-      "their ids only to leave out of its names somebody asked to accept their group, so a seat nobody has told says " +
-      "nothing here (a group's tag never reached one) and nothing about any seat is shown but a count",
+      "their ids only to leave out of its names somebody asked to accept their group, told or not (taking somebody off " +
+      "deletes the told stamp and keeps the day of somebody asked who never accepted, so such a seat is untold and still " +
+      "unnamed); it asks whether a seat is told only to count somebody still asked, so an untold seat is never counted, " +
+      "and nothing about any seat is shown but a count",
   },
   "lib/courses/termRoomsEmail/send.ts": {
     kind: "told",

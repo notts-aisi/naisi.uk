@@ -73,7 +73,7 @@ import type { MessageWriter } from "./writers";
  * (`unnamedBySend`): somebody still asked is left out of the names and
  * counted in the group's own line ("1 more has been asked and hasn’t answered
  * yet.", `notAnsweredYetLine`); somebody who never accepted and has since
- * declined or left, or who accepted another group only after leaving the one
+ * declined, left or been taken off, or who accepted another group only after leaving the one
  * the message was for (`placementWasNamedIn`), is neither named nor counted.
  * Once they accept, the same send names them.
  *
@@ -404,11 +404,20 @@ type Unnamed = { uids: Set<string>; asked: number };
  * of the course) reads its owner: named, still asked (counted, never named),
  * or neither (asked, never accepted and since gone; or accepted another group
  * only after leaving the one the message was for). A seat that is not a
- * learner's told placement says nothing of its owner here.
+ * learner's says nothing of its owner here.
+ *
+ * A LEARNER'S SEAT ALWAYS GOES THROUGH THE NAMING RULE, told or not: taking
+ * somebody off deletes the told stamp and keeps the day to answer by of
+ * somebody asked who never accepted (the remove route), so such a seat is
+ * untold now and still unnamed. It is counted only while it is told and on
+ * the run; taken off, declined or left, it is neither named nor counted. An
+ * untold seat never asked is named by the rule as it always was.
  */
 function seatToReader(seat: CourseEnrolmentDoc, groups: ReadonlySet<string>): "named" | "asked" | "unnamed" {
-  if (seat.role !== "learner" || !placementIsTold(seat)) return "named";
-  if (!placementIsNamedTo(seat, { staff: false })) return enrolmentHasLeft(seat.status) ? "unnamed" : "asked";
+  if (seat.role !== "learner") return "named";
+  if (!placementIsNamedTo(seat, { staff: false })) {
+    return placementIsTold(seat) && !enrolmentHasLeft(seat.status) ? "asked" : "unnamed";
+  }
   if (seat.groupId && groups.has(seat.groupId)) return "named";
   return [...groups].some((groupId) => placementWasNamedIn(seat, groupId, null)) ? "named" : "unnamed";
 }
