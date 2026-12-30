@@ -1229,7 +1229,10 @@ is `stillShown.ts` beside it.
   its history); a page not written as blocks that holds the older kind of
   content, which is pasted instead; blocks the reader of weeks would not
   store exactly as sent, or that the paste's checks refuse, facilitator
-  material among them; a changed link that does not say which reading it is;
+  material among them; a changed link that does not say which reading it is,
+  on a reading anybody has ticked, rated or noted (409: the question, with
+  how many people and never who; on a reading nobody has anything on, the
+  Save keeps it as the same reading);
   a change to what a written answer somebody has sent is due by, its own due
   or its section's, a move into a section with another Due included, because
   it decides whether the answers already sent were late (`dueLockedChanges`,
