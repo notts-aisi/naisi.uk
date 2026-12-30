@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { WEEK_BLOCK_LIMITS } from "@/lib/courses/weekBlocks/limits";
 import type { PartBlock, WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { BlockCounts } from "@/lib/courses/weekEdit/counts";
+import type { ReadingChoice } from "@/lib/courses/weekEdit/model";
 
 /**
  * WHAT EVERY KIND'S FILE IS HANDED. One file draws one kind of block on the
@@ -34,6 +35,10 @@ export type KindContext = {
   publicIds: ReadonlySet<string>;
   /** How many people have ticked, answered or sent a block (`countsFor`: none for a block nobody has). */
   countsOf: (blockId: string) => BlockCounts;
+  /** For each reading whose link changed, by id: said to be the same reading at a new address, or a different one. */
+  readings: Readonly<Record<string, ReadingChoice>>;
+  /** Say which it is (null takes it back): sent with the next Save as its `readings` (the store's `chooseReading`). */
+  chooseReading: (id: string, choice: ReadingChoice | null) => void;
   /** The first reflection and the first reading of the week: the member's page says who reads them there. */
   firstStopId: string | null;
   firstSourceId: string | null;

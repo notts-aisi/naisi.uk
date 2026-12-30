@@ -102,6 +102,7 @@ const { LOCK_NOTICE, PANEL_WORDS } = await loadTs(join("lib", "courses", "weekEd
 const { SAVE_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
 const { noticeOf } = await loadTs(join("features", "courses", "weekEditor", "SaveNotice.tsx"));
 const { kindHasForm } = await loadTs(join("features", "courses", "weekEditor", "kindList.ts"));
+const { HAS_FORM: THIS_WEEK_HAS_FORM } = await loadTs(join("features", "courses", "weekEditor", "panels", "thisWeek.tsx"));
 const { publicMarksOf } = await loadTs(join("lib", "courses", "weekEditor", "publicMarks.ts"));
 const { partsOf, allBlocks: allBlocksOf } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
 const KINDS = {
@@ -441,6 +442,19 @@ describe("3. the week as the page holds it (the store, alone)", () => {
     assert.deepEqual(state.readings, {});
   });
 
+  test("the title or summary saved by another route is taken as stored with its mark, and what is typed is kept", () => {
+    let state = store.openEditor(stored);
+    state = store.editorReducer(state, { type: "storedElsewhere", week: { title: "A week renamed", summary: "Another line.", mark: "1111111111111111" } });
+    assert.equal(state.title, "A week renamed", "nothing typed into the title: it follows");
+    assert.equal(state.unsaved, false);
+    assert.equal(store.saveBodyOf(state).body.mark, "1111111111111111");
+    assert.equal(store.saveBodyOf(state).body.summary, "Another line.");
+    state = store.editorReducer(state, { type: "setTitle", title: "Typed here" });
+    state = store.editorReducer(state, { type: "storedElsewhere", week: { title: "Renamed again", summary: "", mark: "2222222222222222" } });
+    assert.equal(state.title, "Typed here", "what was typed is kept");
+    assert.equal(state.unsaved, true);
+  });
+
   test("a Save's outcome keeps the record's id and whether the week is live", () => {
     const outcome = store.saveOutcomeOf(200, { saved: true, saveId: "s0004", summary: "Changed a title.", mark: "0123456789abcdef", title: "A week", weekSummary: "", blocks: [], reminted: [], remintedLine: null, timesWritten: [], live: true });
     assert.equal(outcome.kind, "saved");
@@ -488,8 +502,8 @@ describe("4. the page as it is drawn", () => {
       "4. Your written answer",
       "Link box",
       "Somewhere a check went wrong",
-      // This week, worked out from the sections.
-      "Writes itself from the sections",
+      // This week, worked out from the sections (while its panel has no form of its own: then its own suite holds it).
+      ...(THIS_WEEK_HAS_FORM ? [] : ["Writes itself from the sections"]),
       // The panel at rest.
       EDITOR_WORDS.minutesInAll,
       EDITOR_WORDS.addedUp,
@@ -502,7 +516,9 @@ describe("4. the page as it is drawn", () => {
     assert.match(page.html, /aria-label="Section 3’s title"/);
     // Sections without minutes on every block say so; a section whose blocks all carry them says its sum.
     assert.ok(text.includes(EDITOR_WORDS.noMinutesYet));
-    assert.ok(text.includes("Section 3 · 35 min"), "the task section's blocks carry 25, 5 and 5 minutes, the tick task none: 35 min, written as its sum");
+    if (!kindHasForm("part")) {
+      assert.ok(text.includes("Section 3 · 35 min"), "the task section's blocks carry 25, 5 and 5 minutes, the tick task none: 35 min, written as its sum");
+    }
     assert.ok(!text.includes("Not saved yet"), "nothing typed yet");
   });
 
@@ -637,12 +653,17 @@ describe("4. the page as it is drawn", () => {
   });
 
   test("a section and a text are drawn with the member page's words: the section's title and framing, Why this week's heading and words", async () => {
+    // Each kind while it has no form of its own: a kind given one is held by its own suite.
     const page = await open("tess");
-    assert.ok(page.text.includes("A made-up week for the sectioned page."), "Why this week's words");
-    for (const title of ["Read: two short pieces", "Reflect on what you read", "Try the tool", "Your written answer"]) {
-      assert.ok(page.html.includes(`value="${title}"`), `${title}, typed in place`);
+    if (!kindHasForm("text")) {
+      assert.ok(page.text.includes("A made-up week for the sectioned page."), "Why this week's words");
+      assert.match(page.html, /class="h2"[^>]*>Why this week</);
     }
-    assert.match(page.html, /class="h2"[^>]*>Why this week</);
+    if (!kindHasForm("part")) {
+      for (const title of ["Read: two short pieces", "Reflect on what you read", "Try the tool", "Your written answer"]) {
+        assert.ok(page.html.includes(`value="${title}"`), `${title}, typed in place`);
+      }
+    }
   });
 
   test("the panel, with a block chosen, says its kind's one staff line and nothing else", () => {
@@ -1246,9 +1267,13 @@ describe("7. the page in a browser that is no browser", () => {
     await renderer.mount(createElement(SeamEditor, { data: await dataFor("tess") }));
     try {
       const labels = [...new Set(seen.all.ProseSlot.map((p) => p.label))];
-      for (const label of ["Section 1’s opening words", "Section 2’s opening words", "Section 3’s opening words", "Section 4’s opening words", "Why this week"]) {
-        assert.ok(labels.includes(label), `a slot for ${label}`);
-      }
+      // Every caller there is: a section's framing and a text's words, while their own files draw them as now.
+      assert.ok(labels.length >= 5, JSON.stringify(labels));
+      const expected = [
+        ...(kindHasForm("part") ? [] : [1, 2, 3, 4].map((n) => EDITOR_WORDS.framingLabel(n))),
+        ...(kindHasForm("text") ? [] : ["Why this week"]),
+      ];
+      for (const label of expected) assert.ok(labels.includes(label), `a slot for ${label}`);
       for (const label of labels) {
         const slot = renderer.elements().find((el) => el.type === "textarea" && el.props["aria-label"] === label);
         assert.equal(slot.props.readOnly, false, label);
@@ -1294,6 +1319,10 @@ describe("7. the page in a browser that is no browser", () => {
         for (let index = 1; index < section.blocks.length; index += 1) assert.ok(lines.has(`${section.id}:${index}:between`), `${section.id}: before its block ${index}`);
       }
       assert.ok(lines.has("null:1:foot"), "the foot of the blocks at the week's top, at their place in the week's own list");
+      const top = data.stored.blocks;
+      for (let index = 1; index < top.length; index += 1) {
+        if (top[index - 1].type === "part") assert.ok(lines.has(`null:${index}:gap`), `the gap after the section at ${index - 1}`);
+      }
       // The block's menu: the week, the counts, and the one way to change the list.
       const menu = seen.last.BlockMenu && seen.all.BlockMenu.find((p) => p.blockId === "src-s1");
       assert.equal(menu.countsOf("src-s1").ticks, 1);
@@ -1371,7 +1400,7 @@ describe("7. the page in a browser that is no browser", () => {
 
       // A kind given a form: its panel file is drawn, handed its counts, its section, the ids and the limits.
       assert.equal(seamKinds.kindHasForm("source"), true);
-      assert.equal(seamKinds.kindHasForm("reflection"), false);
+      assert.equal(seamKinds.kindHasForm("cases"), false, "a kind with no file of its own has no form");
       await press(renderer, renderer.elements().find((el) => el.props?.id === chooseIdOf("src-s1")));
       assert.ok(renderer.text().includes("A reading, filled"));
       const reading = seen.last.ReadingPanel;

@@ -1,5 +1,6 @@
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { BlockCounts } from "@/lib/courses/weekEdit/counts";
+import type { ReadingChoice } from "@/lib/courses/weekEdit/model";
 import type { WeekBlockLimits } from "../kinds/types";
 
 /**
@@ -25,6 +26,10 @@ export type PanelProps<B extends WeekBlock = WeekBlock> = {
   counts: BlockCounts;
   /** Any block's counts, by id (a section adding up what its blocks hold). */
   countsOf: (blockId: string) => BlockCounts;
+  /** For each reading whose link changed, by id: said to be the same reading at a new address, or a different one. */
+  readings: Readonly<Record<string, ReadingChoice>>;
+  /** Say which it is (null takes it back): sent with the next Save as its `readings` (the store's `chooseReading`). */
+  chooseReading: (id: string, choice: ReadingChoice | null) => void;
   /** The section the block is, or sits in, by its number among the week's sections; null at the week's top. */
   sectionNumber: number | null;
   /** The run, the week and its number: what a route or a sentence about the block needs. */

@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import { PanelHead } from "@/components/ui/EditorParts";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { BlockCounts } from "@/lib/courses/weekEdit/counts";
+import type { ReadingChoice } from "@/lib/courses/weekEdit/model";
 import { blockById, kindOf, titleOf } from "@/lib/courses/weekEditor/outline";
 import { THIS_WEEK } from "@/lib/courses/weekEditor/store";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
@@ -42,6 +43,8 @@ export default function Panel({
   select,
   readOnly,
   countsOf,
+  readings,
+  chooseReading,
   ids,
   limits,
   tools,
@@ -53,6 +56,8 @@ export default function Panel({
   select: (id: string) => void;
   readOnly: boolean;
   countsOf: (blockId: string) => BlockCounts;
+  readings: Readonly<Record<string, ReadingChoice>>;
+  chooseReading: (id: string, choice: ReadingChoice | null) => void;
   ids: { runId: string; weekId: string; weekNumber: number };
   limits: WeekBlockLimits;
   /** What the panel at rest is handed: what the top bar's tools are. */
@@ -74,6 +79,8 @@ export default function Panel({
             readOnly={readOnly}
             counts={countsOf(block.id)}
             countsOf={countsOf}
+            readings={readings}
+            chooseReading={chooseReading}
             sectionNumber={sectionNumberOf(blocks, block.id)}
             ids={ids}
             limits={limits}
@@ -82,7 +89,20 @@ export default function Panel({
       );
     }
     if (selected === THIS_WEEK) {
-      return <ThisWeekPanel blocks={blocks} setBlock={setBlock} replaceBlocks={replaceBlocks} select={select} readOnly={readOnly} countsOf={countsOf} ids={ids} limits={limits} />;
+      return (
+        <ThisWeekPanel
+          blocks={blocks}
+          setBlock={setBlock}
+          replaceBlocks={replaceBlocks}
+          select={select}
+          readOnly={readOnly}
+          countsOf={countsOf}
+          readings={readings}
+          chooseReading={chooseReading}
+          ids={ids}
+          limits={limits}
+        />
+      );
     }
     return <RestingPanel {...tools} />;
   };

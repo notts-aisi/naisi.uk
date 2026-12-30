@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import ProgrammeMark from "@/components/ProgrammeMark";
 import Chip, { type ChipTone } from "@/components/ui/Chip";
@@ -13,6 +13,7 @@ import { londonClockLabel } from "@/lib/courses/londonLabels";
 import { weekOfWords } from "@/lib/courses/memberPageWords";
 import { WEEK_BLOCK_LIMITS } from "@/lib/courses/weekBlocks/limits";
 import { allBlocks, type PartBlock, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import type { ReadingChoice } from "@/lib/courses/weekEdit/model";
 import { LOCK_NOTICE, PANEL_WORDS } from "@/lib/courses/weekEdit/pageWords";
 import { countsFor, type WeekEditorData } from "@/lib/courses/weekEditor/pageData";
 import { publicMarksOf } from "@/lib/courses/weekEditor/publicMarks";
@@ -212,6 +213,9 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     if (!readOnly) dispatch({ type: "replaceBlocks", blocks: next, select });
   };
   const countsOf = (blockId: string) => countsFor(data.counts, blockId);
+  const chooseReading = (id: string, choice: ReadingChoice | null) => {
+    if (!readOnly) dispatch({ type: "chooseReading", id, choice });
+  };
 
   const blocks = state.blocks;
   const everything = allBlocks(blocks);
@@ -220,7 +224,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const publicIds = useMemo(() => new Set(publicMarksOf(data.publicPage, published, blocks)), [data.publicPage, published, blocks]);
 
   /** The space where a block can be added, between two blocks or at the foot. */
-  const addLine = (sectionId: string | null, index: number, at: "between" | "foot") => (
+  const addLine = (sectionId: string | null, index: number, at: "between" | "foot" | "gap") => (
     <AddLine sectionId={sectionId} index={index} at={at} blocks={blocks} replaceBlocks={replaceBlocks} select={pick} readOnly={readOnly} />
   );
 
@@ -236,6 +240,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     replaceBlocks,
     publicIds,
     countsOf,
+    readings: state.readings,
+    chooseReading,
     firstStopId: everything.find((block) => block.type === "reflection")?.id ?? null,
     firstSourceId: everything.find((block) => block.type === "source")?.id ?? null,
     sectionTitleMax: data.limits.sectionTitle,
@@ -268,6 +274,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     owners: data.owners,
     setFacts: (facts) => dispatch({ type: "facts", facts }),
     select: pick,
+    setStored: (week) => dispatch({ type: "storedElsewhere", week }),
+    reopen,
   };
   const cards = cardsOf(blocks);
   const held = lock.heldBy;
@@ -340,8 +348,14 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             <SaveNotice data={data} said={said} reopen={reopen} />
           </div>
           <ThisWeekBox blocks={blocks} selected={state.selected === THIS_WEEK} onSelect={() => dispatch({ type: "select", id: THIS_WEEK })} />
-          {cards.map((each) =>
-            each.kind === "section"
+          {cards.map((each, at) => {
+            const previous = cards[at - 1];
+            // Between a section and the card after it: the place a block added there takes. After a run of
+            // blocks at the week's top, that run's own foot is the place.
+            const gap =
+              previous?.kind === "section" ? addLine(null, each.kind === "section" ? blocks.indexOf(each.block) : each.blocks[0].index, "gap") : null;
+            const drawn =
+              each.kind === "section"
               ? card(each.block.id, <EditorBlock block={each.block} ctx={ctx} sectionNumber={each.number} />)
               : card(
                   each.blocks[0].block.id,
@@ -354,8 +368,14 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
                     ))}
                     {addLine(null, each.blocks[each.blocks.length - 1].index + 1, "foot")}
                   </>,
-                ),
-          )}
+                );
+            return (
+              <Fragment key={each.kind === "section" ? each.block.id : each.blocks[0].block.id}>
+                {gap}
+                {drawn}
+              </Fragment>
+            );
+          })}
         </div>
       </main>
 
@@ -367,6 +387,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
         select={pick}
         readOnly={readOnly}
         countsOf={countsOf}
+        readings={state.readings}
+        chooseReading={chooseReading}
         ids={{ runId, weekId, weekNumber }}
         limits={WEEK_BLOCK_LIMITS}
         tools={tools}

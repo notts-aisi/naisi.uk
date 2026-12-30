@@ -31,6 +31,10 @@ import { blockById } from "./outline";
  *  - `chooseReading(id, choice)`: a reading whose link changed is the same
  *    reading at a new address, or a different one (null takes it back); sent
  *    with the next Save as the Save's `readings`.
+ *  - `storedElsewhere(week)`: the week's title or summary saved by another
+ *    route (the week's settings), with the mark the Save now expects: the
+ *    week as stored takes them, and the title as typed follows unless
+ *    something else was typed into it.
  *  - `saved(answer)`: the Save's answer. A week saved replaces both the week
  *    as stored and the week as typed with what the server stored, so ids it
  *    gave anew follow; a Save that changed nothing puts the typing back to
@@ -103,6 +107,7 @@ export type EditorAction =
   | { type: "select"; id: string | null }
   | { type: "facts"; facts: Partial<WeekFacts> }
   | { type: "chooseReading"; id: string; choice: ReadingChoice | null }
+  | { type: "storedElsewhere"; week: { title: string; summary: string; mark: string } }
   | { type: "saved"; answer: SaveAnswer }
   | { type: "reopened"; week: StoredWeek; facts?: WeekFacts };
 
@@ -168,6 +173,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       delete readings[action.id];
       if (action.choice !== null) readings[action.id] = action.choice;
       return { ...state, readings };
+    }
+    case "storedElsewhere": {
+      const titleTyped = state.title !== state.stored.title;
+      const stored: StoredWeek = { ...state.stored, title: action.week.title, summary: action.week.summary, mark: action.week.mark };
+      const title = titleTyped ? state.title : stored.title;
+      return { ...state, stored, title, unsaved: differs(stored, title, state.blocks) };
     }
     case "saved": {
       const answer = action.answer;

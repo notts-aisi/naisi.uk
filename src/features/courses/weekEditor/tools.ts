@@ -29,4 +29,11 @@ export type ToolProps = {
   setFacts: (facts: Partial<WeekFacts>) => void;
   /** Choose a block, or This week (`THIS_WEEK`), and bring it into view: "Go to it". */
   select: (id: string) => void;
+  /**
+   * The week's title or summary saved by another route, with the mark the
+   * Save now expects (the store's `storedElsewhere`): what is typed is kept.
+   */
+  setStored: (week: { title: string; summary: string; mark: string }) => void;
+  /** Read the week again from the site ("Open it as it is now"), asking first when something is unsaved. */
+  reopen: () => void;
 };
