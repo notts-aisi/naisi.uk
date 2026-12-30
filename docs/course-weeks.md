@@ -309,7 +309,19 @@ Send it to your facilitator by the end of the day before your session.
   300 words` (the most alone). Copy as Markdown writes whichever the answer
   has, and the paste reads all three back, on the answer's own line and in
   the part's brackets. A range stored with both ends copies out and pastes
-  back as it always did.
+  back as it always did. One end alone is read as a part's time (and so as
+  the range of an answer written the guide's way) only where it opens or
+  ends that time, alone or set off by a comma, semicolon or middle dot
+  (`(at least 200 words, about 30 minutes)`); a sentence that names one end
+  ("Write at least 200 words on the question below:") stays the part's
+  words. The answer's own line reads one end wherever it sits.
+- Only a course an intake names takes one end alone, or a task's fewest. On
+  every other course the paste's check lists either as a problem and its
+  Save, the in-place panel, the week editor's Save and a restore refuse it
+  ("A word range is two whole numbers, at least and at most, or none.";
+  "only a course an intake names holds a short answer's fewest words, so
+  leave them out here."), because nothing there would hold it
+  (`combinedCourseWordProblems`, asked through `courseWordProblems`).
 - WHAT A RANGE DOES depends on the course (`src/lib/courses/weekBlocks/wordRule.ts`,
   and `wordRuleOfRun` for which rule a run takes). On a course an intake of a
   per-course term names, the page says the range on the answer itself ("200
@@ -318,7 +330,14 @@ Send it to your facilitator by the end of the day before your session.
   rewritten); under the fewest the count says so ("120 of at least 200
   words") and the answer can't be sent; over the most the count turns amber
   in words ("340 words, aim for 300 or fewer") and it can still be sent;
-  typing always saves. On every other course (a combined form's), exactly
+  typing always saves. An answer sent and not changed since keeps the rule
+  it was sent against: if the fewest rises later its count reads alone,
+  Send and the week's old Submit refuse nothing about it, and nothing lists
+  it as left to do; a change to it is a new send, held to the fewest as it
+  is now, and what was sent stands until it goes. A page whose read of the
+  course's rule failed ("unread" in the payload) blocks nothing and shows no
+  refusal; each route reads the rule for itself when it is pressed. On
+  every other course (a combined form's), exactly
   the rule there always was: over the most an answer can't be sent, a week
   can't be submitted and a sent answer's change isn't saved; under the
   fewest nothing is refused; no range line, and the count reads "241 words ·
@@ -387,8 +406,10 @@ From the news or a film. Leave a link to it here.
   (each at most 300): `of up to 80 words` (its most), `of 50 to 80 words`
   (its fewest and its most), `of at least 50 words` (its fewest), or nothing
   for neither. On an intake's course Finish waits for the fewest and over
-  the most is a suggestion; on every other course Finish is refused over the
-  most, as always, and a fewest stops nothing.
+  the most is a suggestion, and the range stays in view beside the count
+  while the person types ("50 to 80 words", one end where only one is set);
+  on every other course Finish is refused over the most, as always, and a
+  fewest cannot be set.
   Then `Google Drive or Docs only` when only those two sites are
   taken (`any site` otherwise, on a link box), and its minutes.
 - What follows a task's settings, up to the next block, is what to do.
