@@ -2,7 +2,8 @@ import type { MainCampus } from "@/lib/courses/campus";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { lengthWords } from "@/lib/courses/sessionLength";
 import { NO_GROUP_FITS, ONLY_BEFORE_NOON } from "../whenFree/words";
-import { NOBODY_IS_EMAILED, listWords, placedLine } from "./words";
+import { NO_CAMPUS_FITS } from "./sendWords";
+import { NOBODY_IS_EMAILED, listWords, placeInWords, placedLine, type BarWords } from "./words";
 
 /**
  * EVERY WORD OF "SUGGEST GROUPS" ON AN INTAKE'S PLACING BOARD: the button in
@@ -126,10 +127,30 @@ export function noGroupPossibleParts(name: string): { strong: string; rest: stri
 export const COULDNT_HEADING = "What else it couldn’t do";
 
 /**
+ * Somebody the board would place, as its panel names the group for them: "{name}: Place in {group}." (the panel's
+ * own button, `placeInWords`), then what that placement asks before anything is written, as the board draws it: the
+ * bold part of each bar (`barsOfPlacing`), in its order. A group the suggestion leaves as it is (no campus set), an
+ * empty one too few could start, or one that meets when their group on another course does.
+ */
+export function boardWouldPlaceWords(name: string, group: string, bars: readonly BarWords[]): string {
+  return [`${name}: ${placeInWords(group)}.`, ...bars.map((each) => each.lead)].join(" ");
+}
+
+/** Every group they are free for is at a campus they said they cannot get to, in the board's own words: "Place {name}. Every group that fits …" */
+export function noCampusFitsWords(name: string): string {
+  return `Place ${name}. ${NO_CAMPUS_FITS}`;
+}
+
+/** Left, where the board says nothing of why: "Place {name}." */
+export function placeOnlyWords(name: string): string {
+  return `Place ${name}.`;
+}
+
+/**
  * Why somebody is not placed, said after "who is": from what Worth knowing says of their week, where it says
  * anything. "free at no time a group meets" only when that is so (`freeAtNoGroupTime`: groups with a time exist, and
  * not a minute of any of them is in their week). Null when none of these is the reason: the dialog then says the
- * board's own words for somebody no group fits (`noGroupFitsWords`).
+ * board's own words for them (`noGroupFitsWords` only where Worth knowing says "No group fits").
  */
 export function whoIsWords(input: { noWeek: boolean; summary: string | null; mainCampus: boolean; freeAtNoGroupTime: boolean }): string | null {
   if (input.noWeek) return "yet to say when they’re free";
@@ -142,7 +163,7 @@ export function whoIsWords(input: { noWeek: boolean; summary: string | null; mai
   return null;
 }
 
-/** Somebody no group fits, in the board's own words (Worth knowing's): "Place {name}. No group fits." */
+/** Somebody Worth knowing says no group fits, in its own words: "Place {name}. No group fits." */
 export function noGroupFitsWords(name: string): string {
   return `Place ${name}. ${NO_GROUP_FITS}.`;
 }

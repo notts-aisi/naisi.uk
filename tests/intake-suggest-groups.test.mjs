@@ -65,6 +65,7 @@ const { world, reset, loadTs, call, everything, formRoute } = made;
 
 const planLib = await loadTs(join("lib", "applications", "arrange", "campusPlan.ts"));
 const viewLib = await loadTs(join("lib", "applications", "intakes", "placing", "suggestView.ts"));
+const modelLib = await loadTs(join("lib", "applications", "intakes", "placing", "model.ts"));
 const words = await loadTs(join("lib", "applications", "intakes", "placing", "suggestWords.ts"));
 const dialogLib = await loadTs(join("features", "applications", "groups", "SuggestGroups.tsx"));
 const TABS = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)");
@@ -148,11 +149,38 @@ const plan = (groups, people, over = {}) =>
   planLib.planByCampus({ groups, people, grid: GRID, minutes: 120, newSize: 15, names: (taken) => NEXT.find((name) => !taken.includes(name)) ?? "Group Z", ...over });
 const seatsOf = (planned) =>
   Object.fromEntries(planned.groups.filter((each) => each.adds.length > 0).map((each) => [each.key, each.adds.map((seat) => `${seat.uid}:${seat.how}${seat.part ? `:${seat.part}` : ""}`).sort()]));
+/** The placing board over the same groups and people, by the board's own function: what its panel says of each. */
+const boardOf = (people, groups) =>
+  modelLib.placingBoardOf({
+    roundId: TERM,
+    programmeId: INTAKE,
+    runId: "run-1",
+    choice: "all",
+    kind: "fellowship",
+    grid: GRID,
+    peoplePerGroup: 15,
+    groups: groups.map((each) => ({ id: each.id, name: each.name, session: each.session, campus: each.campus, facilitatorUids: [], room: each.room ?? "Room 1", capacity: each.size ?? null })),
+    people: people.map((each) => ({
+      uid: each.uid,
+      name: each.name,
+      status: each.groupId === null ? "coming" : "placed",
+      group: each.groupId === null ? null : { id: each.groupId, name: groups.find((g) => g.id === each.groupId)?.name ?? "" },
+      week: each.week,
+      campuses: each.campuses,
+      confirmedAt: null,
+    })),
+    facilitators: [],
+    offered: [],
+    heldBack: new Set(people.filter((each) => each.heldBack).map((each) => each.uid)),
+    otherPlaces: new Map(people.filter((each) => each.otherSessions.length > 0).map((each) => [each.uid, [{ courseName: each.otherCourse ?? "", sessions: each.otherSessions }]])),
+    askElsewhereTested: true,
+  });
 const shown = (planned, people, groups = []) =>
   viewLib.suggestViewOf({
     plan: planned,
     people: people.map((each) => ({ uid: each.uid, name: each.name, campuses: each.campuses, week: each.week, placed: each.groupId !== null, heldBack: each.heldBack })),
     groups: groups.map((each) => ({ id: each.id, name: each.name, room: each.room ?? "Room 1", campus: each.campus, session: each.session })),
+    board: boardOf(people, groups),
     grid: GRID,
     askTested: true,
   });
@@ -359,14 +387,56 @@ describe("1. the campus planner", () => {
   const EVERY_WEEKDAY = Object.fromEntries([1, 2, 3, 4, 5].map((day) => [day, [["10:00", "12:00"], ["14:00", "16:00"]]]));
   const leftLine = (groups, people) => shown(plan(groups, people), people, groups).couldnt.map((each) => each.text);
 
-  test("\"free at no time a group meets\" only when that is so; left for another reason, the board's words for somebody no group fits", () => {
-    // Free when Group A meets, at a campus they are counted out of (lists not said: their main campus only).
-    assert.deepEqual(leftLine([group("a", 1, "10:00", SB, { count: 3 })], [person("di", EVERY_WEEKDAY, UP, "", "")]), ["Place Di Marsh. No group fits."]);
-    // Free when the only group meets, and it has no campus: left as it is.
-    assert.deepEqual(leftLine([group("z", 2, "14:00", null, { count: 3 })], [person("ed", EVERY_WEEKDAY, UP)]), ["Place Ed Quill. No group fits.", "Choose a campus for Group Z."]);
-    // Free when Group A meets, which is when their group on another course meets.
-    const clash = person("fay", EVERY_WEEKDAY, UP, [], [UP], { otherSessions: [{ weekday: 3, startTimeLocal: "10:00", durationMinutes: 120 }] });
-    assert.deepEqual(leftLine([group("a", 3, "10:00", UP, { count: 3 })], [clash]), ["Place Fay Orme. No group fits."]);
+  /** What the board's panel says of somebody it would place: its "Place in {group}", then what that placement asks, by the board's own functions. */
+  const boardWouldSay = (board, uid) => {
+    const best = board.people[uid].best;
+    return [`${board.people[uid].name}: ${boardWords.placeInWords(board.groups[best].name)}.`, ...modelLib.barsOfPlacing(board, uid, best).map((bar) => bar.lead)].join(" ");
+  };
+
+  test("somebody the suggestion leaves, said in the board's own words: the group its Place in names and what that asks, its campus reason, Worth knowing", () => {
+    // Free when Group A meets, at their own campus, which is when their group on another course meets: the board names
+    // Group A, and placing them there asks its two-groups bar.
+    const fay = person("fay", EVERY_WEEKDAY, UP, [], [UP], { otherSessions: [{ weekday: 3, startTimeLocal: "10:00", durationMinutes: 120 }], otherCourse: "Second Course" });
+    const atA = [group("a", 3, "10:00", UP, { count: 3 })];
+    const clashBoard = boardOf([fay], atA);
+    assert.equal(clashBoard.people.fay.best, "a", "the board's Place in names Group A");
+    assert.deepEqual(leftLine(atA, [fay]), [boardWouldSay(clashBoard, "fay")], "the dialog's line is the board's");
+    assert.deepEqual(leftLine(atA, [fay]), ["Fay Orme: Place in Group A. Fay Orme also has a place on Second Course, and that group meets at the same time."]);
+
+    // Free when the only group meets, and it has no campus set: the board names it; the suggestion leaves it as it is.
+    const ed = person("ed", EVERY_WEEKDAY, UP);
+    const noCampus = [group("z", 2, "14:00", null, { count: 3 })];
+    const noCampusBoard = boardOf([ed], noCampus);
+    assert.equal(noCampusBoard.people.ed.best, "z", "the board's Place in names Group Z");
+    assert.deepEqual(leftLine(noCampus, [ed]), [boardWouldSay(noCampusBoard, "ed"), "Choose a campus for Group Z."], "the dialog's line is the board's");
+    assert.deepEqual(leftLine(noCampus, [ed]), ["Ed Quill: Place in Group Z.", "Choose a campus for Group Z."]);
+
+    // Free for the whole of an empty group at their own campus, too few to start it: the board names it.
+    const ivy = person("ivy", EVERY_WEEKDAY, JU, "", "");
+    const empty = [group("e", 4, "14:00", JU)];
+    assert.deepEqual(leftLine(empty, [ivy]), [boardWouldSay(boardOf([ivy], empty), "ivy")]);
+    assert.deepEqual(leftLine(empty, [ivy]), ["Ivy Crane: Place in Group E."]);
+
+    // Free when Group A meets, at a campus they are counted out of (lists not said: their main campus only): the
+    // board's own reason for them, Send groups' words.
+    const di = person("di", EVERY_WEEKDAY, UP, "", "");
+    const atSb = [group("a", 1, "10:00", SB, { count: 3 })];
+    assert.equal(boardOf([di], atSb).people.di.best, null, "the board names no group");
+    assert.equal(modelLib.whyNoGroupOf(di, atSb).noneTheyCanGetTo, true);
+    assert.deepEqual(leftLine(atSb, [di]), [words.noCampusFitsWords("Di Marsh")]);
+    assert.deepEqual(leftLine(atSb, [di]), ["Place Di Marsh. Every group that fits when they’re free is at a campus they said they can’t get to."]);
+
+    // Free for part of the one group, which nobody is in: Worth knowing says no group fits, and so does the dialog.
+    const jo = person("jo", EVERY_WEEKDAY, UP, "", "");
+    const late = [group("a", 1, "11:00", UP)];
+    assert.equal(boardOf([jo], late).people.jo.worth.text, "No group fits");
+    assert.deepEqual(leftLine(late, [jo]), ["Place Jo Teal. No group fits."]);
+
+    // No group to set them against and too few for one: the board says nothing of why, so neither does the dialog.
+    const lu = person("lu", EVERY_WEEKDAY, UP, "", "");
+    assert.equal(boardOf([lu], []).people.lu.worth, null);
+    assert.deepEqual(leftLine([], [lu]), ["Place Lu Shaw."]);
+
     // Not a minute of any group's time in their week.
     const afternoons = Object.fromEntries([1, 2, 3, 4, 5].map((day) => [day, [["14:00", "16:00"]]]));
     assert.deepEqual(leftLine([group("a", 3, "10:00", UP, { count: 3 })], [person("gus", afternoons, UP, "", "")]), ["Place Gus Penn, who is free at no time a group meets."]);
@@ -396,11 +466,12 @@ describe("1. the campus planner", () => {
     const planned = plan(groups, people);
     assert.deepEqual(seatsOf(planned), { a: ["ivy:main", "jo:main:60"] });
     assert.deepEqual(shown(planned, people, groups).boxes, [], "both are at their own campus: no box");
-    // Two of University Park's own whom nothing fits: no box with a heading alone; each is under what else it couldn't do.
+    // Two of University Park's own whom no group they can get to fits: no box with a heading alone; each is under what
+    // else it couldn't do, with the board's own reason.
     const nowhere = [person("hal", EVERY_WEEKDAY, UP, "", ""), person("kit", EVERY_WEEKDAY, UP, "", "")];
     const view = shown(plan([group("s", 2, "10:00", SB, { count: 3 })], nowhere), nowhere, [group("s", 2, "10:00", SB)]);
     assert.deepEqual(view.boxes, []);
-    assert.deepEqual(view.couldnt.map((each) => each.text), ["Place Hal Vane. No group fits.", "Place Kit Rowe. No group fits."]);
+    assert.deepEqual(view.couldnt.map((each) => each.text), [words.noCampusFitsWords("Hal Vane"), words.noCampusFitsWords("Kit Rowe")]);
   });
 });
 

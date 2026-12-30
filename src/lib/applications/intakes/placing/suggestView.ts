@@ -2,12 +2,13 @@ import { minutesFromTimeLocal, type AvailabilityGrid, type SessionSlot } from "@
 import type { CampusPlan, SuggestedGroup } from "@/lib/applications/arrange/campusPlan";
 import type { PaintedWeek } from "@/lib/applications/handover/paintedWeek";
 import { hasSessionTime } from "@/lib/applications/handover/times";
-import { MAIN_CAMPUSES, type CampusAnswer } from "@/lib/courses/campus";
+import { own } from "@/lib/applications/keys";
+import { MAIN_CAMPUSES, type CampusAnswer, type GroupCampus } from "@/lib/courses/campus";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { isWeekendDay } from "@/lib/courses/campusPlacing";
 import { FEWEST_TO_START, weekSummary } from "../whenFree/counts";
-import { weeklySlotWords } from "../whenFree/words";
-import { timeShareOf } from "./model";
+import { NO_GROUP_FITS, bothLines, weeklySlotWords } from "../whenFree/words";
+import { barsOfPlacing, timeShareOf, whyNoGroupOf, type PlacingBoardView } from "./model";
 import { needsARoom } from "./sendFacts";
 import {
   COLUMNS,
@@ -15,14 +16,17 @@ import {
   NOBODY_LEFT_TO_PLACE,
   addsWords,
   alreadyInWords,
+  boardWouldPlaceWords,
   chooseCampusWords,
   findRoomWords,
   fitsWords,
   fromCampusWords,
   newGroupWords,
+  noCampusFitsWords,
   noGroupFitsWords,
   noGroupPossibleParts,
   onlyCouldMakeWords,
+  placeOnlyWords,
   placeWords,
   placedLede,
   startsWithWords,
@@ -127,7 +131,12 @@ export function suggestViewOf(input: {
    * The run's groups that still meet, with their room and campus, for "Find a room" and "Choose a campus", and their
    * weekly time, for whether somebody left is free at any time a group meets.
    */
-  groups: readonly { id: string; name: string; room: string; campus: string | null; session: SessionSlot }[];
+  groups: readonly { id: string; name: string; room: string; campus: GroupCampus | null; session: SessionSlot }[];
+  /**
+   * The board the plan was worked out over (`placingBoardOf`'s view), for what its panel says of somebody the
+   * suggestion leaves: the group "Place in" names and what that placement asks, and its Worth knowing line.
+   */
+  board: Pick<PlacingBoardView, "people" | "groups">;
   grid: AvailabilityGrid;
   askTested: boolean;
 }): Omit<SuggestView, "print"> {
@@ -216,6 +225,45 @@ export function suggestViewOf(input: {
     return { strong: parts.strong, text: parts.rest, ask: { uid, name } };
   }
 
+  /**
+   * WHAT THE BOARD SAYS OF SOMEBODY THE SUGGESTION LEAVES (but no group possible at their campus, which says the
+   * board's own words and offers its ask), its own functions called, in this order:
+   *  1. no week to read: "yet to say when they're free";
+   *  2. the board's "Place in" names a group for them (a group with no campus set, an empty one too few could start,
+   *     one that meets when their group on another course does): that group, and what placing them in it asks;
+   *  3. every group they are free for is at a campus they said they cannot get to (`whyNoGroupOf`, Send groups' own);
+   *  4. what Worth knowing says of their week, or that they are free at no time a group meets, when that is so;
+   *  5. "No group fits" only where the board's Worth knowing says it; with nothing the board says, their name alone.
+   */
+  function leftWords(uid: string, name: string, noWeek: boolean): string {
+    const person = facts.get(uid);
+    const onBoard = own(input.board.people, uid);
+    if (!noWeek && onBoard) {
+      const best = onBoard.best ? own(input.board.groups, onBoard.best) : undefined;
+      if (best) return boardWouldPlaceWords(name, best.name, barsOfPlacing(input.board, uid, best.id));
+      if (person && whyNoGroupOf(person, timedGroups).noneTheyCanGetTo) return noCampusFitsWords(name);
+    }
+    const summary =
+      person && person.week.kind === "given"
+        ? weekSummary(
+            { uid: person.uid, name, status: "coming", group: null, week: person.week, campuses: person.campuses, confirmedAt: null },
+            input.grid,
+          )
+        : null;
+    // Free at no time a group meets only when not a minute of any group's time is in their week.
+    const week = person?.week;
+    const freeWhenOneMeets = week !== undefined && timedGroups.some((group) => timeShareOf(week, group.session).kind !== "none");
+    const why = whoIsWords({
+      noWeek,
+      summary,
+      mainCampus: person?.campuses.mainCampus != null,
+      freeAtNoGroupTime: timedGroups.length > 0 && !freeWhenOneMeets,
+    });
+    if (why !== null) return placeWords(name, why);
+    const worth = onBoard?.worth?.text ?? "";
+    return worth === NO_GROUP_FITS || worth.endsWith(bothLines("", NO_GROUP_FITS)) ? noGroupFitsWords(name) : placeOnlyWords(name);
+  }
+
   // A box for each campus whose own people were too few for a new group: where each of them went. Somebody seated at
   // their own campus after all (in its group past its size, or for part of its time) is not one of them; a box with
   // nothing to say of anybody is not drawn (they are under "What else it couldn't do").
@@ -245,26 +293,7 @@ export function suggestViewOf(input: {
       couldnt.push({ strong: parts.strong, text: parts.rest, ask: { uid: left.uid, name }, room: null, campus: null });
       continue;
     }
-    const person = facts.get(left.uid);
-    const summary =
-      person && person.week.kind === "given"
-        ? weekSummary(
-            { uid: person.uid, name, status: "coming", group: null, week: person.week, campuses: person.campuses, confirmedAt: null },
-            input.grid,
-          )
-        : null;
-    // Free at no time a group meets only when not a minute of any group's time is in their week; left out for another
-    // reason (a campus they cannot get to, a group with no campus, their group on another course at that time), the
-    // board's own words for somebody no group fits.
-    const week = person?.week;
-    const freeWhenOneMeets = week !== undefined && timedGroups.some((group) => timeShareOf(week, group.session).kind !== "none");
-    const why = whoIsWords({
-      noWeek: left.reason === "no-week",
-      summary,
-      mainCampus: person?.campuses.mainCampus != null,
-      freeAtNoGroupTime: timedGroups.length > 0 && !freeWhenOneMeets,
-    });
-    couldnt.push({ strong: null, text: why === null ? noGroupFitsWords(name) : placeWords(name, why), ask: null, room: null, campus: null });
+    couldnt.push({ strong: null, text: leftWords(left.uid, name, left.reason === "no-week"), ask: null, room: null, campus: null });
   }
   for (const group of plan.groups) {
     const live = group.id === null ? null : input.groups.find((each) => each.id === group.id);

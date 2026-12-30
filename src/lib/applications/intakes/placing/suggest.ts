@@ -138,6 +138,7 @@ export async function readSuggestedGroups(db: Firestore, actor: SessionUser | nu
       heldBack: own(board.people, person.uid)?.heldBack === true,
     })),
     groups: reading.groups.map((group) => ({ id: group.id, name: group.name, room: group.room, campus: group.campus, session: group.session })),
+    board,
     grid: reading.grid,
     askTested: board.askElsewhereTested,
   });
