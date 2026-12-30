@@ -37,11 +37,16 @@
  *  - Taking somebody off, or recording that they left, keeps who, when and,
  *    on an intake's course, the team's reason, read by the course's lead and
  *    admins (the remove route, `takeOff/intake.ts`), and its email may carry
- *    the leaving survey's link (`takeOff/send.ts`). A reason given when a
- *    place is given back before the course begins is kept on the person's
- *    application, which on a combined form its reviewers read too.
- *  - A written answer whose way of being answered changed keeps what was
- *    written as an earlier version (`weekWork/versions.ts`, `shape`).
+ *    the leaving survey's link (`takeOff/send.ts`). A reason given at
+ *    leaving is kept with the place, for admins and the programme's lead. A
+ *    reason given when a place is given back before its holder is told
+ *    their group is kept on their application, read as "Applying to a
+ *    programme" says for each kind of course: on a combined form by the
+ *    people who read the application, on a course from Spring 2027 by
+ *    admins and the course's lead.
+ *  - A written answer whose way of being answered changed may keep what was
+ *    written as an earlier version, under the cap on earlier versions
+ *    (`weekWork/versions.ts`, `shape`).
  *
  * The list of every change is the `V25_CHANGES` list in
  * `tests/privacy-policy.test.mjs`.
@@ -794,11 +799,8 @@ export default function PrivacyContentV25({
               </p>
               <p>
                 <strong>Leaving.</strong> If you leave, we record that you left
-                and when, and you leave your group at once. A reason you give is
-                read by admins and the programme&apos;s lead only, and is kept
-                with your place, or, if you give your place back before the
-                programme begins, with your application, where the people who
-                read it can see it. The register keeps what
+                and when, and you leave your group at once. A reason you give for leaving is read by admins and the programme&apos;s lead only, and is kept with your place. If you give your place back before you are told your group, a reason you give is kept with your application, and read as{" "}
+                <a href="#applying">&quot;Applying to a programme&quot;</a> says. The register keeps what
                 it said about you up to then, with the day you left, and what
                 you wrote stays in our records for the lead and admins. If we
                 take you off a programme, or record for you that you left, we
