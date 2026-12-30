@@ -990,7 +990,8 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "asks one person asked to accept their group which other groups of the course they could make, through " +
+      "asks one person asked to accept their group, or holding an offer that names a group and not answered yet, which " +
+      "other groups of the course they could make, through " +
       "loadGroupAskPage, which reads the round through loadApplyContext and answers a combined form and a round of the " +
       "older kind as no application form",
     why:

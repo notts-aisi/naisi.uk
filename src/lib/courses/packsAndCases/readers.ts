@@ -154,13 +154,6 @@ export type DrawGate =
   | { ok: false };
 
 /**
- * The draw's gate, for the draw page and its route alike: a live facilitator
- * of this group (the group not archived, the account standing), the lead of
- * the programme that names the group's run, or an admin. Nobody else: not
- * another group's facilitator, not the run's track leads, not a reviewer,
- * not a fellow.
- */
-/**
  * Whether the draw's reader is staff of the intake, named everybody placed in the group (`placementIsNamedTo`): an
  * admin, or the programme's lead who does not facilitate the group, as the register asks it.
  */
@@ -168,6 +161,13 @@ export function drawStaff(gate: Extract<DrawGate, { ok: true }>): boolean {
   return gate.isAdmin || gate.leadOf !== null;
 }
 
+/**
+ * The draw's gate, for the draw page and its route alike: a live facilitator
+ * of this group (the group not archived, the account standing), the lead of
+ * the programme that names the group's run, or an admin. Nobody else: not
+ * another group's facilitator, not the run's track leads, not a reviewer,
+ * not a fellow.
+ */
 export async function drawGate(db: Firestore, actor: SessionUser, group: CourseGroupDoc): Promise<DrawGate> {
   const isAdmin = actor.role === "admin";
   const facilitates =

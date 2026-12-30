@@ -3414,11 +3414,12 @@ an appointment, a session changed by its owner), and at every first email, the d
 `placementWasNamedIn` for a group somebody has left). A told seat asked to accept its group that has not accepted
 it (waiting, asking for a different group, or declined) is REACHED AND COUNTED wherever a facilitator writes to or
 counts the group, and NAMED to staff of the intake alone: admins and the intake's lead (who does not facilitate the
-group), who see everybody on every page and in every download, Offers, People, the placing board, Needs you, the
+group), who see everybody in every download and on every page (but one: the report of a session the lead covered, below), Offers, People, the placing board, Needs you, the
 Attendance tab and its download, the group's attendance, the draw, the registers and the lead's week page. To the
 group's facilitators, co-facilitators, somebody given one of its sessions, a run's track lead and its other members
 it is nobody by name: not on the group page, Home, the register (so nobody but staff can mark them), the reading
-view, the review queues, the fill-in boxes, the roster, See who in the message picker or Remind, and no
+view, the review queues, the fill-in boxes, the roster, See who in the message picker or Remind, Messages' Sent
+(which reads the seats behind a message to a group when it is read, and draws the count line in their place), and no
 facilitators' email names them (Send groups' "no longer in your group", a staff move's, a visit's, joining online, a
 week excused). They hold a place, so the group email, a room notice, an update and a group's tag in the message
 picker reach them, and every button that emails counts them: the roster answers its facilitators how many it leaves
@@ -3433,11 +3434,19 @@ is in every group they are in from then on, and if they leave later they are lis
 asks this of the seat before it moves, so somebody who accepted and is moved twice is told about to each group they
 leave. A move that settles an ask is the one acceptance that does not name them to the group it took them out of
 (told from the ask, `settledOutOfByAsk`): that group's emails say nothing and its register shows its facilitators no
-row for the weeks they were in it, while the lead's does. From week 2 on such a move tells the group joined in a
+row for the weeks they were in it, while the lead's does. So is an acceptance of the group somebody is in now made
+after staff moved them there (`placementWasNamedIn`): asked in one group, moved on the board and accepting the next,
+the first group's facilitators are told nothing; moved from a week, the first group's register shows its facilitators
+no row unless the acceptance came before the week their record of groups by week says they left it. The price: somebody
+who accepted one group, was moved to a second and told, then moved back to the first, is not named to the second
+group's facilitators as having left it. From week 2 on such a move tells the group joined in a
 People-tab move's own words, once (the marker "Who has joined" claims), whether or not the person's own email went.
 Somebody asked CAN name themselves to the group by their own act (a note they share with the group, a public
-comment on the course), and a note shared by somebody who later declines stays as anybody's does who leaves. A
-combined form's course never asks anybody, so nothing there changes.
+comment on the course), and a note shared by somebody who later declines stays as anybody's does who leaves. What the
+rule does not cover: an SU-recognised committee member who also facilitates may choose a person by name beside their
+group's tag in the message picker, and tell from the count whether that one account is asked in the group; and the
+report of a session the course's lead covered leaves an asked person out of its "came" and "in the group" choices,
+though the register showed them. A combined form's course never asks anybody, so nothing there changes.
 
 **Chasing an offer nobody has answered** (`decide/chase*.ts`, `decide/remind.ts`, `decide/moreTime.ts`,
 `decide/withdraw.ts`, `decide/offersChase.ts`). NOTHING LAPSES OR MOVES BY ITSELF: past the day to reply by, an
