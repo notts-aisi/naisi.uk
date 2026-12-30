@@ -7,7 +7,7 @@ import weekly from "@/features/courses/weekly/weekly.module.css";
 import { doneItemWords } from "@/lib/courses/memberPageWords";
 import { timeTextFor } from "@/lib/courses/weekBlocks/minutes";
 import { SOURCE_KIND_LABEL, type SourceBlock } from "@/lib/courses/weekBlocks/model";
-import { safeSourceUrl } from "@/lib/courses/weekBlocks/prose";
+import { openItHref } from "@/lib/courses/weekEditor/sectionsAndReadings";
 import { PARTICIPANT_LINES } from "./participant";
 import type { KindFields, KindProps } from "./types";
 
@@ -36,7 +36,8 @@ export const FIELDS: KindFields<SourceBlock> = {
  * or opened, and nothing in it can send anything.
  */
 export default function ReadingKind({ block, ctx }: KindProps<SourceBlock>) {
-  const href = safeSourceUrl(block.url);
+  // The link typed in the panel, drawn only under the scheme the code writes itself (`openItHref`), never as typed.
+  const href = openItHref(block.url);
   const time = timeTextFor(block.minutes, block.time);
   const byLine = [block.by, block.date]
     .map((part) => part.trim())

@@ -540,6 +540,58 @@ describe("2. a reading", () => {
     assert.equal(READING_WORDS.linkTooLong(500), "This link is longer than 500 characters, so it can’t be saved. Use a shorter address.");
   });
 
+  test("“Open it” and the card's title link are drawn only under the scheme the code writes itself, and open the same place the old link did", async () => {
+    const { safeSourceUrl } = await loadTs(join("lib", "courses", "weekBlocks", "prose.ts"));
+    // [typed, whether it is linked]
+    const CASES = [
+      ["https://example.com", true],
+      ["https://example.com/a/b?c=1&d=two#part-3", true],
+      ["https://example.com:8443/with-a-port", true],
+      ["HTTPS://Example.COM/Upper", true],
+      ["  https://example.com/spaced  ", true],
+      ["https://exam\nple.com/pa\tth", true],
+      ["javascript:alert(1)", false],
+      ["JavaScript:alert(1)", false],
+      ["java\nscript:alert(1)", false],
+      ["data:text/html,<script>alert(1)</script>", false],
+      ["https://user:pass@example.com/", false],
+      ["https://user@example.com/", false],
+      ["http://example.com/", false],
+      ["//example.com/path", false],
+      ["mailto:someone@example.com", false],
+      ["", false],
+    ];
+    // The panel's "Open it", and the card on the page, whose title is its link.
+    const r = await editor(await dataFor("tess"), "src-s1", ["src-s1"]);
+    const openIt = () => r.elements().filter((el) => el.type === "a" && wordsIn(el).includes(READING_WORDS.openIt));
+    const cardLinks = () => r.elements().filter((el) => el.type === "a" && !wordsIn(el).includes(READING_WORDS.openIt));
+    for (const [typed, linked] of CASES) {
+      const href = forms.openItHref(typed);
+      await typeInto(r, fieldLabelled(r, READING_WORDS.link), typed);
+      const drawn = openIt();
+      if (!linked) {
+        assert.equal(href, null, JSON.stringify(typed));
+        assert.equal(drawn.length, 0, `no Open it for ${JSON.stringify(typed)}`);
+        assert.equal(cardLinks().length, 0, `no link on the card for ${JSON.stringify(typed)}`);
+        continue;
+      }
+      assert.ok(typeof href === "string" && href.startsWith("https://"), `${JSON.stringify(typed)}: ${href}`);
+      assert.equal(new URL(href).host, new URL(typed.trim()).host, `the typed host: ${JSON.stringify(typed)}`);
+      assert.deepEqual(drawn.map((el) => el.props.href), [href], `the panel draws it: ${JSON.stringify(typed)}`);
+      assert.deepEqual(cardLinks().map((el) => el.props.href), [href], `the card draws it: ${JSON.stringify(typed)}`);
+    }
+    // Every address the old code linked (the source's address as typed) opens the same place now.
+    for (const [typed] of CASES) {
+      const old = safeSourceUrl(typed.trim());
+      if (old === null) {
+        assert.equal(forms.openItHref(typed), null, JSON.stringify(typed));
+        continue;
+      }
+      const [was, now] = [new URL(old), new URL(forms.openItHref(typed))];
+      assert.deepEqual([now.protocol, now.host, now.pathname, now.search, now.hash], [was.protocol, was.host, was.pathname, was.search, was.hash], JSON.stringify(typed));
+    }
+  });
+
   test("with ticks, the question; the new link held, not kept, until it is answered: a Save meanwhile keeps the old link", async () => {
     tick("mo", "src-s1");
     const data = await dataFor("tess");

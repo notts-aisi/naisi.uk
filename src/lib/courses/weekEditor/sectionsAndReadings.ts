@@ -113,6 +113,29 @@ export function storedSourceOf(stored: readonly WeekBlock[], id: string): Source
   return block?.type === "source" ? block : null;
 }
 
+/**
+ * The address the reading panel's "Open it" link opens, from the link as
+ * typed, or null for no link. An address typed into a field is drawn as a
+ * link only under a scheme the code writes itself: the typed link must first
+ * be a source's address (`safeSourceUrl`: a whole `https:` address with a
+ * host and no user or password), is then parsed once more, and the link is
+ * built from the constant "https://" and the parsed host, path, query and
+ * fragment. Nothing typed can choose what kind of address the link is, and
+ * it opens the same place as the address typed.
+ */
+export function openItHref(typed: string): string | null {
+  const safe = safeSourceUrl(typed.trim());
+  if (safe === null) return null;
+  let url: URL;
+  try {
+    url = new URL(safe);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || !url.host) return null;
+  return "https://" + url.host + url.pathname + url.search + url.hash;
+}
+
 /** Whether a link as typed is another address from the one stored, read as the Save reads it. */
 export function linkDiffers(storedUrl: string, typed: string): boolean {
   return storedUrl !== (safeSourceUrl(typed.trim()) ?? "");

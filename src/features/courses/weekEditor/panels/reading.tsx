@@ -5,13 +5,13 @@ import { ChoiceOfFew, FieldWithWord, NearLimit, PanelHint, PanelPart } from "@/c
 import { Field, Input } from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import { SOURCE_KIND_LABEL, type SourceBlock, type SourceKind } from "@/lib/courses/weekBlocks/model";
-import { safeSourceUrl } from "@/lib/courses/weekBlocks/prose";
 import type { ReadingChoice } from "@/lib/courses/weekEdit/model";
 import { SOURCE_KIND_ORDER } from "@/lib/courses/weekEdit/pageWords";
 import {
   linkDiffers,
   minutesShown,
   minutesTyped,
+  openItHref,
   readingLinkStep,
   storedSourceOf,
   withMinutes,
@@ -35,8 +35,7 @@ export const HAS_FORM = true;
  * link (with "Open it" to check it), who made it and when, its minutes (its
  * time in words is the server's, written from them at Save), the line before
  * its title, and for a notebook alone what it needs to run. The note under
- * it (one line with marks) is drawn here through the words slot, and can be
- * typed once that slot can be.
+ * it (one line with marks) is typed here through the words slot.
  *
  * A LINK CHANGED. The form asks whether it is the same reading at a new
  * address; the answer goes with the Save as its `readings`, and only an
@@ -61,7 +60,8 @@ export default function ReadingPanel({ block, stored, setBlock, readOnly, counts
   const shownUrl = held ?? block.url;
   const choice = readings[block.id] ?? null;
   const asking = before !== null && linkDiffers(before.url, shownUrl);
-  const href = safeSourceUrl(shownUrl.trim());
+  // Drawn only under the scheme the code writes itself (`openItHref`), never as typed.
+  const href = openItHref(shownUrl);
   const set = (next: Partial<SourceBlock>) => setBlock(block.id, { ...block, ...next });
 
   const typeLink = (typed: string) => {
