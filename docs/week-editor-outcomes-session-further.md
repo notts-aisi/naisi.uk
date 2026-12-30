@@ -53,14 +53,15 @@ Each kind's file exports `FIELDS` (`KindFields<TheBlock>` from
   On the page: its heading "In the session", what will happen, and what to
   do before coming, each typed through the words slot. What to do before
   coming starts "Before you come", as the week's reader knows it: under its
-  slot a quiet line says so ("Start with a line that begins “Before you
-  come”."), and the moment the words break it the week's own check's refusal
+  slot a quiet line says so ("Start with a sentence, not a list, that
+  begins “Before you come”.": the check reads the first paragraph and
+  passes over a list), and the moment the words break it the week's own check's refusal
   is said there in its own words (`beforeYouComeRefusals`: the check run on
   the block alone, less what it says with nothing there), as the Save would
   say it. In the panel: "Minutes", a whole
   number or none ("No minutes yet"); they count toward the section that
   holds it. Under the minutes the panel has a part of its own for how the
-  session runs (`SessionRuns`), which draws nothing yet.
+  session runs (`SessionRuns`): its two switches, below.
 - **Go further** (`kinds/goFurther.tsx`, `panels/goFurther.tsx`). On the
   page: drawn open (the member's page starts it closed), its heading and its
   opening words typed in place, the member's own count and "Not counted in
@@ -75,6 +76,33 @@ Each kind's file exports `FIELDS` (`KindFields<TheBlock>` from
   or progress, so it keeps no minutes. Up to 20 pieces. A Go further with no
   pieces is not kept by the week's reader, so the panel says "Add a piece
   before you save."
+
+## In the session's two switches
+
+Under the minutes, `SessionRuns` (`panels/inTheSession.tsx`) draws the
+kit's `Switch` for "People work in pairs this week" ("Facilitators get a
+page for setting the pairs.") and, only while it is on, "Bring a laptop"
+("Facilitators note on the pairs page who is bringing one, and anybody in a
+pair with none is asked to tell them if they can."), because a laptop is
+asked only of a session in pairs.
+
+- **What they show.** What the week does now, from the one reader the pairs
+  page, the group page and each person's week page read (`sessionSwitches`
+  in `src/lib/courses/pairs/model.ts`, which `pairsAskOf` asks). On a block
+  that stores neither switch, that is what its words before you come say,
+  and the panel says so: "Set by this week’s words until you change it."
+- **What a change stores.** Either switch stores BOTH (`pairs` and
+  `laptop`, each `true` or `false`), so from then on the block's switches
+  decide and its words never do. Turning pairs off keeps the laptop switch
+  where it was, for turning them back on. A block's words are never
+  changed by a switch.
+- **Nothing is saved by a switch.** The editor's Save stores the week. Where
+  people are already paired and the Save would stop the week asking for
+  pairs, the Save asks its one question first, with the count ("In the
+  session, which no longer pairs people (2 people)"); their pairs are kept.
+- **Read only**, the switches show where they stand and take no press.
+- In the Markdown they travel as marks on In the session's line (see
+  `docs/course-weeks.md`, "In the session").
 
 ## A piece's link
 
@@ -125,3 +153,10 @@ panel with React's hooks drawn by hand stand in for that file by its name.
   held to what a paste of the same week stores; the limits; a piece's link;
   each kind's words against the member's page; the one list, held of every
   panel.
+- `tests/week-editor-pairs-and-laptops.test.mjs`: the two fields and the one
+  reader, pure, over every fixture week; the Markdown marks both ways; the
+  switches pressed in the panel; switched on and off through the real Save
+  as the intake's lead and as an admin, with the group's pairs taken, then
+  the one question with the count; and the guard that holds every
+  expression of the pairs words and every read of a `pairs` or a `laptop`
+  in `src` to a list with why.

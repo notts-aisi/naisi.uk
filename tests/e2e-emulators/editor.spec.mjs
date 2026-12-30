@@ -54,7 +54,12 @@
  * takes it back with the notice's Undo, adds it again, saves, and after a reload finds the new sections. Then, with week 2
  * emptied and an earlier term of the course made for it (week 2 put back as
  * it found it), the lead opens Start from another term on the Weeks tab,
- * chooses the earlier term, fills week 2, and opens it in the editor. Last, a step that stands alone (a week
+ * chooses the earlier term, fills week 2, and opens it in the editor. Then, on
+ * a week, a group and a page of its own (the week put back and the group
+ * taken away), the lead reads the group's pairs page say week 1 has no session
+ * in pairs, switches "People work in pairs this week" on in In the session's
+ * panel, saves, and reads the pairs page ask for pairs for week 1. Last, a step
+ * that stands alone (a week
  * and a page of its own, the week put back as it found it): Mark as ready off
  * while the week lacks minutes, then, with its minutes written on the stored
  * week and the page read again, the week marked ready, which publishes it.
@@ -116,6 +121,10 @@ const LINE_ONE = "Sort the made-up cards by colour";
 const LINE_TWO = "Write one made-up rule of thumb";
 const PIECE = "A made-up piece to go further";
 const PIECE_LINK = "https://example.com/further";
+// The pairs switch step's own group on the course's run, written and taken away by the step.
+const PAIRS_GROUP = "policy-spring-2027__grppairs1";
+const PAIRS_GROUP_PATH = `courseGroups/${PAIRS_GROUP}`;
+const PAIRS_PAGE = `/learn/pairs/${PAIRS_GROUP}?week=1`;
 /** The drag and copy step's two readings: one dragged to another section, one copied to week 2. */
 const TO_MOVE = "A made-up piece to move";
 const TO_COPY = "A made-up piece to copy";
@@ -283,6 +292,18 @@ function furtherWeek() {
     ...weekOne(),
     title: "A made-up week to go further in",
     blocks: [{ id: "pt-gf1", type: "part", title: "One made-up section", time: "", framing: [], blocks: [{ ...source("src-gf1", "A made-up piece to read first", "https://example.com/first"), minutes: 13 }] }],
+  };
+}
+
+/** A week with In the session at its top, whose words say nothing of pairs, then one section: the pairs switch step's own week. */
+function pairsWeek() {
+  return {
+    ...weekOne(),
+    title: "A made-up week to work in pairs",
+    blocks: [
+      { id: "is-pr1", type: "inTheSession", body: [p("We sort made-up cards into piles.")], beforeYouCome: [p("Before you come, read the made-up page.")] },
+      { id: "pt-pr1", type: "part", title: "One made-up section", time: "", framing: [], blocks: [{ ...source("src-pr1", "A made-up piece to read", "https://example.com/cards"), minutes: 13 }] },
+    ],
   };
 }
 
@@ -1373,6 +1394,58 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[17], async () => {
+      // STANDS ALONE, as the Ready step does: a week and a page of its own, and a group of its own on the course's run
+      // (no group is seeded there); the week put back and the group taken away at the end, whatever happened.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      try {
+        await seedDb().doc(WEEK_PATH).set(pairsWeek());
+        await seedDb()
+          .doc(PAIRS_GROUP_PATH)
+          .set({
+            runId: RUN.policy,
+            courseId: COURSE.policy,
+            name: "A made-up group for pairs",
+            facilitatorUids: [],
+            capacity: 8,
+            memberCount: 0,
+            archived: false,
+            session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 90, location: "A made-up room", meetingUrl: null, notes: "" },
+          });
+        // The group's pairs page before: the week's words say nothing of pairs, so it has no session in pairs.
+        await own.goto(`${origin}${PAIRS_PAGE}`, { waitUntil: "domcontentloaded" });
+        await own.getByText("Week 1 has no session in pairs.", { exact: true }).waitFor({ timeout: WAIT });
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        await opened;
+        const panel = own.getByRole("complementary", { name: "Settings" });
+        // In the session chosen from the rail, by its first words: its panel draws the switch off, and says the words decide it.
+        await own.getByRole("navigation", { name: "What is in week 1" }).getByRole("button", { name: /We sort made-up cards into piles/ }).click();
+        const pairsSwitch = (checked) => panel.getByRole("checkbox", { name: /^People work in pairs this week/, checked });
+        await pairsSwitch(false).waitFor({ timeout: WAIT });
+        await panel.getByText("Set by this week’s words until you change it.", { exact: true }).waitFor({ timeout: WAIT });
+        await pairsSwitch(false).click();
+        // On: the switch reads on, and Bring a laptop is offered under it.
+        await pairsSwitch(true).waitFor({ timeout: WAIT });
+        await panel.getByRole("checkbox", { name: /^Bring a laptop/, checked: false }).waitFor({ timeout: WAIT });
+        const before = (await seedDb().doc(WEEK_PATH).get()).data();
+        assert.equal("pairs" in before.blocks[0], false, "nothing is stored by the switch");
+        await own.getByRole("button", { name: "Save", exact: true }).click();
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await seedDb().doc(WEEK_PATH).get()).data().blocks[0];
+        assert.deepEqual([stored.id, stored.type, stored.pairs, stored.laptop], ["is-pr1", "inTheSession", true, false], "both switches stored");
+        // The group's pairs page after: it asks for pairs for week 1, with no laptops.
+        await own.goto(`${origin}${PAIRS_PAGE}`, { waitUntil: "domcontentloaded" });
+        await own.getByRole("heading", { name: "Week 1 · Pairs", exact: true }).waitFor({ timeout: WAIT });
+        await own.getByText("Pair everybody up for the session. A pair is two people, or three.", { exact: true }).waitFor({ timeout: WAIT });
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
+        await seedDb().doc(PAIRS_GROUP_PATH).delete();
+      }
+    });
+
+    await step(STEPS.editor[18], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.

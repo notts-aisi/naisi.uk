@@ -19,6 +19,7 @@ beside this one, `docs/week-editor-<part>.md`.
 - Start from another term, which fills the tab's empty weeks from another
   term of the course or a saved set:
   [week-editor-start-from.md](week-editor-start-from.md).
+- [In the session's two switches](week-editor-outcomes-session-further.md#in-the-sessions-two-switches), "People work in pairs this week" and "Bring a laptop".
 
 The Save it calls, and every rule a Save is held to, are in
 [course-weeks.md](course-weeks.md).
