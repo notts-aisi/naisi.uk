@@ -799,7 +799,7 @@ export default function PrivacyContentV25({
               </p>
               <p>
                 <strong>Leaving.</strong> If you leave, we record that you left
-                and when, and you leave your group at once. A reason you give for leaving is read by admins and the programme&apos;s lead only, and is kept with your place. If you give your place back before you are told your group, a reason you give is kept with your application, and read as{" "}
+                and when, and you leave your group at once. A reason you give for leaving is read by admins and the programme&apos;s lead only, and is kept with your place. If you decline an offer of a place, or decline your group when we ask you to accept it, a reason you give is kept with your application, and read as{" "}
                 <a href="#applying">&quot;Applying to a programme&quot;</a> says. The register keeps what
                 it said about you up to then, with the day you left, and what
                 you wrote stays in our records for the lead and admins. If we
