@@ -124,7 +124,7 @@ export default function OutlineWeeks({
           {row.open && <span className={own.quiet}>{OUTLINE_WORDS.openToParticipants}</span>}
           {row.missing && <span className={own.missing}>{row.missing}</span>}
         </div>
-        {facilitators && (
+        {planWeeks !== null && (
           <div className={own.cell}>
             <span className={own.cellLabel}>{OUTLINE_WORDS.forFacilitators}</span>
             {planWeeks.has(week.weekNumber) ? (

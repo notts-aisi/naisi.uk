@@ -216,6 +216,10 @@
   .row > .actions {
     grid-column: 2;
   }
+  /* The week's title is a way to its page: a press a finger can make. */
+  .titleLink {
+    min-height: 44px;
+  }
   .cellLabel {
     position: static;
     width: auto;

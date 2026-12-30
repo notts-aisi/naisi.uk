@@ -403,6 +403,17 @@ describe("3. the page, as each reader", () => {
     assert.ok(rowsOf(admin.html)[0].includes(" is editing"), "the admin is told the lead has it open");
   });
 
+  test("on a phone each row stacks, each column says what it is, and the week's title and Edit are a finger's press", () => {
+    const css = readFileSync(join(SRC, "features", "applications", "weeks", "outline", "outline.module.css"), "utf8");
+    const phone = /@media \(max-width: 48rem\) \{([\s\S]*)\}\s*$/.exec(css);
+    assert.ok(phone, "the stylesheet ends with its phone block");
+    assert.match(phone[1], /\.row,\s*\.rowLead \{\s*grid-template-columns: 2\.5rem minmax\(0, 1fr\);/);
+    assert.match(phone[1], /\.cellLabel \{\s*position: static;/);
+    assert.match(phone[1], /\.titleLink \{\s*min-height: 44px;/);
+    // Edit and Read it are drawn with the tab's own press, 44px high at every width.
+    assert.match(readFileSync(join(SRC, "features", "applications", "weeks", "weeks.module.css"), "utf8"), /\.reviewLink \{[^}]*min-height: 44px;/);
+  });
+
   test("a combined form's tab draws its list as before, with none of the outline", async () => {
     const page = await draw("claudia", WeeksTab, { roundId: ROUND, programmeId: AGI });
     assert.equal(page.to, null);
