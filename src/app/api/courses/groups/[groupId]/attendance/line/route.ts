@@ -18,7 +18,7 @@ import { tookDetail } from "@/lib/courses/registerCover/words";
 import { answerCame, answerOf, isLateBy, isLineAnswer, storedOf, type LineAnswer, type LineNow, type LineSaveResult } from "@/lib/courses/registerLine/answers";
 import { everyoneElseLines, lateByOf, lineMovedOn, rowsDueIn, runningUids, seenOf } from "@/lib/courses/registerLine/reading";
 import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
-import { LINE_REFUSAL, elsewhereLineWords, lineMovedOnWords, noteTooLongWords } from "@/lib/courses/registerLine/words";
+import { LINE_REFUSAL, cameHereTooSoonWords, elsewhereLineWords, lineMovedOnWords, noteTooLongWords } from "@/lib/courses/registerLine/words";
 import { resolveSessions } from "@/lib/courses/sessions";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
@@ -227,9 +227,10 @@ function cameHereCallOff(runId: string, uid: string, weekNumber: number, actor: 
 
 /**
  * WHETHER THE PLACE AT THE OTHER SESSION IS CALLED OFF FOR SOMEBODY WHO CAME
- * HERE: the visit's own plan of calling it off (`planCallOff`), at any time,
- * since they came to their own group's session, which has started; refused
- * while that session's own register records them as having come there.
+ * HERE: the visit's own plan of calling it off (`planCallOff`), whatever its
+ * own deadline says, since they came to their own group's session, which has
+ * started (the route refuses before it starts); refused while that session's
+ * own register records them as having come there.
  */
 function cameHereStands(uid: string, weekNumber: number, actorUid: string, now: Date) {
   return (facts: VisitFacts): ReturnType<typeof planCallOff> => {
@@ -326,14 +327,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
   // says where they are going. The person taking the register may set it to
   // an answer that says they came here after all, which calls that place off
   // in the same write; any other answer, and a note, are refused.
-  let cameHere: string | null = null;
+  let cameHere: { uid: string; firstName: string } | null = null;
   if (wanted.kind === "line" || wanted.kind === "lineNote") {
     const member = members.find((each) => each.uid === wanted.uid);
     const refusal = rowRefusal(member, session.weekNumber, dueHere);
     if (typeof refusal === "string") return NextResponse.json({ error: refusal }, { status: 400 });
     if (refusal?.away && member) {
       const firstName = firstNames.get(member.uid) || member.displayName;
-      if (wanted.kind === "line" && wanted.answer !== null && answerCame(wanted.answer)) cameHere = member.uid;
+      if (wanted.kind === "line" && wanted.answer !== null && answerCame(wanted.answer)) cameHere = { uid: member.uid, firstName };
       else {
         const host = await hostSessionOf(db, run, awayHosts.get(member.uid) ?? [], session.weekNumber);
         const words = wanted.kind === "line" ? elsewhereLineWords(firstName, host?.groupName ?? "", host?.dateKey ?? "") : awayMarkRefusal(firstName, host?.groupName ?? "");
@@ -364,8 +365,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
       // Came here after all: their place at the other session that week is
       // called off by the visit's own writer, read here and written with
       // this line. Nobody is emailed.
-      const calledOff = cameHere ? await callOffIn(tx, db, cameHereCallOff(runId, cameHere, session.weekNumber, actor, now), cameHereStands(cameHere, session.weekNumber, actor.uid, now), false) : null;
+      const calledOff = cameHere ? await callOffIn(tx, db, cameHereCallOff(runId, cameHere.uid, session.weekNumber, actor, now), cameHereStands(cameHere.uid, session.weekNumber, actor.uid, now), false) : null;
       if (calledOff && !calledOff.ok) throw new CameHereRefused(calledOff.status === 404 ? 409 : calledOff.status, calledOff.error);
+      if (cameHere && calledOff?.ok) {
+        const where = { groupName: calledOff.plan.host.name.trim(), dateKey: calledOff.plan.hostSession?.dateKey ?? "" };
+        // Not before this session has started: until then nobody has come to
+        // it, and the visit is called off on its own, telling the people it told.
+        if (!fresh.startsAt || now.getTime() < fresh.startsAt.getTime()) {
+          throw new CameHereRefused(409, cameHereTooSoonWords(cameHere.firstName, where.groupName, where.dateKey));
+        }
+      }
 
       const heldBefore = firstSave ? (stored.heldOnlineForAll !== null || startsOnline) : stored.heldOnlineForAll !== null;
       const heldAfter = wanted.kind === "heldOnlineForAll" ? wanted.on : heldBefore;

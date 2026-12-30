@@ -71,16 +71,30 @@ function dayOf(dateKey: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short" }).format(new Date(`${dateKey}T12:00:00Z`));
 }
 
+/** Where somebody with a place at another session that week is going: "Nell has a place at Riverside on Wed." */
+function placeElsewhereWords(firstName: string, groupName: string, dateKey: string): string {
+  const who = firstName.trim() || "This person";
+  const where = groupName.trim() || "another group";
+  const day = dayOf(dateKey);
+  return `${who} has a place at ${where}${day ? ` on ${day}` : " this week"}.`;
+}
+
 /**
  * The refusal of any answer but one that says they came, on the line of
  * somebody with a place at another session that week: "Nell has a place at
  * Riverside on Wed. Set this line only if they came here."
  */
 export function elsewhereLineWords(firstName: string, groupName: string, dateKey: string): string {
-  const who = firstName.trim() || "This person";
-  const where = groupName.trim() || "another group";
-  const day = dayOf(dateKey);
-  return `${who} has a place at ${where}${day ? ` on ${day}` : " this week"}. Set this line only if they came here.`;
+  return `${placeElsewhereWords(firstName, groupName, dateKey)} Set this line only if they came here.`;
+}
+
+/**
+ * The refusal of an answer that says they came, on that line, before this
+ * session has started: until then the visit is called off on its own, which
+ * tells the people it told.
+ */
+export function cameHereTooSoonWords(firstName: string, groupName: string, dateKey: string): string {
+  return `${placeElsewhereWords(firstName, groupName, dateKey)} You can set this line once this session has started.`;
 }
 
 /** A note longer than a line's note may be. */

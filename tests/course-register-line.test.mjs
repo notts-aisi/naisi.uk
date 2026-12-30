@@ -640,6 +640,25 @@ describe("11. somebody with a place at another session that week", () => {
     assert.equal(Object.hasOwn(home.body.elsewhere ?? {}, "w01"), false);
   });
 
+  test("before this session has started, their line is not set as having come here: nothing is written and the place stands", async () => {
+    at(MONDAY);
+    away();
+    const before = JSON.stringify(w.everything());
+    // A minute before Spring Tuesdays' 6pm start, and the day before.
+    for (const when of [MONDAY, "2027-02-09T17:59:00Z"]) {
+      at(when);
+      const early = await line("fern", { line: { uid: "gwen", answer: "here", seen: null, givesUpPlace: true } });
+      assert.deepEqual([early.status, early.body.error], [409, "Gwen has a place at Spring Thursdays on Thu. You can set this line once this session has started."], String(when));
+    }
+    assert.equal(JSON.stringify(w.everything()), before, "nothing was written");
+    assert.equal(read(`courseEnrolments/${SPRING}__gwen`).visits.length, 1, "and the place stands");
+    at("2027-02-09T18:00:00Z");
+    const started = await line("fern", { line: { uid: "gwen", answer: "here", seen: null, givesUpPlace: true } });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.equal(Object.hasOwn(read(`courseEnrolments/${SPRING}__gwen`), "visits"), false, "once it has started, the line calls the place off");
+    await settle();
+  });
+
   test("somebody already marked at the session they had a place at is not set here", async () => {
     at(MONDAY);
     world.db.poke(`courseEnrolments/${SPRING}__paula`, { visits: [{ weekNumber: 1, groupId: TUESDAYS, arrangedByUid: "tess", arrangedAt: MONDAY }] });
