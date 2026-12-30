@@ -46,7 +46,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, groupDoc, runDoc } from "./lib/handoverWorld.mjs";
-import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed } from "./lib/intakeApplyWorld.mjs";
+import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { RUN, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { makePeopleWorld } from "./lib/peopleWorld.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
@@ -81,6 +81,7 @@ const R = {
   remove: await w.courseRoute("runs", "[runId]", "enrolments", "[uid]", "remove"),
   enrol: await w.courseRoute("runs", "[runId]", "enrol"),
   allocate: await w.courseRoute("runs", "[runId]", "allocate"),
+  invite: await w.formRoute("programmes", "[programmeId]", "decide", "invite"),
 };
 const words = await w.lib("applications", "intakes", "byHand", "words.ts");
 const normalise = await w.lib("applications", "intakes", "apply", "normalise.ts");
@@ -92,6 +93,7 @@ const placeCard = await w.lib("applications", "intakes", "apply", "placeCard.ts"
 const applyView = await w.lib("applications", "intakes", "apply", "view.ts");
 const ownOutcome = await w.lib("applications", "intakes", "apply", "ownOutcome.ts");
 const decideModel = await w.lib("applications", "intakes", "decide", "model.ts");
+const outcomeTest = await w.lib("applications", "intakes", "decide", "outcomeTest.ts");
 const outcomeWords = await w.loadTs(join("features", "applications", "applyIntake", "outcomeWords.ts"));
 
 // ---------------------------------------------------------------------------
@@ -350,6 +352,32 @@ describe("2. every reader of a place held reads somebody who left as holding non
     const admins = await press("zach", later("cora"), INTAKE_TWO);
     assert.equal(admins.status, 200, JSON.stringify(admins.body));
     assert.equal(read(appPath("cora", INTAKE_TWO)).secondPlaceByUid, undefined, "no mark: an ordinary place");
+  });
+
+  test("an invitation to the term's other course, from its lead and from an admin: a second place while she holds hers, an ordinary one once she has left", async () => {
+    fresh();
+    // Alignment Research is joined by invitation, and its invitation email has been tested as worded.
+    const path = `admissionRounds/${TERM}`;
+    const term = read(path);
+    world.db.seed(path, { ...term, programmes: { ...term.programmes, [INTAKE_TWO]: { ...term.programmes[INTAKE_TWO], joinMode: "invitation" } } });
+    world.db.poke(settingsPath(INTAKE_TWO), {
+      emailTests: { invitation: { byUid: "zach", at: NOW, wording: outcomeTest.outcomeWordingFingerprint("invitation", { outcomeWording: {} }) } },
+    });
+    const invite = (who, uid) => w.call(who, R.invite.POST, P(INTAKE_TWO), { body: { uid } });
+    for (const [who, refusal] of [["nadia", [403, decideModel.SECOND_PLACE_ADMIN_ONLY]], ["zach", [400, decideModel.NEEDS_THE_MESSAGE]]]) {
+      const before = everything();
+      const refused = await invite(who, "amara");
+      assert.deepEqual([refused.status, refused.body.error], refusal, `${who}, while she holds a place on AGI Strategy`);
+      assert.equal(everything(), before, who);
+    }
+    await leavesTheCourse("amara");
+    const leads = await invite("nadia", "amara");
+    assert.equal(leads.status, 200, JSON.stringify(leads.body));
+    assert.equal(read(appPath("amara", INTAKE_TWO)).secondPlaceByUid, undefined, "an ordinary invitation");
+    await leavesTheCourse("cora");
+    const admins = await invite("zach", "cora");
+    assert.equal(admins.status, 200, JSON.stringify(admins.body));
+    assert.equal(read(appPath("cora", INTAKE_TWO)).secondPlaceByUid, undefined, "an ordinary invitation, with no message asked");
   });
 
   test("their own yes to an invitation on the term's other course: refused while they hold the place, taken once they have left", async () => {
