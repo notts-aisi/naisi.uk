@@ -269,7 +269,7 @@ export function shouldKnowLabel(leadFirstNames: string): string {
   return leadFirstNames.trim() ? `Anything ${leadFirstNames.trim()} should know?` : "Anything the admins should know?";
 }
 
-/** Beside a visitor: "From Group F". */
+/** Beside a visitor: "From Wednesdays", the group they belong to that week. */
 export function fromGroupWords(groupName: string): string {
   return `From ${groupName.trim() || "another group"}`;
 }

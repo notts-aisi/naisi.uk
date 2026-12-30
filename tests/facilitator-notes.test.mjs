@@ -28,7 +28,7 @@
  *  4. WHO READS. The course's lead and admins, through gates the module mints
  *     itself; the list across courses is an admin's alone; a co-facilitator
  *     of the group never reads the other's notes; the person never.
- *  5. THE PAGES: the form in the boards' words, and the lead's page drawing a
+ *  5. THE PAGES: the form in its own words, and the lead's page drawing a
  *     report in two parts. A combined form's course keeps its eight questions.
  *  6. DELETION: the person out of the notes and staff's lines, the writer's
  *     report kept with no writer.
@@ -240,7 +240,7 @@ describe("1. the rules, pure", () => {
     assert.equal(words.fromGroupWords("Wednesdays"), "From Wednesdays");
     assert.equal(words.sendItLine(4), "Send it and you’re all done for week 4");
     assert.equal(words.allDoneLine(4), "All done for week 4");
-    assert.equal(words.changeUntilSessionLine(new Date("2027-03-02T18:00:00Z"), 5), "You can change it until week 5’s session, Tue 2 Mar at 6pm.");
+    assert.equal(words.changeUntilSessionLine(new Date("2027-03-09T18:00:00Z"), 5), "You can change it until week 5’s session, Tue 9 Mar at 6pm.");
     for (const file of [join(SRC, "lib", "courses", "facilitatorNotes", "model.ts"), join(SRC, "features", "courses", "report", "TwoPartReportForm.tsx")]) {
       const source = readFileSync(file, "utf8");
       assert.doesNotMatch(source, /[–—]/, `${file} carries a dash`);
@@ -468,7 +468,7 @@ const pageText = (view) =>
     .trim();
 
 describe("5. the pages", () => {
-  test("the form in two parts, in the boards' words, from the register as it stands", async () => {
+  test("the form in two parts, in its own words, from the register as it stands", async () => {
     const view = await page.loadReportPage(world.courseDb, w.sessionOf("fern"), SPRING, TUESDAYS, "w01", new Date());
     assert.equal(view.kind, "two-part");
     assert.deepEqual(
