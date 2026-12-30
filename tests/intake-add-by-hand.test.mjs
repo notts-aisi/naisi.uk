@@ -43,7 +43,9 @@
  *     for, never sent again, its seat stamped told so the next publish does
  *     not tell them twice.
  *  4. Who may, and every refusal, each writing nothing.
- *  5. The warnings, each a question with its yes; two presses at once.
+ *  5. The warnings, each a question with its yes; two presses at once. A
+ *     group reaches its size through the people who hold a place in it (a
+ *     place given by hand among them), never its facilitator who holds none.
  *  6. An admin's marker: asked last, for anybody who is not an admin.
  *  7. Finding an account, as every reader; each card's line is what the add
  *     will do, and the add refuses each in the same words (a waiting account
@@ -68,11 +70,13 @@
  *     every intake email is tested by: refused before, the test's own words,
  *     recorded for that intake and kind only, then allowed; "Add without
  *     emailing" needs none.
- * 14. The course's apply page: while a place given by hand holds, one card
- *     (the place in its email's words and "See your place"), whatever the
- *     course takes; given back or ended, a course not taking applications
- *     answers as for anybody with none; an accepted offer or invitation as
- *     before; signed out and a stranger exactly as before.
+ * 14. The course's apply page: while a place given by hand, an accepted offer
+ *     or an accepted invitation holds, one card (the place in its email's
+ *     words and "See your place"), whatever the course takes; given back,
+ *     ended, or left with the seat that held it (left through the course's
+ *     own leave, or finished), a course not taking applications answers as
+ *     for anybody with none, and one taking them as before; a place with no
+ *     seat yet still holds; signed out and a stranger exactly as before.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -133,6 +137,7 @@ const R = {
   link: await w.formRoute("programmes", "[programmeId]", "people", "join-link"),
   reply: await w.formRoute("intakes", "[intakeId]", "application", "reply"),
   remove: await w.courseRoute("runs", "[runId]", "enrolments", "[uid]", "remove"),
+  enrol: await w.courseRoute("runs", "[runId]", "enrol"),
   allocate: await w.courseRoute("runs", "[runId]", "allocate"),
   askTest: await w.formRoute("programmes", "[programmeId]", "when-free", "ask", "test"),
   ask: await w.formRoute("programmes", "[programmeId]", "when-free", "ask"),
@@ -253,6 +258,19 @@ function seed() {
   const settings = base[settingsPath(INTAKE)];
   base[settingsPath(INTAKE)] = { ...settings, emailTests: { ...(settings.emailTests ?? {}), "added-by-hand": tested("added"), "join-link": tested("join-link") } };
   return base;
+}
+
+/**
+ * Omar holds a place on the course and sits in Group B, as Amara does in
+ * Group A: a participant there, so Group B holds 1. Sofia facilitates Group B
+ * holding no place in it, and is never counted against its size.
+ */
+function omarInGroupB() {
+  world.db.seed("users/omar", userDoc(CAST.omar));
+  world.db.seed(appPath("omar"), heldPlace("omar"));
+  world.db.seed(rowPath("omar"), { runId: SPRING, courseId: "agi-strategy__c0urse01", uid: "omar", displayName: "Omar Haddad", status: "accepted", fromForm: { roundId: TERM, programmeId: INTAKE } });
+  world.db.seed(seatPath("omar"), seat("omar", GROUP_B));
+  world.db.poke(`courseGroups/${GROUP_B}`, { memberCount: 1 });
 }
 
 /** A test on record of one of the two emails, as worded now. */
@@ -555,6 +573,7 @@ describe("2. every reader of a place given by hand", () => {
     "src/lib/applications/intakes/stageEmail/groups.ts#stageFactOf": { asks: "acceptedNoReply" },
     "src/lib/applications/intakes/stageEmail/groups.ts#inGroup": { asks: "acceptedNoReply" },
     "src/lib/applications/intakes/apply/placeCard.ts#placeReachedOf": { asks: "placeReachedOf" },
+    "src/lib/applications/intakes/apply/placeCard.ts#placeGoneOf": { why: "how a place that no longer holds was once reached, for the apply page: it asks holdsAPlace first, so an offer still waiting is never one gone" },
     "src/lib/applications/intakes/apply/model.ts#(module)": { why: "the record's type: `replyWasGiven` is a field of it" },
     "src/lib/applications/intakes/apply/normalise.ts#normaliseIntakeApplication": { why: "reads the stored record into its type" },
     "src/lib/applications/intakes/apply/outcome.ts#storedReplySaysAnswered": { why: "whether a stored reply says an answer was given, readable or not" },
@@ -1195,14 +1214,40 @@ describe("5. the warnings, each a question answered before anything is written, 
 
   test("past a group's size, as the placing board says it", async () => {
     fresh();
+    // CHANGED ON PURPOSE (December 2026): a group's size is its participants. Group B for 1 is at its
+    // size because Omar holds a place in it; Sofia, who facilitates it holding none, no longer fills it.
     world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 1 });
+    omarInGroupB();
     const before = everything();
     const asked = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
     const bar = placingWords.sizeBar("Group B", 1, 1);
     assert.deepEqual([asked.status, asked.body], [409, { error: `${bar.lead} Add anyway?`, warnings: [{ kind: "size", words: bar.lead }] }]);
+    assert.equal(asked.body.error, "Group B already has 1, the group size for this course. Add anyway?");
     assert.equal(everything(), before);
     const yes = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["size"] });
     assert.equal(yes.status, 200, JSON.stringify(yes.body));
+    assert.equal(read(seatPath("ines")).groupId, GROUP_B);
+  });
+
+  test("a group's size is its participants, a place given by hand among them: never its facilitator who holds no place", async () => {
+    fresh();
+    // Group B for 2: Omar holds a place in it, and Sofia facilitates it holding none. One participant of two: nothing to ask.
+    world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 2 });
+    omarInGroupB();
+    const roomy = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
+    assert.equal(roomy.status, 200, JSON.stringify(roomy.body));
+    assert.equal("warnings" in roomy.body, false, "no question");
+    assert.deepEqual([read(seatPath("ines")).groupId, read(`courseGroups/${GROUP_B}`).memberCount], [GROUP_B, 2]);
+    // Ines's place given by hand makes 2 of 2: the next is asked the board's sentence, nothing written before the yes.
+    const before = everything();
+    const asked = await press("tess", { uid: "cora", groupId: GROUP_B, email: false });
+    const bar = placingWords.sizeBar("Group B", 2, 2);
+    assert.deepEqual([asked.status, asked.body], [409, { error: `${bar.lead} Add anyway?`, warnings: [{ kind: "size", words: bar.lead }] }]);
+    assert.equal(asked.body.error, "Group B already has 2, the group size for this course. Add anyway?");
+    assert.equal(everything(), before);
+    const yes = await press("tess", { uid: "cora", groupId: GROUP_B, email: false, warningsSeen: ["size"] });
+    assert.equal(yes.status, 200, JSON.stringify(yes.body));
+    assert.deepEqual([read(seatPath("cora")).groupId, read(`courseGroups/${GROUP_B}`).memberCount], [GROUP_B, 3]);
   });
 
   test("a group meeting at the same time as their group on another course this term, as the placing board says it", async () => {
@@ -1220,11 +1265,15 @@ describe("5. the warnings, each a question answered before anything is written, 
   test("several at once are asked together, and a yes to some is asked again for the rest", async () => {
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: 1 });
+    // CHANGED ON PURPOSE (December 2026): Group B for 1 is filled by Omar, who holds a place in it, not by its facilitator.
     world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 1 });
+    omarInGroupB();
+    const before = everything();
     const asked = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
-    assert.deepEqual(asked.body.warnings.map((warning) => warning.kind), ["places", "size"]);
+    assert.deepEqual([asked.status, asked.body.warnings.map((warning) => warning.kind)], [409, ["places", "size"]]);
     const half = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places"] });
     assert.deepEqual([half.status, half.body.warnings.map((warning) => warning.kind)], [409, ["size"]]);
+    assert.equal(everything(), before, "nothing written before the yes to both");
     assert.equal((await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places", "size"] })).status, 200);
   });
 });
@@ -1534,6 +1583,7 @@ describe("9. somebody added by hand is taken off, put back and placed as anybody
 describe("10. the dialog \"Add somebody\"", () => {
   test("the People tab of an intake offers it to its lead and an admin, with the groups as the placing board says them", async () => {
     fresh();
+    omarInGroupB();
     for (const who of ["tess", "zach"]) {
       const drawn = await w.draw(PeoplePage, who, P());
       assert.match(drawn.html, /<button[^>]*><span>Add somebody<\/span><\/button>/, who);
@@ -1543,7 +1593,9 @@ describe("10. the dialog \"Add somebody\"", () => {
         if (node.props && Array.isArray(node.props.groups) && "groupsOut" in node.props) return node.props;
         return find(node.props?.children);
       })(drawn.element);
-      assert.deepEqual(dialog.groups.map((group) => group.label), ["Group A · Mondays 6pm to 7:30pm · 10 places left", "Group B · Wednesdays 6pm to 8pm · 11 places left"]);
+      // CHANGED ON PURPOSE (December 2026): places left are 12 less the people who hold a place in the group.
+      // Group A: Amara (Rahul facilitates holding none); Group B: Omar (Sofia likewise). Each facilitator was counted before.
+      assert.deepEqual(dialog.groups.map((group) => group.label), ["Group A · Mondays 6pm to 7:30pm · 11 places left", "Group B · Wednesdays 6pm to 8pm · 11 places left"]);
       assert.equal(dialog.groupsOut, false);
     }
   });
@@ -1573,10 +1625,15 @@ describe("10. the dialog \"Add somebody\"", () => {
   test("a new warning appearing between two presses is asked once, and the press that says yes to both then goes", async () => {
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: 1 });
-    const first = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
-    assert.deepEqual(first.body.warnings.map((warning) => warning.kind), ["places"]);
-    // Somebody else's press fills the group meanwhile: a second warning appears.
+    // CHANGED ON PURPOSE (December 2026): Group B is for 1 from the start, and Sofia, who facilitates it holding
+    // no place, does not fill it, so the first press is asked about the course's places alone.
     world.db.poke(`courseGroups/${GROUP_B}`, { capacity: 1 });
+    const before = everything();
+    const first = await press("tess", { uid: "ines", groupId: GROUP_B, email: false });
+    assert.deepEqual([first.status, first.body.warnings.map((warning) => warning.kind)], [409, ["places"]]);
+    assert.equal(everything(), before);
+    // Somebody else's press fills the group meanwhile, placing Omar there: a second warning appears.
+    omarInGroupB();
     const second = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places"] });
     assert.deepEqual([second.status, second.body.warnings.map((warning) => warning.kind)], [409, ["size"]], "only the new one is asked");
     const third = await press("tess", { uid: "ines", groupId: GROUP_B, email: false, warningsSeen: ["places", "size"] });
@@ -2149,38 +2206,250 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     assert.equal(normalise.normaliseIntakeApplication(appPath("ines").split("/")[1], read(appPath("ines"))).wasSent, true);
   });
 
-  test("an accepted offer and an accepted invitation read the page as before; the one function says why, and which line turns each on", async () => {
-    fresh();
-    // Amara accepted an offer (the seed); Cora accepted an invitation.
+  /** Cora's own record: an invitation to this course, accepted. */
+  const coraAcceptedAnInvitation = () =>
     world.db.seed(appPath("cora"), sentApp("cora", INTAKE, {
       via: "invitation",
       result: { outcome: "invitation", sentAt: at("2027-01-29T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null },
       reply: { answer: "accepted", at: at("2027-01-30T10:00:00Z"), reason: "" },
     }));
-    for (const who of ["amara", "cora"]) {
-      const drawn = await applyPage(who);
-      assert.ok(drawn.text.includes(applyWords.SENT_ALREADY) && drawn.text.includes(applyWords.SEE_YOUR_APPLICATION), `${who}: ${drawn.text}`);
-      assert.ok(!drawn.text.includes("You have a place on"), who);
+  const recordOf = (uid) => normalise.normaliseIntakeApplication(appPath(uid).split("/")[1], read(appPath(uid)));
+  const ENDED = { how: "taken-off", at: at("2027-02-01T10:00:00Z"), byUid: "tess" };
+
+  // CHANGED ON PURPOSE (the owner's answer of 29 Dec): an accepted offer and an accepted invitation read the place,
+  // as a place given by hand does; before, they read the card about an application.
+  test("an accepted offer and an accepted invitation read their place while it holds, whatever the course takes, and its button opens their own page for it", async () => {
+    fresh();
+    // Amara accepted an offer (the seed); Cora accepted an invitation.
+    coraAcceptedAnInvitation();
+    for (const [label, change, term] of [
+      ["taking applications", null],
+      ["closed", { applications: "closed" }],
+      ["by invitation", { joinMode: "invitation" }],
+      ["a draft", { applications: "draft" }],
+      // A closed term (archived) takes no applications, whatever its intake says.
+      ["a closed term", { applications: "open", joinMode: "form" }, { archived: true }],
+    ]) {
+      if (change) setIntake(change);
+      if (term) world.db.poke(`admissionRounds/${TERM}`, term);
+      for (const who of ["amara", "cora"]) {
+        const view = await applyView.loadApplyPage(world.db, applicantOf(who), TERM, INTAKE, NOW);
+        assert.deepEqual(view, { state: "place", title: PLACE_TITLE, href: OWN }, `${who}, ${label}`);
+        const drawn = await applyPage(who);
+        assert.equal(drawn.text.replace(/\s+/g, " ").trim(), `${PLACE_TITLE} ${words.SEE_YOUR_PLACE}`, `${who}, ${label}`);
+        for (const line of NOT_ABOUT_AN_APPLICATION) assert.ok(!drawn.text.includes(line), `${who}, ${label}: ${line}`);
+      }
     }
-    const reached = (uid) => placeCardLib.placeReachedOf(normalise.normaliseIntakeApplication(appPath(uid).split("/")[1], read(appPath(uid))));
+    // The button's page is their own: it reads the place of whoever opens it, and says theirs.
+    const amaraOwn = await w.draw(OwnPage, "amara", { roundId: TERM, intakeId: INTAKE });
+    assert.ok(amaraOwn.text.includes("You accepted your place on"), amaraOwn.text);
+    const coraOwn = await w.draw(OwnPage, "cora", { roundId: TERM, intakeId: INTAKE });
+    assert.ok(coraOwn.text.includes("You accepted the invitation on"), coraOwn.text);
+    const strangerOwn = await w.draw(OwnPage, "pat", { roundId: TERM, intakeId: INTAKE });
+    assert.ok(!strangerOwn.text.includes("You accepted") && !strangerOwn.text.includes("Amara") && !strangerOwn.text.includes("Cora"), strangerOwn.text);
+  });
+
+  test("once an accepted offer is given back or ended, or an accepted invitation ended, a course not taking applications or a draft answers as for anybody with no application", async () => {
+    for (const [what, who, end] of [
+      ["an offer given back", "bea", async () => {
+        world.db.seed(appPath("bea"), heldPlace("bea"));
+        assert.equal((await w.call("bea", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } })).status, 200);
+      }],
+      ["an accepted offer ended", "amara", async () => world.db.poke(appPath("amara"), { placeEnded: ENDED })],
+    ]) {
+      fresh();
+      await end();
+      assert.equal(placeCardLib.placeGoneOf(recordOf(who)), "offer-accepted", what);
+      for (const [label, change, state, term] of [
+        ["closed", { applications: "closed" }, "unavailable"],
+        ["by invitation", { joinMode: "invitation", applications: "open" }, "unavailable"],
+        ["a draft", { applications: "draft", joinMode: "form" }, "missing"],
+        // A closed term (archived) takes no applications, whatever its intake says.
+        ["a closed term", { applications: "open", joinMode: "form" }, "unavailable", { archived: true }],
+      ]) {
+        setIntake(change);
+        if (term) world.db.poke(`admissionRounds/${TERM}`, term);
+        const view = await applyView.loadApplyPage(world.db, applicantOf(who), TERM, INTAKE, NOW);
+        assert.equal(view.state, state, `${what}, ${label}`);
+        const drawn = await applyPage(who);
+        assert.equal(drawn.text, (await applyPage("pat")).text, `${what}, ${label}: as for somebody with no application here`);
+        for (const line of [...NOT_ABOUT_AN_APPLICATION, PLACE_TITLE]) assert.ok(!drawn.text.includes(line), `${what}, ${label}: ${line}`);
+      }
+    }
+    fresh();
+    coraAcceptedAnInvitation();
+    world.db.poke(appPath("cora"), { placeEnded: ENDED });
+    assert.equal(placeCardLib.placeGoneOf(recordOf("cora")), "invitation-accepted");
+    setIntake({ joinMode: "invitation" });
+    assert.equal((await applyPage("cora")).text, (await applyPage("pat")).text, "an accepted invitation ended, on a course joined by invitation");
+  });
+
+  test("on a course taking applications, a place given back or ended reads what it read before, of every kind (stopped: no words of this page are true for them)", async () => {
+    fresh();
+    coraAcceptedAnInvitation();
+    world.db.seed(appPath("bea"), heldPlace("bea"));
+    assert.equal((await w.call("bea", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } })).status, 200);
+    world.db.poke(appPath("amara"), { placeEnded: ENDED });
+    world.db.poke(appPath("cora"), { placeEnded: ENDED });
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    world.db.poke(appPath("ines"), { placeEnded: ENDED });
+    for (const who of ["bea", "amara", "cora", "ines"]) {
+      const drawn = await applyPage(who);
+      assert.ok(drawn.text.includes(applyWords.SENT_ALREADY) && drawn.text.includes(applyWords.WHILE_WE_READ), `${who}: as before`);
+      assert.ok(!drawn.text.includes(PLACE_TITLE), who);
+    }
+  });
+
+  /** Told about their group, as Publish tells a seat: what lets its owner see it, and leave it. */
+  const toldTheirGroup = (uid) => world.db.poke(seatPath(uid), { allocatedEmailAt: at("2027-01-31T18:00:00Z") });
+  /** "Leave the programme" on their programme page: the course's own leave, through its route, as its owner. */
+  async function leavesTheCourse(uid) {
+    const left = await w.call(uid, R.enrol.DELETE, { runId: SPRING }, { body: { confirmName: "AGI Strategy Fellowship", reason: null }, course: true });
+    assert.equal(left.status, 200, `${uid}: ${JSON.stringify(left.body)}`);
+    // The email the leave sends after its answer.
+    for (let i = 0; i < 25; i += 1) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(read(seatPath(uid)).status, "withdrawn", `${uid} has left`);
+  }
+  /** The states of the course that take no applications, and what the page answers somebody with no application in each. */
+  const NOT_TAKING = [
+    ["closed", { applications: "closed" }, "unavailable"],
+    ["by invitation", { joinMode: "invitation", applications: "open" }, "unavailable"],
+    ["a draft", { applications: "draft", joinMode: "form" }, "missing"],
+    ["a closed term", { applications: "open", joinMode: "form" }, "unavailable", { archived: true }],
+  ];
+  /** Each of `people`, in each state of NOT_TAKING in turn (the term is left closed), reads exactly what a stranger reads. */
+  async function readAsNobody(people, label) {
+    for (const [state, change, expected, term] of NOT_TAKING) {
+      setIntake(change);
+      if (term) world.db.poke(`admissionRounds/${TERM}`, term);
+      const nobody = await applyPage("pat");
+      for (const who of people) {
+        const view = await applyView.loadApplyPage(world.db, applicantOf(who), TERM, INTAKE, NOW);
+        assert.equal(view.state, expected, `${who}, ${label}, ${state}`);
+        if (view.state === "unavailable") assert.deepEqual([view.started, view.sent, view.keptBack, view.confirm], [false, false, false, null], `${who}, ${label}, ${state}`);
+        const drawn = await applyPage(who);
+        assert.equal(drawn.text, nobody.text, `${who}, ${label}, ${state}: as for somebody with no application here`);
+        for (const line of [...NOT_ABOUT_AN_APPLICATION, PLACE_TITLE, words.SEE_YOUR_PLACE]) assert.ok(!drawn.text.includes(line), `${who}, ${label}, ${state}: ${line}`);
+      }
+    }
+  }
+
+  test("somebody in a group who leaves through the course's own leave page no longer reads a place, however they held it, though their record at the intake still holds it", async () => {
+    fresh();
+    // Ines is given a place by hand in Group A; Amara accepted an offer and sits in Group A (the seed); Cora accepted an
+    // invitation and sits in Group B, with her row on the run as the hand-over writes it. Each is told their group.
+    assert.equal((await press("tess", { uid: "ines", groupId: GROUP_A, email: false })).status, 200);
+    toldTheirGroup("ines");
+    coraAcceptedAnInvitation();
+    world.db.seed(rowPath("cora"), { runId: SPRING, courseId: "agi-strategy__c0urse01", uid: "cora", displayName: "Cora Hale", status: "accepted", fromForm: { roundId: TERM, programmeId: INTAKE } });
+    world.db.seed(seatPath("cora"), seat("cora", GROUP_B));
+    world.db.poke(`courseGroups/${GROUP_B}`, { memberCount: 1 });
+    const PEOPLE = ["ines", "amara", "cora"];
+    for (const who of PEOPLE) {
+      const view = await applyView.loadApplyPage(world.db, applicantOf(who), TERM, INTAKE, NOW);
+      assert.deepEqual(view, { state: "place", title: PLACE_TITLE, href: OWN }, `${who}, in their group: the place`);
+    }
+    for (const who of PEOPLE) await leavesTheCourse(who);
+    // The leave wrote nothing on their record at the intake: by the record alone each still holds the place it reached.
+    for (const who of PEOPLE) assert.equal(replyRules.holdsAPlace(recordOf(who)), true, `${who}'s record`);
+    assert.deepEqual(PEOPLE.map((who) => placeCardLib.placeReachedOf(recordOf(who))), ["given-by-hand", "offer-accepted", "invitation-accepted"]);
+    // A course taking applications answers as it answers a place given back or ended (stopped: none of its words is true for them).
+    for (const who of PEOPLE) {
+      const drawn = await applyPage(who);
+      assert.ok(drawn.text.includes(applyWords.SENT_ALREADY) && drawn.text.includes(applyWords.WHILE_WE_READ), `${who}: as a place given back or ended`);
+      for (const line of [PLACE_TITLE, words.SEE_YOUR_PLACE]) assert.ok(!drawn.text.includes(line), `${who}: ${line}`);
+    }
+    await readAsNobody(PEOPLE, "left");
+  });
+
+  test("a finished seat ends the place as a seat left does; a place with no seat yet still holds; the one function, by the seat's state", async () => {
+    fresh();
+    // No seat yet: Ines given a place by hand with no group, Bea's accepted offer and Cora's accepted invitation.
+    assert.equal((await press("tess", later("ines"))).status, 200);
+    world.db.seed(appPath("bea"), heldPlace("bea"));
+    coraAcceptedAnInvitation();
+    setIntake({ applications: "closed" });
+    for (const who of ["ines", "bea", "cora"]) {
+      assert.equal(read(seatPath(who)), undefined, `${who} has no seat`);
+      assert.deepEqual(await applyView.loadApplyPage(world.db, applicantOf(who), TERM, INTAKE, NOW), { state: "place", title: PLACE_TITLE, href: OWN }, `${who}, no seat yet`);
+      assert.equal((await applyPage(who)).text.replace(/\s+/g, " ").trim(), `${PLACE_TITLE} ${words.SEE_YOUR_PLACE}`, `${who}, no seat yet`);
+    }
+    // Amara finished the course: her seat holds nothing, as a seat left holds nothing.
+    world.db.poke(seatPath("amara"), { status: "completed" });
+    setIntake({ applications: "open" });
+    const taking = await applyPage("amara");
+    assert.ok(taking.text.includes(applyWords.SENT_ALREADY) && taking.text.includes(applyWords.WHILE_WE_READ), "finished, on a course taking applications");
+    assert.ok(!taking.text.includes(PLACE_TITLE), "finished, on a course taking applications");
+    await readAsNobody(["amara"], "finished");
+    // The one function, for each way of holding a place: no seat or a seat taking part holds it; a seat left, taken off
+    // or finished ends it. An offer not answered yet and an application not decided are neither, whatever their seat.
+    const answered = (answer) => ({ answer, at: NOW, reason: "" });
+    for (const [kind, record] of [
+      ["given-by-hand", { via: "hand", result: PLACE, reply: null, placeEnded: null }],
+      ["offer-accepted", { via: "form", result: PLACE, reply: answered("coming"), placeEnded: null }],
+      ["invitation-accepted", { via: "invitation", result: { ...PLACE, outcome: "invitation" }, reply: answered("accepted"), placeEnded: null }],
+    ]) {
+      for (const onRun of [null, { status: "active", groupId: GROUP_A }, { status: "active", groupId: null }]) {
+        assert.equal(placeCardLib.placeReachedOf(record, onRun), kind, `${kind}, ${onRun?.status ?? "no seat"}`);
+        assert.equal(placeCardLib.placeGoneOf(record, onRun), null, `${kind}, ${onRun?.status ?? "no seat"}`);
+      }
+      for (const status of ["withdrawn", "removed", "completed"]) {
+        assert.equal(placeCardLib.placeReachedOf(record, { status, groupId: GROUP_A }), null, `${kind}, ${status}`);
+        assert.equal(placeCardLib.placeGoneOf(record, { status, groupId: GROUP_A }), kind, `${kind}, ${status}`);
+      }
+    }
+    for (const record of [{ via: "form", result: PLACE, reply: null, placeEnded: null }, { via: "form", result: null, reply: null, placeEnded: null }]) {
+      for (const status of ["active", "withdrawn", "removed", "completed"]) {
+        assert.equal(placeCardLib.placeReachedOf(record, { status, groupId: null }), null, status);
+        assert.equal(placeCardLib.placeGoneOf(record, { status, groupId: null }), null, status);
+      }
+    }
+  });
+
+  test("an applicant not decided yet, a combined form's course, and the one function's answers", async () => {
+    fresh();
+    // Bea sent an application nobody has decided: the card about it, exactly as before.
+    const bea = await applyPage("bea");
+    assert.equal(bea.text.replace(/\s+/g, " ").trim(), `${applyWords.SENT_ALREADY} ${applyWords.WHILE_WE_READ} ${applyWords.SEE_YOUR_APPLICATION}`);
+    // The combined form's course is no per-course intake: this page's reader answers it as no course, as before.
+    assert.equal((await applyView.loadApplyPage(world.db, applicantOf("amara"), ROUND, AGI, NOW)).state, "missing");
+    coraAcceptedAnInvitation();
+    const reached = (uid) => placeCardLib.placeReachedOf(recordOf(uid));
     assert.equal(reached("amara"), "offer-accepted");
     assert.equal(reached("cora"), "invitation-accepted");
     assert.equal(reached("bea"), null, "an application with no place");
-    assert.equal(placeCardLib.applyPageShowsThePlace("offer-accepted"), false);
-    assert.equal(placeCardLib.applyPageShowsThePlace("invitation-accepted"), false);
+    assert.equal(placeCardLib.placeGoneOf(recordOf("bea")), null, "an application not decided is no place gone");
+    assert.equal(placeCardLib.applyPageShowsThePlace("offer-accepted"), true);
+    assert.equal(placeCardLib.applyPageShowsThePlace("invitation-accepted"), true);
     assert.equal(placeCardLib.applyPageShowsThePlace("given-by-hand"), true);
     assert.equal(placeCardLib.applyPageShowsThePlace(null), false);
+    // Gone, by kind; held, or never held this way, is no place gone.
+    const offer = { via: "form", result: PLACE, reply: { answer: "coming", at: NOW, reason: "" }, placeEnded: null };
+    assert.equal(placeCardLib.placeGoneOf(offer), null, "an accepted offer that holds");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, reply: { answer: "cannot", at: NOW, reason: "" } }), "offer-accepted");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, placeEnded: ENDED }), "offer-accepted");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, reply: null }), null, "an offer not answered yet holds");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, result: null, reply: null }), null, "a reversed decision is an application again");
+    assert.equal(placeCardLib.placeGoneOf({ ...offer, result: { ...PLACE, outcome: "not-this-time" }, reply: null }), null, "another outcome is no place");
+    const invitation = { via: "invitation", result: { ...PLACE, outcome: "invitation" }, reply: { answer: "accepted", at: NOW, reason: "" }, placeEnded: null };
+    assert.equal(placeCardLib.placeGoneOf(invitation), null);
+    assert.equal(placeCardLib.placeGoneOf({ ...invitation, placeEnded: ENDED }), "invitation-accepted");
+    assert.equal(placeCardLib.placeGoneOf({ ...invitation, reply: { answer: "declined", at: NOW, reason: "" } }), null, "an invitation said no to held nothing");
     // Given by hand, the place is reached that way whatever else the record says; given back or ended, it is reached by nobody.
     const hand = { via: "hand", result: PLACE, reply: null, placeEnded: null };
     assert.equal(placeCardLib.placeReachedOf(hand), "given-by-hand");
     assert.equal(placeCardLib.placeReachedOf({ ...hand, reply: { answer: "cannot", at: NOW, reason: "" } }), null);
     assert.equal(placeCardLib.placeReachedOf({ ...hand, placeEnded: { at: NOW, byUid: "tess", how: "taken-off" } }), null);
     assert.equal(placeCardLib.placeReachedOf({ via: "form", result: PLACE, reply: null, placeEnded: null }), null, "an offer not answered yet");
-    // The page asks that one function, and nothing else decides it.
+    // The page asks those two functions, of the record and of the caller's own seat on the run, and nothing else decides it.
+    // CHANGED ON PURPOSE: both are asked with the seat, since a seat they left, were taken off or finished holds nothing.
     const viewCode = stripSource(readFileSync(join(ROOT, "src/lib/applications/intakes/apply/view.ts"), "utf8"));
-    assert.match(viewCode, /applyPageShowsThePlace\(placeReachedOf\(state\.application\)\)/);
+    assert.match(viewCode, /applyPageShowsThePlace\(placeReachedOf\(state\.application, seat\)\)/);
+    assert.match(viewCode, /placeGoneOf\(state\.application, seat\) !== null \? null : state\.application/);
+    assert.match(viewCode, /ownSeatOn\(db, reader, ctx\.entry\.runId, user\.uid\)/, "the seat is the caller's own, by the session's uid");
+    // CHANGED ON PURPOSE (the owner's answer of 29 Dec): all three ways show the place.
     const decides = readFileSync(join(ROOT, "src/lib/applications/intakes/apply/placeCard.ts"), "utf8");
-    assert.match(decides, /"given-by-hand": true,\n\s+"offer-accepted": false,\n\s+"invitation-accepted": false,/);
+    assert.match(decides, /"given-by-hand": true,\n\s+"offer-accepted": true,\n\s+"invitation-accepted": true,/);
   });
 
   test("a signed-out visitor and a signed-in stranger read exactly what they read before anybody was given a place", async () => {
@@ -2188,11 +2457,17 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     const before = { out: await applyPage(null), stranger: await applyPage("pat") };
     assert.equal((await press("tess", later("ines"))).status, 200);
     assert.equal((await press("tess", { uid: "cora", groupId: GROUP_B, email: false })).status, 200);
+    // Amara holds an accepted offer before and after; then Bea, offered a place and coming, gives hers back.
+    world.db.seed(appPath("bea"), heldPlace("bea"));
+    const holding = { out: await applyPage(null), stranger: await applyPage("pat") };
+    assert.equal((await w.call("bea", R.reply.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "cannot", reason: "" } })).status, 200);
     const after = { out: await applyPage(null), stranger: await applyPage("pat") };
-    assert.equal(after.out.html, before.out.html, "signed out");
-    assert.equal(after.stranger.html, before.stranger.html, "a signed-in stranger");
+    for (const [now, label] of [[holding, "with places held"], [after, "with a place given back"]]) {
+      assert.equal(now.out.html, before.out.html, `signed out, ${label}`);
+      assert.equal(now.stranger.html, before.stranger.html, `a signed-in stranger, ${label}`);
+    }
     for (const drawn of [after.out, after.stranger]) {
-      for (const line of [PLACE_TITLE, words.SEE_YOUR_PLACE, "Ines", "Cora"]) assert.ok(!drawn.text.includes(line), line);
+      for (const line of [PLACE_TITLE, words.SEE_YOUR_PLACE, "Ines", "Cora", "Amara", "Bea"]) assert.ok(!drawn.text.includes(line), line);
     }
   });
 });

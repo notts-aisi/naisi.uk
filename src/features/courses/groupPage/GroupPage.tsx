@@ -488,7 +488,7 @@ export default function GroupPage({
             ) : (
               <span>{`${W.FACILITATORS}: ${W.NOBODY_YET}`}</span>
             )}
-            <span>{W.groupPeopleWords(view.peopleCount)}</span>
+            <span>{W.groupPeopleWords(view.peopleInGroup)}</span>
           </p>
           )}
         </div>
@@ -620,8 +620,8 @@ export default function GroupPage({
               <dt className={styles.meetsLabel}>{P.PLACES}</dt>
               <dd className={styles.meetsValue}>
                 {live || view.places.inGroup > 0
-                  ? P.placesRowWords(view.places.capacity, view.places.inGroup)
-                  : `${P.placesWords(view.places.capacity)} · ${A.NOBODY_IN_THE_GROUP}`}
+                  ? P.placesRowWords(view.places.capacity, view.places.inGroup, view.places.courseSize)
+                  : `${P.placesWords(view.places.capacity, view.places.courseSize)} · ${A.NOBODY_IN_THE_GROUP}`}
               </dd>
               {live && links.placesPath && (
                 <dd className={styles.meetsAction}>
@@ -779,6 +779,7 @@ export default function GroupPage({
               work={view.work}
               said={new Map(week.people.map((person) => [person.uid, person.said]))}
               facilitatorsApart={view.facilitatorsWithPlaces}
+              countsEveryPlace={view.countsEveryPlace}
               onRemind={(only) => open({ kind: "remind", weekNumber: week.weekNumber, only })}
               readBase={links.coursework ?? null}
               moveBase={links.move ?? null}
@@ -875,7 +876,7 @@ export default function GroupPage({
                   </tbody>
                 </table>
                 {view.facilitatorsWithPlaces.length > 0 && (
-                  <p className={styles.cardLine}>{W.facilitatorsApartLine(view.facilitatorsWithPlaces)}</p>
+                  <p className={styles.cardLine}>{W.facilitatorsApartLine(view.facilitatorsWithPlaces, view.countsEveryPlace)}</p>
                 )}
                 {week.people.some((person) => person.excuse) && <p className={styles.cardLine}>{S.WHAT_YOU_SEE}</p>}
               </section>

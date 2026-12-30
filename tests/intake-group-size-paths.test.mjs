@@ -14,17 +14,20 @@
  *    moves; a warning said that no longer applies moves; two staff into the
  *    last place at once: one moves, the other is asked; as an admin and as
  *    the intake's lead, and every other caller as before. One count for a
- *    group: the count beside the board's sentence is the board's (a
- *    facilitator with no place counted), on the page and in the group line.
+ *    group: the count beside the board's sentence is the board's, the people
+ *    who hold a place in it (a facilitator with no place not counted), on the
+ *    page and in the group line.
  *    On a combined form's run a full group is still refused
  *    (`course-staff-move`).
  * 2. A FACILITATOR: asking somebody to facilitate is refused on an intake
  *    before anything is read, so no ask, and no yes to one, meets a group's
- *    size there. Appointing one by hand into a group the appointment takes
- *    over its size is never refused for it: the board's sentence is asked
- *    (409, nothing written) and the same press saying it was shown goes
- *    through, as an admin and as the lead, whether they hold a place or not;
- *    a track lead, who cannot read the board, is asked nothing; on a
+ *    size there. Appointing one by hand is never refused for a group's size.
+ *    Naming somebody who holds no place in the group, or one placed there
+ *    already, changes no count and asks nothing; only an appointment that
+ *    places somebody (a place on the run, in no group) and takes the group
+ *    over its size asks the board's sentence (409, nothing written), and the
+ *    same press saying it was shown goes through, as an admin and as the
+ *    lead; a track lead, who cannot read the board, is asked nothing; on a
  *    combined form's run a full group is refused as before.
  * 3. A HOLD ENDS WITH AN APPOINTMENT: somebody held back and made a
  *    facilitator of a group that still meets comes off the intake's list in
@@ -37,14 +40,32 @@
  *    Requests page and its counts, reads what an admin reads of it, and
  *    approves, declines, replies and takes it as an admin does; every other
  *    caller is refused as before, the lead of another course included. Full
- *    means what it means on the board, for the member too. On a combined
+ *    means what it means on the board, for the member too: the people who
+ *    hold a place, a facilitator with no place not counted. On a combined
  *    form's run a full group is still left out and only admins decide
  *    (`course-move-request`).
  * 5. WHAT A MEMBER DOES WITH NOBODY'S APPROVAL never takes a full group:
  *    taking a seat and changing session on a course open to sign-ups refuse
  *    a full group on an intake's run too.
  * 6. A COMBINED FORM'S RUN, EXACTLY AS BEFORE: a press naming the board's
- *    warnings is refused whole there, on the move and on an approval.
+ *    warnings is refused whole there, on the move and on an approval; and
+ *    its own count and refusal stand: a facilitator holding no place takes
+ *    none of a group's places, and a group at its places is refused.
+ * 7. ONE COUNT, READ BY EVERYBODY WHO READS A GROUP'S NUMBER: All groups'
+ *    "Full", the run editor's group card, a one-week swap and a seat taken
+ *    by a member, each at the edge, by the people who hold a place in the
+ *    group, the same number the placing board says. ONE SIZE beside it: on an
+ *    intake's run a group with an empty Places has the course's people in a
+ *    group, on All groups, the card and the group's page as on the board; a
+ *    combined form's run keeps its own number and "No limit". On an
+ *    intake's run the group page's header says its Places row's number; on a
+ *    combined form's run it counts the fellows and its line says a
+ *    co-facilitator who holds a place is "counted with the facilitators",
+ *    exactly as before.
+ * 8. PUTTING SOMEBODY BACK: on an intake's run a group at its size asks the
+ *    board's warning and goes on a yes, never refused for size; a track lead
+ *    is asked nothing; a change inside the write is found there; a combined
+ *    form's run refuses a full group exactly as before.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -103,6 +124,15 @@ const visitModel = await loadTs(join("lib", "courses", "visitRequest", "model.ts
 const { default: ChangeGroupForm } = await loadTs(join("features", "courses", "moveRequest", "ChangeGroupForm.tsx"));
 const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts"));
 const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
+const { groupCountOf, groupPlacesOf } = await loadTs(join("lib", "applications", "intakes", "placing", "size.ts"));
+const { intakeGroupSizing } = await loadTs(join("lib", "applications", "intakes", "placing", "intakeRun.ts"));
+const { loadGroupPage } = await loadTs(join("lib", "courses", "groupPage", "load.ts"));
+const placesWords = await loadTs(join("lib", "courses", "placesAndName", "words.ts"));
+const groupPageWords = await loadTs(join("lib", "courses", "groupPage", "words.ts"));
+const { normalizeCourseGroup } = await loadTs(join("lib", "firestore", "courseGroups.ts"));
+const { default: AdminCourseRunPage } = await loadTs(join("app", "(app)", "admin", "courses", "[courseId]", "runs", "[runId]", "page.tsx"));
+const { loadAllGroups } = await loadTs(join("lib", "courses", "allGroups", "load.ts"));
+const { anotherSessionPageFor } = await loadTs(join("lib", "courses", "visitRequest", "own.ts"));
 const R = {
   move: await formRoute("programmes", "[programmeId]", "people", "[uid]", "move"),
   hold: await formRoute("programmes", "[programmeId]", "placing", "hold"),
@@ -115,6 +145,9 @@ const R = {
   reply: await courseRoute("requests", "[requestId]", "move", "reply"),
   take: await courseRoute("requests", "[requestId]", "move", "take"),
   enrol: await courseRoute("runs", "[runId]", "enrol"),
+  allocate: await courseRoute("runs", "[runId]", "allocate"),
+  reinstate: await courseRoute("runs", "[runId]", "enrolments", "[uid]", "reinstate"),
+  places: await formRoute("programmes", "[programmeId]", "groups", "[groupId]", "places"),
 };
 
 // ---------------------------------------------------------------------------
@@ -224,8 +257,8 @@ const drawMove = async (who, uid, to) => {
 };
 const AT_ITS_SIZE = "Group Thu already has 1, the group size for this course.";
 const boardOf = async (who = "tess") => (await loadPlacingBoard(world.db, made.sessionOf(who), TERM, INTAKE, "all", new Date())).view;
-/** Group Mon at its size as the board counts it: Claudia, who facilitates it and holds no place, with Eli and Fay. */
-const MON_AT_ITS_SIZE = "Group Mon already has 3, the group size for this course.";
+/** Group Mon at a size of 2 as the board counts it: Eli and Fay, who hold places in it; Claudia facilitates it holding none, and is not counted. */
+const MON_AT_ITS_SIZE = "Group Mon already has 2, the group size for this course.";
 
 // ---------------------------------------------------------------------------
 // 1. The People tab's move for good
@@ -331,22 +364,47 @@ describe("1. the People tab's move: a group at or over its size is offered, warn
     assert.equal(world.mail.length, 0);
   });
 
-  test("one count for a group: beside the board's sentence the page and the group line count as the board does, a facilitator with no place included", async () => {
+  test("one count for a group: beside the board's sentence the page and the group line count as the board does, the people who hold a place and not a facilitator with none", async () => {
     for (const who of ["zach", "tess"]) {
+      // A group for 3 with Claudia facilitating, holding no place, and Eli and Fay: 2 of 3, room for Hal, nothing asked.
       begin({}, AFTER_BOTH_MET);
       world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+      const roomy = await boardOf();
+      assert.deepEqual([roomy.groups[G.mon].count, roomy.groups[G.mon].size, groupOf(G.mon).memberCount], [2, 3, 2], "the board's count is the run's seats: Claudia is not counted");
+      assert.ok(roomy.groups[G.mon].members.some((member) => member.uid === "claudia" && member.facilitator), "and is still drawn in its card");
+      const withRoom = await drawMove(who, "hal", G.mon);
+      assert.ok(withRoom.includes("Group Mon · Mondays, 10am to 12pm · Room 1 · Claudia · 2 people"), `${who}: ${withRoom}`);
+      assert.ok(!withRoom.includes("already has"), `${who}: no sentence, the group has room`);
+      assert.ok(withRoom.includes("From week 2, Hal is in Group Mon, which then has 3."), `${who}: ${withRoom}`);
+      assert.equal("sizeWarning" in (await preview(who, "hal", G.mon)).body.preview, false, who);
+      // At a size of 2, as the board counts it: the same count beside the board's sentence.
+      world.db.poke(`courseGroups/${G.mon}`, { capacity: 2 });
       const board = await boardOf();
-      assert.deepEqual([board.groups[G.mon].count, board.groups[G.mon].size, groupOf(G.mon).memberCount], [3, 3, 2], "the board counts Claudia; the run's seats do not");
+      assert.deepEqual([board.groups[G.mon].count, board.groups[G.mon].size], [2, 2]);
       const page = await drawMove(who, "hal", G.mon);
-      assert.ok(page.includes(`· 3 people · ${MON_AT_ITS_SIZE}`), `${who}: ${page}`);
-      assert.ok(!page.includes("· 2 people ·"), `${who}: never the run's own count beside it`);
-      assert.ok(page.includes("From week 2, Hal is in Group Mon, which then has 4."), `${who}: ${page}`);
+      assert.ok(page.includes(`· 2 people · ${MON_AT_ITS_SIZE}`), `${who}: ${page}`);
+      assert.ok(!page.includes("· 3 people ·"), `${who}: never a count that takes in Claudia`);
+      assert.ok(page.includes("From week 2, Hal is in Group Mon, which then has 3."), `${who}: ${page}`);
       const shown = await preview(who, "hal", G.mon);
       assert.equal(shown.status, 200, JSON.stringify(shown.body));
       assert.equal(shown.body.preview.sizeWarning, MON_AT_ITS_SIZE, who);
-      assert.equal(shown.body.preview.lines[0].text, "From week 2, Hal is in Group Mon, which then has 4.", who);
+      assert.equal(shown.body.preview.lines[0].text, "From week 2, Hal is in Group Mon, which then has 3.", who);
       assert.equal(MON_AT_ITS_SIZE, placingWords.sizeBar("Group Mon", board.groups[G.mon].count, board.groups[G.mon].size).lead);
     }
+  });
+
+  test("a facilitator of the group who holds a place in another counts there, not here, on the move page as on the board", async () => {
+    begin({}, AFTER_BOTH_MET);
+    // Claudia facilitates Group Mon and holds a place in Group Thu, beside Hal.
+    world.db.seed(`courseEnrolments/${SPRING}__claudia`, seat("claudia", G.thu));
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 2, memberCount: 2 });
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    const board = await boardOf();
+    assert.deepEqual([board.groups[G.mon].count, board.groups[G.thu].count], [2, 2], "Eli and Fay in Group Mon; Hal and Claudia in Group Thu");
+    const page = await drawMove("tess", "eli", G.thu);
+    assert.ok(page.includes("Group Thu · Thursdays, 2pm to 4pm · Room 2 · 2 people · Group Thu already has 2, the group size for this course."), page);
+    const back = await drawMove("tess", "hal", G.mon);
+    assert.ok(back.includes("· 2 people") && !back.includes("Group Mon already has"), `Group Mon has room by its people: ${back}`);
   });
 
   test("every other caller and refusal is as it was: a reviewer, the other intake's lead, a facilitator, the track lead, a member, nobody, a view-as session", async () => {
@@ -386,25 +444,35 @@ describe("2. asking somebody to facilitate never reaches a group's size on an in
   });
 });
 
-describe("2b. appointing a facilitator by hand on an intake's run: asked the board's size warning, never refused for it", () => {
+describe("2b. appointing a facilitator by hand on an intake's run: asked the board's size warning only when it places somebody, never refused for it", () => {
   const appoint = (who, groupId, uids, extra = {}, options = {}) => call(who, R.facilitators.POST, { groupId }, { body: { uids, ...extra }, course: true, ...options });
   const facilitatorsOf = (groupId) => groupOf(groupId).facilitatorUids;
 
-  test("one who holds no place, into a group the appointment takes over its size: asked, nothing written; the same press saying so goes through", async () => {
+  test("one who holds no place, named to a group at its size: nothing asked, nothing refused, and the count is as it was", async () => {
     for (const who of ["zach", "tess"]) {
       begin();
       const board = await boardOf();
       assert.deepEqual([board.groups[G.thu].count, board.groups[G.thu].size], [1, 1], "Group Thu is at its size");
-      const before = everything();
-      const asked = await appoint(who, G.thu, ["claudia"]);
-      assert.deepEqual([asked.status, asked.body], [409, { error: AT_ITS_SIZE, warnings: ["size"] }], who);
-      assert.equal(everything(), before, `${who}: nothing written`);
-      assert.equal(world.mail.length, 0, who);
-      const yes = await appoint(who, G.thu, ["claudia"], { warningsSeen: ["size"] });
-      assert.equal(yes.status, 200, `${who}: ${JSON.stringify(yes.body)}`);
+      const saved = await appoint(who, G.thu, ["claudia"]);
+      assert.equal(saved.status, 200, `${who}: ${JSON.stringify(saved.body)}`);
+      assert.equal("placed" in saved.body, false, `${who}: nobody placed`);
       assert.deepEqual(facilitatorsOf(G.thu), ["claudia"], who);
+      assert.equal(groupOf(G.thu).memberCount, 1, `${who}: no place made`);
+      const after = await boardOf();
+      assert.deepEqual([after.groups[G.thu].count, after.groups[G.thu].countLine], [1, "1 of 1"], `${who}: Claudia is drawn and not counted`);
+      assert.deepEqual(after.groups[G.thu].members.map((member) => [member.uid, member.facilitator]), [["claudia", true], ["hal", false]], `${who}: drawn once each, facilitators first`);
       assert.equal(world.mail.length, 0, `${who}: an appointment by hand emails nobody`);
     }
+  });
+
+  test("one placed in the group already, named its facilitator at its size: nothing asked, counted once, drawn once", async () => {
+    begin();
+    const saved = await appoint("tess", G.thu, ["hal"]);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal("placed" in saved.body, false, "nobody placed: Hal sits there already");
+    const board = await boardOf();
+    assert.deepEqual([board.groups[G.thu].count, board.groups[G.thu].countLine], [1, "1 of 1"]);
+    assert.deepEqual(board.groups[G.thu].members.map((member) => [member.uid, member.facilitator]), [["hal", true]], "a co-facilitator who holds a place, drawn once, as a facilitator");
   });
 
   test("one who holds a place and sits in no group: asked, then placed in it over its places, never told the group is full", async () => {
@@ -423,51 +491,64 @@ describe("2b. appointing a facilitator by hand on an intake's run: asked the boa
     }
   });
 
-  test("with room, or a warning said that no longer applies, nothing is asked; a swap that adds nobody to the count asks nothing", async () => {
+  test("with room, or a warning said that no longer applies, nothing is asked of one the appointment places; a swap that adds nobody to the count asks nothing", async () => {
+    // Ada holds a place and sits in no group: the appointment places her in Group Thu, which has room.
+    for (const extra of [{}, { warningsSeen: ["size"] }]) {
+      begin();
+      world.db.poke(`courseGroups/${G.thu}`, { capacity: 5 });
+      const saved = await appoint("tess", G.thu, ["ada"], extra);
+      assert.equal(saved.status, 200, `${JSON.stringify(extra)}: ${JSON.stringify(saved.body)}`);
+      assert.deepEqual(saved.body.placed, ["Ada Finch"], JSON.stringify(extra));
+      assert.equal(seatOf("ada").groupId, G.thu, JSON.stringify(extra));
+      assert.equal(groupOf(G.thu).memberCount, 2, JSON.stringify(extra));
+    }
+    // Group Mon at its size (Eli and Fay in its two places): putting Nadia in Claudia's place places nobody, so asks nothing.
     begin();
-    world.db.poke(`courseGroups/${G.thu}`, { capacity: 5 });
-    const roomy = await appoint("tess", G.thu, ["claudia"]);
-    assert.equal(roomy.status, 200, JSON.stringify(roomy.body));
-    begin();
-    world.db.poke(`courseGroups/${G.thu}`, { capacity: 5 });
-    const said = await appoint("tess", G.thu, ["claudia"], { warningsSeen: ["size"] });
-    assert.equal(said.status, 200, JSON.stringify(said.body));
-    // Group Mon at its size, with Claudia: putting Nadia in Claudia's place leaves the board's count as it was.
-    begin();
-    world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 2 });
     const swap = await appoint("tess", G.mon, ["nadia"]);
     assert.equal(swap.status, 200, JSON.stringify(swap.body));
     assert.deepEqual(facilitatorsOf(G.mon), ["nadia"]);
   });
 
-  test("the sentence is the board's own for the group as the appointment leaves it", async () => {
+  test("the sentence is the board's own for the group as the appointment's placements leave it", async () => {
     begin();
     const board = await boardOf();
     const thu = board.groups[G.thu];
-    assert.equal(appointmentSizeWords(board, thu, [], ["claudia"]), thu.sizeBar.lead, "one added to a group at its size: the column's own bar");
-    assert.equal(appointmentSizeWords(board, thu, [], ["claudia", "yusuf"]), "Group Thu already has 2, over its size of 1.", "the last of two");
-    assert.equal(appointmentSizeWords(board, { ...thu, size: 3 }, [], ["claudia", "yusuf"]), null, "within its size");
-    assert.equal(appointmentSizeWords(board, thu, [], ["hal"]), null, "somebody the column lists already adds nobody");
+    assert.equal(appointmentSizeWords(thu, 1), thu.sizeBar.lead, "one placed in a group at its size: the column's own bar");
+    assert.equal(appointmentSizeWords(thu, 2), "Group Thu already has 2, over its size of 1.", "the last of two");
+    assert.equal(appointmentSizeWords({ ...thu, size: 3 }, 2), null, "within its size");
+    assert.equal(appointmentSizeWords(thu, 0), null, "naming facilitators places nobody, so asks nothing");
   });
 
   test("a change inside the appointment's own transaction is found there and asked about, nothing written", async () => {
     begin();
     world.db.poke(`courseGroups/${G.thu}`, { capacity: 2 });
-    // Somebody seats Ada in Group Thu's last place just as Claudia is appointed.
+    // Ben holds a place and sits in no group: the appointment places Ben in Group Thu, which has room as the board is read.
+    // Somebody seats Ada in Group Thu's last place just as Ben is appointed.
     world.db.beforeCommit = () => {
       world.db.seed(`courseEnrolments/${SPRING}__ada`, seat("ada", G.thu));
       world.db.poke(`courseGroups/${G.thu}`, { memberCount: 2 });
     };
-    const asked = await appoint("tess", G.thu, ["claudia"]);
+    const asked = await appoint("tess", G.thu, ["ben"]);
     assert.deepEqual([asked.status, asked.body], [409, { error: "Group Thu already has 2, the group size for this course.", warnings: ["size"] }]);
     assert.deepEqual(facilitatorsOf(G.thu), [], "nothing written");
+    assert.equal(seatOf("ben"), undefined, "Ben is not placed");
   });
 
-  test("a run's track lead, who cannot read the board, is asked nothing and refused nothing for size", async () => {
+  test("a run's track lead, who cannot read the board, is asked nothing and refused nothing for size, placing somebody over it", async () => {
     begin();
-    const saved = await appoint("yusuf", G.thu, ["claudia"]);
+    // Ben holds a learner's place in no group, and no row on the run's list the form wrote, so the track lead may appoint him.
+    world.db.seed(`courseEnrolments/${SPRING}__ben`, seat("ben", ""));
+    const batch = world.db.batch();
+    batch.delete(world.db.collection("courseApplications").doc(`${SPRING}__ben`));
+    await batch.commit();
+    assert.deepEqual([groupOf(G.thu).memberCount, groupOf(G.thu).capacity], [1, 1], "Group Thu is at its size");
+    const saved = await appoint("yusuf", G.thu, ["ben"]);
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    assert.deepEqual(facilitatorsOf(G.thu), ["claudia"]);
+    assert.deepEqual(saved.body.placed, ["Ben Holt"]);
+    assert.deepEqual(facilitatorsOf(G.thu), ["ben"]);
+    assert.equal(seatOf("ben").groupId, G.thu);
+    assert.equal(groupOf(G.thu).memberCount, 2, "over its places, with no question");
   });
 
   test("a list that is not one is refused before anything is written; everybody refused before is refused the same", async () => {
@@ -603,16 +684,35 @@ describe("4. a member's own request to change group for good, on an intake's run
     assert.deepEqual(page.form.choices.map((choice) => [choice.groupId, "full" in choice, choice.detail]), [[G.thu, false, "Jubilee · Room 2 · 2 places left"]]);
   });
 
-  test("full means what it means on the board: a facilitator with no place counts, so a group the approval would warn about never offers room", async () => {
+  test("full means what it means on the board: the people who hold a place, a facilitator with no place not counted", async () => {
     begin();
     const board = await boardOf();
-    assert.deepEqual([board.groups[G.mon].count, board.groups[G.mon].size], [3, 4], "Claudia, Eli and Fay, of 4");
+    assert.deepEqual([board.groups[G.mon].count, board.groups[G.mon].size], [2, 4], "Eli and Fay, of 4; Claudia facilitates it holding no place");
     const roomy = await pageFor("hal");
-    assert.deepEqual(roomy.form.choices.map((choice) => [choice.groupId, "full" in choice, choice.detail]), [[G.mon, false, "Jubilee · Room 1 · Claudia · 1 place left"]], "the board's places left, never the run's seats' 2");
+    assert.deepEqual(roomy.form.choices.map((choice) => [choice.groupId, "full" in choice, choice.detail]), [[G.mon, false, "Jubilee · Room 1 · Claudia · 2 places left"]], "the board's places left");
+    // A group for 3 with a facilitator who holds no place and two people: one place left, not full.
     world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    const one = await pageFor("hal");
+    assert.deepEqual(one.form.choices.map((choice) => [choice.groupId, "full" in choice, choice.detail]), [[G.mon, false, "Jubilee · Room 1 · Claudia · 1 place left"]]);
+    assert.equal(one.form.legend, requestWords.GROUPS_WITH_A_PLACE);
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 2 });
     const full = await pageFor("hal");
     assert.deepEqual(full.form.choices.map((choice) => [choice.groupId, choice.full === true, choice.detail]), [[G.mon, true, "Jubilee · Room 1 · Claudia"]]);
     assert.equal(full.form.legend, requestWords.MOVE_TO);
+    const drawn = text(renderToStaticMarkup(createElement(ChangeGroupForm, { runId: SPRING, form: full.form })));
+    assert.ok(drawn.includes("Full") && drawn.includes("Tick it and we’ll ask"), drawn);
+  });
+
+  test("a facilitator of a group who holds a place in another counts there for the member too, never here", async () => {
+    begin();
+    // Claudia facilitates Group Mon and holds a place in Group Thu, beside Hal.
+    world.db.seed(`courseEnrolments/${SPRING}__claudia`, seat("claudia", G.thu));
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 2, memberCount: 2 });
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    const board = await boardOf();
+    assert.deepEqual([board.groups[G.mon].count, board.groups[G.thu].count], [2, 2]);
+    const fromMon = await pageFor("eli");
+    assert.deepEqual(fromMon.form.choices.map((choice) => [choice.groupId, choice.full === true]), [[G.thu, true]], "Group Thu full with Hal and Claudia");
   });
 
   test("the admin's approval is asked the board's sentence, writes nothing, and moves on yes", async () => {
@@ -639,13 +739,13 @@ describe("4. a member's own request to change group for good, on an intake's run
 
   test("the request's page counts the group as the board does, beside the board's sentence", async () => {
     begin({}, AFTER_BOTH_MET);
-    world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 2 });
     assert.equal((await ask("hal", G.mon)).status, 200);
     const [id] = requestIds();
     const page = await loadMoveRequestPage(world.db, made.sessionOf("tess"), id, new Date(), boardSizesOf);
     assert.equal(page.view.approving.preview.sizeWarning, MON_AT_ITS_SIZE);
-    assert.equal(page.view.approving.preview.lines[0].text, "From week 2, Hal is in Group Mon, which then has 4.");
-    assert.ok(page.view.asksFor.detail.endsWith("Full"), `no place left by the board's count, never the run's "1 place left": ${page.view.asksFor.detail}`);
+    assert.equal(page.view.approving.preview.lines[0].text, "From week 2, Hal is in Group Mon, which then has 3.");
+    assert.ok(page.view.asksFor.detail.endsWith("Full"), `no place left by the board's count: ${page.view.asksFor.detail}`);
   });
 
   test("the course's lead finds it where they work, reads exactly what an admin reads, and approves it on a yes", async () => {
@@ -793,6 +893,24 @@ describe("6. a combined form's run answers exactly as before, the board's warnin
   });
 });
 
+describe("6b. a combined form's run keeps its own count and its own refusal", () => {
+  const onAutumn = (uid) => world.db.seed(`courseApplications/${RUN.agi}__${uid}`, { ...row(uid), runId: RUN.agi, fromForm: { roundId: ROUND, programmeId: AGI } });
+  const allocateOn = (placements) => call("zach", R.allocate.POST, { runId: RUN.agi }, { body: { placements }, course: true });
+
+  test("Claudia facilitates Group Monday holding no place: its one place goes to the first person, and the second is refused as full, as before", async () => {
+    begin();
+    onAutumn("ada");
+    onAutumn("ben");
+    world.db.poke(`courseGroups/${GROUP.monday}`, { capacity: 1, memberCount: 0 });
+    assert.deepEqual(groupOf(GROUP.monday).facilitatorUids, ["claudia"]);
+    const first = await allocateOn([{ uid: "ada", groupId: GROUP.monday }]);
+    assert.deepEqual([first.status, first.body.placed, first.body.rejected], [200, 1, []], JSON.stringify(first.body));
+    const second = await allocateOn([{ uid: "ben", groupId: GROUP.monday }]);
+    assert.deepEqual([second.status, second.body.placed, second.body.rejected], [200, 0, [{ uid: "ben", reason: "group-full" }]], JSON.stringify(second.body));
+    assert.equal(groupOf(GROUP.monday).memberCount, 1);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 5. With nobody's approval, never a full group
 // ---------------------------------------------------------------------------
@@ -817,5 +935,302 @@ describe("5. what a member does with nobody's approval never takes a full group,
     const changed = await call("eli", R.enrol.PATCH, { runId: SPRING }, { body: { groupId: G.thu }, course: true });
     assert.deepEqual([changed.status, changed.body.error], [409, "Group Thu is full. Pick another session, or email the team and we'll let you know if a place opens up."]);
     assert.equal(everything(), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. One count, read by everybody who reads a group's number
+// ---------------------------------------------------------------------------
+
+describe("7. one count for a group: the people who hold a place in it, wherever its number is read", () => {
+  const runOf = () => normalizeCourseRun(SPRING, read(`courseRuns/${SPRING}`));
+  const allGroupsRow = async (who, groupId) => (await loadAllGroups(world.db, { run: runOf(), viewer: made.sessionOf(who), now: new Date() })).rows.find((row) => row.id === groupId);
+
+  test("All groups: a group for 3 with a facilitator holding no place and two people is not Full; a third makes it Full; the board says the same number", async () => {
+    for (const who of ["zach", "tess"]) {
+      begin();
+      world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+      const before = await allGroupsRow(who, G.mon);
+      assert.equal(before.people, "2 of 3", `${who}: Claudia facilitates it holding no place`);
+      assert.equal(before.facilitators, "Claudia Reyes", `${who}: and is named on the row`);
+      assert.equal((await boardOf()).groups[G.mon].count, 2, who);
+      world.db.seed(`courseEnrolments/${SPRING}__ada`, seat("ada", G.mon));
+      world.db.poke(`courseGroups/${G.mon}`, { memberCount: 3 });
+      const after = await allGroupsRow(who, G.mon);
+      assert.equal(after.people, "3 of 3 · Full", who);
+      assert.deepEqual([(await boardOf()).groups[G.mon].count, (await boardOf()).groups[G.mon].countLine], [3, "3 of 3"], who);
+    }
+  });
+
+  test("the run editor's group card says the board's number: the people who hold a place, never a facilitator with none", async () => {
+    begin();
+    const card = readFileSync(join(SRC, "features", "courses", "GroupEditor.tsx"), "utf8");
+    assert.match(card, /const placed = groupCountOf\(\{ memberCount: group\.memberCount \}\);/, "the card asks the one count");
+    assert.match(card, /\{placed\}\s*\{size !== null \? `\/\$\{size\}` : ""\} placed/, "and prints it as \"N/M placed\", M the group's size (section 7b)");
+    const equal = async (label) => {
+      const board = await boardOf();
+      for (const id of [G.mon, G.thu]) assert.equal(groupCountOf({ memberCount: groupOf(id).memberCount }), board.groups[id].count, `${label}: ${id}`);
+    };
+    await equal("as seeded: Claudia facilitates Group Mon holding no place");
+    // Claudia named on Group Thu too, still holding no place: neither number moves.
+    world.db.poke(`courseGroups/${G.thu}`, { facilitatorUids: ["claudia"] });
+    await equal("a facilitator of both groups with no place");
+    // Ada placed in Group Mon through the board's own route; Claudia, who holds a place in neither, named on both.
+    const placed = await call("tess", R.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "ada", groupId: G.mon }] }, course: true });
+    assert.deepEqual([placed.status, placed.body.placed], [200, 1], JSON.stringify(placed.body));
+    await equal("a third person placed");
+    // Hal, who sits in Group Thu, named its facilitator: counted once.
+    world.db.poke(`courseGroups/${G.thu}`, { facilitatorUids: ["claudia", "hal"] });
+    await equal("a co-facilitator who holds a place");
+  });
+
+  test("a one-week swap, which needs nobody's approval, offers a group for 3 with a facilitator holding no place and two people, and not one at 2", async () => {
+    begin({}, AFTER_BOTH_MET);
+    const formOf = async () =>
+      anotherSessionPageFor(world.db, { user: made.sessionOf("hal"), run: runOf(), enrolment: normalizeCourseEnrolment(`${SPRING}__hal`, seatOf("hal")), now: new Date(), viewingAs: true });
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    const roomy = await formOf();
+    assert.ok(roomy?.form, JSON.stringify(roomy));
+    const mon = roomy.form.choices.find((choice) => choice.groupId === G.mon);
+    assert.equal(mon.full, false, JSON.stringify(mon));
+    assert.ok(mon.detail.includes("1 place left"), mon.detail);
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 2 });
+    const full = (await formOf()).form.choices.find((choice) => choice.groupId === G.mon);
+    assert.equal(full.full, true, "full by the people who hold a place, and not choosable");
+  });
+
+  test("taking a seat by oneself: a facilitator with no place takes none of a group's places", async () => {
+    begin();
+    world.db.poke(`courseRuns/${SPRING}`, { enrolMode: "open", applicationsOpenAt: null, applicationsCloseAt: null });
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 3 });
+    const taken = await call("ada", R.enrol.POST, { runId: SPRING }, { body: { groupId: G.mon }, course: true });
+    assert.equal(taken.status, 200, JSON.stringify(taken.body));
+    assert.equal(seatOf("ada").groupId, G.mon);
+    assert.equal(groupOf(G.mon).memberCount, 3);
+    assert.equal((await boardOf()).groups[G.mon].count, 3, "the board's number is the same");
+    const refused = await call("ben", R.enrol.POST, { runId: SPRING }, { body: { groupId: G.mon }, course: true });
+    assert.deepEqual([refused.status, refused.body.error], [409, "Group Mon is full. Pick another session, or email the team and we'll let you know if a place opens up."]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7b. One size beside the one count
+// ---------------------------------------------------------------------------
+
+describe("7b. a group's size beside its count: on an intake's run an empty Places is the course's people in a group, everywhere the number is read", () => {
+  const runOf = (runId = SPRING) => normalizeCourseRun(runId, read(`courseRuns/${runId}`));
+  const allGroupsRow = async (groupId, runId = SPRING) =>
+    (await loadAllGroups(world.db, { run: runOf(runId), viewer: made.sessionOf("zach"), now: new Date() })).rows.find((row) => row.id === groupId);
+  const pageOf = (groupId, viewer = "admin", viewerUid = "zach", runId = SPRING) =>
+    loadGroupPage(world.db, { run: runOf(runId), group: normalizeCourseGroup(groupId, groupOf(groupId)), viewer, viewerUid, now: new Date() });
+  /** Group Mon with no number of its own, on a course whose people in a group is 3. */
+  const emptyPlaces = (peoplePerGroup = 3) => {
+    begin();
+    world.db.poke(settingsPath(INTAKE), { peoplePerGroup });
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: null });
+  };
+
+  test("All groups: 2 of 3, then 3 of 3 · Full, the board's own numbers; with the course's people in a group unset, 15", async () => {
+    emptyPlaces();
+    assert.equal((await allGroupsRow(G.mon)).people, "2 of 3", "Claudia facilitates it holding no place");
+    assert.equal((await boardOf()).groups[G.mon].countLine, "2 of 3");
+    world.db.seed(`courseEnrolments/${SPRING}__ada`, seat("ada", G.mon));
+    world.db.poke(`courseGroups/${G.mon}`, { memberCount: 3 });
+    assert.equal((await allGroupsRow(G.mon)).people, "3 of 3 · Full");
+    const board = await boardOf();
+    assert.deepEqual([board.groups[G.mon].countLine, board.groups[G.mon].left], ["3 of 3", "0 places left"]);
+    world.db.poke(settingsPath(INTAKE), { peoplePerGroup: null });
+    assert.equal((await allGroupsRow(G.mon)).people, "3 of 15");
+    assert.equal((await boardOf()).groups[G.mon].countLine, "3 of 15");
+  });
+
+  test("a combined form's run: All groups as today, a facilitator holding no place not counted, and a group with no number of its own reads its count alone", async () => {
+    begin();
+    // Group Monday on Autumn's run: Claudia facilitates it holding no place; 8 places.
+    assert.equal((await allGroupsRow(GROUP.monday, RUN.agi)).people, "0 of 8");
+    world.db.seed(`courseEnrolments/${RUN.agi}__ada`, { ...seat("ada", GROUP.monday), runId: RUN.agi });
+    world.db.poke(`courseGroups/${GROUP.monday}`, { memberCount: 1 });
+    assert.equal((await allGroupsRow(GROUP.monday, RUN.agi)).people, "1 of 8");
+    world.db.poke(`courseGroups/${GROUP.monday}`, { capacity: null });
+    assert.equal((await allGroupsRow(GROUP.monday, RUN.agi)).people, "1", "no limit there, as before");
+    assert.equal(await intakeGroupSizing(world.db, RUN.agi), null, "no intake names Autumn's run");
+  });
+
+  test("the run editor's card: its page hands the intake's people in a group to the card, so N/M placed is the board's; nothing on a combined form's run", async () => {
+    emptyPlaces();
+    world.user = made.sessionOf("zach");
+    const element = await AdminCourseRunPage({ params: Promise.resolve({ courseId: "c", runId: SPRING }) });
+    assert.deepEqual(element.props.groupSizing, { peoplePerGroup: 3 });
+    const board = await boardOf();
+    for (const id of [G.mon, G.thu]) {
+      const group = normalizeCourseGroup(id, groupOf(id));
+      assert.deepEqual(
+        [groupCountOf({ memberCount: group.memberCount }), groupPlacesOf(group, element.props.groupSizing)],
+        [board.groups[id].count, board.groups[id].size],
+        `${id}: the card's N/M is the board's`,
+      );
+    }
+    const autumn = await AdminCourseRunPage({ params: Promise.resolve({ courseId: "c", runId: RUN.agi }) });
+    assert.equal(autumn.props.groupSizing, null);
+    const card = readFileSync(join(SRC, "features", "courses", "GroupEditor.tsx"), "utf8");
+    assert.match(card, /const size = groupPlacesOf\(group, groupSizing\);/);
+    assert.match(card, /\{placed\}\s*\{size !== null \? `\/\$\{size\}` : ""\} placed/, "N/M placed, M the board's size");
+    assert.match(card, /placesWords\(group\.capacity, courseGroupSizeOf\(groupSizing\)\)/, "its Places in words never says no limit on an intake's run");
+  });
+
+  test("the group's page: an empty Places reads the course's size, never no limit, and its header says its Places row's number", async () => {
+    emptyPlaces();
+    const page = await pageOf(G.mon);
+    assert.deepEqual([page.places.capacity, page.places.courseSize, page.places.inGroup, page.peopleInGroup], [null, 3, 2, 2]);
+    assert.equal(placesWords.placesRowWords(page.places.capacity, page.places.inGroup, page.places.courseSize), "3 places, the group size for this course · 2 in the group");
+    assert.equal(
+      placesWords.placesHint("Group Mon", page.places, page.places.noLimitAllowed, page.places.courseSize),
+      "Leave it empty for the group size for this course, 3. Group Mon has 2 people in it, so it can’t be fewer than 2.",
+    );
+    assert.equal(placesWords.placesWords(4, 3), "4 places", "a number of its own is said as it is");
+    // Hal, who sits in Group Thu, named its facilitator: counted in the header as on its Places row, listed with the facilitators.
+    world.db.poke(`courseGroups/${G.thu}`, { facilitatorUids: ["hal"] });
+    const thu = await pageOf(G.thu);
+    assert.deepEqual([thu.countsEveryPlace, thu.peopleInGroup, thu.places.inGroup, thu.peopleCount], [true, 1, 1, 0], "the header and the Places row say 1; the week's table lists nobody but its facilitator");
+    assert.deepEqual([thu.facilitatorNames, thu.facilitatorsWithPlaces], [["Hal Rook"], ["Hal"]], "listed in the header, and named as the page names people");
+    assert.equal(groupPageWords.facilitatorsApartLine(thu.facilitatorsWithPlaces, thu.countsEveryPlace), "Hal holds a place too, and is listed with the facilitators.");
+    assert.equal(groupPageWords.groupPeopleWords(thu.peopleInGroup), "1 person");
+    // Hal's account no longer approved: the header still counts the place, lists no facilitator, and the line names nobody it does not list.
+    world.db.poke("users/hal", { role: "rejected" });
+    const lapsed = await pageOf(G.thu);
+    assert.deepEqual([lapsed.peopleInGroup, lapsed.facilitatorNames, lapsed.facilitatorsWithPlaces], [1, [], []]);
+  });
+
+  test("a combined form's group page reads exactly as before: a co-facilitator who holds a place is left out of the header's count and counted with the facilitators", async () => {
+    begin();
+    // Group Monday on Autumn's run: Claudia facilitates it holding no place; Ada and Eli placed in it, and Hal placed in it and named its facilitator too.
+    for (const uid of ["ada", "eli", "hal"]) world.db.seed(`courseEnrolments/${RUN.agi}__${uid}`, { ...seat(uid, GROUP.monday), runId: RUN.agi });
+    world.db.poke(`courseGroups/${GROUP.monday}`, { facilitatorUids: ["claudia", "hal"], memberCount: 3 });
+    const page = await pageOf(GROUP.monday, "admin", "zach", RUN.agi);
+    assert.deepEqual(
+      [page.countsEveryPlace, page.places.courseSize, page.places.inGroup, page.peopleCount, page.peopleInGroup],
+      [false, null, 3, 2, 2],
+      "its Places row counts Hal's place, and its header the fellows, as before",
+    );
+    assert.equal(groupPageWords.groupPeopleWords(page.peopleInGroup), "2 people");
+    assert.deepEqual(page.facilitatorsWithPlaces, ["Hal"]);
+    assert.equal(groupPageWords.facilitatorsApartLine(page.facilitatorsWithPlaces, page.countsEveryPlace), "Hal holds a place too, and is counted with the facilitators.");
+    assert.equal(groupPageWords.facilitatorsApartLine(["Claudia", "Hal"], false), "Claudia and Hal hold places too, and are counted with the facilitators.");
+    // Hal's account no longer approved: named in the line there all the same, as before.
+    world.db.poke("users/hal", { role: "rejected" });
+    assert.deepEqual((await pageOf(GROUP.monday, "admin", "zach", RUN.agi)).facilitatorsWithPlaces, ["Hal"]);
+  });
+
+  test("emptying a group's Places on an intake's run says it takes the course's size, in the sentence and in History; a combined form's says no limit, as before", async () => {
+    emptyPlaces();
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 4 });
+    const emptied = await call("tess", R.places.PUT, { roundId: TERM, programmeId: INTAKE, groupId: G.mon }, { body: { places: null } });
+    assert.equal(emptied.status, 200, JSON.stringify(emptied.body));
+    assert.equal(emptied.body.message, "Group Mon now takes the group size for this course. Nobody was emailed.");
+    assert.equal(groupOf(G.mon).capacity, null);
+    const history = world.db.paths().filter((path) => path.startsWith("courseAudit/")).map((path) => JSON.stringify(read(path)));
+    assert.ok(history.some((row) => row.includes("Changed the places from 4 to the group size for this course.")), history.join("\n"));
+    assert.equal(placesWords.placesSavedWords("Group B", null), "Group B now has no limit. Nobody was emailed.");
+    assert.equal(placesWords.placesHistoryWords(8, null), "Changed the places from 8 to no limit.");
+    assert.equal(placesWords.placesHint("Group B", { inGroup: 0, heldSeats: 0 }), "Leave it empty for no limit.");
+    assert.equal(placesWords.placesWords(null), "No limit");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. Putting somebody back
+// ---------------------------------------------------------------------------
+
+describe("8. putting somebody back in the group they left: on an intake's run asked the board's size warning, never refused for it", () => {
+  const putBack = (who, uid, body, runId = SPRING) => call(who, R.reinstate.POST, { runId, uid }, { body, course: true });
+  /** Ada signed up by herself into Group Thu and gave it up; Group Thu holds Hal, at its size of 1. */
+  const leftThu = () => {
+    begin();
+    world.db.seed(`courseEnrolments/${SPRING}__ada`, seat("ada", G.thu, { status: "withdrawn", selfEnrolled: true }));
+  };
+
+  test("at its size, asked the board's sentence, nothing written; the same press saying it was shown puts her back over its places, as the admin and as the lead", async () => {
+    for (const who of ["zach", "tess"]) {
+      leftThu();
+      const before = everything();
+      const asked = await putBack(who, "ada");
+      assert.deepEqual([asked.status, asked.body], [409, { error: AT_ITS_SIZE, warnings: ["size"] }], who);
+      assert.equal(everything(), before, `${who}: nothing written`);
+      const yes = await putBack(who, "ada", { warningsSeen: ["size"] });
+      assert.equal(yes.status, 200, `${who}: ${JSON.stringify(yes.body)}`);
+      assert.deepEqual([seatOf("ada").status, seatOf("ada").groupId, groupOf(G.thu).memberCount], ["active", G.thu, 2], who);
+      assert.equal(world.mail.length, 0, `${who}: putting somebody back emails nobody`);
+    }
+  });
+
+  test("with room nothing is asked; a list that is not one is refused before anything is written", async () => {
+    leftThu();
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 3 });
+    const before = everything();
+    const bad = await putBack("tess", "ada", { warningsSeen: "size" });
+    assert.equal(bad.status, 400, JSON.stringify(bad.body));
+    assert.equal(everything(), before);
+    const saved = await putBack("tess", "ada");
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(seatOf("ada").status, "active");
+  });
+
+  test("a run's track lead, who cannot read the board, is asked nothing and refused nothing for size", async () => {
+    begin();
+    // Ben signed up by himself (no row on the run's list) into Group Thu and gave it up.
+    world.db.seed(`courseEnrolments/${SPRING}__ben`, seat("ben", G.thu, { status: "withdrawn", selfEnrolled: true }));
+    const batch = world.db.batch();
+    batch.delete(world.db.collection("courseApplications").doc(`${SPRING}__ben`));
+    await batch.commit();
+    const saved = await putBack("yusuf", "ben");
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual([seatOf("ben").status, groupOf(G.thu).memberCount], ["active", 2], "over its places, with no question");
+  });
+
+  test("a change inside the write is found there and asked about, nothing written", async () => {
+    leftThu();
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 2 });
+    // Somebody seats Ben in Group Thu's last place just as Ada is put back.
+    world.db.beforeCommit = () => {
+      world.db.seed(`courseEnrolments/${SPRING}__ben`, seat("ben", G.thu));
+      world.db.poke(`courseGroups/${G.thu}`, { memberCount: 2 });
+    };
+    const asked = await putBack("tess", "ada");
+    assert.deepEqual([asked.status, asked.body], [409, { error: "Group Thu already has 2, the group size for this course.", warnings: ["size"] }]);
+    assert.equal(seatOf("ada").status, "withdrawn", "nothing written");
+  });
+
+  test("a combined form's run refuses a full group exactly as before, a warning said or not", async () => {
+    begin();
+    world.db.seed(`courseEnrolments/${RUN.agi}__ada`, { ...seat("ada", GROUP.monday, { status: "withdrawn", selfEnrolled: true }), runId: RUN.agi });
+    world.db.poke(`courseGroups/${GROUP.monday}`, { capacity: 1, memberCount: 1 });
+    const before = everything();
+    for (const body of [undefined, { warningsSeen: ["size"] }, { warningsSeen: "anything" }]) {
+      const refused = await putBack("zach", "ada", body, RUN.agi);
+      assert.deepEqual(
+        [refused.status, refused.body.error],
+        [409, "Monday evening is full. Pick another session, or email the team and we'll let you know if a place opens up."],
+        JSON.stringify(body),
+      );
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("the terms that say which intake names the run cannot be read: the route's own sentence, nothing written, on either kind of run", async (t) => {
+    t.mock.method(console, "error", () => {});
+    for (const runId of [SPRING, RUN.agi]) {
+      leftThu();
+      world.db.seed(`courseEnrolments/${RUN.agi}__ada`, { ...seat("ada", GROUP.monday, { status: "withdrawn", selfEnrolled: true }), runId: RUN.agi });
+      const before = everything();
+      const collection = world.db.collection.bind(world.db);
+      const broken = t.mock.method(world.db, "collection", (path) => {
+        if (path === "admissionRounds") throw new Error("the terms could not be read");
+        return collection(path);
+      });
+      const failed = await putBack("zach", "ada", { warningsSeen: ["size"] }, runId);
+      broken.mock.restore();
+      assert.deepEqual([failed.status, failed.body], [500, { error: "Couldn't put them back on the course." }], runId);
+      assert.equal(everything(), before, `${runId}: nothing written`);
+    }
   });
 });

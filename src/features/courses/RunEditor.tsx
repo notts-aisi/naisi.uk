@@ -124,6 +124,12 @@ type Props = {
    */
   namedByIntake?: boolean;
   /**
+   * On a run an intake names, that intake's people in a group, read by the
+   * page on the server, so each group card's "N/M placed" reads a group's
+   * size as the placing board does (`groupPlacesOf`); null on every other run.
+   */
+  groupSizing?: { peoplePerGroup: number | null } | null;
+  /**
    * Somebody has ticked or written anything on this run (a `courseProgress`
    * or `courseExerciseResponses` row with its id), counted by the page on the
    * server: copying weeks in with Replace is then refused, and the page says
@@ -280,6 +286,7 @@ export default function RunEditor({
   groupsGoneOut = false,
   groupPagesAt = null,
   programmeName = null,
+  groupSizing = null,
   peopleStarted = false,
   namedByIntake = false,
 }: Props) {
@@ -504,6 +511,7 @@ export default function RunEditor({
     runId,
     groupsGoneOut,
     groupPagesAt,
+    groupSizing,
     runAction,
     groups,
     groupsLoading,
@@ -1696,6 +1704,8 @@ type GroupsAndRolesProps = {
   runId: string;
   groupsGoneOut: boolean;
   groupPagesAt: { roundId: string; programmeId: string } | null;
+  /** On a run an intake names, the intake's people in a group; null on every other run. */
+  groupSizing: { peoplePerGroup: number | null } | null;
   runAction: ToastRun;
   groups: CourseGroupDoc[];
   groupsLoading: boolean;
@@ -1729,6 +1739,7 @@ function GroupsAndRoles({
   runId,
   groupsGoneOut,
   groupPagesAt,
+  groupSizing,
   runAction,
   groups,
   groupsLoading,
@@ -1825,6 +1836,7 @@ function GroupsAndRoles({
               group={group}
               goneOut={groupsGoneOut}
               groupPageHref={groupPagesAt ? groupPagePath(groupPagesAt.roundId, groupPagesAt.programmeId, group.id) : null}
+              groupSizing={groupSizing}
               members={members ?? []}
               enrolMode={run.enrolMode}
               runAction={runAction}

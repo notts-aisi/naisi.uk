@@ -271,7 +271,7 @@ describe("2. a group's places", () => {
     world.db.poke(`courseGroups/${B}`, { capacity: 1 });
     // The page's row and the panel's hint read true.
     const view = await read();
-    assert.deepEqual(view.places, { capacity: 1, inGroup: 4, heldSeats: 0, noLimitAllowed: true });
+    assert.deepEqual(view.places, { capacity: 1, inGroup: 4, heldSeats: 0, noLimitAllowed: true, courseSize: null });
     assert.equal(P.placesRowWords(view.places.capacity, view.places.inGroup), "1 place · 4 in the group");
     assert.equal(P.placesHint("Group B", view.places), "Leave it empty for no limit. Group B has 4 people in it, so it can’t be fewer than 4.");
     // A save that leaves the number as it is is refused too, and so is anything below four.
@@ -289,7 +289,7 @@ describe("2. a group's places", () => {
   test("a freed place offered in the group and not answered holds a seat; one declined, or withdrawn, does not", async () => {
     world.db.seed(applicationPath("wen"), offeredOn(B));
     const view = await read();
-    assert.deepEqual(view.places, { capacity: 8, inGroup: 4, heldSeats: 1, noLimitAllowed: true });
+    assert.deepEqual(view.places, { capacity: 8, inGroup: 4, heldSeats: 1, noLimitAllowed: true, courseSize: null });
     assert.equal(
       P.placesHint("Group B", view.places, view.places.noLimitAllowed),
       "Leave it empty for no limit. Group B has 4 people in it and 1 freed place offered or accepted, so it can’t be fewer than 5.",

@@ -30,15 +30,23 @@ export const PLACES = "Places";
 export const NAME = "Name";
 export const RENAME = "Rename";
 
-/** "8 places", "1 place", "No limit": a group's own limit, alone. */
-export function placesWords(capacity: number | null): string {
-  if (capacity === null) return "No limit";
-  return capacity === 1 ? "1 place" : `${capacity} places`;
+/** "8 places", "1 place". */
+const placeCountWords = (places: number) => (places === 1 ? "1 place" : `${places} places`);
+
+/**
+ * "8 places", "1 place", "No limit": a group's own limit, alone. On a run an
+ * intake names (`courseSize`, the size a group with no number of its own has
+ * there, as the placing board reads it), an empty one is that size, never no
+ * limit: "15 places, the group size for this course".
+ */
+export function placesWords(capacity: number | null, courseSize: number | null = null): string {
+  if (capacity !== null) return placeCountWords(capacity);
+  return courseSize === null ? "No limit" : `${placeCountWords(courseSize)}, the group size for this course`;
 }
 
-/** "8 places · 6 in the group", "No limit · 6 in the group", "1 place · 12 in the group". */
-export function placesRowWords(capacity: number | null, inGroup: number): string {
-  return `${placesWords(capacity)} · ${inGroup} in the group`;
+/** "8 places · 6 in the group", "No limit · 6 in the group", "1 place · 12 in the group", "15 places, the group size for this course · 6 in the group". */
+export function placesRowWords(capacity: number | null, inGroup: number, courseSize: number | null = null): string {
+  return `${placesWords(capacity, courseSize)} · ${inGroup} in the group`;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,11 +88,14 @@ function holdsWords(floor: PlacesFloor): string {
 /**
  * The field's hint: "Leave it empty for no limit. Group C has 6 people in it,
  * so it can’t be fewer than 6." The first sentence only where no limit is
- * allowed (never on an open-enrolment run); the second only when something
- * holds a seat. "" with neither.
+ * allowed (never on an open-enrolment run), and on a run an intake names
+ * (`courseSize`) what empty means there: "Leave it empty for the group size
+ * for this course, 15."; the second only when something holds a seat. "" with
+ * neither.
  */
-export function placesHint(groupName: string, floor: PlacesFloor, noLimitAllowed = true): string {
-  const parts = noLimitAllowed ? ["Leave it empty for no limit."] : [];
+export function placesHint(groupName: string, floor: PlacesFloor, noLimitAllowed = true, courseSize: number | null = null): string {
+  const empty = courseSize === null ? "Leave it empty for no limit." : `Leave it empty for the group size for this course, ${courseSize}.`;
+  const parts = noLimitAllowed ? [empty] : [];
   if (floorOf(floor) > 0) parts.push(`${groupName} has ${holdsWords(floor)}, so it can’t be fewer than ${floorOf(floor)}.`);
   return parts.join(" ");
 }
@@ -113,16 +124,23 @@ export function belowFloorWords(groupName: string, floor: PlacesFloor): string {
   return floor.heldSeats === 0 ? `${said} Move somebody out first, or set ${least} or more.` : said;
 }
 
-/** "Group C now takes 10. Nobody was emailed." */
-export function placesSavedWords(groupName: string, capacity: number | null): string {
-  return capacity === null
-    ? `${groupName} now has no limit. Nobody was emailed.`
-    : `${groupName} now takes ${capacity}. Nobody was emailed.`;
+/**
+ * "Group C now takes 10. Nobody was emailed." Emptied, "Group C now has no
+ * limit." or, on a run an intake names (`onIntake`), "Group C now takes the
+ * group size for this course."
+ */
+export function placesSavedWords(groupName: string, capacity: number | null, onIntake = false): string {
+  if (capacity !== null) return `${groupName} now takes ${capacity}. Nobody was emailed.`;
+  return onIntake ? `${groupName} now takes the group size for this course. Nobody was emailed.` : `${groupName} now has no limit. Nobody was emailed.`;
 }
 
-/** The History line, beside who changed it: "Changed the places from 8 to 10." */
-export function placesHistoryWords(before: number | null, after: number | null): string {
-  const said = (capacity: number | null) => (capacity === null ? "no limit" : String(capacity));
+/**
+ * The History line, beside who changed it: "Changed the places from 8 to
+ * 10." An empty number is "no limit", or on a run an intake names
+ * (`onIntake`) "the group size for this course".
+ */
+export function placesHistoryWords(before: number | null, after: number | null, onIntake = false): string {
+  const said = (capacity: number | null) => (capacity !== null ? String(capacity) : onIntake ? "the group size for this course" : "no limit");
   return `Changed the places from ${said(before)} to ${said(after)}.`;
 }
 

@@ -2,7 +2,8 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { listTermsForHub } from "@/lib/applications/handover/run";
 import { namingProgrammeIn } from "@/lib/courses/programmeLead";
-import { isPerCourseReading } from "../normalise";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "../collections";
+import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
 
 /**
  * IS THIS COURSE RUN THE ONE AN INTAKE OF A PER-COURSE TERM NAMES? Asked by
@@ -30,4 +31,19 @@ export async function intakeNamingRun(db: Firestore, runId: string): Promise<{ t
 /** Whether an intake of a per-course term names this run (`intakeNamingRun`). */
 export async function runNamedByIntake(db: Firestore, runId: string): Promise<boolean> {
   return (await intakeNamingRun(db, runId)) !== null;
+}
+
+/**
+ * WHAT A GROUP'S SIZE IS READ FROM ON A RUN AN INTAKE NAMES: that intake's
+ * people in a group (`peoplePerGroup`, which `groupSizeOf` reads for a group
+ * with no number of its own), for a page beside the placing board to set a
+ * group's count against the board's size (`groupPlacesOf` in `./size.ts`).
+ * Null on a run no intake names, where a group's own places are its size
+ * exactly as before. One read of the intake's settings, by id, for the page.
+ */
+export async function intakeGroupSizing(db: Firestore, runId: string): Promise<{ peoplePerGroup: number | null } | null> {
+  const intake = await intakeNamingRun(db, runId);
+  if (!intake) return null;
+  const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(intake.termId, intake.intakeId)).get();
+  return { peoplePerGroup: normaliseIntakeSettings(snap.id, snap.exists ? snap.data() : {}).peoplePerGroup };
 }

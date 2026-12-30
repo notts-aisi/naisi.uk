@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { isId } from "@/lib/applications/normalise";
 import { parsePlacesBody, setGroupPlaces } from "@/lib/courses/placesAndName/set";
 import { PLACES_REFUSAL } from "@/lib/courses/placesAndName/words";
@@ -12,7 +13,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * A GROUP'S PLACES, from its page under the programme: `{ places }`, a whole
  * number, or null for no limit. The group's own limit (`capacity`): people
  * are placed up to it and the group shows Full when it is reached. What the
- * programme's public page says about places is Settings', never this.
+ * programme's public page says about places is Settings', never this. On an
+ * intake of a per-course term, null is no limit nowhere: a group with no
+ * number of its own has the intake's people in a group as its size, as the
+ * placing board reads it, and what the press says and its History row name
+ * it "the group size for this course".
  *
  * WHO MAY is the programme's lead or an admin, decided from the term once a
  * valid body has arrived and before the run is read (`loadHubProgrammeRun`, the
@@ -77,7 +82,8 @@ export async function PUT(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: view.blank === "run-gone" ? PLACES_REFUSAL.runGone : PLACES_REFUSAL.noRun }, { status: 409 });
   }
 
-  const result = await setGroupPlaces(db, view.run.id, groupId, parsed.value, user);
+  // An intake's run: an empty number is the course's group size there, and the sentence and History say so.
+  const result = await setGroupPlaces(db, view.run.id, groupId, parsed.value, user, isPerCourseReading(outcome.form));
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
 
   const answer: GroupPlacesAnswer = {

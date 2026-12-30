@@ -122,8 +122,8 @@ export type MoveFacts = {
 
 /**
  * One group as the intake's placing board counts it, on a run an intake
- * names (`./size.ts`, from one read of the board): its count (everybody its
- * column lists, facilitators first, each once), its size, and the board's
+ * names (`./size.ts`, from one read of the board): its count (`groupCountOf`,
+ * the people who hold a place in it, each once), its size, and the board's
  * own sentence for it when it is at or over that size.
  */
 export type BoardGroupSize = { count: number; size: number; sentence: string | null };

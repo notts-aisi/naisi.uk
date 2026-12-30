@@ -16,6 +16,11 @@ import {
 import { courseApplicationId, normalizeCourseApplication, rowIsServedTo } from "@/lib/firestore/courseApplications";
 import { courseRunChannel, normalizeCourseRun } from "@/lib/firestore/courses";
 import { subscribe } from "@/lib/firestore/subscriptions";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import type { PlacingWarningKind } from "@/lib/applications/intakes/placing/model";
+import { parseWarningsSeen } from "@/lib/applications/intakes/placing/warningsAgain";
+import { SIZE_WARNING, appointmentSizeWords, boardForAppointment, stillAsAppointed, type AppointmentChecked } from "@/lib/courses/staffMove/size";
+import { MOVE_REFUSAL } from "@/lib/courses/staffMove/words";
 
 /**
  * Put a member who left an open-enrolment run back on it: their `withdrawn`
@@ -57,10 +62,26 @@ import { subscribe } from "@/lib/firestore/subscriptions";
  *    who left their session). Moving them somewhere else afterwards is the
  *    member's own "change session", or the allocation board's job.
  *
- * CAPACITY IS HARD. Somebody else may well have taken the seat in the
- * meantime, and quietly putting a 13th person in a room of 12 is how a
- * register hits `ATTENDANCE_LIMITS.maxRecords` and fails a bulk mark for the
- * whole group. The refusal names the group and is a sentence.
+ * CAPACITY IS HARD on a run no intake names. Somebody else may well have
+ * taken the seat in the meantime, and quietly putting a 13th person in a room
+ * of 12 is how a register hits `ATTENDANCE_LIMITS.maxRecords` and fails a bulk
+ * mark for the whole group. The refusal names the group and is a sentence.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES (`intakeNamingRun`) a group's
+ * places are no wall, as on its placing board: putting somebody back is never
+ * refused for them. Instead, for the board's readers (an admin or the
+ * intake's lead), the board's size warning is asked of the group, as the
+ * board counts it (the people who hold a place in it, `groupCountOf`), when
+ * putting them back takes it over its size: a press that does not say it was
+ * shown (`warningsSeen: ["size"]` in the body) writes nothing and is answered
+ * 409 `{ error, warnings: ["size"] }`, the sentence being the question, and
+ * the same press saying so goes through. The board's count is read first
+ * (`boardForAppointment`, `src/lib/courses/staffMove/size.ts`), and the
+ * transaction finds the group unchanged since (`stillAsAppointed`) or reads
+ * the board again, three times at most, then "Something changed while you
+ * were looking.". A run's track lead, who cannot read the board, is asked
+ * nothing, as the allocate route answers them. On any other run the body is
+ * not read, and everything is as before.
  *
  * NO AUDIT ROW, deliberately, and for the reason the enrol route gives for
  * joining: `CourseAuditKind` has no member for reinstatement, and inventing a
@@ -80,7 +101,13 @@ class ReinstateError extends Error {
   }
 }
 
-export async function POST(_req: Request, ctx: Ctx) {
+/** How many times the size question is asked again before the press is out of date. */
+const ASKED_AT_MOST = 3;
+
+/** What one transaction did: put them back (or found them back already), found the group changed, or asks the size. */
+type Tried = { kind: "done" } | { kind: "again" } | { kind: "ask"; sentence: string };
+
+export async function POST(req: Request, ctx: Ctx) {
   const blocked = await assertNotImpersonating();
   if (blocked) return blocked;
 
@@ -131,14 +158,38 @@ export async function POST(_req: Request, ctx: Ctx) {
     );
   }
 
+  // On a run an intake names, the size warning the press says it was shown (see the note at the top).
+  // Whether one does is read from every term: a read that fails is answered as the put-back's own failure.
+  let intake: Awaited<ReturnType<typeof intakeNamingRun>>;
+  try {
+    intake = await intakeNamingRun(db, runId);
+  } catch (err) {
+    console.error("[courses reinstate] reading which intake names the run failed", runId, uid, err);
+    return NextResponse.json({ error: "Couldn't put them back on the course." }, { status: 500 });
+  }
+  let seen: readonly PlacingWarningKind[] = [];
+  if (intake) {
+    let body: unknown = null;
+    try {
+      body = await req.json();
+    } catch {
+      body = null;
+    }
+    const said = parseWarningsSeen(body);
+    if (!said.ok) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    seen = said.seen ?? [];
+  }
+
   const enrolmentRef = db
     .collection("courseEnrolments")
     .doc(courseEnrolmentId(runId, uid));
 
   let groupId: string | null = null;
 
-  try {
-    await db.runTransaction(async (tx) => {
+  // `checked` is the board's count and size of the group the place goes back to, on a run an
+  // intake names, for the board's readers; null when nothing is asked.
+  const putBack = (checked: AppointmentChecked | null): Promise<Tried> =>
+    db.runTransaction(async (tx): Promise<Tried> => {
       const snap = await tx.get(enrolmentRef);
       if (!snap.exists) throw new ReinstateError("Enrolment not found", 404);
       const row = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
@@ -151,7 +202,7 @@ export async function POST(_req: Request, ctx: Ctx) {
 
       // Idempotent: a double-clicked button is not an error, and must not
       // spend a second seat.
-      if (row.status === "active") return;
+      if (row.status === "active") return { kind: "done" };
 
       if (row.status !== "withdrawn") {
         throw new ReinstateError(
@@ -194,15 +245,26 @@ export async function POST(_req: Request, ctx: Ctx) {
         );
       }
 
-      // Read INSIDE the transaction, like the enrol route's own capacity
-      // check, so two people being put back into the last seat at once cannot
-      // both get it.
-      const full = groupFullError({
-        name: group.name,
-        capacity: group.capacity,
-        memberCount: group.memberCount,
-      });
-      if (full) throw new ReinstateError(full, 409);
+      if (intake === null) {
+        // Read INSIDE the transaction, like the enrol route's own capacity
+        // check, so two people being put back into the last seat at once cannot
+        // both get it.
+        const full = groupFullError({
+          name: group.name,
+          capacity: group.capacity,
+          memberCount: group.memberCount,
+        });
+        if (full) throw new ReinstateError(full, 409);
+      } else if (checked !== null) {
+        // An intake's run: never refused for size. The group the board's count was read beside,
+        // as this transaction reads it: changed, read the board again; else the board's size
+        // warning for one more place, unless the press said it was shown (see the note at the top).
+        if (checked.groupId !== group.id || !stillAsAppointed(checked, group)) return { kind: "again" };
+        if (!seen.includes(SIZE_WARNING)) {
+          const sentence = appointmentSizeWords(checked, 1);
+          if (sentence !== null) return { kind: "ask", sentence };
+        }
+      }
 
       groupId = row.groupId;
 
@@ -235,7 +297,26 @@ export async function POST(_req: Request, ctx: Ctx) {
         enrolledCount: FieldValue.increment(1),
         updatedAt: FieldValue.serverTimestamp(),
       });
+      return { kind: "done" };
     });
+
+  try {
+    for (let round = 1; ; round += 1) {
+      let checked: AppointmentChecked | null = null;
+      if (intake) {
+        if (round > ASKED_AT_MOST) return NextResponse.json({ error: MOVE_REFUSAL.changed }, { status: 409 });
+        // The group the place goes back to, read first so the board's count of it can be.
+        const before = await enrolmentRef.get();
+        const back = before.exists ? normalizeCourseEnrolment(before.id, before.data() ?? {}).groupId : null;
+        if (back) {
+          const board = await boardForAppointment(db, actor, intake, runId, back, new Date());
+          if (board.kind === "board") checked = board.checked;
+        }
+      }
+      const tried = await putBack(checked);
+      if (tried.kind === "ask") return NextResponse.json({ error: tried.sentence, warnings: [SIZE_WARNING] }, { status: 409 });
+      if (tried.kind === "done") break;
+    }
   } catch (err) {
     if (err instanceof ReinstateError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

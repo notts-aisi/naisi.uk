@@ -1,17 +1,20 @@
-import { own } from "../../keys";
+import { isId, own } from "../../keys";
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { formatRoundDeadline } from "@/lib/admissions/window";
 import { questionSegments } from "@/lib/answers/questionMaths";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
+import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
+import { isIdPart } from "../collections";
 import type { FormQuestion, FormSet } from "../formModel";
-import { loadApplyContext, readerOf, type ApplyContext } from "./context";
+import { loadApplyContext, readerOf, type ApplyContext, type Reader } from "./context";
+import type { PlacingSeat } from "./placing";
 import type { AnswerValue } from "./model";
 import type { ApplyProps, QuestionProps, RankItemProps, SectionProps } from "./props";
 import { applySections, askedQuestions, computeProgress } from "./progress";
 import { confirmTargetOf, type ConfirmTarget } from "./confirmTarget";
 import { addedSubject } from "../byHand/words";
-import { applyPageShowsThePlace, placeReachedOf } from "./placeCard";
+import { applyPageShowsThePlace, placeGoneOf, placeReachedOf } from "./placeCard";
 import { keptBackFor, needsRanking, rankedIntakes, rankingCovers, readAccount, readOwnState, type Applicant, type OwnState } from "./store";
 import { termRefusesWrites } from "../writable";
 import { intakeTaking, type WhyNot } from "./window";
@@ -66,6 +69,21 @@ export type ApplyPage =
   | { state: "form"; props: ApplyProps };
 
 /**
+ * The caller's OWN learner's seat on the run the intake names, as placing reads it, or null: no run, no seat, or a
+ * seat that is not their learner's. One document, at the id made from the run and the session's uid, read only to say
+ * whether it still holds their place (`./placeCard.ts`): its status is kept and nothing else of it, so nothing of it,
+ * its group included, reaches the page.
+ */
+async function ownSeatOn(db: Firestore, reader: Reader, runId: string | null, uid: string): Promise<PlacingSeat | null> {
+  if (!runId || !isId(runId) || !isIdPart(uid)) return null;
+  const snap = await reader.doc(db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)));
+  if (!snap.exists) return null;
+  const found = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
+  if (found.uid !== uid || found.runId !== runId || found.role !== "learner") return null;
+  return { status: found.status, groupId: null };
+}
+
+/**
  * The page for a SIGNED-IN, not view-as, not rejected caller. The caller's
  * records are read after the intake's own state, and only when there is a form
  * to draw or a place to point them at.
@@ -75,21 +93,28 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
   const loaded = await loadApplyContext(db, reader, termId, intakeId, now);
   if (!loaded.ok) return { state: "missing" };
   const { context: ctx } = loaded;
-  const [state, account] = await Promise.all([readOwnState(db, reader, ctx, user.uid), readAccount(reader, db, user.uid)]);
+  const [state, account, seat] = await Promise.all([
+    readOwnState(db, reader, ctx, user.uid),
+    readAccount(reader, db, user.uid),
+    ownSeatOn(db, reader, ctx.entry.runId, user.uid),
+  ]);
   const taking = intakeTaking(ctx.view, now);
   const applyPath = `/apply/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
-  // A place the page shows them, whatever the course takes now: the one decision is `applyPageShowsThePlace`.
-  if (state.application && applyPageShowsThePlace(placeReachedOf(state.application))) {
+  // A place the page shows them, whatever the course takes now: the one decision is `applyPageShowsThePlace`, of their
+  // record and of their own seat on the run, since a seat they left, were taken off or finished holds nothing.
+  if (state.application && applyPageShowsThePlace(placeReachedOf(state.application, seat))) {
     return {
       state: "place",
       title: `${addedSubject(ctx.entry.name, ctx.term.round.label)}.`,
       href: `/applications/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`,
     };
   }
-  // A place given by hand is no application. Once it is given back or ended, a course that is a draft or takes no
-  // applications now answers as for somebody with no application here. A course taking applications answers as it
-  // did: the form drawn for somebody with none would refuse their first save, since their record is at its address.
-  const application = state.application?.via === "hand" ? null : state.application;
+  // A place that no longer holds (`placeGoneOf`: given by hand, an offer or an accepted invitation, given back, ended,
+  // or left with the seat that held it) is no application waiting to be read. A course that is a draft or takes no
+  // applications now answers it as it answers somebody with no application here, which is true for them. A course
+  // taking applications answers as it did: the form drawn for somebody with none would refuse their first save, since
+  // their record is at its address, and none of the page's other words is true for them.
+  const application = state.application && placeGoneOf(state.application, seat) !== null ? null : state.application;
   // An intake that was never switched on is not named to somebody with no application to it.
   if (ctx.entry.applications === "draft" && !application) return { state: "missing" };
   // One rule for a term that takes nothing: archived, or being destroyed.

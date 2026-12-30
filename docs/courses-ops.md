@@ -2281,10 +2281,15 @@ Arrange and told at Publish.
 On a run an intake of a per-course term names, a group's places are no wall,
 as on its placing board: a group at or over its size is offered and never
 refused, its choice and the move's group line count its people as the board
-counts them (every facilitator and every seat, each once, the one count on
-the page), and the board's own sentence for it sits over the button; a press
+counts them (the people who hold a place in it, each once: a facilitator
+counts only by holding a place there; `groupCountOf`, the one count on the
+page), and the board's own sentence for it sits over the button; a press
 that did not see it is asked it (409, nothing written) and the same press
-with the yes moves (`src/lib/courses/staffMove/size.ts`).
+with the yes moves (`src/lib/courses/staffMove/size.ts`). Putting somebody
+who left back in the group they left (`POST .../enrolments/[uid]/reinstate`)
+is the same there: never refused for the group's size, it asks the board's
+sentence when it takes the group over, and goes on a yes; a run's track lead
+is asked nothing. On any other run a full group refuses it, as before.
 
 **The week is the server's** (`src/lib/courses/staffMove/week.ts`): a move
 takes effect from the week of the old group's next session still to come
@@ -3562,7 +3567,7 @@ capacity less its people now), full ones left out, each with the one-week
 form's "Why:" line from the times the person gave (`whyOfferedFor`, by the
 group's usual weekly slot), never read in a view-as session. On a run an
 intake names, a full group is offered too, as the placing board counts it
-(every facilitator and every seat, each once, against the group's size), with
+(the people who hold a place in it, against the group's size), with
 the pill "Full" and "Tick it and we’ll ask" under its line, and the list is
 called "Move to"; its places left are the board's too. The week is never asked:
 the staff move's rule decides it at the approval, and the request's page shows
@@ -4028,10 +4033,11 @@ appointment, by an answer or by hand, asks where the person sits first
   except on a run an intake of a per-course term names, where a group's
   places are no wall, as on its placing board: by hand, an admin or the
   intake's lead is asked the board's size warning instead when the
-  appointment adds somebody to a group that then goes over its size (the
-  board counts every facilitator, a place or not), and the same press with
-  the yes goes through (`askAppointmentSize`,
-  `src/lib/courses/staffMove/size.ts`); a track lead, who cannot read the
+  appointment places somebody in a group that then goes over its size, and
+  the same press with the yes goes through (`appointmentSizeWords`,
+  `src/lib/courses/staffMove/size.ts`). The board counts the people who hold
+  a place in a group, so naming a facilitator who holds no place in it, or
+  one placed in it already, asks nothing; a track lead, who cannot read the
   board, is asked nothing;
 - holding no place on the run: a facilitator's row, as before.
 
@@ -6298,7 +6304,14 @@ The code is `src/lib/courses/sessionChange/` and one route,
   tomorrow included: its real time, moved, online or cancelled in the group
   page's words, this week's room where it is not the regular one, and the
   group's own week when it is running behind ("Week 4, Tue 1 Dec, 6pm ·
-  moved"). Its "Add a group" opens Times' own, and is offered only once
+  moved"). Its People column is the people who hold a place in the group
+  (`groupCountOf`) against its places ("7 of 8", "8 of 8 · Full"): on a run an
+  intake of a per-course term names, its places are read as the placing board
+  reads them (`groupPlacesOf`: a group with no number of its own has the
+  intake's people in a group, else 15), so it says Full exactly when the board
+  says the group is at its size; on any other run, the group's own number, and
+  a group with none reads its count alone. The run editor's group card says
+  the same ("7/8 placed"). Its "Add a group" opens Times' own, and is offered only once
   decisions have gone out, as Times draws one only then. For an intake of a
   per-course term, which has no decision day and whose Times view does not
   open, the same dialog is drawn on All groups itself as soon as the intake's
@@ -6570,7 +6583,20 @@ spaces folded) writes nothing and closes the panel with nothing said
 - **Places** (`PUT .../programmes/[programmeId]/groups/[groupId]/places`,
   `{ places }`, a whole number or null for no limit) is the group's own limit
   (`capacity`): people are placed up to it and the group shows Full when it is
-  reached. What the programme's public page says about places is Settings',
+  reached. On a run an intake of a per-course term names, null is no limit
+  nowhere: such a group has the intake's people in a group as its size, as the
+  placing board reads it, and the page says so ("15 places, the group size for
+  this course · 6 in the group", and the hint "Leave it empty for the group
+  size for this course, 15."); emptying it says "Group C now takes the group
+  size for this course. Nobody was emailed." and History "Changed the places
+  from 8 to the group size for this course.". On such a run the page's
+  header ("6 people") is the Places row's own number for the page's staff:
+  everybody who holds a place in the group, a facilitator who holds one among
+  them, who is listed with the facilitators ("Rahul holds a place too, and is
+  listed with the facilitators."), a facilitator the header no longer lists
+  not named there. On any other run the header counts the group's people less
+  its facilitators, and the line says "counted with the facilitators", both
+  exactly as before. What the programme's public page says about places is Settings',
   under Dates and places, and is never copied onto a group. The number passes
   Times' rule (`placesProblem`: at least one, then `groupCapacityError`, at most
   40 and none left out on an open-enrolment run, whose hint then does not

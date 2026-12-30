@@ -250,6 +250,19 @@ const READERS = {
       "told them about stops the page naming a day they will be placed by; a seat nobody has told stops no day line " +
       "and names no group to the person, though it still holds a place, as on the Everybody list",
   },
+  // ADDED (December 2026): the course's apply page asks the caller's own seat whether it still holds their place.
+  "lib/applications/intakes/apply/view.ts": {
+    kind: "writer",
+    proof: [
+      'const snap = await reader.doc(db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)));',
+      "return { status: found.status, groupId: null };",
+    ],
+    why:
+      "the course's apply page for a signed-in person: their own learner's seat on the intake's run, read by their uid " +
+      "and never shown, keeping its status alone and no group. A seat they left, were taken off or finished, told or " +
+      "not, ends the place their record holds, so the page stops saying they have one; it writes nothing and shows " +
+      "nobody a placement or a group",
+  },
   "lib/courses/weekOne/door.ts": {
     kind: "told",
     asks: 1,
@@ -814,7 +827,7 @@ const READERS = {
   },
   "lib/courses/placesAndName/set.ts": {
     kind: "writer",
-    proof: ['const placesQuery = db.collection("courseEnrolments").where("runId", "==", runId);', "inGroup: placesInGroup({ group, places: enrolments }).length,"],
+    proof: ['const placesQuery = db.collection("courseEnrolments").where("runId", "==", runId);', "inGroup: groupCountOf({ holders: placesInGroup({ group, places: enrolments }).map((place) => place.uid) }),"],
     why:
       "what changing a group's places reads: every place on the run, told or not, because an untold seat still " +
       "holds a place in the group (the Groups tab and the archive check count it too), so the places can't go below " +

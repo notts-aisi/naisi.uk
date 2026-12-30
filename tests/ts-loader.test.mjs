@@ -1679,6 +1679,10 @@ const USERS = new Map([
     "intake-decide-screens.test.mjs",
     "it renders the Ready to send screen and the decide panel's slot; only `server-only`, the link and the style sheets are stubbed",
   ],
+  [
+    "intake-group-count.test.mjs",
+    "it loads the placing board's pure model, its size and count, its words and the rings' model, to read a group's count at every edge; only `server-only` is stubbed",
+  ],
   // ADDED (December 2026): chasing an offer nobody has answered.
   [
     "intake-offer-chase.test.mjs",

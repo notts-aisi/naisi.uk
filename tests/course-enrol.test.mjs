@@ -852,7 +852,7 @@ test("SOURCE: reinstating exists, and is the repair the copy promises", () => {
   assert.match(REINSTATE_ROUTE, /memberCount: FieldValue\.increment\(1\)/);
   assert.match(REINSTATE_ROUTE, /enrolledCount: FieldValue\.increment\(1\)/);
   // Idempotent: a double-clicked button must not spend a second seat.
-  assert.match(REINSTATE_ROUTE, /if \(row\.status === "active"\) return;/);
+  assert.match(REINSTATE_ROUTE, /if \(row\.status === "active"\) return \{ kind: "done" \};/);
 });
 
 test("SOURCE: the drop-out no longer points at the allocation board", () => {

@@ -143,9 +143,26 @@ export type GroupPageView = {
   /** The group's facilitators by name, and by first name for a week's "with Rahul". */
   facilitatorNames: string[];
   facilitatorFirstNames: string[];
-  /** The group's fellows, never its facilitators. */
+  /** The group's fellows, never its facilitators: what the week's table lists, and whether it has anybody to list. */
   peopleCount: number;
-  /** Facilitators who also hold a place in the group: named apart, never counted. */
+  /**
+   * The header's "{n} people". Where `countsEveryPlace`, everybody who holds a
+   * place in the group (`groupCountOf`), a facilitator who holds one among
+   * them: the Places row's own number. Everywhere else, the fellows
+   * (`peopleCount`), exactly as before.
+   */
+  peopleInGroup: number;
+  /**
+   * The header counts everybody who holds a place: on a run an intake names,
+   * for the page's staff (`places.courseSize` is set). Then the line under the
+   * list says a facilitator who holds a place is listed with the facilitators,
+   * and names only those the header lists (`facilitatorNames`). False on every
+   * other run, where the header counts the fellows and the line says "counted
+   * with the facilitators", both exactly as before; and on a facilitator's
+   * page, which reads no settings and draws neither.
+   */
+  countsEveryPlace: boolean;
+  /** Facilitators who also hold a place in the group: named apart from the week's table, with the facilitators (`facilitatorsApartLine`). */
   facilitatorsWithPlaces: string[];
   meets: {
     weekday: number;
@@ -162,11 +179,15 @@ export type GroupPageView = {
    * as the Groups tab counts them (learner places whose group it is that have
    * not left, `placesInGroup`) and the seats freed places hold in it (offered
    * and not answered, or accepted by somebody not placed yet): the places
-   * can't go below the two together. `noLimitAllowed` is false on an
+   * can't go below the two together. `courseSize`, on a run an intake names,
+   * is the size a group with no number of its own has there (the intake's
+   * people in a group, else 15, as the placing board reads it), so an empty
+   * number reads as that size and never as no limit; null on every other
+   * run. `noLimitAllowed` is false on an
    * open-enrolment run, whose groups always have a number. For admins and
    * the lead; null on the facilitator's page.
    */
-  places: { capacity: number | null; inGroup: number; heldSeats: number; noLimitAllowed: boolean } | null;
+  places: { capacity: number | null; inGroup: number; heldSeats: number; noLimitAllowed: boolean; courseSize: number | null } | null;
   /** Admins, the programme's lead and the run's track leads change the regular time and room. */
   canChangeRegular: boolean;
   /** The programme's lead's first name, for the facilitator's "Claudia or an admin ..." */

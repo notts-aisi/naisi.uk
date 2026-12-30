@@ -35,6 +35,7 @@ import {
   openGroupPageWords,
 } from "@/lib/courses/olderEditor/words";
 import { placesWords } from "@/lib/courses/placesAndName/words";
+import { courseGroupSizeOf, groupCountOf, groupPlacesOf } from "@/lib/applications/intakes/placing/size";
 import { ARCHIVE_IS_AN_ADMINS } from "@/lib/courses/groupArchive/words";
 import {
   validateSubmissionUrl,
@@ -166,6 +167,8 @@ type Props = {
   canArchive?: boolean;
   /** An admin: on a run no programme names, the only writer of the room, campus and link from here. */
   isAdmin?: boolean;
+  /** On a run an intake names, the intake's people in a group, so the card reads a group's size as the placing board does; null on every other run. */
+  groupSizing?: { peoplePerGroup: number | null } | null;
 };
 
 export default function GroupEditor({
@@ -179,6 +182,7 @@ export default function GroupEditor({
   groupPageHref = null,
   canArchive = true,
   isAdmin = false,
+  groupSizing = null,
 }: Props) {
   const fieldId = useId();
   // The room, the campus and the link are fields only for an admin on a run
@@ -220,6 +224,12 @@ export default function GroupEditor({
   }
 
   const meetingUrlValue = session.meetingUrl ?? "";
+  // "N/M placed": the people who hold a place in the group, the one count set against a
+  // group's places (`groupCountOf`), from its own count of them. A facilitator with no place
+  // is not one of them, as on an intake's placing board. M is the group's size as the board
+  // reads it on a run an intake names (`groupPlacesOf`), its own number everywhere else.
+  const placed = groupCountOf({ memberCount: group.memberCount });
+  const size = groupPlacesOf(group, groupSizing);
 
   async function save() {
     const trimmedName = name.trim();
@@ -342,9 +352,9 @@ export default function GroupEditor({
         <h4 className={styles.groupName}>{group.name || "Untitled group"}</h4>
         <div className={styles.headerMeta}>
           {group.archived && <Badge tone="neutral">Archived</Badge>}
-          <Badge tone={group.memberCount > 0 ? "accent" : "neutral"}>
-            {group.memberCount}
-            {group.capacity !== null ? `/${group.capacity}` : ""} placed
+          <Badge tone={placed > 0 ? "accent" : "neutral"}>
+            {placed}
+            {size !== null ? `/${size}` : ""} placed
           </Badge>
         </div>
       </div>
@@ -397,7 +407,7 @@ export default function GroupEditor({
             </div>
             <div className={styles.readOnlySlot}>
               <p className={styles.readOnlyLabel}>Capacity</p>
-              <p className={styles.readOnlyValue}>{placesWords(group.capacity)}</p>
+              <p className={styles.readOnlyValue}>{placesWords(group.capacity, courseGroupSizeOf(groupSizing))}</p>
               <p className={styles.readOnlyHint}>
                 {groupPageHref ? (
                   <Link href={groupPageHref} className={styles.readOnlyLink}>

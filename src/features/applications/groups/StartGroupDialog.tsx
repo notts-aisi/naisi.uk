@@ -14,6 +14,7 @@ import { minuteLabel } from "@/lib/admissions/availability";
 import { WEEK_FROM_MONDAY } from "@/lib/applications/handover/times";
 import { own } from "@/lib/applications/keys";
 import { PLACING_WARNING_KINDS, newGroupWarningWords, type Line, type PlacingBoardView, type PlacingWarningKind } from "@/lib/applications/intakes/placing/model";
+import { groupCountOf } from "@/lib/applications/intakes/placing/size";
 import type { SlotPlaced, SlotView } from "@/lib/applications/intakes/placing/slot";
 import {
   CHOOSE_A_CAMPUS,
@@ -143,9 +144,17 @@ export function readyToStart(input: { weekday: number | null; from: number | nul
   return input.weekday !== null && input.from !== null && input.campus !== null && input.slotRead && input.name.trim() !== "" && input.places !== undefined;
 }
 
-/** How many the group would hold once started, as the board counts a column: the people put in, and the facilitator when not among them. */
-export function startCount(ticked: readonly string[], facilitatorUid: string): number {
-  return ticked.length + (facilitatorUid && !ticked.includes(facilitatorUid) ? 1 : 0);
+/**
+ * How many the group would hold once started, as the board counts a column
+ * (`groupCountOf`: the people who hold a place in it, each once): the people
+ * put in, and the facilitator only when starting it places them, that is when
+ * they hold a place on the course and sit in no group (the facilitators route
+ * then places them here). A facilitator who holds no place, or one placed in
+ * another group, takes none of its places.
+ */
+export function startCount(view: Pick<PlacingBoardView, "people">, ticked: readonly string[], facilitatorUid: string): number {
+  const placesThem = facilitatorUid !== "" && own(view.people, facilitatorUid)?.groupId === null;
+  return groupCountOf({ holders: placesThem ? [...ticked, facilitatorUid] : ticked });
 }
 
 const TONE_CLASS: Record<Line["tone"], string> = { quiet: styles.quiet, caution: styles.caution, warn: styles.warn, danger: styles.danger };
@@ -251,7 +260,7 @@ export default function StartGroupDialog({
   const people: SlotPlaced[] = slot ? slot.people : pinned && !pinned.heldBack ? [{ uid: pinned.uid, name: pinned.name, line: null, warnings: [] }] : [];
   const ticked = putIn ? people.map((person) => person.uid) : [];
   const placesNumber = placesOf(places);
-  const holding = startCount(ticked, facilitatorUid);
+  const holding = startCount(view, ticked, facilitatorUid);
   const over = typeof placesNumber === "number" && holding > placesNumber ? placesLeftWords(holding, placesNumber) : null;
   // The board's bars for the people it would put in, and any the route asked after a press for this same slot.
   const shownBars = slot && putIn && weekday !== null ? barsFor(people, { name: name.trim(), weekday, campus }) : [];

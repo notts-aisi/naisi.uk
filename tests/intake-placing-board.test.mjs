@@ -170,7 +170,7 @@ const row = (uid, runId = SPRING, programmeId = INTAKE) => ({
 
 /**
  * Spring 2027's AGI Strategy with four groups, each two hours: Mondays 10am at
- * Jubilee (Claudia facilitates; three places), Thursdays 2pm at Sutton
+ * Jubilee (Claudia facilitates, holding no place; three places), Thursdays 2pm at Sutton
  * Bonington (no room, no facilitator), Sundays 1pm at Jubilee, Fridays at noon
  * online. Seven hold a place:
  *  - Ada (Jubilee, free Monday mornings) and Ben (Sutton Bonington, also
@@ -463,7 +463,8 @@ describe("3. the board, as the seeded intake draws it", () => {
     reset(seed());
     const view = await boardOf("tess");
     const mon = view.groups[G.mon];
-    assert.deepEqual([mon.name, mon.day, mon.time, mon.room, mon.campus, mon.countLine, mon.left, mon.over], ["Group Mon", "Mondays", "10am to 12pm", "Room 1", "Jubilee", "3 of 3", "0 places left", false]);
+    // Eli and Fay hold places in it; Claudia facilitates it, holding none, so is drawn first and not counted.
+    assert.deepEqual([mon.name, mon.day, mon.time, mon.room, mon.campus, mon.countLine, mon.left, mon.over], ["Group Mon", "Mondays", "10am to 12pm", "Room 1", "Jubilee", "2 of 3", "1 place left", false]);
     assert.deepEqual(
       mon.members.map((member) => [member.name, member.facilitator, member.time?.text, member.campus?.text, member.campus?.tone]),
       [
@@ -583,7 +584,7 @@ describe("3. the board, as the seeded intake draws it", () => {
       "Placing", "When people are free", "2 of 7 placed", "Board", "Week",
       "When people not placed are free", "Main campus is here", "More who can also get here",
       "Not placed", "People who can get to Jubilee.", "Can also get here", "Hal Rook can’t get here. They’re under Sutton Bonington.",
-      "Group Mon", "Facilitator", "3 of 3", "0 places left", "At another campus", "Show all campuses", "Group Thu", "No room yet",
+      "Group Mon", "Facilitator", "2 of 3", "1 place left", "At another campus", "Show all campuses", "Group Thu", "No room yet",
       "This counts every campus.",
     ]) {
       assert.ok(drawn.text.includes(words), `missing "${words}"`);
@@ -664,12 +665,14 @@ describe("5. the bars that ask before somebody is placed, and nothing written un
 
   test("each bar's words: a campus they cannot get to on a weekday, at a weekend (in London), a group at its size, two groups at once", async () => {
     reset(seed());
+    // Group Mon at its size: Eli and Fay in two places (Claudia, facilitating with no place, is not counted).
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 2 });
     const view = await boardOf("tess");
     assert.deepEqual(barsOf(view, "fay", G.thu), ["Fay Wren’s main campus is Jubilee. Group Thu is at Sutton Bonington. Nobody is emailed."]);
     assert.deepEqual(barsOf(view, "dee", G.sun), ["Dee Park hasn’t said they can get to Jubilee at weekends. Group Sun meets on Sundays. Nobody is emailed."]);
-    assert.deepEqual(barsOf(view, "ada", G.mon), ["Group Mon already has 3, the group size for this course. Nobody is emailed."]);
+    assert.deepEqual(barsOf(view, "ada", G.mon), ["Group Mon already has 2, the group size for this course. Nobody is emailed."]);
     assert.deepEqual(barsOf(view, "ben", G.mon), [
-      "Group Mon already has 3, the group size for this course. Nobody is emailed.",
+      "Group Mon already has 2, the group size for this course. Nobody is emailed.",
       "Ben Holt also has a place on Alignment Research, and that group meets at the same time. Nobody is emailed.",
     ]);
     assert.deepEqual(barsOf(view, "ben", G.thu), [], "Ben's main campus, room in the group, no other group at that time");
@@ -711,6 +714,7 @@ describe("5. the bars that ask before somebody is placed, and nothing written un
 
   test("Place anyway places through the run's own route, into a group at its size and one they cannot get to; nobody is emailed", async () => {
     reset(seed());
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 2 });
     const placed = await allocate("tess", [{ uid: "ada", groupId: G.mon }]);
     assert.deepEqual([placed.status, placed.body.placed, placed.body.rejected], [200, 1, []]);
     const moved = await allocate("tess", [{ uid: "fay", groupId: G.thu }]);
@@ -718,7 +722,7 @@ describe("5. the bars that ask before somebody is placed, and nothing written un
     assert.equal(world.db.read(`courseEnrolments/${SPRING}__fay`).groupId, G.thu);
     assert.equal(world.mail.length, 0);
     const view = await boardOf("tess");
-    assert.equal(view.groups[G.mon].countLine, "3 of 3", "Claudia, Eli, Ada");
+    assert.equal(view.groups[G.mon].countLine, "2 of 2", "Eli and Ada; Claudia facilitates it holding no place, and is not counted");
     assert.equal(view.placedLine, "3 of 7 placed");
     assert.deepEqual(view.groups[G.thu].members.map((member) => [member.name, member.campus.text]), [["Fay Wren", "⚠ Jubilee, group at Sutton Bonington"]]);
     assert.ok(view.foot.pills.some((pill) => pill.text === "2 can’t get to their group"));
@@ -737,10 +741,11 @@ describe("6. a group's places are never a wall on an intake's run, and still one
     assert.deepEqual([answer.status, answer.body.placed, answer.body.rejected], [200, 2, []]);
     assert.equal(world.db.read(`courseGroups/${G.mon}`).memberCount, 4);
     const view = await boardOf("tess");
-    assert.deepEqual([view.groups[G.mon].countLine, view.groups[G.mon].left, view.groups[G.mon].over], ["5 of 2", "3 over", true]);
+    // Eli, Fay, Ada and Ben hold places in it; Claudia, facilitating it with no place, is not counted.
+    assert.deepEqual([view.groups[G.mon].countLine, view.groups[G.mon].left, view.groups[G.mon].over], ["4 of 2", "2 over", true]);
     assert.ok(view.foot.pills.some((pill) => pill.text === "Group Mon is over 2"));
     // Over its size, the bar names both true numbers.
-    assert.equal(words.barSentence(view.groups[G.mon].sizeBar), "Group Mon already has 5, over its size of 2. Nobody is emailed.");
+    assert.equal(words.barSentence(view.groups[G.mon].sizeBar), "Group Mon already has 4, over its size of 2. Nobody is emailed.");
     assert.equal(words.barSentence(words.sizeBar("Group X", 15, 15)), "Group X already has 15, the group size for this course. Nobody is emailed.", "at the size exactly, the approved sentence");
   });
 
@@ -1116,6 +1121,8 @@ describe("9. the route asks the warnings again at the press, from what is stored
 
   test("every warning that applies, named, places; a warning named that no longer applies places too", async () => {
     reset(seed());
+    // Group Mon at its size: Eli and Fay in its two places.
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 2 });
     // Fay into Group Thu: a campus Fay cannot get to on a weekday. Ben into Group Mon: at its size, and at the time of Ben's other group.
     assert.deepEqual(kindsOf(await press("tess", { uid: "ben", groupId: G.mon }, [])), ["size", "two-groups"]);
     assert.deepEqual(kindsOf(await press("tess", { uid: "ben", groupId: G.mon }, ["size"])), ["two-groups"], "only the warning not yet seen is asked");
@@ -1128,6 +1135,7 @@ describe("9. the route asks the warnings again at the press, from what is stored
 
   test("a press with no list is answered exactly as always: placed, with nothing asked", async () => {
     reset(seed());
+    world.db.poke(`courseGroups/${G.mon}`, { capacity: 2 });
     assert.deepEqual((await allocate("tess", [{ uid: "fay", groupId: G.thu }])).body, { ok: true, placed: 1, rejected: [] }, "a campus Fay cannot get to");
     assert.deepEqual((await allocate("tess", [{ uid: "ada", groupId: G.mon }])).body, { ok: true, placed: 1, rejected: [] }, "a group at its size");
   });

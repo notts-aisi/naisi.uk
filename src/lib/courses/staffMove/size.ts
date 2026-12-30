@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { own } from "@/lib/applications/keys";
 import { loadPlacingBoard } from "@/lib/applications/intakes/placing/load";
-import { PLACING_WARNING_KINDS, warningsOfPlacing, type BoardGroupView, type PlacingBoardView, type PlacingWarningKind } from "@/lib/applications/intakes/placing/model";
+import { PLACING_WARNING_KINDS, warningsOfPlacing, type PlacingWarningKind } from "@/lib/applications/intakes/placing/model";
 import { askWarningsAgain, type WarningsChecked } from "@/lib/applications/intakes/placing/warningsAgain";
 import { sizeBar } from "@/lib/applications/intakes/placing/words";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -12,8 +12,8 @@ import type { BoardGroupSize, MoveFacts } from "./plan";
 /**
  * A GROUP'S SIZE ON THE PATHS BESIDE THE PLACING BOARD, on a run an intake of
  * a per-course term names: a move for good made from the People tab, a
- * member's request to change group approved, and a facilitator appointed by
- * hand. There, as on the intake's placing board, a group's places are no
+ * member's request to change group approved, a facilitator appointed by
+ * hand, and somebody put back on the course. There, as on the intake's placing board, a group's places are no
  * wall: a group at or over its size is offered like any other and nothing is
  * refused for it. Instead the board's own warning is asked, in the board's
  * own words: "{group} already has {n}, the group size for this course." at
@@ -23,7 +23,8 @@ import type { BoardGroupSize, MoveFacts } from "./plan";
  *
  * ONE ANSWER, THE BOARD'S: the count and the size are the board's
  * (`loadPlacingBoard`, behind the board's own gate, an admin or the intake's
- * lead), and a page that draws the board's sentence draws the board's count
+ * lead; its count is `groupCountOf`, the people who hold a place in the
+ * group), and a page that draws the board's sentence draws the board's count
  * beside it, never the run's own seats. Somebody else the paths admit (a
  * run's track lead, on an appointment) cannot read the board, so nothing is
  * worked out for them and nothing asked, as the allocate route answers them.
@@ -36,13 +37,17 @@ import type { BoardGroupSize, MoveFacts } from "./plan";
  *    what is stored then (`askWarningsAgain`, the allocate route's own); the
  *    move's own transaction then finds the group and the place unchanged
  *    (`stillAsChecked`), or asks again.
- *  - `askAppointmentSize`: at an appointment's press, the same warning for
- *    the GROUP, as the board would count it once the appointment is made. A
- *    person's warning (`warningsOfPlacing`) says nothing of a facilitator who
- *    holds no place, who is nobody on the board until named, and the board
- *    counts every facilitator; so the question is the group's. The
- *    appointment's own transaction then finds the group unchanged
- *    (`stillAsAppointed`), or asks again.
+ *  - `boardForAppointment` and `appointmentSizeWords`: at an appointment's
+ *    press, the same warning for the GROUP. Facilitating is not a place, so
+ *    naming somebody who holds no place in the group, or who holds one there
+ *    already, changes no count and asks nothing. The one appointment that
+ *    changes the count is one that PLACES somebody (they hold a place on the
+ *    run and sit in no group: `placementsFor` places them in this group), so
+ *    the question is asked of those placements, inside the appointment's own
+ *    transaction, once it knows who they are; there it also finds the group
+ *    unchanged since the board was read (`stillAsAppointed`), or asks again.
+ *    Putting somebody back on the course in the group they left (the
+ *    reinstate route) asks the same, for its one place.
  *
  * On any other run nothing here reads anything. Nothing here writes.
  */
@@ -102,16 +107,18 @@ export async function askSizeAgain(
 // An appointment by hand
 // ---------------------------------------------------------------------------
 
-/** What an appointment's size question was worked out from: the group as stored then. */
-export type AppointmentChecked = { groupId: string; print: string };
+/**
+ * What an appointment's size question is asked from: the group as stored
+ * when the board was read (`print`), and the board's name, count and size of
+ * it.
+ */
+export type AppointmentChecked = { groupId: string; print: string; name: string; count: number; size: number };
 
 export type AppointmentSizeAsked =
   /** Not the board's reader, or a group the board does not draw: nothing is asked. */
   | { kind: "not-asked" }
-  /** The appointment takes the group over its size and the press did not say it was shown: the board's sentence. */
-  | { kind: "ask"; sentence: string }
-  /** Nothing to ask: write, if the appointment's own transaction finds the group unchanged. */
-  | { kind: "clear"; checked: AppointmentChecked };
+  /** The board's count and size of the group, for the appointment's own transaction to ask with. */
+  | { kind: "board"; checked: AppointmentChecked };
 
 /** The group's stored facts the board's count of it moves with: its run, whether it meets, its people, its places, its facilitators. */
 function appointmentPrintOf(group: CourseGroupDoc | null): string {
@@ -119,52 +126,40 @@ function appointmentPrintOf(group: CourseGroupDoc | null): string {
   return JSON.stringify([group.runId, group.archived, group.memberCount, group.capacity, [...group.facilitatorUids].sort()]);
 }
 
-/** Whether the group, as the appointment's own transaction read it, is what the question was worked out from. */
+/** Whether the group, as the appointment's own transaction read it, is what the board was read beside. */
 export function stillAsAppointed(checked: AppointmentChecked, group: CourseGroupDoc | null): boolean {
   return appointmentPrintOf(group) === checked.print;
 }
 
 /**
- * The board's sentence an appointment that changes a group's facilitators
- * from `current` to `next` meets, or null. The column after it is the
- * board's column now (`count`), less each facilitator taken off whom it
- * lists and who is not placed in the group, with each one added whom it does
- * not list yet. When somebody is added to it and that is over the group's
- * size, the sentence is the bar the last of them would ask, placed into the
- * group as it would then be: for one person added to a group at its size,
- * exactly the column's own bar. Pure.
+ * The board's sentence an appointment that PLACES `placing` people in the
+ * group meets, or null. Only a placement changes the group's count
+ * (`groupCountOf`: the people who hold a place in it); naming a facilitator
+ * places nobody, so with no placement there is nothing to ask. When the
+ * placements take the group over its size, the sentence is the bar the last
+ * of them would ask, placed into the group as it would then be: for one
+ * person placed in a group at its size, exactly the column's own bar. Pure.
  */
-export function appointmentSizeWords(
-  view: Pick<PlacingBoardView, "people">,
-  column: Pick<BoardGroupView, "id" | "name" | "count" | "size" | "members">,
-  current: readonly string[],
-  next: readonly string[],
-): string | null {
-  const listed = new Set(column.members.map((member) => member.uid));
-  const before = new Set(current);
-  const after = new Set(next);
-  const newcomers = [...after].filter((uid) => !before.has(uid) && !listed.has(uid));
-  if (newcomers.length === 0) return null;
-  const leaving = [...before].filter((uid) => !after.has(uid) && listed.has(uid) && own(view.people, uid)?.groupId !== column.id);
-  const then = column.count - leaving.length + newcomers.length;
+export function appointmentSizeWords(column: Pick<AppointmentChecked, "name" | "count" | "size">, placing: number): string | null {
+  if (!Number.isInteger(placing) || placing <= 0) return null;
+  const then = column.count + placing;
   if (then <= column.size) return null;
   return sizeBar(column.name, then - 1, column.size).lead;
 }
 
 /**
- * At an appointment's press, on a run an intake names: the size warning for
- * the group, from what is stored now, unless the press said it was shown
- * (`seen` naming `size`). The group is read first, so a change after it is
- * found by the appointment's own transaction.
+ * At an appointment's press, on a run an intake names: the board's count and
+ * size of the group, read from what is stored now, for its readers (an admin
+ * or the intake's lead). The group is read first, so a change after it is
+ * found by the appointment's own transaction, which asks the question
+ * (`appointmentSizeWords`) once it knows whom the appointment places.
  */
-export async function askAppointmentSize(
+export async function boardForAppointment(
   db: Firestore,
   actor: SessionUser,
   intake: { termId: string; intakeId: string },
   runId: string,
   groupId: string,
-  next: readonly string[],
-  seen: readonly PlacingWarningKind[],
   now: Date,
 ): Promise<AppointmentSizeAsked> {
   if (!groupId || groupId.includes("/")) return { kind: "not-asked" };
@@ -175,7 +170,5 @@ export async function askAppointmentSize(
   if (board.status !== "ok" || board.view.runId !== runId) return { kind: "not-asked" };
   const column = own(board.view.groups, groupId);
   if (!column) return { kind: "not-asked" };
-  const sentence = appointmentSizeWords(board.view, column, group.facilitatorUids, next);
-  if (sentence !== null && !seen.includes(SIZE_WARNING)) return { kind: "ask", sentence };
-  return { kind: "clear", checked: { groupId, print: appointmentPrintOf(group) } };
+  return { kind: "board", checked: { groupId, print: appointmentPrintOf(group), name: column.name, count: column.count, size: column.size } };
 }

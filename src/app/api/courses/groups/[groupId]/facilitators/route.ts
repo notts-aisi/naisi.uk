@@ -20,7 +20,7 @@ import { byHandElsewhereWords, byHandFullWords, byHandNotYoursWords } from "@/li
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
 import { facilitatorAddedHeadline, facilitatorRemovedHeadline, historyDetail } from "@/lib/courses/groupChange/words";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
-import { SIZE_WARNING, askAppointmentSize, stillAsAppointed, type AppointmentChecked } from "@/lib/courses/staffMove/size";
+import { SIZE_WARNING, appointmentSizeWords, boardForAppointment, stillAsAppointed, type AppointmentChecked } from "@/lib/courses/staffMove/size";
 import { MOVE_REFUSAL } from "@/lib/courses/staffMove/words";
 import { FACILITATORS_ARCHIVED } from "@/lib/courses/groupArchive/words";
 import { isAddressableId } from "@/lib/addressableId";
@@ -56,19 +56,24 @@ import type { Firestore } from "firebase-admin/firestore";
  * them (`placementsFor` with `placesNoWall`), and the "no room" sentence,
  * which sends a lead to a tab an intake does not have, is never said there.
  * Instead, for the board's readers (an admin or the intake's lead), the
- * board's size warning is asked of the GROUP, as the board counts it once the
- * appointment is made, every facilitator counted, a place or not
- * (`askAppointmentSize` in `src/lib/courses/staffMove/size.ts`). When the
- * appointment adds somebody to a group that then goes over its size, a press
- * that does not say it was shown it (`warningsSeen: ["size"]`) writes
+ * board's size warning is asked of the GROUP, as the board counts it: the
+ * people who hold a place in it (`groupCountOf`). Facilitating is not a
+ * place, so naming somebody who holds no place in the group, or one there
+ * already, changes no count and asks nothing. Only an appointment that
+ * PLACES somebody in the group (they hold a place on the run and sit in no
+ * group) adds to it: when those placements take the group over its size, a
+ * press that does not say it was shown it (`warningsSeen: ["size"]`) writes
  * nothing and is answered 409 `{ error, warnings: ["size"] }`, the board's
  * sentence being the question; the same press saying so goes through. The
- * group the question was worked out from is read again in the transaction:
- * changed, nothing is written and it is asked again (three times at most,
- * then "Something changed while you were looking."). Anybody else who staffs
- * the run (a track lead) cannot read the board, so nothing is asked of them,
- * as the allocate route answers them. On any other run `warningsSeen` is a
- * field this route does not read, and everything is as before.
+ * board's count is read first (`boardForAppointment` in
+ * `src/lib/courses/staffMove/size.ts`); the question is asked inside the
+ * transaction, once it knows whom the appointment places, and the group the
+ * count was read beside is read again there: changed, nothing is written and
+ * the board is read again (three times at most, then "Something changed
+ * while you were looking."). Anybody else who staffs the run (a track lead)
+ * cannot read the board, so nothing is asked of them, as the allocate route
+ * answers them. On any other run `warningsSeen` is a field this route does
+ * not read, and everything is as before.
  *
  * A HOLD ENDS WITH THE APPOINTMENT. Somebody an intake held back from
  * placing (`intakeSettings.heldBack`, the intake whose form wrote their row
@@ -125,7 +130,9 @@ type Outcome =
   | { kind: "not-yours" }
   | { kind: "seat"; problem: SeatProblem; groupName: string }
   | { kind: "saved"; placed: string[] }
-  /** What the size question was worked out from has changed: nothing written, and it is asked again. */
+  /** The placements take the group over its size and the press did not say it was shown: the board's sentence, nothing written. */
+  | { kind: "ask"; sentence: string }
+  /** The group the board's count was read beside has changed: nothing written, and the board is read again. */
   | { kind: "again" };
 
 /** How many times the size question is asked again before the page is out of date. */
@@ -202,8 +209,8 @@ export async function POST(
   // One transaction: the group, the rows of everybody the change touches and
   // the run's list rows of everybody it adds are read, the places decided,
   // and every write made, so a placement cannot overfill the group while the
-  // board fills it too. `checked` is what the size question was worked out
-  // from, on a run an intake names, or null when nothing was asked.
+  // board fills it too. `checked` is the board's count and size of the group,
+  // on a run an intake names, for its readers, or null when nothing is asked.
   const appoint = (checked: AppointmentChecked | null): Promise<Outcome> => db.runTransaction(async (tx): Promise<Outcome> => {
     const fresh = await tx.get(groupRef);
     if (!fresh.exists) return { kind: "gone" };
@@ -211,7 +218,7 @@ export async function POST(
     // An archived group's facilitators change for nobody: restoring it is the
     // one change it takes, and a restore takes off anybody who now sits elsewhere.
     if (stored.archived) return { kind: "archived" };
-    // What the size question was worked out from, as this transaction read it: changed, ask again.
+    // The group the board's count was read beside, as this transaction read it: changed, read the board again.
     if (checked !== null && !stillAsAppointed(checked, stored)) return { kind: "again" };
     const current = asUidList(fresh.data()?.facilitatorUids);
     const { added, removed } = facilitatorChange(current, next);
@@ -249,6 +256,11 @@ export async function POST(
       placesNoWall: intake !== null,
     });
     if (!places.ok) return { kind: "seat", problem: places.problem, groupName: stored.name.trim() || "This group" };
+    // The board's size warning, asked of the places this appointment makes in the group, before anything is written (see the note at the top).
+    if (checked !== null && !seen.includes(SIZE_WARNING)) {
+      const sentence = appointmentSizeWords(checked, places.placing.size);
+      if (sentence !== null) return { kind: "ask", sentence };
+    }
     // The names the history rows give, read before anything is written: the
     // name each goes by, which anybody who reads the group's history may be
     // shown (`nameForViewer` with no committee role).
@@ -308,16 +320,15 @@ export async function POST(
     return { kind: "saved", placed: [...places.placing.keys()] };
   });
 
-  // The board's size warning, from what is stored now, for its readers, then the appointment; asked
-  // again when the group changed in between (see the note at the top).
+  // The board's count of the group, from what is stored now, for its readers, then the appointment,
+  // which asks the size; the board read again when the group changed in between (see the note at the top).
   const settle = async (): Promise<Exclude<Outcome, { kind: "again" }> | { kind: "answer"; response: NextResponse }> => {
     for (let round = 1; ; round += 1) {
       let checked: AppointmentChecked | null = null;
       if (intake) {
         if (round > ASKED_AT_MOST) return { kind: "answer", response: NextResponse.json({ error: MOVE_REFUSAL.changed }, { status: 409 }) };
-        const asked = await askAppointmentSize(db, actor, intake, runId, groupId, next, seen, new Date());
-        if (asked.kind === "ask") return { kind: "answer", response: NextResponse.json({ error: asked.sentence, warnings: [SIZE_WARNING] }, { status: 409 }) };
-        if (asked.kind === "clear") checked = asked.checked;
+        const board = await boardForAppointment(db, actor, intake, runId, groupId, new Date());
+        if (board.kind === "board") checked = board.checked;
       }
       const tried = await appoint(checked);
       if (tried.kind !== "again") return tried;
@@ -325,6 +336,7 @@ export async function POST(
   };
   const outcome = await settle();
   if (outcome.kind === "answer") return outcome.response;
+  if (outcome.kind === "ask") return NextResponse.json({ error: outcome.sentence, warnings: [SIZE_WARNING] }, { status: 409 });
 
   if (outcome.kind === "gone") return NextResponse.json({ error: "Group not found" }, { status: 404 });
   if (outcome.kind === "archived") return NextResponse.json({ error: FACILITATORS_ARCHIVED }, { status: 409 });
