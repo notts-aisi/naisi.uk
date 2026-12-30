@@ -40,7 +40,19 @@ export const PAGE_SAVE_WORDS = {
   /** Start here with no words: a Save never empties a page. */
   empty: "Start here has no words yet: write something before you save.",
   destroying: "This run is being destroyed and can’t be edited.",
+  /** The intake's lead, saving the Glossary before its own form exists: an admin loads it for now. */
+  glossaryByAdmin: "Not saved: only an admin can save the Glossary for now. An admin loads it on the Weeks tab.",
 } as const;
+
+/**
+ * WHO MAY SAVE WHICH PAGE besides an admin: the intake's lead saves Start
+ * here, typed in the editor. The Glossary has no form in the editor yet, so
+ * for now only an admin saves it (through the Weeks tab's loader); its form
+ * lifts this, here and nowhere else.
+ */
+export function leadSavesPage(doc: GuideDocName): boolean {
+  return doc === "start-here";
+}
 
 /** The page as a page names it. */
 export const PAGE_NAME: Record<GuideDocName, string> = { "start-here": "Start here", glossary: "The Glossary" };

@@ -3,7 +3,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { isAddressableId } from "@/lib/addressableId";
 import { GUIDE_FIELD, isGuideDocName, readGuideChange, readRunGlossary, readRunStartHere, type GuideDocName } from "@/lib/courses/guide/model";
-import { MAX_PAGE_SAVE_CHARS, PAGE_NAME, PAGE_SAVE_WORDS, guidePageMark, pageProblems, readSentPage, storedPageOf } from "@/lib/courses/guide/pageSave";
+import { MAX_PAGE_SAVE_CHARS, PAGE_NAME, PAGE_SAVE_WORDS, guidePageMark, leadSavesPage, pageProblems, readSentPage, storedPageOf } from "@/lib/courses/guide/pageSave";
 import { intakeLedBy } from "@/lib/courses/intakeLead";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import { holderNameOf } from "@/lib/courses/weekEdit/lock";
@@ -27,7 +27,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *
  * WHO: an admin, or THE LEAD OF THE INTAKE that names the run while they
  * stand (`intakeLedBy`); never a facilitator, a reviewer or the lead of
- * another course, and not the lead of a programme on a combined form. A
+ * another course, and not the lead of a programme on a combined form. The
+ * lead saves Start here; the Glossary, which has no form in the editor yet,
+ * only an admin saves for now (`leadSavesPage`: 403, in its own words). A
  * view-as session and a missing session are refused first, then the gate,
  * before the body or the run is read; everybody else meets the same 403. ON
  * WHAT: only a course an intake of a per-course term names: a run no intake
@@ -39,6 +41,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *  - a page that has changed since the editor opened it (409, naming who
  *    and when from the two keys a save writes, `readGuideChange`; plainly
  *    when the page does not say), checked here and again inside the write;
+ *  - the Glossary from anybody but an admin, for now (403, in staff words);
  *  - a run being destroyed (409, the loader's own sentence);
  *  - a page the model's own check refuses, or one its sanitiser would cut
  *    (400, the check's first sentence and every one of them).
@@ -91,6 +94,7 @@ export async function PUT(req: Request, ctx: Params) {
   // Only a course an intake names: for the lead the gate has asked it; for an admin, asked now, before the body.
   if (admin && (await intakeNamingRun(db, runId)) === null) return FORBIDDEN();
   if (!isGuideDocName(doc)) return NextResponse.json({ error: "That isn’t a course page: it’s start-here or glossary." }, { status: 400 });
+  if (!admin && !leadSavesPage(doc)) return NextResponse.json({ error: PAGE_SAVE_WORDS.glossaryByAdmin }, { status: 403 });
 
   // The body, before anything of the run is read.
   let text: string;

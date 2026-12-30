@@ -18,7 +18,8 @@
  *  2. WHAT IT STORES: the page as its sanitiser reads it, with who and when
  *     inside the stored map, which no reader and no copy carries; the mark's
  *     refusal naming who and when; a page over its caps refused in the
- *     check's own sentence; a run being destroyed; the Glossary too.
+ *     check's own sentence; a run being destroyed; the Glossary from an
+ *     admin, and from the intake's lead refused for now, in its own words.
  *  3. THE PAGE (`/edit/[runId]/pages/[page]`), by its layout and by itself,
  *     as every reader: only an admin and the intake's lead; a view-as session
  *     sent to the member's own course page; a combined form's course
@@ -253,14 +254,30 @@ describe("2. what the Save stores", () => {
     assert.equal(everything(), before);
   });
 
-  test("the Glossary, through the same route", async () => {
+  test("the Glossary, through the same route, from an admin", async () => {
     world.db.seed(RUN_PATH, { ...world.db.read(RUN_PATH), glossary: glossaryDoc() });
     const doc = glossaryDoc();
     const page = { lead: doc.lead, columns: doc.columns, terms: [...doc.terms, { term: [run("Lamp room")], definition: [run("Where the light is kept.")] }], after: doc.after };
-    const answer = await save("tess", { mark: guidePageMark(M.readRunGlossary(world.db.read(RUN_PATH))), page }, { doc: "glossary" });
+    const answer = await save("zach", { mark: guidePageMark(M.readRunGlossary(world.db.read(RUN_PATH))), page }, { doc: "glossary" });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     assert.equal(M.readRunGlossary(world.db.read(RUN_PATH)).terms.length, doc.terms.length + 1);
-    assert.equal(world.db.read(RUN_PATH).glossary.changedByUid, "tess");
+    assert.equal(world.db.read(RUN_PATH).glossary.changedByUid, "zach");
+  });
+
+  // CHANGED ON PURPOSE: the intake's lead saved the Glossary here too; until the Glossary's own form exists, only an
+  // admin does, so the card's "An admin loads the Glossary for now." is true.
+  test("the Glossary from the intake's lead, for now: refused in its own words before the body, and nothing written", async () => {
+    world.db.seed(RUN_PATH, { ...world.db.read(RUN_PATH), glossary: glossaryDoc() });
+    const before = everything();
+    const doc = glossaryDoc();
+    const page = { lead: doc.lead, columns: doc.columns, terms: doc.terms, after: [p(run("Typed by the lead."))] };
+    const answer = await save("tess", { mark: guidePageMark(M.readRunGlossary(world.db.read(RUN_PATH))), page }, { doc: "glossary" });
+    assert.deepEqual([answer.status, answer.body], [403, { error: PAGE_SAVE_WORDS.glossaryByAdmin }]);
+    const early = await save("tess", "not even JSON", { doc: "glossary" });
+    assert.deepEqual([early.status, early.body.error], [403, PAGE_SAVE_WORDS.glossaryByAdmin], "before the body is read");
+    assert.equal(everything(), before);
+    // Start here stays the lead's.
+    assert.equal((await save("tess", { mark: markNow(), page: typed() })).status, 200);
   });
 });
 

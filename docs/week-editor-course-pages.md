@@ -73,7 +73,11 @@ changed since is refused and names who and when. The page is held to the
 model's own check and stored as its sanitiser reads it, never as markup. A
 view-as session and a missing session are refused first, then the gate,
 then a course no intake names (for an admin too), all before the body or
-the run is read. Nobody is emailed.
+the run is read. The intake's lead saves Start here; until the Glossary has
+a form of its own in the editor, only an admin saves the Glossary, and the
+lead is refused in its own words (`leadSavesPage` in
+`src/lib/courses/guide/pageSave.ts`, the one place that lifts it). Nobody is
+emailed.
 
 Each Save writes `changedAt` and `changedByUid` inside the stored map
 (`startHere.changedAt`, ...). Every reader of the page reads its named fields
