@@ -10,7 +10,9 @@ import {
   placementWasNamedIn,
   type CourseEnrolmentStatus,
 } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { settledOutOfByAsk } from "./settledOutOf";
+import { londonWallClockToInstant, weekOpensOn } from "./weekPlan";
 import { isDueAt, onRegisterOf, visitsAt } from "./dueAt/rule";
 import { differsByWeek, everInGroup, isRowForWeek, stretchesIn } from "./groupsByWeek";
 export { awayMarkRefusal } from "./visit/words";
@@ -709,8 +711,9 @@ export type RegisterViewer = {
  * weeks somebody was in this group, while they are in another now, is a row
  * for a viewer who is not staff only where they were named in THIS group
  * (`placementWasNamedIn`): somebody asked here who accepted only by the move
- * to the group they asked for was never named here, so its facilitators see
- * no row for them; the lead and admins do.
+ * to the group they asked for was never named here, nor was somebody who
+ * accepted another group only after the week their record says they left
+ * this one, so its facilitators see no row for them; the lead and admins do.
  */
 export async function loadRegisterMembers(
   db: Firestore,
@@ -752,10 +755,18 @@ export async function loadRegisterMembers(
     byUid.set(e.uid, e);
   }
   if (askOfMove.length > 0) {
-    const settledOutOf = await settledOutOfByAsk(db, askOfMove);
+    // When they left this group: the opening of the week their record of groups by week says they left it, against
+    // which their acceptance of another group tells one made while they were still due here from one made after.
+    const [settledOutOf, runSnap] = await Promise.all([settledOutOfByAsk(db, askOfMove), db.collection("courseRuns").doc(runId).get()]);
+    const run = runSnap.exists ? normalizeCourseRun(runSnap.id, runSnap.data() ?? {}) : null;
+    const leftAt = (e: (typeof askOfMove)[number]): Date | null => {
+      const until = stretchesIn(e, groupId).at(-1)?.untilWeek ?? null;
+      const day = run && until !== null ? weekOpensOn(run, until) : null;
+      return day ? londonWallClockToInstant(day, "00:00") : null;
+    };
     for (const e of askOfMove) {
       if (byUid.size >= MAX_REGISTER_MEMBERS) break;
-      if (placementWasNamedIn(e, groupId, settledOutOf.get(e.uid) ?? null)) byUid.set(e.uid, e);
+      if (placementWasNamedIn(e, groupId, settledOutOf.get(e.uid) ?? null, leftAt(e))) byUid.set(e.uid, e);
     }
   }
 

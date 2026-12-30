@@ -2135,8 +2135,9 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   // facilitator about themselves, and never the facilitators of an archived
   // group, who are no slot.
   // NOBODY IS NAMED TO A GROUP'S FACILITATORS AS GONE WHO WAS NEVER NAMED TO THEM: somebody asked to accept the group
-  // they moved out of who never accepted it, or whose acceptance is the move to the group they asked for, out of that
-  // group (`placementWasNamedIn`, the move told from its ask), on the press that tells them they moved and on a retry.
+  // they moved out of who never accepted it, whose acceptance is the move to the group they asked for, out of that
+  // group (the move told from its ask), or who accepted the group they are in now only after staff moved them there
+  // (`placementWasNamedIn`), on the press that tells them they moved and on a retry.
   const settledOutOf = await settledOutOfByAsk(db, moved.flatMap((person) => enrolmentByUid.get(person.uid) ?? []));
   const namedIn = (uid: string, groupId: string): boolean => {
     const seat = enrolmentByUid.get(uid);

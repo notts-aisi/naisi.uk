@@ -695,6 +695,31 @@ describe("4b. \"Who has joined\" waits for the yes", () => {
     assert.equal((await summaryOf()).emails, 0, "told once");
   });
 
+  test("moved by staff while asked, then accepting the group they are in now: the group they were told about is told nothing of them; accepted first, it is", async () => {
+    for (const acceptedFirst of [false, true]) {
+      await ready(seed());
+      assert.equal((await pressAsRead()).status, 200);
+      mock.timers.tick(60_000);
+      if (acceptedFirst) world.db.poke(`courseEnrolments/${SPRING}__ola`, { groupAcceptedAt: new Date(), groupAcceptedGroupId: G.mon });
+      // Told about Group Mon and asked; moved to Group Wed on the board: still told about Mon.
+      const moved = await call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid: "ola", groupId: G.wed }] }, course: true });
+      assert.equal(moved.status, 200, JSON.stringify(moved.body));
+      assert.deepEqual([seatOf("ola").groupId, seatOf("ola").toldGroupId], [G.wed, G.mon]);
+      mock.timers.tick(60_000);
+      // Her own yes to the group she is in now, as her answer writes it, before the next press.
+      if (!acceptedFirst) world.db.poke(`courseEnrolments/${SPRING}__ola`, { groupAcceptedAt: new Date(), groupAcceptedGroupId: G.wed });
+      mock.timers.tick(60_000);
+      world.mail.length = 0;
+      assert.equal((await pressAsRead()).status, 200);
+      const toClaudia = mailTo("claudia@example.com").map((mail) => textOf(htmlOf(mail)));
+      assert.equal(
+        toClaudia.some((text) => /Ola is no longer in Group Mon/.test(text)),
+        acceptedFirst,
+        `${acceptedFirst ? "accepted Group Mon, then moved" : "accepted Group Wed after the move"}: ${toClaudia.join(" | ")}`,
+      );
+    }
+  });
+
   // CHANGED ON PURPOSE (this test and the next): the ask made before was over "with no write", read closed by the told
   // moment of the next telling; the predicate now asks no instant, so the take-off and the leave close it in their own
   // write, withdrawn by whoever pressed, and the rest of each test is as it was.

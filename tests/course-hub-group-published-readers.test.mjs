@@ -237,6 +237,14 @@ const READERS = {
       "where the placement may be shown to the person looking, so anybody but an admin reads a seat nobody has told as " +
       "not in a group yet",
   },
+  "lib/messages/sent.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "Messages' Sent, for a reader who is not staff of the course: the seats behind a message to a group are read at " +
+      "their ids only to leave out of its names somebody asked to accept their group, so a seat nobody has told says " +
+      "nothing here (a group's tag never reached one) and nothing about any seat is shown but a count",
+  },
   "lib/courses/termRoomsEmail/send.ts": {
     kind: "told",
     asks: 1,
@@ -1159,7 +1167,7 @@ const NAMING = {
   "lib/courses/registerAccess.ts": {
     asks: 1,
     was: 1,
-    why: "the register's rows, its notes and what a write may mark: never somebody who has not accepted the group, for anybody but the lead and admins, and a row for the weeks somebody was in it only where they were named in it",
+    why: "the register's rows, its notes and what a write may mark: never somebody who has not accepted the group, for anybody but the lead and admins, and a row for the weeks somebody was in it only where they were named in it, an acceptance of another group read against the week their record says they left this one",
   },
   "lib/courses/programmeAttendance.ts": {
     asks: 1,
@@ -1188,11 +1196,16 @@ const NAMING = {
   "lib/courses/facilitatorWeek/readers.ts": { asks: 1, why: "the facilitator's This week's work: no visitor who has not accepted their group" },
   "lib/courses/visit/reading.ts": { asks: 1, why: "a host group's facilitator reads a visitor's week: never one who has not accepted their group" },
   "lib/courses/teamAsk/places.ts": { own: "the caller's own places, and every place for an admin" },
+  "lib/messages/sent.ts": {
+    asks: 1,
+    was: 1,
+    why: "Messages' Sent names nobody who has not accepted the group a message was for to anybody but an admin or the course's lead, counted instead in the group's own line (`notAnsweredYetLine`), and nobody who accepted another group only after leaving it",
+  },
   "lib/audience/load.ts": { asks: 1, why: "a group's tag in the message picker reaches and counts somebody who has not accepted the group and names them only to the lead and admins (`asked`: See who says how many, never who)" },
   "lib/courses/pushEmail.ts": { asks: 1, why: "the register's count of the people its push emails about the next week says how many of them are not its rows, for anybody but the lead and admins, and names nobody" },
   "lib/courses/groupPage/load.ts": { asks: 1, why: "the facilitator's cut of a group's page counts nobody who has not accepted the group" },
   "app/api/courses/groups/[groupId]/remind/route.ts": { asks: 1, why: "Remind previews, counts and reaches nobody who has not accepted the group, but for the lead and admins" },
-  "lib/courses/allocationPublish.ts": { asks: 0, was: 1, why: "Send groups' \"no longer in your group\" email names nobody to a group they were never named in: never accepted, or accepted by the move out of it, told from its ask; \"Who has joined\" waits for their yes (`groupAnswerAsked`)" },
+  "lib/courses/allocationPublish.ts": { asks: 0, was: 1, why: "Send groups' \"no longer in your group\" email names nobody to a group they were never named in: never accepted, accepted by the move out of it, told from its ask, or accepted the group they are in now after staff moved them there; \"Who has joined\" waits for their yes (`groupAnswerAsked`)" },
   "lib/courses/staffMove/plan.ts": { asks: 1, why: "a staff move's emails: both groups are told only of somebody named to them, asked of the seat before the move, which a staff move gives no acceptance" },
   "lib/courses/visit/plan.ts": { asks: 1, why: "a visit's emails, and the visits Remove and a session called off end: no group's facilitators are told of somebody who has not accepted their group" },
   "lib/courses/joiningOnline/seat.ts": { asks: 1, why: "joining online tells the group's facilitators of nobody who has not accepted the group" },
@@ -1402,7 +1415,10 @@ describe("every reader of placements says what it does about a placement Publish
     );
     assert.match(
       code,
-      /export function placementWasNamedIn\([\s\S]*?\{\s*return placementIsNamedTo\(enrolment, \{ staff: false \}\) && settledOutOf !== fromGroupId;\s*\}/,
+      // CHANGED ON PURPOSE: an acceptance of another group made after they left this one names them nowhere they had
+      // been, told from when they left it where the reader knows (the register's record of weeks), else from the
+      // acceptance being of the group they are in now.
+      /export function placementWasNamedIn\([\s\S]*?\{\s*if \(!placementIsNamedTo\(enrolment, \{ staff: false \}\) \|\| settledOutOf === fromGroupId\) return false;\s*const accepted = enrolment\.groupAcceptedGroupId;\s*if \(enrolment\.groupReplyBy === undefined \|\| accepted === undefined \|\| accepted === fromGroupId\) return true;\s*if \(leftAt !== null\) return enrolment\.groupAcceptedAt !== undefined && enrolment\.groupAcceptedAt\.getTime\(\) < leftAt\.getTime\(\);\s*return accepted !== enrolment\.groupId;\s*\}/,
     );
   });
 

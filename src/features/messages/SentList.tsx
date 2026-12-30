@@ -11,7 +11,9 @@ import styles from "./messages.module.css";
  * then each send, newest first, as a card. A card says when, the subject,
  * what it was and who sent it, a message's tags, how many it reached, and
  * behind See who the names: who was emailed, who was not (with why, for an
- * admin), how many had no account, and who was left out by why.
+ * admin), how many had no account, how many were asked to accept their group
+ * and have not answered (counted, never named, for anybody but staff of the
+ * course), and who was left out by why.
  *
  * Names and counts only: no address and no account id reach this file. See
  * who is a `<details>`, so it opens without any script and its summary is a
@@ -54,7 +56,7 @@ const nameWords = (person: SentPersonView) => (person.you ? `${person.name} (${S
 function SentCard({ send }: { send: SentSendView }) {
   const emailed = send.people.filter((person) => person.emailed);
   const notEmailed = send.people.filter((person) => !person.emailed);
-  const anybody = send.people.length > 0 || send.noAccount !== null || send.reasons.length > 0;
+  const anybody = send.people.length > 0 || send.noAccount !== null || send.notAnsweredYet !== null || send.reasons.length > 0;
   return (
     <li className={`${styles.card} ${styles.sendCard}`}>
       {send.at && (
@@ -113,6 +115,7 @@ function SentCard({ send }: { send: SentSendView }) {
               </section>
             )}
             {send.noAccount && <p className={styles.sendNote}>{send.noAccount}</p>}
+            {send.notAnsweredYet && <p className={styles.sendNote}>{send.notAnsweredYet}</p>}
             {send.reasons.length > 0 && (
               <section aria-label={SENT_WORDS.leftOutTitle}>
                 <h3 className={styles.whoTitle}>{SENT_WORDS.leftOutTitle}</h3>

@@ -499,13 +499,28 @@ export function placementIsNamedTo(
  * was never named in the group the move took them out of; somebody who
  * accepted and was then moved by staff, once or more, was named in every
  * group they have been in since.
+ *
+ * AN ACCEPTANCE OF ANOTHER GROUP, made after they left this one, names them
+ * nowhere they had been: an acceptance is always of the group they are in at
+ * that moment, so somebody who accepted a group other than `fromGroupId` was
+ * named in it only if they accepted before they left it. `leftAt` is when
+ * they left it, where a reader knows (the opening of the week their record of
+ * groups by week says they left it, `groupsByWeek`); without it, an
+ * acceptance of the group they are in now is read as made after they left
+ * this one. So asked in A, moved by staff to B and accepting B: never named
+ * in A. Accepted A, moved to B, then to C: named in B.
  */
 export function placementWasNamedIn(
-  enrolment: Pick<CourseEnrolmentDoc, "groupReplyBy" | "groupAcceptedAt">,
+  enrolment: Pick<CourseEnrolmentDoc, "groupId" | "groupReplyBy" | "groupAcceptedAt" | "groupAcceptedGroupId">,
   fromGroupId: string,
   settledOutOf: string | null,
+  leftAt: Date | null = null,
 ): boolean {
-  return placementIsNamedTo(enrolment, { staff: false }) && settledOutOf !== fromGroupId;
+  if (!placementIsNamedTo(enrolment, { staff: false }) || settledOutOf === fromGroupId) return false;
+  const accepted = enrolment.groupAcceptedGroupId;
+  if (enrolment.groupReplyBy === undefined || accepted === undefined || accepted === fromGroupId) return true;
+  if (leftAt !== null) return enrolment.groupAcceptedAt !== undefined && enrolment.groupAcceptedAt.getTime() < leftAt.getTime();
+  return accepted !== enrolment.groupId;
 }
 
 /**

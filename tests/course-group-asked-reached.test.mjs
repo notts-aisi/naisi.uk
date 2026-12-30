@@ -270,3 +270,51 @@ describe("6. the register's count and Home's count line", () => {
     }
   });
 });
+
+describe("7. moved by staff while asked, then accepting the group they are in now", () => {
+  // Group B's week 1, then Group D's from week 2 (Thu 5 Nov): a staff move from week 2 leaves that record.
+  const D = "agi-autumn-2026-mondays__grp00004";
+  const movedOut = (accepted) => ({ groupId: D, groupsByWeek: [{ groupId: B, fromWeek: 1 }, { groupId: D, fromWeek: 2 }], ...accepted });
+  const week1 = (who) => w.call(who, R.register.GET, { groupId: B }, { course: true, query: "?week=1" });
+  const uidsOn = (body) => JSON.stringify(body);
+
+  test("the rule: an acceptance of the group they are in now names them nowhere they were before it, unless it was made before they left", () => {
+    const asked = { groupReplyBy: "2026-11-30", groupAcceptedAt: ACCEPTED };
+    // Asked in A, moved to B by staff, accepting B: never named in A. Accepted A, moved to B, then to D: named in B.
+    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: B, groupAcceptedGroupId: B }, "group-a", null), false);
+    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: D, groupAcceptedGroupId: "group-a" }, B, null), true);
+    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: B, groupAcceptedGroupId: B }, B, null), true);
+    // With when they left it known: before it, named; after it, not.
+    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: D, groupAcceptedGroupId: D }, B, null, new Date("2026-11-13T00:00:00Z")), true);
+    assert.equal(rule.placementWasNamedIn({ ...asked, groupId: D, groupAcceptedGroupId: D }, B, null, new Date("2026-11-05T00:00:00Z")), false);
+    // Never asked: named everywhere, as always.
+    assert.equal(rule.placementWasNamedIn({ groupId: D }, B, null, new Date("2026-11-05T00:00:00Z")), true);
+  });
+
+  test("the register of the group they left keeps no row for them for its facilitators after an acceptance made after they left; the lead keeps it", async () => {
+    fresh({ asked: ["chloe"] });
+    w.world.course = true;
+    // Accepted Group D on Tue 10 Nov, after leaving Group B from week 2.
+    w.world.db.poke(seatPath("chloe"), movedOut({ groupAcceptedAt: new Date("2026-11-10T10:00:00Z"), groupAcceptedGroupId: D }));
+    const rahul = await week1("rahul");
+    assert.equal(rahul.status, 200, JSON.stringify(rahul.body));
+    assert.doesNotMatch(uidsOn(rahul.body), NAMES, "Group B's register named somebody never named in it");
+    const lead = await week1("claudia");
+    assert.equal(lead.status, 200, JSON.stringify(lead.body));
+    assert.match(uidsOn(lead.body), /chloe/, "the lead lost a row");
+  });
+
+  test("an acceptance made while they were still due at the group's sessions, or of that group itself, keeps the row", async () => {
+    for (const accepted of [
+      { groupAcceptedAt: new Date("2026-11-03T10:00:00Z"), groupAcceptedGroupId: D },
+      { groupAcceptedAt: new Date("2026-11-10T10:00:00Z"), groupAcceptedGroupId: B },
+    ]) {
+      fresh({ asked: ["chloe"] });
+      w.world.course = true;
+      w.world.db.poke(seatPath("chloe"), movedOut(accepted));
+      const rahul = await week1("rahul");
+      assert.equal(rahul.status, 200, JSON.stringify(rahul.body));
+      assert.match(uidsOn(rahul.body), /chloe/, JSON.stringify(accepted));
+    }
+  });
+});
