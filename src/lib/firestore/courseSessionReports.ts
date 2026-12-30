@@ -31,7 +31,8 @@
  * an account takes that person's entries out of every report that picks them,
  * and keeps the reports the account wrote with no writer at all
  * (`src/lib/firestore/accountDeletion.ts`), as a register keeps the notes on
- * it.
+ * it. Part one of a report in two parts its writer never sent is deleted
+ * with the writer's account instead: nobody else could read it.
  *
  * TWO KINDS OF REPORT. A course of an older combined form keeps the eight
  * questions below, exactly as they were stored. A course that an intake of a

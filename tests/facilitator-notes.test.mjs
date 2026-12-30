@@ -755,6 +755,18 @@ describe("6. deleting an account", () => {
     assert.deepEqual(world.db.read(reportPath("fern")).spokenTo, {});
   });
 
+  test("the writer's account: part one never sent goes with it; a sent report stays", async () => {
+    await put("fern", people([NOT_READ]));
+    await put("sana", people([m("mo", { stoodOut: true })]));
+    await put("sana", questions({}));
+    assert.equal(world.db.read(reportPath("fern")).sentAt, null);
+    assert.equal(await accountDeletion.clearSessionReports(world.courseDb, "fern"), 1);
+    assert.deepEqual(reportPaths(), [reportPath("sana")], "part one never sent was kept, or moved");
+    assert.equal(await accountDeletion.clearSessionReports(world.courseDb, "sana"), 1);
+    const [moved] = reportPaths().map((path) => world.db.read(path));
+    assert.deepEqual([reportPaths().length, moved.writerUid, moved.answers.mentions.map((each) => each.uid)], [1, null, ["mo"]]);
+  });
+
   test("the writer's account: the report stays, in two parts, with no writer at all", async () => {
     await put("fern", people([NOT_READ]));
     await put("fern", questions({ forLead: "Kept." }));

@@ -5570,7 +5570,7 @@ describe("the course hub passage", () => {
         ["src/lib/courses/sessionReports/context.ts", "the writer's own report, read on the server"],
         ["src/lib/courses/sessionReports/readers.ts", "the lead's and admins' reader, read on the server"],
         ["src/app/api/courses/groups/[groupId]/session-report/route.ts", "the one writer, a live facilitator of the group"],
-        ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person out of every report, and keeps the reports they wrote with no writer"],
+        ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person out of every report, and keeps the reports they sent with no writer (part one of a report in two parts never sent goes with them)"],
         ["src/lib/firestore/courseDeletion.ts", "destroying the run deletes its reports with the rest of its course record"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
         ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],

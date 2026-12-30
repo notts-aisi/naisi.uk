@@ -1584,7 +1584,10 @@ export async function deleteCoursePredictions(db: Firestore, uid: string): Promi
  * (`reportPatchWithout`). An account named inside staff's lines as who
  * pressed (`byUid`, `followUp.doneByUid`), found by `staffUids`, becomes
  * nobody there, and the line stays with its time and its `how`
- * (`reportPatchWithoutStaff`), as who pressed is cleared elsewhere.
+ * (`reportPatchWithoutStaff`), as who pressed is cleared elsewhere. Part
+ * one of a report in two parts that its writer never sent (`sentAt` stored as
+ * null), which nobody but its writer could read, is deleted with the
+ * writer's account rather than kept with no writer.
  */
 export async function clearSessionReports(db: Firestore, uid: string): Promise<number> {
   const rows = db.collection(COURSE_SESSION_REPORTS_COLLECTION);
@@ -1606,6 +1609,12 @@ export async function clearSessionReports(db: Firestore, uid: string): Promise<n
       const snap = await tx.get(doc.ref);
       if (!snap.exists) return;
       const data = (snap.data() ?? {}) as Record<string, unknown>;
+      // Part one never sent (`sentAt` stored as null) was the writer's alone,
+      // read by nobody else, and goes with their account.
+      if (data.sentAt === null) {
+        tx.delete(doc.ref);
+        return;
+      }
       if (data.kind === TWO_PART_REPORT) {
         tx.create(rows.doc(), { ...data, writerUid: null, ...reportPatchWithout(data, uid) });
         tx.delete(doc.ref);
