@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
-import { isRowForWeek } from "@/lib/courses/groupsByWeek";
 import { didNotHappenLine } from "@/lib/courses/programmeAttendance";
 import {
   awayMarkRefusal,
@@ -16,10 +15,10 @@ import { holdsGivenCover, lineMoved, presenceOnSave, saveTakesCover, sessionHasE
 import { facilitatorsByFirstName } from "@/lib/courses/registerCover/people";
 import { sessionInTransaction } from "@/lib/courses/registerCover/sessionInTransaction";
 import { tookDetail } from "@/lib/courses/registerCover/words";
-import { answerOf, isLateBy, isLineAnswer, storedOf, type LineAnswer, type LineNow, type LineSaveResult } from "@/lib/courses/registerLine/answers";
+import { answerCame, answerOf, isLateBy, isLineAnswer, storedOf, type LineAnswer, type LineNow, type LineSaveResult } from "@/lib/courses/registerLine/answers";
 import { everyoneElseLines, lateByOf, lineMovedOn, rowsDueIn, runningUids, seenOf } from "@/lib/courses/registerLine/reading";
 import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
-import { LINE_REFUSAL, lineMovedOnWords, noteTooLongWords } from "@/lib/courses/registerLine/words";
+import { LINE_REFUSAL, elsewhereLineWords, lineMovedOnWords, noteTooLongWords } from "@/lib/courses/registerLine/words";
 import { resolveSessions } from "@/lib/courses/sessions";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
@@ -44,7 +43,12 @@ import {
   type LateBy,
 } from "@/lib/firestore/courseAttendance";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
-import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
+import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
+import type { SessionUser } from "@/lib/firebase/session";
+import { planCallOff, type VisitFacts } from "@/lib/courses/visit/plan";
+import { callOffIn, type CallOffInput } from "@/lib/courses/visit/save";
+import { alreadyMarkedWords } from "@/lib/courses/visit/words";
 import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
 
 /**
@@ -116,6 +120,12 @@ class SessionGoneError extends Error {
     super(reason);
   }
 }
+/** Calling off the place at another session, for somebody who came here, was refused: its status and sentence. */
+class CameHereRefused extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
 class MovedOnError extends Error {
   constructor(readonly line: LineNow) {
     super("moved on");
@@ -177,16 +187,64 @@ function parseWanted(body: Record<string, unknown>): { ok: true; value: Wanted }
 /**
  * Somebody a save names must be a row of the caller's register due at this
  * session, in the register's own words: an active member of the group named
- * to the caller, a row that week, joined by then, and not at another group's
- * session that week.
+ * to the caller, due at this session by the one rule (`dueAt`), and joined by
+ * then. Somebody of the group with a place at another group's session that
+ * week is answered apart (`away`): a line saying they came here calls that
+ * place off, and anything else on their line is refused.
  */
-function rowRefusal(member: RegisterMember | undefined, weekNumber: number, firstName: string): string | null {
+function rowRefusal(
+  member: RegisterMember | undefined,
+  weekNumber: number,
+  dueAt: (uid: string, weekNumber: number) => boolean,
+): { away: true } | string | null {
   if (!member) return LINE_REFUSAL.notARow;
-  const away = member.awayAt?.find((each) => each.weekNumber === weekNumber);
-  if (away) return awayMarkRefusal(firstName || member.displayName, away.groupName);
-  if (!isRowForWeek(member, weekNumber)) return `${member.displayName} wasn't in this group in week ${weekNumber}.`;
+  if (member.awayAt?.some((each) => each.weekNumber === weekNumber)) return { away: true };
+  if (!dueAt(member.uid, weekNumber)) return `${member.displayName} wasn't in this group in week ${weekNumber}.`;
   if (weekNumber < member.joinedWeekNumber) return `${member.displayName} hadn't joined the group in week ${weekNumber}.`;
   return null;
+}
+
+/** Where somebody away this week is going: the host group's name and its session's day, or null when it cannot be said. */
+async function hostSessionOf(
+  db: FirebaseFirestore.Firestore,
+  run: CourseRunDoc,
+  away: ReadonlyArray<{ weekNumber: number; groupId: string }>,
+  weekNumber: number,
+): Promise<{ groupName: string; dateKey: string } | null> {
+  const groupId = away.find((each) => each.weekNumber === weekNumber)?.groupId;
+  if (!groupId || !isAddressableId(groupId)) return null;
+  const snap = await db.collection("courseGroups").doc(groupId).get();
+  if (!snap.exists) return null;
+  const host = normalizeCourseGroup(snap.id, snap.data() ?? {});
+  const at = resolveSessions(run, host).find((each) => each.weekNumber === weekNumber);
+  return { groupName: host.name.trim(), dateKey: at?.dateKey ?? "" };
+}
+
+/** The visit's own press to call one off, made by the person taking this register for somebody who came here. */
+function cameHereCallOff(runId: string, uid: string, weekNumber: number, actor: SessionUser, now: Date): CallOffInput {
+  return { runId, uid, weekNumber, byStaff: true, emailCount: null, actor, now };
+}
+
+/**
+ * WHETHER THE PLACE AT THE OTHER SESSION IS CALLED OFF FOR SOMEBODY WHO CAME
+ * HERE: the visit's own plan of calling it off (`planCallOff`), at any time,
+ * since they came to their own group's session, which has started; refused
+ * while that session's own register records them as having come there.
+ */
+function cameHereStands(uid: string, weekNumber: number, actorUid: string, now: Date) {
+  return (facts: VisitFacts): ReturnType<typeof planCallOff> => {
+    const planned = planCallOff(facts, weekNumber, true, actorUid, now);
+    if (!planned.ok) return planned;
+    const { host, hostSession } = planned.plan;
+    if (hostSession) {
+      const id = attendanceDocId(facts.run.id, host.id, hostSession.weekNumber, hostSession.occurrence);
+      const there = facts.registers.get(id);
+      if (there && cameBy(normalizeCourseAttendance(id, there).records[uid])) {
+        return { ok: false, status: 409, error: alreadyMarkedWords(facts.person.firstName, host.name, weekNumber) };
+      }
+    }
+    return planned;
+  };
 }
 
 /** One line as it stands on a stored register, as this route answers it. */
@@ -259,14 +317,29 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
     return NextResponse.json({ error: LINE_REFUSAL.noteOwnLine }, { status: 403 });
   }
 
-  const [{ members, firstNames }, holdsOnline, coverable] = await Promise.all([
+  const [{ members, firstNames, awayHosts, dueAt }, holdsOnline, coverable] = await Promise.all([
     loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }),
     intakeHoldsSessionsOnline(db, intake),
     facilitates ? Promise.resolve([]) : facilitatorsByFirstName(db, group),
   ]);
+  // SOMEBODY WITH A PLACE AT ANOTHER SESSION THAT WEEK has a line here that
+  // says where they are going. The person taking the register may set it to
+  // an answer that says they came here after all, which calls that place off
+  // in the same write; any other answer, and a note, are refused.
+  let cameHere: string | null = null;
   if (wanted.kind === "line" || wanted.kind === "lineNote") {
-    const refusal = rowRefusal(members.find((each) => each.uid === wanted.uid), session.weekNumber, firstNames.get(wanted.uid) ?? "");
-    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
+    const member = members.find((each) => each.uid === wanted.uid);
+    const refusal = rowRefusal(member, session.weekNumber, dueAt);
+    if (typeof refusal === "string") return NextResponse.json({ error: refusal }, { status: 400 });
+    if (refusal?.away && member) {
+      const firstName = firstNames.get(member.uid) || member.displayName;
+      if (wanted.kind === "line" && wanted.answer !== null && answerCame(wanted.answer)) cameHere = member.uid;
+      else {
+        const host = await hostSessionOf(db, run, awayHosts.get(member.uid) ?? [], session.weekNumber);
+        const words = wanted.kind === "line" ? elsewhereLineWords(firstName, host?.groupName ?? "", host?.dateKey ?? "") : awayMarkRefusal(firstName, host?.groupName ?? "");
+        return NextResponse.json({ error: words }, { status: 400 });
+      }
+    }
   }
   const startsOnline = holdsOnline || sessionHeldOnline(group, session);
 
@@ -288,6 +361,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
       // Taken the older way before this route reached it: its own route keeps it.
       if (firstSave && registerIsTaken(data)) throw new OlderWayError();
       if (!isAdmin && !facilitates && !leads && !holdsGivenCover(stored.cover, actor.uid, now)) throw new NotYoursError();
+      // Came here after all: their place at the other session that week is
+      // called off by the visit's own writer, read here and written with
+      // this line. Nobody is emailed.
+      const calledOff = cameHere ? await callOffIn(tx, db, cameHereCallOff(runId, cameHere, session.weekNumber, actor, now), cameHereStands(cameHere, session.weekNumber, actor.uid, now), false) : null;
+      if (calledOff && !calledOff.ok) throw new CameHereRefused(calledOff.status === 404 ? 409 : calledOff.status, calledOff.error);
 
       const heldBefore = firstSave ? (stored.heldOnlineForAll !== null || startsOnline) : stored.heldOnlineForAll !== null;
       const heldAfter = wanted.kind === "heldOnlineForAll" ? wanted.on : heldBefore;
@@ -349,14 +427,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
           if (cameBy(mark)) online[uid] = wanted.on;
         }
       } else {
-        const due = rowsDueIn(members, session.weekNumber);
+        const due = rowsDueIn(members, session.weekNumber, dueAt);
         const running = runningUids({
           rows: due.map((row) => row.uid),
           facilitatorUids: group.facilitatorUids,
           facilitatorRecord: stored.facilitatorRecord,
           cover: stored.cover,
         });
-        const lines = everyoneElseLines({ rows: members, weekNumber: session.weekNumber, register: stored, running, heldOnlineForAll: heldAfter });
+        const lines = everyoneElseLines({ rows: members, weekNumber: session.weekNumber, dueAt, register: stored, running, heldOnlineForAll: heldAfter });
         for (const [uid, line] of lines) writeLine(uid, line.mark, line.online, null);
       }
 
@@ -411,6 +489,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
         },
         { merge: true },
       );
+      calledOff?.write();
       if (takesCover) {
         tx.set(
           db.collection(COURSE_AUDIT_COLLECTION).doc(),
@@ -450,6 +529,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ groupId: strin
       const firstName = firstNames.get(err.line.uid) ?? "";
       return NextResponse.json({ error: lineMovedOnWords(firstName, err.line.answer, err.line.lateBy), line: err.line }, { status: 409 });
     }
+    if (err instanceof CameHereRefused) return NextResponse.json({ error: err.message }, { status: err.status });
     if (err instanceof FinishedError) return NextResponse.json({ error: LINE_REFUSAL.finished }, { status: 409 });
     if (err instanceof OlderWayError) return NextResponse.json({ error: LINE_REFUSAL.olderWay }, { status: 409 });
     if (err instanceof NotYoursError) return NextResponse.json({ error: "Forbidden" }, { status: 403 });

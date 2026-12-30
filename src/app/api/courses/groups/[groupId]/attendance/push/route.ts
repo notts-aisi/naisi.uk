@@ -30,7 +30,7 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 import { FACILITATOR_RECORD, attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import { INTAKE_REGISTER_SHAPE, ONLINE, SET_BY } from "@/lib/firestore/courseAttendance";
-import { loadRegisterMembers, type RegisterMember } from "@/lib/courses/registerAccess";
+import { loadRegisterMembers, type RegisterRoster } from "@/lib/courses/registerAccess";
 import { setterHow } from "@/lib/courses/registerCover/model";
 import { linesAtFinish, runningUids, rowsDueIn, type PressedLine } from "@/lib/courses/registerLine/reading";
 import { linesToSetWords } from "@/lib/courses/registerLine/words";
@@ -225,14 +225,14 @@ class LinesToSetError extends Error {
 
 /** What Finish still waits for on a register of an intake's course, and the counted lines it writes, among the presser's rows (`linesAtFinish`). */
 function finishOf(
-  rows: readonly RegisterMember[],
+  roster: Pick<RegisterRoster, "members" | "dueAt">,
   weekNumber: number,
   group: { facilitatorUids: readonly string[] },
   stored: ReturnType<typeof normalizeCourseAttendance>,
 ): ReturnType<typeof linesAtFinish> {
-  const due = rowsDueIn(rows, weekNumber);
+  const due = rowsDueIn(roster.members, weekNumber, roster.dueAt);
   const running = runningUids({ rows: due.map((row) => row.uid), facilitatorUids: group.facilitatorUids, facilitatorRecord: stored.facilitatorRecord, cover: stored.cover });
-  return linesAtFinish({ rows, weekNumber, register: stored, running, heldOnlineForAll: stored.heldOnlineForAll !== null });
+  return linesAtFinish({ rows: roster.members, weekNumber, dueAt: roster.dueAt, register: stored, running, heldOnlineForAll: stored.heldOnlineForAll !== null });
 }
 
 /**
@@ -523,9 +523,8 @@ export async function POST(
   // no mark (`linesAtFinish`); its rows are the presser's, as the register
   // draws them. Every other register is finished exactly as before.
   const intakeShape = preData.shape === INTAKE_REGISTER_SHAPE;
-  const rowsOfPresser = async () =>
-    (await loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role })).members;
-  let lineRows: RegisterMember[] | null = intakeShape && !preData.pushedAt ? await rowsOfPresser() : null;
+  const rowsOfPresser = () => loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role });
+  let lineRows: Pick<RegisterRoster, "members" | "dueAt"> | null = intakeShape && !preData.pushedAt ? await rowsOfPresser() : null;
   // Lines still to set, and an intake's register with nothing set or
   // counted, are refused here too, before the slot is spent.
   const preFinish = lineRows && preData.held !== false ? finishOf(lineRows, session.weekNumber, group, normalizeCourseAttendance(preSnap.id, preData)) : null;

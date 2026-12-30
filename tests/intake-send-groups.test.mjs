@@ -1053,6 +1053,7 @@ const NAMES_GROUPS_AND_DELETES = {
   // CHANGED ON PURPOSE: remind.ts and resend.ts no longer read a group themselves; the chase's read of the group an
   // offer names (`chaseGroupNow`) lives in decide/offerGroup.ts, which holds no delete, so neither file is listed.
   "app/api/courses/groups/[groupId]/attendance/route.ts": { why: "Saving a register takes fields off a register and people out of sets in memory; no document is deleted." },
+  "app/api/courses/groups/[groupId]/attendance/line/route.ts": { why: "Saving one line of an intake's register takes fields off the register (a mark, where they were, how late, its stamp, a note); it reads a group for where somebody is going that week, and deletes no document." },
   "app/api/courses/runs/[runId]/allocate/route.ts": { why: "Placing takes fields off a seat and people out of a set in memory; no document is deleted." },
   "lib/courses/registerCorrection/line.ts": { why: "Correcting a register line takes a field off the register and a person out of a set in memory; no document is deleted." },
   "app/api/courses/exercise-responses/[responseId]/review/route.ts": { why: "Reviewing an exercise response takes the reviewer's comment field off it; no document is deleted." },

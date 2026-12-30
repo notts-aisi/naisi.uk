@@ -1,4 +1,3 @@
-import { isRowForWeek } from "@/lib/courses/groupsByWeek";
 import type {
   AttendanceStatus,
   CourseAttendanceDoc,
@@ -11,16 +10,21 @@ import { answerOf, type LineAnswer } from "./answers";
 
 /**
  * A row of the register as these readings need it: who, the week their line
- * starts at, the weeks they are in the group when their place records a move,
- * and the weeks they are at another group's session. The register's rows
- * (`RegisterMember`) are exactly this and a name.
+ * starts at, and the weeks they are at another group's session. The
+ * register's rows (`RegisterMember`) are exactly this and a name.
  */
 export type DueRow = {
   uid: string;
   joinedWeekNumber: number;
-  inGroupWeeks?: ReadonlyArray<{ fromWeek: number; untilWeek: number | null }>;
   awayAt?: ReadonlyArray<{ weekNumber: number }>;
 };
+
+/**
+ * Whether a row is due at this group's session in a week: the one rule's
+ * answer (`isDueAt`, which the register's loader asks of each row's place,
+ * `RegisterRoster.dueAt`), never worked out again here.
+ */
+export type DueAtWeek = (uid: string, weekNumber: number) => boolean;
 
 /**
  * HOW A LINE OF A REGISTER ON AN INTAKE'S COURSE READS, and which lines a
@@ -119,18 +123,14 @@ export function runningUids(input: {
 }
 
 /**
- * THE ROWS DUE AT THIS WEEK'S SESSION: a row of the register in that week,
- * joined by then, and not at another group's session that week. Somebody
- * whose place is at another session that week is drawn beside the register
- * with where they are going (`awayAt`), and is no line here.
+ * THE ROWS DUE AT THIS WEEK'S SESSION: the rows the one rule puts there
+ * (`dueAt`), joined by then. Somebody whose place is at another session that
+ * week is drawn beside the register with where they are going (`awayAt`):
+ * they are no line Everyone else is here sets or Finish waits for, and the
+ * person taking the register may still set them as having come here.
  */
-export function rowsDueIn<T extends DueRow>(rows: readonly T[], weekNumber: number): T[] {
-  return rows.filter(
-    (row) =>
-      isRowForWeek(row, weekNumber) &&
-      weekNumber >= row.joinedWeekNumber &&
-      !(row.awayAt ?? []).some((away) => away.weekNumber === weekNumber),
-  );
+export function rowsDueIn<T extends DueRow>(rows: readonly T[], weekNumber: number, dueAt: DueAtWeek): T[] {
+  return rows.filter((row) => dueAt(row.uid, weekNumber) && weekNumber >= row.joinedWeekNumber);
 }
 
 /** The rows with a place at another group's session this week. */
@@ -151,12 +151,13 @@ export type PressedLine = { mark: "present"; online: boolean };
 export function everyoneElseLines(input: {
   rows: readonly DueRow[];
   weekNumber: number;
+  dueAt: DueAtWeek;
   register: Pick<CourseAttendanceDoc, "records" | "online" | "excusedInAdvance" | "onlineSaid"> | null;
   running: ReadonlySet<string>;
   heldOnlineForAll: boolean;
 }): Map<string, PressedLine> {
   const lines = new Map<string, PressedLine>();
-  for (const row of rowsDueIn(input.rows, input.weekNumber)) {
+  for (const row of rowsDueIn(input.rows, input.weekNumber, input.dueAt)) {
     const facts = lineFactsOf(input.register, row.uid, input.running);
     if (facts.mark !== null) continue;
     lines.set(row.uid, countedWrite(facts, input.heldOnlineForAll) ?? { mark: "present", online: input.heldOnlineForAll || facts.saidOnline });
@@ -172,13 +173,14 @@ export function everyoneElseLines(input: {
 export function linesAtFinish(input: {
   rows: readonly DueRow[];
   weekNumber: number;
+  dueAt: DueAtWeek;
   register: Pick<CourseAttendanceDoc, "records" | "online" | "excusedInAdvance" | "onlineSaid"> | null;
   running: ReadonlySet<string>;
   heldOnlineForAll: boolean;
 }): { unset: string[]; counted: Map<string, PressedLine> } {
   const unset: string[] = [];
   const counted = new Map<string, PressedLine>();
-  for (const row of rowsDueIn(input.rows, input.weekNumber)) {
+  for (const row of rowsDueIn(input.rows, input.weekNumber, input.dueAt)) {
     const facts = lineFactsOf(input.register, row.uid, input.running);
     const write = countedWrite(facts, input.heldOnlineForAll);
     if (write) counted.set(row.uid, write);

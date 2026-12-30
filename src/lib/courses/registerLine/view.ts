@@ -3,7 +3,7 @@ import {
   type CourseAttendanceDoc,
   type LateBy,
 } from "@/lib/firestore/courseAttendance";
-import { lateByOf, rowsDueIn, rowsElsewhereIn, runningUids, type DueRow } from "./reading";
+import { lateByOf, rowsDueIn, rowsElsewhereIn, runningUids, type DueAtWeek, type DueRow } from "./reading";
 
 /**
  * WHAT THE REGISTER'S GET ADDS FOR A REGISTER ON AN INTAKE'S COURSE, by
@@ -70,6 +70,8 @@ export function registerLineExtras(input: {
   /** A course an intake names: an untaken column is of the new kind. */
   intakesCourse: boolean;
   rows: readonly (DueRow & { uid: string })[];
+  /** Whether a row is due at this group's session in a week (the one rule, `RegisterRoster.dueAt`). */
+  dueAt: DueAtWeek;
   /** Whether the reader reads the notes on lines of this session (`readsLineNotesAt`). */
   readsLineNotesAt: (sessionKey: string) => boolean;
   /** Who is reading: never sent the note on their own line. */
@@ -99,7 +101,7 @@ export function registerLineExtras(input: {
     if (!newKind) continue;
     const key = column.sessionKey;
     out.shape[key] = INTAKE_REGISTER_SHAPE;
-    const due = rowsDueIn(input.rows, column.weekNumber);
+    const due = rowsDueIn(input.rows, column.weekNumber, input.dueAt);
     const running = runningUids({
       rows: due.map((row) => row.uid),
       facilitatorUids: input.facilitatorUids,

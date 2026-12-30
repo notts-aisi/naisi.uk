@@ -65,6 +65,24 @@ export const LINE_REFUSAL = {
   oneThing: "Save one thing at a time: a line, a note, held online for everybody, or everyone else is here.",
 } as const;
 
+/** "Thu": the day of a session's date, in London, from its date key; "" for none. */
+function dayOf(dateKey: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return "";
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short" }).format(new Date(`${dateKey}T12:00:00Z`));
+}
+
+/**
+ * The refusal of any answer but one that says they came, on the line of
+ * somebody with a place at another session that week: "Nell has a place at
+ * Riverside on Wed. Set this line only if they came here."
+ */
+export function elsewhereLineWords(firstName: string, groupName: string, dateKey: string): string {
+  const who = firstName.trim() || "This person";
+  const where = groupName.trim() || "another group";
+  const day = dayOf(dateKey);
+  return `${who} has a place at ${where}${day ? ` on ${day}` : " this week"}. Set this line only if they came here.`;
+}
+
 /** A note longer than a line's note may be. */
 export function noteTooLongWords(max: number): string {
   return `That note is too long (maximum ${max} characters).`;

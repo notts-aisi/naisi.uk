@@ -145,7 +145,9 @@ describe("1. the six answers, what counts as set, and the order check", () => {
       { uid: "d", joinedWeekNumber: 2 },
     ];
     const register = { records: { a: "absent" }, online: {}, excusedInAdvance: {}, onlineSaid: { b: new Date() } };
-    const lines = reading.everyoneElseLines({ rows, weekNumber: 1, register, running: new Set(), heldOnlineForAll: false });
+    // Who is due is the one rule's answer, handed in: here, everybody but c, who is away.
+    const dueAt = (uid) => uid !== "c";
+    const lines = reading.everyoneElseLines({ rows, weekNumber: 1, dueAt, register, running: new Set(), heldOnlineForAll: false });
     assert.deepEqual([...lines], [["b", { mark: "present", online: true }]]);
   });
 
@@ -545,6 +547,58 @@ describe("10. the person given a session reads and writes the notes of that sess
     assert.equal(JSON.stringify(read(W2)), before, "nothing was written on another session");
     const track = await line("rhea", { lineNote: { uid: "mo", text: "A note." } });
     assert.deepEqual([track.status, track.body.error], [403, "Notes on lines are for the people running this session, the course’s lead and admins, so this wasn’t saved."]);
+  });
+});
+
+describe("11. somebody with a place at another session that week", () => {
+  const away = () => world.db.poke(`courseEnrolments/${SPRING}__gwen`, { visits: [{ weekNumber: 1, groupId: THURSDAYS, arrangedByUid: "zach", arrangedAt: MONDAY }] });
+
+  test("their line may say only that they came here: anything else, or a note, is refused and nothing is written; Finish does not wait for them", async () => {
+    at(DURING_TUESDAY);
+    away();
+    for (const answer of ["no-word", "told-us", null]) {
+      const refused = await tap("fern", "gwen", answer, null);
+      assert.deepEqual([refused.status, refused.body.error], [400, "Gwen has a place at Spring Thursdays on Thu. Set this line only if they came here."], String(answer));
+    }
+    const noted = await line("fern", { lineNote: { uid: "gwen", text: "Said hello." } });
+    assert.deepEqual([noted.status, noted.body.error], [400, "Gwen is at Spring Thursdays this week."]);
+    assert.equal(read(W1), undefined, "nothing was written");
+    assert.equal(read(`courseEnrolments/${SPRING}__gwen`).visits.length, 1, "and the place stands");
+    await tap("fern", "mo", "here", null);
+    at(WEDNESDAY);
+    const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(finished.status, 200, JSON.stringify(finished.body));
+    await settle();
+  });
+
+  test("set as having come here, their place at the other session is called off in the same write, and nobody is emailed", async () => {
+    at(DURING_TUESDAY);
+    away();
+    world.mail.length = 0;
+    const came = await tap("fern", "gwen", "late", null, 15);
+    assert.equal(came.status, 200, JSON.stringify(came.body));
+    assert.deepEqual([read(W1).records.gwen, read(W1).lateBy.gwen], ["late", 15]);
+    assert.equal(Object.hasOwn(read(`courseEnrolments/${SPRING}__gwen`), "visits"), false, "their place at the other session is called off");
+    const rows = world.db.paths().filter((path) => path.startsWith("courseAudit/")).map(read).filter((doc) => doc.kind === "member-visit-off");
+    assert.deepEqual(rows.map((row) => [row.groupId, row.emailed]).sort(), [[THURSDAYS, 0], [TUESDAYS, 0]], "both groups' history says so, emailing nobody");
+    await settle();
+    assert.equal(world.mail.length, 0, "nobody is emailed");
+    const host = await getRegister("kai", THURSDAYS);
+    assert.equal(host.body.members.some((member) => member.uid === "gwen"), false, "the other session's register no longer lists them");
+    const home = await getRegister("fern");
+    assert.equal(Object.hasOwn(home.body.elsewhere ?? {}, "w01"), false);
+  });
+
+  test("somebody already marked at the session they had a place at is not set here", async () => {
+    at(MONDAY);
+    world.db.poke(`courseEnrolments/${SPRING}__paula`, { visits: [{ weekNumber: 1, groupId: TUESDAYS, arrangedByUid: "zach", arrangedAt: MONDAY }] });
+    at(DURING_TUESDAY);
+    assert.equal((await tap("fern", "paula", "here", null)).status, 200, "the host's facilitator marks them there");
+    at("2027-02-11T18:30:00Z");
+    const refused = await ask("kai", R.line.POST, { groupId: THURSDAYS }, { body: { sessionKey: "w01", line: { uid: "paula", answer: "here", seen: null } } });
+    assert.deepEqual([refused.status, refused.body.error], [409, "Paula is already marked on Spring Tuesdays’s register for week 1."]);
+    assert.equal(read(`courseAttendance/${SPRING}__${THURSDAYS}__w01`), undefined, "nothing was written");
+    assert.equal(read(`courseEnrolments/${SPRING}__paula`).visits.length, 1);
   });
 });
 
