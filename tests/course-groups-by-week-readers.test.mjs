@@ -328,6 +328,10 @@ const READERS = {
     kinds: ["week", "own", "now"],
     why: "their own attendance off each week's session's group's registers, a one-week visit's host for its week (sessionsWithGroup), the session they are due at (sessionSourceFor), what a certificate needs, the schedule and This week's due dates (each week's session's group, the host's in a visit's week), the card's next session and slot (their own group's card skips a visit's week), the visiting card (the host's session that week); the copy of each week is the group their place belonged to that week (resolveOwnWeekDocs, through copyGroupIdFor, named to the browser in forkedWeekGroups, never a visit's host); who they ask to swap a pack stays the group they are in now",
   },
+  "app/api/courses/me/route.ts": {
+    kinds: ["week"],
+    why: "the week each of somebody's own courses is on for them (This week in the menu, Home's Week N of M): the week of their next session that has not ended, each week's from the session they are due at (sessionSourceFor), a visit's host in its week; the groups their weeks were spent in (groupsOfWeeks) are read with their own group, by id",
+  },
   "lib/courses/attendanceMirror.ts": {
     kinds: ["week"],
     why: "the rollup on a place, rebuilt from the register of each session they were due at (dueSessionsOf, the one rule), a one-week visit's host for its week, and each register read as the one line it holds for them (recomputeRollup, through lib/courses/dueAt/line.ts)",
@@ -790,6 +794,7 @@ const HELPER_READERS = {
   // ── Something else ────────────────────────────────────────────────────────
   "app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route.ts": { kind: "elsewhere", why: "a pick stays open until the session they were due at that week starts (sessionsByWeekGroup): when something closes, not a register, a count or places" },
   "lib/courses/predictions/taker.ts": { kind: "elsewhere", why: "a sealed prediction opens after the session they were due at the week before (sessionsByWeekGroup): when something opens, not a register, a count or places" },
+  "app/api/courses/me/route.ts": { kind: "elsewhere", why: "which groups to read for somebody's This week on each of their courses (differsByWeek, groupsOfWeeks): the groups their weeks were spent in, so the sessions they are due at are read whole; a week, not a register, a count or places" },
   "lib/courses/calendarFeed.ts": { kind: "elsewhere", why: "the calendar somebody subscribes to holds each week's session of the group their weeks were spent in (groupStretchesOf): a calendar" },
   "lib/courses/allocationPublish.ts": { kind: "elsewhere", why: "\"You've moved\" names the next session of the new group they are due at (groupForWeek): an email's words" },
   "lib/courses/meetingLink/audience.ts": { kind: "elsewhere", why: "who sees a session's meeting link: a visitor sees the host's for that week alone (groupForWeek)" },

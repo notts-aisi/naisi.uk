@@ -5,6 +5,7 @@ import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
 import { seesSessionLink } from "@/lib/courses/meetingLink/audience";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { londonDateKey, runTaughtWeeks, type CurrentWeek, type WeekPlanEntry } from "@/lib/courses/weekPlan";
+import { ownCurrentWeek } from "@/lib/courses/ownWeek";
 import {
   resolveGroupCalendar,
   resolveGroupCalendars,
@@ -1548,11 +1549,40 @@ export async function GET(
   // The run canonical, for a caller with no group of their own. Resolved once,
   // on the same clock, and never re-derived per card.
   const runCalendar = asScheduled(resolveGroupCalendar(run, null, now));
-  const calendarFor = (group: CourseGroupDoc | null): GroupCalendar => {
+  const groupCalendarOf = (group: CourseGroupDoc | null): GroupCalendar => {
     if (!group) return runCalendar;
     const resolved = groupCalendars.get(group.id);
     // Every group `calendarFor` is called with is a card, so the map answers.
     return resolved ? asScheduled(resolved) : asScheduled(resolveGroupCalendar(run, group, now));
+  };
+  // WHOSE SESSIONS THIS CALLER GOES BY (`sessionSourceFor`): their told group's, each week from the group they are
+  // due at, or each live group they facilitate; none for everybody else. Their own week's work is due by them too.
+  const sessionSource = sessionSourceFor(run, groups, actor.uid, liveEnrolment?.role === "learner" ? liveEnrolment : null);
+  // Whether an intake of a per-course term names the run: asked of somebody taking part (a week opens to them once
+  // marked ready) and of anybody with a session of their own (their This week follows their sessions). A read that
+  // fails leaves a facilitator on the calendar, as before.
+  const namedByIntake = readsAsParticipant
+    ? await runOpensWeeksWhenReady(db, run.id)
+    : sessionSource.sessionLists.length > 0
+      ? await runOpensWeeksWhenReady(db, run.id).catch(() => false)
+      : false;
+  // THIS WEEK FOR THE CALLER, by the one function (`ownCurrentWeek`): the week of their next session that has not
+  // ended, on a course of a per-course term; the calendar for everybody else. It is the week of every top-level
+  // field and of their own group's card, whose slot (when, where) is then that week's. Every other card keeps its
+  // group's calendar.
+  const calendarFor = (group: CourseGroupDoc | null): GroupCalendar => {
+    const resolved = groupCalendarOf(group);
+    if ((group?.id ?? null) !== (ownGroup?.id ?? null)) return resolved;
+    return {
+      ...resolved,
+      currentWeek: ownCurrentWeek({
+        calendar: resolved.currentWeek,
+        plan: resolved.calendar,
+        perCourse: namedByIntake,
+        sessionLists: sessionSource.sessionLists,
+        now,
+      }),
+    };
   };
 
   const own = calendarFor(ownGroup);
@@ -1787,7 +1817,7 @@ export async function GET(
   // else, staff included, each published week, as before.
   // A read of the terms that fails keeps a combined form's rule, and answers any other run as an intake's (only a
   // week marked ready opens); with the forms unread as well, the overview fails as it did before it asked.
-  const perCourse = readsAsParticipant && (await runOpensWeeksWhenReady(db, run.id));
+  const perCourse = readsAsParticipant && namedByIntake;
   const runWeeksForReady = !perCourse ? [] : weekEntries.some((entry) => entry.source === "group") ? await resolveWeekDocs(db, runId, null) : weekEntries;
   const openWeeks = openToParticipants(perCourse, weeks, runWeeksForReady);
   const scheduleOf = (session: ResolvedSession, of: CourseGroupDoc | null = ownGroup): OverviewWeekSchedule =>
@@ -1843,7 +1873,7 @@ export async function GET(
         runId,
         uid: actor.uid,
         weeks: weeks.filter((entry) => blocksByWeekId.has(entry.id)).map((entry) => ({ id: entry.id, weekNumber: entry.weekNumber })),
-        source: sessionSourceFor(run, groups, actor.uid, liveEnrolment?.role === "learner" ? liveEnrolment : null),
+        source: sessionSource,
         // The run's close for work, by the kind of course it is: none on a course of a per-course term.
         ...(await workCloseFor(db, run, groups)),
         now,

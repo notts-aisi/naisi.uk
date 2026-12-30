@@ -18,6 +18,7 @@ import type { OwnPicks } from "@/lib/courses/packsAndCases/readers";
 import { resolveSessions, type ResolvedSession } from "@/lib/courses/sessions";
 import { workCloseOf, workClosesAt } from "@/lib/courses/weekWork/closes";
 import { runTaughtWeeks } from "@/lib/courses/weekPlan";
+import { ownCurrentWeek } from "@/lib/courses/ownWeek";
 import { weekWorkState, weekWorkWire, type WeekWorkWire } from "@/lib/courses/weekWork/model";
 import { NO_GROUP, weekDueOf, type SessionSource } from "@/lib/courses/weekWork/sessionDue";
 import type { CourseExplainerDoc } from "@/lib/firestore/courseExplainers";
@@ -159,10 +160,19 @@ export async function seeAsPayload(
   const asScheduled = (resolved: GroupCalendar): GroupCalendar => (scheduled ? resolved : { ...resolved, currentWeek: null });
   const calendars = resolveGroupCalendars(run, ownGroup ? [ownGroup] : [], now);
   const runCalendar = asScheduled(resolveGroupCalendar(run, null, now));
-  const calendarFor = (each: CourseGroupDoc | null): GroupCalendar => {
+  const groupCalendarOf = (each: CourseGroupDoc | null): GroupCalendar => {
     if (!each) return runCalendar;
     const resolved = calendars.get(each.id);
     return resolved ? asScheduled(resolved) : asScheduled(resolveGroupCalendar(run, each, now));
+  };
+  // This week for them, by the one function the route asks (`ownCurrentWeek`): the week of the group's next session
+  // that has not ended, on a course of a per-course term; the calendar with no group, and on every other course.
+  // Their own group's card is on that week too, as the route's is.
+  const calendarFor = (each: CourseGroupDoc | null): GroupCalendar => {
+    const resolved = groupCalendarOf(each);
+    if ((each?.id ?? null) !== (ownGroup?.id ?? null)) return resolved;
+    const sessionLists = ownGroup ? [resolveSessions(run, ownGroup)] : [];
+    return { ...resolved, currentWeek: ownCurrentWeek({ calendar: resolved.currentWeek, plan: resolved.calendar, perCourse: seeAs.perCourse, sessionLists, now }) };
   };
   const own = calendarFor(ownGroup);
   const calendar = own.calendar;

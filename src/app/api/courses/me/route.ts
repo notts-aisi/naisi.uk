@@ -7,6 +7,11 @@ import type { ShownCrest } from "@/lib/crests/resolve";
 import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { finishedForMember } from "@/lib/courses/finishing/record";
 import { memberCurrentWeek, resolveCalendar } from "@/lib/courses/groupResolve";
+import { ownCurrentWeek } from "@/lib/courses/ownWeek";
+import type { ResolvedSession } from "@/lib/courses/sessions";
+import { differsByWeek, groupsOfWeeks } from "@/lib/courses/groupsByWeek";
+import { sessionSourceFor } from "@/lib/courses/weekWork/readers";
+import { runsOpeningWeeksWhenReady } from "@/lib/applications/intakes/placing/intakeRun";
 import {
   normalizeCourseApplication,
   type CourseApplicationStatus,
@@ -219,6 +224,11 @@ export type MyRunEntry = {
    * own record, and a card that says "Week 5" while their group is on week 3
    * is simply wrong for them. Unallocated members keep the run's cadence,
    * because `resolveCalendar(run, null)` IS the run's calendar.
+   *
+   * On a course of a per-course term, somebody with a session of their own
+   * (told their group, or facilitating one) is told the week of their next
+   * session that has not ended (`ownCurrentWeek`), so the menu's This week and
+   * Home's "Week N of M" turn over when their session ends, not at midnight.
    */
   currentWeek: {
     phase: "before" | "running" | "after";
@@ -385,11 +395,17 @@ const STATUS_RANK: Record<CourseRunStatus, number> = {
 function currentWeekSummary(
   run: CourseRunDoc,
   group: CourseGroupDoc | null,
+  own: { perCourse: boolean; sessionLists: ReadonlyArray<readonly ResolvedSession[]> },
+  now: Date,
 ): MyRunEntry["currentWeek"] {
-  if (run.status === "draft" || !isValidDateKey(resolveCalendar(run, group).startDate)) {
+  const calendar = resolveCalendar(run, group);
+  if (run.status === "draft" || !isValidDateKey(calendar.startDate)) {
     return null;
   }
-  const cw = memberCurrentWeek(run, group);
+  // This week for the caller, by the one function: the week of their next session that has not ended, on a course
+  // of a per-course term; the calendar for everybody else, and for anybody with no session of their own.
+  const cw = ownCurrentWeek({ calendar: memberCurrentWeek(run, group, now), plan: calendar, ...own, now });
+  if (!cw) return null;
   return {
     phase: cw.phase,
     weekNumber: cw.weekNumber,
@@ -660,10 +676,13 @@ export async function GET() {
 
   // One `getAll` for every group name the hub needs — the caller's own
   // placements and nothing else.
+  // With them, for a seat whose weeks were spent in other groups too (a move
+  // from a week, a one-week visit), those groups: the sessions the caller is
+  // due at, for their This week below. Still only groups of their own place.
   const groupIds = [
     ...new Set(
       [...merged.values()]
-        .map((m) => m.enrolment?.groupId)
+        .flatMap((m) => [m.enrolment?.groupId, ...(m.enrolment && differsByWeek(m.enrolment) ? groupsOfWeeks(m.enrolment) : [])])
         .filter((id): id is string => Boolean(id)),
     ),
   ];
@@ -680,18 +699,46 @@ export async function GET() {
     groupById.set(snap.id, normalizeCourseGroup(snap.id, snap.data() ?? {}));
   }
 
+  // THE SESSIONS EACH ROW'S THIS WEEK GOES BY (`sessionSourceFor`, as the
+  // course's own pages read them): a told seat's group's, each week from the
+  // group they are due at; otherwise each live group they facilitate on the
+  // run; none for anybody else. Only the caller's own groups are asked.
+  const now = new Date();
+  const sessionListsOf = (run: CourseRunDoc, enrolment: CourseEnrolmentDoc | null): ReadonlyArray<readonly ResolvedSession[]> => {
+    const live = new Map<string, CourseGroupDoc>();
+    for (const group of [...groupById.values(), ...(facilitatedGroupsByRun.get(run.id) ?? [])]) {
+      if (!group.archived && group.runId === run.id) live.set(group.id, group);
+    }
+    return sessionSourceFor(run, [...live.values()], actor.uid, enrolment?.role === "learner" ? enrolment : null).sessionLists;
+  };
+  const sessionsByRun = new Map([...merged.values()].map(({ run, enrolment }) => [run.id, sessionListsOf(run, enrolment)] as const));
+  // Whether an intake of a per-course term names each run on which the caller
+  // has a session of their own and whose calendar is under way (before and
+  // after it, their This week is the calendar's): one read of the terms for
+  // them all, and none when there is no such run. A read that fails leaves
+  // every row on the calendar, as before.
+  const underWay = [...merged.values()].filter(({ run, enrolment }) => {
+    const group = enrolment?.groupId ? (groupById.get(enrolment.groupId) ?? null) : null;
+    const none = { perCourse: false, sessionLists: [] };
+    return (sessionsByRun.get(run.id)?.length ?? 0) > 0 && currentWeekSummary(run, group, none, now)?.phase === "running";
+  });
+  const perCourseRunIds = await runsOpeningWeeksWhenReady(
+    db,
+    underWay.map(({ run }) => run.id),
+  ).catch(() => new Set<string>());
+  const ownOf = (run: CourseRunDoc) => ({ perCourse: perCourseRunIds.has(run.id), sessionLists: sessionsByRun.get(run.id) ?? [] });
+
   // Who finished, asked only of a learner's runs that are past their last
   // week (by the caller's own calendar) or marked completed. Not a rule (the
   // answer is false for a run still going whatever is asked) but a saving:
   // asking reads the run's groups, and this list holds every run a member was
   // ever on.
-  const now = new Date();
   const finishedRunIds = new Set<string>();
   await Promise.all(
     [...merged.values()].map(async ({ run, enrolment }) => {
       if (!enrolment || enrolment.role !== "learner") return;
       const group = enrolment.groupId ? (groupById.get(enrolment.groupId) ?? null) : null;
-      const over = run.status === "completed" || currentWeekSummary(run, group)?.phase === "after";
+      const over = run.status === "completed" || currentWeekSummary(run, group, ownOf(run), now)?.phase === "after";
       if (over && (await finishedForMember(db, run, enrolment, now))) finishedRunIds.add(run.id);
     }),
   );
@@ -732,7 +779,7 @@ export async function GET() {
           applicationStatus: applicationStatusByRun.get(run.id) ?? null,
         }),
         archived: run.archived,
-        currentWeek: currentWeekSummary(run, group),
+        currentWeek: currentWeekSummary(run, group, ownOf(run), now),
         totalWeeks: calendar.weekPlan.filter((entry) => entry.kind === "week").length,
         pacedByGroup: calendar.source === "group",
         groupName: group?.name ?? null,
