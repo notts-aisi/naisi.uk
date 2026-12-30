@@ -29,9 +29,10 @@
  * a calendar's week, fails until it is listed with why. What the walk cannot
  * resolve it reports rather than passes: one of those functions imported
  * under another name, a module of them imported whole (`import * as`, whose
- * calls read as a property, not a name), or handed on wholesale. Each of
- * those three ways round the walk has a red case below, on files the test
- * writes for itself.
+ * calls read as a property, not a name), or handed on wholesale (`export *`,
+ * through which a whole import of the module handing it on reaches them).
+ * Each of those three ways round the walk has a red case below, on files the
+ * test writes for itself.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -286,6 +287,23 @@ test("red: a module of the calendar's week imported whole is reported, its calls
   }, {});
   assert.deepEqual(problems.unlisted, [], "the call through the module is not seen as one");
   assert.deepEqual(problems.unresolved, ['lib/courses/newCard.ts: import * as plan from "@/lib/courses/weekPlan"']);
+});
+
+test("red: one of them imported under another name is reported, its calls being under a name the walk does not know", (t) => {
+  const problems = redCase(t, {
+    "lib/courses/newCard.ts": 'import { currentWeekFor as weekNow } from "@/lib/courses/weekPlan";\nexport function weekOf(run, now) {\n  return weekNow(run, now);\n}\n',
+  }, {});
+  assert.deepEqual(problems.unlisted, [], "the call under its new name is not seen as one");
+  assert.deepEqual(problems.unresolved, ["lib/courses/newCard.ts: currentWeekFor as weekNow"]);
+});
+
+test("red: a module of them handed on wholesale is reported, so a whole import of the module that hands it on is not a way round", (t) => {
+  const problems = redCase(t, {
+    "lib/courses/weeks.ts": 'export * from "./weekPlan";\n',
+    "lib/courses/newCard.ts": 'import * as weeks from "@/lib/courses/weeks";\nexport function weekOf(run, now) {\n  return weeks.currentWeekFor(run, now);\n}\n',
+  }, {});
+  assert.deepEqual(problems.unlisted, [], "the call through the module that hands it on is not seen as one");
+  assert.deepEqual(problems.unresolved, ['lib/courses/weeks.ts: export * from "./weekPlan"'], "only the hand-on is reported: the whole import names no module of them");
 });
 
 test("red: a second reader inside a file that asks the one function, deciding the week alone, fails", (t) => {
