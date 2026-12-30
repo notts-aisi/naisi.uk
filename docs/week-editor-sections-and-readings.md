@@ -118,7 +118,9 @@ untouched.
   that the hand-drawn hooks cannot run), every
   control a person can use there is used, and each field said to be set on
   the page or in the panel must be changed by something drawn there, and a
-  field said to be worked out or not settable yet by nothing. A kind formed
+  field said to be worked out or not settable yet by nothing. A switch is
+  pressed, named by the label round it; a control that takes a value and
+  that the guard has no way to use is reported, never skipped. A kind formed
   later sets its panel's `HAS_FORM` and exports its `FIELDS` in the same
   change, and the guard changes nothing.
 - The Save route's tests (`tests/course-week-save.test.mjs`, section 6, and

@@ -15,10 +15,13 @@
  * with its menu, takes a reading out with its block's menu, and saves; and
  * finds each stored as it was set. Each of those steps
  * stands on what it finds on the page and what it sets up itself, never on a
- * title another step typed. Last, a step that stands alone (a week and a page
- * of its own, the week put back as it found it): Mark as ready off while the
- * week lacks minutes, then, with its minutes written on the stored week and
- * the page read again, the week marked ready, which publishes it.
+ * title another step typed. Then, on a week and a page of its own (the week
+ * put back as it found it), the lead sets a task's Fewest words and a written
+ * answer's Most words in their panels, saves, and sees the week as a
+ * participant say each range. Last, a step that stands alone (a week and a
+ * page of its own, the week put back as it found it): Mark as ready off while
+ * the week lacks minutes, then, with its minutes written on the stored week
+ * and the page read again, the week marked ready, which publishes it.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -59,6 +62,8 @@ const NOTE_FIELD = "A note under it";
 const NOTE = "Skim the second half";
 /** The title the moves step types into section 1 itself, not saved before its own Save. */
 const MOVED_ROUND = "Two short readings, one taken out";
+const TASK_TITLE = "A made-up line to write";
+const ANSWER_PROMPT = "Say why a made-up check could fail";
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -112,6 +117,27 @@ function readyWeek(minutes) {
         time: "",
         framing: [],
         blocks: [{ ...source("src-rd1", "A made-up piece to read", "https://example.com/ready"), minutes }],
+      },
+    ],
+  };
+}
+
+/** A week of one section holding a task with a short answer and a written answer in one box, neither with a range: the word step's own week. */
+function wordsWeek() {
+  return {
+    ...weekOne(),
+    title: "A made-up week with words to write",
+    blocks: [
+      {
+        id: "pt-wd1",
+        type: "part",
+        title: "Write it down",
+        time: "",
+        framing: [],
+        blocks: [
+          { id: "tk-wd1", type: "task", title: TASK_TITLE, what: [p("Write one made-up line.")], closes: "answer", linkLabel: "", question: "What did you notice?", answerWords: null, driveOnly: false, minutes: 5 },
+          { id: "wa-wd1", type: "writtenAnswer", prompt: [p(ANSWER_PROMPT)], boxes: [], guidance: [], words: null, due: "before" },
+        ],
       },
     ],
   };
@@ -341,6 +367,46 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[8], async () => {
+      // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      try {
+        await seedDb().doc(WEEK_PATH).set(wordsWeek());
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        await opened;
+        const rail = own.getByRole("navigation", { name: "What is in week 1" });
+        const panel = own.getByRole("complementary", { name: "Settings" });
+        // The task's fewest, in its panel; the short answer says no most.
+        await rail.getByRole("button", { name: new RegExp(TASK_TITLE) }).click();
+        const fewest = panel.getByLabel("Fewest words", { exact: true });
+        await fewest.waitFor({ timeout: WAIT });
+        await fewest.fill("40");
+        // The written answer's most, in its panel.
+        await rail.getByRole("button", { name: new RegExp(ANSWER_PROMPT) }).click();
+        const most = panel.getByLabel("Most words", { exact: true });
+        await most.waitFor({ timeout: WAIT });
+        await most.fill("300");
+        const before = (await seedDb().doc(WEEK_PATH).get()).data();
+        assert.equal(before.blocks[0].blocks[1].words, null, "nothing set is stored before Save");
+        await own.getByRole("button", { name: "Save", exact: true }).click();
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await seedDb().doc(WEEK_PATH).get()).data().blocks[0].blocks;
+        const task = stored.find((block) => block.id === "tk-wd1");
+        assert.deepEqual([task.answerFewest, task.answerWords], [40, null], "a fewest alone, no most");
+        assert.deepEqual(stored.find((block) => block.id === "wa-wd1").words, { min: null, max: 300 }, "a most alone");
+        // The week as a participant reads it: each range said by the page, in the member's own words.
+        await own.goto(`${origin}${SEE_AS_WEEK}`, { waitUntil: "domcontentloaded" });
+        await own.locator(`${SECTIONS_NAV}:not([aria-busy="true"])`).waitFor({ timeout: WAIT });
+        await own.getByText("At least 40 words.", { exact: true }).waitFor({ timeout: WAIT });
+        await own.getByText("Up to 300 words", { exact: true }).first().waitFor({ timeout: WAIT });
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
+      }
+    });
+
+    await step(STEPS.editor[9], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.

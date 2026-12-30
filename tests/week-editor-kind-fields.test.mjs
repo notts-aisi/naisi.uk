@@ -37,13 +37,22 @@
  * is one typeable line, as the page suite's seams have it), and
  * every control a person can use there (outside anything inert, not read
  * only, not off) is used: a field typed into, every other choice of a menu,
- * every choice not chosen. What each use hands the store is compared with the
- * block it was drawn from, and what the forms that appear then (a notebook's
- * own field) are used in turn. A field the list says is set on the page or
- * in the panel must be changed by something drawn there; a field it says is
- * worked out or not settable yet must be changed by nothing; every control
- * has a name. A field changed by what the page draws round a kind, not by
- * the kind itself, is listed in `DRAWN_ELSEWHERE` with why, held both ways.
+ * every choice not chosen, a switch or a tick box pressed. What each use
+ * hands the store is compared with the block it was drawn from, and what the
+ * forms that appear then (a notebook's own field) are used in turn. A field
+ * the list says is set on the page or in the panel must be changed by
+ * something drawn there; a field it says is worked out or not settable yet
+ * must be changed by nothing; every control has a name (its `aria-label`, the
+ * label whose `htmlFor` is its id, the label it sits inside, or its choice
+ * group's name and its own words). A control that takes a value and that
+ * this guard has no way to use (a native radio, a range, a box with no
+ * handler) is REPORTED, never skipped: a field set by it would otherwise pass
+ * unseen as set by nothing. A press that is not a choice (a button such as
+ * "Add a box" or "Move up") is not used here: what it does to a block is held
+ * by its kind's own suite, and the fields it brings into view are used once
+ * a choice has drawn them. A field changed by what the page draws round a
+ * kind, not by the kind itself, is listed in `DRAWN_ELSEWHERE` with why, held
+ * both ways.
  *
  * The compiler holds `FIELDS` to its type too (`KindFields` makes every key
  * required); this guard runs with the unit tests and says which field, in
@@ -353,7 +362,18 @@ const within = (node) => {
 };
 const wordsIn = (node) => (typeof node === "string" ? node : (node.children ?? []).map(wordsIn).join(" ").trim());
 
-/** Every control a person can use in a drawing, in order: a description, and how to use it (each use a separate try). */
+/** The kinds of input a person types words or a number into (no type is text). */
+const TYPED_INPUTS = new Set([undefined, "text", "url", "email", "number", "search", "tel", "password"]);
+
+/** The roles that make an element a control that takes a value, as assistive technology reads it. */
+const VALUE_ROLES = new Set(["checkbox", "switch", "radio", "slider", "spinbutton", "combobox", "textbox", "searchbox", "listbox", "option", "menuitemcheckbox", "menuitemradio"]);
+
+/**
+ * Every control a person can use in a drawing, in order: a description, and
+ * how to use it (each use a separate try); and every control that takes a
+ * value which this has no way to use, with what it is (`use` null), for the
+ * caller to report.
+ */
 function controlsIn(elements) {
   const shut = new Set();
   for (const el of elements) if (el.props?.inert) for (const inside of within(el)) shut.add(inside);
@@ -363,6 +383,9 @@ function controlsIn(elements) {
     if (el.props["aria-label"]) return el.props["aria-label"];
     const label = el.props.id ? labels.find((each) => each.props.htmlFor === el.props.id) : null;
     if (label) return wordsIn(label);
+    // A label round the control names it (the kit's Switch draws its box inside its own label).
+    const around = labels.find((each) => each !== el && within(each).includes(el));
+    if (around && wordsIn(around)) return wordsIn(around);
     if (el.props.role === "radio") {
       const group = groups.find((each) => within(each).includes(el));
       if (group?.props["aria-label"]) return `${group.props["aria-label"]}: ${wordsIn(el)}`;
@@ -371,19 +394,39 @@ function controlsIn(elements) {
   };
   const out = [];
   elements.forEach((el, at) => {
-    if (shut.has(el) || el.props?.disabled) return;
-    const field = (el.type === "input" && !["checkbox", "radio", "hidden"].includes(el.props.type)) || el.type === "textarea";
-    if (field && !el.props.readOnly && typeof el.props.onChange === "function") {
+    if (shut.has(el) || el.props?.disabled || typeof el.type !== "string") return;
+    const props = el.props ?? {};
+    const box = el.type === "input" && (props.type === "checkbox" || props.type === "radio");
+    const takesValue =
+      (el.type === "input" && props.type !== "hidden") || el.type === "textarea" || el.type === "select" || VALUE_ROLES.has(props.role) || Boolean(props.contentEditable);
+    if (!takesValue) return;
+    // A field a person cannot type into is no control (a tick box or a radio ignores read only, so they do not).
+    if (!box && props.readOnly && el.type !== "select") return;
+    let handled = false;
+    const field = (el.type === "input" && TYPED_INPUTS.has(props.type)) || el.type === "textarea";
+    if (field && typeof props.onChange === "function") {
+      handled = true;
       out.push({ at, name: nameOf(el), use: (now) => now.props.onChange({ target: { value: "12" }, currentTarget: { value: "12" } }) });
     }
-    if (el.type === "select" && typeof el.props.onChange === "function") {
-      for (const option of within(el).filter((each) => each.type === "option" && each.props.value !== el.props.value)) {
+    if (el.type === "select" && typeof props.onChange === "function") {
+      handled = true;
+      for (const option of within(el).filter((each) => each.type === "option" && each.props.value !== props.value)) {
         const value = option.props.value;
         out.push({ at, name: nameOf(el), use: (now) => now.props.onChange({ target: { value }, currentTarget: { value } }) });
       }
     }
-    if (el.props?.role === "radio" && el.props["aria-checked"] !== true && typeof el.props.onClick === "function") {
-      out.push({ at, name: nameOf(el), use: (now) => now.props.onClick({ stopPropagation() {}, preventDefault() {} }) });
+    if (el.type === "input" && props.type === "checkbox" && typeof props.onChange === "function") {
+      handled = true;
+      // Pressed: the box turned the other way, as the browser hands it to the handler.
+      out.push({ at, name: nameOf(el), use: (now) => now.props.onChange({ target: { checked: !now.props.checked }, currentTarget: { checked: !now.props.checked } }) });
+    }
+    if (props.role === "radio" && typeof props.onClick === "function") {
+      handled = true;
+      if (props["aria-checked"] !== true) out.push({ at, name: nameOf(el), use: (now) => now.props.onClick({ stopPropagation() {}, preventDefault() {} }) });
+    }
+    if (!handled) {
+      const what = el.type === "input" ? `an input of type ${props.type ?? "text"}` : props.role ? `a ${el.type} with role ${props.role}` : `a ${el.type}`;
+      out.push({ at, name: nameOf(el), use: null, what });
     }
   });
   return out;
@@ -423,6 +466,7 @@ const keysChanged = (before, after) =>
 async function reachedBy(kind, sample, blocks) {
   const reached = { page: new Map(), panel: new Map() };
   const unnamed = [];
+  const unusable = [];
   const seen = new Set([JSON.stringify(sample)]);
   let frontier = [sample];
   for (let depth = 0; depth < 2 && frontier.length > 0; depth += 1) {
@@ -434,6 +478,11 @@ async function reachedBy(kind, sample, blocks) {
         const controls = controlsIn(first.elements());
         for (const control of controls) {
           if (control.name === null && !unnamed.includes(`${place}: a control`)) unnamed.push(`${place}: a control`);
+          if (control.use === null) {
+            const said = `${place}: “${control.name ?? "a control with no name"}” (${control.what})`;
+            if (!unusable.includes(said)) unusable.push(said);
+            continue;
+          }
           const record = [];
           const fresh = makeHandRenderer(HAND);
           await fresh.mount(drawingOf(place, kind, block, blocks, record));
@@ -452,7 +501,7 @@ async function reachedBy(kind, sample, blocks) {
     }
     frontier = next;
   }
-  return { reached, unnamed };
+  return { reached, unnamed, unusable };
 }
 
 /**
@@ -468,8 +517,9 @@ export async function drawnProblems(kinds, { samples = SAMPLES, elsewhere = DRAW
       problems.push(`${type}: no made-up block of this kind to draw it from: add one to the sample week`);
       continue;
     }
-    const { reached, unnamed } = await reachedBy({ Kind, Panel }, sample, blocks);
+    const { reached, unnamed, unusable } = await reachedBy({ Kind, Panel }, sample, blocks);
     for (const where of unnamed) problems.push(`${type}, ${where} with no name (no label, no aria-label, no named choice)`);
+    for (const where of unusable) problems.push(`${type}, ${where} is a control this guard cannot use: teach controlsIn to use it, never leave it unused`);
     for (const [key, { place }] of Object.entries(fields ?? {})) {
       const named = `${type}.${key}`;
       if (place === "page" || place === "panel") {
@@ -519,6 +569,22 @@ describe("what each formed kind's forms draw is what its FIELDS says", () => {
     assert.deepEqual(await seen("source"), { page: [], panel: ["by", "compute", "date", "kind", "lead", "minutes", "note", "title", "url"] }, "a notebook's own field is used once the menu has made it one");
     assert.deepEqual(await seen("reflection"), { page: ["prompts"], panel: ["minutes", "prompts"] });
     assert.deepEqual(await seen("part"), { page: ["framing", "title"], panel: ["due"] });
+  });
+
+  test("and for a task, a link box and a written answer: the switch for Google Drive or Docs is pressed, by its name", async () => {
+    const kinds = await formedKinds();
+    const seen = async (type) => {
+      const { reached, unusable } = await reachedBy(kinds.get(type), SAMPLES.get(type), SAMPLE_WEEK);
+      assert.deepEqual(unusable, [], type);
+      return { page: [...reached.page.keys()].sort(), panel: [...reached.panel.keys()].sort(), switch: reached.panel.get("driveOnly") ?? null };
+    };
+    assert.deepEqual(await seen("task"), {
+      page: ["title", "what"],
+      panel: ["answerFewest", "answerWords", "closes", "driveOnly", "linkLabel", "minutes", "question"],
+      switch: "Google Drive or Docs only",
+    });
+    assert.deepEqual(await seen("linkBox"), { page: ["hint", "label"], panel: ["driveOnly", "minutes"], switch: "Google Drive or Docs only" });
+    assert.deepEqual(await seen("writtenAnswer"), { page: ["guidance", "prompt"], panel: ["boxes", "due", "minutes", "words"], switch: null });
   });
 
   test("the fields listed as drawn elsewhere are each a formed kind's field said to be set on the page, each with why", () => {
@@ -616,6 +682,18 @@ describe("its own self-test: each way round it, put back in memory, is found", (
   }
 });
 
+/** The kit's Switch, as the forms drawn here import it. */
+const { default: HandSwitch } = await hand.loadTs(join("components", "ui", "Switch.tsx"));
+
+/** What a component returns, with every element `drop` picks taken out (before anything under it is drawn). */
+function withoutElements(node, drop) {
+  if (Array.isArray(node)) return node.map((each) => withoutElements(each, drop));
+  if (!node || typeof node !== "object" || !("type" in node)) return node;
+  if (drop(node)) return null;
+  if (node.props?.children === undefined) return node;
+  return { ...node, props: { ...node.props, children: withoutElements(node.props.children, drop) } };
+}
+
 const DRAWN_RED_CASES = [
   [
     "a panel that claims a form and draws none",
@@ -645,6 +723,37 @@ const DRAWN_RED_CASES = [
       return new Map([...kinds, ["reflection", { ...kinds.get("reflection"), Panel }]]);
     },
     /reflection, panel: a control with no name/,
+  ],
+  [
+    "a switch declared settable that is not drawn",
+    (kinds) => {
+      const { Panel } = kinds.get("linkBox");
+      // The link box's own panel, drawn with every kit Switch taken out of what it returns.
+      const NoSwitch = (props) => withoutElements(Panel(props), (node) => node.type === HandSwitch);
+      return new Map([...kinds, ["linkBox", { ...kinds.get("linkBox"), Panel: NoSwitch }]]);
+    },
+    /linkBox\.driveOnly: FIELDS says it is set in the panel, and nothing drawn there changes it/,
+  ],
+  [
+    "a switch that changes a field said not settable yet",
+    (kinds) => new Map([...kinds, ["linkBox", { ...kinds.get("linkBox"), fields: { ...kinds.get("linkBox").fields, driveOnly: { place: "not settable yet", why: "said not to be set yet" } } }]]),
+    /linkBox\.driveOnly: FIELDS says it is not settable yet, and “Google Drive or Docs only” in the panel changes it/,
+  ],
+  [
+    "a control that takes a value which the guard cannot use",
+    (kinds) => {
+      const Panel = () => h("input", { type: "range", "aria-label": "How hard it is", value: 3, onChange() {} });
+      return new Map([...kinds, ["reflection", { ...kinds.get("reflection"), Panel }]]);
+    },
+    /reflection, panel: “How hard it is” \(an input of type range\) is a control this guard cannot use/,
+  ],
+  [
+    "a tick box with no handler",
+    (kinds) => {
+      const Panel = () => h("label", null, h("input", { type: "checkbox", checked: false, readOnly: true }), "Counted twice");
+      return new Map([...kinds, ["reflection", { ...kinds.get("reflection"), Panel }]]);
+    },
+    /reflection, panel: “Counted twice” \(an input of type checkbox\) is a control this guard cannot use/,
   ],
   [
     "a formed kind with no made-up block to draw it from",
