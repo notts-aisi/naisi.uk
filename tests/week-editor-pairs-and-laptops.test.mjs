@@ -6,8 +6,8 @@
  *  1. THE FIELDS AND THE ONE READER, pure: the sanitiser keeps each switch
  *     only as `true` or `false`; `sessionSwitches` takes a block's switches
  *     when it has either and never its words then, and its words as before
- *     when it has neither; `pairsAskOf` asks nothing else, so every fixture
- *     week the tree's suites build asks exactly as it did.
+ *     when it has neither; `pairsAskOf` asks nothing else, so five fixture
+ *     weeks, built from the tree's two week fixtures, ask exactly as they did.
  *  2. THE MARKDOWN: a switch is a mark on In the session's own line, written
  *     only when stored, read back in any order beside the minutes and the id,
  *     at the top and in a section; one marked alone takes the other from the
@@ -190,7 +190,7 @@ describe("1. the fields and the one reader", () => {
     assert.deepEqual(P.pairsAskOf(inSection), { blockId: "is-sw0000001", laptops: true }, "inside a section too");
   });
 
-  test("every fixture week asks exactly as before: no stored block has a switch, and the words decide", () => {
+  test("five fixture weeks ask exactly as before: no stored block has a switch, and the words decide", () => {
     const weeks = [
       ["the made-up week", syntheticWeekBlocks()],
       ["the week in sections", sectionedWeekBlocks()],
@@ -314,18 +314,52 @@ describe("2. the Markdown", () => {
 
   test("braces on In the session's line meant as a switch and not one, or a switch said twice, stop the paste with the words it takes", () => {
     const base = markdownOf(weekWith(sessionBlock()));
-    for (const slip of ["{pairs}", "{In pairs}", "{laptop}", "{in pairs} {not in pairs}", "{laptops} {laptops}", "{no laptop}"]) {
+    for (const slip of ["{pairs}", "{In pairs}", "{laptop}", "{no laptop}"]) {
       const markdown = base.replace("## In the session {#is-sw0000001}", `## In the session ${slip} {#is-sw0000001}`);
       assert.notEqual(markdown, base);
       const read = readWeekMarkdown(markdown);
       assert.equal(read.problems.length, 1, `${slip}: ${JSON.stringify(read.problems)}`);
       assert.match(read.problems[0], /which reads as one of In the session’s switches and isn’t one: its line takes “\{in pairs\}” or “\{not in pairs\}”, and “\{laptops\}” or “\{no laptops\}”, each once\.$/, slip);
     }
+    // A switch said twice is said so: both ways, or the same way again.
+    for (const [slip, words] of [
+      ["{in pairs} {not in pairs}", "has both “{in pairs}” and “{not in pairs}”: its line takes one of them, once."],
+      ["{not in pairs} {in pairs}", "has both “{in pairs}” and “{not in pairs}”: its line takes one of them, once."],
+      ["{no laptops} {laptops}", "has both “{laptops}” and “{no laptops}”: its line takes one of them, once."],
+      ["{laptops} {laptops}", "has “{laptops}” twice: its line takes it once."],
+      ["{in pairs} {laptops} {in pairs}", "has “{in pairs}” twice: its line takes it once."],
+    ]) {
+      const read = readWeekMarkdown(base.replace("## In the session {#is-sw0000001}", `## In the session ${slip} {#is-sw0000001}`));
+      assert.equal(read.problems.length, 1, `${slip}: ${JSON.stringify(read.problems)}`);
+      assert.ok(read.problems[0].startsWith("The line “In the session {") && read.problems[0].endsWith(`” ${words}`), `${slip}: ${read.problems[0]}`);
+    }
     // In a section too.
     const sectioned = markdownOf(weekWith(sessionBlock(), true));
     const slipped = sectioned.replace("**In the session** {#is-sw0000001}", "**In the session** {pairs} {#is-sw0000001}");
     assert.notEqual(slipped, sectioned);
     assert.equal(readWeekMarkdown(slipped).problems.length, 1);
+  });
+
+  test("Copy as Markdown escapes braces at the end of a week's words that would read as a switch, so a contrived line copies out and reads back as itself", () => {
+    const text = (id, heading, words) => ({ id, type: "text", role: "section", heading, time: "", body: [p(words)] });
+    const contrived = [
+      text("tx-sw0000001", "In the session {in pairs}", "In the session {laptop}"),
+      text("tx-sw0000002", "In the session {pairs}", "In the session: {no laptops}"),
+      text("tx-sw0000003", "Made-up notes {laptops}", "We work {in pairs} {quietly}"),
+    ];
+    const blocks = [...contrived, ...sectionedWeekBlocks()];
+    const markdown = markdownOf(blocks);
+    for (const escaped of ["In the session \\{in pairs}", "In the session \\{laptop}", "In the session \\{pairs}", "In the session: \\{no laptops}", "Made-up notes \\{laptops}"]) {
+      assert.ok(markdown.includes(escaped), `${escaped}: ${markdown}`);
+    }
+    const read = readWeekMarkdown(markdown);
+    assert.deepEqual(read.problems, []);
+    assert.equal(read.blocks.some((b) => b.type === "inTheSession"), false, "no In the session made of words");
+    assert.deepEqual(read.blocks.slice(0, 3), contrived, "each reads back as itself");
+    assert.equal(markdownOf(read.blocks), markdown);
+    // Without the escape, the first would come back In the session in pairs, and the second would stop the paste.
+    const unescaped = readWeekMarkdown(markdown.replaceAll("\\{", "{"));
+    assert.ok(unescaped.blocks.some((b) => b.type === "inTheSession") || unescaped.problems.length > 0);
   });
 
   test("the same braces on any other line are words, as they were; other braces leave In the session's line a heading of words, as they did", () => {

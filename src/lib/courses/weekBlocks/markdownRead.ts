@@ -245,6 +245,8 @@ type LineMarks = {
   slip: string | null;
   /** The slip is braces meant as one of In the session's switches (only on its own line). */
   slipIsSwitch: boolean;
+  /** The slip is one of In the session's switches said a second time: which, and whether the same way both times. */
+  twice: { key: "pairs" | "laptop"; same: boolean } | null;
 };
 
 /**
@@ -262,6 +264,7 @@ function takeMarks(lineRuns: readonly RawRun[], session = false): LineMarks {
   const switches: SessionSwitchMarks = {};
   let slip: string | null = null;
   let slipIsSwitch = false;
+  let twice: LineMarks["twice"] = null;
   for (;;) {
     const last = runs[runs.length - 1];
     if (!last || last.literal || last.href) break;
@@ -279,7 +282,11 @@ function takeMarks(lineRuns: readonly RawRun[], session = false): LineMarks {
     else if (minutesMark && minutes === null) minutes = Number(minutesMark[1]);
     else if (switchMark && switches[switchMark.key] === undefined) switches[switchMark.key] = switchMark.on;
     else if (switchMark || switchSlip) {
-      if (slip === null) slipIsSwitch = true;
+      if (slip === null) {
+        slipIsSwitch = true;
+        // A switch the line already took, said again.
+        if (switchMark) twice = { key: switchMark.key, same: switches[switchMark.key] === switchMark.on };
+      }
       slip ??= found[0].trim();
     } else if (idMark || minutesMark || /^\s*#/.test(inner) || (token && isMarkAttempt(inner))) slip ??= found[0].trim();
     else break;
@@ -287,7 +294,7 @@ function takeMarks(lineRuns: readonly RawRun[], session = false): LineMarks {
   }
   const inWords = runs.find((run) => !run.literal && !run.href && MARK_SHAPED.test(run.text));
   if (inWords) slip ??= (MARK_SHAPED.exec(inWords.text) as RegExpExecArray)[0];
-  return { id, minutes, switches, runs, slip, slipIsSwitch };
+  return { id, minutes, switches, runs, slip, slipIsSwitch, twice };
 }
 
 /**
@@ -2346,6 +2353,21 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
 }
 
 /**
+ * One of In the session's switches said twice on its line: "The line “In the
+ * session” has both “{in pairs}” and “{not in pairs}”: its line takes one of
+ * them, once.", or, the same mark again, "… has “{laptops}” twice: its line
+ * takes it once."
+ */
+function switchTwiceWords(start: string, slip: string, twice: { key: "pairs" | "laptop"; same: boolean }): string {
+  if (twice.same) return `The line “${start}” has “${slip}” twice: its line takes it once.`;
+  const [on, off] = Object.entries(SESSION_MARKS)
+    .filter(([, mark]) => mark.key === twice.key)
+    .sort(([, a], [, b]) => Number(b.on) - Number(a.on))
+    .map(([words]) => `{${words}}`);
+  return `The line “${start}” has both “${on}” and “${off}”: its line takes one of them, once.`;
+}
+
+/**
  * EVERY LINE OF THE MARKDOWN'S TEXT HELD TO THE MARKS THE READER KNOWS: each
  * line of every paragraph, heading, list item and table cell (code is never
  * text here, and an escaped brace or a link's words are never a mark). A
@@ -2367,7 +2389,9 @@ function marksOnEveryLine(tokens: readonly Token[]): { slips: string[]; minutes:
       const words = lineText(runs);
       const start = words.length > 60 ? `${words.slice(0, 60).trimEnd()}…` : words;
       slips.push(
-        read.slipIsSwitch
+        read.twice
+          ? switchTwiceWords(start, read.slip, read.twice)
+          : read.slipIsSwitch
           ? `The line “${start}” has “${read.slip}”, which reads as one of In the session’s switches and isn’t one: its line takes “{in pairs}” or “{not in pairs}”, and “{laptops}” or “{no laptops}”, each once.`
           : `The line “${start}” has “${read.slip}”, which reads as a mark and isn’t one: a block’s line ends with its id (“{#…}”) and its minutes (“{25 min}”), in either order. To keep it as words, write “\\{”.`,
       );
