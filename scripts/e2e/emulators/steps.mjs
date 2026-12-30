@@ -89,5 +89,6 @@ export const STEPS = {
     "after a reload the section's title is the one saved",
     "with a title typed and not saved, the browser's Back asks first, and staying keeps the title typed",
     "seen as a participant, the week's list of sections draws one form of each row for the width (the state first in its line beside the sections, a chip above them) and a screen reader is given each row's line once",
+    "in the panel, This week sets a section's due, a reading's minutes change and a reflection takes a second question typed in place, and after Save the week holds all three",
   ],
 };

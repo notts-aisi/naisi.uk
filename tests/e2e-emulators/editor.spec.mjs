@@ -2,10 +2,13 @@
  * THE WEEK EDITOR: an intake's lead opens a week from "Edit" on the intake's
  * Weeks tab, retitles a section in place, saves, reads "Saved at", reloads,
  * and finds the new title stored; then types again and presses the browser's
- * Back, is asked first, stays, and finds the typing kept. Last, on a second
+ * Back, is asked first, stays, and finds the typing kept. Then, on a second
  * page, the lead sees the same week as a participant: its list of sections
  * draws one form of each row, the one for the width, with the site's own
- * stylesheet, and a screen reader is given each row's line once.
+ * stylesheet, and a screen reader is given each row's line once. Back on the
+ * editor, the lead sets section 1's Due in This week's panel, a reading's
+ * minutes in its panel and a second question on the reflection typed in
+ * place, saves, and finds all three stored.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -36,6 +39,7 @@ const SECTIONS_NAV = 'nav[aria-label="This week’s sections"]';
 const SECTION = "Two short readings";
 const RETITLED = "Two short readings, slowly";
 const TYPED_AGAIN = "Two short readings, then a third";
+const SECOND_QUESTION = "What would you check first?";
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -179,6 +183,44 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       } finally {
         await view.close();
       }
+    });
+
+    await step(STEPS.editor[5], async () => {
+      const rail = page.getByRole("navigation", { name: "What is in week 1" });
+      const panel = page.getByRole("complementary", { name: "Settings" });
+      // This week's panel: section 1's Due, named by its number and its title as typed.
+      await rail.getByRole("button", { name: /^This week/ }).click();
+      const due = panel.getByRole("radiogroup", { name: `1. ${TYPED_AGAIN}` });
+      await due.waitFor({ timeout: WAIT });
+      await due.getByRole("radio", { name: "At the session" }).click();
+      assert.equal(await due.getByRole("radio", { name: "At the session" }).getAttribute("aria-checked"), "true");
+      // A reading's minutes, in its panel.
+      await rail.getByRole("button", { name: /A first made-up piece/ }).click();
+      const minutes = panel.getByLabel("Minutes", { exact: true });
+      await minutes.waitFor({ timeout: WAIT });
+      await minutes.fill("20");
+      // A second question on the reflection, typed where a participant reads it.
+      await rail.getByRole("button", { name: /What would change your mind/ }).click();
+      await panel.getByRole("radiogroup", { name: "Questions" }).getByRole("radio", { name: "Two" }).click();
+      const second = page.getByRole("textbox", { name: "Reflection question 2" });
+      await second.waitFor({ timeout: WAIT });
+      await second.fill(SECOND_QUESTION);
+      const before = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.equal(before.blocks.find((block) => block.id === "pt-ed1").due ?? null, null, "nothing set is stored before Save");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+      const stored = (await seedDb().doc(WEEK_PATH).get()).data();
+      const section = stored.blocks.find((block) => block.id === "pt-ed1");
+      assert.equal(section.due, "atSession");
+      const reading = section.blocks.find((block) => block.id === "src-ed1");
+      assert.equal(reading.minutes, 20);
+      assert.equal(reading.time, "About 20 minutes", "the time in words the Save writes from the minutes");
+      const reflection = stored.blocks.find((block) => block.id === "pt-ed2").blocks.find((block) => block.id === "rs-ed1");
+      assert.deepEqual(
+        reflection.prompts.map((prompt) => prompt.text),
+        ["What would change your mind?", SECOND_QUESTION],
+      );
+      assert.equal(reflection.prompts[0].id, "rp-ed1", "the first question keeps its id");
     });
   } finally {
     recorder.writeMarker();
