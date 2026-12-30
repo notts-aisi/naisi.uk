@@ -53,14 +53,14 @@ export function weekMinutesOf(blocks: readonly WeekBlock[]): { minutes: number |
   return { minutes, complete };
 }
 
-/** "1 hour 55 min", "1 hour 55 min so far", or "No minutes yet". */
+/** "2 hours 10 min", "2 hours 10 min so far", or "No minutes yet". */
 export function weekMinutesWords(blocks: readonly WeekBlock[]): string {
   const { minutes, complete } = weekMinutesOf(blocks);
   if (minutes === null) return EDITOR_WORDS.noMinutesYet;
   return complete ? minutesWords(minutes) : EDITOR_WORDS.soFar(minutesWords(minutes));
 }
 
-/** A section's minutes, short ("45 min"), or null when it has none to add up yet. */
+/** A section's minutes, short ("30 min"), or null when it has none to add up yet. */
 export function sectionMinutesWords(part: PartBlock): string | null {
   const minutes = minutesOf(part);
   return minutes === null ? null : minutesWords(minutes);

@@ -3,6 +3,7 @@
 import { RailRow } from "@/components/ui/EditorParts";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { railOf, weekMinutesWords } from "@/lib/courses/weekEditor/outline";
+import { THIS_WEEK } from "@/lib/courses/weekEditor/store";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
 import BlockHandle from "./BlockHandle";
 import RailFoot from "./RailFoot";
@@ -12,26 +13,26 @@ import styles from "./weekEditor.module.css";
  * WHAT IS IN THE WEEK, down the left: the week's number and its minutes,
  * This week, Why this week, After this week you can, then each section with
  * its minutes or "No minutes yet", and under it each block's kind and its
- * title or first words (or what it still lacks). A row chooses its block and
- * brings it into view; the chosen one is marked. Worked out from the week as
- * typed (`railOf`). Its foot is a file of its own.
+ * title or first words (or what it still lacks). A row chooses its block (This
+ * week's row chooses This week, or the author's own This week where a week
+ * has one) and brings it into view; the chosen one is marked. Worked out
+ * from the week as typed (`railOf`). Its foot is a file of its own.
  */
 export default function Rail({
   weekNumber,
   blocks,
   selected,
   onPick,
-  onThisWeek,
   readOnly,
   replaceBlocks,
 }: {
   weekNumber: number;
   blocks: readonly WeekBlock[];
   selected: string | null;
-  onPick: (blockId: string) => void;
-  onThisWeek: () => void;
+  /** Choose a block, or This week (`THIS_WEEK`), and bring it into view. */
+  onPick: (id: string) => void;
   readOnly: boolean;
-  replaceBlocks: (next: WeekBlock[]) => void;
+  replaceBlocks: (next: WeekBlock[], select?: string | null) => void;
 }) {
   const rows = railOf(blocks);
   return (
@@ -50,8 +51,8 @@ export default function Rail({
                   shape="plain"
                   title={EDITOR_WORDS.thisWeek}
                   end={row.writesItself ? EDITOR_WORDS.writesItself : null}
-                  current={row.blockId !== null && selected === row.blockId}
-                  onSelect={() => (row.blockId ? onPick(row.blockId) : onThisWeek())}
+                  current={selected === (row.blockId ?? THIS_WEEK)}
+                  onSelect={() => onPick(row.blockId ?? THIS_WEEK)}
                 />
               );
             case "top":
@@ -85,7 +86,7 @@ export default function Rail({
         })}
       </div>
       <div className={styles.railFoot}>
-        <RailFoot blocks={blocks} replaceBlocks={replaceBlocks} readOnly={readOnly} />
+        <RailFoot blocks={blocks} replaceBlocks={replaceBlocks} select={onPick} readOnly={readOnly} />
       </div>
     </nav>
   );

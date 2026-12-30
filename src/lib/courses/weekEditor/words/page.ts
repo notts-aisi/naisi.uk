@@ -36,7 +36,7 @@ export const EDITOR_WORDS = {
   back: "Weeks",
   /** The one press that makes what is typed live. */
   save: "Save",
-  /** "Saved at 2:14pm", after a Save in this sitting. */
+  /** "Saved at 10:40am", after a Save in this sitting. */
   savedAt: (time: string) => `Saved at ${time}`,
   /** Something is typed and not saved. */
   notSavedYet: "Not saved yet",
@@ -44,6 +44,12 @@ export const EDITOR_WORDS = {
   offline: "Not saved: you’re offline. What you typed is still on this page. Keep it open and press Save when you’re back.",
   /** Any other failure of the Save on its way. */
   failed: "Not saved: something went wrong. What you typed is still on this page. Press Save to try again.",
+  /** After the Save route's own "Not signed in": the way on that keeps what was typed. */
+  signedOut: "What you typed is still on this page. Sign in again in another tab, then come back to this one and press Save.",
+  /** After the Save route's refusal of somebody who is no longer an admin or the course's lead. */
+  notAllowed: "What you typed is still on this page, but only an admin or the course’s lead can save it. Copy it before you close.",
+  /** The week could not be taken as the page opened, because the site could not be reached: the page tries again. */
+  notHolding: "This page doesn’t hold the week yet: it couldn’t reach the site, so somebody else could start editing it. It’s trying again.",
   /** Before the page is left with something not saved. */
   leaveTitle: "Leave without saving?",
   leaveLine: "What you typed since you last saved isn’t kept.",
@@ -65,9 +71,9 @@ export const EDITOR_WORDS = {
   sectionRow: (n: number, title: string) => `${n}. ${title}`,
   noMinutesYet: "No minutes yet",
   noQuestionYet: "No question yet",
-  /** "1 hour 55 min so far": a week whose minutes are not all set yet. */
+  /** "2 hours 10 min so far": a week whose minutes are not all set yet. */
   soFar: (minutes: string) => `${minutes} so far`,
-  /** "Section 1 · 45 min", over a section on the page. */
+  /** "Section 2 · 30 min", over a section on the page. */
   sectionEyebrow: (n: number, time: string) => (time ? `Section ${n} · ${time}` : `Section ${n}`),
 
   /** The panel, at rest. */
@@ -85,6 +91,8 @@ export const EDITOR_WORDS = {
   framingLabel: (n: number) => `Section ${n}’s opening words`,
   /** A block's frame: "Task: Plan a check". */
   frameLabel: (kind: string, title: string) => (title ? `${kind}: ${title}` : kind),
+  /** The press inside a block's frame that chooses it: "Choose Task: Plan a check". */
+  chooseLabel: (frameLabel: string) => `Choose ${frameLabel}`,
 
   /** The Weeks tab's way in. */
   edit: "Edit",

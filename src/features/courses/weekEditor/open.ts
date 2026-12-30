@@ -4,14 +4,15 @@ import { redirect } from "next/navigation";
 import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { readNamingProgramme } from "@/lib/courses/programmeLead";
 import { WEEK_BLOCK_LIMITS } from "@/lib/courses/weekBlocks/limits";
-import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
-import { weekReadiness } from "@/lib/courses/weekBlocks/reader";
+import { allBlocks, isBlockWeek } from "@/lib/courses/weekBlocks/model";
+import { blockCounts, readWeekWork, type BlockCounts } from "@/lib/courses/weekEdit/counts";
 import { loadEditWeek, weekEditGate, type EditWeek } from "@/lib/courses/weekEdit/gate";
 import { lockStateFor, readHold, weekLockRef } from "@/lib/courses/weekEdit/lock";
 import { saveMarkOf } from "@/lib/courses/weekEdit/saveWeek";
 import type { WeekEditorData } from "@/lib/courses/weekEditor/pageData";
 import { editWeekPath } from "@/lib/courses/weekEditor/paths";
-import { publicBlockIds, publicPageDrawsWeeksOf } from "@/lib/courses/weekEditor/publicMarks";
+import { publicPageDrawsWeeksOf } from "@/lib/courses/weekEditor/publicMarks";
+import { weekOwnersOf } from "@/lib/courses/weeksTab/load";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
 import { crestForCourse } from "@/lib/crests/resolve";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -86,12 +87,21 @@ export async function openWeekEditor(runId: string, weekId: string): Promise<Ope
 
   const { run, week, weekNumber, exists } = loaded;
   const blocks = isBlockWeek(week) ? week.blocks : [];
-  const [courseSnap, lockSnap] = await Promise.all([
+  const [courseSnap, lockSnap, work, owners] = await Promise.all([
     run.courseId ? db.collection("courses").doc(run.courseId).get() : Promise.resolve(null),
     weekLockRef(db, runId, weekId).get(),
+    // What people have done with each block, read as the editor's own read reads it: counts only.
+    readWeekWork(db, runId, weekId, blocks),
+    // Who the week's owner can be, named as the Weeks tab's Owner list names them to this reader.
+    weekOwnersOf(db, run, actor),
   ]);
   const course = courseSnap?.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}) : null;
   const lock = await lockStateFor(db, readHold(lockSnap), actor.uid, weekNumber, new Date());
+  const counts: Record<string, BlockCounts> = {};
+  for (const block of allBlocks(blocks)) {
+    const each = blockCounts(block, work);
+    if (each.ticks > 0 || each.answers > 0 || each.sent > 0) counts[block.id] = each;
+  }
   const data: WeekEditorData = {
     runId,
     weekId,
@@ -100,11 +110,13 @@ export async function openWeekEditor(runId: string, weekId: string): Promise<Ope
     courseName: course?.title || run.courseTitle,
     termLabel: run.label,
     shownCrest: crestForCourse(course),
-    state: exists ? weekReadiness(week) : "empty",
     weeksHref: weeksPath(intake.termId, intake.intakeId),
     stored: { title: week.title, summary: week.summary, blocks, mark: saveMarkOf({ title: week.title, summary: week.summary, blocks }) },
+    facts: { published: exists && week.published === true, ready: exists && week.ready === true, ownerUid: exists ? week.ownerUid : null },
+    owners,
+    counts,
     lock,
-    publicIds: publicPageDrawsWeeksOf(course, run) ? publicBlockIds(blocks) : [],
+    publicPage: { drawsWeeks: publicPageDrawsWeeksOf(course, run) },
     limits: { weekTitle: COURSE_FIELD_LIMITS.weekTitle, sectionTitle: WEEK_BLOCK_LIMITS.partTitle },
   };
   return { db, actor, loaded, data };

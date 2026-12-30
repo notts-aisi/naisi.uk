@@ -1,4 +1,6 @@
 import { allBlocks, sanitizeWeekBlocks, weekBlocksProblems, type WeekBlock } from "../weekBlocks/model";
+import type { ReadingChoice } from "../weekEdit/model";
+import { weekIsReady } from "../weekReady";
 import { blockById } from "./outline";
 
 /**
@@ -6,10 +8,12 @@ import { blockById } from "./outline";
  *
  * It holds the week as stored (its title, its one-line summary, its blocks
  * and the mark the Save sends back, `saveMarkOf` of those three), the week as
- * typed (its title and its blocks), which block is selected, and whether
- * anything typed is not saved yet. NOTHING TYPED IS SENT UNTIL SAVE: the
- * store only holds; the page sends `saveBodyOf` when Save is pressed, and
- * hands the answer back through `saved`.
+ * typed (its title and its blocks), what is selected (a block, This week, or
+ * nothing), whether anything typed is not saved yet, where the week stands
+ * (`facts`: published, ready, its owner), and for each reading whose link
+ * changed whether it is the same reading at a new address. NOTHING TYPED IS
+ * SENT UNTIL SAVE: the store only holds; the page sends `saveBodyOf` when
+ * Save is pressed, and hands the answer back through `saved`.
  *
  * The summary is not drawn on the page (no member's page shows it); it is
  * sent exactly as it was loaded, and the Weeks tab's settings keep it.
@@ -18,8 +22,15 @@ import { blockById } from "./outline";
  *  - `setTitle`: the week's title, typed in place.
  *  - `setBlock(id, next)`: one block, at the top or in a section, replaced
  *    where it stands.
- *  - `replaceBlocks(next)`: the whole list (adding, moving, removing).
- *  - `select(id)`: one block at a time, or none.
+ *  - `replaceBlocks(next, select?)`: the whole list, for adding, moving,
+ *    duplicating and removing alike; `select` chooses a block of the new
+ *    list (the one added or copied) in the same step.
+ *  - `select(id)`: one block at a time, This week (`THIS_WEEK`), or none.
+ *  - `facts(next)`: where the week stands, as a route answered it (marked
+ *    ready, published, a new owner), so the page says it at once.
+ *  - `chooseReading(id, choice)`: a reading whose link changed is the same
+ *    reading at a new address, or a different one (null takes it back); sent
+ *    with the next Save as the Save's `readings`.
  *  - `saved(answer)`: the Save's answer. A week saved replaces both the week
  *    as stored and the week as typed with what the server stored, so ids it
  *    gave anew follow; a Save that changed nothing puts the typing back to
@@ -38,37 +49,77 @@ export type StoredWeek = {
   mark: string;
 };
 
+/**
+ * What can be selected besides a block: This week, worked out from the
+ * sections. Never a block's id: a block's id starts with a letter or a digit
+ * (`isWeekItemId`).
+ */
+export const THIS_WEEK = "@this-week";
+
+/** Where the week stands, as the page opened it or a route since answered: what Ready and its owner are worked out from. */
+export type WeekFacts = {
+  /** People read it: a Save goes live at once. */
+  published: boolean;
+  /** The lead's word that it is finished; it counts only on a published week (`weekIsReady`). */
+  ready: boolean;
+  /** Who owns it as stored: a helper's account, or null for the course's lead. */
+  ownerUid: string | null;
+};
+
+/** The week a page opens on before anything says otherwise: not published, not ready, the lead's. */
+export const NO_FACTS: WeekFacts = { published: false, ready: false, ownerUid: null };
+
 export type EditorState = {
   stored: StoredWeek;
   /** The title as typed. */
   title: string;
   /** The blocks as typed. */
   blocks: WeekBlock[];
-  /** The selected block's id, or none. */
+  /** The selected block's id, `THIS_WEEK`, or none. */
   selected: string | null;
   /** Something typed differs from the week as stored. */
   unsaved: boolean;
+  /** Where the week stands. */
+  facts: WeekFacts;
+  /** For each reading whose link changed, by its id: the same reading at a new address, or a different one. */
+  readings: Readonly<Record<string, ReadingChoice>>;
 };
 
 /** An id the Save gave anew, as its answer lists it. */
 export type ReMintedId = { from: string; to: string };
 
-/** A Save's answer that the store takes: a week saved, or nothing changed. */
+/**
+ * A Save's answer that the store takes: a week saved (with the record's id
+ * and whether people read the week, `live`), or nothing changed.
+ */
 export type SaveAnswer =
-  | { saved: true; mark: string; title: string; weekSummary: string; blocks: WeekBlock[]; reminted: readonly ReMintedId[] }
+  | { saved: true; mark: string; title: string; weekSummary: string; blocks: WeekBlock[]; reminted: readonly ReMintedId[]; saveId: string; live: boolean }
   | { saved: false; mark: string };
 
 export type EditorAction =
   | { type: "setTitle"; title: string }
   | { type: "setBlock"; id: string; next: WeekBlock }
-  | { type: "replaceBlocks"; blocks: WeekBlock[] }
+  | { type: "replaceBlocks"; blocks: WeekBlock[]; select?: string | null }
   | { type: "select"; id: string | null }
+  | { type: "facts"; facts: Partial<WeekFacts> }
+  | { type: "chooseReading"; id: string; choice: ReadingChoice | null }
   | { type: "saved"; answer: SaveAnswer }
-  | { type: "reopened"; week: StoredWeek };
+  | { type: "reopened"; week: StoredWeek; facts?: WeekFacts };
 
 /** The store as the page opens: what is stored, typed as it is, nothing selected. */
-export function openEditor(stored: StoredWeek): EditorState {
-  return { stored, title: stored.title, blocks: stored.blocks, selected: null, unsaved: false };
+export function openEditor(stored: StoredWeek, facts: WeekFacts = NO_FACTS): EditorState {
+  return { stored, title: stored.title, blocks: stored.blocks, selected: null, unsaved: false, facts, readings: {} };
+}
+
+/** Where the week stands on the Weeks tab, worked out as `weekReadiness` works it out: Ready, Draft or Empty. */
+export function weekStateOf(state: Pick<EditorState, "facts" | "stored">): "ready" | "draft" | "empty" {
+  if (weekIsReady(state.facts)) return "ready";
+  return state.stored.blocks.length === 0 ? "empty" : "draft";
+}
+
+/** Whether `id` can be selected in `blocks`: a block of the week, or This week. */
+function selectable(blocks: readonly WeekBlock[], id: string | null): boolean {
+  return id === THIS_WEEK || blockById(blocks, id) !== null;
 }
 
 /** Whether the typed title and blocks differ from the week as stored. */
@@ -89,7 +140,7 @@ export function replaceBlock(blocks: readonly WeekBlock[], id: string, next: Wee
 
 /** The selection after a Save: followed to its new id where the server gave one, and dropped when the block is gone. */
 function followSelection(selected: string | null, reminted: readonly ReMintedId[], blocks: readonly WeekBlock[]): string | null {
-  if (selected === null) return null;
+  if (selected === null || selected === THIS_WEEK) return selected;
   const moved = reminted.find((entry) => entry.from === selected);
   const id = moved ? moved.to : selected;
   return blockById(blocks, id) ? id : null;
@@ -104,22 +155,39 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, blocks, unsaved: differs(state.stored, state.title, blocks) };
     }
     case "replaceBlocks": {
-      const selected = blockById(action.blocks, state.selected) ? state.selected : null;
+      const wanted = action.select === undefined ? state.selected : action.select;
+      const selected = wanted === null || selectable(action.blocks, wanted) ? wanted : null;
       return { ...state, blocks: action.blocks, selected, unsaved: differs(state.stored, state.title, action.blocks) };
     }
     case "select":
-      return { ...state, selected: action.id === null || blockById(state.blocks, action.id) ? action.id : state.selected };
+      return { ...state, selected: action.id === null || selectable(state.blocks, action.id) ? action.id : state.selected };
+    case "facts":
+      return { ...state, facts: { ...state.facts, ...action.facts } };
+    case "chooseReading": {
+      const readings: Record<string, ReadingChoice> = { ...state.readings };
+      delete readings[action.id];
+      if (action.choice !== null) readings[action.id] = action.choice;
+      return { ...state, readings };
+    }
     case "saved": {
       const answer = action.answer;
       if (!answer.saved) {
         // Nothing changed: what is typed already says what is stored, once read as the server reads it.
-        return { ...state, title: state.stored.title, blocks: state.stored.blocks, unsaved: false };
+        return { ...state, title: state.stored.title, blocks: state.stored.blocks, unsaved: false, readings: {} };
       }
       const stored: StoredWeek = { title: answer.title, summary: answer.weekSummary, blocks: answer.blocks, mark: answer.mark };
-      return { stored, title: stored.title, blocks: stored.blocks, selected: followSelection(state.selected, answer.reminted, stored.blocks), unsaved: false };
+      return {
+        stored,
+        title: stored.title,
+        blocks: stored.blocks,
+        selected: followSelection(state.selected, answer.reminted, stored.blocks),
+        unsaved: false,
+        facts: { ...state.facts, published: answer.live },
+        readings: {},
+      };
     }
     case "reopened":
-      return { ...openEditor(action.week), selected: blockById(action.week.blocks, state.selected) ? state.selected : null };
+      return { ...openEditor(action.week, action.facts ?? state.facts), selected: selectable(action.week.blocks, state.selected) ? state.selected : null };
   }
 }
 
@@ -130,13 +198,19 @@ function idsIn(blocks: readonly WeekBlock[]): string {
     .join("\n");
 }
 
-/** What a Save sends: the week as typed, its blocks as the reader of weeks stores them. */
+/**
+ * What a Save sends: the week as typed, its blocks as the reader of weeks
+ * stores them. Everything the Save route takes (`parseSaveBody`):
+ * `readings` only when a reading's link changed and somebody said which
+ * reading it is.
+ */
 export type SaveBody = {
   mark: string;
   title: string;
   summary: string;
   blocks: WeekBlock[];
   confirmTakesOut?: string;
+  readings?: Record<string, ReadingChoice>;
 };
 
 /**
@@ -158,6 +232,8 @@ export function saveBodyOf(state: EditorState, confirm: string | null = null): {
   // Whatever the reader would still drop is sent as typed, never quietly left out: the Save refuses it in its own words.
   const read = sanitizeWeekBlocks(state.blocks);
   const blocks = idsIn(read) === idsIn(state.blocks) ? read : state.blocks;
+  // A choice about a reading the week no longer holds is not sent.
+  const readings = Object.fromEntries(Object.entries(state.readings).filter(([id]) => blockById(state.blocks, id) !== null));
   return {
     ok: true,
     body: {
@@ -166,14 +242,27 @@ export function saveBodyOf(state: EditorState, confirm: string | null = null): {
       summary: state.stored.summary,
       blocks,
       ...(confirm ? { confirmTakesOut: confirm } : {}),
+      ...(Object.keys(readings).length > 0 ? { readings } : {}),
     },
   };
 }
 
 /** What the page does with a Save's answer. */
 export type SaveOutcome =
-  /** Saved: hand the answer to the store; say the record's line, ids given anew and times written. */
-  | { kind: "saved"; answer: Extract<SaveAnswer, { saved: true }>; summary: string; remintedLine: string | null; timesWritten: string[] }
+  /**
+   * Saved: hand the answer to the store; say the record's line, ids given
+   * anew and times written. `saveId` is the record's id and `live` whether
+   * people read the week: what telling people about the change is asked with.
+   */
+  | {
+      kind: "saved";
+      answer: Extract<SaveAnswer, { saved: true }>;
+      summary: string;
+      remintedLine: string | null;
+      timesWritten: string[];
+      saveId: string;
+      live: boolean;
+    }
   /** Nothing changed: the route's sentence, and any time it put back. */
   | { kind: "nothing"; answer: Extract<SaveAnswer, { saved: false }>; summary: string; timesWritten: string[] }
   /** The one question: ask, then send again with the mark it came with. */
@@ -184,6 +273,12 @@ export type SaveOutcome =
   | { kind: "stale"; error: string }
   /** Refused for what was sent, in the route's sentence. */
   | { kind: "refused"; error: string }
+  /**
+   * Refused for who is asking: signed out (401), or no longer an admin or the
+   * course's lead (403). The route's sentence, and the way on that keeps
+   * what was typed: reading the week again would lose it.
+   */
+  | { kind: "stopped"; error: string; signedOut: boolean }
   /** It never reached the site, and the browser is offline. */
   | { kind: "offline" }
   /** Anything else. */
@@ -205,7 +300,7 @@ export function saveOutcomeOf(status: number | null, raw: unknown, online = true
   if (status === 200 && typeof body.mark === "string") {
     const summary = typeof body.summary === "string" ? body.summary : "";
     const timesWritten = strings(body.timesWritten);
-    if (body.saved === true && Array.isArray(body.blocks) && typeof body.title === "string") {
+    if (body.saved === true && Array.isArray(body.blocks) && typeof body.title === "string" && typeof body.saveId === "string") {
       const reminted = Array.isArray(body.reminted)
         ? body.reminted.flatMap((entry): ReMintedId[] => {
             const each = entry as Raw;
@@ -221,10 +316,14 @@ export function saveOutcomeOf(status: number | null, raw: unknown, online = true
           weekSummary: typeof body.weekSummary === "string" ? body.weekSummary : "",
           blocks: body.blocks as WeekBlock[],
           reminted,
+          saveId: body.saveId,
+          live: body.live === true,
         },
         summary,
         remintedLine: typeof body.remintedLine === "string" ? body.remintedLine : null,
         timesWritten,
+        saveId: body.saveId,
+        live: body.live === true,
       };
     }
     if (body.saved === false) return { kind: "nothing", answer: { saved: false, mark: body.mark }, summary, timesWritten };
@@ -246,5 +345,6 @@ export function saveOutcomeOf(status: number | null, raw: unknown, online = true
   }
   if (status === 409 && "changed" in body && error) return { kind: "stale", error };
   if ((status === 400 || status === 409 || status === 404) && error) return { kind: "refused", error };
+  if ((status === 401 || status === 403) && error) return { kind: "stopped", error, signedOut: status === 401 };
   return { kind: "failed" };
 }

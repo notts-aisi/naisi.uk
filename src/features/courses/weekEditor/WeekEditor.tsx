@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import ProgrammeMark from "@/components/ProgrammeMark";
 import Chip, { type ChipTone } from "@/components/ui/Chip";
@@ -11,11 +11,14 @@ import { useWeekLock } from "@/features/applications/weeks/edit/useWeekLock";
 import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
 import { londonClockLabel } from "@/lib/courses/londonLabels";
 import { weekOfWords } from "@/lib/courses/memberPageWords";
+import { WEEK_BLOCK_LIMITS } from "@/lib/courses/weekBlocks/limits";
 import { allBlocks, type PartBlock, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { LOCK_NOTICE, PANEL_WORDS } from "@/lib/courses/weekEdit/pageWords";
-import type { WeekEditorData } from "@/lib/courses/weekEditor/pageData";
-import { editorReducer, openEditor, saveBodyOf, type SaveOutcome } from "@/lib/courses/weekEditor/store";
+import { countsFor, type WeekEditorData } from "@/lib/courses/weekEditor/pageData";
+import { publicMarksOf } from "@/lib/courses/weekEditor/publicMarks";
+import { THIS_WEEK, editorReducer, openEditor, saveBodyOf, weekStateOf } from "@/lib/courses/weekEditor/store";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
+import { shownOwner } from "@/lib/courses/weeksTab/owners";
 import { STATE_WORDS } from "@/lib/courses/weeksTab/words";
 import AddLine from "./AddLine";
 import EditorBlock from "./EditorBlock";
@@ -23,11 +26,13 @@ import LineSlot from "./LineSlot";
 import MarkAsReady from "./MarkAsReady";
 import Panel from "./Panel";
 import Rail from "./Rail";
+import SaveNotice, { type Said } from "./SaveNotice";
 import SeeItAsTool from "./SeeItAsTool";
-import ThisWeekBox, { THIS_WEEK_ID } from "./ThisWeekBox";
+import ThisWeekBox from "./ThisWeekBox";
 import WeekMenu from "./WeekMenu";
-import { frameIdOf, type KindContext } from "./kinds/types";
+import { chooseIdOf, frameIdOf, type KindContext } from "./kinds/types";
 import { useSendSave } from "./sendSave";
+import type { ToolProps } from "./tools";
 import styles from "./weekEditor.module.css";
 
 /**
@@ -35,80 +40,71 @@ import styles from "./weekEditor.module.css";
  * (the way back to Weeks, the course and term, the week and where it stands,
  * the saved line, the tools and Save), the rail (what is in the week), the
  * page (the week as a participant reads it, in a column of cards), and the
- * panel (what is chosen, or the week's minutes).
+ * panel (what is chosen, This week, or the week at rest).
  *
  * THE OWNER'S RULE: an edit goes live on Save, never as it is typed. What is
  * typed is held in this page alone (`editorReducer`) and sent only when Save
  * is pressed, whole, to the week editor's Save, which asks the one question
  * itself when a Save would take out anything people answered. Nothing is kept
  * in the browser's storage: closing the tab loses what was not saved, and the
- * browser's own warning says so first; leaving by "Weeks" or "Open it as it
- * is now" asks in the page first.
+ * browser's own warning says so first; leaving by "Weeks", by "Open it as it
+ * is now" or by the browser's Back (a swipe, a mouse's back button) asks in
+ * the page first.
  *
  * ONE EDITOR AT A TIME (`useWeekLock`, the Weeks tab's own): the week is
  * taken when the page opens, kept while it is open and in use, and given back
  * when it is hidden, left, or idle for ten minutes. While somebody else holds
  * it the page reads and nothing can be typed; a block can still be chosen to
- * read its panel.
+ * read its panel. When the site cannot be reached to take it, the page says
+ * it does not hold the week and tries again.
+ *
+ * WHAT LATER WORK FILLS, each in a file of its own and none of them here:
+ * a kind's drawing and panel (`kindList.ts`, `kinds/`, `panels/`), the
+ * panel at rest and This week's (`panels/resting.tsx`, `panels/thisWeek.tsx`),
+ * the top bar's tools (`ToolProps`), the save notice (`SaveNotice.tsx`), the
+ * space where a block is added (`AddLine.tsx`), the block's menu and handle,
+ * and the rail's foot.
  */
 
-const TONE: Record<WeekEditorData["state"], ChipTone> = { ready: "success", draft: "warning", empty: "neutral" };
+const TONE: Record<"ready" | "draft" | "empty", ChipTone> = { ready: "success", draft: "warning", empty: "neutral" };
 
-/** A notice under the top bar: the Save's answer, or what stops it. */
-type Notice = { words: string; lines: string[]; tone: "calm" | "warn"; reopen: boolean };
+/** How long the page waits before trying again to take a week it could not reach the site to take. */
+const RETAKE_MS = 10_000;
 
 type Asking = { error: string; question: string; takeOut: string; keep: string; confirm: string };
 
-/** The page's cards: the blocks at the week's top share one; each section is a card of its own. */
-type Card = { kind: "top"; blocks: WeekBlock[] } | { kind: "section"; block: PartBlock; number: number };
+/**
+ * The page's cards: each run of blocks at the week's top shares one, each
+ * with its blocks' places in the week's own list; each section is a card of
+ * its own.
+ */
+type Card = { kind: "top"; blocks: { block: WeekBlock; index: number }[] } | { kind: "section"; block: PartBlock; number: number };
 
 function cardsOf(blocks: readonly WeekBlock[]): Card[] {
   const cards: Card[] = [];
   let number = 0;
-  for (const block of blocks) {
+  blocks.forEach((block, index) => {
     if (block.type === "part") {
       number += 1;
       cards.push({ kind: "section", block, number });
-      continue;
+      return;
     }
     const last = cards[cards.length - 1];
-    if (last?.kind === "top") last.blocks.push(block);
-    else cards.push({ kind: "top", blocks: [block] });
-  }
+    if (last?.kind === "top") last.blocks.push({ block, index });
+    else cards.push({ kind: "top", blocks: [{ block, index }] });
+  });
   return cards;
-}
-
-/** What a Save's answer says on the page, or null for a Save with nothing to add. */
-export function noticeOf(outcome: SaveOutcome): Notice | null {
-  switch (outcome.kind) {
-    case "saved": {
-      const lines = [...(outcome.remintedLine ? [outcome.remintedLine] : []), ...outcome.timesWritten];
-      return lines.length > 0 ? { words: lines[0], lines: lines.slice(1), tone: "calm", reopen: false } : null;
-    }
-    case "nothing":
-      return { words: outcome.summary, lines: outcome.timesWritten, tone: "calm", reopen: false };
-    case "held":
-    case "stale":
-    case "refused":
-      return { words: outcome.error, lines: [], tone: "warn", reopen: true };
-    case "offline":
-      return { words: EDITOR_WORDS.offline, lines: [], tone: "warn", reopen: false };
-    case "failed":
-      return { words: EDITOR_WORDS.failed, lines: [], tone: "warn", reopen: false };
-    case "asks":
-      return null;
-  }
 }
 
 export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const { runId, weekId, weekNumber } = data;
   const router = useRouter();
-  const [state, dispatch] = useReducer(editorReducer, data.stored, openEditor);
+  const [state, dispatch] = useReducer(editorReducer, data, (opened: WeekEditorData) => openEditor(opened.stored, opened.facts));
   const lock = useWeekLock(runId, weekId, data.lock);
   const send = useSendSave(runId, weekId);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // Leaving on purpose, after the page asked: the browser's own warning has nothing left to say.
@@ -118,12 +114,28 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   // replaces the week as typed, and words typed in between would be lost under it.
   const readOnly = heldElsewhere || saving;
 
-  // The week is taken when the page opens, and again when whoever held it lets it go.
+  // The week is taken when the page opens, and again when whoever held it lets it go. When the site cannot be
+  // reached to take it, the page says it does not hold the week and tries again a little later.
   const { take, holding } = lock;
   const lockState = lock.lock.state;
+  const [unreached, setUnreached] = useState(false);
+  const [retakes, setRetakes] = useState(0);
   useEffect(() => {
-    if (!holding && lockState !== "held") void take();
-  }, [holding, lockState, take]);
+    if (holding || lockState === "held") return;
+    let over = false;
+    let timer: number | null = null;
+    void take().then((answer) => {
+      if (over) return;
+      const missed = !answer.ok && !answer.reached;
+      setUnreached(missed);
+      if (missed) timer = window.setTimeout(() => setRetakes((n) => n + 1), RETAKE_MS);
+    });
+    return () => {
+      over = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [holding, lockState, take, retakes]);
+  const notHolding = unreached && !holding && !heldElsewhere;
 
   // The browser's own warning before the tab is closed or reloaded with something not saved.
   const unsaved = state.unsaved;
@@ -137,6 +149,42 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
+
+  // THE BROWSER'S BACK (a swipe, a mouse's back button) while something is typed: a move inside the site, so
+  // no warning of the browser's comes. While anything is unsaved the page keeps one entry of its own on top of
+  // the history, at its own address; Back takes that entry, the page puts it back and asks, and "Leave without
+  // saving" goes where Back would have gone. Once nothing is unsaved the entry is taken off again, so Back
+  // then leaves at the first press, as on any page.
+  const guard = useRef<"none" | "held" | "dropping">("none");
+  const unsavedNow = useRef(unsaved);
+  useEffect(() => {
+    unsavedNow.current = unsaved;
+    if (unsaved && guard.current === "none") {
+      window.history.pushState(null, "");
+      guard.current = "held";
+    } else if (!unsaved && guard.current === "held") {
+      guard.current = "dropping";
+      window.history.back();
+    }
+  }, [unsaved]);
+  useEffect(() => {
+    const onBack = () => {
+      if (guard.current === "dropping") {
+        guard.current = "none";
+        // Typed again while the entry was being taken off: it goes back on.
+        if (unsavedNow.current) {
+          window.history.pushState(null, "");
+          guard.current = "held";
+        }
+        return;
+      }
+      if (guard.current !== "held" || onPurpose.current) return;
+      window.history.pushState(null, "");
+      setLeaving({ go: () => window.history.go(-2) });
+    };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, []);
 
   /** Leave, asking first when something is not saved. */
   const leave = useCallback(
@@ -155,14 +203,15 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const backToWeeks = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!unsaved) return;
     event.preventDefault();
-    setLeaving({ go: () => router.push(data.weeksHref) });
+    // The page's own entry on the history is replaced, so Back from Weeks comes straight back here.
+    setLeaving({ go: () => (guard.current === "held" ? router.replace(data.weeksHref) : router.push(data.weeksHref)) });
   };
 
   const save = async (confirm: string | null = null) => {
     if (heldElsewhere || saving) return;
     const built = saveBodyOf(state, confirm);
     if (!built.ok) {
-      setNotice({ words: built.problems[0], lines: built.problems.slice(1), tone: "warn", reopen: false });
+      setSaid({ kind: "problems", problems: built.problems });
       return;
     }
     setSaving(true);
@@ -175,22 +224,37 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     if (outcome.kind === "held") lock.refusedBy(outcome.holder, outcome.error);
     if (outcome.kind === "asks") {
       setAsking({ error: outcome.error, question: outcome.question, takeOut: outcome.takeOut, keep: outcome.keep, confirm: outcome.confirm });
-      setNotice(null);
+      setSaid(null);
       return;
     }
-    setNotice(noticeOf(outcome));
+    setSaid({ kind: "outcome", outcome });
   };
 
-  /** Choose a block, and bring its frame into view with focus. */
-  const pick = (blockId: string) => {
-    dispatch({ type: "select", id: blockId });
-    const frame = document.getElementById(frameIdOf(blockId));
-    frame?.scrollIntoView({ block: "center", behavior: "smooth" });
-    frame?.focus({ preventScroll: true });
+  /** Choose a block, or This week, and bring its frame into view with the focus on the press that chose it. */
+  const pick = (id: string) => {
+    dispatch({ type: "select", id });
+    document.getElementById(frameIdOf(id))?.scrollIntoView({ block: "center", behavior: "smooth" });
+    document.getElementById(chooseIdOf(id))?.focus({ preventScroll: true });
   };
+  const setBlock = (id: string, next: WeekBlock) => {
+    if (!readOnly) dispatch({ type: "setBlock", id, next });
+  };
+  const replaceBlocks = (next: WeekBlock[], select?: string | null) => {
+    if (!readOnly) dispatch({ type: "replaceBlocks", blocks: next, select });
+  };
+  const countsOf = (blockId: string) => countsFor(data.counts, blockId);
 
   const blocks = state.blocks;
   const everything = allBlocks(blocks);
+  const published = state.facts.published;
+  // What the public page would draw of the week as typed, asked of its own function, on every change.
+  const publicIds = useMemo(() => new Set(publicMarksOf(data.publicPage, published, blocks)), [data.publicPage, published, blocks]);
+
+  /** The space where a block can be added, between two blocks or at the foot. */
+  const addLine = (sectionId: string | null, index: number, at: "between" | "foot") => (
+    <AddLine sectionId={sectionId} index={index} at={at} blocks={blocks} replaceBlocks={replaceBlocks} select={pick} readOnly={readOnly} />
+  );
+
   const ctx: KindContext = {
     runId,
     weekId,
@@ -198,18 +262,44 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     readOnly,
     selected: state.selected,
     select: (id) => dispatch({ type: "select", id }),
-    setBlock: (id, next) => {
-      if (!readOnly) dispatch({ type: "setBlock", id, next });
-    },
-    publicIds: new Set(data.publicIds),
+    setBlock,
+    blocks,
+    replaceBlocks,
+    publicIds,
+    countsOf,
     firstStopId: everything.find((block) => block.type === "reflection")?.id ?? null,
     firstSourceId: everything.find((block) => block.type === "source")?.id ?? null,
     sectionTitleMax: data.limits.sectionTitle,
+    limits: WEEK_BLOCK_LIMITS,
     renderBlock: (child) => <EditorBlock block={child} ctx={ctx} inSection />,
+    renderSectionBlocks: (section) => (
+      <>
+        {section.blocks.map((child, index) => (
+          <div key={child.id}>
+            {index > 0 && addLine(section.id, index, "between")}
+            {ctx.renderBlock(child)}
+          </div>
+        ))}
+        {addLine(section.id, section.blocks.length, "foot")}
+      </>
+    ),
   };
 
   const savedLine = saving ? PANEL_WORDS.saving : unsaved ? EDITOR_WORDS.notSavedYet : savedAt ? EDITOR_WORDS.savedAt(savedAt) : "";
-  const tools = { data, title: state.title, blocks, unsaved, readOnly };
+  const weekState = weekStateOf(state);
+  const tools: ToolProps = {
+    data,
+    title: state.title,
+    blocks,
+    unsaved,
+    readOnly,
+    facts: state.facts,
+    state: weekState,
+    owner: shownOwner(state.facts, data.owners),
+    owners: data.owners,
+    setFacts: (facts) => dispatch({ type: "facts", facts }),
+    select: pick,
+  };
   const cards = cardsOf(blocks);
   const held = lock.heldBy;
 
@@ -235,8 +325,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
               <span className={styles.whereCourse}>{`${data.courseName} · ${data.termLabel}`}</span>
               <span className={styles.whereWeek}>
                 <span className={styles.weekN}>{EDITOR_WORDS.weekHead(weekNumber)}</span>
-                <Chip tone={TONE[data.state]} size="sm">
-                  {STATE_WORDS[data.state]}
+                <Chip tone={TONE[weekState]} size="sm">
+                  {STATE_WORDS[weekState]}
                 </Chip>
                 <span className={styles.weekTitle}>{state.title}</span>
               </span>
@@ -251,22 +341,14 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             <SeeItAsTool {...tools} />
             <WeekMenu {...tools} />
             <MarkAsReady {...tools} />
-            <HydratedUiButton size="sm" onClick={() => void save()} disabled={!unsaved || heldElsewhere || saving}>
+            <HydratedUiButton size="md" onClick={() => void save()} disabled={!unsaved || heldElsewhere || saving}>
               {EDITOR_WORDS.save}
             </HydratedUiButton>
           </>
         }
       />
 
-      <Rail
-        weekNumber={weekNumber}
-        blocks={blocks}
-        selected={state.selected}
-        onPick={pick}
-        onThisWeek={() => document.getElementById(THIS_WEEK_ID)?.scrollIntoView({ block: "start", behavior: "smooth" })}
-        readOnly={readOnly}
-        replaceBlocks={(next) => dispatch({ type: "replaceBlocks", blocks: next })}
-      />
+      <Rail weekNumber={weekNumber} blocks={blocks} selected={state.selected} onPick={pick} readOnly={readOnly} replaceBlocks={replaceBlocks} />
 
       <main className={styles.page} onClick={() => dispatch({ type: "select", id: null })}>
         <div className={styles.sheet}>
@@ -284,28 +366,25 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
           </header>
           <div className={styles.notices}>
             {held && <CalmNotice words={LOCK_NOTICE.title(held.name, weekNumber)} lines={[LOCK_NOTICE.line(held.name, held.since)]} />}
+            {notHolding && <CalmNotice tone="warn" words={EDITOR_WORDS.notHolding} />}
             {lock.lost && unsaved && <CalmNotice tone="warn" words={PANEL_WORDS.lost} />}
-            {notice && (
-              <CalmNotice
-                tone={notice.tone}
-                words={notice.words}
-                lines={notice.lines}
-                action={notice.reopen ? { label: PANEL_WORDS.openAgain, onPress: reopen } : null}
-              />
-            )}
+            <SaveNotice data={data} said={said} reopen={reopen} />
           </div>
-          <ThisWeekBox blocks={blocks} />
+          <ThisWeekBox blocks={blocks} selected={state.selected === THIS_WEEK} onSelect={() => dispatch({ type: "select", id: THIS_WEEK })} />
           {cards.map((each) =>
             each.kind === "section"
               ? card(each.block.id, <EditorBlock block={each.block} ctx={ctx} sectionNumber={each.number} />)
               : card(
-                  each.blocks[0].id,
-                  each.blocks.map((block, index) => (
-                    <div key={block.id}>
-                      {index > 0 && <AddLine sectionId={null} index={index} readOnly={readOnly} />}
-                      <EditorBlock block={block} ctx={ctx} />
-                    </div>
-                  )),
+                  each.blocks[0].block.id,
+                  <>
+                    {each.blocks.map(({ block, index }, at) => (
+                      <div key={block.id}>
+                        {at > 0 && addLine(null, index, "between")}
+                        <EditorBlock block={block} ctx={ctx} />
+                      </div>
+                    ))}
+                    {addLine(null, each.blocks[each.blocks.length - 1].index + 1, "foot")}
+                  </>,
                 ),
           )}
         </div>
@@ -314,10 +393,14 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
       <Panel
         blocks={blocks}
         selected={state.selected}
-        setBlock={(id, next) => {
-          if (!readOnly) dispatch({ type: "setBlock", id, next });
-        }}
+        setBlock={setBlock}
+        replaceBlocks={replaceBlocks}
+        select={pick}
         readOnly={readOnly}
+        countsOf={countsOf}
+        ids={{ runId, weekId, weekNumber }}
+        limits={WEEK_BLOCK_LIMITS}
+        tools={tools}
       />
 
       <ConfirmDialog

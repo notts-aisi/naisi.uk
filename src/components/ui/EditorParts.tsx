@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import Link from "next/link";
 import styles from "./EditorParts.module.css";
 
@@ -103,15 +103,21 @@ export function RailRow({
 /**
  * A block that can be chosen. At rest only the block shows; pointed at, a
  * quiet frame and its kind's tab; chosen, a clear frame, the tab, and the
- * handle and the block's menu where the page gives them. The frame is the
- * one thing that takes focus for the block: a click on it, or Enter or Space
- * while it has focus, chooses it. A click inside a frame inside it chooses
- * the inner one alone.
+ * handle and the block's menu where the page gives them. A click anywhere on
+ * the frame chooses it (a click inside a frame inside it chooses the inner
+ * one alone). For the keyboard and assistive technology the frame holds one
+ * real button, `choose`, named by `chooseLabel`: it takes the focus for the
+ * block, says it can be pressed, and is marked current while the block is
+ * chosen. The button is not drawn on screen; the frame shows the focus ring
+ * while the button has it. The frame itself is a named group, because what it
+ * holds (a title typed in place, the blocks of a section) is not a button's.
  */
 export function BlockFrame({
   id,
+  chooseId,
   kindName,
   label,
+  chooseLabel,
   selected,
   onSelect,
   handle = null,
@@ -120,9 +126,13 @@ export function BlockFrame({
   children,
 }: {
   id: string;
+  /** The id of the button that chooses the block, so a page can put the focus on it. */
+  chooseId: string;
   kindName: string;
   /** What the frame is called to assistive technology: "Task: Plan a check". */
   label: string;
+  /** What the press that chooses it says: "Choose Task: Plan a check". */
+  chooseLabel: string;
   selected: boolean;
   onSelect: () => void;
   handle?: ReactNode;
@@ -131,29 +141,15 @@ export function BlockFrame({
   marker?: ReactNode;
   children: ReactNode;
 }) {
-  const choose = (event: MouseEvent<HTMLDivElement>) => {
+  const choose = (event: MouseEvent<HTMLElement>) => {
     event.stopPropagation();
     onSelect();
   };
-  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      event.stopPropagation();
-      onSelect();
-    }
-  };
   return (
-    <div
-      id={id}
-      role="group"
-      aria-label={label}
-      aria-current={selected ? "true" : undefined}
-      tabIndex={0}
-      className={`${styles.block} ${selected ? styles.blockOn : ""}`}
-      onClick={choose}
-      onKeyDown={keys}
-    >
+    <div id={id} role="group" aria-label={label} className={`${styles.block} ${selected ? styles.blockOn : ""}`} onClick={choose}>
+      <button type="button" id={chooseId} className={styles.choose} aria-current={selected ? "true" : undefined} onClick={choose}>
+        {chooseLabel}
+      </button>
       <span className={styles.kindTab} aria-hidden="true">
         {kindName}
       </span>

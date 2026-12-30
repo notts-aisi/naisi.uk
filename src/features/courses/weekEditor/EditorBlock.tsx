@@ -2,49 +2,38 @@
 
 import type { ComponentType } from "react";
 import { BlockFrame, PublicMarker } from "@/components/ui/EditorParts";
-import type { BlockType, WeekBlock } from "@/lib/courses/weekBlocks/model";
+import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { kindOf, titleOf } from "@/lib/courses/weekEditor/outline";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
 import BlockHandle from "./BlockHandle";
 import BlockMenu from "./BlockMenu";
-import LinkBoxKind from "./kinds/linkBox";
-import OtherKind from "./kinds/other";
-import ReadingKind from "./kinds/reading";
-import ReflectionKind from "./kinds/reflection";
-import SectionKind from "./kinds/section";
-import TaskKind from "./kinds/task";
-import TextKind from "./kinds/text";
-import WrittenAnswerKind from "./kinds/writtenAnswer";
-import { frameIdOf, type KindProps } from "./kinds/types";
+import { editorKindOf } from "./kindList";
+import { chooseIdOf, frameIdOf } from "./kinds/types";
+// A statement of its own: the props guard reads `type <Name>Props` in a file as a declaration.
+import type { KindProps } from "./kinds/types";
 
 /**
  * ONE BLOCK ON THE EDITOR'S PAGE, IN ITS FRAME: the kind's own file draws the
- * block (`kinds/<kind>.tsx`, one file a kind, every other kind through
+ * block (`kindList.ts`: one file a kind, every other kind through
  * `kinds/other.tsx`), and the frame round it is the one thing chosen. The
- * handle and the block's menu are their own files.
+ * handle and the block's menu are their own files, handed the week and the
+ * store's ways to change it.
  */
-const KINDS: Partial<Record<BlockType, ComponentType<KindProps<never>>>> = {
-  part: SectionKind,
-  text: TextKind,
-  source: ReadingKind,
-  reflection: ReflectionKind,
-  task: TaskKind,
-  linkBox: LinkBoxKind,
-  writtenAnswer: WrittenAnswerKind,
-};
-
 export default function EditorBlock({ block, ctx, sectionNumber = null, inSection = false }: KindProps) {
-  const Kind = (KINDS[block.type] ?? OtherKind) as ComponentType<KindProps>;
+  const Kind = editorKindOf(block.type).Kind as ComponentType<KindProps>;
   const kindName = kindOf(block.type);
+  const label = EDITOR_WORDS.frameLabel(kindName, titleOf(block));
   return (
     <BlockFrame
       id={frameIdOf(block.id)}
+      chooseId={chooseIdOf(block.id)}
       kindName={kindName}
-      label={EDITOR_WORDS.frameLabel(kindName, titleOf(block))}
+      label={label}
+      chooseLabel={EDITOR_WORDS.chooseLabel(label)}
       selected={ctx.selected === block.id}
       onSelect={() => ctx.select(block.id)}
-      handle={<BlockHandle blockId={block.id} label={EDITOR_WORDS.frameLabel(kindName, titleOf(block))} readOnly={ctx.readOnly} />}
-      more={<BlockMenu blockId={block.id} readOnly={ctx.readOnly} />}
+      handle={<BlockHandle blockId={block.id} label={label} readOnly={ctx.readOnly} />}
+      more={<BlockMenu blockId={block.id} blocks={ctx.blocks} replaceBlocks={ctx.replaceBlocks} select={ctx.select} countsOf={ctx.countsOf} readOnly={ctx.readOnly} />}
       marker={ctx.publicIds.has(block.id) ? <PublicMarker words={EDITOR_WORDS.alsoOnPublic} /> : null}
     >
       <Kind block={block as WeekBlock} ctx={ctx} sectionNumber={sectionNumber} inSection={inSection} />

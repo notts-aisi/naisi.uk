@@ -18,9 +18,9 @@ import {
   normalizeCourseWeek,
   weekDocId,
   type CourseRunDoc,
-  type CourseWeekDoc,
 } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
+import { shownOwner, type WeekOwner } from "./owners";
 import { READY_BY_DAYS, meetsLine } from "./words";
 
 /**
@@ -51,13 +51,8 @@ import { READY_BY_DAYS, meetsLine } from "./words";
  * the helpers' accounts. No query needs a declared index.
  */
 
-export type WeekOwner = {
-  uid: string;
-  /** Their name as the reader is shown it, as the lead's tabs name people. */
-  name: string;
-  /** The programme's lead, who every week starts as owned by; a helper otherwise. */
-  lead: boolean;
-};
+// One owner to choose from, and who a week is shown as owned by: pure, so the week editor's page asks the same function.
+export { shownOwner, type WeekOwner };
 
 /** How a week meets across the groups that meet that week: every one online, some, or none. */
 export type WeekOnline = "all" | "some" | "none";
@@ -140,14 +135,6 @@ export async function weekOwnersOf(db: Firestore, run: CourseRunDoc, viewer: Nam
   return [...owners, ...helpers];
 }
 
-/**
- * Who a week is shown as owned by: the stored owner while they are still one
- * to choose from, otherwise the programme's lead, otherwise nobody yet.
- */
-export function shownOwner(week: Pick<CourseWeekDoc, "ownerUid"> | null, owners: readonly WeekOwner[]): WeekOwner | null {
-  const stored = week?.ownerUid ? owners.find((owner) => owner.uid === week.ownerUid) : undefined;
-  return stored ?? owners.find((owner) => owner.lead) ?? null;
-}
 
 /** The week slot each taught week takes on the run's own calendar, by week number. */
 function runSlots(run: CourseRunDoc): Map<number, string> {

@@ -61,7 +61,7 @@ import { createLoader } from "./lib/tsLoader.mjs";
 import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { account } from "./lib/hubAttendanceWorld.mjs";
 import { COURSE_TWO, INTAKE, RUN_TWO, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
-import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
+import { sectionedWeekBlocks, syntheticWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 import { AGI, COURSE, NOW, ROUND, RUN, makeWeeksTabWorld, textOf, weeksTabSeed } from "./lib/weeksTabWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
@@ -79,13 +79,16 @@ const R = {
 };
 const store = await loadTs(join("lib", "courses", "weekEditor", "store.ts"));
 const { EDITOR_WORDS, PANEL_LINES } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
-const { publicBlockIds, publicPageDrawsWeeksOf, runShowsWeeksPublicly } = await loadTs(join("lib", "courses", "weekEditor", "publicMarks.ts"));
+const { publicPageDrawsWeeksOf, runShowsWeeksPublicly } = await loadTs(join("lib", "courses", "weekEditor", "publicMarks.ts"));
 const { publicBlockWeek } = await loadTs(join("lib", "courses", "weekBlocks", "publicWeek.ts"));
 const { editWeekPath } = await loadTs(join("lib", "courses", "weekEditor", "paths.ts"));
 const { weeksPath } = await loadTs(join("lib", "courses", "weeksTab", "paths.ts"));
 const { LOCK_NOTICE, PANEL_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "pageWords.ts"));
 const { SAVE_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
-const { noticeOf } = await loadTs(join("features", "courses", "weekEditor", "WeekEditor.tsx"));
+const { noticeOf } = await loadTs(join("features", "courses", "weekEditor", "SaveNotice.tsx"));
+const { kindHasForm } = await loadTs(join("features", "courses", "weekEditor", "kindList.ts"));
+const { publicMarksOf } = await loadTs(join("lib", "courses", "weekEditor", "publicMarks.ts"));
+const { partsOf, allBlocks: allBlocksOf } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
 const KINDS = {
   reading: (await loadTs(join("features", "courses", "weekEditor", "kinds", "reading.tsx"))).default,
   reflection: (await loadTs(join("features", "courses", "weekEditor", "kinds", "reflection.tsx"))).default,
@@ -319,7 +322,7 @@ describe("3. the week as the page holds it (the store, alone)", () => {
     blocks.find((block) => block.id === "pt-s2").blocks[0].id = "rs-new00001";
     state = store.editorReducer(state, {
       type: "saved",
-      answer: { saved: true, mark: "fedcba9876543210", title: "Saved week", weekSummary: "One line about it.", blocks, reminted: [{ from: "rs-s1", to: "rs-new00001" }] },
+      answer: { saved: true, mark: "fedcba9876543210", title: "Saved week", weekSummary: "One line about it.", blocks, reminted: [{ from: "rs-s1", to: "rs-new00001" }], saveId: "s0001", live: false },
     });
     assert.equal(state.unsaved, false);
     assert.equal(state.stored.mark, "fedcba9876543210");
@@ -338,7 +341,7 @@ describe("3. the week as the page holds it (the store, alone)", () => {
     const state = store.editorReducer(store.openEditor(stored), { type: "setTitle", title: "Still typed" });
     for (const [status, body] of [
       [409, { error: SAVE_WORDS.changed, changed: null }],
-      [409, { error: "Zach is editing week 1.", holder: { name: "Zach", since: "2:02pm" } }],
+      [409, { error: "Zach is editing week 1.", holder: { name: "Zach", since: "11:20am" } }],
       [400, { error: "Send the week’s blocks as a list." }],
     ]) {
       const outcome = store.saveOutcomeOf(status, body);
@@ -371,6 +374,75 @@ describe("3. the week as the page holds it (the store, alone)", () => {
     // A problem the week as stored already had is the Save's to judge, as it judges only what a Save brings.
     const storedUntitled = store.openEditor({ ...stored, blocks: untitled.blocks });
     assert.equal(store.saveBodyOf(storedUntitled).ok, true);
+  });
+
+  test("This week can be chosen as a block is, and stays chosen through a Save; replaceBlocks chooses the block it names", () => {
+    let state = store.editorReducer(store.openEditor(stored), { type: "select", id: store.THIS_WEEK });
+    assert.equal(state.selected, store.THIS_WEEK);
+    state = store.editorReducer(state, { type: "replaceBlocks", blocks: state.blocks });
+    assert.equal(state.selected, store.THIS_WEEK, "a new list keeps This week chosen");
+    // Adding a block and choosing it is one step: the new list, and the block to choose.
+    const added = { id: "tx-added01", type: "text", role: "plain", heading: "", time: "", body: [] };
+    state = store.editorReducer(state, { type: "replaceBlocks", blocks: [...state.blocks, added], select: added.id });
+    assert.equal(state.selected, added.id);
+    assert.equal(state.unsaved, true);
+    // A block the new list does not hold is never chosen; null clears the choice.
+    assert.equal(store.editorReducer(state, { type: "replaceBlocks", blocks: stored.blocks, select: "tx-added01" }).selected, null);
+    assert.equal(store.editorReducer(state, { type: "replaceBlocks", blocks: state.blocks, select: null }).selected, null);
+    // A Save keeps This week chosen.
+    state = store.editorReducer(store.editorReducer(store.openEditor(stored), { type: "select", id: store.THIS_WEEK }), {
+      type: "saved",
+      answer: { saved: true, mark: stored.mark, title: stored.title, weekSummary: stored.summary, blocks: stored.blocks, reminted: [], saveId: "s0002", live: true },
+    });
+    assert.equal(state.selected, store.THIS_WEEK);
+    assert.equal(state.facts.published, true, "the Save's answer says whether people read the week");
+  });
+
+  test("where the week stands is held in the store: a route's answer changes it at once, and Ready, Draft or Empty follows", () => {
+    let state = store.openEditor(stored, { published: false, ready: false, ownerUid: null });
+    assert.equal(store.weekStateOf(state), "draft");
+    state = store.editorReducer(state, { type: "facts", facts: { ready: true } });
+    assert.equal(store.weekStateOf(state), "draft", "ready counts only on a published week");
+    state = store.editorReducer(state, { type: "facts", facts: { published: true } });
+    assert.equal(store.weekStateOf(state), "ready");
+    state = store.editorReducer(state, { type: "facts", facts: { ownerUid: "lloyd" } });
+    assert.deepEqual(state.facts, { published: true, ready: true, ownerUid: "lloyd" });
+    assert.equal(store.weekStateOf(store.openEditor({ ...stored, blocks: [] })), "empty");
+    // A Save leaves the facts as they were, but for whether the week is read.
+    state = store.editorReducer(state, { type: "saved", answer: { saved: true, mark: stored.mark, title: "A week", weekSummary: "", blocks: stored.blocks, reminted: [], saveId: "s0003", live: true } });
+    assert.deepEqual(state.facts, { published: true, ready: true, ownerUid: "lloyd" });
+  });
+
+  test("a reading said to be the same at a new address goes with the Save as `readings`, only while the week holds it, and the Save's answer clears it", () => {
+    let state = store.openEditor(stored);
+    assert.ok(!("readings" in store.saveBodyOf(state).body), "nothing said, nothing sent");
+    state = store.editorReducer(state, { type: "chooseReading", id: "src-s1", choice: "same" });
+    state = store.editorReducer(state, { type: "chooseReading", id: "src-gone", choice: "different" });
+    assert.deepEqual(store.saveBodyOf(state).body.readings, { "src-s1": "same" });
+    state = store.editorReducer(state, { type: "chooseReading", id: "src-s1", choice: null });
+    assert.ok(!("readings" in store.saveBodyOf(state).body), "taken back");
+    state = store.editorReducer(state, { type: "chooseReading", id: "src-s1", choice: "different" });
+    state = store.editorReducer(state, { type: "saved", answer: { saved: false, mark: stored.mark } });
+    assert.deepEqual(state.readings, {});
+  });
+
+  test("a Save's outcome keeps the record's id and whether the week is live", () => {
+    const outcome = store.saveOutcomeOf(200, { saved: true, saveId: "s0004", summary: "Changed a title.", mark: "0123456789abcdef", title: "A week", weekSummary: "", blocks: [], reminted: [], remintedLine: null, timesWritten: [], live: true });
+    assert.equal(outcome.kind, "saved");
+    assert.equal(outcome.saveId, "s0004");
+    assert.equal(outcome.live, true);
+    assert.equal(outcome.answer.saveId, "s0004");
+    assert.equal(store.saveOutcomeOf(200, { saved: true, mark: "0123456789abcdef", title: "A week", blocks: [] }).kind, "failed", "a saved answer with no record's id is not read as saved");
+  });
+
+  test("a Save refused for who is asking says the route's sentence and the way on that keeps the typing, never Open it as it is now", () => {
+    const signedOut = store.saveOutcomeOf(401, { error: "Not signed in" });
+    assert.deepEqual(signedOut, { kind: "stopped", error: "Not signed in", signedOut: true });
+    assert.deepEqual(noticeOf(signedOut), { words: "Not signed in", lines: [EDITOR_WORDS.signedOut], tone: "warn", reopen: false });
+    const gone = store.saveOutcomeOf(403, { error: "Forbidden" });
+    assert.deepEqual(gone, { kind: "stopped", error: "Forbidden", signedOut: false });
+    assert.deepEqual(noticeOf(gone), { words: "Forbidden", lines: [EDITOR_WORDS.notAllowed], tone: "warn", reopen: false });
+    assert.deepEqual(store.saveOutcomeOf(401, {}), { kind: "failed" }, "with no sentence of the route's, the general line");
   });
 
   test("an answer that never came back is offline only when the browser says so", () => {
@@ -537,6 +609,8 @@ describe("4. the page as it is drawn", () => {
     ];
     for (const [kind, Kind, id, member] of pairs) {
       const block = child(id);
+      // A kind given a form of its own is held by its own suite: this holds the ones still drawn by the member's card.
+      if (kindHasForm(block.type)) continue;
       const drawn = renderToStaticMarkup(createElement(Kind, { block, ctx }));
       const theirs = renderToStaticMarkup(member(block));
       assert.ok(drawn.startsWith('<div inert="">'), `${kind}: drawn inert`);
@@ -544,7 +618,7 @@ describe("4. the page as it is drawn", () => {
       assert.ok(textOf(drawn).length > 0, kind);
     }
     // The task's own press is drawn, as the participant meets it.
-    assert.ok(textOf(renderToStaticMarkup(createElement(KINDS.task, { block: child("tk-s1"), ctx }))).includes("Finish the task"));
+    if (!kindHasForm("task")) assert.ok(textOf(renderToStaticMarkup(createElement(KINDS.task, { block: child("tk-s1"), ctx }))).includes("Finish the task"));
   });
 
   test("a section and a text are drawn with the member page's words: the section's title and framing, Why this week's heading and words", async () => {
@@ -575,29 +649,79 @@ describe("4. the page as it is drawn", () => {
   });
 });
 
+/**
+ * The blocks the public page draws something of, read off the public page's own drawing (`publicBlockWeek`) by
+ * what it says, never by the editor's own function: Why this week, the outcomes, the time Before the session
+ * gives, and each section it draws with every reading and Choose one in it.
+ */
+function drawnIds(blocks) {
+  const shown = publicBlockWeek(blocks);
+  const ids = [];
+  const first = (match) => blocks.find(match)?.id;
+  if (shown.why.length > 0) ids.push(first((block) => block.type === "text" && block.role === "why"));
+  if (shown.outcomes && (shown.outcomes.items.length > 0 || shown.outcomes.heading !== "After this week you can")) ids.push(first((block) => block.type === "outcomes"));
+  if (shown.beforeTime) ids.push(first((block) => block.type === "text" && block.role === "before"));
+  const parts = partsOf(blocks);
+  for (const part of shown.parts) {
+    const section = parts[part.number - 1];
+    assert.equal(section.title, part.title, "the drawing's section is the week's");
+    ids.push(section.id);
+    const read = section.blocks.filter((child) => child.type === "source" || child.type === "chooseOne");
+    assert.equal(read.length, part.items.length);
+    part.items.forEach((item, index) => {
+      assert.equal(item.type === "source" ? "source" : "chooseOne", read[index].type);
+      ids.push(read[index].id);
+    });
+  }
+  return ids.sort();
+}
+
 describe("4b. Also on the public page", () => {
-  test("only on the run the course's public page reads its weeks from, and only on Why this week, the outcomes and every reading in a section", async () => {
+  const SHOWN = { drawsWeeks: true };
+
+  test("only on a published week of the run the course's public page reads: never on another run, never on a draft week", async () => {
     // Not the showcase run: nothing is marked.
     assert.ok(!(await open("tess")).text.includes(EDITOR_WORDS.alsoOnPublic));
     world.db.poke(`courses/${COURSE.agi}`, { status: "published", showcaseRunId: SPRING });
     world.db.poke(`courseRuns/${SPRING}`, { status: "running", archived: false });
+    // The showcase run, but a draft week: the public page reads only published weeks, so nothing is marked.
+    const draft = await open("tess");
+    assert.equal(draft.element.props.data.publicPage.drawsWeeks, true);
+    assert.equal(draft.element.props.data.facts.published, false);
+    assert.ok(!draft.text.includes(EDITOR_WORDS.alsoOnPublic), "a draft week carries no marker");
+    // Published: exactly what the public page draws.
+    world.db.poke(W1, { published: true });
     const page = await open("tess");
-    const marks = page.text.split(EDITOR_WORDS.alsoOnPublic).length - 1;
-    assert.equal(marks, 3, "Why this week and the two readings");
     const data = page.element.props.data;
-    assert.deepEqual(data.publicIds, ["tx-s1", "src-s1", "src-s2"]);
+    const marked = publicMarksOf(data.publicPage, data.facts.published, data.stored.blocks);
+    assert.deepEqual([...marked].sort(), drawnIds(data.stored.blocks));
+    assert.deepEqual([...marked].sort(), ["pt-s1", "src-s1", "src-s2", "tx-s1"], "Why this week, the section of readings with its title, and the two readings");
+    assert.equal(page.text.split(EDITOR_WORDS.alsoOnPublic).length - 1, marked.length);
   });
 
-  test("what is marked is exactly what the public page shows of the week", () => {
-    const blocks = sectionedWeekBlocks();
-    const shown = publicBlockWeek(blocks);
-    const ids = publicBlockIds(blocks);
-    const sources = blocks.flatMap((block) => (block.type === "part" ? block.blocks : [])).filter((block) => ids.includes(block.id));
-    assert.deepEqual(
-      sources.map((source) => source.title),
-      shown.parts.flatMap((part) => part.items.filter((item) => item.type === "source").map((item) => item.source.title)),
-    );
-    assert.deepEqual(blocks.find((block) => block.id === "tx-s1").body, shown.why);
+  test("what is marked is exactly what the public page draws: a draft week, a published week, and a Text whose role changes as it is typed", () => {
+    for (const blocks of [sectionedWeekBlocks(), syntheticWeekBlocks()]) {
+      assert.deepEqual(publicMarksOf(SHOWN, false, blocks), [], "a draft week");
+      assert.deepEqual(publicMarksOf({ drawsWeeks: false }, true, blocks), [], "a run the public page does not read");
+      assert.deepEqual([...publicMarksOf(SHOWN, true, blocks)].sort(), drawnIds(blocks), "a published week");
+    }
+    // The synthetic week holds outcomes, a time Before the session and Choose one: each is marked as drawn.
+    const synthetic = publicMarksOf(SHOWN, true, syntheticWeekBlocks());
+    const types = new Set(synthetic.map((id) => allBlocksOf(syntheticWeekBlocks()).find((block) => block.id === id).type));
+    for (const type of ["outcomes", "chooseOne", "part", "source", "text"]) assert.ok(types.has(type), type);
+    // Typed in the store: Why this week turned into plain words leaves the public page, and back again returns to it.
+    let state = store.openEditor({ title: "A week", summary: "", blocks: sectionedWeekBlocks(), mark: "0123456789abcdef" }, { published: true, ready: false, ownerUid: null });
+    const why = state.blocks.find((block) => block.id === "tx-s1");
+    state = store.editorReducer(state, { type: "setBlock", id: "tx-s1", next: { ...why, role: "plain" } });
+    assert.ok(!publicMarksOf(SHOWN, true, state.blocks).includes("tx-s1"));
+    assert.deepEqual([...publicMarksOf(SHOWN, true, state.blocks)].sort(), drawnIds(state.blocks));
+    state = store.editorReducer(state, { type: "setBlock", id: "tx-s1", next: { ...why, role: "why" } });
+    assert.ok(publicMarksOf(SHOWN, true, state.blocks).includes("tx-s1"));
+    // A section's new title is the public page's at once: still marked, and the drawing carries the typed title.
+    const section = state.blocks.find((block) => block.id === "pt-s1");
+    state = store.editorReducer(state, { type: "setBlock", id: "pt-s1", next: { ...section, title: "Two readings, typed" } });
+    assert.ok(publicMarksOf(SHOWN, true, state.blocks).includes("pt-s1"));
+    assert.equal(publicBlockWeek(state.blocks).parts[0].title, "Two readings, typed");
   });
 
   test("the public page's own test of a run, said the same way as the public page says it", () => {
@@ -772,6 +896,8 @@ describe("7. the page in a browser that is no browser", () => {
   const listeners = { window: new Map(), document: new Map() };
   let requests;
   let who;
+  let moved;
+  const unreachable = new Set();
   // The page's own timers (the lock's keep-alive and its read again), every one cleared when a test ends: the hand
   // renderer draws a new page from nothing and runs no clean-up of the old one.
   const timers = new Set();
@@ -794,7 +920,12 @@ describe("7. the page in a browser that is no browser", () => {
       addEventListener: on(listeners.window),
       removeEventListener: off(listeners.window),
       matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-      history: { go() {} },
+      // What the page asks of the history, in order: an entry put on (with its state), Back, or a move by n.
+      history: {
+        go: (n) => moved.push(["go", n]),
+        back: () => moved.push(["back"]),
+        pushState: (state) => moved.push(["push", state]),
+      },
     };
     globalThis.document = { visibilityState: "visible", addEventListener: on(listeners.document), removeEventListener: off(listeners.document), getElementById: () => null };
     Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
@@ -802,6 +933,8 @@ describe("7. the page in a browser that is no browser", () => {
       const path = String(url);
       const method = init.method ?? "GET";
       requests.push(`${method} ${path}`);
+      // A request the site is made unreachable for, once: the browser's own failure, nothing answered.
+      if (unreachable.delete(`${method} ${path.split("/").at(-1)}`)) throw new TypeError("Failed to fetch");
       const handler = path.endsWith("/save") ? R.save[method] : path.endsWith("/lock") ? R.lock[method] : null;
       if (!handler) throw new Error(`the page asked for ${method} ${path}`);
       const answer = await call(who, handler, AT, { body: init.body ? JSON.parse(init.body) : undefined, course: true });
@@ -816,6 +949,8 @@ describe("7. the page in a browser that is no browser", () => {
   });
   beforeEach(() => {
     requests = [];
+    moved = [];
+    unreachable.clear();
     listeners.window.clear();
     listeners.document.clear();
     globalThis.document.visibilityState = "visible";
@@ -889,6 +1024,111 @@ describe("7. the page in a browser that is no browser", () => {
     } finally {
       for (const id of timers) clearInterval(id);
       timers.clear();
+    }
+  });
+
+  /** Every listener the page put on the window for `name`, each handed `event`. */
+  const fire = (name, event = {}) => {
+    for (const fn of listeners.window.get(name) ?? []) fn(event);
+  };
+  const dialogOpen = (renderer) => renderer.elements().some((el) => el.props?.role === "dialog");
+  const stopTimers = () => {
+    for (const id of timers) clearInterval(id);
+    timers.clear();
+  };
+
+  test("the browser's Back with something typed asks first: staying keeps the typing, leaving goes where Back would have gone; with nothing typed, Back is untouched", async () => {
+    who = "tess";
+    const data = await dataFor("tess");
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(HandEditor, { data }));
+    try {
+      // Nothing typed: the page adds nothing to the history, and Back is the browser's alone.
+      fire("popstate");
+      await renderer.settle();
+      assert.deepEqual(moved, [], "nothing added to the history, nothing moved");
+      assert.equal(dialogOpen(renderer), false);
+
+      // Typed: one entry of the page's own goes on the history, holding no state of its own.
+      inputNamed(renderer, "Section 1’s title").props.onChange({ target: { value: "Read three short pieces" }, currentTarget: { value: "Read three short pieces" } });
+      await renderer.settle();
+      assert.deepEqual(moved, [["push", null]]);
+
+      // Back takes that entry: the page puts it back and asks.
+      fire("popstate");
+      await renderer.settle();
+      assert.equal(dialogOpen(renderer), true);
+      assert.ok(renderer.text().includes(EDITOR_WORDS.leaveTitle));
+      assert.deepEqual(moved, [["push", null], ["push", null]]);
+
+      // Keep editing: the question goes, the typing stays, nobody moved.
+      await buttonSaying(renderer, EDITOR_WORDS.keepEditing).props.onClick();
+      await renderer.settle();
+      assert.equal(dialogOpen(renderer), false);
+      assert.equal(inputNamed(renderer, "Section 1’s title").props.value, "Read three short pieces");
+      assert.ok(!moved.some(([what]) => what === "go"));
+
+      // Back again, and leave: two entries back, the page's own and the one Back would have left.
+      fire("popstate");
+      await renderer.settle();
+      await buttonSaying(renderer, EDITOR_WORDS.leaveWithout).props.onClick();
+      await renderer.settle();
+      assert.deepEqual(moved.at(-1), ["go", -2]);
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("once what was typed is saved, the page takes its entry off the history, so Back leaves at the first press", async () => {
+    who = "tess";
+    const data = await dataFor("tess");
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(HandEditor, { data }));
+    try {
+      inputNamed(renderer, "Section 1’s title").props.onChange({ target: { value: "Read three short pieces" }, currentTarget: { value: "Read three short pieces" } });
+      await renderer.settle();
+      await buttonSaying(renderer, "Save").props.onClick();
+      await renderer.settle();
+      assert.equal(world.db.read(W1).blocks.find((block) => block.id === "pt-s1").title, "Read three short pieces");
+      assert.deepEqual(moved, [["push", null], ["back"]], "the page's own entry is taken off once nothing is unsaved");
+      // The move that takes it off is not a person leaving: nothing is asked, nothing put back.
+      fire("popstate");
+      await renderer.settle();
+      assert.equal(dialogOpen(renderer), false);
+      // And the next Back is the browser's alone.
+      fire("popstate");
+      await renderer.settle();
+      assert.equal(dialogOpen(renderer), false);
+      assert.deepEqual(moved, [["push", null], ["back"]]);
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("when the site cannot be reached to take the week, the page says it does not hold it, and tries again", async () => {
+    who = "tess";
+    const data = await dataFor("tess");
+    const waiting = [];
+    const realTimeout = globalThis.window.setTimeout;
+    globalThis.window.setTimeout = (fn) => {
+      waiting.push(fn);
+      return waiting.length;
+    };
+    unreachable.add("POST lock");
+    const renderer = makeHandRenderer(HAND);
+    try {
+      await renderer.mount(createElement(HandEditor, { data }));
+      assert.ok(renderer.text().includes(EDITOR_WORDS.notHolding), "said while the page does not hold the week");
+      assert.equal(world.db.read(`${W1}/editLock/current`) ?? null, null, "nothing taken");
+      assert.equal(waiting.length, 1, "a try again is waiting");
+      waiting.shift()();
+      await renderer.settle();
+      assert.equal(requests.filter((line) => line.startsWith("POST ") && line.endsWith("/lock")).length, 2);
+      assert.equal(world.db.read(`${W1}/editLock/current`).holderUid, "tess");
+      assert.ok(!renderer.text().includes(EDITOR_WORDS.notHolding), "said no more once the week is held");
+    } finally {
+      globalThis.window.setTimeout = realTimeout;
+      stopTimers();
     }
   });
 });

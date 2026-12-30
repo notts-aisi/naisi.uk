@@ -47,8 +47,12 @@ export type WeekLock = {
   lost: boolean;
   /** Somebody else is editing the week: every editing control is off. */
   heldBy: LockHolder | null;
-  /** Take the week for an edit. False, with the holder named in `lock`, when somebody else has it. */
-  take: () => Promise<{ ok: true } | { ok: false; error: string }>;
+  /**
+   * Take the week for an edit. False, with the holder named in `lock`, when
+   * somebody else has it; `reached` is false when the site could not be
+   * reached at all.
+   */
+  take: () => Promise<{ ok: true } | { ok: false; error: string; reached: boolean }>;
   /** Give the week back: the edit closed. */
   give: () => void;
   /** A save was refused with a holder: show them. */
@@ -100,9 +104,9 @@ export function useWeekLock(runId: string, weekId: string, initial: WeekLockStat
     }
   }, []);
 
-  const take = useCallback(async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+  const take = useCallback(async (): Promise<{ ok: true } | { ok: false; error: string; reached: boolean }> => {
     const answer = await order.take(() => call("POST"));
-    if (!answer) return { ok: false, error: "Couldn’t reach the site. Check your connection and try again." };
+    if (!answer) return { ok: false, error: "Couldn’t reach the site. Check your connection and try again.", reached: false };
     if (answer.status === 200) {
       settle(answer.body);
       holdingRef.current = true;
@@ -114,7 +118,7 @@ export function useWeekLock(runId: string, weekId: string, initial: WeekLockStat
       return { ok: true };
     }
     if (answer.status === 409) heldFrom(answer.body);
-    return { ok: false, error: typeof answer.body.error === "string" ? answer.body.error : "That didn’t work. Try again." };
+    return { ok: false, error: typeof answer.body.error === "string" ? answer.body.error : "That didn’t work. Try again.", reached: true };
   }, [call, settle, heldFrom, order]);
 
   const give = useCallback(() => {

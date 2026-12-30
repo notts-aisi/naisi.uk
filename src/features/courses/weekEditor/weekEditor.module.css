@@ -137,10 +137,6 @@
   gap: var(--space-3);
   min-width: 0;
 }
-/* The space between two blocks: it spaces them apart, and is where adding a block is offered. */
-.addLine {
-  height: var(--space-6);
-}
 /* Words typed in place: the heading's own type, with a darker ground while typed. */
 .lineSlot {
   display: block;
