@@ -5275,7 +5275,7 @@ The route is `POST /api/courses/groups/[groupId]/attendance/line`, behind the re
 
 ### Corrections
 
-A facilitator's request, the lead's or an admin's correction of a line and an approved request carry how late beside Late (`lateBy` on the request's line and on a correction's marks). It is kept only on a register of an intake's course; a request stored before this reads as it always did. The history row keeps how late in its before and after values and in its sentence. The column correction is unchanged.
+A facilitator's request, the lead's or an admin's correction of a line and an approved request carry how late beside Late (`lateBy` on the request's line and on a correction's marks). It is kept only on a register of an intake's course; a request stored before this reads as it always did. The history row keeps how late in its before and after values and in its sentence. The column correction "these lines belong to another session" carries, on a register of an intake's course, how late beside each moved Late line, the note on each moved line and "Held online for everybody" to the session the lines belong to, which is stored as that kind too, and takes them off the one they were on; an older register moves exactly as before.
 
 ### What the GET adds
 

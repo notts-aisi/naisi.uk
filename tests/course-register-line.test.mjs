@@ -51,6 +51,7 @@ const R = {
   push: await courseRoute("groups", "[groupId]", "attendance", "push"),
   correction: await courseRoute("groups", "[groupId]", "attendance", "requests"),
   approve: await courseRoute("requests", "[requestId]", "approve"),
+  column: await courseRoute("groups", "[groupId]", "attendance", "column"),
 };
 const answers = await loadTs(join("lib", "courses", "registerLine", "answers.ts"));
 const reading = await loadTs(join("lib", "courses", "registerLine", "reading.ts"));
@@ -351,6 +352,35 @@ describe("6. corrections carry how late", () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].after.lateBy, 15);
     assert.match(rows[0].detail, /about 15 minutes/);
+  });
+
+  test("moving the lines to the session they belong to carries how late, the notes and held online for everybody, and keeps the register an intake's", async () => {
+    at(DURING_TUESDAY);
+    await tap("fern", "mo", "late", null, 30);
+    await tap("fern", "gwen", "here", null);
+    assert.equal((await line("fern", { lineNote: { uid: "mo", text: "Bus was late." } })).status, 200);
+    assert.equal((await line("fern", { heldOnlineForAll: true })).status, 200);
+    at(WEDNESDAY);
+    assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } })).status, 200);
+    await settle();
+    // The Wednesday after the second Tuesday: both sessions have happened.
+    at("2027-02-17T10:00:00Z");
+    const moved = await ask("tess", R.column.POST, { groupId: TUESDAYS }, {
+      body: { weekNumber: 1, kind: "move", to: { weekNumber: 2 }, reason: "These were taken on the wrong week." },
+    });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    await settle();
+    const target = read(`courseAttendance/${SPRING}__${TUESDAYS}__w02`);
+    assert.deepEqual(
+      [target.shape, target.records.mo, target.lateBy.mo, target.lineNotes.mo.text, target.online.gwen, target.heldOnlineForAll.byUid],
+      [2, "late", 30, "Bus was late.", true, "fern"],
+    );
+    const source = read(W1);
+    assert.equal(source.shape, 2, "the register they left stays an intake's");
+    for (const field of ["lateBy", "lineNotes"]) assert.equal(Object.hasOwn(source[field] ?? {}, "mo"), false, `${field} left the session they were on`);
+    assert.equal(source.heldOnlineForAll, null);
+    const got = await getRegister("tess");
+    assert.deepEqual(got.body.lateBy, { w02: { mo: 30 } });
   });
 
   test("a facilitator asks for Late with how late, and the lead's approval writes it", async () => {

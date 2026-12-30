@@ -53,8 +53,13 @@ import {
   COVER,
   EXCUSAL_KEPT,
   FACILITATOR_RECORD,
+  HELD_ONLINE_FOR_ALL,
+  INTAKE_REGISTER_SHAPE,
+  LATE_BY,
+  LINE_NOTES,
   ONLINE,
   SET_BY,
+  SHAPE,
   attendanceDocId,
   cameBy,
   normalizeCourseAttendance,
@@ -527,6 +532,58 @@ function targetRefusal(ctx: ColumnContext, target: ResolvedSession, snap: Docume
 }
 
 /**
+ * WHAT A MOVE CARRIES ON A REGISTER OF AN INTAKE'S COURSE (`shape: 2`),
+ * beside the marks, where they were and who set them: how late beside each
+ * moved Late line, the note on each moved line, and "Held online for
+ * everybody". All go to the session the lines belong to, which is stored as
+ * that kind too, and leave the one they were on. Nothing for a register of
+ * the older kind, which moves exactly as it always has.
+ */
+function intakeCarry(
+  raw: Record<string, unknown>,
+  fresh: CourseAttendanceDoc,
+  target: Record<string, unknown>,
+  lines: readonly string[],
+): { source: Record<string, unknown>; target: Record<string, unknown> } {
+  if (fresh.shape !== INTAKE_REGISTER_SHAPE) return { source: {}, target: {} };
+  const map = (data: Record<string, unknown>, field: string) => {
+    const value = data[field];
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  };
+  const sourceLateBy = map(raw, LATE_BY);
+  const sourceNotes = map(raw, LINE_NOTES);
+  const targetLateBy = map(target, LATE_BY);
+  const lateOn: Record<string, unknown> = {};
+  const notesOn: Record<string, unknown> = {};
+  for (const uid of lines) {
+    // How late beside a moved Late line; a stale entry on the target goes.
+    if (fresh.records[uid] === "late" && fresh.lateBy[uid] !== undefined) lateOn[uid] = fresh.lateBy[uid];
+    else if (Object.hasOwn(targetLateBy, uid)) lateOn[uid] = FieldValue.delete();
+    if (Object.hasOwn(sourceNotes, uid)) notesOn[uid] = sourceNotes[uid];
+  }
+  const off = (entries: Record<string, unknown>) => {
+    const keys = lines.filter((uid) => Object.hasOwn(entries, uid));
+    return keys.length > 0 ? Object.fromEntries(keys.map((uid) => [uid, FieldValue.delete()])) : null;
+  };
+  const lateOff = off(sourceLateBy);
+  const notesOff = off(sourceNotes);
+  const held = raw[HELD_ONLINE_FOR_ALL];
+  return {
+    source: {
+      ...(lateOff ? { [LATE_BY]: lateOff } : {}),
+      ...(notesOff ? { [LINE_NOTES]: notesOff } : {}),
+      ...(fresh.heldOnlineForAll ? { [HELD_ONLINE_FOR_ALL]: null } : {}),
+    },
+    target: {
+      [SHAPE]: INTAKE_REGISTER_SHAPE,
+      ...(Object.keys(lateOn).length > 0 ? { [LATE_BY]: lateOn } : {}),
+      ...(Object.keys(notesOn).length > 0 ? { [LINE_NOTES]: notesOn } : {}),
+      ...(fresh.heldOnlineForAll ? { [HELD_ONLINE_FOR_ALL]: held } : target[HELD_ONLINE_FOR_ALL] ? { [HELD_ONLINE_FOR_ALL]: null } : {}),
+    },
+  };
+}
+
+/**
  * An admin's or the lead's correction of the column decides every line on
  * it: whatever the register keeps of an excusal that stood (`excusalKept`)
  * goes, and a moved line takes none of it along. A run's track lead's keeps
@@ -726,6 +783,7 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
 
     // The source: its lines and everything that says it was taken go.
     const cleared = (keys: readonly string[]) => Object.fromEntries(keys.map((uid) => [uid, FieldValue.delete()]));
+    const carry = intakeCarry(freshSourceSnap.data() ?? {}, fresh, freshTargetSnap.data() ?? {}, lines);
     tx.set(
       sourceRef,
       {
@@ -734,6 +792,7 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
         ...(lines.some((uid) => fresh.setBy[uid]) ? { [SET_BY]: cleared(lines.filter((uid) => fresh.setBy[uid])) } : {}),
         ...(lines.some((uid) => fresh.corrected[uid]) ? { [CORRECTED]: cleared(lines.filter((uid) => fresh.corrected[uid])) } : {}),
         ...keptOff(ctx, fresh),
+        ...carry.source,
         pushedAt: FieldValue.delete(),
         pushedByUid: FieldValue.delete(),
         markedByUid: FieldValue.delete(),
@@ -774,6 +833,7 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
         ...(lines.some((uid) => fresh.setBy[uid]) ? { [SET_BY]: Object.fromEntries(lines.filter((uid) => fresh.setBy[uid]).map((uid) => [uid, fresh.setBy[uid]])) } : {}),
         [CORRECTED]: Object.fromEntries(lines.map((uid) => [uid, { at: now, byUid: ctx.actor.uid }])),
         ...(Object.keys(keptOnTarget).length > 0 ? { [EXCUSAL_KEPT]: keptOnTarget } : {}),
+        ...carry.target,
         pushedAt: raw.pushedAt ?? fresh.pushedAt,
         pushedByUid: fresh.pushedByUid,
         ...(fresh.markedByUid ? { markedByUid: fresh.markedByUid } : {}),
