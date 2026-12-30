@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import ProgrammeMark from "@/components/ProgrammeMark";
-import Button from "@/components/ui/Button";
 import Chip, { type ChipTone } from "@/components/ui/Chip";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { CalmNotice, EditorBack, EditorTopBar } from "@/components/ui/EditorParts";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { useWeekLock } from "@/features/applications/weeks/edit/useWeekLock";
 import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
 import { londonClockLabel } from "@/lib/courses/londonLabels";
@@ -250,9 +250,9 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             <SeeItAsTool {...tools} />
             <WeekMenu {...tools} />
             <MarkAsReady {...tools} />
-            <Button size="sm" onClick={() => void save()} disabled={!unsaved || heldElsewhere || saving}>
+            <HydratedUiButton size="sm" onClick={() => void save()} disabled={!unsaved || heldElsewhere || saving}>
               {EDITOR_WORDS.save}
-            </Button>
+            </HydratedUiButton>
           </>
         }
       />
