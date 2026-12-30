@@ -22,6 +22,15 @@
   --app-bottom-inset: 0px;
 }
 
+/* A page that draws its own frame (`OWN_FRAME_ROUTES` in AppShell.tsx): the
+   whole window is the page's, with no sidebar, strip or bar round it. There
+   is no bottom bar here, so nothing has to rest on one. */
+.ownFrame {
+  --app-bottom-inset: 0px;
+  min-height: 100dvh;
+  background: var(--color-bg);
+}
+
 .shell {
   display: grid;
   grid-template-columns: var(--frame-sidebar) 1fr;
@@ -1151,5 +1160,10 @@
   /* A thumb's worth of target for the way out of a view-as session. */
   .impersonationExit {
     min-height: 2.75rem;
+  }
+  /* A page of its own has no top strip: its banner sits at the very top. */
+  .ownFrame .impersonationBanner {
+    top: env(safe-area-inset-top, 0px);
+    margin: 0;
   }
 }

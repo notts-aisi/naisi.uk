@@ -1,0 +1,236 @@
+/* The week editor: a page of its own (WeekEditor.tsx). The top bar, then three
+   columns: the rail, the page's column of cards, the panel. Every value from
+   the theme's tokens. Below 60rem the rail and the panel stack under the
+   page; nothing scrolls sideways. */
+
+.editor {
+  --editor-top: 3.5rem;
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr) 20.5rem;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "top top top"
+    "rail page panel";
+  min-height: 100dvh;
+  background: var(--color-bg);
+}
+.editor > header {
+  grid-area: top;
+}
+
+/* ---- The top bar's words ------------------------------------------------- */
+.whereText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.whereCourse {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.whereWeek {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.weekN {
+  flex: 0 0 auto;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.weekTitle {
+  overflow: hidden;
+  color: var(--color-text-soft);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.savedLine {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* ---- The rail ------------------------------------------------------------ */
+.rail {
+  grid-area: rail;
+  position: sticky;
+  top: var(--editor-top);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: calc(100dvh - var(--editor-top));
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-3);
+  border-right: 1px solid var(--color-border);
+}
+.railHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+}
+.railTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+}
+.railMinutes {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.railFoot:empty {
+  display: none;
+}
+
+/* ---- The page ------------------------------------------------------------ */
+.page {
+  grid-area: page;
+  min-width: 0;
+  padding: var(--space-8) var(--space-6) var(--space-16);
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 45rem;
+  margin: 0 auto;
+}
+.sheetHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notices:empty {
+  display: none;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+/* The space between two blocks: it spaces them apart, and is where adding a block is offered. */
+.addLine {
+  height: var(--space-6);
+}
+/* Words typed in place: the heading's own type, with a darker ground while typed. */
+.lineSlot {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+}
+.lineSlot:hover {
+  border-color: var(--color-border);
+}
+.lineSlot:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  background: var(--color-bg);
+  box-shadow: var(--focus-ring);
+}
+.lineSlot[readonly] {
+  cursor: default;
+}
+.lineSlot[readonly]:hover {
+  border-color: transparent;
+}
+.lineSlot::placeholder {
+  color: var(--color-text-faint);
+}
+
+/* ---- This week ----------------------------------------------------------- */
+.writesItself {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.thisWeekRow {
+  cursor: default;
+}
+.thisWeekWhen {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+.missing {
+  color: var(--color-warning);
+}
+
+/* ---- The panel ----------------------------------------------------------- */
+.panel {
+  grid-area: panel;
+  position: sticky;
+  top: var(--editor-top);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--editor-top));
+  overflow-y: auto;
+  padding: var(--space-4);
+  border-left: 1px solid var(--color-border);
+}
+.panelValue {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 60rem) { /* --bp-lg */
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "top"
+      "page"
+      "rail"
+      "panel";
+  }
+  .rail,
+  .panel {
+    position: static;
+    max-height: none;
+    border: 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .page {
+    padding: var(--space-6) var(--space-4) var(--space-8);
+  }
+  .card {
+    padding: var(--space-5) var(--space-4);
+  }
+}

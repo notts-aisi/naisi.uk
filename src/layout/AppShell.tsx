@@ -24,6 +24,7 @@ import { InstallLink } from "@/features/pwa/InstallLink";
 import { FOOTER_LINK } from "@/lib/societyFeedback/words";
 import { ASK_THE_TEAM, ASK_THE_TEAM_PATH } from "@/lib/courses/teamAsk/words";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
+import { isWeekEditorPath } from "@/lib/courses/weekEditor/paths";
 import {
   BOTTOM_BAR_MENU_LABEL,
   FACILITATING_SECTION,
@@ -215,6 +216,23 @@ const WIDE_ROUTES: ((pathname: string) => boolean)[] = [
 
 function isWideRoute(pathname: string): boolean {
   return WIDE_ROUTES.some((matches) => matches(pathname));
+}
+
+/** Routes whose page draws its own frame: no sidebar, no top strip, no bottom
+ *  bar and no phone menu are drawn round it, only the page (and the view-as
+ *  banner, which a page of its own never removes). Each entry says why its
+ *  page needs the whole window. Anchored at both ends, as above: a deeper
+ *  sub-route does NOT lose the frame. */
+const OWN_FRAME_ROUTES: ((pathname: string) => boolean)[] = [
+  // The week editor: a page of its own with its own top bar (the way back to
+  // the Weeks tab, the week, Save), its own rail of what is in the week and a
+  // panel beside the week, which together take the whole window. Its gate is
+  // its own tree's (`src/app/(app)/edit/[runId]/weeks/[weekId]/layout.tsx`).
+  (pathname) => isWeekEditorPath(pathname),
+];
+
+function drawsOwnFrame(pathname: string): boolean {
+  return OWN_FRAME_ROUTES.some((matches) => matches(pathname));
 }
 
 export default function AppShell({
@@ -644,6 +662,52 @@ export default function AppShell({
     </div>
   );
 
+  const impersonationBanner = impersonation && (
+    <div
+      className={styles.impersonationBanner}
+      role="status"
+      aria-live="polite"
+    >
+      <span className={styles.impersonationText}>
+        <strong>Viewing as {impersonation.targetName}</strong>{" "}
+        <span className={styles.impersonationRole}>
+          ({impersonation.targetRole})
+        </span>
+        <span className={styles.impersonationWarn}>
+          {": "}any actions you take will be recorded as this member.
+        </span>
+      </span>
+      <button
+        type="button"
+        onClick={handleExitImpersonation}
+        disabled={exiting}
+        className={styles.impersonationExit}
+      >
+        {exiting ? "Exiting…" : "Exit view-as"}
+      </button>
+    </div>
+  );
+
+  // A page that draws its own frame (`OWN_FRAME_ROUTES`): the page alone,
+  // under the view-as banner when a session is live, and while the sign-in
+  // loads the same waiting line with no menu round it.
+  if (drawsOwnFrame(pathname)) {
+    return (
+      <div className={styles.ownFrame}>
+        {impersonationBanner}
+        {loading ? (
+          <div className={styles.loadingPane} role="status" aria-live="polite">
+            <span className={styles.spinner} aria-hidden />
+            <span className={styles.loadingText}>Loading your workspace…</span>
+            <StuckLoadingEscape />
+          </div>
+        ) : (
+          children
+        )}
+      </div>
+    );
+  }
+
   // Gate the entire authed UI on auth+role+permissions being ready.
   // (StuckLoadingEscape is defined below, outside this component.) Otherwise
   // on a fresh navigation the server-rendered HTML (which has full auth context
@@ -788,31 +852,7 @@ export default function AppShell({
           <main
             className={`${styles.main} ${isWideRoute(pathname) ? styles.mainWide : ""} ${enteringFromSignin ? styles.entering : ""}`}
           >
-            {impersonation && (
-              <div
-                className={styles.impersonationBanner}
-                role="status"
-                aria-live="polite"
-              >
-                <span className={styles.impersonationText}>
-                  <strong>Viewing as {impersonation.targetName}</strong>{" "}
-                  <span className={styles.impersonationRole}>
-                    ({impersonation.targetRole})
-                  </span>
-                  <span className={styles.impersonationWarn}>
-                    {": "}any actions you take will be recorded as this member.
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={handleExitImpersonation}
-                  disabled={exiting}
-                  className={styles.impersonationExit}
-                >
-                  {exiting ? "Exiting…" : "Exit view-as"}
-                </button>
-              </div>
-            )}
+            {impersonationBanner}
             {children}
             {/* The foot of every signed-in page: Ask the team, where a member
                 sends the people running NAISI a message and reads the reply,

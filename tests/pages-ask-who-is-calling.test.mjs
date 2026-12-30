@@ -214,6 +214,20 @@ const GATES = {
     proof: { first: "requireSeeAsStaff", refuses: ["!isSeeAsRole(roleParam)", "!seeAs"] },
     why: "every page of See it as asks the tree's gate again, then reads the run for its reader",
   },
+  requireWeekEditor: {
+    from: "@/features/courses/weekEditor/open",
+    proves:
+      "the session, then not a view-as session, then an admin or the lead of the programme or intake that names the run while they stand " +
+      "(weekEditGate, the gate of every route the editor calls); everybody else is redirected",
+    proof: { first: "getSessionUser", refuses: ["!actor", "markerIsLive(await getImpersonator(), actor.uid)", "!db", "!gated.ok"] },
+    why: "the week editor's tree's gate, which its layout calls",
+  },
+  openWeekEditor: {
+    from: "@/features/courses/weekEditor/open",
+    proves: "requireWeekEditor, then the run an intake names and its week, forwarding a run no intake names to where its weeks are changed today",
+    proof: { first: "requireWeekEditor", refuses: ["!intake", '"status" in loaded', "loaded.exists && !isBlockWeek(loaded.week) && holdsOlderContent(loaded.week)"] },
+    why: "the week editor's page asks the tree's gate again, then reads the week",
+  },
 };
 
 /** The gates that ask only whether somebody is signed in, and who. */
@@ -281,6 +295,13 @@ const IMPLIES = {
   openSeeAsPage: {
     [APPROVED]: "it awaits requireSeeAsStaff first: an admin or a lead held to the lead's bar, neither pending nor rejected",
     requireSeeAsStaff: "it awaits requireSeeAsStaff first and refuses everybody that refuses",
+  },
+  requireWeekEditor: {
+    [APPROVED]: "an admin, or a lead held to the lead's bar (admin or SU-recognised committee), neither of which is pending or rejected",
+  },
+  openWeekEditor: {
+    [APPROVED]: "it awaits requireWeekEditor first: an admin or a lead held to the lead's bar, neither pending nor rejected",
+    requireWeekEditor: "it awaits requireWeekEditor first and refuses everybody that refuses",
   },
 };
 

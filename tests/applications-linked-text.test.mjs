@@ -1273,11 +1273,12 @@ const BUILT = new Map([
     {
       built: [
         "copyWeeksPath(roundId, programmeId)",
+        "editWeekPath(tab.runId, week.weekId)",
         "weekNotesPath(roundId, programmeId, week.weekId)",
         "weekReviewPath(roundId, programmeId, week.weekId)",
         "weeksPath(roundId, programmeId, week.weekId)",
       ],
-      from: "the Weeks tab's own paths (src/lib/courses/weeksTab/paths.ts), made from the form's and the programme's ids and a week's document id, each encoded; a week's review is the week's own path and `/review`, and its notes the week's own path and `/notes`",
+      from: "the Weeks tab's own paths (src/lib/courses/weeksTab/paths.ts), made from the form's and the programme's ids and a week's document id, each encoded; a week's review is the week's own path and `/review`, and its notes the week's own path and `/notes`; and the week editor's address (src/lib/courses/weekEditor/paths.ts), made from the run's id the tab read and the week's document id, each encoded",
     },
   ],
   [

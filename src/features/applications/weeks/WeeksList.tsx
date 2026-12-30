@@ -7,6 +7,8 @@ import type { WeeksTab, WeeksTabWeek } from "@/lib/courses/weeksTab/load";
 import type { WeekPlanView } from "@/lib/courses/weekPlanEdit/view";
 import { BREAK_WORD, NO_WEEKS_YET } from "@/lib/courses/weekPlanEdit/words";
 import { copyWeeksPath, weekNotesPath, weekReviewPath, weeksPath } from "@/lib/courses/weeksTab/paths";
+import { editWeekPath } from "@/lib/courses/weekEditor/paths";
+import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
 import {
   COPY_WEEKS,
   NO_OWNER,
@@ -40,6 +42,10 @@ import own from "./weekPlan.module.css";
  * take them now, Add a week and Add a break follow the list, and the
  * sentence under it says where the plan stands. Above a week's own page the
  * list is the weeks alone, with no control.
+ *
+ * EDIT, on each week of an intake's run: the week editor, a page of its own
+ * (`editWeekPath`). A programme on a combined form keeps its weeks' pages
+ * here and has no such link.
  *
  * REVIEW, for a week whose first session has started: the week's review
  * page, an admin's alone (privacy v15: what Claude returns is seen by admins
@@ -98,6 +104,12 @@ export default function WeeksList({
             )}
           </span>
         </Link>
+        {/* The week editor, a page of its own, opens only for an intake's run: a combined form's weeks keep their page here. */}
+        {perCourse && (
+          <Link href={editWeekPath(tab.runId, week.weekId)} className={styles.reviewLink} aria-label={EDITOR_WORDS.editWeekLabel(week.weekNumber)}>
+            {EDITOR_WORDS.edit}
+          </Link>
+        )}
         {/* A week's review and its notes are drawn only where their pages open (`hubPageOpens`), as both now do for an intake. */}
         {review && week.firstStartsAt && week.firstStartsAt.getTime() <= review.now.getTime() && hubPageOpens(perCourse, "weeks/[weekId]/review") && (
           <>

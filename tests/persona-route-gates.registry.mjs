@@ -231,7 +231,8 @@ export function asksAboutTheEvent(key, method) {
  * /api/courses, the programme surveys' routes (/api/surveys), the routes under
  * a programme on an application form, every page under /learn, and every page
  * under a programme on an application form (its tabs and the pages beside
- * them), and every page of "See it as" (`/see-as/[runId]/...`). A new route
+ * them), every page of "See it as" (`/see-as/[runId]/...`), and the week
+ * editor's (`/edit/[runId]/...`). A new route
  * or page there is asked about by the second pass the day it lands.
  */
 export function isHubKey(key) {
@@ -244,7 +245,8 @@ export function isHubKey(key) {
     key.startsWith("/(app)/learn/") ||
     key.startsWith("/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]") ||
     key.startsWith("/(app)/admin/admissions/forms/[roundId]/rooms") ||
-    key.startsWith("/(app)/see-as/")
+    key.startsWith("/(app)/see-as/") ||
+    key.startsWith("/(app)/edit/")
   );
 }
 
@@ -329,6 +331,8 @@ export const REDIRECTS = {
   seeAsWeek: "/see-as/[runId]/participant/weeks/[n]",
   seeAsStartHere: "/see-as/[runId]/participant/start-here",
   seeAsGlossary: "/see-as/[runId]/participant/glossary",
+  /** A week's page on a programme's Weeks tab (second pass): where the week editor forwards whoever it admits on a run no intake names. */
+  weeksTabWeek: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]",
 };
 
 /** Anonymous is refused for having no session; everyone signed in gets `rest`. */
@@ -6929,6 +6933,13 @@ export const PAGES = {
       "See it as, the Glossary: the same gate as its week pages (requireSeeAsStaff, in its layout and its page), so " +
       "everybody but an admin or the run's lead is sent to /learn, and a run that is not there sends an admin there too.",
   },
+  "/(app)/edit/[runId]/weeks/[weekId]": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "The week editor: its layout and its page each ask requireWeekEditor (weekEditGate: an admin, or the lead of the " +
+      "programme or intake that names the run) and send everybody else to /learn; a run that is not there is named by no " +
+      "intake and no form, so an admin, admitted, is sent to /learn too. Opening it writes nothing.",
+  },
   "/(app)/learn/facilitator-guide": {
     expect: everyone(200, { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:
@@ -10252,6 +10263,9 @@ export const REAL_PAGES = {
   "/(app)/see-as/[runId]/[role]/start-here": seeAsPage("seeAsStartHere", "its Start here"),
   "/(app)/see-as/[runId]/[role]/glossary": seeAsPage("seeAsGlossary", "its Glossary"),
 
+  // ---- The week editor, on a real run ---------------------------------------------
+  "/(app)/edit/[runId]/weeks/[weekId]": weekEditorPage(),
+
   // ---- Course-scoped, group-scoped and ask-scoped pages under /learn --------------
   "/(app)/learn/facilitate/[askId]": {
     another: {
@@ -10369,6 +10383,31 @@ function drawPage(what) {
       lead: c(200, `Leads the programme naming the group's run: ${what}.`),
       facilitator: c(200, `A live facilitator of the group: ${what}.`),
       participant: c("notForYou", `In the run's other group, and facilitates none: the one calm page that says ${what} is not for them, in place of ${what}.`),
+    },
+  };
+}
+
+/**
+ * The week editor, asked about a real run. Its gate (`requireWeekEditor`, in its layout and in the page) admits
+ * an admin and the lead of the programme or intake that names the run, and sends everybody else signed in to
+ * /learn. The battery's runs are named by programmes on combined forms, which no intake names, so whoever is
+ * admitted is forwarded to the week's page on the programme's Weeks tab, where those weeks are changed today.
+ */
+function weekEditorPage() {
+  const forwarded = (who) =>
+    c("weeksTabWeek", `${who}, so the gate admits them; no intake names the run, so the editor draws nothing and forwards them to the week's page on the Weeks tab, and reads nobody's work.`);
+  const refused = (who) => c("learn", `${who}: the gate sends them to /learn, as it sends everybody but an admin and the run's lead.`);
+  return {
+    another: {
+      ...PAGE_BASE,
+      "*": refused("Neither an admin nor the lead of the programme or intake that names the run"),
+      admin: forwarded("An admin, whatever the run"),
+      lead: refused("Leads a programme on another form, not the one that names this run"),
+    },
+    theirs: {
+      lead: forwarded("Leads the programme that names the run"),
+      facilitator: refused("Facilitating one of the run's groups is not leading it"),
+      participant: refused("Holding a place on the run is not leading it"),
     },
   };
 }
