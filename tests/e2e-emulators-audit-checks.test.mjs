@@ -88,6 +88,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "editor:the intake's lead opens week 1 from Edit on the intake's Weeks tab, and the editor draws it on a page of its own",
     "editor:a section's title typed in place is not stored until Save, and after Save the saved line reads Saved at and the week holds the new title",
     "editor:after a reload the section's title is the one saved",
+    "editor:with a title typed and not saved, the browser's Back asks first, and staying keeps the title typed",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {

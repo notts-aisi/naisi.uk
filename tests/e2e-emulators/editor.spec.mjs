@@ -1,7 +1,8 @@
 /**
  * THE WEEK EDITOR: an intake's lead opens a week from "Edit" on the intake's
  * Weeks tab, retitles a section in place, saves, reads "Saved at", reloads,
- * and finds the new title stored.
+ * and finds the new title stored; then types again and presses the browser's
+ * Back, is asked first, stays, and finds the typing kept.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -19,11 +20,16 @@ const { origin } = target();
 const WAIT = 30_000;
 const WEEKS = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.policy}/weeks`;
 const EDITOR = `/edit/${RUN.policy}/weeks/w01`;
-/** The week's lock, taken by the page once it is live: the sign that typing reaches the page and not the server's first drawing. */
+/**
+ * The week's lock, taken by the page once it is live. On a full load the editor's frame draws only its loading
+ * line until sign-in has answered, so this is the sign that the page has signed in, drawn its fields and taken
+ * the week: typing from then on reaches the page's own store.
+ */
 const LOCK = `/api/courses/runs/${RUN.policy}/weeks/w01/lock`;
 const WEEK_PATH = `courseRuns/${RUN.policy}/weeks/w01`;
 const SECTION = "Two short readings";
 const RETITLED = "Two short readings, slowly";
+const TYPED_AGAIN = "Two short readings, then a third";
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -102,6 +108,21 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await page.reload({ waitUntil: "domcontentloaded" });
       await sectionTitle(page).waitFor({ timeout: WAIT });
       assert.equal(await sectionTitle(page).inputValue(), RETITLED);
+    });
+
+    await step(STEPS.editor[3], async () => {
+      // The field is drawn only once the page has signed in (the step above waited for it), so typing reaches the page's store.
+      await sectionTitle(page).fill(TYPED_AGAIN);
+      await page.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+      await page.goBack();
+      const asked = page.getByRole("dialog", { name: "Leave without saving?" });
+      await asked.waitFor({ timeout: WAIT });
+      await asked.getByRole("button", { name: "Keep editing", exact: true }).click();
+      await asked.waitFor({ state: "hidden", timeout: WAIT });
+      assert.equal(new URL(page.url()).pathname, EDITOR, "still on the editor");
+      assert.equal(await sectionTitle(page).inputValue(), TYPED_AGAIN, "the typing is kept");
+      const stored = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.equal(stored.blocks.find((block) => block.id === "pt-ed1").title, RETITLED, "and nothing typed is stored");
     });
   } finally {
     recorder.writeMarker();

@@ -1165,48 +1165,5 @@ is `stillShown.ts` beside it.
 
 A week of an intake's course is changed on a page of its own,
 `/edit/<run>/weeks/<week>`, reached by **Edit** on each week of the
-intake's Weeks tab. The site's menu is not drawn round it: `AppShell` draws
-no frame for the addresses in its list of pages that draw their own
-(`OWN_FRAME_ROUTES`), and the editor is the only one.
-
-- **Who.** An admin, or the lead of the intake that names the run while they
-  stand: `weekEditGate`, the gate of every route the page calls, asked by the
-  tree's layout and again by the page (`src/features/courses/weekEditor/open.ts`).
-  A view-as session is sent to the member's course page, somebody signed out
-  to sign in, anybody else to My programmes.
-- **Which weeks.** Only a week of a run an intake names. A run no intake
-  names (a programme on a combined form, Autumn's among them) keeps its
-  week's page on the Weeks tab, and whoever the gate admits is forwarded
-  there. A week written the older way, with content the editor cannot hold,
-  goes to its page on the Weeks tab too.
-- **The page.** A top bar (the way back to Weeks, the course and term, the
-  week with where it stands, the saved line, Save), a rail of what is in the
-  week (This week, Why this week, After this week you can, each section with
-  its minutes or "No minutes yet", each block by its kind and title), the week
-  as a participant reads it, and a panel. The cards a participant answers
-  (a reading, a reflection, a task, a link box, the written answer) are the
-  member's own, drawn for a participant with nothing done, and inert under no
-  write provider, so nothing in them can be typed or sent. This week is
-  worked out from the sections by the one reader (`thisWeekRows`), never
-  typed. "Also on the public page" marks Why this week, the outcomes and the
-  readings, only on the run the course's public page draws its weeks from.
-- **What can be typed.** The week's title and each section's title, in
-  place. Every other block's settings are changed on the week's page in
-  Weeks for now (the paste, or Change); the panel says so.
-- **Save.** Nothing typed is sent until Save is pressed. Save sends the whole
-  week to the editor's Save (above), its blocks as the reader of weeks stores
-  them and the mark of the week as it was opened; a problem the typing brings
-  is said on the page before anything is sent. The one question is asked in a
-  dialog with the Save's own words; a week saved elsewhere meanwhile, a week
-  somebody else holds and every other refusal is said in the Save's own
-  sentence, the typing kept, with "Open it as it is now". A Save that could
-  not reach the site keeps the typing and says so.
-- **Nothing is kept in the browser.** What is typed lives in the page alone:
-  the browser's own warning comes before the tab is closed or reloaded with
-  something not saved, and the page asks before "Weeks" or "Open it as it is
-  now" leaves it. Closing the tab anyway loses what was not saved.
-- **One editor at a time.** The week's lock is taken when the page opens and
-  kept and given back as the Weeks tab's own (`useWeekLock`). While somebody
-  else holds it the page reads, with the lock's own words, and nothing can be
-  typed. `tests/week-editor-writes-guard.test.mjs` holds that the page's
-  browser half calls only the Save and the lock.
+intake's Weeks tab. How it works is described in
+[week-editor.md](week-editor.md).
