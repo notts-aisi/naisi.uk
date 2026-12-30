@@ -33,14 +33,18 @@ import { PASTE_WORDS } from "./words/paste";
  * A document's headings are written at those depths by their order in its
  * own outline, not by their number alone (`outlineOf`, the one place this is
  * worked out). A heading is the week's TITLE only when it is the document's
- * first heading, a Title or a Heading 1, the only heading at the document's
- * top level, and at least one deeper heading follows it; the next level down
- * is then its sections. In every other case no title is taken, and the
+ * first heading, a Title or a Heading 1, and the only heading at the
+ * document's top level with a deeper heading under it (before the next top
+ * heading); the next level down is then its sections. Any other heading at
+ * that top level has none under it, and is read as a section beside the
+ * others, at their depth, and said as a thing to check (a "Notes" at the end
+ * of a titled document). In every other case no title is taken, and the
  * document's top-level headings are its sections: so a paste of one section
- * with its parts stays a section, and a document with a second top heading
- * (a "Notes" at its end) gives no title and says so, as a thing to check.
- * Levels it skips are closed up. A paragraph style that is not a heading
- * (Word's Subtitle) is never a section: its words are read as words.
+ * with its parts stays a section, and a document with two or more top
+ * headings that each have deeper ones under them gives no title and says so,
+ * as a thing to check. Levels it skips are closed up. A paragraph style that
+ * is not a heading (Word's Subtitle) is never a section: its words are read
+ * as words.
  *
  * A paste with HTML whose Markdown would pass the cap the plain words are
  * held to (the Weeks tab's paste's own) is refused before the reader reads
@@ -90,14 +94,22 @@ export type BringInSent = { html: string | null; text: string };
 /** The deepest level a heading may have and still give the week's title: Heading 1 (Word's Title is 0, above it). */
 const TITLE_LEVEL = 1;
 
+/** The Markdown depth of a section of the week (`##`), where a top heading read as a section beside the title's is written. */
+const SECTION_DEPTH = 2;
+
 /** A document's outline, as the house Markdown writes it. */
 export type Outline = {
   /** Each heading level at its Markdown depth: 1 the title line, 2 a section, 3 a part. */
   depths: Map<number, number>;
   /** Whether the document's first heading is the week's title. */
   titled: boolean;
-  /** Whether a title could only have come from the top level, and that level holds more than one heading. */
+  /** Whether no title was taken though one could only have come from the top level, and that level holds more than one heading. */
   severalAtTop: boolean;
+  /**
+   * Where, among the headings in the order they come, each top heading is that is read as a section beside the
+   * title's (at `SECTION_DEPTH`, not its level's depth): every top heading but the title, when the document is titled.
+   */
+  asSections: number[];
 };
 
 /**
@@ -108,27 +120,47 @@ export type Outline = {
 export function outlineOf(levels: readonly number[]): Outline {
   const distinct = [...new Set(levels)].sort((a, b) => a - b);
   const top = distinct[0];
-  const atTop = top === undefined ? 0 : levels.filter((level) => level === top).length;
-  const titled = top !== undefined && top <= TITLE_LEVEL && levels[0] === top && atTop === 1 && levels.length > 1;
+  // The top headings, by where they come, and those of them with a deeper heading under them before the next one.
+  const tops = top === undefined ? [] : levels.flatMap((level, at) => (level === top ? [at] : []));
+  const withDeeper = tops.filter((at, n) => (tops[n + 1] ?? levels.length) > at + 1);
+  const titled = top !== undefined && top <= TITLE_LEVEL && levels[0] === top && withDeeper.length === 1 && withDeeper[0] === 0;
   const base = titled ? 1 : 2;
   return {
     depths: new Map(distinct.map((level, rank) => [level, Math.min(6, base + rank)])),
     titled,
-    severalAtTop: top !== undefined && top <= TITLE_LEVEL && atTop > 1,
+    severalAtTop: !titled && top !== undefined && top <= TITLE_LEVEL && tops.length > 1,
+    asSections: titled ? tops.slice(1) : [],
   };
+}
+
+/** The headings of a paste's pieces that are in the document's outline, in order (never Word's Subtitle). */
+function outlineHeadings(pieces: readonly PastedPiece[]): { heading: string; level: number }[] {
+  return pieces.flatMap((piece) => (piece.heading !== null && piece.level !== null ? [{ heading: piece.heading, level: piece.level }] : []));
 }
 
 /** The outline of a paste's pieces: only a heading in the document's outline counts (never Word's Subtitle). */
 function outlineOfPieces(pieces: readonly PastedPiece[]): Outline {
-  return outlineOf(pieces.flatMap((piece) => (piece.heading !== null && piece.level !== null ? [piece.level] : [])));
+  return outlineOf(outlineHeadings(pieces).map((h) => h.level));
+}
+
+/** Each piece's heading at its Markdown depth, in order: null for a piece whose heading is in no outline, or that has none. */
+function depthsOfPieces(pieces: readonly PastedPiece[]): (number | null)[] {
+  const { depths, asSections } = outlineOfPieces(pieces);
+  let at = -1;
+  return pieces.map((piece) => {
+    if (piece.heading === null || piece.level === null) return null;
+    at += 1;
+    return asSections.includes(at) ? SECTION_DEPTH : (depths.get(piece.level) ?? 2);
+  });
 }
 
 /** The pieces of a paste as the house Markdown: each heading at its depth, the words under it as the writer writes them. */
 export function piecesToMarkdown(pieces: readonly PastedPiece[]): string {
-  const { depths } = outlineOfPieces(pieces);
+  const depths = depthsOfPieces(pieces);
   const parts: string[] = [];
-  for (const piece of pieces) {
-    if (piece.heading !== null && piece.level !== null) parts.push(`${"#".repeat(depths.get(piece.level) ?? 2)} ${runsToMarkdown([{ text: piece.heading }])}`);
+  for (const [i, piece] of pieces.entries()) {
+    const depth = depths[i];
+    if (piece.heading !== null && depth !== null) parts.push(`${"#".repeat(depth)} ${runsToMarkdown([{ text: piece.heading }])}`);
     // A paragraph style that is not a heading: its words, as words.
     else if (piece.heading !== null) parts.push(...proseToMarkdown([{ type: "p", runs: [{ text: piece.heading }] }]));
     parts.push(...proseToMarkdown(piece.prose));
@@ -152,10 +184,11 @@ function linesOfProse(prose: Prose): PastedLine[] {
 
 /** A paste with HTML, as read: each heading at the depth it is written at, then the words under it. */
 function linesOfPieces(pieces: readonly PastedPiece[]): PastedLine[] {
-  const { depths } = outlineOfPieces(pieces);
+  const depths = depthsOfPieces(pieces);
   const out: PastedLine[] = [];
-  for (const piece of pieces) {
-    if (piece.heading !== null && piece.level !== null) out.push({ kind: "heading", depth: depths.get(piece.level) ?? 2, text: piece.heading });
+  for (const [i, piece] of pieces.entries()) {
+    const depth = depths[i];
+    if (piece.heading !== null && depth !== null) out.push({ kind: "heading", depth, text: piece.heading });
     else if (piece.heading !== null) out.push({ kind: "words", text: piece.heading });
     out.push(...linesOfProse(piece.prose));
   }
@@ -219,7 +252,10 @@ export function bringInRead(
     // Held to the cap the plain words are held to, before the reader reads it, and nothing of it answered.
     if (markdown.length > MAX_BRING_IN_TEXT) return { source, pasted: [], title: "", blocks: [], checks: [], problems: [W.cannotYet(W.madeTooLong(MAX_BRING_IN_TEXT))] };
     pasted = linesOfPieces(read.pieces);
-    if (outlineOfPieces(read.pieces).severalAtTop) checks.push(W.severalTopHeadings);
+    const outline = outlineOfPieces(read.pieces);
+    if (outline.severalAtTop) checks.push(W.severalTopHeadings);
+    const headings = outlineHeadings(read.pieces);
+    for (const at of outline.asSections) checks.push(W.topHeadingAsSection(headings[at].heading));
     checks.push(...clipboardLeftOut(read.found));
   } else {
     pasted = linesOfText(sent.text);

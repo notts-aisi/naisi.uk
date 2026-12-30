@@ -54,6 +54,8 @@ export const BRING_IN_WORDS = {
 
   /** What reading the document found about its title, a thing to check. */
   severalTopHeadings: "The document has more than one top heading, so none was taken as the week’s title.",
+  /** A titled document's other top heading, with no deeper heading under it, read as a section beside the others. */
+  topHeadingAsSection: (heading: string) => `“${heading}” was a top heading in the document. It was read as a section.`,
 
   /** What fitting the week changed or left out, each a thing to check. */
   titleLeftOut: (title: string) => `The document’s title, ${title}, was left out: the week keeps its own.`,

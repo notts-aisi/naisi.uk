@@ -206,7 +206,7 @@ describe("2. a heading's level decides what the reader makes of it", () => {
     assert.deepEqual(shapeOf(same.blocks), [["text", "why:Why this week"], ["text", "before:Before the session"], ["text", "section:Reading"]]);
   });
 
-  test("the outline: a title only from a first Title or Heading 1 that is alone at the top with a deeper heading after it; otherwise the top level is the sections", () => {
+  test("the outline: a title only from a first Title or Heading 1 that is the only top heading with a deeper heading under it; otherwise the top level is the sections", () => {
     const outline = (levels) => {
       const { depths, titled, severalAtTop } = B.outlineOf(levels);
       return { depths: Object.fromEntries(depths), titled, severalAtTop };
@@ -215,7 +215,8 @@ describe("2. a heading's level decides what the reader makes of it", () => {
     assert.deepEqual(outline([0, 1, 1, 2]), { depths: { 0: 1, 1: 2, 2: 3 }, titled: true, severalAtTop: false }, "Word's Title above its headings");
     assert.deepEqual(outline([1, 3, 3]), { depths: { 1: 1, 3: 2 }, titled: true, severalAtTop: false }, "a level skipped is closed up");
     assert.deepEqual(outline([1, 1, 2]), { depths: { 1: 2, 2: 3 }, titled: false, severalAtTop: true });
-    assert.deepEqual(outline([1, 2, 2, 1]), { depths: { 1: 2, 2: 3 }, titled: false, severalAtTop: true }, "a second top heading anywhere gives no title");
+    assert.deepEqual(outline([1, 2, 2, 1]), { depths: { 1: 1, 2: 2 }, titled: true, severalAtTop: false }, "a second top heading with nothing under it leaves the first the title");
+    assert.deepEqual(outline([1, 2, 1, 2]), { depths: { 1: 2, 2: 3 }, titled: false, severalAtTop: true }, "two top headings each with a deeper one under it give no title");
     assert.deepEqual(outline([2, 1, 2]), { depths: { 1: 2, 2: 3 }, titled: false, severalAtTop: false }, "a top level that is not the first heading is no title");
     assert.deepEqual(outline([1]), { depths: { 1: 2 }, titled: false, severalAtTop: false }, "a lone heading with nothing deeper is a section");
     assert.deepEqual(outline([2, 3, 3]), { depths: { 2: 2, 3: 3 }, titled: false, severalAtTop: false }, "a lone Heading 2 over its parts stays a section");
@@ -268,6 +269,51 @@ describe("2. a heading's level decides what the reader makes of it", () => {
     assert.equal(every.title, "");
     assert.deepEqual(shapeOf(every.blocks), [["text", "why:Why this week"], ["inTheSession", ""]]);
     assert.deepEqual(every.checks, [W.severalTopHeadings]);
+  });
+
+  test("a title over three sections with their parts, then one more top heading with nothing under it: the title is taken, the sections and parts keep their depths, and that heading is a fourth section, said as a thing to check", () => {
+    const read = B.bringInRead(
+      wrap(
+        "<h1>Folding paper boats</h1>" +
+          "<h2>Why this week</h2><p>Why.</p><h3>Part 1: A square sheet</h3><p>Words.</p>" +
+          "<h2>Before the session</h2><p>Two folds.</p><h3>Part 2: The first crease</h3><p>Words to read.</p><h3>Part 3: The hull</h3><p>More words.</p>" +
+          "<h2>In the session</h2><p>Together.</p><h3>Part 4: Floating them</h3><p>In a tray of water.</p>" +
+          "<h1>Notes</h1><p>Spare paper is in the cupboard.</p>",
+      ),
+      WEEK_ONE,
+    );
+    assert.equal(read.title, "Folding paper boats");
+    assert.deepEqual(read.problems, []);
+    assert.deepEqual(shapeOf(read.blocks), [
+      ["text", "why:Why this week"],
+      ["part", "A square sheet", []],
+      ["text", "before:Before the session"],
+      ["part", "The first crease", []],
+      ["part", "The hull", []],
+      ["inTheSession", ""],
+      ["part", "Floating them", []],
+      ["text", "section:Notes"],
+    ]);
+    assert.deepEqual(read.pasted.filter((line) => line.kind === "heading").map((line) => line.depth), [1, 2, 3, 2, 3, 3, 2, 3, 2]);
+    assert.ok(read.checks.includes(W.topHeadingAsSection("Notes")));
+    assert.ok(!read.checks.includes(W.severalTopHeadings));
+    assert.equal(W.topHeadingAsSection("Notes"), "“Notes” was a top heading in the document. It was read as a section.");
+    assert.deepEqual(B.outlineOf([1, 2, 3, 2, 3, 3, 2, 3, 1]).asSections, [8]);
+    assert.equal(fit(read).title, "Folding paper boats");
+  });
+
+  test("two top headings that each have a deeper heading under them: no title, both are sections with their parts, and the sentence about more than one top heading", () => {
+    const read = B.bringInRead(
+      wrap("<h1>Before the session</h1><p>Words.</p><h2>Part 1: Sorting the pebbles</h2><p>Words to read.</p><h1>In the session</h1><p>Together.</p><h2>Part 2: Weighing the pebbles</h2><p>On the scales.</p>"),
+      WEEK_ONE,
+    );
+    assert.equal(read.title, "");
+    assert.deepEqual(read.problems, []);
+    assert.deepEqual(read.checks, [W.severalTopHeadings]);
+    assert.deepEqual(shapeOf(read.blocks), [["text", "before:Before the session"], ["part", "Sorting the pebbles", []], ["inTheSession", ""], ["part", "Weighing the pebbles", []]]);
+    assert.deepEqual(read.pasted.filter((line) => line.kind === "heading").map((line) => line.depth), [2, 3, 2, 3]);
+    assert.deepEqual(B.outlineOf([1, 2, 1, 2]).asSections, []);
+    assert.equal(fit(read).title, "", "the week keeps no title");
   });
 
   test("a document that starts at the third level: no title, its top headings are the sections and the next level its parts", () => {

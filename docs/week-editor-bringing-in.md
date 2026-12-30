@@ -80,18 +80,22 @@ written at those depths by their order in its own outline (`outlineOf`, the
 one place this is worked out):
 
 - a heading is the week's title line only when it is the document's first
-  heading, a Title or a Heading 1, the only heading at the document's top
-  level, and at least one deeper heading follows it; the next level down is
-  then the sections;
+  heading, a Title or a Heading 1, and the only heading at the document's top
+  level with a deeper heading under it (before the next top heading); the
+  next level down is then the sections;
+- in a document titled so, any other top heading has nothing under it (a
+  "Notes" at the end): it is read as a section beside the others, at their
+  depth, and that is a thing to check: "“Notes” was a top heading in the
+  document. It was read as a section.";
 - in every other case no title is taken (the week keeps its own, or none)
   and the document's top-level headings are its sections. So one section
   pasted with its parts (a Heading 2 over Heading 3s) stays a section, and a
   document that starts at the third level gives sections too;
 - a document whose top level is a Title or a Heading 1 used for more than one
-  heading (a Google Doc's "Heading 1" for each section, or a second top
-  heading such as a "Notes" at the end) gives no title, and that is a thing
-  to check: "The document has more than one top heading, so none was taken as
-  the week’s title.";
+  heading, and that gave no title (a Google Doc's "Heading 1" for each
+  section, or two top headings that each have deeper ones under them), is a
+  thing to check: "The document has more than one top heading, so none was
+  taken as the week’s title.";
 - Word's Title is above every heading. A paragraph style that is not a
   heading is never a section: Word's Subtitle, and a Google Doc's Title and
   Subtitle (on its clipboard, plain paragraphs in large type), are read as
@@ -126,7 +130,8 @@ replaced: the blocks go after everything the week holds.
 
 1. What fitting changed or left out that names no block (the title, This
    week, a second After this week you can).
-2. That the document has more than one top heading, so gave no title, then
+2. That the document has more than one top heading, so gave no title, or
+   each top heading read as a section beside a title's, then
    what the clipboard's reading left out (pictures, drawings, videos and
    embeds, links a week cannot hold, quotes, footnotes, comments, dividing
    lines, colours and fonts), in the field's paste's own words.
