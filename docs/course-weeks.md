@@ -310,18 +310,25 @@ Send it to your facilitator by the end of the day before your session.
   has, and the paste reads all three back, on the answer's own line and in
   the part's brackets. A range stored with both ends copies out and pastes
   back as it always did. One end alone is read as a part's time (and so as
-  the range of an answer written the guide's way) only where it opens or
-  ends that time, alone or set off by a comma, semicolon or middle dot
-  (`(at least 200 words, about 30 minutes)`); a sentence that names one end
-  ("Write at least 200 words on the question below:") stays the part's
-  words. The answer's own line reads one end wherever it sits.
-- Only a course an intake names takes one end alone, or a task's fewest. On
-  every other course the paste's check lists either as a problem and its
-  Save, the in-place panel, the week editor's Save and a restore refuse it
-  ("A word range is two whole numbers, at least and at most, or none.";
-  "only a course an intake names holds a short answer's fewest words, so
-  leave them out here."), because nothing there would hold it
-  (`combinedCourseWordProblems`, asked through `courseWordProblems`).
+  the range of an answer written the guide's way) only when it is the whole
+  of that time, or when what stands on the other side of its comma,
+  semicolon or middle dot is itself a time (`(at least 200 words, about 30
+  minutes)`); a line that names one end in a sentence ("Write at least 200
+  words on the question below:", "At least 200 words, about why the plan
+  could fail") stays the part's words. The answer's own line reads one end
+  wherever it sits.
+- Only a course that takes its own applications (an intake of a per-course
+  term names its run) holds one end alone, or a task's fewest. On every
+  other course the paste's check lists either as a problem, and the paste
+  (a run's week and a group's own copy), the in-place panel, the week
+  editor's Save and a restore refuse it ("A word range is two whole
+  numbers, at least and at most, or none."; "only a course that takes its
+  own applications holds a short answer's fewest words, so leave them out
+  here."), because nothing there would hold it (`combinedCourseWordProblems`,
+  asked through `courseWordProblems`). A copy of whole weeks onto such a
+  run (another run's weeks, a template replacing or filling them) refuses a
+  week that carries either, naming the week and the part ("Part 4's written
+  answer of week 3: ...", `copiedWeeksWordRefusal`); nothing is dropped.
 - WHAT A RANGE DOES depends on the course (`src/lib/courses/weekBlocks/wordRule.ts`,
   and `wordRuleOfRun` for which rule a run takes). On a course an intake of a
   per-course term names, the page says the range on the answer itself ("200
@@ -334,7 +341,10 @@ Send it to your facilitator by the end of the day before your session.
   it was sent against: if the fewest rises later its count reads alone,
   Send and the week's old Submit refuse nothing about it, and nothing lists
   it as left to do; a change to it is a new send, held to the fewest as it
-  is now, and what was sent stands until it goes. A page whose read of the
+  is now, and what was sent stands until it goes. Send and the old Submit
+  count the words where the answer asks for them now, as the page does,
+  never a count kept from the shape it had before staff changed its boxes
+  (`wordsWhereAsked`). A page whose read of the
   course's rule failed ("unread" in the payload) blocks nothing and shows no
   refusal; each route reads the rule for itself when it is pressed. On
   every other course (a combined form's), exactly
