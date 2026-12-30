@@ -820,6 +820,10 @@ describe("7. neither document is public", () => {
       ["lib/courses/weeksTab/documents.ts", "whether the run has each, for the Weeks tab's card: built for an admin, and on a course an intake names for its lead too, behind the editor's own gate"],
       ["app/api/courses/runs/[runId]/guide/[doc]/save/route.ts", "the editor's Save, for an admin or the lead of the intake that names the run: the page as stored, for its mark"],
       ["features/courses/weekEditor/coursePage/open.ts", "Start here in the editor, for an admin or the lead of the intake that names the run, behind the editor's own gate"],
+      [
+        "lib/courses/weekEdit/startFrom.ts",
+        "Start from another term brings another term's or a saved set's two onto an intake's run that has none, for an admin or the intake's lead, behind its route's own gate",
+      ],
       ["lib/courses/seeItAs/run.ts", "whether to link the two pages in See it as, for an admin or the course's lead, behind See it as's own gate"],
       ["app/(app)/see-as/[runId]/[role]/start-here/page.tsx", "Start here in See it as, for an admin or the course's lead, behind See it as's own gate and week 1's door asked of the reader"],
       ["app/(app)/see-as/[runId]/[role]/glossary/page.tsx", "the Glossary in See it as, for an admin or the course's lead, behind See it as's own gate and week 1's door asked of the reader"],

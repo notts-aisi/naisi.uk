@@ -4252,6 +4252,22 @@ export const ROUTES = {
         "is told the id is missing. Assigning run roles is admin only.",
     },
   },
+  "/api/courses/runs/[runId]/start-from": {
+    POST: {
+      expect: signedIn(403),
+      why:
+        "View-as is refused first, then the session, then the gate: reading what Start from another term would do is for admins and the lead of the intake that names the run while they stand, " +
+        "decided from the terms before the body or anything of the run is read (only the terms, for whether the caller leads the intake that names it): every other session is forbidden. An admin is admitted and then refused in the gate's own word too, because only a run an intake of a per-course term names is started this way and the battery's run id is named by no term. " +
+        "It writes nothing. No persona gets a 2xx in either pass (the second pass's run is a combined form's, refused for everybody), so it carries no fields list: what it answers is executed by tests/week-editor-start-from.test.mjs.",
+    },
+    PUT: {
+      expect: signedIn(403),
+      why:
+        "View-as is refused first, then the session, then the gate: filling an intake's empty weeks from another term is for admins and the lead of the intake that names the run while they stand, " +
+        "decided from the terms before the body or anything of the run is read (only the terms, for whether the caller leads the intake that names it): every other session is forbidden. An admin is admitted and then refused in the gate's own word too, because only a run an intake of a per-course term names is started this way and the battery's run id is named by no term. " +
+        "Nothing is written. No persona gets a 2xx in either pass (the second pass's run is a combined form's, refused for everybody), so it carries no fields list: what it answers is executed by tests/week-editor-start-from.test.mjs.",
+    },
+  },
   "/api/courses/runs/[runId]/status": {
     POST: {
       expect: adminOnly(400, { approveCourse: 400 }),
@@ -9448,6 +9464,38 @@ export const REAL_ROUTES = {
   "/api/courses/runs/[runId]/roles": {
     GET: adminAlone("A run's roles", c(200, "An admin reads the run's roles and who may hold them.")),
     POST: adminAlone("Assigning a run's roles", c(400, "An admin's empty body supplies no roles and is refused before anything is written.")),
+  },
+  "/api/courses/runs/[runId]/start-from": {
+    POST: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Reading what Start from another term would do is for an admin and the lead of the intake that names the run, decided from the terms before the body or anything of the run is read: refused."),
+        admin: c(
+          403,
+          "Admitted, then refused in the gate's own word before the body is read: the world's run is named by a section of a combined form, which is no intake, and such a run keeps the older copy page. Nothing is read or written. The answers on an intake's run are executed by tests/week-editor-start-from.test.mjs.",
+        ),
+      },
+      theirs: {
+        lead: c(403, "Leading a section of a combined form is leading no intake: the world's run is a combined form's, so the lead is refused before the body is read, and nothing is written."),
+        facilitator: c(403, "Facilitating a group is not leading the intake: reading what Start from another term would do is the intake's lead's and an admin's."),
+        participant: c(403, "Holding a place gives no say here: reading what Start from another term would do is the intake's lead's and an admin's."),
+      },
+    },
+    PUT: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Filling an intake's empty weeks from another term is for an admin and the lead of the intake that names the run, decided from the terms before the body or anything of the run is read: refused."),
+        admin: c(
+          403,
+          "Admitted, then refused in the gate's own word before the body is read: the world's run is named by a section of a combined form, which is no intake, and such a run keeps the older copy page. Nothing is read or written. The answers on an intake's run are executed by tests/week-editor-start-from.test.mjs.",
+        ),
+      },
+      theirs: {
+        lead: c(403, "Leading a section of a combined form is leading no intake: the world's run is a combined form's, so the lead is refused before the body is read, and nothing is written."),
+        facilitator: c(403, "Facilitating a group is not leading the intake: filling the empty weeks is the intake's lead's and an admin's."),
+        participant: c(403, "Holding a place gives no say here: filling the empty weeks is the intake's lead's and an admin's."),
+      },
+    },
   },
   "/api/courses/runs/[runId]/status": {
     POST: courseApprovers("Moving a run's status", c(400, "An approver meets the body check: no status.")),

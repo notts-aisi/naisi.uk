@@ -791,6 +791,14 @@ const WRITERS = {
       blocks: "a week's own Markdown blocks (`weekBlocks`), where HTML is refused and nothing is drawn through the rich text cleaner",
     },
   },
+  "src/lib/courses/weekEdit/startFrom.ts": {
+    none:
+      "Start from another term: writes a run's start-here page and glossary, each in its own shape and not rich text blocks, onto a run that has none; " +
+      "the weeks it fills it writes through the one save of a week, never a week's guide",
+    notAsked: {
+      blocks: "a week's own Markdown blocks (`weekBlocks`) copied from another term's week, where HTML is refused and nothing is drawn through the rich text cleaner",
+    },
+  },
   "src/app/api/courses/runs/[runId]/weeks/[weekId]/settings/route.ts": {
     none:
       "writes a run's week's title, summary, pitching and questions, and a saved version of its Markdown blocks " +
