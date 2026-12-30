@@ -20,11 +20,13 @@ the forms draw to it. What each form does to a block is one pure function in
   done nothing and inert (the link box, the short answer with its range,
   "Finish the task" with what to add first, who reads it). In the panel: its
   minutes; what closes it (a tick, a link, a short answer, a link and a short
-  answer); with a link, the label on its link box; with a short answer, its
-  question and "Fewest words" and "Most words".
+  answer); with a link, the label on its link box and the switch "Google
+  Drive or Docs only"; with a short answer, its question and "Fewest words"
+  and "Most words".
 - **A link box** (`kinds/linkBox.tsx`, `panels/linkBox.tsx`). On the page:
   its label and the line under it, each typed in place, then the box, inert.
-  In the panel: its minutes.
+  In the panel: its minutes, and the switch "Google Drive or Docs only",
+  with "Any link that starts https:// is taken." under it while it is off.
 - **A written answer** (`kinds/writtenAnswer.tsx`,
   `panels/writtenAnswer.tsx`). On the page: its question and what a strong
   answer does, each typed through the words slot, the range said once under
@@ -38,9 +40,12 @@ the member's card on such a course: the range line and the count in the
 member's own words for one end or both.
 
 Whether only a Google Drive or Docs link is taken (`driveOnly`, on a task and
-a link box) has no control here yet: the field guard uses text fields, menus
-and choices, and a switch is none of those. The page shows the line a
-participant reads under the box while it is on, and every Save keeps it.
+a link box) is the kit's `Switch` in the panel; on a task it sits with the
+link's label, so it is drawn only while the task asks for a link. The page
+shows the line a participant reads under the box while it is on. A task
+that asks for no link keeps what is stored, and every Save keeps it. The
+field guard presses the switch (a tick box inside its own label) like any
+other control.
 
 ## Fewest words and Most words
 
@@ -51,6 +56,8 @@ else typed is not taken: the field keeps what it had and says why. A fewest
 over the most is taken as typed and said under both fields ("The fewest can’t
 be more than the most."), so lowering the most a digit at a time never
 sticks; the page's own check and the Save refuse it until it is put right.
+Both lines sit in one status region under the two fields, always drawn and
+named by both fields as their description, so a screen reader hears them.
 
 Stored as the model keeps them: a written answer's `words` is `{ min, max }`
 with either end null, or null for none; a task's most is `answerWords` (null
@@ -60,9 +67,10 @@ for none) and its fewest `answerFewest`, no key for none (never null).
 
 Closed another way, a part the task no longer asks for is emptied (a label
 of "", no question, no words), as a task keeps none, and comes back if it is
-asked for again: as typed while the panel stays on the task, otherwise as
-stored. The same holds for a written answer's boxes and range.
-Whether only Google Drive or Docs is taken is left as it is.
+asked for again before a Save: as typed while the panel stays on the task,
+otherwise as stored. After a Save the emptied part is stored empty. The same
+holds for a written answer's boxes and range. Whether only Google Drive or
+Docs is taken is left as it is.
 
 On a task people have left a link or a short answer in (the page's counts,
 people never named), once it no longer asks for something the task as
@@ -86,15 +94,37 @@ left stays where it is stored.
   not built: Move up and Move down do the same.
 - A box taken out of an answer people have written in: a line says the Save
   asks first and their words are kept; the Save's one question asks.
+- Add, Move up, Move down and Remove each leave the focus in the list and
+  say what changed to a screen reader, from the page's one region for it
+  (`announce`): after Add, the new box's label ("Box 3 added."); after a
+  move, the press that moved it, or the other way once it is off at the
+  first or the last place ("Moved. Now box 1 of 3."); after Remove, the
+  label of the box before it, or of the box now first ("Box 2 removed. 2
+  boxes left.").
+
+## Rewording what people have answered
+
+Where the page's counts show people have left something, a quiet line says
+so beside the words it belongs to before anything is changed, people
+counted and never named: under a task's label on the link box and under its
+question ("… left a link or a short answer in this task. If you change this
+label, any link they left stays, under the new label."); at the top of a
+written answer's panel for its question, which is typed on the page; and
+over the labelled boxes for a box's label. Rewording asks nothing and is
+refused nowhere: their work keeps its ids, so it stays and sits under the
+new words. Nothing more is stored. With nobody's work there, no line.
 
 ## A written answer's Due
 
 Inside a section with a Due of its own, the answer takes the section's: the
 panel shows it as words and a lock ("Before the session · set on the
-section"), changed only on the section. Otherwise its own choice of three.
+section"), changed only on the section, and the page draws that Due too,
+before a Save writes it onto the answer. Otherwise its own choice of three.
 Once anybody has sent it, either is words and a lock ("It can’t change now:
 N people have sent this answer."): the rule it was sent against stays, and
-the Save refuses a change anyway (`dueLockedChanges`, 409).
+the Save refuses a change anyway (`dueLockedChanges`, 409). An answer's own
+due changed where its section sets one is refused at any time
+(`ownDueOnSection`, 400).
 
 ## Telling people
 
@@ -111,4 +141,8 @@ into over the page's store and saved through the real Save route as the
 intake's lead and as an admin (and refused for the lead of the term's other
 intake and a member of the course's group), what is stored read as the
 member's cards read it; each kind's drawing held to the member's card's
-words, with each way a task closes and each range.
+words, with each way a task closes and each range. A forced Save is refused
+for each Due path (the answer's own once sent; the section's once an answer
+in it is sent, and the answer's own where its section sets one). The
+boxes list's focus and what it says are held through a stand-in page that
+records them.
