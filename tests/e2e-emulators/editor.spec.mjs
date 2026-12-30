@@ -310,7 +310,8 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await seedDb().doc(WEEK_PATH).update({ blocks: timed });
       await page.reload({ waitUntil: "domcontentloaded" });
       await sectionTitle(page).waitFor({ timeout: WAIT });
-      await page.getByText("Before it can be ready", { exact: true }).waitFor({ state: "detached", timeout: WAIT });
+      // Nothing missing and nothing typed: the press is on.
+      await page.getByRole("button", { name: "Mark as ready", exact: true, disabled: false }).waitFor({ timeout: WAIT });
       const marked = page.waitForResponse((res) => new URL(res.url()).pathname === READY && res.request().method() === "PUT", { timeout: WAIT });
       await mark.click();
       assert.equal((await marked).status(), 200, "marked through the route");

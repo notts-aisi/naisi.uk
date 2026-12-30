@@ -500,9 +500,9 @@ describe("3. the page in a browser that is no browser", () => {
 });
 
 describe("4. telling and refusals, alone", () => {
-  const saved = (live, saveId = "sv-1") => ({ kind: "outcome", outcome: { kind: "saved", answer: {}, summary: "", remintedLine: null, timesWritten: [], saveId, live } });
+  const saved = (live, saveId = "save-one") => ({ kind: "outcome", outcome: { kind: "saved", answer: {}, summary: "", remintedLine: null, timesWritten: [], saveId, live } });
   test("the offer is the newest save of a published week, while nothing is typed since", () => {
-    assert.equal(tellableSaveOf(saved(true), false), "sv-1");
+    assert.equal(tellableSaveOf(saved(true), false), "save-one");
     assert.equal(tellableSaveOf(saved(true), true), null, "typed since");
     assert.equal(tellableSaveOf(saved(false), false), null, "a week nobody reads");
     assert.equal(tellableSaveOf({ kind: "problems", problems: ["Part 2 has no title."] }, false), null);

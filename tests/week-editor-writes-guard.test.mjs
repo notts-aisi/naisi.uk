@@ -331,9 +331,9 @@ describe("the guard's own red cases", () => {
     assert.ok(!half.modules.has(abs("src/features/applications/weeks/WeekControls.tsx")), "and nothing else of the Weeks tab's controls");
     assert.deepEqual(problems, []);
   });
-  test("the Ready press, the Owner field and telling calling a route not listed are found", () => {
+  test("the Ready press calling a route not listed is found", () => {
     const ready = "src/features/courses/weekEditor/MarkAsReady.tsx";
-    const text = read(ready).replace("/ready`", "/progress`");
+    const text = read(ready).replace("/ready`, {", "/progress`, {");
     assert.notEqual(text, read(ready), "the red case changed the module");
     const { problems } = findings(new Map([[abs(ready), text]]));
     assert.ok(problems.some((problem) => /MarkAsReady\.tsx: a request to \/api\/courses\/runs\/\[x\]\/weeks\/\[x\]\/progress, which is not a route/.test(problem)), JSON.stringify(problems));
