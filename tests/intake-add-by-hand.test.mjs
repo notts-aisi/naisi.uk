@@ -434,9 +434,10 @@ describe("2. every reader of a place given by hand", () => {
       assert.deepEqual([row.category, row.coming, row.addedByHand, row.applicationHref], ["holding", { kind: "not-asked" }, true, null], who);
       assert.equal(peopleWords.comingWords(row.coming), "Not asked");
       assert.deepEqual(rowMenu.rowMenuOf(row)[0], { kind: "words", label: "Added by hand, no application" });
-      assert.match(drawn.html, /Ines Carvalho<\/a> <span class="chip[^"]*outline"><span[^>]*>Added by hand<\/span>/, `${who}: the outline mark by the name`);
+      // CHANGED ON PURPOSE: an intake's tab is the list of everybody, where the mark is a pill in the person's own row.
+      assert.match(drawn.html, /Ines Carvalho<\/a>(?:(?!<\/tr>)[\s\S])*?<span class="chip[^"]*outline"><span[^>]*>Added by hand<\/span>/, `${who}: the outline mark in the row`);
       // Somebody who applied has no mark.
-      assert.doesNotMatch(drawn.html, /Amara Okafor<\/a> <span/);
+      assert.doesNotMatch(drawn.html, /Amara Okafor<\/a>(?:(?!<\/tr>)[\s\S])*?Added by hand/);
     }
   });
 

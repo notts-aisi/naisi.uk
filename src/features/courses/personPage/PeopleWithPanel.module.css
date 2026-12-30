@@ -1,0 +1,26 @@
+/* An intake's People list, alone or with one person's panel beside it. The
+   panel sits to the right on a wide screen and above the list on a narrow
+   one; the list keeps its own sideways scroll inside its card. */
+
+.alone {
+  min-width: 0;
+}
+
+.withPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  align-items: start;
+  gap: 20px;
+  min-width: 0;
+}
+
+.panel {
+  min-width: 0;
+}
+
+@media (max-width: 60rem) { /* --bp-lg */
+  .withPanel {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+}

@@ -356,8 +356,21 @@ function WhenFree({ view }: { view: TeamPersonView }) {
   );
 }
 
-/** THE TEAM'S PAGE: for an admin and the programme's lead. */
-export default function PersonPage({ view }: { view: TeamPersonView }) {
+/** Drawn on a wide screen alone when the page has a phone's version of it (`phone`); as it always was otherwise. */
+function WideOnly({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <div className={styles.wideOnly}>{children}</div> : <>{children}</>;
+}
+
+/**
+ * THE TEAM'S PAGE: for an admin and the programme's lead.
+ *
+ * `phone`, handed for an intake's person alone: on a phone the page's head and
+ * the cards above the notes give way to `phone.top` (the person's panel, drawn
+ * as a page), and `phone.foot` ends the page ("More"); the notes and what an
+ * admin reads below them are drawn once, for both. Without it the page is
+ * drawn exactly as it always was.
+ */
+export default function PersonPage({ view, phone }: { view: TeamPersonView; phone?: { top: ReactNode; foot: ReactNode } }) {
   const { header } = view;
   const sections = sectionsOf(view);
   return (
@@ -365,6 +378,8 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
       <Link href={view.back.href} className={styles.backLink}>
         {view.back.label}
       </Link>
+      {phone ? <div className={styles.phoneOnly}>{phone.top}</div> : null}
+      <WideOnly on={phone !== undefined}>
       <header className={styles.head}>
         <p className={styles.eyebrow}>{header.programmeName}</p>
         <h1 className={styles.name}>{header.name}</h1>
@@ -486,6 +501,7 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
           <Feedback feedback={view.feedback} none={NO_FEEDBACK} />
         </Card>
       ) : null}
+      </WideOnly>
 
       {view.notes ? (
         // The notes' own component draws its own head, and asks its own routes who reads which note.
@@ -498,6 +514,7 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
           />
         </div>
       ) : null}
+      {/* An intake's FROM FACILITATORS (notes a facilitator leaves after a session) goes here, after the team's notes. */}
 
       {view.events ? (
         <Card id="person-events" title={PERSON_EVENTS_WORDS.title} who={EVENTS_WHO}>
@@ -533,6 +550,7 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
           </Link>
         </Card>
       ) : null}
+      {phone ? <div className={styles.phoneOnly}>{phone.foot}</div> : null}
     </div>
   );
 }

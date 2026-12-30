@@ -507,3 +507,23 @@
     flex-direction: column;
   }
 }
+
+/* An intake's person page has a phone's version of its top (the person's
+   panel, drawn as a page): on a wide screen the page as it always was. */
+.wideOnly {
+  display: contents;
+}
+
+.phoneOnly {
+  display: none;
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .wideOnly {
+    display: none;
+  }
+
+  .phoneOnly {
+    display: block;
+  }
+}

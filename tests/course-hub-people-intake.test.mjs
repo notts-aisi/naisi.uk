@@ -384,6 +384,24 @@ function viewOf(drawn, has) {
   return drawn.element ? visit(drawn.element) : null;
 }
 
+/** The intake's list of everybody (`list`) a page hands its component, read off the element. */
+function listOf(drawn) {
+  const visit = (node) => {
+    if (!node || typeof node !== "object") return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = visit(child);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (node.props?.list && Array.isArray(node.props.list.rows)) return node.props.list;
+    if (typeof node.type === "function" && !node.props?.children) return null;
+    return visit(node.props?.children);
+  };
+  return drawn.element ? visit(drawn.element) : null;
+}
+
 /** Every string in a value, however deep. */
 function stringsIn(value, out = []) {
   if (typeof value === "string") out.push(value);
@@ -467,7 +485,8 @@ describe("1. the People tab, a person's page, Move and Visit, for an intake", ()
     for (const who of ["tess", "zach"]) {
       const tab = await draw(pages.people, who, on());
       assert.equal(tab.to, null, who);
-      assert.ok(tab.text.includes("Amara Okafor") && tab.text.includes("Tariq Mensah"), `${who}: the tab's people`);
+      // CHANGED ON PURPOSE: the list now puts who runs the course first, so Tariq is past the first page; the rows hold him.
+      assert.ok(tab.text.includes("Amara Okafor") && viewOf(tab, "rows").rows.some((row) => row.uid === "tariq"), `${who}: the tab's people`);
       const person = await draw(pages.person, who, about("amara"));
       assert.ok(person.text.includes("Holds a place on AGI Strategy"), `${who}: ${person.text}`);
       const move = await draw(pages.move, who, about("amara"));
@@ -611,20 +630,31 @@ describe("2. the People tab for an intake", () => {
     }
   });
 
-  test("is drawn in the tab's table, with no column or filter for when people are free and a search for names", async () => {
+  // CHANGED ON PURPOSE: an intake's tab is drawn as the list of everybody on the course, not today's table.
+  test("is drawn as the list of everybody on the course, with filters by role and by place and a search for names", async () => {
     fresh();
     const drawn = await draw(pages.people, "tess", on());
-    for (const said of ["Everyone 12", "Coming 6", "Haven’t said 2", "Gave their place back or left 3", "Invited 0", "9 hold a place; 1 gave theirs back; 2 left."]) {
+    for (const said of [
+      "People 15",
+      "Everybody 15",
+      "Participants 7",
+      "Facilitators 2",
+      "Reviewers 1",
+      "Leads 1",
+      "Admins 1",
+      "Offered 2",
+      "Coming 7",
+      "Left 2",
+      "Gave their place back 1",
+      "On this course as",
+    ]) {
       assert.ok(drawn.text.includes(said), `missing ${JSON.stringify(said)}\n${drawn.text}`);
     }
-    for (const said of ["Taken off the programme", "Left the programme", "Gave their place back", "Not in a group", "Yes, Tue 2 Feb", "Not yet", "Not asked"]) {
-      assert.ok(drawn.text.includes(said), `missing ${JSON.stringify(said)}`);
-    }
-    for (const absent of ["When they’re free", "Not said when they’re free", "Not on file", "Leads see names, degrees and replies", "Search names or degrees"]) {
+    for (const absent of ["When they’re free", "Not said when they’re free", "Not on file", "Leads see names, degrees and replies", "Search names or degrees", "Coming?", "Haven’t said"]) {
       assert.ok(!drawn.text.includes(absent) && !drawn.html.includes(absent), `drew ${JSON.stringify(absent)}`);
     }
-    assert.match(drawn.html, /placeholder="Search names"/);
-    assert.equal((drawn.html.match(/<th /g) ?? []).length, 5, "five columns: name, group, coming, status and More");
+    assert.match(drawn.html, /placeholder="Find a person"/);
+    assert.equal((drawn.html.match(/<th /g) ?? []).length, 4, "four columns for a lead: name, on this course as, group and More");
   });
 
   test("each row's application link opens on the intake's own Review for the lead and an admin", async () => {
@@ -720,8 +750,12 @@ describe("2. the People tab for an intake", () => {
       // Callum and Ruth hold places nobody asked about: under neither Coming nor Haven't said.
       assert.deepEqual(view.counts, { everyone: 14, coming: 6, "havent-said": 2, "not-said-free": 0, "gave-back": 3, invited: 0 }, who);
       assert.equal(view.sentence, "11 hold a place; 1 gave theirs back; 2 left.", who);
-      assert.ok(drawn.text.includes("Not asked"), who);
-      assert.ok(drawn.text.includes("Haven’t said 2"), who);
+      // CHANGED ON PURPOSE: the list has no "Coming?" column; a place nobody offered with nothing on file is marked "Added by hand".
+      const list = listOf(drawn);
+      for (const uid of ["callum", "ruth"]) {
+        assert.ok(list.rows.find((each) => each.uid === uid).pills.some((pill) => pill.label === "Added by hand" && pill.tone === "outline"), `${who}: ${uid}`);
+      }
+      assert.ok(!list.rows.find((each) => each.uid === "hana").pills.some((pill) => pill.label === "Added by hand"), `${who}: hana's application is on file`);
       // The menu as it opens under each row: the words, no address and no control to press; Hana's, the link.
       for (const uid of ["callum", "ruth"]) {
         const menu = drawMenu(row(uid));
