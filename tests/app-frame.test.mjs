@@ -1178,6 +1178,8 @@ const NOT_UNDER_THE_BAR = {
   "features/applications/applyIntake/free.module.css .foot": OUTSIDE,
   "app/(auth)/register/registerSignIn.module.css .navPane": OUTSIDE,
   "features/courses/perCourse/perCourse.module.css .barSlot": OUTSIDE,
+  // The week editor's See it as, over the whole editor (a page with a frame of its own, and no bottom bar).
+  "features/courses/seeItAs/seeTyped.module.css .view": WHOLE_SCREEN,
 };
 
 /** Comments blanked, so a rule in a comment is not a rule. */

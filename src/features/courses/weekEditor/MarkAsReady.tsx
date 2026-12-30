@@ -39,7 +39,9 @@ export default function MarkAsReady({ data, blocks, unsaved, readOnly, facts, se
   const people = peopleWithWorkOf(data.counts);
   // The week has a page with something in it, as stored when the page opened or saved since: the Weeks tab's own condition.
   const hasPage = data.stored.blocks.length > 0 || (!unsaved && blocks.length > 0);
-  const emails = !facts.ready && hasPage && data.readyEmails.length > 0 ? readySendsEmailWords(weekNumber, data.readyEmails) : null;
+  // None when the page's data carries none (a page's data drawn by hand, as the line on the test copy reads its fact).
+  const readyEmails: readonly string[] = data.readyEmails ?? [];
+  const emails = !facts.ready && hasPage && readyEmails.length > 0 ? readySendsEmailWords(weekNumber, readyEmails) : null;
   const described = [press.why ? whyId : null, emails ? emailsId : null].filter(Boolean).join(" ");
 
   async function send(ready: boolean) {
