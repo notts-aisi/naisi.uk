@@ -8,17 +8,15 @@
  * stylesheet, and a screen reader is given each row's line once. Back on the
  * editor, the lead sets section 1's Due in This week's panel, a reading's
  * minutes in its panel and a second question on the reflection typed in
- * place, saves, and finds all three stored.
- * Then it types a section's opening words, makes one of them bold and a
- * link from the text toolbar, saves, and finds them stored as a week's own
- * words.
- * Then it adds a section from the rail, titles it, moves it up with its
- * menu, takes a reading out with its block's menu, and saves: the week holds
- * them so.
- * Last, a step that stands alone (a week and a page of its own, the week put
- * back as it found it): Mark as ready off while the week lacks minutes, then,
- * with its minutes written on the stored week and the page read again, the
- * week marked ready, which publishes it.
+ * place, and saves; types a section's opening words, makes one of them bold
+ * and a link from the text toolbar, and saves; adds a section from the rail,
+ * titles it, moves it up with its menu, takes a reading out with its block's
+ * menu, and saves; and finds each stored as it was set. Each of those steps
+ * stands on what it finds on the page and what it sets up itself, never on a
+ * title another step typed. Last, a step that stands alone (a week and a page
+ * of its own, the week put back as it found it): Mark as ready off while the
+ * week lacks minutes, then, with its minutes written on the stored week and
+ * the page read again, the week marked ready, which publishes it.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -220,9 +218,11 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     await step(STEPS.editor[5], async () => {
       const rail = page.getByRole("navigation", { name: "What is in week 1" });
       const panel = page.getByRole("complementary", { name: "Settings" });
-      // This week's panel: section 1's Due, named by its number and its title as typed.
+      // This week's panel: section 1's Due, named by its number and its title as typed (read off the page here, so
+      // the step stands on whatever title it finds).
+      const title = await sectionTitle(page).inputValue();
       await rail.getByRole("button", { name: /^This week/ }).click();
-      const due = panel.getByRole("radiogroup", { name: `1. ${TYPED_AGAIN}` });
+      const due = panel.getByRole("radiogroup", { name: `1. ${title}` });
       await due.waitFor({ timeout: WAIT });
       await due.getByRole("radio", { name: "At the session" }).click();
       assert.equal(await due.getByRole("radio", { name: "At the session" }).getAttribute("aria-checked"), "true");
@@ -291,7 +291,8 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[7], async () => {
-      // The title typed in the step above is still on the page, not saved: this Save stores it too.
+      // Section 1's title as this step finds it (whatever was typed before), and the seeded week's two sections.
+      const first = await sectionTitle(page).inputValue();
       await page.getByRole("button", { name: "Add a section", exact: true }).click();
       const added = page.getByRole("textbox", { name: "Section 3’s title" });
       await added.waitFor({ timeout: WAIT });
@@ -312,7 +313,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await page.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
       const stored = (await seedDb().doc(WEEK_PATH).get()).data();
       const parts = stored.blocks.filter((block) => block.type === "part");
-      assert.deepEqual(parts.map((part) => part.title), [TYPED_AGAIN, ADDED, "Think it over"]);
+      assert.deepEqual(parts.map((part) => part.title), [first, ADDED, "Think it over"]);
       assert.deepEqual(parts[0].blocks.map((block) => block.id), ["src-ed1"], "the reading taken out is not in the week");
     });
 
