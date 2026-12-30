@@ -105,6 +105,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     // A course's Start here in the editor, on a page of its own: the course editor's again, which no audit of that journey covers.
     "editor:Start here opened from the Weeks tab takes a heading typed in place, is saved, and See it as shows the new section",
     "editor:a Google Doc brought in from the week's menu shows what it made, is added, undone, added again and stored by Save",
+    "editor:the lead fills the empty week 2 from an earlier term with Start from another term, ids kept, and opens it in the editor",
     "editor:Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {

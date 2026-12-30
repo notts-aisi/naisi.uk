@@ -373,8 +373,10 @@ describe("3. the page, as each reader", () => {
     assert.ok(!page.text.includes(OUTLINE_WORDS.forFacilitators), "no facilitators' column for the lead");
     assert.ok(!page.text.includes(OUTLINE_WORDS.planLoaded) && !page.text.includes(OUTLINE_WORDS.noPlanYet));
     assert.ok(page.text.includes(OUTLINE_WORDS.facilitatorsForLead));
-    // The head: the line about when a week opens, Start from another term to today's copy page, and the plan's own buttons.
-    assert.match(page.html, new RegExp(`<a href="${escape(copyWeeksPath(TERM, INTAKE))}"[^>]*>Start from another term</a>`));
+    // The head: the line about when a week opens, Start from another term (a press that opens its dialog over the tab,
+    // shut until the page's script has arrived), and the plan's own buttons. The copy page is not linked from the outline.
+    assert.match(page.html, /<button type="button" class="button" disabled="">Start from another term<\/button>/);
+    assert.ok(!page.html.includes(copyWeeksPath(TERM, INTAKE)), "the outline links no copy page");
     assert.ok(page.text.includes("Each week opens to everybody with a place once it’s marked ready"), page.text);
     assert.ok(!page.text.includes("Copy weeks from the course"), "the list's own link is the head's button now");
     assert.match(page.html, /<ol aria-label="Weeks, in order"/);

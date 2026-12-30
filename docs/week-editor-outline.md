@@ -17,8 +17,9 @@ weeks. `src/features/applications/weeks/outline/OutlineHead.tsx`: the tab's
 name, the line about when a week opens on an intake
 (`WEEKS_LINE_PER_COURSE`, unchanged), and the head's buttons:
 
-- **Start from another term**, today's copy page (Copy weeks from the course,
-  `copyWeeksPath`) until starting from another term has a page of its own;
+- **Start from another term**, which opens its dialog over the tab
+  ([week-editor-start-from.md](week-editor-start-from.md)); the older copy
+  page (Copy weeks from the course) is not linked from the outline;
 - the week plan's own **Add a week** and **Add a break** (`PlanAdd`,
   unchanged), each only where the plan's route would take it now.
 

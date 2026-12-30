@@ -51,7 +51,10 @@
  * the new section among its headings. Then, on a week and a page of its own (week 1 put back
  * as it found it), the lead opens Bring in a document from the week's menu, pastes a Google Doc's whole week, reads
  * what it made and the one thing to check that names a block, adds it, finds it on the page and nothing stored,
- * takes it back with the notice's Undo, adds it again, saves, and after a reload finds the new sections. Last, a step that stands alone (a week
+ * takes it back with the notice's Undo, adds it again, saves, and after a reload finds the new sections. Then, with week 2
+ * emptied and an earlier term of the course made for it (week 2 put back as
+ * it found it), the lead opens Start from another term on the Weeks tab,
+ * chooses the earlier term, fills week 2, and opens it in the editor. Last, a step that stands alone (a week
  * and a page of its own, the week put back as it found it): Mark as ready off
  * while the week lacks minutes, then, with its minutes written on the stored
  * week and the page read again, the week marked ready, which publishes it.
@@ -64,7 +67,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { INTAKE, RUN, TERM } from "../../scripts/e2e/emulators/people.mjs";
+import { COURSE, INTAKE, RUN, TERM } from "../../scripts/e2e/emulators/people.mjs";
 import { seedDb } from "../../scripts/e2e/emulators/seed.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
 import { PEOPLE, openSiteBrowser, recorderFor, signInAs, target } from "../../scripts/e2e/emulators/support.mjs";
@@ -116,6 +119,12 @@ const PIECE_LINK = "https://example.com/further";
 /** The drag and copy step's two readings: one dragged to another section, one copied to week 2. */
 const TO_MOVE = "A made-up piece to move";
 const TO_COPY = "A made-up piece to copy";
+/** Start from another term, from the Weeks tab: what would happen (POST, writing nothing) and the fill (PUT). */
+const START_FROM = `/api/courses/runs/${RUN.policy}/start-from`;
+/** An earlier term of the Policy course, which the Start from another term step makes for itself. */
+const EARLIER_RUN_PATH = "courseRuns/policy-fellowship-made-up-earlier__bsr09001";
+const EARLIER_LABEL = "A made-up earlier term";
+const EARLIER_TITLE = "A made-up week from an earlier term";
 
 /** The Google Doc's clipboard, as the paste step pastes it: made by hand, with made-up words. */
 const GOOGLE_DOC = readFileSync(new URL("../fixtures/paste/google-docs.html", import.meta.url), "utf8");
@@ -299,6 +308,37 @@ function outlineWeek() {
     ],
   };
 }
+
+/** An earlier term of the Policy course, archived, as a run of it is stored: the Start from another term step's source. */
+function earlierTerm() {
+  return {
+    courseId: COURSE.policy,
+    courseTitle: "Policy Fellowship",
+    label: EARLIER_LABEL,
+    status: "draft",
+    enrolMode: "admissions",
+    startDate: "2026-01-12",
+    weekPlan: [
+      { kind: "week", weekNumber: 1, weekId: "w01" },
+      { kind: "week", weekNumber: 2, weekId: "w02" },
+    ],
+    archived: true,
+  };
+}
+
+/** That term's week 2, written as blocks: one section holding one reading, made-up words throughout. */
+function earlierWeek() {
+  return {
+    ...weekOne(),
+    weekNumber: 2,
+    title: EARLIER_TITLE,
+    published: true,
+    blocks: [{ id: "pt-sf1", type: "part", title: "A made-up section from before", time: "", framing: [], blocks: [source("src-sf1", "A made-up piece from before", "https://example.com/before")] }],
+  };
+}
+
+/** A week holding nothing but its number: an empty week, as Start from another term fills one. */
+const emptyWeek = (weekNumber) => ({ weekNumber, title: "", summary: "", published: false });
 
 /**
  * Holds until the text editor has taken the words chosen from the keyboard: its own choice, read from the editor
@@ -1269,6 +1309,68 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[16], async () => {
+      // Stands by what it sets up: it keeps week 2 of the journey's run as it finds it and empties it, makes an earlier
+      // term of the same course holding week 2 written as blocks, fills from it on a page of its own (whatever is typed
+      // on the journey's page is left alone), and puts week 2 back as it found it at the end, whatever happened.
+      const db = seedDb();
+      const found = (await db.doc(OTHER_WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      try {
+        await db.doc(OTHER_WEEK_PATH).set(emptyWeek(2));
+        await db.doc(EARLIER_RUN_PATH).set(earlierTerm());
+        await db.doc(`${EARLIER_RUN_PATH}/weeks/w02`).set(earlierWeek());
+        await own.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
+        // The press is shut until the page's script has arrived: held until it is on.
+        const open = own.getByRole("button", { name: "Start from another term", exact: true, disabled: false });
+        await open.waitFor({ timeout: WAIT });
+        const read = own.waitForResponse((res) => new URL(res.url()).pathname === START_FROM && res.request().method() === "POST", { timeout: WAIT });
+        await open.click();
+        assert.equal((await read).status(), 200, "the dialog reads what would happen");
+        const dialog = own.getByRole("dialog", { name: "Start from another term" });
+        // The earlier term is offered, and is read when it is chosen; it is the one chosen when it is the first offered.
+        const earlier = dialog.getByRole("radio", { name: EARLIER_LABEL });
+        await earlier.waitFor({ state: "attached", timeout: WAIT });
+        if (!(await earlier.isChecked())) {
+          const again = own.waitForResponse((res) => new URL(res.url()).pathname === START_FROM && res.request().method() === "POST", { timeout: WAIT });
+          await dialog.getByText(EARLIER_LABEL, { exact: true }).click();
+          assert.equal((await again).status(), 200, "the earlier term is read");
+        }
+        await dialog.getByText("Week 2 is empty and will be filled.", { exact: true }).waitFor({ timeout: WAIT });
+        await dialog.getByText("For participants: week 2", { exact: true }).waitFor({ timeout: WAIT });
+        await dialog.getByText("Nobody is emailed.", { exact: true }).waitFor({ timeout: WAIT });
+        // The fill is on once the read is in.
+        const fill = dialog.getByRole("button", { name: "Fill 1 week", exact: true, disabled: false });
+        await fill.waitFor({ timeout: WAIT });
+        const filled = own.waitForResponse((res) => new URL(res.url()).pathname === START_FROM && res.request().method() === "PUT", { timeout: WAIT });
+        await fill.click();
+        const answer = await filled;
+        assert.equal(answer.status(), 200, "filled through the route");
+        assert.deepEqual((await answer.json()).filled, [2]);
+        await own.getByText("Filled 1 week.", { exact: true }).waitFor({ timeout: WAIT });
+        // Week 2 holds the earlier term's week, its ids kept, as a draft.
+        const stored = (await db.doc(OTHER_WEEK_PATH).get()).data();
+        assert.equal(stored.title, EARLIER_TITLE);
+        assert.equal(stored.published, false, "a filled week is a draft");
+        assert.deepEqual(
+          stored.blocks.map((block) => [block.id, ...block.blocks.map((inner) => inner.id)]),
+          [["pt-sf1", "src-sf1"]],
+          "the earlier term's ids are kept",
+        );
+        // The tab is read again: week 2's row opens the filled week in the editor, which takes it as it opens.
+        const edit = own.getByRole("link", { name: `Edit: week 2, ${EARLIER_TITLE}`, exact: true });
+        await edit.waitFor({ timeout: WAIT });
+        const taken = own.waitForResponse((res) => new URL(res.url()).pathname === OTHER_LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await edit.click();
+        await own.waitForURL((url) => url.pathname === OTHER_EDITOR, { timeout: WAIT });
+        assert.equal((await taken).status(), 200, "the editor takes week 2 as it opens");
+        await own.getByRole("navigation", { name: "What is in week 2" }).waitFor({ timeout: WAIT });
+      } finally {
+        await own.close();
+        await db.doc(OTHER_WEEK_PATH).set(found ?? emptyWeek(2));
+      }
+    });
+
+    await step(STEPS.editor[17], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.

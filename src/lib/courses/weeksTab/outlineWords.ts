@@ -55,7 +55,7 @@ export const OUTLINE_WORDS = {
   linkName: (drawn: string, weekNumber: number, title: string) => (title ? `${drawn}: week ${weekNumber}, ${title}` : `${drawn}: week ${weekNumber}`),
   /** The week's title link: its title, or "No title yet", then which week ("{title}: week {n}"). */
   titleLinkName: (drawn: string, weekNumber: number) => `${drawn}: week ${weekNumber}`,
-  /** The head's own button: today's copy page, until starting from another term replaces it. */
+  /** The head's own button, which opens Start from another term over the tab (its words: `startFromWords.ts`). */
   startFromAnotherTerm: "Start from another term",
 } as const;
 

@@ -100,6 +100,7 @@ export const STEPS = {
     "outcomes with two lines put in order and Go further with a piece and its link are saved and seen as a participant",
     "Start here opened from the Weeks tab takes a heading typed in place, is saved, and See it as shows the new section",
     "a Google Doc brought in from the week's menu shows what it made, is added, undone, added again and stored by Save",
+    "the lead fills the empty week 2 from an earlier term with Start from another term, ids kept, and opens it in the editor",
     "Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
   ],
 };

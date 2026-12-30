@@ -1302,13 +1302,6 @@ const BUILT = new Map([
     },
   ],
   [
-    "src/features/applications/weeks/outline/OutlineHead.tsx",
-    {
-      built: ["copyWeeksPath(roundId, programmeId)"],
-      from: "the Weeks tab's own copy page (src/lib/courses/weeksTab/paths.ts), made from the form's and the intake's ids, each encoded, behind Start from another term. Nothing anybody typed",
-    },
-  ],
-  [
     "src/features/applications/weeks/outline/OutlineWeeks.tsx",
     {
       built: [
