@@ -10,7 +10,7 @@ import {
   type ReportPick,
   type SessionReportAnswers,
 } from "@/lib/firestore/courseSessionReports";
-import { ANSWER_NAMES, REPORT_REFUSAL, tooLongWords } from "./words";
+import { ANSWER_NAMES, REPORT_REFUSAL, REPORT_WORDS, tooLongWords } from "./words";
 
 /**
  * A SESSION REPORT'S RULES, pure: what a press of Send may carry, when a
@@ -236,6 +236,39 @@ export function parseAnyReportBody(raw: unknown): ParsedAnyReport {
  */
 export function mentionRefusal(mentions: readonly Pick<ReportMention, "uid">[], came: ReadonlySet<string>, writerUid: string): string | null {
   return mentions.some((mention) => mention.uid === writerUid || !came.has(mention.uid)) ? REPORT_REFUSAL.mentionedCame : null;
+}
+
+// ---------------------------------------------------------------------------
+// Which kind of report a press or the page takes
+// ---------------------------------------------------------------------------
+
+/** The eight questions, or a report in two parts. */
+export type ReportKind = "eight" | "two-part";
+
+/**
+ * WHICH KIND ONE WRITER'S REPORT ON ONE SESSION TAKES. A stored report
+ * decides its own, so neither kind is ever written over the other: a report
+ * of the eight questions sent before a course took two parts is read and
+ * changed as it was. With none stored, the course decides (`courseTwoParts`:
+ * true on a course an intake names, false on any other, null when that could
+ * not be known). Null: not known, and nothing is stored.
+ */
+export function reportKindOf(stored: { twoPart: unknown } | null, courseTwoParts: boolean | null): ReportKind | null {
+  if (stored) return stored.twoPart ? "two-part" : "eight";
+  if (courseTwoParts === null) return null;
+  return courseTwoParts ? "two-part" : "eight";
+}
+
+/**
+ * The refusal of a press of one kind on a report that takes the other, or of
+ * any press when the kind is not known; null when the press may go on. A 400
+ * for the wrong kind (reloading the page draws the right one), and a 503
+ * when the kind could not be read.
+ */
+export function kindRefusal(kind: ReportKind | null, pressed: ReportKind): { status: 400 | 503; error: string } | null {
+  if (kind === null) return { status: 503, error: REPORT_WORDS.failed };
+  if (kind === pressed) return null;
+  return { status: 400, error: pressed === "eight" ? REPORT_REFUSAL.twoParts : REPORT_REFUSAL.body };
 }
 
 // ---------------------------------------------------------------------------

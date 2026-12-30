@@ -1,8 +1,8 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
-import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import {
+  courseTakesTwoParts,
   gateCoveringReportWriter,
   gateReportWriter,
   loadReportSession,
@@ -12,16 +12,17 @@ import {
   type ReportWriter,
 } from "@/lib/courses/sessionReports/context";
 import {
+  kindRefusal,
   mentionRefusal,
   parseAnyReportBody,
   pickRefusal,
+  reportKindOf,
   unclearRefusal,
   type ParsedPeople,
   type ParsedQuestions,
 } from "@/lib/courses/sessionReports/model";
 import {
   REPORT_REFUSAL,
-  REPORT_WORDS,
   closedRefusal,
   noReportLine,
   notOpenRefusal,
@@ -85,10 +86,18 @@ import {
  * writer `writesNotesAboutPeople` answers yes for. It leaves the report not
  * sent (`sentAt: null`) until part two is sent. Each press keeps the other
  * part's answers, and every press keeps staff's lines about the report
- * (`spokenTo`, `committeeSettled`, `followUp`) as they are. The eight
- * questions are refused on such a course, and the two parts on any other,
- * each a 400 before anything is written. Which kind a course takes is asked
- * once the gate has let the writer in (`runNamedByIntake`).
+ * (`spokenTo`, `committeeSettled`, `followUp`) as they are.
+ *
+ * WHICH KIND A PRESS MAY BE. A report already stored decides its own kind,
+ * so neither kind is ever written over the other: a report of the eight
+ * questions sent on a course before it took two parts is changed as the
+ * eight questions, and a report in two parts never takes them. With none
+ * stored, the course decides, asked once the gate has let the writer in
+ * (`courseTakesTwoParts`): two parts on a course an intake names, the eight
+ * questions on any other. A press of the other kind is a 400 that writes
+ * nothing. When the kind cannot be known (the terms unread, and no combined
+ * form naming the run, where the eight questions go on as they always have),
+ * every press is a 503 that writes nothing.
  */
 
 export type SessionReportSent = { ok: true; sentAt: string; updatedAt: string };
@@ -149,41 +158,36 @@ export async function PUT(req: Request, ctx: { params: Promise<{ groupId: string
   if (!session.held) return NextResponse.json({ error: noReportLine(weekNumber, occurrence) }, { status: 409 });
 
   // ── Which kind of report the course takes ─────────────────────────────────
-  // When the terms cannot be read, the eight questions go on as they always
-  // have; the two parts wait for a read that works.
-  let twoParts: boolean | null;
-  try {
-    twoParts = await runNamedByIntake(db, run.id);
-  } catch (err) {
-    console.error("[session report] could not read which kind of report the course takes", err);
-    twoParts = null;
-  }
-  if (parsed.form !== "eight") {
-    if (twoParts === null) return NextResponse.json({ error: REPORT_WORDS.failed }, { status: 503 });
-    if (!twoParts) return NextResponse.json({ error: REPORT_REFUSAL.body }, { status: 400 });
-    return sendTwoParts(db, parsed, { actorUid: actor.uid, gated, session, now });
-  }
-  if (twoParts === true) return NextResponse.json({ error: REPORT_REFUSAL.twoParts }, { status: 400 });
-
-  // ── Who it picks, and the parts it ticks ──────────────────────────────────
-  const picked = pickRefusal(
-    parsed.answers,
-    new Set(session.came.map((person) => person.uid)),
-    new Set(session.inGroup.map((person) => person.uid)),
-  );
-  if (picked) return NextResponse.json({ error: picked }, { status: 400 });
-  const ticked = unclearRefusal(parsed.answers, new Set(session.parts.map((part) => part.id)));
-  if (ticked) return NextResponse.json({ error: ticked }, { status: 400 });
+  // Asked once, before the write; a report already stored decides its own
+  // kind inside the write (`reportKindOf`). When it cannot be known, nothing
+  // is stored, except on a run a combined form names, where the eight
+  // questions go on as they always have (`courseTakesTwoParts`).
+  const courseTwoParts = await courseTakesTwoParts(db, run.id);
+  if (parsed.form !== "eight") return sendTwoParts(db, parsed, { actorUid: actor.uid, gated, session, now, courseTwoParts });
 
   // ── The write ─────────────────────────────────────────────────────────────
   // One document per writer per session: a second press replaces the answers
-  // and keeps when the report was first sent.
+  // and keeps when the report was first sent. A report in two parts stored
+  // there is never written over by the eight questions.
   const ref = db
     .collection(COURSE_SESSION_REPORTS_COLLECTION)
     .doc(sessionReportId(run.id, group.id, parsed.sessionKey, actor.uid));
-  const sentAt = await db.runTransaction(async (tx) => {
+  const written = await db.runTransaction(async (tx): Promise<{ refused: Refusal } | { sentAt: Date }> => {
     const snap = await tx.get(ref);
     const before = snap.exists ? normalizeSessionReport(snap.id, snap.data() ?? {}) : null;
+    const wrongKind = kindRefusal(reportKindOf(before, courseTwoParts), "eight");
+    if (wrongKind) return { refused: wrongKind };
+
+    // ── Who it picks, and the parts it ticks ────────────────────────────────
+    const picked = pickRefusal(
+      parsed.answers,
+      new Set(session.came.map((person) => person.uid)),
+      new Set(session.inGroup.map((person) => person.uid)),
+    );
+    if (picked) return { refused: { status: 400, error: picked } };
+    const ticked = unclearRefusal(parsed.answers, new Set(session.parts.map((part) => part.id)));
+    if (ticked) return { refused: { status: 400, error: ticked } };
+
     const firstSent = before?.sentAt ?? now;
     tx.set(ref, {
       runId: run.id,
@@ -200,12 +204,16 @@ export async function PUT(req: Request, ctx: { params: Promise<{ groupId: string
       sentAt: firstSent,
       updatedAt: now,
     });
-    return firstSent;
+    return { sentAt: firstSent };
   });
+  if ("refused" in written) return NextResponse.json({ error: written.refused.error }, { status: written.refused.status });
 
-  const answer: SessionReportSent = { ok: true, sentAt: sentAt.toISOString(), updatedAt: now.toISOString() };
+  const answer: SessionReportSent = { ok: true, sentAt: written.sentAt.toISOString(), updatedAt: now.toISOString() };
   return NextResponse.json(answer);
 }
+
+/** A press refused inside the write, which then writes nothing. */
+type Refusal = { status: 400 | 503; error: string };
 
 /** Staff's lines on a report, as stored: every save of the writer's keeps them whole. */
 function staffLinesOf(stored: Record<string, unknown>): Record<string, unknown> {
@@ -225,24 +233,28 @@ function staffLinesOf(stored: Record<string, unknown>): Record<string, unknown> 
 async function sendTwoParts(
   db: Firestore,
   parsed: ParsedPeople | ParsedQuestions,
-  input: { actorUid: string; gated: ReportWriter; session: ReportSession; now: Date },
+  input: { actorUid: string; gated: ReportWriter; session: ReportSession; now: Date; courseTwoParts: boolean | null },
 ) {
-  const { actorUid, gated, session, now } = input;
+  const { actorUid, gated, session, now, courseTwoParts } = input;
   const { group, run } = gated;
   const { weekNumber, occurrence } = session.window.session;
 
-  if (parsed.form === "people") {
-    // The one question before any note about a person is kept.
-    if (!writesNotesAboutPeople(gated)) return NextResponse.json({ error: REPORT_REFUSAL.noNotes }, { status: 403 });
-    const refused = mentionRefusal(parsed.mentions, new Set(session.came.map((person) => person.uid)), actorUid);
-    if (refused) return NextResponse.json({ error: refused }, { status: 400 });
-  }
+  // The one question before any note about a person is kept.
+  const mayNote = writesNotesAboutPeople(gated);
+  if (parsed.form === "people" && !mayNote) return NextResponse.json({ error: REPORT_REFUSAL.noNotes }, { status: 403 });
 
   const ref = db.collection(COURSE_SESSION_REPORTS_COLLECTION).doc(sessionReportId(run.id, group.id, parsed.sessionKey, actorUid));
-  const written = await db.runTransaction(async (tx) => {
+  const written = await db.runTransaction(async (tx): Promise<{ refused: Refusal } | { sentAt: Date | null; mentionsSavedAt: Date | null }> => {
     const snap = await tx.get(ref);
     const stored = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : {};
     const before = snap.exists ? normalizeSessionReport(snap.id, stored) : null;
+    // A report of the eight questions stored here is never written over.
+    const wrongKind = kindRefusal(reportKindOf(before, courseTwoParts), "two-part");
+    if (wrongKind) return { refused: wrongKind };
+    if (parsed.form === "people") {
+      const refused = mentionRefusal(parsed.mentions, new Set(session.came.map((person) => person.uid)), actorUid);
+      if (refused) return { refused: { status: 400, error: refused } };
+    }
     const was = before?.twoPart ?? null;
     const kept = staffLinesOf(stored);
     const mentions = parsed.form === "people" ? parsed.mentions : (was?.mentions ?? []);
@@ -273,6 +285,7 @@ async function sendTwoParts(
     });
     return { sentAt, mentionsSavedAt };
   });
+  if ("refused" in written) return NextResponse.json({ error: written.refused.error }, { status: written.refused.status });
 
   if (parsed.form === "people") {
     const saved: SessionReportPeopleSaved = { ok: true, mentionsSavedAt: (written.mentionsSavedAt ?? now).toISOString() };

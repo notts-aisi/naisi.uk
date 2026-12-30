@@ -1,6 +1,5 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import type { SessionUser } from "@/lib/firebase/session";
 import {
@@ -12,6 +11,7 @@ import {
 import { sessionReportWords } from "@/lib/surveys/questionSetsStore";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import {
+  courseTakesTwoParts,
   gateCoveringReportWriter,
   gateReportWriter,
   leadFirstName,
@@ -23,7 +23,7 @@ import {
   type ReportSession,
 } from "./context";
 import type { MentionPerson, TwoPartFormProps } from "./formProps";
-import { latestStartedSession } from "./model";
+import { latestStartedSession, reportKindOf } from "./model";
 import { ownReportView, type RunReportView } from "./readers";
 import {
   REPORT_QUESTION_WORDS,
@@ -66,7 +66,10 @@ import {
  * (`kind: "two-part"`): "Anybody to mention?" over the people the register has
  * down as having come, then three questions. The writer starts from their own
  * report so far, part one alone included, and a writer who may not note
- * people (`writesNotesAboutPeople`) starts at the questions.
+ * people (`writesNotesAboutPeople`) starts at the questions. A writer's own
+ * report decides which form is drawn, as it decides what the route takes
+ * (`reportKindOf`): a report of the eight questions sent there before the
+ * course took two parts is drawn, and changed, as the eight questions.
  */
 
 /** The form's starting point, handed to the browser: nothing beyond what it draws and sends. */
@@ -196,13 +199,13 @@ export async function loadReportPage(
   }
 
   const lead = await leadFirstName(db, run.id);
-  // A course an intake names takes the report in two parts. When the terms
-  // cannot be read the eight questions are drawn, as the route takes them then.
-  const twoParts = await runNamedByIntake(db, run.id).catch((err) => {
-    console.error("[session report] could not read which kind of report the course takes", err);
-    return false;
-  });
-  if (twoParts) {
+  // The writer's own report decides its kind, as the route keeps it: a report
+  // of the eight questions sent before the course took two parts is drawn as
+  // the eight questions. With none, a course an intake names takes two parts.
+  // When that cannot be known the eight questions are drawn, as before; the
+  // route stores nothing then, but on a run a combined form names.
+  const kind = reportKindOf(own, own ? null : await courseTakesTwoParts(db, run.id)) ?? "eight";
+  if (kind === "two-part") {
     return {
       kind: "two-part",
       groupName,

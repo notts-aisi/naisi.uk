@@ -63,6 +63,26 @@ export async function runOpensWeeksWhenReady(db: Firestore, runId: string): Prom
 }
 
 /**
+ * WHETHER AN INTAKE NAMES THIS RUN, OR NULL WHEN THAT CANNOT BE KNOWN, for a
+ * caller that must store nothing on a guess. When the terms cannot be read,
+ * the combined forms are read again on their own, as
+ * `runOpensWeeksWhenReady` reads them: a run one of them names keeps what it
+ * always was (false). A run none of them names, and a second read that fails
+ * too, is null: not known, so the caller writes nothing.
+ */
+export async function runNamedByIntakeIfKnown(db: Firestore, runId: string): Promise<boolean | null> {
+  try {
+    return await runNamedByIntake(db, runId);
+  } catch {
+    try {
+      return programmeNaming(await listForms(db), runId) === null ? null : false;
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
  * WHICH OF THESE RUNS AN INTAKE OF A PER-COURSE TERM NAMES (`runNamedByIntake`
  * for each), with one read of the terms however many are asked about: for a
  * list of somebody's own courses, where one read each would be a read per

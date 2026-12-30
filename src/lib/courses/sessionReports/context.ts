@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { runNamedByIntakeIfKnown } from "@/lib/applications/intakes/placing/intakeRun";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { readRunLead } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/addressableId";
@@ -163,6 +164,19 @@ export async function gateCoveringReportWriter(
  */
 export function writesNotesAboutPeople(gated: ReportWriter): boolean {
   return gated.ok;
+}
+
+/**
+ * WHETHER THIS COURSE TAKES THE REPORT IN TWO PARTS: true on a course an
+ * intake names, false on any other, and null when that cannot be known (the
+ * terms unread, and no combined form naming the run: `runNamedByIntakeIfKnown`),
+ * which is logged. A stored report decides its own kind before this is asked
+ * (`reportKindOf`).
+ */
+export async function courseTakesTwoParts(db: Firestore, runId: string): Promise<boolean | null> {
+  const named = await runNamedByIntakeIfKnown(db, runId);
+  if (named === null) console.error("[session report] could not read which kind of report the course takes", runId);
+  return named;
 }
 
 /** The group's sessions, as its register's columns resolve them. */

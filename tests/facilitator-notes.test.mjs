@@ -307,8 +307,9 @@ describe("2. who writes notes on Spring Tuesdays' first session", () => {
 
   test("the route asks the one predicate before it keeps any note about a person", () => {
     const source = readFileSync(join(SRC, "app", "api", "courses", "groups", "[groupId]", "session-report", "route.ts"), "utf8");
-    const asked = source.indexOf("if (!writesNotesAboutPeople(gated))");
+    const asked = source.indexOf("const mayNote = writesNotesAboutPeople(gated);");
     assert.ok(asked !== -1, "the route no longer asks writesNotesAboutPeople");
+    assert.match(source, /if \(parsed\.form === "people" && !mayNote\) return NextResponse\.json\(\{ error: REPORT_REFUSAL\.noNotes \}, \{ status: 403 \}\);/);
     assert.ok(asked < source.indexOf("mentionRefusal(parsed.mentions"), "the route checks the people before it asks who may note them");
     assert.ok(asked < source.lastIndexOf("tx.set(ref, {"), "the route keeps notes before it asks");
     const context = readFileSync(join(SRC, "lib", "courses", "sessionReports", "context.ts"), "utf8");
@@ -322,6 +323,124 @@ describe("2. who writes notes on Spring Tuesdays' first session", () => {
     const answer = await put("rahul", people([], "w02"), { groupId: B });
     assert.deepEqual([answer.status, answer.body.error], [400, words.REPORT_REFUSAL.body]);
     assert.equal(reportPaths().length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2b. A stored report decides its own kind
+// ---------------------------------------------------------------------------
+
+/**
+ * While `run` runs, the terms cannot be read: the per-course terms alone
+ * (the combined forms still read), or `all` of them. Every error logged in
+ * the meantime is kept in the answer's `logged`.
+ */
+async function termsUnread(run, { all = false } = {}) {
+  const real = world.courseDb.collection;
+  const logged = mock.method(console, "error", () => {});
+  world.courseDb.collection = function (name, ...rest) {
+    const collection = real.call(this, name, ...rest);
+    if (name !== "admissionRounds") return collection;
+    return new Proxy(collection, {
+      get(target, key) {
+        if (key === "where") {
+          return (field, op, value) =>
+            field === "formVersion" && (all || value === 3)
+              ? { get: async () => Promise.reject(new Error("the terms could not be read")) }
+              : target.where(field, op, value);
+        }
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  };
+  try {
+    const answer = await run();
+    return { answer, logged: logged.mock.calls.map((each) => String(each.arguments[0])) };
+  } finally {
+    world.courseDb.collection = real;
+    logged.mock.restore();
+  }
+}
+
+/** A report of the eight questions on Spring Tuesdays' first session, as one sent before the course took two parts. */
+function eightSentBefore(writer = "fern") {
+  world.db.seed(reportPath(writer), {
+    runId: SPRING,
+    groupId: TUESDAYS,
+    sessionKey: "w01",
+    weekNumber: 1,
+    occurrence: 1,
+    writerUid: writer,
+    answers: { how: 3, wentWell: "EIGHTSTORED", didnt: "", unclear: [], engaged: [], notRead: [], needsHand: [], forLead: "" },
+    aboutUids: [],
+    parts: [],
+    sentAt: new Date("2027-02-09T19:20:00Z"),
+    updatedAt: new Date("2027-02-09T19:20:00Z"),
+  });
+  return world.db.read(reportPath(writer));
+}
+
+const EIGHT = (sessionKey = "w01") => ({ sessionKey, answers: { how: 4 } });
+
+describe("2b. a stored report decides its own kind; neither kind is written over the other", () => {
+  test("the eight questions over a stored report in two parts are refused, and nothing is written, even when the terms cannot be read", async () => {
+    await put("fern", people([NOT_READ]));
+    await put("fern", questions({ forLead: "TWOPARTKEPT" }));
+    const kept = JSON.stringify(world.db.read(reportPath("fern")));
+    const { answer } = await termsUnread(() => put("fern", EIGHT()), { all: true });
+    assert.deepEqual([answer.status, answer.body.error], [400, words.REPORT_REFUSAL.twoParts]);
+    assert.equal(JSON.stringify(world.db.read(reportPath("fern"))), kept, "the eight questions wrote over a report in two parts");
+    // The stored kind decides: part two goes on while the terms are unread.
+    const again = await termsUnread(() => put("fern", questions({ forLead: "CHANGED" })), { all: true });
+    assert.equal(again.answer.status, 200, JSON.stringify(again.answer.body));
+    assert.equal(world.db.read(reportPath("fern")).answers.forLead, "CHANGED");
+  });
+
+  test("part one or part two over a stored report of the eight questions is refused, writing nothing; the page draws it, and the eight questions change it, as before", async () => {
+    const before = JSON.stringify(eightSentBefore());
+    for (const body of [people([NOT_READ]), people([]), questions({ forLead: "OVERWRITE" })]) {
+      const answer = await put("fern", body);
+      assert.deepEqual([body.part, answer.status, answer.body.error], [body.part, 400, words.REPORT_REFUSAL.body]);
+      assert.equal(JSON.stringify(world.db.read(reportPath("fern"))), before, `part ${body.part} wrote over the eight questions`);
+    }
+    const view = await page.loadReportPage(world.courseDb, w.sessionOf("fern"), SPRING, TUESDAYS, "w01", new Date());
+    assert.equal(view.kind, "open", "the page drew the two parts over a report of the eight questions");
+    assert.equal(view.form.answers.wentWell, "EIGHTSTORED");
+    const changed = await put("fern", { sessionKey: "w01", answers: { how: 5, wentWell: "CHANGEDEIGHT" } });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    const now = world.db.read(reportPath("fern"));
+    assert.deepEqual([now.kind, now.answers.how, now.answers.wentWell, now.sentAt.toISOString()], [undefined, 5, "CHANGEDEIGHT", "2027-02-09T19:20:00.000Z"]);
+    // Another writer on the same session, with nothing stored, takes the course's two parts.
+    assert.equal((await put("sana", people([NOT_READ]))).status, 200);
+    assert.equal((await page.loadReportPage(world.courseDb, w.sessionOf("sana"), SPRING, TUESDAYS, "w01", new Date())).kind, "two-part");
+  });
+
+  test("when the kind cannot be known and nothing stored decides it, every press is refused with the step's sentence and nothing is stored", async () => {
+    for (const body of [people([NOT_READ]), questions({}), EIGHT()]) {
+      const { answer, logged } = await termsUnread(() => put("fern", body), { all: true });
+      assert.deepEqual([body.part ?? "eight", answer.status, answer.body.error], [body.part ?? "eight", 503, "Your report wasn’t sent. Check your connection and try again."]);
+      assert.ok(logged.some((line) => line.startsWith("[session report] could not read which kind")), JSON.stringify(logged));
+    }
+    // The combined forms read, and none names Spring: still not known.
+    const { answer } = await termsUnread(() => put("fern", EIGHT()));
+    assert.equal(answer.status, 503);
+    assert.deepEqual(reportPaths(), []);
+  });
+
+  test("on a combined form's course with the terms unread, the eight questions go on exactly as today; with nothing readable, nothing is stored", async () => {
+    at("2026-11-10T19:30:00Z");
+    const path = `courseSessionReports/${RUN.agi}__${B}__w02__rahul`;
+    const none = await termsUnread(() => put("rahul", EIGHT("w02"), { groupId: B }), { all: true });
+    assert.equal(none.answer.status, 503);
+    assert.equal(world.db.read(path), undefined);
+    const { answer } = await termsUnread(() => put("rahul", EIGHT("w02"), { groupId: B }));
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    const kept = world.db.read(path);
+    assert.deepEqual([kept.kind, kept.answers.how, "mentions" in kept.answers, "sentAt" in kept], [undefined, 4, false, true]);
+    // The two parts on that course are still refused.
+    const parts = await termsUnread(() => put("rahul", people([], "w02"), { groupId: B }));
+    assert.deepEqual([parts.answer.status, parts.answer.body.error], [400, words.REPORT_REFUSAL.body]);
   });
 });
 
