@@ -79,6 +79,21 @@ export function sessionSwitches(block: InTheSessionBlock): SessionSwitches {
 }
 
 /**
+ * WHAT A BLOCK STORES ONCE A SWITCH IS SET: both switches, the one set as it
+ * was set and the other where it stands now (`sessionSwitches`: on a block
+ * nobody has switched, what its words before you come say). The panel's
+ * switches and the Markdown's marks both set them through here, so
+ * "{laptops}" pasted alone onto a week whose words pair people still asks for
+ * pairs, as switching "Bring a laptop" on in the panel does. Nothing set,
+ * nothing changes: no key is added.
+ */
+export function withSwitchesSet<B extends InTheSessionBlock>(block: B, change: { pairs?: boolean; laptop?: boolean }): B {
+  if (change.pairs === undefined && change.laptop === undefined) return block;
+  const switches = sessionSwitches(block);
+  return { ...block, pairs: change.pairs ?? switches.pairs, laptop: change.laptop ?? switches.laptop };
+}
+
+/**
  * Whether a week asks for pairs: the first In the session block, in page
  * order, at the top of the week or inside a section, whose switches say
  * people work in pairs (`sessionSwitches`: on a block nobody has switched,

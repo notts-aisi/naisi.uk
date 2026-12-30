@@ -628,10 +628,13 @@ minutes and its id and in any order with them, written only for a switch the
 block stores: `## In the session {in pairs} {laptops} {10 min}
 {#is-k3j9x2ab4c}` (or `{not in pairs}`, `{no laptops}`; in a section, on the
 `**In the session**` line). So a week nobody has switched copies out and
-reads back exactly as before. On any other line those braces are words. On
-In the session's line, braces plainly meant as a switch and not one
-(`{pairs}`, `{In pairs}`, `{laptop}`) or a switch said twice stop the save;
-any other braces there leave the line a heading of words, as they always did.
+reads back exactly as before. A line that marks one switch alone stores both,
+the other where the block's words put it, as the panel's first press does
+(`withSwitchesSet`): `{laptops}` added to a week whose words pair people
+keeps it in pairs. On any other line those braces are words. On In the
+session's line, braces plainly meant as a switch and not one (`{pairs}`,
+`{In pairs}`, `{laptop}`) or a switch said twice stop the paste; any other
+braces there leave the line a heading of words, as they always did.
 See `docs/courses-ops.md`, "Pairs for a session in pairs".
 
 ### Go further, and the hands-on route

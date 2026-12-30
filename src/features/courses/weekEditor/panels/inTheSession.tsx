@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { PanelHint, PanelPart } from "@/components/ui/EditorParts";
 import Switch from "@/components/ui/Switch";
-import { sessionSwitches } from "@/lib/courses/pairs/model";
+import { sessionSwitches, withSwitchesSet } from "@/lib/courses/pairs/model";
 import type { InTheSessionBlock } from "@/lib/courses/weekBlocks/model";
 import { withMinutes } from "@/lib/courses/weekEditor/sectionsAndReadings";
 import { IN_THE_SESSION_WORDS } from "@/lib/courses/weekEditor/words/inTheSession";
@@ -53,16 +53,17 @@ export default function InTheSessionPanel(props: PanelProps<InTheSessionBlock>) 
  * asked only of a session in pairs). Each shows what the week does now, read
  * by the one reader the pairs page reads (`sessionSwitches`, which
  * `pairsAskOf` asks): on a block nobody has switched, what its words before
- * you come say, with a quiet line saying so. Changing either stores BOTH, so
- * from then on the block's switches decide and its words never do; turning
- * pairs off keeps the laptop switch where it was, for turning them back on.
+ * you come say, with a quiet line saying so. Changing either stores BOTH
+ * (`withSwitchesSet`, which a paste's marks set through too), so from then on
+ * the block's switches decide and its words never do; turning pairs off keeps
+ * the laptop switch where it was, for turning them back on.
  * Nothing is saved by a switch: the editor's Save stores the week, and asks
  * its one question where people paired would stop being shown their pair.
  */
 export function SessionRuns({ block, setBlock, readOnly }: PanelProps<InTheSessionBlock>) {
   const id = useId();
   const now = sessionSwitches(block);
-  const set = (pairs: boolean, laptop: boolean) => setBlock(block.id, { ...block, pairs, laptop });
+  const set = (change: { pairs?: boolean; laptop?: boolean }) => setBlock(block.id, withSwitchesSet(block, change));
   return (
     <PanelPart>
       <Switch
@@ -71,7 +72,7 @@ export function SessionRuns({ block, setBlock, readOnly }: PanelProps<InTheSessi
         label={IN_THE_SESSION_WORDS.pairs}
         description={IN_THE_SESSION_WORDS.pairsHint}
         disabled={readOnly}
-        onChange={(pairs) => set(pairs, now.laptop)}
+        onChange={(pairs) => set({ pairs })}
       />
       {now.pairs && (
         <Switch
@@ -80,7 +81,7 @@ export function SessionRuns({ block, setBlock, readOnly }: PanelProps<InTheSessi
           label={IN_THE_SESSION_WORDS.laptop}
           description={IN_THE_SESSION_WORDS.laptopHint}
           disabled={readOnly}
-          onChange={(laptop) => set(true, laptop)}
+          onChange={(laptop) => set({ laptop })}
         />
       )}
       {!now.switched && <PanelHint>{IN_THE_SESSION_WORDS.byWords}</PanelHint>}

@@ -37,6 +37,7 @@ import {
   wordRangeProblem,
 } from "./model";
 import { SESSION_MARKS, dueLineWhen, isMarkAttempt, isSessionMarkAttempt } from "./markdownWrite";
+import { withSwitchesSet } from "../pairs/model";
 import { canonicalRuns, runsText, safeLinkUrl, safeSourceUrl, type CodeEnds, type Prose, type Run, type TableCell } from "./prose";
 import { choiceBlocks, type ChooserRule } from "./whoChooses";
 import { rangeIn } from "./wordRule";
@@ -1571,7 +1572,7 @@ class Reader {
           `${where}: the list of readings under its In the session line is read as part of In the session, not as the section’s readings. A reading of the section goes before that line, or carries its id mark.`,
         );
       }
-      return { block: { ...session, ...minutesKey(opened.minutes), ...opened.switches }, used };
+      return { block: withSwitchesSet({ ...session, ...minutesKey(opened.minutes) }, opened.switches), used };
     }
     if (!taken.some((token) => token.type === "list" && isSourceList(token as Tokens.List))) {
       this.problems.push(`${where}: a Go further line needs its list of sources under it, each starting with its kind (“Read:”, “Watch:”).`);
@@ -2270,8 +2271,9 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
         break;
       }
       case "inTheSession":
-        // Its minutes and its switches from its heading's marks ("## In the session {in pairs} {10 min} {#is-...}"), never from words.
-        blocks.push({ ...reader.inTheSession(id, lead), ...minutesKey(minutes), ...switches });
+        // Its minutes and its switches from its heading's marks ("## In the session {in pairs} {10 min} {#is-...}"); a switch
+        // its line does not mark is where its words put it, as the panel's first flip leaves it (`withSwitchesSet`).
+        blocks.push(withSwitchesSet({ ...reader.inTheSession(id, lead), ...minutesKey(minutes) }, switches));
         break;
       case "goFurther":
         blocks.push(reader.goFurther(id, text, lead));

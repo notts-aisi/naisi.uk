@@ -10,8 +10,10 @@
  *     week the tree's suites build asks exactly as it did.
  *  2. THE MARKDOWN: a switch is a mark on In the session's own line, written
  *     only when stored, read back in any order beside the minutes and the id,
- *     at the top and in a section; a week nobody has switched writes no mark;
- *     braces meant as a switch and not one stop the paste; the same braces on
+ *     at the top and in a section; one marked alone takes the other from the
+ *     block's words, as the panel's first press does; a week nobody has
+ *     switched writes no mark; braces meant as a switch and not one stop the
+ *     paste; the same braces on
  *     any other line are words, as they were.
  *  3. THE PANEL, drawn by hand inside the editor's own panel over the page's
  *     store: the two switches under the minutes, each showing what the week
@@ -235,13 +237,12 @@ describe("2. the Markdown", () => {
   });
 
   test("each switch stored is written as its mark on In the session's line, before its minutes and id, and read back: at the top and in a section", () => {
+    // Every shape the panel makes: it stores both switches, always.
     const cases = [
       [{ pairs: true, laptop: true }, " {in pairs} {laptops}"],
       [{ pairs: true, laptop: false }, " {in pairs} {no laptops}"],
       [{ pairs: false, laptop: true }, " {not in pairs} {laptops}"],
       [{ pairs: false, laptop: false }, " {not in pairs} {no laptops}"],
-      [{ pairs: true }, " {in pairs}"],
-      [{ laptop: false }, " {no laptops}"],
     ];
     for (const inSection of [false, true]) {
       for (const [switches, marks] of cases) {
@@ -256,6 +257,43 @@ describe("2. the Markdown", () => {
         assert.equal(markdownOf(read.blocks), markdown, "and writes out the same again");
       }
     }
+  });
+
+  test("one switch marked alone takes the other from the block's words as they are, as the panel's first press does, and reads back the same", () => {
+    // [its words, the line's one mark, both switches as they are then stored]
+    const cases = [
+      [PAIRED, " {laptops}", { pairs: true, laptop: true }],
+      [{ beforeYouCome: PAIRS_ONLY }, " {laptops}", { pairs: true, laptop: true }],
+      [{ beforeYouCome: PAIRS_ONLY }, " {no laptops}", { pairs: true, laptop: false }],
+      [PAIRED, " {not in pairs}", { pairs: false, laptop: true }],
+      [QUIET, " {in pairs}", { pairs: true, laptop: false }],
+      [QUIET, " {laptops}", { pairs: false, laptop: true }],
+      [QUIET, " {no laptops}", { pairs: false, laptop: false }],
+    ];
+    for (const inSection of [false, true]) {
+      for (const [words, mark, both] of cases) {
+        const name = `${JSON.stringify(words.beforeYouCome)}${mark}, ${inSection ? "in a section" : "at the top"}`;
+        const unswitched = sessionBlock({ ...words, minutes: 13 });
+        const plain = markdownOf(weekWith(unswitched, inSection));
+        const id = " {13 min} {#is-sw0000001}";
+        const head = inSection ? "**In the session**" : "## In the session";
+        const markdown = plain.replace(`${head}${id}`, `${head}${mark}${id}`);
+        assert.notEqual(markdown, plain, name);
+        const read = readWeekMarkdown(markdown);
+        assert.deepEqual(read.problems, [], name);
+        const back = allOf(read.blocks).find((b) => b.type === "inTheSession");
+        assert.deepEqual(back, { ...unswitched, ...both }, name);
+        // The same as the panel's press of that one switch on the same block, which stores both.
+        const change = mark.includes("pairs") ? { pairs: both.pairs } : { laptop: both.laptop };
+        assert.deepEqual(back, P.withSwitchesSet(unswitched, change), name);
+        // Written out, it carries both marks, and reads back the same again.
+        assert.equal(markdownOf(read.blocks), markdownOf(weekWith(back, inSection)), name);
+        assert.deepEqual(allOf(readWeekMarkdown(markdownOf(read.blocks)).blocks).find((b) => b.type === "inTheSession"), back, name);
+      }
+    }
+    // A week whose words pair people, given "{laptops}" alone, still asks for pairs, now with laptops.
+    const paired = markdownOf(weekWith(sessionBlock({ beforeYouCome: PAIRS_ONLY }))).replace("## In the session {#is-sw0000001}", "## In the session {laptops} {#is-sw0000001}");
+    assert.deepEqual(P.pairsAskOf(readWeekMarkdown(paired).blocks), { blockId: "is-sw0000001", laptops: true });
   });
 
   test("the marks are read in any order beside the minutes and the id, and the paste of the Weeks tab stores them", () => {
@@ -558,8 +596,9 @@ const WORDS_EXPRESSIONS = {
  */
 const READS = {
   "lib/courses/pairs/model.ts": {
-    reads: ["block.pairs", "block.laptop", "switches.pairs", "switches.laptop", "entry.laptop", "view.pairs"],
-    why: "the one reader: sessionSwitches reads a block's switches and pairsAskOf what it answers; the rest is a person's entry and a group's pairs",
+    reads: ["block.pairs", "block.laptop", "switches.pairs", "switches.laptop", "change.pairs", "change.laptop", "entry.laptop", "view.pairs"],
+    why:
+      "the one reader: sessionSwitches reads a block's switches, pairsAskOf what it answers, and withSwitchesSet the switch a panel or a paste sets; the rest is a person's entry and a group's pairs",
   },
   "lib/courses/weekBlocks/model.ts": { reads: ["raw.pairs", "raw.laptop"], why: "the sanitiser keeps each switch only as true or false, deciding nothing" },
   "lib/courses/weekBlocks/markdownWrite.ts": { reads: ["block.pairs", "block.laptop"], why: "Copy as Markdown writes each switch the block stores as its mark, deciding nothing" },
