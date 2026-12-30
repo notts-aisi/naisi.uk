@@ -153,7 +153,7 @@ export type MyRunRole = "learner" | "facilitator" | "reviewer" | "lead";
  *   offered     — accepted, not yet allocated. They have been told they are in
  *                 and there is no seat document anywhere yet.
  *   waitlisted  — waitlisted, same absence of a seat.
- *   place       — on a course of a per-course term: an accepted place on the
+ *   place       : on a course of a per-course term, an accepted place on the
  *                 intake that names the run and no group told yet, while the
  *                 door for such a place opens to them
  *                 (`placesWithNoGroupFor`). No role, and yet a door: the
