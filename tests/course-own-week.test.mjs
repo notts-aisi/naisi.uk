@@ -38,6 +38,8 @@ const { learningCoursesOf } = await loadTs(join("lib", "courses", "learningMenu.
 const { WEEK_OPEN_DAYS_BEFORE, weekEmailSendAt } = await loadTs(join("lib", "courses", "weekEmails", "model.ts"));
 const { readSeeAsRun } = await loadTs(join("lib", "courses", "seeItAs", "run.ts"));
 const { seeAsPayload } = await loadTs(join("lib", "courses", "seeItAs", "payload.ts"));
+const { groupAnswerAsked, normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
+const WeekPage = (await loadTs(join("app", "(app)", "learn", "[runId]", "weeks", "[n]", "page.tsx"))).default;
 
 const PLAN = [1, 2, 3, 4].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}` }));
 const START = "2027-02-08";
@@ -515,6 +517,29 @@ describe("3. the readers, person by person", () => {
     }
     const { row } = await rowAt("pia", wednesday);
     assert.equal(weekOf(row.currentWeek), 2);
+  });
+
+  test("somebody asked to accept their group and not answered yet: their weeks open as anybody's with a place, and This week follows their group's sessions", async () => {
+    // Mo, told Spring Tuesdays by Send groups and asked to accept it by Sat 20 Feb, not answered: a place and a seat.
+    seed((s) => {
+      moSeat(s, { groupReplyBy: "2027-02-20", toldGroupId: TUESDAYS });
+      s[`courseRuns/${SPRING}/weeks/w01`] = { ...syntheticWeekDoc({ weekNumber: 1 }), title: "Spring week one", published: true, ready: true };
+      s[`courseRuns/${SPRING}/weeks/w02`] = { ...syntheticWeekDoc({ weekNumber: 2 }), title: "Spring week two", published: true };
+      s[`courseRuns/${SPRING}/weeks/w03`] = { ...syntheticWeekDoc({ weekNumber: 3 }), title: "Spring week three", published: true, ready: true };
+      return s;
+    });
+    assert.equal(groupAnswerAsked(normalizeCourseEnrolment(`${SPRING}__mo`, world.db.read(`courseEnrolments/${SPRING}__mo`))), true, "Mo is asked");
+    // This week: their group's week 2 session ends at 8pm on Tue 16 Feb, and from then on it is week 3, while the
+    // calendar still says week 2.
+    assert.equal(weekOf(calendarAt(sessionOver)), 2);
+    assert.equal(await moWeekAt(sessionOn), 2);
+    assert.equal(await moWeekAt(sessionOver), 3);
+    // Their weeks: a week marked ready opens and one only published does not, as for anybody holding a place.
+    const body = await overviewAt("mo", sessionOver);
+    assert.deepEqual(body.weekSchedule.map((week) => [week.weekNumber, week.open]), [[1, true], [2, false], [3, true], [4, false]]);
+    for (const n of ["1", "3"]) assert.equal((await w.draw("mo", WeekPage, { runId: SPRING, n })).element?.type.name, "WeekView", `week ${n}`);
+    const shut = await w.draw("mo", WeekPage, { runId: SPRING, n: "2" });
+    assert.ok(shut.text.includes("Week 2 isn’t up yet."), shut.text);
   });
 
   test("a combined form's course: the calendar, whatever the day", async () => {
