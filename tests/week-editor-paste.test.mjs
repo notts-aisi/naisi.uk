@@ -62,9 +62,11 @@ const S = await loadTs(join("features", "courses", "weekEditor", "proseSchema.ts
 const PP = await loadTs(join("features", "courses", "weekEditor", "pastePlugin.ts"));
 const MemberProse = (await loadTs(join("features", "courses", "weekBlocks", "Prose.tsx"))).default;
 const { getSchema } = await import("@tiptap/react");
-const { Node: PMNode } = await import("@tiptap/pm/model");
+const { Fragment, Node: PMNode, Slice } = await import("@tiptap/pm/model");
 const { EditorState, TextSelection } = await import("@tiptap/pm/state");
-const { history, undo } = await import("@tiptap/pm/history");
+const { history, redo, undo } = await import("@tiptap/pm/history");
+const { handlePaste: tablePaste } = await import("@tiptap/pm/tables");
+const CodeBlock = (await import("@tiptap/extension-code-block")).default;
 
 const CLASSES = { list: "list", link: "inlineLink", code: "code" };
 const schemaOf = (shape) => getSchema(S.proseExtensions(shape, shape.line ? L.inlineChars : L.proseChars, CLASSES));
@@ -486,6 +488,62 @@ describe("4. in the editor: put in where the cursor is, one step of the history"
     const unheard = { dom: { dispatchEvent: () => true } };
     assert.equal(plugin.props.handlePaste(unheard, pasteOf({ "text/html": "<p>z</p>" })), false, "a field nobody listens round is left to the editor");
     assert.equal(said.length, 1);
+    // Shift+Insert is a paste like any other: read, not left as plain words.
+    plugin.props.handleKeyDown(view, { shiftKey: true, key: "Shift" });
+    plugin.props.handleKeyDown(view, { shiftKey: true, key: "Insert" });
+    assert.equal(plugin.props.handlePaste(view, pasteOf({ "text/html": "<p>w</p>" })), true, "Shift+Insert is read like any paste");
+    assert.deepEqual(said.at(-1), { html: "<p>w</p>" });
+  });
+
+  /** A view the plugins can be asked with: its state, its changes, and the field round it, which takes every paste it is told of. */
+  const viewOf = (start) => {
+    const view = {
+      state: start,
+      said: [],
+      dispatch: (tr) => (view.state = view.state.apply(tr)),
+      dom: { dispatchEvent: (event) => (view.said.push(event.detail), event.preventDefault(), false) },
+    };
+    return view;
+  };
+
+  test("code copied from a code editor is left to the editor, whose code block keeps it as one block of code, every space kept", () => {
+    // Made by hand in the shape a code editor puts on a clipboard: the words, coloured HTML, and its own type naming the language.
+    const clip = JSON.parse(fixture("code-editor.json"));
+    const event = { clipboardData: { getData: (type) => clip[type] ?? "" } };
+    const [plugin] = PP.pasteExtension().config.addProseMirrorPlugins.call({});
+    const view = viewOf(startOf(PROSE, D.proseToEditor([{ type: "p", runs: [{ text: "Before" }] }]), 7));
+    assert.equal(plugin.props.handlePaste(view, event), false, "left to the editor");
+    assert.deepEqual(view.said, [], "the field is not told of it");
+    // The editor's own code block, next in line, as the field's schema has it.
+    const [own] = CodeBlock.config.addProseMirrorPlugins.call({ name: "codeBlock", type: PROSE.nodes.codeBlock, options: {}, editor: { isActive: () => false } });
+    assert.equal(own.props.handlePaste(view, event), true);
+    const code = D.proseOut(view.state.doc.toJSON(), L.proseChars).find((p) => p.type === "code");
+    assert.equal(code?.text, clip["text/plain"], "one block of code, its indentation exactly");
+    assert.match(code.text, /^ {12}return True$/m);
+    // Read as a document instead, the same clipboard would have lost it: its lines would be paragraphs, their spaces folded.
+    assert.ok(!M.planPaste(M.readPastedHtml(clip["text/html"]), TEXT, ROOM).into.some((p) => p.type === "code"));
+  });
+
+  test("cells copied from a spreadsheet and pasted into a table's cell are left to the table, which spreads them across its cells", () => {
+    const cellOf = (text) => ({ type: "tableCell", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+    const table = D.proseToEditor([{ type: "table", header: [{ runs: [{ text: "h" }] }], rows: [{ cells: [{ runs: [{ text: "c" }] }] }] }]);
+    const view = viewOf(startOf(PROSE, table, 4));
+    const pasteOf = (html) => ({ clipboardData: { getData: (type) => (type === "text/html" ? html : "") } });
+    const cells = '<meta charset="utf-8"><google-sheets-html-origin><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></google-sheets-html-origin>';
+    const [plugin] = PP.pasteExtension().config.addProseMirrorPlugins.call({});
+    assert.equal(plugin.props.handlePaste(view, pasteOf(cells)), false, "left to the table");
+    assert.deepEqual(view.said, []);
+    assert.equal(plugin.props.handlePaste(view, pasteOf('<meta charset="utf-8"><p>Words</p>')), true, "words pasted into a cell are still read, as one line");
+    const outside = viewOf(startOf(PROSE, D.proseToEditor([{ type: "p", runs: [{ text: "x" }] }]), 1));
+    assert.equal(plugin.props.handlePaste(outside, pasteOf(cells)), true, "outside a table's cell, a table is read like any paste");
+    // The table's own paste, next in line: the two cells across the row.
+    const pasted = PROSE.nodeFromJSON({ type: "table", content: [{ type: "tableRow", content: [cellOf("1"), cellOf("2")] }] });
+    assert.equal(tablePaste(view, null, new Slice(Fragment.from(pasted), 0, 0)), true);
+    const [out] = D.proseOut(view.state.doc.toJSON(), L.proseChars);
+    assert.deepEqual(
+      [out.header.map((cell) => P.runsText(cell.runs)), out.rows.map((row) => row.cells.map((cell) => P.runsText(cell.runs)))],
+      [["1", "2"], [["c", ""]]],
+    );
   });
 });
 
