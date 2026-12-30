@@ -24,6 +24,6 @@ export const NO_MOMENT = new Date(0);
 export const PARTICIPANT_LINES = {
   reflections: { access: reflectionsReadByWords([], null), readOut: readOutWords([]) },
   ticks: ticksSeenByWords([], null),
-  privateNote: PRIVATE_NOTE_HINT,
+  noteHint: PRIVATE_NOTE_HINT,
   handIn: { openFor: ["the admins"] as readonly string[], readers: taskReadersWords([]) },
 } as const;

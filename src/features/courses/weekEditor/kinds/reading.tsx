@@ -28,7 +28,7 @@ export default function ReadingKind({ block, ctx }: KindProps<SourceBlock>) {
         rows={NO_TICKS}
         onTick={nothing}
         ticksLine={block.id === ctx.firstSourceId ? PARTICIPANT_LINES.ticks : null}
-        privateNoteHint={PARTICIPANT_LINES.privateNote}
+        privateNoteHint={PARTICIPANT_LINES.noteHint}
         canRate
       />
     </div>

@@ -444,7 +444,7 @@ describe("4. the page as it is drawn", () => {
             rows: new Map(),
             onTick() {},
             ticksLine: P.PARTICIPANT_LINES.ticks,
-            privateNoteHint: P.PARTICIPANT_LINES.privateNote,
+            privateNoteHint: P.PARTICIPANT_LINES.noteHint,
             canRate: true,
           }),
       ],
