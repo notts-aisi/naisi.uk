@@ -11,19 +11,26 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * it. What it fills, keeps and leaves is `src/lib/courses/weekEdit/startFrom.ts`.
  *
  *   POST ...  { source? }: what would happen, and nothing written: the
- *             course's other terms with weeks and its saved sets; for the
- *             source chosen (`{ kind: "term" | "saved", id }`), or the first
- *             offered when none is, which weeks of this run's plan are empty
- *             and will be filled, which have something in them and stay as
- *             they are, which source weeks are not copied (written the older
- *             way; past this run's weeks), which empty weeks the source's
- *             week could not be stored in as it is and why, and whether Start
- *             here and the Glossary come (only where this run has none).
+ *             course's other terms that hold a week with something in it and
+ *             its saved sets; for the source chosen (`{ kind: "term" |
+ *             "saved", id }`), or the first offered when none is, which weeks
+ *             of this run's plan are empty and will be filled, which are not
+ *             empty and stay as they are (each with the source week it would
+ *             be replaced from, and why it stays), which source weeks are not
+ *             copied (written the older way; past this run's weeks), which
+ *             empty weeks will not be filled and why (somebody else has it
+ *             open; the source's week could not be stored as it is), and
+ *             whether Start here and the Glossary come (only with a week to
+ *             fill, and only where this run has none).
  *   PUT ...   { source }: the same read again, then the fill: each empty week
- *             a save of its own with one history record (kind `copied`), and
- *             Start here and the Glossary where the run still has none. The
- *             answer says which weeks were filled, why any was not, which of
- *             the two came, and every id given a new one.
+ *             a save of its own with one history record (kind `copied`), and,
+ *             when at least one week was filled, Start here and the Glossary
+ *             where the run still has none. The answer says which weeks were
+ *             filled, why any was not, which of the two came, and every id
+ *             given a new one.
+ *
+ * A source that is not there is refused as one of another course is, so a
+ * lead learns nothing of another course's ids.
  *
  * WHO: an admin, or the lead of the intake that names the run while they
  * stand (`startFromGate`), after a view-as session and a missing session are
@@ -63,7 +70,7 @@ export async function POST(req: Request, ctx: Params) {
 
   const read = await readStartFrom(db, actor, runId, body.source);
   if ("status" in read) return NextResponse.json({ error: read.error }, { status: read.status });
-  return NextResponse.json(await whatWouldHappen(db, gated.termLabel, read));
+  return NextResponse.json(await whatWouldHappen(db, actor, gated.termLabel, read, new Date()));
 }
 
 export async function PUT(req: Request, ctx: Params) {

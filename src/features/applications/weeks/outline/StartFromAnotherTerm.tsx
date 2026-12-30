@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import ChoiceCards from "@/components/ui/ChoiceCards";
 import Modal from "@/components/ui/Modal";
 import { useHydrated } from "@/hooks/useHydrated";
+import { afterFillLines, answered, choose, sourceName, sourceNote, staysDrawn, ticked, type StartFromChoice, type StartFromFilled, type StartFromSourceRef as SourceRef } from "@/lib/courses/weeksTab/startFromDialog";
 import { START_FROM_WORDS as W } from "@/lib/courses/weeksTab/startFromWords";
 import styles from "../weeks.module.css";
 import own from "./startFrom.module.css";
@@ -14,26 +15,25 @@ import own from "./startFrom.module.css";
  * over the tab that reads, then fills, through the one route
  * (`/api/courses/runs/[runId]/start-from`): POST says what would happen and
  * writes nothing, PUT fills. The sources are offered as a choice (the
- * course's earlier terms first, then its saved sets), and each choice is
- * read again. Afterwards one line says what happened, under the head's
- * buttons, and the tab is read again. Nobody is emailed.
+ * course's other terms first, then its saved sets), and each choice is read
+ * again. Afterwards one line says what happened, under the head's buttons,
+ * and the tab is read again. Nobody is emailed. What it decides (the choice,
+ * the lines) is `src/lib/courses/weeksTab/startFromDialog.ts`.
  */
 
-type SourceRef = { kind: "term" | "saved"; id: string };
-type Source = { kind: "term"; id: string; label: string; weeks: number } | { kind: "saved"; id: string; label: string; by: string };
+type Source = { kind: "term"; id: string; label: string; weeks: number; earlier: boolean } | { kind: "saved"; id: string; label: string; by: string; savedOn: string | null };
 type Week = { weekNumber: number; why: string };
 type Read = {
   term: string;
   sources: Source[];
   source: SourceRef | null;
   fills: number[];
-  stays: number[];
+  stays: { weekNumber: number; source: { weekNumber: number; title: string } | null; why: string }[];
   older: number[];
   pastPlan: number[];
   refused: Week[];
   guide: ("startHere" | "glossary")[];
 };
-type Filled = { filled: number[]; notFilled: Week[] };
 
 const keyOf = (ref: SourceRef) => `${ref.kind}:${ref.id}`;
 
@@ -71,31 +71,28 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
   const hydrated = useHydrated();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [read, setRead] = useState<Read | null>(null);
-  // The source last chosen, ticked at once while its read is on its way.
-  const [asked, setAsked] = useState<SourceRef | null>(null);
+  // The source last chosen (ticked at once while its read is on its way) and the last read that came back.
+  const [choice, setChoice] = useState<StartFromChoice<Read>>({ asked: null, read: null });
+  const read = choice.read;
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string[] | null>(null);
 
   const readFor = async (source: SourceRef | null) => {
-    setAsked(source);
+    setChoice((state) => choose(state, source));
     setReading(true);
     setProblem(null);
     const answer = await ask(runId, "POST", source);
     setReading(false);
-    if (answer.ok) setRead(answer.body as Read);
-    else {
-      // Not read: the choice goes back to the source last read, which is what Fill would send.
-      setAsked(null);
-      setProblem(answer.error ?? W.couldNotRead);
-    }
+    // Not read: the choice goes back to the source last read, which is what Fill would send.
+    setChoice((state) => answered(state, answer.ok ? { ok: true, read: answer.body as Read } : { ok: false }));
+    if (!answer.ok) setProblem(answer.error ?? W.couldNotRead);
   };
 
   const openDialog = () => {
     setSaid(null);
-    setRead(null);
+    setChoice({ asked: null, read: null });
     setOpen(true);
     void readFor(null);
   };
@@ -111,17 +108,16 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
       setProblem(answer.error);
       return;
     }
-    if (!answer.ok) setSaid([W.failed]);
-    else {
-      const done = answer.body as Filled;
-      setSaid([W.filled(done.filled.length), ...done.notFilled.map((week) => W.notFilled(week.weekNumber, week.why))]);
-    }
+    setSaid(answer.ok ? afterFillLines(answer.body as StartFromFilled) : [W.failed]);
     setOpen(false);
     router.refresh();
   };
 
   const chosen = read?.source ?? null;
-  const comes = read !== null && chosen !== null && (read.fills.length > 0 || read.guide.length > 0);
+  const shown = ticked(choice);
+  const staying = read ? staysDrawn(read.stays) : [];
+  // What comes across is offered only when there is a week to fill: Start here and the Glossary never come on their own.
+  const comes = read !== null && chosen !== null && read.fills.length > 0;
 
   return (
     <div className={own.wrap}>
@@ -156,10 +152,10 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
                 columns={2}
                 options={read.sources.map((source) => ({
                   value: keyOf(source),
-                  label: source.label,
-                  note: source.kind === "term" ? W.earlierTerm(source.weeks) : W.savedSet(source.by),
+                  label: sourceName(source),
+                  note: sourceNote(source),
                 }))}
-                value={asked ? keyOf(asked) : chosen ? keyOf(chosen) : null}
+                value={shown ? keyOf(shown) : null}
                 onChange={(value) => {
                   const ref = refOf(value);
                   if (ref) void readFor(ref);
@@ -171,7 +167,7 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
             {read && chosen && (
               <div className={own.lines}>
                 {read.fills.length > 0 && <p className={own.strong}>{W.willFill(read.fills)}</p>}
-                {read.stays.length > 0 && <p>{W.stays(read.stays)}</p>}
+                {staying.length > 0 && <p>{W.stays(staying)}</p>}
                 {read.refused.map((week) => (
                   <p key={`refused-${week.weekNumber}`}>{W.wontFill(week.weekNumber, week.why)}</p>
                 ))}

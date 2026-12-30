@@ -65,7 +65,8 @@ const R = {
 };
 const startFrom = await loadTs(join("lib", "courses", "weekEdit", "startFrom.ts"));
 const { settleCopiedIds } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
-const { COPIED_LINE, START_FROM_REFUSAL, START_FROM_WORDS, weekListWords } = await loadTs(join("lib", "courses", "weeksTab", "startFromWords.ts"));
+const { COPIED_LINE, START_FROM_REFUSAL, START_FROM_WORDS, STAY_REASON, weekListWords } = await loadTs(join("lib", "courses", "weeksTab", "startFromWords.ts"));
+const { afterFillLines, answered, choose, sourceName, sourceNote, staysDrawn, ticked } = await loadTs(join("lib", "courses", "weeksTab", "startFromDialog.ts"));
 const { normalizeCourseWeek } = await loadTs(join("lib", "firestore", "courses.ts"));
 const { weekItems } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
 const { readWeekSave } = await loadTs(join("lib", "courses", "weekEdit", "history.ts"));
@@ -214,14 +215,48 @@ describe("1. pure: what fills, what stays, what is not copied, and the ids", () 
     assert.deepEqual([got.stays, got.older, got.pastPlan], [[], [], []]);
   });
 
-  test("a week with anything in it, or a group's own copy, stays as it is", () => {
+  test("a week with anything in it, or a group's own copy, stays as it is, with the source week it would be replaced from and why", () => {
     const got = plan(
       { w01: sectioned(1), w02: sectioned(2), w03: sectioned(3), w04: sectioned(4) },
       { w01: { weekNumber: 1, title: "A title and nothing else" }, w02: { weekNumber: 2, ownerUid: "tess" }, w03: { weekNumber: 3, published: true } },
       { copies: ["w04"] },
     );
     assert.deepEqual(got.fills, []);
-    assert.deepEqual(got.stays, [1, 2, 3, 4]);
+    assert.deepEqual(
+      got.stays.map((week) => [week.weekNumber, week.weekId, week.source?.title ?? null, week.reason]),
+      [
+        [1, "w01", "A sectioned week 1", "hasSomething"],
+        [2, "w02", "A sectioned week 2", "hasSomething"],
+        [3, "w03", "A sectioned week 3", "hasSomething"],
+        [4, "w04", "A sectioned week 4", "groupCopy"],
+      ],
+    );
+    // The source week whole, as a fill carries its week, for a replace to be built from.
+    assert.deepEqual(got.stays[0].source, normalizeCourseWeek("w01", sectioned(1)));
+    // As the read answers it: the source week by its number and title, and why in the step's own words.
+    assert.deepEqual(startFrom.stayAnswer(got.stays[3]), { weekNumber: 4, source: { weekNumber: 4, title: "A sectioned week 4" }, why: STAY_REASON.groupCopy });
+    assert.deepEqual(startFrom.stayAnswer(got.stays[0]).why, STAY_REASON.hasSomething);
+  });
+
+  test("a week with something in it that the source has no week in blocks for stays too, its source week null", () => {
+    const got = plan(
+      { w01: weekDoc(1, true), w03: sectioned(3) },
+      { w01: { weekNumber: 1, title: "Kept as it is" }, w02: { weekNumber: 2, title: "Kept too" }, w03: { weekNumber: 3, ownerUid: "tess" } },
+      { taught: [1, 2, 3, 4] },
+    );
+    assert.deepEqual(
+      got.stays.map((week) => [week.weekNumber, week.source?.title ?? null, week.reason]),
+      [
+        [1, null, "hasSomething"],
+        [2, null, "hasSomething"],
+        [3, "A sectioned week 3", "hasSomething"],
+      ],
+      "week 1's source is written the older way, so nothing would replace it; the source has no week 2; week 4 is empty and stays out",
+    );
+    assert.deepEqual(got.older, [1]);
+    assert.deepEqual(startFrom.stayAnswer(got.stays[1]), { weekNumber: 2, source: null, why: STAY_REASON.hasSomething });
+    // The dialog's line names only the weeks the source has a week for, as it always has.
+    assert.deepEqual(staysDrawn(got.stays.map(startFrom.stayAnswer)), [3]);
   });
 
   test("a source week written the older way is not copied, nor one past the plan, and one with nothing to copy is not listed", () => {
@@ -297,10 +332,56 @@ describe("1. pure: what fills, what stays, what is not copied, and the ids", () 
     assert.equal(START_FROM_WORDS.forParticipants([2, 3]), "For participants: weeks 2 and 3");
     assert.equal(COPIED_LINE.fromTerm("A term", 4), "Started from A term’s week 4.");
     assert.equal(COPIED_LINE.fromSaved("A set", 4), "Started from the saved set A set, week 4.");
-    for (const words of Object.values(START_FROM_WORDS)) {
+    assert.equal(START_FROM_WORDS.termWeeks(1), "1 week.");
+    assert.equal(START_FROM_WORDS.savedLabel("A set", "Fri 4 Jun"), "A set, saved Fri 4 Jun");
+    assert.equal(START_FROM_WORDS.guideCame(true, true), "Start here and the Glossary came across.");
+    assert.equal(START_FROM_WORDS.guideCame(true, false), "Start here came across.");
+    assert.equal(START_FROM_WORDS.guideCame(false, true), "The Glossary came across.");
+    for (const words of [...Object.values(START_FROM_WORDS), ...Object.values(STAY_REASON), ...Object.values(START_FROM_REFUSAL)]) {
       const said = typeof words === "function" ? words.length === 1 ? words([1, 2]) : words(true, false) : words;
       assert.doesNotMatch(String(said), /[–—]|\b(run|round|form|programme|collate)\b/i, String(said));
     }
+  });
+
+  test("a choice card's name and line: an earlier term only when it is one, a saved set with the day it was saved", () => {
+    assert.equal(sourceNote({ kind: "term", weeks: 3, earlier: true }), "An earlier term. 3 weeks.");
+    assert.equal(sourceNote({ kind: "term", weeks: 3, earlier: false }), "3 weeks.", "a later term, or one with no start day: the count alone");
+    assert.equal(sourceNote({ kind: "saved", by: "A made-up saver" }), "A saved set, by A made-up saver.");
+    assert.equal(sourceName({ kind: "saved", label: "A set", savedOn: "Fri 4 Jun" }), "A set, saved Fri 4 Jun");
+    assert.equal(sourceName({ kind: "saved", label: "A set", savedOn: null }), "A set", "no day stored: the label alone");
+    assert.equal(sourceName({ kind: "term", label: "A term (2030/31)" }), "A term (2030/31)");
+    assert.equal(startFrom.startsBefore("2030-01-07", "2030-09-30"), true);
+    assert.equal(startFrom.startsBefore("2030-09-30", "2030-09-30"), false, "the same day is not earlier");
+    assert.equal(startFrom.startsBefore("", "2030-09-30"), false, "with no start day it is never said to be earlier");
+    assert.equal(startFrom.startsBefore("2030-01-07", ""), false);
+  });
+
+  test("the dialog: after a failed read of a newly chosen source, the choice goes back to the source last read", () => {
+    const A = { kind: "term", id: "a-made-up-term__run00001" };
+    const B = { kind: "saved", id: "a-made-up-set__tpl00001" };
+    const C = { kind: "term", id: "another-made-up-term__run00002" };
+    // The first read, of the first offered.
+    let state = choose({ asked: null, read: null }, null);
+    assert.equal(ticked(state), null);
+    state = answered(state, { ok: true, read: { source: A } });
+    assert.deepEqual(ticked(state), A);
+    // B chosen: ticked at once while its read is on its way; Fill would still send what was last read.
+    state = choose(state, B);
+    assert.deepEqual(ticked(state), B);
+    assert.deepEqual(state.read.source, A);
+    // B's read fails: the card ticked goes back to A, which is what Fill sends.
+    state = answered(state, { ok: false });
+    assert.deepEqual(ticked(state), A);
+    assert.deepEqual(state.read.source, A);
+    // C chosen and read: C is ticked and sent.
+    state = answered(choose(state, C), { ok: true, read: { source: C } });
+    assert.deepEqual([ticked(state), state.read.source], [C, C]);
+  });
+
+  test("the line after a fill: Start here and the Glossary are said only when they came", () => {
+    assert.deepEqual(afterFillLines({ filled: [], notFilled: [{ weekNumber: 3, why: "a made-up reason." }], guide: [] }), ["Filled 0 weeks.", "Week 3 wasn’t filled: a made-up reason."]);
+    assert.deepEqual(afterFillLines({ filled: [2], notFilled: [], guide: ["startHere"] }), ["Filled 1 week.", "Start here came across."]);
+    assert.deepEqual(afterFillLines({ filled: [2, 3], notFilled: [], guide: ["startHere", "glossary"] }), ["Filled 2 weeks.", "Start here and the Glossary came across."]);
   });
 });
 
@@ -323,17 +404,61 @@ describe("2. the route, as the intake's lead and an admin", () => {
       ],
     );
     assert.equal(read.body.sources[0].weeks, 6);
+    assert.equal(read.body.sources[0].earlier, true, "Autumn starts before Spring");
     assert.equal(read.body.sources[1].by, world.db.read("users/zach").displayName, "who saved it, by their account's name, as staff are shown names");
+    assert.match(read.body.sources[1].savedOn, /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/, "the day it was saved, in the house's short form");
+    assert.deepEqual(Object.keys(read.body.sources[0]).sort(), ["earlier", "id", "kind", "label", "weeks"]);
+    assert.deepEqual(Object.keys(read.body.sources[1]).sort(), ["by", "id", "kind", "label", "savedOn"]);
     assert.deepEqual(read.body.source, AUTUMN_TERM(), "the first offered is read when none is chosen");
     assert.deepEqual(
-      [read.body.fills, read.body.stays, read.body.older, read.body.pastPlan, read.body.refused, read.body.guide],
+      [read.body.fills, read.body.stays.map((week) => week.weekNumber), read.body.older, read.body.pastPlan, read.body.refused, read.body.guide],
       [[2, 3], [1, 4], [5], [6], [], ["startHere"]],
     );
+    // Each week that stays with the source week it would be replaced from, and why.
+    assert.deepEqual(read.body.stays, [
+      { weekNumber: 1, source: { weekNumber: 1, title: "A sectioned week 1" }, why: STAY_REASON.hasSomething },
+      { weekNumber: 4, source: { weekNumber: 4, title: "A sectioned week 4" }, why: STAY_REASON.groupCopy },
+    ]);
     assert.deepEqual(Object.keys(read.body).sort(), ["fills", "guide", "older", "pastPlan", "refused", "source", "sources", "stays", "term"]);
     const saved = await ask("tess", R.startFrom.POST, { runId: SPRING }, { body: { source: { kind: "saved", id: SAVED } } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    assert.deepEqual([saved.body.fills, saved.body.stays, saved.body.guide], [[3], [], []]);
+    // The set has weeks 3 alone: Spring's weeks 1 and 4 stay, with no source week to be replaced from.
+    assert.deepEqual([saved.body.fills, saved.body.stays, saved.body.guide], [[3], [
+      { weekNumber: 1, source: null, why: STAY_REASON.hasSomething },
+      { weekNumber: 4, source: null, why: STAY_REASON.groupCopy },
+    ], []]);
     assert.equal(everything(), before, "a read writes nothing");
+  });
+
+  test("the terms offered: another of the course's runs that holds a week with something in it, counted by those weeks, earlier only when it is", async () => {
+    const LATER = "agi-strategy-a-later-made-up-term__run00771";
+    const UNDATED = "agi-strategy-an-undated-made-up-term__run00772";
+    const PAGES_ONLY = "agi-strategy-only-empty-made-up-pages__run00773";
+    const bookkeeping = (n) => ({ weekNumber: n, title: "", summary: "", blocks: [], published: false, updatedAt: NOW, updatedByUid: "zach" });
+    world.db.seed(`courseRuns/${LATER}`, runDoc({ label: "A later made-up term", academicYear: "", startDate: "2031-05-05" }));
+    world.db.seed(`courseRuns/${LATER}/weeks/w01`, bookkeeping(1));
+    world.db.seed(`courseRuns/${LATER}/weeks/w02`, sectioned(2));
+    world.db.seed(`courseRuns/${UNDATED}`, runDoc({ label: "An undated made-up term", academicYear: "", startDate: "" }));
+    world.db.seed(`courseRuns/${UNDATED}/weeks/w03`, sectioned(3));
+    world.db.seed(`courseRuns/${PAGES_ONLY}`, runDoc({ label: "Made-up empty pages", academicYear: "", startDate: "2030-01-07" }));
+    world.db.seed(`courseRuns/${PAGES_ONLY}/weeks/w01`, bookkeeping(1));
+    world.db.seed(`courseRuns/${PAGES_ONLY}/weeks/w02`, { weekNumber: 2, published: true, ownerUid: "tess" });
+    const read = await ask("tess", R.startFrom.POST, { runId: SPRING }, { body: {} });
+    assert.equal(read.status, 200, JSON.stringify(read.body));
+    const terms = read.body.sources.filter((source) => source.kind === "term");
+    assert.deepEqual(
+      terms.map((term) => [term.id, term.weeks, term.earlier]),
+      [
+        [LATER, 1, false],
+        [RUN.agi, 6, true],
+        [UNDATED, 1, false],
+      ],
+      "newest start first; a week page holding nothing is not counted, and a term with none that holds something is not offered",
+    );
+    assert.deepEqual(
+      terms.map((term) => sourceNote(term)),
+      ["1 week.", "An earlier term. 6 weeks.", "1 week."],
+    );
   });
 
   for (const who of ["tess", "zach"]) {
@@ -345,6 +470,7 @@ describe("2. the route, as the intake's lead and an admin", () => {
       assert.deepEqual(filled.body.filled, [2, 3]);
       assert.deepEqual(filled.body.notFilled, []);
       assert.deepEqual(filled.body.guide, ["startHere"]);
+      assert.deepEqual(afterFillLines(filled.body), ["Filled 2 weeks.", "Start here came across."], "the line afterwards says Start here came");
       assert.deepEqual(Object.keys(filled.body).sort(), ["filled", "guide", "notFilled", "reminted"]);
       // The one id Spring's week 1 holds is given a new one, and said; every other id is the source's.
       assert.deepEqual(
@@ -393,7 +519,7 @@ describe("2. the route, as the intake's lead and an admin", () => {
 
       // Read again, nothing is left to fill, and the History page lists the record.
       const again = await ask(who, R.startFrom.POST, { runId: SPRING }, { body: { source: AUTUMN_TERM() } });
-      assert.deepEqual([again.body.fills, again.body.stays, again.body.guide], [[], [1, 2, 3, 4], []]);
+      assert.deepEqual([again.body.fills, again.body.stays.map((week) => week.weekNumber), again.body.guide], [[], [1, 2, 3, 4], []]);
       const listed = await ask(who, R.history.GET, { runId: SPRING, weekId: "w03" });
       assert.equal(listed.status, 200, JSON.stringify(listed.body));
       assert.ok(JSON.stringify(listed.body).includes(COPIED_LINE.fromTerm(termName, 3)), JSON.stringify(listed.body));
@@ -453,14 +579,19 @@ describe("3. refused", () => {
     assert.equal(everything(), before);
   });
 
-  test("a source of another course, a source that is not there and this term itself are refused, and nothing is written", async () => {
+  test("a source of another course and a source that is not there are refused alike, this term itself too, and nothing is written", async () => {
     for (const [path, data] of Object.entries(savedSetSeed(COURSE_TWO))) world.db.seed(path, data);
+    // A term of this course being deleted is said as gone: it is this course's, so nothing is learnt of another's.
+    const GOING = "agi-strategy-a-made-up-term-going__run00774";
+    world.db.seed(`courseRuns/${GOING}`, runDoc({ label: "A made-up term going", destroying: true }));
     const before = everything();
     for (const [source, status, words] of [
       [{ kind: "term", id: RUN.tais }, 400, START_FROM_REFUSAL.otherCourse],
       [{ kind: "saved", id: SAVED }, 400, START_FROM_REFUSAL.otherCourse],
-      [{ kind: "term", id: "agi-strategy-not-a-term__run09999" }, 404, START_FROM_REFUSAL.termGone],
-      [{ kind: "saved", id: "agi-strategy-not-a-set__tpl09999" }, 404, START_FROM_REFUSAL.savedGone],
+      // Not there: answered exactly as another course's, so a lead cannot tell whether an id exists.
+      [{ kind: "term", id: "agi-strategy-not-a-term__run09999" }, 400, START_FROM_REFUSAL.otherCourse],
+      [{ kind: "saved", id: "agi-strategy-not-a-set__tpl09999" }, 400, START_FROM_REFUSAL.otherCourse],
+      [{ kind: "term", id: GOING }, 404, START_FROM_REFUSAL.termGone],
       [{ kind: "term", id: SPRING }, 400, START_FROM_REFUSAL.sameTerm],
       [{ kind: "week", id: RUN.agi }, 400, START_FROM_REFUSAL.body],
     ]) {
@@ -475,9 +606,23 @@ describe("3. refused", () => {
     assert.equal(everything(), before);
   });
 
-  test("a week somebody else holds is not filled, in the lock's own words, and the rest are", async () => {
+  test("a week somebody else holds is said before the press, not counted, and not filled, in the lock's own words, and the rest are", async () => {
     // The admin has week 3 open in the editor, kept alive just now.
     world.db.seed(`${spring("w03")}/editLock/current`, { holderUid: "zach", since: NOW, keptAt: NOW });
+    const before = everything();
+    const read = await ask("tess", R.startFrom.POST, { runId: SPRING }, { body: { source: AUTUMN_TERM() } });
+    assert.equal(read.status, 200, JSON.stringify(read.body));
+    assert.deepEqual(read.body.fills, [2], "the count before the press is the count the press can fill");
+    assert.deepEqual(
+      read.body.refused.map((week) => week.weekNumber),
+      [3],
+    );
+    assert.ok(read.body.refused[0].why.includes(world.db.read("users/zach").displayName.split(" ")[0]), read.body.refused[0].why);
+    assert.equal(START_FROM_WORDS.fill(read.body.fills.length), "Fill 1 week");
+    assert.equal(everything(), before, "the read writes nothing, the lock included");
+    // The admin's own hold is no hold against the admin.
+    const own = await ask("zach", R.startFrom.POST, { runId: SPRING }, { body: { source: AUTUMN_TERM() } });
+    assert.deepEqual([own.body.fills, own.body.refused], [[2, 3], []]);
     const filled = await ask("tess", R.startFrom.PUT, { runId: SPRING }, { body: { source: AUTUMN_TERM() } });
     assert.equal(filled.status, 200, JSON.stringify(filled.body));
     assert.deepEqual(filled.body.filled, [2]);
@@ -489,6 +634,50 @@ describe("3. refused", () => {
     assert.equal(world.db.read(spring("w03")), undefined, "the held week is not written");
     assert.deepEqual(historyOf("w03"), []);
     assert.equal(historyOf("w02").filter((record) => record.kind === "copied").length, 1);
+  });
+
+  test("a press that fills no week writes neither Start here nor the Glossary, and the line says nothing of them", async () => {
+    // Both empty weeks are open in the editor elsewhere: the read offers neither the weeks nor Start here.
+    for (const weekId of ["w02", "w03"]) world.db.seed(`${spring(weekId)}/editLock/current`, { holderUid: "zach", since: NOW, keptAt: NOW });
+    const read = await ask("tess", R.startFrom.POST, { runId: SPRING }, { body: { source: AUTUMN_TERM() } });
+    assert.deepEqual([read.body.fills, read.body.guide], [[], []], "with no week to fill, Start here is not offered");
+    // The press anyway (the dialog keeps it off): no week is filled, so nothing of the guide is written.
+    const filled = await ask("tess", R.startFrom.PUT, { runId: SPRING }, { body: { source: AUTUMN_TERM() } });
+    assert.equal(filled.status, 200, JSON.stringify(filled.body));
+    assert.deepEqual([filled.body.filled, filled.body.guide], [[], []]);
+    assert.deepEqual(
+      filled.body.notFilled.map((week) => week.weekNumber),
+      [2, 3],
+    );
+    assert.equal(world.db.read(SPRING_RUN).startHere, undefined, "Start here is not written");
+    assert.equal(world.db.read(SPRING_RUN).glossary.title, "The Spring term's own glossary");
+    const lines = afterFillLines(filled.body);
+    assert.equal(lines[0], "Filled 0 weeks.");
+    assert.ok(!lines.some((line) => /Start here|Glossary/.test(line)), JSON.stringify(lines));
+  });
+
+  test("an empty week whose source week the Save would not store is said before the press as not to be filled, and is not filled by it", async () => {
+    // Autumn's week 2 holds facilitator material: a section headed as an answer key, which no Save stores in a week.
+    const week = sectioned(2);
+    const first = week.blocks.find((block) => block.type === "part");
+    first.title = "An answer key for the made-up check";
+    world.db.seed(autumn("w02"), week);
+    const w02 = JSON.stringify(world.db.read(spring("w02")));
+    const read = await ask("tess", R.startFrom.POST, { runId: SPRING }, { body: { source: AUTUMN_TERM() } });
+    assert.equal(read.status, 200, JSON.stringify(read.body));
+    assert.deepEqual(read.body.fills, [3]);
+    assert.deepEqual(
+      read.body.refused.map((each) => each.weekNumber),
+      [2],
+    );
+    assert.match(read.body.refused[0].why, /Facilitator material never goes in a week/);
+    assert.match(START_FROM_WORDS.wontFill(2, read.body.refused[0].why), /^Week 2 won’t be filled: /);
+    const filled = await ask("tess", R.startFrom.PUT, { runId: SPRING }, { body: { source: AUTUMN_TERM() } });
+    assert.equal(filled.status, 200, JSON.stringify(filled.body));
+    assert.deepEqual(filled.body.filled, [3]);
+    assert.deepEqual(filled.body.notFilled, read.body.refused, "the press refuses it with the same sentence");
+    assert.equal(JSON.stringify(world.db.read(spring("w02"))), w02, "week 2 is as it was");
+    assert.deepEqual(historyOf("w02"), []);
   });
 
   test("a week that has something put in it after the read is left, and said", async () => {

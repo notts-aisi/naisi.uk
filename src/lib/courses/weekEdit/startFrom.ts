@@ -11,12 +11,12 @@ import { intakeLedBy } from "../intakeLead";
 import { meetsLeadBar, namingProgrammeIn } from "../programmeLead";
 import { isBlockWeek, weekItems, type IdPrefix, type WeekBlock } from "../weekBlocks/model";
 import { SUMMARY_LONG } from "../weekSettings/words";
-import { loadCopySources } from "../weeksTab/copy";
 import { weekDocIsEmpty, weekNumberOfTemplateId } from "../weeksTab/fill";
-import { COPIED_LINE, START_FROM_REFUSAL } from "../weeksTab/startFromWords";
+import { COPIED_LINE, START_FROM_REFUSAL, STAY_REASON } from "../weeksTab/startFromWords";
 import { loadTemplateList } from "../weeksTab/templates";
 import { readWeekReach } from "./counts";
 import { holdsOlderContent } from "./gate";
+import { heldByAnother, heldRefusal, readHold, weekLockRef } from "./lock";
 import { saveWeekBlocks, type StoredWeek } from "./save";
 import { settleCopiedIds, titleAndSummary, type CopiedReMinted } from "./saveWeek";
 import { weekToStore } from "./storeCheck";
@@ -44,8 +44,14 @@ import { weekToStore } from "./storeCheck";
  *    not copied, and said so (`older`);
  *  - where this run's week N is EMPTY (`weekDocIsEmpty`, the copy page's own
  *    rule, unchanged: no page, or a page holding only bookkeeping, and no
- *    group's own copy of it). A week with something in it stays as it is
- *    (`stays`); whether to replace it is not asked here.
+ *    group's own copy of it). Every taught week that is not empty stays as it
+ *    is (`stays`), each with the source week it would be replaced from (null
+ *    when the source has none written as blocks for it) and why it stays;
+ *    whether to replace it is not asked here.
+ *  - where nobody else has week N open: the read asks each week's lock and
+ *    says a held week will not be filled, so the count before the press is
+ *    the count the press can fill.
+ *
  * Its title, its summary and its blocks come, the ids in them KEPT
  * (`settleCopiedIds`: a new one only for an id that is missing, unusable,
  * repeated, or already used by another week of this run or a group's own copy
@@ -53,11 +59,20 @@ import { weekToStore } from "./storeCheck";
  * work do not: a filled week is unpublished, not ready, and its owner and way
  * of meeting are this run's.
  *
- * EACH WEEK IS A SAVE. Held to exactly what the week editor's Save holds a
- * week to (`weekToStore`), asked of the source week as the week before, so a
- * week is copied as its source stands: a This week of its author's own comes
- * with it, nothing is settled again, and only what could not be stored as it
- * is refuses a week. Then written through the one save of a week
+ * WHERE FROM. The course's other runs that hold at least one week with
+ * something in it (`loadTermSources`, counted by those weeks), newest start
+ * first, each said to be an earlier term only when both runs have a start
+ * day and its is earlier; then the course's saved sets, each with who saved
+ * it and the day. A source that is not there is refused as one of another
+ * course is, so nothing is learnt of another course's ids.
+ *
+ * EACH WEEK IS A SAVE. Held to the week editor's Save's own checks
+ * (`weekToStore`, the one function both call), asked of the source week as
+ * the week before, so a week is copied as its source stands: what the source
+ * already stores passes as it passes the source's own next Save, a This week
+ * of its author's own comes with it, nothing is settled again, and only what
+ * could not be stored as it is refuses a week. Then written through the one
+ * save of a week
  * (`saveWeekBlocks`): refused while somebody else holds the week's lock, the
  * week as found kept first where there was a page, and one record in the
  * week's history, kind `copied`, whose line says where it started. Each week
@@ -65,10 +80,13 @@ import { weekToStore } from "./storeCheck";
  * one week refused never stops the rest, and the answer says which were
  * filled and why any was not.
  *
- * START HERE AND THE GLOSSARY come only where this run has none, each read
- * through its one reader (`runGuideFields`) and written onto the run through
- * the Admin SDK as the guide's own route writes it. They have no publish
- * step: people with a place read them at once, which the dialog says.
+ * START HERE AND THE GLOSSARY come only with a fill that fills at least one
+ * week (a press that fills none writes neither, and a read with none to fill
+ * offers neither), and only where this run has none, each read through its
+ * one reader (`runGuideFields`) and written onto the run through the Admin
+ * SDK as the guide's own route writes it. They have no publish step: people
+ * with a place read them at once, which the dialog says before the press, and
+ * the line afterwards says which came.
  *
  * KNOWN LIMITS. The run's other weeks and its groups' copies are read once,
  * before the weeks are written: an id typed into another week in that moment
@@ -143,10 +161,20 @@ export type SourceWeekRaw = { id: string; data: Record<string, unknown> };
 /** A week of this run that will be filled, and the source week that fills it. */
 export type FillWeek = { weekNumber: number; weekId: string; week: CourseWeekDoc };
 
+/** Why a week of this run stays as it is: its page holds something, or a group reads its own copy of it. */
+export type StayReason = "hasSomething" | "groupCopy";
+
+/**
+ * A week of this run's plan that stays as it is, with the source week it
+ * would be replaced from (null when the source has none written as blocks
+ * for it) and why it stays.
+ */
+export type StayWeek = { weekNumber: number; weekId: string; source: CourseWeekDoc | null; reason: StayReason };
+
 export type StartFromPlan = {
   fills: FillWeek[];
-  /** Weeks of this run's plan with something in them, which the source has a week for: left as they are. */
-  stays: number[];
+  /** Every taught week of this run's plan that is not empty, lowest first: left as it is. */
+  stays: StayWeek[];
   /** Source weeks written the older way, not as blocks. */
   older: number[];
   /** Source weeks past this run's plan. */
@@ -163,11 +191,24 @@ function holdsWords(week: CourseWeekDoc): boolean {
   return week.title.trim() !== "" || week.summary.trim() !== "" || (isBlockWeek(week) && week.blocks.length > 0);
 }
 
+/** Whether a source week holds something: words a fill copies, or the older kind of content it says is not copied. */
+function holdsSomething(week: CourseWeekDoc): boolean {
+  return holdsWords(week) || writtenTheOlderWay(week);
+}
+
+/** Whether a stored source week, by its document id, is one a fill reads: a week's id, holding something. */
+export function sourceWeekHoldsSomething(id: string, data: Record<string, unknown>): boolean {
+  return weekNumberOfTemplateId(id) !== null && holdsSomething(normalizeCourseWeek(id, data));
+}
+
 /**
  * Where each of the source's weeks would go, read against this run's plan,
  * its week documents (raw, by id) and the ids of the weeks some group of the
  * run has its own copy of. Source weeks that hold nothing to copy are not
- * listed at all, nor one whose id names no week. Each list lowest first.
+ * listed at all, nor one whose id names no week. Every taught week of this
+ * run that is not empty stays, with the source week it would be replaced
+ * from (null when the source has none written as blocks for it) and why.
+ * Each list lowest first.
  */
 export function planStartFrom(input: {
   sourceWeeks: readonly SourceWeekRaw[];
@@ -180,19 +221,25 @@ export function planStartFrom(input: {
     const n = weekNumberOfTemplateId(raw.id);
     if (n === null || byNumber.has(n)) continue;
     const week = normalizeCourseWeek(raw.id, raw.data);
-    if (!holdsWords(week) && !writtenTheOlderWay(week)) continue;
+    if (!holdsSomething(week)) continue;
     byNumber.set(n, week);
   }
+  // Why a week of this run stays, or null when it is empty: its page first, then a group's own copy.
+  const stayReason = (weekId: string): StayReason | null =>
+    !weekDocIsEmpty(input.targetWeeks.get(weekId)) ? "hasSomething" : input.groupCopies.has(weekId) ? "groupCopy" : null;
   const plan: StartFromPlan = { fills: [], stays: [], older: [], pastPlan: [] };
   for (const n of [...byNumber.keys()].sort((a, b) => a - b)) {
     const week = byNumber.get(n) as CourseWeekDoc;
     if (!input.taught.has(n)) plan.pastPlan.push(n);
     else if (writtenTheOlderWay(week)) plan.older.push(n);
-    else {
-      const weekId = weekDocId(n);
-      if (weekDocIsEmpty(input.targetWeeks.get(weekId)) && !input.groupCopies.has(weekId)) plan.fills.push({ weekNumber: n, weekId, week });
-      else plan.stays.push(n);
-    }
+    else if (stayReason(weekDocId(n)) === null) plan.fills.push({ weekNumber: n, weekId: weekDocId(n), week });
+  }
+  for (const n of [...input.taught].sort((a, b) => a - b)) {
+    const weekId = weekDocId(n);
+    const reason = stayReason(weekId);
+    if (reason === null) continue;
+    const source = byNumber.get(n);
+    plan.stays.push({ weekNumber: n, weekId, source: source && !writtenTheOlderWay(source) ? source : null, reason });
   }
   return plan;
 }
@@ -216,7 +263,55 @@ export function stillEmpty(inside: StoredWeek): boolean {
 // The read
 // ---------------------------------------------------------------------------
 
-export type StartFromSource = { kind: "term"; id: string; label: string; weeks: number } | { kind: "saved"; id: string; label: string; by: string };
+/**
+ * A source offered. A term: its label with its academic year, its count of
+ * weeks that hold something, and whether it starts before this run (both
+ * with a start day). A saved set: its label, who saved it, and the day it was
+ * saved (null when none is stored).
+ */
+export type StartFromSource =
+  | { kind: "term"; id: string; label: string; weeks: number; earlier: boolean }
+  | { kind: "saved"; id: string; label: string; by: string; savedOn: string | null };
+
+/** The most runs of a course read for terms to start from: far more than a course has had, and a bounded read. */
+const MAX_TERMS = 40;
+
+/** Whether a run starts before another: only when both have a start day (each a stored civil date, so they compare as text). */
+export function startsBefore(startDate: string, than: string): boolean {
+  return startDate !== "" && than !== "" && startDate < than;
+}
+
+/**
+ * The course's other runs offered as terms to start from, newest start
+ * first: each that holds at least one week with something in it
+ * (`sourceWeekHoldsSomething`), counted by those weeks, never by its week
+ * pages. Not the older copy page's loader (`loadCopySources`), which that
+ * page keeps as it is.
+ */
+export async function loadTermSources(db: Firestore, run: { id: string; courseId: string; startDate: string }): Promise<Extract<StartFromSource, { kind: "term" }>[]> {
+  if (!run.courseId) return [];
+  const snap = await db.collection("courseRuns").where("courseId", "==", run.courseId).get();
+  const others = snap.docs
+    .filter((doc) => doc.id !== run.id && (doc.data() ?? {}).destroying !== true)
+    .map((doc) => normalizeCourseRun(doc.id, doc.data() ?? {}))
+    .filter((other) => other.courseId === run.courseId)
+    .sort((a, b) => b.startDate.localeCompare(a.startDate) || a.id.localeCompare(b.id))
+    .slice(0, MAX_TERMS);
+  const counted = await Promise.all(
+    others.map(async (other) => {
+      const weeks = await db.collection("courseRuns").doc(other.id).collection("weeks").get();
+      const label = other.label.trim() || other.courseTitle.trim() || "A term with no name";
+      return {
+        kind: "term" as const,
+        id: other.id,
+        label: other.academicYear.trim() ? `${label} (${other.academicYear.trim()})` : label,
+        weeks: weeks.docs.filter((doc) => sourceWeekHoldsSomething(doc.id, (doc.data() ?? {}) as Record<string, unknown>)).length,
+        earlier: startsBefore(other.startDate, run.startDate),
+      };
+    }),
+  );
+  return counted.filter((source) => source.weeks > 0);
+}
 
 export type StartFromRead = {
   runId: string;
@@ -256,14 +351,12 @@ export async function readStartFrom(db: Firestore, actor: SessionUser, runId: st
   const run = normalizeCourseRun(runSnap.id, raw);
   const courseId = run.courseId;
 
-  const [terms, saved] = await Promise.all([loadCopySources(db, courseId, runId), loadTemplateList(db, courseId, actor)]);
-  const sources: StartFromSource[] = [
-    ...terms.map((term) => ({ kind: "term" as const, id: term.runId, label: term.label, weeks: term.weeks })),
-    ...saved.map((set) => ({ kind: "saved" as const, id: set.id, label: set.label, by: set.savedBy })),
-  ];
+  const [terms, saved] = await Promise.all([loadTermSources(db, run), loadTemplateList(db, courseId, actor)]);
+  const sources: StartFromSource[] = [...terms, ...saved.map((set) => ({ kind: "saved" as const, id: set.id, label: set.label, by: set.savedBy, savedOn: set.savedOn }))];
   const source: SourceRef | null = asked ?? (sources[0] ? { kind: sources[0].kind, id: sources[0].id } : null);
 
   // The source, checked as the older copies check theirs: another run of the same course, or a saved set of it.
+  // One that is not there is answered as one of another course is, so nothing is learnt of another course's ids.
   let sourceWeeks: SourceWeekRaw[] = [];
   let sourceGuide: ReturnType<typeof runGuideFields> = {};
   let sourceName = "";
@@ -271,9 +364,9 @@ export async function readStartFrom(db: Firestore, actor: SessionUser, runId: st
     if (source.id === runId) return { status: 400, error: START_FROM_REFUSAL.sameTerm };
     const snap = await db.collection("courseRuns").doc(source.id).get();
     const data = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;
-    if (!data || data.destroying === true) return { status: 404, error: START_FROM_REFUSAL.termGone };
-    const other = normalizeCourseRun(snap.id, data);
-    if (!courseId || other.courseId !== courseId) return { status: 400, error: START_FROM_REFUSAL.otherCourse };
+    const other = data ? normalizeCourseRun(snap.id, data) : null;
+    if (!data || !other || !courseId || other.courseId !== courseId) return { status: 400, error: START_FROM_REFUSAL.otherCourse };
+    if (data.destroying === true) return { status: 404, error: START_FROM_REFUSAL.termGone };
     const weeks = await db.collection("courseRuns").doc(source.id).collection("weeks").get();
     sourceWeeks = weeks.docs.map((doc) => ({ id: doc.id, data: (doc.data() ?? {}) as Record<string, unknown> }));
     sourceGuide = runGuideFields(data);
@@ -281,9 +374,8 @@ export async function readStartFrom(db: Firestore, actor: SessionUser, runId: st
   } else if (source?.kind === "saved") {
     const ref = db.collection(COURSE_TEMPLATES_COLLECTION).doc(source.id);
     const snap = await ref.get();
-    if (!snap.exists) return { status: 404, error: START_FROM_REFUSAL.savedGone };
-    const template = normalizeCourseTemplate(snap.id, snap.data() ?? {});
-    if (!courseId || template.courseId !== courseId) return { status: 400, error: START_FROM_REFUSAL.otherCourse };
+    const template = snap.exists ? normalizeCourseTemplate(snap.id, snap.data() ?? {}) : null;
+    if (!template || !courseId || template.courseId !== courseId) return { status: 400, error: START_FROM_REFUSAL.otherCourse };
     const weeks = await ref.collection("weeks").get();
     sourceWeeks = weeks.docs.map((doc) => ({ id: doc.id, data: (doc.data() ?? {}) as Record<string, unknown> }));
     sourceGuide = runGuideFields(snap.data() ?? {});
@@ -322,8 +414,8 @@ export type BuiltCopy = { ok: true; title: string; summary: string; blocks: Week
  * The source week as this run's week would store it: its title and summary
  * held to the week's settings' limits (a week with no title is copied with
  * none), its ids kept unless used elsewhere on this run (`settleCopiedIds`),
- * and its blocks held to what the editor's Save holds a week to
- * (`weekToStore`), asked of the source week as the week before.
+ * and its blocks held to the editor's Save's own checks (`weekToStore`),
+ * asked of the source week as the week before.
  */
 export async function buildCopy(
   db: Firestore,
@@ -353,25 +445,57 @@ export async function buildCopy(
 // What would happen, and the fill
 // ---------------------------------------------------------------------------
 
+/**
+ * A week that stays, as the read answers it: its number; the source week it
+ * would be replaced from, by its number and title, or null when the source
+ * has none written as blocks for it; and why it stays, in the step's words
+ * (`STAY_REASON`).
+ */
+export type StayAnswer = { weekNumber: number; source: { weekNumber: number; title: string } | null; why: string };
+
 export type WhatWouldHappen = {
   term: string;
   sources: StartFromSource[];
   source: SourceRef | null;
   fills: number[];
-  stays: number[];
+  stays: StayAnswer[];
   older: number[];
   pastPlan: number[];
-  /** Empty weeks the source's week could not be stored in as it is, each with the Save's own sentence. */
+  /**
+   * Empty weeks that will not be filled, each with why: one somebody else has
+   * open (the lock's own sentence), or one whose source week the Save would
+   * not store as it is (the Save's own sentence).
+   */
   refused: { weekNumber: number; why: string }[];
   guide: GuideField[];
 };
 
-/** The read, answered: every week built as the fill would build it, in order, so the weeks said to fill are the weeks a fill writes. Writes nothing. */
-export async function whatWouldHappen(db: Firestore, termLabel: string, read: StartFromRead): Promise<WhatWouldHappen> {
+/** A staying week as the read answers it. */
+export function stayAnswer(week: StayWeek): StayAnswer {
+  return {
+    weekNumber: week.weekNumber,
+    source: week.source ? { weekNumber: week.weekNumber, title: week.source.title } : null,
+    why: STAY_REASON[week.reason],
+  };
+}
+
+/**
+ * The read, answered: every week asked of its lock and built as the fill
+ * would build it, in order, so the weeks said to fill are the weeks a fill
+ * can write: a week somebody else has open is said, with the lock's own
+ * sentence, and not counted. Writes nothing. (The fill meets the lock again
+ * inside each week's save.)
+ */
+export async function whatWouldHappen(db: Firestore, actor: SessionUser, termLabel: string, read: StartFromRead, now: Date): Promise<WhatWouldHappen> {
   const elsewhere = new Set(read.elsewhere);
   const fills: number[] = [];
   const refused: { weekNumber: number; why: string }[] = [];
   for (const fill of read.plan.fills) {
+    const other = heldByAnother(readHold(await weekLockRef(db, read.runId, fill.weekId).get()), actor.uid, now);
+    if (other) {
+      refused.push({ weekNumber: fill.weekNumber, why: (await heldRefusal(db, other, fill.weekNumber)).error });
+      continue;
+    }
     const built = await buildCopy(db, read.runId, fill, elsewhere);
     if (!built.ok) {
       refused.push({ weekNumber: fill.weekNumber, why: built.error });
@@ -385,11 +509,12 @@ export async function whatWouldHappen(db: Firestore, termLabel: string, read: St
     sources: read.sources,
     source: read.source,
     fills,
-    stays: read.plan.stays,
+    stays: read.plan.stays.map(stayAnswer),
     older: read.plan.older,
     pastPlan: read.plan.pastPlan,
     refused,
-    guide: read.guide,
+    // Start here and the Glossary come only with a week filled: with none to fill, neither is offered.
+    guide: fills.length > 0 ? read.guide : [],
   };
 }
 
@@ -455,8 +580,8 @@ export async function fillFromSource(db: Firestore, actor: SessionUser, read: St
     for (const item of weekItems(result.blocks)) elsewhere.add(item.id);
   }
 
-  // Start here and the Glossary, each only where the run has none now, read again with the write.
-  if (read.guide.length > 0) {
+  // Start here and the Glossary, only when a week was filled, each only where the run has none now, read again with the write.
+  if (out.filled.length > 0 && read.guide.length > 0) {
     const runRef = db.collection("courseRuns").doc(read.runId);
     out.guide = await db.runTransaction(async (tx) => {
       const snap = await tx.get(runRef);

@@ -8,7 +8,7 @@
  */
 import { OUTLINE_WORDS } from "./outlineWords";
 
-/** "3", "3 and 5", "3 to 8", "1, 3 to 5 and 8": week numbers, lowest first, a run of three or more as "a to b". */
+/** "3", "3 and 5", "4 to 7", "1, 3 to 5 and 9": week numbers, lowest first, a run of three or more as "a to b". */
 export function weekListWords(numbers: readonly number[]): string {
   const sorted = [...new Set(numbers)].sort((a, b) => a - b);
   const parts: string[] = [];
@@ -37,8 +37,12 @@ export const START_FROM_WORDS = {
   fills: (term: string) => `Fills the empty weeks of ${term}. Each week arrives as a draft, to change as you like.`,
   /** The choice's legend. */
   startFrom: "Start from",
-  /** Under an earlier term of the course. */
+  /** Under a term of the course that starts before this one: its count of weeks that hold something. */
   earlierTerm: (weeks: number) => `An earlier term. ${weeksCount(weeks)}.`,
+  /** Under any other term of the course (one starting later, or either with no start day): the count alone. */
+  termWeeks: (weeks: number) => `${weeksCount(weeks)}.`,
+  /** A saved set's name on its card, with the day it was saved, when that is stored. */
+  savedLabel: (label: string, day: string) => `${label}, saved ${day}`,
   /** Under a saved set of the course. */
   savedSet: (name: string) => `A saved set, by ${name}.`,
   /** When the course has neither. */
@@ -79,6 +83,9 @@ export const START_FROM_WORDS = {
   fill: (n: number) => `Fill ${weeksCount(n)}`,
   /** Afterwards, under the head's buttons. */
   filled: (n: number) => `Filled ${weeksCount(n)}.`,
+  /** Afterwards, when a fill brought Start here, the Glossary or both: they come only with a week filled. */
+  guideCame: (startHere: boolean, glossary: boolean) =>
+    startHere && glossary ? "Start here and the Glossary came across." : startHere ? "Start here came across." : "The Glossary came across.",
   notFilled: (n: number, why: string) => `Week ${n} wasn’t filled: ${why}`,
   /** The other terms could not be read. */
   couldNotRead: "Couldn’t read the other terms: something went wrong. Try again.",
@@ -86,13 +93,20 @@ export const START_FROM_WORDS = {
   failed: "Something went wrong before the answer came back, so some weeks may not be filled. The tab shows each week as it is now.",
 } as const;
 
+/** Why a week with something in it stays as it is, as the read answers each staying week (`why`). */
+export const STAY_REASON = {
+  hasSomething: "It has something in it, so it stays as it is.",
+  groupCopy: "A group reads its own copy of it, so it stays as it is.",
+} as const;
+
 /** What a route refuses a source with, in its own words. */
 export const START_FROM_REFUSAL = {
   body: "Choose a term or a saved set to start from.",
   sameTerm: "That’s this term. Choose another to start from.",
+  /** A term of this course that is being deleted. */
   termGone: "That term isn’t there any more.",
-  savedGone: "That saved set isn’t there any more.",
-  otherCourse: "That belongs to another course, so its weeks can’t come here.",
+  /** A term or a saved set of another course, and one that is not there, alike: nothing is learnt of another course's ids. */
+  otherCourse: "That isn’t a term or a saved set of this course, so its weeks can’t come here.",
   runGone: "This course is being deleted, so nothing can be copied into it.",
   /** A week that had nothing in it when the fill was read, and has something now. */
   notEmptyNow: "something was put in it meanwhile, so it stays as it is.",
