@@ -2,6 +2,7 @@ import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { loadForm } from "@/lib/applications/repo";
 import { givePlaceBack, readPlaceToGiveBack } from "@/lib/applications/status/record";
+import { endPlace, readPlaceToEnd } from "@/lib/courses/takeOff/placeEnded";
 import { sendCourseDroppedOutEmail } from "@/lib/email/courseEnrolmentEmails";
 import type { SessionUser } from "@/lib/firebase/session";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
@@ -61,6 +62,19 @@ import { onlineWordsGoWithVisitsIn } from "@/lib/courses/joiningOnline/gone";
  *    its people agrees with the run the moment the person has left. Whether
  *    that place can then be offered to somebody else is the freed places
  *    rules' to say (their window closes at the end of the run's week 1);
+ *  - on an intake's course (a per-course term: the row on the run's list
+ *    names a term that is no combined form, so there is no form to give a
+ *    place back to), the place their own application to that intake holds
+ *    ENDS, exactly as staff's "They've left" ends it (`readPlaceToEnd` and
+ *    `endPlace` in `./takeOff/placeEnded.ts`): `placeEnded` with how "left",
+ *    the moment, and their own account as who recorded it, and no words. So
+ *    the intake's count of places, the second-place checks on the term's
+ *    other courses and their own page all read a place that has ended, the
+ *    moment they have left. An application that holds no place (given back,
+ *    ended already, none at all) is left as it is, and they leave the run
+ *    anyway. Their row on the run's list stays as it is, as it does when
+ *    staff record that they left; putting them back on the run (the allocate
+ *    route) clears the mark, as it clears staff's;
  *  - the group's `memberCount` goes down, and an open run's `enrolledCount`
  *    for a seat it counted.
  *
@@ -134,6 +148,12 @@ export async function leaveRun(
   // the place is read against its programmes and its grid. A round that is no
   // longer a form has no place on it to give back, and leaving goes ahead.
   const form = path.kind === "form" ? await loadForm(db, path.roundId) : null;
+  // No combined form behind the row: the term and the intake it names, whose
+  // application holds the place that ends with the seat. The allocate route
+  // reads the same pair from the same row to clear the mark when somebody is
+  // put back. Only an intake's application lives at that address, so a round
+  // of any other kind finds nothing there and nothing is written.
+  const intake = path.kind === "form" && !form ? { termId: path.roundId, intakeId: path.programmeId } : null;
 
   let leftGroupId: string | null = null;
   // Whether THIS call is the one that took them off, as opposed to a
@@ -169,6 +189,9 @@ export async function leaveRun(
         form && path.kind === "form"
           ? await readPlaceToGiveBack(tx, db, form, user.uid, path.programmeId, now)
           : null;
+      // On an intake's course, their own application when it holds the
+      // place: the reference to end it on, or null (nothing to end).
+      const placeToEnd = intake ? await readPlaceToEnd(tx, db, intake, user.uid) : null;
 
       // Their word that they are joining online, on the host's register of
       // each visit still to come: a place left goes to no session
@@ -194,6 +217,8 @@ export async function leaveRun(
         updatedAt: FieldValue.serverTimestamp(),
       });
       if (place) givePlaceBack(tx, place);
+      // They left, and they recorded it themselves: how, when and who, no words.
+      if (placeToEnd) endPlace(tx, placeToEnd, "left", user.uid);
       wordsGo();
       // `groupId` is KEPT. `memberCount` counts enrolments that are both
       // active AND grouped (the allocate route's definition), so a withdrawn

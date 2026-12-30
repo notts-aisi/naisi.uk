@@ -21,8 +21,9 @@ export type PlaceReached = "given-by-hand" | "offer-accepted" | "invitation-acce
 /**
  * Whether the person's own learner's seat on the intake's run has ended their place: a seat they left, were taken off
  * or finished holds nothing, as placing reads it (`placingHoldOf`, asked of no group, since none is named here).
- * "Leave the programme" ends the seat and leaves the record on a per-course term as it was, so the record alone would
- * still hold the place. Null (no seat: not placed in a group yet, or no run) ends nothing; only a seat that exists does.
+ * "Leave the programme" ends the place on the record in the same write that ends the seat, but a seat finished, or left
+ * before the leave did so, leaves a record that alone would still hold the place. Null (no seat: not placed in a group
+ * yet, or no run) ends nothing; only a seat that exists does.
  */
 function seatEnded(app: Pick<IntakeApplicationDoc, "via" | "result" | "reply" | "placeEnded">, seat: PlacingSeat | null): boolean {
   return seat !== null && placingHoldOf(app, seat, () => false, false) === null;

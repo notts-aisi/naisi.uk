@@ -10,14 +10,17 @@ import { isId } from "@/lib/applications/keys";
 /**
  * THE MARK ON A PERSON'S OWN INTAKE APPLICATION THAT THE PLACE IT GAVE HAS
  * ENDED (`placeEnded` in `src/lib/applications/intakes/apply/model.ts`), read
- * and written inside the caller's transaction, by the two staff routes that
- * end a place and give it back:
+ * and written inside the caller's transaction, by the routes that end a place
+ * with its seat and give it back:
  *
  *  - Taking somebody off an intake's course (the run's remove route) ENDS IT,
  *    in the transaction that ends their seat, on an application that holds a
  *    place (`holdsAPlace`: a sent accept not given back, or an accepted
  *    invitation): `{ how, at, byUid }`, and NO WORDS. The person reads their
  *    own application, so why stays on the course's History.
+ *  - Leaving the course themselves (`leaveRun` in `../leaveRun.ts`, "Leave
+ *    the programme") ENDS IT the same way, in the transaction that ends their
+ *    seat: how "left", and their own account as who recorded it.
  *  - Putting them back on the run (the allocate route) CLEARS IT, in the
  *    transaction that puts their seat back, so the place counts again.
  *  - Reversing the decision (`decide/reverse.ts`) CLEARS IT in the write that
@@ -36,9 +39,10 @@ import { isId } from "@/lib/applications/keys";
  * marks one (`secondPlaceByUid`, the admin who made it so). A place already
  * marked as an admin's second place is asked nothing more.
  *
- * Both are staff writes to an application the rules shut to every browser.
- * A person's own routes never write it, and refuse to answer a place that
- * has ended (`recordIntakeReply`).
+ * Each is a server write to an application the rules shut to every browser.
+ * The person's own leave is the only route of theirs that writes it, and only
+ * to end the place their own seat held; their reply refuses to answer a place
+ * that has ended (`recordIntakeReply`).
  */
 
 /** The refusal of a put-back that would make a second place, to somebody who is not an admin: the send's and the invitation's own sentence. */

@@ -2334,7 +2334,7 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
     }
   }
 
-  test("somebody in a group who leaves through the course's own leave page no longer reads a place, however they held it, though their record at the intake still holds it", async () => {
+  test("somebody in a group who leaves through the course's own leave page no longer reads a place, however they held it, and their record at the intake says the place ended as they asked", async () => {
     fresh();
     // Ines is given a place by hand in Group A; Amara accepted an offer and sits in Group A (the seed); Cora accepted an
     // invitation and sits in Group B, with her row on the run as the hand-over writes it. Each is told their group.
@@ -2350,9 +2350,15 @@ describe("14. the course's apply page, for somebody given a place by hand", () =
       assert.deepEqual(view, { state: "place", title: PLACE_TITLE, href: OWN }, `${who}, in their group: the place`);
     }
     for (const who of PEOPLE) await leavesTheCourse(who);
-    // The leave wrote nothing on their record at the intake: by the record alone each still holds the place it reached.
-    for (const who of PEOPLE) assert.equal(replyRules.holdsAPlace(recordOf(who)), true, `${who}'s record`);
-    assert.deepEqual(PEOPLE.map((who) => placeCardLib.placeReachedOf(recordOf(who))), ["given-by-hand", "offer-accepted", "invitation-accepted"]);
+    // CHANGED ON PURPOSE (December 2026): the leave ends the place on their record at the intake in the same write as the
+    // seat, as staff's "They've left" ends it (how "left", by their own account), so the record alone holds nothing now;
+    // the place each had reached is still read as the place that has gone.
+    for (const who of PEOPLE) {
+      assert.equal(replyRules.holdsAPlace(recordOf(who)), false, `${who}'s record`);
+      assert.deepEqual([recordOf(who).placeEnded.how, recordOf(who).placeEnded.byUid], ["left", who], `${who}'s record`);
+    }
+    assert.deepEqual(PEOPLE.map((who) => placeCardLib.placeReachedOf(recordOf(who))), [null, null, null]);
+    assert.deepEqual(PEOPLE.map((who) => placeCardLib.placeGoneOf(recordOf(who))), ["given-by-hand", "offer-accepted", "invitation-accepted"]);
     // A course taking applications answers as it answers a place given back or ended (stopped: none of its words is true for them).
     for (const who of PEOPLE) {
       const drawn = await applyPage(who);
