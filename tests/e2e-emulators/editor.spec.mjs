@@ -115,8 +115,10 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await sectionTitle(page).fill(TYPED_AGAIN);
       await page.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
       await page.goBack();
-      const asked = page.getByRole("dialog", { name: "Leave without saving?" });
+      // The one dialog on the page, picked out by what it is; its name is read once it is open.
+      const asked = page.getByRole("dialog");
       await asked.waitFor({ timeout: WAIT });
+      assert.equal(await asked.getAttribute("aria-label"), "Leave without saving?");
       await asked.getByRole("button", { name: "Keep editing", exact: true }).click();
       await asked.waitFor({ state: "hidden", timeout: WAIT });
       assert.equal(new URL(page.url()).pathname, EDITOR, "still on the editor");

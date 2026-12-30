@@ -12,6 +12,7 @@ import { saveMarkOf } from "@/lib/courses/weekEdit/saveWeek";
 import type { WeekEditorData } from "@/lib/courses/weekEditor/pageData";
 import { editWeekPath } from "@/lib/courses/weekEditor/paths";
 import { publicPageDrawsWeeksOf } from "@/lib/courses/weekEditor/publicMarks";
+import { weekIsReady } from "@/lib/courses/weekReady";
 import { weekOwnersOf } from "@/lib/courses/weeksTab/load";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
 import { crestForCourse } from "@/lib/crests/resolve";
@@ -112,7 +113,8 @@ export async function openWeekEditor(runId: string, weekId: string): Promise<Ope
     shownCrest: crestForCourse(course),
     weeksHref: weeksPath(intake.termId, intake.intakeId),
     stored: { title: week.title, summary: week.summary, blocks, mark: saveMarkOf({ title: week.title, summary: week.summary, blocks }) },
-    facts: { published: exists && week.published === true, ready: exists && week.ready === true, ownerUid: exists ? week.ownerUid : null },
+    // Ready as the one answer gives it (`weekIsReady`: only on a published week).
+    facts: { published: exists && week.published === true, ready: exists && weekIsReady(week), ownerUid: exists ? week.ownerUid : null },
     owners,
     counts,
     lock,
