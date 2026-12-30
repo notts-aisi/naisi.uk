@@ -331,6 +331,10 @@ const THROUGH = {
     via: "lib/courses/allocationPublish.ts",
     why: "starting a group on an intake's placing board, which makes it the way the Groups tab's own route does (taking only the address of the facilitators' told markers from Publish's module) and places people through the allocate route, and never asks Publish's plan or reads the guide",
   },
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest/route.ts": {
+    via: "lib/courses/allocationPublish.ts",
+    why: "Suggest groups on an intake's placing board, whose Use these groups makes each new group through the same make-a-group function as starting one (taking only the address of the facilitators' told markers from Publish's module) and places people through the allocate route, and never asks Publish's plan or reads the guide",
+  },
 };
 
 /** The store's reads that hand a document's words or titles back. */

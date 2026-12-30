@@ -5692,6 +5692,22 @@ export const ROUTES = {
         "whether the run is one an intake of a per-course term names.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "Suggest groups on an intake's placing board, read when its dialog opens: the placing reader's own gate from the term, " +
+        "which answers a combined form's programme and a view-as session as none, so every signed-in persona meets the same 404 " +
+        "on the battery's ids. The real answers are executed by tests/intake-suggest-groups.test.mjs. Nothing is written.",
+    },
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Use these groups on an intake's placing board: view-as is refused first, then the session, then the body (the " +
+        "fingerprint of the suggestion shown) is checked before anything is read, then the placing reader's gate from the " +
+        "term. Only the intake's lead and admins use one.",
+    },
+  },
 };
 
 /** Pages under src/app/(app): key -> { expect, why }. */
@@ -10033,6 +10049,19 @@ export const REAL_ROUTES = {
         "the run is; then, for those it admits, the run, which must be one an intake of a per-course term names (the world's " +
         "runs are named by a combined form's programmes, so a whole body would meet a 409 from everybody the gate admits, which " +
         "a real drive may not send). The real answers are executed by tests/course-read-marks.test.mjs.",
+    ),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest": {
+    GET: (() => {
+      const why =
+        "Suggest groups on an intake's placing board: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona is answered as a course that is not there and the real answers are executed by tests/intake-suggest-groups.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+    POST: bodyFirst(
+      "Then the placing reader's own gate, an admin or the intake's lead, from the term, and a combined form's programme is answered as none; the real answers (the lead, an admin, a reviewer, the lead of the term's other intake, a facilitator, the run's track lead, a member, a view-as session) are executed by tests/intake-suggest-groups.test.mjs.",
     ),
   },
 };

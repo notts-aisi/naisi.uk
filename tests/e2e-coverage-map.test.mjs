@@ -3010,6 +3010,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the reading view of a person's week or the page of one question presses Save and next on a course of a per-course term.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest": {
+    reason:
+      "Suggest groups on an intake's placing board, read when its dialog opens and pressed by Use these groups, an admin's or the intake's lead's; tests/intake-suggest-groups.test.mjs executes both as every kind of caller through the real start and allocate routes, with the plan campus by campus, a refusal said by name, a suggestion stale since it was shown, and that nobody is emailed.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake whose people hold places with saved weeks and campuses, so a browser spec can open the placing board as its lead, press Suggest groups and use them.",
+  },
 };
 
 /* -------------------------------------------------------------------------

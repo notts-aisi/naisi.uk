@@ -92,7 +92,7 @@ export function printOf(plan: CampusPlan): string {
   return createHash("sha256").update(JSON.stringify(decided)).digest("hex");
 }
 
-export async function readSuggestion(db: Firestore, actor: SessionUser | null, termId: string, intakeId: string, now: Date = new Date()): Promise<SuggestRead> {
+export async function readSuggestedGroups(db: Firestore, actor: SessionUser | null, termId: string, intakeId: string, now: Date = new Date()): Promise<SuggestRead> {
   const read = await readPlacingWeeks(db, actor, termId, intakeId, now);
   if (read.status !== "ok") return read;
   const { reading } = read;
@@ -210,7 +210,7 @@ export async function placeSuggestedGroups(
   doors: StartDoors,
   now: Date = new Date(),
 ): Promise<UseOutcome> {
-  const read = await readSuggestion(db, actor, termId, intakeId, now);
+  const read = await readSuggestedGroups(db, actor, termId, intakeId, now);
   if (read.status === "not-yours") return { ok: false, status: 403, error: ASK_REFUSAL.notYours };
   if (read.status === "none") return { ok: false, status: 404, error: ASK_REFUSAL.notHere };
   if (read.view.print !== print) return { ok: false, status: 409, error: SUGGESTION_CHANGED, suggestion: read.view };

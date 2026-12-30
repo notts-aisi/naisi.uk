@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readJsonBody } from "@/lib/applications/applicant/requests";
-import { placeSuggestedGroups, readSuggestion } from "@/lib/applications/intakes/placing/suggest";
+import { placeSuggestedGroups, readSuggestedGroups } from "@/lib/applications/intakes/placing/suggest";
 import { SUGGEST_REFUSAL } from "@/lib/applications/intakes/placing/suggestWords";
 import { ASK_REFUSAL } from "@/lib/applications/intakes/whenFree/words";
 import { startDoorsFor } from "@/lib/courses/groupTimes/startDoors";
@@ -41,7 +41,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (!actor) return NextResponse.json({ error: "Not signed in" }, { status: 401, headers: NOT_KEPT });
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500, headers: NOT_KEPT });
-  const outcome = await readSuggestion(db, actor, roundId, programmeId);
+  const outcome = await readSuggestedGroups(db, actor, roundId, programmeId);
   if (outcome.status === "not-yours") return NextResponse.json({ error: ASK_REFUSAL.notYours }, { status: 403, headers: NOT_KEPT });
   if (outcome.status === "none") return NextResponse.json({ error: ASK_REFUSAL.notHere }, { status: 404, headers: NOT_KEPT });
   return NextResponse.json({ suggestion: outcome.view }, { headers: NOT_KEPT });
