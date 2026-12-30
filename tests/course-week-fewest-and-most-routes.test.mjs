@@ -158,6 +158,40 @@ describe("2. the written answer on an intake's course: under the fewest stops a 
     assert.deepEqual(over.body.sent.map((each) => each.id), [ANSWER]);
   });
 
+  test("an answer sent before its fewest rose keeps the rule it was sent against; a change to it is a new send, held to the fewest as it is now", async () => {
+    await save("chloe", lamps(150));
+    assert.equal((await send("chloe")).status, 200, "sent at 150, over a fewest of 100");
+    const sent = stored("chloe");
+    seedWeek({ range: { min: 200, max: 250 } });
+
+    // Not changed since: the page draws its count alone and offers no Send; Send and Submit refuse nothing about it.
+    const page = await w.weekPage("chloe", 3);
+    assert.ok(page.text.includes("150 words"), "its count");
+    assert.ok(!page.text.includes("of at least"), "never against a fewest it was not sent against");
+    assert.ok(!page.text.includes("Write at least"), "no line under a Send");
+    assert.equal(sendButtonOf(page.html), "", "nothing to send");
+    later(1);
+    const again = await send("chloe");
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    const submitted = await submit("chloe");
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    assert.deepEqual(submitted.body.sent, [], "Submit sends nothing it already sent");
+    assert.deepEqual([stored("chloe").firstSentAt, stored("chloe").sentAt], [sent.firstSentAt, sent.sentAt], "nothing written on the answer");
+
+    // A change is a new send: it saves, it cannot be sent under the fewest, and what was sent stands.
+    later(2);
+    assert.equal((await save("chloe", lamps(160))).status, 200, "the change saves");
+    const changed = await w.weekPage("chloe", 3);
+    assert.ok(changed.text.includes("160 of at least 200 words"));
+    assert.match(sendButtonOf(changed.html), /disabled/, "Send is off");
+    assert.ok(changed.text.includes("Write at least 200 words to send it."));
+    const refused = await send("chloe");
+    assert.deepEqual([refused.status, refused.body.error], [409, "Your written answer is 160 words. Write at least 200 to send it."]);
+    const refusedSubmit = await submit("chloe");
+    assert.deepEqual([refusedSubmit.status, refusedSubmit.body.error], [409, "Your written answer is 160 words. Write at least 200 to send it."]);
+    assert.deepEqual([stored("chloe").firstSentAt, stored("chloe").sentAt], [sent.firstSentAt, sent.sentAt], "the version sent stands");
+  });
+
   test("each end alone, and neither", async () => {
     seedWeek({ range: { min: 100, max: null } });
     await save("chloe", lamps(99));
@@ -200,6 +234,15 @@ describe("3. the same answer on a combined form's course: exactly the rule there
     assert.deepEqual([over.status, over.body.error], [409, "Your written answer is 300 words. The limit is 250."]);
     const submitted = await submit("farah");
     assert.deepEqual([submitted.status, submitted.body.error], [409, "Your written answer is 300 words. The limit is 250."]);
+  });
+
+  test("the week's old Submit still holds every answer there, one already sent included, as it always did", async () => {
+    await save("chloe", lamps(200));
+    assert.equal((await send("chloe")).status, 200);
+    seedWeek({ range: { min: 100, max: 150 } });
+    later(1);
+    const submitted = await submit("chloe");
+    assert.deepEqual([submitted.status, submitted.body.error], [409, "Your written answer is 200 words. The limit is 150."]);
   });
 
   test("a range with a most alone holds over it there too; a fewest alone holds nothing", async () => {

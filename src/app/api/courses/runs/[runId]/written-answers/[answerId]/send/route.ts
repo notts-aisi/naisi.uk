@@ -33,7 +33,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * answer's words as they stand, with words in it, held to its words by the
  * course's rule (`weekBlocks/wordRule.ts`, `wordRuleOfRun`): on an intake's
  * course at least its fewest, and over its most is sent; on any other course
- * no more than its most, as always.
+ * no more than its most, as always. On an intake's course an answer already
+ * sent and not changed since keeps the rule it was sent against: pressing
+ * Send again sends nothing and refuses nothing, whatever its fewest is now.
  * Sending stamps `firstSentAt` the first time, with `submittedAt` (as every
  * reader of answers sent reads), and `sentAt` every time. It closes nothing:
  * the writer may change it and send it again until the programme closes.
@@ -139,15 +141,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       }
       const record = readWrittenAnswer(data);
       if (record.words === 0) throw new SendRefusal(NOTHING_TO_SEND, 409);
-      // Its words, by the course's rule: under the fewest on an intake's course, over the most on any other.
+      const last = lastSentAt(answerPiece(record));
+      const sentAsItStands = last !== null && record.savedAt !== null && record.savedAt.getTime() <= last.getTime();
+      // Its words, by the course's rule: under the fewest on an intake's course, over the most on any other. On an
+      // intake's course an answer sent and not changed since keeps the rule it was sent against: nothing is sent.
       const stand = wordsAgainst(record.words, answer.words);
-      if ((stand.kind === "under" || stand.kind === "over") && stopsSending(stand, rule)) {
+      if (!(rule === "intake" && sentAsItStands) && (stand.kind === "under" || stand.kind === "over") && stopsSending(stand, rule)) {
         throw new SendRefusal(stoppedSendWords(stand), 409);
       }
       const work = weekWorkWire(standing.state, now);
-      const last = lastSentAt(answerPiece(record));
       // Sent already, with no change since: nothing to write.
-      if (last && record.savedAt && record.savedAt.getTime() <= last.getTime()) {
+      if (sentAsItStands) {
         return { ok: true as const, written: writtenAnswerWire(record, new Map()), work };
       }
       const first = record.firstSentAt === null;

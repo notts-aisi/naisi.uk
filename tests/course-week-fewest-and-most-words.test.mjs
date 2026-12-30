@@ -434,6 +434,21 @@ describe("6. the week's check: an answer over its most is listed only on a combi
     }
   });
 
+  test("an answer sent before its fewest rose: nothing lists it, so nothing marks it, chases it or reminds anybody of it", () => {
+    // Sent with 150 words; the fewest is 200 now. The check, the reminders and Remind by hand read the same two functions.
+    const raised = weekWith({ range: { min: 200, max: 250 } });
+    for (const course of ["intake", "combined"]) {
+      assert.deepEqual(weekWork.weekCheck(raised, tasks, stateWith(150, true), course), [], course);
+      const left = weekEmails.weekLeft({ blocks: raised, tasks, state: stateWith(150, true), wordRule: course });
+      assert.deepEqual(left, { items: [], notSent: false }, course);
+      assert.deepEqual(groupWords.stillToDoItems(left), [], course);
+    }
+    // Whether the week is done reads what was sent, never its words.
+    const needs = { tickIds: [], promptIds: [], answerIds: ["wa-s1"], chooseOneIds: [], talkIds: [], fillInIds: [], handInIds: [], unseenIds: [] };
+    const done = weekWork.weekDone({ tasks: [needs], state: stateWith(150, true), submitted: false });
+    assert.equal(done, true);
+  });
+
   test("Remind by hand's line: 'cutting your written answer' on a combined form's course, and 'sending' it on an intake's, both its approved words", () => {
     const combined = weekEmails.weekLeft({ blocks, tasks, state: stateWith(300), wordRule: "combined" });
     const intake = weekEmails.weekLeft({ blocks, tasks, state: stateWith(300), wordRule: "intake" });

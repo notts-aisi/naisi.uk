@@ -20,6 +20,7 @@ import {
   YOUR_ANSWER,
   dueLineWords,
   fewestToSendWords,
+  plainCountWords,
   rangeLineWords,
   readersFeedbackWords,
   wordCountAgainstWords,
@@ -71,9 +72,12 @@ import own from "./writtenAnswer.module.css";
  * to 300 words"), for everybody reading the week; under the fewest the count
  * says so ("120 of at least 200 words") and Send is off; over the most the
  * count turns amber in words ("340 words, aim for 300 or fewer") and Send
- * stays on. On any other course, as it always was: no range line, the count
- * against the range ("241 words · 250 to 350"), and an answer over its most
- * cannot be sent.
+ * stays on. An answer sent and not changed since keeps the rule it was sent
+ * against, so its count reads alone ("250 words") however the range has
+ * moved since; a change to it is a new send, held to the range as it is now
+ * (under the fewest Send is off, and what was sent stands). On any other
+ * course, as it always was: no range line, the count against the range ("241
+ * words · 250 to 350"), and an answer over its most cannot be sent.
  *
  * WHEN AND HOW LATE, beside the answer, against the session they are due at
  * (`due`): before it the time alone; once it has started, "before the
@@ -349,6 +353,8 @@ function AnswerForm({
   const sessionStarted = due.at !== null && now.getTime() >= due.at.getTime();
   // Something to send: words never sent, or changed since the last send.
   const unsent = words > 0 && (!sent || changedSinceSent || pending);
+  // Sent, and not changed since: a change is a new send, held to the rule as it is now.
+  const sentAsItStands = sent && !changedSinceSent && !pending;
   const showSend = canWrite && unsent;
 
   const send = async () => {
@@ -459,7 +465,10 @@ function AnswerForm({
       )}
       <div className={own.countRow}>
         {status}
-        {rule === "intake" ? (
+        {rule === "intake" && sentAsItStands ? (
+          // Sent, with no change since: it keeps the rule it was sent against, so its count alone, whatever the range is now.
+          <p className={own.count}>{plainCountWords(words)}</p>
+        ) : rule === "intake" ? (
           <p className={stand.kind === "over" ? own.countAmber : own.count}>{wordCountAgainstWords(words, block.words)}</p>
         ) : (
           <p className={stopped ? own.countOver : own.count}>{wordCountWords(words, block.words)}</p>

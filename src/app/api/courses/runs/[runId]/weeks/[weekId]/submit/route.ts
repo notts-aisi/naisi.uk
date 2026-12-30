@@ -36,7 +36,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * answer's own Send would: `firstSentAt` (with `submittedAt`) the first time,
  * `sentAt` every time, each logged as a send. An answer its words stop by the
  * course's rule (`weekBlocks/wordRule.ts`: under its fewest on an intake's
- * course, over its most on any other) stops it, and nothing is written. It
+ * course, over its most on any other) stops it, and nothing is written. On
+ * an intake's course only an answer it is about to send is held: one sent and
+ * not changed since keeps the rule it was sent against, even where a fewest
+ * has risen since. On any other course every answer is held, as always. It
  * CLOSES NOTHING: the week takes work until the programme closes, which alone
  * refuses it.
  *
@@ -139,20 +142,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       // Only a closed programme refuses.
       assertWeekTakesWork(standing.state);
       const record = standing.record;
-      // The written answers as they stand: an answer its words stop, by the course's rule, stops Submit.
+      // The written answers as they stand: an answer its words stop, by the course's rule, stops Submit. On a
+      // combined form's course every answer is held, as it always was; on an intake's, only the answers this
+      // Submit is about to send: one sent and not changed since keeps the rule it was sent against.
       const toSend: Array<{ index: number; first: boolean }> = [];
       answers.forEach((answer, index) => {
         const snap = rows[index];
         const data = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;
         if (!data || isReflectionResponse(data) || !isWordCountedAnswer(data) || data.uid !== actor.uid) return;
         const written = readWrittenAnswer(data);
-        const stand = wordsAgainst(written.words, answer.words);
-        if ((stand.kind === "under" || stand.kind === "over") && stopsSending(stand, rule)) {
-          throw new SubmitRefusal(stoppedSendWords(stand), 409);
-        }
         const last = lastSentAt(answerPiece(written));
         const unsent = last === null || (written.savedAt !== null && written.savedAt.getTime() > last.getTime());
-        if (written.words > 0 && unsent) toSend.push({ index, first: !written.firstSentAt });
+        const sends = written.words > 0 && unsent;
+        const stand = wordsAgainst(written.words, answer.words);
+        if ((rule === "combined" || sends) && (stand.kind === "under" || stand.kind === "over") && stopsSending(stand, rule)) {
+          throw new SubmitRefusal(stoppedSendWords(stand), 409);
+        }
+        if (sends) toSend.push({ index, first: !written.firstSentAt });
       });
 
       const at = FieldValue.serverTimestamp();
