@@ -154,7 +154,7 @@ describe("1. the six answers, what counts as set, and the order check", () => {
   });
 
   test("a move's preview says the notes on the lines go with them on an intake's register alone; a clear's, and an older register's, say they stay", () => {
-    const base = { weekNumber: 1, occurrence: 1, dateKey: "2027-03-02", moves: 2, clears: 2, to: { weekNumber: 2, occurrence: 1, dateKey: "2027-03-09" } };
+    const base = { weekNumber: 1, occurrence: 1, dateKey: "2031-05-06", moves: 2, clears: 2, to: { weekNumber: 2, occurrence: 1, dateKey: "2031-05-13" } };
     const staysOf = (preview) => pageWords.columnPreviewLines(preview, "A group").find((each) => each.label === "Stays").text;
     const older = "What people said in advance, and any notes on the register, stay with this week.";
     assert.equal(staysOf({ ...base, kind: "move", stays: { checkIn: false, reports: 0, notesWith: "w01" } }), older);
@@ -670,7 +670,7 @@ describe("8. what the register's page asks of the route", () => {
 
 describe("10b. the notes' reader asked per session, in the extras themselves", () => {
   test("a reader of one session's notes of two is sent that session's notes and who reads them, and nothing of the other's", () => {
-    const at1 = new Date("2027-03-02T18:30:00Z");
+    const at1 = new Date("2031-05-06T18:30:00Z");
     const register = (sessionKey, text) =>
       normalizeCourseAttendance(`x__${sessionKey}`, { shape: 2, records: { p: "present" }, lineNotes: { p: { text, byUid: "f", at: at1 } } });
     const registers = new Map([
