@@ -1311,7 +1311,8 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     await step(STEPS.editor[16], async () => {
       // Stands by what it sets up: it keeps week 2 of the journey's run as it finds it and empties it, makes an earlier
       // term of the same course holding week 2 written as blocks, fills from it on a page of its own (whatever is typed
-      // on the journey's page is left alone), and puts week 2 back as it found it at the end, whatever happened.
+      // on the journey's page is left alone), and at the end, whatever happened, puts week 2 back as it found it and
+      // empties the earlier term's week 2, so a term holding nothing is no longer offered to a step after it.
       const db = seedDb();
       const found = (await db.doc(OTHER_WEEK_PATH).get()).data();
       const own = await page.context().newPage();
@@ -1367,6 +1368,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       } finally {
         await own.close();
         await db.doc(OTHER_WEEK_PATH).set(found ?? emptyWeek(2));
+        await db.doc(`${EARLIER_RUN_PATH}/weeks/w02`).set(emptyWeek(2));
       }
     });
 
