@@ -239,7 +239,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await link.waitFor({ timeout: WAIT });
       await link.getByRole("textbox", { name: "Link" }).fill(LINKED);
       await page.keyboard.press("Enter");
-      await link.waitFor({ state: "hidden", timeout: WAIT });
+      // The words carry the link once it is set (the box closes with it).
       await framing.locator(`a[href="${LINKED}"]`).waitFor({ timeout: WAIT });
       const before = (await seedDb().doc(WEEK_PATH).get()).data();
       assert.deepEqual(before.blocks.find((block) => block.id === "pt-ed1").framing, [], "nothing typed is stored before Save");

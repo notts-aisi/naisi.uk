@@ -8,9 +8,9 @@
  * read the same ones.
  */
 
-/** "1,950", as the site writes a number. */
+/** "1,950": a whole number with a comma between each three figures, as the site writes one. */
 function counted(n: number): string {
-  return n.toLocaleString("en-GB");
+  return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
 export const TOOLBAR_WORDS = {

@@ -34,7 +34,7 @@
  *
  * What it cannot see: a name built at run time (`"get" + "HTML"`).
  */
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -47,6 +47,10 @@ import { sectionedWeekBlocks, syntheticGuideMarkdown, syntheticWeekBlocks } from
 import { weekBlocksFor } from "./lib/packsAndCasesWorld.mjs";
 import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 import { weekSixBlocks } from "./lib/weekSixWorld.mjs";
+import { NOW } from "./lib/hubAttendanceWorld.mjs";
+
+// The fixtures come from worlds on fixed days; nothing here reads the clock, but it is pinned as every such suite's is.
+mock.timers.enable({ apis: ["Date"], now: NOW });
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src");
