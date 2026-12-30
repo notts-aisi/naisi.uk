@@ -78,6 +78,12 @@ const ALLOWED = [
     reason: "The editor's own line while what is typed differs from the week as stored; it goes when the title is typed back to the stored one, which writes nothing, so there is no write for it to end before.",
   },
   {
+    file: "tests/e2e-emulators/editor.spec.mjs",
+    wait: "firstPasted",
+    count: 1,
+    reason: "The words of a text a paste made, named by the heading the paste gave it: it goes only when Undo puts the week back as it was before the paste, which happens in the page and writes nothing, so there is no write for it to end before (the step then reads that the week stored is unchanged).",
+  },
+  {
     file: "tests/e2e-emulators/waiting.spec.mjs",
     wait: "admin.getByText(BLOCK_HEADING)",
     count: 2,

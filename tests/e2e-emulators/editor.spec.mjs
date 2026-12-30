@@ -26,7 +26,10 @@
  * the week drawn as a participant sees it in a modal view that Tab and
  * Shift+Tab never leave for the editor, closes it with Escape and then with
  * Back to editing (the focus back on the press each time), finds the typing
- * still there and nothing saved, and types the title back. Last, a step that stands alone (a week and a
+ * still there and nothing saved, and types the title back. On a week and a page of its own (the week put back as it found
+ * it), the lead pastes a Google Doc's words holding two headings into a text, reads the line that says what was
+ * kept and left out, sees each heading made a text of its own, presses Undo and finds the week as it was and
+ * nothing stored, pastes again and saves, and finds the texts stored as a week's own words. Last, a step that stands alone (a week and a
  * page of its own, the week put back as it found it): Mark as ready off while
  * the week lacks minutes, then, with its minutes written on the stored week
  * and the page read again, the week marked ready, which publishes it.
@@ -38,6 +41,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { INTAKE, RUN, TERM } from "../../scripts/e2e/emulators/people.mjs";
 import { seedDb } from "../../scripts/e2e/emulators/seed.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
@@ -76,6 +80,13 @@ const NOTE = "Skim the second half";
 const MOVED_ROUND = "Two short readings, one taken out";
 const TASK_TITLE = "A made-up line to write";
 const ANSWER_PROMPT = "Say why a made-up check could fail";
+
+/** The Google Doc's clipboard, as the paste step pastes it: made by hand, with made-up words. */
+const GOOGLE_DOC = readFileSync(new URL("../fixtures/paste/google-docs.html", import.meta.url), "utf8");
+/** The heading of the text the paste step pastes into, which names its words. */
+const PASTE_INTO = "A text to paste into";
+/** The line under the words after that paste. */
+const PASTED_LINE = "Pasted from a Google Doc. Kept: 2 headings, each as a text of its own; 1 list; 3 links. Left out: 1 picture.";
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -154,6 +165,27 @@ function wordsWeek() {
     ],
   };
 }
+
+/** A week of a text with a heading and a section after it: the paste step's own week. */
+function pasteWeek() {
+  return {
+    ...weekOne(),
+    title: "A made-up week to paste into",
+    blocks: [
+      { id: "tx-ps1", type: "text", role: "section", heading: PASTE_INTO, time: "", body: [p("Words already here.")] },
+      { id: "pt-ps1", type: "part", title: "One short reading", time: "", framing: [], blocks: [source("src-ps1", "A made-up piece to read", "https://example.com/paste")] },
+    ],
+  };
+}
+
+/** A paste of some HTML into a field, as the browser hands one to the page: a clipboard holding the HTML and its words. */
+const pasteHtml = (field, html) =>
+  field.evaluate((el, given) => {
+    const data = new DataTransfer();
+    data.setData("text/html", given);
+    data.setData("text/plain", "Words copied from a document");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, html);
 
 const sectionTitle = (page) => page.getByRole("textbox", { name: "Section 1’s title" });
 
@@ -506,6 +538,76 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[10], async () => {
+      // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      try {
+        await seedDb().doc(WEEK_PATH).set(pasteWeek());
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        await opened;
+        const seeded = (await seedDb().doc(WEEK_PATH).get()).data();
+        // The text's words, named by its heading: the cursor on a new line after the words already there.
+        const words = own.getByRole("textbox", { name: PASTE_INTO, exact: true });
+        await words.waitFor({ timeout: WAIT });
+        await words.click();
+        await own.keyboard.press("ControlOrMeta+End");
+        await own.keyboard.press("Enter");
+        const firstPasted = own.getByRole("textbox", { name: "A first heading", exact: true });
+        const secondPasted = own.getByRole("textbox", { name: "A second heading", exact: true });
+        const said = own.getByRole("status").filter({ hasText: PASTED_LINE });
+        // Each heading a text of its own straight after this one, and one calm line under the words with Undo.
+        await pasteHtml(words, GOOGLE_DOC);
+        await said.getByText(PASTED_LINE, { exact: true }).waitFor({ timeout: WAIT });
+        await firstPasted.waitFor({ timeout: WAIT });
+        await secondPasted.waitFor({ timeout: WAIT });
+        assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), seeded, "nothing pasted is stored before Save");
+        // Undo: the week as it was before the paste, in the page only.
+        await said.getByRole("button", { name: "Undo", exact: true }).click();
+        await firstPasted.waitFor({ state: "detached", timeout: WAIT });
+        assert.equal(await secondPasted.count(), 0, "both texts the paste made are gone");
+        assert.equal((await words.innerText()).trim(), "Words already here.", "the words pasted into the text are taken back");
+        assert.deepEqual((await seedDb().doc(WEEK_PATH).get()).data(), seeded, "Undo stores nothing");
+        // A second paste makes them again, and Save stores them as a week's own words.
+        await words.click();
+        await own.keyboard.press("ControlOrMeta+End");
+        await pasteHtml(words, GOOGLE_DOC);
+        await said.getByText(PASTED_LINE, { exact: true }).waitFor({ timeout: WAIT });
+        await secondPasted.waitFor({ timeout: WAIT });
+        await own.getByRole("button", { name: "Save", exact: true }).click();
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await seedDb().doc(WEEK_PATH).get()).data().blocks;
+        assert.deepEqual(
+          stored.map((block) => [block.type, block.type === "text" ? block.heading : block.title]),
+          [
+            ["text", PASTE_INTO],
+            ["text", "A first heading"],
+            ["text", "A second heading"],
+            ["part", "One short reading"],
+          ],
+          "each heading stored as a text of its own, straight after the text pasted into",
+        );
+        assert.deepEqual(stored[0].body, [
+          p("Words already here."),
+          {
+            type: "p",
+            runs: [run("Some opening words, with "), { text: "one bold phrase", bold: true }, run(" and "), { text: "a first link", href: "https://example.org/first" }, run(".")],
+          },
+        ]);
+        assert.deepEqual(
+          stored[1].body.map((block) => block.type),
+          ["p", "ul"],
+          "the words and the list under the first heading",
+        );
+        assert.equal(new Set(stored.map((block) => block.id)).size, 4, "each text with an id of its own");
+        assert.ok(!JSON.stringify(stored).includes("<"), "nothing pasted is stored as markup");
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
+      }
+    });
+
+    await step(STEPS.editor[11], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.
