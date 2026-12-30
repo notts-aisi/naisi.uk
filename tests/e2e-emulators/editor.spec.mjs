@@ -12,6 +12,9 @@
  * Then it types a section's opening words, makes one of them bold and a
  * link from the text toolbar, saves, and finds them stored as a week's own
  * words.
+ * Then it adds a section from the rail, titles it, moves it up with its
+ * menu, takes a reading out with its block's menu, and saves: the week holds
+ * them so.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -44,6 +47,7 @@ const RETITLED = "Two short readings, slowly";
 const TYPED_AGAIN = "Two short readings, then a third";
 const SECOND_QUESTION = "What would you check first?";
 const LINKED = "https://example.org/both";
+const ADDED = "A section added on the page";
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -260,6 +264,31 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       await again.waitFor({ timeout: WAIT });
       await again.locator("strong", { hasText: "both" }).waitFor({ timeout: WAIT });
       assert.equal(await again.locator(`a[href="${LINKED}"]`).count(), 1);
+    });
+
+    await step(STEPS.editor[7], async () => {
+      // The title typed in the step above is still on the page, not saved: this Save stores it too.
+      await page.getByRole("button", { name: "Add a section", exact: true }).click();
+      const added = page.getByRole("textbox", { name: "Section 3’s title" });
+      await added.waitFor({ timeout: WAIT });
+      await added.fill(ADDED);
+      // The new section is chosen, so its menu is the one shown.
+      await page.getByRole("button", { name: "More for this section", exact: true }).click();
+      await page.getByRole("button", { name: "Move up", exact: true }).click();
+      assert.equal(await page.getByRole("textbox", { name: "Section 2’s title" }).inputValue(), ADDED, "moved up among the sections");
+      // A reading is chosen from the keyboard, by the press its frame holds (a click on the card could land on its link); its menu takes it out.
+      await page.getByRole("button", { name: "Choose Reading: A second made-up piece", exact: true }).press("Enter");
+      await page.getByRole("button", { name: "More for this block", exact: true }).click();
+      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await page.getByRole("group", { name: "Reading: A second made-up piece", exact: true }).waitFor({ state: "detached", timeout: WAIT });
+      const before = (await seedDb().doc(WEEK_PATH).get()).data();
+      assert.equal(before.blocks.filter((block) => block.type === "part").length, 2, "nothing is stored before Save");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+      const stored = (await seedDb().doc(WEEK_PATH).get()).data();
+      const parts = stored.blocks.filter((block) => block.type === "part");
+      assert.deepEqual(parts.map((part) => part.title), [TYPED_AGAIN, ADDED, "Think it over"]);
+      assert.deepEqual(parts[0].blocks.map((block) => block.id), ["src-ed1"], "the reading taken out is not in the week");
     });
   } finally {
     recorder.writeMarker();
