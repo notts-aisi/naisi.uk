@@ -17,7 +17,8 @@
  * kind (the history's types and readers, the editor's history rows, the one
  * save), and reads with the compiler's own parser every place it asks a kind:
  * a comparison of `kind` (or `something.kind`) with a kind's word, a `case`
- * of a switch on one, and a list of two or more kinds. Each such file is in
+ * of a switch on one, a list of two or more kinds, and an object two or more
+ * of whose keys are kinds' words (a map read by a kind). Each such file is in
  * `READERS` with what it asks, both ways. A reader that names `editor` and not
  * `copied`, or `copied` and not `editor`, fails. A file it cannot parse fails
  * too, rather than being skipped.
@@ -72,6 +73,8 @@ const KINDS = saveKinds();
 /** Whether an expression is `kind` or `something.kind`. */
 const isKind = (node) => (ts.isIdentifier(node) && node.text === "kind") || (ts.isPropertyAccessExpression(node) && node.name.text === "kind");
 const kindWord = (node) => (ts.isStringLiteralLike(node) && KINDS.includes(node.text) ? node.text : null);
+/** A property's key, written bare or quoted, when it is a kind's word. */
+const keyWord = (name) => ((ts.isIdentifier(name) || ts.isStringLiteral(name)) && KINDS.includes(name.text) ? name.text : null);
 
 /** Every kind a source asks, by the parser: comparisons, cases and lists. Null when it names none. */
 export function kindsAsked(text, name = "file.ts") {
@@ -95,6 +98,11 @@ export function kindsAsked(text, name = "file.ts") {
     if (ts.isArrayLiteralExpression(node)) {
       const words = node.elements.map(kindWord);
       if (words.length >= 2 && words.every(Boolean)) for (const word of words) named.add(word);
+    }
+    // An object keyed by kinds (`{ editor: "…", paste: "…" }[save.kind]`): two or more of its keys a kind's word.
+    if (ts.isObjectLiteralExpression(node)) {
+      const words = node.properties.map((property) => (property.name ? keyWord(property.name) : null)).filter(Boolean);
+      if (words.length >= 2) for (const word of words) named.add(word);
     }
     ts.forEachChild(node, visit);
   };
@@ -136,12 +144,16 @@ describe("every reader of a week's save kind reads `copied` as it reads `editor`
       'export function letter(kind: string) { switch (kind) { case "editor": return "a"; case "paste": return "b"; } return "c"; }',
       'export const WHOLE = ["paste", "restore", "editor"];',
       'export const own = (row: HistoryRow) => "copied" !== row.kind;',
+      'export const letter = (save: WeekSaveDoc) => ({ editor: "the whole week", paste: "a paste" })[save.kind];',
+      'export const LINES: Record<WeekSaveKind, string> = { "found": "a", "edit": "b", "copied": "c" };',
     ]) {
       const named = kindsAsked(source);
       assert.ok(named && unpaired(named), source);
     }
     // And one that names both, or neither, passes.
     assert.equal(unpaired(kindsAsked('export const WHOLE = ["editor", "copied"];')), false);
+    assert.equal(unpaired(kindsAsked('export const LINES = { editor: "a", copied: "a", paste: "b" };')), false);
     assert.equal(kindsAsked('export const kind = "editor";'), null, "a write of a kind asks nothing");
+    assert.equal(kindsAsked('export const one = { editor: true, other: 1 };'), null, "one key a kind's word is not an object keyed by kinds");
   });
 });
