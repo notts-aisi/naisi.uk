@@ -50,7 +50,9 @@ export function yourCardWords(title: string): string {
  */
 function readersWords(facilitatorFirstNames: readonly string[], leadFirstName: LeadNames): string {
   const people = facilitatorFirstNames.length > 0 ? [...facilitatorFirstNames] : ["Your facilitators"];
-  for (const lead of leadNamesOf(leadFirstName)) if (!people.includes(lead)) people.push(lead);
+  // A lead who is also one of these facilitators is named once; every other lead is named, two who share a first name both.
+  const facilitators = new Set(people);
+  for (const lead of leadNamesOf(leadFirstName)) if (!facilitators.has(lead)) people.push(lead);
   return `${people.join(", ")} and admins`;
 }
 

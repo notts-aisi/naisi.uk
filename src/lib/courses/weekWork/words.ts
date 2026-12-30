@@ -411,9 +411,11 @@ export function staffChangedSinceSentWords(firstName: string): string {
  * admins.
  */
 export function answerReadersWords(readers: Readers, leadName: LeadNames): string {
+  // A lead who is also one of the facilitators named is named once, as the reflections' line does.
+  const facilitators = readers.kind === "facilitators" ? [...readers.names, ...(readers.alsoRead ?? []).filter((name) => !readers.names.includes(name))] : [];
   const names =
     readers.kind === "facilitators"
-      ? [...readers.names, ...(readers.alsoRead ?? []).filter((name) => !readers.names.includes(name)), ...leadNamesOf(leadName), "admins"]
+      ? [...facilitators, ...leadNamesOf(leadName).filter((name) => !facilitators.includes(name)), "admins"]
       : [...leadNamesOf(readers.leadName), "admins"];
   return `Once you send it, or once your session has started, ${namesAnd(names)} can read your written answer.`;
 }

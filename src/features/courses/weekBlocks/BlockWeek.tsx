@@ -535,16 +535,18 @@ export default function BlockWeek({
       : fillInReadersWords(facilitatorNames, leadFirstName, title);
   // Who reads a task's link and answer, and a link box's link: the group's own facilitators, the lead and
   // admins (a facilitator's own, the lead and admins alone). Never a group visited for one week.
+  // A lead who is also one of the group's facilitators is named once, as the reflections' line does.
+  const leadsBeyondFacilitators = leadNamesOf(leadFirstName).filter((name) => !groupFacilitatorNames.includes(name));
   const handInOpenFor = ownWorkIsTheLeads
     ? [...leadNamesOf(leadFirstName), "the admins"]
-    : [...groupFacilitatorNames, ...leadNamesOf(leadFirstName), "the admins"];
+    : [...groupFacilitatorNames, ...leadsBeyondFacilitators, "the admins"];
   const handInReaders = ownWorkIsTheLeads
     ? facilitatorTaskReadersWords(leadFirstName)
-    : taskReadersWords([...groupFacilitatorNames, ...leadNamesOf(leadFirstName)]);
+    : taskReadersWords([...groupFacilitatorNames, ...leadsBeyondFacilitators]);
   // The same, under a piece drawn read only (`readOnlyPieces`): without "You can change it later.".
   const handInReadersFixed = ownWorkIsTheLeads
     ? facilitatorTaskReadersWords(leadFirstName, false)
-    : taskReadersWords([...groupFacilitatorNames, ...leadNamesOf(leadFirstName)], false);
+    : taskReadersWords([...groupFacilitatorNames, ...leadsBeyondFacilitators], false);
   /** "Draft" for a part or a task whose fill-in boxes are started and not done; null otherwise. */
   const draftOf = (needs: TaskNeeds, done: boolean): string | null => {
     if (!participant || done || needs.fillInIds.length === 0) return null;
