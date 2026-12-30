@@ -5574,6 +5574,9 @@ describe("the course hub passage", () => {
         ["src/lib/firestore/courseDeletion.ts", "destroying the run deletes its reports with the rest of its course record"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
         ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
+        // ADDED: facilitators' notes about people, kept on a course's report in two parts. Read by the course's lead
+        // and admins (the list across courses by admins alone), never the person or their group.
+        ["src/lib/courses/facilitatorNotes/reader.ts", "the one reader of facilitators' notes about people, for the course's lead and admins, each read behind its own gate"],
       ]),
       "addressing session reports",
       "Session reports are kept while the account exists, taken out with the person's account and deleted with the run. " +

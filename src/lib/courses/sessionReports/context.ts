@@ -154,6 +154,17 @@ export async function gateCoveringReportWriter(
   };
 }
 
+/**
+ * WHETHER THIS WRITER MAY NOTE PEOPLE, asked by the report route before it
+ * stores any note about a person ("Anybody to mention?") and by the notes'
+ * reader before it reads a writer's own back: the one predicate, so a writer
+ * who takes a session without the facilitator's standing is answered here
+ * once. Today it is every writer the report's gate admits.
+ */
+export function writesNotesAboutPeople(gated: ReportWriter): boolean {
+  return gated.ok;
+}
+
 /** The group's sessions, as its register's columns resolve them. */
 export function sessionsOf(run: CourseRunDoc, group: CourseGroupDoc): ResolvedSession[] {
   return resolveSessions(run, group);

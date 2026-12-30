@@ -63,9 +63,11 @@ import { COURSE_PAIRS_COLLECTION } from "./coursePairs";
 import { COURSE_REQUESTS_COLLECTION } from "./courseRequests";
 import {
   COURSE_SESSION_REPORTS_COLLECTION,
+  TWO_PART_REPORT,
   aboutUidsOf,
   answersWithout,
   normalizeReportAnswers,
+  reportPatchWithout,
 } from "./courseSessionReports";
 import { PLACEMENT_NOTES_COLLECTION } from "@/lib/courses/placementNotes/model";
 import { MEMBER_NOTES_COLLECTION, noteSourcesOf, sourcesWithout } from "@/lib/memberNotes/model";
@@ -1574,6 +1576,12 @@ export async function deleteCoursePredictions(db: Firestore, uid: string): Promi
  * account loses them from `coveringFor` and stays. Names typed into a
  * report's own words cannot be found, and stay. One transaction per report;
  * counted once per document.
+ *
+ * On a report in two parts the person's mention comes out, and so do their
+ * lines in staff's two maps (`spokenTo`, `committeeSettled`), whose keys
+ * `aboutUids` holds; `forCommittee` is worked out again. The staff named
+ * inside those lines, and in `followUp`, stay as ids
+ * (`reportPatchWithout`).
  */
 export async function clearSessionReports(db: Firestore, uid: string): Promise<number> {
   const rows = db.collection(COURSE_SESSION_REPORTS_COLLECTION);
@@ -1583,7 +1591,12 @@ export async function clearSessionReports(db: Firestore, uid: string): Promise<n
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(doc.ref);
       if (!snap.exists) return;
-      const answers = answersWithout(normalizeReportAnswers((snap.data() ?? {}).answers), uid);
+      const data = (snap.data() ?? {}) as Record<string, unknown>;
+      if (data.kind === TWO_PART_REPORT) {
+        tx.update(doc.ref, reportPatchWithout(data, uid));
+        return;
+      }
+      const answers = answersWithout(normalizeReportAnswers(data.answers), uid);
       tx.update(doc.ref, { answers, aboutUids: aboutUidsOf(answers) });
     });
     touched.add(doc.id);
@@ -1594,6 +1607,11 @@ export async function clearSessionReports(db: Firestore, uid: string): Promise<n
       const snap = await tx.get(doc.ref);
       if (!snap.exists) return;
       const data = (snap.data() ?? {}) as Record<string, unknown>;
+      if (data.kind === TWO_PART_REPORT) {
+        tx.create(rows.doc(), { ...data, writerUid: null, ...reportPatchWithout(data, uid) });
+        tx.delete(doc.ref);
+        return;
+      }
       const answers = answersWithout(normalizeReportAnswers(data.answers), uid);
       tx.create(rows.doc(), { ...data, writerUid: null, answers, aboutUids: aboutUidsOf(answers) });
       tx.delete(doc.ref);

@@ -1,0 +1,199 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import { programmeLedBy } from "@/lib/courses/programmeLead";
+import { writesNotesAboutPeople, type ReportWriter } from "@/lib/courses/sessionReports/context";
+import { getAdminDb } from "@/lib/firebase/admin";
+import type { SessionUser } from "@/lib/firebase/session";
+import {
+  COURSE_SESSION_REPORTS_COLLECTION,
+  normalizeSessionReport,
+  type CourseSessionReportDoc,
+} from "@/lib/firestore/courseSessionReports";
+import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
+import {
+  noteRowsOf,
+  noteViewFor,
+  openSuggestionsIn,
+  ownEarlierIn,
+  secondNotesIn,
+  type EarlierNote,
+  type NoteReaderKind,
+  type NoteRow,
+  type NoteView,
+  type SecondNote,
+} from "./model";
+
+/**
+ * THE ONE READER OF FACILITATORS' NOTES ABOUT PEOPLE, on the server. Every
+ * page that shows a facilitator's notes about somebody reads them here, and
+ * nowhere else reads `mentions`, `spokenTo`, `committeeSettled` or
+ * `forCommittee` off a report (`tests/facilitator-notes.test.mjs` walks the
+ * tree for both).
+ *
+ * EACH FUNCTION TAKES A READER MINTED BY ITS OWN GATE, here, and refuses
+ * anything else, so a caller cannot ask before deciding who is reading:
+ *
+ *  - `forLeadOrAdmin(db, user, runId)`: an admin, or the lead of the
+ *    programme or intake that names the run (`programmeLedBy`, held to the bar
+ *    a lead is appointed behind). One course's notes: `notesAbout` and
+ *    `secondNotesOn`, each held to the run the reader was minted for.
+ *  - `forAdmin(user)`: an admin alone. The list across every course
+ *    (`suggestedForCommittee`).
+ *  - `forReportWriter(db, uid, gated, session)`: the writer of a report, as
+ *    the report's own gate admitted them, who may write notes about people
+ *    (`writesNotesAboutPeople`). Their own earlier notes alone
+ *    (`ownEarlierNotes`).
+ *
+ * The person a note is about, and their group, are never a reader. Only sent
+ * reports are read. Every read is one equality on one field, so none needs a
+ * declared index. Names follow the names rule for the reader
+ * (`nameForViewer`). Nothing here writes, and nothing is emailed.
+ */
+
+export type NotesReader = {
+  readonly kind: NoteReaderKind;
+  readonly runId: string;
+  readonly uid: string;
+  readonly viewer: NameViewer;
+  readonly db: Firestore;
+};
+
+export type NotesAdminReader = { readonly kind: "admin"; readonly uid: string; readonly viewer: NameViewer; readonly db: Firestore };
+
+export type NotesWriter = {
+  readonly writerUid: string;
+  readonly runId: string;
+  readonly session: { sessionKey: string; weekNumber: number; occurrence: number };
+  readonly db: Firestore;
+};
+
+const MINTED = new WeakSet<object>();
+
+function mint<T extends object>(reader: T): T {
+  const frozen = Object.freeze(reader);
+  MINTED.add(frozen);
+  return frozen;
+}
+
+function held(reader: object): void {
+  if (!MINTED.has(reader)) throw new Error("A reader of facilitators' notes must come from this module's own gate.");
+}
+
+/** An admin, or the lead of the programme or intake that names the run; null for anybody else. */
+export async function forLeadOrAdmin(db: Firestore, user: SessionUser | null, runId: string): Promise<NotesReader | null> {
+  if (!user || !runId) return null;
+  if (user.role === "admin") return mint({ kind: "admin", runId, uid: user.uid, viewer: user, db });
+  if (await programmeLedBy(db, user, runId)) return mint({ kind: "lead", runId, uid: user.uid, viewer: user, db });
+  return null;
+}
+
+/** An admin alone, for the list across every course; null for anybody else. */
+export function forAdmin(user: SessionUser | null, db: Firestore | null | undefined = getAdminDb()): NotesAdminReader | null {
+  if (!user || user.role !== "admin" || !db) return null;
+  return mint({ kind: "admin", uid: user.uid, viewer: user, db });
+}
+
+/** The writer of one session's report, as its gate admitted them, while they may write notes about people. */
+export function forReportWriter(
+  db: Firestore,
+  writerUid: string,
+  gated: ReportWriter,
+  session: { sessionKey: string; weekNumber: number; occurrence: number },
+): NotesWriter | null {
+  if (!gated.ok || !writerUid || !writesNotesAboutPeople(gated)) return null;
+  return mint({ writerUid, runId: gated.run.id, session: { ...session }, db });
+}
+
+/** Every sent report on one run, normalised and held to the run. */
+async function sentReportsOfRun(db: Firestore, runId: string): Promise<CourseSessionReportDoc[]> {
+  const snap = await db.collection(COURSE_SESSION_REPORTS_COLLECTION).where("runId", "==", runId).get();
+  return snap.docs
+    .map((doc) => normalizeSessionReport(doc.id, doc.data() ?? {}))
+    .filter((report): report is CourseSessionReportDoc => report !== null && report.runId === runId && !report.unsent);
+}
+
+/** The names of these accounts as `viewer` is shown them, by uid. */
+async function namesOf(db: Firestore, viewer: NameViewer, uids: Iterable<string>): Promise<Map<string, string>> {
+  const wanted = [...new Set(uids)].filter((uid) => uid && !uid.includes("/"));
+  const names = new Map<string, string>();
+  if (wanted.length === 0) return names;
+  for (const snap of await db.getAll(...wanted.map((uid) => db.collection("users").doc(uid)))) {
+    names.set(snap.id, nameForViewer(viewer, accountNamesOf(snap.exists ? (snap.data() ?? {}) : {}), "NAISI member"));
+  }
+  return names;
+}
+
+/** What a writer is called beside a note: their name, or "" once their account is deleted. */
+export type NamedNoteView = NoteView & { writerName: string };
+
+export type PersonNotes = { uid: string; name: string; notes: NamedNoteView[]; second: SecondNote | null };
+
+/** EVERY NOTE ABOUT ONE PERSON ON ONE COURSE, oldest session first, for the course's lead or an admin. */
+export async function notesAbout(reader: NotesReader, runId: string, uid: string): Promise<PersonNotes> {
+  held(reader);
+  if (runId !== reader.runId) return { uid, name: "", notes: [], second: null };
+  const reports = await sentReportsOfRun(reader.db, runId);
+  const byId = new Map(reports.map((report) => [report.id, report]));
+  const rows = noteRowsOf(reports, uid);
+  const names = await namesOf(reader.db, reader.viewer, [uid, ...rows.flatMap((row) => (row.writerUid ? [row.writerUid] : []))]);
+  return {
+    uid,
+    name: names.get(uid) ?? "NAISI member",
+    notes: rows.map((row) => ({
+      ...noteViewFor(reader.kind, row, byId.get(row.reportId) ?? { spokenTo: {}, committeeSettled: {} }),
+      writerName: row.writerUid ? (names.get(row.writerUid) ?? "") : "",
+    })),
+    second: secondNotesIn(reports).find((each) => each.uid === uid) ?? null,
+  };
+}
+
+/** EVERYBODY WITH A SECOND NOTE ON ONE COURSE, named, for the course's lead or an admin. */
+export async function secondNotesOn(reader: NotesReader, runId: string): Promise<Array<SecondNote & { name: string }>> {
+  held(reader);
+  if (runId !== reader.runId) return [];
+  const seconds = secondNotesIn(await sentReportsOfRun(reader.db, runId));
+  const names = await namesOf(reader.db, reader.viewer, seconds.map((each) => each.uid));
+  return seconds.map((each) => ({ ...each, name: names.get(each.uid) ?? "NAISI member" }));
+}
+
+/** One person suggested for the committee, across every course, with each suggestion and who wrote it. */
+export type CommitteeSuggestion = { uid: string; name: string; rows: Array<NoteRow & { writerName: string }> };
+
+/**
+ * EVERY OPEN SUGGESTION FOR THE COMMITTEE, across every course, by person,
+ * newest first: for an admin alone. One equality on `forCommittee`.
+ */
+export async function suggestedForCommittee(reader: NotesAdminReader): Promise<CommitteeSuggestion[]> {
+  held(reader);
+  if (reader.kind !== "admin") return [];
+  const snap = await reader.db.collection(COURSE_SESSION_REPORTS_COLLECTION).where("forCommittee", "==", true).get();
+  const reports = snap.docs
+    .map((doc) => normalizeSessionReport(doc.id, doc.data() ?? {}))
+    .filter((report): report is CourseSessionReportDoc => report !== null && !report.unsent);
+  const open = openSuggestionsIn(reports);
+  const names = await namesOf(reader.db, reader.viewer, [
+    ...open.map((each) => each.uid),
+    ...open.flatMap((each) => each.rows.flatMap((row) => (row.writerUid ? [row.writerUid] : []))),
+  ]);
+  return open.map((each) => ({
+    uid: each.uid,
+    name: names.get(each.uid) ?? "NAISI member",
+    rows: each.rows.map((row) => ({ ...row, writerName: row.writerUid ? (names.get(row.writerUid) ?? "") : "" })),
+  }));
+}
+
+/**
+ * THE WRITER'S OWN EARLIER "HADN’T DONE THE READING" NOTES about one person
+ * on this course, before the session they are writing about: from the
+ * reports they sent (one equality on `writerUid`), never another
+ * facilitator's.
+ */
+export async function ownEarlierNotes(writer: NotesWriter, runId: string, uid: string): Promise<EarlierNote[]> {
+  held(writer);
+  if (runId !== writer.runId) return [];
+  const snap = await writer.db.collection(COURSE_SESSION_REPORTS_COLLECTION).where("writerUid", "==", writer.writerUid).get();
+  const reports = snap.docs
+    .map((doc) => normalizeSessionReport(doc.id, doc.data() ?? {}))
+    .filter((report): report is CourseSessionReportDoc => report !== null && report.runId === runId && !report.unsent);
+  return ownEarlierIn(reports, { writerUid: writer.writerUid, uid, before: writer.session });
+}
