@@ -159,6 +159,8 @@ const ASKS_THE_LEAD_BAR = {
 const FINDS_THE_NAMING_PROGRAMME = {
   "lib/applications/handover/run.ts": "the writer that names a run refuses a run another programme already names",
   "lib/applications/handover/load.ts": "the panel's picker leaves out the runs another programme already names",
+  "lib/applications/intakes/placing/intakeRun.ts":
+    "when the terms cannot be read, whether a combined form names the run at all, so its weeks keep the rule they have always had",
 };
 
 describe("2. the lead of the programme that names a run is found in one module", () => {
