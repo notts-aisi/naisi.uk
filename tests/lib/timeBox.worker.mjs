@@ -7,9 +7,9 @@
  * Given a `tenth` as well (an input of the same shape, a tenth as long), it
  * first does the work on that twice, once to warm the reader (so compiling it
  * falls in neither window) and once to cost it, and then on the whole input.
- * The test holds how the cost grew from the one to the other
- * (`assertCostInStep` in `workCost.mjs`), which the speed of the core does
- * not change.
+ * The test holds how the cost grew from the one to the other, which the
+ * speed of the core does not change, and what the tenth alone cost
+ * (`assertCostInStep` in `workCost.mjs`).
  */
 import { parentPort, workerData } from "node:worker_threads";
 import { createLoader } from "./tsLoader.mjs";

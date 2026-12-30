@@ -47,10 +47,17 @@
  * every other about a hundred times, and one that backtracks far more, on any
  * core. So the work fails only when it is over the ceiling AND grew by more
  * than the multiple the test allows: a slow core makes both calls slower
- * together and does not change how the one grew from the other. What growth
- * cannot see is a cost that does not grow (the same extra time on the tenth
- * as on the whole); over the ceiling, that is held only by the time box's
- * limit, which all three calls share.
+ * together and does not change how the one grew from the other.
+ *
+ * A COST THAT DOES NOT GROW (the same extra time on the tenth as on the
+ * whole) looks like a slow core to growth alone, so over the ceiling the work
+ * also fails when the tenth ALONE cost more than half the ceiling. A cost
+ * that puts the whole over the ceiling without growing puts nearly as much on
+ * the tenth, while an honest reader's tenth is a small part of the ceiling:
+ * on the course page's cleaner a few milliseconds, at most about 80 on slow
+ * cores with the machine kept busy, against half of 1,000. That half is the
+ * one place a core's speed still counts: a core some six times slower again,
+ * kept as busy, would bring an honest tenth to it.
  */
 import assert from "node:assert/strict";
 
@@ -116,9 +123,9 @@ export function assertCostUnder(cost, boundMs, what) {
  * Hold what a piece of work cost to its ceiling, or, where it is over, to
  * how its cost grew: `cost` is what the time box handed back for work that
  * carried a `tenth`. It passes when the whole cost its own thread less than
- * `boundMs`, as `assertCostUnder` does, or when the whole cost no more than
- * `multiple` times the tenth. It fails only when both are untrue, and says
- * every number.
+ * `boundMs`, as `assertCostUnder` does. Over that, it fails when the whole
+ * cost more than `multiple` times the tenth, or when the tenth alone cost
+ * more than half of `boundMs`, and says every number.
  */
 export function assertCostInStep(cost, boundMs, multiple, what) {
   const measured = (value) => typeof value === "number" && Number.isFinite(value);
@@ -130,9 +137,13 @@ export function assertCostInStep(cost, boundMs, multiple, what) {
   const whole = Math.min(cost.cpu, cost.took);
   if (whole < boundMs) return;
   const tenth = Math.min(cost.tenth.cpu, cost.tenth.took);
+  const over = `${what}: ${Math.round(cost.cpu)} ms of CPU time (${CPU_TIME_OF}) and ${Math.round(cost.took)} ms on the clock, both over ${boundMs} ms`;
   assert.ok(
     whole <= multiple * tenth,
-    `${what}: ${Math.round(cost.cpu)} ms of CPU time (${CPU_TIME_OF}) and ${Math.round(cost.took)} ms on the clock, both over ${boundMs} ms, ` +
-      `and ${(whole / tenth).toFixed(1)} times what a tenth of the input cost (${tenth.toFixed(1)} ms), more than the ${multiple} allowed`,
+    `${over}, and ${(whole / tenth).toFixed(1)} times what a tenth of the input cost (${tenth.toFixed(1)} ms), more than the ${multiple} allowed`,
+  );
+  assert.ok(
+    tenth <= boundMs / 2,
+    `${over}, and a tenth of the input alone cost ${tenth.toFixed(1)} ms, more than half of ${boundMs} ms: a cost that does not grow with the input`,
   );
 }

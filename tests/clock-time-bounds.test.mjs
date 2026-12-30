@@ -21,7 +21,8 @@
  * cannot add a wait to it; a slower or shared core still multiplies it, so
  * where that could reach a ceiling, `assertCostInStep` also costs the work on
  * a tenth of its input and fails only when the work is over the ceiling AND
- * grew by more than a written multiple. A wait that must end at its limit is
+ * either grew by more than a written multiple or cost more than half the
+ * ceiling on the tenth alone. A wait that must end at its limit is
  * raced against a timer of the test's own, whose order a busy machine cannot
  * change.
  *
@@ -87,8 +88,8 @@ const FLOOR_MS = 50;
 /**
  * The most a test may let work grow from a tenth of its input to the whole.
  * A reader in step with its length grows about ten times (measured on the
- * course page's cleaner, warmed first: at most 16.9, on slow cores with the
- * machine kept busy); one that reads every character again from a fortieth
+ * course page's cleaner, warmed first: at most 22.2, with the machine kept
+ * busy); one that reads every character again from a fortieth
  * of the others grew 41 times and more. A multiple over this would let such
  * a reader through.
  */
@@ -108,9 +109,9 @@ const MEASUREMENTS = [
 const CEILINGS = [
   {
     file: HELPER,
-    count: 3,
+    count: 4,
     reason:
-      "The cost checks' own: the smaller of the CPU time and the clock under the ceiling (in each check), and the whole against the multiple of the tenth. Every other ceiling goes through these.",
+      "The cost checks' own: the smaller of the CPU time and the clock under the ceiling (in each check), the whole against the multiple of the tenth, and the tenth against half the ceiling. Every other ceiling goes through these.",
   },
   {
     file: "tests/course-deletion.test.mjs",
@@ -154,7 +155,8 @@ const UNRESOLVED = [
  * past it, so each is either far past what the work costs or decided by the
  * order timers are due in. The time box's two limits are wall clocks with no
  * way to tell a starved call from a hung one: a process held off its cores
- * for most of the limit reaches them.
+ * for most of the limit reaches them. They stop work and do not measure it,
+ * so no cost check reads them.
  */
 const LIMITS = [
   {
@@ -326,7 +328,7 @@ test("the helper counts the work and not the waiting, in milliseconds, fails onl
   assert.throws(() => assertCostUnder({ cpu: 1 }, 100, "a bare CPU reading"), /a bare CPU reading: the clock was not read/);
 });
 
-test("over its ceiling, work passes on its growth from a tenth to the whole, and fails only when it grew by more than the multiple", () => {
+test("over its ceiling, work passes on its growth from a tenth to the whole, and fails when it grew by more than the multiple or its tenth alone cost more than half the ceiling", () => {
   const tenth = (cpu, took = cpu) => ({ cpu, took });
   // Under the ceiling: passes whatever the tenth cost.
   assertCostInStep({ cpu: 900, took: 950, tenth: tenth(1) }, 1000, 30, "under the ceiling");
@@ -341,6 +343,16 @@ test("over its ceiling, work passes on its growth from a tenth to the whole, and
   );
   // The smaller of CPU time and clock, for the tenth as for the whole.
   assertCostInStep({ cpu: 3000, took: 3000, tenth: tenth(5000, 120) }, 1000, 30, "a tenth beside the engine's background work");
+  // Over it, with a cost that does not grow: the tenth alone cost more than half the ceiling.
+  assert.throws(
+    () => assertCostInStep({ cpu: 2600, took: 2700, tenth: tenth(2500) }, 1000, 30, "the same cost on any input"),
+    {
+      message: `the same cost on any input: 2600 ms of CPU time (${CPU_TIME_OF}) and 2700 ms on the clock, both over 1000 ms, and a tenth of the input alone cost 2500.0 ms, more than half of 1000 ms: a cost that does not grow with the input`,
+    },
+  );
+  // Half the ceiling exactly on the tenth still passes; the smaller of CPU time and clock decides it.
+  assertCostInStep({ cpu: 1200, took: 1300, tenth: tenth(500) }, 1000, 30, "a tenth at half the ceiling");
+  assert.throws(() => assertCostInStep({ cpu: 1200, took: 1300, tenth: tenth(501, 900) }, 1000, 30, "a tenth just over half"), /more than half of 1000 ms/);
   // Nothing costed cannot pass.
   assert.throws(() => assertCostInStep({ cpu: 3000, took: 3000 }, 1000, 30, "no tenth"), /no tenth: no tenth of the input was costed/);
   assert.throws(() => assertCostInStep({ took: 3000, tenth: tenth(1) }, 1000, 30, "no whole"), /no whole: the whole was not costed/);

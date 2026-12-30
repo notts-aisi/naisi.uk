@@ -278,12 +278,18 @@ describe("a block is read in time that grows with its length, and one longer or 
   // The families inside the bounds are also costed on a tenth of their
   // length, in the same worker, and a family over BOUND_MS (as on a core far
   // slower than this one) passes only if it grew by no more than this from
-  // the tenth to the whole. Measured on every family, the reader warmed
-  // first: at most 9.8 when quiet and at most 16.9 on slow cores with the
-  // machine kept busy, the most on families whose tenth costs under a
-  // millisecond. A reader made to read every character again from a
-  // fortieth of the others grew 41 to 82 times; one that backtracks grows far
-  // more, or never returns.
+  // the tenth to the whole and its tenth alone cost no more than half of
+  // BOUND_MS. Measured on every family, the reader warmed first: growth at
+  // most 9.8 when quiet and at most 22.2 with the machine kept busy, the
+  // most on families whose tenth costs under a millisecond. A
+  // reader made to read every character again from a fortieth of the others
+  // grew 41 to 82 times; one that backtracks grows far more, or never
+  // returns. A cost that does not grow at all (the same on the tenth as on
+  // the whole) is held by the half instead: a cost that puts the whole over
+  // BOUND_MS puts nearly as much on the tenth, while an honest family's
+  // tenth costs a few milliseconds, at most about 80 on slow cores with the
+  // machine kept busy, so a core some six times slower again would be needed
+  // before an honest tenth reached half of BOUND_MS.
   const IN_STEP = 25;
   // Sixty characters cost a millisecond or two of CPU time on the first call
   // in a fresh worker. The tag pattern below that backtracks spends about 40

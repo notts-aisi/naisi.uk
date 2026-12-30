@@ -583,8 +583,11 @@ The same shape, older:
   `assertCostUnder`, which fails only when both the CPU time and the clock
   are over the ceiling. Where a slower core could reach the ceiling, the
   time box also costs the work on a tenth of its input and
-  `assertCostInStep` fails only when the work is over the ceiling AND grew
-  from the tenth by more than a written multiple, which no core changes. The
+  `assertCostInStep` fails only when the work is over the ceiling AND
+  either grew from the tenth by more than a written multiple, which no core
+  changes, or cost more than half the ceiling on the tenth alone, which is a
+  cost that does not grow with the input (an honest reader's tenth is a
+  small part of its whole). The
   guard reads every unit test file with the compiler's parser, the clock
   under whatever name it was imported or taken out as, and lists both ways:
   where the clock's run is measured (the helper only), every comparison of a
