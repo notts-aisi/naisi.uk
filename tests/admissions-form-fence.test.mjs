@@ -7327,11 +7327,30 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/people/hubLoad.ts",
     {
-      doors: ["loadHubProgrammePeople"],
+      doors: ["loadHubProgrammePeople", "loadHubPeopleTab"],
       why:
         "the People tab's load for a term of either kind: a combined form through the tab's own loadProgrammePeople, " +
-        "an intake from the list of everybody on the course (loadEverybodyOnIntake), drawn in the tab's shape; hands " +
-        "on the rows, never the term",
+        "an intake from the list of everybody on the course (loadEverybodyOnIntake), drawn in the tab's shape and, for " +
+        "the redesigned list, as one row a person (loadHubPeopleTab); hands on the rows, the list and the list of " +
+        "everybody it was worked out from, never the term",
+    },
+  ],
+  [
+    "src/lib/applications/people/roleChoices.ts",
+    {
+      doors: ["loadRoleChoices"],
+      why:
+        "what giving a role needs on an intake person's page: who may, through Add somebody's readAddGate, and who leads " +
+        "and reviews the intake; hands on uids, the leads' names, the course's and term's names, never the term",
+    },
+  ],
+  [
+    "src/lib/courses/personPage/panelLoad.ts",
+    {
+      doors: ["loadPersonPanel"],
+      why:
+        "one person's panel on an intake, from what the People tab already read and, for somebody with a page, " +
+        "loadTeamPersonPage and its gate; hands on the panel's view, never the term",
     },
   ],
   [
