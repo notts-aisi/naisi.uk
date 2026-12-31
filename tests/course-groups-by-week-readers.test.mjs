@@ -1468,7 +1468,7 @@ const FIRST_WEEK_WRITERS = {
   "app/api/courses/groups/[groupId]/facilitators/route.ts": { kind: "intake", why: "a facilitator who holds a place, given their seat in the group they facilitate, starts at firstWeekFor: the intake's first week on a run an intake names (the intake read once for the route), the group's calendar on any other" },
   "lib/courses/facilitatorAsks/answer.ts": { kind: "intake", why: "a yes to an ask to facilitate that gives a fellow their seat in that group starts it at firstWeekFor: the intake's first week on a run an intake names, read only for a seat it makes, the group's calendar on any other" },
   "lib/courses/groupFacilitators.ts": { kind: "facilitator-seat", why: "writes the seat of a facilitator who holds a place with the week its caller worked out (the intake's rule, by both callers), and a facilitator's own row from week 1, which scopes nothing" },
-  "lib/courses/joinedWeek.ts": { kind: "admin", why: "an admin's In the group since week N: any week the group's calendar has reached, whatever a placer wrote" },
+  "lib/courses/joinedWeek.ts": { kind: "admin", why: "an admin's In the group since week N: any week the group's calendar has reached, or the week the seat already says, whatever a placer wrote" },
   "lib/courses/seeItAs/payload.ts": { kind: "not-a-seat", why: "a seat drawn for seeing a page as somebody else, from week 1, never stored" },
   // ADDED with the wider pattern: the copies and read models, none a writer of a seat's week.
   "lib/firestore/courseEnrolments.ts": { kind: "not-a-seat", why: "the seat's normaliser reads the stored week into the seat's type (week 1 when it is not a number); it writes nothing" },

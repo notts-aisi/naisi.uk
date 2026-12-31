@@ -5023,20 +5023,36 @@ occurrence?, marks: [{ uid, status|null, online? }], reason, notes? }`.
   group after the week (`joinedWeekNumber`) is refused ("Dev Patel hadn't
   joined the group in week 1."). The board stamps the week the group's clock
   is in when it places somebody, so a person placed in week 3 has no line on
-  weeks 1 and 2. On a run an intake names it stamps the first week whose
-  session in the group had not started when they were placed, and Send
-  groups' first email to them moves it on to the first week still to come
-  when it goes, unless a finished register already counts them as having come
-  or an admin has set the week below (`src/lib/courses/joinedWeekOnIntake.ts`,
-  `src/lib/courses/toldWeek.ts`): somebody placed or told on the evening of
-  their group's session, after it met, has no line for it and is never
-  counted absent for it. A place given by hand, and a yes to an offer that
-  names a group, start the same way. An admin who knows they have been there from earlier sets
-  it on their page under the programme: "In the group since week N"
+  weeks 1 and 2. On a run an intake names, four placers stamp instead the
+  first week whose session in the group had not started when they were
+  placed: the placing board (a first placement, a facilitator's row turned
+  into a place, and its own move of somebody told their group whose group
+  has not met, or who is in no group, into a group), a place given by hand
+  with a group, a yes to an offer that names a group, and a facilitator who
+  holds a place seated in the group they facilitate (on the Facilitators
+  view, or by a yes to an ask to facilitate). Send groups' first email to
+  somebody moves it on to the first week still to come when it goes. None of
+  them raises the week of somebody a register of that group already marks as
+  having come or been excused (finished or not), or whose week an admin has
+  set below, and none moves a week back
+  (`src/lib/courses/joinedWeekOnIntake.ts`, `src/lib/courses/toldWeek.ts`).
+  So somebody placed or told on the evening of their group's session, after
+  it met, has no line for it and is not counted absent for it, except in the
+  course's last week: with no session still to come they start at the last
+  week, as before, and its finished register counts them absent. Not built
+  here: a move keeps the weeks already marked for everybody who has been
+  told their group, on every course, as it already did (a move made
+  mid-term goes from a week); two rare cases still move for every week:
+  somebody nobody has told whom an admin marked on a register, and somebody
+  who left and is put back into a different group. Nothing is deleted by
+  either, and an admin can correct the registers. An admin who knows they
+  have been there from earlier sets it on their page under the programme:
+  "In the group since week N"
   (`POST /api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week`
   with `{ weekNumber, reason }`, `src/lib/courses/joinedWeek.ts`), any week
-  from 1 to the one the group's clock is in, for an active place in a group
-  of the run. It writes the place's `joinedWeekNumber` and one
+  from 1 to the one the group's clock is in, or the week the place already
+  starts at (which can be ahead of the clock on an intake's course, and is
+  saved as it is), for an active place in a group of the run. It writes the place's `joinedWeekNumber` and one
   `member-joined-week` row on the group's History (the week before and
   after, and the reason, which only the programme's lead and admins read),
   and emails nobody. The registers of the earlier weeks then list them with
