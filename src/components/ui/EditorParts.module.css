@@ -7,6 +7,7 @@
   top: 0;
   z-index: 20;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
   /* In the installed app the top of the window is the phone's status bar:
@@ -19,12 +20,15 @@
   background: var(--color-bg-elevated);
 }
 /* Where you are keeps a least width the page sets (`--top-where-least`, none
-   by default); the tools give way before it (a larger shrink), by their own
-   words wrapping, never by a button: a button's label does not wrap, so the
-   tools never shrink below their buttons and Save stays on the row. */
+   by default) and asks for no more on its row (a basis of 0), taking what is
+   left. The tools give way before it (a larger shrink), by their own words
+   wrapping, never by a button: a tool's press is never narrower than its
+   label. When they no longer fit beside where you are, the tools go to a row
+   of their own at the right, wrapping inside it on the narrowest windows, so
+   every one stays in the window, Save among them. */
 .where {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   align-items: center;
   gap: var(--space-3);
   min-width: var(--top-where-least, 0);
@@ -32,18 +36,16 @@
 .tools {
   display: flex;
   flex: 0 3 auto;
-  align-items: center;
-  gap: var(--space-3);
-}
-/* A tool's line under the row: the bar wraps once, the line taking a row of
-   its own, and where you are asks for no more than its least width, so the
-   first row stays as it was. */
-.topWithLine {
   flex-wrap: wrap;
-  row-gap: var(--space-1);
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-left: auto;
 }
-.topWithLine .where {
-  flex-basis: 0;
+/* A tool's line under the row: the line takes a row of its own, so the first
+   row stays as it was. */
+.topWithLine {
+  row-gap: var(--space-1);
 }
 .topLine {
   display: flex;
@@ -435,17 +437,9 @@
     flex-wrap: wrap;
     gap: var(--space-2);
   }
-  .where,
-  .topWithLine .where {
+  .where {
     order: 3;
     flex-basis: 100%;
-  }
-  /* On a phone the tools wrap onto a second row rather than run off the
-     screen: every one stays in view, Save among them. */
-  .tools {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    margin-left: auto;
   }
   .back,
   .nodeButton,

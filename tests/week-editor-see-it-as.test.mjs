@@ -1149,7 +1149,13 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
     try {
       inputNamed(renderer, OUTCOMES_WORDS.line(2)).props.onChange({ target: { value: "" }, currentTarget: { value: "" } });
       await renderer.settle();
-      assert.equal(classed(renderer, "topLine").length, 0, "no line under the row before anything is said");
+      // CHANGED ON PURPOSE: Mark as ready's line (the week lacks minutes, and is typed) is drawn under the row too, never
+      // among the tools, where it would squeeze a press; See it as has said nothing there yet.
+      const missingLine = READY_WORDS.missingLine(missingOf(world.db.read(W1).blocks).length);
+      const [under] = classed(renderer, "topLine");
+      assert.ok(under && textOf(under.children).includes(missingLine), "Mark as ready's line, under the row");
+      assert.deepEqual(alertsIn(under), [], "and no refusal before anything is pressed");
+      assert.ok(!textOf(classed(renderer, "tools")[0].children).includes(missingLine), "nothing of it among the tools");
       await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
       await until(renderer, () => renderer.elements().some((el) => el.props?.role === "alert"));
       assert.ok(!viewShown(renderer), "nothing opens");
@@ -1163,7 +1169,7 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
       inputNamed(renderer, OUTCOMES_WORDS.line(2)).props.onChange({ target: { value: "A second made-up line, again." }, currentTarget: { value: "A second made-up line, again." } });
       await renderer.settle();
       assert.ok(!renderer.text().includes(EDIT_REFUSAL.emptyOutcome(2)), "gone with its cause");
-      assert.equal(classed(renderer, "topLine").length, 0, "and the bar is one row again");
+      assert.deepEqual(alertsIn(classed(renderer, "topLine")[0]), [], "and nothing refused is left under the row");
     } finally {
       stopTimers();
     }

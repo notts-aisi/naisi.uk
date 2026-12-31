@@ -60,6 +60,11 @@ title), the week as a participant reads it, and a panel.
   typed (`src/lib/courses/weekEditor/publicMarks.ts`), so the marker follows
   a Text typed into Why this week, a section's title, a reading and a Choose
   one at once.
+- The top bar's tools keep their presses whole: no press is narrower than
+  its label. What "See it as" and Mark as ready have to say (a refusal, why
+  Mark as ready is off, its email line) is drawn on a line of its own under
+  the bar's row, and when the tools no longer fit beside the week's title
+  they take a row of their own at the right, so Save stays in the window.
 
 ## What can be typed, and Save
 

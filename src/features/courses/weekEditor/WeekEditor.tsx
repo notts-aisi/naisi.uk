@@ -25,7 +25,7 @@ import { STATE_WORDS } from "@/lib/courses/weeksTab/words";
 import AddLine from "./AddLine";
 import EditorBlock from "./EditorBlock";
 import LineSlot from "./LineSlot";
-import MarkAsReady from "./MarkAsReady";
+import MarkAsReady, { type ReadyLine } from "./MarkAsReady";
 import Panel from "./Panel";
 import Rail from "./Rail";
 import SaveNotice, { type Said } from "./SaveNotice";
@@ -87,8 +87,10 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
-  // What "See it as" has to say, drawn under the top bar's row so its words never push Save off it.
+  // What "See it as" and Mark as ready have to say, drawn under the top bar's row so their words never squeeze a
+  // press or push Save off it.
   const [toolLine, setToolLine] = useState<SeeItAsLine>(null);
+  const [readyLines, setReadyLines] = useState<readonly ReadyLine[]>([]);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // Leaving on purpose, after the page asked: the browser's own warning has nothing left to say.
@@ -343,16 +345,25 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             </span>
             <SeeItAsTool {...tools} onLine={setToolLine} />
             <WeekMenu {...tools} />
-            <MarkAsReady {...tools} />
+            <MarkAsReady {...tools} onLines={setReadyLines} />
             <HydratedUiButton size="md" onClick={() => void save()} disabled={!unsaved || heldElsewhere || saving}>
               {EDITOR_WORDS.save}
             </HydratedUiButton>
           </>
         }
         line={
-          toolLine && (
-            <span className={toolLine.alert ? styles.toolProblem : styles.toolLine} role={toolLine.alert ? "alert" : "status"}>
-              {toolLine.words}
+          (toolLine || readyLines.length > 0) && (
+            <span className={styles.toolLines}>
+              {toolLine && (
+                <span className={toolLine.alert ? styles.toolProblem : styles.toolLine} role={toolLine.alert ? "alert" : "status"}>
+                  {toolLine.words}
+                </span>
+              )}
+              {readyLines.map((line) => (
+                <span key={line.id} id={line.id} className={line.alert ? styles.toolProblem : styles.toolLine} role={line.alert ? "alert" : undefined}>
+                  {line.words}
+                </span>
+              ))}
             </span>
           )
         }

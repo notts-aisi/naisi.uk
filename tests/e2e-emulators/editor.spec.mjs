@@ -63,6 +63,12 @@
  * and a page of its own, the week put back as it found it): Mark as ready off
  * while the week lacks minutes, then, with its minutes written on the stored
  * week and the page read again, the week marked ready, which publishes it.
+ * And after it a step of its own (a week and a page of its own, the week put
+ * back as it found it): at a window 1,050 px wide, with a long title typed,
+ * a reading's minutes taken out and then an empty line of the outcomes
+ * refused by See it as, the top bar's own boxes keep Save in the window, See
+ * it as no narrower than its label and clear of the week's menu, and the
+ * title at least its least width.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -480,6 +486,63 @@ const rowsAsDrawn = (view) =>
 
 /** Each row's name to a screen reader, from the browser's own tree of the list. */
 const rowNames = async (view) => [...(await view.locator(SECTIONS_NAV).ariaSnapshot()).matchAll(/button "((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+
+/** The top bar step's own week: a long title, two lines of the outcomes, and a section whose one reading has minutes. */
+const BAR_TITLE = "A made-up week whose title runs on well past the room the top bar has for it";
+const BAR_READING = "A made-up piece for the top bar";
+function barWeek() {
+  return {
+    ...weekOne(),
+    title: BAR_TITLE,
+    blocks: [
+      { id: "oc-br1", type: "outcomes", heading: "", items: ["A made-up first outcome", "A made-up second outcome"] },
+      { id: "pt-br1", type: "part", title: "One made-up section", time: "", framing: [], blocks: [{ ...source("src-br1", BAR_READING, "https://example.com/bar"), minutes: 12 }] },
+    ],
+  };
+}
+
+/**
+ * The top bar's own boxes, read in the page: Save inside the window, See it as's press at least as wide as its
+ * label and clear of the week's menu ("…", which is also clear of Mark as ready), and the week's title at least its
+ * least width (4rem). Given `true`, whether all of those hold; given `false`, the boxes, to say what did not.
+ */
+function barFacts(check) {
+  const header = [...document.querySelectorAll("header")].find((el) => [...el.querySelectorAll("button")].some((b) => b.textContent.trim() === "Save"));
+  const press = (name) => (header ? [...header.querySelectorAll("button")].find((b) => b.textContent.trim() === name || b.getAttribute("aria-label") === name) : null);
+  const box = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
+  const save = box(press("Save"));
+  const see = press("See it as");
+  const seeBox = box(see);
+  const menu = box(press("More for week 1"));
+  const ready = box(press("Mark as ready"));
+  const title = box(header ? [...header.querySelectorAll("span")].find((el) => String(el.className).includes("weekTitle")) : null);
+  let label = null;
+  if (see) {
+    const range = document.createRange();
+    range.selectNodeContents(see);
+    label = range.getBoundingClientRect().width;
+  }
+  const least = 4 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  const width = document.documentElement.clientWidth;
+  const ok = Boolean(
+    save &&
+      seeBox &&
+      menu &&
+      ready &&
+      title &&
+      label !== null &&
+      save.left >= 0 &&
+      save.right <= width &&
+      save.top >= 0 &&
+      save.bottom <= window.innerHeight &&
+      seeBox.width >= label &&
+      apart(seeBox, menu) &&
+      apart(menu, ready) &&
+      title.width >= least,
+  );
+  return check ? ok : { ok, width, save, see: seeBox, label, menu, ready, title, least };
+}
 
 test("editor: the intake's lead opens a week from Edit, retitles a section, saves, and finds it after a reload", async (t) => {
   await seedDb().doc(WEEK_PATH).set(weekOne());
@@ -1472,6 +1535,47 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         const after = (await seedDb().doc(WEEK_PATH).get()).data();
         assert.equal(after.ready, true);
         assert.equal(after.published, true, "and published with it");
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
+      }
+    });
+
+    await step(STEPS.editor[19], async () => {
+      // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      /** Holds until the top bar's boxes are as they should be; says them when they never are. */
+      const barHolds = async (state) => {
+        try {
+          await own.waitForFunction(barFacts, true, { timeout: WAIT });
+        } catch {
+          assert.fail(`the top bar, ${state}: ${JSON.stringify(await own.evaluate(barFacts, false))}`);
+        }
+      };
+      try {
+        await own.setViewportSize({ width: 1050, height: 800 });
+        await seedDb().doc(WEEK_PATH).set(barWeek());
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        await opened;
+        await own.getByRole("button", { name: "Mark as ready", exact: true, disabled: false }).waitFor({ timeout: WAIT });
+        // The long title typed again ("Not saved yet"), and the reading's minutes taken out in its panel: Mark as
+        // ready's line says what is missing.
+        await own.getByRole("textbox", { name: "The week’s title", exact: true }).fill(`${BAR_TITLE}, typed`);
+        await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+        await own.getByRole("navigation", { name: "What is in week 1" }).getByRole("button", { name: new RegExp(BAR_READING) }).click();
+        const minutes = own.getByRole("complementary", { name: "Settings" }).getByLabel("Minutes", { exact: true });
+        await minutes.waitFor({ timeout: WAIT });
+        await minutes.fill("");
+        await own.getByText("1 thing is missing: press Escape to see what.", { exact: true }).waitFor({ timeout: WAIT });
+        await barHolds("with what is missing said");
+        // An empty line of the outcomes, refused by See it as, said as well.
+        await own.getByRole("textbox", { name: "Line 2", exact: true }).fill("");
+        await own.getByRole("button", { name: "See it as", exact: true }).click();
+        await own.getByText("Line 2 of the outcomes is empty. Write it, or take it out.", { exact: true }).waitFor({ timeout: WAIT });
+        await barHolds("with the empty line's refusal said as well");
+        assert.equal(await own.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, "nothing runs past the window's side");
       } finally {
         await own.close();
         await seedDb().doc(WEEK_PATH).set(found);

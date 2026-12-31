@@ -67,7 +67,17 @@
   line-height: 1.25;
   text-align: right;
 }
-/* "See it as"'s line, under the top bar's row: the request on its way, or why not. */
+/* The tools' lines, under the top bar's row: "See it as"'s (the request on its
+   way, or why not) and Mark as ready's (why it is off, the email line, a
+   refusal), side by side at the right, wrapping under one another when they
+   do not fit. */
+.toolLines {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+}
 .toolLine,
 .toolProblem {
   max-width: 40rem;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { missingOf, peopleWithWorkOf, readyPressOf } from "@/lib/courses/weekEditor/missing";
@@ -27,8 +27,17 @@ import styles from "./ready.module.css";
  * (`readySendsEmailWords`, of the groups the server read as the page opened,
  * `data.readyEmails`), shown when that tab shows it beside its Mark ready:
  * both ask the one function (`readySendsEmailShown`).
+ *
+ * Those lines (why it is off, the email line, a refusal) are handed to the
+ * page (`onLines`), which draws them under the top bar's row, as it does
+ * "See it as"'s, so they never squeeze a press or push Save off the row; the
+ * press is still described by them.
  */
-export default function MarkAsReady({ data, blocks, unsaved, readOnly, facts, setFacts }: ToolProps) {
+
+/** One line Mark as ready has to say, for the page to draw under the top bar's row: its element's id, its words, and whether it is a refusal. */
+export type ReadyLine = { id: string; words: string; alert: boolean };
+
+export default function MarkAsReady({ data, blocks, unsaved, readOnly, facts, setFacts, onLines }: ToolProps & { onLines?: (lines: readonly ReadyLine[]) => void }) {
   const { runId, weekId, weekNumber } = data;
   const whyId = useId();
   const emailsId = useId();
@@ -43,6 +52,20 @@ export default function MarkAsReady({ data, blocks, unsaved, readOnly, facts, se
   const stands = { hasPage: somethingStored, empty: !somethingStored, ready: facts.ready };
   const emails = readySendsEmailShown(stands, true, data.readyEmails) ? readySendsEmailWords(weekNumber, data.readyEmails) : null;
   const described = [press.why ? whyId : null, emails ? emailsId : null].filter(Boolean).join(" ");
+  const problemId = useId();
+  const lines = useMemo(
+    (): ReadyLine[] => [
+      ...(press.why ? [{ id: whyId, words: press.why, alert: false }] : []),
+      ...(emails ? [{ id: emailsId, words: emails, alert: false }] : []),
+      ...(problem ? [{ id: problemId, words: problem, alert: true }] : []),
+    ],
+    [press.why, emails, problem, whyId, emailsId, problemId],
+  );
+  useEffect(() => {
+    onLines?.(lines);
+  }, [onLines, lines]);
+  // Gone with the press: nothing of it is left under the bar.
+  useEffect(() => () => onLines?.([]), [onLines]);
 
   async function send(ready: boolean) {
     setBusy(true);
@@ -82,21 +105,13 @@ export default function MarkAsReady({ data, blocks, unsaved, readOnly, facts, se
       <HydratedUiButton size="md" variant="secondary" disabled={!press.on} aria-describedby={described || undefined} onClick={pressed}>
         {press.label}
       </HydratedUiButton>
-      {press.why && (
-        <span id={whyId} className={styles.why}>
-          {press.why}
-        </span>
-      )}
-      {emails && (
-        <span id={emailsId} className={styles.why}>
-          {emails}
-        </span>
-      )}
-      {problem && (
-        <span className={styles.problem} role="alert">
-          {problem}
-        </span>
-      )}
+      {/* Drawn by the press itself only where no page takes its lines. */}
+      {!onLines &&
+        lines.map((line) => (
+          <span key={line.id} id={line.id} className={line.alert ? styles.problem : styles.why} role={line.alert ? "alert" : undefined}>
+            {line.words}
+          </span>
+        ))}
       <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}
