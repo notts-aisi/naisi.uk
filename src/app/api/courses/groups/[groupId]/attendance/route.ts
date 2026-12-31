@@ -958,7 +958,13 @@ async function noteReadersFor(
       return [];
     }),
     uids.length > 0 ? db.getAll(...uids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
-    uids.length > 0 ? givenStanding(db, [...input.registers.values()], input.run, input.now) : Promise.resolve(new Map<string, boolean>()),
+    // Whether each still stands: a read that fails leaves them named, as before it was asked.
+    uids.length > 0
+      ? givenStanding(db, [...input.registers.values()], input.run, input.now).catch((err) => {
+          console.error("[attendance] could not read whether the people given a session still stand", input.runId, err instanceof Error ? err.message : String(err));
+          return new Map<string, boolean>();
+        })
+      : Promise.resolve(new Map<string, boolean>()),
   ]);
   const firstNames = new Map(snaps.filter((snap) => snap.exists).map((snap) => [snap.id, firstNameOfUser((snap.data() ?? {}) as Record<string, unknown>)]));
   // Somebody the register's gate counts as leading the run (its own predicate,

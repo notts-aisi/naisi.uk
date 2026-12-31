@@ -759,7 +759,7 @@ describe("8. what the register's page asks of the route", () => {
     assert.deepEqual(unread.body.noteReaders.w01, { leads: [], given: null, leadUnread: true });
   });
 
-  test("a course with no lead names none, and a lead whose account holds no name is still sent as a reader", async () => {
+  test("a lead whose account holds no name is still sent as a reader, and nothing says the lead could not be read", async () => {
     at(MONDAY);
     world.db.poke("users/tess", { displayName: "", profile: { preferredName: "" } });
     const nameless = await getRegister("fern");
@@ -793,6 +793,32 @@ describe("8. what the register's page asks of the route", () => {
     assert.equal(got.body.noteReaders.w01.given, "Rhea", "named, as before the check was asked");
     assert.deepEqual(got.body.noteReaders.w01.leads, ["Tess"]);
     assert.equal(logged.filter((line) => line.includes("could not read whether a person given a session leads the run")).length, 1);
+  });
+
+  test("a failed read of whether the person given the session still stands fails nothing: they are named as before it was asked, with one log line", async () => {
+    at(MONDAY);
+    await fourMoreStates({ world, call, courseRoute }, (ms) => mock.timers.setTime(ms));
+    // Their grant no longer stands, so only a read that failed can leave them named.
+    world.db.poke("users/iris", { role: "member" });
+    const getAll = world.db.getAll;
+    // The standing check's read for the note readers fails; every other read goes on.
+    world.db.getAll = (...refs) => {
+      const stack = new Error().stack ?? "";
+      return /givenStanding/.test(stack) && /noteReadersFor/.test(stack) ? Promise.reject(new Error("unavailable")) : getAll(...refs);
+    };
+    const error = console.error;
+    const logged = [];
+    console.error = (...args) => logged.push(args.map(String).join(" "));
+    let got;
+    try {
+      got = await getRegister("fern");
+    } finally {
+      world.db.getAll = getAll;
+      console.error = error;
+    }
+    assert.equal(got.status, 200, JSON.stringify(got.body));
+    assert.deepEqual(got.body.noteReaders.w01, { leads: ["Tess"], given: "Iris" }, "named, as before the check was asked");
+    assert.equal(logged.filter((line) => line.includes("could not read whether the people given a session still stand")).length, 1);
   });
 });
 
