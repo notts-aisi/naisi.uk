@@ -37,8 +37,10 @@ export type ListRow = {
   pills: ListPill[];
   /** The line under the pills: "Reply by {day}", the day they left, or null. */
   under: string | null;
-  /** "None", a group's name, "Not placed" or "Was in {group}". */
+  /** "None", a group's name, "Not placed", "Was in {group}", or "Emailed, no answer" for a group asked and not accepted. */
   group: string;
+  /** The line under the group: "Reply by {day}" for a group asked and not accepted; null otherwise. */
+  groupUnder: string | null;
   /** Every filter this row is under. */
   filters: ListFilter[];
   /**

@@ -94,7 +94,8 @@ export function personPanelOf(input: {
     firstName: row.firstName,
     pills: row.pills,
     under: row.under,
-    group: view?.header.group ?? null,
+    // Asked to accept their group and not answered: the list's words and the day to answer by, never the group as theirs.
+    group: row.groupUnder ? `${row.group} · ${row.groupUnder}` : (view?.header.group ?? null),
     page: view ? input.page : null,
   };
   if (!view) return out;

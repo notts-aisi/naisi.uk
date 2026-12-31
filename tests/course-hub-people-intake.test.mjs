@@ -1503,7 +1503,8 @@ function panelOf(drawn) {
   return drawn.element ? visit(drawn.element) : null;
 }
 
-const ROW_FIELDS = ["filters", "firstName", "group", "name", "named", "pills", "place", "uid", "under"].sort();
+// CHANGED ON PURPOSE: a row gains `groupUnder`, the day to answer by under a group asked and not accepted.
+const ROW_FIELDS = ["filters", "firstName", "group", "groupUnder", "name", "named", "pills", "place", "uid", "under"].sort();
 const pillsOf = (row) => row.pills.map((pill) => `${pill.label}:${pill.tone}`);
 
 describe("8. the list of everybody on an intake, the roles from People, and a person's panel", () => {
@@ -1720,6 +1721,45 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
       assert.match(drawn.html, new RegExp(`<a(?=[^>]*href="${INTAKE_PATH}/people")(?=[^>]*aria-label="Close: Amara Okafor")[^>]*>`), `${who}: the close`);
       holdsNothingApart(drawn, who);
     }
+  });
+
+  test("somebody asked to accept their group who has not answered: in no group on the list or the panel, with the day to answer by", async () => {
+    fresh();
+    // Amara was told Group A by the email that asks her to accept it, by a day, and has not answered.
+    world.db.poke(`courseEnrolments/${SPRING}__amara`, { groupReplyBy: "2027-02-24" });
+    const DAY = "Wed 24 Feb";
+    const before = await everybodyLib.loadEverybodyOnIntake(world.db, sessionOf("tess"), TERM, INTAKE, NOW);
+    for (const who of ["tess", "zach"]) {
+      const drawn = await draw(pages.people, who, on(), { person: "amara" });
+      const list = listOf(drawn);
+      const amara = list.rows.find((row) => row.uid === "amara");
+      // The Applications tab's words for a group asked and not accepted, and the day under it, as Offered has its day.
+      assert.deepEqual([amara.group, amara.groupUnder], ["Emailed, no answer", `Reply by ${DAY}`], who);
+      assert.deepEqual(pillsOf(amara), ["Participant:neutral"], `${who}: her place, which she accepted, holds`);
+      assert.ok(amara.filters.includes("coming"), `${who}: counted where the Applications tab puts her place, Coming`);
+      assert.equal(list.counts.coming, before.view.counts.coming, `${who}: the count is the list of everybody's`);
+      // Drawn: the Group cell says so, and never the group's name on her row.
+      const rowHtml = drawn.html.slice(drawn.html.indexOf('data-person="amara"'), drawn.html.indexOf("</tr>", drawn.html.indexOf('data-person="amara"')));
+      assert.match(rowHtml, /Emailed, no answer/, who);
+      assert.match(rowHtml, new RegExp(`Reply by ${DAY}`), who);
+      assert.doesNotMatch(rowHtml, /Group A/, `${who}: the list says she is in Group A`);
+      // The panel's group line says the same, never "Group A" as hers.
+      const panel = panelOf(drawn);
+      assert.equal(panel.group, `Emailed, no answer · Reply by ${DAY}`, who);
+    }
+    // Once she accepts, she is in the group, as before.
+    world.db.poke(`courseEnrolments/${SPRING}__amara`, { groupAcceptedAt: at("2027-02-16T10:00:00Z"), groupAcceptedGroupId: SPRING_A });
+    const accepted = listOf(await draw(pages.people, "tess", on())).rows.find((row) => row.uid === "amara");
+    assert.deepEqual([accepted.group, accepted.groupUnder], ["Group A", null]);
+    // Somebody who left without accepting a group they were asked to was never in it.
+    world.db.poke(`courseEnrolments/${SPRING}__omar`, { groupReplyBy: "2027-02-10" });
+    const omar = listOf(await draw(pages.people, "tess", on())).rows.find((row) => row.uid === "omar");
+    assert.deepEqual([omar.group, omar.groupUnder], ["None", null]);
+    // The list decides by the seat's own rule, never by reading the seat's fields again.
+    const source = readFileSync(fileURLToPath(new URL("../src/lib/applications/intakes/everybody/load.ts", import.meta.url)), "utf8");
+    assert.match(source, /groupAnswerBy: groupAnswerAsked\(seat\) \? \(seat\.groupReplyBy \?\? null\) : null/);
+    const listSource = readFileSync(fileURLToPath(new URL("../src/lib/applications/people/intakeList.ts", import.meta.url)), "utf8");
+    assert.doesNotMatch(listSource, /groupReplyBy|groupAcceptedAt/);
   });
 
   test("pressing a name keeps the list as it was: drawn once, the panel opened beside it, focus to the panel and back", async () => {

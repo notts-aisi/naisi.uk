@@ -127,9 +127,11 @@ export type Place = {
    * The group their seat on the run names, among the groups that still meet,
    * with whether Publish has told them. For somebody who left, the group they
    * were in while the seat still names it (a take-off clears it). Null with
-   * no seat in such a group.
+   * no seat in such a group. `answerBy`, only while they were asked to accept
+   * the group and have not (`groupAnswerAsked`): the day to answer by. They
+   * are not in the group until they accept it.
    */
-  group: (GroupRef & { told: boolean }) | null;
+  group: (GroupRef & { told: boolean; answerBy?: Day | null }) | null;
   /** The day the place ended (gave it back, said no, left, taken off), when it is on record. */
   endedOn: Day | null;
   marks: {
@@ -343,6 +345,8 @@ export type SeatFact = {
   told: boolean;
   /** When they left the run, by whichever act. */
   leftAt: Date | null;
+  /** The day to answer by, while they were asked to accept their group and have not (`groupAnswerAsked`); null otherwise. */
+  groupAnswerBy?: string | null;
 };
 
 /** Where a place stands before the run is asked: what was sent, and what they answered. */
@@ -410,7 +414,7 @@ export function placeOf(
     offeredOn: sent.offeredOn,
     replyBy: sent.replyBy,
     saidYesOn: sent.saidYesOn,
-    group: group && seat ? { id: group.id, name: group.name, told: seat.told } : null,
+    group: group && seat ? { id: group.id, name: group.name, told: seat.told, ...(seat.groupAnswerBy ? { answerBy: dayOfKey(seat.groupAnswerBy) } : {}) } : null,
     endedOn: sent.endedOn,
     marks: { secondPlace: false, byInvitation: sent.byInvitation, byHand: sent.byHand ? { byUid: sent.byHand.byUid, by: null, on: sent.byHand.on } : null },
     placeWithoutOffer: sent.placeWithoutOffer,

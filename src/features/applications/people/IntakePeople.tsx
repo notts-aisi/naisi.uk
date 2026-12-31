@@ -357,7 +357,10 @@ export default function IntakePeople({
                         <Pills row={row} />
                       </td>
                       <td className={`${styles.td} ${styles.cellGroup}`}>
-                        <span className={row.group === LIST_WORDS.none || row.group === LIST_WORDS.notPlaced ? styles.muted : undefined}>{row.group}</span>
+                        <span className={styles.pills}>
+                          <span className={row.group === LIST_WORDS.none || row.group === LIST_WORDS.notPlaced ? styles.muted : undefined}>{row.group}</span>
+                          {row.groupUnder ? <span className={styles.under}>{row.groupUnder}</span> : null}
+                        </span>
                       </td>
                       {flags ? (
                         <td className={`${styles.td} ${styles.cellFlag}`}>

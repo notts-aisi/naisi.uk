@@ -1,4 +1,5 @@
 import "server-only";
+import { GROUP_PILL } from "@/lib/applications/intakes/decide/offerStands";
 import type { EverybodyView, HeldRole, PersonOnCourse, Place } from "@/lib/applications/intakes/everybody/model";
 import { firstWord } from "../review/people";
 import { statusWords } from "./words";
@@ -71,12 +72,32 @@ function placePills(place: Place): { pills: ListPill[]; under: string | null } {
   }
 }
 
-/** The group column: the group a place sits in, "Not placed" while it holds none, "Was in" one for somebody who left it. */
+/**
+ * The day to answer by about their group while they were asked to accept it and have not (the list of everybody's
+ * `answerBy`, from the seat's own `groupAnswerAsked`): until they accept, they are in no group, and nothing here says
+ * they are.
+ */
+const answerByOf = (place: Place | null) => place?.group?.answerBy ?? null;
+
+/**
+ * The group column: the group a place sits in, "Not placed" while it holds none, "Was in" one for somebody who left it.
+ * Somebody asked to accept their group who has not: the Applications tab's words for it ("Emailed, no answer"), with the
+ * day to answer by under it, and "None" once they have left without accepting it.
+ */
 function groupOf(place: Place | null): string {
   if (!place) return LIST_WORDS.none;
-  if (place.status === "left" || place.status === "taken-off") return place.group ? wasInWords(place.group.name) : LIST_WORDS.none;
+  const asked = answerByOf(place) !== null;
+  if (place.status === "left" || place.status === "taken-off") return place.group && !asked ? wasInWords(place.group.name) : LIST_WORDS.none;
   if (place.status === "gave-back" || place.status === "declined" || place.status === "withdrawn") return LIST_WORDS.none;
+  if (asked) return GROUP_PILL.emailed;
   return place.group ? place.group.name : LIST_WORDS.notPlaced;
+}
+
+/** The line under the group column: the day to answer by about a group asked and not accepted, or null. */
+function groupUnderOf(place: Place | null): string | null {
+  const answerBy = answerByOf(place);
+  if (!place || !answerBy || place.status === "left" || place.status === "taken-off" || place.status === "gave-back" || place.status === "declined" || place.status === "withdrawn") return null;
+  return replyByWords(answerBy.words);
 }
 
 function rowOf(person: PersonOnCourse): ListRow {
@@ -99,6 +120,7 @@ function rowOf(person: PersonOnCourse): ListRow {
     pills,
     under: shown.under || null,
     group: groupOf(place),
+    groupUnder: groupUnderOf(place),
     filters: [...person.filters] as ListFilter[],
     place: place !== null && place.status !== "withdrawn",
     named: {
@@ -124,6 +146,7 @@ export function intakeListView(view: EverybodyView): IntakeListView {
       pills: [{ label: PILL_WORDS.admin, tone: "accent" }],
       under: null,
       group: LIST_WORDS.none,
+      groupUnder: null,
       filters: ["everybody", "admins"],
       place: false,
       named: { lead: false, reviewer: false },
