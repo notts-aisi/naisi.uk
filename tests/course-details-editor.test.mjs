@@ -17,7 +17,8 @@
  * Held:
  *  1. THE GATE, as every reader, both ways: an admin; the lead of an intake of
  *     this course that is not over (and not once it is over, by each of
- *     `programmeIsOver`'s causes, nor once the lead no longer stands); never
+ *     `programmeIsOver`'s causes or by its term being cancelled or archived,
+ *     nor once the lead no longer stands, when nothing is read); never
  *     the lead of another course, of a combined form's programme, a
  *     facilitator, a reviewer or a member; and a pure table that the gate
  *     admits exactly whom `programmeIsOver` does not call over.
@@ -32,7 +33,9 @@
  *     field for the lead, a field for an admin.
  *  4. THE CARD under the Course pages card on an intake's Weeks tab.
  *  5. THE GUARD: every page and route of the course's own pages asks the
- *     course's own gate, and the colour and crest checks are the routes' own.
+ *     course's own gate (a route found by its folder, by what it imports or by
+ *     asking the gate), with red cases run through the walkers' own
+ *     functions, and the colour and crest checks are the routes' own.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -209,10 +212,30 @@ describe("1. the course's own gate: an admin, or the lead of an intake of this c
   });
 
   test("a lead who no longer stands: below the bar, the terms are not even read", async () => {
+    /** The gate asked as `who` through a handle that counts every use of the database: none means nothing read. */
+    const usesOfTheDatabase = async (who) => {
+      let uses = 0;
+      const counted = new Proxy(world.courseDb, {
+        get(target, key) {
+          uses += 1;
+          const value = Reflect.get(target, key, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const answer = await G.courseOwnPagesGate(counted, w.sessionFor(who), COURSE.agi);
+      return { answer, uses };
+    };
+    // The counter counts: the lead while standing is read for.
+    const standing = await usesOfTheDatabase("tess");
+    assert.equal(standing.answer?.who, "lead");
+    assert.ok(standing.uses > 0, "a standing lead's terms are read");
     world.db.poke("users/tess", { suRecognised: false });
-    assert.equal(await gate("tess"), null);
+    assert.deepEqual(await usesOfTheDatabase("tess"), { answer: null, uses: 0 }, "no longer recognised by the Students' Union");
     world.db.poke("users/tess", { suRecognised: true, role: "member" });
-    assert.equal(await gate("tess"), null);
+    assert.deepEqual(await usesOfTheDatabase("tess"), { answer: null, uses: 0 }, "no longer on the committee");
+    for (const [who, whom] of [["nobody", "a member on nothing"], ["mo", "somebody with a place"], ["fern", "a facilitator"]]) {
+      assert.deepEqual(await usesOfTheDatabase(who), { answer: null, uses: 0 }, whom);
+    }
   });
 
   test("a run two programmes name is led through neither", async () => {
@@ -581,11 +604,20 @@ const OPENER = join(SRC, "features", "courses", "weekEditor", "courseDetails", "
 
 /**
  * THE ROUTES OF A COURSE'S OWN PAGES, each with why it is one: every one asks
- * `courseOwnPagesGate`. A route anywhere under `src/app/api` that asks the
- * gate and is not listed fails, as does a listed route that does not ask it.
+ * `courseOwnPagesGate`, after the view-as guard and before it reads the body.
+ * A route is found three ways (`ownPagesRoutesFound`): by its PATH (under one
+ * of `OWN_PAGES_ROUTE_FOLDERS`), by what it IMPORTS (anything of
+ * `@/lib/courses/courseOwnPages/`), and by asking the gate. A route found any
+ * way and not listed fails, as does a listed route that is not found or that
+ * `routeProblems` finds fault with.
  */
 const OWN_PAGES_ROUTES = {
   "app/api/courses/[courseId]/details/route.ts": "Course details' Save: the six fields of the course.",
+};
+
+/** The folders the course's own pages' routes live in: every route under one is one of them, whatever it imports or asks. */
+const OWN_PAGES_ROUTE_FOLDERS = {
+  "app/api/courses/[courseId]/details": "Course details' Save, and any route later put under it.",
 };
 
 /**
@@ -607,6 +639,9 @@ function walk(dir, out = []) {
   return out;
 }
 
+/** Every file under a folder of `src`, as `{ path, source }` with the path relative to `src`. */
+const filesUnder = (dir) => walk(dir).map((path) => ({ path: relative(SRC, path), source: readFileSync(path, "utf8") }));
+
 /** A function's body in a module's source, by its name: from its declaration to the next top-level declaration. */
 function bodyOf(source, name) {
   const start = source.search(new RegExp(`export async function ${name}\\b`));
@@ -616,6 +651,57 @@ function bodyOf(source, name) {
   return next < 0 ? rest : rest.slice(0, next);
 }
 
+const IMPORTS_OWN_PAGES = /from "@\/lib\/courses\/courseOwnPages\//;
+/** Any read of a request's body. */
+const BODY_READ = /\b(?:req|request)\.(?:text|json|formData|arrayBuffer|blob)\(|\b(?:req|request)\.body\b/;
+
+/** The routes among these files that are the course's own pages', each with how it was found. */
+function ownPagesRoutesFound(files) {
+  const found = new Map();
+  for (const { path, source } of files) {
+    if (!path.endsWith("route.ts")) continue;
+    const how = [];
+    if (Object.keys(OWN_PAGES_ROUTE_FOLDERS).some((folder) => path.startsWith(`${folder}/`))) how.push("under a folder of the course's own pages");
+    if (IMPORTS_OWN_PAGES.test(source)) how.push("imports the course's own pages' modules");
+    if (source.includes("courseOwnPagesGate(")) how.push("asks the course's gate");
+    if (how.length > 0) found.set(path, how);
+  }
+  return found;
+}
+
+/** What is wrong with one route of the course's own pages: it must ask the gate after the view-as guard and before any read of its body. */
+function routeProblems(source) {
+  const problems = [];
+  const gateAt = source.indexOf("await courseOwnPagesGate(");
+  if (gateAt < 0) return ["never awaits courseOwnPagesGate"];
+  const viewAsAt = source.indexOf("assertNotImpersonating()");
+  if (viewAsAt < 0 || viewAsAt > gateAt) problems.push("the view-as guard is not before the gate");
+  const body = source.search(BODY_READ);
+  if (body >= 0 && body < gateAt) problems.push("reads the body before the gate");
+  return problems;
+}
+
+/** The routes found and the routes listed, each way round. */
+function routeListMismatch(found) {
+  const listed = Object.keys(OWN_PAGES_ROUTES);
+  return {
+    unlisted: [...found.keys()].filter((path) => !listed.includes(path)).sort(),
+    notFound: listed.filter((path) => !found.has(path)).sort(),
+  };
+}
+
+/** What is wrong with one page or layout of the course's own pages: it must import the opener and await one of them before anything else. */
+function pageProblems(source) {
+  const problems = [];
+  if (!/from "@\/features\/courses\/weekEditor\/courseDetails\/open"/.test(source)) problems.push("does not import the opener");
+  const awaited = [...source.matchAll(/await (\w+)\(/g)].map((m) => m[1]).filter((name) => name !== "params");
+  if (awaited.length === 0 || !(awaited[0] in OPENERS)) problems.push(`does not await an opener first (found ${awaited[0] ?? "nothing"})`);
+  return problems;
+}
+
+/** The pages and layouts among these files. */
+const pagesAmong = (files) => files.filter(({ path }) => /(?:^|\/)(?:page|layout)\.tsx$/.test(path));
+
 describe("5. the guard: one gate for the course's own pages", () => {
   test("every page and layout under the course's own pages awaits an opener first, and each opener asks the course's gate", () => {
     const opener = readFileSync(OPENER, "utf8");
@@ -624,38 +710,54 @@ describe("5. the guard: one gate for the course's own pages", () => {
       assert.ok(fn, `${name} is in the opener`);
       assert.ok(fn.includes(`await ${asks}`), `${name} awaits ${asks}`);
     }
-    const tree = join(SRC, "app", "(app)", "edit", "[runId]", "course");
-    const files = walk(tree).filter((path) => /\/(page|layout)\.tsx$/.test(path));
-    assert.ok(files.length >= 2, "the tree has its pages");
-    for (const path of files) {
-      const source = readFileSync(path, "utf8");
-      assert.match(source, /from "@\/features\/courses\/weekEditor\/courseDetails\/open"/, relative(SRC, path));
-      const awaited = [...source.matchAll(/await (\w+)\(/g)].map((m) => m[1]).filter((name) => name !== "params");
-      assert.ok(awaited.length > 0 && awaited[0] in OPENERS, `${relative(SRC, path)} awaits an opener first (found ${awaited[0]})`);
-    }
+    const pages = pagesAmong(filesUnder(join(SRC, "app", "(app)", "edit", "[runId]", "course")));
+    assert.ok(pages.length >= 2, "the tree has its pages");
+    for (const { path, source } of pages) assert.deepEqual(pageProblems(source), [], path);
   });
 
-  test("every route that asks the course's gate is listed, and every listed route asks it before it reads the body", () => {
-    const api = join(SRC, "app", "api");
-    const asking = walk(api)
-      .filter((path) => path.endsWith("route.ts") && readFileSync(path, "utf8").includes("courseOwnPagesGate("))
-      .map((path) => relative(SRC, path));
-    assert.deepEqual(asking.sort(), Object.keys(OWN_PAGES_ROUTES).sort());
-    for (const route of Object.keys(OWN_PAGES_ROUTES)) {
-      const source = readFileSync(join(SRC, route), "utf8");
-      const gateAt = source.indexOf("await courseOwnPagesGate(");
-      assert.ok(gateAt > 0, route);
-      assert.ok(gateAt < source.indexOf("req.text()") || !source.includes("req.text()"), `${route}: the gate before the body`);
-      assert.ok(source.indexOf("assertNotImpersonating()") < gateAt, `${route}: view-as refused first`);
-    }
+  test("every route of the course's own pages, found by its folder, by what it imports or by asking the gate, is listed, and asks the gate after the view-as guard and before the body", () => {
+    const found = ownPagesRoutesFound(filesUnder(join(SRC, "app", "api")));
+    assert.deepEqual(routeListMismatch(found), { unlisted: [], notFound: [] });
+    for (const folder of Object.keys(OWN_PAGES_ROUTE_FOLDERS)) assert.ok(statSync(join(SRC, folder)).isDirectory(), `${folder} is a folder`);
+    for (const route of Object.keys(OWN_PAGES_ROUTES)) assert.deepEqual(routeProblems(readFileSync(join(SRC, route), "utf8")), [], route);
   });
 
-  test("a red case: a route asking the gate that is not listed, and a page awaiting no opener, are both found", () => {
-    const listed = new Set(Object.keys(OWN_PAGES_ROUTES));
-    assert.equal(listed.has("app/api/courses/[courseId]/a-made-up-part/route.ts"), false);
-    const page = 'import { openCourseDetails } from "@/features/courses/weekEditor/courseDetails/open";\nexport default async function P() { const x = await readSomething(); await openCourseDetails("r"); }';
-    const awaited = [...page.matchAll(/await (\w+)\(/g)].map((m) => m[1]);
-    assert.equal(awaited[0] in OPENERS, false);
+  test("red cases, through the same functions the walkers use, on made-up files: each is found and fails", () => {
+    const listedSource = readFileSync(join(SRC, Object.keys(OWN_PAGES_ROUTES)[0]), "utf8");
+    const forgets = 'import { NextResponse } from "next/server";\nexport async function PUT(req) { const sent = await req.json(); return NextResponse.json(sent); }';
+    const made = [
+      // Under the folder, forgetting the gate: found by its path alone.
+      { path: "app/api/courses/[courseId]/details/a-made-up-part/route.ts", source: forgets },
+      // Elsewhere, reading the course's own pages' modules without the gate: found by what it imports.
+      { path: "app/api/courses/[courseId]/a-made-up-part/route.ts", source: `import { readSentDetails } from "@/lib/courses/courseOwnPages/details";\n${forgets}` },
+      // Elsewhere, asking the gate after reading the body as JSON.
+      {
+        path: "app/api/a-made-up-tree/route.ts",
+        source: 'export async function PUT(req) { assertNotImpersonating(); const sent = await req.json(); const access = await courseOwnPagesGate(db, actor, sent.id); }',
+      },
+    ];
+    const found = ownPagesRoutesFound([{ path: Object.keys(OWN_PAGES_ROUTES)[0], source: listedSource }, ...made]);
+    assert.deepEqual(routeListMismatch(found), { unlisted: made.map(({ path }) => path).sort(), notFound: [] }, "each made-up route is found and is not listed");
+    assert.deepEqual(found.get(made[0].path), ["under a folder of the course's own pages"]);
+    assert.deepEqual(found.get(made[1].path), ["imports the course's own pages' modules"]);
+    assert.deepEqual(routeProblems(made[0].source), ["never awaits courseOwnPagesGate"]);
+    assert.deepEqual(routeProblems(made[2].source), ["reads the body before the gate"]);
+    assert.deepEqual(routeProblems('export async function PUT(req) { const access = await courseOwnPagesGate(db, actor, "c"); assertNotImpersonating(); }'), ["the view-as guard is not before the gate"]);
+    assert.deepEqual(routeProblems(listedSource), [], "the real route passes the same function");
+    // A listed route that is gone is found missing.
+    assert.deepEqual(routeListMismatch(new Map()).notFound, Object.keys(OWN_PAGES_ROUTES).sort());
+
+    const pages = pagesAmong([
+      {
+        path: "app/(app)/edit/[runId]/course/a-made-up-part/page.tsx",
+        source: 'import { openCourseDetails } from "@/features/courses/weekEditor/courseDetails/open";\nexport default async function P() { const x = await readSomething(); await openCourseDetails("r"); }',
+      },
+      { path: "app/(app)/edit/[runId]/course/a-made-up-part/layout.tsx", source: "export default async function L({ children }) { await readSomething(); return children; }" },
+      { path: "app/(app)/edit/[runId]/course/a-made-up-part/parts.tsx", source: "not a page" },
+    ]);
+    assert.deepEqual(pages.map(({ path }) => path.split("/").pop()), ["page.tsx", "layout.tsx"], "the walker's own filter picks the pages and layouts");
+    assert.deepEqual(pageProblems(pages[0].source), ["does not await an opener first (found readSomething)"]);
+    assert.deepEqual(pageProblems(pages[1].source), ["does not import the opener", "does not await an opener first (found readSomething)"]);
   });
 
   test("the crest and colour checks are their routes' own, shared and never copied", () => {
