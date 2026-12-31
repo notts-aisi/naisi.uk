@@ -599,3 +599,130 @@ describe("3. nothing that waits is promoted", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// 4. The ids
+// ---------------------------------------------------------------------------
+
+const REGISTRY = "tests/policy-awaiting.registry.mjs";
+const ENTRY_KEYS = ["collections", "files", "id", "labels"];
+
+/** An id: `PL-`, the step's own id, a hyphen and a number. */
+const ID = /^PL-[A-Za-z0-9]+-\d+$/;
+/** A token shaped like an id, not part of a longer word. */
+const ID_TOKEN = /(?<![A-Za-z0-9-])PL-[A-Za-z0-9]+-\d+(?![A-Za-z0-9])/g;
+/** How the registry writes an id, which is what a reader of the file outside the repository looks for. */
+const WRITTEN_ID = /id:\s*"(PL-[A-Za-z0-9]+-\d+)"/g;
+
+const BINARY = /\.(?:png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|pdf|mp4|zip)$/i;
+
+/** Every text file under a folder of the repository, as repository paths. */
+function textFilesUnder(folder) {
+  const out = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules") walk(full);
+      } else if (!BINARY.test(entry.name)) {
+        out.push(full.slice(REPO_ROOT.length + 1).split("\\").join("/"));
+      }
+    }
+  };
+  walk(join(REPO_ROOT, folder));
+  return out.sort();
+}
+
+/** Each token shaped like an id that is not an id of the registry, with the file it is in. */
+function danglingIds(texts, ids) {
+  const known = new Set(ids);
+  const out = [];
+  for (const [file, text] of texts) {
+    for (const token of text.match(ID_TOKEN) ?? []) if (!known.has(token)) out.push(`${file}: ${token}`);
+  }
+  return out.sort();
+}
+
+/** Every MUST_NAME label and every test's and describe's title in the policy test, as the file writes them. */
+function policyLabels(source) {
+  const labels = new Set();
+  const unescape = (text) => text.replace(/\\(.)/g, "$1");
+  const start = source.indexOf("const MUST_NAME = [");
+  const end = source.indexOf("\n];", start);
+  assert.ok(start > 0 && end > start, `${POLICY_TEST} no longer declares MUST_NAME as this guard reads it`);
+  for (const m of source.slice(start, end).matchAll(/^\s*\["((?:[^"\\]|\\.)*)",/gm)) labels.add(unescape(m[1]));
+  for (const m of source.matchAll(/\b(?:test|describe)\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`$\\]*)`)/g)) {
+    labels.add(unescape(m[1] ?? m[2] ?? m[3]));
+  }
+  return labels;
+}
+
+describe("4. every id is held", () => {
+  const ids = AWAITING.map((entry) => entry.id);
+
+  test("every entry is an id, its files, its collections and its labels, and nothing else", () => {
+    for (const entry of AWAITING) {
+      assert.deepEqual(Object.keys(entry).sort(), ENTRY_KEYS, `${entry.id ?? "an entry"} has other keys`);
+      assert.equal(typeof entry.id, "string");
+      for (const key of ["files", "collections", "labels"]) {
+        assert.ok(Array.isArray(entry[key]), `${entry.id}'s ${key} is a list`);
+        assert.ok(entry[key].every((item) => typeof item === "string" && item.trim() === item && item !== ""), `${entry.id}'s ${key} are words`);
+        assert.equal(new Set(entry[key]).size, entry[key].length, `${entry.id} holds one of its ${key} twice`);
+      }
+    }
+  });
+
+  test("every id is well formed, unique, and written as the file outside the repository reads it", () => {
+    for (const id of ids) assert.match(id, ID);
+    assert.equal(new Set(ids).size, ids.length, "an id is in the registry twice");
+    assert.deepEqual([...read(REGISTRY).matchAll(WRITTEN_ID)].map((m) => m[1]), ids);
+  });
+
+  test("red: a malformed id is refused", () => {
+    for (const bad of ["PL-1", ["pl", "a", "1"].join("-"), ["PL", "a", "b"].join("-"), ["PL", "a-b", "1"].join("-"), ["PL", "", "1"].join("-")]) {
+      assert.doesNotMatch(bad, ID);
+    }
+  });
+
+  test("every file an entry holds is a file under src", () => {
+    const under = new Set(textFilesUnder("src"));
+    for (const entry of AWAITING) {
+      for (const file of entry.files) assert.ok(file.startsWith("src/") && under.has(file), `${entry.id} holds ${file}, which is no file under src`);
+    }
+  });
+
+  test("every label an entry names is a MUST_NAME label or a title of the policy test", () => {
+    const labels = policyLabels(read(POLICY_TEST));
+    assert.ok(labels.has("written answers") && labels.size > 500, "the policy test's labels were not read");
+    for (const entry of AWAITING) {
+      for (const label of entry.labels) assert.ok(labels.has(label), `${entry.id} names "${label}", which is no label or title of ${POLICY_TEST}`);
+    }
+    assert.ok(!labels.has("a made-up sentence nobody pins"));
+  });
+
+  test("every token shaped like an id in tests, src and docs is an id of the registry", () => {
+    const texts = ["tests", "src", "docs"].flatMap(textFilesUnder).map((file) => [file, read(file)]);
+    assert.ok(texts.length > 3000, `read ${texts.length} files`);
+    assert.deepEqual(danglingIds(texts, ids), [], "these point at an id the registry does not have. Add the entry, or take the pointer out.");
+  });
+
+  test("red: a token for an id the registry lacks is found, and one inside a longer word is not", () => {
+    const madeUp = ["PL", "madeup", "7"].join("-");
+    const texts = [
+      ["docs/a.md", `see ${madeUp}, and ${madeUp}.`],
+      ["src/b.ts", `const x = "X${madeUp}"; const y = "${madeUp}0a";`],
+    ];
+    assert.deepEqual(danglingIds(texts, []), [`docs/a.md: ${madeUp}`, `docs/a.md: ${madeUp}`]);
+    assert.deepEqual(danglingIds(texts, [madeUp]), []);
+  });
+
+  test("the registry's header says where its ids come from, and names no path to it", () => {
+    const source = read(REGISTRY);
+    const header = /^\/\*\*([\s\S]*?)\*\//.exec(source);
+    assert.ok(header, `${REGISTRY} opens with a comment`);
+    const words = header[1].replace(/\s*\*\s?/g, " ");
+    assert.match(words, /names an entry in a list kept outside this repository/);
+    assert.match(words, /tests\/policy-awaiting\.test\.mjs/);
+    assert.doesNotMatch(words, /(?:^|[\s(`'"])(?:~|\/)[\w.-]*\/|\.claude|\.md\b/, "the header names a path outside the repository");
+  });
+});
