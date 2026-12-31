@@ -12,7 +12,7 @@ import { AdminLoadingBar, AdminPage, AdminTable } from "../adminList";
 import { readSuggested, settleSuggested, type SettleHow, type SuggestedRow } from "./committeeCalls";
 import FlagForm from "./FlagForm";
 import FlagsViews from "./FlagsViews";
-import { recordFromFlags } from "./FlagsList";
+import { recordFromFlags } from "./flagViews";
 import styles from "./SuggestedList.module.css";
 
 /** The words of the second view, as the page says them. */
@@ -31,7 +31,7 @@ export const SUGGESTED_WORDS = {
   notRead: "Could not read who was suggested for the committee.",
 } as const;
 
-/** "and 2 more": the other suggestions about the person, under the latest one's note. */
+/** "and 4 more": the other suggestions about the person, under the latest one's note. */
 export function moreWords(more: number): string {
   return more > 0 ? `and ${more} more` : "";
 }

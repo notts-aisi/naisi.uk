@@ -14,6 +14,9 @@ export const FLAGS_VIEW_HREF: Record<FlagsView, string> = {
   suggested: "/admin/flags?view=suggested",
 };
 
+/** A person's record, reached from either view: its crumb leads back to Flags. */
+export const recordFromFlags = (uid: string) => `/admin/members/${encodeURIComponent(uid)}?from=flags`;
+
 /** The view an address asks for: the second view only when it says so, else every flag. */
 export function flagsViewOf(value: string | string[] | undefined): FlagsView {
   return (Array.isArray(value) ? value[0] : value) === "suggested" ? "suggested" : "every";

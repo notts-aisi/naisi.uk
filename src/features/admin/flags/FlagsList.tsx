@@ -31,10 +31,11 @@ import {
 } from "../adminList";
 import { openList, removeFlag } from "./flagCalls";
 import { FLAG_TONES } from "./flagTones";
+import { recordFromFlags } from "./flagViews";
 import styles from "./FlagsList.module.css";
 
-/** A person's record, reached from this page: its crumb leads back here. */
-export const recordFromFlags = (uid: string) => `/admin/members/${encodeURIComponent(uid)}?from=flags`;
+/** A person's record, reached from this page: its crumb leads back here (`./flagViews.ts`, shared with the page's second view). */
+export { recordFromFlags };
 
 const dayOf = (iso: string | null) => (iso ? flagDayWords(flagToday(new Date(iso))) : "");
 

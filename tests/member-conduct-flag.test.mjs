@@ -585,8 +585,6 @@ const FLAG_READERS = new Map([
   ["lib/applications/intakes/decide/withdraw.ts", { does: "decides", why: "withdrawing an offer nobody has answered: asks whether an admin decides it inside its transaction once readChaseFacts has asked who may, the term and that the application is sent, and refuses through the recorded refusal" }],
   ["features/applications/intakeReview/OffersNeedsYou.tsx", { does: "screen", why: "Needs you on the Offers view: each person's dialog asks the marker's POST for one application as it opens, for the lead and never for an admin, and hands the dialog the answer" }],
   ["features/applications/intakeReview/ChaseDialog.tsx", { does: "screen", why: "one person's dialog on the Offers view: no choice until the marker's answer has come, and the marker in place of Withdraw; Remind and Give more time stay" }],
-  // ADDED: the Flags page's second view, the people facilitators suggested for the committee.
-  ["features/admin/flags/SuggestedList.tsx", { does: "screen", why: "the Flags page's second view for admins, drawn from a route that reads no flag; each name links to the record from Flags, and Set Prioritise opens the flag form, which writes through the flag routes" }],
 ]);
 /** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";

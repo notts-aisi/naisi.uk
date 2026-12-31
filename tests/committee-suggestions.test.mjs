@@ -221,8 +221,8 @@ describe("1. the list, for an admin", () => {
   });
 
   test("the words, pure: when, the sessions, the latest", () => {
-    assert.equal(committee.suggestionWhenWords(3, new Date("2027-02-23T18:00:00Z")), "Tue 23 Feb, week 3");
-    assert.equal(committee.suggestionWhenWords(3, null), "Week 3");
+    assert.equal(committee.suggestionWhenWords(5, new Date("2027-03-09T18:00:00Z")), "Tue 9 Mar, week 5");
+    assert.equal(committee.suggestionWhenWords(5, null), "Week 5");
     const rollup = (over) => ({ sessionsHeld: 0, attendedInFull: 0, late: 0, leftEarly: 0, absent: 0, excused: 0, online: 0, lastPushedSessionKey: null, lastComputedAt: null, ...over });
     assert.equal(committee.sessionsWords(rollup({ sessionsHeld: 4, attendedInFull: 1, late: 1, leftEarly: 1, absent: 1 })), "3 of 4 sessions");
     assert.equal(committee.sessionsWords(rollup({ sessionsHeld: 1, excused: 1 })), "0 of 1 session");
@@ -301,9 +301,9 @@ describe("2. who may ask: an admin alone", () => {
 describe("3. Not now", () => {
   test("stamps every report holding an open suggestion about the person, through the store's patch, and sets nothing else", async () => {
     await suggestions();
-    at("2027-02-17T10:00:00Z");
+    at("2027-02-19T11:15:00Z");
     assert.deepEqual(await settleAs("zach", "mo", { how: "not-now" }), { status: 200, body: { ok: true } });
-    const line = { byUid: "zach", at: new Date("2027-02-17T10:00:00Z"), how: "not-now" };
+    const line = { byUid: "zach", at: new Date("2027-02-19T11:15:00Z"), how: "not-now" };
     for (const path of [reportPath("fern"), reportPath("sana"), reportPath("fern", 2)]) {
       const report = world.db.read(path);
       assert.deepEqual(report.committeeSettled.mo, line, path);

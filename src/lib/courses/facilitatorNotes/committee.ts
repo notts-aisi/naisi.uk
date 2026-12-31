@@ -63,6 +63,8 @@ export type CommitteeRow = {
 
 export const COMMITTEE_WORDS = {
   untitledCourse: "Untitled course",
+  /** The reports page's own word for a group with no name (`sessionPlacesOf`). */
+  untitledGroup: "Untitled group",
   noSessions: "No sessions counted yet",
 } as const;
 
@@ -71,7 +73,7 @@ export function suggestionWhenWords(weekNumber: number, startsAt: Date | null): 
   return startsAt ? `${londonDayLabel(startsAt)}, week ${weekNumber}` : `Week ${weekNumber}`;
 }
 
-/** "2 of 3 sessions" from a place's stored attendance: the sessions they came to (in full, late or leaving early) of those held. */
+/** "4 of 5 sessions" from a place's stored attendance: the sessions they came to (in full, late or leaving early) of those held. */
 export function sessionsWords(rollup: EnrolmentAttendanceRollup | null): string {
   if (!rollup || rollup.sessionsHeld === 0) return COMMITTEE_WORDS.noSessions;
   const came = rollup.attendedInFull + rollup.late + rollup.leftEarly;
@@ -105,14 +107,14 @@ export async function committeeRows(reader: NotesAdminReader): Promise<Committee
     seatSnaps.map((snap) => [snap.id, snap.exists ? normalizeCourseEnrolment(snap.id, snap.data() ?? {}).attendance : null] as const),
   );
   return latest.map(({ person, row }) => {
-    const place = placesOf.get(row.runId)?.(row.groupId, row.sessionKey) ?? { groupName: "Untitled group", sessionAt: null };
+    const place = placesOf.get(row.runId)?.(row.groupId, row.sessionKey) ?? null;
     return {
       uid: person.uid,
       name: person.name,
-      where: `${courseOf.get(row.runId) || COMMITTEE_WORDS.untitledCourse}, ${place.groupName}`,
+      where: `${courseOf.get(row.runId) || COMMITTEE_WORDS.untitledCourse}, ${place?.groupName ?? COMMITTEE_WORDS.untitledGroup}`,
       runId: row.runId,
       by: row.writerName,
-      when: suggestionWhenWords(row.weekNumber, place.sessionAt),
+      when: suggestionWhenWords(row.weekNumber, place?.sessionAt ?? null),
       note: row.mention.note,
       more: person.rows.length - 1,
       sessions: sessionsWords(seatOf.get(courseEnrolmentId(row.runId, person.uid)) ?? null),
