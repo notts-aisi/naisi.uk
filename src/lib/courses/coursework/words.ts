@@ -1,3 +1,4 @@
+import { leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { dayWords } from "@/lib/courses/sessionChange/words";
 import { WAITING } from "@/lib/courses/weekWork/waitingWords";
@@ -68,12 +69,10 @@ export function courseworkSummaryWords(holding: number, facilitating: number, wa
 }
 
 /** Who opens the tab, under its summary: "you" to the lead, the lead by first name to an admin. */
-export function courseworkWhoLine(lead: { firstName: string; isReader: boolean } | null): string {
+export function courseworkWhoLine(lead: { firstName: LeadNames; isReader: boolean } | null): string {
   if (lead?.isReader) return "Only you and admins can open Coursework. Open a name to read everything that person wrote.";
-  const name = lead?.firstName.trim();
-  return name
-    ? `Only ${name} and admins can open Coursework. Open a name to read everything that person wrote.`
-    : "Only admins can open Coursework. Open a name to read everything that person wrote.";
+  // Every lead opens it: "Only you, Tess and admins …" to a co-lead, "Only Claudia, Tess and admins …" to an admin.
+  return `Only ${leadsAndAdminsWords(lead?.firstName)} can open Coursework. Open a name to read everything that person wrote.`;
 }
 
 /** A filter that leaves nobody. */

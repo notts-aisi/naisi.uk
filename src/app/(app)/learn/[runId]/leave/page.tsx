@@ -5,7 +5,7 @@ import { ProgrammeBar } from "@/features/courses/leaving/Parts";
 import { getRunAccess } from "@/features/courses/runAccess";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
 import { leavePathFor } from "@/lib/courses/leaving";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import { LEAVE_LINK, UNTITLED_COURSE, leaveHeading, leaveLines, reasonReaders } from "@/lib/courses/leavingWords";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { ENROLMENT_LIMITS } from "@/lib/firestore/courseEnrolments";
@@ -59,14 +59,14 @@ export default async function LeavePage({ params }: { params: Promise<{ runId: s
   const groupName = group && group.runId === access.run.id ? group.name.trim() || null : null;
   const name = programme?.shortName || access.run.courseTitle.trim() || "this programme";
   // Who reads the reason, by name. `runProgrammeOf` reads combined forms alone: an intake of a per-course term names
-  // its run as a programme does, and its lead is read from the run for a term of either kind (`readRunLead`), so the
-  // line names the lead who reads it there too. An open run's reason is read by admins alone, so no lead is read.
+  // its run as a programme does, and its leads are read from the run for a term of either kind (`readRunLeads`), so
+  // the line names every lead who reads it there too. An open run's reason is read by admins alone, so no lead is read.
   const leadFirstName = programme
     ? programme.leadFirstName
     : path.kind === "form"
-      ? await readRunLead(db, access.run.id)
-          .then((lead) => lead?.firstName || null)
-          .catch(() => null)
+      ? await readRunLeads(db, access.run.id)
+          .then(leadFirstNamesOf)
+          .catch(() => [])
       : null;
 
   return (

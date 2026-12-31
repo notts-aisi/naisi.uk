@@ -122,6 +122,7 @@ export async function readOutsideSection(db: Firestore, actor: SessionUser, run:
     adminOnly: served.length < rows.length,
     formPlaces,
     intake,
+    signerUid: actor.uid,
   });
   if (plan.adminOnly) return { ok: false, status: 403, error: PUBLISH_ADMIN_ONLY };
 

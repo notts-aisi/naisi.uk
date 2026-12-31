@@ -1,5 +1,6 @@
 import { READING_STATE_LABEL } from "../coursework/pieceStateWords";
 import type { HandedInKind } from "../coursework/pieceState";
+import type { LeadNames } from "../leadNames";
 import type { PersonAsk } from "./person";
 import {
   ASK_THE_TEAM,
@@ -105,8 +106,8 @@ export type CardInput = {
   /** Who read the new version and on which day, for the read state. */
   readBy: { name: string | null; day: string } | null;
   feedback: { text: string; byName: string } | null;
-  /** The course's lead, by name, for who can see this; null with none. */
-  leadName: string | null;
+  /** Every lead of the course, by first name, the lead first, for who can see this; empty or null with none. */
+  leadName: LeadNames;
   /** Whether the piece is a facilitator's own work, which only the lead and the admins read. */
   ownWork: boolean;
   /** Whether the one reminder is still to come and its job is running now. */

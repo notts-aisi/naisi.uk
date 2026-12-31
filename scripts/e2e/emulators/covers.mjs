@@ -73,6 +73,7 @@ export const COVERS = {
       "/(app)/edit/[runId]/weeks/[weekId]",
       "/(app)/see-as/[runId]/[role]/start-here",
       "/(app)/see-as/[runId]/[role]/weeks/[n]",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/history",
     ],
   },
   "lead.spec.mjs": {
@@ -99,6 +100,16 @@ export const COVERS = {
       "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
       "/(public)/applications/[roundId]/[intakeId]",
       "/(public)/apply/[roundId]/[intakeId]",
+    ],
+  },
+  "people.spec.mjs": {
+    // The intake's own route answers the two role presses here, but the spec drives one of the many changes it takes
+    // (who leads), so the route stays a written-down gap in the coverage map until the screens that configure an
+    // intake are run.
+    routes: [],
+    pages: [
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]",
     ],
   },
   "reviewer.spec.mjs": {

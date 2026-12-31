@@ -69,6 +69,11 @@
  * term, types it and what it means, and saves. Then a step of its own (the course's
  * document put back as it found it): the lead opens Course details from the Weeks tab's card for the course's own
  * pages, finds the name shown and not a field, types a new tagline, saves, and finds it on the course's public page.
+ * Then, with week 2 holding a reading
+ * somebody has ticked and another term of the course made for it (week 2 put back as it found it), the lead
+ * opens Start from another term, chooses that term by its label, marks week 2 Replace, reads the question with
+ * its count under the row, presses Replace 1 week, finds week 2 holding the other term's version with the tick
+ * still stored, and its History listing the record.
  * Then a step
  * that stands alone (a week
  * and a page of its own, the week put back as it found it): Mark as ready off
@@ -152,6 +157,18 @@ const START_FROM = `/api/courses/runs/${RUN.policy}/start-from`;
 const EARLIER_RUN_PATH = "courseRuns/policy-fellowship-made-up-earlier__bsr09001";
 const EARLIER_LABEL = "A made-up earlier term";
 const EARLIER_TITLE = "A made-up week from an earlier term";
+/** Another term of the Policy course, which the keep or replace step makes for itself, and what its week 2 and week 2 of the journey's run hold. */
+const OTHER_TERM_PATH = "courseRuns/policy-fellowship-made-up-other-term__bsr09002";
+const OTHER_TERM_LABEL = "A made-up term to replace from";
+const REPLACING_TITLE = "A made-up week from the other term";
+const KEPT_TITLE = "A made-up week two of this term";
+const TICKED = "A made-up piece somebody ticked";
+/** Somebody's tick on that reading, stored as a tick is: what replacing week 2 would stop showing. */
+const TICK_PATH = `courseProgress/${RUN.policy}__a-made-up-reader__src-kp1`;
+/** The question under week 2's row once it is marked Replace, with its count. */
+const REPLACE_QUESTION = `Replacing it takes out 1 thing somebody has answered: the reading “${TICKED}” (1 person). Their work is kept, and comes back if you restore week 2 from its History.`;
+/** Week 2's History on the Weeks tab. */
+const OTHER_HISTORY = `${WEEKS}/w02/history`;
 
 /** The Google Doc's clipboard, as the paste step pastes it: made by hand, with made-up words. */
 const GOOGLE_DOC = readFileSync(new URL("../fixtures/paste/google-docs.html", import.meta.url), "utf8");
@@ -477,6 +494,32 @@ function earlierWeek() {
 
 /** A week holding nothing but its number: an empty week, as Start from another term fills one. */
 const emptyWeek = (weekNumber) => ({ weekNumber, title: "", summary: "", published: false });
+
+/** Week 2 of the journey's run as the keep or replace step writes it: one section holding a reading somebody has ticked. */
+function keptWeek() {
+  return {
+    ...weekOne(),
+    weekNumber: 2,
+    title: KEPT_TITLE,
+    blocks: [{ id: "pt-kp1", type: "part", title: "A made-up section to keep or replace", time: "", framing: [], blocks: [source("src-kp1", TICKED, "https://example.com/ticked")] }],
+  };
+}
+
+/** The other term of the Policy course, archived, as a run of it is stored. */
+function otherTerm() {
+  return { ...earlierTerm(), label: OTHER_TERM_LABEL, startDate: "2025-04-28" };
+}
+
+/** That term's week 2: one section holding another reading, made-up words throughout. */
+function replacingWeek() {
+  return {
+    ...weekOne(),
+    weekNumber: 2,
+    title: REPLACING_TITLE,
+    published: true,
+    blocks: [{ id: "pt-rp1", type: "part", title: "A made-up section from the other term", time: "", framing: [], blocks: [source("src-rp1", "A made-up piece from the other term", "https://example.org/other")] }],
+  };
+}
 
 /**
  * Holds until the text editor has taken the words chosen from the keyboard: its own choice, read from the editor
@@ -1797,6 +1840,79 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[20], async () => {
+      // Stands by what it sets up: it keeps week 2 of the journey's run as it finds it, writes week 2 holding a reading
+      // and somebody's tick on it, makes another term of the same course holding a week 2 without that reading, replaces
+      // week 2 from it on a page of its own (whatever is typed on the journey's page is left alone), and at the end,
+      // whatever happened, puts week 2 back as it found it and empties that term's week 2, so a term holding nothing is
+      // no longer offered to a step after it. The tick is left where it is: nothing is deleted.
+      const db = seedDb();
+      const found = (await db.doc(OTHER_WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      const read = () => own.waitForResponse((res) => new URL(res.url()).pathname === START_FROM && res.request().method() === "POST", { timeout: WAIT });
+      try {
+        await db.doc(OTHER_WEEK_PATH).set(keptWeek());
+        await db.doc(TICK_PATH).set({ runId: RUN.policy, uid: "a-made-up-reader", weekNumber: 2, itemKind: "material", itemId: "src-kp1", completed: true, completedAt: new Date(), hasPublicComment: false });
+        await db.doc(OTHER_TERM_PATH).set(otherTerm());
+        await db.doc(`${OTHER_TERM_PATH}/weeks/w02`).set(replacingWeek());
+        await own.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
+        // The press is shut until the page's script has arrived: held until it is on.
+        const open = own.getByRole("button", { name: "Start from another term", exact: true, disabled: false });
+        await open.waitFor({ timeout: WAIT });
+        const first = read();
+        await open.click();
+        assert.equal((await first).status(), 200, "the dialog reads what would happen");
+        const dialog = own.getByRole("dialog", { name: "Start from another term" });
+        // This step's own term, chosen by its label: another step's term may be offered beside it.
+        const term = dialog.getByRole("radio", { name: OTHER_TERM_LABEL });
+        await term.waitFor({ state: "attached", timeout: WAIT });
+        if (!(await term.isChecked())) {
+          const again = read();
+          await dialog.getByText(OTHER_TERM_LABEL, { exact: true }).click();
+          assert.equal((await again).status(), 200, "the term is read");
+        }
+        // Week 2's row, by this term's own title: Keep mine is chosen to start.
+        const row = dialog.getByRole("radiogroup", { name: `Week 2: ${KEPT_TITLE}`, exact: true });
+        await row.waitFor({ timeout: WAIT });
+        assert.equal(await row.getByRole("radio", { name: "Keep mine", exact: true }).isChecked(), true, "Keep mine is chosen to start");
+        // Replace, once the choice takes a press and no read is out (the dialog says it is not busy), so the response
+        // waited for below is the one this press asks: the week is read again, and the question is under its row.
+        await row.getByRole("radio", { name: "Replace", exact: true, disabled: false }).waitFor({ state: "attached", timeout: WAIT });
+        await dialog.locator('section[aria-busy="false"]').waitFor({ timeout: WAIT });
+        const asked = read();
+        await row.getByText("Replace", { exact: true }).click();
+        const answer = await asked;
+        assert.equal(answer.status(), 200, "the week marked Replace is read");
+        const week2 = (await answer.json()).stays.find((week) => week.weekNumber === 2);
+        assert.deepEqual([week2.replace.takesOut.map((each) => each.people), week2.replace.total], [[1], 1], "one block, one person, never who");
+        await dialog.getByText(REPLACE_QUESTION, { exact: true }).waitFor({ timeout: WAIT });
+        // The press is the yes.
+        const replace = dialog.getByRole("button", { name: "Replace 1 week", exact: true, disabled: false });
+        await replace.waitFor({ timeout: WAIT });
+        const pressed = own.waitForResponse((res) => new URL(res.url()).pathname === START_FROM && res.request().method() === "PUT", { timeout: WAIT });
+        await replace.click();
+        const done = await pressed;
+        assert.equal(done.status(), 200, "replaced through the route");
+        assert.deepEqual((await done.json()).replaced, [2]);
+        await own.getByText("Replaced 1 week.", { exact: true }).waitFor({ timeout: WAIT });
+        // Week 2 holds the other term's version, its ids kept; the tick is still stored.
+        const stored = (await db.doc(OTHER_WEEK_PATH).get()).data();
+        assert.equal(stored.title, REPLACING_TITLE);
+        assert.deepEqual(
+          stored.blocks.map((block) => [block.id, ...block.blocks.map((inner) => inner.id)]),
+          [["pt-rp1", "src-rp1"]],
+        );
+        assert.equal((await db.doc(TICK_PATH).get()).exists, true, "nothing is deleted");
+        // Its History lists the record.
+        await own.goto(`${origin}${OTHER_HISTORY}`, { waitUntil: "domcontentloaded" });
+        await own.getByText(`Replaced with ${OTHER_TERM_LABEL}’s week 2.`, { exact: true }).waitFor({ timeout: WAIT });
+      } finally {
+        await own.close();
+        await db.doc(OTHER_WEEK_PATH).set(found ?? emptyWeek(2));
+        await db.doc(`${OTHER_TERM_PATH}/weeks/w02`).set(emptyWeek(2));
+      }
+    });
+
+    await step(STEPS.editor[21], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.
@@ -1829,7 +1945,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[21], async () => {
+    await step(STEPS.editor[22], async () => {
       // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
       const found = (await seedDb().doc(WEEK_PATH).get()).data();
       const own = await page.context().newPage();

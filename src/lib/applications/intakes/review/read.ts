@@ -3,6 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { isReviewable } from "../apply/model";
 import type { SessionUser } from "@/lib/firebase/session";
 import { isId } from "../../keys";
+import { leadsOf } from "../../leads";
 import { eligibleReviewers, namesFor } from "../../editor/people";
 import type { CandidateView } from "../../editor/views";
 import { aboutYouFromAccount } from "../../applicant/account";
@@ -43,9 +44,9 @@ async function open(db: Firestore, user: SessionUser, termId: string, intakeId: 
 
 const isDeciderRole = (role: IntakeRole) => role === "admin" || role === "lead";
 
-/** The names a decider's screens use: every reviewer named or reviewing. */
+/** The names a decider's screens use: every reviewer named or reviewing, and every lead. */
 async function namesForDecider(db: Firestore, world: World): Promise<Map<string, string>> {
-  return namesFor(db, [...world.access.reviewerUids, ...world.reviews.map((review) => review.reviewerUid), ...(world.access.leadUid ? [world.access.leadUid] : [])]);
+  return namesFor(db, [...world.access.reviewerUids, ...world.reviews.map((review) => review.reviewerUid), ...leadsOf(world.access)]);
 }
 
 /**

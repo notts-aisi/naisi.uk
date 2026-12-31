@@ -46,8 +46,8 @@ export function canEditSharedSections(user: unknown): boolean {
 }
 
 /**
- * May this caller edit this intake's own sections? An admin, or its lead with
- * standing (`isDecider`), when the term holds the intake.
+ * May this caller edit this intake's own sections? An admin, or one of its
+ * leads with standing (`isDecider`), when the term holds the intake.
  */
 export function canEditIntakeSections(user: unknown, termId: unknown, term: unknown, intakeId: unknown): boolean {
   try {
@@ -65,10 +65,12 @@ export function canEditIntakeSections(user: unknown, termId: unknown, term: unkn
       termId,
       intakeId,
       leadUid: typeof entry.leadUid === "string" && entry.leadUid !== "" ? entry.leadUid : null,
+      // The co-leads lead the intake as the lead does, so they edit its own sections too.
+      coLeadUids: Array.isArray(entry.coLeadUids) ? entry.coLeadUids.filter((uid): uid is string => typeof uid === "string" && uid !== "") : [],
       reviewerUids: [],
     };
     // An admin is a decider of every intake the term holds. Anybody else is
-    // one only as the intake's named lead, so a lead that is null is nobody.
+    // one only as one of the intake's named leads, so with none it is nobody.
     if (isDecider(user, access)) return true;
     return false;
   } catch {
@@ -87,7 +89,7 @@ export function mayEditSomeQuestions(user: unknown): boolean {
   try {
     if (!isSession(user)) return false;
     if (canEditSharedSections(user)) return true;
-    if (isDecider(user, { termId: "any-term", intakeId: "any-intake", leadUid: user.uid, reviewerUids: [] })) return true;
+    if (isDecider(user, { termId: "any-term", intakeId: "any-intake", leadUid: user.uid, coLeadUids: [], reviewerUids: [] })) return true;
     return false;
   } catch {
     return false;

@@ -59,7 +59,7 @@ export default async function SeeAsStartHerePage({
         programmeName={programmeName}
         eyebrow={guideEyebrow(seeAs.programme?.kind ?? null, programmeName)}
         doc={startHere}
-        onThisSite={onThisSiteWords({ facilitatorFirstNames, leadFirstName: seeAs.leadFirstName, asFacilitator: role === "facilitator" })}
+        onThisSite={onThisSiteWords({ facilitatorFirstNames, leadFirstName: seeAs.leadFirstNames, asFacilitator: role === "facilitator" })}
         glossaryHref={guide.glossary ? seeAsPath(seeAs.run.id, role, { kind: "glossary" }, group?.id ?? null) : null}
       />
     </>

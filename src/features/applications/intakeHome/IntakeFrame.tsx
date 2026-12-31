@@ -9,7 +9,8 @@ import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import { opensProgrammeGroups } from "@/lib/applications/access";
 import type { LoadedProgramme } from "@/lib/applications/editor/load";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
-import { leadNameFor } from "@/lib/applications/intakes/home/leadName";
+import { leadNamesFor, leadsWords } from "@/lib/applications/intakes/home/leadName";
+import { leadsOf } from "@/lib/applications/leads";
 import { loadIntakeStanding } from "@/lib/applications/intakes/home/standing";
 import { reviewCountFor } from "@/lib/applications/intakes/review/applicationsCounts";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
@@ -64,8 +65,8 @@ export async function intakeFrame({
   const standing = await loadIntakeStanding(db, form, programme.id, staff ? (role === "admin" ? "admin" : "lead") : "reviewer", now);
   const name = programme.name.trim() || programme.shortName;
   const base = `${applicationFormPath(form.round.id)}/programmes/${programme.id}`;
-  // The lead by the name staff see for them everywhere else on the hub: the whole name.
-  const leadName = await leadNameFor(db, user, programme.leadUid);
+  // Every lead (the lead, then an intake's co-leads) by the name staff see for them everywhere else on the hub.
+  const leadNames = await leadNamesFor(db, user, leadsOf(programme));
 
   const facts: ReactNode[] = (standing?.head ?? []).map((words, at) => (
     <span key={`line-${at}`} className={at === 0 ? styles.stands : undefined}>
@@ -73,10 +74,10 @@ export async function intakeFrame({
     </span>
   ));
   facts.push(
-    programme.leadUid && leadName ? (
+    leadNames.length > 0 ? (
       <span className={styles.lead} key="lead">
-        <InitialsChip name={leadName} uid={programme.leadUid} size="sm" />
-        <span>Lead: {leadName}</span>
+        <InitialsChip name={leadNames[0].name} uid={leadNames[0].uid} size="sm" />
+        <span>{leadsWords(leadNames.map((each) => each.name))}</span>
       </span>
     ) : (
       <span key="lead">No lead yet</span>

@@ -25,7 +25,7 @@ import { termRefusesWrites } from "../writable";
  * stops counting the moment a sentence changes, because the comparison is made
  * here, where it is used.
  *
- * Who may send the test: an admin or the intake's lead (`isDecider`), as every
+ * Who may send the test: an admin or the intake's lead or a co-lead (`isDecider`), as every
  * test of an intake's email. The record is written after the test was
  * delivered, in a transaction that asks again who may, whether the term takes
  * writes, and whether the words are still the ones it went with. The test
@@ -65,16 +65,17 @@ async function readIntake(db: Firestore, tx: Transaction | null, termId: string,
   return { entry, settingsRef, settingsSnap, closed: termRefusesWrites(termSnap.data()) };
 }
 
-const accessOf = (termId: string, intakeId: string, entry: { leadUid: string | null; reviewerUids: readonly string[] }) => ({
+const accessOf = (termId: string, intakeId: string, entry: { leadUid: string | null; coLeadUids: readonly string[]; reviewerUids: readonly string[] }) => ({
   termId,
   intakeId,
   leadUid: entry.leadUid,
+  coLeadUids: entry.coLeadUids,
   reviewerUids: entry.reviewerUids,
 });
 
 export type PreparedFacilitatorTest = { ok: false; status: 404 | 409; error: string } | { ok: true; courseName: string; fingerprint: string };
 
-/** Who may send the test (an admin or the intake's lead), and the course it is drawn for. */
+/** Who may send the test (an admin or the intake's lead or a co-lead), and the course it is drawn for. */
 export async function prepareFacilitatorTest(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<PreparedFacilitatorTest> {
   const found = await readIntake(db, null, termId, intakeId);
   if (!found || !isDecider(user, accessOf(termId, intakeId, found.entry))) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };

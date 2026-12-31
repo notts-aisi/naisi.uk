@@ -8,7 +8,7 @@ import { readFreeReminders, sendFreeReminders } from "@/lib/courses/getReady/rem
 import { composeFreeReminder } from "@/lib/courses/getReady/words";
 import { groupsGoOutDay } from "@/lib/courses/groupsGoOut";
 import { readRunRecords } from "@/lib/courses/programmeAttendance";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { readSigningLead } from "@/lib/courses/programmeLead";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
@@ -131,7 +131,8 @@ export async function POST(req: Request, ctx: Ctx) {
       { status: 503 },
     );
   }
-  const lead = await readRunLead(db, view.run.id);
+  // Signed by the lead who pressed (an intake's co-lead signs their own), else the lead.
+  const lead = await readSigningLead(db, view.run.id, actor.uid);
   const groupsGoOut = groupsGoOutDay(records.run.groupsGoOutOn, londonDateKey(now));
   const link = `${appUrl}/applications/${encodeURIComponent(view.roundId)}/free`;
 

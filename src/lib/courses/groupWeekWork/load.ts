@@ -1,3 +1,4 @@
+import type { LeadNames } from "@/lib/courses/leadNames";
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { readJobSwitches } from "@/lib/courses/groupChange/facts";
@@ -651,7 +652,8 @@ export function groupWeekWorkView(
      * in the group is listed only once they have done something of the week.
      */
     ownPeople: ReadonlyArray<{ uid: string; name: string; firstName: string; seatedHere: boolean }>;
-    leadFirstName: string | null;
+    /** Every lead's first name (one, or each lead's, the lead first); null with none who stands. */
+    leadFirstName: LeadNames;
     now: Date;
   },
 ): GroupWeekWorkView {

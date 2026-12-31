@@ -6879,10 +6879,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/programmeLead.ts",
     {
-      doors: ["readNamingProgramme", "programmeLedBy", "readRunLead"],
+      doors: ["readNamingProgramme", "programmeLedBy", "readRunLead", "readRunLeads", "readSigningLead"],
       why:
         "who leads a run is the lead of the programme that names it, on either kind of term; it hands its " +
-        "callers the term's and the programme's ids, the programme's kind and short name, and the lead, so " +
+        "callers the term's and the programme's ids, the programme's kind and short name, and the lead (or every lead, readRunLeads), so " +
         "every caller is listed with what it does with them for an intake",
     },
   ],
@@ -6933,11 +6933,11 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/features/courses/guide/pageGate.ts",
-    { doors: [], why: "readRunLead for the lead Start here names where it says who reads somebody's reflections, which an intake's lead reads as a programme's does; nothing of the term is read" },
+    { doors: [], why: "readRunLeads for every lead Start here names where it says who reads somebody's reflections, which an intake's leads read as a programme's lead does; nothing of the term is read" },
   ],
   [
     "src/lib/courses/seeItAs/run.ts",
-    { doors: [], why: "readRunLead, on a run no combined form's programme names, for the lead a week drawn in See it as names where it says who reads somebody's work, as the member's own week does; nothing of the term is read" },
+    { doors: [], why: "readRunLeads, on a run no combined form's programme names, for every lead See it as names where it says who reads somebody's work, as the member's own pages do; nothing of the term is read" },
   ],
   [
     "src/lib/courses/seeItAs/gate.ts",
@@ -7151,7 +7151,7 @@ const PER_COURSE_READERS = new Map([
       doors: ["openCourseworkDoor"],
       why:
         "the coursework door for a term of either kind, through loadHubProgrammeRun: who holds a place is the combined " +
-        "form's after decision day, or an intake's places held, sent or given by its run alone (hubPlacesOn); readRunLead for the lead's " +
+        "form's after decision day, or an intake's places held, sent or given by its run alone (hubPlacesOn); readRunLeads for every lead's " +
         "uid among the run's staff, whose names are scrubbed. Hands on the programme's name, its run and its holders",
     },
   ],
@@ -7251,7 +7251,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/registerTaskPeople.ts",
-    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+    { doors: [], why: "readRunLeads for everybody who leads the run, each given the register's card: for an intake's run its lead and co-leads, held to the same bar, and nothing of the term is read" },
   ],
   [
     "src/lib/courses/requests/decide.ts",
@@ -7327,11 +7327,30 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/people/hubLoad.ts",
     {
-      doors: ["loadHubProgrammePeople"],
+      doors: ["loadHubProgrammePeople", "loadHubPeopleTab"],
       why:
         "the People tab's load for a term of either kind: a combined form through the tab's own loadProgrammePeople, " +
-        "an intake from the list of everybody on the course (loadEverybodyOnIntake), drawn in the tab's shape; hands " +
-        "on the rows, never the term",
+        "an intake from the list of everybody on the course (loadEverybodyOnIntake), drawn in the tab's shape and, for " +
+        "the redesigned list, as one row a person (loadHubPeopleTab); hands on the rows, the list and the list of " +
+        "everybody it was worked out from, never the term",
+    },
+  ],
+  [
+    "src/lib/applications/people/roleChoices.ts",
+    {
+      doors: ["loadRoleChoices"],
+      why:
+        "what giving a role needs on an intake person's page: who may, through Add somebody's readAddGate, and who leads " +
+        "and reviews the intake; hands on uids, the leads' names, the course's and term's names, never the term",
+    },
+  ],
+  [
+    "src/lib/courses/personPage/panelLoad.ts",
+    {
+      doors: ["loadPersonPanel"],
+      why:
+        "one person's panel on an intake, from what the People tab already read and, for somebody with a page, " +
+        "loadTeamPersonPage and its gate; hands on the panel's view, never the term",
     },
   ],
   [
@@ -7424,7 +7443,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/weeksTab/load.ts",
-    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+    { doors: [], why: "readRunLeads for every lead of the run, each a week's owner to choose from: for an intake's run its lead and co-leads, held to the same bar, and nothing of the term is read" },
   ],
   [
     "src/lib/courses/whosComing.ts",
@@ -7448,7 +7467,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/surveys/checkIns/answerView.ts",
-    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+    { doors: [], why: "readRunLeads for every lead the check-in's box names as reading totals: for an intake's run its lead and co-leads, held to the same bar, and nothing of the term is read" },
   ],
   [
     "src/lib/surveys/checkIns/programme.ts",
@@ -7524,7 +7543,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/surveys/personFacts.ts",
-    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+    { doors: [], why: "readRunLeads for every lead the survey's box names as reading totals, each left out of the facilitators: for an intake's run its lead and co-leads, held to the same bar, and nothing of the term is read" },
   ],
   [
     "src/app/(app)/admin/courses/[courseId]/runs/[runId]/layout.tsx",
@@ -7976,7 +7995,7 @@ const PER_COURSE_READERS = new Map([
     "src/lib/courses/askAgain/lead.ts",
     {
       doors: [],
-      why: "the one place the person's card and the ask's email for a piece asked for again name the course's lead, asking readRunLead, in who can see it; it hands on that name, never the term",
+      why: "the one place the person's card and the ask's email for a piece asked for again name the course's leads, asking readRunLeads, in who can see it; it hands on their first names, never the term",
     },
   ],
 ]);
@@ -7992,6 +8011,8 @@ const LEAD_DOORS = [
   "readNamingProgramme",
   "programmeLedBy",
   "readRunLead",
+  "readRunLeads",
+  "readSigningLead",
   "namingOf",
   "namingProgrammeOf",
   "drawGate",

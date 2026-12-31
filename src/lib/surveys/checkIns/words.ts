@@ -1,3 +1,4 @@
+import { leadsInWords, leadsVerb, type LeadNames } from "@/lib/courses/leadNames";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { clockWords, dateKeyWords, dayWords, minutesWords, peopleWords, questionsWords } from "../words";
 
@@ -76,8 +77,11 @@ export function checkInClosingWords(closesAt: Date, now: Date): string {
 // ---------------------------------------------------------------------------
 
 export type CheckInBoxFacts = {
-  /** The programme lead's first name, or null when the programme has no lead who stands. */
-  leadName: string | null;
+  /**
+   * The first name of each lead who stands, the lead first (`readRunLeads`),
+   * or one lead's name; null or empty when the programme has none.
+   */
+  leadName: LeadNames;
   /** "AGI Strategy". */
   programmeName: string;
   /** "2028-12-09". */
@@ -92,7 +96,11 @@ export type CheckInBoxFacts = {
  */
 export function checkInBoxPoints(facts: CheckInBoxFacts): string[] {
   const points = ["Only NAISI’s admins see who said what."];
-  if (facts.leadName) points.push(`${facts.leadName}, who leads ${facts.programmeName}, sees totals and comments without names.`);
+  const leads = leadsInWords(facts.leadName);
+  if (leads) {
+    const lead = (one: string, many: string) => leadsVerb(facts.leadName, one, many);
+    points.push(`${leads}, who ${lead("leads", "lead")} ${facts.programmeName}, ${lead("sees", "see")} totals and comments without names.`);
+  }
   points.push("Your facilitators see your group’s totals, never your answers.");
   const day = dateKeyWords(facts.namesOffOn);
   if (day) points.push(`Your name comes off on ${day}, two years after the ${facts.programmeKind} ends. The totals stay.`);

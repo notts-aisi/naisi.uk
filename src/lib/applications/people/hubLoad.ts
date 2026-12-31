@@ -5,13 +5,17 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { RUNS_COLLECTION, readRun } from "../handover/run";
 import { hubPlacesOn, loadEverybodyOnIntake } from "../intakes/everybody/load";
+import type { EverybodyView } from "../intakes/everybody/model";
 import { isPerCourseReading } from "../intakes/normalise";
 import { own } from "../keys";
 import type { ApplicationForm } from "../normalise";
 import { isId } from "../normalise";
 import { loadTermForHub } from "../repo";
 import { intakePeopleView, type IntakeRunFacts } from "./intake";
+import { intakeListView } from "./intakeList";
+import type { IntakeListView } from "./intakeListView";
 import { loadProgrammePeople, type PeopleOutcome } from "./load";
+import type { PeopleView } from "./views";
 
 /**
  * A COURSE'S PEOPLE TAB IN THE HUB, FOR A TERM OF EITHER KIND, and the one
@@ -61,11 +65,42 @@ export async function loadHubProgrammePeople(
   programmeId: string,
   now: Date = new Date(),
 ): Promise<PeopleOutcome> {
+  const outcome = await loadHubPeopleTab(db, actor, roundId, programmeId, now);
+  if (outcome.status !== "ok") return outcome;
+  return { status: "ok", view: outcome.view };
+}
+
+/** The People tab's answer: an intake's carries its list and the list of everybody; a combined form's carries neither. */
+export type PeopleTabOutcome =
+  | Exclude<PeopleOutcome, { status: "ok" }>
+  | { status: "ok"; view: PeopleView; list: IntakeListView | null; everybody: EverybodyView | null };
+
+/**
+ * THE PEOPLE TAB'S OWN READ, the same gate and the same reads as
+ * `loadHubProgrammePeople`, answering an intake with its list of everybody on
+ * the course as well (`list`, `./intakeList.ts`): every role, every place and
+ * every site admin, a row each, for the redesigned list; and the list of
+ * everybody it was worked out from (`everybody`, for the server's own use: a
+ * person's panel reads how they joined off it, and nothing hands it to a
+ * client). A combined form's
+ * programme is answered exactly as `loadHubProgrammePeople` answers it, with
+ * no list.
+ */
+export async function loadHubPeopleTab(
+  db: Firestore,
+  actor: SessionUser,
+  roundId: string,
+  programmeId: string,
+  now: Date = new Date(),
+): Promise<PeopleTabOutcome> {
   if (!isId(roundId) || !isId(programmeId)) return { status: "none" };
   const term = await loadTermForHub(db, roundId);
   if (!term) return { status: "none" };
-  // A programme on a combined form: the tab's own loader, read as it always was.
-  if (!isPerCourseReading(term)) return loadProgrammePeople(db, actor, roundId, programmeId);
+  // A programme on a combined form: the tab's own loader, read as it always was, and no list.
+  if (!isPerCourseReading(term)) {
+    const answer = await loadProgrammePeople(db, actor, roundId, programmeId);
+    return answer.status === "ok" ? { ...answer, list: null, everybody: null } : answer;
+  }
 
   const everybody = await loadEverybodyOnIntake(db, actor, roundId, programmeId, now);
   if (everybody.status === "not-yours") return { status: "not-yours", perCourse: true };
@@ -73,7 +108,7 @@ export async function loadHubProgrammePeople(
   const { view } = everybody;
   const run = await runFactsOf(db, view.runId, own(term.programmes, view.intakeId)?.kind);
   const programmePath = `/admin/admissions/forms/${encodeURIComponent(view.termId)}/programmes/${encodeURIComponent(view.intakeId)}`;
-  return { status: "ok", view: intakePeopleView({ view, viewerUid: actor.uid, programmePath, run }) };
+  return { status: "ok", view: intakePeopleView({ view, viewerUid: actor.uid, programmePath, run }), list: intakeListView(view), everybody: view };
 }
 
 /**

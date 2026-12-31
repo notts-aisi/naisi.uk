@@ -22,7 +22,8 @@ import {
   type RunAttendance,
   type RunRecords,
 } from "@/lib/courses/programmeAttendance";
-import { firstNameOfUser, readRunLead, type RunLead } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, readRunLeads, type RunLead } from "@/lib/courses/programmeLead";
+import { leadsAndAdminsWords, leadsSaidTo } from "@/lib/courses/leadNames";
 import {
   NO_GROUPS_YET,
   NO_WEEKS_YET,
@@ -349,11 +350,12 @@ export function onRegister(
   return { came, marked, of };
 }
 
-/** "you and admins", "Claudia and admins", "admins": who gets the unfinished register's task. */
-function taskPeople(lead: RunLead | null, viewer: OverviewViewer): string {
-  if (lead && lead.uid === viewer.uid) return "you and admins";
-  if (lead && lead.firstName) return `${lead.firstName} and admins`;
-  return "admins";
+/**
+ * "you and admins", "Claudia and admins", "admins": who gets the unfinished register's task, which every lead who
+ * stands is given ("you, Tess and admins" to a co-lead, "Claudia, Tess and admins" to an admin).
+ */
+function taskPeople(leads: readonly RunLead[], viewer: OverviewViewer): string {
+  return leadsAndAdminsWords(leadsSaidTo(leads, viewer.uid));
 }
 
 const capitalise = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);
@@ -562,9 +564,9 @@ export async function buildProgrammeOverview(
   const listed = listGroups(records, { ...viewer, staff: true }, now, weeksOf(records));
   const ending = attendance.ending;
   // The slips not copied in read beside the settings and the lead: nothing for a group not past a hand-out session.
-  const [config, lead, slips] = await Promise.all([
+  const [config, leads, slips] = await Promise.all([
     readCoursesConfig(db),
-    readRunLead(db, records.run.id),
+    readRunLeads(db, records.run.id),
     readSlipsWaiting(db, { records, viewer, now }),
   ]);
   const todayKey = londonDateKey(now);
@@ -765,7 +767,7 @@ export async function buildProgrammeOverview(
       attention.push({
         kind: "register",
         title: registerNotDoneTitle(entry.group.name, facts.session.dateKey, ending),
-        detail: chaseDetail(entry, facts, state, records, config, lead, viewer, now, ending),
+        detail: chaseDetail(entry, facts, state, records, config, leads, viewer, now, ending),
         // The ways to take it in a facilitator's place, on the group's page,
         // open on that week (`?take=`): taking it, giving the session to
         // somebody else, or saying it didn't happen.
@@ -864,7 +866,7 @@ function chaseDetail(
   state: ReminderState,
   records: RunRecords,
   config: CoursesConfig,
-  lead: RunLead | null,
+  leads: readonly RunLead[],
   viewer: OverviewViewer,
   now: Date,
   ending: "finished" | "pushed",
@@ -884,7 +886,7 @@ function chaseDetail(
   }
   if (records.switches.tasksOn && endsAt) {
     const at = followUpDueAt(endsAt, config.registerTaskHours);
-    const who = taskPeople(lead, viewer);
+    const who = taskPeople(leads, viewer);
     sentences.push(
       at.getTime() > now.getTime()
         ? `If it’s still not ${ending} on ${londonDayAndClock(at)}, ${who} get a task.`

@@ -28,8 +28,8 @@ export type TwoPartFormProps = {
     groupId: string;
     sessionKey: string;
     weekNumber: number;
-    /** Every lead's first name, "" with no lead: "The admins read this." */
-    leadFirstNames: string;
+    /** Every lead's first name, the lead first; empty with no lead who stands: "The admins read this." */
+    leadFirstNames: string[];
     people: MentionPerson[];
     /** The names of the people the register has down as not here. */
     notHere: string[];

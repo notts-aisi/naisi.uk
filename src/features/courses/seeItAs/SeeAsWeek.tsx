@@ -80,7 +80,7 @@ export default function SeeAsWeek({
           onTick={store.onTick}
           ownRows={store.ownRows}
           sharedNotes={null}
-          leadFirstName={payload.leadFirstName ?? payload.programme?.leadFirstName ?? null}
+          leadFirstName={payload.leadFirstNames ?? payload.leadFirstName ?? payload.programme?.leadFirstName ?? null}
           leadCards={payload.beforeGroups ? <WeekOneLine line={payload.beforeGroups.line} /> : null}
           guide={guide}
           routes={routes}

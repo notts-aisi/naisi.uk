@@ -124,8 +124,11 @@ export function normaliseIntakeEntry(id: string, v: unknown): IntakeEntry {
   const opensAt = tsToDate(raw.opensAt);
   const applyBy = tsToDate(raw.applyBy);
   const rollingEndsAt = tsToDate(raw.rollingEndsAt);
+  const programme = normaliseProgramme(id, raw);
   return {
-    ...normaliseProgramme(id, raw),
+    ...programme,
+    // Never the lead again, at most three: an intake made before co-leads reads none.
+    coLeadUids: idList(raw.coLeadUids, INTAKE_LIMITS.maxCoLeads + 1).filter((uid) => uid !== programme.leadUid).slice(0, INTAKE_LIMITS.maxCoLeads),
     opensAt,
     applyBy,
     // A date that is stored and cannot be read is not an absent date: the
@@ -197,6 +200,8 @@ function programmeOfEntry(entry: IntakeEntry): ProgrammeSettings {
     groupCount: entry.groupCount,
     groupSize: entry.groupSize,
     leadUid: entry.leadUid,
+    // Only when there are any, so the hub's reading of an intake with one lead is the shape it always was.
+    ...(entry.coLeadUids.length > 0 ? { coLeadUids: [...entry.coLeadUids] } : {}),
     reviewerUids: [...entry.reviewerUids],
     useScores: entry.useScores,
     closed: entry.closed,

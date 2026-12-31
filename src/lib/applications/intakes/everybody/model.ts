@@ -1,5 +1,6 @@
 import "server-only";
 import type { PlaceHolder } from "@/lib/applications/handover/holders";
+import { leadsOf } from "@/lib/applications/leads";
 import type { ApplicationDoc } from "@/lib/applications/model";
 import { gaveBackOn } from "@/lib/applications/people/model";
 import type { PersonCategory } from "@/lib/applications/people/views";
@@ -126,9 +127,11 @@ export type Place = {
    * The group their seat on the run names, among the groups that still meet,
    * with whether Publish has told them. For somebody who left, the group they
    * were in while the seat still names it (a take-off clears it). Null with
-   * no seat in such a group.
+   * no seat in such a group. `answerBy`, only while they were asked to accept
+   * the group and have not (`groupAnswerAsked`): the day to answer by. They
+   * are not in the group until they accept it.
    */
-  group: (GroupRef & { told: boolean }) | null;
+  group: (GroupRef & { told: boolean; answerBy?: Day | null }) | null;
   /** The day the place ended (gave it back, said no, left, taken off), when it is on record. */
   endedOn: Day | null;
   marks: {
@@ -296,6 +299,8 @@ export type EverybodyFacts = {
   courseName: string;
   runId: string | null;
   leadUid: string | null;
+  /** An intake's co-leads beside its lead (`leadsOf`): none on a combined form. */
+  coLeadUids?: readonly string[];
   /**
    * Who leads the programme that names the run, while they stand, as the one
    * door says it (`readRunLead`): what a session given to somebody is held to.
@@ -340,6 +345,8 @@ export type SeatFact = {
   told: boolean;
   /** When they left the run, by whichever act. */
   leftAt: Date | null;
+  /** The day to answer by, while they were asked to accept their group and have not (`groupAnswerAsked`); null otherwise. */
+  groupAnswerBy?: string | null;
 };
 
 /** Where a place stands before the run is asked: what was sent, and what they answered. */
@@ -407,7 +414,7 @@ export function placeOf(
     offeredOn: sent.offeredOn,
     replyBy: sent.replyBy,
     saidYesOn: sent.saidYesOn,
-    group: group && seat ? { id: group.id, name: group.name, told: seat.told } : null,
+    group: group && seat ? { id: group.id, name: group.name, told: seat.told, ...(seat.groupAnswerBy ? { answerBy: dayOfKey(seat.groupAnswerBy) } : {}) } : null,
     endedOn: sent.endedOn,
     marks: { secondPlace: false, byInvitation: sent.byInvitation, byHand: sent.byHand ? { byUid: sent.byHand.byUid, by: null, on: sent.byHand.on } : null },
     placeWithoutOffer: sent.placeWithoutOffer,
@@ -573,6 +580,11 @@ function rolesOf(facts: EverybodyFacts): Map<string, HeldRole[]> {
     roles.set(uid, list);
   };
   if (facts.leadUid) add(facts.leadUid, { kind: "lead", from: "term", standing: standingOf(facts.accounts, facts.leadUid, "admissionRounds.leadUid") });
+  // An intake's co-leads lead it as the lead does, each held to the co-leads' bar (the lead's).
+  for (const uid of leadsOf({ leadUid: null, coLeadUids: facts.coLeadUids })) {
+    if (uid === facts.leadUid) continue;
+    add(uid, { kind: "lead", from: "term", standing: standingOf(facts.accounts, uid, "admissionRounds.coLeadUids") });
+  }
   for (const uid of new Set(facts.reviewerUids)) {
     add(uid, { kind: "reviewer", from: "term", standing: standingOf(facts.accounts, uid, "admissionRounds.reviewerUids") });
   }

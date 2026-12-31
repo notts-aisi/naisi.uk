@@ -211,7 +211,7 @@ type FollowUpArgs = {
   dueAt: Date;
   adminUids: string[];
   /** Each run's lead, read once per pass. */
-  leads: Map<string, RunLead | null>;
+  leads: Map<string, RunLead[]>;
   /** Whether next week's email is on its schedule, for the card's words. */
   scheduled: boolean;
 };
@@ -360,7 +360,7 @@ async function scanRun(
   opts: {
     config: CoursesConfig;
     adminUids: string[];
-    leads: Map<string, RunLead | null>;
+    leads: Map<string, RunLead[]>;
     scheduled: boolean;
     deadlineMs: number;
     remainingWrites: number;
@@ -566,7 +566,7 @@ async function handler(ctx: JobContext): Promise<JobResult> {
 
   // Read once a pass, for the words on any card it raises.
   const scheduled = await nextWeekEmailIsScheduled(db);
-  const leads = new Map<string, RunLead | null>();
+  const leads = new Map<string, RunLead[]>();
 
   const cursor = await readSchedulerCursor(db, JOB_ID);
   const candidates = await readCandidateRunIds(db);

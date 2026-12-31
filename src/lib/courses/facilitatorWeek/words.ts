@@ -1,3 +1,4 @@
+import { leadNamesOf, leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import { FEEDBACK, namesAnd } from "@/lib/courses/writtenAnswerWords";
 
 /**
@@ -57,11 +58,8 @@ export function reflectionsLineWords(parts: ReadonlyArray<{ number: number; writ
  * Under This week's work, to a facilitator, when the group's facilitators do
  * its coursework too: whose eyes that work is for.
  */
-export function facilitatorsWorkLine(leadFirstName: string | null): string {
-  const lead = leadFirstName?.trim();
-  return lead
-    ? `Facilitators’ own work is for ${lead} and admins to read, so it isn’t listed here.`
-    : "Facilitators’ own work is for admins to read, so it isn’t listed here.";
+export function facilitatorsWorkLine(leadFirstName: LeadNames): string {
+  return `Facilitators’ own work is for ${leadsAndAdminsWords(leadFirstName)} to read, so it isn’t listed here.`;
 }
 
 /**
@@ -291,10 +289,9 @@ export function copyForSessionText(picks: ReadonlyArray<{ partNumber: number; te
  * (the lead by name), under the rows of the page of one question where one
  * is listed.
  */
-export function facilitatorsOwnLine(lead: { firstName: string; isReader: boolean } | null): string {
+export function facilitatorsOwnLine(lead: { firstName: LeadNames; isReader: boolean } | null): string {
   if (lead?.isReader) return "Only you and admins read these. They’re never read out.";
-  const name = lead?.firstName.trim();
-  return name ? `Only ${name} and admins read these. They’re never read out.` : "Only admins read these. They’re never read out.";
+  return `Only ${leadsAndAdminsWords(lead?.firstName)} read these. They’re never read out.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -315,9 +312,8 @@ export const PICK_LINES_TO_READ_OUT = "Pick lines to read out";
  * Under a reflection on the page of one question, on the group's side: who
  * reads reflections with names, and where lines are read out from.
  */
-export function namedReadersLine(groupName: string, leadFirstName: string | null): string {
-  const lead = leadFirstName?.trim();
-  const who = lead ? `${groupName}’s facilitators, ${lead} and admins` : `${groupName}’s facilitators and admins`;
+export function namedReadersLine(groupName: string, leadFirstName: LeadNames): string {
+  const who = [`${groupName}’s facilitators`, ...leadNamesOf(leadFirstName)].join(", ") + " and admins";
   return `${who} read reflections with names. Fellows can’t see each other’s. To read a line out in the session, pick it on the page without names.`;
 }
 

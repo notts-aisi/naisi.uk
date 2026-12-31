@@ -35,10 +35,11 @@ import {
   daysOutOfOrder,
 } from "./dayOrder";
 import { waitingSentence, waitingToOpen } from "./setUp/steps";
-import { cannotBeNamed, ensureReviewerFlags, everyoneNamedOn, syncReviewerFlags } from "../roles";
+import { cannotBeNamed, ensureReviewerFlags, everyoneNamedOn, firstWhoMayBeNamed, syncReviewerFlags } from "../roles";
 import { mintId } from "../editor/ids";
 import { RUNS_COLLECTION, newDraftRun, sameRunLabel } from "../handover/run";
 import { own } from "../keys";
+import { leadsOf } from "../leads";
 import {
   APPLICATION_LIMITS,
   FORM_VERSION,
@@ -62,7 +63,7 @@ import {
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "./normalise";
 import { confirmationTestIsCurrent } from "./confirmationTest";
 import { copyOfFormSetData } from "./formNormalise";
-import { ADMIN_ONLY_KEYS, APPLY_BY_AFTER_OPEN, NOT_ALONGSIDE, type AddCourse, type IntakeChange, type NewTerm } from "./parse";
+import { ADMIN_ONLY_KEYS, APPLY_BY_AFTER_OPEN, LEAD_CHANGED_SINCE, NOT_ALONGSIDE, TOO_MANY_LEADS, type AddCourse, type IntakeChange, type NewTerm } from "./parse";
 import { readTerm, termStartKey, type TermRead } from "./view";
 import { termRefusesWrites } from "./writable";
 
@@ -235,7 +236,7 @@ export const notCopiedRankedChoiceSentence = (n: number) =>
   `${n} ${n === 1 ? "question" : "questions"} could not be copied because this form has no question that lists the courses a person ranked.`;
 
 /** An intake's own fields as a new one stores them: a draft that takes applications by its form. */
-const NEW_INTAKE: Omit<IntakeEntryFields, "rollingEndsAt"> = {
+const NEW_INTAKE: Omit<IntakeEntryFields, "rollingEndsAt" | "coLeadUids"> = {
   opensAt: null,
   applyBy: null,
   resultsBy: null,
@@ -772,7 +773,12 @@ export async function mayConfigureIntake(db: Firestore, actor: SessionUser, term
   if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return false;
   const entry = own(normalisePerCourseTerm(snap.id, stored).programmes, intakeId);
   if (!entry) return false;
-  return roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, reviewerUids: entry.reviewerUids }) === "lead";
+  return roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, coLeadUids: entry.coLeadUids, reviewerUids: entry.reviewerUids }) === "lead";
+}
+
+/** The same uids in the same order. */
+function sameUids(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((uid, i) => uid === b[i]);
 }
 
 /**
@@ -929,7 +935,7 @@ export async function updateIntake(
     if (!entry) return refuse(404, NO_INTAKE);
 
     // Who may, asked of the entry this transaction read: the lead's standing is asked now, at use.
-    const role = roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, reviewerUids: entry.reviewerUids });
+    const role = roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, coLeadUids: entry.coLeadUids, reviewerUids: entry.reviewerUids });
     if (role !== "admin" && role !== "lead") return refuse(403, ONLY_DECIDERS_CONFIGURE);
     if (role !== "admin" && adminOnlyKeysIn(change).length > 0) return refuse(403, ONLY_ADMINS_FIELDS);
     // Opening and closing applications are an admin's, and a date can do either.
@@ -971,10 +977,44 @@ export async function updateIntake(
       if (why) return refuse(409, why);
     }
 
-    // The lead's live account, and who stands to lose or gain a flag.
-    const leadChanges = change.leadUid !== undefined && change.leadUid !== entry.leadUid;
-    if (leadChanges && newLead !== null) {
-      const unnameable = cannotBeNamed(await tx.getAll(db.collection("users").doc(newLead)));
+    // A change of the lead carries the lead its page showed (`wasLead`): when that is no longer the stored lead, the
+    // page is out of date, and nothing is written, so it never replaces or clears a lead it did not show.
+    if (change.leadUid !== undefined && change.wasLead !== undefined && (entry.leadUid ?? null) !== change.wasLead) {
+      return refuse(409, LEAD_CHANGED_SINCE);
+    }
+
+    // THE LEADS AFTER THIS SAVE: the lead, then the co-leads, never the lead again among them. A request changes ONE
+    // lead (the lead replaced, one added, one taken off), applied to the list THIS transaction read, so a screen
+    // that is out of date can never write back a list somebody else has since changed. When the lead is taken off
+    // and co-leads remain, the first moves up into the lead's place in this same write. Each newly named lead's
+    // live account is held to the lead's bar; who stands to lose or gain a flag follows below.
+    const leadsBefore = leadsOf(entry);
+    let leadAfter = change.leadUid === undefined ? entry.leadUid : newLead;
+    let coLeadsAfter = entry.coLeadUids.filter((uid) => uid !== leadAfter);
+    if (change.addLead !== undefined && !leadsBefore.includes(change.addLead)) {
+      if (leadAfter === null) leadAfter = change.addLead;
+      else coLeadsAfter = [...coLeadsAfter, change.addLead];
+    }
+    if (change.takeOffLead !== undefined) {
+      if (leadAfter === change.takeOffLead) leadAfter = null;
+      coLeadsAfter = coLeadsAfter.filter((uid) => uid !== change.takeOffLead);
+    }
+    if (leadAfter === null && coLeadsAfter.length > 0) {
+      // The first co-lead who STILL meets the lead's bar moves up, read on their live account in this transaction,
+      // never simply the first: one who has lost it leads nothing. With none who does, the intake has no lead, and
+      // its co-leads stay listed until an admin takes them off.
+      const next = firstWhoMayBeNamed(await tx.getAll(...coLeadsAfter.map((uid) => db.collection("users").doc(uid))));
+      if (next !== null) {
+        leadAfter = next;
+        coLeadsAfter = coLeadsAfter.filter((uid) => uid !== next);
+      }
+    }
+    if (coLeadsAfter.length > INTAKE_LIMITS.maxCoLeads) return refuse(400, TOO_MANY_LEADS);
+    const coLeadsChange = !sameUids(coLeadsAfter, entry.coLeadUids);
+    const leadChanges = leadAfter !== entry.leadUid || coLeadsChange;
+    const newlyNamed = leadsOf({ leadUid: leadAfter, coLeadUids: coLeadsAfter }).filter((uid) => !leadsBefore.includes(uid));
+    if (newlyNamed.length > 0) {
+      const unnameable = cannotBeNamed(await tx.getAll(...newlyNamed.map((uid) => db.collection("users").doc(uid))));
       if (unnameable) return refuse(400, unnameable.error);
     }
 
@@ -1065,7 +1105,7 @@ export async function updateIntake(
       const wanted = wantedWeeksOf(timelineToStore(change.timeline, settings.timeline.phases));
       if (!wanted) return refuse(400, WEEKS_NOT_IN_ORDER);
       if (entry.runId === null) return refuse(409, NO_RUN_FOR_WEEKS);
-      const naming = { roundId: termId, programmeId: intakeId, leadUid: entry.leadUid, shortName: entry.shortName || null, kind: entry.kind };
+      const naming = { roundId: termId, programmeId: intakeId, leadUid: entry.leadUid, coLeadUids: entry.coLeadUids, shortName: entry.shortName || null, kind: entry.kind };
       weekPlan = await readWeeksFromTimeline(tx, db, entry.runId, naming, wanted, options.guideWeeksOf as GuideWeeksReader, now);
       if (!weekPlan.ok) return refuse(weekPlan.status, weekPlan.error === WEEK_PLAN_RUN_GONE ? NO_RUN_FOR_WEEKS : weekPlan.error);
     }
@@ -1085,10 +1125,9 @@ export async function updateIntake(
     // Who the round names, before and after, as `setProgrammeRoles` works it out.
     const finalDecider = term.round.finalDeciderUid ? [term.round.finalDeciderUid] : [];
     const namedBefore = new Set([...term.round.reviewerUids, ...everyoneNamedOn(term), ...finalDecider]);
-    const leadUid = change.leadUid === undefined ? entry.leadUid : newLead;
     const union = everyoneNamedOn({
       programmeIds: term.programmeIds,
-      programmes: { ...term.programmes, [intakeId]: { ...entry, leadUid } },
+      programmes: { ...term.programmes, [intakeId]: { ...entry, leadUid: leadAfter, coLeadUids: coLeadsAfter } },
     });
     const namedAfter = new Set([...union, ...finalDecider]);
 
@@ -1105,7 +1144,9 @@ export async function updateIntake(
     if (change.applications !== undefined) updates[`${at}.applications`] = to;
     if (change.takeOff) updates[`${at}.closed`] = true;
     if (leadChanges) {
-      updates[`${at}.leadUid`] = leadUid;
+      updates[`${at}.leadUid`] = leadAfter;
+      // Written only when the list changes, so an intake that never had co-leads keeps the shape it was made with.
+      if (coLeadsChange) updates[`${at}.coLeadUids`] = coLeadsAfter;
       updates.reviewerUids = union;
     }
     tx.update(termRef, updates);
@@ -1158,7 +1199,7 @@ export async function updateIntake(
         added: leadChanges ? [...namedAfter].filter((uid) => !namedBefore.has(uid)) : [],
         removed: leadChanges ? [...namedBefore].filter((uid) => !namedAfter.has(uid)) : [],
         // A save that names a lead checks the flag of everybody named, so a retry after a failed flag write mends it.
-        named: change.leadUid !== undefined ? [...namedAfter] : [],
+        named: change.leadUid !== undefined || change.addLead !== undefined || change.takeOffLead !== undefined ? [...namedAfter] : [],
       },
     };
   });

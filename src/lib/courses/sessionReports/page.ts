@@ -14,7 +14,7 @@ import {
   courseTakesTwoParts,
   gateCoveringReportWriter,
   gateReportWriter,
-  leadFirstName,
+  leadFirstNames,
   loadReportSession,
   readOwnReport,
   sessionsOf,
@@ -76,7 +76,8 @@ import {
 export type ReportFormProps = {
   groupId: string;
   sessionKey: string;
-  leadFirstName: string;
+  /** Every lead's first name, the lead first, for "Anything for Claudia or the admins?"; empty with none who stands. */
+  leadFirstName: string[];
   /** Who the register has down as here: who engaged well, who seemed not to have done the readings. */
   came: ReportPerson[];
   /** False while the session's register is not finished, so `came` is the marks so far, and the form says so. */
@@ -198,7 +199,7 @@ export async function loadReportPage(
     };
   }
 
-  const lead = await leadFirstName(db, run.id);
+  const lead = await leadFirstNames(db, run.id);
   // The writer's own report decides its kind, as the route keeps it: a report
   // of the eight questions sent before the course took two parts is drawn as
   // the eight questions. With none, a course an intake names takes two parts.

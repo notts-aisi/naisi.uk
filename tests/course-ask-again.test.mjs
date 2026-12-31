@@ -178,6 +178,13 @@ const leadFirst = () => {
   return (data.profile?.preferredName || data.displayName || "").trim().split(/\s+/)[0];
 };
 const askAs = (who, body, options = {}) => w.call(who, route.POST, { runId: RUN.agi }, { body: asDrawn(body), course: true, ...options });
+/** Anybody's first name, as the card and the email name a lead. */
+const firstOf = (uid) => {
+  const data = w.world.db.read(`users/${uid}`);
+  return (data.profile?.preferredName || data.displayName || "").trim().split(/\s+/)[0];
+};
+/** The intake's co-leads beside Claudia, as an admin would have named them. */
+const coLeads = (...uids) => w.world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: uids });
 
 // ---------------------------------------------------------------------------
 // 1. The store and its words
@@ -393,6 +400,18 @@ describe("2. the route as every reader", () => {
     assert.equal((await askAs("rahul", askBody("kofi"))).status, 404);
     assert.equal((await askAs("sofia", askBody("kofi"))).status, 404);
     assert.equal((await askAs("claudia", askBody("kofi"))).status, 200);
+  });
+
+  test("a co-lead of the intake who stands asks as the lead does, signed as the lead; named without the lead's bar, the same 404", async () => {
+    coLeads("tess", "farah");
+    const co = await askAs("tess", askBody("chloe"));
+    assert.equal(co.status, 200, JSON.stringify(co.body));
+    assert.equal(record("chloe").askedAgain["k3-wa"][0].byRole, "lead");
+    assert.equal((await askAs("tess", askBody("rahul"))).status, 200, "a facilitator's own work, as the lead's");
+    const before = w.everything();
+    // Farah takes part in the same group and is named a co-lead below the lead's bar: she holds nothing.
+    assert.deepEqual((await askAs("farah", askBody("chloe", "k3-lb"))).status, 404);
+    assert.equal(w.everything(), before);
   });
 });
 
@@ -838,12 +857,13 @@ describe("5. the guards on the tree", () => {
   });
 
   test("the course's lead is named to the person in one place, for the card and the email alike", () => {
-    // `lead.ts` is the one reader of who leads, so a course with several leads is named in one place.
+    // `lead.ts` is the one reader of who leads, so a course with several leads is named in one place: every lead who stands.
     const lead = stripSource(readFileSync(join(ASK_DIR, "lead.ts"), "utf8"), { keepStrings: true });
-    assert.match(lead, /readRunLead\(db, runId\)/);
+    assert.match(lead, /readRunLeads\(db, runId\)/);
+    assert.doesNotMatch(lead, /\breadRunLead\(/, "lead.ts names one lead");
     for (const name of ["own.ts", "email.ts", "card.ts", "words.ts"]) {
       const code = stripSource(readFileSync(join(ASK_DIR, name), "utf8"), { keepStrings: true });
-      assert.doesNotMatch(code, /\b(?:readRunLead|programmeLedBy|readNamingProgramme)\b/, `${name} reads who leads itself`);
+      assert.doesNotMatch(code, /\b(?:readRunLeads?|programmeLedBy|readNamingProgramme)\b/, `${name} reads who leads itself`);
     }
     for (const name of ["own.ts", "email.ts"]) assert.match(readFileSync(join(ASK_DIR, name), "utf8"), /import \{ leadNameForThePerson \} from "\.\/lead";/, `${name} names the lead some other way`);
   });
@@ -929,6 +949,14 @@ describe("6. the person's card, first on the week's page and the course home", (
     // A participant's card in the same world is as approved.
     assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
     assert.equal((await cardsOf("chloe")).cards[0].asked.whoCanSee, `Only you, your group’s facilitators, ${leadFirst()} and NAISI’s admins can see this.`);
+  });
+
+  test("with a co-lead who stands, the card names every lead, the lead first; one below the lead's bar is not named", async () => {
+    coLeads("tess", "farah");
+    assert.equal((await askAs("claudia", askBody("tom"))).status, 200);
+    assert.equal((await cardsOf("tom")).cards[0].asked.whoCanSee, `Only you, ${leadFirst()}, ${firstOf("tess")} and NAISI’s admins can see this.`);
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    assert.equal((await cardsOf("chloe")).cards[0].asked.whoCanSee, `Only you, your group’s facilitators, ${leadFirst()}, ${firstOf("tess")} and NAISI’s admins can see this.`);
   });
 
   test("the reminder line is drawn only while the reminders' job runs, and a reminder is still to come", async () => {
@@ -1346,6 +1374,15 @@ describe("8. the ask's email: to the person alone, transactional, and never fail
     const html = renderToStaticMarkup(mail.react);
     assert.ok(html.includes(`Your earlier version is kept. Only you, ${leadFirst()} and NAISI’s admins can see this.`), html);
     assert.ok(!html.includes("the people running your group"));
+  });
+
+  test("with a co-lead who stands, the email's line of who can see it names every lead, the lead first", async () => {
+    coLeads("tess");
+    w.world.mail.length = 0;
+    assert.equal((await askAs("tess", askBody("tom"))).status, 200);
+    assert.equal(w.world.mail.length, 1);
+    const html = renderToStaticMarkup(w.world.mail[0].react);
+    assert.ok(html.includes(`Your earlier version is kept. Only you, ${leadFirst()}, ${firstOf("tess")} and NAISI’s admins can see this.`), html);
   });
 
   test("one email a press: a second press sends nothing, and two presses at once send one", async () => {

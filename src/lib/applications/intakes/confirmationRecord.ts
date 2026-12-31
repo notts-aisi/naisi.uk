@@ -40,7 +40,7 @@ export type Prepared =
   | { ok: false; status: 403 | 404 | 409; error: string }
   | { ok: true; course: string; term: string; settings: IntakeSettingsDoc; fingerprint: string };
 
-type Access = { termId: string; intakeId: string; leadUid: string | null; reviewerUids: readonly string[] };
+type Access = { termId: string; intakeId: string; leadUid: string | null; coLeadUids: readonly string[]; reviewerUids: readonly string[] };
 
 async function read(db: Firestore, tx: Transaction | null, termId: string, intakeId: string) {
   if (!isIdPart(intakeId)) return null;
@@ -61,7 +61,7 @@ async function read(db: Firestore, tx: Transaction | null, termId: string, intak
 export async function prepareConfirmationTest(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Prepared> {
   const found = await read(db, null, termId, intakeId);
   if (!found) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
-  const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, reviewerUids: found.entry.reviewerUids };
+  const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, coLeadUids: found.entry.coLeadUids, reviewerUids: found.entry.reviewerUids };
   if (!isDecider(user, access)) return { ok: false, status: 403, error: ONLY_DECIDERS_TEST };
   // Before anything is sent: a term that takes no writes records nothing, so it is sent nothing either.
   if (found.closed) return { ok: false, status: 409, error: found.closed };
@@ -84,7 +84,7 @@ export async function recordConfirmationTest(
   return db.runTransaction(async (tx: Transaction): Promise<Recorded> => {
     const found = await read(db, tx, termId, intakeId);
     if (!found) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
-    const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, reviewerUids: found.entry.reviewerUids };
+    const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, coLeadUids: found.entry.coLeadUids, reviewerUids: found.entry.reviewerUids };
     if (!isDecider(user, access)) return { ok: false, status: 403, error: ONLY_DECIDERS_TEST };
     if (found.closed) return { ok: false, status: 409, error: found.closed };
     if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };

@@ -123,7 +123,8 @@ const READS_WITHOUT_A_LIST = new Map([
     {
       why:
         "Start from another term reads the run's groups to ask which have their own copy of a week, so that week is left " +
-        "as it is, and which ids their copies use: never a list of groups on a page.",
+        "as it is unless it is chosen to be replaced (the group's copy never is), which ids their copies use, and the live ones' " +
+        "names, said in one sentence on the week's row in name order (`groupsInWords`): never a list of groups on a page.",
     },
   ],
   // The week plan's check, before a week or a break moves or goes.

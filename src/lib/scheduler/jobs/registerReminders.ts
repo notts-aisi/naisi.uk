@@ -2,7 +2,7 @@ import "server-only";
 import { registerOwed } from "@/lib/courses/groupArchive/restored";
 import type { Firestore } from "firebase-admin/firestore";
 import { readRunsAwaitingWeekOne } from "@/lib/applications/intakes/weekOneWait";
-import { firstNameOfUser, readNamingProgramme, readRunLead, standingUserOf, type RunLead } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, leadNameSlotOf, readNamingProgramme, readRunLeads, standingUserOf, type RunLead } from "@/lib/courses/programmeLead";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import {
   followUpDueAt,
@@ -112,7 +112,7 @@ type TickState = {
   tasksOn: boolean;
   appUrl: string;
   deadlineMs: number;
-  leads: Map<string, RunLead | null>;
+  leads: Map<string, RunLead[]>;
 };
 
 async function readCandidateRunIds(db: Firestore): Promise<string[]> {
@@ -300,10 +300,11 @@ async function remindForSession(
         continue;
       }
       if (!facts) {
-        let leadName = "";
+        let leadName: string | string[] = "";
         if (state.tasksOn) {
-          if (!state.leads.has(run.id)) state.leads.set(run.id, await readRunLead(db, run.id));
-          leadName = state.leads.get(run.id)?.firstName ?? "";
+          // Every lead who stands is given the task (`registerTaskPeople.ts`), so the reminder names each of them.
+          if (!state.leads.has(run.id)) state.leads.set(run.id, await readRunLeads(db, run.id));
+          leadName = leadNameSlotOf(state.leads.get(run.id) ?? []);
         }
         facts = {
           groupName: group.name,

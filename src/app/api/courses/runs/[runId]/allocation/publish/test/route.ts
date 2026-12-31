@@ -129,6 +129,7 @@ export async function POST(req: Request, ctx: Ctx) {
     formPlaces,
     intake: intakeSend,
     groupReplyBy: replyBy,
+    signerUid: actor.uid,
   });
   if (plan.adminOnly) return NextResponse.json({ error: PUBLISH_ADMIN_ONLY }, { status: 403 });
   if (plan.refusals.length > 0) {

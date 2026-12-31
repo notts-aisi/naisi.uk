@@ -19,10 +19,10 @@ import {
 } from "@/lib/courses/unmarkedRegisters";
 import { reserveSendSlot } from "@/lib/email/courseFacilitatorEmails";
 import { didNotHappenLine } from "@/lib/courses/programmeAttendance";
-import { firstNameOfUser, readRunLead } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, readRunLeads } from "@/lib/courses/programmeLead";
 import { finishCounts, holdsGivenCover, presenceAtFinish } from "@/lib/courses/registerCover/model";
 import { REGISTER_COVER_REFUSAL, finishedDetail } from "@/lib/courses/registerCover/words";
-import { notReadyPushWords, unpublishedPushWords, type MarksReady } from "@/features/courses/registerEndingWords";
+import { marksReadyOf, notReadyPushWords, unpublishedPushWords, type MarksReady } from "@/features/courses/registerEndingWords";
 import { namesAnd } from "@/lib/courses/writtenAnswerWords";
 import { missingWeekOpenWords } from "@/lib/courses/weekEmails/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -367,19 +367,19 @@ async function archiveRegisterFollowUp(
 
 /**
  * WHO MARKS NEXT WEEK READY, said to the person who pressed when its email
- * waits for the week to be published: an admin may mark it ready and resend
- * from the register; the programme's lead may mark it ready; anybody else,
- * a facilitator, is told who does (the lead by name, or an admin when no lead
- * stands). One read of the forms and the lead's account, only on this path.
+ * waits for the week to be published (`marksReadyOf`): an admin may mark it
+ * ready and resend from the register; any lead of the programme who stands
+ * may mark it ready; anybody else, a facilitator, is told every lead who
+ * stands (or an admin when none does). One read of the forms and the leads'
+ * accounts, only on this path.
  */
 async function marksReadyFor(db: Firestore, actor: SessionUser, runId: string): Promise<MarksReady> {
-  if (actor.role === "admin") return { kind: "admin" };
-  const lead = await readRunLead(db, runId).catch((err) => {
-    console.error("[courses push] could not read the run's lead", runId, err);
-    return null;
+  if (actor.role === "admin") return marksReadyOf({ uid: actor.uid, isAdmin: true }, []);
+  const leads = await readRunLeads(db, runId).catch((err) => {
+    console.error("[courses push] could not read the run's leads", runId, err);
+    return [];
   });
-  if (!lead) return { kind: "admins" };
-  return lead.uid === actor.uid ? { kind: "you" } : { kind: "lead", firstName: lead.firstName };
+  return marksReadyOf({ uid: actor.uid, isAdmin: false }, leads);
 }
 
 // ---------------------------------------------------------------------------

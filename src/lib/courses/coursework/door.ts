@@ -5,7 +5,7 @@ import { placeHoldersOn, type PlaceHolder } from "@/lib/applications/handover/ho
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { hubPlacesOn } from "@/lib/applications/intakes/everybody/load";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { readRunLeads } from "@/lib/courses/programmeLead";
 import { COURSE_EXPLAINERS_COLLECTION } from "@/lib/firestore/courseExplainers";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { listDecisions, listSentApplications } from "@/lib/applications/staffRepo";
@@ -99,13 +99,14 @@ export const RUNNING_LABEL = "someone running the programme";
 /**
  * The people running the programme beyond its groups, whose names may be
  * typed into anybody's words ("as Claudia said in the session", "Maya's
- * explainer helped"): the programme's lead, the run's helpers (its track
+ * explainer helped"): every lead of the programme (the lead and each of an
+ * intake's co-leads who stands, `readRunLeads`), the run's helpers (its track
  * leads), every admin, and everybody who has explained on the run, a
  * cancelled explainer's included. Ids only.
  */
 export async function runStaffUids(db: Firestore, runId: string): Promise<string[]> {
-  const [lead, runSnap, admins, explainers] = await Promise.all([
-    readRunLead(db, runId),
+  const [leads, runSnap, admins, explainers] = await Promise.all([
+    readRunLeads(db, runId),
     db.collection("courseRuns").doc(runId).get(),
     // One equality on one field; ids only, as the register's tasks read them.
     db.collection("users").where("role", "==", "admin").select().get(),
@@ -116,7 +117,7 @@ export async function runStaffUids(db: Firestore, runId: string): Promise<string
   const explaining = explainers.docs
     .map((doc) => (doc.data() ?? {}).explainerUid)
     .filter((uid): uid is string => typeof uid === "string" && uid.length > 0);
-  return [...new Set([...(lead ? [lead.uid] : []), ...helpers, ...admins.docs.map((doc) => doc.id), ...explaining])].filter(Boolean);
+  return [...new Set([...leads.map((lead) => lead.uid), ...helpers, ...admins.docs.map((doc) => doc.id), ...explaining])].filter(Boolean);
 }
 
 /**
@@ -125,7 +126,7 @@ export async function runStaffUids(db: Firestore, runId: string): Promise<string
  * ("a fellow"), and anybody else with a seat on the run, such as somebody
  * who joined it after decision day ("a fellow" too); the facilitators ("a
  * facilitator"); and the people running the programme ("someone running the
- * programme": its lead, the run's helpers and every admin), every name they
+ * programme": its leads, the run's helpers and every admin), every name they
  * go by.
  */
 export async function runPeopleToScrub(db: Firestore, door: CourseworkDoor): Promise<RunPerson[]> {

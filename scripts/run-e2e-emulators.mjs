@@ -410,10 +410,13 @@ async function startServer() {
  * into review, which changes every count, so the details come last. The second
  * waiting spec runs after them: it adds applications of its own and changes a course's
  * questions, which no earlier spec may meet. The week editor's spec writes a
- * week of its own on a run no other spec reads, so it may run anywhere; it runs
- * last. A spec not listed runs after these.
+ * week of its own on a run whose weeks no other spec reads, so it may run
+ * anywhere; it runs after the others but one. The People list's spec seats
+ * people of its own on that same run, which the editor's spec does not expect
+ * to find there, so it runs after the editor's, last. A spec not listed runs
+ * after these.
  */
-export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details", "waitingtwo", "approvals", "editor"];
+export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details", "waitingtwo", "approvals", "editor", "people"];
 
 /**
  * Specs that own people the seed does not write: a module that, run on its own,

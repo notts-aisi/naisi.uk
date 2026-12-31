@@ -777,10 +777,13 @@ const READERS = {
     kind: "staff",
     proof: ['if (!opensProgrammeGroups(role)) return { ok: false, status: "not-yours" };'],
     told: 1,
+    derived: { groupAnswerAsked: 1 },
     why:
       "everybody on a course in a term, for its lead and admins alone, who place people: each place's group comes from " +
       "every seat on the run the course names, as the People tab and the allocation board show them, with whether " +
-      "Publish has told the seat so a screen can say so; it shows no member a placement and names nobody to a facilitator",
+      "Publish has told the seat so a screen can say so; it shows no member a placement and names nobody to a facilitator. " +
+      "It asks once whether a seat was asked to accept its group and has not (groupAnswerAsked), so the People list puts " +
+      "nobody in a group they have not accepted and says the day to answer by",
   },
   "lib/applications/people/load.ts": {
     kind: "staff",

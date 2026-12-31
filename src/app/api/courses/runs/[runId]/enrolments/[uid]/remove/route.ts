@@ -8,7 +8,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
 import { leavePathFor } from "@/lib/courses/leaving";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
 import { gaveBackOnTheRun } from "@/lib/courses/takeOff/gaveBack";
 import { courseForFlag, intakeHistoryRow, namingOfRun, openLeavingSurvey, type LeavingSurveyOnRow } from "@/lib/courses/takeOff/intake";
@@ -407,15 +407,15 @@ async function intakeQuestion(
     visits: plan.facts.visits,
   };
   const survey = await openLeavingSurvey(db, intake, now);
-  // For an admin: the flag's part, with the day a term ahead and the lead who can read the reason it copies. Never
+  // For an admin: the flag's part, with the day a term ahead and every lead who can read the reason it copies. Never
   // read, and absent from the answer, for anybody else.
   let flag: ReturnType<typeof flagPart> | undefined;
   if (input.isAdmin) {
-    const [course, lead] = await Promise.all([courseForFlag(db, intake, now), readRunLead(db, input.runId, input.naming)]);
+    const [course, leads] = await Promise.all([courseForFlag(db, intake, now), readRunLeads(db, input.runId, input.naming)]);
     if (course) {
       flag = flagPart({
         firstName: plan.facts.firstName,
-        leadFirstName: lead && lead.uid !== input.actor.uid ? lead.firstName : null,
+        leadFirstName: leadFirstNamesOf(leads.filter((lead) => lead.uid !== input.actor.uid)),
         lookAgainOn: defaultLookAgainOn(course.terms, flagToday(now)),
       });
     }

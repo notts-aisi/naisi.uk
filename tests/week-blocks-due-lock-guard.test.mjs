@@ -47,6 +47,8 @@ const ASKS = {
     "The paste of a group's own copy of a week, counting the group's own people's sent answers. Pinned by tests/course-hub-section-due-and-placement.test.mjs.",
   "src/app/api/courses/runs/[runId]/weeks/[weekId]/save/route.ts":
     "The week editor's Save of a whole run's week, asked of the week as it would be stored (settled), before its question; the stored week inside the save must still carry the mark it was asked of. Pinned by tests/course-week-save.test.mjs.",
+  "src/lib/courses/weekEdit/startFrom.ts":
+    "Start from another term: an empty week it fills has no answer to have been sent, and a week with something in it that it replaces is asked, before its question and refused alone, against the people who sent each answer of that week; the stored week inside the save must still carry the mark it was asked of. Pinned by tests/week-editor-start-from-replace.test.mjs.",
 };
 
 /** The files that write a week's document and need not ask, each with why no sent answer's rule can change through it. */
@@ -63,8 +65,6 @@ const EXEMPT = {
     "Writes a saved version's weeks into empty weeks (`fillEmptyWeeks`), or replaces them only while no member has recorded any work on the run (counted in the same transaction): nobody can have sent an answer.",
   "src/lib/courses/weeksTab/fill.ts":
     "Writes a saved version's weeks only into weeks that are empty and that no group has its own copy of: an empty week has no written answer to have been sent.",
-  "src/lib/courses/weekEdit/startFrom.ts":
-    "Start from another term: writes another term's or a saved set's weeks only into weeks that are empty and that no group has its own copy of (checked again inside each save), through the one save: an empty week has no written answer to have been sent.",
   "src/app/api/courses/runs/[runId]/normalise-weeks/route.ts":
     "Moves a week to the address its number names with its blocks unchanged (`weekBlocksField`): every answer's rule is the one it was sent against.",
   "src/lib/courses/weekPlanEdit/write.ts":

@@ -578,6 +578,8 @@ const FLAG_READERS = new Map([
   ["features/admin/flags/CourseFlags.tsx", { does: "screen", why: "an admin's flag column, its two filters and the strip beside a course's lists, asked only when a screen is handed the course, which a page hands an admin alone" }],
   ["features/applications/intakeReview/AllApplications.tsx", { does: "screen", why: "an intake's All applications, which draws the admins' Flag column, its two filters and the strip only when handed the intake, which the page hands an admin alone" }],
   ["features/applications/people/ProgrammePeople.tsx", { does: "screen", why: "a course's People tab, which draws the admins' Flag column only when handed `flags`, which the page hands an admin alone, on an intake and on a combined form's course once it is over, with the ticks and the bar for next time once over" }],
+  // ADDED: an intake's People tab is now the list of everybody on the course, and carries the same column over.
+  ["features/applications/people/IntakePeople.tsx", { does: "screen", why: "an intake's People list, which draws the admins' Flag column only when handed `flags`, which the page hands an admin alone, with the ticks and the bar for next time once the course is over, the ticks only on the rows of people with a place" }],
   // "For next time": several people of a finished course flagged at once, each about it.
   ["app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts", { does: "writes", why: "flags several people a finished course's People tab lists at once, one transaction each on their own record; admin-only, answers counts alone, and records an opening before counting a record that is full" }],
   ["features/admin/flags/ForNextTime.tsx", { does: "screen", why: "the bar that flags several people of a finished course at once, drawn on the People tab for an admin alone while anybody is ticked; it writes through the several-people route and reads nothing back" }],
@@ -639,7 +641,12 @@ const TAKE_OFF_ROUTE = "app/api/courses/runs/[runId]/enrolments/[uid]/remove/rou
  * exactly one of these paths, never a folder, and only as a screen. Each draws the column only when its page hands it
  * the course, which a page does for an admin alone (held below, page and screen).
  */
-const COLUMN_PLACES = ["features/applications/intakeReview/AllApplications.tsx", "features/applications/people/ProgrammePeople.tsx"];
+const COLUMN_PLACES = [
+  "features/applications/intakeReview/AllApplications.tsx",
+  "features/applications/people/ProgrammePeople.tsx",
+  // CHANGED ON PURPOSE: an intake's People tab draws the column in its list of everybody, as a screen.
+  "features/applications/people/IntakePeople.tsx",
+];
 
 /** The trees whose mutating handlers are every one a flag's: each is a write or an opening. */
 const FLAG_ROUTE_TREES = ["app/api/admin/flags", "app/api/admin/members/[uid]/conduct-flag"];
@@ -1024,6 +1031,19 @@ test("COLUMN: a screen leads see draws the column only when its page hands it th
     const at = people.indexOf(drawn);
     assert.ok(at > -1, `People no longer draws ${drawn}`);
     assert.match(people.slice(Math.max(0, at - 700), at), /\{flags (?:&&|\?)/, `People draws ${drawn} without asking whether it was handed the column`);
+  }
+  // An intake's People list: the same column, asked and drawn the same way, only where it was handed.
+  const list = code("features/applications/people/IntakePeople.tsx");
+  assert.match(list, /const adminFlags = usePeopleFlags\(flags \? \{ roundId: view\.roundId, programmeId: view\.programmeId \} : null\);/);
+  for (const drawn of ["<FlagsProblem", "<FlagColumnHeading", "<FlagMarkCell"]) {
+    const at = list.indexOf(drawn);
+    assert.ok(at > -1, `The intake's People list no longer draws ${drawn}`);
+    assert.match(list.slice(Math.max(0, at - 700), at), /\{flags (?:&&|\?)/, `The intake's People list draws ${drawn} without asking whether it was handed the column`);
+  }
+  for (const drawn of ['type="checkbox"', "<ForNextTimeBar"]) {
+    const at = list.indexOf(drawn);
+    assert.ok(at > -1, `The intake's People list no longer draws ${drawn}`);
+    assert.match(list.slice(Math.max(0, at - 400), at), /\{flags && forNextTime (?:&&|\?)/, `The intake's People list draws ${drawn} without asking whether the course is over`);
   }
   const peoplePage = readFileSync(join(SRC, "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "people", "page.tsx"), "utf8");
   assert.match(peoplePage, /const column = view\.viewer === "admin" \? await peopleFlagColumn\(db, user, roundId, programmeId\) : null;/);

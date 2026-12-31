@@ -196,20 +196,23 @@ export function registerFollowUpFallbackTaskId(
 }
 
 /**
- * Who a register task is for: the lead of the programme that names the run,
- * when there is one standing behind the name, then every admin.
+ * Who a register task is for: every lead of the programme that names the run
+ * who stands behind the name (the lead, then an intake's co-leads), then every
+ * admin.
  *
- * The LEAD FIRST, so the completer cap (the tasks rules' ten) can never drop
+ * The LEADS FIRST, so the completer cap (the tasks rules' ten) can never drop
  * the one person the task is most about; the admins after, in the stable
  * order the caller read them in, deduplicated (a lead may be an admin too).
  */
 export function registerTaskCompleters(
-  leadUid: string | null,
+  leadUid: string | null | readonly string[],
   adminUids: readonly string[],
   cap: number,
 ): string[] {
   const out: string[] = [];
-  for (const uid of [leadUid, ...adminUids]) {
+  // One lead, or every lead of the run (the lead first, then an intake's co-leads), before the admins.
+  const leads = typeof leadUid === "string" || leadUid === null ? [leadUid] : leadUid;
+  for (const uid of [...leads, ...adminUids]) {
     if (!uid || out.includes(uid)) continue;
     out.push(uid);
   }

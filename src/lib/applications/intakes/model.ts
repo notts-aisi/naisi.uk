@@ -69,6 +69,13 @@ export const INTAKE_APPLICATION_STATES: readonly IntakeApplications[] = ["draft"
 
 /** The fields an intake's programme entry carries beside the combined form's `ProgrammeSettings`. */
 export type IntakeEntryFields = {
+  /**
+   * The intake's co-leads beside `leadUid`, at most `INTAKE_LIMITS.maxCoLeads`, never the
+   * lead again, written by an admin alone (`updateIntake`). Empty on every
+   * intake made before more than one lead could be named. Who leads the
+   * intake is `leadsOf(entry)` (`../leads.ts`), never this by itself.
+   */
+  coLeadUids: string[];
   /** When applications open. An instant; null until somebody sets it. */
   opensAt: Date | null;
   /** The deadline. An instant; past it an open intake is "past the deadline". */
@@ -403,6 +410,8 @@ export const INTAKE_LIMITS = {
   /** People in a group: a group of one is no group, and the largest room a session meets in is about thirty. */
   minPeoplePerGroup: 2,
   maxPeoplePerGroup: 30,
+  /** Co-leads beside an intake's lead (`coLeadUids`): four leads in all at the most. */
+  maxCoLeads: 3,
 } as const;
 
 /** The fewest taught weeks a course runs for: a week plan is never written empty. */

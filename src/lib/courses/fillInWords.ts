@@ -9,8 +9,10 @@
  * facilitator's own, the box that did not save, the rows that did not load)
  * are written in its voice and listed for the boards' designers to confirm.
  *
- * Pure: no imports, so a page in the browser and a test read it alike.
+ * Pure: it imports only the one helper that names every lead
+ * (`leadNames.ts`, pure too), so a page in the browser and a test read it alike.
  */
+import { leadNamesOf, leadsAndAdminsWords, type LeadNames } from "./leadNames";
 
 /** Under the card's title (the board's words). */
 export const FILL_IN_SAVE_LINE = "Saves as you type. It’s here on your phone for the session.";
@@ -46,10 +48,11 @@ export function yourCardWords(title: string): string {
  * admins": the same people, said the same way, as the reflections' line
  * (`readersWords` in `memberPageWords.ts`).
  */
-function readersWords(facilitatorFirstNames: readonly string[], leadFirstName: string | null): string {
+function readersWords(facilitatorFirstNames: readonly string[], leadFirstName: LeadNames): string {
   const people = facilitatorFirstNames.length > 0 ? [...facilitatorFirstNames] : ["Your facilitators"];
-  const lead = leadFirstName?.trim() ?? "";
-  if (lead && !people.includes(lead)) people.push(lead);
+  // A lead who is also one of these facilitators is named once; every other lead is named, two who share a first name both.
+  const facilitators = new Set(people);
+  for (const lead of leadNamesOf(leadFirstName)) if (!facilitators.has(lead)) people.push(lead);
   return `${people.join(", ")} and admins`;
 }
 
@@ -57,7 +60,7 @@ function readersWords(facilitatorFirstNames: readonly string[], leadFirstName: s
  * Who reads a fellow's boxes: "Rahul, Sofia, Claudia and admins can
  * read your action plan. Other fellows can’t." (the board's words).
  */
-export function fillInReadersWords(facilitatorFirstNames: readonly string[], leadFirstName: string | null, title: string): string {
+export function fillInReadersWords(facilitatorFirstNames: readonly string[], leadFirstName: LeadNames, title: string): string {
   return `${readersWords(facilitatorFirstNames, leadFirstName)} can read ${yourCardWords(title)}. Other fellows can’t.`;
 }
 
@@ -66,9 +69,8 @@ export function fillInReadersWords(facilitatorFirstNames: readonly string[], lea
  * fellows, and their own work is the lead's and admins'): "Only Claudia and
  * admins can read your action plan."
  */
-export function facilitatorFillInReadersWords(leadFirstName: string | null, title: string): string {
-  const lead = leadFirstName?.trim();
-  return lead ? `Only ${lead} and admins can read ${yourCardWords(title)}.` : `Only admins can read ${yourCardWords(title)}.`;
+export function facilitatorFillInReadersWords(leadFirstName: LeadNames, title: string): string {
+  return `Only ${leadsAndAdminsWords(leadFirstName)} can read ${yourCardWords(title)}.`;
 }
 
 /**

@@ -106,7 +106,17 @@ export const STEPS = {
     "In the session switched to people working in pairs is saved, and the group's pairs page asks for pairs for that week",
     "Start here takes First day from Date from the course, stored as its name and read as a date; the Glossary takes a term",
     "Course details opened from the Weeks tab takes a new tagline, saved, and the course's public page shows it",
+    "the lead replaces week 2, holding a reading somebody ticked, from another term after its question; its History lists it",
     "Mark as ready is off while the week lacks minutes, then marks the week ready through its route, which publishes it",
     "at 1,050 px the top bar keeps Save in the window and See it as clear of the menu, and the rail and panel sit under it",
+  ],
+  people: [
+    "an intake's lead opens People, shows its participants and finds one by name, and the list draws those rows alone",
+    "a name pressed opens that person's panel beside the list with focus on its heading, the filter and search kept",
+    "a note half typed for one person is gone when another name is pressed, and that panel's empty box saves nothing",
+    "closing the panel gives the keyboard back to the name that opened it, and the list is as it was",
+    "an admin makes a reviewer a lead from the panel and takes them off again, the pills following and nobody emailed",
+    "taking off the one lead left says the intake would then have no lead, and Keep as lead changes nothing",
+    "on a phone a name far down the list opens the person's page at its top, with their panel in view",
   ],
 };

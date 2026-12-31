@@ -794,7 +794,7 @@ const WRITERS = {
   },
   "src/lib/courses/weekEdit/startFrom.ts": {
     none:
-      "Start from another term: writes a run's start-here page and glossary, each in its own shape and not rich text blocks, onto a run that has none; " +
+      "Start from another term: writes a run's start-here page and glossary, each in its own shape and not rich text blocks, onto a run that has none, or over the run's own where one is chosen to be replaced; " +
       "the weeks it fills it writes through the one save of a week, never a week's guide",
     notAsked: {
       blocks: "a week's own Markdown blocks (`weekBlocks`) copied from another term's week, where HTML is refused and nothing is drawn through the rich text cleaner",

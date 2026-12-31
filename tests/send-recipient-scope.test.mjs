@@ -2035,6 +2035,18 @@ const RECIPIENT_SOURCES = new Map([
     },
   ],
   [
+    "src/lib/courses/facilitating/add.ts#entry.coLeadUids",
+    {
+      reads: 1,
+      origin: "roster",
+      writtenBy: "src/lib/applications/intakes/write.ts",
+      why:
+        "The intake's co-leads on the term's stored entry, written only by an admin through the intake's own writer, never by " +
+        "this request: handed to `roleOnIntake` inside the add's transaction to ask again whether the caller may add, as the " +
+        "route's gate asked. Nobody is emailed from them.",
+    },
+  ],
+  [
     "src/lib/courses/facilitating/add.ts#input.email",
     {
       reads: 1,

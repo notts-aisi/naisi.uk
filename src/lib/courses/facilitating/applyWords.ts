@@ -7,6 +7,7 @@
  * read the same sentences.
  */
 import { rangeWords } from "@/lib/answers/wordRange";
+import { leadNamesOf, leadsInWords, type LeadNames } from "@/lib/courses/leadNames";
 import { COULD_NOT_SAVE as APPLY_COULD_NOT_SAVE, NO_SUCH_FORM } from "@/lib/applications/intakes/apply/model";
 
 // ---------------------------------------------------------------------------
@@ -85,11 +86,13 @@ export const SEND = "Send";
 
 /**
  * After Send, and whenever the sent application is read back. It promises an
- * email: the decision's writer sends one for each decision. With no lead
- * named on the course, the lead's name is left out.
+ * email: the decision's writer sends one for each decision. Every lead who
+ * stands is named, the lead first and an intake's co-leads after; with no
+ * lead named on the course, the lead's name is left out.
  */
-export function sentLine(course: string, leadFirstName: string | null): string {
-  const readers = leadFirstName ? `${leadFirstName}, the course’s reviewers and NAISI’s admins read it` : "The course’s reviewers and NAISI’s admins read it";
+export function sentLine(course: string, leadFirstName: LeadNames): string {
+  const leads = leadNamesOf(leadFirstName);
+  const readers = leads.length > 0 ? `${leadsInWords([...leads, "the course’s reviewers", "NAISI’s admins"])} read it` : "The course’s reviewers and NAISI’s admins read it";
   return `We’ve got your application to facilitate ${course}. ${readers}, and we’ll email you when it’s decided.`;
 }
 

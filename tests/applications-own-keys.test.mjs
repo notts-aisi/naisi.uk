@@ -575,6 +575,10 @@ const CONTRACT = {
     isQuestionKey: (name) => assert.equal(keys.isQuestionKey(`${name}.q`), false),
     own: (name) => assert.equal(keys.own({}, name), undefined),
   },
+  "leads.ts": {
+    leadsOf: "reads the two lead fields of the one entry it is handed; reads no map by an id",
+    leadsWithStanding: "asks the bars of the two lead fields of the one entry it is handed; reads no map by an id",
+  },
   "linkedText.ts": {
     httpsHref:
       "reads one string it is handed, a character at a time, and asks the platform's parser " +
@@ -639,6 +643,7 @@ const CONTRACT = {
       "walks the form's own programmeIds, which the normaliser has already held to ids; " +
       "takes no id from its caller",
     cannotBeNamed: "takes user documents and reads no map by an id of the form's; it checks who may be named",
+    firstWhoMayBeNamed: "takes user documents and reads no map by an id of the form's; it finds the first who may be named",
     ensureReviewerFlags:
       "takes user ids and reads no map of the form by one; it only sets the reviewer flag on user documents that lack it",
     syncReviewerFlags:

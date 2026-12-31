@@ -3,7 +3,11 @@ import shared from "@/features/applications/editor/editor.module.css";
 import NotYours from "@/features/applications/groups/NotYours";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import PersonPage from "@/features/courses/personPage/PersonPage";
+import PersonPanel, { PanelActions } from "@/features/courses/personPage/PersonPanel";
+import { loadHubPeopleTab, termIsPerCourse } from "@/lib/applications/people/hubLoad";
+import { loadRoleChoices } from "@/lib/applications/people/roleChoices";
 import { loadTeamPersonPage } from "@/lib/courses/personPage/load";
+import { loadPersonPanel } from "@/lib/courses/personPage/panelLoad";
 import {
   BACK_TO_PEOPLE,
   PERSON_NOT_HERE,
@@ -34,6 +38,13 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * the loader). Nothing here writes: Move is its own page, and the notes write
  * through their own routes.
  *
+ * ON A PHONE, FOR AN INTAKE, the top of the page is the person's panel, the
+ * parts the People list's panel draws beside the list on a laptop, drawn as a
+ * page (`loadPersonPanel`, from this page's own view and the tab's list), with
+ * "More" opening the actions that exist; the notes and what an admin reads
+ * below them are the page's own, drawn once. A combined form's page is drawn
+ * as it always was.
+ *
  * THIS PAGE STANDS ALONE, outside the `(tabs)` route group beside it, as the
  * Move page beside it does, and carries its own way back.
  */
@@ -63,9 +74,26 @@ export default async function TeamPersonPage({ params }: { params: Promise<{ rou
       </Refusal>
     );
   }
+  // An intake's person: on a phone the top of the page is their panel, drawn as a page, with "More" at its foot.
+  const tab = (await termIsPerCourse(db, roundId)) ? await loadHubPeopleTab(db, user, roundId, programmeId) : null;
+  const panel =
+    tab && tab.status === "ok" && tab.list && tab.everybody
+      ? await loadPersonPanel(db, user, roundId, programmeId, uid, { view: tab.view, list: tab.list, everybody: tab.everybody }, outcome.view)
+      : null;
+  const roles = panel ? await loadRoleChoices(db, user, roundId, programmeId) : null;
   return (
     <ApplicationsRoot className={shared.page}>
-      <PersonPage view={outcome.view} />
+      <PersonPage
+        view={outcome.view}
+        {...(panel
+          ? {
+              phone: {
+                top: <PersonPanel as="page" panel={panel} termId={roundId} intakeId={programmeId} roles={roles} />,
+                foot: <PanelActions panel={panel} termId={roundId} intakeId={programmeId} roles={roles} />,
+              },
+            }
+          : {})}
+      />
     </ApplicationsRoot>
   );
 }

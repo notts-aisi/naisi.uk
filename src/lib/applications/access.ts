@@ -2,6 +2,7 @@ import "server-only";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "./keys";
+import { leadsWithStanding } from "./leads";
 import type { ApplicationFormFields } from "./model";
 
 /**
@@ -47,7 +48,8 @@ export function roleOnProgramme(
   const programme = own(form.programmes, programmeId);
   if (!programme) return null;
   if (user.role === "admin") return "admin";
-  if (isNamedWithStanding(user, "admissionRounds.leadUid", programme.leadUid)) return "lead";
+  // Its lead, or (an intake of a per-course term read as a programme) one of its co-leads.
+  if (leadsWithStanding(user, programme)) return "lead";
   if (isNamedWithStanding(user, "admissionRounds.reviewerUids", programme.reviewerUids)) {
     return "reviewer";
   }

@@ -1,3 +1,4 @@
+import { leadNamesOf, leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import { londonClockLabel, londonDayLabel } from "../londonLabels";
 import type { WeekEmailWords } from "../weekEmails/words";
 import type { WeekLeft } from "../weekEmails/model";
@@ -169,11 +170,17 @@ export function facilitatorRowName(name: string): string {
 /**
  * Under a facilitator's own week, for the programme's lead and admins only:
  * "Rahul’s own week 1: done late. Claudia and admins only." `leadFirstName`
- * is null when the programme has no lead.
+ * is null when the programme has no lead; to one of several leads it starts
+ * with "you" ("You, Tess and admins only.").
  */
-export function ownWeekLine(input: { firstName: string; weekNumber: number; text: string; leadFirstName: string | null }): string {
+export function ownWeekLine(input: { firstName: string; weekNumber: number; text: string; leadFirstName: LeadNames }): string {
   const whose = input.firstName ? `${input.firstName}’s` : "Their";
-  const readers = input.leadFirstName ? `${input.leadFirstName} and admins only.` : "Admins only.";
+  // Every lead reads it: "Claudia, Tess and admins only." where an intake has co-leads.
+  const names = leadNamesOf(input.leadFirstName);
+  const said = leadsAndAdminsWords(input.leadFirstName);
+  // Only "you" is given a capital to start the sentence: a lead's name is drawn as it is stored, as every line draws it.
+  const opening = names[0] === "you" ? `You${said.slice("you".length)}` : said;
+  const readers = names.length > 0 ? `${opening} only.` : "Admins only.";
   return `${whose} own week ${input.weekNumber}: ${input.text.toLowerCase()}. ${readers}`;
 }
 

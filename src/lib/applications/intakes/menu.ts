@@ -64,7 +64,7 @@ export function intakesListedFor(user: SessionUser, read: TermRead, now: Date): 
   for (const intakeId of term.programmeIds) {
     const entry = own(term.programmes, intakeId);
     if (!entry || entry.closed) continue;
-    const role = roleOnIntake(user, { termId: term.round.id, intakeId, leadUid: entry.leadUid, reviewerUids: entry.reviewerUids });
+    const role = roleOnIntake(user, { termId: term.round.id, intakeId, leadUid: entry.leadUid, coLeadUids: entry.coLeadUids, reviewerUids: entry.reviewerUids });
     if (!role) continue;
     // A course people join by invitation takes no applications, so its reviewer has nothing of it to open.
     if (role === "reviewer" && entry.joinMode === "invitation") continue;

@@ -11,7 +11,7 @@ import { loadGroupQuestion } from "@/lib/courses/coursework/questionLoad";
 import { BACK_TO_COURSEWORK, ONE_QUESTION_TITLE } from "@/lib/courses/coursework/words";
 import { openLeadDoor } from "@/lib/courses/facilitatorWeek/leadDoor";
 import { noGroupsWords } from "@/lib/courses/facilitatorWeek/words";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import { reviewerFactsOf } from "@/lib/courses/writtenAnswers/access";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
@@ -97,7 +97,10 @@ export default async function ProgrammeQuestionPage({
   const programmeName = programme?.shortName || door.view.programmeName;
   // `runProgrammeOf` reads combined forms alone: an intake's lead is read from the run, so the
   // line under a facilitator's own work names the lead who reads it, as it does on a programme.
-  const leadFirstName = programme ? programme.leadFirstName : ((await readRunLead(db, run.id))?.firstName || null);
+  // On an intake, every lead who stands (the lead first): each reads a facilitator's own work.
+  const leads = programme ? null : await readRunLeads(db, run.id);
+  const leadFirstName = leads ? leadFirstNamesOf(leads) : (programme?.leadFirstName ?? null);
+  const otherLeadFirstNames = leads ? leadFirstNamesOf(leads.filter((lead) => lead.uid !== user.uid)) : [];
   const view = await loadGroupQuestion(db, user, {
     door: "programme",
     run,
@@ -115,6 +118,7 @@ export default async function ProgrammeQuestionPage({
     back: { label: group.name, href: `${programmePath}/groups/${encodeURIComponent(group.id)}` },
     crumb: tab,
     leadFirstName,
+    otherLeadFirstNames,
     // The page where lines are picked to read out is the group's facilitators' and admins', under /learn: not offered here.
     readOutHref: null,
     // The lead chooses the group here too: every live group of the run, which this door admits them to.

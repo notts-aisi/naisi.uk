@@ -124,6 +124,17 @@ describe("1. the Glossary's Save: the intake's lead and an admin, nobody else", 
     assert.equal(everything(), before);
   });
 
+  test("a co-lead of the intake who stands saves it as the lead does; one named without the lead's bar is refused", async () => {
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: ["yusuf", "mo"] });
+    const answer = await save("yusuf", { mark: markNow(), page: typed() });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.equal(world.db.read(RUN_PATH).glossary.changedByUid, "yusuf");
+    const before = everything();
+    // Mo holds a place on the course and is named a co-lead below the lead's bar: Mo holds nothing.
+    assert.deepEqual((await save("mo", { mark: markNow(), page: typed("Weir") })).status, 403);
+    assert.equal(everything(), before);
+  });
+
   test("a combined form's course is refused for its admin and its lead", async () => {
     world.db.seed(`courseRuns/${RUN.agi}`, { ...world.db.read(`courseRuns/${RUN.agi}`), glossary: glossaryDoc() });
     for (const who of ["zach", "claudia"]) assert.deepEqual((await save(who, "not even JSON", { runId: RUN.agi })).status, 403, who);

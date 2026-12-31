@@ -40,7 +40,7 @@ export type PreparedOutcome =
   | { ok: false; status: 404 | 409; error: string }
   | { ok: true; course: string; term: string; settings: IntakeSettingsDoc; fingerprint: string };
 
-type Access = { termId: string; intakeId: string; leadUid: string | null; reviewerUids: readonly string[] };
+type Access = { termId: string; intakeId: string; leadUid: string | null; coLeadUids: readonly string[]; reviewerUids: readonly string[] };
 
 async function read(db: Firestore, tx: Transaction | null, termId: string, intakeId: string) {
   if (!isId(termId) || !isIdPart(intakeId)) return null;
@@ -58,7 +58,7 @@ async function read(db: Firestore, tx: Transaction | null, termId: string, intak
 export async function prepareOutcomeTest(db: Firestore, user: SessionUser, termId: string, intakeId: string, kind: OutcomeEmailKind): Promise<PreparedOutcome> {
   const found = await read(db, null, termId, intakeId);
   if (!found) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
-  const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, reviewerUids: found.entry.reviewerUids };
+  const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, coLeadUids: found.entry.coLeadUids, reviewerUids: found.entry.reviewerUids };
   // ONE ANSWER for no term, no intake and a caller who does not decide on it, asked before anything else.
   if (!isDecider(user, access)) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
   // Whether the term takes writes is asked BEFORE the test is sent: a record that cannot be written is not worth an email.
@@ -83,7 +83,7 @@ export async function recordOutcomeTest(
   return db.runTransaction(async (tx: Transaction): Promise<RecordedOutcome> => {
     const found = await read(db, tx, termId, intakeId);
     if (!found) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
-    const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, reviewerUids: found.entry.reviewerUids };
+    const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, coLeadUids: found.entry.coLeadUids, reviewerUids: found.entry.reviewerUids };
     if (!isDecider(user, access)) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
     if (found.closed) return { ok: false, status: 409, error: found.closed };
     if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };

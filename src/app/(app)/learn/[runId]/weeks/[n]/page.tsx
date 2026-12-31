@@ -4,7 +4,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import { BACK_TO_THE_COURSE, notUpYetWords } from "@/lib/courses/memberPageWords";
 import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { getRunAccess, getSessionUser, type RunAccess } from "@/features/courses/runAccess";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import WeekView from "@/features/courses/WeekView";
 import { sharedNotesForWeekPage, type WeekSharedNotes } from "@/lib/courses/sharedNotes/readers";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -322,9 +322,9 @@ async function sharedNotesFor(access: RunAccess): Promise<WeekSharedNotes> {
   const db = getAdminDb();
   if (!db) return { sections: [] };
   try {
-    // Who leads the programme or intake that names the run, while they stand: they read the notes on its Attendance tab.
-    const lead = await readRunLead(db, access.run.id).catch(() => null);
-    return await sharedNotesForWeekPage(db, access.user, access.run, access.groups, lead?.firstName || null);
+    // Every lead of the programme or intake that names the run, while they stand: they read the notes on its Attendance tab.
+    const leads = leadFirstNamesOf(await readRunLeads(db, access.run.id).catch(() => []));
+    return await sharedNotesForWeekPage(db, access.user, access.run, access.groups, leads);
   } catch (err) {
     console.error("[week page] shared notes read failed", access.run.id, err);
     return { sections: [] };

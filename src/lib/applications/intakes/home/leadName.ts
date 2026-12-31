@@ -22,3 +22,20 @@ export async function leadNameFor(db: Firestore, viewer: Pick<SessionUser, "role
   const snap = await db.collection("users").doc(leadUid).get();
   return snap.exists ? nameForViewer({ role: viewer.role }, accountNamesOf(snap.data()), FALLBACK_NAME) : null;
 }
+
+/**
+ * EVERY LEAD OF AN INTAKE, BY NAME, in the order `leadsOf` gives them (the lead
+ * first), each named as {@link leadNameFor} names one; an account that is gone
+ * is left out. One read for each lead.
+ */
+export async function leadNamesFor(db: Firestore, viewer: Pick<SessionUser, "role">, leads: readonly string[]): Promise<{ uid: string; name: string }[]> {
+  const named = await Promise.all(leads.map(async (uid) => ({ uid, name: await leadNameFor(db, viewer, uid) })));
+  return named.filter((each): each is { uid: string; name: string } => each.name !== null);
+}
+
+/** The head's words for an intake's leads: "Lead: {name}", "Leads: {a} and {b}", "Leads: {a}, {b} and {c}", or none. */
+export function leadsWords(names: readonly string[]): string {
+  if (names.length === 0) return "No lead yet";
+  if (names.length === 1) return `Lead: ${names[0]}`;
+  return `Leads: ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}

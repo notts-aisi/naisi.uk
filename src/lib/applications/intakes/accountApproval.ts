@@ -1,9 +1,9 @@
 import "server-only";
 import { FieldValue, type DocumentReference, type DocumentSnapshot, type Transaction } from "firebase-admin/firestore";
-import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeUser } from "@/lib/firestore/users";
 import { aboutYouFromAccount } from "../applicant/account";
+import { leadsWithStanding } from "../leads";
 import type { IntakeEntry } from "./model";
 
 /**
@@ -83,14 +83,14 @@ export function approveWaiting(tx: Transaction, account: DocumentSnapshot, appro
 
 /**
  * Whether the person who sent an invitation may still stand behind an approval, from their own account as the
- * transaction read it: an admin now, or this intake's lead with the standing the lead's appointment needs. Somebody who
+ * transaction read it: an admin now, or one of this intake's leads (its lead or a co-lead) with the standing the lead's appointment needs. Somebody who
  * has been taken off the course, or has lost their standing, approves nobody.
  */
-export function inviterStillMay(inviter: DocumentSnapshot, entry: Pick<IntakeEntry, "leadUid">): boolean {
+export function inviterStillMay(inviter: DocumentSnapshot, entry: Pick<IntakeEntry, "leadUid" | "coLeadUids">): boolean {
   if (!inviter.exists) return false;
   const data = (inviter.data() ?? {}) as Record<string, unknown>;
   const user = normalizeUser(inviter.id, data);
   if (user.role === "admin") return true;
   const asSession = { uid: inviter.id, role: user.role, suRecognised: user.suRecognised === true } as unknown as SessionUser;
-  return isNamedWithStanding(asSession, "admissionRounds.leadUid", entry.leadUid);
+  return leadsWithStanding(asSession, entry);
 }

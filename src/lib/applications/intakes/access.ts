@@ -2,6 +2,7 @@ import "server-only";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { isId } from "../keys";
+import { leadsWithStanding } from "../leads";
 import { canRunTerm } from "../access";
 import { isIdPart, storedApplicationWasSent } from "./collections";
 import type { IntakeSettingsDoc } from "./model";
@@ -28,8 +29,9 @@ import type { IntakeSettingsDoc } from "./model";
  *
  * ## Who is who
  *
- *  - A DECIDER is an admin, or the intake's lead (`leadUid`), for that intake
- *    only. The lead of another intake is nobody here.
+ *  - A DECIDER is an admin, or one of the intake's leads (`leadUid` and its
+ *    co-leads, `coLeadUids`, asked through `leadsWithStanding`), for that
+ *    intake only. The lead of another intake is nobody here.
  *  - A REVIEWER is somebody named in the intake's `reviewerUids`.
  *  - Being named is half of it. A lead or a reviewer must still be an admin or
  *    SU-recognised committee, asked at every use through `isNamedWithStanding`
@@ -63,8 +65,8 @@ import type { IntakeSettingsDoc } from "./model";
  *
  * ## What these are handed
  *
- * Pure functions of the session, the intake (its ids, `leadUid` and
- * `reviewerUids`, as `IntakeView` and the term's entry both carry them), its
+ * Pure functions of the session, the intake (its ids, `leadUid`, `coLeadUids`
+ * and `reviewerUids`, as `IntakeView` and the term's entry both carry them), its
  * review settings, and where needed the application's ids or what is stored on
  * it. Nothing is read here: a writer asks them of the documents its own
  * transaction read, so a lead replaced or a batch changed after the request
@@ -86,6 +88,8 @@ export type IntakeAccess = {
   termId: string;
   intakeId: string;
   leadUid: string | null;
+  /** The co-leads beside the lead: each leads the intake as the lead does. */
+  coLeadUids: readonly string[];
   reviewerUids: readonly string[];
 };
 
@@ -106,8 +110,8 @@ export type IntakeRole = "admin" | "lead" | "reviewer";
 type Caller = SessionUser | null | undefined;
 
 /**
- * The caller's role on this intake, or null. An admin first; then the lead,
- * held to the lead's bar; then a reviewer, held to the reviewer's.
+ * The caller's role on this intake, or null. An admin first; then a lead or a
+ * co-lead, held to the lead's bar; then a reviewer, held to the reviewer's.
  *
  * It takes no application, so it does not leave the caller's own out of
  * anything: for a page's head and the intake-wide predicates below.
@@ -117,7 +121,7 @@ type Caller = SessionUser | null | undefined;
 export function roleOnIntake(user: Caller, intake: IntakeAccess): IntakeRole | null {
   if (!user || !user.uid) return null;
   if (user.role === "admin") return "admin";
-  if (isNamedWithStanding(user, "admissionRounds.leadUid", intake.leadUid)) return "lead";
+  if (leadsWithStanding(user, intake)) return "lead";
   if (isNamedWithStanding(user, "admissionRounds.reviewerUids", intake.reviewerUids)) return "reviewer";
   return null;
 }

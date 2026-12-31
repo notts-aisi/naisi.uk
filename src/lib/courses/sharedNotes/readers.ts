@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import type { LeadNames } from "@/lib/courses/leadNames";
 import { runStaffingOf } from "@/lib/courses/runStaffing";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
@@ -252,7 +253,7 @@ export async function sharedNotesForWeekPage(
   actor: SessionUser,
   run: CourseRunDoc,
   groups: readonly CourseGroupDoc[],
-  leadFirstName: string | null,
+  leadFirstName: LeadNames,
 ): Promise<WeekSharedNotes> {
   const live = groups.filter((group) => group.runId === run.id && !group.archived);
   if (!runSharesGroupNotes(run) || live.length === 0) return null;
@@ -289,7 +290,8 @@ export async function sharedNotesForAttendance(
   actor: SessionUser,
   run: CourseRunDoc,
   groups: readonly CourseGroupDoc[],
-  leadFirstName: string | null,
+  /** Every lead's first name to an admin; to a lead, every OTHER lead's (the line says "you" first). */
+  leadFirstName: LeadNames,
 ): Promise<SharedNotesSection[]> {
   const live = groups.filter((group) => group.runId === run.id && !group.archived);
   if (!runSharesGroupNotes(run) || live.length === 0) return [];

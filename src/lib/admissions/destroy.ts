@@ -733,8 +733,8 @@ async function countPerCourseTerm(
 // ---------------------------------------------------------------------------
 
 /**
- * Everybody a stored `programmes` map names: each programme's lead and its
- * reviewers. Read off the stored map as it is, with no id or shape filter,
+ * Everybody a stored `programmes` map names: each programme's lead, an
+ * intake's co-leads, and its reviewers. Read off the stored map as it is, with no id or shape filter,
  * because the question is who a document mentions and not which of its
  * entries the form would show.
  */
@@ -746,6 +746,12 @@ function namedOnProgrammes(programmes: unknown): string[] {
     const programme = entry as Record<string, unknown>;
     if (typeof programme.leadUid === "string" && programme.leadUid) {
       named.push(programme.leadUid);
+    }
+    // An intake's co-leads, beside its lead.
+    if (Array.isArray(programme.coLeadUids)) {
+      for (const uid of programme.coLeadUids) {
+        if (typeof uid === "string" && uid) named.push(uid);
+      }
     }
     if (Array.isArray(programme.reviewerUids)) {
       for (const uid of programme.reviewerUids) {

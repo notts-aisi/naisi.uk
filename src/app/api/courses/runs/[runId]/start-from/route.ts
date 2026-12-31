@@ -21,12 +21,25 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *             empty weeks will not be filled and why (somebody else has it
  *             open; the source's week could not be stored as it is), and
  *             whether Start here and the Glossary come (only with a week to
- *             fill, and only where this run has none).
- *   PUT ...   { source }: the same read again, then the fill: each empty week
- *             a save of its own with one history record (kind `copied`), and,
- *             when at least one week was filled, Start here and the Glossary
- *             where the run still has none. The answer says which weeks were
- *             filled, why any was not, which of the two came, and every id
+ *             fill, and only where this run has none). Each week that stays
+ *             comes with what its row draws (this term's title, what is in
+ *             it, a group's own copy, whether participants can open it) and
+ *             its mark; with `replace: [weekNumber, ...]`, each week marked
+ *             Replace comes with what replacing it would do: what it would
+ *             stop showing that people have done, block by block with how
+ *             many people and never who, and the mark of that list, or the
+ *             refusal it would meet. Start here and the Glossary where both
+ *             have words come with their marks, to keep or replace.
+ *   PUT ...   { source, replace?: [{ weekNumber, mark, confirm }], pages?:
+ *             [{ page, mark }] }: the same read again, then the fill: each
+ *             empty week, and each week marked Replace, lowest first, a save
+ *             of its own with one history record (kind `copied`), a replace
+ *             worked out again and refused alone when its week or its list
+ *             changed since the read; and, when at least one week was
+ *             filled, Start here and the Glossary where the run still has
+ *             none, and each marked Replace whose page is as it was read. The
+ *             answer says which weeks were filled and replaced, why any was
+ *             not, which course pages came or were replaced, and every id
  *             given a new one.
  *
  * A source that is not there is refused as one of another course is, so a
@@ -70,7 +83,7 @@ export async function POST(req: Request, ctx: Params) {
 
   const read = await readStartFrom(db, actor, runId, body.source);
   if ("status" in read) return NextResponse.json({ error: read.error }, { status: read.status });
-  return NextResponse.json(await whatWouldHappen(db, actor, gated.termLabel, read, new Date()));
+  return NextResponse.json(await whatWouldHappen(db, actor, gated.termLabel, read, new Date(), body.replace));
 }
 
 export async function PUT(req: Request, ctx: Params) {
@@ -91,5 +104,5 @@ export async function PUT(req: Request, ctx: Params) {
 
   const read = await readStartFrom(db, actor, runId, body.source);
   if ("status" in read) return NextResponse.json({ error: read.error }, { status: read.status });
-  return NextResponse.json(await fillFromSource(db, actor, read, new Date()));
+  return NextResponse.json(await fillFromSource(db, actor, read, new Date(), { replace: body.replace, pages: body.pages }));
 }

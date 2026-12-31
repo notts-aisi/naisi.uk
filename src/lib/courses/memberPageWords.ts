@@ -1,3 +1,4 @@
+import { leadNamesOf, leadsAndAdminsWords, type LeadNames } from "./leadNames";
 import { clockWords, coversWords, dayWords, namesWords, weeksWords } from "./sessionChange/words";
 
 /**
@@ -16,7 +17,7 @@ import { clockWords, coversWords, dayWords, namesWords, weeksWords } from "./ses
  * came to: their marks are one per session with a legend. No sentence
  * here carries a dash of either kind.
  *
- * Pure, with no imports beyond the house date words, so the server pages, the
+ * Pure, with no imports beyond the house date words and the leads' names, so the server pages, the
  * pages in the browser and the tests all read the same sentences.
  */
 
@@ -531,7 +532,7 @@ export const SAVED = "Saved";
  * from records: "Rahul, Sofia, Claudia and admins can read your reflections.
  * Other fellows can’t." Before the group is known, "Your facilitators, ...".
  */
-export function reflectionsReadByWords(facilitatorFirstNames: readonly string[], leadFirstName: string | null): string {
+export function reflectionsReadByWords(facilitatorFirstNames: readonly string[], leadFirstName: LeadNames): string {
   return `${readersWords(facilitatorFirstNames, leadFirstName)} can read your reflections. Other fellows can’t.`;
 }
 
@@ -551,7 +552,7 @@ export function readOutWords(facilitatorFirstNames: readonly string[]): string {
  * Claudia and admins can see which sources you tick." The boards do not
  * draw this line; it is listed for the boards' designers to confirm.
  */
-export function ticksSeenByWords(facilitatorFirstNames: readonly string[], leadFirstName: string | null): string {
+export function ticksSeenByWords(facilitatorFirstNames: readonly string[], leadFirstName: LeadNames): string {
   return `${readersWords(facilitatorFirstNames, leadFirstName)} can see which sources you tick.`;
 }
 
@@ -563,27 +564,31 @@ export function ticksSeenByWords(facilitatorFirstNames: readonly string[], leadF
  * reads them. The boards draw none of these; listed for the boards'
  * designers to confirm.
  */
-export function facilitatorReflectionsReadByWords(leadFirstName: string | null): string {
-  const lead = leadFirstName?.trim();
-  return lead ? `Only ${lead} and admins can read your reflections.` : "Only admins can read your reflections.";
+export function facilitatorReflectionsReadByWords(leadFirstName: LeadNames): string {
+  return `Only ${leadsAndAdminsWords(leadFirstName)} can read your reflections.`;
 }
 
-/** Who sees a facilitator's own ticks: the lead and admins, as for their reflections. */
-export function facilitatorTicksSeenByWords(leadFirstName: string | null): string {
-  const lead = leadFirstName?.trim();
-  return lead ? `Only ${lead} and admins can see which sources you tick.` : "Only admins can see which sources you tick.";
+/** Who sees a facilitator's own ticks: the leads and admins, as for their reflections. */
+export function facilitatorTicksSeenByWords(leadFirstName: LeadNames): string {
+  return `Only ${leadsAndAdminsWords(leadFirstName)} can see which sources you tick.`;
 }
 
 /** A facilitator's own private note on a reading: nobody in the group reads it. */
 export const PRIVATE_NOTE_HINT_FACILITATOR = "Only admins see this. It’s never read out.";
 
-/** "Rahul, Sofia, Claudia and admins", or "Your facilitators, Claudia and admins". Start here's line says it too. */
-export function readersWords(facilitatorFirstNames: readonly string[], leadFirstName: string | null): string {
+/**
+ * "Rahul, Sofia, Claudia and admins", or "Your facilitators, Claudia and admins". Start here's line says it too.
+ * Every lead is named (one name, or each lead's, the lead first), a lead who facilitates the group once.
+ */
+export function readersWords(facilitatorFirstNames: readonly string[], leadFirstName: LeadNames): string {
   const people =
     facilitatorFirstNames.length > 0 ? [...facilitatorFirstNames] : ["Your facilitators"];
-  if (leadFirstName && leadFirstName.trim() && !people.includes(leadFirstName.trim())) people.push(leadFirstName.trim());
+  // A lead who is also one of these facilitators is named once; every other lead is named, two who share a first name both.
+  const facilitators = new Set(people);
+  for (const lead of leadNamesOf(leadFirstName)) if (!facilitators.has(lead)) people.push(lead);
   return `${people.join(", ")} and admins`;
 }
+
 
 /** Under Before the session, where a week has boxes to write in: the site's own line. */
 export const BOXES_SAVE_LINE = "Write your answers in the boxes below. They save as you type.";

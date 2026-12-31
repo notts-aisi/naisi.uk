@@ -37,7 +37,7 @@ import { ASKED_AGAIN_REMINDERS_JOB_ID } from "./reminder";
  * week's page; the run's for the course home, by two equalities), and for a
  * piece asked for again its own row by id, the person's copy of that week,
  * the asker's account for a name by the names rule for the reader, the
- * course's lead's name (`leadNameForThePerson`), the reader's own feedback on
+ * course's leads' names (`leadNameForThePerson`), the reader's own feedback on
  * the piece, and whether the reminders' job is running now. Of the team's
  * marks, ONE question, through the one door (`newVersionReadBy`): whether
  * the new version has been read, by whom and on which day. Nothing else of

@@ -10,8 +10,8 @@ import { onThisSiteWords } from "@/lib/courses/guide/words";
  * A programme's Start here: the run's own
  * document (`loadRunGuide`), open to exactly the people the run's week 1
  * opens to (`openGuidePage`). The box under "Reflections." names who reads
- * this reader's reflections from records: their group's facilitators and the
- * programme's lead, or the line's general form before they have a group.
+ * this reader's reflections from records: their group's facilitators and every
+ * lead of the programme, or the line's general form before they have a group.
  * A date its words name (`{first day}`) is filled as the page draws, from
  * the run the gate already holds and the course's day-before time
  * (`fillStartHere`); nothing filled is stored.
@@ -34,7 +34,7 @@ export default async function StartHerePage({ params }: { params: Promise<{ runI
       programmeName={page.programmeName}
       eyebrow={page.eyebrow}
       doc={startHere}
-      onThisSite={onThisSiteWords({ ...readers, leadFirstName: page.leadFirstName })}
+      onThisSite={onThisSiteWords({ ...readers, leadFirstName: page.leadFirstNames })}
       glossaryHref={guide.glossary ? `/learn/${encodeURIComponent(runId)}/glossary` : null}
       {...(seeItAs ? { seeItAsHref: seeItAs } : {})}
     />

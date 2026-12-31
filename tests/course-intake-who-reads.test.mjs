@@ -73,6 +73,7 @@ const sharedNotesWords = await loadTs(join("lib", "courses", "sharedNotes", "wor
 const facilitatorPageWords = await loadTs(join("lib", "courses", "facilitatorPageWords.ts"));
 const facilitatorWeekWords = await loadTs(join("lib", "courses", "facilitatorWeek", "words.ts"));
 const guideWords = await loadTs(join("lib", "courses", "guide", "words.ts"));
+const drawWords = await loadTs(join("lib", "courses", "drawCard", "words.ts"));
 
 /** The term's other intake's run: one group, Wednesdays at 6pm. */
 const WEDNESDAYS = "alignment-spring-2027-wednesdays__grp00012";
@@ -358,4 +359,194 @@ describe("3. with nobody to name, every line names nobody and reads cleanly, in 
       readsCleanly(pages);
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// 4. More than one lead: what a member is told about who reads names every lead
+// ---------------------------------------------------------------------------
+
+const surveyWords = await loadTs(join("lib", "surveys", "words.ts"));
+const checkInWords = await loadTs(join("lib", "surveys", "checkIns", "words.ts"));
+const personFacts = await loadTs(join("lib", "surveys", "personFacts.ts"));
+const checkInView = await loadTs(join("lib", "surveys", "checkIns", "answerView.ts"));
+
+/** The intake's entry given co-leads beside Tess, each made SU-recognised committee (Odile is on no group). */
+async function withCoLeads(coLeads) {
+  const termPath = `admissionRounds/${TERM}`;
+  const term = world.db.read(termPath);
+  world.db.poke(termPath, { programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], coLeadUids: coLeads } } });
+  world.db.poke("users/fern", { role: "committee", suRecognised: true });
+  await world.db.collection("users").doc("odile").set(account("odile", "Odile Brandt", "committee", true));
+}
+
+const SURVEY = { runId: SPRING, namesOffOn: "2029-06-30", programmeKind: "fellowship", kind: "before" };
+const surveyBox = async (uid) => surveyWords.confidentialPoints(await personFacts.confidentialFactsFor(world.db, SURVEY, uid)).points.join(" ");
+const checkInBox = async () =>
+  (
+    await checkInView.checkInSurveyFor(
+      world.db,
+      { ...SURVEY, title: "How was week 1?", minutes: 2, programmeName: "AGI Strategy", checkIn: { groupName: "Spring Tuesdays", startsAt: null }, closesAt: null },
+      { pages: [], submit: null, now: MONDAY },
+    )
+  ).box.points.join(" ");
+const startHereLine = async (uid) => (await serverPage(uid, PAGES.startHere, { runId: SPRING }))?.props?.onThisSite ?? "";
+
+describe("4. with co-leads, every sentence a member reads about who reads names every lead, from the one helper", () => {
+  test("the words, for one lead word for word as before, and for two with the verb agreeing", () => {
+    const one = surveyWords.confidentialPoints({ leadName: "Tess", facilitatorNames: ["Fern"], namesOffOn: "2029-06-30", programmeKind: "fellowship" });
+    assert.equal(one.points[1], "Tess sees totals and comments, never names. Fern never sees your answers.");
+    const two = surveyWords.confidentialPoints({ leadName: ["Tess", "Odile"], facilitatorNames: ["Fern"], namesOffOn: "2029-06-30", programmeKind: "fellowship" });
+    assert.equal(two.points[1], "Tess and Odile see totals and comments, never names. Fern never sees your answers.");
+    const three = surveyWords.confidentialPoints({ leadName: ["Tess", "Odile", "Fern"], facilitatorNames: [], namesOffOn: "2029-06-30", programmeKind: "fellowship" });
+    assert.equal(three.points[1], "Tess, Odile and Fern see totals and comments, never names.");
+    const box = (leadName) => checkInWords.checkInBoxPoints({ leadName, programmeName: "AGI Strategy", namesOffOn: "2029-06-30", programmeKind: "fellowship" })[1];
+    assert.equal(box("Tess"), "Tess, who leads AGI Strategy, sees totals and comments without names.");
+    assert.equal(box(["Tess"]), "Tess, who leads AGI Strategy, sees totals and comments without names.");
+    assert.equal(box(["Tess", "Odile"]), "Tess and Odile, who lead AGI Strategy, see totals and comments without names.");
+    assert.equal(box([]), "Your facilitators see your group’s totals, never your answers.", "no lead: the sentence is left out, as before");
+    const site = (leadFirstName, asFacilitator = false) => guideWords.onThisSiteWords({ facilitatorFirstNames: ["Fern"], leadFirstName, asFacilitator });
+    assert.ok(site("Tess").includes("Fern, Tess and admins can read them; other fellows can’t."));
+    assert.ok(site(["Tess", "Odile"]).includes("Fern, Tess, Odile and admins can read them; other fellows can’t."));
+    assert.ok(site(["Tess", "Fern"]).includes("Fern, Tess and admins can read them;"), "a lead who facilitates is named once, as the lead is");
+    assert.ok(site("Tess", true).endsWith("Only Tess and admins can read them."));
+    assert.ok(site(["Tess", "Odile"], true).endsWith("Only Tess, Odile and admins can read them."));
+    assert.ok(site([], true).endsWith("Only admins can read them."));
+  });
+
+  test("one lead: the survey box, the check-in box and Start here read as they always have", async () => {
+    assert.ok((await surveyBox("mo")).startsWith("Only NAISI’s admins can see who said what. Tess sees totals and comments, never names. Fern never sees your answers. "));
+    assert.ok((await checkInBox()).includes("Tess, who leads AGI Strategy, sees totals and comments without names."));
+    assert.ok((await startHereLine("mo")).includes("Fern, Tess and admins can read them; other fellows can’t."));
+  });
+
+  test("a co-lead who facilitates the member's group is treated as the lead is: named as a lead, never as a facilitator who sees nothing", async () => {
+    await withCoLeads(["fern"]);
+    const survey = await surveyBox("mo");
+    assert.ok(survey.includes("Tess and Fern see totals and comments, never names."), survey);
+    assert.ok(!survey.includes("never sees your answers"), `Fern reads totals, so is never said to see nothing: ${survey}`);
+    const checkIn = await checkInBox();
+    assert.ok(checkIn.includes("Tess and Fern, who lead AGI Strategy, see totals and comments without names."), checkIn);
+    assert.ok((await startHereLine("mo")).includes("Fern, Tess and admins can read them; other fellows can’t."));
+  });
+
+  test("a co-lead on no group is named beside the lead, and the group's facilitator keeps their sentence", async () => {
+    await withCoLeads(["odile"]);
+    const survey = await surveyBox("mo");
+    assert.ok(survey.includes("Tess and Odile see totals and comments, never names. Fern never sees your answers."), survey);
+    assert.ok((await checkInBox()).includes("Tess and Odile, who lead AGI Strategy, see totals and comments without names."));
+    assert.ok((await startHereLine("mo")).includes("Fern, Tess, Odile and admins can read them; other fellows can’t."));
+  });
+
+  test("a co-lead below the lead's bar is named nowhere, and a lead whose account went leaves the co-lead named", async () => {
+    await withCoLeads(["odile"]);
+    world.db.poke("users/odile", { suRecognised: false });
+    assert.ok((await surveyBox("mo")).includes("Tess sees totals and comments, never names."));
+    assert.ok(!(await startHereLine("mo")).includes("Odile"));
+    world.db.poke("users/odile", { suRecognised: true });
+    await world.db.collection("users").doc("tess").delete();
+    assert.ok((await surveyBox("mo")).includes("Odile sees totals and comments, never names."));
+    assert.ok((await checkInBox()).includes("Odile, who leads AGI Strategy, sees totals and comments without names."));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. More than one lead, on every page drawn above: each line names every lead
+// ---------------------------------------------------------------------------
+
+const leavingWords = await loadTs(join("lib", "courses", "leavingWords.ts"));
+const reportWords = await loadTs(join("lib", "courses", "sessionReports", "words.ts"));
+const changeWords = await loadTs(join("lib", "courses", "sessionChange", "words.ts"));
+const endingWords = await loadTs(join("features", "courses", "registerEndingWords.ts"));
+const leadNames = await loadTs(join("lib", "courses", "leadNames.ts"));
+
+describe("5. with a co-lead, every line on a member's and a facilitator's pages names both leads, the lead first", () => {
+  test("the week, a facilitator's own week, the preview, Start here, the group page and the page of one question", async () => {
+    await withCoLeads(["odile"]);
+    const pages = await everyPage();
+    holds(pages, {
+      ...withLead("Tess, Odile", "Spring Tuesdays", "Fern"),
+      memberTask: ["Fern, Tess, Odile and the admins can read this, with your name. Other people in your group can’t. You can change it later."],
+      facilitatorWeek: [
+        "Only Tess, Odile and admins can read your plan.",
+        "Only Tess, Odile and admins can read your reflections.",
+        "Only Tess, Odile and admins can see which sources you tick.",
+        "Once you send it, or once your session has started, Tess, Odile and admins can read your written answer.",
+        "Tess, Odile and admins read it and may give feedback on it.",
+        "You run Spring Thursdays, so your own work is read by Tess, Odile and admins, not by your group.",
+      ],
+      facilitatorTask: ["Only Tess, Odile and the admins can read this, with your name. You can change it later."],
+      ownAnswers: ["Only Tess, Odile and admins read these. They’re never read out."],
+    });
+    readsCleanly(pages);
+  });
+
+  test("the group page's pathways and cases card asks every lead, or an admin, to change the week", async () => {
+    const drawCardLead = async () => {
+      mock.timers.setTime(DURING_TUESDAY.getTime());
+      try {
+        const cards = findElements(await serverPage("fern", PAGES.group, { runId: SPRING, groupId: TUESDAYS }), "DrawCard");
+        assert.equal(cards.length, 1, "the card is on the page");
+        return cards[0].props.leadFirstName;
+      } finally {
+        mock.timers.setTime(MONDAY.getTime());
+      }
+    };
+    // One lead: their name, as a combined form's card has always said it.
+    assert.equal(await drawCardLead(), "Tess");
+    assert.equal(drawWords.casesNotSetWords(2, "Tess").split(". ").pop(), "To give them out, ask Tess or an admin to change the week.");
+    // Two: both, the lead first.
+    await withCoLeads(["odile"]);
+    const two = await drawCardLead();
+    assert.deepEqual(two, ["Tess", "Odile"]);
+    assert.equal(drawWords.casesNotSetWords(2, two).split(". ").pop(), "To give them out, ask Tess, Odile or an admin to change the week.");
+    // A co-lead below the bar changes no week, so is not named.
+    world.db.poke("users/odile", { suRecognised: false });
+    assert.equal(await drawCardLead(), "Tess");
+  });
+
+  test("a co-lead below the lead's bar is named on none of those pages", async () => {
+    await withCoLeads(["odile"]);
+    world.db.poke("users/odile", { suRecognised: false });
+    const pages = await everyPage();
+    holds(pages, withLead("Tess", "Spring Tuesdays", "Fern"));
+    for (const [page, text] of Object.entries(pages)) assert.ok(!text.includes("Odile"), `${page} names Odile: ${text}`);
+  });
+
+  test("the overview answers every lead only when more than one stands: one lead's answer is as before", async () => {
+    const one = await call("mo", w.routes.overview.GET, { runId: SPRING }, { course: true });
+    assert.equal(one.body.leadFirstName, "Tess");
+    assert.ok(!("leadFirstNames" in one.body), "one lead: no new key");
+    await withCoLeads(["odile"]);
+    const two = await call("mo", w.routes.overview.GET, { runId: SPRING }, { course: true });
+    assert.equal(two.body.leadFirstName, "Tess");
+    assert.deepEqual(two.body.leadFirstNames, ["Tess", "Odile"]);
+  });
+
+  test("the sentences of the other pages that say who reads or decides, for one lead word for word as before and for two", () => {
+    const pairs = [
+      [leavingWords.reasonReaders({ kind: "form", leadFirstName: "Tess", name: "AGI Strategy" }), "Only Tess, who leads AGI Strategy, and admins read this."],
+      [leavingWords.reasonReaders({ kind: "form", leadFirstName: ["Tess"], name: "AGI Strategy" }), "Only Tess, who leads AGI Strategy, and admins read this."],
+      [leavingWords.reasonReaders({ kind: "form", leadFirstName: ["Tess", "Odile"], name: "AGI Strategy" }), "Only Tess and Odile, who lead AGI Strategy, and admins read this."],
+      [leavingWords.reasonReaders({ kind: "form", leadFirstName: [], name: "AGI Strategy" }), "Only the programme’s lead and admins read this."],
+      [reportWords.reportIntro("Spring Tuesdays", "Tue 9 Feb", "Tess"), "Spring Tuesdays, Tue 9 Feb. Tess and admins read this. Nobody in the group does on the site, though anyone can ask for what’s written about them."],
+      [reportWords.reportIntro("Spring Tuesdays", "Tue 9 Feb", ["Tess", "Odile"]), "Spring Tuesdays, Tue 9 Feb. Tess, Odile and admins read this. Nobody in the group does on the site, though anyone can ask for what’s written about them."],
+      [reportWords.reportIntro("Spring Tuesdays", "Tue 9 Feb", []), "Spring Tuesdays, Tue 9 Feb. Admins read this. Nobody in the group does on the site, though anyone can ask for what’s written about them."],
+      [reportWords.forLeadLabel("Tess"), "Anything for Tess or the admins?"],
+      [reportWords.forLeadLabel(["Tess", "Odile"]), "Anything for Tess, Odile or the admins?"],
+      [reportWords.forLeadLabel(""), "Anything for the admins?"],
+      [changeWords.whoCanLine(["Fern", "Tess", "Odile"]), "Fern, Tess, Odile and admins can change a session."],
+      [sharedNotesWords.sharedNotesWhoLine({ groupName: "Spring Tuesdays", reader: "member", leadFirstName: "Tess" }), "Everyone in Spring Tuesdays, your facilitators, Tess and admins can see these."],
+      [sharedNotesWords.sharedNotesWhoLine({ groupName: "Spring Tuesdays", reader: "member", leadFirstName: ["Tess", "Odile"] }), "Everyone in Spring Tuesdays, your facilitators, Tess, Odile and admins can see these."],
+      [facilitatorPageWords.notesWhoLine("Spring Tuesdays", { firstName: "Tess", isReader: false }), "Only Spring Tuesdays’s facilitators, Tess and admins see these."],
+      [facilitatorPageWords.notesWhoLine("Spring Tuesdays", { firstName: [], isReader: false }), "Only Spring Tuesdays’s facilitators and admins see these."],
+      [facilitatorWeekWords.namedReadersLine("Spring Tuesdays", ["Tess", "Odile"]).split(" read reflections")[0], "Spring Tuesdays’s facilitators, Tess, Odile and admins"],
+    ];
+    for (const [said, expected] of pairs) assert.equal(said, expected);
+    const ending = (leadName) =>
+      endingWords.chaseSentence({ scheduled: true, groupName: "Spring Tuesdays", focus: null, hasNext: false, pushEmails: [], nextEmail: null, reminder: null, task: { hours: 48, leadName } });
+    assert.match(ending("Tess"), /Tess and admins get a task\./);
+    assert.match(ending(["Tess", "Odile"]), /Tess, Odile and admins get a task\./);
+    assert.match(ending(""), /dmins get a task\./);
+    assert.equal(leadNames.leadsOrTheAdminsWords([]), "the admins");
+  });
 });

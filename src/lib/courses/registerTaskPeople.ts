@@ -1,12 +1,12 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { readRunLead, type RunLead } from "@/lib/courses/programmeLead";
+import { readRunLeads, type RunLead } from "@/lib/courses/programmeLead";
 import { registerTaskCompleters } from "@/lib/courses/unmarkedRegisters";
 import { TASK_FIELD_LIMITS } from "@/lib/firestore/tasks";
 
 /**
- * WHO A REGISTER TASK GOES TO: the lead of the programme that names the run,
- * and every admin.
+ * WHO A REGISTER TASK GOES TO: every lead of the programme that names the run
+ * (the lead, then each of an intake's co-leads who stands), and every admin.
  *
  * Read by the two jobs that mint register cards (the unfinished register's
  * and the held next-week email's), so the two always land on the same boards.
@@ -42,15 +42,16 @@ export async function readAdminUids(db: Firestore, logTag: string): Promise<stri
 }
 
 export type RegisterTaskPeople = {
-  /** The lead, then the admins, deduplicated and capped. */
+  /** Every lead, then the admins, deduplicated and capped. */
   completerUids: string[];
   /** Who the card is filed as created by: the first admin, never "". */
   creatorUid: string;
+  /** The first lead who stands, or null. */
   lead: RunLead | null;
 };
 
 /**
- * The people one run's register cards go to. `leads` caches each run's lead
+ * The people one run's register cards go to. `leads` caches each run's leads
  * for the length of one tick, so a run with several cards reads the forms
  * once. A run no programme names has no lead and its cards go to the admins.
  *
@@ -61,14 +62,15 @@ export async function registerTaskPeople(
   db: Firestore,
   runId: string,
   adminUids: readonly string[],
-  leads: Map<string, RunLead | null>,
+  leads: Map<string, RunLead[]>,
 ): Promise<RegisterTaskPeople | null> {
   if (adminUids.length === 0) return null;
-  if (!leads.has(runId)) leads.set(runId, await readRunLead(db, runId));
-  const lead = leads.get(runId) ?? null;
+  if (!leads.has(runId)) leads.set(runId, await readRunLeads(db, runId));
+  const all = leads.get(runId) ?? [];
+  const lead = all[0] ?? null;
   return {
     completerUids: registerTaskCompleters(
-      lead?.uid ?? null,
+      all.map((each) => each.uid),
       adminUids,
       TASK_FIELD_LIMITS.maxCompleters,
     ),

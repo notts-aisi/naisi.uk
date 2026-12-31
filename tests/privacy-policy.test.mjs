@@ -6495,7 +6495,8 @@ describe("the course hub passage", () => {
       weekWorkWords.ownWorkWords({ due: { at: wed, by: "session" }, runs: "Group C", meets: "Group C", readers: "Claudia and admins", now: new Date("2026-11-20T12:00:00Z") }),
       "You run Group C, so your own work is read by Claudia and admins, not by your group. Group C met on Wed 18 Nov: anything you add now shows them as late.",
     );
-    assert.ok(weekPage.includes("readers: leadFirstName ? `${leadFirstName} and admins` : \"admins\","), "a facilitator's own week no longer names the lead and admins as its readers");
+    // CHANGED ON PURPOSE (PL-025): every lead is named, through the one helper ("Claudia and admins" with one lead, as before).
+    assert.ok(weekPage.includes("readers: leadsAndAdminsWords(leadFirstName),"), "a facilitator's own week no longer names the lead and admins as its readers");
     assert.match(weekPage, /const statusLine = !work\s*\? null\s*: ownWorkIsTheLeads\s*\? ownWorkWords\(/, "a facilitator's own week no longer says who reads it");
     // The wire it reads carries the close, from the one reading of every live group's calendar. CHANGED ON PURPOSE:
     // read through the run's close by the kind of course it is (`workCloseFor`), which is that reading on a combined

@@ -1,3 +1,4 @@
+import type { LeadNames } from "@/lib/courses/leadNames";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { DrawCardModel } from "@/lib/courses/drawCard/model";
@@ -79,7 +80,7 @@ export default function DrawCard({
   model: DrawCardModel;
   groupId: string;
   groupName: string;
-  leadFirstName: string | null;
+  leadFirstName: LeadNames;
   /** Today in London, "YYYY-MM-DD", for naming the hand-out session by its weekday. */
   todayKey: string;
 }) {

@@ -1,3 +1,4 @@
+import { leadNamesOf, type LeadNames } from "../leadNames";
 import { dayWords, namesWords } from "../sessionChange/words";
 
 /**
@@ -44,13 +45,18 @@ export type SharedNotesReader = "member" | "facilitator" | "lead" | "admin";
 export function sharedNotesWhoLine(input: {
   groupName: string;
   reader: SharedNotesReader;
-  /** The programme's lead's first name, or null when the run has no lead who stands. */
-  leadFirstName: string | null;
+  /**
+   * The programme's lead's first name, or every lead's, the lead first (an
+   * intake's co-leads after the lead); null when the run has no lead who stands.
+   * To a lead (`reader: "lead"`), every OTHER lead's: the line says "you" first.
+   */
+  leadFirstName: LeadNames;
 }): string {
   const member = input.reader === "member";
   const group = input.groupName.trim() || (member ? "your group" : "the group");
-  const lead = input.reader === "lead" ? "you" : (input.leadFirstName ?? "").trim();
-  const readers = [`Everyone in ${group}`, member ? "your facilitators" : "its facilitators", lead, "admins"].filter(Boolean);
+  // To a lead: "you", then every other lead, whose names the caller hands (an intake's co-leads read these too).
+  const leads = input.reader === "lead" ? ["you", ...leadNamesOf(input.leadFirstName)] : leadNamesOf(input.leadFirstName);
+  const readers = [`Everyone in ${group}`, member ? "your facilitators" : "its facilitators", ...leads, "admins"];
   return `${namesWords(readers)} can see these.`;
 }
 

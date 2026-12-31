@@ -46,7 +46,7 @@ import {
  *  - `lockFacilitatorFormIn`: the lock, inside the transaction of the first
  *    application to facilitate SENT (`./applicationStore.ts`).
  *
- * WHO MAY: an admin, or the intake's lead with standing (`roleOnIntake`),
+ * WHO MAY: an admin, or the intake's lead or a co-lead with standing (`roleOnIntake`),
  * asked of the term before anything else and again inside each write's own
  * transaction. Everybody else, a combined form's programme and an id that
  * names nothing alike are told "Not found". A term being destroyed or
@@ -77,13 +77,13 @@ export function facilitatorFormOf(settings: unknown): FacilitatorForm {
   return normaliseFacilitatorForm(data[FACILITATOR_FORM_FIELD]);
 }
 
-/** Who may set the form up, from the stored term: an admin or the intake's lead, on a per-course term with that intake. */
+/** Who may set the form up, from the stored term: an admin or the intake's lead or a co-lead, on a per-course term with that intake. */
 function formGateOf(actor: SessionUser, termId: string, intakeId: string, stored: unknown): FormGate | null {
   if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;
   const term = normalisePerCourseTerm(termId, stored);
   const entry = own(term.programmes, intakeId);
   if (!entry) return null;
-  const role = roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, reviewerUids: [...entry.reviewerUids] });
+  const role = roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, coLeadUids: entry.coLeadUids, reviewerUids: [...entry.reviewerUids] });
   if (role !== "admin" && role !== "lead") return null;
   return { entry, termLabel: term.round.label, startKey: term.startsOn ?? "", role, fixed: termRefusesWrites(stored) ?? (entry.closed ? W.TAKEN_OFF : null) };
 }

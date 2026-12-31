@@ -117,6 +117,29 @@ export type IntakeChange = {
   sessionsMode?: SessionsMode;
   joinMode?: JoinMode;
   leadUid?: string | null;
+  /**
+   * Beside `leadUid` only: the lead the page showed when the lead was changed
+   * or cleared (null: it showed none). The writer refuses, writing nothing,
+   * when the stored lead is no longer that one, so a page that is out of date
+   * never replaces or clears a lead it did not show. Every screen that sends
+   * `leadUid` sends it (`tests/intake-leads.test.mjs`). An admin's alone.
+   */
+  wasLead?: string | null;
+  /**
+   * ONE lead added: beside the lead as a co-lead (`coLeadUids`), or as the
+   * lead when the intake has none. Never a whole list: the writer applies it to the list its
+   * own transaction reads, so a screen that is out of date can never put back
+   * a lead somebody has since taken off. An admin's alone; the writer holds the
+   * new lead's account to the lead's bar and refuses a fifth lead.
+   */
+  addLead?: string;
+  /**
+   * ONE lead taken off, the lead or a co-lead, applied to the list the
+   * writer's transaction reads; when it is the lead, the first co-lead who
+   * still meets the lead's bar moves up. Somebody who is not a lead changes
+   * nothing. An admin's alone.
+   */
+  takeOffLead?: string;
   applications?: IntakeApplications;
   timeline?: ParsedTimeline;
   writeWeekPlan?: true;
@@ -143,7 +166,7 @@ export type IntakeChange = {
  * places, people in a group, sessions, the two checked marks, the weeks) is
  * an admin's or the intake's lead's.
  */
-export const ADMIN_ONLY_KEYS = ["leadUid", "joinMode", "applications", "takeOff", "startedFrom", "heldAlongside"] as const satisfies readonly (keyof IntakeChange)[];
+export const ADMIN_ONLY_KEYS = ["leadUid", "wasLead", "addLead", "takeOffLead", "joinMode", "applications", "takeOff", "startedFrom", "heldAlongside"] as const satisfies readonly (keyof IntakeChange)[];
 
 export const SAY_WHAT_CHANGES = "Say what to change about this intake.";
 export const NOT_AN_INSTANT = "Give the date and time as a real date and time.";
@@ -151,6 +174,10 @@ export const NOT_A_DAY = "Give the day as a real calendar date.";
 export const NOT_PLACES = `Places is a whole number from 0 to ${MAX_PLACES}, or empty for no limit.`;
 export const NOT_A_JOIN_MODE = "People join by the application form or by invitation.";
 export const NOT_A_LEAD = "Choose the lead from the list.";
+export const ONE_LEAD_CHANGE = "Change one lead at a time.";
+/** The writer's refusal when the lead a page showed is no longer the stored one, in the house's words for a page out of date. */
+export const LEAD_CHANGED_SINCE = "The lead has changed since this page loaded. Reload and try again.";
+export const TOO_MANY_LEADS = `An intake has ${INTAKE_LIMITS.maxCoLeads + 1} leads at the most. Take one off first.`;
 export const INSTANT_RANGE = "Give a date and time between 2020 and 2100.";
 export const NOT_A_SWITCH = "Applications are a draft, open or closed.";
 export const NOT_A_TIMELINE = "Send the timeline as its phases and its weeks.";
@@ -323,6 +350,25 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
     if (value === null) change.leadUid = null;
     else if (isId(typeof value === "string" ? value.trim() : null)) change.leadUid = (value as string).trim();
     else return fail(NOT_A_LEAD);
+  }
+  // The lead the page showed, beside a change of the lead alone.
+  if ("wasLead" in body) {
+    const value = body.wasLead;
+    if (!("leadUid" in body)) return fail(NOT_A_LEAD);
+    if (value === null) change.wasLead = null;
+    else if (isId(typeof value === "string" ? value.trim() : null)) change.wasLead = (value as string).trim();
+    else return fail(NOT_A_LEAD);
+  }
+  // One lead added or one taken off, by id: never a list.
+  for (const key of ["addLead", "takeOffLead"] as const) {
+    if (!(key in body)) continue;
+    const value = body[key];
+    const id = typeof value === "string" ? value.trim() : null;
+    if (!isId(id)) return fail(NOT_A_LEAD);
+    change[key] = id as string;
+  }
+  if ([change.leadUid !== undefined, change.addLead !== undefined, change.takeOffLead !== undefined].filter(Boolean).length > 1) {
+    return fail(ONE_LEAD_CHANGE);
   }
   if ("applications" in body) {
     if (!INTAKE_APPLICATION_STATES.includes(body.applications as IntakeApplications)) return fail(NOT_A_SWITCH);

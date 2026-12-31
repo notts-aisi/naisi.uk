@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
 import CountedTextarea from "@/components/ui/CountedTextarea";
+import MayReadLine from "@/components/ui/MayReadLine";
 import MemberText from "@/components/ui/MemberText";
 import OptionRow from "@/components/ui/OptionRow";
 import Select from "@/components/ui/Select";
@@ -405,7 +406,9 @@ export default function PersonNotes({ uid, firstName, place, lead, draft = "none
                           max={MEMBER_NOTE_LIMITS.text}
                           rows={5}
                           onChange={(event) => setEditText(event.target.value)}
+                          aria-describedby={`edit-${note.id}-may-read`}
                         />
+                        <MayReadLine id={`edit-${note.id}-may-read`} />
                         {isLead ? (
                           <p className={styles.line}>{NOTES_WORDS.leadsRead}</p>
                         ) : note.leadsMayRead ? (
@@ -474,7 +477,9 @@ export default function PersonNotes({ uid, firstName, place, lead, draft = "none
                   max={MEMBER_NOTE_LIMITS.text}
                   rows={6}
                   onChange={(event) => setDraftText(event.target.value)}
+                  aria-describedby={`new-note-${uid}-may-read`}
                 />
+                <MayReadLine id={`new-note-${uid}-may-read`} />
                 {isLead ? (
                   <p className={styles.line}>{NOTES_WORDS.leadsRead}</p>
                 ) : payload.forLeads ? (

@@ -71,6 +71,10 @@ export type SetUpView = {
   peoplePerGroup: number | null;
   sessionsMode: SessionsMode;
   lead: SetUpPerson | null;
+  /** The co-leads beside the lead, in the order they were named: each leads the intake as the lead does. */
+  coLeads: SetUpPerson[];
+  /** Whether another lead can be added: fewer than four leads in all. */
+  roomForALead: boolean;
   reviewers: SetUpReviewer[];
   /** Who could be named a lead: an admin's reading alone; empty for the lead. */
   leadChoices: SetUpPerson[];
@@ -305,6 +309,10 @@ export const ONLY_AN_ADMIN_CHANGES = "Only an admin changes this.";
 // ---------------------------------------------------------------------------
 
 export const LEAD_LINE = "Can do everything on this intake but the admin-only things";
+/** The kicker over the leads: one lead, or how many. */
+export const leadsKicker = (count: number): string => (count > 1 ? `Leads · ${count}` : "Lead");
+/** Asked once before a lead is taken off on Settings. */
+export const takeOffLeadQuestion = (name: string): string => `Take ${name} off as a lead? Nobody is emailed.`;
 
 export const REVIEWER_NOTES: Record<ReviewerNote, string> = {
   lead: "Also the lead",

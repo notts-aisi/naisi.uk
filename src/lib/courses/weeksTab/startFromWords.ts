@@ -33,8 +33,12 @@ const one = (numbers: readonly number[]) => new Set(numbers).size === 1;
 export const START_FROM_WORDS = {
   /** The head's button, and the dialog's title: the outline's own words for it. */
   title: OUTLINE_WORDS.startFromAnotherTerm,
-  /** Under the title: which term it fills, and how each week arrives. */
-  fills: (term: string) => `Fills the empty weeks of ${term}. Each week arrives as a draft, to change as you like.`,
+  /**
+   * Under the title: which term it fills, and how each week it fills arrives.
+   * Of the weeks it fills only: a week replaced keeps its own ready mark, and
+   * a ready one's row says it is open to participants (`REPLACE_WORDS.openNow`).
+   */
+  fills: (term: string) => `Fills the empty weeks of ${term}. Each week it fills arrives as a draft, to change as you like.`,
   /** The choice's legend. */
   startFrom: "Start from",
   /** Under a term of the course that starts before this one: its count of weeks that hold something. */
@@ -50,11 +54,6 @@ export const START_FROM_WORDS = {
   /** The weeks it fills. */
   willFill: (numbers: readonly number[]) =>
     one(numbers) ? `Week ${weekListWords(numbers)} is empty and will be filled.` : `Weeks ${weekListWords(numbers)} are empty and will be filled.`,
-  /** The weeks that have something in them. */
-  stays: (numbers: readonly number[]) =>
-    one(numbers)
-      ? `Week ${weekListWords(numbers)} has something in it and stays as it is.`
-      : `Weeks ${weekListWords(numbers)} have something in them and stay as they are.`,
   /** A week of the source written before blocks. */
   older: (n: number) => `Week ${n} is written the older way, so it isn’t copied here.`,
   /** A week of the source beyond this term's plan. */
@@ -116,4 +115,111 @@ export const START_FROM_REFUSAL = {
 export const COPIED_LINE = {
   fromTerm: (term: string, n: number) => `Started from ${term}’s week ${n}.`,
   fromSaved: (label: string, n: number) => `Started from the saved set ${label}, week ${n}.`,
+} as const;
+
+// ---------------------------------------------------------------------------
+// Keep or replace: a week with something in it, and Start here or the Glossary with words
+// ---------------------------------------------------------------------------
+
+/** One of the two course pages, by the field the run keeps it in. */
+export type CoursePage = "startHere" | "glossary";
+
+/** A count at the start of a sentence: "One" to "Ten" in words, digits beyond. */
+const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const countWord = (n: number) => COUNT_WORDS[n] ?? String(n);
+
+/** "a, b and c". */
+function listWords(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** A course page as a sentence names it at its start, and inside one. */
+const PAGE_NAME: Record<CoursePage, string> = { startHere: "Start here", glossary: "The Glossary" };
+/** A course page as its row names it. */
+const PAGE_ROW: Record<CoursePage, string> = { startHere: "Start here", glossary: "Glossary" };
+
+/** One block the question lists: its line, in the editor's Save's own words, and how many people. */
+export type ReplaceLine = { line: string; people: number; whole: boolean };
+
+export const REPLACE_WORDS = {
+  /** After the weeks it fills: how many weeks the source has a week for that have something in them. */
+  haveSomething: (n: number) => (n === 1 ? "One week has something in it:" : `${countWord(n)} weeks have something in them:`),
+  /** A week's row: its number and this term's own title. */
+  row: (n: number, title: string) => `Week ${n}: ${title.trim() || OUTLINE_WORDS.noTitleYet}`,
+  /** The two choices on each row; Keep mine is chosen to start. */
+  keepMine: "Keep mine",
+  replace: "Replace",
+  /** Under the weeks' rows: of weeks only. */
+  inHistory: "What you replace stays in its History.",
+  /** Under the weeks' rows after `inHistory`, whatever the course pages; before the course pages' rows when no week has a row. */
+  pagesAskToo: "A course page that already has words asks the same: keep, or replace.",
+  /** A course page's row. */
+  pageRow: (page: CoursePage) => PAGE_ROW[page],
+  /** Under a course page marked Replace: neither keeps an earlier version yet. */
+  pageForGood: (page: CoursePage) => `${PAGE_NAME[page]} keeps no earlier versions yet: replacing it takes out its words for good.`,
+  /** On a week's row, said before it is offered: a group's own copy, which a replace on the course does not touch. */
+  groupCopy: (groups: string, count: number, n: number) =>
+    count === 1 ? `${groups} reads its own copy of week ${n}, which this doesn’t change.` : `${groups} read their own copies of week ${n}, which this doesn’t change.`,
+  /** Under a week marked Replace that participants can open now. */
+  openNow: (n: number) => `Week ${n} is open to participants, so they read the new version as soon as it is replaced.`,
+  /**
+   * THE ONE QUESTION, under a week marked Replace whose replacing would stop
+   * showing anything somebody has done there: each block in the editor's
+   * Save's own line ("the reflection “{its words}” ({n} people)"), never who.
+   * Whole blocks taken out are things answered; something inside a block that
+   * stays, or a change of how it is answered, is said as what stops showing.
+   */
+  question: (n: number, lines: readonly ReplaceLine[]) => {
+    const people = lines.reduce((sum, line) => sum + line.people, 0);
+    const who = people === 1 ? "somebody has" : "people have";
+    const list = listWords(lines.map((line) => line.line));
+    if (lines.every((line) => line.whole)) {
+      return `Replacing it takes out ${lines.length === 1 ? "1 thing" : `${lines.length} things`} ${who} answered: ${list}. Their work is kept, and comes back if you restore week ${n} from its History.`;
+    }
+    return `Replacing it stops showing what ${who} done or been given in ${lines.length === 1 ? "one block" : `${lines.length} blocks`}: ${list}. It is all kept, and comes back if you restore week ${n} from its History.`;
+  },
+  /** Under a week marked Replace that the read says would be refused. */
+  cantReplace: (n: number, why: string) => `Week ${n} can’t be replaced: ${why}`,
+  /** The press: the weeks it fills and the weeks it replaces; the course pages alone when it does nothing else. */
+  press: (fills: number, replaces: number, pages: readonly CoursePage[]) => {
+    const weeks = (n: number) => (n === 1 ? "1 week" : `${n} weeks`);
+    if (fills > 0 && replaces > 0) return `Fill ${weeks(fills)} and replace ${replaces}`;
+    if (replaces > 0) return `Replace ${weeks(replaces)}`;
+    if (fills === 0 && pages.length > 0) {
+      return pages.length > 1 ? "Replace Start here and the Glossary" : pages[0] === "startHere" ? "Replace Start here" : "Replace the Glossary";
+    }
+    return START_FROM_WORDS.fill(fills);
+  },
+  /** Under What comes across: the course pages marked Replace. */
+  pagesComeAcross: (pages: readonly CoursePage[]) =>
+    pages.length > 1 ? "Start here and the Glossary, in place of this term’s" : `${PAGE_NAME[pages[0] ?? "startHere"]}, in place of this term’s`,
+  /** Afterwards. */
+  replaced: (n: number) => (n === 1 ? "Replaced 1 week." : `Replaced ${n} weeks.`),
+  pagesReplaced: (pages: readonly CoursePage[]) =>
+    pages.length > 1 ? "Start here and the Glossary were replaced." : `${PAGE_NAME[pages[0] ?? "startHere"]} was replaced.`,
+  notReplaced: (n: number, why: string) => `Week ${n} wasn’t replaced: ${why}`,
+  pageNotReplaced: (page: CoursePage, why: string) => `${PAGE_NAME[page]} wasn’t replaced: ${why}`,
+} as const;
+
+/** What the press refuses a replace with, for one week or one course page, after "wasn’t replaced: ". */
+export const REPLACE_REFUSAL = {
+  /** A body whose weeks or course pages to replace are not a list the dialog sends. */
+  body: "Say which weeks and course pages to replace, each with the mark it was read with.",
+  /** The week or page is not what the dialog read: somebody changed it since. */
+  changedNow: "it was changed meanwhile, so it stays as it is.",
+  /** What replacing it would take out is not the list the yes was given to: the list as it is now. */
+  countChanged: (lines: readonly string[]) => `what it would take out changed since you were asked, so it stays as it is. Now it would take out ${listWords(lines)}.`,
+  /** The replacement is what the week holds already. */
+  same: "it already holds that week as it is, so nothing changed.",
+  /** The source has no week for it now (or none written as blocks). */
+  noSourceWeek: "the term or saved set chosen has no week for it, so it stays as it is.",
+  /** A course page this press may not replace: one with no words, one the source has none of, or one only an admin replaces. */
+  pageNotOffered: "it isn’t one this can replace, so it stays as it is.",
+} as const;
+
+/** The line each replaced week's history keeps of where its new version came from. */
+export const REPLACED_LINE = {
+  fromTerm: (term: string, n: number) => `Replaced with ${term}’s week ${n}.`,
+  fromSaved: (label: string, n: number) => `Replaced with the saved set ${label}, week ${n}.`,
 } as const;

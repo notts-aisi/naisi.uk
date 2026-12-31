@@ -34,3 +34,13 @@ export const facilitatingWords = () => loadTs("lib/courses/facilitating/words.ts
 export const facilitateApplyWords = () => loadTs("lib/courses/facilitating/applyWords.ts");
 /** The free page's own part, under When you're free (src/features/applications/applyIntake/freeWords.ts). */
 export const freeConfirmWords = () => loadTs("features/applications/applyIntake/freeWords.ts");
+/** An intake's People list: its words, its filters and its pills (src/lib/applications/people/intakeListView.ts). */
+export const peopleListWords = () => loadTs("lib/applications/people/intakeListView.ts");
+/** A person's panel on People: its words and its heading's id (src/lib/courses/personPage/panel.ts). */
+export const panelWords = () => loadTs("lib/courses/personPage/panel.ts");
+/** The roles given and taken from People, and what each says once done (src/lib/applications/people/roleActionWords.ts). */
+export const roleActionWords = () => loadTs("lib/applications/people/roleActionWords.ts");
+/** Add somebody's role words, which People's question about making a lead says (src/lib/applications/intakes/byHand/roleWords.ts). */
+export const roleWords = () => loadTs("lib/applications/intakes/byHand/roleWords.ts");
+/** The team's notes about a person (src/lib/memberNotes/words.ts). */
+export const notesWords = () => loadTs("lib/memberNotes/words.ts");

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { readRunLead, standingUserOf } from "@/lib/courses/programmeLead";
+import { readRunLeads, standingUserOf } from "@/lib/courses/programmeLead";
 import { sessionOfWeek } from "@/lib/courses/sessionChange/model";
 import { dayRangeWords } from "@/lib/courses/sessionChange/words";
 import { resolveSessions, sessionInstants } from "@/lib/courses/sessions";
@@ -48,7 +48,7 @@ import { READY_BY_DAYS, meetsLine } from "./words";
  * name people go by).
  *
  * Reads: the run, its weeks (one list), its groups (one equality on the run,
- * as the times picture reads them), the programme's lead (`readRunLead`) and
+ * as the times picture reads them), the programme's leads (`readRunLeads`) and
  * the helpers' accounts. No query needs a declared index.
  */
 
@@ -91,7 +91,7 @@ export type WeeksTab = {
   weeks: WeeksTabWeek[];
   /** The Weeks tab's line under the list ("AGI Strategy meets in person every week."). */
   meets: string;
-  /** Who a week's owner can be: the programme's lead first, then each helper. */
+  /** Who a week's owner can be: the programme's lead first, then each co-lead, then each helper. */
   owners: WeekOwner[];
   /** The run's groups that still meet, Monday first. */
   groups: CourseGroupDoc[];
@@ -111,19 +111,22 @@ export async function liveGroupsOfRun(db: Firestore, runId: string): Promise<Cou
 const APPROVED = new Set(["member", "committee", "admin"]);
 
 /**
- * The programme's lead, then each of the run's helpers who still has an
+ * Every lead of the programme who stands (`readRunLeads`: the lead, then each
+ * of an intake's co-leads), then each of the run's helpers who still has an
  * approved account, by name, each named as `viewer` is shown them (none: the
- * name they go by).
+ * name they go by). The first lead is the one a week follows when it names
+ * no owner; a co-lead is chosen, and stored, by their account, as a helper is.
  */
 export async function weekOwnersOf(db: Firestore, run: CourseRunDoc, viewer: NameViewer = null): Promise<WeekOwner[]> {
   const nameOf = (data: Record<string, unknown>) => nameForViewer(viewer, accountNamesOf(data), "NAISI member");
-  const lead = await readRunLead(db, run.id);
+  const leads = await readRunLeads(db, run.id);
   const owners: WeekOwner[] = [];
-  if (lead) {
+  for (const [index, lead] of leads.entries()) {
     const snap = await db.collection("users").doc(lead.uid).get();
-    owners.push({ uid: lead.uid, name: snap.exists ? nameOf(snap.data() ?? {}) : "NAISI member", lead: true });
+    owners.push({ uid: lead.uid, name: snap.exists ? nameOf(snap.data() ?? {}) : "NAISI member", lead: index === 0 });
   }
-  const helperUids = [...new Set(run.trackLeadUids)].filter((uid) => uid && uid !== lead?.uid);
+  const leadUids = new Set(leads.map((lead) => lead.uid));
+  const helperUids = [...new Set(run.trackLeadUids)].filter((uid) => uid && !leadUids.has(uid));
   const accounts = helperUids.length ? await db.getAll(...helperUids.map((uid) => db.collection("users").doc(uid))) : [];
   const helpers: WeekOwner[] = [];
   for (const snap of accounts) {

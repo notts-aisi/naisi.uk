@@ -16,9 +16,10 @@ import { isWeekOwnerUid } from "@/lib/firestore/courses";
  *
  * Stored on the RUN's week as `ownerUid`, and this route is its only writer.
  * The lead is stored as null, which is what every week starts as, so a week
- * follows the programme's lead when the lead changes. A helper is one of the
- * run's track leads with an approved account (`weekOwnersOf`); anybody else
- * is refused, so no page ever shows an owner nobody chose from the list.
+ * follows the programme's lead when the lead changes. An intake's co-lead
+ * who stands is stored by their account, as a helper is: one of the run's
+ * track leads with an approved account (`weekOwnersOf`); anybody else is
+ * refused, so no page ever shows an owner nobody chose from the list.
  *
  * WHO. The lead of the programme that names the run, while they stand as one
  * (`programmeLedBy`), and admins: those who mark a week ready. Every other
@@ -72,7 +73,7 @@ export async function PUT(req: Request, ctx: Params) {
   const owners = await weekOwnersOf(db, run);
   const chosen = asked === null ? null : (owners.find((owner) => owner.uid === asked) ?? undefined);
   if (chosen === undefined) return NextResponse.json({ error: OWNER_NOT_ONE }, { status: 400 });
-  // The lead is stored as null: the week follows the programme's lead.
+  // The lead is stored as null: the week follows the programme's lead. A co-lead, like a helper, by their account.
   const stored = chosen === null || chosen.lead ? null : chosen.uid;
   try {
     await weekRef.update({ ownerUid: stored });
