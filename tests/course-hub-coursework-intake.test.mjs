@@ -2048,4 +2048,12 @@ describe("13. the grid's loose ends", () => {
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     assert.deepEqual(world.mail.map((message) => message.subject), ["[TEST] New feedback on your AGI Strategy work"]);
   });
+
+  test("the feedback list, once opened, stays mounted: closing it only hides it, so reopening never shows the list from before a send", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(join(process.cwd(), "src", "features", "courses", "coursework", "grid", "FeedbackEmails.tsx"), "utf8");
+    assert.doesNotMatch(source, /\{open && <FeedbackToSend/, "the list is unmounted on close");
+    assert.match(source, /\{\(open \|\| opened\) && <FeedbackToSend/);
+    assert.match(source, /hidden=\{!open\}/);
+  });
 });

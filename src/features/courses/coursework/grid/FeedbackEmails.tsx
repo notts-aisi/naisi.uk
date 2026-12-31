@@ -14,11 +14,17 @@ import styles from "./grid.module.css";
  * test to yourself first and its own count on the send (`FeedbackToSend`),
  * so nothing is emailed by this press alone. The lead reads the count and
  * that an admin sends these emails.
+ *
+ * Once opened, the list stays mounted and closing only hides it: after a send
+ * it holds the list the send route answered, so closing and opening it again
+ * never shows the list from before the send.
  */
 export default function FeedbackEmails({ feedback, title }: { feedback: GridFeedback; title: string }) {
   // Before the page is live a press would reach no handler, so the button waits for it.
   const live = useHydrated();
   const [open, setOpen] = useState(false);
+  // Opened once: kept mounted from then on, so what a send answered is what is shown again.
+  const [opened, setOpened] = useState(false);
   return (
     <section className={open ? `${styles.card} ${styles.feedback} ${styles.feedbackOpen}` : `${styles.card} ${styles.feedback}`} aria-labelledby="grid-feedback-emails">
       <div className={styles.feedbackHead}>
@@ -31,11 +37,15 @@ export default function FeedbackEmails({ feedback, title }: { feedback: GridFeed
       {feedback.leadLine && <p className={styles.line}>{feedback.leadLine}</p>}
       {feedback.send && (
         <>
-          <button type="button" className={styles.secondaryButton} aria-expanded={open} aria-controls="grid-feedback-send" disabled={!live} onClick={() => setOpen((was) => !was)}>
+          <button type="button" className={styles.secondaryButton} aria-expanded={open} aria-controls="grid-feedback-send" disabled={!live} onClick={() => {
+              setOpened(true);
+              setOpen((was) => !was);
+            }}
+          >
             {feedback.send.label}
           </button>
           <div id="grid-feedback-send" hidden={!open}>
-            {open && <FeedbackToSend model={feedback.send.model} runId={feedback.send.runId} />}
+            {(open || opened) && <FeedbackToSend model={feedback.send.model} runId={feedback.send.runId} />}
           </div>
         </>
       )}
