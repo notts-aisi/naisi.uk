@@ -146,4 +146,12 @@ export const COVERS = {
       "/(public)/applications/[roundId]/[intakeId]",
     ],
   },
+  "coursework.spec.mjs": {
+    routes: [],
+    pages: [
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]",
+    ],
+  },
 };

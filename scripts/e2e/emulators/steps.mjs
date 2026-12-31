@@ -120,4 +120,12 @@ export const STEPS = {
     "taking off the one lead left says the intake would then have no lead, and Keep as lead changes nothing",
     "on a phone a name far down the list opens the person's page at its top, with their panel in view",
   ],
+  coursework: [
+    "the lead's Coursework tab: a row a group, the reading list's week at the top with its counts, a count in each row",
+    "a filter narrows the grid to the rows its count says, and a group's link leaves that group alone with its own count",
+    "at phone width the tab draws one week at a time, each group with its people, and the page does not scroll sideways",
+    "Home has the Work to read card with its count, and its Start reading opens the reading view at the first to read",
+    "the lead is offered no press that sends, and reads the feedback waiting and that an admin sends those emails",
+    "an admin opens the feedback emails' list, its test first, and closes it without sending; the mailbox did not grow",
+  ],
 };
