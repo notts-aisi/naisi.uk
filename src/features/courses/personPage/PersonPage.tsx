@@ -361,29 +361,62 @@ function WideOnly({ on, children }: { on: boolean; children: ReactNode }) {
   return on ? <div className={styles.wideOnly}>{children}</div> : <>{children}</>;
 }
 
+/** The class names given, without the ones not given: a page with no `phone` keeps the class it always had. */
+const classes = (...names: Array<string | false | undefined>) => names.filter(Boolean).join(" ");
+
+/** The team's ratings alone, week by week, for a phone, where the panel's Work stands for the rest of Coursework. */
+function RatingsOnly({ ratings }: { ratings: NonNullable<TeamPersonView["ratings"]> }) {
+  return (
+    <ul className={styles.weekCards}>
+      {ratings.map((week) => (
+        <li key={week.weekNumber} className={styles.weekCard}>
+          <p className={styles.weekCardHead}>
+            {WEEK} {week.weekNumber}
+          </p>
+          {week.lines.map((line, at) => (
+            <span key={at} className={styles.line}>
+              {TEAM_RATING}: {line}
+            </span>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * THE TEAM'S PAGE: for an admin and the programme's lead.
  *
- * `phone`, handed for an intake's person alone: on a phone the page's head and
- * the cards above the notes give way to `phone.top` (the person's panel, drawn
- * as a page), and `phone.foot` ends the page ("More"); the notes and what an
- * admin reads below them are drawn once, for both. Without it the page is
- * drawn exactly as it always was.
+ * `phone`, handed for an intake's person alone: on a phone the page opens on
+ * `phone.top` (the person's panel, drawn as a page) and ends on `phone.foot`
+ * ("More"). Only what the panel repeats gives way to it there: the page's
+ * head (the course, the name and the chips), the group line, the place card's
+ * actions (in More), the links to each card, Attendance (the panel's
+ * Sessions) and Coursework's weeks (the panel's Work), whose ratings stay.
+ * Everything else is drawn below the panel as on a laptop: what an admin
+ * reads (the address, "In the group since week", Claude and Pangram), how a
+ * place ended and the team's reason, when they are free and their answer,
+ * the application, feedback, the notes and the rest. Without `phone` the page
+ * is drawn exactly as it always was.
  */
 export default function PersonPage({ view, phone }: { view: TeamPersonView; phone?: { top: ReactNode; foot: ReactNode } }) {
   const { header } = view;
   const sections = sectionsOf(view);
+  const onPhone = phone !== undefined;
+  /** Added to what the panel repeats, on a page with a phone's version: drawn on a wide screen alone. */
+  const repeated = onPhone && styles.notOnPhone;
+  const facts = Boolean(view.about || view.email);
+  const ratings = view.weeks && view.ratings ? view.ratings.filter((week) => week.lines.length > 0) : [];
   return (
     <div className={styles.page}>
       <Link href={view.back.href} className={styles.backLink}>
         {view.back.label}
       </Link>
       {phone ? <div className={styles.phoneOnly}>{phone.top}</div> : null}
-      <WideOnly on={phone !== undefined}>
-      <header className={styles.head}>
-        <p className={styles.eyebrow}>{header.programmeName}</p>
-        <h1 className={styles.name}>{header.name}</h1>
-        <div className={styles.chips}>
+      <header className={classes(styles.head, !facts && repeated)}>
+        <p className={classes(styles.eyebrow, repeated)}>{header.programmeName}</p>
+        <h1 className={classes(styles.name, repeated)}>{header.name}</h1>
+        <div className={classes(styles.chips, repeated)}>
           {header.group ? <span className={styles.chip}>{header.group}</span> : null}
           {header.notTold ? <span className={styles.chip}>{NOT_TOLD}</span> : null}
           {header.status ? <span className={styles.chip}>{header.status}</span> : null}
@@ -415,7 +448,7 @@ export default function PersonPage({ view, phone }: { view: TeamPersonView; phon
       </header>
 
       {sections.length > 1 ? (
-        <nav className={styles.sections} aria-label={SECTIONS_LABEL}>
+        <nav className={classes(styles.sections, repeated)} aria-label={SECTIONS_LABEL}>
           {sections.map((section) => (
             <a key={section.id} href={`#${section.id}`} className={styles.sectionLink}>
               {section.label}
@@ -429,7 +462,7 @@ export default function PersonPage({ view, phone }: { view: TeamPersonView; phon
           <Card id="person-place" title={PLACE_AND_GROUP}>
             <dl className={styles.placeList}>
               {view.place.map((line) => (
-                <div key={line.key} className={styles.placeRow}>
+                <div key={line.key} className={classes(styles.placeRow, line.key === "group" && repeated)}>
                   <dt>{line.label}</dt>
                   <dd>{line.value}</dd>
                 </div>
@@ -449,7 +482,7 @@ export default function PersonPage({ view, phone }: { view: TeamPersonView; phon
               </div>
             ) : null}
             {view.visit || view.move || view.takeOff ? (
-              <div className={styles.actions}>
+              <div className={classes(styles.actions, repeated)}>
                 {view.visit ? (
                   <Link href={view.visit.href} className={styles.button}>
                     {view.visit.label}
@@ -487,21 +520,31 @@ export default function PersonPage({ view, phone }: { view: TeamPersonView; phon
       </div>
 
       {view.weeks ? (
-        <Card id="person-coursework" title={COURSEWORK} hint={view.noReading ? COURSEWORK_HINT_WEEKS_ONLY : COURSEWORK_HINT}>
-          <Coursework weeks={view.weeks} ratings={view.ratings} />
-        </Card>
+        <WideOnly on={onPhone}>
+          <Card id="person-coursework" title={COURSEWORK} hint={view.noReading ? COURSEWORK_HINT_WEEKS_ONLY : COURSEWORK_HINT}>
+            <Coursework weeks={view.weeks} ratings={view.ratings} />
+          </Card>
+        </WideOnly>
+      ) : null}
+      {onPhone && ratings.length > 0 ? (
+        <div className={styles.phoneOnly}>
+          <Card id="person-ratings" title={COURSEWORK}>
+            <RatingsOnly ratings={ratings} />
+          </Card>
+        </div>
       ) : null}
 
-      <Card id="person-attendance" title={ATTENDANCE} hint={ATTENDANCE_HINT}>
-        <Attendance attendance={view.attendance} />
-      </Card>
+      <WideOnly on={onPhone}>
+        <Card id="person-attendance" title={ATTENDANCE} hint={ATTENDANCE_HINT}>
+          <Attendance attendance={view.attendance} />
+        </Card>
+      </WideOnly>
 
       {view.feedback ? (
         <Card id="person-feedback" title={FEEDBACK} who={FEEDBACK_WHO}>
           <Feedback feedback={view.feedback} none={NO_FEEDBACK} />
         </Card>
       ) : null}
-      </WideOnly>
 
       {view.notes ? (
         // The notes' own component draws its own head, and asks its own routes who reads which note.

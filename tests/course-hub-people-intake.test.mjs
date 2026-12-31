@@ -1772,6 +1772,99 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     assert.equal(list.rows[0].group, "Not placed");
   });
 
+  test("on a phone, an intake person's page gives way only where its panel repeats it, and an admin's parts stay an admin's", async () => {
+    fresh();
+    const words = await w.lib("courses", "personPage", "words.ts");
+    /** The page with every element of the given classes taken out, with all it holds. */
+    const without = (html, names) => {
+      let out = html;
+      const open = new RegExp(`<(\\w+)\\b[^>]*class="(?:[^"]*\\s)?(?:${names.join("|")})(?:\\s[^"]*)?"[^>]*>`);
+      for (let found = open.exec(out); found; found = open.exec(out)) {
+        const tags = new RegExp(`<${found[1]}\\b[^>]*>|</${found[1]}>`, "g");
+        tags.lastIndex = found.index;
+        let depth = 0;
+        let end = out.length;
+        for (let tag = tags.exec(out); tag; tag = tags.exec(out)) {
+          if (tag[0].startsWith("</")) depth -= 1;
+          else if (!tag[0].endsWith("/>")) depth += 1;
+          if (depth === 0) {
+            end = tag.index + tag[0].length;
+            break;
+          }
+        }
+        out = out.slice(0, found.index) + out.slice(end);
+      }
+      return out;
+    };
+    const phoneOf = (html) => without(html, ["wideOnly", "notOnPhone"]);
+    const wideOf = (html) => without(html, ["phoneOnly"]);
+    const ADMINS_ALONE = ["email", "claude", "account", "events", "activity", "signedUp", "joinedWeek"];
+    const seen = [];
+    // Ines was taken off by staff, with the team's reason in the course's History, which her page shows its readers.
+    const TEAM_REASON = "Moved to the evening course after a timetable clash.";
+    world.db.seed("courseAudit/ines-taken-off", {
+      kind: "member-taken-off",
+      runId: SPRING,
+      roundId: TERM,
+      subjectUid: "ines",
+      actorUid: "zach",
+      actorName: "Site Admin",
+      reason: TEAM_REASON,
+      at: at("2027-02-15T09:00:00Z"),
+    });
+    for (const who of ["tess", "zach"]) {
+      for (const uid of ["amara", "omar", "ines"]) {
+        const drawn = await draw(pages.person, who, about(uid));
+        const view = personView(drawn);
+        assert.ok(view && panelOf(drawn), `${who} about ${uid}`);
+        const phone = phoneOf(drawn.html);
+        const wide = wideOf(drawn.html);
+        const label = `${who} about ${uid}`;
+        // What the panel repeats gives way on a phone, and is drawn on a laptop as always.
+        for (const id of ["person-attendance", ...(view.weeks ? ["person-coursework"] : [])]) {
+          assert.ok(!phone.includes(`id="${id}"`), `${label}: ${id} on a phone`);
+          assert.ok(wide.includes(`id="${id}"`), `${label}: ${id} on a laptop`);
+        }
+        // The links to each card point at cards a phone may not draw, so they give way too.
+        assert.ok(!phone.includes(`aria-label="${words.SECTIONS_LABEL}"`), `${label}: the links to each card on a phone`);
+        assert.ok(wide.includes(`aria-label="${words.SECTIONS_LABEL}"`), `${label}: the links to each card on a laptop`);
+        assert.equal((phone.match(/<h1\b/g) ?? []).length, 1, `${label}: one heading on a phone, the panel's`);
+        assert.equal((wide.match(/<h1\b/g) ?? []).length, 1, `${label}: one heading on a laptop, the page's`);
+        const group = view.place.find((line) => line.key === "group");
+        if (group) assert.ok(!phone.includes(`<dd>${group.value}</dd>`) && wide.includes(`<dd>${group.value}</dd>`), `${label}: the group line`);
+        // Everything else the page shows is below the panel on a phone too.
+        const place = view.place.find((line) => line.key === "place");
+        assert.ok(phone.includes(`<dd>${place.value}</dd>`), `${label}: the place line`);
+        if (view.ended) assert.ok(phone.includes(view.ended.by), `${label}: how the place ended`);
+        if (view.ended?.reason) assert.ok(phone.includes(view.ended.reason), `${label}: the team's reason`);
+        if (view.free || view.timeAnswer) assert.ok(phone.includes(words.WHEN_FREE), `${label}: when they're free`);
+        if (view.feedback) assert.ok(phone.includes(`id="person-feedback"`), `${label}: feedback`);
+        if (view.application) assert.ok(phone.includes(`id="person-application"`), `${label}: the application`);
+        if (view.notes) assert.ok(phone.includes(`id="person-notes"`), `${label}: the notes`);
+        for (const week of view.ratings ?? []) for (const line of week.lines) assert.ok(phone.includes(`${words.TEAM_RATING}: ${line}`), `${label}: a rating`);
+        if (view.email) assert.ok(phone.includes(view.email), `${label}: the address`);
+        if (view.joinedWeek) assert.ok(phone.includes(`for="joined-week"`), `${label}: in the group since week`);
+        seen.push(...["ended", "free", "timeAnswer", "feedback", "application", "ratings", "email", "joinedWeek", "claude"].filter((key) => key in view).map((key) => `${who}:${key}`));
+        // What is an admin's alone is never handed to the lead: not to the page, the panel or its actions.
+        if (who === "tess") {
+          for (const key of ADMINS_ALONE) assert.equal(key in view, false, `${label}: ${key}`);
+          holdsNothingApart(drawn, label);
+        }
+      }
+    }
+    // Each part was there to check, for the lead and for the admin.
+    for (const key of ["ended", "feedback", "application", "ratings"]) for (const who of ["tess", "zach"]) assert.ok(seen.includes(`${who}:${key}`), `${who}:${key}`);
+    assert.ok(seen.includes("zach:email") && seen.includes("zach:joinedWeek"));
+    // An admin reads the address and "in the group since week" on Amara's page, on a phone as on a laptop.
+    const admin = await draw(pages.person, "zach", about("amara"));
+    const adminView = personView(admin);
+    assert.ok(adminView.email && adminView.joinedWeek, "the admin's own parts are there to check");
+    assert.equal(phoneOf(admin.html).match(/[\w.+-]+@[\w-]+\.[\w.]+/g)?.length, wideOf(admin.html).match(/[\w.+-]+@[\w-]+\.[\w.]+/g)?.length);
+    // A combined form's page has no phone's version: nothing on it gives way.
+    const autumn = await draw(pages.person, "claudia", { roundId: ROUND, programmeId: AGI, uid: "amara" });
+    assert.doesNotMatch(autumn.html, /wideOnly|notOnPhone|phoneOnly/);
+  });
+
   test("on a phone, an intake person's page draws their panel at its top and More at its foot; Autumn's page is as it was", async () => {
     fresh();
     for (const who of ["tess", "zach"]) {
