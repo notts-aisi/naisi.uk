@@ -16,7 +16,9 @@ export const dynamic = "force-dynamic";
  *
  * `params` is a Promise in this version of Next and has to be awaited, and so
  * is `searchParams`: `?from=flags` (a row of the Flags page) makes the crumb
- * lead back to Flags rather than to Accounts. It changes nothing else.
+ * lead back to Flags rather than to Accounts, and `?from=suggested` (a row
+ * of its "Suggested for the committee" view) back to that view. It changes
+ * nothing else.
  */
 export default async function MemberAdminPage({
   params,
@@ -27,5 +29,5 @@ export default async function MemberAdminPage({
 }) {
   const { uid } = await params;
   const { from } = await searchParams;
-  return <MemberPage uid={uid} from={from === "flags" ? "flags" : "accounts"} />;
+  return <MemberPage uid={uid} from={from === "flags" || from === "suggested" ? from : "accounts"} />;
 }

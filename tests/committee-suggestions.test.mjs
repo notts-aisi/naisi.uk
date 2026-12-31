@@ -25,9 +25,14 @@
  *     in a report written later brings them back; the same report saved
  *     again keeps the stamp.
  *  4. SET PRIORITISE: the flag is set by the flag route, unchanged; the
- *     list then settles the line as the flag. The flag form starts where the
- *     view says, and opens as it always has for every other caller.
- *  5. THE PAGE: its two views, and the list's own words.
+ *     form opened from the list is held to the Prioritise kind, and the
+ *     line is stamped as the flag only once the form says a Prioritise flag
+ *     saved. A failed save stamps nothing; a failed stamp leaves the line
+ *     open and says so. The form opens as it always has for every other
+ *     caller.
+ *  5. THE PAGE: its two views, the list's own words, and the way back from
+ *     a person's record. A visitor's row says where they came from; a note
+ *     the register no longer supports is not listed (section 1).
  *
  * Real: both routes, the notes' module, the session report route, the flag
  * route and the account cascade, against the in-memory store of the intake
@@ -65,7 +70,11 @@ const FIRESTORE = FIELD_VALUE_STUB.replace(
     " export class FieldPath { constructor(...parts) { this.parts = parts; } static documentId() { return '__name__'; } }",
 );
 
-const w = await makeWeeksTabWorld("__committeeSuggestions", [["firebase-admin/firestore", FIRESTORE]]);
+const w = await makeWeeksTabWorld("__committeeSuggestions", [
+  ["firebase-admin/firestore", FIRESTORE],
+  // The dialog draws its content in place, so the flag form can be drawn on the server here.
+  ["@/components/ui/Modal", "export default function Modal({ open, children }) { return open ? globalThis.__committeeSuggestions.ui.h('div', null, children) : null; }"],
+]);
 const { world, call, courseRoute, loadTs, everything } = w;
 
 const reportRoute = await courseRoute("groups", "[groupId]", "session-report");
@@ -161,6 +170,7 @@ describe("1. the list, for an admin", () => {
         uid: "mo",
         name: "Mo Lindgren",
         where: "AGI Strategy Fellowship, Spring Tuesdays",
+        visiting: "",
         runId: SPRING,
         by: "Fern Adler",
         when: "Tue 16 Feb, week 2",
@@ -172,6 +182,8 @@ describe("1. the list, for an admin", () => {
         uid: "paula",
         name: "Paula Grant",
         where: "AGI Strategy Fellowship, Spring Tuesdays",
+        // At Spring Tuesdays' session on a one-week visit, in the host's register's words.
+        visiting: "Visiting from Spring Thursdays",
         runId: SPRING,
         by: "Fern Adler",
         when: "Tue 9 Feb, week 1",
@@ -211,13 +223,56 @@ describe("1. the list, for an admin", () => {
       aboutUids: ["ottilie"],
       forCommittee: true,
     });
+    // Ottilie's register line for that session, so the note stands.
+    world.db.poke(registerPath(1), { records: { ottilie: "present" } });
+    // The list, and so the count beside the view's link (the same answer's length), leave her out for herself.
     assert.deepEqual((await listAs("ottilie")).body, { people: [] });
     assert.deepEqual((await listAs("zach")).body.people.map((row) => [row.uid, row.note]), [["ottilie", "OWN-NOTE"]]);
+    const views = readFileSync(join(SRC, "features", "admin", "flags", "FlagsViews.tsx"), "utf8");
+    assert.match(views, /readSuggested\(\)\s*\.then\(\(rows\) => \{\s*if \(!cancelled\) setAsked\(rows\.length\);/, "the count is not the list's own length");
+    // The press about herself is refused, and the module settles nothing for her.
     const before = everything();
     assert.equal((await settleAs("ottilie", "ottilie", { how: "not-now" })).status, 400);
     assert.equal(everything(), before);
     const admin = reader.forAdmin(w.sessionOf("ottilie"), world.courseDb);
     assert.equal(await committee.settleCommittee(admin, "ottilie", "not-now"), 0, "the module settled an admin's own line");
+    assert.deepEqual((await committee.committeeRows(admin)).map((row) => row.uid), [], "the module listed an admin's own line");
+    assert.deepEqual(await reader.suggestedForCommittee(admin), [], "the reader read an admin their own line");
+  });
+
+  test("a note the register no longer supports is not listed: corrected to not having come, the suggestion goes, and comes back when put right", async () => {
+    await suggestions();
+    // Week 1's register is put right afterwards: Mo and Paula were not there after all.
+    world.db.poke(registerPath(1), { records: { mo: "absent", paula: "excused", gwen: "present" } });
+    const rows = (await listAs("zach")).body.people;
+    assert.deepEqual(rows.map((row) => [row.uid, row.when, row.more]), [["mo", "Tue 16 Feb, week 2", 0]], "a note about somebody not there was listed");
+    // Not now settles what stands, and nothing about a session the register no longer supports.
+    const before = world.db.read(reportPath("sana"));
+    assert.deepEqual(await settleAs("zach", "paula", { how: "not-now" }), { status: 200, body: { ok: true } });
+    assert.equal(world.db.read(reportPath("fern")).committeeSettled?.paula, undefined, "a suggestion that does not stand was settled");
+    await settleAs("zach", "mo", { how: "not-now" });
+    assert.equal(world.db.read(reportPath("fern", 2)).committeeSettled.mo.how, "not-now");
+    assert.deepEqual(world.db.read(reportPath("sana")), before, "week 1's report about Mo was stamped though it does not stand");
+    // Put right again: week 1's notes stand, and the ones nobody settled are back.
+    world.db.poke(registerPath(1), { records: { mo: "late", paula: "present", gwen: "present" } });
+    assert.deepEqual(
+      (await listAs("zach")).body.people.map((row) => [row.uid, row.more]),
+      [["mo", 1], ["paula", 0]],
+    );
+  });
+
+  test("a visitor's row says where they came from in the register's words; anybody else's says nothing more", () => {
+    const names = { home: "Riverside", host: "Hilltop" };
+    const nameOf = (groupId) => names[groupId] ?? "Untitled group";
+    const row = { groupId: "host", weekNumber: 4 };
+    const visit = (groupId, weekNumber = 4) => ({ weekNumber, groupId, arrangedByUid: null, arrangedAt: null });
+    assert.equal(committee.visitingWordsOf({ groupId: "home", visits: [visit("host")] }, row, nameOf), "Visiting from Riverside");
+    assert.equal(committee.visitingWordsOf({ groupId: "home", visits: [visit("host", 3)] }, row, nameOf), "", "a visit in another week");
+    assert.equal(committee.visitingWordsOf({ groupId: "home", visits: [visit("elsewhere")] }, row, nameOf), "", "a visit to another group");
+    assert.equal(committee.visitingWordsOf({ groupId: "host" }, row, nameOf), "", "one of the group's own");
+    assert.equal(committee.visitingWordsOf(null, row, nameOf), "", "no place read");
+    // Somebody who belonged to the host that week, by the record of moves, is not a visitor.
+    assert.equal(committee.visitingWordsOf({ groupId: "home", groupsByWeek: [{ groupId: "host", fromWeek: 1 }, { groupId: "home", fromWeek: 6 }], visits: [visit("host")] }, row, nameOf), "");
   });
 
   test("the words, pure: when, the sessions, the latest", () => {
@@ -371,14 +426,106 @@ describe("4. Set Prioritise", () => {
     assert.deepEqual(await listed(), ["mo", "paula"]);
   });
 
-  test("the view settles only once the form says the flag is saved, starting the form as a Prioritise flag about the note's course with its words", () => {
+  /** The flag form drawn as an admin opens it, with what it offers as text. */
+  const drawForm = (props) =>
+    textOf(
+      renderToStaticMarkup(
+        createElement(flagForm.default, { open: true, onClose() {}, uid: "paula", name: "Paula Grant", firstName: "Paula", entry: null, onSaved() {}, ...props }),
+      ),
+    );
+
+  test("opened from the list, the form is held to the Prioritise kind; everywhere else it offers all three, as it always has", () => {
+    const held = drawForm({ start: { kind: "prioritise", kindHeld: true, runId: SPRING, reason: "PAULA-NOTE-ONE" } });
+    assert.match(held, /Prioritise/);
+    assert.doesNotMatch(held, /Deprioritise|For the record/, "a kind other than Prioritise is offered from the list");
+    for (const [why, props] of [
+      ["the record's own form", {}],
+      ["a start that does not hold its kind", { start: { kind: "prioritise", runId: SPRING, reason: "" } }],
+    ]) {
+      const all = drawForm(props);
+      for (const kind of ["Prioritise", "Deprioritise", "For the record"]) assert.ok(all.includes(kind), `${why} lacks ${kind}`);
+    }
+    // Pure: the kinds offered.
+    const start = { kind: "prioritise", kindHeld: true, runId: null, reason: "" };
+    assert.deepEqual(flagForm.kindsOffered(null, start), ["prioritise"]);
+    assert.deepEqual(flagForm.kindsOffered(null, { ...start, kindHeld: false }), ["prioritise", "deprioritise", "record"]);
+    assert.deepEqual(flagForm.kindsOffered(null, undefined), ["prioritise", "deprioritise", "record"]);
+    assert.deepEqual(flagForm.kindsOffered({ id: "x", kind: "record" }, start), ["prioritise", "deprioritise", "record"], "a flag being changed is held");
+    // The view opens it so, and the form sends the held kind whatever else it holds.
     const view = readFileSync(join(SRC, "features", "admin", "flags", "SuggestedList.tsx"), "utf8").replace(/\s+/g, " ");
-    assert.ok(view.includes('start={{ kind: "prioritise", runId: flagging.runId, reason: flagging.note }}'));
-    assert.ok(view.includes('onSaved={() => void settle(flagging, "flag")}'));
-    assert.equal(view.split('settle(flagging, "flag")').length - 1, 1, "the line is settled as a flag somewhere else");
-    // FlagForm calls onSaved only after the write has landed.
+    assert.ok(view.includes('start={{ kind: "prioritise", kindHeld: true, runId: flagging.runId, reason: flagging.note }}'));
     const form = readFileSync(join(SRC, "features", "admin", "flags", "FlagForm.tsx"), "utf8").replace(/\s+/g, " ");
-    assert.ok(form.indexOf("await addFlag(uid,") < form.indexOf("onSaved();"));
+    assert.ok(form.includes("const sending = heldKind ?? kind;"));
+    assert.ok(form.includes("await addFlag(uid, { kind: sending, about: chosen, reason, lookAgainOn });"));
+  });
+
+  test("the line is stamped as the flag only after the form says a Prioritise flag saved, and never for another kind", async () => {
+    const stamped = [];
+    const stamp = async (uid, how) => {
+      stamped.push([uid, how]);
+    };
+    assert.equal(await suggestedList.stampAfterFlag("paula", { kind: "prioritise" }, stamp), "settled");
+    assert.deepEqual(stamped, [["paula", "flag"]]);
+    for (const saved of [{ kind: "deprioritise" }, { kind: "record" }, null, undefined]) {
+      assert.equal(await suggestedList.stampAfterFlag("paula", saved, stamp), "left-open", String(saved?.kind));
+    }
+    assert.deepEqual(stamped, [["paula", "flag"]], "a line was stamped for a flag that is not Prioritise");
+    // The form hands back what it saved only once the route answered: after the write, inside the try, never in the catch.
+    const form = readFileSync(join(SRC, "features", "admin", "flags", "FlagForm.tsx"), "utf8").replace(/\s+/g, " ");
+    const saved = form.indexOf("onSaved({ kind: sending });");
+    assert.equal(form.split("onSaved(").length - 1, 1, "the form calls onSaved somewhere else");
+    assert.ok(form.indexOf("await addFlag(uid,") < saved && form.indexOf("await changeFlag(uid,") < saved);
+    assert.ok(saved < form.indexOf("} catch (err) {", saved), "onSaved is not inside the try");
+    // The view: the stamp after a save goes through stampAfterFlag alone.
+    const view = readFileSync(join(SRC, "features", "admin", "flags", "SuggestedList.tsx"), "utf8").replace(/\s+/g, " ");
+    assert.ok(view.includes("onSaved={(saved) => void afterFlag(flagging, saved)}"));
+    assert.ok(view.includes("const outcome = await stampAfterFlag(row.uid, saved, settleSuggested);"));
+    assert.doesNotMatch(view, /settleSuggested\([^)]*"flag"/, "the view stamps the flag some other way");
+  });
+
+  test("the flag's save fails: nothing is stamped; the stamp fails after the flag saved: the line stays open and the row says so", async () => {
+    await suggestions();
+    // The flag route refuses (no reason): the form never says saved, so nothing reaches the stamp.
+    const before = everything();
+    const refused = await call("zach", flagRoute.POST, { uid: "paula" }, { body: { kind: "prioritise", about: ABOUT, reason: "", lookAgainOn: "2027-06-01" }, course: true });
+    assert.equal(refused.status, 400);
+    assert.equal(everything(), before);
+    // The flag saves; the stamp does not land.
+    assert.equal((await call("zach", flagRoute.POST, { uid: "paula" }, { body: { kind: "prioritise", about: ABOUT, reason: "PAULA-NOTE-ONE", lookAgainOn: "2027-06-01" }, course: true })).status, 200);
+    const failing = async () => {
+      throw new Error("no answer");
+    };
+    assert.equal(await suggestedList.stampAfterFlag("paula", { kind: "prioritise" }, failing), "not-caught-up");
+    assert.equal(world.db.read(reportPath("fern")).committeeSettled?.paula, undefined, "the line reads settled");
+    assert.deepEqual(await listed(), ["mo", "paula"]);
+    // The row says the flag is saved and the list is not, and offers only Try again: no second flag, no Not now beside it.
+    const row = { uid: "paula", name: "Paula Grant", where: "AGI Strategy Fellowship, Spring Tuesdays", visiting: "", runId: SPRING, by: "Fern Adler", when: "Tue 9 Feb, week 1", note: "PAULA-NOTE-ONE", more: 0, sessions: "No sessions counted yet" };
+    const text = textOf(
+      renderToStaticMarkup(
+        createElement(suggestedList.SuggestedPanel, {
+          rows: [row],
+          busy: new Set(),
+          problems: new Map([["paula", suggestedList.SUGGESTED_WORDS.notCaughtUp]]),
+          flagSaved: new Set(["paula"]),
+          onSetPrioritise() {},
+          onNotNow() {},
+          onTryAgain() {},
+        }),
+      ),
+    );
+    assert.ok(text.includes("No sessions counted yet Try again The Prioritise flag is saved, but this list didn’t catch up. Try again to take them off it."), text);
+    assert.doesNotMatch(text.slice(text.indexOf("Paula Grant"), text.indexOf("Try again")), /Set Prioritise|Not now/);
+    assert.doesNotMatch(text, /Press Not now/);
+    // Try again stamps the flag through the same rule, and the line is settled as the flag.
+    const view = readFileSync(join(SRC, "features", "admin", "flags", "SuggestedList.tsx"), "utf8").replace(/\s+/g, " ");
+    assert.ok(view.includes('onTryAgain={(row) => void afterFlag(row, { kind: "prioritise" })}'));
+    const through = async (uid, how) => {
+      const answer = await settleAs("zach", uid, { how });
+      if (answer.status !== 200) throw new Error(answer.body.error);
+    };
+    assert.equal(await suggestedList.stampAfterFlag("paula", { kind: "prioritise" }, through), "settled");
+    assert.equal(world.db.read(reportPath("fern")).committeeSettled.paula.how, "flag");
+    assert.deepEqual(await listed(), ["mo"]);
   });
 
   test("the flag form starts where it is told, and opens as it always has for every other caller", () => {
@@ -424,8 +571,8 @@ describe("5. the page", () => {
 
   test("the list in its words: who, where, when, the note or none, how many more, the record, the two buttons, what each does and who sees none of it", () => {
     const rows = [
-      { uid: "mo", name: "Mo Lindgren", where: "AGI Strategy Fellowship, Spring Tuesdays", runId: SPRING, by: "Fern Adler", when: "Tue 16 Feb, week 2", note: "", more: 2, sessions: "2 of 2 sessions" },
-      { uid: "paula", name: "Paula Grant", where: "AGI Strategy Fellowship, Spring Tuesdays", runId: SPRING, by: "Fern Adler", when: "Tue 9 Feb, week 1", note: "PAULA-NOTE-ONE", more: 0, sessions: "No sessions counted yet" },
+      { uid: "mo", name: "Mo Lindgren", where: "AGI Strategy Fellowship, Spring Tuesdays", visiting: "", runId: SPRING, by: "Fern Adler", when: "Tue 16 Feb, week 2", note: "", more: 2, sessions: "2 of 2 sessions" },
+      { uid: "paula", name: "Paula Grant", where: "AGI Strategy Fellowship, Spring Tuesdays", visiting: "Visiting from Spring Thursdays", runId: SPRING, by: "Fern Adler", when: "Tue 9 Feb, week 1", note: "PAULA-NOTE-ONE", more: 0, sessions: "No sessions counted yet" },
     ];
     const draw = (shown, problems = new Map()) =>
       textOf(renderToStaticMarkup(createElement(suggestedList.SuggestedPanel, { rows: shown, busy: new Set(), problems, onSetPrioritise() {}, onNotNow() {} })));
@@ -434,8 +581,8 @@ describe("5. the page", () => {
       "Suggested for the committee Facilitators picked these people out after a session.",
       "Person Suggested by Their note Record so far Decide",
       "Mo Lindgren AGI Strategy Fellowship, Spring Tuesdays Fern Adler Tue 16 Feb, week 2 No note written and 2 more 2 of 2 sessions Set Prioritise Not now",
-      "Paula Grant AGI Strategy Fellowship, Spring Tuesdays Fern Adler Tue 9 Feb, week 1 “PAULA-NOTE-ONE” No sessions counted yet Set Prioritise Not now",
-      "The flag is saved, but this list didn’t catch up. Press Not now to clear it.",
+      "Paula Grant AGI Strategy Fellowship, Spring Tuesdays Visiting from Spring Thursdays Fern Adler Tue 9 Feb, week 1 “PAULA-NOTE-ONE” No sessions counted yet Set Prioritise Not now",
+      "The Prioritise flag is saved, but this list didn’t catch up. Try again to take them off it.",
       "Set Prioritise Opens the flag with the facilitator’s note as its reason, for you to change or finish. Only admins see the flag.",
       "Not now Takes them off this list and sets no flag. They come back if a facilitator suggests them in another session report.",
       "Leads and facilitators don’t see this list or what you decide. Nobody is emailed, and the person isn’t told.",
@@ -446,10 +593,21 @@ describe("5. the page", () => {
     const empty = draw([]);
     assert.ok(empty.includes("Nobody is waiting here."), empty);
     assert.doesNotMatch(empty, /Person Suggested by/);
-    // A row's name leads to the person's record, whose crumb leads back to Flags.
+    // A row's name leads to the person's record, whose crumb leads back to this view.
     const html = renderToStaticMarkup(createElement(suggestedList.SuggestedPanel, { rows, busy: new Set(), problems: new Map(), onSetPrioritise() {}, onNotNow() {} }));
-    assert.ok(html.includes('href="/admin/members/mo?from=flags"'));
+    assert.ok(html.includes('href="/admin/members/mo?from=suggested"'));
+    assert.doesNotMatch(html, /from=flags/);
+    assert.equal(flagViews.recordFromSuggested("a b"), "/admin/members/a%20b?from=suggested");
     assert.equal(suggestedList.firstWordOf("Paula Grant"), "Paula");
+  });
+
+  test("the record opened from this view leads back to it; from Every flag, back to Every flag; from anywhere else, to Accounts", () => {
+    const page = readFileSync(join(SRC, "app", "(app)", "admin", "(admin-only)", "members", "[uid]", "page.tsx"), "utf8");
+    assert.ok(page.includes('from={from === "flags" || from === "suggested" ? from : "accounts"}'));
+    const item = readFileSync(join(SRC, "features", "admin", "MemberItem.tsx"), "utf8").replace(/\s+/g, " ");
+    assert.ok(item.includes('export type PersonCrumbFrom = "accounts" | "flags" | "suggested";'));
+    assert.ok(item.includes('{from === "suggested" ? ( <Link href="/admin/flags?view=suggested">Flags</Link> ) : from === "flags" ? ( <Link href="/admin/flags">Flags</Link> ) : ( <Link href="/admin/members">Accounts</Link> )}'));
+    assert.equal(flagViews.FLAGS_VIEW_HREF.suggested, "/admin/flags?view=suggested");
   });
 
   test("its stylesheet ends with a phone block, and a person's name is a 44px target there", () => {

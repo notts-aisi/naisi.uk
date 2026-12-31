@@ -2,7 +2,15 @@ import "server-only";
 import { isAddressableId } from "@/lib/addressableId";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { runSessionPlaces } from "@/lib/courses/sessionReports/readers";
-import { courseEnrolmentId, normalizeCourseEnrolment, type EnrolmentAttendanceRollup } from "@/lib/firestore/courseEnrolments";
+import { visitingFromWords } from "@/lib/courses/visit/words";
+import {
+  courseEnrolmentId,
+  normalizeCourseEnrolment,
+  ownGroupForWeek,
+  visitInWeek,
+  type CourseEnrolmentDoc,
+  type EnrolmentAttendanceRollup,
+} from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { COURSE_SESSION_REPORTS_COLLECTION, committeeSettledPatch, normalizeSessionReport } from "@/lib/firestore/courseSessionReports";
 import { openSuggestionsIn, type NoteRow } from "./model";
@@ -16,11 +24,15 @@ import { heldReader, suggestedForCommittee, type NotesAdminReader } from "./read
  * an admin's alone and never holds the reader's own suggestions.
  *
  * ONE ROW A PERSON: their latest open suggestion, with how many more there
- * are, the course and group it came from, who wrote it and when, and their
- * record on that course so far: the sessions they came to, from their
- * place's stored attendance (`courseEnrolments.attendance`, one read by id
- * a person). Nothing of their coursework: no count of it is stored for one
- * person, and building one would read the whole Coursework tab per course.
+ * are, the course and group it came from (and, for a session they came to
+ * on a one-week visit, the group they came from, in the register's words),
+ * who wrote it and when, and their record on that course so far: the
+ * sessions they came to, from their place's stored attendance
+ * (`courseEnrolments.attendance`, one read by id a person; the same place
+ * says whether that week was a visit). Nothing of their coursework: no count
+ * of it is stored for one person, and building one would read the whole
+ * Coursework tab per course. A suggestion the session's register no longer
+ * supports is not listed (`suggestedForCommittee`).
  *
  * SETTLING (`settleCommittee`): "Not now", or the Prioritise flag set
  * through the flag routes, which this file never calls. Either is stamped on
@@ -47,6 +59,8 @@ export type CommitteeRow = {
   name: string;
   /** "{course}, {group}" of their latest suggestion. */
   where: string;
+  /** "Visiting from {group}" when they came to that session on a one-week visit from their own group, else "". */
+  visiting: string;
   /** The course record their latest suggestion is on: what a Prioritise flag starts about. */
   runId: string;
   /** Who wrote their latest suggestion, by the names rule; the reports' own word when that account has gone. */
@@ -68,7 +82,7 @@ export const COMMITTEE_WORDS = {
   noSessions: "No sessions counted yet",
 } as const;
 
-/** "Tue 9 Feb, week 1", or "Week 1" when the session's day cannot be read. */
+/** "Thu 4 Mar, week 3", or "Week 3" when the session's day cannot be read. */
 export function suggestionWhenWords(weekNumber: number, startsAt: Date | null): string {
   return startsAt ? `${londonDayLabel(startsAt)}, week ${weekNumber}` : `Week ${weekNumber}`;
 }
@@ -104,22 +118,43 @@ export async function committeeRows(reader: NotesAdminReader): Promise<Committee
   );
   const placesOf = new Map(runIds.map((id, at) => [id, placeReaders[at]] as const));
   const seatOf = new Map(
-    seatSnaps.map((snap) => [snap.id, snap.exists ? normalizeCourseEnrolment(snap.id, snap.data() ?? {}).attendance : null] as const),
+    seatSnaps.map((snap) => [snap.id, snap.exists ? normalizeCourseEnrolment(snap.id, snap.data() ?? {}) : null] as const),
   );
   return latest.map(({ person, row }) => {
-    const place = placesOf.get(row.runId)?.(row.groupId, row.sessionKey) ?? null;
+    const placeOf = placesOf.get(row.runId);
+    const place = placeOf?.(row.groupId, row.sessionKey) ?? null;
+    const seat = seatOf.get(courseEnrolmentId(row.runId, person.uid)) ?? null;
     return {
       uid: person.uid,
       name: person.name,
       where: `${courseOf.get(row.runId) || COMMITTEE_WORDS.untitledCourse}, ${place?.groupName ?? COMMITTEE_WORDS.untitledGroup}`,
+      visiting: visitingWordsOf(seat, row, (groupId) => placeOf?.(groupId, row.sessionKey).groupName ?? COMMITTEE_WORDS.untitledGroup),
       runId: row.runId,
       by: row.writerName,
       when: suggestionWhenWords(row.weekNumber, place?.sessionAt ?? null),
       note: row.mention.note,
       more: person.rows.length - 1,
-      sessions: sessionsWords(seatOf.get(courseEnrolmentId(row.runId, person.uid)) ?? null),
+      sessions: sessionsWords(seat?.attendance ?? null),
     };
   });
+}
+
+/**
+ * "Visiting from {group}", the host's register's own words, when the note is
+ * about a session the person came to on a one-week visit: their place holds
+ * a visit that week to the report's group, which is not the group they
+ * belong to that week. "" otherwise. `groupNameOf` names a group of the run.
+ */
+export function visitingWordsOf(
+  seat: Pick<CourseEnrolmentDoc, "groupId" | "groupsByWeek" | "visits"> | null,
+  row: Pick<NoteRow, "groupId" | "weekNumber">,
+  groupNameOf: (groupId: string) => string,
+): string {
+  if (!seat) return "";
+  const visit = visitInWeek(seat, row.weekNumber);
+  const own = ownGroupForWeek(seat, row.weekNumber);
+  if (!visit || visit.groupId !== row.groupId || !own || own === row.groupId) return "";
+  return visitingFromWords(groupNameOf(own));
 }
 
 /**

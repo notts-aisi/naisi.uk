@@ -171,6 +171,20 @@ export function openSuggestionsIn(reports: readonly CourseSessionReportDoc[]): S
 
 const latest = (rows: readonly NoteRow[]) => Math.max(0, ...rows.map((row) => row.at?.getTime() ?? 0));
 
+/**
+ * THE SUGGESTIONS THE REGISTERS STILL SUPPORT: each person's rows kept only
+ * where `cameAt` says they are still down as having come at that session,
+ * and a person with none left gone, newest first as `openSuggestionsIn`
+ * orders them. Nothing is settled or written: a register put right again
+ * brings the suggestion back.
+ */
+export function standingSuggestions(suggestions: readonly Suggestion[], cameAt: (row: NoteRow) => boolean): Suggestion[] {
+  return suggestions
+    .map((each) => ({ uid: each.uid, rows: each.rows.filter((row) => cameAt(row)) }))
+    .filter((each) => each.rows.length > 0)
+    .sort((a, b) => (latest(b.rows) - latest(a.rows)) || a.uid.localeCompare(b.uid));
+}
+
 /** Who reads: the course's lead, or an admin. */
 export type NoteReaderKind = "lead" | "admin";
 

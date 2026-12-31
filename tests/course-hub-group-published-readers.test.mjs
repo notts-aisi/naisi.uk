@@ -1206,12 +1206,15 @@ const READERS = {
     proof: [
       "heldReader(reader);",
       'db.getAll(...seatIds.map((id) => db.collection("courseEnrolments").doc(id)))',
-      "normalizeCourseEnrolment(snap.id, snap.data() ?? {}).attendance",
+      "sessions: sessionsWords(seat?.attendance ?? null),",
+      "const own = ownGroupForWeek(seat, row.weekNumber);",
     ],
     why:
       "the admins' list of people suggested for the committee, behind a reader forAdmin mints (an admin alone): each " +
-      "listed person's seat on the suggestion's run is read by id for its stored attendance only, the sessions they came " +
-      "to; the group the row names is the report's, never the seat's, so no placement is shown and nobody is named to a facilitator",
+      "listed person's seat on the suggestion's run is read by id for its stored attendance, the sessions they came to, " +
+      "and, for a note about a session they came to on a one-week visit, the group they belong to that week, named to the " +
+      "admin as \"Visiting from\" it; the group the row is under is the report's, and it is shown to an admin alone, so " +
+      "nobody is named to a facilitator or shown a placement as a member",
   },
 };
 

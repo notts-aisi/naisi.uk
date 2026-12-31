@@ -14,7 +14,10 @@ import {
   normalizeSessionReport,
   type CourseSessionReportDoc,
 } from "@/lib/firestore/courseSessionReports";
+import { isAddressableId } from "@/lib/addressableId";
+import { CAME } from "@/lib/courses/sessionReports/model";
 import { runSessionPlaces } from "@/lib/courses/sessionReports/readers";
+import { attendanceDocId, type AttendanceStatus } from "@/lib/firestore/courseAttendance";
 import { RUN_REPORTS_WORDS } from "@/lib/courses/sessionReports/words";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
 import {
@@ -23,6 +26,7 @@ import {
   openSuggestionsIn,
   ownEarlierIn,
   secondNotesIn,
+  standingSuggestions,
   type EarlierNote,
   type NoteReaderKind,
   type NoteRow,
@@ -211,11 +215,34 @@ export async function secondNotesOn(reader: NotesReader, runId: string): Promise
 /** One person suggested for the committee, across every course, with each suggestion and who wrote it. */
 export type CommitteeSuggestion = { uid: string; name: string; rows: Array<NoteRow & { writerName: string }> };
 
+/** The register of the session a note is about. */
+const registerIdOf = (row: NoteRow) => attendanceDocId(row.runId, row.groupId, row.weekNumber, row.occurrence);
+
+/**
+ * Whether each row's person is STILL down as having come at the session the
+ * note is about (in full, late or leaving early), read off those sessions'
+ * registers by id: the rule part two sends notes by (`mentionsStillStanding`),
+ * asked again when the list is read. A register gone reads as nobody came.
+ */
+async function cameAtOf(db: Firestore, rows: readonly NoteRow[]): Promise<(row: NoteRow) => boolean> {
+  const ids = [...new Set(rows.map(registerIdOf))].filter(isAddressableId);
+  const marks = new Map<string, Record<string, unknown>>();
+  if (ids.length > 0) {
+    for (const snap of await db.getAll(...ids.map((id) => db.collection("courseAttendance").doc(id)))) {
+      const records = snap.exists ? (snap.data() ?? {}).records : null;
+      marks.set(snap.id, records && typeof records === "object" ? (records as Record<string, unknown>) : {});
+    }
+  }
+  return (row) => CAME.includes(marks.get(registerIdOf(row))?.[row.mention.uid] as AttendanceStatus);
+}
+
 /**
  * EVERY OPEN SUGGESTION FOR THE COMMITTEE, across every course, by person,
  * newest first: for an admin alone. One equality on `forCommittee`. Never
  * the reader's own: the person a note is about never reads it, an admin
- * included.
+ * included. Only a note the session's register still supports: somebody
+ * since corrected to not having come is not listed for it while the
+ * register says so, as part two would no longer send it.
  */
 export async function suggestedForCommittee(reader: NotesAdminReader): Promise<CommitteeSuggestion[]> {
   held(reader);
@@ -224,7 +251,9 @@ export async function suggestedForCommittee(reader: NotesAdminReader): Promise<C
   const reports = snap.docs
     .map((doc) => normalizeSessionReport(doc.id, doc.data() ?? {}))
     .filter((report): report is CourseSessionReportDoc => report !== null && !report.unsent);
-  const open = openSuggestionsIn(reports).filter((each) => each.uid !== reader.uid);
+  const notOwn = openSuggestionsIn(reports).filter((each) => each.uid !== reader.uid);
+  const cameAt = await cameAtOf(reader.db, notOwn.flatMap((each) => each.rows));
+  const open = standingSuggestions(notOwn, cameAt);
   const names = await namesOf(reader.db, reader.viewer, [
     ...open.map((each) => each.uid),
     ...open.flatMap((each) => each.rows.flatMap((row) => (row.writerUid ? [row.writerUid] : []))),

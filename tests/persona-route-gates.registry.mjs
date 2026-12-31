@@ -5891,7 +5891,8 @@ export const ROUTES = {
       why:
         "The people facilitators suggested for the committee, one row a person: an admin's alone, decided on the session " +
         "before anything is read (a view-as session is the member's, and no member is an admin). `people` is the list, " +
-        "each row the person's name, their latest suggestion's course and group, who wrote it and when, its note, how many " +
+        "each row the person's name, their latest suggestion's course and group (and, for a one-week visit, the group they " +
+        "came from), who wrote it and when, its note, how many " +
         "more there are and the sessions they came to: an admin's alone, never the admin's own suggestions. The battery's " +
         "world, a combined form's run, holds no report in two parts, so its admin is answered an empty list. It reads no " +
         "flag, records no opening and writes nothing; the rows are held in tests/committee-suggestions.test.mjs.",

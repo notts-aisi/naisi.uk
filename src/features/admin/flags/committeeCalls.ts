@@ -13,6 +13,8 @@ export type SuggestedRow = {
   name: string;
   /** "{course}, {group}". */
   where: string;
+  /** "Visiting from {group}" for a session they came to on a one-week visit, else "". */
+  visiting: string;
   /** The course record of their latest suggestion: what a Prioritise flag starts about. */
   runId: string;
   /** Who wrote it. */

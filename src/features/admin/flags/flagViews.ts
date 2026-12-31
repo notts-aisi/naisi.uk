@@ -14,8 +14,11 @@ export const FLAGS_VIEW_HREF: Record<FlagsView, string> = {
   suggested: "/admin/flags?view=suggested",
 };
 
-/** A person's record, reached from either view: its crumb leads back to Flags. */
+/** A person's record, reached from Every flag: its crumb leads back to Flags. */
 export const recordFromFlags = (uid: string) => `/admin/members/${encodeURIComponent(uid)}?from=flags`;
+
+/** A person's record, reached from Suggested for the committee: its crumb leads back to that view. */
+export const recordFromSuggested = (uid: string) => `/admin/members/${encodeURIComponent(uid)}?from=suggested`;
 
 /** The view an address asks for: the second view only when it says so, else every flag. */
 export function flagsViewOf(value: string | string[] | undefined): FlagsView {
