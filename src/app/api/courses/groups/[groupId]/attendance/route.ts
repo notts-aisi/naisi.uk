@@ -914,6 +914,7 @@ async function lineExtrasFor(
     },
     hostOf,
     leadFirstNames: readers?.leads ?? [],
+    leadUnread: readers?.leadUnread === true,
     givenFirstName: (sessionKey) => readers?.given.get(sessionKey) ?? null,
   });
 }
@@ -929,14 +930,19 @@ async function lineExtrasFor(
  * person the register's gate counts as leading the run (`doesTrackLeadWork`,
  * a run's track lead) who is neither an admin nor the programme's lead: the
  * gate does not count them as given the session, so they read no notes
- * (`readsLineNotesAt`), and naming them would name a reader who never reads. First names only, never an address. A lead whose first name cannot
- * be read (the read failed, or the account holds none) is sent as "": they
- * still read, and the sheet says the course's lead without a name.
+ * (`readsLineNotesAt`), and naming them would name a reader who never reads.
+ * A read of that which fails for somebody is logged and leaves them named,
+ * as they were before it was asked: it never fails the register. First
+ * names only, never an address. A lead whose account holds no first name is
+ * sent as "": they still read, and the sheet says the course's lead without
+ * a name. When the read of who leads fails, no lead is sent and
+ * `leadUnread` says so, so the sheet says the course's lead reads notes when
+ * it has one: never a lead who may not exist, never one left out.
  */
 async function noteReadersFor(
   db: FirebaseFirestore.Firestore,
   input: { runId: string; run: CourseRunDoc; group: CourseGroupDoc; registers: ReadonlyMap<string, CourseAttendanceDoc>; now: Date },
-): Promise<{ leads: string[]; given: Map<string, string> }> {
+): Promise<{ leads: string[]; given: Map<string, string>; leadUnread: boolean }> {
   const givenBy = new Map<string, string>();
   for (const [sessionKey, register] of input.registers) {
     const cover = register.cover;
@@ -961,15 +967,19 @@ async function noteReadersFor(
   const leadsNotGiven = new Set<string>();
   for (const snap of snaps) {
     if (!snap.exists) continue;
-    const staffing = await runStaffingOf(db, standingUserOf(snap.id, (snap.data() ?? {}) as Record<string, unknown>), { id: input.runId, trackLeadUids: input.run.trackLeadUids });
-    if (doesTrackLeadWork(staffing) && !staffing.isAdmin && staffing.leadOf === null) leadsNotGiven.add(snap.id);
+    try {
+      const staffing = await runStaffingOf(db, standingUserOf(snap.id, (snap.data() ?? {}) as Record<string, unknown>), { id: input.runId, trackLeadUids: input.run.trackLeadUids });
+      if (doesTrackLeadWork(staffing) && !staffing.isAdmin && staffing.leadOf === null) leadsNotGiven.add(snap.id);
+    } catch (err) {
+      console.error("[attendance] could not read whether a person given a session leads the run", input.runId, snap.id, err instanceof Error ? err.message : String(err));
+    }
   }
   const leadUids = new Set(leads.map((lead) => lead.uid));
   const given = new Map<string, string>();
   for (const [sessionKey, uid] of givenBy) {
     if (!leadUids.has(uid) && standing.get(uid) !== false && !leadsNotGiven.has(uid)) given.set(sessionKey, firstNames.get(uid) ?? "");
   }
-  return { leads: leads.length === 0 ? (leadUnread ? [""] : []) : leads.map((lead) => lead.firstName), given };
+  return { leads: leads.map((lead) => lead.firstName), given, leadUnread };
 }
 
 export async function GET(

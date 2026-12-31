@@ -74,10 +74,13 @@ export const SHEET_WORDS = {
  * (`noteReaders`): the course's lead or leads by first name, the group's
  * facilitators, the person given this session while it is theirs, and the
  * admins. "Isolde, this group’s facilitators and the admins read notes."
- * A lead the GET could not name (sent as "") still reads, and is said as
- * the course's lead: the sentence never leaves a reader out.
+ * A lead whose account holds no name (sent as "") still reads, and is said
+ * as the course's lead; a course with no lead names none. When who leads
+ * could not be read (`leadUnread`), no lead is named and the sentence ends
+ * "and so does the course’s lead when it has one.": true whatever was read,
+ * never a reader left out and never one who may not exist.
  */
-export function noteReadersWords(readers: { leads: readonly string[]; given: string | null }): string {
+export function noteReadersWords(readers: { leads: readonly string[]; given: string | null; leadUnread?: boolean }): string {
   const parts: string[] = [];
   const leads = readers.leads.map((name) => name.trim()).filter(Boolean);
   if (leads.length > 0) parts.push(namesWords(leads));
@@ -85,7 +88,8 @@ export function noteReadersWords(readers: { leads: readonly string[]; given: str
   parts.push(parts.length > 0 ? "this group’s facilitators" : "This group’s facilitators");
   const given = readers.given?.trim();
   if (given) parts.push(`${given} (covering this session)`);
-  return `${parts.join(", ")} and the admins read notes.`;
+  const sentence = `${parts.join(", ")} and the admins read notes`;
+  return readers.leadUnread === true && readers.leads.length === 0 ? `${sentence}, and so does the course’s lead when it has one.` : `${sentence}.`;
 }
 
 // ---------------------------------------------------------------------------

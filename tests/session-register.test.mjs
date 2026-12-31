@@ -346,6 +346,9 @@ describe("2. the words", () => {
     // A lead the GET could not name still reads: said as the course's lead, never left out.
     assert.equal(W.noteReadersWords({ leads: [""], given: null }), "The course’s lead, this group’s facilitators and the admins read notes.");
     assert.equal(W.noteReadersWords({ leads: [" "], given: "Gus" }), "The course’s lead, this group’s facilitators, Gus (covering this session) and the admins read notes.");
+    // Who leads could not be read: no lead named, and the sentence true whether the course has one or not.
+    assert.equal(W.noteReadersWords({ leads: [], given: null, leadUnread: true }), "This group’s facilitators and the admins read notes, and so does the course’s lead when it has one.");
+    assert.equal(W.noteReadersWords({ leads: [], given: "Gus", leadUnread: true }), "This group’s facilitators, Gus (covering this session) and the admins read notes, and so does the course’s lead when it has one.");
   });
 
   test("the head, the foot and Finish", () => {
@@ -709,7 +712,7 @@ describe("8. what a press sends", () => {
     assert.deepEqual(clear.body.line, { uid: "bea", answer: null, seen: null }, "Clear sends no note and no yes");
   });
 
-  test("the page sends the yes only from the question's Mark them here, and its two words are the brief's", () => {
+  test("the page sends the yes only from the question's Mark them here, and its two words are Mark them here and Leave it", () => {
     const code = stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
     const yeses = [...code.matchAll(/savePress\([^)]*, true\)/g)];
     assert.equal(yeses.length, 1, "one press sends the yes");

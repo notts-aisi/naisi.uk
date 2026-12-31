@@ -753,7 +753,45 @@ describe("8. what the register's page asks of the route", () => {
       console.error = error;
     }
     assert.equal(unread.status, 200, JSON.stringify(unread.body));
-    assert.deepEqual(unread.body.noteReaders.w01, { leads: [""], given: null });
+    // CHANGED ON PURPOSE: a failed read names no lead and says it could not be read, so the sheet's sentence is true
+    // whether the course has a lead or not (it was `leads: [""]`, which named a lead who might not exist).
+    assert.deepEqual(unread.body.noteReaders.w01, { leads: [], given: null, leadUnread: true });
+  });
+
+  test("a course with no lead names none, and a lead whose account holds no name is still sent as a reader", async () => {
+    at(MONDAY);
+    world.db.poke("users/tess", { displayName: "", profile: { preferredName: "" } });
+    const nameless = await getRegister("fern");
+    assert.equal(nameless.status, 200, JSON.stringify(nameless.body));
+    assert.equal(nameless.body.noteReaders.w01.leadUnread, undefined);
+    assert.equal(nameless.body.noteReaders.w01.leads.length, 1, "the lead still reads");
+  });
+
+  test("a failed read of whether the person given the session leads the run fails nothing: they are named as before, with one log line", async () => {
+    at(MONDAY);
+    const cover = await courseRoute("groups", "[groupId]", "attendance", "cover");
+    assert.equal((await ask("tess", cover.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, person: "rhea" } })).status, 200);
+    const collection = world.db.collection.bind(world.db);
+    // Every read the staffing check makes for the note readers fails; every other read goes on.
+    world.db.collection = (name) => {
+      const stack = new Error().stack ?? "";
+      if (/runStaffingOf/.test(stack) && /noteReadersFor/.test(stack)) throw new Error("unavailable");
+      return collection(name);
+    };
+    const error = console.error;
+    const logged = [];
+    console.error = (...args) => logged.push(args.map(String).join(" "));
+    let got;
+    try {
+      got = await getRegister("fern");
+    } finally {
+      world.db.collection = collection;
+      console.error = error;
+    }
+    assert.equal(got.status, 200, JSON.stringify(got.body));
+    assert.equal(got.body.noteReaders.w01.given, "Rhea", "named, as before the check was asked");
+    assert.deepEqual(got.body.noteReaders.w01.leads, ["Tess"]);
+    assert.equal(logged.filter((line) => line.includes("could not read whether a person given a session leads the run")).length, 1);
   });
 });
 

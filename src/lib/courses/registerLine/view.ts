@@ -52,8 +52,11 @@ export type Elsewhere = { groupName: string; dateKey: string; went: boolean };
  * Who reads a note on a line of one session, beside the group's
  * facilitators and the admins: the course's lead or leads, and the person
  * given the session, by first name ("" for an account with no name).
+ * `leadUnread` is there, and true, only when who leads the course could not
+ * be read: no lead is named, and the sheet says the course's lead reads
+ * notes when it has one.
  */
-export type NoteReaders = { leads: string[]; given: string | null };
+export type NoteReaders = { leads: string[]; given: string | null; leadUnread?: true };
 
 /** One column as these extras need it. */
 export type ExtrasColumn = { sessionKey: string; weekNumber: number };
@@ -83,6 +86,8 @@ export function registerLineExtras(input: {
   hostOf: (uid: string, weekNumber: number) => AwayHost | null;
   /** The course's lead or leads by first name, who read every session's notes. */
   leadFirstNames: readonly string[];
+  /** True when who leads the course could not be read: no lead is named, and the readers say so (absent reads as false). */
+  leadUnread?: boolean;
   /** The first name of the person given this session to run while it is theirs, or null. */
   givenFirstName: (sessionKey: string) => string | null;
 }): RegisterLineExtras | null {
@@ -116,7 +121,7 @@ export function registerLineExtras(input: {
     }
     if (Object.keys(away).length > 0) out.elsewhere[key] = away;
     const readsHere = input.readsLineNotesAt(key);
-    if (out.noteReaders && readsHere) out.noteReaders[key] = { leads: [...input.leadFirstNames], given: input.givenFirstName(key) };
+    if (out.noteReaders && readsHere) out.noteReaders[key] = { leads: [...input.leadFirstNames], given: input.givenFirstName(key), ...(input.leadUnread ? { leadUnread: true as const } : {}) };
     if (register?.shape !== INTAKE_REGISTER_SHAPE && input.startsOnline(key)) out.heldOnlineForAll[key] = { at: null };
     if (!register) continue;
     const late: Record<string, LateBy> = {};

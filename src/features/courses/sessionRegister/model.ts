@@ -83,7 +83,7 @@ export type RegisterView = {
   /** The reader may set lines of this session (the GET's `caller.sessions[key].writes`). */
   writes: boolean;
   /** Who reads a note on a line of this session, from the GET, or null for a reader of none. */
-  noteReaders: { leads: string[]; given: string | null } | null;
+  noteReaders: { leads: string[]; given: string | null; leadUnread?: true } | null;
 };
 
 /**
