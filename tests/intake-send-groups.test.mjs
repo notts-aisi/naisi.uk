@@ -1810,3 +1810,40 @@ describe("14c. a facilitator who holds a place, given their seat in the group th
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 14d. "In the group since week N" for a seat that starts ahead of the clock
+// ---------------------------------------------------------------------------
+
+const joinedWeekRoute = await formRoute("programmes", "[programmeId]", "people", "[uid]", "joined-week");
+const joinedWeekWords = await loadTs(join("lib", "courses", "joinedWeekWords.ts"));
+
+describe("14d. an admin saves the week a seat already starts at, though it is ahead of the group's clock", () => {
+  /** Mon 15 Feb 2027, 9pm: Group Mon's first session is over, and the group's clock is still in week 1. */
+  const AFTER_MONDAY = new Date("2027-02-15T21:00:00Z");
+  const set = (weekNumber) =>
+    call("zach", joinedWeekRoute.POST, { ...PARAMS, uid: "remy" }, { body: { weekNumber, reason: "Checking the week they start at." }, course: true });
+
+  test("placed after the session, from week 2: saving week 2 writes nothing, week 3 is refused, week 1 is saved", async () => {
+    try {
+      mock.timers.setTime(AFTER_MONDAY.getTime());
+      reset(seed(), { now: () => new Date() });
+      assert.equal((await call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid: "remy", groupId: G.mon }] }, course: true })).status, 200);
+      assert.equal(world.db.read(`courseEnrolments/${SPRING}__remy`).joinedWeekNumber, 2);
+      const before = everything();
+      const same = await set(2);
+      assert.equal(same.status, 200, JSON.stringify(same.body));
+      assert.equal(same.body.changed, false);
+      assert.equal(everything(), before, "saving the week it already says wrote something");
+      const ahead = await set(3);
+      assert.deepEqual([ahead.status, ahead.body.error], [409, joinedWeekWords.notReachedWords("Group Mon", 1)]);
+      assert.equal(everything(), before);
+      const lower = await set(1);
+      assert.equal(lower.status, 200, JSON.stringify(lower.body));
+      assert.equal(lower.body.changed, true);
+      assert.equal(world.db.read(`courseEnrolments/${SPRING}__remy`).joinedWeekNumber, 1);
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+});

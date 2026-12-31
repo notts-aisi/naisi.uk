@@ -33,8 +33,10 @@ export { JOINED_WEEK_WORDS };
  * Refused: a seat that is not somebody's active learner seat in a group of
  * this run; a group archived, or not of this run; a run being destroyed; a
  * week the group's clock has not reached (`joinedWeekFor` is the week it is
- * in now). The route refuses a view-as session first, and anybody but an
- * admin.
+ * in now), unless it is the week the seat already says, which is saved as it
+ * is (a seat on an intake's course can start ahead of the clock,
+ * `./joinedWeekOnIntake.ts`). The route refuses a view-as session first, and
+ * anybody but an admin.
  */
 
 export type JoinedWeekInput = { weekNumber: number; reason: string };
@@ -89,8 +91,10 @@ export async function setJoinedWeek(
     const group = groupSnap?.exists ? normalizeCourseGroup(groupSnap.id, groupSnap.data() ?? {}) : null;
     const facts = joinedWeekFacts(run, seat, group, uid, now);
     if (!facts) return { ok: false, status: 409, error: JOINED_WEEK_WORDS.noSeat };
-    if (weekNumber > facts.reached) return { ok: false, status: 409, error: notReachedWords(facts.group.name, facts.reached) };
+    // The week it already says is saved as it is, even ahead of the group's clock: on an intake's course a seat placed
+    // after its week's session starts at the next week, and the admin's page offers that week.
     if (weekNumber === facts.joined) return { ok: true, weekNumber, changed: false, message: joinedWeekSaved(weekNumber) };
+    if (weekNumber > facts.reached) return { ok: false, status: 409, error: notReachedWords(facts.group.name, facts.reached) };
 
     tx.update(seatRef, { joinedWeekNumber: weekNumber, updatedAt: FieldValue.serverTimestamp() });
     tx.create(
