@@ -545,6 +545,15 @@ const PINNED_RULES = {
     },
     why: "the facilitators' guide's doors: its door for a group asks the group's run and its course and no person; its other doors, which ask a signed-in person's own groups and standing, are not called, and the store takes only the pure rule of which places a writer loads",
   },
+  // ADDED with the four choices drawn in "See it as" on an intake's course.
+  "src/lib/courses/fourChoices/intake.ts": {
+    importers: { "src/lib/courses/seeItAs/home.ts": ["joiningOnlineOffered", "readIntakeOfRun", "readSessionsMode"] },
+    why: "whether an intake of a per-course term names the run and where that intake's sessions are held: it reads every term and the programmes on them, and the intake's settings, and nobody's seat; its other half, whether the caller's own place is on such a course (ownPlaceIsOnIntake), reads a person's seat and is not called",
+  },
+  "src/lib/courses/fourChoices/model.ts": {
+    importers: { "src/lib/courses/seeItAs/home.ts": ["hasStarted", "roomOf", "sessionTag", "weekSessionOf", "whenOf"] },
+    why: "the four choices' pure rules of one session, asked of the run and the groups See it as read: a group's session in a week, its instants, its room as a participant is told it, whether it has started and its tag; it reads nothing, and its other half, the card's week and the session a place is due at, takes a place's record handed in and is not called",
+  },
 };
 
 /**

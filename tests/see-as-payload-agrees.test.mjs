@@ -56,6 +56,7 @@ import { fileURLToPath } from "node:url";
 import { RUN as GROUP_RUN, groupSeed, makeGroupWorld } from "./lib/groupPublishedWorld.mjs";
 import { COURSE } from "./lib/hubAttendanceWorld.mjs";
 import { blockWeekDoc, makePacksAndCasesWorld, packsSeed, weekBlocksFor, textOf as packsTextOf } from "./lib/packsAndCasesWorld.mjs";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { STORED_CARD } from "./lib/sealedPredictionsWorld.mjs";
 import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
@@ -480,6 +481,66 @@ describe("6. the course home: Chloe's and Rahul's, and \"See it as\" a participa
     }
     assert.deepEqual(without(drawn, ["uid"]), without(real, ["uid"]));
     assert.deepEqual([drawn.uid, real.uid], ["", "pia"]);
+  });
+
+  test("a participant on an intake's course: See it as is handed the four choices for nobody, the same week and rows, and draws that card, never the older requests", async () => {
+    const p = await makeWeeksTabWorld("__seeAsAgreesIntake");
+    p.reset(intakeHubSeed());
+    p.world.db.poke(`courseRuns/${SPRING}`, { status: "applications-open" });
+    // Mon 8 Feb 2027: Spring Tuesdays' first session is tomorrow; Mo has a told place in it.
+    mock.timers.setTime(new Date("2027-02-08T12:00:00Z").getTime());
+    const page = (await p.loadTs(join("app", "(app)", "learn", "[runId]", "page.tsx"))).default;
+    const overview = await p.courseRoute("runs", "[runId]", "overview");
+    const placeRun = await p.loadTs(join("lib", "courses", "seeItAs", "run.ts"));
+    const placeHome = await p.loadTs(join("lib", "courses", "seeItAs", "home.ts"));
+    const { choicesOf } = await p.loadTs(join("features", "courses", "fourChoices", "FourChoicesSheet.tsx"));
+    const View = (await p.loadTs(join("features", "courses", "RunHomeView.tsx"))).default;
+
+    p.world.user = p.sessionOf("mo");
+    p.world.course = true;
+    let real;
+    try {
+      const element = await page({ params: Promise.resolve({ runId: SPRING }) });
+      assert.equal(element?.type?.name, "RunHome", "Mo's course home did not draw its shell");
+      real = structuredClone(element.props);
+    } finally {
+      p.world.course = false;
+    }
+    const data = await p.call("mo", overview.GET, { runId: SPRING }, { course: true });
+    assert.equal(data.status, 200, JSON.stringify(data.body));
+
+    p.world.course = true;
+    let drawn;
+    try {
+      const run = await placeRun.readSeeAsRun(p.world.courseDb, SPRING);
+      const group = run.groups.find((each) => each.id === data.body.group.id);
+      const home = await placeHome.seeAsHome(p.world.courseDb, run, "participant", group, null, new Date());
+      assert.ok(home, "See it as drew no course home for a participant");
+      drawn = structuredClone(home.view);
+    } finally {
+      p.world.course = false;
+    }
+
+    assert.deepEqual([real.onIntake, drawn.onIntake], [true, true]);
+    assert.ok(real.fourChoices && drawn.fourChoices, "both are handed the four choices");
+    const same = (view) => ({
+      weekNumber: view.weekNumber,
+      own: { groupId: view.own.groupId, sessionKey: view.own.sessionKey, day: view.own.day, time: view.own.time, room: view.own.room, startsAt: view.own.startsAt, endsAt: view.own.endsAt },
+      sessions: view.swap.sessions.map((each) => [each.groupId, each.day, each.time, each.room, each.startsAt, each.over]),
+      rows: choicesOf(view).map((each) => each.value),
+    });
+    assert.deepEqual(same(drawn.fourChoices), same(real.fourChoices));
+    // Nobody in particular: nothing of a person, no cover named, no place read.
+    assert.deepEqual([drawn.fourChoices.afterAbsence, drawn.fourChoices.visiting, drawn.fourChoices.own.covering], [null, null, null]);
+
+    // Drawn, locked: the four choices' one button, and none of the older requests.
+    const NOTHING = () => null;
+    const cards = { RunUpdates: NOTHING, ThisWeekCard: NOTHING, YourGroup: NOTHING, FacilitatorGroupPanel: NOTHING };
+    const ticks = { isDone: () => false, tick: async () => ({ saved: false }), toggle: async () => false, byItemId: new Map(), canTick: false, loading: false, error: null };
+    const html = renderToStaticMarkup(createElement(View, { ...drawn, ticks, readingCards: cards, sessionCardsLocked: true }));
+    assert.match(html, /data-four-choices/);
+    assert.doesNotMatch(html, /data-testid="excuse-open"/);
+    assert.doesNotMatch(packsTextOf(html), /Go to another session this week|Change group for good|Ask to be excused/);
   });
 
   test("every listed field says why it differs", () => {

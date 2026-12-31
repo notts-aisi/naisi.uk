@@ -15,11 +15,11 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { attendanceDocId, cameBy, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import { visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
-import { compareGroupsByMeeting, sessionModeForWeek, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { compareGroupsByMeeting, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { hasTheChoices, joiningOnlineOffered, readIntakeOfRun, readSessionsMode, type RunIntake } from "./intake";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
-import { candidateWeeks, cardWeekOf, dueSessionInWeek, sessionTag, weekSessionOf, weekdayOf, type FourChoicesView, type SessionWhen, type SwapSessionView } from "./model";
+import { candidateWeeks, cardWeekOf, dueSessionInWeek, hasStarted, roomOf, sessionTag, weekSessionOf, weekdayOf, whenOf, type FourChoicesView, type SwapSessionView } from "./model";
 import { MEETS_IN_PERSON, missedSessionWords, toldNobodyApprovesWords, youAskDecidesWords } from "./words";
 
 /**
@@ -66,11 +66,6 @@ type Input = {
 /** A person's name as the reader is shown it (`nameForViewer`: the name they go by, to a participant). */
 type Namer = (uid: string) => string;
 
-/** When a session is, as instants: worked out here, never on a page. */
-function whenOf(session: ResolvedSession): SessionWhen {
-  const { startsAt, endsAt } = sessionInstants(session);
-  return { dateKey: session.dateKey, startsAt: startsAt ? startsAt.toISOString() : null, endsAt: endsAt ? endsAt.toISOString() : null };
-}
 
 /**
  * Who is covering a session, as a participant is told it: somebody GIVEN
@@ -86,15 +81,6 @@ function coverUidOf(registers: ReadonlyMap<string, Record<string, unknown>>, run
   return cover && holdsGivenCover(cover, cover.byUid, now) ? cover.byUid : null;
 }
 
-/** A session's room as a participant is told it: none for a week held online, where there is no room to go to (the session card's own rule). */
-function roomOf(group: CourseGroupDoc, session: ResolvedSession): string {
-  return sessionModeForWeek(group, session.weekId) === "virtual" ? "" : (session.session.location ?? "").trim();
-}
-
-function hasStarted(session: ResolvedSession, now: Date): boolean {
-  const { startsAt } = sessionInstants(session);
-  return startsAt !== null && startsAt.getTime() <= now.getTime();
-}
 
 /** Whether a session is over by `now`: one with no end worked out never is. */
 function hasEnded(session: ResolvedSession, now: Date): boolean {

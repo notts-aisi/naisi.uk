@@ -7,8 +7,9 @@ import { dayWords } from "@/lib/courses/sessionChange/words";
 import { tonightWord } from "@/lib/courses/memberPageWords";
 import { attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
-import { sessionModeForWeek, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
+import { roomOf } from "./model";
 import { londonKeyOf, nextDayKey, type WeekState, type YourWeek } from "./pageWords";
 
 /**
@@ -83,7 +84,7 @@ export async function yourSessionsFor(
       day: dayWords(session.dateKey),
       groupName: group.name.trim() || "Untitled group",
       // A week held online has no room to go to (the session card's own rule).
-      room: sessionModeForWeek(group, session.weekId) === "virtual" ? "" : (session.session.location ?? "").trim(),
+      room: roomOf(group, session),
       startsAt: startsAt ? startsAt.toISOString() : null,
       endsAt: endsAt ? endsAt.toISOString() : null,
       state,

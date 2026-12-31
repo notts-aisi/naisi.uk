@@ -8277,11 +8277,15 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/nextSession/answers.ts",
-    { doors: [], why: "the session card's answers: whether a place asked to accept its group is on an intake's course, which says to accept it first; hands nothing of the term on" },
+    { doors: [], why: "the session card's answers: whether the run is an intake's course, read once, which the card chooses its buttons by and which says to accept a group first; hands nothing of the term on" },
   ],
   [
     "src/features/courses/fourChoices/pageData.ts",
     { doors: [], why: "a participant's pages for the four choices: whether the run is an intake's course, else the page is today's or sends them home; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/seeItAs/home.ts",
+    { doors: [], why: "See it as's course home: whether the run is an intake's course and where its sessions are held, for the four choices drawn for nobody; hands nothing of the term on" },
   ],
 ]);
 
