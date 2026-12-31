@@ -284,7 +284,7 @@ describe("2. the invitation", () => {
     assert.deepEqual([reminded.status, reminded.body.said], [200, "Emailed They a reminder."]);
     world.db.poke("users/nameless", { role: "pending" });
     advance(12 * HOUR);
-    assert.equal((await remind("zach", done.body.inviteId)).body.error, "They can’t be emailed: their account isn’t approved.");
+    assert.equal((await remind("tess", done.body.inviteId)).body.error, "They can’t be emailed: their account isn’t approved.");
   });
 
   test("each refusal on its own, writing nothing and emailing nobody", async () => {
