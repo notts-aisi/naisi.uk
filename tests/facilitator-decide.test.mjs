@@ -59,6 +59,8 @@
  * 17. A No whose person has since been made a facilitator by hand: no press,
  *     and Send the email again refused in the house's sentence.
  * 18. The presser's account going lets go a claim they held.
+ * 19. A co-lead who stands reads, decides, sends again and tests as the lead
+ *     does; one whose standing has ended is refused each.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -1189,5 +1191,69 @@ describe("18. a claim on a decision's email goes with the account that pressed",
     const sweep = code.slice(from, code.indexOf("\n}\n", from));
     assert.match(sweep, /rows\.where\("sending\.byUid", "==", uid\)\.get\(\)/);
     assert.match(sweep, /batch\.update\(doc\.ref, \{ sending: null \}\)/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 19. Co-leads
+// ---------------------------------------------------------------------------
+
+describe("19. a co-lead who stands reads, decides, sends again and tests as the lead does; one whose standing has ended is refused each", () => {
+  CAST.idris = session("idris", "committee", true, "Idris Calloway");
+  CAST.vera = session("vera", "committee", false, "Vera Lund");
+  /** The intake with two co-leads beside its lead: Idris, who meets the bar, and Vera, who no longer does. */
+  function withCoLeads() {
+    fresh();
+    world.db.seed("users/idris", userDoc(CAST.idris));
+    world.db.seed("users/vera", userDoc(CAST.vera));
+    const term = read(`admissionRounds/${TERM}`);
+    world.db.poke(`admissionRounds/${TERM}`, { programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], coLeadUids: ["idris", "vera"] } } });
+  }
+
+  test("Idris reads with the panel, lists them, decides with the standing and the email, and is the email's actor", async () => {
+    withCoLeads();
+    const res = await look("idris", "pia");
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual([res.body.application.decide, res.body.application.backTo], [{ tested: { yes: true, no: true }, closed: null }, "facilitators"]);
+    assert.ok((await readLib.listFacilitatorApplications(world.db, CAST.idris, TERM, INTAKE)).some((row) => row.uid === "pia"));
+    const decided = await decide("idris", "pia", { decision: "facilitator" });
+    assert.deepEqual([decided.status, decided.body.said], [200, D.decidedAndEmailed("facilitator", "Pia")], JSON.stringify(decided.body));
+    assert.deepEqual([read(appPath("pia")).byUid, read(standingPath("pia")).byUid, read(standingPath("pia")).how], ["idris", "idris", "application"]);
+    assert.deepEqual(world.mail.map((each) => [each.to, each.kind, each.actorUid]), [["pia@example.com", "course-facilitator-application-yes", "idris"]]);
+  });
+
+  test("Idris sends the email again, once, and sends a test of each email to themselves, recorded as theirs", async () => {
+    withCoLeads();
+    world.mailFate = () => "held";
+    await decide("idris", "quinn", { decision: "no" });
+    world.mailFate = null;
+    world.mail.length = 0;
+    assert.equal((await look("idris", "quinn")).body.application.email.again.kind, "no");
+    const again = await sendAgain("idris", "quinn");
+    assert.deepEqual([again.status, again.body.emailed], [200, true], JSON.stringify(again.body));
+    assert.equal(world.mail.length, 1);
+    world.mail.length = 0;
+    for (const email of ["yes", "no"]) {
+      const res = await sendTest("idris", email);
+      assert.deepEqual([res.status, res.body.sentTo], [200, "idris@example.com"], JSON.stringify(res.body));
+      assert.equal(read(settingsPath(INTAKE)).emailTests[`facilitator-application-${email}`].byUid, "idris");
+    }
+    assert.deepEqual(world.mail.map((each) => each.to), ["idris@example.com", "idris@example.com"]);
+  });
+
+  test("Vera, whose standing has ended, is Not found for each, with nothing written and nobody emailed", async () => {
+    withCoLeads();
+    world.mailFate = () => "held";
+    await decide("tess", "orla", { decision: "no" });
+    world.mailFate = null;
+    world.mail.length = 0;
+    const before = everything();
+    assert.equal((await look("vera", "pia")).status, 404, "reads");
+    assert.deepEqual([(await decide("vera", "pia", { decision: "facilitator" })).status], [404], "decides");
+    assert.equal((await sendAgain("vera", "orla")).status, 404, "sends again");
+    for (const email of ["yes", "no"]) assert.equal((await sendTest("vera", email)).status, 404, `tests ${email}`);
+    assert.equal(await readLib.listFacilitatorApplications(world.db, CAST.vera, TERM, INTAKE), null, "the list");
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
   });
 });
