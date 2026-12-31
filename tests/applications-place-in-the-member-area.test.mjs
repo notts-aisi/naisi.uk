@@ -752,6 +752,103 @@ describe("Home, for a member on a live run", () => {
   });
 });
 
+// Somebody added by hand to facilitate a course has a standing and nothing
+// else: no application, so `holdsPlace` answers "no", and no seat, so the
+// list of their runs is empty. They are on that course all the same, and Home
+// draws them a card for it (`src/lib/courses/facilitating/noGroupCards.ts`),
+// so the sentence is never said beside the card.
+const facilitatingWords = await loadTs(join("lib", "courses", "facilitating", "words.ts"));
+const askWords = await loadTs(join("lib", "courses", "facilitatorAsks", "words.ts"));
+describe("Home, for somebody who facilitates a course with no group yet", () => {
+  const WAITING_RUN = "a-made-up-run__r0000071";
+  const WAITING_COURSE = "a-made-up-course";
+  const WAITING_TITLE = "Rivers and Their Uses";
+
+  /** The term, with a live run of a course and Nina's standing on it as a facilitator, added by hand. */
+  function withStanding(uid = "nina") {
+    const db = term();
+    db.seed(`courseRuns/${WAITING_RUN}`, { courseId: WAITING_COURSE, courseTitle: WAITING_TITLE, status: "running", archived: false });
+    db.seed(`courseFacilitating/${WAITING_RUN}__standing__${uid}`, {
+      kind: "standing",
+      runId: WAITING_RUN,
+      termId: "a-made-up-term__t3rm0071",
+      intakeId: "a-made-up-intake",
+      uid,
+      role: "facilitator",
+      how: "by-hand",
+      byUid: "claudia",
+      at: new Date("2026-09-30T10:00:00Z"),
+      availabilityAskedAt: null,
+      availabilityAsks: 0,
+      endedAt: null,
+      endedByUid: "",
+    });
+    return db;
+  }
+
+  /** Every query on the standings' collection asked from here on, as its filter. */
+  function standingsAsked() {
+    const asked = [];
+    const collection = world.db.collection;
+    world.db.collection = (name) => {
+      const handle = collection(name);
+      if (name !== "courseFacilitating") return handle;
+      return {
+        ...handle,
+        where: (...filter) => {
+          asked.push(JSON.stringify(filter));
+          return handle.where(...filter);
+        },
+      };
+    };
+    return asked;
+  }
+
+  test("a facilitator added by hand who never applied sees the card and not the sentence; somebody with neither still reads it", async () => {
+    runsAre([]);
+    withStanding();
+    signedIn("nina");
+    const theirs = (await drawn()).homeText;
+    assert.ok(!theirs.includes(NOT_ON_A_PROGRAMME), theirs);
+    for (const words of [WAITING_TITLE, facilitatingWords.TELL_US_FOR_A_GROUP, facilitatingWords.TELL_US_WHEN, askWords.OPEN_THE_GUIDE]) {
+      assert.ok(theirs.includes(words), `${words}: ${theirs}`);
+    }
+
+    // The same person with no standing: the sentence, and no card.
+    term();
+    signedIn("nina");
+    const neither = (await drawn()).homeText;
+    assert.ok(neither.includes(NOT_ON_A_PROGRAMME), neither);
+    assert.ok(!neither.includes(WAITING_TITLE) && !neither.includes(facilitatingWords.TELL_US_FOR_A_GROUP), neither);
+    // Nothing else differs: the card stands where the page draws it, and the sentence is all that goes.
+    const card = theirs.slice(theirs.indexOf(WAITING_TITLE), theirs.indexOf(askWords.OPEN_THE_GUIDE) + askWords.OPEN_THE_GUIDE.length);
+    assert.equal(theirs.replace(` ${card}`, ""), neither.replace(` ${NOT_ON_A_PROGRAMME}`, ""));
+  });
+
+  test("the page asks for the cards for nobody else: never for an admin, and never in a view-as session", async () => {
+    runsAre([]);
+    // An admin holding a standing: their Home is another, and the cards are not asked for.
+    withStanding("zach");
+    let asked = standingsAsked();
+    signedIn("zach");
+    await drawn();
+    assert.deepEqual(asked, [], "the admin's Home asked for their standings");
+    // An admin viewing the site as somebody holding one: nothing of theirs is read, and no card is drawn.
+    withStanding();
+    asked = standingsAsked();
+    viewingAs("nina");
+    const borrowed = (await drawn()).homeText;
+    assert.deepEqual(asked, [], "a view-as session read the member's standings");
+    assert.ok(!borrowed.includes(WAITING_TITLE) && !borrowed.includes(facilitatingWords.TELL_US_FOR_A_GROUP), borrowed);
+    // Signed in as themselves, the same member is asked for by their own uid, and drawn the card.
+    withStanding();
+    asked = standingsAsked();
+    signedIn("nina");
+    assert.ok((await drawn()).homeText.includes(WAITING_TITLE));
+    assert.ok(asked.includes(JSON.stringify(["uid", "==", "nina"])), asked.join(", "));
+  });
+});
+
 const hub = (instead = null) => textOf(renderToStaticMarkup(createElement(LearnHub, { instead })));
 /** What the page hands the hub for everybody but a member known to hold no place. */
 const wayIn = createElement(YourApplications, { rows: null });
@@ -851,7 +948,10 @@ describe("the pages ask one function, and it asks the reader behind the person's
   test("each page uses the answer for one thing: whether it is a no", () => {
     assert.ok(DASHBOARD.includes("user && applications ? holdsPlace(user.uid, applications.map((row) => row.roundId)) : COULD_NOT_TELL,"));
     assert.ok(DASHBOARD.includes('const COULD_NOT_TELL: HoldsPlace = "unknown";'));
-    assert.ok(DASHBOARD.includes('holdsNoPlace={held === "no"}'));
+    // CHANGED ON PURPOSE: never beside a card for a course they facilitate
+    // with no group yet (held in section 5, "Home, for somebody who
+    // facilitates a course with no group yet"). Was: holdsNoPlace={held === "no"}.
+    assert.ok(DASHBOARD.includes('holdsNoPlace={held === "no" && noGroupYet.length === 0}'));
     assert.equal(DASHBOARD.split("held").length - 1, 2, "the dashboard uses the answer somewhere else");
     // The page draws the hub with that one answer and the cards of section 7, and nothing else.
     assert.ok(

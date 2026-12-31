@@ -56,7 +56,8 @@ import styles from "./home.module.css";
  * Somebody decision day gave a place has no run until they are put on one,
  * and a member with no run is told "You’re not on a programme." So the
  * page asks `holdsPlace` (yes, no, or could not tell) and hands the member's
- * Home one thing: whether it may say that sentence. It may only on a "no".
+ * Home one thing: whether it may say that sentence. It may only on a "no",
+ * and never beside a card for a course they facilitate with no group yet.
  * Nothing in this file reads what became of an application.
  *
  * ONE THING MORE MAY BE SAID FOR A PLACE THE MEMBER HOLDS, and only what
@@ -322,7 +323,10 @@ export default async function DashboardPage() {
           comingUpCards={<ComingUp events={events.upcoming} layout="cards" />}
           applications={yourApplications}
           nothingYet={nothingYet}
-          holdsNoPlace={held === "no"}
+          // Never to somebody this page draws a card for a course they
+          // facilitate with no group yet: they are on that course, though
+          // nothing in their applications or their runs says so.
+          holdsNoPlace={held === "no" && noGroupYet.length === 0}
           beforeGroups={cards}
           surveys={surveys}
           finishProfile={<FinishProfile steps={steps} />}
