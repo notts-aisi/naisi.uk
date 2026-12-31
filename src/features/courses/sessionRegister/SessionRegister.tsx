@@ -463,7 +463,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
         {!view.finished && writes && data.caller?.standing !== "facilitator" && data.caller?.standing !== "given" && (
           <p className={styles.footLine}>{pushLine && !emailsNobody ? pushEmailSentence(groupName, pushLine) : W.FINISHING_LOCKS_NOBODY_EMAILED}</p>
         )}
-        {!view.finished && props.didntHappen && data.caller?.standing !== "given" && (
+        {!view.finished && !notHeld && props.didntHappen && data.caller?.standing !== "given" && (
           <p className={styles.footLine} data-testid="register-didnt-happen">
             {props.didntHappen.words}{" "}
             <Link href={props.didntHappen.href} className={styles.footLink}>

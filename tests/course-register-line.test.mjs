@@ -565,6 +565,7 @@ describe("6. corrections carry how late", () => {
     const marks = { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] };
     const refused = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: marks });
     assert.deepEqual([refused.status, refused.body.error], [409, OLDER_SAVE_REFUSAL.intake]);
+    assert.equal(OLDER_SAVE_REFUSAL.intake, "This wasn’t saved: this register is taken one line at a time now. Open that session from the group’s page to take it.", "true from both places the older grid is drawn");
     assert.equal(read(W1), undefined, "nothing is written: the session is not taken the older way");
     // Neither the terms nor the combined forms can be read: not known, so nothing is stored either.
     const collection = world.db.collection.bind(world.db);

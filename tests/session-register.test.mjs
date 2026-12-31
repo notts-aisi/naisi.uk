@@ -477,6 +477,7 @@ describe("3. guards", () => {
 describe("4. Finish says what the push answered", () => {
   const grid = read("features", "courses", "AttendanceGrid.tsx");
   const answer = (over = {}) => ({ alreadyPushed: false, sent: 0, reason: null, scheduled: false, ...over });
+  const endingWords = read("features", "courses", "registerEndingWords.ts");
 
   // CHANGED ON PURPOSE: Finish stops only when what happened differs from what its dialog said (the count its button
   // said, 0 for "Nobody is emailed."); one test for each answer the push can give.
@@ -522,16 +523,29 @@ describe("4. Finish says what the push answered", () => {
   });
 
   test("somebody else had finished it first: Finish stops and says so, whatever the dialog said", () => {
-    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, reason: "x" }), 4), "That register was already pushed, so nothing was sent again.");
-    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, reason: "x" }), 0), "That register was already pushed, so nothing was sent again.");
+    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, reason: "x" }), 4), "That register was already finished, so nothing was sent again.");
+    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, reason: "x" }), 0), "That register was already finished, so nothing was sent again.");
     assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, scheduled: true, reason: "x" }), 0), "That register was already finished, so nothing changed.");
+  });
+
+  test("in an intake's words where the grid's differ: a register already finished, and the course's lead", () => {
+    // CHANGED ON PURPOSE: the grid says "already pushed"; this register says finished, as its own presses do.
+    assert.ok(grid.includes("That register was already pushed, so nothing was sent again."), "the grid's own");
+    assert.equal(W.pushAnswerWords(answer({ alreadyPushed: true })), "That register was already finished, so nothing was sent again.");
+    const lead = "Week 6 isn’t marked ready yet, so nobody was emailed. The programme’s lead marks it ready.";
+    assert.ok(endingWords.includes('"The programme’s lead marks it ready."'), "the push's words for a lead with no name");
+    assert.equal(W.pushAnswerWords(answer({ reason: lead }), false), "Register locked. Week 6 isn’t marked ready yet, so nobody was emailed. The course’s lead marks it ready.");
+    assert.equal(W.pushAnswerWords(answer({ reason: "Week 6 isn’t marked ready yet, so nobody was emailed. Odile marks it ready." }), false), "Register locked. Week 6 isn’t marked ready yet, so nobody was emailed. Odile marks it ready.");
+    for (const words of [W.pushAnswerWords(answer({ alreadyPushed: true })), W.pushAnswerWords(answer({ reason: lead }), false), W.resendFailedWords("Group L")]) {
+      assert.doesNotMatch(words, /\bpushed\b|\bprogramme\b|\brun\b/, words);
+    }
   });
 
   test("every sentence is the grid's own, word for word", () => {
     for (const words of [
       "That register was already finished, so nothing changed.",
       "Register finished. Everyone can see their mark, and nobody was emailed.",
-      "That register was already pushed, so nothing was sent again.",
+      "so nothing was sent again.",
       "emailed about the next session.",
       "Register locked. ${",
       "No email was sent.",
@@ -674,6 +688,7 @@ describe("7. the page under a thumb", () => {
     assert.match(code, /const headRight = notHeld \? W\.NOT_HELD :/);
     assert.match(code, /const writes = view\.writes && !notHeld;/);
     assert.match(code, /const showButtons = notHeld \? false :/, "and nothing to press on it");
+    assert.match(code, /\{!view\.finished && !notHeld && props\.didntHappen && /, "and no way to say it did not happen under Not held");
   });
 });
 

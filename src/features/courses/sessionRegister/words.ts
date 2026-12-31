@@ -204,10 +204,27 @@ export function reasonForReader(reason: string, admin: boolean): string {
 }
 
 /**
+ * The grid's words that an intake's other pages say otherwise, and what they
+ * say: the course's lead (as an intake's tabs name them), never the
+ * programme's. Only a whole sentence is changed.
+ */
+export const INTAKE_WORDS_FOR_GRIDS: readonly (readonly [string, string])[] = [["The programme’s lead marks it ready.", "The course’s lead marks it ready."]];
+
+/** The push's reason in an intake's words (`INTAKE_WORDS_FOR_GRIDS`). */
+function inIntakeWords(reason: string): string {
+  for (const [grid, intake] of INTAKE_WORDS_FOR_GRIDS) {
+    if (reason.endsWith(grid)) return `${reason.slice(0, -grid.length)}${intake}`;
+  }
+  return reason;
+}
+
+/**
  * What the push answered, in the grid's own sentences for the same case
  * (`AttendanceGrid`'s finish): already finished, finished on the schedule,
- * already pushed, emailed, or locked with the push's reason, as `admin` may
- * act on it (`reasonForReader`).
+ * emailed, or locked with the push's reason, as `admin` may act on it
+ * (`reasonForReader`) and in an intake's words. A register somebody else had
+ * finished is "already finished", the word this register uses for it where
+ * the grid says "pushed".
  */
 export function pushAnswerWords(answer: PushAnswer, admin = true): string {
   if (answer.scheduled) {
@@ -215,9 +232,9 @@ export function pushAnswerWords(answer: PushAnswer, admin = true): string {
       ? "That register was already finished, so nothing changed."
       : "Register finished. Everyone can see their mark, and nobody was emailed.";
   }
-  if (answer.alreadyPushed) return "That register was already pushed, so nothing was sent again.";
+  if (answer.alreadyPushed) return "That register was already finished, so nothing was sent again.";
   if (answer.sent > 0) return `Register locked. ${answer.sent} ${answer.sent === 1 ? "person" : "people"} emailed about the next session.`;
-  return `Register locked. ${answer.reason === null ? "No email was sent." : reasonForReader(answer.reason, admin)}`;
+  return `Register locked. ${answer.reason === null ? "No email was sent." : inIntakeWords(reasonForReader(answer.reason, admin))}`;
 }
 
 /**
