@@ -370,6 +370,14 @@ and sponsors, and the person's profile has the same choice.
   box there, so a form left open never puts back a choice changed elsewhere;
   it is kept with the answers, in their transaction. A test link draws it
   unticked and keeps nothing.
+- **Not on a course's own survey.** A survey of a course that takes its own
+  applications (an intake of a per-course term) ends with no Kairos box:
+  nothing of such a course goes to Kairos (the owner, 26 Dec 2026), so the
+  box's sentence would be untrue there. The answer page and both answer
+  routes decide it from the survey's own term (`asksKairosHere` in
+  `src/lib/surveys/courseTerm.ts`), and an answer to such a survey that
+  sends a choice anyway is refused whole, with nothing kept, so no answer to
+  one ever sets or changes the person's Kairos choice.
 - **On the profile**: the same choice, changed by `POST /api/account/kairos`
   on the caller's own record. Refused during view-as.
 - **Saying no** stops only what goes to Kairos with the person's name (the

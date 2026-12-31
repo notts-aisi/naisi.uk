@@ -2760,9 +2760,11 @@ the combined form's applications after decision day, and a per-course term has
 neither. It includes the Surveys tab's Check-ins (and its Overview draws
 nothing for an intake, sending it on to Before), though a check-in opens on
 an intake's run as on a programme's, the `surveys-check-in-weeks` job fixes
-its weeks, and an admin makes and sends an intake's surveys from New survey
-(docs/surveys.md, "Stages and pairs" and "Check-ins at the end of a
-session"). The public pages read one through one reader
+its weeks, an admin makes and sends an intake's surveys from New survey
+(with no Kairos box: nothing of such a course goes to Kairos), and the
+course's own leaving survey is made by the site with the course
+(docs/surveys.md, "Stages and pairs", "The Kairos choice", "The leaving
+survey" and "Check-ins at the end of a session"). The public pages read one through one reader
 (see "What the public sees" below), and `/apply/<termId>` is not found.
 
 **Which hub pages open for an intake, and the ways between them.** One list
@@ -2854,7 +2856,9 @@ read on the person's page by the intake's lead and admins alone, a History
 drawn for anybody else keeps the row without it, and deleting the account
 takes it off the rows. When the intake has a leaving survey open and whoever
 presses chooses to send it, the person's own row is made after the commit
-(`reachLeaver`) and their email gains one line with their link. An admin may
+(`reachLeaver`) and their email gains one line with their link. After the
+commit, too, the course's own leaving survey is made and opened if nothing
+made it before (`ensureCourseLeavingSurvey`), for whoever leaves next. An admin may
 set a flag in the same act (`memberConductFlags`), never on their own record;
 a flag from anybody else is refused before the person is read. The sheet,
 the person page's "Take off the course" and the Groups tab's card menu are
