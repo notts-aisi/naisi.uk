@@ -358,6 +358,68 @@ export function settleIds(
   return { ok: true, blocks, reminted };
 }
 
+/**
+ * Why an id of a week copied from another term was replaced: none came; not
+ * one the site can use; used twice in the copy; used by another week of this
+ * run.
+ */
+export type CopiedReMintReason = "none" | "unusable" | "repeated" | "otherWeek";
+
+export type CopiedReMinted = Omit<ReMinted, "why"> & { why: CopiedReMintReason };
+
+/**
+ * THE IDS OF A WEEK COPIED FROM ANOTHER TERM OF THE COURSE, or from a saved
+ * set of it, into an empty week of this run ("Start from another term"):
+ * KEPT, as every copy of a week from another run has kept them. Every store
+ * of people's work is keyed by run, so an id from another run never meets
+ * anything done on this one.
+ *
+ * Given a new one, with its kind's prefix (`newWeekItemId`), and listed with
+ * where it sat and why, only when it is missing, is not one the site can use,
+ * is used twice in the copy (the second and later), or is used already by
+ * ANOTHER week of this run (`elsewhere`): a tick is kept by run and item id
+ * with no week (`courseProgress`), so an id may appear in one week of a run
+ * only. What points at a re-minted id inside the week follows it, as in
+ * `settleIds`. Pure: `mint` makes a fresh id; tests pass their own.
+ *
+ * Not `settleIds`, which keeps only an id the week holds now: an empty week
+ * holds none, so the editor's Save would give every copied id a new one.
+ */
+export function settleCopiedIds(
+  sent: readonly unknown[],
+  elsewhere: ReadonlySet<string>,
+  mint: (prefix: IdPrefix) => string = newWeekItemId,
+): { blocks: unknown[]; reminted: CopiedReMinted[] } {
+  const blocks = structuredClone(sent) as unknown[];
+  const holders = rawHolders(blocks);
+  const sentTimes = new Map<string, number>();
+  for (const { holder } of holders) if (typeof holder.id === "string") sentTimes.set(holder.id, (sentTimes.get(holder.id) ?? 0) + 1);
+  const used = new Set<string>();
+  const renamed = new Map<string, string>();
+  const reminted: CopiedReMinted[] = [];
+  for (const { holder, kind, at } of holders) {
+    const wanted = holder.id;
+    let why: CopiedReMintReason | null = null;
+    if (wanted === undefined || wanted === null || wanted === "") why = "none";
+    else if (!isWeekItemId(wanted)) why = "unusable";
+    else if (used.has(wanted)) why = "repeated";
+    else if (elsewhere.has(wanted)) why = "otherWeek";
+    if (why === null) {
+      used.add(wanted as string);
+      continue;
+    }
+    let fresh = mint(prefixFor(kind));
+    while (used.has(fresh) || elsewhere.has(fresh) || sentTimes.has(fresh)) fresh = mint(prefixFor(kind));
+    holder.id = fresh;
+    used.add(fresh);
+    const from = typeof wanted === "string" && wanted !== "" ? wanted : null;
+    if (from !== null && why !== "repeated" && sentTimes.get(from) === 1) renamed.set(from, fresh);
+    reminted.push({ at, from, to: fresh, why, kind });
+  }
+  followRenamed(blocks, renamed);
+  return { blocks, reminted };
+}
+
 /** What points at an id inside the week follows it to its new one: This week's covers, a talk's pack. */
 function followRenamed(blocks: unknown[], renamed: ReadonlyMap<string, string>): void {
   if (renamed.size === 0) return;

@@ -1,27 +1,24 @@
-import Link from "next/link";
 import type { WeekPlanView } from "@/lib/courses/weekPlanEdit/view";
-import { OUTLINE_WORDS } from "@/lib/courses/weeksTab/outlineWords";
-import { copyWeeksPath } from "@/lib/courses/weeksTab/paths";
 import { WEEKS_LINE_PER_COURSE, WEEKS_TAB } from "@/lib/courses/weeksTab/words";
 import { PlanAdd } from "../WeekPlanControls";
-import styles from "../weeks.module.css";
 import own from "./outline.module.css";
+import StartFromAnotherTerm from "./StartFromAnotherTerm";
 
 /**
  * THE HEAD OF AN INTAKE'S WEEKS TAB, drawn as its outline: the tab's name and
  * the line about when a week opens (the per-course line the list has always
- * had), then the head's buttons: "Start from another term", today's copy
- * page ("Copy weeks from the course") until starting from another term has a
- * page of its own, and the week plan's own Add a break and Add a week, each
- * only where the plan's route would take it now (`PlanAdd`, unchanged).
+ * had), then the head's buttons: "Start from another term", which opens its
+ * dialog over the tab (`StartFromAnotherTerm`), and the week plan's own Add a
+ * break and Add a week, each only where the plan's route would take it now
+ * (`PlanAdd`, unchanged). Both need the run the plan was read for, so neither
+ * is drawn when the plan could not be read.
  *
- * A server component: the plan's buttons are the plan's own client part.
+ * A server component: the buttons are their own client parts.
  */
 export default function OutlineHead({
-  roundId,
-  programmeId,
   plan,
 }: {
+  /** The form's and the intake's ids, as the tab's other parts take them; the head's buttons need only the run. */
   roundId: string;
   programmeId: string;
   /** The run's week plan with its controls (`loadWeekPlanView`), or null when it could not be read. */
@@ -34,9 +31,7 @@ export default function OutlineHead({
         <p className={own.headLine}>{WEEKS_LINE_PER_COURSE}</p>
       </div>
       <div className={own.headActions}>
-        <Link href={copyWeeksPath(roundId, programmeId)} className={styles.button}>
-          {OUTLINE_WORDS.startFromAnotherTerm}
-        </Link>
+        {plan && <StartFromAnotherTerm runId={plan.runId} />}
         {plan && <PlanAdd runId={plan.runId} planKey={plan.planKey} addWeek={plan.addWeek} addBreak={plan.addBreak} />}
       </div>
     </div>

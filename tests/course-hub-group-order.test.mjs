@@ -117,6 +117,15 @@ const READS_WITHOUT_A_LIST = new Map([
         "is left as it is: never a list of groups on a page.",
     },
   ],
+  // Start from another term, from an intake's Weeks tab.
+  [
+    "src/lib/courses/weekEdit/startFrom.ts",
+    {
+      why:
+        "Start from another term reads the run's groups to ask which have their own copy of a week, so that week is left " +
+        "as it is, and which ids their copies use: never a list of groups on a page.",
+    },
+  ],
   // The week plan's check, before a week or a break moves or goes.
   [
     "src/lib/courses/weekPlanEdit/facts.ts",

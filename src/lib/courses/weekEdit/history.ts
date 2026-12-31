@@ -8,8 +8,9 @@ import type { AskedMap, AskedVersion, AskedWords } from "./wordsThen";
 
 /**
  * A WEEK'S HISTORY: one record for every save of a run's week, by the
- * in-place editor, the paste, a restore, and a Save of the whole week from
- * the week editor (kind `editor`, `saveWeek.ts`), at
+ * in-place editor, the paste, a restore, a Save of the whole week from the
+ * week editor (kind `editor`, `saveWeek.ts`), and an empty week filled from
+ * another term of the course or a saved set (kind `copied`, `startFrom.ts`), at
  * `courseRuns/{runId}/weeks/{weekId}/history/{saveId}`.
  *
  * SERVER-ONLY. Written and read through the Admin SDK by the routes under
@@ -50,12 +51,16 @@ export { WEEK_HISTORY_SUBCOLLECTION };
 
 /**
  * How a save came: the week as the server found it, one block changed in
- * place (or a week's settings), a paste, a restore, or a Save of the whole
- * week from the week editor. Every reader reads each kind the same way; only
- * the notice's letter asks which (an `edit` names the block it changed, every
+ * place (or a week's settings), a paste, a restore, a Save of the whole week
+ * from the week editor, or an empty week filled from another term or a saved
+ * set ("Start from another term"), which every reader reads as it reads a Save
+ * from the week editor. Every reader reads each kind the same way; only the
+ * notice's letter asks which (an `edit` names the block it changed, every
  * other kind is told as the whole week updated).
+ * `tests/week-save-kind-readers.test.mjs` holds that a reader naming `editor`
+ * names `copied` too.
  */
-export type WeekSaveKind = "found" | "edit" | "paste" | "restore" | "editor";
+export type WeekSaveKind = "found" | "edit" | "paste" | "restore" | "editor" | "copied";
 
 /** Who a save is for: every group reading the run's week, less those with their own copy. */
 export type SaveReach = {
@@ -164,7 +169,7 @@ export function newestOf<T extends { seq: number }>(records: readonly T[]): T | 
 
 type Raw = Record<string, unknown>;
 
-const KINDS: readonly WeekSaveKind[] = ["found", "edit", "paste", "restore", "editor"];
+const KINDS: readonly WeekSaveKind[] = ["found", "edit", "paste", "restore", "editor", "copied"];
 
 function num(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;

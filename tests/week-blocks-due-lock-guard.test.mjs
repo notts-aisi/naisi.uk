@@ -63,6 +63,8 @@ const EXEMPT = {
     "Writes a saved version's weeks into empty weeks (`fillEmptyWeeks`), or replaces them only while no member has recorded any work on the run (counted in the same transaction): nobody can have sent an answer.",
   "src/lib/courses/weeksTab/fill.ts":
     "Writes a saved version's weeks only into weeks that are empty and that no group has its own copy of: an empty week has no written answer to have been sent.",
+  "src/lib/courses/weekEdit/startFrom.ts":
+    "Start from another term: writes another term's or a saved set's weeks only into weeks that are empty and that no group has its own copy of (checked again inside each save), through the one save: an empty week has no written answer to have been sent.",
   "src/app/api/courses/runs/[runId]/normalise-weeks/route.ts":
     "Moves a week to the address its number names with its blocks unchanged (`weekBlocksField`): every answer's rule is the one it was sent against.",
   "src/lib/courses/weekPlanEdit/write.ts":
