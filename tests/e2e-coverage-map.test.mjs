@@ -974,8 +974,9 @@ const NOT_COVERED = {
   },
   "/(app)/learn/[runId]/another-session": {
     reason:
-      "Course hub: a member's form for asking to go to another session this week, and the sentence it says when nothing can be asked. tests/course-visit-request.test.mjs draws it as the person, with the week's sessions, the places left and a full one, and as somebody it sends back to the programme page. No browser spec opens it.",
-    coverWhen: "When a browser spec signs in as a member and opens the form from the card on Home or the programme page.",
+      "Course hub: a member's form for asking to go to another session this week, and the sentence it says when nothing can be asked. tests/course-visit-request.test.mjs draws it as the person, with the week's sessions, the places left and a full one, and as somebody it sends back to the programme page. On an intake's course the page is instead the week's other sessions to go to at once, with Go to this one (tests/course-four-choices-pages.test.mjs draws that branch: the person, a full session, somebody asked to accept their group, the terms unread). No browser spec opens either.",
+    coverWhen:
+      "When a browser spec signs in as a member and opens the form from the card on Home or the programme page, and one seeds an intake's course with sessions and opens the page from the card's Can't make it.",
   },
   "/api/courses/runs/[runId]/requests/move": {
     reason:

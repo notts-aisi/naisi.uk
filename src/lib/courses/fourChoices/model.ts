@@ -4,6 +4,7 @@ import { ownSessionThatWeek } from "@/lib/courses/visit/deadline";
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { sessionModeForWeek, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
+import { weekdayOfKey } from "./pageWords";
 import { ALREADY_OVER, FULL_THIS_WEEK, placesWords } from "./words";
 
 /**
@@ -136,13 +137,9 @@ export function sessionTag(input: { placesLeft: number | null; over: boolean }):
   return input.placesLeft <= 0 ? FULL_THIS_WEEK : placesWords(input.placesLeft);
 }
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
 /** "Tuesday", from a London civil date ("2027-02-23"); "" for none. */
 export function weekdayOf(dateKey: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return "";
-  const at = new Date(`${dateKey}T12:00:00Z`);
-  return Number.isNaN(at.getTime()) ? "" : WEEKDAYS[at.getUTCDay()];
+  return weekdayOfKey(dateKey);
 }
 
 function started(session: ResolvedSession, now: Date): boolean {

@@ -1,4 +1,5 @@
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
+import { londonDateKey } from "@/lib/courses/weekPlan";
 import { namesWords } from "./words";
 
 /**
@@ -43,16 +44,14 @@ export function dayOf(iso: string | null): string {
   return when ? londonDayLabel(when) : "";
 }
 
-/** "2027-03-04", London, of a moment: the day a page is drawn on, beside a session's own `dateKey`. */
+/** "2027-03-04", London, of a moment: the day a page is drawn on, beside a session's own `dateKey` (the course's one reading, `londonDateKey`). */
 export function londonKeyOf(now: Date): string {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
+  return londonDateKey(now);
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/** "Thursday", from a London civil date ("2027-03-04"); "" for none. The server's own reading (`weekdayOf`), for the browser. */
+/** "Thursday", from a London civil date ("2027-03-04"); "" for none. The one reading: the server's `weekdayOf` asks it too. */
 export function weekdayOfKey(dateKey: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return "";
   const day = new Date(`${dateKey}T12:00:00Z`);
@@ -104,7 +103,7 @@ export function swapIntroWords(weekNumber: number, groupName: string): string {
   return `Every group is on week ${weekNumber}. It happens at once, both facilitators are told, and you’re back in ${groupName.trim() || "your group"} next week.`;
 }
 
-/** A session's day over it: "Tomorrow · Fri 5 Mar" for tomorrow's, else its day. */
+/** A session's day over it: "Tomorrow · Wed 3 Mar" for tomorrow's, else its day. */
 export function sessionDayWords(input: { dateKey: string; day: string }, todayKey: string): string {
   return input.dateKey && input.dateKey === nextDayKey(todayKey) ? `Tomorrow · ${input.day}` : input.day;
 }
@@ -212,7 +211,7 @@ export function orJoinOnlineWords(groupName: string): string {
 
 export const IF_YOU_CANT_MAKE_ANY = "If you can’t make any of them";
 
-/** The outlined button: "Tell Wren I’ll miss week 4"; with nobody to name, "I’ll miss week 4". */
+/** The outlined button: "Tell Bryn I’ll miss week 3"; with nobody to name, "I’ll miss week 3". */
 export function tellMissWords(names: readonly string[], weekNumber: number): string {
   const said = namesWords(names);
   return said ? `Tell ${said} I’ll miss week ${weekNumber}` : `I’ll miss week ${weekNumber}`;

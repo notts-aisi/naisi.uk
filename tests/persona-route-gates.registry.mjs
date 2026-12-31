@@ -3723,6 +3723,11 @@ export const ROUTES = {
   "/api/courses/me": {
     GET: {
       expect: signedIn(200),
+      // Each row of `runs` may carry `yourSessions: true`: on the caller's own
+      // learner row of a run named by an intake, with a session of theirs,
+      // under way (from the read the route already makes), for the menu's
+      // "Your sessions"; absent on every other row. It says only what kind of
+      // course their own is and that it is under way. Nobody else's.
       fields: ["runs"],
       why:
         "Any signed-in account, pending and rejected included, sees its own runs; the list is empty " +

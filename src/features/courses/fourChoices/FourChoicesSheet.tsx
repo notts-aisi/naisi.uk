@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import ChoiceSheet, { type Choice } from "@/components/ui/ChoiceSheet";
 import { useHydrated } from "@/hooks/useHydrated";
 import { CANT_MAKE_IT, cantMakeItLabel } from "@/lib/courses/cantMakeIt/words";
+import { tonightWord } from "@/lib/courses/memberPageWords";
 import type { FourChoicesView, SwapSessionView } from "@/lib/courses/fourChoices/model";
 import {
   COUNTS_AS_COMING,
@@ -29,7 +30,7 @@ import styles from "./fourChoices.module.css";
  * under the button on a laptop: the kit's `ChoiceSheet`).
  *
  * Each row is drawn only where the server's answer offers it
- * (`FourChoicesView`), with the line the answer gives or the board's own
+ * (`FourChoicesView`), with the line the answer gives or its own
  * words beside it: "Go to another session this week" (its page), "Join
  * online" (today's "Joining online", pressed at once), "Miss this week" (its
  * page) and "Move to another group for good" (today's request to change
@@ -56,11 +57,11 @@ export function choicePages(runId: string, weekNumber: number) {
   };
 }
 
-/** Whether a session the card was handed is this evening: the same London day as now, and from 5pm. */
+/** Whether a session the card was handed is this evening: the same London day as now, and the site's own Tonight rule (`tonightWord`). */
 export function isTonight(session: { dateKey: string; startsAt: string | null }, now: Date): boolean {
   if (!session.startsAt || session.dateKey !== londonKeyOf(now)) return false;
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(new Date(session.startsAt)));
-  return Number.isInteger(hour) && hour >= 17;
+  const startTimeLocal = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(session.startsAt));
+  return tonightWord(startTimeLocal) === "Tonight";
 }
 
 /** The session the person is due at that week: the host's in a week they swapped, else their own group's. */
@@ -71,7 +72,7 @@ export function dueSessionOfView(view: FourChoicesView): { groupName: string; da
 
 type ChoiceKey = "swap" | "online" | "miss" | "move";
 
-/** The rows the answer offers, in the board's order, each with its line. */
+/** The rows the answer offers, in the four choices' order, each with its line. */
 export function choicesOf(view: FourChoicesView): Choice<ChoiceKey>[] {
   const out: Choice<ChoiceKey>[] = [];
   const room = view.swap.sessions.filter((each) => each.offered).length;

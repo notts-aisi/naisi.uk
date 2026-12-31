@@ -11,7 +11,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 /**
  * "MISS THIS WEEK", on an intake's course: the session, what a certificate
  * needs where the course has a rule, the week's other sessions to go to
- * instead, joining online where it is offered, and "Tell Wren I’ll miss
+ * instead, joining online where it is offered, and "Tell Bryn I’ll miss
  * week 4" (today's "Can’t make it": no reason is asked for or kept).
  *
  * WHO. Somebody taking part (the course page's own gate, `isEnrolled`), on

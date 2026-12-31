@@ -35,7 +35,7 @@ import styles from "./fourChoices.module.css";
  * the route's own sentence.
  *
  * `compact`: the shorter shape the miss page and the card after an absence
- * draw ("Fri 5 Mar, 1pm to 3pm", then the group and the room under it).
+ * draw (its day and its hours on one line, then the group and the room under it).
  */
 export default function SessionChoice({
   runId,

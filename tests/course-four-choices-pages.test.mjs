@@ -289,8 +289,8 @@ describe("4. the guards", () => {
     assert.equal(words.cantMakeTitleWords({ tonight: true, day: "Tue 9 Feb" }), "Can’t make tonight?");
     assert.equal(words.cantMakeTitleWords({ tonight: false, day: "Thu 11 Feb" }), "Can’t make Thu 11 Feb?");
     assert.equal(words.haveRoomWords(2), "2 have room. It counts just as yours would.");
-    assert.equal(words.haveBeenToldWords(["Wren", "Odo"]), "Wren and Odo have been told.");
-    assert.equal(words.tellMissWords(["Wren"], 4), "Tell Wren I’ll miss week 4");
+    assert.equal(words.haveBeenToldWords(["Bryn", "Odo"]), "Bryn and Odo have been told.");
+    assert.equal(words.tellMissWords(["Bryn"], 3), "Tell Bryn I’ll miss week 3");
     assert.equal(words.missedHeadingWords("You missed Tuesday’s session."), "You missed Tuesday’s session");
     assert.equal(words.insteadWords(false), "It’s done at once, and both facilitators are told.");
     assert.equal(words.hoursOf("2027-02-09T18:00:00.000Z", "2027-02-09T20:00:00.000Z"), "6pm to 8pm");

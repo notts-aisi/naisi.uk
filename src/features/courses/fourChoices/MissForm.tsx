@@ -33,7 +33,7 @@ import styles from "./fourChoices.module.css";
  * the course has a rule; where they stand against it is a named place left
  * empty), the week's other sessions to go to instead, joining their own
  * group online where the answer offers it, and last, on the quietest
- * button, "Tell Wren I’ll miss week 4": today's "Can’t make it" for their
+ * button, "Tell Bryn I’ll miss week 3": today's "Can’t make it" for their
  * own session, which sends the session and the press and NOTHING ELSE (no
  * reason is asked for or kept). Each press then goes Home, where the card
  * says what was done. Once said, today's "I can make it after all".
