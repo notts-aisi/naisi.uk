@@ -1,11 +1,12 @@
-# The editor's course pages: Start here
+# The editor's course pages: Start here and the Glossary
 
 A course's own pages for participants (Start here, and the Glossary) belong
 to the term: they are stored on the course record of that term's intake, as
-`startHere` and `glossary` (`src/lib/courses/guide/model.ts`). Start here is
-changed on a page of its own in the editor, `/edit/<run>/pages/start-here`,
-reached by **Edit** on the Course pages card of the intake's Weeks tab. The
-Glossary is still loaded from Markdown on that card, by an admin.
+`startHere` and `glossary` (`src/lib/courses/guide/model.ts`). Each is
+changed on a page of its own in the editor, `/edit/<run>/pages/start-here`
+and `/edit/<run>/pages/glossary`, reached by **Edit** on the Course pages
+card of the intake's Weeks tab. An admin can still load either from
+Markdown on that card.
 
 ## Who and which courses
 
@@ -26,7 +27,9 @@ The frame every editor page that is not a week shares
 (`src/features/courses/weekEditor/pageFrame/PageFrame.tsx`): the way back to
 Weeks, the course and term over "Course pages" and the page's name, the
 saved line, See it as, the page's menu and Save, with one quiet line under
-Save saying a Save is live at once. Leaving with anything unsaved asks
+Save saying a Save is live at once. A page can name its own words for both:
+`crumb` (in place of "Course pages") and `saveNote` (the line under Save);
+Start here and the Glossary pass neither. Leaving with anything unsaved asks
 "Leave without saving?" (by Weeks, or by the browser's Back, with the week
 editor's own `useBackGuard`), and closing the tab gives the browser's own
 warning.
@@ -78,11 +81,8 @@ changed since is refused and names who and when. The page is held to the
 model's own check and stored as its sanitiser reads it, never as markup. A
 view-as session and a missing session are refused first, then the gate,
 then a course no intake names (for an admin too), all before the body or
-the run is read. The intake's lead saves Start here; until the Glossary has
-a form of its own in the editor, only an admin saves the Glossary, and the
-lead is refused in its own words (`leadSavesPage` in
-`src/lib/courses/guide/pageSave.ts`, the one place that lifts it). Nobody is
-emailed.
+the run is read. The intake's lead saves both pages, each from its own form
+in the editor. Nobody is emailed.
 
 Each Save writes `changedAt` and `changedByUid` inside the stored map
 (`startHere.changedAt`, ...). Every reader of the page reads its named fields
@@ -95,12 +95,67 @@ so the card then says "Written".
 
 On an intake's Weeks tab, under its weeks (the tab's head, then the weeks,
 then this card), for an admin and the intake's lead: "These belong to
-{term}.", then For participants: Start here (its line, and Edit)
-and the Glossary (its line; Load or Replace for an admin, "An admin loads
-the Glossary for now." for the lead). For facilitators: the Handbook and
-Printables, an admin's alone, as before. An admin keeps Start here's
-Markdown loader, folded under "Load from Markdown". A combined form's Weeks
-tab keeps its Course documents card unchanged.
+{term}.", then For participants: Start here and the Glossary, each with
+its line and Edit. For facilitators: the Handbook and Printables, an
+admin's alone, as before. An admin keeps both pages' Markdown loaders,
+folded under "Load from Markdown". A combined form's Weeks tab keeps its
+Course documents card unchanged.
+
+## Dates in Start here, never typed
+
+A date in Start here is a NAMED PLACE in its words, filled as the page
+draws (`src/lib/courses/guide/slots.ts`). It is held as words: the slot's
+name in braces inside an ordinary run of text, stored as typed, so nothing
+in the text model changes, a reader that has not learnt slots shows the name
+and never a wrong date, and Copy as Markdown writes it as stored (a copy to
+another term carries the slot, never this term's date).
+
+- **The set**, and no other: `{first day}` (the first day of the course's
+  first taught week), `{last day}` (the last day of its last taught week),
+  `{week starts}` and `{week ends}` (the weekdays a week runs between, in
+  full), `{due time}` (the course's time for work due the day before a
+  session: "noon", "5pm", "the end of the day"). The days come from the
+  run's start date and plan as the week maths counts them, breaks included
+  (`weekOpensOn`), so a last week with no session still counts. Letters'
+  case and spaces aside; braces round anything that is not a name of
+  letters ("{A, B}", "{2}") are words.
+- **The check** (`startHereProblems`) refuses any other name in braces,
+  with the names it knows: at the loader's read and at the editor's Save.
+- **Filled as the page draws**, by `fillStartHere`, on both pages that draw
+  Start here (the member's and See it as's), from the run each page already
+  holds and the course's day-before time (read only when Start here names
+  `{due time}`), in the house's London date words ("Tue 4 Mar"). Before the
+  course has a date, each reads as plain words: "your first week", "your
+  last week", "the first day of each week", "the last day of each week",
+  "the time your week’s page gives". Headings, the opening, a section's
+  words, a table's cells and the credit line are filled; a block of code is
+  shown as written. Nothing filled is stored.
+- **In the editor** a slot is one piece of its own in the words (a node,
+  `SLOT_NODE`), drawn as a chip of what a participant reads now ("First
+  day: Tue 4 Mar", or its plain words). The toolbar's "Date from the
+  course" (after Heading; off in a block of code) offers the five, each with
+  its words now, and puts the one pressed in where the cursor is, through
+  the editor's own change. Backspace takes a chip away whole; its name in
+  braces typed by hand or pasted becomes one in the same change. A copy of
+  a chip is its name in braces. What leaves the editor (`startHereOut`) is
+  the slot's name, never the date the chip shows.
+
+## The Glossary in the editor
+
+`/edit/<run>/pages/glossary`, in the same frame, for the same people, saved
+by the same route: the Glossary as a participant reads it, drawn with the
+member's Glossary's classes. Its opening and the words after the table are
+typed in place (a week's words: bold, italic, links and lists; no table, as
+the Glossary's one table is its terms, and no heading, which its stored
+shape does not hold). The table: its two column headings typed in place
+(kept for the copy), then each term and what it means typed where they
+stand, one line each (bold, italic, links), in the stored order, each row
+with its menu (Move up, Move down, Remove), and "Add a term" at the foot.
+The guide's limits (`src/lib/courses/guide/limits.ts`) are said once near
+("240 of 250 terms"). A row with no term, or a term with no definition, is
+named by the model's own check at Save. See it as opens the saved Glossary
+as a participant (`/see-as/<run>/participant/glossary`); the menu offers
+Copy as Markdown.
 
 ## How it is held
 
@@ -112,3 +167,11 @@ tab keeps its Course documents card unchanged.
   Save, keeps nothing in the browser, and asks before it is left.
 - `tests/week-editor-words-guard.test.mjs`: the course page's editor writes
   no markup and takes its document only through its own converter.
+- `tests/course-start-here-dates.test.mjs`: the slots, the check, the fill,
+  the round trip, both pages filled, and the one filler (every module that
+  reads a slot's name is listed).
+- `tests/course-start-here-dates-editor.test.mjs`: the chip, the menu, a slot
+  typed by hand, and a property that what leaves the editor holds slot names
+  and never a date.
+- `tests/course-glossary-editor.test.mjs`: the Glossary's page, its Save as
+  every reader, and the card's row.

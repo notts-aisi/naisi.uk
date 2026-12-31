@@ -33,8 +33,6 @@ export const COURSE_PAGES_WORDS = {
   edit: "Edit",
   /** The way in, told apart from its neighbours. */
   editLabel: (page: string) => `Edit ${page}`,
-  /** The Glossary's row for the lead, until it is typed here too. */
-  glossaryByAdmin: "An admin loads the Glossary for now.",
   /** An admin's older loaders, folded under the card. */
   loadFromMarkdown: "Load from Markdown",
 } as const;

@@ -1,0 +1,96 @@
+/*
+ * The Glossary in the editor: the member's Glossary's own classes draw its
+ * words (guide.module.css); these lay out the table of terms typed in place:
+ * the two column headings, a row a term with what it means beside it and its
+ * menu, and the foot with "Add a term".
+ */
+
+.article {
+  max-width: none;
+}
+
+.table {
+  margin-top: var(--space-6);
+}
+
+/* The two column headings, typed in place over the terms. */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 44px;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+}
+.column {
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.column:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A term, what it means beside it, and the row's menu. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 44px;
+  gap: var(--space-3);
+  align-items: start;
+}
+.termField,
+.definitionField {
+  min-width: 0;
+}
+
+.menu {
+  position: relative;
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0 var(--space-6);
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 48rem) {
+  /* On a phone a term stands over what it means, its menu beside the term. */
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .termField {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .definitionField {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .menu {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .article {
+    padding-bottom: var(--space-8);
+  }
+}

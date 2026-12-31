@@ -4,7 +4,7 @@ import { requireCoursePageEditor } from "@/features/courses/weekEditor/coursePag
  * THE GATE ON A COURSE PAGE IN THE EDITOR (`/edit/[runId]/pages/[page]`): an
  * admin, or the lead of the intake that names the run while they stand
  * (`requireCoursePageEditor`, the gate the page's Save asks). The page asks
- * again (`openStartHereEditor`), deliberately: a page whose only protection is
+ * again (`openCoursePageEditor`), deliberately: a page whose only protection is
  * a level above it loses it the day somebody widens that level.
  *
  * Signed out: to sign in. A view-as session: to the member's own course page.

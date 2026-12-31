@@ -19,18 +19,18 @@
  *     inside the stored map, which no reader and no copy carries; the mark's
  *     refusal naming who and when; a page over its caps refused in the
  *     check's own sentence; a run being destroyed; the Glossary from an
- *     admin, and from the intake's lead refused for now, in its own words.
+ *     admin and from the intake's lead.
  *  3. THE PAGE (`/edit/[runId]/pages/[page]`), by its layout and by itself,
  *     as every reader: only an admin and the intake's lead; a view-as session
  *     sent to the member's own course page; a combined form's course
- *     forwarded to its Weeks tab for its admin and refused for its lead; the
- *     Glossary, for now, back to the Weeks tab; Start here drawn as the
+ *     forwarded to its Weeks tab for its admin and refused for its lead; a
+ *     name that is no page back to the Weeks tab; Start here drawn as the
  *     member's page draws it, in the frame, with the staff line where the
  *     member's page names who reads reflections; nothing written.
  *  4. THE WEEKS TAB'S COURSE PAGES CARD on an intake's course, for the lead
  *     and for an admin: when and by whom each page was last saved, Edit into
- *     the editor, the Glossary's loader an admin's, the facilitators' two and
- *     the Markdown loaders an admin's alone.
+ *     the editor for both, the facilitators' two and the Markdown loaders an
+ *     admin's alone.
  *  5. THE FRAME every editor page that is not a week shares: a page that
  *     names neither its crumb nor its line under Save draws today's two
  *     ("Course pages", live at once for everybody with a place); a page that
@@ -284,19 +284,16 @@ describe("2. what the Save stores", () => {
     assert.equal(world.db.read(RUN_PATH).glossary.changedByUid, "zach");
   });
 
-  // CHANGED ON PURPOSE: the intake's lead saved the Glossary here too; until the Glossary's own form exists, only an
-  // admin does, so the card's "An admin loads the Glossary for now." is true.
-  test("the Glossary from the intake's lead, for now: refused in its own words before the body, and nothing written", async () => {
+  // CHANGED ON PURPOSE: the lead was refused the Glossary until its form in the editor existed; it does now, so the
+  // intake's lead saves it as an admin does (`tests/course-glossary-editor.test.mjs` holds the rest).
+  test("the Glossary from the intake's lead: saved, as Start here is", async () => {
     world.db.seed(RUN_PATH, { ...world.db.read(RUN_PATH), glossary: glossaryDoc() });
-    const before = everything();
     const doc = glossaryDoc();
     const page = { lead: doc.lead, columns: doc.columns, terms: doc.terms, after: [p(run("Typed by the lead."))] };
     const answer = await save("tess", { mark: guidePageMark(M.readRunGlossary(world.db.read(RUN_PATH))), page }, { doc: "glossary" });
-    assert.deepEqual([answer.status, answer.body], [403, { error: PAGE_SAVE_WORDS.glossaryByAdmin }]);
-    const early = await save("tess", "not even JSON", { doc: "glossary" });
-    assert.deepEqual([early.status, early.body.error], [403, PAGE_SAVE_WORDS.glossaryByAdmin], "before the body is read");
-    assert.equal(everything(), before);
-    // Start here stays the lead's.
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.deepEqual(M.readRunGlossary(world.db.read(RUN_PATH)).after, [p(run("Typed by the lead."))]);
+    assert.equal(world.db.read(RUN_PATH).glossary.changedByUid, "tess");
     assert.equal((await save("tess", { mark: markNow(), page: typed() })).status, 200);
   });
 });
@@ -344,8 +341,10 @@ describe("3. the page: only an admin and the intake's lead, drawn as the member'
     assert.equal((await open("claudia", { runId: RUN.agi, page: "start-here" })).to, "/learn");
   });
 
-  test("the Glossary, and a name that is no page, go back to the intake's Weeks tab", async () => {
-    for (const page of ["glossary", "handbook"]) assert.equal((await open("tess", { runId: SPRING, page })).to, weeksPath(TERM, INTAKE), page);
+  // CHANGED ON PURPOSE: the Glossary went back to the Weeks tab until it had a form here; it has one now.
+  test("a name that is no page goes back to the intake's Weeks tab; the Glossary draws its own form", async () => {
+    assert.equal((await open("tess", { runId: SPRING, page: "handbook" })).to, weeksPath(TERM, INTAKE));
+    assert.equal((await open("tess", { runId: SPRING, page: "glossary" })).to, null);
   });
 
   for (const who of ["tess", "zach"]) {
@@ -396,7 +395,8 @@ describe("3. the page: only an admin and the intake's lead, drawn as the member'
 describe("4. the Course pages card, under the weeks on an intake's Weeks tab", () => {
   const TAB = { roundId: TERM, programmeId: INTAKE };
 
-  test("the intake's lead: Start here with its line and Edit, the Glossary an admin's for now, and nothing of the facilitators' or the loaders", async () => {
+  // CHANGED ON PURPOSE: the Glossary's row said an admin loads it; it has Edit into its form now, for the lead too.
+  test("the intake's lead: Start here and the Glossary, each with its line and Edit, and nothing of the facilitators' or the loaders", async () => {
     const page = await draw("tess", TabPage, TAB);
     assert.equal(page.to, null);
     for (const said of [
@@ -404,7 +404,7 @@ describe("4. the Course pages card, under the weeks on an intake's Weeks tab", (
       COURSE_PAGES_WORDS.belongTo("Spring 2027"),
       COURSE_PAGES_WORDS.forParticipants,
       `Start here ${COURSE_PAGES_WORDS.written} ${COURSE_PAGES_WORDS.edit}`,
-      `Glossary ${COURSE_PAGES_WORDS.notWritten} ${COURSE_PAGES_WORDS.glossaryByAdmin}`,
+      `Glossary ${COURSE_PAGES_WORDS.notWritten} ${COURSE_PAGES_WORDS.edit}`,
     ]) {
       assert.ok(page.text.includes(said), `missing ${JSON.stringify(said)}\n${page.text.slice(0, 600)}`);
     }
@@ -412,6 +412,7 @@ describe("4. the Course pages card, under the weeks on an intake's Weeks tab", (
       assert.ok(!page.text.includes(absent), absent);
     }
     assert.match(page.html, new RegExp(`<a[^>]*href="${editCoursePagePath(SPRING, "start-here").replace(/[/.]/g, "\\$&")}"[^>]*aria-label="Edit Start here"`));
+    assert.match(page.html, new RegExp(`<a[^>]*href="${editCoursePagePath(SPRING, "glossary").replace(/[/.]/g, "\\$&")}"[^>]*aria-label="Edit Glossary"`));
   });
 
   test("after a Save from the editor, the line says when and by whom, by the names rule for the reader", async () => {
@@ -431,12 +432,12 @@ describe("4. the Course pages card, under the weeks on an intake's Weeks tab", (
     assert.match(page.text, /Start here Changed \w{3} \d{1,2} \w{3} by somebody Edit/);
   });
 
-  test("an admin: the same, with the Glossary's loader, the facilitators' two and Start here's Markdown loader folded", async () => {
+  // CHANGED ON PURPOSE: the Glossary's row had the loader's Load for an admin; it has Edit now, its loader folded with Start here's.
+  test("an admin: the same, with the facilitators' two and both pages' Markdown loaders folded", async () => {
     const page = await draw("zach", TabPage, TAB);
-    for (const said of [COURSE_PAGES_WORDS.title, `Start here ${COURSE_PAGES_WORDS.written} ${COURSE_PAGES_WORDS.edit}`, `Glossary ${COURSE_PAGES_WORDS.notWritten} Load`, COURSE_PAGES_WORDS.forFacilitators, "Handbook", "Printables", COURSE_PAGES_WORDS.loadFromMarkdown]) {
+    for (const said of [COURSE_PAGES_WORDS.title, `Start here ${COURSE_PAGES_WORDS.written} ${COURSE_PAGES_WORDS.edit}`, `Glossary ${COURSE_PAGES_WORDS.notWritten} ${COURSE_PAGES_WORDS.edit}`, COURSE_PAGES_WORDS.forFacilitators, "Handbook", "Printables", COURSE_PAGES_WORDS.loadFromMarkdown]) {
       assert.ok(page.text.includes(said), `missing ${JSON.stringify(said)}\n${page.text.slice(0, 800)}`);
     }
-    assert.ok(!page.text.includes(COURSE_PAGES_WORDS.glossaryByAdmin));
   });
 
   test("a combined form's course keeps today's card, for its admin and its lead", async () => {
@@ -500,7 +501,8 @@ describe("6. the pieces the page's browser half is made of", () => {
       [[200, { saved: true }], { kind: "refused", problem: EDITOR_WORDS.failed, problems: [] }],
       [[401, { error: "Not signed in" }], { kind: "refused", problem: EDITOR_WORDS.signedOut, problems: [] }],
       [[403, { error: "Forbidden" }], { kind: "refused", problem: COURSE_PAGE_WORDS.notAllowed("Start here"), problems: [] }],
-      [[403, { error: PAGE_SAVE_WORDS.glossaryByAdmin }], { kind: "refused", problem: PAGE_SAVE_WORDS.glossaryByAdmin, problems: [] }],
+      // CHANGED ON PURPOSE: this row passed the Glossary's own 403 through; that refusal is gone, so a 403 in a route's own words is made up.
+      [[403, { error: "Not saved: a made-up refusal in a route's own words." }], { kind: "refused", problem: "Not saved: a made-up refusal in a route's own words.", problems: [] }],
       [[409, { error: "Nothing was saved: a made-up refusal." }], { kind: "refused", problem: "Nothing was saved: a made-up refusal.", problems: [] }],
       [[400, { error: "The first.", problems: ["The first.", "The second.", 3] }], { kind: "refused", problem: "The first.", problems: ["The second."] }],
       [[500, "not an object"], { kind: "refused", problem: EDITOR_WORDS.failed, problems: [] }],

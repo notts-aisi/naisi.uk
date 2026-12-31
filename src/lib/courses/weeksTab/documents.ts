@@ -39,10 +39,9 @@ import type { CourseDocumentKey as GuideDocumentKey } from "@/lib/courses/facili
  * names rule for the reader, "somebody" for an account that is gone;
  * "Written" for a page stored before, as a load from Markdown stores one;
  * "Not written yet"),
- * Start here with Edit into the editor. The Glossary keeps today's loader, an
- * admin's; the lead is told an admin loads it. The facilitators' two stay an
- * admin's, as `rows`. A course of a combined form keeps the card above,
- * unchanged.
+ * each with Edit into the editor (an admin keeps both Markdown loaders,
+ * folded under the card). The facilitators' two stay an admin's, as `rows`.
+ * A course of a combined form keeps the card above, unchanged.
  */
 
 export type CourseDocumentKey = "start-here" | "glossary" | "handbook" | "printables";
@@ -66,8 +65,8 @@ export type CoursePageRow = {
   name: string;
   /** "Changed Thu 7 Jan by Robin Vale", "Written", "Not written yet". */
   line: string;
-  /** Into the editor: Start here's own page; none for the Glossary, which is loaded on this tab for now. */
-  editHref: string | null;
+  /** Into the editor: the page's own, Start here's or the Glossary's. */
+  editHref: string;
 };
 
 export type CourseDocuments = {
@@ -110,7 +109,7 @@ async function coursePagesOf(db: Firestore, runId: string, raw: Record<string, u
     term: label,
     participants: [
       { key: "start-here", name: COURSE_PAGES_WORDS.startHere, line: await pageLine(db, raw, "start-here", startHere, viewer), editHref: editCoursePagePath(runId, "start-here") },
-      { key: "glossary", name: COURSE_PAGES_WORDS.glossary, line: await pageLine(db, raw, "glossary", glossary, viewer), editHref: null },
+      { key: "glossary", name: COURSE_PAGES_WORDS.glossary, line: await pageLine(db, raw, "glossary", glossary, viewer), editHref: editCoursePagePath(runId, "glossary") },
     ],
   };
 }

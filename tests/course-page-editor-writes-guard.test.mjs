@@ -291,9 +291,10 @@ describe("the frame asks before the page is left, and the tree asks its gate", (
 
   test("the tree's layout and its page each ask the course page's gate first", () => {
     assert.match(read(`${TREE}/layout.tsx`), /await requireCoursePageEditor\(runId, page\);/);
-    assert.match(read(`${TREE}/page.tsx`), /const data = await openStartHereEditor\(runId, page\);/);
+    // CHANGED ON PURPOSE: the page opened Start here alone (`openStartHereEditor`); it opens Start here or the Glossary now, through one gate.
+    assert.match(read(`${TREE}/page.tsx`), /const opened = await openCoursePageEditor\(runId, page\);/);
     const open = read("src/features/courses/weekEditor/coursePage/open.ts");
     assert.match(open, /if \(actor\.role !== "admin" && \(await intakeLedBy\(db, actor, runId\)\) === null\) redirect\("\/learn"\);/);
-    assert.match(open, /export async function openStartHereEditor[\s\S]*?const \{ db \} = await requireCoursePageEditor\(runId, page\);/);
+    assert.match(open, /export async function openCoursePageEditor[\s\S]*?const \{ db \} = await requireCoursePageEditor\(runId, page\);/);
   });
 });

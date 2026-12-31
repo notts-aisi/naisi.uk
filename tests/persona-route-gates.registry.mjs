@@ -4031,12 +4031,12 @@ export const ROUTES = {
       expect: signedIn(403),
       why:
         "View-as is refused first, then the session, then the gate: saving a course's Start here or Glossary from the editor is for admins and the lead of the intake that names the run " +
-        "(the lead saves Start here; the Glossary, until it has a form of its own, an admin alone, the lead refused 403 in its own words after the page name), " +
+        "(the lead saves both, each from its own form in the editor; the refusal of the lead's Glossary is lifted, and no cell moves, since every persona but the admin is refused by the gate first here), " +
         "decided before the body or anything of the run is read (only the terms, for whether the caller leads that intake): every other session is forbidden. " +
         "The admin is then asked, on the terms alone, whether an intake of a per-course term names the run, and a run that is not there is named by none, " +
         "so it is refused with the gate's own 403 before the page name or the body is read. It writes nothing for anybody here. " +
         "No persona gets a 2xx in either pass (the world's run is a combined form's, refused before the body), so it carries no fields list: " +
-        "its answer on an intake's course, saved and mark and nothing else, is held by tests/course-page-editor.test.mjs.",
+        "its answer on an intake's course, saved and mark and nothing else, is held by tests/course-page-editor.test.mjs and tests/course-glossary-editor.test.mjs.",
     },
   },
   "/api/courses/runs/[runId]/fill-in-boxes": {
@@ -7241,7 +7241,7 @@ export const PAGES = {
   "/(app)/edit/[runId]/pages/[page]": {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:
-      "A course page in the editor (Start here): its layout and its page each ask requireCoursePageEditor (an admin, or the " +
+      "A course page in the editor (Start here or the Glossary): its layout and its page each ask requireCoursePageEditor (an admin, or the " +
       "lead of the intake that names the run, intakeLedBy) and send everybody else to /learn; a run that is not there is named " +
       "by no intake and no form, so an admin, admitted, is sent to /learn too. Opening it writes nothing.",
   },

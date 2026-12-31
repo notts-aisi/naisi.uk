@@ -236,11 +236,13 @@ const GATES = {
     proof: { first: "getSessionUser", refuses: ["!actor", "markerIsLive(await getImpersonator(), actor.uid)", "!db", 'actor.role !== "admin" && (await intakeLedBy(db, actor, runId)) === null'] },
     why: "the editor's course pages' tree's gate, which its layout calls",
   },
-  openStartHereEditor: {
+  openCoursePageEditor: {
     from: "@/features/courses/weekEditor/coursePage/open",
-    proves: "requireCoursePageEditor, then the run an intake names and its Start here, forwarding a run no intake names, and any page but Start here, to where it is changed today",
-    proof: { first: "requireCoursePageEditor", refuses: ["!intake", 'page !== "start-here"', "!raw || raw.destroying === true"] },
-    why: "the editor's course page asks the tree's gate again, then reads the run's Start here",
+    proves:
+      "requireCoursePageEditor, then the run an intake names and the page its address names (Start here or the Glossary), " +
+      "forwarding a run no intake names, and any other page name, to where it is changed today",
+    proof: { first: "requireCoursePageEditor", refuses: ["!intake", "!isGuideDocName(page)", "!raw || raw.destroying === true"] },
+    why: "the editor's course page (Start here or the Glossary) asks the tree's gate again, then reads the run's page",
   },
 };
 
@@ -320,7 +322,7 @@ const IMPLIES = {
   requireCoursePageEditor: {
     [APPROVED]: "an admin, or a lead held to the lead's bar (admin or SU-recognised committee), neither of which is pending or rejected",
   },
-  openStartHereEditor: {
+  openCoursePageEditor: {
     [APPROVED]: "it awaits requireCoursePageEditor first: an admin or a lead held to the lead's bar, neither pending nor rejected",
     requireCoursePageEditor: "it awaits requireCoursePageEditor first and refuses everybody that refuses",
   },
