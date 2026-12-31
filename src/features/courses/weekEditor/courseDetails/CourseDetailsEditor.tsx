@@ -135,8 +135,8 @@ export default function CourseDetailsEditor({ data }: { data: CourseDetailsEdito
 
   return (
     <PageFrame
-      // The top bar names the course as stored now: after an admin's rename, the new name.
-      data={{ ...data, courseName: stored.title || data.courseName }}
+      // The top bar names and draws the course as stored now: after a Save, its new name and crest.
+      data={{ ...data, courseName: stored.title || data.courseName, shownCrest: crestForCourse(stored) }}
       pageName={W.pageName}
       crumb={COURSE_OWN_PAGES_WORDS.title}
       unsaved={unsaved}

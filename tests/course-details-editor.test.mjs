@@ -527,16 +527,19 @@ describe("3. the page: only an admin and the lead of an intake of the course, in
     assert.equal(everything(), before);
   });
 
-  test("the top bar names the course as the page holds it stored, so after a rename it shows the new name", async () => {
+  test("the top bar names and draws the course as the page holds it stored, so after a Save it shows the new name and crest", async () => {
     const page = await open("zach");
     const { data } = page.element.props;
-    // The page's stored details are what a Save replaces; the opened name is the frame's until then.
-    const renamed = cloneElement(page.element, {
-      data: { ...data, courseName: "A made-up name as opened", stored: { ...data.stored, title: "A made-up name as saved" } },
-    });
-    const text = renderToStaticMarkup(renamed);
+    // The page's stored details are what a Save replaces; the opened name and crest are the frame's until then.
+    const drawn = (opened, stored) => renderToStaticMarkup(cloneElement(page.element, { data: { ...data, ...opened, stored: { ...data.stored, ...stored } } }));
+    const text = drawn({ courseName: "A made-up name as opened" }, { title: "A made-up name as saved" });
     assert.ok(text.includes(`A made-up name as saved · ${data.termLabel}`), "the stored name in the top bar");
     assert.ok(!text.includes("A made-up name as opened"), "not the name the page was opened with");
+    // The top bar is everything before the course's name there; the crest picker's own mark comes after it.
+    const topBar = (html) => html.slice(0, html.indexOf(` · ${data.termLabel}`));
+    const savedCrest = topBar(drawn({ shownCrest: null }, { crest: "alignment" }));
+    assert.equal(savedCrest, topBar(drawn({ shownCrest: "alignment" }, { crest: "alignment" })), "the stored crest in the top bar");
+    assert.notEqual(savedCrest, topBar(drawn({ shownCrest: null }, { crest: null })), "not the crest the page was opened with");
   });
 
   test("an admin: the name as a field, with its hint", async () => {
