@@ -397,7 +397,7 @@ describe("3. the check-in card is offered on the intake's register, as Autumn's 
   for (const presser of ["fern", "zach"]) {
     test(`a seat asked to accept its group and not yet accepted, marked there by an admin: not counted on the card and not emailed by ${presser === "fern" ? "the facilitator's" : "an admin's"} press`, async () => {
       start();
-      world.db.poke(`courseEnrolments/${SPRING}__gwen`, { groupReplyBy: "2027-02-15" });
+      world.db.poke(`courseEnrolments/${SPRING}__gwen`, { groupReplyBy: "2027-02-18" });
       at(DURING_TUESDAY);
       const marked = await ask("zach", R.register.POST, { groupId: TUESDAYS }, {
         body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "present" }] },
