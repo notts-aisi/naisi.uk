@@ -9,7 +9,7 @@ import { isId } from "@/lib/applications/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
-import { joinedWeekFor } from "@/lib/courses/groupResolve";
+import { firstWeekFor } from "@/lib/courses/joinedWeekOnIntake";
 import { asUidList } from "@/lib/firestore/events";
 import { courseApplicationId, normalizeCourseApplication, rowIsServedTo } from "@/lib/firestore/courseApplications";
 import { GROUP_FIELD_LIMITS, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
@@ -263,11 +263,14 @@ export async function POST(
         accepted: row !== null && row.uid === uid && row.status === "accepted",
       });
     }
+    // A seat this makes starts as the board's first placement's would: on a run an intake names, the first week
+    // whose session in the group had not started now (`firstWeekFor`, the intake read above).
+    const firstWeek = await firstWeekFor(normalizeCourseRun(runSnap.id, run), stored, new Date(), async () => intake !== null);
     const places = placementsFor({
       group: stored,
       added,
       seats,
-      joinedWeekNumber: joinedWeekFor(normalizeCourseRun(runSnap.id, run), stored),
+      joinedWeekNumber: firstWeek,
       // On a run an intake names a group's places are no wall (see the note at the top).
       placesNoWall: intake !== null,
     });

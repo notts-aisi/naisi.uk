@@ -157,8 +157,6 @@ const READERS = new Map([
     { kind: CALENDAR, why: "My work's weekly card: made only for a week written before blocks, due at the end of the calendar's slot; it orders nothing by This week" },
   ],
   ["app/api/courses/runs/[runId]/enrol/route.ts", { kind: CALENDAR, why: "the week a seat taken by its owner is stored as joining at (`joinedWeekFor`), by the group's calendar" }],
-  ["app/api/courses/groups/[groupId]/facilitators/route.ts", { kind: CALENDAR, why: "the week a facilitator's seat is stored as joining at (`joinedWeekFor`), by the group's calendar" }],
-  ["lib/courses/facilitatorAsks/answer.ts", { kind: CALENDAR, why: "the week a seat made by a facilitator's answered ask is stored as joining at (`joinedWeekFor`)" }],
   ["lib/courses/firstPlacement.ts", { kind: CALENDAR, why: "the week a first placement is stored as joining at (`joinedWeekFor`)" }],
   ["lib/courses/joinedWeek.ts", { kind: CALENDAR, why: "staff correcting the week a seat joined at: the latest week the group's calendar has reached (`joinedWeekFor`)" }],
   ["app/(app)/learn/pairs/[groupId]/page.tsx", { kind: CALENDAR, why: "reads only the group's resolved dates, to list its sessions; it decides no week" }],
@@ -171,6 +169,8 @@ const READERS = new Map([
   ["lib/courses/coursework/gridLoad.ts", { kind: CALENDAR, why: "an intake's Coursework grid: how far each group's calendar has reached, for staff reading everybody's work, as the combined form's tab reads it" }],
   // ADDED (a seat's first week on an intake's course). The allocate route came off this list with it: the week a seat
   // the board places is stored as joining at is worked out here now, and the route makes no calendar call of its own.
+  // CHANGED ON PURPOSE, later: the facilitators route and an answered ask to facilitate came off it too, for the same
+  // reason: the seat of a facilitator who holds a place starts at `firstWeekFor`, worked out here.
   ["lib/courses/joinedWeekOnIntake.ts", { kind: CALENDAR, why: "the week a seat is stored as joining at, the register's floor: the calendar of the group it joins (`joinedWeekFor`), or on an intake's course the first week whose session had not started" }],
 ]);
 

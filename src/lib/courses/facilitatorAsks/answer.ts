@@ -5,7 +5,8 @@ import { applicationRef, loadForm } from "@/lib/applications/repo";
 import { normaliseApplication } from "@/lib/applications/normalise";
 import { standingOf } from "@/lib/applications/status/standing";
 import { type AppointmentRecord, placementsFor, type Placing, enrolmentRefsFor, onlineWordsGoWithPlacingIn, seatFor, writeFacilitatorChange } from "@/lib/courses/groupFacilitators";
-import { joinedWeekFor } from "@/lib/courses/groupResolve";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
+import { firstWeekFor } from "@/lib/courses/joinedWeekOnIntake";
 import type { SessionUser } from "@/lib/firebase/session";
 import { courseApplicationId, normalizeCourseApplication } from "@/lib/firestore/courseApplications";
 import { GROUP_FIELD_LIMITS, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
@@ -153,11 +154,16 @@ export async function answerAsk(
     if (!already && current.length >= GROUP_FIELD_LIMITS.maxFacilitators) return refuse(409, TOO_MANY_FACILITATORS);
     let placing: ReadonlyMap<string, Placing> = new Map();
     if (!already) {
+      // A seat this makes starts as the board's first placement's would: on a run an intake names, the first week
+      // whose session in the group had not started now (`firstWeekFor`). The intake is read only for a seat this
+      // makes, and only when that week differs from the group's calendar's.
+      const makesSeat = seat.kind === "place" && seat.row === "create";
+      const firstWeek = await firstWeekFor(normalizeCourseRun(runSnap.id, runSnap.data() ?? {}), group, now, async () => makesSeat && (await runNamedByIntake(db, ask.runId)));
       const places = placementsFor({
         group,
         added: [actor.uid],
         seats: new Map([[actor.uid, { row, accepted }]]),
-        joinedWeekNumber: joinedWeekFor(normalizeCourseRun(runSnap.id, runSnap.data() ?? {}), group, now),
+        joinedWeekNumber: firstWeek,
       });
       if (!places.ok) return refuse(409, cantPlaceYouWords(groupName));
       placing = places.placing;

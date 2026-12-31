@@ -1452,9 +1452,11 @@ const FIRST_WEEK_WRITERS = {
   "lib/courses/toldWeek.ts": { kind: "intake", why: "Send groups' first telling of a seat on an intake's course starts it at joinedWeekOnIntake of the telling, when that is later" },
   "lib/courses/firstPlacement.ts": { kind: "the-placement-writer", why: "the one writer of a first placement writes the first week its caller hands in, and the group's calendar week when it is handed none" },
   "app/api/courses/runs/[runId]/enrol/route.ts": { kind: "open-run", why: "a seat somebody takes for themselves from a session picker, which no intake's course offers: the group's calendar week, as before" },
-  "app/api/courses/groups/[groupId]/facilitators/route.ts": { kind: "facilitator-seat", why: "a facilitator who holds a place is given their seat in the group they facilitate on that group's calendar week, as before: a facilitator's seat is not a participant's line" },
-  "lib/courses/facilitatorAsks/answer.ts": { kind: "facilitator-seat", why: "a yes to an ask to facilitate gives a fellow their seat in that group on its calendar week, as before: a facilitator's seat is not a participant's line" },
-  "lib/courses/groupFacilitators.ts": { kind: "facilitator-seat", why: "writes the seat of a facilitator who holds a place with the week its caller worked out, and a facilitator's own row from week 1, which scopes nothing" },
+  // CHANGED ON PURPOSE: a facilitator who holds a place has a learner's seat, counted on the group's registers, so the
+  // two that give one its seat ask the intake's rule, as the board does for the same person reached the other way round.
+  "app/api/courses/groups/[groupId]/facilitators/route.ts": { kind: "intake", why: "a facilitator who holds a place, given their seat in the group they facilitate, starts at firstWeekFor: the intake's first week on a run an intake names (the intake read once for the route), the group's calendar on any other" },
+  "lib/courses/facilitatorAsks/answer.ts": { kind: "intake", why: "a yes to an ask to facilitate that gives a fellow their seat in that group starts it at firstWeekFor: the intake's first week on a run an intake names, read only for a seat it makes, the group's calendar on any other" },
+  "lib/courses/groupFacilitators.ts": { kind: "facilitator-seat", why: "writes the seat of a facilitator who holds a place with the week its caller worked out (the intake's rule, by both callers), and a facilitator's own row from week 1, which scopes nothing" },
   "lib/courses/joinedWeek.ts": { kind: "admin", why: "an admin's In the group since week N: any week the group's calendar has reached, whatever a placer wrote" },
   "lib/courses/seeItAs/payload.ts": { kind: "not-a-seat", why: "a seat drawn for seeing a page as somebody else, from week 1, never stored" },
 };

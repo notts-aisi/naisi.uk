@@ -1747,3 +1747,66 @@ describe("14b. a told seat the board places in a group that met this week starts
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 14c. A facilitator who holds a place, given their seat after a session of
+// that week met
+// ---------------------------------------------------------------------------
+
+const askAnswerRoute = await courseRoute("facilitator-asks", "[askId]", "answer");
+
+describe("14c. a facilitator who holds a place, given their seat in the group they facilitate after its session met, starts at the next week", () => {
+  /** Tue 16 Feb 2027, noon: Group Mon's week 1 session met last night; Group Wed's is tomorrow. */
+  const TUESDAY = new Date("2027-02-16T12:00:00Z");
+  const remy = () => world.db.read(`courseEnrolments/${SPRING}__remy`);
+  /** Remy holds a place and sits in no group; the clock at Tuesday of week 1. */
+  function atTuesday(seeded = seed()) {
+    reset(seeded, { now: () => new Date() });
+    mock.timers.setTime(TUESDAY.getTime());
+  }
+
+  test("made a facilitator of the group on the Facilitators view: week 2 in a group that met this week, week 1 in one still to meet", async () => {
+    for (const [groupId, uids, week] of [[G.mon, ["claudia", "remy"], 2], [G.wed, ["claudia", "remy"], 1]]) {
+      try {
+        atTuesday();
+        const appointed = await call("tess", R.facilitators.POST, { groupId }, { body: { uids, warningsSeen: ["size"] }, course: true });
+        assert.equal(appointed.status, 200, JSON.stringify(appointed.body));
+        assert.deepEqual([remy().groupId, remy().role, remy().joinedWeekNumber], [groupId, "learner", week], groupId);
+      } finally {
+        mock.timers.setTime(NOW.getTime());
+      }
+    }
+  });
+
+  test("a yes to an ask to facilitate the group that met this week: week 2", async () => {
+    try {
+      const seeded = seed();
+      seeded["courseFacilitating/ask-for-remy"] = {
+        kind: "ask",
+        runId: SPRING,
+        roundId: TERM,
+        programmeId: INTAKE,
+        groupId: G.mon,
+        uid: "remy",
+        seat: "second-seat",
+        askedByUid: "tess",
+        askedAt: new Date("2027-02-10T10:00:00Z"),
+        replyBy: { dateKey: "2027-02-19", time: "17:00" },
+        answer: null,
+        answeredAt: null,
+        delivery: "sent",
+        email: { subject: "A question of our own", greeting: "Hello,", paragraphs: ["A line of our own."], button: { label: "Answer", href: "/courses" }, signOff: { name: "Tess", role: "Lead" } },
+        toName: PEOPLE.remy,
+        firstName: "Remy",
+        leadName: "Tess",
+      };
+      atTuesday(seeded);
+      const said = await call("remy", askAnswerRoute.POST, { askId: "ask-for-remy" }, { body: { answer: "yes" }, course: true });
+      assert.equal(said.status, 200, JSON.stringify(said.body));
+      assert.ok(world.db.read(`courseGroups/${G.mon}`).facilitatorUids.includes("remy"));
+      assert.deepEqual([remy().groupId, remy().role, remy().joinedWeekNumber], [G.mon, "learner", 2]);
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+});
