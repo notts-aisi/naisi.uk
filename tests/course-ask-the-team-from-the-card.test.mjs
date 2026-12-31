@@ -424,6 +424,28 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     assert.ok(!page.text.includes("An admin"));
   });
 
+  test("an admin with no name on their account who replies is signed as before, on a message with a course and on one without", async () => {
+    const ada = read("users/ada");
+    world.db.seed("users/ada", { ...ada, displayName: "", profile: { ...(ada.profile ?? {}), preferredName: "" } });
+    const fromCard = await sent();
+    const plain = await sent("chloe", { topic: "site", words: "The reading list on week 2 is empty." });
+    assert.equal(read(`courseRequests/${fromCard}`).aboutRunId, CARD);
+    assert.equal("aboutRunId" in read(`courseRequests/${plain}`), false);
+    assert.equal((await reply("ada", fromCard, "Either estuary is fine.")).status, 200);
+    assert.equal((await reply("ada", plain, "Fixed now.")).status, 200);
+    const toChloe = mailTo("chloe");
+    assert.equal(toChloe.length, 2);
+    for (const [message, text] of [[toChloe[0], "Either estuary is fine."], [toChloe[1], "Fixed now."]]) {
+      const all = JSON.stringify(message);
+      assert.match(all, /An admin replied to the message you sent the team today\./);
+      assert.ok(all.includes(`An admin says: “${text}”`), all);
+      assert.doesNotMatch(all, /The team replied|The team says/, "a nameless admin's reply is signed as a lead's");
+    }
+    // The person's own list signs any nameless replier "The team", as it always has.
+    const page = await w.draw(askPage, "chloe", {}, {});
+    assert.match(page.text, /The team replied Tue 17 Nov: “Fixed now\.”/);
+  });
+
   test("who is told is unchanged: the admins who switched it on, in the same words; never the lead", async () => {
     world.db.poke("users/zach", { requestEmails: { team: true } });
     // Even a lead whose account carries the switch by hand is not emailed: the email is an admin's.
@@ -765,9 +787,13 @@ describe("6. the words, exactly", () => {
     );
     assert.equal(words.askTheTeamAboutHref("a run/with odd bits"), "/ask-the-team?course=a%20run%2Fwith%20odd%20bits");
     // A replier with no name is signed as the person's list signs them, in the email as on the list.
-    const nameless = words.replyEmailWords({ replierFirstName: " ", reply: "Done.", askedAt: NOW, now: NOW });
+    const nameless = words.replyEmailWords({ replierFirstName: " ", byAdmin: false, reply: "Done.", askedAt: NOW, now: NOW });
     assert.deepEqual(nameless.before, ["The team replied to the message you sent the team today."]);
     assert.equal(nameless.quote, "The team says: “Done.”");
+    // An admin with no name is signed exactly as before.
+    const namelessAdmin = words.replyEmailWords({ replierFirstName: "", byAdmin: true, reply: "Done.", askedAt: NOW, now: NOW });
+    assert.deepEqual(namelessAdmin.before, ["An admin replied to the message you sent the team today."]);
+    assert.equal(namelessAdmin.quote, "An admin says: “Done.”");
     assert.match(words.ownRepliedWords("", NOW, "Done."), /^The team replied /);
     const built = [
       words.goesToWords({ leadFirstNames: ["Ines"], courseName: "C" }),

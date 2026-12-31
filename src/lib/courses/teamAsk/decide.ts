@@ -160,7 +160,8 @@ export async function replyToTeamMessage(db: Firestore, actor: SessionUser, requ
       actorUid: actor.uid,
       requestId: found.value.id,
       // The same words for an access ask as for any message: nothing in the email says access needs.
-      words: replyEmailWords({ replierFirstName: replier.firstName, reply, askedAt: found.value.askedAt, now }),
+      // A nameless admin is signed as always; a nameless lead, who is not an admin, as the person's list signs them.
+      words: replyEmailWords({ replierFirstName: replier.firstName, byAdmin: actor.role === "admin", reply, askedAt: found.value.askedAt, now }),
     });
   }
   return { ok: true, value: { status: closesOnReply ? "replied" : "waiting", emailed: { person: emailed } } };

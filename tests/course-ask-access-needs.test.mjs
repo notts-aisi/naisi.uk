@@ -511,7 +511,7 @@ describe("4. Take it and the reply, as for a message", () => {
   });
 
   test("the reply email on the day it was sent: a message's own words", () => {
-    const sent = words.replyEmailWords({ replierFirstName: "Zach", reply: "Done.", askedAt: NOW, now: NOW });
+    const sent = words.replyEmailWords({ replierFirstName: "Zach", byAdmin: true, reply: "Done.", askedAt: NOW, now: NOW });
     assert.equal(sent.subject, "About your message to the team");
     assert.deepEqual(sent.before, ["Zach replied to the message you sent the team today."]);
     assert.doesNotMatch(JSON.stringify(sent), /access/i);

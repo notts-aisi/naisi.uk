@@ -167,11 +167,14 @@ export function ownSentWords(askedAt: Date | null): string {
 }
 
 /**
- * Who replied, when their account holds no name: the person's list and the
- * reply email sign it the same way, true whether an admin or a course's lead
- * replied (a lead is not an admin).
+ * Who replied, when their account holds no name: the person's list always
+ * (admin or lead), and the reply email when a course's lead replied, who is
+ * not an admin.
  */
 const REPLIER_WITH_NO_NAME = "The team";
+
+/** An admin with no name on their account, as the reply email has always signed them. */
+const ADMIN_WITH_NO_NAME = "An admin";
 
 /** "Lloyd replied Sat 7 Nov: “Yes, socials are open to anyone.”" */
 export function ownRepliedWords(replierFirstName: string, at: Date | null, reply: string): string {
@@ -376,14 +379,15 @@ export function accessNeedsEmailWords(input: { askedAt: Date; now: Date }): Excu
 
 /**
  * "About your message to the team": the reply, to the person who sent it,
- * signed with the replier's first name, or as the person's list signs it
- * when their account has none ("The team"). The reply in quotes, never
- * their own message. THE SAME WORDS FOR AN ACCESS
+ * signed with the replier's first name. When their account has none, an
+ * admin is "An admin", as always, and a course's lead (`byAdmin` false) is
+ * signed as the person's list signs them, "The team", never as an admin.
+ * The reply in quotes, never their own message. THE SAME WORDS FOR AN ACCESS
  * ASK, subject and body, so nothing in the email, its preview or its plain
  * text part says "access needs".
  */
-export function replyEmailWords(input: { replierFirstName: string; reply: string; askedAt: Date | null; now: Date }): ExcusedEmailWords {
-  const replier = input.replierFirstName.trim() || REPLIER_WITH_NO_NAME;
+export function replyEmailWords(input: { replierFirstName: string; byAdmin: boolean; reply: string; askedAt: Date | null; now: Date }): ExcusedEmailWords {
+  const replier = input.replierFirstName.trim() || (input.byAdmin ? ADMIN_WITH_NO_NAME : REPLIER_WITH_NO_NAME);
   const sameDay = input.askedAt !== null && londonDayLabel(input.askedAt) === londonDayLabel(input.now);
   const sent = input.askedAt === null ? "" : sameDay ? " today" : ` on ${londonDayLabel(input.askedAt)}`;
   return {
