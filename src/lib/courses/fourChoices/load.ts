@@ -14,7 +14,7 @@ import { placesLeftInWeek } from "@/lib/courses/visit/places";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { attendanceDocId, cameBy, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
-import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import { visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { hasTheChoices, joiningOnlineOffered, readIntakeOfRun, readSessionsMode, type RunIntake } from "./intake";
@@ -301,7 +301,7 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
           until: until && until.getTime() > now.getTime() ? until.toISOString() : null,
           told: visitTold,
           // Their own press, or arranged for them by staff: the card says which.
-          theirOwn: (seat.visits ?? []).some((visit) => visit.weekNumber === week && visit.groupId === host.id && visit.arrangedByUid === user.uid),
+          theirOwn: visitInWeek(seat, week)?.groupId === host.id && visitInWeek(seat, week)?.arrangedByUid === user.uid,
         }
       : null,
     swap: (() => {

@@ -888,6 +888,7 @@ const HELPER_READERS = {
   "lib/courses/visit/save.ts": { kind: "writes", why: "the one writer of a one-week visit: the two registers of the week as written (groupForWeek, ownGroupForWeek)" },
   "lib/courses/visit/hostOff.ts": { kind: "writes", why: "a host's session called off ends the visits to it whose own session is still to come (visitInWeek, ownGroupForWeek)" },
   "lib/courses/fourChoices/swap.ts": { kind: "writes", why: "the person's own swap, a writer of a one-week visit: the two registers of the week as written (groupForWeek, ownGroupForWeek)" },
+  "lib/courses/fourChoices/load.ts": { kind: "elsewhere", why: "whether a week's visit is the person's own press or one staff arranged, for the card's words (visitInWeek's arrangedByUid); who is due where is the rule's (dueSessionOf)" },
 };
 
 describe("who is due where: one rule in one place", () => {
