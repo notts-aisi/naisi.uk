@@ -103,7 +103,7 @@ export const PEOPLE = {
   runPerrin: person("spec-run-perrin", "Perrin Ashby", "member"),
   /** In B, with C later in the week to swap into. */
   runSloane: person("spec-run-sloane", "Sloane Merrow", "member"),
-  /** In C. */
+  /** In C: goes to D's session this week instead of C's, a visitor on D's register. */
   runHollis: person("spec-run-hollis", "Hollis Venn", "member"),
   /** In D: said "joining online" for yesterday's session. */
   runFenna: person("spec-run-fenna", "Fenna Rook", "member"),

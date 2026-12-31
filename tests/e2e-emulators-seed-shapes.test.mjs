@@ -706,7 +706,7 @@ test("the running term reads as a per-course term, its one intake whole, its cou
   }
 });
 
-test("the running course's places are told and on the run's list, Ottilie's runs from the week under way, Wynn visits B this week, and each facilitator's seat is no place", () => {
+test("the running course's places are told and on the run's list, Ottilie's runs from the week under way, Wynn visits B and Hollis D this week, and each facilitator's seat is no place", () => {
   const places = new Map(learnerSeats().map(([path, raw]) => [raw.uid, placesStore.normalizeCourseEnrolment(idOf(path), raw)]));
   assert.equal(places.size, 11);
   for (const place of places.values()) {
@@ -716,6 +716,7 @@ test("the running course's places are told and on the run's list, Ottilie's runs
   }
   assert.equal(places.get(PEOPLE.runOttilie.uid).joinedWeekNumber, RUNNING.currentWeek);
   assert.deepEqual(places.get(PEOPLE.runWynn.uid).visits.map((v) => [v.weekNumber, v.groupId]), [[RUNNING.currentWeek, RUNNING.groups.b]]);
+  assert.deepEqual(places.get(PEOPLE.runHollis.uid).visits.map((v) => [v.weekNumber, v.groupId]), [[RUNNING.currentWeek, RUNNING.groups.d]]);
   const groups = runningUnder("courseGroups/").map(([path, raw]) => groupsStore.normalizeCourseGroup(idOf(path), raw));
   for (const group of groups) {
     const members = [...places.values()].filter((p) => p.groupId === group.id).length;
@@ -801,8 +802,9 @@ for (const [name, now] of Object.entries(RUNNING_CLOCKS)) {
     assert.equal(reportModel.windowStateAt(windowOfA, now), "open", "A's week 2 report is not open");
     // Ottilie's place runs from the week the site gives somebody placed when she was.
     assert.equal(calendars.joinedWeekFor(run, groupOf("a"), dates.lateJoinerAt), RUNNING.currentWeek, "a place made when Ottilie's was would not run from the week under way");
-    // Wynn's swap was made before the earlier of the two sessions, as the swap requires.
+    // Wynn's swap was made before the earlier of the two sessions, as the swap requires, and Hollis's before D's.
     assert.ok(dates.saidAt.getTime() < sessionOf("a", RUNNING.currentWeek).startsAt.getTime());
+    assert.ok(dates.saidAt.getTime() < Math.min(sessionOf("d", RUNNING.currentWeek).startsAt.getTime(), sessionOf("c", RUNNING.currentWeek).startsAt.getTime()));
     // The answers were sent after the groups went out and the weeks were ready, before week 1's first session.
     assert.ok(dates.toldAt.getTime() < dates.answersSentAt.getTime() && dates.weeksReadyAt.getTime() < dates.answersSentAt.getTime());
     assert.ok(dates.answersSentAt.getTime() < Math.min(...Object.keys(RUNNING.groups).map((k) => sessionOf(k, 1).startsAt.getTime())));

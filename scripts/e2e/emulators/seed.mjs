@@ -512,8 +512,8 @@ export function autumnDocuments(now = new Date()) {
  *   group  facilitator   meets (week 2)               people
  *   A      Tobin         yesterday, 6pm to 8pm        Rhys, Juno, Cass, Wynn, Ottilie
  *   B      Greer         tomorrow, 6pm to 8pm         Perrin, Sloane (and Wynn this week)
- *   C      Ansel         the day after, 6pm to 8pm    Hollis
- *   D      Delphine      yesterday, 2pm to 4pm        Fenna, Lowen, Bram
+ *   C      Ansel         the day after, 6pm to 8pm    Hollis (at D this week)
+ *   D      Delphine      yesterday, 2pm to 4pm        Fenna, Lowen, Bram (and Hollis this week)
  *
  * Week 1's four sessions are a week earlier, and every week 1 register is
  * finished, taken by its group's facilitator. Week 1 is therefore over for
@@ -529,7 +529,11 @@ export function autumnDocuments(now = new Date()) {
  * Cass is excused on her own word.
  *
  * D this week: Fenna said "joining online" and Lowen "can't make it",
- * the day before; the register itself is NOT taken.
+ * the day before; Hollis, of C, goes to D's session instead of C's, arranged
+ * the day before as the one-week swap stores it (the visit on the place and a
+ * line of history on each group), so D's register has a visitor's line; the
+ * register itself is NOT taken. C keeps its own room for the four choices'
+ * swap: its one person is away this week.
  *
  * WHO MAY CHANGE WHAT. A Finish cannot be undone, so each journey that
  * finishes something has a session nobody else finishes:
@@ -540,7 +544,8 @@ export function autumnDocuments(now = new Date()) {
  *   the coursework grid            nothing: it opens and closes the feedback   everything
  *   (coursework.spec.mjs)          emails' list and sends nothing
  *   the register (to come)         D's week 2 register (Delphine, Fenna, Lowen,  A's, B's and C's registers;
- *                                  Bram): its lines and its Finish             nothing of A's week 2 report
+ *                                  Bram, and Hollis visiting): its lines and   nothing of A's week 2 report
+ *                                  its Finish
  *   the four choices (to come)     Perrin's and Sloane's word for B's week 2   everything else
  *                                  session (tomorrow), and a swap into C's
  *                                  week 2 session
@@ -634,7 +639,7 @@ export function runningDates(now = new Date()) {
     answersSentAt: at(-2, "12:00"),
     /** When Ottilie was placed and told: week 2's first morning, so her place runs from week 2. */
     lateJoinerAt: londonInstant(yesterday, "09:00"),
-    /** When Juno, Cass, Wynn, Fenna and Lowen said what they would do this week: the day before. */
+    /** When Juno, Cass, Wynn, Hollis, Fenna and Lowen said what they would do this week: the day before. */
     saidAt: londonInstant(addDays(yesterday, -1), "12:00"),
     /** When Tobin wrote feedback on Rhys's week 1 answer: the morning after A's week 1 session. */
     feedbackAt: at(1, "10:00"),
@@ -659,7 +664,7 @@ const RUNNING_PLACES = {
   runOttilie: { group: "a", late: true },
   runPerrin: { group: "b" },
   runSloane: { group: "b" },
-  runHollis: { group: "c" },
+  runHollis: { group: "c", visitsThisWeek: "d" },
   runFenna: { group: "d" },
   runLowen: { group: "d" },
   runBram: { group: "d" },
@@ -929,7 +934,7 @@ export function runningDocuments(now = new Date()) {
 
   // The places: each person on the run's list as the sending of a place hands them over, then placed (the first
   // placement's seat, pointing at that row) and told their group; Ottilie placed late, from week 2; Wynn's visit to B
-  // this week, with the two lines of group history the one-week swap writes beside it.
+  // and Hollis's to D this week, each with the two lines of group history the one-week swap writes beside it.
   for (const [key, place] of Object.entries(RUNNING_PLACES)) {
     const uid = uidOf(key);
     const toldAt = place.late ? dates.lateJoinerAt : dates.toldAt;
