@@ -32,7 +32,8 @@ export const COURSE_DETAILS_WORDS = {
   /** Under Save: the staff pages read the course as it is stored, the public ones within a minute. */
   saveNote: "Saved changes show in every term of the course at once, and on its public pages within a minute.",
   name: "Name",
-  nameHint: "Shown wherever the course is named, in every term.",
+  /** Under the name, for an admin: a run and an intake each copy the name when they are made, and a rename changes neither copy. */
+  nameHint: "Shown on the course’s own pages. Each term keeps the name it was made with.",
   /** Under the name, for anybody but an admin, in place of the field. */
   nameByAdmin: "Only an admin changes the name.",
   tagline: "Tagline",
