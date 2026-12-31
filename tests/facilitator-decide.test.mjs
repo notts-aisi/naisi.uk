@@ -8,7 +8,7 @@
  * THE WORLD is Spring 2027's AGI Strategy intake (Tess leads it, Lloyd
  * reviews it; Nadia leads the term's other intake and Wilf reviews that one),
  * its run, and sent applications to facilitate it from Pia, Quinn and Orla,
- * with a draft from Bea. Zach is an admin; Claudia facilitates an Autumn
+ * with a draft from Bea. The shared world's admin persona is the admin; Claudia facilitates an Autumn
  * group; Nell is a member on nothing. Every press goes through the real
  * routes and writers; the mail door records what it is handed and sends
  * nothing. Whether somebody finished a run is the finished record's
@@ -462,12 +462,12 @@ describe("7. about them", () => {
   test("Can make: the placing board's rule over the run's groups that still meet, with and without a campus", async () => {
     fresh();
     const tue = (name, campus) => ({ name, campus, session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 90, location: "", meetingUrl: null, notes: "" } });
-    world.db.seed(`courseGroups/${GROUP_TUE}`, groupDoc({ runId: SPRING, facilitatorUids: [], ...tue("Group T", "jubilee") }));
-    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make Group T");
-    world.db.seed(`courseGroups/${GROUP_FAR}`, groupDoc({ runId: SPRING, facilitatorUids: [], ...tue("Group F", "sutton-bonington") }));
-    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make Group T", "not a campus they did not say they can get to");
+    world.db.seed(`courseGroups/${GROUP_TUE}`, groupDoc({ runId: SPRING, facilitatorUids: [], ...tue("Group W", "jubilee") }));
+    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make Group W");
+    world.db.seed(`courseGroups/${GROUP_FAR}`, groupDoc({ runId: SPRING, facilitatorUids: [], ...tue("Group Q", "sutton-bonington") }));
+    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make Group W", "not a campus they did not say they can get to");
     world.db.poke(`courseGroups/${GROUP_FAR}`, { campus: null });
-    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make Groups F and T", "a group with no campus set is placeable");
+    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make Groups Q and W", "a group with no campus set is placeable");
     world.db.poke(`courseGroups/${GROUP_TUE}`, { archived: true });
     world.db.poke(`courseGroups/${GROUP_FAR}`, { session: { weekday: 1, startTimeLocal: "18:00", durationMinutes: 90, location: "", meetingUrl: null, notes: "" } });
     assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make 0 of 1 group", "an archived group is left out, and a time they are not free");
