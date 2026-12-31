@@ -727,6 +727,48 @@ Three smaller guards hold the rest of the pipeline's configuration:
 nothing else) and `tests/dependabot-config.test.mjs` (a dependency held back
 from a major version says why and what lifts the hold).
 
+### What waits for the next privacy policy version
+
+The privacy policy is not written step by step. A change that newly stores
+something about a person, lets somebody new read it, or sends it somewhere
+adds an entry to a list kept outside this repository (what is stored, who
+reads it, how long it is kept, where it goes), and an entry to
+`tests/policy-awaiting.registry.mjs` whose id, `PL-<step>-<n>`, names it.
+Before a promotion the next version is written from that list in one pass,
+and the registry is emptied. The registry holds ids, files, collections and
+labels, never a word of what is stored.
+
+Three things hold it, in `tests/policy-awaiting.test.mjs`:
+
+- **The policy test's walks.** A file a walk of `tests/privacy-policy.test.mjs`
+  finds on none of its lists passes only when an entry holds it in `files`; a
+  file on a list and in an entry fails. Every walk goes through one helper,
+  `tests/lib/policyAwaiting.mjs`.
+- **Every collection.** `tests/lib/collectionNames.mjs` reads every Firestore
+  collection and subcollection the code under `src` names (the Admin SDK, the
+  client SDK, a document's path; through constants, imports and re-exports),
+  and each name is on exactly one list: `BASELINE_COLLECTIONS` (the tree the
+  guard starts from), an entry's `collections`, or
+  `HOLDS_NOTHING_ABOUT_A_PERSON` with why. Both ways. A call whose name is
+  decided at run time is in `UNRESOLVED_COLLECTION_SITES`, with where its
+  names come from.
+- **Nothing that waits is promoted.** A pull request into `main` fails while
+  the registry holds anything. The same file proves that the job that runs
+  the unit suite runs on such a pull request and hands the suite
+  `GITHUB_BASE_REF`, and that every id is well formed, unique and written
+  `id: "PL-…"`, that its files exist under `src`, that its labels are
+  `MUST_NAME` labels or test titles of the policy test, and that no token
+  shaped like an id in `tests`, `src` or `docs` names an id the registry
+  lacks.
+
+To add an entry: add the step's entry to the list outside the repository;
+add `{ id, files, collections, labels }` to `AWAITING` with the same id; put
+in `files` each file a policy walk now finds on no list, in `collections`
+each new collection that keeps anything about a person (one that keeps
+nothing goes in `HOLDS_NOTHING_ABOUT_A_PERSON` instead), and in `labels` the
+policy test's labels for the sentences the step meets; then run the two
+files.
+
 ### The standing review
 
 Before every promotion, a review pass is run over the API routes changed since
