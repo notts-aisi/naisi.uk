@@ -179,7 +179,9 @@ export const TEST_NOT_SENT = "Could not send the test. Try again.";
 export const decidedAndEmailed = (decision: FacilitatorDecision, first: string) =>
   decision === "facilitator" ? `Made ${first} a facilitator and emailed them.` : `Said no and emailed ${first}.`;
 export const decidedNotEmailed = (first: string) => `That’s decided, but the email to ${first} didn’t go.`;
-export const decidedMayHaveGone = (first: string) => `That’s decided. Nobody can say whether the email to ${first} went.`;
+/** Nobody can say whether the decision's email reached them: the second sentence of the answer after a send that threw, and the card's line while its stamp stands. */
+export const emailMayHaveGone = (first: string) => `Nobody can say whether the email to ${first} went.`;
+export const decidedMayHaveGone = (first: string) => `That’s decided. ${emailMayHaveGone(first)}`;
 
 // ---------------------------------------------------------------------------
 // An email that did not go, read from the record on every later read
@@ -189,6 +191,8 @@ export const decidedMayHaveGone = (first: string) => `That’s decided. Nobody c
 export const emailDidntGo = (first: string) => `The email to ${first} didn’t go.`;
 /** The same on the application's row on the Facilitators view. */
 export const EMAIL_DIDNT_GO = "Email didn’t go";
+/** On the row while nobody can say whether the email went (a send of it threw): the house's words for such a row. */
+export const EMAIL_MAY_NOT_HAVE_GONE = "Email may not have gone";
 /** The one press that sends that same email, for an admin or the intake's lead. */
 export const SEND_THE_EMAIL_AGAIN = "Send the email again";
 /** While a claim on the email stands: no press. */

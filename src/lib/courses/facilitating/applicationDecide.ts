@@ -53,7 +53,11 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  * own (`settleClaim`): `toldAt` written when it went, and the claim cleared,
  * when it is still this press's, whether the email went or not. One that did
  * not go, or may have gone, leaves `toldAt` empty and says so to the decider;
- * the page says so too on every later read (`decisionEmailState`).
+ * the page says so too on every later read (`decisionEmailState`). A mail
+ * call that THREW, its error not showing the message was never handed over,
+ * leaves a stamp (`emailThrewAt`: when, nothing else), so every later read
+ * says nobody can say whether the email went, never that it did not go; a
+ * send of it that goes clears the stamp.
  *
  * ## "Send the email again"
  *
@@ -64,7 +68,10 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  * email is being sent now."; one older than ten minutes was left by a send
  * that never finished and is taken again); then the claim taken. Then THE
  * SAME email, for the decision on the record with the note on the record, to
- * the account's address as the transaction read it, settled as the first.
+ * the account's address as the transaction read it, settled as the first. It
+ * is offered after a send nobody can vouch for too (the decider's informed
+ * choice: it may reach the person twice).
+ *
  * Two presses at once, two tabs, and a retry after a lost answer send ONE
  * email: only one transaction can take the claim.
  */
@@ -146,9 +153,10 @@ const isMine = (record: FacilitatorApplication, claim: Claim) =>
   record.sending !== null && record.sending.byUid === claim.byUid && record.sending.since.getTime() === claim.since.getTime();
 
 /**
- * After the email: `toldAt` written when it went (whoever holds the claim now, since it did go), and the claim cleared
- * when it is still this press's, whether it went or not. Tried twice; a claim that still stands after that is taken
- * again once it is older than ten minutes. Never throws.
+ * After the email: `toldAt` written when it went (whoever holds the claim now, since it did go), clearing a stamp left by
+ * an earlier send that threw; when the mail call threw, the stamp (`emailThrewAt`: when, nothing else) written, since
+ * nobody can say whether it went; and the claim cleared when it is still this press's, whatever the fate. Tried twice;
+ * a claim that still stands after that is taken again once it is older than ten minutes. Never throws.
  */
 async function settleClaim(db: Firestore, ref: DocumentReference, runId: string, uid: string, claim: Claim, fate: DecisionEmailFate): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -159,6 +167,8 @@ async function settleClaim(db: Firestore, ref: DocumentReference, runId: string,
         if (!record) return;
         const patch: Record<string, unknown> = {};
         if (fate === "went" && record.toldAt === null) patch.toldAt = new Date();
+        if (fate === "went" && record.emailThrewAt !== null) patch.emailThrewAt = null;
+        if (fate === "may-have-gone" && record.toldAt === null) patch.emailThrewAt = new Date();
         if (isMine(record, claim)) patch.sending = null;
         if (Object.keys(patch).length > 0) tx.update(ref, patch);
       });

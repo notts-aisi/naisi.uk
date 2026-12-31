@@ -89,7 +89,9 @@ import { NO_GROUP_YET, alreadyAFacilitator } from "./words";
  * For a DECIDED application whose email has not gone (`toldAt` empty), every
  * reader of the page is told so ("The email to {first} didn’t go.", and
  * "Email didn’t go" on its row), or, while a claim on it stands, "That email
- * is being sent now." (`decisionEmailState`). Only a decider is given the
+ * is being sent now.", or, while the stamp of a send that threw stands,
+ * "Nobody can say whether the email to {first} went." (and "Email may not
+ * have gone" on its row) (`decisionEmailState`). Only a decider is given the
  * press that sends it again, and never while a claim stands.
  *
  * ## Somebody who already facilitates the course
@@ -180,8 +182,10 @@ export type ApplicationRow = {
   appliedOn: string;
   state: string;
   toDecide: boolean;
-  /** Decided, and its email has not gone (no claim on it standing): "Email didn’t go" on the row. */
+  /** Decided, and its email has not gone (no claim on it standing, no send of it that threw): "Email didn’t go" on the row. */
   emailDidntGo: boolean;
+  /** Decided, and nobody can say whether its email went (a send of it threw, no claim standing): "Email may not have gone". */
+  emailMayHaveGone: boolean;
 };
 
 /**
@@ -208,6 +212,7 @@ export async function listFacilitatorApplications(
       state: each.decision ? D.DECISION_WORD[each.decision] : already ? D.ALREADY_A_FACILITATOR : D.TO_DECIDE,
       toDecide: each.decision === null && !already,
       emailDidntGo: decisionEmailState(each, now) === "not-gone",
+      emailMayHaveGone: decisionEmailState(each, now) === "unknown",
     };
   });
 }
@@ -316,7 +321,7 @@ export async function readFacilitatorApplicationForStaff(
     db.collection("courseRuns").doc(gate.runId).get(),
     db.collection("courseGroups").where("runId", "==", gate.runId).get(),
     sentApplications(db, actor, gate),
-    decides(gate.role) && ((application.decision === null && !alreadyFacilitates) || emailState === "not-gone")
+    decides(gate.role) && ((application.decision === null && !alreadyFacilitates) || emailState === "not-gone" || emailState === "unknown")
       ? facilitatorDecisionsTested(db, termId, intakeId)
       : Promise.resolve(null),
   ]);
@@ -345,12 +350,16 @@ export async function readFacilitatorApplicationForStaff(
   const named = firstWord(goByNameOf(account?.exists ? account.data() : {}) ?? "") || firstWord(nameOf(actor, account, ""));
   const first = named || D.THIS_PERSON;
   const kind = decision !== null ? D.EMAIL_OF[decision] ?? null : null;
+  // The press, for a decider.
+  const again = tested && kind ? { kind, tested: tested[kind], closed: decisionClosedWhy(gate) } : null;
   const email: FacilitatorApplicationView["email"] =
     emailState === "sending"
       ? { line: D.BEING_SENT_NOW, again: null }
-      : emailState === "not-gone"
-        ? { line: D.emailDidntGo(first), again: tested && kind ? { kind, tested: tested[kind], closed: decisionClosedWhy(gate) } : null }
-        : null;
+      : emailState === "unknown"
+        ? { line: D.emailMayHaveGone(first), again }
+        : emailState === "not-gone"
+          ? { line: D.emailDidntGo(first), again }
+          : null;
 
   return {
     ok: true,

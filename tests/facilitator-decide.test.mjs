@@ -51,6 +51,11 @@
  *     application is "Not found" whatever its account, a decided one is
  *     "decided already" whatever its account, and the account is read inside
  *     the transaction, so the address used is the one it saw.
+ * 16. A send whose mail call threw: the record keeps when (`emailThrewAt`),
+ *     and every read says nobody can say whether the email went, never that
+ *     it did not go, however long after; the press still offered to a
+ *     decider; a clean failure (held, suppressed, refused) says it did not
+ *     go; a send that goes clears either.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -111,6 +116,7 @@ const deletion = await loadTs(join("lib", "firestore", "accountDeletion.ts"));
 const decideModel = await loadTs(join("lib", "applications", "intakes", "decide", "model.ts"));
 const confirmationWords = await loadTs(join("lib", "applications", "intakes", "confirmationWords.ts"));
 const { NOTHING_TO_SEND_AGAIN } = decideModel;
+const recordModel = await loadTs(join("lib", "courses", "facilitating", "application.ts"));
 
 // ---------------------------------------------------------------------------
 // The world
@@ -984,5 +990,117 @@ describe("15. an account that holds no name reads rightly in every sentence it l
     world.db.poke("users/quinn", { displayName: "", profile: { ...read("users/quinn").profile, preferredName: "", fullName: "" } });
     assert.deepEqual((await decide("tess", "quinn", { decision: "no" })).body, { error: "This person is already a facilitator on this course." });
     assert.equal((await look("tess", "quinn")).body.application.already, "This person is already a facilitator on this course.");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 16. A send nobody can vouch for
+// ---------------------------------------------------------------------------
+
+describe("16. a send whose mail call threw is one nobody can vouch for, on every read, until a send of it goes", () => {
+  const NOTE = "We kept a copy of your answers and would be glad to read them again next time.";
+  const MINUTE = 60 * 1000;
+  const rowOf = async (uid, who = "tess") => (await readLib.listFacilitatorApplications(world.db, CAST[who], TERM, INTAKE)).find((row) => row.uid === uid);
+  const rowSays = async (uid) => {
+    const row = await rowOf(uid);
+    return { didntGo: row.emailDidntGo, mayHaveGone: row.emailMayHaveGone };
+  };
+
+  test("the words: the card's line is the second sentence the decider is told, and the row's the house's", () => {
+    assert.equal(D.emailMayHaveGone("Orla"), "Nobody can say whether the email to Orla went.");
+    assert.equal(D.decidedMayHaveGone("Orla"), `That’s decided. ${D.emailMayHaveGone("Orla")}`);
+    assert.equal(D.EMAIL_MAY_NOT_HAVE_GONE, "Email may not have gone");
+  });
+
+  test("the decision's own send throws: the record keeps when, and a fresh read says nobody can say, never that it did not go", async () => {
+    fresh();
+    world.mailFate = () => "fail";
+    const res = await decide("tess", "orla", { decision: "no", note: NOTE });
+    world.mailFate = null;
+    assert.deepEqual([res.status, res.body.emailed, res.body.said], [200, false, D.decidedMayHaveGone("Orla")]);
+    const record = read(appPath("orla"));
+    assert.deepEqual([record.toldAt, record.sending], [null, null], "not told, and the claim let go");
+    assert.ok(record.emailThrewAt instanceof Date, "when the send threw is kept");
+    for (const minutes of [0, 11, 60 * 24]) {
+      mock.timers.setTime(NOW.getTime() + minutes * MINUTE);
+      for (const who of ["tess", "zach"]) {
+        const { email } = (await look(who, "orla")).body.application;
+        assert.deepEqual(email, { line: D.emailMayHaveGone("Orla"), again: { kind: "no", tested: true, closed: null } }, `${who}, ${minutes} minutes on`);
+      }
+      const asReviewer = (await look("lloyd", "orla")).body;
+      assert.deepEqual(asReviewer.application.email, { line: D.emailMayHaveGone("Orla"), again: null }, "a reviewer reads the line and is offered no press");
+      assert.ok(!JSON.stringify(asReviewer).includes("didn’t go"), "never that it did not go");
+      assert.deepEqual(await rowSays("orla"), { didntGo: false, mayHaveGone: true }, `the row, ${minutes} minutes on`);
+    }
+  });
+
+  test("Send the email again is still offered under it; a clean failure after it keeps the stamp, a send that goes clears it", async () => {
+    fresh();
+    world.mailFate = () => "fail";
+    await decide("tess", "orla", { decision: "no", note: NOTE });
+    world.mailFate = () => "suppressed";
+    const refused = await sendAgain("tess", "orla");
+    assert.deepEqual([refused.status, refused.body.said], [200, D.decidedNotEmailed("Orla")], "what this press did");
+    assert.ok(read(appPath("orla")).emailThrewAt instanceof Date, "the earlier send may still have reached them");
+    assert.equal((await look("tess", "orla")).body.application.email.line, D.emailMayHaveGone("Orla"));
+    world.mailFate = null;
+    world.mail.length = 0;
+    const went = await sendAgain("zach", "orla");
+    assert.deepEqual([went.status, went.body.emailed, went.body.said], [200, true, D.decidedAndEmailed("no", "Orla")]);
+    assert.equal(world.mail.length, 1);
+    assert.ok((await emailText(world.mail[0])).includes(NOTE), "the same email, with the note on the record");
+    const record = read(appPath("orla"));
+    assert.ok(record.toldAt instanceof Date);
+    assert.deepEqual([record.emailThrewAt, record.sending], [null, null], "the stamp cleared by the send that went");
+    assert.equal((await look("tess", "orla")).body.application.email, null);
+    assert.deepEqual(await rowSays("orla"), { didntGo: false, mayHaveGone: false });
+  });
+
+  test("a send again that throws leaves the stamp too", async () => {
+    fresh();
+    world.mailFate = () => "held";
+    await decide("tess", "quinn", { decision: "facilitator" });
+    assert.equal(read(appPath("quinn")).emailThrewAt ?? null, null);
+    world.mailFate = () => "fail";
+    const thrown = await sendAgain("tess", "quinn");
+    assert.deepEqual([thrown.status, thrown.body.said], [200, D.decidedMayHaveGone("Quinn")]);
+    assert.ok(read(appPath("quinn")).emailThrewAt instanceof Date);
+    assert.equal((await look("tess", "quinn")).body.application.email.line, D.emailMayHaveGone("Quinn"));
+  });
+
+  test("a clean failure says it did not go, whichever way the sender says so: held, suppressed or refused; a send again that goes clears it", async () => {
+    const refusedByTheServer = Object.assign(new Error("550 mailbox unavailable"), { responseCode: 550 });
+    for (const [what, fate, error] of [["held", () => "held", null], ["suppressed", () => "suppressed", null], ["refused", null, refusedByTheServer]]) {
+      fresh();
+      world.mailFate = fate;
+      world.mailError = error;
+      try {
+        const res = await decide("tess", "pia", { decision: "no", note: NOTE });
+        assert.deepEqual([res.status, res.body.said], [200, D.decidedNotEmailed("Pia")], what);
+      } finally {
+        world.mailFate = null;
+        world.mailError = null;
+      }
+      assert.equal(read(appPath("pia")).emailThrewAt ?? null, null, `${what}: no stamp`);
+      for (const who of ["tess", "lloyd"]) assert.equal((await look(who, "pia")).body.application.email.line, D.emailDidntGo("Pia"), `${what}, ${who}`);
+      assert.deepEqual(await rowSays("pia"), { didntGo: true, mayHaveGone: false }, what);
+      world.mail.length = 0;
+      assert.equal((await sendAgain("tess", "pia")).body.emailed, true, what);
+      assert.equal((await look("tess", "pia")).body.application.email, null, `${what}: the line goes`);
+      assert.deepEqual(await rowSays("pia"), { didntGo: false, mayHaveGone: false }, what);
+    }
+  });
+
+  test("the record reads a stamp it can read and nothing else; only the decision's writer writes it", () => {
+    const model = recordModel.normaliseFacilitatorApplication;
+    const base = sentApplication("pia", 10, { decision: "no", byUid: "tess", decidedAt: NOW });
+    assert.equal(model(base).emailThrewAt, null, "absent reads as none");
+    assert.equal(model({ ...base, emailThrewAt: "yesterday" }).emailThrewAt, null, "damaged reads as none");
+    assert.deepEqual(model({ ...base, emailThrewAt: NOW }).emailThrewAt, NOW);
+    assert.equal(recordModel.decisionEmailState(model({ ...base, emailThrewAt: NOW }), NOW), "unknown");
+    assert.equal(recordModel.decisionEmailState(model({ ...base, emailThrewAt: NOW, sending: { byUid: "tess", since: NOW } }), NOW), "sending", "a send at work first");
+    assert.equal(recordModel.decisionEmailState(model({ ...base, emailThrewAt: NOW, toldAt: NOW }), NOW), "went");
+    const writers = [...walkSource(SRC)].map(repoPath).filter((file) => /\bemailThrewAt\s*=/.test(codeOf(file)));
+    assert.deepEqual(writers, ["src/lib/courses/facilitating/applicationDecide.ts"]);
   });
 });

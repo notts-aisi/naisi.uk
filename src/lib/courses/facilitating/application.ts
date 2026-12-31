@@ -39,6 +39,12 @@ import { FACILITATING_COLLECTION } from "../facilitatorAsks/model";
  *    when the email went or did not; one older than
  *    {@link SENDING_CLAIM_MS} was left by a send that never finished, and
  *    may be taken again. Written only by the decision's writer.
+ *  - `emailThrewAt`: when a send of the decision's email threw, its error not
+ *    showing the message was never handed over, so nobody can say whether it
+ *    reached the person; null or absent otherwise. Only when, nothing else. Written
+ *    by the decision's writer as that send settles, and cleared by a send of
+ *    it that went; while it stands every reader is told nobody can say
+ *    whether the email went, never that it did not go.
  *
  * It goes with the account (`uid`) and with the run (`runId`), by the steps
  * that already delete every document of the collection naming them; an
@@ -83,6 +89,8 @@ export type FacilitatorApplication = {
   message: string;
   /** The decision's email being sent: who is sending it and since when, or null. */
   sending: { byUid: string; since: Date } | null;
+  /** When a send of the decision's email threw, so nobody can say whether it went; null otherwise. */
+  emailThrewAt: Date | null;
 };
 
 /** How long a claim on a decision's email is a send still at work: one older was left by a send that never finished. */
@@ -93,14 +101,21 @@ export function sendingStands(sending: FacilitatorApplication["sending"], now: D
   return sending !== null && now.getTime() - sending.since.getTime() <= SENDING_CLAIM_MS;
 }
 
-/** What became of a decided application's email, read at `now`: it went, it is being sent, or it has not gone. */
-export type DecisionEmailState = "went" | "sending" | "not-gone";
+/**
+ * What became of a decided application's email, read at `now`: it went, it is being sent, nobody can say whether it
+ * went (a send of it threw), or it has not gone.
+ */
+export type DecisionEmailState = "went" | "sending" | "unknown" | "not-gone";
 
 /** The email's state, from the record alone; null while it is undecided. */
-export function decisionEmailState(application: Pick<FacilitatorApplication, "decision" | "toldAt" | "sending">, now: Date): DecisionEmailState | null {
+export function decisionEmailState(
+  application: Pick<FacilitatorApplication, "decision" | "toldAt" | "sending" | "emailThrewAt">,
+  now: Date,
+): DecisionEmailState | null {
   if (application.decision === null) return null;
   if (application.toldAt !== null) return "went";
-  return sendingStands(application.sending, now) ? "sending" : "not-gone";
+  if (sendingStands(application.sending, now)) return "sending";
+  return application.emailThrewAt !== null ? "unknown" : "not-gone";
 }
 
 /** The application's document id. CONSTRUCT-ONLY, NEVER PARSE: run ids already contain `__`. */
@@ -201,6 +216,7 @@ export function normaliseFacilitatorApplication(raw: unknown): FacilitatorApplic
     toldAt: asDate(data.toldAt),
     message: text(data.message),
     sending: sendingOf(data.sending),
+    emailThrewAt: asDate(data.emailThrewAt),
   };
 }
 
