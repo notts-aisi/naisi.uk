@@ -288,7 +288,7 @@ describe("2. the public page's Save: the gate first, every field but four, in pl
         sampleWeekNumber: 2,
         faq: [{ q: "A made-up question?", a: "A made-up answer." }, { q: "", a: "" }],
         journey: [
-          { label: "A made-up step", detail: "", dateKey: "2027-03-04" },
+          { label: "A made-up step", detail: "", dateKey: "2027-05-19" },
           { label: "A made-up second step", detail: "A made-up detail", dateKey: "" },
         ],
       };
@@ -303,7 +303,7 @@ describe("2. the public page's Save: the gate first, every field but four, in pl
       assert.deepEqual(now.weeklyThemes.map((theme) => theme.weekNumber), [1, 2], "the themes in week order, as the store keeps them");
       assert.deepEqual(now.faq, [{ q: "A made-up question?", a: "A made-up answer." }], "a question with no words is left out");
       assert.deepEqual(now.journey, [
-        { label: "A made-up step", detail: "", dateKey: "2027-03-04" },
+        { label: "A made-up step", detail: "", dateKey: "2027-05-19" },
         { label: "A made-up second step", detail: "A made-up detail" },
       ]);
       const raw = world.db.read(PAGE_PATH);
@@ -424,17 +424,17 @@ describe("2. the public page's Save: the gate first, every field but four, in pl
       "timelineStyle", "updatedAt", "updatedByUid", "visualSeed", "weeklyHoursText", "weeklyThemes", "whatYouLeaveWith", "whoItIsFor",
     ];
     assert.deepEqual(Object.keys(await fetchCoursePage(COURSE.agi)).sort(), keys);
-    assert.equal((await save("tess", body({ journey: [{ label: "A made-up step", detail: "", dateKey: "2027-03-04" }] }))).status, 200);
+    assert.equal((await save("tess", body({ journey: [{ label: "A made-up step", detail: "", dateKey: "2027-05-19" }] }))).status, 200);
     const read = await fetchCoursePage(COURSE.agi);
     assert.deepEqual(Object.keys(read).sort(), keys, "no key added or taken away");
-    assert.deepEqual(read.journey, [{ label: "A made-up step", detail: "", dateKey: "2027-03-04" }]);
+    assert.deepEqual(read.journey, [{ label: "A made-up step", detail: "", dateKey: "2027-05-19" }]);
   });
 
   test("the pure parts: the mark is one value whatever order a page is handed in, and a request must hold every field", () => {
     const page = storedNow();
     const shuffled = Object.fromEntries(Object.entries(P.publicPageFieldsOf(page)).reverse());
     assert.equal(P.publicPageMark(shuffled), P.publicPageMark(page));
-    assert.notEqual(P.publicPageMark({ ...page, journey: [{ label: "A made-up step", detail: "", dateKey: "2027-03-04" }] }), P.publicPageMark(page));
+    assert.notEqual(P.publicPageMark({ ...page, journey: [{ label: "A made-up step", detail: "", dateKey: "2027-05-19" }] }), P.publicPageMark(page));
     assert.deepEqual(Object.keys(P.readSentPublicPage(body()).body), [...P.PUBLIC_PAGE_FIELDS]);
     for (const field of P.PUBLIC_PAGE_FIELDS) {
       const { [field]: _left, ...rest } = body();
