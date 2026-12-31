@@ -433,8 +433,9 @@ describe("2. the intake's reviewer", () => {
         noProgramme.push(path);
         continue;
       }
-      // Their own: the Review tab and an application on it.
-      if (path === "review" || path === "review/applications/[uid]") continue;
+      // Their own: the Review tab and an application on it, and an application to facilitate the course (reviewers read
+      // every one, the owner, 26 Dec 2026; only the decision panel is not theirs).
+      if (path === "review" || path === "review/applications/[uid]" || path === "people/facilitate/[uid]") continue;
       refused.push(path);
       const hub = linksIn(entry.drawn.html).filter((href) => resolve(href));
       for (const href of hub) if (href !== `${INTAKE_PATH}/review`) elsewhere.push(`${key} -> ${href}`);
@@ -450,7 +451,7 @@ describe("2. the intake's reviewer", () => {
     assert.deepEqual([...new Set(termLinks.map((link) => `${pathOf(link.from)} -> ${link.href}`))], []);
     assert.deepEqual(elsewhere, [], "a reviewer is offered a way into the hub other than Review");
     // Every other page on the list turns them away: Home by sending them to Review, the rest with the one refusal.
-    const turnedAway = [...INTAKE_HUB_PAGES].filter((path) => !["home", "review", "review/applications/[uid]"].includes(path)).sort();
+    const turnedAway = [...INTAKE_HUB_PAGES].filter((path) => !["home", "review", "review/applications/[uid]", "people/facilitate/[uid]"].includes(path)).sort();
     assert.ok(turnedAway.includes("ready"));
     assert.deepEqual([...new Set(refused)].sort(), turnedAway);
   });

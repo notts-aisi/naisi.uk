@@ -1891,6 +1891,20 @@ const BUILT = new Map([
       from: "an intake's Sessions tab: its two views are the intake's own address (built from the intake's ids, encoded) and the tab's segment, each cell leads to that session's register, built on the server from the intake's ids, the group's id and the session's key, encoded (buildSessionsTab), and the way to the requests waiting is the Requests page narrowed to the run (requestsForRunPath, the run's id encoded), never from stored text",
     },
   ],
+  [
+    "src/features/applications/facilitate/FacilitatorApplicationScreen.tsx",
+    {
+      built: ["facilitatorApplicationPath(view.termId, view.intakeId, view.walk.nextUid)", "facilitatorsViewPath(view.termId, view.intakeId)"],
+      from: "the page one application to facilitate is read on: Next and Back to facilitators, the site's own staff pages built from the term's and the intake's ids and the next applicant's uid (encoded), never from stored text",
+    },
+  ],
+  [
+    "src/features/applications/groups/facilitators/ApplicationsToFacilitate.tsx",
+    {
+      built: ["facilitatorApplicationPath(termId, intakeId, row.uid)"],
+      from: "the list of applications to facilitate on an intake's Facilitators view: Read their application, the site's own staff page built from the term's and the intake's ids and the applicant's uid (encoded), never from stored text",
+    },
+  ],
 ]);
 
 describe("no other file under the form's folders makes an address out of stored text", () => {

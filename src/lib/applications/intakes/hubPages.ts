@@ -64,6 +64,8 @@ export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
   "settings",
   // The guided page that sets an intake up: outside the tabs, so never a tab, and reached from the home's checklist.
   "set-up",
+  // One application to facilitate the course, under People: an intake's own page, reached from the Facilitators view's list.
+  "people/facilitate/[uid]",
 ]);
 
 /**

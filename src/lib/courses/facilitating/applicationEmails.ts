@@ -35,11 +35,6 @@ export function decisionEmailFor(kind: DecisionEmailKind, values: { firstName: s
   return kind === "yes" ? facilitatorYesEmail(values) : facilitatorNoEmail(values);
 }
 
-const SEND_KIND: Record<DecisionEmailKind, "course-facilitator-application-yes" | "course-facilitator-application-no"> = {
-  yes: "course-facilitator-application-yes",
-  no: "course-facilitator-application-no",
-};
-
 /** What became of the email: it went; it did not; or nobody can say. */
 export type DecisionEmailFate = "went" | "not-sent" | "may-have-gone";
 
@@ -59,12 +54,13 @@ export async function sendFacilitatorDecisionEmail(input: {
   try {
     const email = decisionEmailFor(input.kind, { firstName: input.firstName, courseName: input.courseName, note: input.note, link });
     const react = FacilitatorDecisionEmail({ email });
+    const yes = input.kind === "yes";
     mailing = true;
     const result = await sendEmail({
       to: input.to,
       subject: email.subject,
       react,
-      kind: SEND_KIND[input.kind],
+      kind: yes ? "course-facilitator-application-yes" : "course-facilitator-application-no",
       actorUid: input.byUid,
       referenceId: input.runId,
     });
