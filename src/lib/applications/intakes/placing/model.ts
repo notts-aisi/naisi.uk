@@ -149,7 +149,15 @@ export type BoardPersonIn = {
   place?: SendPlace;
 };
 
-export type BoardFacilitatorIn = { uid: string; name: string; groupIds: readonly string[]; week: PaintedWeek; campuses: CampusAnswer };
+export type BoardFacilitatorIn = {
+  uid: string;
+  name: string;
+  groupIds: readonly string[];
+  week: PaintedWeek;
+  campuses: CampusAnswer;
+  /** Added by hand and not given their main campus and week since: shown in "Facilitator", never offered. */
+  availabilityNeeded?: true;
+};
 
 export type BoardInput = {
   roundId: string;
@@ -333,8 +341,13 @@ export type StartFacts = {
   minutes: number;
   /** The starts "From" offers: every half hour the grid covers, as "HH:MM" with its words. */
   starts: { value: string; label: string }[];
-  /** Who "Facilitator" offers: the people who facilitate one of the run's groups that still meet, by name. */
-  facilitators: { uid: string; name: string }[];
+  /**
+   * Who "Facilitator" lists: the people who facilitate one of the run's
+   * groups that still meet, and the run's facilitators with no group yet, by
+   * name. One marked `availabilityNeeded` is shown and not offered: the start
+   * would refuse them.
+   */
+  facilitators: { uid: string; name: string; availabilityNeeded?: true }[];
 };
 
 export type PlacingBoardView = {
@@ -934,7 +947,9 @@ function startFactsOf(input: BoardInput, minutes: number): StartFacts {
     lengths,
     minutes,
     starts,
-    facilitators: [...input.facilitators].sort(byName).map((each) => ({ uid: each.uid, name: each.name })),
+    facilitators: [...input.facilitators]
+      .sort(byName)
+      .map((each) => ({ uid: each.uid, name: each.name, ...(each.availabilityNeeded ? { availabilityNeeded: true as const } : {}) })),
   };
 }
 

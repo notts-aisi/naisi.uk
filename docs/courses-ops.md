@@ -4407,6 +4407,33 @@ today (`tests/facilitator-standing.test.mjs` holds both).
   register, a group's people or anything a group's facilitator has. Their own
   page for when they are free (`/applications/<term>/<course>/free`) opens to
   them while it holds, with no place needed.
+- **What they read before a group: the facilitators' side only.** While a
+  standing with the "facilitator" role holds on a live run of the course,
+  their account still approved, and no live group of the course names them
+  (`src/lib/courses/facilitating/noGroup.ts`, however the standing was made):
+  - the course's facilitator guide, every page of it, through the guide's
+    fourth door ([course-facilitator-guide.md](course-facilitator-guide.md));
+  - the menu's Facilitator guide (with no group entries; on a phone, Guide
+    alone), and the course on the short list of guides, "No group yet" under
+    it;
+  - a card on their Home for the course: while Availability needed, "Tell us
+    when you’re free and which campuses you can get to, so we can give you a
+    group." with the way to their own free page; once it is given, "We’ll
+    give you a group once we have the groups’ times, and tell you its day,
+    time and campus then."; then "Open the facilitator guide", and the run's
+    training while it is set, as the page that asks somebody to facilitate
+    says it.
+  Nothing about anybody taking part reaches them through any of it: no
+  register, no group page, no name. A facilitator of a group on the course
+  has that group's Home and pages, as before, and no card for it.
+- **Placing reads their week.** For an admin and the intake's lead, the
+  placing reader of when people are free (`whenFree/read.ts`) lists, beside
+  the facilitators named on a group of the run that still meets, everybody
+  with a standing as a facilitator on the run, with their week and campuses
+  read as anybody's are. In "Start a group" they are under Facilitator, with
+  the same line about when they are free as a group's facilitator; somebody
+  whose availability is needed is shown "Needs availability first" and
+  cannot be chosen.
 - **Add a facilitator**, on the intake's Groups tab, Facilitators view, for an
   admin or the intake's lead: an approved account that is not already named
   on one of the run's groups and holds no standing that has not ended. They
