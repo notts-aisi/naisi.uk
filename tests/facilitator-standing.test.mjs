@@ -296,6 +296,10 @@ const NAMES_A_FACILITATOR = {
     asks: true,
     why: "Start the group on an intake's placing board, whose body names its facilitator: asked before anything is made, and again by the facilitators route it goes through",
   },
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest/route.ts": {
+    asks: false,
+    why: "Use these groups on an intake's placing board, through the start's doors: it names nobody, since every group placeSuggestedGroups starts is started with no facilitator (startGroup calls the facilitators door only for one named), and its places go through the allocate route, which writes no group's list",
+  },
   "src/app/api/courses/groups/[groupId]/archive/route.ts": {
     asks: true,
     why: "restoring a group puts its archived list back: on a run an intake names, anybody on it whose availability is needed (added to the course by hand after the group was archived) is left off, asked before the transaction",
@@ -368,6 +372,8 @@ const FACILITATOR_UIDS_BESIDE = {
   "src/app/api/courses/groups/[groupId]/attendance/facilitators/route.ts": "the argument of a lookup of one facilitator's first name (`facilitatorsByFirstName`), not a group",
   "src/app/api/courses/groups/[groupId]/attendance/push/route.ts": "the group's list as read, into the facts a register's push is decided on",
   "src/app/api/courses/groups/[groupId]/attendance/route.ts": "the group's list as read, into what a register line is decided on",
+  "src/app/api/courses/groups/[groupId]/attendance/line/route.ts": "the group's list as read, into what one register line's save is decided on: whether it takes the register in a facilitator's place, and who is running the session",
+  "src/lib/courses/registerLine/view.ts": "the group's list as read, handed in by the register's route, into what a register line's view is decided on: who is running each session",
   "src/app/api/courses/runs/[runId]/allocation/route.ts": "the allocation board's answer: each group's list as read",
   "src/features/applications/circles/circlesModel.ts": "the circles view's own picture of each group's list as read, which works out the changes it sends to the facilitators route",
   "src/lib/applications/arrange/advise.ts": "the arranging advice's picture of a live group's list as read",
