@@ -878,6 +878,9 @@ const TOUCHES_NOTES = {
   "features/courses/report/TwoPartReportForm.tsx": "the writer's own form",
   "lib/courses/sessionReports/readers.ts": "the programme's reports page's reader (lead and admins), drawing each note through the module's words; and the writer's own report once closed",
   "features/courses/report/ReportCard.tsx": "the card on the programme's reports page (lead and admins) and the writer's own report once closed",
+  // ADDED: the admins' list of people suggested for the committee, and how an admin settles a line on it.
+  "lib/courses/facilitatorNotes/committee.ts":
+    "the admins' list across courses, read through suggestedForCommittee behind forAdmin, and the one writer of how an admin settled a line, through committeeSettledPatch",
 };
 
 /**
@@ -898,7 +901,53 @@ function notesImportsOf(file, code) {
 const DOOR = {
   "lib/courses/sessionReports/readers.ts": "the model's words alone, behind the programme's reports page's own gate (loadHubProgrammeRun: the lead or an admin)",
   "features/courses/report/TwoPartReportForm.tsx": "own: the model's words alone, on the writer's own form",
+  // ADDED: the Flags page's second view, an admin's alone. An entry that starts "admins:" is a route under the admin
+  // API that mints its reader through forAdmin, held below.
+  "app/api/admin/committee-suggestions/route.ts": "admins: the list of people suggested for the committee, through forAdmin and committeeRows",
+  "app/api/admin/committee-suggestions/[uid]/route.ts": "admins: Not now, or the Prioritise flag saved, settled through forAdmin and settleCommittee",
 };
+
+/** The store, which defines staff's lines and their patches. */
+const STAFF_LINES_HOME = "lib/firestore/courseSessionReports.ts";
+
+/**
+ * The files that write a report naming staff's lines without one of the
+ * store's three patches, each with why it may and the code that shows it.
+ * Every other writer of a report that names a line must call that line's
+ * patch.
+ */
+const KEEPS_STAFF_LINES = {
+  "app/api/courses/groups/[groupId]/session-report/route.ts": {
+    proof: /kept\.staffUids = staffUidsOf\(kept\);/,
+    why: "the writer's own save: copies spokenTo, committeeSettled and followUp whole from the stored report, and works staffUids out again from them",
+  },
+  "lib/firestore/accountDeletion.ts": {
+    proof: /reportPatchWithoutStaff\(/,
+    why: "the account cascade: finds a member of staff by staffUids and writes the store's own deletion patches, reportPatchWithout and reportPatchWithoutStaff",
+  },
+};
+
+/** Each staff line, and the patch a writer of it must call. */
+const STAFF_LINE_PATCHES = {
+  spokenTo: /\bspokenToPatch\(/,
+  committeeSettled: /\bcommitteeSettledPatch\(/,
+  followUp: /\bfollowUpPatch\(/,
+  doneByUid: /\bfollowUpPatch\(/,
+  staffUids: /\b(?:spokenToPatch|committeeSettledPatch|followUpPatch)\(/,
+};
+
+/**
+ * The staff lines a file names without their patch, when the file reaches
+ * session reports and writes something: none for a file that does neither.
+ */
+function staffLineWritesOutsidePatches(code) {
+  const plain = withoutComments(code);
+  if (!/courseSessionReports|COURSE_SESSION_REPORTS_COLLECTION|sessionReports\/|facilitatorNotes\//.test(plain)) return [];
+  if (!/\b(?:tx|batch|transaction)\.(?:set|update|create)\(|\.(?:set|update)\(\s*\{/.test(plain)) return [];
+  return Object.entries(STAFF_LINE_PATCHES)
+    .filter(([key, patch]) => new RegExp(`\\b${key}\\b`).test(plain) && !patch.test(plain))
+    .map(([key]) => key);
+}
 
 describe("7. the one reader and the one door", () => {
   const files = sourceFiles().map((path) => [inSrc(path), readFileSync(path, "utf8")]);
@@ -928,7 +977,10 @@ describe("7. the one reader and the one door", () => {
       const reached = notesImportsOf(file, code);
       if (reached.length === 0 || file.startsWith("lib/courses/facilitatorNotes/")) continue;
       const own = DOOR[file]?.startsWith("own:");
-      if (/^app\/\(app\)\/learn\/|^app\/\(public\)\/|^app\/api\//.test(file)) assert.ok(own, `${file} reaches the notes from a page or route a member can reach`);
+      // CHANGED ON PURPOSE: an admins' route, under the admin API, listed as one, that mints its reader through forAdmin.
+      const admins = DOOR[file]?.startsWith("admins:") && file.startsWith("app/api/admin/") && /\bforAdmin\(/.test(withoutComments(code));
+      if (/^app\/\(app\)\/learn\/|^app\/\(public\)\/|^app\/api\//.test(file)) assert.ok(own || admins, `${file} reaches the notes from a page or route a member can reach`);
+      if (DOOR[file]?.startsWith("admins:")) assert.ok(admins, `${file} is listed as an admins' route and is not one, or does not mint its reader through forAdmin`);
       // The reader is the server's: a client file imports the model's words alone.
       if (/^\s*["']use client["']/.test(code)) assert.ok(!reached.some((path) => /facilitatorNotes\/reader/.test(path)), `${file} is a client file and imports the reader`);
     }
@@ -964,5 +1016,39 @@ describe("7. the one reader and the one door", () => {
   test("the week's review reads no note: its gathering names none of the new answers", () => {
     const gather = withoutComments(readFileSync(join(SRC, "lib", "courses", "weekReview", "gather.ts"), "utf8"));
     assert.doesNotMatch(gather, /\bmentions\b|handNote|wantsHand|howWord|twoPart|\.\.\.report\.answers/);
+  });
+
+  // ADDED: staff's lines are written only through the store's patches, which keep `aboutUids` and `staffUids`.
+  test("staff's lines on a report are written only through the store's patches, so who pressed is always findable", () => {
+    for (const [file, code] of files) {
+      if (file === STAFF_LINES_HOME) continue;
+      const missing = staffLineWritesOutsidePatches(code);
+      if (file in KEEPS_STAFF_LINES) {
+        assert.match(withoutComments(code), KEEPS_STAFF_LINES[file].proof, `${file} no longer keeps staff's lines as its entry says`);
+        continue;
+      }
+      assert.deepEqual(missing, [], `${file} writes a report naming ${missing.join(", ")} without the store's patch for it`);
+    }
+    for (const file of Object.keys(KEEPS_STAFF_LINES)) assert.ok(files.some(([each]) => each === file), `${file} is listed and is gone`);
+  });
+
+  test("the walk of staff's lines catches a write outside the patches, and lets through one through them", () => {
+    const red = [
+      "import { COURSE_SESSION_REPORTS_COLLECTION } from '@/lib/firestore/courseSessionReports'; tx.update(ref, { [`committeeSettled.${uid}`]: { byUid, at, how } });",
+      "import { COURSE_SESSION_REPORTS_COLLECTION } from '@/lib/firestore/courseSessionReports'; tx.update(ref, { followUp: { doneByUid: uid, doneAt: now } });",
+      "import { x } from '@/lib/courses/sessionReports/readers'; batch.set(ref, { spokenTo: { [uid]: line } }, { merge: true });",
+      "const ref = db.collection(COURSE_SESSION_REPORTS_COLLECTION).doc(id); await ref.update({ staffUids: [] });",
+      "import { y } from '@/lib/courses/facilitatorNotes/model'; tx.update(ref, { doneByUid: uid });",
+    ];
+    for (const code of red) assert.notDeepEqual(staffLineWritesOutsidePatches(code), [], `the walk let through: ${code}`);
+    const green = [
+      "import { committeeSettledPatch, COURSE_SESSION_REPORTS_COLLECTION } from '@/lib/firestore/courseSessionReports'; const s = report.committeeSettled; tx.update(ref, committeeSettledPatch(data, uid, line));",
+      "import { followUpPatch, COURSE_SESSION_REPORTS_COLLECTION } from '@/lib/firestore/courseSessionReports'; tx.update(ref, followUpPatch(data, { doneByUid: uid, doneAt: now }));",
+      // Somewhere else that is not a session report: a circulation's staffUids, a survey's follow-up.
+      "import { circulations } from '@/lib/firestore/circulations'; tx.update(ref, { staffUids: [] });",
+      // A reader of reports that writes nothing.
+      "import { COURSE_SESSION_REPORTS_COLLECTION } from '@/lib/firestore/courseSessionReports'; const by = report.followUp?.doneByUid;",
+    ];
+    for (const code of green) assert.deepEqual(staffLineWritesOutsidePatches(code), [], `the walk caught: ${code}`);
   });
 });

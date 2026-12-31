@@ -5647,6 +5647,9 @@ describe("the course hub passage", () => {
         // ADDED: facilitators' notes about people, kept on a course's report in two parts. Read by the course's lead
         // and admins (the list across courses by admins alone), never the person or their group.
         ["src/lib/courses/facilitatorNotes/reader.ts", "the one reader of facilitators' notes about people, for the course's lead and admins, each read behind its own gate"],
+        // ADDED: an admin's list of people suggested for the committee, and the stamp of how an admin settled one
+        // (who, when, and Not now or the Prioritise flag), kept on the report beside the note.
+        ["src/lib/courses/facilitatorNotes/committee.ts", "an admin's list of suggestions for the committee, read through the one reader, and the stamp of how an admin settled one, written on the report through the store's patch"],
       ]),
       "addressing session reports",
       "Session reports are kept while the account exists, taken out with the person's account and deleted with the run. " +

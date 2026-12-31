@@ -5883,6 +5883,30 @@ export const ROUTES = {
         "admitted, whether the run is one an intake of a per-course term names.",
     },
   },
+  // ADDED: the Flags page's second view, the people facilitators suggested for the committee.
+  "/api/admin/committee-suggestions": {
+    GET: {
+      expect: adminOnly(200),
+      fields: ["people"],
+      why:
+        "The people facilitators suggested for the committee, one row a person: an admin's alone, decided on the session " +
+        "before anything is read (a view-as session is the member's, and no member is an admin). `people` is the list, " +
+        "each row the person's name, their latest suggestion's course and group, who wrote it and when, its note, how many " +
+        "more there are and the sessions they came to: an admin's alone, never the admin's own suggestions. The battery's " +
+        "world, a combined form's run, holds no report in two parts, so its admin is answered an empty list. It reads no " +
+        "flag, records no opening and writes nothing; the rows are held in tests/committee-suggestions.test.mjs.",
+    },
+  },
+  "/api/admin/committee-suggestions/[uid]": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "Not now, or the Prioritise flag saved, on one person suggested for the committee: view-as is refused first, then " +
+        "the session (401) and the admin bar (403), then the body, before anything is read, so the admin meets the 400 for " +
+        "an empty one and nothing is written. A real press stamps the reports holding that person's open suggestions, held " +
+        "in tests/committee-suggestions.test.mjs.",
+    },
+  },
 };
 
 /** Pages under src/app/(app): key -> { expect, why }. */

@@ -52,7 +52,9 @@ import {
  *    a lead is appointed behind). One course's notes: `notesAbout` and
  *    `secondNotesOn`, each held to the run the reader was minted for.
  *  - `forAdmin(user)`: an admin alone. The list across every course
- *    (`suggestedForCommittee`).
+ *    (`suggestedForCommittee`), and through it the admins' view of that list
+ *    and how an admin settles a line on it (`./committee.ts`, the module's
+ *    one writer of `committeeSettled`, through the store's patch).
  *  - `forReportWriter(db, user, groupId, sessionKey)`: the signed-in writer
  *    of a report, through the report's own gate asked here, who may write
  *    notes about people (`writesNotesAboutPeople`). Their own earlier notes
@@ -91,6 +93,15 @@ function mint<T extends object>(reader: T): T {
 
 function held(reader: object): void {
   if (!MINTED.has(reader)) throw new Error("A reader of facilitators' notes must come from this module's own gate.");
+}
+
+/**
+ * The same check for the module's other files, which take a reader minted
+ * here (`./committee.ts`): throws unless `reader` came from this module's own
+ * gate. It mints nothing.
+ */
+export function heldReader(reader: object): void {
+  held(reader);
 }
 
 /** An admin, or the lead of the programme or intake that names the run; null for anybody else. */
@@ -202,7 +213,9 @@ export type CommitteeSuggestion = { uid: string; name: string; rows: Array<NoteR
 
 /**
  * EVERY OPEN SUGGESTION FOR THE COMMITTEE, across every course, by person,
- * newest first: for an admin alone. One equality on `forCommittee`.
+ * newest first: for an admin alone. One equality on `forCommittee`. Never
+ * the reader's own: the person a note is about never reads it, an admin
+ * included.
  */
 export async function suggestedForCommittee(reader: NotesAdminReader): Promise<CommitteeSuggestion[]> {
   held(reader);
@@ -211,7 +224,7 @@ export async function suggestedForCommittee(reader: NotesAdminReader): Promise<C
   const reports = snap.docs
     .map((doc) => normalizeSessionReport(doc.id, doc.data() ?? {}))
     .filter((report): report is CourseSessionReportDoc => report !== null && !report.unsent);
-  const open = openSuggestionsIn(reports);
+  const open = openSuggestionsIn(reports).filter((each) => each.uid !== reader.uid);
   const names = await namesOf(reader.db, reader.viewer, [
     ...open.map((each) => each.uid),
     ...open.flatMap((each) => each.rows.flatMap((row) => (row.writerUid ? [row.writerUid] : []))),

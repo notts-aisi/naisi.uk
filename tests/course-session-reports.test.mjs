@@ -1115,6 +1115,9 @@ const ADDRESSERS = {
   // (tests/facilitator-notes.test.mjs holds who may ask it).
   "lib/courses/facilitatorNotes/reader.ts":
     "the one reader of facilitators' notes about people, server-only, each function behind a reader its own gate mints (the course's lead or an admin; an admin across courses; the writer's own): one equality per read, sent reports only",
+  // ADDED: how an admin settles a suggestion for the committee (tests/committee-suggestions.test.mjs holds who may).
+  "lib/courses/facilitatorNotes/committee.ts":
+    "an admin's list of suggestions for the committee, read through the one reader, and the one writer of how an admin settled one: each report found through that reader, read again by id in one transaction, and stamped through the store's committeeSettledPatch",
 };
 const READER_CALLERS = {
   "lib/courses/sessionReports/page.ts": "the facilitator's page's loader, after the writer's own gate: only the caller's own report",
@@ -1197,7 +1200,8 @@ describe("6. every file that addresses reports, every caller of their readers, a
       if (!(file in ADDRESSERS)) continue;
       const writes = /\b(?:tx|batch)\.(?:set|update|create)\(|\.collection\(COURSE_SESSION_REPORTS_COLLECTION\)[^;]*\.(?:set|update|add|create)\(/.test(code) &&
         /COURSE_SESSION_REPORTS_COLLECTION/.test(code);
-      const may = ["app/api/courses/groups/[groupId]/session-report/route.ts", "lib/firestore/accountDeletion.ts", "lib/firestore/courseDeletion.ts"];
+      // ADDED: the admins' settling of a suggestion for the committee, which writes only that line, through the store's patch.
+      const may = ["app/api/courses/groups/[groupId]/session-report/route.ts", "lib/firestore/accountDeletion.ts", "lib/firestore/courseDeletion.ts", "lib/courses/facilitatorNotes/committee.ts"];
       if (!may.includes(file)) assert.equal(writes, false, `${file} writes a report`);
     }
     const route = readFileSync(join(SRC, "app", "api", "courses", "groups", "[groupId]", "session-report", "route.ts"), "utf8");
