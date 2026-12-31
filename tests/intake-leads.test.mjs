@@ -590,6 +590,7 @@ const READERS = {
   "lib/courses/facilitating/formStore.ts": [ASKS, "the facilitators' form and its Settings card: the gate hands roleOnIntake the co-leads"],
   "lib/applications/intakes/byHand/invitationTest.ts": [ASKS, "the invitation to facilitate's email test: its gate hands isDecider the co-leads, as the facilitators' email test's does"],
   "lib/courses/facilitating/invitationPage.ts": [ASKS, "the invited person's page names every lead (leadsOf) the intake's gate lets read the answers, asked with the co-leads"],
+  "lib/courses/facilitating/intakeAccess.ts": [ASKS, "an application to facilitate's one access (intakeAccessOf): the reader's gate, the decision, Send the email again and the decision email's test hand roleOnIntake or isDecider the co-leads"],
   "lib/applications/intakes/confirmationRecord.ts": [ASKS, "the confirmation test's gate hands isDecider the co-leads"],
   "lib/applications/intakes/decide/outcomeRecord.ts": [ASKS, "the outcome tests' gate hands isDecider the co-leads"],
   "lib/applications/intakes/everybody/load.ts": [ASKS, "reads every lead's account and hands the co-leads to the model"],
@@ -663,6 +664,7 @@ const CO_LEAD_LISTS = {
   "lib/applications/intakes/review/world.ts": "an intake's access, copied from its entry for the gate",
   "lib/applications/intakes/byHand/dialog.ts": "the roles Add somebody, People and a person's page are handed (`addRolesOf`): a copy of the entry's co-leads, read to decide what to offer",
   "lib/courses/programmeLead.ts": "the programme a run is named by carries its co-leads when there are any",
+  "lib/courses/facilitating/intakeAccess.ts": "an application to facilitate's access, copied from the intake's entry for the gate",
 };
 
 function* walk(dir) {
