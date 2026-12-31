@@ -180,6 +180,12 @@
   color: var(--color-text-muted);
 }
 
+/* The group as a phone says it, on the row's second line; the laptop's Group column and the line under the pills
+   give way to it there. */
+.phoneOnly {
+  display: none;
+}
+
 .cellMore {
   text-align: right;
 }
@@ -245,7 +251,7 @@
 
   .table > tbody > tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
     column-gap: 8px;
     align-items: center;
     padding: 12px 0;
@@ -267,24 +273,44 @@
   }
 
   .table .cellMore {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1 / span 2;
     padding: 0 8px 0 0;
   }
 
-  .table .cellAs,
+  /* The first line: the name, then its pills beside it, wrapping under it when there is no room. */
+  .table .cellAs {
+    grid-column: 2;
+    grid-row: 1;
+    padding-left: 0;
+    font-size: 14px;
+  }
+
+  /* The second line: the group, in the phone's words. */
   .table .cellGroup,
   .table .cellFlag {
-    grid-column: 1;
+    grid-column: 1 / span 2;
     margin-top: 6px;
     padding-left: calc(16px + 2rem + 12px);
     font-size: 14px;
   }
 
+  .table .cellGroup {
+    color: var(--color-text-muted);
+  }
+
   .table .cellTick {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 3;
     padding: 0 8px 0 0;
+  }
+
+  .wideOnly {
+    display: none;
+  }
+
+  .phoneOnly {
+    display: inline;
   }
 
   /* The name is the row's way to the person's page: a 44px target on a phone. */

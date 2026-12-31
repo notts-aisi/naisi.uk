@@ -6,6 +6,7 @@ import { statusWords } from "./words";
 import {
   FILTER_WORDS,
   LIST_WORDS,
+  PHONE_WORDS,
   PILL_WORDS,
   replyByWords,
   wasInWords,
@@ -93,6 +94,33 @@ function groupOf(place: Place | null): string {
   return place.group ? place.group.name : LIST_WORDS.notPlaced;
 }
 
+/**
+ * THE ROW'S SECOND LINE ON A PHONE: the group in the phone's words, with what the laptop draws under the pills folded
+ * in. Where a place ended, the day it ended (the list of everybody reads no weeks, and the day is true); somebody who
+ * gave a place back, what the laptop says under their row.
+ */
+function phoneGroupOf(place: Place | null, group: string, groupUnder: string | null, under: string | null): string {
+  if (!place) return PHONE_WORDS.noGroup;
+  const asked = answerByOf(place);
+  switch (place.status) {
+    case "left":
+    case "taken-off": {
+      const ended = [place.status === "left" ? PILL_WORDS.left : PILL_WORDS.takenOff, place.endedOn?.words].filter(Boolean).join(" ");
+      return PHONE_WORDS.line(ended, place.group && !asked ? PHONE_WORDS.wasIn(place.group.name) : null);
+    }
+    case "gave-back":
+    case "declined":
+    case "withdrawn":
+      return under ?? PHONE_WORDS.noGroup;
+    default: {
+      const where = group === LIST_WORDS.none ? PHONE_WORDS.noGroup : group;
+      if (asked) return PHONE_WORDS.line(where, groupUnder ? PHONE_WORDS.replyBy(asked.words) : null);
+      const waiting = (place.status === "offered" || place.status === "invited") && place.replyBy ? PHONE_WORDS.replyBy(place.replyBy.words) : null;
+      return PHONE_WORDS.line(where, waiting);
+    }
+  }
+}
+
 /** The line under the group column: the day to answer by about a group asked and not accepted, or null. */
 function groupUnderOf(place: Place | null): string | null {
   const answerBy = answerByOf(place);
@@ -110,6 +138,8 @@ function rowOf(person: PersonOnCourse): ListRow {
   // The Admin pill sits after a lead's, before the rest, as the board draws it.
   if (person.isAdmin) pills.splice(pills[0]?.label === PILL_WORDS.lead ? 1 : 0, 0, { label: PILL_WORDS.admin, tone: "accent" });
   const shown = place ? placePills(place) : { pills: [], under: null };
+  const group = groupOf(place);
+  const groupUnder = groupUnderOf(place);
   pills.push(...shown.pills);
   if (place && place.placeWithoutOffer && place.noApplication) pills.push({ label: PILL_WORDS.addedByHand, tone: "outline" });
   if (place && place.marks.secondPlace) pills.push({ label: PILL_WORDS.secondCourse, tone: "outline" });
@@ -119,8 +149,9 @@ function rowOf(person: PersonOnCourse): ListRow {
     firstName: firstWord(person.name) || person.name,
     pills,
     under: shown.under || null,
-    group: groupOf(place),
-    groupUnder: groupUnderOf(place),
+    group,
+    groupUnder,
+    phoneGroup: phoneGroupOf(place, group, groupUnder, shown.under || null),
     filters: [...person.filters] as ListFilter[],
     place: place !== null && place.status !== "withdrawn",
     named: {
@@ -147,6 +178,7 @@ export function intakeListView(view: EverybodyView): IntakeListView {
       under: null,
       group: LIST_WORDS.none,
       groupUnder: null,
+      phoneGroup: PHONE_WORDS.noGroup,
       filters: ["everybody", "admins"],
       place: false,
       named: { lead: false, reviewer: false },

@@ -41,6 +41,12 @@ export type ListRow = {
   group: string;
   /** The line under the group: "Reply by {day}" for a group asked and not accepted; null otherwise. */
   groupUnder: string | null;
+  /**
+   * The row's second line on a phone, under the name and its pills: the group in the phone's words ("No group",
+   * "{group}", "Not placed · reply by {day}", "Left {day} · was in {group}"), with what the laptop draws under the
+   * pills folded in.
+   */
+  phoneGroup: string;
   /** Every filter this row is under. */
   filters: ListFilter[];
   /**
@@ -112,6 +118,14 @@ export const replyByWords = (day: string) => `Reply by ${day}`;
 
 /** "Was in {group}": somebody who left, and the group they were in. */
 export const wasInWords = (group: string) => `Was in ${group}`;
+
+/** The phone's line for the group, its parts joined: "Not placed · reply by Fri 26 Feb", "Left Fri 12 Feb · was in {group}". */
+export const PHONE_WORDS = {
+  noGroup: "No group",
+  replyBy: (day: string) => `reply by ${day}`,
+  wasIn: (group: string) => `was in ${group}`,
+  line: (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join(" · "),
+} as const;
 
 /** Does the row match every word typed, in its name, ignoring case and accents. */
 export function listRowMatches(row: Pick<ListRow, "name">, search: string): boolean {

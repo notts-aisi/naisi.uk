@@ -1503,8 +1503,9 @@ function panelOf(drawn) {
   return drawn.element ? visit(drawn.element) : null;
 }
 
-// CHANGED ON PURPOSE: a row gains `groupUnder`, the day to answer by under a group asked and not accepted.
-const ROW_FIELDS = ["filters", "firstName", "group", "groupUnder", "name", "named", "pills", "place", "uid", "under"].sort();
+// CHANGED ON PURPOSE: a row gains `groupUnder`, the day to answer by under a group asked and not accepted, and
+// `phoneGroup`, its second line on a phone.
+const ROW_FIELDS = ["filters", "firstName", "group", "groupUnder", "name", "named", "phoneGroup", "pills", "place", "uid", "under"].sort();
 const pillsOf = (row) => row.pills.map((pill) => `${pill.label}:${pill.tone}`);
 
 describe("8. the list of everybody on an intake, the roles from People, and a person's panel", () => {
@@ -1721,6 +1722,54 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
       assert.match(drawn.html, new RegExp(`<a(?=[^>]*href="${INTAKE_PATH}/people")(?=[^>]*aria-label="Close: Amara Okafor")[^>]*>`), `${who}: the close`);
       holdsNothingApart(drawn, who);
     }
+  });
+
+  test("on a phone a row is two lines: the name with its pills, then the group in the phone's words, a day where a place ended", async () => {
+    fresh();
+    const drawn = await draw(pages.people, "tess", on());
+    const row = (uid) => listOf(drawn).rows.find((each) => each.uid === uid);
+    assert.deepEqual(
+      Object.fromEntries(["tess", "zach", "amara", "bea", "tariq", "omar", "ines", "nina"].map((uid) => [uid, row(uid).phoneGroup])),
+      {
+        tess: "No group",
+        zach: "No group",
+        amara: "Group A",
+        bea: "Not placed",
+        tariq: "Not placed",
+        // The board's week ("Left in week {n}") is drawn as the day: the list reads no weeks, and the day is true.
+        omar: "Left Fri 12 Feb · was in Group B",
+        ines: "Taken off Mon 15 Feb",
+        nina: "Gave their place back, Tue 2 Feb",
+      },
+    );
+    // Drawn (opened on Omar, who is past the first page): the phone's line in his row, and the laptop's Group column
+    // and the line under the pills given way to it.
+    const opened = await draw(pages.people, "tess", on(), { person: "omar" });
+    assert.match(opened.html, /<span class="phoneOnly">Left Fri 12 Feb · was in Group B<\/span>/);
+    assert.match(opened.html, /<span class="under wideOnly">Fri 12 Feb<\/span>/);
+    assert.match(opened.html, /<span class="pills wideOnly"><span>Was in Group B<\/span><\/span>/);
+    // An offer with a day to reply by, and a group asked and not accepted, from rows made for the purpose.
+    const day = (words) => ({ key: "a-day", words });
+    const base = { offeredOn: null, saidYesOn: null, group: null, endedOn: null, placeWithoutOffer: false, noApplication: false, applicationKeptBack: false, marks: { secondPlace: false, byInvitation: false, byHand: null } };
+    const person = (uid, place) => ({ uid, name: `Pat ${uid}`, email: null, isAdmin: false, roles: [{ kind: "participant", from: "application", place }], filters: ["everybody"] });
+    const view = {
+      termId: TERM, intakeId: INTAKE, termKind: "per-course", courseName: "x", reader: "lead", runId: null, admins: [],
+      counts: { everybody: 3, participants: 2, facilitators: 0, reviewers: 0, leads: 0, admins: 0, offered: 1, coming: 2, left: 0, "gave-back": 0 },
+      people: [
+        person("p1", { ...base, status: "offered", replyBy: day("Thu 4 Mar") }),
+        person("p2", { ...base, status: "coming", replyBy: null, group: { id: "g1", name: "Thursday group", told: true, answerBy: day("Sat 6 Mar") } }),
+        person("p3", { ...base, status: "coming", replyBy: null, group: { id: "g1", name: "Thursday group", told: true } }),
+      ],
+    };
+    const made = listLib.intakeListView(view).rows;
+    assert.deepEqual(made.map((each) => each.phoneGroup), ["Not placed · reply by Thu 4 Mar", "Emailed, no answer · reply by Sat 6 Mar", "Thursday group"]);
+    assert.deepEqual(made.map((each) => [each.group, each.groupUnder]), [["Not placed", null], ["Emailed, no answer", "Reply by Sat 6 Mar"], ["Thursday group", null]]);
+    // The stylesheet: on a phone the pills sit beside the name and the group is the one line under them.
+    const css = readFileSync(fileURLToPath(new URL("../src/features/applications/people/IntakePeople.module.css", import.meta.url)), "utf8");
+    const phoneBlock = css.slice(css.lastIndexOf("@media (max-width: 48rem)"));
+    assert.match(phoneBlock, /\.table \.cellAs \{\s*grid-column: 2;\s*grid-row: 1;/);
+    assert.match(phoneBlock, /\.wideOnly \{\s*display: none;/);
+    assert.match(phoneBlock, /\.phoneOnly \{\s*display: inline;/);
   });
 
   test("somebody asked to accept their group who has not answered: in no group on the list or the panel, with the day to answer by", async () => {

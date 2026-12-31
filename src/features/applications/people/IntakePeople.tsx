@@ -60,8 +60,10 @@ import styles from "./IntakePeople.module.css";
  * but the admin's own, and the bar that flags them all at once. For anybody
  * else it is neither drawn nor asked for.
  *
- * ON A PHONE each row is two lines: the name and the pills, then the group;
- * the filters scroll inside their own row and the page never moves sideways.
+ * ON A PHONE each row is two lines: the name and its pills, then the group in
+ * the phone's own words (`phoneGroup`: "No group", "Not placed · reply by
+ * {day}", "Left {day} · was in {group}"); the filters scroll inside their own
+ * row and the page never moves sideways.
  */
 
 function SearchIcon() {
@@ -110,7 +112,8 @@ function Pills({ row }: { row: ListRow }) {
           </Chip>
         ))}
       </span>
-      {row.under ? <span className={styles.under}>{row.under}</span> : null}
+      {/* On a phone the row's second line says this, beside the group. */}
+      {row.under ? <span className={`${styles.under} ${styles.wideOnly}`}>{row.under}</span> : null}
     </span>
   );
 }
@@ -357,10 +360,11 @@ export default function IntakePeople({
                         <Pills row={row} />
                       </td>
                       <td className={`${styles.td} ${styles.cellGroup}`}>
-                        <span className={styles.pills}>
+                        <span className={`${styles.pills} ${styles.wideOnly}`}>
                           <span className={row.group === LIST_WORDS.none || row.group === LIST_WORDS.notPlaced ? styles.muted : undefined}>{row.group}</span>
                           {row.groupUnder ? <span className={styles.under}>{row.groupUnder}</span> : null}
                         </span>
+                        <span className={styles.phoneOnly}>{row.phoneGroup}</span>
                       </td>
                       {flags ? (
                         <td className={`${styles.td} ${styles.cellFlag}`}>
