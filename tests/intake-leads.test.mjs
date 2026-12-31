@@ -600,7 +600,7 @@ const READERS = {
   "lib/admissions/destroy.ts": [ASKS, "a destroyed term's named people include its co-leads, for the reviewer flag"],
   "features/applications/people/AddSomebody.tsx": [ONE_CHANGE, "Add somebody's Lead card adds one lead: beside the lead, or the lead when there is none"],
   "features/applications/intakeSetUp/WhoSection.tsx": [ONE_CHANGE, "Settings draws every lead, and an admin adds one or takes one off at a time"],
-  "lib/applications/people/roleActions.ts": [ASKS, "People's role actions: whether somebody leads here is the lead or a co-lead, and what making or taking off a lead sends"],
+  "lib/applications/people/roleActions.ts": [ONE_CHANGE, "People's row menu and panel add one lead or take one off, whoever leads now; whether somebody leads here is the lead or a co-lead"],
   "lib/applications/people/roleChoices.ts": [ASKS, "a person's page's roles: every lead by name, the lead and co-leads a new lead is added beside, as Add somebody's"],
   // The lead, by name, or as one person.
   "lib/applications/intakes/adminLoad.ts": [THE_LEAD, "the admin's list of a course's terms names the lead the term names, as before"],
@@ -639,6 +639,23 @@ const READERS = {
   "lib/firestore/projects.ts": [PROJECT, "a project's lead"],
 };
 
+/** A list of co-leads written out as a literal. */
+const LIST_OF_CO_LEADS = /coLeadUids:\s*\[/;
+/**
+ * Every file under src that writes out a list of co-leads: each a shape the server reads or carries, never a body a
+ * page sends the intake's writer (a page sends one change). Checked both ways: a new file fails until it is listed.
+ */
+const CO_LEAD_LISTS = {
+  "lib/applications/intakes/view.ts": "the intake as staff pages read it: none for a combined form's programme, else a copy of the entry's",
+  "lib/applications/intakes/formAccess.ts": "a probe access with nobody but the caller, to ask whether they could decide an intake at all",
+  "lib/applications/intakes/normalise.ts": "the hub's reading of an intake's entry carries its co-leads when there are any",
+  "lib/applications/intakes/everybody/load.ts": "the programme the list of everybody names carries its co-leads when there are any",
+  "lib/applications/intakes/review/world.ts": "an intake's access, copied from its entry for the gate",
+  "lib/applications/intakes/byHand/dialog.ts": "the roles Add somebody and People are handed: a copy of the entry's co-leads, read to decide what to offer",
+  "lib/applications/people/roleChoices.ts": "a person's page's roles: a copy of the entry's co-leads, read to decide what to offer",
+  "lib/courses/programmeLead.ts": "the programme a run is named by carries its co-leads when there are any",
+};
+
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
@@ -672,10 +689,30 @@ describe("4. every file that reads a lead is listed with what it does about co-l
         assert.doesNotMatch(code, /coLeadUids:\s*\[/, `${file} sends a list of leads`);
       }
     }
-    // No screen anywhere sends the writer a list of co-leads.
-    for (const path of walk(join(SRC, "features"))) {
-      assert.doesNotMatch(readFileSync(path, "utf8"), /coLeadUids:\s*\[/, inSrc(path));
+    // A one-change sender takes nobody off by sending the lead replaced with nobody.
+    for (const [file, [kind]] of Object.entries(READERS)) {
+      if (kind === ONE_CHANGE) assert.doesNotMatch(readFileSync(join(SRC, file), "utf8"), /\{ leadUid: null \}|\? \{ leadUid: /, `${file} replaces the lead`);
     }
+  });
+
+  test("nothing anywhere under src builds a list of co-leads to send: every list written out is a shape read or carried, listed with why", () => {
+    const found = [...walk(SRC)].filter((path) => LIST_OF_CO_LEADS.test(readFileSync(path, "utf8"))).map(inSrc).sort();
+    assert.deepEqual(
+      found.filter((file) => !(file in CO_LEAD_LISTS)),
+      [],
+      "A file writes out a list of co-leads and is not listed. A page changes the leads one at a time (`{ addLead }`, `{ takeOffLead }`); a shape the server reads or carries is listed in CO_LEAD_LISTS with why.",
+    );
+    assert.deepEqual(Object.keys(CO_LEAD_LISTS).filter((file) => !found.includes(file)).sort(), [], "listed, and no longer writes a list of co-leads");
+    for (const [file, why] of Object.entries(CO_LEAD_LISTS)) {
+      assert.ok(why.length > 10, file);
+      assert.ok(!file.startsWith("features/") && !file.startsWith("app/"), `${file}: a screen or a route never writes out a list of co-leads`);
+      assert.doesNotMatch(readFileSync(join(SRC, file), "utf8"), /saveIntakeRequest|IntakeBody|leadChangeBody/, `${file} is sent to the writer`);
+    }
+    // Red: the pattern sees the bodies a page once built, inside a function or in a ternary.
+    for (const body of ["{ coLeadUids: [...roles.coLeadUids, uid] }", "? { leadUid: uid } : { coLeadUids: [] }", "{coLeadUids:[x]}"]) {
+      assert.match(body, LIST_OF_CO_LEADS, body);
+    }
+    assert.doesNotMatch("{ addLead: uid }", LIST_OF_CO_LEADS);
   });
 
   test("the hub's gates ask the helper, never the lead's bar by itself", () => {

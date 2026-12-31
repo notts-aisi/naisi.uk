@@ -1593,11 +1593,12 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     assert.deepEqual(roleActionsFor(roles({ reader: "lead" }), "quill"), ["add-reviewer"]);
     assert.deepEqual(roleActionsFor(roles({ reader: "lead" }), "lloyd"), ["take-off-reviewer"]);
     assert.deepEqual(roleActionsFor(roles({ reader: "lead", coLeadUids: ["siteadmin"] }), "siteadmin"), ["add-reviewer"]);
-    // What a lead's change sends to the intake's writer.
-    assert.deepEqual(leadChangeBody({ leadUid: null, coLeadUids: [] }, "lloyd", "add"), { leadUid: "lloyd" });
-    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["siteadmin"] }, "lloyd", "add"), { coLeadUids: ["siteadmin", "lloyd"] });
-    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["siteadmin"] }, "tess", "remove"), { leadUid: null });
-    assert.deepEqual(leadChangeBody({ leadUid: "tess", coLeadUids: ["siteadmin", "lloyd"] }, "siteadmin", "remove"), { coLeadUids: ["lloyd"] });
+    // What a lead's change sends to the intake's writer: one change, whoever leads now, never a list or the lead
+    // replaced (CHANGED ON PURPOSE: these four sent the lead, or the co-leads as the page last read them).
+    assert.deepEqual(leadChangeBody("lloyd", "add"), { addLead: "lloyd" });
+    assert.deepEqual(leadChangeBody("quill", "add"), { addLead: "quill" });
+    assert.deepEqual(leadChangeBody("tess", "remove"), { takeOffLead: "tess" });
+    assert.deepEqual(leadChangeBody("siteadmin", "remove"), { takeOffLead: "siteadmin" });
     // The words: each asked once, and nobody emailed.
     assert.equal(roleWordsLib.takeOffLeadTitle("Lloyd Brandon"), "Take Lloyd Brandon off as a lead?");
     assert.equal(roleWordsLib.takeOffReviewerTitle("Lloyd Brandon"), "Take Lloyd Brandon off as a reviewer?");
@@ -1610,7 +1611,8 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
   test("the roles go through today's writers, which decide: an admin makes a lead and a lead does not; a lead adds a reviewer; nobody is emailed", async () => {
     fresh();
     const choices = await roleChoicesLib.loadRoleChoices(world.db, sessionOf("zach"), TERM, INTAKE);
-    const make = roleLib.leadChangeBody(choices, "lloyd", "add");
+    assert.equal(choices.reader, "admin");
+    const make = roleLib.leadChangeBody("lloyd", "add");
     // The lead, the reviewer, the other intake's lead and a member are refused making one; nothing is written.
     const before = everything();
     for (const who of ["tess", "lloyd", "nadia", "amara"]) {
@@ -1622,9 +1624,29 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: make })).status, 200);
     const entry = () => world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE];
     assert.deepEqual([entry().leadUid, entry().coLeadUids], ["tess", ["lloyd"]]);
-    const after = await roleChoicesLib.loadRoleChoices(world.db, sessionOf("zach"), TERM, INTAKE);
-    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: roleLib.leadChangeBody(after, "lloyd", "remove") })).status, 200);
-    assert.deepEqual(entry().coLeadUids, []);
+    // A lead may not take a lead off, nor clear the lead, whatever the body; nothing is written.
+    const made = everything();
+    for (const body of [roleLib.leadChangeBody("lloyd", "remove"), roleLib.leadChangeBody("tess", "remove"), { leadUid: null }]) {
+      const answer = await ask("tess", intakeRoute.PUT, on(), { body });
+      assert.equal(answer.status, 403, `${JSON.stringify(body)}: ${answer.status} ${JSON.stringify(answer.body)}`);
+    }
+    assert.equal(everything(), made);
+    // Pressed twice (a second tab, or a second admin): the second changes nothing and still answers 200.
+    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: make })).status, 200);
+    assert.deepEqual([entry().leadUid, entry().coLeadUids], ["tess", ["lloyd"]]);
+    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: roleLib.leadChangeBody("lloyd", "remove") })).status, 200);
+    assert.deepEqual([entry().leadUid, entry().coLeadUids], ["tess", []]);
+    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: roleLib.leadChangeBody("lloyd", "remove") })).status, 200);
+    assert.deepEqual([entry().leadUid, entry().coLeadUids], ["tess", []]);
+    // A page that still shows Tess as the only lead takes her off after another admin has added Lloyd: Lloyd moves up
+    // and stays, where a list read before would have dropped him.
+    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: make })).status, 200);
+    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: roleLib.leadChangeBody("tess", "remove") })).status, 200);
+    assert.deepEqual([entry().leadUid, entry().coLeadUids], ["lloyd", []]);
+    // Back as it was: Tess added beside Lloyd, Lloyd taken off, Tess moves up.
+    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: roleLib.leadChangeBody("tess", "add") })).status, 200);
+    assert.equal((await ask("zach", intakeRoute.PUT, on(), { body: roleLib.leadChangeBody("lloyd", "remove") })).status, 200);
+    assert.deepEqual([entry().leadUid, entry().coLeadUids], ["tess", []]);
     // The lead adds a reviewer who meets the bar, and takes them off.
     world.db.seed("users/quill", userDoc(session("quill", "committee", true, "Quill Harrow")));
     const api = choices.reviewApi;

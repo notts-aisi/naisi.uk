@@ -40,17 +40,15 @@ export function roleActionsFor(roles: AddRoles, uid: string): RoleAction[] {
 }
 
 /**
- * WHAT MAKING OR UNMAKING A LEAD SENDS to `PUT …/intake`, today's writer
- * (`updateIntake`): the lead when there is none, else the co-leads as a list
- * with them added; taking off the lead sends no lead (the writer moves the
- * first co-lead up), and a co-lead the list without them. The one place the
- * People list and the panel build a lead's change.
+ * WHAT MAKING OR UNMAKING A LEAD SENDS to `PUT …/intake` (`updateIntake`):
+ * ONE change, the person added as a lead or taken off as one, never a list
+ * and never the lead replaced. The writer applies it to the leads its own
+ * transaction reads, so a page out of date, or two admins at once, never
+ * drop or replace a lead the page did not mean: adding somebody already a
+ * lead, or taking off somebody already not one, changes nothing. Taking off
+ * the lead moves the first co-lead who still meets the lead's bar up. The one
+ * place the People list and the panel build a lead's change.
  */
-export function leadChangeBody(
-  roles: Pick<AddRoles, "leadUid" | "coLeadUids">,
-  uid: string,
-  change: "add" | "remove",
-): { leadUid: string | null } | { coLeadUids: string[] } {
-  if (change === "add") return roles.leadUid === null ? { leadUid: uid } : { coLeadUids: [...roles.coLeadUids, uid] };
-  return roles.leadUid === uid ? { leadUid: null } : { coLeadUids: roles.coLeadUids.filter((each) => each !== uid) };
+export function leadChangeBody(uid: string, change: "add" | "remove"): { addLead: string } | { takeOffLead: string } {
+  return change === "add" ? { addLead: uid } : { takeOffLead: uid };
 }

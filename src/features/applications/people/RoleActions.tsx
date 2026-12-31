@@ -125,8 +125,8 @@ export function RoleDialog({
     setBusy(true);
     setProblem(null);
     try {
-      if (action === "make-lead") await saveIntakeRequest(termId, intakeId, leadChangeBody(roles, person.uid, "add"));
-      else if (action === "take-off-lead") await saveIntakeRequest(termId, intakeId, leadChangeBody(roles, person.uid, "remove"));
+      if (action === "make-lead") await saveIntakeRequest(termId, intakeId, leadChangeBody(person.uid, "add"));
+      else if (action === "take-off-lead") await saveIntakeRequest(termId, intakeId, leadChangeBody(person.uid, "remove"));
       else await changeReviewer(roles.reviewApi, action === "add-reviewer" ? { add: person.uid } : { remove: person.uid });
       const said = {
         "make-lead": R.madeALead(first),
