@@ -475,30 +475,53 @@ describe("4. Finish says what the push answered", () => {
   const grid = read("features", "courses", "AttendanceGrid.tsx");
   const answer = (over = {}) => ({ alreadyPushed: false, sent: 0, reason: null, scheduled: false, ...over });
 
-  test("a push that sends what the dialog said: nothing to say, Finish goes on", () => {
-    assert.equal(W.finishSaysWords(answer({ sent: 6 }), true), null);
+  // CHANGED ON PURPOSE: Finish stops only when what happened differs from what its dialog said (the count its button
+  // said, 0 for "Nobody is emailed."); one test for each answer the push can give.
+  const unread = "The course settings couldn't be read, so no reminder was sent. Try the push again in a moment.";
+
+  test("the email went to everybody the dialog said: Finish goes on", () => {
+    assert.equal(W.finishSaysWords(answer({ sent: 6 }), 6), null);
+    assert.equal(W.finishSaysWords(answer({ sent: 7 }), 6), null, "a send that found one more is not fewer");
     assert.equal(W.pushAnswerWords(answer({ sent: 6 })), "Register locked. 6 people emailed about the next session.");
     assert.equal(W.pushAnswerWords(answer({ sent: 1 })), "Register locked. 1 person emailed about the next session.");
   });
 
-  test("a push that holds the email the dialog said goes: said in the grid's words, with the push's reason", () => {
-    const held = "Week 6’s email wasn’t sent again: it’s missing its reading.";
-    assert.equal(W.finishSaysWords(answer({ reason: held }), true), `Register locked. ${held}`);
-    assert.equal(W.finishSaysWords(answer({ reason: null }), true), "Register locked. No email was sent.", "nothing sent and no reason is still said");
+  test("the email went to fewer people than the dialog said: Finish stops and says how many", () => {
+    assert.equal(W.finishSaysWords(answer({ sent: 3 }), 5), "Register locked. 3 people emailed about the next session.");
+    assert.equal(W.finishSaysWords(answer({ sent: 0 }), 5), "Register locked. No email was sent.", "claimed, and every message failed");
   });
 
-  test("a push that fails to send: said, with the push's reason", () => {
-    const failed = "The course settings couldn't be read, so no reminder was sent. Try the push again in a moment.";
-    assert.equal(W.finishSaysWords(answer({ reason: failed }), true), `Register locked. ${failed}`);
+  test("an email went where the dialog said nobody: Finish stops and says it", () => {
+    assert.equal(W.finishSaysWords(answer({ sent: 3 }), 0), "Register locked. 3 people emailed about the next session.");
   });
 
-  test("a reason the dialog did not give, an email it did not promise, and a register already finished are said too", () => {
+  test("the email the dialog said goes was held, or could not be sent: Finish stops with the push's reason, as the reader may act on it", () => {
+    const held = "Week 6 isn’t marked ready yet, so nobody was emailed. Mark it ready, then use Resend on this register.";
+    assert.equal(W.finishSaysWords(answer({ reason: held }), 4), `Register locked. ${held}`);
+    assert.equal(W.finishSaysWords(answer({ reason: unread }), 4), `Register locked. ${unread}`, "an admin");
+    assert.equal(W.finishSaysWords(answer({ reason: unread }), 4, false), "Register locked. The course settings couldn't be read, so no reminder was sent. An admin can send it from this register.", "anybody else");
+    const nobody = "Nobody in this group is set up to receive email, so none was sent.";
+    assert.equal(W.finishSaysWords(answer({ reason: nobody }), 4, false), `Register locked. ${nobody}`);
+  });
+
+  test("the schedule switched on since the dialog said it emails: Finish stops and says nobody was emailed", () => {
     const scheduled = answer({ scheduled: true, reason: "Each week’s email goes on its schedule, so finishing the register emailed nobody." });
-    assert.equal(W.finishSaysWords(scheduled, false), "Register finished. Everyone can see their mark, and nobody was emailed.");
-    assert.equal(W.finishSaysWords(answer({ sent: 3 }), false), "Register locked. 3 people emailed about the next session.");
-    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, reason: "x" }), true), "That register was already pushed, so nothing was sent again.");
-    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, scheduled: true, reason: "x" }), false), "That register was already finished, so nothing changed.");
-    assert.equal(W.finishSaysWords(answer(), false), null, "nobody to email and nobody emailed, with no reason: nothing new to say");
+    assert.equal(W.finishSaysWords(scheduled, 4), "Register finished. Everyone can see their mark, and nobody was emailed.");
+  });
+
+  test("nobody was to be emailed and nobody was, on the schedule, the last session or a hold the dialog said: Finish goes on", () => {
+    const scheduled = answer({ scheduled: true, reason: "Each week’s email goes on its schedule, so finishing the register emailed nobody." });
+    assert.equal(W.finishSaysWords(scheduled, 0), null, "on its schedule");
+    assert.equal(W.finishSaysWords(answer({ reason: "That was the group's last session, so there's nothing to remind them about." }), 0), null, "the last session");
+    assert.equal(W.finishSaysWords(answer({ reason: "Week 6 isn’t marked ready yet, so nobody was emailed. Odile marks it ready." }), 0), null, "a hold the dialog said");
+    assert.equal(W.finishSaysWords(answer({ reason: unread }), 0), null, "nobody was to be emailed, and nobody was");
+    assert.equal(W.finishSaysWords(answer(), 0), null);
+  });
+
+  test("somebody else had finished it first: Finish stops and says so, whatever the dialog said", () => {
+    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, reason: "x" }), 4), "That register was already pushed, so nothing was sent again.");
+    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, reason: "x" }), 0), "That register was already pushed, so nothing was sent again.");
+    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, scheduled: true, reason: "x" }), 0), "That register was already finished, so nothing changed.");
   });
 
   test("every sentence is the grid's own, word for word", () => {
@@ -514,10 +537,10 @@ describe("4. Finish says what the push answered", () => {
     }
   });
 
-  test("the page asks it of the push's answer and the dialog's email line, and stays to say it, with the way on to the report", () => {
+  test("the page asks it of the push's answer and the dialog's count, and stays to say it, with the way on to the report", () => {
     const component = stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
     // CHANGED ON PURPOSE: asked as the reader may act on the push's reason.
-    assert.match(component, /const says = W\.finishSaysWords\(pushed, !emailsNobody, admin\);\s*if \(says !== null\) \{\s*setSaid\(says\);/);
+    assert.match(component, /const says = W\.finishSaysWords\(pushed, emailCount, admin\);\s*if \(says !== null\) \{\s*setSaid\(says\);/);
     assert.match(component, /<ReportLink href=\{props\.reportHref\} sessionKey=\{view\.key\} \/>/);
   });
 });

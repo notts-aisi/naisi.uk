@@ -217,15 +217,20 @@ export function pushAnswerWords(answer: PushAnswer, admin = true): string {
 }
 
 /**
- * WHAT FINISH SAYS BEFORE IT LEAVES, or null when the push did exactly what
- * the dialog said and gave no reason: the email the dialog said goes went,
- * or nobody was to be emailed and nobody was. Anything else (an email held
- * or not sent, a reason, a register somebody else had finished) is said in
- * the grid's own words, never passed over.
+ * WHAT FINISH SAYS BEFORE IT LEAVES, or null to go straight on: Finish stops
+ * only when what happened differs from what its dialog said. `dialogEmails`
+ * is the count the dialog's button said ("and email N people"), 0 where it
+ * said "Nobody is emailed.". It stops when somebody else had finished the
+ * register first; when the email it promised did not go, or went to fewer
+ * people; and when an email went where it said nobody. Where nobody was to
+ * be emailed and nobody was (on the schedule, the group's last session, a
+ * hold the dialog already said), or the email went to everybody it said, it
+ * goes on. Said in the grid's own words, as `admin` may act on them.
  */
-export function finishSaysWords(answer: PushAnswer, dialogSaidItSends: boolean, admin = true): string | null {
-  const asSaid = !answer.alreadyPushed && answer.reason === null && answer.sent > 0 === dialogSaidItSends;
-  return asSaid ? null : pushAnswerWords(answer, admin);
+export function finishSaysWords(answer: PushAnswer, dialogEmails: number, admin = true): string | null {
+  if (answer.alreadyPushed) return pushAnswerWords(answer, admin);
+  const differs = dialogEmails > 0 ? answer.sent < dialogEmails : answer.sent > 0;
+  return differs ? pushAnswerWords(answer, admin) : null;
 }
 
 // ---------------------------------------------------------------------------

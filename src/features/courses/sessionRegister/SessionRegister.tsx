@@ -294,9 +294,9 @@ export default function SessionRegister(props: SessionRegisterProps) {
     if (admin && emailCount > 0 && !pushed.alreadyPushed && !pushed.scheduled && pushed.reason === null && pushed.sent < emailCount) {
       setFailedHere({ key: view.key, emails: emailCount });
     }
-    // What the push answered is said before the page leaves, whenever it is
-    // not exactly what the dialog said: the reader goes on from the sentence.
-    const says = W.finishSaysWords(pushed, !emailsNobody, admin);
+    // What the push answered is said before the page leaves only where it
+    // differs from what the dialog said: the reader goes on from the sentence.
+    const says = W.finishSaysWords(pushed, emailCount, admin);
     if (says !== null) {
       setSaid(says);
       setFinishedHere(view.key);
