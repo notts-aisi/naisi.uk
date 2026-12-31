@@ -18,7 +18,12 @@
  *  5. Every spec file registers its steps in steps.mjs and runs each by those
  *     names; the folder holds no spec the registry does not know, and the old
  *     suite's folder is untouched by this one (no spec of tests/e2e is named
- *     here).
+ *     here). Each spec's code (its comments are not read) names
+ *     `STEPS.<its own name>[n]` for every `n` of its list EXACTLY once, in the
+ *     list's order, and no `n` beyond the list: a number joined in twice, one
+ *     left out or two swapped is otherwise seen only by a browser run. Any other
+ *     use of `STEPS` in a spec (an index that is not a written number, another
+ *     spec's list, `STEPS["…"]`) is reported as unread, never passed.
  *  6. The spec folder is not one the old suite's runner picks up.
  *  7. Every seeded run but the late intake's has a day for its groups to go
  *     out, worked out from the day the seed runs (a place is not sent without
@@ -29,6 +34,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
@@ -182,6 +188,108 @@ test("every spec file runs its steps by the registry's names, and the registry k
   }
   for (const name of Object.keys(STEPS)) assert.ok(specs.includes(name), `steps.mjs lists ${name}, which has no spec`);
   for (const [name, list] of Object.entries(STEPS)) assert.equal(new Set(list).size, list.length, `${name} repeats a step name`);
+});
+
+/**
+ * Every use of `STEPS` in one spec's code, read from its syntax tree (so a comment or a string naming a step is no
+ * call): `calls` holds each `STEPS.<spec>[<written number>]` as `{ index, line }` in the order it stands in the file;
+ * `unread` holds every other use (the import that brings `STEPS` in aside), each with its line, to be reported.
+ */
+function stepCallsIn(source, file, spec) {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const calls = [];
+  const unread = [];
+  const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  const visit = (node) => {
+    if (ts.isIdentifier(node) && node.text === "STEPS" && !ts.isImportSpecifier(node.parent)) {
+      const access = node.parent;
+      const indexed = access?.parent;
+      if (
+        ts.isPropertyAccessExpression(access) &&
+        access.expression === node &&
+        access.name.text === spec &&
+        ts.isElementAccessExpression(indexed) &&
+        indexed.expression === access &&
+        ts.isNumericLiteral(indexed.argumentExpression)
+      ) {
+        calls.push({ index: Number(indexed.argumentExpression.text), line: lineOf(node) });
+      } else {
+        const whole = ts.isPropertyAccessExpression(access) || ts.isElementAccessExpression(access) ? (ts.isElementAccessExpression(indexed) && indexed.expression === access ? indexed : access) : node;
+        unread.push({ line: lineOf(node), text: whole.getText(sf).slice(0, 60) });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return { calls, unread };
+}
+
+/** What is wrong with a spec's calls against a list of `length` steps: a number twice, one missing, one beyond the list, two out of order. */
+function stepCallProblems(spec, calls, length) {
+  const problems = [];
+  const seen = new Map();
+  for (const { index, line } of calls) seen.set(index, [...(seen.get(index) ?? []), line]);
+  for (const [index, lines] of [...seen].sort((a, b) => a[0] - b[0])) {
+    if (index >= length) problems.push(`calls STEPS.${spec}[${index}] (line ${lines.join(", ")}), beyond its list of ${length}`);
+    if (lines.length > 1) problems.push(`calls STEPS.${spec}[${index}] ${lines.length} times (lines ${lines.join(", ")})`);
+  }
+  for (let index = 0; index < length; index += 1) if (!seen.has(index)) problems.push(`never calls STEPS.${spec}[${index}]`);
+  for (let at = 1; at < calls.length; at += 1) {
+    const [before, after] = [calls[at - 1], calls[at]];
+    if (after.index < before.index) problems.push(`calls STEPS.${spec}[${after.index}] (line ${after.line}) after STEPS.${spec}[${before.index}] (line ${before.line})`);
+  }
+  return problems;
+}
+
+test("the reader of a spec's step calls finds a number twice, one missing, one beyond the list, two out of order, and reports what it cannot read (red cases)", () => {
+  const spec = (lines) => ['import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";', ...lines].join("\n");
+  const read = (lines, length = 3) => {
+    const { calls, unread } = stepCallsIn(spec(lines), "demo.spec.mjs", "demo");
+    return { problems: stepCallProblems("demo", calls, length), unread: unread.map((u) => [u.line, u.text]) };
+  };
+  const good = ["await step(STEPS.demo[0], async () => {});", "// STEPS.demo[1] is named in a comment only", "await step(STEPS.demo[1], async () => {});", 'const words = "STEPS.demo[2] in a string";', "await step(STEPS.demo[2], async () => {});"];
+  assert.deepEqual(read(good), { problems: [], unread: [] }, "each number once, in order; a comment and a string are not calls");
+  assert.deepEqual(
+    read(["await step(STEPS.demo[0], async () => {});", "await step(STEPS.demo[1], async () => {});", "await step(STEPS.demo[1], async () => {});", "await step(STEPS.demo[2], async () => {});"]).problems,
+    ["calls STEPS.demo[1] 2 times (lines 3, 4)"],
+    "a number called twice",
+  );
+  assert.deepEqual(read(["await step(STEPS.demo[0], async () => {});", "await step(STEPS.demo[2], async () => {});"]).problems, ["never calls STEPS.demo[1]"], "a number missing");
+  assert.deepEqual(
+    read(["await step(STEPS.demo[0], async () => {});", "await step(STEPS.demo[2], async () => {});", "await step(STEPS.demo[1], async () => {});"]).problems,
+    ["calls STEPS.demo[1] (line 4) after STEPS.demo[2] (line 3)"],
+    "two numbers out of order",
+  );
+  assert.deepEqual(read([...good, "await step(STEPS.demo[3], async () => {});"]).problems, ["calls STEPS.demo[3] (line 7), beyond its list of 3"], "a number beyond the list");
+  assert.deepEqual(
+    read([...good, "await step(STEPS.demo[at], async () => {});", "await step(STEPS.other[0], async () => {});", 'await step(STEPS["demo"][0], async () => {});', "const { demo } = STEPS;"]).unread,
+    [
+      [7, "STEPS.demo[at]"],
+      [8, "STEPS.other[0]"],
+      [9, 'STEPS["demo"][0]'],
+      [10, "STEPS"],
+    ],
+    "an index that is not a written number, another spec's list, a bracketed name and a destructuring are each reported",
+  );
+});
+
+test("every spec calls each step of its list exactly once, in the list's order, and nothing beyond it", () => {
+  const dir = join(ROOT, "tests", "e2e-emulators");
+  const specs = readdirSync(dir).filter((n) => n.endsWith(".spec.mjs")).map((n) => n.replace(/\.spec\.mjs$/, ""));
+  assert.ok(specs.length >= 10, "the emulator suite's specs were not found");
+  const problems = [];
+  const unread = [];
+  let read = 0;
+  for (const name of specs) {
+    const file = `tests/e2e-emulators/${name}.spec.mjs`;
+    const { calls, unread: notRead } = stepCallsIn(readFileSync(join(ROOT, file), "utf8"), file, name);
+    read += calls.length;
+    for (const problem of stepCallProblems(name, calls, STEPS[name]?.length ?? 0)) problems.push(`${file} ${problem}`);
+    for (const u of notRead) unread.push(`${file}:${u.line}: ${u.text} is a use of STEPS this cannot read`);
+  }
+  assert.ok(read >= Object.values(STEPS).reduce((sum, list) => sum + list.length, 0), "fewer step calls were read than the lists hold");
+  assert.deepEqual(unread, [], "a use of STEPS that is not a written number of the spec's own list is reported, not passed");
+  assert.deepEqual(problems, [], "each step of a spec's list is called exactly once, in order");
 });
 
 test("the old suite does not pick this folder up", () => {
