@@ -52,8 +52,10 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * intake it also opens that person's panel beside the list
  * (`loadPersonPanel`, through their page's own loader and gate), which a name
  * in the list opens on a laptop: the list is read for its first load alone and
- * stays as it was while the panel opens, changes and closes. A uid that is no
- * row here opens the tab as usual, saying nothing about it.
+ * stays as it was while the panel opens, changes and closes. The panel is
+ * the person's: keyed by their uid, so pressing another name starts a new one
+ * and nothing half typed, said or open in the last moves across. A uid that
+ * is no row here opens the tab as usual, saying nothing about it.
  */
 export default async function ProgrammePeoplePage({
   params,
@@ -121,8 +123,10 @@ export default async function ProgrammePeoplePage({
           />
         ) : null}
       </IntakePeople>
+      {/* Keyed by whose it is: a name pressed after another draws a new panel, with nothing typed, said or open
+          for the last person (React keeps a same-type element's state in the same place otherwise). */}
       {panel ? (
-        <div className={layout.panel}>
+        <div key={panel.uid} className={layout.panel}>
           <PersonPanel as="panel" panel={panel} termId={roundId} intakeId={programmeId} roles={adding?.roles ?? null} closeHref={peoplePath} />
         </div>
       ) : null}

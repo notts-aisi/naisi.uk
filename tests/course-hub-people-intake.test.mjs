@@ -1939,6 +1939,29 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     assert.deepEqual(Object.keys(opened).sort(), ["filter", "shown"], "never a search");
   });
 
+  test("the panel is the person's: keyed by whose it is, so a name pressed after another starts with nothing of the last", async () => {
+    fresh();
+    /** What the page draws beside the list: the second child of what it draws, or nothing. */
+    const panelElement = (drawn) => [drawn.element.props.children].flat()[1] ?? null;
+    for (const who of ["tess", "zach"]) {
+      const alone = await draw(pages.people, who, on());
+      assert.equal(panelElement(alone), null, `${who}: no panel without a name`);
+      const keys = [];
+      // Two with a page (each panel holds the team's notes, typed into) and one with none.
+      for (const uid of ["amara", "omar", "lloyd"]) {
+        const drawn = await draw(pages.people, who, on(), { person: uid });
+        const element = panelElement(drawn);
+        assert.ok(element, `${who} about ${uid}: the panel's place`);
+        // Without a key React keeps every client part's state in the same place across a press: a note half typed for
+        // one person would be in the next person's box, and Add would save it on their record.
+        assert.equal(element.key, uid, `${who} about ${uid}: the panel is keyed by the person`);
+        assert.equal(panelOf({ element })?.uid, uid, `${who} about ${uid}: the panel inside is theirs`);
+        keys.push(element.key);
+      }
+      assert.equal(new Set(keys).size, 3, `${who}: each person's panel is a panel of its own`);
+    }
+  });
+
   test("somebody who left, a reviewer with no place and an admin with no place: each panel draws what is theirs and nothing else", async () => {
     fresh();
     const omar = panelOf(await draw(pages.people, "tess", on(), { person: "omar" }));
