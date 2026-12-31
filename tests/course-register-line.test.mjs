@@ -666,6 +666,54 @@ describe("8. what the register's page asks of the route", () => {
     const track = await getRegister("rhea");
     assert.equal(Object.hasOwn(track.body, "noteReaders"), false, "sent only with the notes, to a reader of them");
   });
+
+  test("a run's track lead given the session reads no notes, so nobody is told they do", async () => {
+    at(MONDAY);
+    const cover = await courseRoute("groups", "[groupId]", "attendance", "cover");
+    const given = await ask("tess", cover.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, person: "rhea" } });
+    assert.equal(given.status, 200, JSON.stringify(given.body));
+    const facilitator = await getRegister("fern");
+    assert.equal(facilitator.body.covers.w01.kind, "given", "the session is Rhea's to take");
+    assert.deepEqual(facilitator.body.noteReaders.w01, { leads: ["Tess"], given: null }, "Rhea is not named: the gate lets her read no note");
+    const rhea = await getRegister("rhea");
+    assert.equal(Object.hasOwn(rhea.body, "lineNotes"), false, "and she is sent none");
+  });
+
+  test("a lead whose name cannot be read is still sent as a reader, without a name", async () => {
+    at(MONDAY);
+    const collection = world.db.collection.bind(world.db);
+    // The lead's account cannot be read by the note readers' own read, once; every other read goes on.
+    world.db.collection = (name) => {
+      const c = collection(name);
+      if (name !== "users") return c;
+      return new Proxy(c, {
+        get(target, prop) {
+          if (prop !== "doc") return typeof target[prop] === "function" ? target[prop].bind(target) : target[prop];
+          return (id) => {
+            const ref = target.doc(id);
+            if (id !== "tess") return ref;
+            return new Proxy(ref, {
+              get(inner, key) {
+                if (key === "get" && /noteReadersFor/.test(new Error().stack ?? "")) return async () => { throw new Error("unavailable"); };
+                return typeof inner[key] === "function" ? inner[key].bind(inner) : inner[key];
+              },
+            });
+          };
+        },
+      });
+    };
+    const error = console.error;
+    console.error = () => {};
+    let unread;
+    try {
+      unread = await getRegister("fern");
+    } finally {
+      world.db.collection = collection;
+      console.error = error;
+    }
+    assert.equal(unread.status, 200, JSON.stringify(unread.body));
+    assert.deepEqual(unread.body.noteReaders.w01, { leads: [""], given: null });
+  });
 });
 
 describe("10b. the notes' reader asked per session, in the extras themselves", () => {

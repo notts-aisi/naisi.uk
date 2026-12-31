@@ -95,7 +95,8 @@ import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/regi
 import { registerLineExtras, type AwayHost, type RegisterLineExtras } from "@/lib/courses/registerLine/view";
 import { INTAKE_REGISTER_SHAPE, LATE_BY, registerIsTaken } from "@/lib/firestore/courseAttendance";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
-import { firstNameOfUser, leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, readRunLeads, standingUserOf } from "@/lib/courses/programmeLead";
+import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
 import { coverIsLive } from "@/lib/courses/registerCover/model";
 import { readsLineNotesAt } from "@/lib/courses/registerAccess";
 
@@ -921,8 +922,13 @@ async function lineExtrasFor(
  * for each session given to somebody who is not one of the group's
  * facilitators, that person while the session is theirs and the grant stands
  * (they still run things on the programme: `givenStanding`, the cover view's
- * own answer; the register's gate refuses anybody else). First names only,
- * never an address. A failed read of the leads names nobody.
+ * own answer; the register's gate refuses anybody else). Never a given
+ * person the register's gate counts as leading the run (`doesTrackLeadWork`,
+ * a run's track lead) who is neither an admin nor the programme's lead: the
+ * gate does not count them as given the session, so they read no notes
+ * (`readsLineNotesAt`), and naming them would name a reader who never reads. First names only, never an address. A lead whose first name cannot
+ * be read (the read failed, or the account holds none) is sent as "": they
+ * still read, and the sheet says the course's lead without a name.
  */
 async function noteReadersFor(
   db: FirebaseFirestore.Firestore,
@@ -935,21 +941,32 @@ async function noteReadersFor(
     if (isAddressableId(cover.byUid)) givenBy.set(sessionKey, cover.byUid);
   }
   const uids = [...new Set(givenBy.values())];
+  let leadUnread = false;
   const [leads, snaps, standing] = await Promise.all([
     readRunLeads(db, input.runId).catch((err) => {
       console.error("[attendance] could not read the run's lead", input.runId, err instanceof Error ? err.message : String(err));
+      leadUnread = true;
       return [];
     }),
     uids.length > 0 ? db.getAll(...uids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
     uids.length > 0 ? givenStanding(db, [...input.registers.values()], input.run, input.now) : Promise.resolve(new Map<string, boolean>()),
   ]);
   const firstNames = new Map(snaps.filter((snap) => snap.exists).map((snap) => [snap.id, firstNameOfUser((snap.data() ?? {}) as Record<string, unknown>)]));
+  // Somebody the register's gate counts as leading the run (its own predicate,
+  // asked of their stored account) is not given the session there, so they
+  // read its notes only as an admin or the programme's lead.
+  const leadsNotGiven = new Set<string>();
+  for (const snap of snaps) {
+    if (!snap.exists) continue;
+    const staffing = await runStaffingOf(db, standingUserOf(snap.id, (snap.data() ?? {}) as Record<string, unknown>), { id: input.runId, trackLeadUids: input.run.trackLeadUids });
+    if (doesTrackLeadWork(staffing) && !staffing.isAdmin && staffing.leadOf === null) leadsNotGiven.add(snap.id);
+  }
   const leadUids = new Set(leads.map((lead) => lead.uid));
   const given = new Map<string, string>();
   for (const [sessionKey, uid] of givenBy) {
-    if (!leadUids.has(uid) && standing.get(uid) !== false) given.set(sessionKey, firstNames.get(uid) ?? "");
+    if (!leadUids.has(uid) && standing.get(uid) !== false && !leadsNotGiven.has(uid)) given.set(sessionKey, firstNames.get(uid) ?? "");
   }
-  return { leads: leadFirstNamesOf(leads), given };
+  return { leads: leads.length === 0 ? (leadUnread ? [""] : []) : leads.map((lead) => lead.firstName), given };
 }
 
 export async function GET(

@@ -1336,7 +1336,9 @@ describe("11. the report in two parts, a course's own leaving survey, a move for
     assert.match(choices, /youAskDecidesWords\(leadFirstNamesOf\(leads\)\)/);
     const register = code("app", "api", "courses", "groups", "[groupId]", "attendance", "route.ts");
     assert.match(register, /readRunLeads\(db, input\.runId\)/);
-    assert.match(register, /return \{ leads: leadFirstNamesOf\(leads\), given \};/, "a note on a line: every lead among its readers");
+    // CHANGED ON PURPOSE: every lead who stands, each by first name, one whose account holds no name sent as ""
+    // (the register's sheet says the course's lead for them), and a failed read as [""].
+    assert.match(register, /return \{ leads: leads\.length === 0 \? \(leadUnread \? \[""\] : \[\]\) : leads\.map\(\(lead\) => lead\.firstName\), given \};/, "a note on a line: every lead among its readers");
     assert.match(register, /!leadUids\.has\(uid\)/, "a lead given a session is named once, as a lead");
     const apply = code("lib", "courses", "facilitating", "applyPage.ts");
     assert.match(apply, /leadsOf\(ctx\.entry\)/);

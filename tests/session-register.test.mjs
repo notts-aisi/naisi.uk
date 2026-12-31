@@ -343,6 +343,9 @@ describe("2. the words", () => {
     assert.equal(W.noteReadersWords({ leads: ["Isolde"], given: "Gus" }), "Isolde, this group’s facilitators, Gus (covering this session) and the admins read notes.");
     assert.equal(W.noteReadersWords({ leads: ["Isolde", "Odile"], given: null }), "Isolde and Odile, this group’s facilitators and the admins read notes.");
     assert.equal(W.noteReadersWords({ leads: [], given: null }), "This group’s facilitators and the admins read notes.");
+    // A lead the GET could not name still reads: said as the course's lead, never left out.
+    assert.equal(W.noteReadersWords({ leads: [""], given: null }), "The course’s lead, this group’s facilitators and the admins read notes.");
+    assert.equal(W.noteReadersWords({ leads: [" "], given: "Gus" }), "The course’s lead, this group’s facilitators, Gus (covering this session) and the admins read notes.");
   });
 
   test("the head, the foot and Finish", () => {

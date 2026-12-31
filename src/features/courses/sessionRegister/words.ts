@@ -67,12 +67,15 @@ export const SHEET_WORDS = {
  * (`noteReaders`): the course's lead or leads by first name, the group's
  * facilitators, the person given this session while it is theirs, and the
  * admins. "Isolde, this group’s facilitators and the admins read notes."
+ * A lead the GET could not name (sent as "") still reads, and is said as
+ * the course's lead: the sentence never leaves a reader out.
  */
 export function noteReadersWords(readers: { leads: readonly string[]; given: string | null }): string {
   const parts: string[] = [];
   const leads = readers.leads.map((name) => name.trim()).filter(Boolean);
   if (leads.length > 0) parts.push(namesWords(leads));
-  parts.push(leads.length > 0 ? "this group’s facilitators" : "This group’s facilitators");
+  else if (readers.leads.length > 0) parts.push("The course’s lead");
+  parts.push(parts.length > 0 ? "this group’s facilitators" : "This group’s facilitators");
   const given = readers.given?.trim();
   if (given) parts.push(`${given} (covering this session)`);
   return `${parts.join(", ")} and the admins read notes.`;
