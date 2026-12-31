@@ -64,12 +64,12 @@
  * toolbar's Date from the course, sees its chip say the run's first day,
  * saves, finds the slot's name stored and never the date, and See it as reads
  * the date in the words; then opens the Glossary from the Weeks tab, adds a
- * term, types it and what it means, and saves. Last, a step
+ * term, types it and what it means, and saves. Then a step
  * that stands alone (a week
  * and a page of its own, the week put back as it found it): Mark as ready off
  * while the week lacks minutes, then, with its minutes written on the stored
  * week and the page read again, the week marked ready, which publishes it.
- * And after it a step of its own (a week and a page of its own, the week put
+ * Last, a step of its own (a week and a page of its own, the week put
  * back as it found it): at a window 1,050 px wide, with a long title typed,
  * a reading's minutes taken out and then an empty line of the outcomes
  * refused by See it as, the top bar's own boxes keep Save in the window, See
@@ -1687,7 +1687,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[19], async () => {
+    await step(STEPS.editor[20], async () => {
       // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
       const found = (await seedDb().doc(WEEK_PATH).get()).data();
       const own = await page.context().newPage();
