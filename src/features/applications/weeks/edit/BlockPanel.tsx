@@ -7,7 +7,8 @@ import Select from "@/components/ui/Select";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { EditorItem } from "@/lib/courses/weekEdit/editor";
 import { changesOf, countLine, draftOf, hostOf, rangeBoxesWords, rangeWords, saveScope, type Draft, type Reach } from "@/lib/courses/weekEdit/pageModel";
-import { DUE_CHOICE, PANEL_WORDS, SOURCE_KIND_ORDER } from "@/lib/courses/weekEdit/pageWords";
+import { taskWhenWords } from "@/lib/courses/memberPageWords";
+import { PANEL_WORDS, SOURCE_KIND_ORDER } from "@/lib/courses/weekEdit/pageWords";
 import { EDIT_REFUSAL, KIND_LABEL } from "@/lib/courses/weekEdit/words";
 import { SOURCE_KIND_LABEL, WHENS, type SourceKind, type When } from "@/lib/courses/weekBlocks/model";
 import type { LockHolder } from "./useWeekLock";
@@ -41,6 +42,7 @@ export type SavedBlock = {
 };
 
 export default function BlockPanel({
+  dayBeforeTime,
   item,
   latest,
   runId,
@@ -56,6 +58,8 @@ export default function BlockPanel({
   onRefusedBy,
   onStale,
 }: {
+  /** The course's time for work due the day before a session ("12:00"), or null for the end of that day. */
+  dayBeforeTime: string | null;
   /** The block as the panel opened it: its fingerprint is what a save echoes. */
   item: EditorItem;
   /** The same block as the page read it last, or null once it has gone from the week. */
@@ -391,7 +395,7 @@ export default function BlockPanel({
             >
               {WHENS.map((when) => (
                 <option key={when} value={when}>
-                  {DUE_CHOICE[when]}
+                  {taskWhenWords(when, null, { first: false, todayKey: "", dayBeforeTime, staff: true })}
                 </option>
               ))}
             </Select>

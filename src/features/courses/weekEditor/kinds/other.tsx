@@ -14,7 +14,7 @@ import type { KindProps } from "./types";
 export default function OtherKind({ block, ctx }: KindProps<WeekBlock>) {
   return (
     <div inert>
-      <WeekBlockView block={block} runId={ctx.runId} weekId={ctx.weekId} weekNumber={ctx.weekNumber} />
+      <WeekBlockView block={block} runId={ctx.runId} weekId={ctx.weekId} weekNumber={ctx.weekNumber} dayBeforeTime={ctx.dayBeforeTime} />
     </div>
   );
 }

@@ -9,11 +9,10 @@ import WrittenAnswerCard from "@/features/courses/weekBlocks/WrittenAnswerCard";
 import TaskCard from "@/features/courses/weekBlocks/TaskCard";
 import LinkBoxCard from "@/features/courses/weekBlocks/LinkBoxCard";
 import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
-import { GO_FURTHER_SHORT, HANDS_ON_SHORT, NOT_COUNTED, THIS_WEEK, inAllWords } from "@/lib/courses/memberPageWords";
-import { SOURCE_KIND_LABEL, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { GO_FURTHER_SHORT, HANDS_ON_SHORT, NOT_COUNTED, THIS_WEEK, inAllWords, taskWhenWords } from "@/lib/courses/memberPageWords";
+import { SOURCE_KIND_LABEL, type WeekBlock, type When } from "@/lib/courses/weekBlocks/model";
 import { safeSourceUrl } from "@/lib/courses/weekBlocks/prose";
 import { rangeWords } from "@/lib/courses/weekEdit/pageModel";
-import { DUE_CHOICE } from "@/lib/courses/weekEdit/pageWords";
 import type { WeekDue } from "@/lib/courses/weekWork/model";
 import type { CourseProgressDoc } from "@/lib/firestore/courseProgress";
 import styles from "./editWeek.module.css";
@@ -57,12 +56,17 @@ export default function WeekBlockView({
   runId,
   weekId,
   weekNumber,
+  dayBeforeTime,
 }: {
   block: WeekBlock;
   runId: string;
   weekId: string;
   weekNumber: number;
+  /** The course's time for work due the day before a session ("12:00"), or null for the end of that day. */
+  dayBeforeTime: string | null;
 }) {
+  // When something is due, in the participant's own words for it with the course's time, said of the session.
+  const dueWords = (when: When) => taskWhenWords(when, null, { first: false, todayKey: "", dayBeforeTime, staff: true });
   switch (block.type) {
     case "source":
       return (
@@ -126,7 +130,7 @@ export default function WeekBlockView({
             onSaved={nothing}
           />
           <p className={styles.blockMeta}>
-            {[block.boxes.length > 0 ? block.boxes.map((box) => box.label).join(" · ") : rangeWords(block.words), DUE_CHOICE[block.due]]
+            {[block.boxes.length > 0 ? block.boxes.map((box) => box.label).join(" · ") : rangeWords(block.words), dueWords(block.due)]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -161,7 +165,7 @@ export default function WeekBlockView({
               <li key={index} className={styles.task}>
                 <span className={styles.taskWhat}>{row.what}</span>
                 <span className={styles.taskTime}>{row.time}</span>
-                <span className={styles.taskWhen}>{row.type === "task" ? DUE_CHOICE[row.when] : row.note}</span>
+                <span className={styles.taskWhen}>{row.type === "task" ? dueWords(row.when) : row.note}</span>
               </li>
             ))}
           </ul>

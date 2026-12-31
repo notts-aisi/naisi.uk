@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AGI, NOW, PROGRAMME_PATH, ROUND, RUN, makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+import { AGI, COURSE, NOW, PROGRAMME_PATH, ROUND, RUN, makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 import { syntheticWeekBlocks } from "./lib/weekBlocksFixture.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
@@ -505,6 +505,70 @@ describe("4. the week's page: as it reads, with what people have done beside eac
 // ---------------------------------------------------------------------------
 // 5. The history page
 // ---------------------------------------------------------------------------
+
+describe("4b. when something is due on the week's page: the participant's own words for it, with the course's time for the day before", () => {
+  const FIXED = "By the end of the day before the session";
+  const NOON = "By noon the day before the session";
+  const count = (text, words) => text.split(words).length - 1;
+
+  test("a course of the combined form with no time set reads exactly as it always has", async () => {
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
+    const { text } = await draw("claudia", WeekPage, at("w03"));
+    // This week's row due the day before, and the written answer due the day before.
+    assert.ok(count(text, FIXED) >= 2, text);
+    assert.ok(text.includes("Before the session") && text.includes("At the session"), "the other two rules as they were");
+    assert.equal(count(text, NOON), 0);
+  });
+
+  test("a course with a time: the same places say it, as the participant will read it", async () => {
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
+    const before = count((await draw("claudia", WeekPage, at("w03"))).text, FIXED);
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
+    const { text } = await draw("claudia", WeekPage, at("w03"));
+    assert.equal(count(text, NOON), before, "every place that said the end of the day says noon");
+    assert.equal(count(text, FIXED), 0, "never the fixed words over the course's time");
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "17:30" });
+    assert.equal(count((await draw("claudia", WeekPage, at("w03"))).text, "By 5:30pm the day before the session"), before);
+  });
+
+  test("the Change panel's choice of when says the course's time, and the end of the day where it has none", () => {
+    const located = model.locateBlock(syntheticWeekBlocks(), "wa-1");
+    const item = {
+      blockId: "wa-1",
+      type: located.block.type,
+      place: model.placeWords(located),
+      partNumber: located.partNumber,
+      editable: true,
+      fingerprint: model.blockFingerprint(located.block),
+      fields: model.editorFieldsOf(located),
+      counts: { ticks: 0, answers: 0, sent: 0 },
+    };
+    const options = (dayBeforeTime) =>
+      [
+        ...renderToStaticMarkup(
+          createElement(BlockPanel, {
+            dayBeforeTime,
+            item,
+            latest: item,
+            runId: RUN.agi,
+            weekId: "w03",
+            weekNumber: 3,
+            programme: "AGI Strategy",
+            reach: { groups: [], reading: 0, copies: [] },
+            live: false,
+            lost: false,
+            lockedBy: null,
+            onClose() {},
+            onSaved() {},
+            onRefusedBy() {},
+            onStale() {},
+          }),
+        ).matchAll(/<option[^>]*>([^<]*)<\/option>/g),
+      ].map((m) => m[1]);
+    assert.deepEqual(options(null), ["Before the session", FIXED, "At the session"]);
+    assert.deepEqual(options("12:00"), ["Before the session", NOON, "At the session"]);
+  });
+});
 
 describe("5. the week's history, a page of its own", () => {
   test("every save newest first, by first name, what it kept, and the save that is the week now", async () => {

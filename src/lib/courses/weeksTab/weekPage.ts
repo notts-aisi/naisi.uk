@@ -52,6 +52,8 @@ export type WeekPage = {
   ready: boolean;
   /** The course's rule for work due the day before, in words ("by the end of the day before"). */
   due: string;
+  /** The course's time for work due the day before a session ("12:00"), or null for the end of that day (`dayBeforeDueTime`). */
+  dayBeforeTime: string | null;
   /** The stored owner, or null for the programme's lead. */
   ownerUid: string | null;
   owners: WeekOwner[];
@@ -141,6 +143,7 @@ export async function loadWeekPage(db: Firestore, tab: WeeksTab, week: WeeksTabW
     blockWeek: doc !== null && isBlockWeek(doc),
     ready: weekIsReady(doc),
     due: dayBeforeWords(course?.dayBeforeDueTime ?? null),
+    dayBeforeTime: course?.dayBeforeDueTime ?? null,
     ownerUid: doc?.ownerUid ?? null,
     owners: tab.owners,
     guide,
