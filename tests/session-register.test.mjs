@@ -648,3 +648,56 @@ describe("7. the page under a thumb", () => {
     assert.match(code, /const showButtons = notHeld \? false :/, "and nothing to press on it");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 8. What a press sends
+// ---------------------------------------------------------------------------
+
+const api = await loadTs("features/courses/sessionRegister/api.ts");
+
+describe("8. what a press sends", () => {
+
+  async function sent(press) {
+    const calls = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, body: init?.body ? JSON.parse(init.body) : null });
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    };
+    try {
+      await press();
+    } finally {
+      globalThis.fetch = real;
+    }
+    return calls;
+  }
+
+  test("a line sends no note key unless a note box sent one, and asks to give a place up only when told to", async () => {
+    const [plain] = await sent(() => api.saveLine("g 1", "w05", { uid: "bea", answer: "here", lateBy: null, seen: null, givesUpPlace: false }));
+    assert.equal(plain.url, "/api/courses/groups/g%201/attendance/line");
+    assert.deepEqual(plain.body, { sessionKey: "w05", line: { uid: "bea", answer: "here", seen: null } });
+    const [noted] = await sent(() => api.saveLine("g1", "w05", { uid: "bea", answer: "late", lateBy: 30, seen: "2027-05-11T17:06:00.000Z", note: "" }));
+    assert.deepEqual(noted.body.line, { uid: "bea", answer: "late", lateBy: 30, seen: "2027-05-11T17:06:00.000Z", note: "" }, "empty words are sent: they take a note away");
+    const [yes] = await sent(() => api.saveLine("g1", "w05", { uid: "june", answer: "here", lateBy: null, seen: null, givesUpPlace: true }));
+    assert.equal(yes.body.line.givesUpPlace, true);
+    const [clear] = await sent(() => api.saveLine("g1", "w05", { uid: "bea", answer: null, lateBy: null, seen: null }));
+    assert.deepEqual(clear.body.line, { uid: "bea", answer: null, seen: null }, "Clear sends no note and no yes");
+  });
+
+  test("the page sends the yes only from the question's Mark them here, and its two words are the brief's", () => {
+    const code = stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
+    const yeses = [...code.matchAll(/savePress\([^)]*, true\)/g)];
+    assert.equal(yeses.length, 1, "one press sends the yes");
+    const dialog = code.slice(code.lastIndexOf("<ConfirmDialog", code.indexOf("confirmLabel={W.MARK_THEM_HERE}")), code.indexOf("confirmLabel={W.MARK_THEM_HERE}") + 400);
+    assert.ok(dialog.includes(yeses[0][0]), "and it is the question's confirm");
+    assert.match(code, /if \(answered\.status === 409 && body\.elsewhere && answer !== null\) \{\s*setAsk\(/, "the question opens only on the route's 409 that asks it");
+    assert.deepEqual([W.MARK_THEM_HERE, W.LEAVE_IT], ["Mark them here", "Leave it"]);
+  });
+
+  test("Finish's button says how many people it emails, from the GET's own count, and nobody when the push emails nobody", () => {
+    const code = stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
+    assert.match(code, /const emailCount = pushLine\?\.kind === "sends" \? pushLine\.emails : 0;/);
+    assert.match(code, /confirmLabel=\{withEmails\(finishLabel, emailCount\)\}/);
+    assert.match(code, /<p>\{pushLine && !emailsNobody \? pushEmailSentence\(groupName, pushLine\) : W\.NOBODY_IS_EMAILED\}<\/p>/);
+  });
+});
