@@ -109,7 +109,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "editor:Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
     // Adding a facilitator by hand belongs to the course's facilitators, which no audit of the apply, review and decide
     // journey covers.
-    "lead:the lead adds a facilitator by hand with the email unticked, they are listed under the facilitators with no group yet as needing their availability and nobody is emailed, and naming them on a new group is refused in the site's sentence with no group made",
+    "lead:a facilitator the lead adds by hand, emailing nobody, is listed with no group as needing availability and refused a new group",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {
