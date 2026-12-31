@@ -746,6 +746,11 @@ const DEADLINE_NAMES = new Map([
         "src/lib/surveys/events/setUp.ts",
         // A check-in's, written as null when it is opened.
         "src/lib/surveys/checkIns/open.ts",
+        // An intake's Feedback tab's: `feedbackTab/source.ts` keeps, beside each
+        // fixed week, when its last check-in closed (read off each check-in by
+        // `closedOn`), for the day the week's heading says. It closes nothing
+        // and refuses nothing.
+        "src/lib/surveys/feedbackTab/source.ts",
         // The anonymous form's: `model.ts` declares it and `forms.ts` writes it
         // as null when the survey at the end opens the form.
         "src/lib/anonymousFeedback/forms.ts",
