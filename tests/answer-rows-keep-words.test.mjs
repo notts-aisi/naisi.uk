@@ -213,6 +213,12 @@ const STAGING_LINE = {
     ["src/lib/applications/intakes/decide/outcomeTest.ts", { updates: 1 }, HASH],
     ["src/lib/applications/intakes/decide/sendOne.ts", { "sets merged": 1, updates: 2 }, "a decision's send, marked on the decision and on the application; no answer row"],
     ["src/lib/applications/roles.ts", { updates: 3 }, "an account's reviewer flag (`users`) and a term's form record; no answer row"],
+    // Reached since the facilitator guide's gate asks a person's own standing (its fourth door, through `facilitating/noGroup.ts`).
+    [
+      "src/lib/courses/facilitating/standingStore.ts",
+      { creates: 1, "sets whole": 1, updates: 2 },
+      "a facilitator's standing on a run (`courseFacilitating`): created, replaced whole once it has ended, and the email asking for their availability claimed and taken back; no answer row",
+    ],
     [
       "src/lib/courses/coursework/readMarks.ts",
       { "deletes field": 3 },
