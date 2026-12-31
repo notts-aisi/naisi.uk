@@ -33,7 +33,7 @@ const { deleteAccountCascade } = await loadTs(join("lib", "firestore", "accountD
 const { visitPersonKey } = await loadTs(join("lib", "courses", "visit", "personCounter.ts"));
 const auth = { async deleteUser() {}, async revokeRefreshTokens() {} };
 
-const AT = new Date("2027-03-02T10:00:00Z");
+const AT = new Date("2027-03-17T09:15:00Z");
 const counterPath = (runId, uid) => `courseNudges/emailrate__${visitPersonKey(runId, uid)}`;
 const counter = (runId, uid) => ({ kind: "staff-email-throttle", key: visitPersonKey(runId, uid), windowStartAt: AT, count: 3, updatedAt: AT });
 const place = (runId, uid, status = "active") => ({ runId, uid, role: "learner", status, groupId: null });
