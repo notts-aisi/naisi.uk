@@ -26,13 +26,13 @@ export const STEPS = {
     "Confirm it now emails the university address, its link confirms it and offers the way back, and staff count it as ready",
     "only an admin lets it through, and then the reviewer's list has it and exactly one receipt has arrived",
     "an account with no university address is shown the shorter sentence and a form, and a place sent to it leaves it waiting",
-    "a place sent to a waiting account with a confirmed university email approves it, with who and when, and opens its course",
+    "a place sent to a waiting account with a confirmed university email approves it, with who and when; they open the course",
   ],
   waitingtwo: [
     "an account adds a university address, one email arrives, its link confirms it, and the staff row then reads ready",
     "a mistyped address is replaced: only the new link confirms, and a taken address is handled exactly as a free one",
     "a batch sent with Send n now says how many accounts stayed waiting",
-    "a kept-back application with a changed question is refused, let through by an admin, and both read Question changed",
+    "a kept-back application with a changed question is refused, then let in; reviewer and applicant read Question changed",
   ],
   details: [
     "an admin sees the access-requirements marker only where something was written, and each opening of the text is recorded",
@@ -45,7 +45,7 @@ export const STEPS = {
   negative: [
     "a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",
     "another person's application, by its id, is answered exactly as one that does not exist, as a page and as a request",
-    "a sent application refuses a direct change and keeps its answers; its order may change, and the access answer saves",
+    "a sent application refuses a direct change, keeps its answers, reorders only while its course takes them; access saves",
     "applying to a closed intake is refused in the site's words, and a draft or invitation intake answers as not there",
     "an Autumn application still opens and draws what its record holds",
     "an intake open past its apply-by day takes an application, says it is late, and deciders see it after the deadline",
@@ -64,7 +64,7 @@ export const STEPS = {
     "an interview whose Meet link is not https is refused, and nothing is written",
     "one person is put on hold with a reason",
     "a place on a course with no day for its groups to go out is refused in one sentence, with nothing written or emailed",
-    "sending waits for a test of its kind, sent to the lead; another course's invitation is not this lead's to send",
+    "sending waits for a test of its kind, sent to the lead; another course's invitation is not this lead's, its row says why",
     "sending sends one email to each person whose kind is tested, and the waiting list's says its one sentence only",
     "the person on hold is sent nothing, and their page says nothing of a hold",
     "an applicant's page shows their own outcome and nothing of the committee's words",
@@ -81,8 +81,8 @@ export const STEPS = {
     "no page or response a reviewer received carries an applicant's email address or anything of the two outside checks",
   ],
   approvals: [
-    "one admin approves several waiting accounts in turn, reloading between them, and each becomes a member",
-    "an approval made while a second admin has the queue open leaves no card there after its refresh, and the other stays",
+    "one admin approves several waiting accounts in turn, reloading between: each leaves the queue, a member approved by them",
+    "an approval made while a second admin has the queue open leaves no card there after its refresh; the other account stays",
   ],
   smoke: ["a seeded member signs in through the login form and reaches the member area"],
   editor: [

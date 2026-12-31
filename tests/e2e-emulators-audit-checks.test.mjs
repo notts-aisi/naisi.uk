@@ -81,8 +81,8 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "lead:one person is put on hold with a reason",
     "negative:a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",
     "negative:an Autumn application still opens and draws what its record holds",
-    "approvals:one admin approves several waiting accounts in turn, reloading between them, and each becomes a member",
-    "approvals:an approval made while a second admin has the queue open leaves no card there after its refresh, and the other stays",
+    "approvals:one admin approves several waiting accounts in turn, reloading between: each leaves the queue, a member approved by them",
+    "approvals:an approval made while a second admin has the queue open leaves no card there after its refresh; the other account stays",
     "smoke:a seeded member signs in through the login form and reaches the member area",
     // The week editor's steps belong to the course editor, which no audit of the apply, review and decide journey covers.
     "editor:the intake's lead opens week 1 from Edit on the intake's Weeks tab, and the editor draws it on a page of its own",

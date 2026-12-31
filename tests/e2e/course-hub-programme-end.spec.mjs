@@ -1066,7 +1066,7 @@ test(
         await lwAdaPage.getByRole("heading", { level: 1, name: survey.title, exact: true }).waitFor({ timeout: WAIT_MS });
       });
 
-      await step("after the last session, the admin names the run, sets who finished on Settings and appoints Group A's facilitator", async () => {
+      await step("after the last session, the admin names the run, sets the finishing rule on Settings and appoints Group A's facilitator", async () => {
         activePage = adminPage;
         // The run's last session is over, by its own calendar.
         assert.ok(overLast.endsAt.getTime() < Date.now(), "the run past its end has a session still to come");

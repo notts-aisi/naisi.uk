@@ -834,7 +834,7 @@ test(
       // A. THE TIME
       // ======================================================================
 
-      await step("the facilitator moves one coming week, preview and count first: the group alone is emailed, and a fellow reads the time", async () => {
+      await step("the facilitator moves a coming week, preview and count first: only the group is emailed, no link; a fellow reads it", async () => {
         const pg = await as(fern);
         const { fresh } = await press("moving Group A's week 3", eachOf(toldA), async () => {
           await pg.goto(`${origin}${learnGroupPath(groupA)}`, { waitUntil: "domcontentloaded" });
@@ -885,7 +885,7 @@ test(
         });
       });
 
-      await step("the lead changes Group A's time from a later week: weeks that met keep theirs; a fellow answers most weeks, naming one", async () => {
+      await step("the lead changes Group A's time from a later week: weeks that met keep theirs; a fellow names one week, no more later", async () => {
         const pg = await as(gus);
         const told = [...toldA, fern];
         const { fresh } = await press("Group A's new regular time", eachOf(told), async () => {
@@ -1080,7 +1080,7 @@ test(
         }
       });
 
-      await step("the admin gives a coming session to the committee member, emailed once, who opens that register only", async () => {
+      await step("the admin gives a coming session to the committee member, emailed once, opening only that register; no outsider offered", async () => {
         const pg = await as("admin");
         await pg.goto(`${origin}${groupPagePath(groupB)}`, { waitUntil: "domcontentloaded" });
         await pg.getByRole("group", { name: "Weeks", exact: true }).getByRole("button", { name: new RegExp(`^Week ${GIVEN_WEEK},`) }).click();
@@ -1134,7 +1134,7 @@ test(
         assert.equal(theirs.status, 403, "the committee member reads another group's register");
       });
 
-      await step("a correction of the wrong line is asked for and approved; the fellow reads corrected with the day, and nobody is emailed", async () => {
+      await step("a correction of the wrong line is asked and approved; the fellow reads corrected with the day, another nothing; no email", async () => {
         const fernPage = await as(fern);
         await press("asking for a correction", nobody, async () => {
           await fernPage.goto(`${origin}${learnRegisterPath(groupA)}?session=${weekDocId(TAKEN_WEEK)}`, { waitUntil: "domcontentloaded" });
@@ -1503,7 +1503,7 @@ test(
       // ======================================================================
 
       const startedWeek3 = [ada, cleo];
-      await step("the lead fixes a ticked reading's title and link and tells those started: the count is the emails; the tick stays", async () => {
+      await step("the lead fixes a ticked reading's title and link and tells those started, counted, none to the lead; the tick stays", async () => {
         const pg = await as(gus);
         const panel = () => pg.getByRole("dialog");
         async function openChange(place, label) {

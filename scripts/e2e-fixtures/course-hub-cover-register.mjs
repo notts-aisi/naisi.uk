@@ -62,7 +62,7 @@ export const COVER_REGISTER_STEPS = [
   "the admin gives week 4's session to a committee member, never a plain member, who alone is emailed, with no meeting link",
   "the committee member opens the link, sets a line, and is refused the group's page and another week's register",
   "the facilitator opens that register and reads who set each line, and nothing about their own record",
-  "the lead says the other group's week 3 didn't happen and pushes the rest back: the count is the emails, a week later",
+  "the lead says the other group's week 3 didn't happen, pushing the rest back: the count is the emails; it meets later",
   "the facilitator marks a line on week 2's register, then says it didn't happen, keeping pace; the history keeps each",
 ];
 

@@ -82,7 +82,7 @@ export const SESSIONS_AND_WORK_STEPS = [
   "the admin approves the facilitator and the member of the group who signs in",
   "the admin names the running course run on the programme's Settings tab",
   "the admin appoints the facilitator to the group whose register nobody has marked",
-  "the member's next ticket offers Can't make it as a request an admin decides, and joining online; opening writes nothing",
+  "the member's ticket offers Can't make it for an admin to decide, never the instant button; opening writes nothing",
   "the member answers Can you make this time most weeks? with Most weeks, not all, ticking two sessions, which are excused",
   "the facilitator's register says who can't come next week, and the facilitator finishes this week's with a member online",
   "the facilitator follows the finished register's link to the session report and sends one",

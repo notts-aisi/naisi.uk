@@ -514,7 +514,7 @@ test(
         assert.equal(await fernPage.getByTestId("register-side").count(), 0, "the facilitator is shown the side panel");
       });
 
-      await step("the lead says the other group's week 3 didn't happen and pushes the rest back: the count is the emails, a week later", async () => {
+      await step("the lead says the other group's week 3 didn't happen, pushing the rest back: the count is the emails; it meets later", async () => {
         activePage = leadPage;
         const before = (await messagesTo(cleo.email)).length;
         assert.deepEqual(Object.keys((await storedRegister(groupB, 3))?.records ?? {}), [cleo.uid], "Group B's week 3 draft has no mark to clear");

@@ -467,7 +467,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
     });
 
     await step(
-      "the member's next ticket offers Can't make it as a request an admin decides, and joining online; opening writes nothing",
+      "the member's ticket offers Can't make it for an admin to decide, never the instant button; opening writes nothing",
       async () => {
         activePage = adaPage;
         await signIn(adaPage, ada);
