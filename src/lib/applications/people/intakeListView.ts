@@ -97,6 +97,14 @@ export const PILL_WORDS = {
   secondCourse: "Second course",
 } as const;
 
+/** The pills that say what somebody is on the course, never where a place stands or a mark, in the row's order. */
+const ROLE_PILLS: readonly string[] = [PILL_WORDS.lead, PILL_WORDS.admin, PILL_WORDS.reviewer, PILL_WORDS.facilitator, PILL_WORDS.cover, PILL_WORDS.participant];
+
+/** What a row's pills say somebody is now: what making them a lead says they stay. */
+export function rolePillsOf(pills: readonly ListPill[]): string[] {
+  return pills.map((pill) => pill.label).filter((label) => ROLE_PILLS.includes(label));
+}
+
 /** The line under Offered: "Reply by {day}". */
 export const replyByWords = (day: string) => `Reply by ${day}`;
 

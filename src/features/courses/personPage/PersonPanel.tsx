@@ -50,7 +50,7 @@ export default function PersonPanel({
   const id = (part: string) => (part === "name" ? panelHeadingId(panel.uid) : `panel-${part}-${panel.uid}`);
   const quick = panel.visit || panel.move;
   const roleButtons = roles && roleActionsFor(roles, panel.uid).length > 0 ? (
-    <RoleButtons termId={termId} intakeId={intakeId} roles={roles} person={{ uid: panel.uid, name: panel.name, firstName: panel.firstName }} />
+    <RoleButtons termId={termId} intakeId={intakeId} roles={roles} person={{ uid: panel.uid, name: panel.name, firstName: panel.firstName, pills: panel.pills }} />
   ) : null;
   const takeOff = panel.takeOff ? (
     <TakeOffDoor runId={panel.takeOff.runId} uid={panel.uid} label={panel.takeOff.label} className={`${styles.button} ${styles.danger}`} />
@@ -224,7 +224,7 @@ export default function PersonPanel({
  */
 export function PanelActions({ panel, termId, intakeId, roles }: { panel: PersonPanelView; termId: string; intakeId: string; roles: AddRoles | null }) {
   const roleButtons = roles && roleActionsFor(roles, panel.uid).length > 0 ? (
-    <RoleButtons termId={termId} intakeId={intakeId} roles={roles} person={{ uid: panel.uid, name: panel.name, firstName: panel.firstName }} />
+    <RoleButtons termId={termId} intakeId={intakeId} roles={roles} person={{ uid: panel.uid, name: panel.name, firstName: panel.firstName, pills: panel.pills }} />
   ) : null;
   if (!panel.visit && !panel.move && !panel.takeOff && !roleButtons) return null;
   return (

@@ -1611,6 +1611,40 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     assert.equal(roleWordsLib.noLongerReviews("Lloyd"), "Lloyd no longer reviews this intake.");
   });
 
+  test("\"Make {first} a lead\" says what they are now from their row's own role pills, through the words' own function", async () => {
+    fresh();
+    const { RoleSay } = await w.loadTs(join("features", "applications", "people", "AddSomebody.tsx"));
+    const roleWords = await w.lib("applications", "intakes", "byHand", "roleWords.ts");
+    const list = listOf(await draw(pages.people, "zach", on()));
+    const choices = await roleChoicesLib.loadRoleChoices(world.db, sessionOf("zach"), TERM, INTAKE);
+    const row = (uid) => list.rows.find((each) => each.uid === uid);
+    // The role pills alone: never where a place stands or a mark.
+    assert.deepEqual(listViewLib.rolePillsOf(row("rahul").pills), ["Facilitator", "Participant"]);
+    assert.deepEqual(listViewLib.rolePillsOf(row("amara").pills), ["Participant"]);
+    assert.deepEqual(listViewLib.rolePillsOf(row("lloyd").pills), ["Reviewer"]);
+    assert.deepEqual(listViewLib.rolePillsOf(row("zach").pills), ["Admin"]);
+    assert.deepEqual(listViewLib.rolePillsOf(row("pia").pills), [], "Offered and Second course are no role");
+    assert.deepEqual(listViewLib.rolePillsOf(row("omar").pills), [], "Left is no role");
+    // The words: none, one, and two, each as the question says it.
+    assert.equal(roleWords.nowAndAfter("Rahul", ["Facilitator", "Participant"]), "Facilitator and Participant now. Rahul will be Lead, Facilitator and Participant.");
+    assert.equal(roleWords.nowAndAfter("Amara", ["Participant"]), "Participant now. Amara will be Lead and Participant.");
+    assert.equal(roleWords.nowAndAfter("Pia", []), "Pia will be Lead.");
+    // Drawn as the question draws it, from the row.
+    const said = (uid, reviews = false) =>
+      renderToStaticMarkup(
+        createElement(RoleSay, { role: "lead", roles: choices, name: row(uid).name, first: row(uid).firstName, reviews, admin: false, now: listViewLib.rolePillsOf(row(uid).pills) }),
+      );
+    assert.match(said("rahul"), /Facilitator and Participant now\. Rahul will be Lead, Facilitator and Participant\./);
+    assert.match(said("lloyd", true), /Reviewer now\. Lloyd will be Lead and Reviewer\./);
+    assert.match(said("pia"), /Pia will be Lead\./);
+    assert.doesNotMatch(said("pia"), /now\. Pia/);
+    // The question from People hands RoleSay the row's pills, from the list and from the panel.
+    const source = readFileSync(fileURLToPath(new URL("../src/features/applications/people/RoleActions.tsx", import.meta.url)), "utf8");
+    assert.match(source, /now=\{rolePillsOf\(person\.pills\)\}/);
+    const panelSource = readFileSync(fileURLToPath(new URL("../src/features/courses/personPage/PersonPanel.tsx", import.meta.url)), "utf8");
+    assert.equal(panelSource.match(/pills: panel\.pills \}\}/g)?.length, 2, "the panel's buttons and More");
+  });
+
   test("the roles go through today's writers, which decide: an admin makes a lead and a lead does not; a lead adds a reviewer; nobody is emailed", async () => {
     fresh();
     const choices = await roleChoicesLib.loadRoleChoices(world.db, sessionOf("zach"), TERM, INTAKE);

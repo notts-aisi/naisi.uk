@@ -10,6 +10,7 @@ import { saveIntakeRequest } from "@/features/courses/intakeMutations";
 import type { AddRoles } from "@/lib/applications/intakes/byHand/dialog";
 import * as R from "@/lib/applications/intakes/byHand/roleWords";
 import { CANCEL } from "@/lib/applications/intakes/byHand/words";
+import { rolePillsOf, type ListPill } from "@/lib/applications/people/intakeListView";
 import { leadChangeBody, roleActionsFor, type RoleAction } from "@/lib/applications/people/roleActions";
 import * as T from "@/lib/applications/people/roleActionWords";
 import { RoleSay } from "./AddSomebody";
@@ -25,7 +26,8 @@ import styles from "./RoleActions.module.css";
  * is emailed, which is true of all four.
  */
 
-type Person = { uid: string; name: string; firstName: string };
+/** The person, with the pills their row draws: what making them a lead says they are now. */
+type Person = { uid: string; name: string; firstName: string; pills: readonly ListPill[] };
 
 const labelOf = (action: RoleAction, first: string): string =>
   ({
@@ -149,7 +151,7 @@ export function RoleDialog({
       <Modal open onClose={onClose} ariaLabel={R.makeLeadTitle(person.name)} width="sm" sheet>
         {(dismiss) => (
           <div className={styles.dialog}>
-            <RoleSay role="lead" roles={roles} name={person.name} first={first} reviews={reviews} admin={admin} />
+            <RoleSay role="lead" roles={roles} name={person.name} first={first} reviews={reviews} admin={admin} now={rolePillsOf(person.pills)} />
             {problem ? (
               <p className={styles.problem} role="alert">
                 {problem}

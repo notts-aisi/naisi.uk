@@ -517,6 +517,7 @@ export function RoleSay({
   first,
   reviews,
   admin,
+  now,
 }: {
   role: "reviewer" | "lead";
   roles: AddRoles;
@@ -524,13 +525,15 @@ export function RoleSay({
   first: string;
   reviews: boolean;
   admin: boolean;
+  /** What they are on the course now, as their row's pills say it (People); without it, Reviewer when they review. */
+  now?: readonly string[];
 }) {
   if (role === "reviewer" || !name) return <p className={styles.quiet}>{R.NOBODY_EMAILED}</p>;
   const stays = R.staysALead(roles.leadNames);
   return (
     <div className={styles.roleSay}>
       <h3 className={styles.roleTitle}>{R.makeLeadTitle(name)}</h3>
-      <p className={styles.quiet}>{R.nowAndAfter(first, reviews ? [R.REVIEWER] : [])}</p>
+      <p className={styles.quiet}>{R.nowAndAfter(first, now ?? (reviews ? [R.REVIEWER] : []))}</p>
       <p className={styles.roleCanTitle}>{R.leadCanTitle(roles.courseName, roles.termLabel)}</p>
       <ul className={styles.roleCan}>
         {R.LEAD_CAN.map((line) => (

@@ -22,11 +22,14 @@ export const KEEP_AS_REVIEWER = "Keep as reviewer";
 /** "Make {name} a lead of this intake?" */
 export const makeLeadTitle = (name: string) => `Make ${name} a lead of this intake?`;
 
-/** "Reviewer now. {first} will be Lead and Reviewer.", or "{first} will be Lead." with no role now. */
+/**
+ * "Reviewer now. {first} will be Lead and Reviewer.", "Facilitator and
+ * Participant now. {first} will be Lead, Facilitator and Participant.", or
+ * "{first} will be Lead." with no role now.
+ */
 export function nowAndAfter(first: string, now: readonly string[]): string {
   if (now.length === 0) return `${first} will be Lead.`;
-  const list = andList(now);
-  return `${list} now. ${first} will be Lead and ${list}.`;
+  return `${andList(now)} now. ${first} will be ${andList(["Lead", ...now])}.`;
 }
 
 /** "On {course}, {term}, a lead can" */
