@@ -222,8 +222,8 @@ const DRAFT_PAGE_PATH = `coursePages/${COURSE.draft}`;
 const PUBLIC_PAGE_EDITOR = `/edit/${RUN.draft}/course/public-page`;
 const PUBLIC_PAGE_SAVE = `/api/courses/${COURSE.draft}/public-page`;
 const DRAFT_PUBLIC = `/courses/${COURSE.draft}`;
-/** The line under the public page's headline, for the lead with no link in it. */
-const OLDER_LINE = "The pitch and the cover picture are changed in the older course page for now.";
+/** The line under the public page's headline, for the lead: who changes the two, with no way into the older page. */
+const OLDER_LINE = "An admin changes the pitch and the cover picture for now.";
 /** The one journey step the step's page holds, with no date. */
 const JOURNEY_STEP = "A made-up step of the term";
 const journeyPageSeed = () => ({ headline: "A made-up headline for the journey", journey: [{ label: JOURNEY_STEP, detail: "" }] });

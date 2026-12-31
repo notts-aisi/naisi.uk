@@ -33,6 +33,13 @@
  *  4. THE GUARD: every route that names the course's pages is listed, both
  *     ways, and each that takes the page from a person calls the one check
  *     before it writes; the check's sentences live in one file.
+ *  5. WHAT THE FORM SAYS OF THE TWO DRAWINGS: the seven parts the page of a
+ *     course in a term of its own does not draw (or draws for one kind of
+ *     course alone) each say so, and which parts say so is held to that page
+ *     as it draws each part, and to the older drawing, which draws them.
+ *
+ * A co-lead of the intake who stands saves and opens exactly as its lead
+ * does (2, 3); one whose standing has ended is refused.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,7 +54,9 @@ import { AGI, COURSE, NOW, ROUND, RUN, makeWeeksTabWorld, weeksTabSeed } from ".
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
-const w = await makeWeeksTabWorld("__coursePublicPageEditor");
+// The page of a course in a term of its own is drawn whole in section 5, but for the row of what past fellows said,
+// an async part that reads testimonials and draws none of the course's page: it stands in as nothing.
+const w = await makeWeeksTabWorld("__coursePublicPageEditor", [["./PastFellows", "export default function PastFellows() { return null; }"]]);
 const { world, call, courseRoute, loadTs, everything, draw } = w;
 
 const R = { save: await courseRoute("[courseId]", "public-page"), older: await courseRoute("[courseId]", "page") };
@@ -162,6 +171,14 @@ const REFUSED = [
   ["claudia", "the lead of the course's programme on a combined form"],
   ["yusuf", "committee the Students' Union recognises, named on nothing here"],
   ["drew", "a course drafter"],
+];
+
+/** Yusuf (SU-recognised committee, named on nothing else here) made a co-lead of the AGI course's Spring intake. */
+const makeCoLead = () => world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: ["yusuf"] });
+/** The ways a co-lead's standing ends with the name still stored, each with its account as changed. */
+const ENDED = [
+  ["no longer recognised by the Students' Union", { suRecognised: false }],
+  ["no longer on the committee", { role: "member", suRecognised: false }],
 ];
 
 // ---------------------------------------------------------------------------
@@ -312,6 +329,30 @@ describe("2. the public page's Save: the gate first, every field but four, in pl
       assert.equal(answer.body.mark, markNow(), "the answer's mark is the stored page's");
     });
   }
+
+  test("a co-lead of the intake who stands saves as its lead does, on this course alone; once their standing has ended they are refused and nothing is written", async () => {
+    makeCoLead();
+    const changed = { headline: "A made-up headline a co-lead typed", journey: [{ label: "A made-up step", detail: "", dateKey: "2027-05-19" }] };
+    const answer = await save("yusuf", body(changed));
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.deepEqual(Object.keys(answer.body).sort(), ["mark", "saved"]);
+    const raw = world.db.read(PAGE_PATH);
+    assert.deepEqual([raw.headline, raw.journey], [changed.headline, changed.journey]);
+    for (const [key, value] of Object.entries({ ...OLDER, ...PROVENANCE })) assert.deepEqual(raw[key], value, `${key} as stored`);
+    assert.equal(raw.updatedByUid, "yusuf", "who saved it");
+    assert.equal(answer.body.mark, markNow());
+    // Nothing a lead does not have: the co-lead of this course's intake is nobody on another course.
+    assert.deepEqual((await save("yusuf", body(), { courseId: COURSE_TWO })).body, { error: "Forbidden" });
+    for (const [why, account] of ENDED) {
+      w.reset(seedWorld());
+      makeCoLead();
+      world.db.poke("users/yusuf", account);
+      const before = everything();
+      const refused = await save("yusuf", body({ headline: "A made-up headline nobody may save" }));
+      assert.deepEqual([refused.status, refused.body], [403, { error: "Forbidden" }], why);
+      assert.equal(everything(), before, `${why}: nothing written`);
+    }
+  });
 
   test("the themes emptied: their provenance goes with them, as the older Save clears it", async () => {
     const answer = await save("tess", body({ weeklyThemes: [], sampleWeekNumber: null }));
@@ -515,7 +556,8 @@ describe("3. the page: only an admin and the lead of an intake of the course, in
       W.pitch,
       W.headline,
       W.headlineHint,
-      `${W.older.before}${W.older.link}${W.older.after}`,
+      // CHANGED ON PURPOSE: the lead was told the two are changed in the older course page, which a lead cannot open.
+      W.olderForLead,
       W.essentials,
       W.who,
       W.themes,
@@ -532,7 +574,9 @@ describe("3. the page: only an admin and the lead of an intake of the course, in
     ]) {
       assert.ok(page.text.includes(said), `missing ${JSON.stringify(said)}`);
     }
-    for (const absent of [COURSE_PAGE_WORDS.liveAtOnce, "See it as", "YYYY-MM-DD", "Visual seed", "Cover image", "Generate themes", "Body"]) assert.ok(!page.text.includes(absent), absent);
+    for (const absent of [COURSE_PAGE_WORDS.liveAtOnce, "See it as", "YYYY-MM-DD", "Visual seed", "Cover image", "Generate themes", "Body", W.older.before, W.older.link]) {
+      assert.ok(!page.text.includes(absent), absent);
+    }
     assert.ok(!page.html.includes("/admin/courses/"), "no link into the older editor for the lead");
     assert.match(page.html, /<input[^>]*type="date"[^>]*value=""/, "the journey's one step has a date field, with no date");
     assert.ok(!page.html.includes("placeholder=\"2026"), "no date typed as text");
@@ -552,6 +596,28 @@ describe("3. the page: only an admin and the lead of an intake of the course, in
     const page = await open("zach");
     assert.equal(page.element.props.data.olderHref, `/admin/courses/${COURSE.agi}/page`);
     assert.match(page.html, new RegExp(`<a[^>]*href="/admin/courses/${COURSE.agi}/page"[^>]*target="_blank"[^>]*>${W.older.link}</a>`));
+    assert.ok(page.text.includes(`${W.older.before}${W.older.link}${W.older.after}`), "the admin's line, its link inside it");
+    assert.ok(!page.text.includes(W.olderForLead), "and not the lead's");
+  });
+
+  test("a co-lead of the intake who stands is drawn exactly the lead's page; once their standing has ended, My programmes by the layout and by the page", async () => {
+    makeCoLead();
+    const lead = await open("tess");
+    const co = await open("yusuf");
+    assert.equal(co.to, null);
+    assert.deepEqual(co.element.props.data, lead.element.props.data, "the same page, nothing more and nothing less");
+    // The rows' React keys count up across every page drawn in the process, so they are read as one.
+    const unkeyed = (html) => html.replace(/row-\d+/g, "row");
+    assert.equal(unkeyed(co.html), unkeyed(lead.html));
+    for (const [why, account] of ENDED) {
+      w.reset(seedWorld());
+      makeCoLead();
+      world.db.poke("users/yusuf", account);
+      const before = everything();
+      assert.equal((await draw("yusuf", Layout, AT, { children: "the page" })).to, "/learn", `${why}: layout`);
+      assert.equal((await open("yusuf")).to, "/learn", `${why}: page`);
+      assert.equal(everything(), before);
+    }
   });
 });
 
@@ -655,5 +721,205 @@ describe("4. the guard: one check for the course's public page", () => {
     assert.deepEqual(coursePageRouteProblems(late, "checked"), ["writes before the check"]);
     assert.deepEqual(coursePageRouteProblems(late, "themes"), ["does not make its themes through mergeGeneratedThemes", "takes a page from a person: it should be listed as checked"]);
     assert.deepEqual(coursePageRouteProblems(writes, "a-made-up-kind"), ["no such kind: a-made-up-kind"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. What the form says of the two drawings
+// ---------------------------------------------------------------------------
+
+/**
+ * THE PARTS OF THE FORM, in the order the editor draws them: the fields each
+ * saves, and where it starts on the editor's page (its own text runs from
+ * there to where the next part starts).
+ */
+const PARTS = [
+  { part: "Headline", fields: ["headline"], anchor: 'for="public-page-headline"' },
+  { part: "Format", fields: ["formatText"], anchor: 'for="public-page-format"' },
+  { part: "Sessions", fields: ["sessionsText"], anchor: 'for="public-page-sessions"' },
+  { part: "Weekly hours", fields: ["weeklyHoursText"], anchor: 'for="public-page-hours"' },
+  { part: "Who it is for", fields: ["whoItIsFor"], anchor: 'for="public-page-who"' },
+  { part: "How we select", fields: ["howSelectionWorks"], anchor: 'for="public-page-selection"' },
+  { part: "How it works", fields: ["howItWorks"], anchor: 'for="public-page-how-it-works"' },
+  { part: "What you leave with", fields: ["whatYouLeaveWith"], anchor: 'for="public-page-leave-with"' },
+  { part: "Membership", fields: ["membershipExpectation"], anchor: 'for="public-page-membership"' },
+  { part: "Week by week", fields: ["weeklyThemes"], anchor: 'id="public-page-themes"' },
+  { part: "Sample week", fields: ["sampleWeekNumber"], anchor: 'for="public-page-sample"' },
+  { part: "How the weeks are drawn", fields: ["timelineStyle", "timelineIntro"], anchor: 'id="public-page-drawn"' },
+  { part: "Invitation", fields: ["invitesFromCourseId", "invitationLabel", "invitationBody", "invitationButton"], anchor: 'id="public-page-invitation"' },
+  { part: "How the term goes", fields: ["journey"], anchor: 'id="public-page-journey"' },
+  { part: "Questions people ask", fields: ["faq"], anchor: 'id="public-page-faq"' },
+];
+
+/** Each part's own stretch of the editor's page, by name; every anchor found exactly once, in order. */
+function partsOf(html) {
+  const at = PARTS.map(({ part, anchor }) => {
+    const first = html.indexOf(anchor);
+    assert.ok(first >= 0 && html.indexOf(anchor, first + 1) < 0, `${part}: its start found once`);
+    return first;
+  });
+  assert.deepEqual([...at].sort((a, b) => a - b), at, "the parts in the editor's order");
+  return Object.fromEntries(PARTS.map(({ part }, i) => [part, html.slice(at[i], i + 1 < at.length ? at[i + 1] : html.length)]));
+}
+
+/** The editor's page as the lead reads it, with a course chosen under Invites from, so every part of the form is drawn. */
+async function editorParts() {
+  world.db.poke(PAGE_PATH, { invitesFromCourseId: COURSE_TWO });
+  const page = await draw("tess", Page, { runId: SPRING });
+  assert.equal(page.to, null);
+  return partsOf(page.html);
+}
+
+const PerCoursePage = (await loadTs(join("features", "courses", "perCourse", "PerCoursePage.tsx"))).default;
+const { renderToStaticMarkup } = await import("react-dom/server");
+const PUBLIC_COURSE_PAGE = readFileSync(join(SRC, "app", "(public)", "courses", "[courseId]", "page.tsx"), "utf8");
+const PUBLIC_INTAKES = readFileSync(join(SRC, "lib", "applications", "intakes", "public.ts"), "utf8");
+
+/** Every field holding words of its own, made up, so that each is drawn wherever a drawing draws it. */
+const FULL = {
+  headline: "A made-up line under the name",
+  whoItIsFor: "Made-up words on who it is for.",
+  howSelectionWorks: "Made-up words on how people are chosen.",
+  membershipExpectation: "Made-up words on joining the society.",
+  formatText: "A made-up format",
+  sessionsText: "Made-up words on the sessions",
+  weeklyHoursText: "Made-up words on the hours",
+  timelineStyle: "circles",
+  howItWorks: "Made-up words on how it works.",
+  whatYouLeaveWith: "Made-up words on what you leave with.",
+  timelineIntro: "A made-up line above the weeks.",
+  invitesFromCourseId: null,
+  invitationLabel: "A made-up label",
+  invitationBody: "A made-up sentence under the label.",
+  invitationButton: "A made-up button",
+  weeklyThemes: [{ weekNumber: 1, title: "A made-up theme", blurb: "A made-up blurb." }],
+  sampleWeekNumber: 1,
+  faq: [{ q: "A made-up question?", a: "A made-up answer." }],
+  journey: [{ label: "A made-up step", detail: "A made-up detail", dateKey: "2027-03-01" }],
+};
+
+/** Each field given another value of its own kind. */
+const OTHER = {
+  timelineStyle: "list",
+  invitesFromCourseId: (now) => (now === null ? COURSE_TWO : "a-made-up-third__c0urse88"),
+  weeklyThemes: [{ weekNumber: 1, title: "Another made-up theme", blurb: "Another made-up blurb." }],
+  sampleWeekNumber: 2,
+  faq: [{ q: "Another made-up question?", a: "Another made-up answer." }],
+  journey: [{ label: "Another made-up step", detail: "Another made-up detail", dateKey: "2027-03-08" }],
+};
+const otherOf = (field, now) => {
+  const other = OTHER[field];
+  if (typeof other === "function") return other(now);
+  return other ?? `${now} Changed.`;
+};
+
+/** The three kinds of course the page of a course in a term of its own is drawn for, each with what its page names. */
+const KINDS = {
+  "people apply": { joinMode: "form", stage: "open", invitesFromCourseId: null },
+  "by invitation, inviting from a course": { joinMode: "invitation", stage: "invitation", invitesFromCourseId: COURSE_TWO },
+  "by invitation, inviting from no course": { joinMode: "invitation", stage: "invitation", invitesFromCourseId: null },
+};
+const NAMES = { [COURSE_TWO]: "A made-up course invited from", "a-made-up-third__c0urse88": "Another made-up course invited from" };
+
+/**
+ * The page of a course in a term of its own, drawn as the course's public
+ * page draws it: the line under the title is the headline, else the course's
+ * tagline, and the course invited from (with the page's own label) reaches the
+ * drawing through the public reader, as `invitesFrom`, for an intake by
+ * invitation whose page names one. Both of those are held to the code below.
+ */
+function intakeDrawing(kind, page) {
+  const intake = {
+    termId: TERM,
+    termLabel: "A made-up term",
+    termStartsOn: "2027-02-08",
+    intakeId: INTAKE,
+    courseId: COURSE.agi,
+    kind: "fellowship",
+    name: "A made-up course",
+    pitch: "",
+    facts: "",
+    crest: null,
+    colour: null,
+    weeklyHours: 4,
+    joinMode: kind.joinMode,
+    invitesFrom:
+      kind.joinMode === "invitation" && page.invitesFromCourseId
+        ? { id: page.invitesFromCourseId, name: NAMES[page.invitesFromCourseId], kind: "fellowship", label: page.invitationLabel }
+        : null,
+    stage: kind.stage,
+    opensAt: null,
+    applyBy: null,
+    resultsBy: null,
+    week1: "2027-02-08",
+    timeline: { phases: [], weeks: [{ number: 1, title: "A made-up week", summary: "A made-up summary.", phaseId: null }, { number: 2, title: "Another made-up week", summary: "", phaseId: null }] },
+  };
+  const whole = { ...normalizeCoursePage(COURSE.agi, {}), ...page };
+  return renderToStaticMarkup(PerCoursePage({ intake, title: "A made-up course", lede: whole.headline.trim() || "A made-up tagline", page: whole, mine: null, now: NOW }));
+}
+
+/** The kinds of course whose page of a term of its own draws this field: those whose page changes when the field does. */
+function drawnFor(field) {
+  return Object.entries(KINDS)
+    .filter(([, kind]) => {
+      const page = { ...FULL, invitesFromCourseId: kind.invitesFromCourseId };
+      return intakeDrawing(kind, page) !== intakeDrawing(kind, { ...page, [field]: otherOf(field, page[field]) });
+    })
+    .map(([name]) => name);
+}
+
+/** The older drawing: everything of the course's public page after it returns the page of a course in a term of its own. */
+const OLDER_DRAWING = PUBLIC_COURSE_PAGE.slice(PUBLIC_COURSE_PAGE.indexOf("<PerCoursePage"));
+
+describe("5. what the form says of the two drawings of the course's public page", () => {
+  test("the words, and each of the seven parts draws its own line after its hint, and no other part draws either", async () => {
+    assert.equal(W.notShownThere, "Not shown on the page of a course in a term of its own.");
+    assert.equal(W.selectionShownThere, "On the page of a course in a term of its own, shown only for a course by invitation that invites from no other course.");
+    const parts = await editorParts();
+    const NOT_SHOWN = ["Sessions", "Weekly hours", "Membership", "Week by week", "Sample week", "How the term goes"];
+    for (const [part, text] of Object.entries(parts)) {
+      const line = NOT_SHOWN.includes(part) ? W.notShownThere : part === "How we select" ? W.selectionShownThere : null;
+      for (const each of [W.notShownThere, W.selectionShownThere]) assert.equal(text.includes(each), each === line, `${part}: ${each}`);
+    }
+    // Where a part has a hint of its own, the line follows it.
+    for (const [part, hint] of [
+      ["Sessions", W.sessionsHint],
+      ["Weekly hours", W.weeklyHoursHint],
+      ["Week by week", W.themesHint],
+      ["Sample week", W.sampleHint],
+      ["How the term goes", W.journeyHint],
+    ]) {
+      assert.ok(parts[part].indexOf(hint) >= 0 && parts[part].indexOf(hint) < parts[part].indexOf(W.notShownThere), `${part}: its hint, then the line`);
+    }
+  });
+
+  test("which parts say so follows the drawings: a part the page of a course in a term of its own never draws says so, How we select says when it is drawn, and the older drawing draws each of them", async () => {
+    // How the two reach that page by another way than the page's fields, held to the code that does it.
+    assert.match(PUBLIC_COURSE_PAGE, /<PerCoursePage\s+intake=\{intake\}\s+title=\{[^}]+\}\s+lede=\{page\.headline\.trim\(\) \|\| found\.course\.tagline\}\s+page=\{page\}/);
+    assert.match(PUBLIC_INTAKES, /entry\.joinMode === "invitation"/);
+    assert.match(PUBLIC_INTAKES, /const from = asCourseId\(page\.invitesFromCourseId\);/);
+    assert.match(PUBLIC_INTAKES, /labels\.set\(ids\[i\], asInvitationLabel\(page\.invitationLabel\)\);/);
+    const parts = await editorParts();
+    const fields = Object.keys(FULL).sort();
+    assert.deepEqual(PARTS.flatMap((each) => each.fields).sort(), fields, "every field of the form is in one part");
+    assert.deepEqual(Object.keys(P.publicPageFieldsOf(storedNow())).sort(), fields, "and they are the fields the page saves");
+    for (const { part, fields: own } of PARTS) {
+      const drawn = [...new Set(own.flatMap(drawnFor))].sort();
+      // Drawn for no kind of course: it says it is not shown. Drawn only for a course by invitation that invites from
+      // no other course: it says so. Anything else is drawn for a course of that kind, and its own hints say which.
+      const line = drawn.length === 0 ? W.notShownThere : drawn.length === 1 && drawn[0] === "by invitation, inviting from no course" ? W.selectionShownThere : null;
+      for (const each of [W.notShownThere, W.selectionShownThere]) {
+        assert.equal(parts[part].includes(each), each === line, `${part} (drawn for: ${drawn.join(", ") || "none"}): ${each}`);
+      }
+      // A part that says the page of a course in a term of its own leaves it out is drawn by the older drawing.
+      if (line) for (const field of own) assert.match(OLDER_DRAWING, new RegExp(`\\bpage\\.${field}\\b`), `${part}: the older drawing draws ${field}`);
+    }
+  });
+
+  test("red cases, through the same functions: a field the page of a course in a term of its own starts drawing is found drawn, and a part found once only", () => {
+    assert.deepEqual(drawnFor("sessionsText"), [], "today, drawn for no kind of course");
+    assert.deepEqual(drawnFor("howSelectionWorks"), ["by invitation, inviting from no course"]);
+    assert.deepEqual(drawnFor("whoItIsFor").length, 3);
+    assert.throws(() => partsOf('<label for="public-page-headline"></label>'), /its start found once/);
   });
 });

@@ -166,10 +166,11 @@ description (`coverImageUrl`, `coverAlt`: an upload the storage rules give to
 course authors) and the artwork's seed (`visualSeed`, beside the cover on that
 form) stay with the older editor, and so does generating the weekly themes
 from a template or a run (its route is the course authors'). The page says
-so under the headline: "The pitch and the cover picture are changed in the
-older course page for now.", the last words a link there for an admin (in a
-tab of its own) and plain words for the lead. The provenance of the themes is
-never in the form, as before.
+so under the headline. An admin reads "The pitch and the cover picture are
+changed in the older course page for now.", the last words a link there (in a
+tab of its own); anybody else, who cannot open the older page, reads "An admin
+changes the pitch and the cover picture for now.". The provenance of the
+themes is never in the form, as before.
 
 THE DATES ARE DAYS. Each step of How the term goes takes its date from the
 kit's date field (`<Input type="date">`), stored as the same London day
@@ -185,13 +186,32 @@ edit." and the empty line's "The public page hides the section entirely
 until there is at least one." (the course's public page draws the section
 with a line of its own when there is none) are left out.
 
-WHAT THE COURSE'S PUBLIC PAGE DRAWS OF IT is unchanged: a course with an
+WHAT THE COURSE'S PUBLIC PAGE DRAWS OF IT is unchanged. A course with an
 intake a term shows is drawn as that intake's page, which draws the headline,
 the format, the cards (who it is for, how it works, what you leave with), the
-timeline's drawing and line, how people are chosen for an invitation, the
-invitation's words and the questions; every other course is drawn the older
-way, which draws the rest too (the sessions, the weekly hours, the membership
-line, the weekly themes, the sample week and the journey).
+timeline's drawing and line, how people are chosen (for an intake by
+invitation that invites from no other course alone), the invitation's words
+and the questions, and none of the sessions, the weekly hours, the membership
+line, the weekly themes, the sample week and the journey. Every other course
+is drawn the older way, which draws the headline, the format, the sessions,
+the weekly hours, who it is for, how people are chosen, the membership line,
+the weekly themes, the sample week, the journey and the questions, and not
+how it works, what you leave with, the timeline's drawing and its line, or
+the invitation. The essentials' hint, kept from the older form ("they come
+from the admission round, or from the run"), is true of the older drawing,
+which has the facts rail.
+
+THE FORM SAYS WHICH PARTS THE INTAKE'S PAGE LEAVES OUT: "Not shown on the
+page of a course in a term of its own." under Sessions, Weekly hours,
+Membership, Week by week, Sample week and How the term goes, after each one's
+own hint where it has one, and "On the page of a course in a term of its own,
+shown only for a course by invitation that invites from no other course."
+under How we select. Section 5 of `tests/course-public-page-editor.test.mjs`
+holds which parts carry which line to the intake's page as it draws each part
+(each field changed, for a course people apply to and for each kind by
+invitation), and holds each of those parts to the older drawing, which draws
+it: a part that starts or stops being drawn there fails until its line
+follows.
 
 ### Its Save
 

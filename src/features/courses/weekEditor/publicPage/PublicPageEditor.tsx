@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import Card from "@/components/ui/Card";
 import CountedTextarea from "@/components/ui/CountedTextarea";
@@ -34,7 +34,13 @@ import styles from "./publicPageEditor.module.css";
  * public page keeps its read of the page for a minute), and under it the
  * older public page editor's form as built, but the pitch and the cover
  * picture (with the artwork's seed beside it), which stay in that editor: one
- * line says so, with a link there for an admin.
+ * line says so, with a link there for an admin, and tells anybody else that
+ * an admin changes them.
+ *
+ * TWO DRAWINGS: a course a term shows is drawn from its intake, which leaves
+ * out Sessions, Weekly hours, Membership, Week by week, the sample week and
+ * How the term goes, and draws How we select for one kind of course alone.
+ * Each of those parts says so in its hint (`hintThen`).
  *
  * THE DATES ARE DAYS: each step of How the term goes takes its date from the
  * kit's date field, stored as the same London day (`dateKey`) the public page
@@ -213,6 +219,21 @@ function useSendPublicPageSave(courseId: string): (body: Record<string, unknown>
   );
 }
 
+/**
+ * A part's hint, then the line about the page of a course in a term of its
+ * own on a line of its own after it (or that line alone, for a part with no
+ * hint): which parts carry which line is held against the two drawings of the
+ * course's public page by `tests/course-public-page-editor.test.mjs`.
+ */
+function hintThen(hint: string | null, line: string): ReactNode {
+  if (!hint) return line;
+  return (
+    <>
+      {hint} <span className={styles.hintLine}>{line}</span>
+    </>
+  );
+}
+
 /** A row's three presses: earlier, later, and out. */
 function RowControls({ index, count, shut, names, onMove, onRemove }: {
   index: number;
@@ -315,6 +336,7 @@ export default function PublicPageEditor({ data }: { data: PublicPageEditorData 
     if (outcome.kind === "saved") setSavedAt(londonClockLabel(new Date()));
   };
 
+  // The older page is open to an admin alone, who is handed its address; anybody else is told who changes the two.
   const older = data.olderHref ? (
     <>
       {W.older.before}
@@ -324,7 +346,7 @@ export default function PublicPageEditor({ data }: { data: PublicPageEditorData 
       {W.older.after}
     </>
   ) : (
-    `${W.older.before}${W.older.link}${W.older.after}`
+    W.olderForLead
   );
 
   return (
@@ -373,20 +395,20 @@ export default function PublicPageEditor({ data }: { data: PublicPageEditorData 
             <Field id="public-page-format" label={W.format} hint={W.formatHint}>
               <Input id="public-page-format" value={typed.formatText} maxLength={COURSE_PAGE_LIMITS.formatText} onChange={(event) => set({ formatText: event.target.value })} disabled={shut} />
             </Field>
-            <Field id="public-page-sessions" label={W.sessions} hint={W.sessionsHint}>
+            <Field id="public-page-sessions" label={W.sessions} hint={hintThen(W.sessionsHint, W.notShownThere)}>
               <Input id="public-page-sessions" value={typed.sessionsText} maxLength={COURSE_PAGE_LIMITS.sessionsText} onChange={(event) => set({ sessionsText: event.target.value })} disabled={shut} />
             </Field>
-            <Field id="public-page-hours" label={W.weeklyHours} hint={W.weeklyHoursHint}>
+            <Field id="public-page-hours" label={W.weeklyHours} hint={hintThen(W.weeklyHoursHint, W.notShownThere)}>
               <Input id="public-page-hours" value={typed.weeklyHoursText} maxLength={COURSE_PAGE_LIMITS.weeklyHoursText} onChange={(event) => set({ weeklyHoursText: event.target.value })} disabled={shut} />
             </Field>
           </div>
           {(
             [
               ["whoItIsFor", "public-page-who", W.who, null, W.whoPlaceholder, 5],
-              ["howSelectionWorks", "public-page-selection", W.selection, null, W.selectionPlaceholder, 5],
+              ["howSelectionWorks", "public-page-selection", W.selection, W.selectionShownThere, W.selectionPlaceholder, 5],
               ["howItWorks", "public-page-how-it-works", W.howItWorks, W.cardHint, W.howItWorksPlaceholder, 4],
               ["whatYouLeaveWith", "public-page-leave-with", W.leaveWith, W.cardHint, W.leaveWithPlaceholder, 4],
-              ["membershipExpectation", "public-page-membership", W.membership, null, W.membershipPlaceholder, 4],
+              ["membershipExpectation", "public-page-membership", W.membership, W.notShownThere, W.membershipPlaceholder, 4],
             ] as const
           ).map(([key, id, label, hint, placeholder, rows]) => (
             <Field key={key} id={id} label={label} hint={hint ?? undefined}>
@@ -414,7 +436,7 @@ export default function PublicPageEditor({ data }: { data: PublicPageEditorData 
               {W.addWeek}
             </HydratedUiButton>
           </div>
-          <p className={styles.hint}>{W.themesHint}</p>
+          <p className={styles.hint}>{hintThen(W.themesHint, W.notShownThere)}</p>
           {typed.themes.length === 0 && <p className={styles.empty}>{W.noThemes}</p>}
           <ol className={styles.rows}>
             {typed.themes.map((row, i) => (
@@ -454,7 +476,7 @@ export default function PublicPageEditor({ data }: { data: PublicPageEditorData 
               </li>
             ))}
           </ol>
-          <Field id="public-page-sample" label={W.sample} hint={W.sampleHint}>
+          <Field id="public-page-sample" label={W.sample} hint={hintThen(W.sampleHint, W.notShownThere)}>
             <ResponsiveSelect
               id="public-page-sample"
               value={typed.sampleWeekNumber}
@@ -562,7 +584,7 @@ export default function PublicPageEditor({ data }: { data: PublicPageEditorData 
               {W.addStep}
             </HydratedUiButton>
           </div>
-          <p className={styles.hint}>{W.journeyHint}</p>
+          <p className={styles.hint}>{hintThen(W.journeyHint, W.notShownThere)}</p>
           <ol className={styles.rows}>
             {typed.journey.map((row, i) => (
               <li key={row.key}>

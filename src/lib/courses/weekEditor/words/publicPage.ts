@@ -18,6 +18,18 @@ export const PUBLIC_PAGE_WORDS = {
   lede: "What a visitor reads before they apply. This is separate from the course’s own introduction, and it is only live once the course itself is published.",
   /** Where the pitch and the cover picture are changed: the older page, a link for an admin. */
   older: { before: "The pitch and the cover picture are changed in the ", link: "older course page", after: " for now." },
+  /** The same, for anybody but an admin, who cannot open the older page: the card's own manner for the same case. */
+  olderForLead: "An admin changes the pitch and the cover picture for now.",
+
+  /**
+   * Under each part the page of a course in a term of its own never draws
+   * (Sessions, Weekly hours, Membership, Week by week, Sample week and How the
+   * term goes), after the part's own hint: in the form's own phrase for that
+   * page, true whatever the course is.
+   */
+  notShownThere: "Not shown on the page of a course in a term of its own.",
+  /** Under How we select, which that page draws for one kind of course alone. */
+  selectionShownThere: "On the page of a course in a term of its own, shown only for a course by invitation that invites from no other course.",
 
   pitch: "The pitch",
   headline: "Headline",
@@ -25,6 +37,7 @@ export const PUBLIC_PAGE_WORDS = {
   headlinePlaceholder: "Seven weeks on how to tell whether a model is doing what you asked",
 
   essentials: "The essentials",
+  // Reused from the older form: true of the older drawing of the course's page, which has the facts rail; the page of a course in a term of its own has none.
   essentialsHint: "The facts rail. Dates are not typed here: they come from the admission round, or from the run.",
   format: "Format",
   formatHint: "e.g. In person, in small groups. Also the short third fact under the title of a course in a term of its own, so keep it brief.",

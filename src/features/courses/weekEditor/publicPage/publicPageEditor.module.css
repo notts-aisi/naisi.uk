@@ -45,6 +45,12 @@
   max-width: 44rem;
 }
 
+/* The line about the page of a course in a term of its own, under a part's own hint. */
+.hintLine {
+  display: block;
+  margin-top: var(--space-1);
+}
+
 .empty {
   margin: 0;
   padding: var(--space-4);
