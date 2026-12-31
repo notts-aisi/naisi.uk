@@ -58,7 +58,13 @@
  * a week, a group and a page of its own (the week put back and the group
  * taken away), the lead reads the group's pairs page say week 1 has no session
  * in pairs, switches "People work in pairs this week" on in In the session's
- * panel, saves, and reads the pairs page ask for pairs for week 1. Last, a step
+ * panel, saves, and reads the pairs page ask for pairs for week 1. Then a step
+ * of its own (the run's Start here and Glossary written by the step and put
+ * back as it found them): the lead puts First day into Start here from the
+ * toolbar's Date from the course, sees its chip say the run's first day,
+ * saves, finds the slot's name stored and never the date, and See it as reads
+ * the date in the words; then opens the Glossary from the Weeks tab, adds a
+ * term, types it and what it means, and saves. Last, a step
  * that stands alone (a week
  * and a page of its own, the week put back as it found it): Mark as ready off
  * while the week lacks minutes, then, with its minutes written on the stored
@@ -161,6 +167,14 @@ const START_HERE_EDITOR = `/edit/${RUN.policy}/pages/start-here`;
 /** Start here's Save, and the saved page as a participant reads it in See it as. */
 const START_HERE_SAVE = `/api/courses/runs/${RUN.policy}/guide/start-here/save`;
 const SEE_AS_START_HERE = `/see-as/${RUN.policy}/participant/start-here`;
+/** The Glossary in the editor, and its Save. */
+const GLOSSARY_EDITOR = `/edit/${RUN.policy}/pages/glossary`;
+const GLOSSARY_SAVE = `/api/courses/runs/${RUN.policy}/guide/glossary/save`;
+/** The paragraph the dates step puts First day into, between its two parts, and the term it adds to the Glossary. */
+const DATED = "A made-up course opens on ";
+const DATED_AFTER = ", as planned.";
+const NEW_TERM = "A made-up term";
+const NEW_MEANING = "What the made-up term means.";
 /** The paragraph the Start here step makes a heading, and what it types after it. */
 const TO_HEADING = "A paragraph to make a heading";
 const TYPED_ON = " now";
@@ -177,6 +191,30 @@ function startHereSeed() {
     sections: [{ heading: "A first made-up section", level: 2, body: [p("Words under the first section."), p(TO_HEADING), p("Words for the new section.")] }],
     credit: [],
   };
+}
+
+/** Start here and a Glossary of one term, as the course page's Save stores them, for the dates step. */
+function datedSeed() {
+  return {
+    startHere: { title: "A made-up fellowship: fellow guide", lead: [p("A made-up opening for the dates.")], sections: [{ heading: "A made-up section", level: 2, body: [p(`${DATED}${DATED_AFTER}`)] }], credit: [] },
+    glossary: { title: "Glossary", lead: [p("A made-up opening for the terms.")], columns: ["Term", "Meaning"], terms: [{ term: [run("A first made-up term")], definition: [run("A first made-up meaning.")] }], after: [] },
+  };
+}
+
+/** "Tue 4 Mar": a civil date in the house's words, as the site draws one (in London, read at noon). */
+function dayWordsOf(key) {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short" }).formatToParts(new Date(`${key}T12:00:00Z`));
+  const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("weekday")} ${get("day")} ${get("month")}`;
+}
+
+/** What First day reads as for a run: the first day of its first taught week, or the plain words before it has a start date. */
+function firstDayOf(run) {
+  const index = (run.weekPlan ?? []).findIndex((entry) => entry.kind === "week");
+  if (typeof run.startDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(run.startDate) || index < 0) return "your first week";
+  const day = new Date(`${run.startDate}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 7 * index);
+  return dayWordsOf(day.toISOString().slice(0, 10));
 }
 
 /** Week 1, in sections, as the reader of weeks stores one: made-up words throughout. */
@@ -1520,6 +1558,103 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[18], async () => {
+      // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It writes the run's Start here
+      // and Glossary itself, works on a page of its own, and puts the run's document back as it found it at the end.
+      const runRef = seedDb().doc(RUN_PATH);
+      const found = (await runRef.get()).data();
+      const own = await page.context().newPage();
+      try {
+        await runRef.set({ ...found, ...datedSeed() });
+        const firstDay = firstDayOf(found);
+        await own.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
+        await own.getByRole("link", { name: "Edit Start here", exact: true }).click();
+        await own.waitForURL((url) => url.pathname === START_HERE_EDITOR, { timeout: WAIT });
+        const words = own.getByRole("textbox", { name: "Start here’s words", exact: true });
+        await words.waitFor({ timeout: WAIT });
+        await own.waitForFunction((el) => Boolean(el.editor), await words.elementHandle(), { timeout: WAIT });
+
+        // The caret between the paragraph's two parts, through the page, and held until the editor has it there.
+        const paragraph = words.locator("p", { hasText: DATED.trim() });
+        await paragraph.click();
+        await paragraph.evaluate((el, at) => {
+          const range = document.createRange();
+          range.setStart(el.firstChild, at);
+          range.collapse(true);
+          const chosen = window.getSelection();
+          chosen.removeAllRanges();
+          chosen.addRange(range);
+        }, DATED.length);
+        await own.waitForFunction(
+          ([el, whole, at]) => {
+            const state = el.editor?.state;
+            const { $from } = state?.selection ?? {};
+            return Boolean(state && state.selection.empty && $from.parent.type.name === "paragraph" && $from.parent.textContent === whole && $from.parentOffset === at);
+          },
+          [await words.elementHandle(), `${DATED}${DATED_AFTER}`, DATED.length],
+          { timeout: WAIT },
+        );
+
+        // Date from the course: its five, each with what a participant reads now; First day put in as a chip.
+        await own.getByRole("button", { name: "Date from the course", exact: true }).click();
+        const menu = own.getByRole("menu", { name: "Date from the course", exact: true });
+        await menu.waitFor({ timeout: WAIT });
+        const names = (await menu.getByRole("menuitem").allTextContents()).map((each) => each.split(":")[0]);
+        assert.deepEqual(names, ["First day", "Last day", "Day a week starts", "Day a week ends", "Time work is due the day before"]);
+        await menu.getByRole("menuitem", { name: `First day: ${firstDay}`, exact: true }).click();
+        await words.locator('[data-date-slot="first day"]', { hasText: `First day: ${firstDay}` }).waitFor({ timeout: WAIT });
+        await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+        assert.equal(JSON.stringify((await runRef.get()).data().startHere).includes("{first day}"), false, "nothing put in is stored before Save");
+
+        const saved = own.waitForResponse((res) => new URL(res.url()).pathname === START_HERE_SAVE && res.request().method() === "PUT", { timeout: WAIT });
+        await own.getByRole("button", { name: "Save", exact: true }).click();
+        assert.equal((await saved).status(), 200, "saved through Start here's own Save");
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await runRef.get()).data().startHere;
+        assert.deepEqual(stored.sections[0].body, [p(`${DATED}{first day}${DATED_AFTER}`)], "the slot's name is stored, in the words");
+        assert.equal(JSON.stringify(stored).includes(firstDay), false, "the date is never stored");
+
+        // See it as a participant reads the date in the words.
+        await own.getByRole("button", { name: "See it as", exact: true, disabled: false }).click();
+        await own.waitForURL((url) => url.pathname === SEE_AS_START_HERE, { timeout: WAIT });
+        await own.getByText(`${DATED}${firstDay}${DATED_AFTER}`, { exact: true }).waitFor({ timeout: WAIT });
+
+        // The Glossary from the Weeks tab: a term added, typed with what it means, and saved.
+        await own.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
+        await own.getByRole("link", { name: "Edit Glossary", exact: true }).click();
+        await own.waitForURL((url) => url.pathname === GLOSSARY_EDITOR, { timeout: WAIT });
+        await own.getByRole("button", { name: "Add a term", exact: true, disabled: false }).click();
+        const typeInto = async (name, text) => {
+          const field = own.getByRole("textbox", { name, exact: true });
+          await field.waitFor({ timeout: WAIT });
+          await own.waitForFunction((el) => Boolean(el.editor), await field.elementHandle(), { timeout: WAIT });
+          await field.click();
+          // Held until the field has the keyboard, so the first key lands in it.
+          await own.waitForFunction((el) => el.editor?.isFocused === true && (el === document.activeElement || el.contains(document.activeElement)), await field.elementHandle(), { timeout: WAIT });
+          await own.keyboard.type(text);
+          await own.waitForFunction(([el, want]) => el.editor?.state.doc.textContent === want, [await field.elementHandle(), text], { timeout: WAIT });
+        };
+        await typeInto("Term 2", NEW_TERM);
+        await typeInto("What term 2 means", NEW_MEANING);
+        const glossarySaved = own.waitForResponse((res) => new URL(res.url()).pathname === GLOSSARY_SAVE && res.request().method() === "PUT", { timeout: WAIT });
+        await own.getByRole("button", { name: "Save", exact: true }).click();
+        assert.equal((await glossarySaved).status(), 200, "saved through the Glossary's own Save");
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const glossary = (await runRef.get()).data().glossary;
+        assert.deepEqual(
+          glossary.terms.map((entry) => [entry.term.map((r) => r.text).join(""), entry.definition.map((r) => r.text).join("")]),
+          [
+            ["A first made-up term", "A first made-up meaning."],
+            [NEW_TERM, NEW_MEANING],
+          ],
+        );
+        assert.equal(glossary.changedByUid, PEOPLE.lead.uid, "who saved it, inside the stored map");
+      } finally {
+        await own.close();
+        await runRef.set(found);
+      }
+    });
+
+    await step(STEPS.editor[19], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.

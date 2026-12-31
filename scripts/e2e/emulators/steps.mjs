@@ -104,6 +104,7 @@ export const STEPS = {
     "a Google Doc brought in from the week's menu shows what it made, is added, undone, added again and stored by Save",
     "the lead fills the empty week 2 from an earlier term with Start from another term, ids kept, and opens it in the editor",
     "In the session switched to people working in pairs is saved, and the group's pairs page asks for pairs for that week",
+    "Start here takes First day from Date from the course, stored as its name and read as a date; the Glossary takes a term",
     "Mark as ready is off while the week lacks minutes, then marks the week ready through its route, which publishes it",
     "at 1,050 px the top bar keeps Save in the window and See it as clear of the menu, and the rail and panel sit under it",
   ],
