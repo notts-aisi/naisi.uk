@@ -9,17 +9,20 @@ import type { StartHereSlot } from "../../guide/slots";
  * Pure: words and nothing else.
  */
 
+/** Each date by name, in the menu and on its chip. */
+const NAMES = {
+  "first day": "First day",
+  "last day": "Last day",
+  "week starts": "Day a week starts",
+  "week ends": "Day a week ends",
+  "due time": "Time work is due the day before",
+} as const satisfies Record<StartHereSlot, string>;
+
 export const DATE_WORDS = {
   /** The toolbar's press, and its menu's name. */
   menu: "Date from the course",
   /** Each date by name, in the menu and on its chip. */
-  names: {
-    "first day": "First day",
-    "last day": "Last day",
-    "week starts": "Day a week starts",
-    "week ends": "Day a week ends",
-    "due time": "Time work is due the day before",
-  } satisfies Record<StartHereSlot, string>,
+  names: NAMES,
   /** "First day: Wed 7 May": a date as a participant reads it now, on its chip and in the menu. */
   chip: (name: string, value: string) => `${name}: ${value}`,
 } as const;
