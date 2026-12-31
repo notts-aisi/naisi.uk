@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import LiveMemberWrites from "@/features/courses/memberWritesLive";
-import { intakePageData } from "@/features/courses/fourChoices/pageData";
+import { KIND_UNREAD, intakePageData } from "@/features/courses/fourChoices/pageData";
 import YourSessionsList from "@/features/courses/fourChoices/YourSessionsList";
 import styles from "@/features/courses/leaving/Leaving.module.css";
 import { ProgrammeBar } from "@/features/courses/leaving/Parts";
@@ -35,7 +35,8 @@ export default async function YourSessionsPage({ params }: { params: Promise<{ r
   const db = getAdminDb();
   if (!db) redirect(home);
   const page = await intakePageData(db, access);
-  if (!page) redirect(home);
+  // A combined form's course, or one whose kind could not be read: the course's home.
+  if (!page || page === KIND_UNREAD) redirect(home);
   const place = access.enrolment;
   const weeks = place?.groupId ? await yourSessionsFor(db, { run: access.run, enrolment: place, groups: access.groups, now: new Date() }).catch(() => null) : [];
   const { acceptGroupFirst } = page.answers;

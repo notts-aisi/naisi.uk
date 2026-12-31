@@ -6,7 +6,7 @@ import styles from "@/features/courses/leaving/Leaving.module.css";
 import { ProgrammeBar } from "@/features/courses/leaving/Parts";
 import { getRunAccess } from "@/features/courses/runAccess";
 import AnotherSessionForm from "@/features/courses/visitRequest/AnotherSessionForm";
-import { intakePageData, weekAsked } from "@/features/courses/fourChoices/pageData";
+import { KIND_UNREAD, intakePageData, weekAsked } from "@/features/courses/fourChoices/pageData";
 import SwapList from "@/features/courses/fourChoices/SwapList";
 import { GO_TO_ANOTHER_SESSION } from "@/lib/courses/fourChoices/pageWords";
 import { VisitRequestWaiting, VisitRequestWithdrawn } from "@/features/courses/visitRequest/CardParts";
@@ -48,7 +48,10 @@ import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
  * `?week=N`, from the card's own answer; somebody asked to accept their group
  * who has not reads the one sentence the routes answer; anybody the four
  * choices say nothing to for that week goes back to the course's home. A
- * combined form's page is everything above, unchanged.
+ * combined form's page is everything above, unchanged. When the course's
+ * kind could not be read, the page offers nothing to press, as its own read
+ * that fails draws nothing under the title: never the request, which on an
+ * intake's course nobody would decide.
  */
 
 export const dynamic = "force-dynamic";
@@ -69,6 +72,18 @@ export default async function AnotherSessionPage({
   if (!db) redirect(home);
 
   const intake = await intakePageData(db, access, weekAsked((await searchParams)?.week));
+  if (intake === KIND_UNREAD) {
+    return (
+      <div className={styles.page}>
+        <ProgrammeBar backHref={home} backLabel={access.run.courseTitle.trim() || "this programme"} title={ANOTHER_SESSION_TITLE} />
+        <div className={styles.body}>
+          <section className={styles.section}>
+            <h1 className={styles.pageTitle}>{ANOTHER_SESSION_TITLE}</h1>
+          </section>
+        </div>
+      </div>
+    );
+  }
   if (intake) {
     const { fourChoices: choices, acceptGroupFirst } = intake.answers;
     if (!choices && !acceptGroupFirst) redirect(home);

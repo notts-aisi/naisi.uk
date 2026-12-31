@@ -519,3 +519,29 @@ describe("10. what a page says is true of what happened", () => {
     assert.equal(words.everySessionFullOrOver([{ full: false, over: false }]), false);
   });
 });
+
+describe("11. the terms unread: no page offers the request on a guess", () => {
+  /** The course's store, as the pages read it, with every term unreadable. */
+  function termsUnreadable() {
+    const store = world.courseDb ?? world.db;
+    const real = store.collection.bind(store);
+    store.collection = (name) => {
+      if (name === "admissionRounds") throw new Error("the terms cannot be read");
+      return real(name);
+    };
+  }
+
+  test("Go to another session this week: its title and nothing to press, never the request form", async () => {
+    termsUnreadable();
+    const page = await draw("mo", pages.swap);
+    assert.equal(page.to, null, page.to);
+    assert.match(page.text, /Another session this week/);
+    assert.doesNotMatch(page.text, /Send the request|An admin approves it|Anything to add/);
+    assert.doesNotMatch(page.html, /<button|<textarea|<input/);
+  });
+
+  test("Miss this week and Your sessions send them to the course's home", async () => {
+    termsUnreadable();
+    for (const page of [pages.miss, pages.sessions]) assert.equal((await draw("mo", page)).to, home());
+  });
+});

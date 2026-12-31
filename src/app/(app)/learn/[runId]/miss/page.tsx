@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import LiveMemberWrites from "@/features/courses/memberWritesLive";
 import MissForm from "@/features/courses/fourChoices/MissForm";
-import { intakePageData, weekAsked } from "@/features/courses/fourChoices/pageData";
+import { KIND_UNREAD, intakePageData, weekAsked } from "@/features/courses/fourChoices/pageData";
 import styles from "@/features/courses/leaving/Leaving.module.css";
 import { ProgrammeBar } from "@/features/courses/leaving/Parts";
 import { getRunAccess } from "@/features/courses/runAccess";
@@ -34,7 +34,8 @@ export default async function MissPage({ params, searchParams }: { params: Promi
   const db = getAdminDb();
   if (!db) redirect(home);
   const page = await intakePageData(db, access, weekAsked((await searchParams)?.week));
-  if (!page) redirect(home);
+  // A combined form's course, or one whose kind could not be read: the course's home.
+  if (!page || page === KIND_UNREAD) redirect(home);
   const { fourChoices: view, acceptGroupFirst } = page.answers;
   if (!acceptGroupFirst && (!view || (!view.miss.offered && !view.miss.told))) redirect(home);
 

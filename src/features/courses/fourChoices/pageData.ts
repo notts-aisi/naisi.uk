@@ -22,8 +22,11 @@ type PageAccess = { isEnrolled: boolean; user: SessionUser; run: CourseRunDoc; e
  * the member; and the course's short name for the bar.
  *
  * Null for a run no intake of a per-course term names: a combined form's
- * pages are what they always were. Only for somebody taking part
- * (`isEnrolled`); the pages send everybody else away first.
+ * pages are what they always were. `KIND_UNREAD` when the terms could not be
+ * read, so which kind of course it is is not known: a page then offers
+ * nothing to press, never today's request on a guess (on an intake's course
+ * nobody would decide it). Only for somebody taking part (`isEnrolled`); the
+ * pages send everybody else away first.
  */
 export type IntakePageData = {
   answers: NextSessionAnswers;
@@ -31,6 +34,9 @@ export type IntakePageData = {
   locked: boolean;
   name: string;
 };
+
+/** The course's kind could not be read. */
+export const KIND_UNREAD = "unread" as const;
 
 /** `?week=N` as a week number, or nothing. */
 export function weekAsked(raw: string | string[] | undefined): number | undefined {
@@ -40,9 +46,14 @@ export function weekAsked(raw: string | string[] | undefined): number | undefine
   return isMoveWeek(week) ? week : undefined;
 }
 
-export async function intakePageData(db: Firestore, access: PageAccess, weekNumber?: number): Promise<IntakePageData | null> {
+export async function intakePageData(db: Firestore, access: PageAccess, weekNumber?: number): Promise<IntakePageData | typeof KIND_UNREAD | null> {
   if (!access.isEnrolled) return null;
-  if (!(await readIntakeOfRun(db, access.run.id).catch(() => null))) return null;
+  const intake = await readIntakeOfRun(db, access.run.id).then(
+    (found) => found,
+    () => KIND_UNREAD,
+  );
+  if (intake === KIND_UNREAD) return KIND_UNREAD;
+  if (!intake) return null;
   const now = new Date();
   const [answers, programme, marker] = await Promise.all([
     nextSessionAnswersFor(db, {
