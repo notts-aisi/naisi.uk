@@ -6,6 +6,8 @@ import NotYours from "@/features/applications/groups/NotYours";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
+import ApplicationsToFacilitate from "@/features/applications/groups/facilitators/ApplicationsToFacilitate";
+import { listFacilitatorApplications } from "@/lib/courses/facilitating/applicationRead";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -26,6 +28,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * `loadFacilitatorsModel`), so nothing on the page asks anybody. Only there
  * is Add a facilitator and the list of facilitators with no group drawn
  * (`intake`), so a combined form's view reads nothing more than it did.
+ * Only there, too, are its applications to facilitate read and listed
+ * (`listFacilitatorApplications`, the one reader), each with a way to read it.
  */
 export default async function ProgrammeFacilitatorsPage({
   params,
@@ -50,10 +54,17 @@ export default async function ProgrammeFacilitatorsPage({
       show={boardShowOf(query?.show)}
     />
   );
+  // On an intake's course alone: its applications to facilitate, read for this admin or lead by the one reader.
+  const rows = db && view.run && isPerCourseReading(outcome.form) ? await listFacilitatorApplications(db, user, roundId, programmeId) : null;
+  const applications = rows ? <ApplicationsToFacilitate termId={roundId} intakeId={programmeId} rows={rows} /> : null;
   return (
     <GroupsFrame views={views}>
       {view.run ? (
-        <GroupFacilitators runId={view.run.id} intake={isPerCourseReading(outcome.form) ? { termLabel: outcome.form.round.label } : null} />
+        <GroupFacilitators
+          runId={view.run.id}
+          intake={isPerCourseReading(outcome.form) ? { termLabel: outcome.form.round.label } : null}
+          applications={applications}
+        />
       ) : (
         <RunBlank view={view} />
       )}

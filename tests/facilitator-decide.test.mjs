@@ -1,0 +1,628 @@
+/**
+ * READING AND DECIDING AN APPLICATION TO FACILITATE (run via `npm test`).
+ *
+ *   GET  /api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]
+ *   POST …/facilitators/applications/[uid]/decide
+ *   POST …/facilitators/applications/test
+ *
+ * THE WORLD is Spring 2027's AGI Strategy intake (Tess leads it, Lloyd
+ * reviews it; Nadia leads the term's other intake and Wilf reviews that one),
+ * its run, and sent applications to facilitate it from Pia, Quinn and Orla,
+ * with a draft from Bea. Zach is an admin; Claudia facilitates an Autumn
+ * group; Nell is a member on nothing. Every press goes through the real
+ * routes and writers; the mail door records what it is handed and sends
+ * nothing. Whether somebody finished a run is the finished record's
+ * (`finishedForMember`), stubbed here to answer from a set: its own suites
+ * hold it.
+ *
+ * Held:
+ *
+ *  1. Who reads: an admin, the intake's lead and its reviewer (without the
+ *     decision panel); everybody else, the applicant, a combined form's
+ *     programme, a draft and the caller's own "Not found"; signed out 401;
+ *     a view-as session 403.
+ *  2. Who decides: an admin and the lead; a reviewer and everybody else 404
+ *     with nothing written and nobody emailed.
+ *  3. Facilitator: refused before its email's test; then the decision and
+ *     the standing together, one email in the owner's words to the person,
+ *     `toldAt` written; a second decision refused; two presses at once
+ *     decide once and email once.
+ *  4. No: the decision and the note, no standing, one email with the note.
+ *  5. Refusals that write nothing: a course taken off its term, a body that
+ *     is not one of the choices, a note too long, an application not sent,
+ *     somebody already a facilitator.
+ *  6. The tests of the two emails: who may, to the caller alone, recorded.
+ *  7. About them: what they study, done this course, main campus, when free
+ *     and which groups they can make.
+ *  8. "{n} of {m} to decide" and Next walk the undecided, oldest sent first.
+ *  9. The list on the Facilitators view, and the applicant's own page.
+ * 10. The account's deletion clears the decider and keeps the decision.
+ * 11. The one reader: every staff screen of an application to facilitate
+ *     asks `applicationRead.ts`, and the decision has one writer.
+ */
+import { describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { render } from "@react-email/render";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { AGI, CAST, COURSE, GRID, ROUND, RUN, groupDoc, makeWorld, runDoc, week } from "./lib/handoverWorld.mjs";
+import { INTAKE, INTAKE_TWO, TERM, applySeed, q, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Tue 26 Jan 2027, 10am in London. */
+const NOW = new Date("2027-01-26T10:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: NOW });
+process.env.NEXT_PUBLIC_APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://naisi.invalid";
+const SITE = process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+
+const FIRESTORE = FIELD_VALUE_STUB.replace(
+  "export class Timestamp {}",
+  "export class Timestamp { static now() { return new Date(); } static fromDate(date) { return date; } static fromMillis(ms) { return new Date(ms); } }" +
+    " export class FieldPath { static documentId() { return '__name__'; } }",
+);
+const FINISHED = (globalThis.__facilitatorDecideFinished = { set: new Set(), asked: [] });
+const made = makeWorld("__facilitatorDecide", [
+  ["firebase-admin/firestore", FIRESTORE],
+  [
+    "@/lib/rateLimit",
+    "const hits = (globalThis.__facilitatorDecideHits ??= new Map());\n" +
+      "export function rateLimit(key, max) { const n = (hits.get(key) ?? 0) + 1; hits.set(key, n); return n > max ? { ok: false, retryAfterSeconds: 60 } : { ok: true, retryAfterSeconds: 0 }; }\n" +
+      "export function clientIp(req) { return req.headers.get('x-forwarded-for') ?? 'none'; }",
+  ],
+  [
+    "@/lib/courses/finishing/record",
+    "export function liveGroupsOf(runId, groups) { return groups.filter((group) => !group.archived && group.runId === runId); }\n" +
+      "export async function finishedForMember(db, run, seat) { const f = globalThis.__facilitatorDecideFinished; f.asked.push(`${run.id}/${seat.uid}`); return f.set.has(`${run.id}/${seat.uid}`); }",
+  ],
+]);
+const { world, reset, loadTs, call, everything, formRoute } = made;
+
+const R = {
+  read: await formRoute("programmes", "[programmeId]", "facilitators", "applications", "[uid]"),
+  decide: await formRoute("programmes", "[programmeId]", "facilitators", "applications", "[uid]", "decide"),
+  test: await formRoute("programmes", "[programmeId]", "facilitators", "applications", "test"),
+};
+const D = await loadTs(join("lib", "courses", "facilitating", "decideWords.ts"));
+const AW = await loadTs(join("lib", "courses", "facilitating", "applyWords.ts"));
+const readLib = await loadTs(join("lib", "courses", "facilitating", "applicationRead.ts"));
+const applyPage = await loadTs(join("lib", "courses", "facilitating", "applyPage.ts"));
+const testLib = await loadTs(join("lib", "applications", "intakes", "decide", "facilitatorDecisionTest.ts"));
+const deletion = await loadTs(join("lib", "firestore", "accountDeletion.ts"));
+const decideModel = await loadTs(join("lib", "applications", "intakes", "decide", "model.ts"));
+const confirmationWords = await loadTs(join("lib", "applications", "intakes", "confirmationWords.ts"));
+
+// ---------------------------------------------------------------------------
+// The world
+// ---------------------------------------------------------------------------
+
+for (const [uid, role, name] of [
+  ["pia", "member", "Pia Marsh"],
+  ["quinn", "member", "Quinn Abel"],
+  ["orla", "member", "Orla Finch"],
+]) {
+  CAST[uid] = session(uid, role, false, name);
+}
+CAST.nadia ??= session("nadia", "committee", true, "Nadia Hassan");
+CAST.wilf = session("wilf", "committee", true, "Wilf Ashby");
+
+const SPRING = RUN.agiSpring;
+const AUTUMN = RUN.agi;
+const GROUP_TUE = "agi-spring-2027-tuesday__grp00091";
+const GROUP_FAR = "agi-spring-2027-far__grp00092";
+const P = { roundId: TERM, programmeId: INTAKE };
+const COMBINED = { roundId: ROUND, programmeId: AGI };
+const appPath = (uid) => `courseFacilitating/${SPRING}__facapply__${uid}`;
+const standingPath = (uid) => `courseFacilitating/${SPRING}__standing__${uid}`;
+const read = (path) => world.db.read(path);
+const QUESTIONS = [q("why", "What draws you to running a group?", { type: "long", minWords: null, maxWords: null }), q("before", "Have you run a reading group?", { type: "short" })];
+
+/** A sent application to facilitate, sent `minutesAgo` before now. */
+function sentApplication(uid, minutesAgo, over = {}) {
+  const sentAt = new Date(NOW.getTime() - minutesAgo * 60 * 1000);
+  return {
+    kind: "application",
+    runId: SPRING,
+    termId: TERM,
+    intakeId: INTAKE,
+    uid,
+    startedAt: new Date(sentAt.getTime() - 60 * 60 * 1000),
+    answers: { why: `Answer from ${uid}.`, before: "Twice, at school." },
+    questions: QUESTIONS,
+    sentAt,
+    decision: null,
+    byUid: "",
+    decidedAt: null,
+    toldAt: null,
+    message: "",
+    ...over,
+  };
+}
+
+/** A saved week: Tuesdays 5pm to 9pm, at Jubilee. */
+const savedWeek = () => ({
+  grid: { ...GRID },
+  usualWeek: { ...week({ 2: [["17:00", "21:00"]] }) },
+  weeks: {},
+  mainCampus: "jubilee",
+  weekdayCampuses: [],
+  weekendCampuses: [],
+});
+
+function seed({ tested = true } = {}) {
+  const base = applySeed({ intake: { week1: "2027-02-15" } });
+  base[`admissionRounds/${TERM}`].programmes[INTAKE_TWO].reviewerUids = ["wilf"];
+  base[`courseRuns/${SPRING}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-15" });
+  base[`courseRuns/${AUTUMN}`] = runDoc({ label: "Autumn 2026", status: "completed" });
+  for (const uid of ["pia", "quinn", "orla", "nadia", "wilf"]) base[`users/${uid}`] = userDoc(CAST[uid]);
+  base[appPath("pia")] = sentApplication("pia", 300);
+  base[appPath("quinn")] = sentApplication("quinn", 200);
+  base[appPath("orla")] = sentApplication("orla", 100);
+  base[appPath("bea")] = { ...sentApplication("bea", 50), sentAt: null, questions: [] };
+  base["availability/pia"] = savedWeek();
+  if (tested) {
+    const settings = base[settingsPath(INTAKE)];
+    base[settingsPath(INTAKE)] = {
+      ...settings,
+      emailTests: {
+        ...(settings.emailTests ?? {}),
+        "facilitator-application-yes": { byUid: "tess", at: new Date("2027-01-20T10:00:00Z"), wording: testLib.facilitatorDecisionFingerprint("yes"), to: "me" },
+        "facilitator-application-no": { byUid: "tess", at: new Date("2027-01-20T10:00:00Z"), wording: testLib.facilitatorDecisionFingerprint("no"), to: "me" },
+      },
+    };
+  }
+  return base;
+}
+
+function fresh(options) {
+  globalThis.__facilitatorDecideHits?.clear();
+  reset(seed(options));
+  world.mail.length = 0;
+  world.mailFate = null;
+  FINISHED.set.clear();
+  FINISHED.asked.length = 0;
+  mock.timers.setTime(NOW.getTime());
+}
+
+const params = (uid, over = P) => ({ ...over, uid });
+const look = (who, uid, options = {}) => call(who, R.read.GET, params(uid, options.params), { viewAs: options.viewAs });
+const decide = (who, uid, body, options = {}) => call(who, R.decide.POST, params(uid, options.params), { body, viewAs: options.viewAs });
+const sendTest = (who, email, options = {}) => call(who, R.test.POST, options.params ?? P, { body: { email }, viewAs: options.viewAs });
+
+/** An email as its reader reads it. */
+async function emailText(sent) {
+  const html = await render(sent.react);
+  return html
+    .replace(/<style[\s\S]*?<\/style>/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#820[23];|[\u200b-\u200f]/g, "")
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, "\"")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Everybody with no claim on the intake's applications to facilitate, with what each is. */
+const OUTSIDERS = [
+  ["nadia", "the lead of the term's other intake"],
+  ["wilf", "a reviewer of the term's other intake"],
+  ["claudia", "a facilitator of a group of another run"],
+  ["nobody", "a member on nothing"],
+  ["pia", "the applicant themselves"],
+];
+
+// ---------------------------------------------------------------------------
+// 1. Who reads
+// ---------------------------------------------------------------------------
+
+describe("1. who reads an application to facilitate", () => {
+  test("an admin and the intake's lead read it with the decision panel, its reviewer without", async () => {
+    fresh();
+    const before = everything();
+    for (const who of ["zach", "tess"]) {
+      const res = await look(who, "pia");
+      assert.equal(res.status, 200, who);
+      assert.equal(res.body.application.name, "Pia Marsh");
+      assert.deepEqual(res.body.application.decide, { tested: { yes: true, no: true }, closed: null }, `${who} decides`);
+    }
+    const asReviewer = await look("lloyd", "pia");
+    assert.equal(asReviewer.status, 200);
+    assert.equal(asReviewer.body.application.decide, null, "a reviewer reads everything but the decision");
+    assert.equal(asReviewer.body.application.answers.length, 2);
+    assert.ok(!JSON.stringify(asReviewer.body).includes("pia@example.com"), "no address is sent");
+    assert.equal(everything(), before, "reading writes nothing");
+  });
+
+  test("everybody else, the applicant, a combined form, a draft and an id that names nothing are Not found", async () => {
+    fresh();
+    for (const [who, what] of OUTSIDERS) assert.deepEqual([(await look(who, "pia")).status, (await look(who, "pia")).body.error], [404, D.NOT_FOUND], what);
+    assert.equal((await look("tess", "bea")).status, 404, "a draft is never shown to staff");
+    assert.equal((await look("tess", "nobody-at-all")).status, 404);
+    assert.equal((await look("zach", "pia", { params: COMBINED })).status, 404, "a combined form's programme");
+    assert.equal((await look(null, "pia")).status, 401);
+    assert.equal((await look("tess", "pia", { viewAs: true })).status, 403, "a view-as session is refused first");
+  });
+
+  test("nobody reads their own application to facilitate here, an admin included", async () => {
+    fresh();
+    world.db.seed(appPath("zach"), sentApplication("zach", 10));
+    assert.equal((await look("zach", "zach")).status, 404);
+    assert.equal((await look("tess", "zach")).status, 200, "another decider reads it");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. Who decides
+// ---------------------------------------------------------------------------
+
+describe("2. who decides", () => {
+  test("a reviewer and everybody else are Not found before the body, and nothing is written or emailed", async () => {
+    fresh();
+    const before = everything();
+    for (const [who, what] of [["lloyd", "a reviewer of the intake"], ...OUTSIDERS]) {
+      assert.equal((await decide(who, "pia", { decision: "facilitator" })).status, 404, `${what}: decide`);
+      assert.equal((await decide(who, "pia", {})).status, 404, `${what}: before the body`);
+      assert.equal((await sendTest(who, "yes")).status, 404, `${what}: test`);
+    }
+    assert.equal((await decide(null, "pia", { decision: "no" })).status, 401);
+    assert.equal((await decide("tess", "pia", { decision: "no" }, { viewAs: true })).status, 403, "a view-as session is refused first");
+    assert.equal((await sendTest("tess", "no", { viewAs: true })).status, 403);
+    assert.equal((await decide("zach", "pia", { decision: "no" }, { params: COMBINED })).status, 404, "a combined form");
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Facilitator
+// ---------------------------------------------------------------------------
+
+describe("3. Facilitator", () => {
+  test("refused before its email has been tested for this intake, with nothing written", async () => {
+    fresh({ tested: false });
+    const before = everything();
+    const res = await decide("tess", "pia", { decision: "facilitator" });
+    assert.deepEqual([res.status, res.body.error], [409, D.testFirstOf("yes")]);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("writes the decision and the standing together, and emails the person once in the owner's words", async () => {
+    fresh();
+    const res = await decide("tess", "pia", { decision: "facilitator", note: "not kept for a yes" });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual([res.body.decision, res.body.emailed, res.body.said], ["facilitator", true, D.decidedAndEmailed("facilitator", "Pia")]);
+    const record = read(appPath("pia"));
+    assert.deepEqual([record.decision, record.byUid, record.decidedAt?.getTime(), record.message], ["facilitator", "tess", NOW.getTime(), ""]);
+    assert.ok(record.toldAt instanceof Date, "told once the email went");
+    const standing = read(standingPath("pia"));
+    assert.deepEqual([standing.kind, standing.role, standing.how, standing.byUid, standing.at?.getTime()], ["standing", "facilitator", "application", "tess", NOW.getTime()]);
+    assert.equal(world.mail.length, 1);
+    const [sent] = world.mail;
+    assert.deepEqual([sent.to, sent.subject, sent.kind, sent.actorUid, sent.referenceId], ["pia@example.com", "You're facilitating AGI Strategy Fellowship", "course-facilitator-application-yes", "tess", SPRING]);
+    const text = await emailText(sent);
+    assert.ok(
+      text.includes(
+        "Hi Pia, thank you for applying. We'd like you to run a group on AGI Strategy Fellowship this term. We'll give you a group once we have the groups' times, and tell you its day, time and campus then.",
+      ),
+      text,
+    );
+    assert.ok(text.includes("See what happens next"));
+    assert.ok((await render(sent.react)).includes(`href="${SITE}/dashboard"`), "the button opens their own Home");
+  });
+
+  test("a decided application is decided again by nobody: refused, nothing written, nobody emailed", async () => {
+    fresh();
+    assert.equal((await decide("tess", "pia", { decision: "facilitator" })).status, 200);
+    world.mail.length = 0;
+    const before = everything();
+    for (const [who, decision] of [["tess", "no"], ["zach", "facilitator"]]) {
+      const res = await decide(who, "pia", { decision });
+      assert.deepEqual([res.status, res.body.error], [409, D.ALREADY_DECIDED], who);
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("two presses at once decide once and email once", async () => {
+    fresh();
+    const [a, b] = await Promise.all([decide("tess", "quinn", { decision: "facilitator" }), decide("zach", "quinn", { decision: "no" })]);
+    assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+    assert.equal(world.mail.length, 1);
+  });
+
+  test("an email that did not go leaves the decision made and toldAt empty, and says so", async () => {
+    fresh();
+    world.mailFate = () => "held";
+    const res = await decide("tess", "pia", { decision: "facilitator" });
+    assert.deepEqual([res.status, res.body.emailed, res.body.said], [200, false, D.decidedNotEmailed("Pia")]);
+    assert.deepEqual([read(appPath("pia")).decision, read(appPath("pia")).toldAt], ["facilitator", null]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. No
+// ---------------------------------------------------------------------------
+
+describe("4. No", () => {
+  test("writes the decision and the note, no standing, and emails the person once with the note", async () => {
+    fresh();
+    const note = "Thank you for the care in your answers.";
+    const res = await decide("zach", "quinn", { decision: "no", note: `  ${note}  ` });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const record = read(appPath("quinn"));
+    assert.deepEqual([record.decision, record.byUid, record.message], ["no", "zach", note]);
+    assert.equal(read(standingPath("quinn")), undefined, "No makes no standing");
+    assert.equal(world.mail.length, 1);
+    const [sent] = world.mail;
+    assert.deepEqual([sent.to, sent.subject, sent.kind], ["quinn@example.com", "Your application to facilitate AGI Strategy Fellowship", "course-facilitator-application-no"]);
+    const text = await emailText(sent);
+    assert.ok(text.includes("Hi Quinn, thank you for applying to facilitate. We won't be asking you to run a group this term."), text);
+    assert.ok(text.includes(note));
+    assert.ok(text.includes("You're very welcome to take part in a course, and to apply again another term."));
+    assert.ok(!(await render(sent.react)).includes("<a "), "no button");
+  });
+
+  test("without a note, the email has none, and the words are the owner's", () => {
+    const email = D.facilitatorNoEmail({ firstName: "", courseName: "A course", note: "   " });
+    assert.deepEqual(email.paragraphs, [
+      "Hi there, thank you for applying to facilitate. We won't be asking you to run a group this term.",
+      "You're very welcome to take part in a course, and to apply again another term.",
+    ]);
+    assert.equal(email.button, null);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Refusals that write nothing
+// ---------------------------------------------------------------------------
+
+describe("5. refusals that write nothing and email nobody", () => {
+  test("a body that is not a choice, a note too long, an application not sent, and somebody already a facilitator", async () => {
+    fresh();
+    const before = everything();
+    assert.deepEqual([(await decide("tess", "pia", {})).status, (await decide("tess", "pia", { decision: "co-facilitator" })).status], [400, 400]);
+    assert.deepEqual((await decide("tess", "pia", { decision: "no", note: "x".repeat(D.NOTE_MAX + 1) })).body, { error: D.NOTE_TOO_LONG });
+    assert.equal((await decide("tess", "bea", { decision: "no" })).status, 404, "a draft");
+    assert.equal((await decide("tess", "nobody", { decision: "no" })).status, 404, "nobody applied");
+    world.db.seed(standingPath("orla"), {
+      kind: "standing", runId: SPRING, termId: TERM, intakeId: INTAKE, uid: "orla", role: "facilitator", how: "by-hand", byUid: "tess", at: NOW,
+      availabilityAskedAt: null, availabilityAsks: 0, endedAt: null, endedByUid: "",
+    });
+    const held = everything();
+    const already = await decide("tess", "orla", { decision: "facilitator" });
+    assert.deepEqual([already.status, already.body.error], [409, "Orla is already a facilitator on this course."]);
+    assert.equal(everything(), held);
+    assert.notEqual(held, before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a course taken off its term takes no decision: the house's sentence, and the panel says it", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { programmes: { ...read(`admissionRounds/${TERM}`).programmes, [INTAKE]: { ...read(`admissionRounds/${TERM}`).programmes[INTAKE], closed: true } } });
+    const before = everything();
+    const res = await decide("tess", "pia", { decision: "no" });
+    assert.deepEqual([res.status, res.body.error], [409, AW.TAKEN_OFF]);
+    assert.equal(everything(), before);
+    assert.equal((await look("tess", "pia")).body.application.decide.closed, AW.TAKEN_OFF);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. The tests of the two emails
+// ---------------------------------------------------------------------------
+
+describe("6. the tests of the two emails", () => {
+  test("each goes to the caller alone, marked as a test, and is recorded for this intake as it is worded now", async () => {
+    fresh({ tested: false });
+    for (const kind of ["yes", "no"]) {
+      const res = await sendTest("tess", kind);
+      assert.deepEqual([res.status, res.body.said], [200, D.testWent(kind, "tess@example.com")]);
+    }
+    assert.deepEqual(world.mail.map((each) => [each.to, each.kind, each.subject.startsWith(confirmationWords.TEST_SUBJECT_MARK)]), [
+      ["tess@example.com", "application-test", true],
+      ["tess@example.com", "application-test", true],
+    ]);
+    const tests = read(settingsPath(INTAKE)).emailTests;
+    assert.equal(tests["facilitator-application-yes"].wording, testLib.facilitatorDecisionFingerprint("yes"));
+    assert.equal(tests["facilitator-application-no"].wording, testLib.facilitatorDecisionFingerprint("no"));
+    assert.equal(read(settingsPath(INTAKE_TWO)).emailTests["facilitator-application-yes"], undefined, "not the other intake's");
+    assert.equal((await sendTest("tess", "maybe")).status, 400);
+  });
+
+  test("a test of words that have since changed does not count", async () => {
+    fresh({ tested: false });
+    world.db.poke(settingsPath(INTAKE), { emailTests: { "facilitator-application-yes": { byUid: "tess", at: NOW, wording: "words that were", to: "me" } } });
+    assert.deepEqual((await decide("tess", "pia", { decision: "facilitator" })).body, { error: D.testFirstOf("yes") });
+    assert.equal(decideModel.testFirst(D.TEST_LABEL.yes), D.testFirstOf("yes"));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. About them
+// ---------------------------------------------------------------------------
+
+describe("7. about them", () => {
+  test("what they study, their main campus and when they are free, from their own account and week", async () => {
+    fresh();
+    const { about } = (await look("tess", "pia")).body.application;
+    assert.equal(about.studying, "BA Philosophy · Graduating July 2028");
+    assert.equal(about.mainCampus, "Jubilee");
+    assert.deepEqual(about.free, ["Tue, 5pm to 9pm"]);
+    assert.equal(about.canMake, "No group yet", "the run has no group that still meets");
+    const none = (await look("tess", "quinn")).body.application.about;
+    assert.deepEqual([none.mainCampus, none.free], ["No availability given", ["No availability given"]]);
+  });
+
+  test("Can make: the placing board's rule over the run's groups that still meet, with and without a campus", async () => {
+    fresh();
+    const tue = (name, campus) => ({ name, campus, session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 90, location: "", meetingUrl: null, notes: "" } });
+    world.db.seed(`courseGroups/${GROUP_TUE}`, groupDoc({ runId: SPRING, facilitatorUids: [], ...tue("Group T", "jubilee") }));
+    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make Group T");
+    world.db.seed(`courseGroups/${GROUP_FAR}`, groupDoc({ runId: SPRING, facilitatorUids: [], ...tue("Group F", "sutton-bonington") }));
+    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make Group T", "not a campus they did not say they can get to");
+    world.db.poke(`courseGroups/${GROUP_FAR}`, { campus: null });
+    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make Groups F and T", "a group with no campus set is placeable");
+    world.db.poke(`courseGroups/${GROUP_TUE}`, { archived: true });
+    world.db.poke(`courseGroups/${GROUP_FAR}`, { session: { weekday: 1, startTimeLocal: "18:00", durationMinutes: 90, location: "", meetingUrl: null, notes: "" } });
+    assert.equal((await look("tess", "pia")).body.application.about.canMake, "Can make 0 of 1 group", "an archived group is left out, and a time they are not free");
+  });
+
+  test("Done this course: a finished place on an earlier run of the same course, and nothing else", async () => {
+    fresh();
+    const seat = (runId, over = {}) => ({ runId, uid: "pia", role: "learner", status: "active", groupId: "g1", courseId: COURSE.agi, ...over });
+    assert.equal((await look("tess", "pia")).body.application.about.done, false, "no earlier place");
+    world.db.seed(`courseEnrolments/${AUTUMN}__pia`, seat(AUTUMN));
+    assert.equal((await look("tess", "pia")).body.application.about.done, false, "a place not finished");
+    assert.ok(FINISHED.asked.includes(`${AUTUMN}/pia`), "the finished record was asked");
+    FINISHED.set.add(`${AUTUMN}/pia`);
+    assert.equal((await look("tess", "pia")).body.application.about.done, true);
+    FINISHED.set.clear();
+    FINISHED.asked.length = 0;
+    world.db.seed(`courseRuns/${RUN.tais}`, runDoc({ courseId: COURSE.tais, label: "Autumn 2026" }));
+    world.db.seed(`courseEnrolments/${RUN.tais}__pia`, seat(RUN.tais));
+    FINISHED.set.add(`${RUN.tais}/pia`);
+    world.db.seed(`courseEnrolments/${AUTUMN}__pia`, seat(AUTUMN, { role: "facilitator" }));
+    assert.equal((await look("tess", "pia")).body.application.about.done, false, "another course's run, or a place facilitating, is not this course done");
+    assert.ok(!FINISHED.asked.includes(`${RUN.tais}/pia`), "another course's run is never asked about");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. The walk
+// ---------------------------------------------------------------------------
+
+describe("8. {n} of {m} to decide, and Next", () => {
+  test("walk the undecided, oldest sent first, round again; a decided one points at the first still to decide", async () => {
+    fresh();
+    const walk = async (uid) => (await look("tess", uid)).body.application.walk;
+    assert.deepEqual(await walk("pia"), { line: "1 of 3 to decide", nextUid: "quinn" });
+    assert.deepEqual(await walk("orla"), { line: "3 of 3 to decide", nextUid: "pia" });
+    assert.equal((await decide("tess", "quinn", { decision: "no" })).status, 200);
+    assert.deepEqual(await walk("pia"), { line: "1 of 2 to decide", nextUid: "orla" });
+    assert.deepEqual(await walk("quinn"), { line: null, nextUid: "pia" });
+    const decided = (await look("lloyd", "quinn")).body.application.decided;
+    assert.match(decided, /^Decided: No, by Tess Okoro, Tue 26 Jan\.$/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. The list, and the applicant's own page
+// ---------------------------------------------------------------------------
+
+describe("9. the list on the Facilitators view, and the applicant's own page", () => {
+  test("the list: sent applications only, oldest first, To decide or the decision, for the intake's staff alone", async () => {
+    fresh();
+    assert.equal((await decide("tess", "orla", { decision: "facilitator" })).status, 200);
+    const rows = await readLib.listFacilitatorApplications(world.db, CAST.tess, TERM, INTAKE);
+    assert.deepEqual(
+      rows.map((row) => [row.uid, row.name, row.state, row.toDecide]),
+      [
+        ["pia", "Pia Marsh", D.TO_DECIDE, true],
+        ["quinn", "Quinn Abel", D.TO_DECIDE, true],
+        ["orla", "Orla Finch", "Facilitator", false],
+      ],
+    );
+    assert.match(rows[0].appliedOn, /^Applied Tue 26 Jan$/);
+    for (const [who] of OUTSIDERS) assert.equal(await readLib.listFacilitatorApplications(world.db, CAST[who], TERM, INTAKE), null, who);
+    assert.equal(await readLib.listFacilitatorApplications(world.db, CAST.zach, ROUND, AGI), null, "a combined form");
+  });
+
+  test("the applicant's page promises an email only while a decision can still come", async () => {
+    fresh();
+    const page = async (uid) => applyPage.loadFacilitatePage(world.db, CAST[uid], TERM, INTAKE, new Date());
+    assert.equal((await page("pia")).waiting, true);
+    assert.equal((await decide("tess", "pia", { decision: "no" })).status, 200);
+    assert.equal((await page("pia")).waiting, false, "decided: its email has gone");
+    assert.equal((await page("quinn")).waiting, true);
+    world.db.poke(`admissionRounds/${TERM}`, { programmes: { ...read(`admissionRounds/${TERM}`).programmes, [INTAKE]: { ...read(`admissionRounds/${TERM}`).programmes[INTAKE], closed: true } } });
+    assert.equal((await page("quinn")).waiting, false, "nobody can decide on a course taken off its term");
+    assert.equal(AW.receivedLine("A course"), "We’ve got your application to facilitate A course.");
+    assert.ok(AW.sentLine("A course", null).startsWith(`${AW.receivedLine("A course")} `), "the line keeps its first sentence");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. The account's deletion
+// ---------------------------------------------------------------------------
+
+describe("10. the account's deletion", () => {
+  test("the decider's account going clears who decided and keeps the decision; the applicant's takes the application", async () => {
+    fresh();
+    assert.equal((await decide("tess", "pia", { decision: "facilitator" })).status, 200);
+    await deletion.clearFacilitatorAsks(world.db, "tess");
+    const kept = read(appPath("pia"));
+    assert.deepEqual([kept.decision, kept.byUid], ["facilitator", ""]);
+    assert.match((await look("zach", "pia")).body.application.decided, new RegExp(`^Decided: Facilitator, by ${D.DECIDER_GONE}, `));
+    await deletion.clearFacilitatorAsks(world.db, "quinn");
+    assert.equal(read(appPath("quinn")), undefined);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. The one reader, and the one writer of a decision
+// ---------------------------------------------------------------------------
+
+const SRC = join(ROOT, "src");
+const repoPath = (file) => relative(ROOT, file).split("\\").join("/");
+function* walkSource(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) yield* walkSource(full);
+    else if (/\.(ts|tsx)$/.test(entry.name)) yield full;
+  }
+}
+const codeOf = (file) => stripSource(readFileSync(join(ROOT, file), "utf8"), { keepStrings: true });
+
+/**
+ * Every file in `src` that reads the applications to facilitate of a run, or
+ * one by id, with why it may. Staff screens go through `applicationRead.ts`;
+ * the others are the person's own or the writers'.
+ */
+const READS_APPLICATIONS = {
+  "src/lib/courses/facilitating/applicationStore.ts": "the store: the one writer of a person's own application, and the readers everybody else calls",
+  "src/lib/courses/facilitating/applicationRead.ts": "THE ONE READER FOR STAFF: an admin, the intake's lead and its reviewers, of sent applications only",
+  "src/lib/courses/facilitating/applyPage.ts": "the person's own page: their own application, by the session's uid",
+};
+
+describe("11. the one reader for staff, both ways, and the one writer of a decision", () => {
+  const readers = [...walkSource(SRC)]
+    .map(repoPath)
+    .filter((file) => /\breadFacilitatorApplications?OfRun(?:WithDrafts)?\s*\(|\breadFacilitatorApplication\s*\(/.test(codeOf(file)))
+    .sort();
+
+  test("every file that reads applications to facilitate is listed with its reason, and every listed file reads them", () => {
+    assert.ok(readers.length >= 2, "the walk found nothing: has the tree moved?");
+    assert.deepEqual(readers, Object.keys(READS_APPLICATIONS).sort());
+    for (const [file, why] of Object.entries(READS_APPLICATIONS)) assert.ok(why.length > 40, `${file} needs its reason`);
+  });
+
+  test("the staff reader reads sent applications only, never the reader that returns drafts too", () => {
+    const code = codeOf("src/lib/courses/facilitating/applicationRead.ts");
+    assert.doesNotMatch(code, /readFacilitatorApplicationsOfRunWithDrafts\s*\(/);
+    assert.match(code, /if \(!application \|\| !application\.sentAt \|\| application\.termId !== termId \|\| application\.intakeId !== intakeId\) return notFound\(\);/);
+  });
+
+  test("the decision's fields are written in one place, and its writer asks the role before it reads the body", () => {
+    const writers = [...walkSource(SRC)]
+      .map(repoPath)
+      .filter((file) => /\bdecidedAt\s*:\s*now\b/.test(codeOf(file)) && /courses\/facilitating/.test(file));
+    assert.deepEqual(writers, ["src/lib/courses/facilitating/applicationDecide.ts"]);
+    const route = codeOf("src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/decide/route.ts");
+    assert.ok(route.indexOf("assertNotImpersonating()") < route.indexOf("getCurrentUser()"), "view-as first");
+    assert.ok(route.indexOf("decides(gate.role)") < route.indexOf("parseDecide("), "who may before the body");
+  });
+
+  test("the panel's choices are one list: each decision that emails has its email", () => {
+    assert.deepEqual(D.DECISION_CHOICES.map((each) => each.decision), ["facilitator", "no"]);
+    for (const choice of D.DECISION_CHOICES) assert.ok(D.EMAIL_OF[choice.decision], `${choice.decision} has no email`);
+    assert.equal(D.makeFacilitator("Pia"), "Make Pia a facilitator and email them");
+    assert.equal(D.sayNo("Pia"), "Say no and email Pia");
+    assert.equal(D.EMAILS_ONE, "Emails 1 person.");
+  });
+});

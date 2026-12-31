@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { groupPagePath } from "@/lib/courses/groupPage/words";
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import type { RunFacilitatorsPayload } from "@/app/api/courses/runs/[runId]/facilitators/route";
 import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
@@ -101,6 +101,8 @@ type Props = {
   runId: string;
   /** On an intake of a per-course term, its term's label: Add a facilitator and who has no group yet are drawn only then. */
   intake?: { termLabel: string } | null;
+  /** On an intake of a per-course term, its applications to facilitate, drawn on the server: shown only while `intake` is. */
+  applications?: ReactNode;
 };
 
 type Said = { tone: "ok" | "problem"; text: string };
@@ -184,7 +186,7 @@ function Letter({ email, to }: { email: AskEmail; to: string }) {
   );
 }
 
-export default function GroupFacilitators({ runId, intake = null }: Props) {
+export default function GroupFacilitators({ runId, intake = null, applications = null }: Props) {
   const hydrated = useHydrated();
   const ids = useId();
   const [model, setModel] = useState<FacilitatorsModel | null>(null);
@@ -1016,6 +1018,8 @@ export default function GroupFacilitators({ runId, intake = null }: Props) {
           }}
         />
       ) : null}
+      {/* On an intake's course alone: its applications to facilitate. */}
+      {intake ? applications : null}
     </div>
   );
 }

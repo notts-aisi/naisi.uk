@@ -52,7 +52,12 @@ export type FacilitatePage =
   | ({ state: "cannot-apply" } & Course)
   | ({ state: "confirm-email" } & Course)
   | ({ state: "closed" } & Course)
-  | ({ state: "sent"; leadFirstName: LeadNames; answers: ReadOnlyQuestion[] } & Course)
+  /**
+   * `waiting`: a decision is still to come and can be made, so the page says
+   * the email will come; false once it is decided, or once nobody can decide
+   * it (the course taken off its term, or a term that takes no writes).
+   */
+  | ({ state: "sent"; leadFirstName: LeadNames; waiting: boolean; answers: ReadOnlyQuestion[] } & Course)
   | ({
       state: "open";
       /** The closing day as the site says a day (`londonDayLabel`). */
@@ -105,6 +110,9 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
   ]);
   if (!account.exists || !aboutYouFromAccount(account.data()).universityEmailVerified) return { state: "confirm-email", ...course };
 
+  // Closed as its routes refuse: the course taken off its term, the term archived or being destroyed.
+  const takesNone = ctx.entry.closed || termRefusesWrites(ctx.stored) !== null;
+
   if (application?.sentAt) {
     // Every lead of the intake (the lead first, then each co-lead) who still meets the bar a lead is held to, by the
     // first word of the name each goes by: one lead's name alone as before, every lead's when more than one stands.
@@ -119,6 +127,7 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
       state: "sent",
       ...course,
       leadFirstName,
+      waiting: application.decision === null && !takesNone,
       answers: application.questions.map((question) => ({
         id: question.id,
         segments: questionSegments(question.text),
@@ -128,8 +137,7 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
     };
   }
 
-  // Closed as its routes refuse: the course taken off its term, the term archived or being destroyed, or the form not open.
-  const takesNone = ctx.entry.closed || termRefusesWrites(ctx.stored) !== null;
+  // Closed as its routes refuse: the course taken off or a term that takes no writes (above), or the form not open.
   if (takesNone || !facilitatorFormIsOpen(form, londonDateKey(now)) || !form.closesOn) return { state: "closed", ...course };
 
   const answers: Record<string, AnswerValue> = {};

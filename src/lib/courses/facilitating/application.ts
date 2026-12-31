@@ -86,6 +86,20 @@ export function facilitatePath(termId: string, intakeId: string): string {
   return `/applications/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}/facilitate`;
 }
 
+/** The intake's staff address: `/admin/admissions/forms/<term>/programmes/<course>`, built from ids. */
+const intakeStaffPath = (termId: string, intakeId: string) =>
+  `/admin/admissions/forms/${encodeURIComponent(termId)}/programmes/${encodeURIComponent(intakeId)}`;
+
+/** The page staff read one person's application to facilitate on, built from ids. */
+export function facilitatorApplicationPath(termId: string, intakeId: string, uid: string): string {
+  return `${intakeStaffPath(termId, intakeId)}/people/facilitate/${encodeURIComponent(uid)}`;
+}
+
+/** The Groups tab's Facilitators view, where the list of applications to facilitate is drawn. */
+export function facilitatorsViewPath(termId: string, intakeId: string): string {
+  return `${intakeStaffPath(termId, intakeId)}/groups/facilitators`;
+}
+
 function asDate(value: unknown): Date | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
   const holder = value as { toDate?: () => Date } | null;

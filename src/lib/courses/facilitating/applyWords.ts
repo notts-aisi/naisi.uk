@@ -84,16 +84,22 @@ export const notOpen = (course: string) => `Applications to facilitate ${course}
 export const APPROVED_FIRST = "You can apply to facilitate once your account is approved.";
 export const SEND = "Send";
 
+/** The first sentence of the line after Send, alone: what stays true once no email is still to come. */
+export const receivedLine = (course: string) => `We’ve got your application to facilitate ${course}.`;
+
 /**
- * After Send, and whenever the sent application is read back. It promises an
- * email: the decision's writer sends one for each decision. Every lead who
- * stands is named, the lead first and an intake's co-leads after; with no
- * lead named on the course, the lead's name is left out.
+ * After Send, and whenever the sent application is read back while it waits
+ * for a decision. It promises an email: the decision's writer sends one for
+ * each decision. Every lead who stands is named, the lead first and an
+ * intake's co-leads after; with no lead named on the course, the lead's name
+ * is left out. Once it is decided (its email has been sent), or once nobody
+ * can decide it (the course taken off its term, or a term that takes no
+ * writes), the page says `receivedLine` alone, which promises nothing.
  */
 export function sentLine(course: string, leadFirstName: LeadNames): string {
   const leads = leadNamesOf(leadFirstName);
   const readers = leads.length > 0 ? `${leadsInWords([...leads, "the course’s reviewers", "NAISI’s admins"])} read it` : "The course’s reviewers and NAISI’s admins read it";
-  return `We’ve got your application to facilitate ${course}. ${readers}, and we’ll email you when it’s decided.`;
+  return `${receivedLine(course)} ${readers}, and we’ll email you when it’s decided.`;
 }
 
 // Refusals of the person's routes, and the page's own lines.

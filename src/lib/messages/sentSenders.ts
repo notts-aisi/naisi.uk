@@ -79,6 +79,8 @@ export const SENT_KINDS: Record<EmailSendKind, SentEntry> = {
   "course-join-link": { notListed: "A link to make an account, to one address somebody running a course typed, so its owner can be added once they join." },
   "course-facilitator-added": { notListed: "One email to somebody added as a facilitator by hand, asking when they are free and which campuses they can get to." },
   "course-facilitator-invitation": { notListed: "One email to somebody invited to facilitate a course, or a reminder of it, to that person alone." },
+  "course-facilitator-application-yes": { notListed: "One email to somebody whose application to facilitate a course was decided yes, saying they will be given a group." },
+  "course-facilitator-application-no": { notListed: "One email to somebody whose application to facilitate a course was decided no, with the decider's note when there is one." },
   admissions: { notListed: "Somebody’s own application to a round: its receipt, a decision or an invitation." },
   "offer-reminder": { notListed: "An offer of a place sent again to the one person it was made to, with a line reminding them to answer." },
   "offer-more-time": { notListed: "An offer of a place sent again to the one person it was made to, with a later day to answer by." },
