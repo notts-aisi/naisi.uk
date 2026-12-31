@@ -66,6 +66,27 @@ export async function readCourseKind(db: Firestore, runId: string): Promise<Cour
 }
 
 /**
+ * THE COURSE'S KIND FOR A PRESS ON A GROUP'S ADDRESS, read once, BEFORE the
+ * transaction that writes (a read of the terms is never made inside one): the
+ * run the group names as read now, and that run's kind (`readCourseKind`, so
+ * a combined form's course is null with the per-course terms unread too).
+ * Null when the group cannot be read or names no run: the transaction then
+ * answers the press as it always has. Never throws.
+ */
+export async function readCourseKindOfGroup(db: Firestore, groupId: string): Promise<{ runId: string; kind: CourseKind } | null> {
+  if (!groupId || groupId.includes("/")) return null;
+  let runId: unknown;
+  try {
+    const snap = await db.collection("courseGroups").doc(groupId).get();
+    runId = snap.exists ? snap.data()?.runId : null;
+  } catch {
+    return null;
+  }
+  if (typeof runId !== "string" || !runId || runId.includes("/")) return null;
+  return { runId, kind: await readCourseKind(db, runId) };
+}
+
+/**
  * Where an intake's sessions are held, from its settings
  * (`intakeSettings/{termId}__{intakeId}`): "either" when nothing readable is
  * stored, as the settings' own reader says.

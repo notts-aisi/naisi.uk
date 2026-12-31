@@ -81,7 +81,7 @@ const NextSessionCards = (await loadTs(join("features", "courses", "nextSession"
 const { lastSessionOf } = await loadTs(join("lib", "courses", "excused", "card.ts"));
 const { choicesOf } = await loadTs(join("features", "courses", "fourChoices", "FourChoicesSheet.tsx"));
 const { MISSED_IT } = await loadTs(join("lib", "courses", "excused", "ownWords.ts"));
-const { TOLD_US } = await loadTs(join("lib", "courses", "cantMakeIt", "words.ts"));
+const { TOLD_US, CANT_MAKE_IT_REFUSAL } = await loadTs(join("lib", "courses", "cantMakeIt", "words.ts"));
 const { postSwap } = await loadTs(join("features", "courses", "nextSession", "ticketWrites.ts"));
 const swapPressed = await loadTs(join("features", "courses", "fourChoices", "swapPressed.ts"));
 const { visitPersonKey } = await loadTs(join("lib", "courses", "visit", "personCounter.ts"));
@@ -605,40 +605,41 @@ describe("12. the sheet's rows: only what the answer offers, each with its line"
   });
 });
 
-describe("13. the terms unread: a combined form's course is drawn today's, read from the combined forms alone", () => {
-  /**
-   * While `run` runs, the per-course terms cannot be read (`all`: nor the
-   * combined forms), in both handles the code is given. Restored after.
-   */
-  async function termsUnread(run, { all = false } = {}) {
-    const stores = [...new Set([world.db, world.courseDb].filter(Boolean))];
-    const real = stores.map((store) => store.collection);
-    stores.forEach((store, index) => {
-      store.collection = function (name, ...rest) {
-        const collection = real[index].call(this, name, ...rest);
-        if (name !== "admissionRounds") return collection;
-        return new Proxy(collection, {
-          get(target, key) {
-            if (key === "where") {
-              return (field, op, value) =>
-                field === "formVersion" && (all || value === 3)
-                  ? { get: async () => Promise.reject(new Error("the terms could not be read")), limit: () => ({ get: async () => Promise.reject(new Error("the terms could not be read")) }) }
-                  : target.where(field, op, value);
-            }
-            const value = Reflect.get(target, key);
-            return typeof value === "function" ? value.bind(target) : value;
-          },
-        });
-      };
-    });
-    const logged = mock.method(console, "error", () => {});
-    try {
-      return await run();
-    } finally {
-      stores.forEach((store, index) => (store.collection = real[index]));
-      logged.mock.restore();
-    }
+/**
+ * While `run` runs, the per-course terms cannot be read (`all`: nor the
+ * combined forms), in both handles the code is given. Restored after.
+ */
+async function termsUnread(run, { all = false } = {}) {
+  const stores = [...new Set([world.db, world.courseDb].filter(Boolean))];
+  const real = stores.map((store) => store.collection);
+  stores.forEach((store, index) => {
+    store.collection = function (name, ...rest) {
+      const collection = real[index].call(this, name, ...rest);
+      if (name !== "admissionRounds") return collection;
+      return new Proxy(collection, {
+        get(target, key) {
+          if (key === "where") {
+            return (field, op, value) =>
+              field === "formVersion" && (all || value === 3)
+                ? { get: async () => Promise.reject(new Error("the terms could not be read")), limit: () => ({ get: async () => Promise.reject(new Error("the terms could not be read")) }) }
+                : target.where(field, op, value);
+          }
+          const value = Reflect.get(target, key);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    };
+  });
+  const logged = mock.method(console, "error", () => {});
+  try {
+    return await run();
+  } finally {
+    stores.forEach((store, index) => (store.collection = real[index]));
+    logged.mock.restore();
   }
+}
+
+describe("13. the terms unread: a combined form's course is drawn today's, read from the combined forms alone", () => {
   const CONFIRMED = { inPerson: true, ownOnline: true, otherOnline: true };
   const nextAs = async (who, runId) => (await w.call(who, routes.nextSession.GET, { runId }, { course: true })).body;
 
@@ -956,5 +957,105 @@ describe("16. the course's kind is read once for a page and its card, and See it
     const shown = await laterReadsFail(() => seeAsParticipant(RUN.agi), 0);
     assert.notEqual(shown.view.excused, null);
     assert.match(shown.html, /data-testid="excuse-open"/);
+  });
+});
+
+
+describe("17. the terms unread: Can’t make it is never refused for it, and a combined form's is answered as with every read working", () => {
+  /** A fresh world at `time`, as each test of this file starts. */
+  function fresh(time) {
+    mock.timers.setTime(time.getTime());
+    const seed = intakeHubSeed();
+    seed[`courseRuns/${SPRING}`] = { ...seed[`courseRuns/${SPRING}`], status: "applications-open" };
+    w.reset(seed);
+    world.viewAs = false;
+  }
+  /** Everything stored, but the email log, which `world.mail` says. */
+  const stored = () => JSON.stringify(world.db.paths().filter((path) => !path.startsWith("emailSends/")).sort().map((path) => [path, world.db.read(path)]));
+  /**
+   * `press` in a fresh world at `time` with every read working, then in another
+   * with the per-course terms unread (the combined forms read): each answer,
+   * what each left stored, and what each emailed.
+   */
+  async function bothWays(time, setUp, press) {
+    const once = async (unread) => {
+      fresh(time);
+      setUp();
+      const answer = JSON.parse(JSON.stringify(unread ? await termsUnread(press) : await press()));
+      return { answer, text: JSON.stringify(answer.body), stored: stored(), mail: JSON.stringify(world.mail) };
+    };
+    return { working: await once(false), unread: await once(true) };
+  }
+  const chloeFacilitates = () => world.db.poke(`courseGroups/${B}`, { facilitatorUids: [...world.db.read(`courseGroups/${B}`).facilitatorUids, "chloe"] });
+  const chloeCantMakeIt = () => w.call("chloe", routes.cantMakeIt.POST, { groupId: B }, { body: { sessionKey: "w04", cantMakeIt: true }, course: true });
+  const moMisses = (cantMakeIt = true) => w.call("mo", routes.cantMakeIt.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", cantMakeIt }, course: true });
+
+  test("a combined form's facilitator holding a place in the group: Can’t make it answered and stored exactly as with every read working, nobody emailed", async () => {
+    const { working, unread } = await bothWays(NOW, chloeFacilitates, chloeCantMakeIt);
+    assert.deepEqual(working.answer, { status: 200, body: { ok: true, told: true, message: TOLD_US } });
+    assert.equal(unread.answer.status, working.answer.status);
+    assert.equal(unread.text, working.text, "the answer, key for key and in the same order");
+    assert.equal(unread.stored, working.stored, "what is stored");
+    assert.match(working.stored, /"chloe":"excused"/, "her line is on the register");
+    assert.doesNotMatch(working.stored, /missedEmailed/);
+    assert.deepEqual([working.mail, unread.mail], ["[]", "[]"], "nobody is emailed");
+  });
+
+  test("a combined form's learner pressing it anyway is refused 403, asked to be excused instead, as with every read working, and nothing is written", async () => {
+    const { working, unread } = await bothWays(NOW, () => {}, chloeCantMakeIt);
+    assert.deepEqual(working.answer, { status: 403, body: { error: CANT_MAKE_IT_REFUSAL.askInstead } });
+    assert.deepEqual(unread.answer, working.answer);
+    assert.equal(unread.stored, working.stored);
+    assert.doesNotMatch(unread.stored, /"chloe":"excused"/);
+  });
+
+  test("an intake's course whose kind cannot be known: the press is taken, the line written, nobody emailed, and the answer says the email did not go", async () => {
+    // The per-course terms unread (no combined form names the run), then both reads failing.
+    for (const all of [false, true]) {
+      fresh(MONDAY);
+      const answer = await termsUnread(() => moMisses(), { all });
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      assert.deepEqual(answer.body, { ok: true, told: true, emailed: false, message: TOLD_US }, `all: ${all}`);
+      const line = world.db.read(registerPath(TUESDAYS, 1));
+      assert.equal(line?.records?.mo, "excused", "the line is written");
+      assert.equal(line?.missedEmailed?.mo, undefined, "nothing says the facilitators were emailed");
+      assert.deepEqual(world.mail, [], "nobody is emailed");
+    }
+    // The terms read again: taken back and said again, the facilitators are told as the first press would have told them.
+    assert.equal((await moMisses(false)).status, 200);
+    const again = await moMisses();
+    assert.deepEqual([again.body.told, again.body.emailed], [true, true]);
+    assert.ok(world.mail.length > 0, "the group's facilitators are emailed");
+  });
+
+  test("an intake's course with every read working: the press tells the group's facilitators as before", async () => {
+    fresh(MONDAY);
+    const answer = await moMisses();
+    assert.deepEqual(answer.body, { ok: true, told: true, emailed: true, message: TOLD_US });
+    assert.ok(world.db.read(registerPath(TUESDAYS, 1))?.missedEmailed?.mo, "the register says they were emailed");
+    assert.ok(world.mail.length > 0);
+  });
+
+  test("nothing Can’t make it takes with every read working is refused with the terms unread: saying it and taking it back, on either kind of course", async () => {
+    const chloeTakesItBack = async () => {
+      assert.equal((await chloeCantMakeIt()).status, 200);
+      return w.call("chloe", routes.cantMakeIt.POST, { groupId: B }, { body: { sessionKey: "w04", cantMakeIt: false }, course: true });
+    };
+    const moTakesItBack = async () => {
+      assert.equal((await moMisses()).status, 200);
+      return moMisses(false);
+    };
+    const each = [
+      ["a combined form's facilitator says it", NOW, chloeFacilitates, chloeCantMakeIt],
+      ["a combined form's facilitator takes it back", NOW, chloeFacilitates, chloeTakesItBack],
+      ["an intake's participant says it", MONDAY, () => {}, () => moMisses()],
+      ["an intake's participant takes it back", MONDAY, () => {}, moTakesItBack],
+    ];
+    for (const [name, time, setUp, press] of each) {
+      const { working, unread } = await bothWays(time, setUp, press);
+      assert.equal(working.answer.status, 200, `${name}: ${working.text}`);
+      assert.equal(unread.answer.status, 200, `${name}, the terms unread: ${unread.text}`);
+      assert.equal(JSON.parse(unread.text).told, JSON.parse(working.text).told, name);
+    }
   });
 });

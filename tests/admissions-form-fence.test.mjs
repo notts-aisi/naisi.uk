@@ -8131,11 +8131,12 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/fourChoices/intake.ts",
     {
-      doors: ["intakeOfRunIn", "readIntakeOfRun", "readCourseKind"],
+      doors: ["intakeOfRunIn", "readIntakeOfRun", "readCourseKind", "readCourseKindOfGroup"],
       why:
         "whether a run is an intake's course, from every term of either kind (listTermsForHub) and the naming term's own kind; " +
         "hands on the intake's two ids and the naming programme, and reads the intake's settings for where its sessions are held; " +
-        "when the terms cannot be read, readCourseKind asks whether a combined form names the run (runNamedByIntakeIfKnown) and hands on only that, or not known",
+        "when the terms cannot be read, readCourseKind asks whether a combined form names the run (runNamedByIntakeIfKnown) and hands on only that, or not known; " +
+        "readCourseKindOfGroup reads a group's run by the group's address and hands on that run's id and readCourseKind's answer",
     },
   ],
   [
@@ -8144,7 +8145,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/cantMakeIt/seat.ts",
-    { doors: [], why: "Can't make it: whether the run is an intake's course, which opens it to everybody named in the group and tells the group's facilitators; hands nothing of the term on" },
+    { doors: [], why: "Can't make it: whether the run is an intake's course, which opens it to everybody named in the group and tells the group's facilitators, read once before its transaction (readCourseKindOfGroup); hands nothing of the term on" },
   ],
   [
     "src/lib/courses/joiningOnline/seat.ts",
