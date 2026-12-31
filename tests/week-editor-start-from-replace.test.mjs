@@ -648,6 +648,22 @@ describe("3. the press", () => {
     });
   }
 
+  test("a session people are paired in, which an earlier save took out of the week, comes back from the other term under a new id: people's work found through their pairs alone", async () => {
+    // The other term's week 1 holds a session in pairs; this term's no longer does, but its pairs are still stored.
+    const withSession = sectioned(1);
+    withSession.blocks.push({ id: "is-s1", type: "inTheSession", body: [{ type: "p", runs: [{ text: "A made-up session in pairs." }] }], beforeYouCome: [], pairs: true, laptop: false });
+    world.db.seed(autumn("w01"), withSession);
+    world.db.seed(`coursePairs/${SPRING}__${GROUP}__mo__is-s1`, { runId: SPRING, groupId: GROUP, uid: "mo", blockId: "is-s1", pair: 1, laptop: false });
+    assert.ok(idsOf(normalizeCourseWeek("w01", world.db.read(autumn("w01"))).blocks).includes("is-s1"), "the other term's week holds the session");
+    const rows = workRows();
+    const read = await readWith("tess", [1]);
+    const pressed = await press("tess", { replace: asksFrom(read, [1]) });
+    assert.deepEqual(pressed.body.replaced, [1], JSON.stringify(pressed.body));
+    assert.equal(pressed.body.reminted.find((entry) => entry.weekNumber === 1 && entry.from === "is-s1")?.why, "notHere", "given a new id, as the editor's Save gives one");
+    assert.ok(!idsOf(normalizeCourseWeek("w01", world.db.read(spring("w01"))).blocks).includes("is-s1"), "the old pairs do not show on the session brought back");
+    assert.equal(workRows(), rows, "the pairs are kept as they were");
+  });
+
   test("restoring the version before the replace brings the week and every count back", async () => {
     seedWork();
     const original = normalizeCourseWeek("w01", world.db.read(spring("w01")));
@@ -856,6 +872,11 @@ describe("5. Start here and the Glossary", () => {
     const after = world.db.read(SPRING_RUN);
     assert.equal(after.glossary.title, glossaryDoc().title, "the Glossary is the earlier term's");
     assert.equal(after.startHere.title, "The made-up term's own start here", "Start here is kept");
+    // Read again: Start here chosen by the lead, and written as the earlier term's.
+    const third = await readWith("tess", []);
+    const startHere = await press("tess", { pages: third.body.pages.filter((row) => row.page === "startHere") });
+    assert.deepEqual([startHere.body.pages, startHere.body.pagesNotReplaced], [["startHere"], []], JSON.stringify(startHere.body));
+    assert.equal(world.db.read(SPRING_RUN).startHere.title, startHereDoc().title, "Start here is the earlier term's");
   });
 
   test("a page the term chosen has no words in is not offered, and sent anyway by the lead is refused and kept", async () => {
