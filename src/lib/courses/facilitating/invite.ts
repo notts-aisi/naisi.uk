@@ -2,7 +2,6 @@ import "server-only";
 import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import type { AddGate } from "@/lib/applications/intakes/byHand/add";
 import { invitationTested } from "@/lib/applications/intakes/byHand/invitationTest";
-import { WEEK_ONE_TO_ADD } from "@/lib/applications/intakes/byHand/words";
 import { isPerCourseTerm } from "@/lib/applications/normalise";
 import { formRef } from "@/lib/applications/repo";
 import { termRefusesWrites } from "@/lib/applications/intakes/writable";
@@ -67,12 +66,21 @@ export type InviteOutcome =
 const refuse = (status: 404 | 409 | 502, error: string) => ({ ok: false as const, status, error });
 
 
-/** The names a sentence and the email use: the one the caller is shown, the first name the email greets, and one for a sentence. */
+/** What the caller is shown for an account that holds no name at all (`namesOf` hands it to `nameForViewer`). */
+const NO_NAME = "That person";
+
+/** The first word of a name for a sentence, never a word cut from the stand-in for no name. */
+const firstOfName = (name: string) => (name && name !== NO_NAME ? firstWord(name) : "");
+
+/**
+ * The names a sentence and the email use: the one the caller is shown, the first name the email greets, and one for a
+ * sentence, which is "They" for an account that holds no name at all.
+ */
 function namesOf(actor: SessionUser, account: DocumentSnapshot) {
   const data = (account.data() ?? {}) as Record<string, unknown>;
   const name = nameForViewer(actor, accountNamesOf(data), "That person");
   const greeted = W.greetedFirstNameOf(data);
-  return { name, greeted, first: greeted || firstWord(name) || "They" };
+  return { name, greeted, first: greeted || firstOfName(name) || "They" };
 }
 
 /** The sender's own name, as the person's page shows it under their line: the name they go by, or "". */
@@ -100,7 +108,7 @@ export async function inviteToFacilitate(
   if (!runId) return refuse(409, W.NO_RUN);
   const group = (await facilitatingOn(db, runId)).get(uid);
   if (group !== undefined) return refuse(409, W.alreadyFacilitates(first, group));
-  if (!gate.entry.week1 || !isValidDateKey(gate.entry.week1)) return refuse(409, WEEK_ONE_TO_ADD);
+  if (!gate.entry.week1 || !isValidDateKey(gate.entry.week1)) return refuse(409, I.WEEK_ONE_TO_INVITE);
   const runSnap = await db.collection("courseRuns").doc(runId).get();
   const weeks = sessionWeeksOf(normalizeCourseRun(runId, runSnap.data() ?? {}).weekPlan);
   if (weeks === 0) return refuse(409, I.NO_SESSION_WEEKS);
@@ -181,7 +189,7 @@ export async function remindInvitation(
   }
   const account = await db.collection("users").doc(invitation.uid).get();
   const data = account.exists ? ((account.data() ?? {}) as Record<string, unknown>) : {};
-  const first = invitation.firstName || firstWord(invitation.toName) || (account.exists ? namesOf(actor, account).first : "They");
+  const first = invitation.firstName || firstOfName(invitation.toName) || (account.exists ? namesOf(actor, account).first : "They");
   if (!invitationOpen(invitation)) return refuse(409, I.NOT_WAITING);
   // An account no longer approved is reminded of nothing: the page the email opens would refuse them.
   if (!isEligible(data.role)) return refuse(409, W.askNotApproved(first));

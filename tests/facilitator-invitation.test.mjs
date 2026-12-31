@@ -272,6 +272,21 @@ describe("2. the invitation", () => {
     assert.equal(read(`courseFacilitating/${inviteId}`).email.paragraphs.length, 2);
   });
 
+  test("an account that holds no name at all is \"They\" in the presser's sentences, never a word of a stand-in", async () => {
+    fresh();
+    const who = session("nameless", "member", false, "Nameless Person");
+    const plain = userDoc(who);
+    world.db.seed("users/nameless", userDoc(who, { displayName: "", profile: { ...plain.profile, preferredName: "", fullName: "" } }));
+    const done = await invite("tess", { uid: "nameless" });
+    assert.deepEqual([done.status, done.body.said], [200, "Invited They and emailed them."]);
+    advance(12 * HOUR);
+    const reminded = await remind("tess", done.body.inviteId);
+    assert.deepEqual([reminded.status, reminded.body.said], [200, "Emailed They a reminder."]);
+    world.db.poke("users/nameless", { role: "pending" });
+    advance(12 * HOUR);
+    assert.equal((await remind("zach", done.body.inviteId)).body.error, "They can’t be emailed: their account isn’t approved.");
+  });
+
   test("each refusal on its own, writing nothing and emailing nobody", async () => {
     fresh();
     world.db.seed("users/noaddress", userDoc(session("noaddress", "member", false, "Ottilie Grove"), { email: "" }));
@@ -313,10 +328,14 @@ describe("2. the invitation", () => {
     assert.equal(world.mail.length, 1);
   });
 
-  test("refused until the intake's week 1 is set, in the by-hand add's own sentence, and until its weeks have a session", async () => {
+  test("refused until the intake's week 1 is set, in the invitation's own sentence, and until its weeks have a session", async () => {
     fresh({ week1: null });
     const done = await invite("tess");
-    assert.deepEqual([done.status, done.body.error], [409, byHandWords.WEEK_ONE_TO_ADD]);
+    assert.deepEqual(
+      [done.status, done.body.error],
+      [409, "Set the day week 1 starts before you invite somebody: the invitation tells them when the course starts."],
+    );
+    assert.notEqual(done.body.error, byHandWords.WEEK_ONE_TO_ADD, "never the by-hand add's sentence about a place");
     fresh();
     world.db.poke(`courseRuns/${SPRING}`, { weekPlan: [{ kind: "week", weekNumber: 1, weekId: "w01", sessions: "none" }] });
     const none = await invite("tess");
@@ -521,6 +540,11 @@ describe("4. the person invited", () => {
     assert.equal(I.readsYourAnswers(null), "The course’s lead and NAISI’s admins read your answers.");
     assert.equal(I.pageLede(theirs.weeks, theirs.from), "One session a week for 5 weeks, from Mon 15 Feb. Three things, and you’re done.");
     for (const who of ["tess", "zach", "quinn", "claudia"]) assert.deepEqual(await pageAs(who, inviteId), { kind: "not-yours" }, who);
+    // What anybody else is told is the invitation's own line, never the ask page's about an application.
+    assert.equal(I.NOT_YOURS, "This page is for the person we invited. If that’s you, sign in with the account the invitation was sent to.");
+    const pageFile = readFileSync(join(ROOT, "src", "app", "(app)", "learn", "facilitate", "invited", "[inviteId]", "page.tsx"), "utf8");
+    assert.match(pageFile, /\{I\.NOT_YOURS\}/);
+    assert.equal(/facilitatorAsks\/words/.test(pageFile), false, "the page draws the ask page's words");
     assert.deepEqual(await pageAs("pia", "nothing-here"), { kind: "not-yours" });
     const byAdmin = await invite("zach", { uid: "quinn", line: "Do say yes." });
     assert.deepEqual(

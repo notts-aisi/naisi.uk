@@ -10,7 +10,6 @@ import { isAddressableId } from "@/lib/addressableId";
 import { loadInvitationPage, type InvitationPageModel } from "@/lib/courses/facilitating/invitationPage";
 import * as I from "@/lib/courses/facilitating/invitationWords";
 import { courseAndTerm } from "@/lib/courses/facilitating/words";
-import { NOT_YOURS } from "@/lib/courses/facilitatorAsks/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -75,7 +74,7 @@ export default async function InvitedToFacilitatePage({ params }: { params: Prom
   if (model.kind === "not-yours") {
     return (
       <Shell title={I.NOT_YOURS_HEADING}>
-        <p className={styles.text}>{NOT_YOURS}</p>
+        <p className={styles.text}>{I.NOT_YOURS}</p>
       </Shell>
     );
   }

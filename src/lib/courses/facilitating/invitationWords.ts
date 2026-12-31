@@ -148,6 +148,8 @@ export const CHOOSE_REPLY_BY = "Choose a day to answer by, tomorrow or later.";
 export const LINE_TOO_LONG = `Keep the line to ${thousands(INVITATION_LIMITS.line)} characters.`;
 export const NO_SESSION_WEEKS = "The course’s weeks aren’t set up yet, so the email can’t say how many there are.";
 export const TOO_MANY_INVITATIONS = "This course has as many invitations as it can keep.";
+/** Refused until the intake's week 1 has a day: the email says when the course starts. */
+export const WEEK_ONE_TO_INVITE = "Set the day week 1 starts before you invite somebody: the invitation tells them when the course starts.";
 
 // ---------------------------------------------------------------------------
 // The person's own page
@@ -169,8 +171,9 @@ export const SEND = "Send";
 export const facilitatingHeading = (course: string) => `You’re facilitating ${course}.`;
 /** The approved sentence of the facilitator's yes. */
 export const GROUP_LATER = "We’ll give you a group once we have the groups’ times, and tell you its day, time and campus then.";
-/** To anybody but the person invited: the ask page's own words. */
+/** To anybody but the person invited: the ask page's own heading, and the invitation's own line under it. */
 export const NOT_YOURS_HEADING = "Asked to facilitate";
+export const NOT_YOURS = "This page is for the person we invited. If that’s you, sign in with the account the invitation was sent to.";
 
 // ---------------------------------------------------------------------------
 // Refusals to the person
