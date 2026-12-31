@@ -107,10 +107,14 @@
  */
 import { after, afterEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
+import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
 import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { account, enrolment, register } from "./lib/hubAttendanceWorld.mjs";
 import { makeFacilitatorPagesWorld } from "./lib/facilitatorPagesWorld.mjs";
@@ -2104,5 +2108,185 @@ describe("13. the grid's loose ends", () => {
       assert.equal(row.href, `${INTAKE_PATH}/people/${uid}`, `no way to ${uid}`);
       assert.ok(row.cells.every((cell) => cell.href === null), `${uid}'s week opens`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14. Another week of the same person opens the desk afresh
+// ---------------------------------------------------------------------------
+
+/**
+ * THE ROUTER KEEPS A PAGE'S COMPONENTS MOUNTED WHEN ONLY THE QUERY CHANGES, so
+ * "{first name}’s other weeks" (the same address, another `?week=`) would draw
+ * the week before's panel, with its saved feedback's id, and the next press
+ * would change or delete that week's feedback. The desk keys what keeps state
+ * by the person and the week. Held here by the key, and by drawing the desk
+ * by hand (`tests/lib/handRenderer.mjs`: state kept by place and key, as
+ * React keeps it), changing the week under it, and pressing Save and next
+ * through the world's own routes. `tests/page-state-follows-the-address.test.mjs`
+ * holds the class across every page.
+ */
+const feedbackRoute = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "feedback", "route.ts"));
+const ratingsRoute = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "work-ratings", "route.ts"));
+
+const DESK_HAND = "__cwiDeskHand";
+globalThis.__cwiDeskRouter = { pushed: [] };
+const DESK_SHEETS = new Set();
+for (const file of walkSource(join(process.cwd(), "src"))) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) DESK_SHEETS.add(specifier);
+const deskHand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(DESK_HAND)],
+    [
+      "next/navigation",
+      "export function useRouter() { const r = globalThis.__cwiDeskRouter; return { push: (href) => r.pushed.push(href), prefetch() {}, refresh() {} }; }",
+    ],
+    ["next/link", "export default function Link(p) { return p.children ?? null; }"],
+    // The phone's sheet draws into a portal, which a hand drawing has none of; the sheet is not what is held here.
+    ["@/components/ui/Drawer", "export default function Drawer() { return null; }"],
+    ...[...DESK_SHEETS].map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+  ]),
+});
+const { default: HandDeskView } = await deskHand.loadTs(join("features", "courses", "coursework", "desk", "DeskView.tsx"));
+const { default: HandDeskPanel } = await deskHand.loadTs(join("features", "courses", "coursework", "desk", "DeskPanel.tsx"));
+
+const WEEK_TWO_ANSWER = "The harbour board again, now that the lamp is lit every night.";
+const WEEK_TWO_WORDS = "Words of my own about the second week, for the second week.";
+
+/** Mo's week 2, handed in: a copy of week 1's blocks under their own ids, and an answer. */
+function moWeekTwo() {
+  const two = springWeekOne();
+  two.weekNumber = 2;
+  two.title = "The second lamps";
+  two.blocks = JSON.parse(JSON.stringify(two.blocks).replaceAll('"k1-', '"k2-'));
+  world.db.seed(`courseRuns/${SPRING}/weeks/w02`, two);
+  const sent = new Date("2027-02-15T12:00:00Z");
+  world.db.seed(`courseExerciseResponses/${SPRING}__mo__w02__k2-wa`, {
+    runId: SPRING, uid: "mo", weekId: "w02", weekNumber: 2, exerciseId: "k2-wa", responseType: "text",
+    text: WEEK_TWO_ANSWER, words: WEEK_TWO_ANSWER.split(/\s+/).length, submittedAt: sent, firstSentAt: sent,
+    reviewStatus: "unreviewed", firstWrittenAt: sent, updatedAt: sent,
+  });
+  world.db.seed(`courseWeekWork/${SPRING}__mo__w02`, { runId: SPRING, uid: "mo", weekId: "w02", weekNumber: 2, submittedAt: sent, firstSubmittedAt: sent, submitCount: 1, updatedAt: sent });
+  w.at("2027-02-17T10:00:00Z");
+}
+
+const fernOnMo = async (week) => deskOf(await draw(pages.groupPerson, "fern", { runId: SPRING, groupId: SPRING_GROUP, uid: "mo" }, { week }));
+
+/** A page in a test: whatever it is handed, in state, so a test can change it under what is drawn. */
+function holder(draw) {
+  const live = { set: null };
+  function Holder() {
+    const [desk, setDesk] = globalThis[DESK_HAND].useState(live.first);
+    live.set = setDesk;
+    return draw(desk);
+  }
+  return { live, Holder };
+}
+
+/** The document the desk's keys listen on, there only while a test draws it. */
+function withDocument() {
+  const was = Object.getOwnPropertyDescriptor(globalThis, "document");
+  globalThis.document = { addEventListener() {}, removeEventListener() {} };
+  return () => {
+    if (was) Object.defineProperty(globalThis, "document", was);
+    else delete globalThis.document;
+  };
+}
+
+const feedbackBox = (r) => r.elements().find((el) => el.type === "textarea" && String(el.props.id).endsWith("-feedback"));
+const saveButton = (r) => r.elements().find((el) => el.type === "button" && el.children.join("") === "Save and next");
+
+describe("14. another week of the same person opens the desk afresh", () => {
+  test("the panel, the list and Remind are each keyed by the person and the week", () => {
+    const source = readFileSync(join(process.cwd(), "src", "features", "courses", "coursework", "desk", "DeskView.tsx"), "utf8");
+    assert.match(source, /function recordOf\(view: DeskModel\["week"\]\): string \{\s*return `\$\{view\.person\.uid\} week \$\{view\.weekNumber\}`;\s*\}/);
+    assert.match(source, /const record = recordOf\(view\);/);
+    for (const name of ["DeskPeople", "DeskPanel"]) assert.match(source, new RegExp(`<${name}\\s+key=\\{record\\}`), `${name} is not keyed by the person and the week`);
+    assert.match(source, /<RemindOne key=\{recordOf\(view\)\}/);
+  });
+
+  test("Fern reads Mo's week 1, then week 2: the panel is week 2's, and a save writes week 2's feedback and leaves week 1's as it was", async () => {
+    reset();
+    feedbackOnMo();
+    moWeekTwo();
+    const one = await fernOnMo("1");
+    const two = await fernOnMo("2");
+    assert.equal(one.panel.feedback.own.id, "spring-mo-1");
+    assert.equal(two.week.weekNumber, 2);
+    assert.equal(two.panel.feedback.own, null, "week 2 holds feedback of Fern's");
+    assert.deepEqual(two.panel.feedback.on, { kind: "writtenAnswer", itemId: "k2-wa" });
+    const weekOneBefore = JSON.stringify(world.db.read("courseFeedback/spring-mo-1"));
+
+    const sent = [];
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      sent.push({ url, method: init.method, body });
+      const route = url.endsWith("/feedback") ? feedbackRoute : url.endsWith("/work-ratings") ? ratingsRoute : workRead;
+      const answer = await w.call("fern", route[init.method], { runId: SPRING }, { body });
+      return { ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+    };
+    const { live, Holder } = holder((desk) => createElement(HandDeskView, { desk }));
+    live.first = one;
+    const restore = withDocument();
+    try {
+      const r = makeHandRenderer(DESK_HAND);
+      await r.mount(createElement(Holder));
+      assert.equal(feedbackBox(r).props.value, FEEDBACK_WORDS, "week 1's panel does not hold Fern's feedback");
+      // "Mo’s other weeks: Week 2": the same address with another week.
+      live.set(two);
+      await r.settle();
+      assert.equal(feedbackBox(r).props.value, "", "week 2's panel holds week 1's feedback");
+      feedbackBox(r).props.onChange({ target: { value: WEEK_TWO_WORDS } });
+      await r.settle();
+      saveButton(r).props.onClick();
+      await r.settle();
+    } finally {
+      restore();
+    }
+    assert.deepEqual(
+      sent.filter((each) => each.url.endsWith("/feedback")).map((each) => [each.method, each.body.weekId, each.body.itemId, each.body.id ?? null]),
+      [["POST", "w02", "k2-wa", null]],
+    );
+    assert.ok(sent.every((each) => each.body.id !== "spring-mo-1"), "a press reached week 1's feedback");
+    assert.equal(JSON.stringify(world.db.read("courseFeedback/spring-mo-1")), weekOneBefore, "week 1's feedback changed");
+    const weekTwo = world.db.paths().filter((path) => path.startsWith("courseFeedback/")).map((path) => world.db.read(path)).filter((doc) => doc.weekId === "w02");
+    assert.deepEqual(weekTwo.map((doc) => [doc.uid, doc.on, doc.text, doc.byUid]), [["mo", { kind: "writtenAnswer", itemId: "k2-wa" }, WEEK_TWO_WORDS, "fern"]]);
+  });
+
+  test("red: the panel drawn with no key keeps week 1's feedback and its id, so the drawing above can see the fault", async () => {
+    reset();
+    feedbackOnMo();
+    moWeekTwo();
+    const one = await fernOnMo("1");
+    const two = await fernOnMo("2");
+    const sent = [];
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return { ok: false, json: async () => ({ ok: false, error: "Not sent." }) };
+    };
+    // DeskPanel as DeskView hands it its props, with no key.
+    const panelOf = (desk) =>
+      createElement(HandDeskPanel, {
+        runId: desk.week.runId, uid: desk.week.person.uid, weekId: `w${String(desk.week.weekNumber).padStart(2, "0")}`, weekNumber: desk.week.weekNumber,
+        firstName: desk.week.person.firstName, team: desk.panel.team, feedback: desk.panel.feedback, feedbackTitle: "Feedback", pointOut: desk.panel.pointOut,
+        ask: desk.panel.ask, read: desk.panel.read, next: desk.nav.next, previous: desk.nav.previous, groupLabel: desk.list.groupLabel,
+        byQuestionHref: null, teamSaid: null, report: null, checks: null,
+      });
+    const { live, Holder } = holder(panelOf);
+    live.first = one;
+    const restore = withDocument();
+    try {
+      const r = makeHandRenderer(DESK_HAND);
+      await r.mount(createElement(Holder));
+      live.set(two);
+      await r.settle();
+      assert.equal(feedbackBox(r).props.value, FEEDBACK_WORDS, "an unkeyed panel started afresh: the drawing cannot see the fault");
+      feedbackBox(r).props.onChange({ target: { value: WEEK_TWO_WORDS } });
+      await r.settle();
+      saveButton(r).props.onClick();
+      await r.settle();
+    } finally {
+      restore();
+    }
+    assert.deepEqual(sent.map((each) => [each.method, each.body.id ?? null]), [["PATCH", "spring-mo-1"]]);
   });
 });

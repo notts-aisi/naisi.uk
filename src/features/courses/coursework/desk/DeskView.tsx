@@ -45,6 +45,17 @@ import styles from "./desk.module.css";
  * Coursework tab, or to the group.
  */
 
+/**
+ * ONE PERSON'S WEEK, as the key of everything here that keeps state (the
+ * panel, the list and its sheet, Remind): the router keeps a page's
+ * components mounted when only the address's query changes, so another week
+ * of the same person (`?week=`) would otherwise draw the week before's boxes
+ * and save over, or delete, its feedback.
+ */
+function recordOf(view: DeskModel["week"]): string {
+  return `${view.person.uid} week ${view.weekNumber}`;
+}
+
 /** Words as written: one paragraph per line, blank lines dropped. */
 function Words({ text }: { text: string }) {
   const lines = text
@@ -196,7 +207,7 @@ function Middle({ desk }: { desk: DeskModel }) {
         <div className={styles.piece}>
           <p className={styles.meta}>{nothingToReadWords(person.firstName)}</p>
           {(view.empty.remind !== null || view.empty.lastReminded !== null) && <p className={styles.meta}>{lastRemindedLine(view.empty.lastReminded)}</p>}
-          {view.empty.remind && <RemindOne groupId={view.empty.remind.groupId} weekNumber={view.weekNumber} uid={person.uid} firstName={person.firstName} />}
+          {view.empty.remind && <RemindOne key={recordOf(view)} groupId={view.empty.remind.groupId} weekNumber={view.weekNumber} uid={person.uid} firstName={person.firstName} />}
         </div>
       ) : (
         <>
@@ -320,6 +331,7 @@ export default function DeskView({ desk, beside = null }: { desk: DeskModel; bes
   const view = desk.week;
   const { nav } = view;
   const panel = desk.panel;
+  const record = recordOf(view);
   const others = view.team ? view.team.said.filter((row) => !row.mine) : [];
   const teamSaid =
     others.length > 0 ? (
@@ -400,6 +412,7 @@ export default function DeskView({ desk, beside = null }: { desk: DeskModel; bes
 
       <div className={`${styles.columns} ${panel ? "" : styles.noPanel}`}>
         <DeskPeople
+          key={record}
           sections={desk.list.sections}
           order={DESK_WORDS.order}
           notAnsweredYet={desk.list.notAnsweredYet}
@@ -412,6 +425,7 @@ export default function DeskView({ desk, beside = null }: { desk: DeskModel; bes
         <Middle desk={desk} />
         {panel && (
           <DeskPanel
+            key={record}
             runId={view.runId}
             uid={view.person.uid}
             weekId={weekDocId(view.weekNumber)}
