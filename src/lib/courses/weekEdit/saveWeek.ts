@@ -362,9 +362,10 @@ export function settleIds(
 /**
  * Why an id of a week copied from another term was replaced: none came; not
  * one the site can use; used twice in the copy; used by another week of this
- * run; held by the week it replaces for another kind of thing.
+ * run; held by the week it replaces for another kind of thing; held by the
+ * week it replaces for a reading at another link that people are on.
  */
-export type CopiedReMintReason = "none" | "unusable" | "repeated" | "otherWeek" | "otherKind";
+export type CopiedReMintReason = "none" | "unusable" | "repeated" | "otherWeek" | "otherKind" | "differentReading";
 
 export type CopiedReMinted = Omit<ReMinted, "why"> & { why: CopiedReMintReason };
 
@@ -393,12 +394,19 @@ export type CopiedReMinted = Omit<ReMinted, "why"> & { why: CopiedReMintReason }
  * new one (`otherKind`), as the editor's Save gives one, so the thing it held
  * is taken out and asked about. A fresh id never takes one of `own`'s. With
  * no `own` (a fill), nothing changes.
+ *
+ * `different` names ids of `own` held as a reading that the copy holds as a
+ * reading at another link, where people have done something with it: each is
+ * a different reading, given a new id (`differentReading`) as the editor's
+ * Save gives one when told so, so the reading it held is taken out and asked
+ * about, and no tick, rating or note made on one shows as done on the other.
  */
 export function settleCopiedIds(
   sent: readonly unknown[],
   elsewhere: ReadonlySet<string>,
   mint: (prefix: IdPrefix) => string = newWeekItemId,
   own: ReadonlyMap<string, ItemKind> = new Map(),
+  different: ReadonlySet<string> = new Set(),
 ): { blocks: unknown[]; reminted: CopiedReMinted[] } {
   const blocks = structuredClone(sent) as unknown[];
   const holders = rawHolders(blocks);
@@ -413,7 +421,7 @@ export function settleCopiedIds(
     if (wanted === undefined || wanted === null || wanted === "") why = "none";
     else if (!isWeekItemId(wanted)) why = "unusable";
     else if (used.has(wanted)) why = "repeated";
-    else if (own.has(wanted)) why = own.get(wanted) === kind ? null : "otherKind";
+    else if (own.has(wanted)) why = own.get(wanted) !== kind ? "otherKind" : different.has(wanted) ? "differentReading" : null;
     else if (elsewhere.has(wanted)) why = "otherWeek";
     if (why === null) {
       used.add(wanted as string);

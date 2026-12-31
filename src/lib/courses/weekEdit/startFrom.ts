@@ -12,7 +12,8 @@ import { guidePageMark } from "../guide/pageSave";
 import { intakeLedBy } from "../intakeLead";
 import { groupsInWords } from "../programmeAttendance";
 import { meetsLeadBar, namingProgrammeIn } from "../programmeLead";
-import { isBlockWeek, partsOf, weekItems, type IdPrefix, type WeekBlock } from "../weekBlocks/model";
+import { allBlocks, isBlockWeek, partsOf, weekItems, type IdPrefix, type SourceBlock, type WeekBlock } from "../weekBlocks/model";
+import { safeSourceUrl } from "../weekBlocks/prose";
 import { dueLockedChanges } from "../weekBlocks/settle";
 import { weekOpensTo } from "../weekOpens";
 import { SUMMARY_LONG } from "../weekSettings/words";
@@ -31,6 +32,7 @@ import { loadTemplateList } from "../weeksTab/templates";
 import { blockCounts, heldOnAnswersIn, readSaveWork, readWeekReach } from "./counts";
 import { holdsOlderContent } from "./gate";
 import { heldByAnother, heldRefusal, readHold, weekLockRef } from "./lock";
+import { linkChanged } from "./model";
 import { saveWeekBlocks, type StoredWeek } from "./save";
 import {
   blocksChanged,
@@ -44,7 +46,7 @@ import {
   type ReMinted,
   type TakeOut,
 } from "./saveWeek";
-import { answersReshapedBy, writtenAnswerReshaped } from "./stillShown";
+import { answersReshapedBy, writtenAnswerReshaped, type HeldWork } from "./stillShown";
 import { weekToStore } from "./storeCheck";
 import { EDIT_REFUSAL, SAVE_WORDS } from "./words";
 
@@ -122,7 +124,10 @@ import { EDIT_REFUSAL, SAVE_WORDS } from "./words";
  * one), its summary and its blocks become the source's, the ids settled as a
  * fill settles them, except that an id the week holds as the same kind stays
  * (so work on it keeps showing) and one it holds as another kind is given a
- * new one (`settleCopiedIds` with the week's own ids). It is held to the
+ * new one (`settleCopiedIds` with the week's own ids). A reading the week
+ * holds at another link is the same reading while nobody has ticked, rated
+ * or written a note on it, and a different reading, given a new id and asked
+ * about, once anybody has, as the editor's Save takes it. It is held to the
  * editor's Save's refusals, each made of this week alone: somebody else has
  * it open (the lock's sentence); it changed since the read (its mark); it is
  * written the older way; a sent answer's due rule would change
@@ -651,6 +656,30 @@ function asSaveRemints(reminted: readonly CopiedReMinted[]): ReMinted[] {
   return reminted.map((entry): ReMinted => ({ ...entry, why: entry.why === "otherWeek" ? "notHere" : entry.why }));
 }
 
+/**
+ * The readings of the source week that this week holds under the same id as
+ * a reading at another link, which anybody has ticked, rated or written a
+ * note on (`held`, as the editor's Save counts them for its reading
+ * question): each is a different reading, as the Save takes one it is told
+ * is different, so it is given a new id and the reading it replaces is
+ * listed in the one question. One nobody is on is kept as the same reading,
+ * as the Save keeps it.
+ */
+function differentReadings(stored: readonly WeekBlock[], source: readonly WeekBlock[], held: HeldWork): Set<string> {
+  const readings = new Map(
+    allBlocks(stored)
+      .filter((block): block is SourceBlock => block.type === "source")
+      .map((block) => [block.id, block] as const),
+  );
+  const different = new Set<string>();
+  for (const block of allBlocks(source)) {
+    if (block.type !== "source") continue;
+    const before = readings.get(block.id);
+    if (before && linkChanged(before, { url: safeSourceUrl(block.url) ?? "" }) && (held.byId.get(block.id)?.size ?? 0) > 0) different.add(block.id);
+  }
+  return different;
+}
+
 /** The week marked Replace as stored now (a week with no page reads as the editor reads one, empty), and its mark. */
 function weekAsStored(read: StartFromRead, stay: StayWeek): { week: CourseWeekDoc; exists: boolean; blocks: WeekBlock[]; mark: string } {
   const found = read.weekDocs.get(stay.weekId);
@@ -693,8 +722,10 @@ export async function buildReplace(
 
   const settings = copiedSettings(source);
   if (!settings.ok) return { ok: false, error: settings.error };
+  // What people have done on the week now: which of its readings the source holds at another link with people on them, and the Save's own refusals and question.
+  const { work, held } = await readSaveWork(db, read.runId, stay.weekId, stored);
   const own = new Map(weekItems(stored).map((item) => [item.id, item.kind] as const));
-  const settled = settleCopiedIds(source.blocks, elsewhere, mint, own);
+  const settled = settleCopiedIds(source.blocks, elsewhere, mint, own, differentReadings(stored, source.blocks, held));
   const title = settings.title || target.week.title.trim();
   const built = await weekToStore(db, read.runId, { sent: settled.blocks, stored: source.blocks, weekNumber: stay.weekNumber, title });
   if (!built.ok) return { ok: false, error: built.error };
@@ -703,8 +734,6 @@ export async function buildReplace(
     return { ok: false, error: REPLACE_REFUSAL.same };
   }
 
-  // What people have done on the week now, and the Save's own refusals and question on it.
-  const { work, held } = await readSaveWork(db, read.runId, stay.weekId, stored);
   const locked = dueLockedChanges(storedOrNone, next, work.sent);
   if (locked.length > 0) return { ok: false, error: EDIT_REFUSAL.dueAfterSent(locked[0].sent) };
   const reshaped = writtenAnswerReshaped(stored, next, held);

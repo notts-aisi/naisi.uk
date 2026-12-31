@@ -27,7 +27,9 @@
  *  3. THE PRESS, as the intake's lead and an admin: one `copied` record, the
  *     ids kept or given new ones, the ready mark kept, people's work all
  *     still stored, the question's total in the record; an id kept as the
- *     same kind keeps its work showing; a restore brings it all back; a
+ *     same kind keeps its work showing; a reading the week holds at another
+ *     link is the same reading while nobody is on it, and a different
+ *     reading, asked about, once anybody is; a restore brings it all back; a
  *     group's own copy is never touched.
  *  4. REFUSED, ONE WEEK ALONE: a list that changed since the yes, no yes, a
  *     week changed since the read, a week somebody else has open, a sent
@@ -106,6 +108,17 @@ function ownWeekOne(over = {}) {
     ],
   });
   return { ...syntheticWeekDoc({ weekNumber: 1, title: OWN_TITLE, summary: "A made-up summary of this term's week.", published: false, blocks }), ...over };
+}
+
+/** A link of this term's own, made up, for the reading both weeks hold. */
+const OWN_LINK = "https://example.net/a-made-up-address-of-this-term";
+
+/** This term's own week 1 with the reading both weeks hold (`src-s1`) at a link of its own: the same id, another link. */
+function ownWeekOneAtAnotherLink() {
+  const week = ownWeekOne();
+  week.blocks = structuredClone(week.blocks);
+  week.blocks.find((block) => block.id === "pt-s1").blocks.find((block) => block.id === "src-s1").url = OWN_LINK;
+  return week;
 }
 
 function replaceSeed() {
@@ -229,6 +242,27 @@ describe("1. pure: the ids a replace keeps, the words, what the dialog decides",
     // With no ids of the week's own, it is exactly the fill's settling.
     const fill = settleCopiedIds(structuredClone(sectionedWeekBlocks()), new Set(["src-s2"]), () => "src-made9");
     assert.deepEqual(fill.reminted.map((entry) => [entry.from, entry.why]), [["src-s2", "otherWeek"]]);
+  });
+
+  test("a reading named as different is given a new id as a different reading; one held as another kind is still another kind", () => {
+    let n = 0;
+    const mint = (prefix) => `${prefix}-made${(n += 1)}`;
+    const own = new Map([
+      ["src-s1", "block:source"],
+      ["src-s2", "block:source"],
+      ["lb-s1", "block:reflection"],
+    ]);
+    const settled = settleCopiedIds(structuredClone(sectionedWeekBlocks()), new Set(), mint, own, new Set(["src-s1", "lb-s1"]));
+    assert.deepEqual(
+      settled.reminted.map((entry) => [entry.from, entry.why, entry.kind]),
+      [
+        ["src-s1", "differentReading", "block:source"],
+        ["lb-s1", "otherKind", "block:linkBox"],
+      ],
+    );
+    const ids = idsOf(normalizeCourseWeek("w01", { blocks: settled.blocks }).blocks);
+    assert.ok(!own.has(settled.reminted[0].to) && ids.includes(settled.reminted[0].to), "a fresh id, never one the week holds");
+    assert.ok(!ids.includes("src-s1") && ids.includes("src-s2"), "the reading named is given a new id, the one not named is kept");
   });
 
   test("the words: rows, the question, the press, the lines afterwards; no dashes and none of the words staff are never shown", () => {
@@ -460,6 +494,42 @@ describe("3. the press", () => {
       rowOf(again, 1).replace.takesOut.map((row) => [row.line, row.people]),
       [["the reading “A first made-up piece” (1 person)", 1]],
     );
+  });
+
+  test("a reading this week holds at another link that nobody has ticked is kept as the same reading, at the source's link, and asked about by nobody", async () => {
+    world.db.seed(spring("w01"), ownWeekOneAtAnotherLink());
+    const read = await readWith("tess", [1]);
+    assert.deepEqual(rowOf(read, 1).replace.takesOut, [], "nothing anybody made would stop showing");
+    const pressed = await press("tess", { replace: asksFrom(read, [1]) });
+    assert.deepEqual(pressed.body.replaced, [1], JSON.stringify(pressed.body));
+    assert.ok(!pressed.body.reminted.some((entry) => entry.from === "src-s1"), "its id is kept");
+    const kept = normalizeCourseWeek("w01", world.db.read(spring("w01"))).blocks.find((block) => block.id === "pt-s1").blocks.find((block) => block.id === "src-s1");
+    assert.equal(kept?.url, normalizeCourseWeek("w01", world.db.read(autumn("w01"))).blocks.find((block) => block.id === "pt-s1").blocks[0].url, "at the source's link");
+  });
+
+  test("a reading this week holds at another link that somebody has ticked is a different reading: listed in the question, given a new id by the yes, and the tick no longer shows on it", async () => {
+    world.db.seed(spring("w01"), ownWeekOneAtAnotherLink());
+    tick("mo", "src-s1");
+    const rows = workRows();
+    const read = await readWith("tess", [1]);
+    const preview = rowOf(read, 1).replace;
+    assert.deepEqual(
+      preview.takesOut.map((row) => [row.line, row.people]),
+      [["the reading “A first made-up piece”, now a different reading (1 person)", 1]],
+    );
+    assert.equal(preview.question, REPLACE_WORDS.question(1, preview.takesOut.map((row) => ({ ...row, whole: true }))));
+    // With no yes it waits, as the editor's Save waits.
+    const unasked = await press("tess", { replace: [{ weekNumber: 1, mark: rowOf(read, 1).mark, confirm: null }] });
+    assert.deepEqual(unasked.body.replaced, [], JSON.stringify(unasked.body));
+    // The yes covers it.
+    const pressed = await press("tess", { replace: asksFrom(read, [1]) });
+    assert.deepEqual(pressed.body.replaced, [1], JSON.stringify(pressed.body));
+    const fresh = pressed.body.reminted.find((entry) => entry.weekNumber === 1 && entry.from === "src-s1");
+    assert.deepEqual([fresh?.why, fresh?.kind], ["differentReading", "block:source"]);
+    const ids = idsOf(normalizeCourseWeek("w01", world.db.read(spring("w01"))).blocks);
+    assert.ok(!ids.includes("src-s1") && ids.includes(fresh.to), "the source's reading under an id of its own");
+    assert.equal(historyOf("w01").at(-1).work.takenOut, 1, "the question's total in the record");
+    assert.equal(workRows(), rows, "Mo's tick is still stored, on the reading it was made on");
   });
 
   test("restoring the version before the replace brings the week and every count back", async () => {
@@ -735,7 +805,10 @@ describe("7. the guard: the question here and the editor's Save's are one", () =
       return blocks;
     },
     "the sectioned week as the source has it": () => sectionedWeekBlocks(),
+    "this term's own week, a reading it shares at a link of its own": () => ownWeekOneAtAnotherLink().blocks,
   };
+  /** What the editor's Save is told of a reading whose link the source week changes: here, that it is a different reading. */
+  const READINGS = { "this term's own week, a reading it shares at a link of its own": { "src-s1": "different" } };
 
   for (const [name, blocksOf] of Object.entries(TARGETS)) {
     test(`over the fixtures, ${name}: replacing it asks about exactly the rows the editor's Save asks about saving the source week over it`, async () => {
@@ -752,7 +825,13 @@ describe("7. the guard: the question here and the editor's Save's are one", () =
       const target = normalizeCourseWeek("w01", world.db.read(spring("w01")));
       const source = normalizeCourseWeek("w01", world.db.read(autumn("w01")));
       const saved = await ask("tess", R.save.PUT, { runId: SPRING, weekId: "w01" }, {
-        body: { mark: saveMarkOf({ title: target.title, summary: target.summary, blocks: target.blocks }), title: target.title, summary: target.summary, blocks: source.blocks },
+        body: {
+          mark: saveMarkOf({ title: target.title, summary: target.summary, blocks: target.blocks }),
+          title: target.title,
+          summary: target.summary,
+          blocks: source.blocks,
+          ...(READINGS[name] ? { readings: READINGS[name] } : {}),
+        },
       });
       if (preview.takesOut.length === 0) {
         assert.equal(saved.status, 200, `the Save asks nothing either: ${JSON.stringify(saved.body)}`);

@@ -209,6 +209,12 @@ Nothing is replaced unless it was marked Replace and the press sent it.
   one it holds as another kind is given a new one (`otherKind`), so the
   thing it named is taken out and asked about; a fresh id never takes one of
   the week's;
+- a reading the week holds under the same id at another link is taken as the
+  editor's Save takes it: the same reading while nobody has ticked, rated or
+  written a note on it, and once anybody has, a different reading, given a
+  new id (`differentReading`) and listed in the question ("the reading
+  “{title}”, now a different reading ({n} people)"), so no tick, rating or
+  note made on one reading ever shows as done on another;
 - held to the Save's own checks (`weekToStore`) asked of the source week as
   the week before, as a fill is, so the source week comes as it stands;
 - refused, for that week alone, in the Save's own words wherever it has
