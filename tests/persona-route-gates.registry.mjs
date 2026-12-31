@@ -3386,8 +3386,8 @@ export const ROUTES = {
         "whether they can make it) are checked before anything is read, so every signed-in persona meets the same " +
         "400 on an empty one. The caller's own seat is read once a whole body arrives. A press answers ok, told and " +
         "the ticket's sentence, and, only when it had the group's facilitators to email (an intake's course), " +
-        "emailed: whether every one of those emails went (the caller's own press, kept nowhere). No persona here " +
-        "reaches a 2xx, so no fields list is kept.",
+        "emailed: whether every one of those emails went (the caller's own press, kept nowhere), false too when the " +
+        "course's kind could not be known and nobody was emailed. No persona here reaches a 2xx, so no fields list is kept.",
     },
   },
   "/api/courses/groups/[groupId]/joining-online": {
