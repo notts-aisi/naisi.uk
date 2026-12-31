@@ -21,12 +21,12 @@ import {
   type ListFilter,
   type ListRow,
 } from "@/lib/applications/people/intakeListView";
-import type { RoleAction } from "@/lib/applications/people/roleActions";
+import { hasRoleLines, type RoleAction } from "@/lib/applications/people/roleActions";
 import { rowMenuOf, type RowMenuItem } from "@/lib/applications/people/rowMenu";
 import type { PeopleView } from "@/lib/applications/people/views";
 import { PAGE_SIZE, SHOW_MORE, moreForWords, showingWords } from "@/lib/applications/people/words";
 import { panelHeadingId } from "@/lib/courses/personPage/panel";
-import { RoleDialog, RoleMenuItems, hasRoleLines } from "./RoleActions";
+import { RoleDialog, RoleMenuItems } from "./RoleActions";
 import table from "./ProgrammePeople.module.css";
 import styles from "./IntakePeople.module.css";
 

@@ -40,11 +40,6 @@ const labelOf = (action: RoleAction, first: string): string =>
     "take-off-reviewer": T.takeOffAsReviewer(first),
   })[action];
 
-/** Whether a person's menu or panel has a role line to draw: one to give or take, or one off with its reason. */
-export function hasRoleLines(roles: AddRoles, uid: string): boolean {
-  return roleActionsFor(roles, uid).length > 0 || roleActionsOffFor(roles, uid).length > 0;
-}
-
 /** The lines of a More menu, inside its list: each opens its question through `onPick`; one off says why. */
 export function RoleMenuItems({
   roles,

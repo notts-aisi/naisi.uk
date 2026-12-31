@@ -49,6 +49,15 @@ export function roleActionsOffFor(roles: AddRoles, uid: string): RoleAction[] {
   return out;
 }
 
+/**
+ * Whether a person's menu or panel has a role line to draw: one to give or take, or one off with its reason. Here,
+ * not in the client module that draws the lines, because the panel (a server component) asks it while it draws: a
+ * function a `"use client"` module exports cannot be called on the server.
+ */
+export function hasRoleLines(roles: AddRoles, uid: string): boolean {
+  return roleActionsFor(roles, uid).length > 0 || roleActionsOffFor(roles, uid).length > 0;
+}
+
 /** Whether taking `uid` off as a lead leaves the intake with no lead: no other lead who meets the lead's bar. */
 export function leavesNoLead(roles: Pick<AddRoles, "leadUid" | "coLeadUids" | "eligible">, uid: string): boolean {
   const others = [roles.leadUid, ...roles.coLeadUids].filter((each): each is string => each !== null && each !== uid);
