@@ -37,13 +37,16 @@ import { sendNoticePush } from "@/lib/push/noticeNotifications";
  *
  * ## GET: what the menu draws for the caller
  *
- * `{ writes, facilitating }`, for every approved account (`menuAnswerOf`).
+ * `{ writes, facilitating }`, and `noGroupYet` beside them only when there is
+ * one, for every approved account (`menuAnswerOf`).
  * `writes`: true for an admin, a programme's lead and a group's facilitator
  * of a published run, false for anybody else. `facilitating`: the live groups
  * the caller facilitates, in the order they meet, each as named fields only
  * (its id, its run's id, its name, when it meets, its room, and its course's
  * id and title for the guide), never a meeting link, an address or anybody's
- * name (`src/lib/courses/facilitatingMenu.ts`). The menu asks it once when it
+ * name (`src/lib/courses/facilitatingMenu.ts`). `noGroupYet`: the courses the
+ * caller facilitates with no group of them yet, each its id and title alone,
+ * for the menu's Facilitator guide. The menu asks it once when it
  * opens, because who leads and who facilitates is in the records and not on
  * the session. It reads, and writes nothing.
  *

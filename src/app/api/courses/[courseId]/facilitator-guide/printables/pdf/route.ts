@@ -29,7 +29,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *
  * WHO: the guide's readers and nobody else, through its one gate
  * (`facilitatorGuideReader`): a facilitator of a live group on a run of the
- * course, the lead of a programme naming a run of it, and admins. Everybody
+ * course, the lead of a programme naming a run of it, somebody who
+ * facilitates the course with no group yet (a standing on a run of it that
+ * counts for the menu), and admins. Everybody
  * it refuses, and everybody asking about a course that is not there, is given
  * the guide's one calm sentence at 200 and not a byte of a PDF, so nobody
  * learns which courses exist. Somebody signed out is sent to sign in, and
