@@ -295,7 +295,15 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
       due.how === "own" && ownEnded && !came(week) && registerSaysMissed(registers, run, ownGroup, ownSession, user.uid)
         ? { words: missedSessionWords(weekdayOf(ownSession.dateKey)) }
         : null,
-    visiting: host ? { groupId: host.id, until: until && until.getTime() > now.getTime() ? until.toISOString() : null, told: visitTold } : null,
+    visiting: host
+      ? {
+          groupId: host.id,
+          until: until && until.getTime() > now.getTime() ? until.toISOString() : null,
+          told: visitTold,
+          // Their own press, or arranged for them by staff: the card says which.
+          theirOwn: (seat.visits ?? []).some((visit) => visit.weekNumber === week && visit.groupId === host.id && visit.arrangedByUid === user.uid),
+        }
+      : null,
     swap: (() => {
       const sessions = facts ? swapSessionsOf(facts, week, ownGroup.id, now, accounts, nameOf) : [];
       return { offered: sessions.some((each) => each.offered), sessions };

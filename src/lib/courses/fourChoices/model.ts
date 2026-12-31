@@ -100,8 +100,11 @@ export type FourChoicesView = {
    * cancelled (an instant), null once it can't, and who that visit's emails
    * told (`told`: both groups' facilitators with standing and an address,
    * named as the names rule names them to the reader; never the person).
+   * `theirOwn`: the person pressed it themselves (the visit's `arrangedByUid`
+   * is their own uid); false for a visit the course's lead or an admin
+   * arranged, which keeps the card such a visit always had.
    */
-  visiting: { groupId: string; until: string | null; told: string[] } | null;
+  visiting: { groupId: string; until: string | null; told: string[]; theirOwn: boolean } | null;
   swap: { offered: boolean; sessions: SwapSessionView[] };
   online: { offered: boolean; said: boolean; refusal: string | null };
   /** `facilitators`: who saying it tells (the group's facilitators with standing and an address, never the person), named as above; empty while not offered. */

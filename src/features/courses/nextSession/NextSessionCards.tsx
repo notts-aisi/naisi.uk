@@ -77,8 +77,9 @@ import NextSessionCard from "./NextSessionCard";
  * by `../fourChoices/`), in place of the request to be
  * excused, "I’m joining online" and the two request buttons; once they have
  * said they will miss it, today's "I can make it after all"; once they have
- * said they are joining online, today's way back. After a swap the visit's
- * card is the swap's (`SwapDoneCard`), and after an absence the answer's card
+ * said they are joining online, today's way back. After a swap of their own
+ * the visit's card is the swap's (`SwapDoneCard`; a visit staff arranged keeps
+ * today's `VisitCard`), and after an absence the answer's card
  * for it comes first (`AbsenceCard`), next week's card under it, or alone in
  * the course's last week. Requests stored before keep their states. Somebody
  * asked to accept their group who has not (`acceptGroupFirst`) is offered none
@@ -256,8 +257,10 @@ export default function NextSessionCards({
   const visitCardOf = (visit: NonNullable<OverviewPayload["visits"]>[number], label: string) => {
     const onThis = joiningOnline && joiningOnline.groupId === visit.hostGroupId && joiningOnline.sessionKey === visit.sessionKey ? joiningOnline : null;
     const hostSession = entry === "ask" && !intake ? visitSessionOf(visit) : null;
-    // A week they swapped on an intake's course: the swap's own card.
-    if (choices?.visiting && choices.visiting.groupId === visit.hostGroupId && choices.weekNumber === visit.weekNumber) {
+    // A week they swapped themselves on an intake's course: the swap's own
+    // card. A visit the course's lead or an admin arranged keeps today's card,
+    // with its "Arranged by" line and its cancel question.
+    if (choices?.visiting?.theirOwn && choices.visiting.groupId === visit.hostGroupId && choices.weekNumber === visit.weekNumber) {
       const more = choicesOf(choices).length > 0;
       return (
         <div key={`visit-${visit.weekNumber}`} className={wrapClass}>

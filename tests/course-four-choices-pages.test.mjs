@@ -71,6 +71,8 @@ const { MISSED_IT } = await loadTs(join("lib", "courses", "excused", "ownWords.t
 const routes = {
   overview: await w.courseRoute("runs", "[runId]", "overview"),
   nextSession: await w.courseRoute("runs", "[runId]", "next-session"),
+  swap: await w.courseRoute("runs", "[runId]", "swap"),
+  staffVisit: (await loadTs(join("app", "api", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "people", "[uid]", "visit", "route.ts"))),
 };
 
 const placePath = (uid, runId = SPRING) => `courseEnrolments/${runId}__${uid}`;
@@ -336,5 +338,35 @@ describe("5. the card chooses by the course's kind, never by whether the four ch
     });
     const answers = await answer(broken, { user: w.sessionFor("mo"), run, enrolment, groups, takesPart: true, now: new Date() });
     assert.deepEqual(answers, NO_ANSWERS);
+  });
+});
+
+describe("6. a visit staff arranged is said as staff's; only the person's own swap is the swap's card", () => {
+  test("Mo's own swap: the swap's card, who was told, and the one press back", async () => {
+    const swapped = await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true });
+    assert.equal(swapped.status, 200, JSON.stringify(swapped.body));
+    const card = await homeCard("mo");
+    assert.equal(card.answers.fourChoices.visiting.theirOwn, true);
+    assert.match(card.text, /You’ve swapped for this week/);
+    assert.match(card.text, /This week you’re with Spring Thursdays/);
+    assert.match(card.text, /Changed your mind\?/);
+    assert.match(card.text, /Go back to Tuesday’s session/);
+    assert.doesNotMatch(card.text, /Arranged by|Cancel this visit/);
+  });
+
+  test("a visit the intake's lead arranged: today's card, its Arranged by line and its cancel question, never You’ve swapped", async () => {
+    const params = { roundId: TERM, programmeId: INTAKE, uid: "mo" };
+    const shown = await w.call("tess", routes.staffVisit.POST, params, { body: { weekNumber: 1, hostGroupId: THURSDAYS, preview: true }, course: true });
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    const arranged = await w.call("tess", routes.staffVisit.POST, params, {
+      body: { weekNumber: 1, hostGroupId: THURSDAYS, emailCount: shown.body.preview.emails, overLimit: shown.body.preview.overLimit !== null },
+      course: true,
+    });
+    assert.equal(arranged.status, 200, JSON.stringify(arranged.body));
+    const card = await homeCard("mo");
+    assert.equal(card.answers.fourChoices.visiting.theirOwn, false);
+    assert.match(card.text, /Arranged by Tess/);
+    assert.match(card.text, /Cancel this visit/);
+    assert.doesNotMatch(card.text, /You’ve swapped for this week|have been told|Changed your mind\?|Go back to/);
   });
 });

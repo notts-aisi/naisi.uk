@@ -636,7 +636,8 @@ describe("5. the facts the card draws", () => {
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     assert.deepEqual(answer.body.visit.told, ["Kai Robertson", "Fern Adler"]);
     const view = await choicesOf("mo");
-    assert.deepEqual(view.visiting, { groupId: THURSDAYS, until: new Date("2027-02-09T18:00:00Z").toISOString(), told: ["Kai Robertson", "Fern Adler"] });
+    // CHANGED ON PURPOSE: the answer says the visit is the person's own press, so the card is the swap's.
+    assert.deepEqual(view.visiting, { groupId: THURSDAYS, until: new Date("2027-02-09T18:00:00Z").toISOString(), told: ["Kai Robertson", "Fern Adler"], theirOwn: true });
     const card = readFileSync(join(import.meta.dirname, "..", "src", "lib", "courses", "visit", "card.ts"), "utf8");
     assert.match(card, /arrangedByUid && arrangedByUid !== place\.uid \?/, "a swap of their own names nobody as its arranger");
   });
