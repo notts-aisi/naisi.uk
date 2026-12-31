@@ -2056,4 +2056,19 @@ describe("13. the grid's loose ends", () => {
     assert.match(source, /\{\(open \|\| opened\) && <FeedbackToSend/);
     assert.match(source, /hidden=\{!open\}/);
   });
+
+  test("a week that asks for nothing to be handed in is never the reading list's week: the head and Home never say nought of nought", async () => {
+    reset();
+    // Week 2 of reflections alone, its sessions over by the clock.
+    const two = springWeekOne();
+    two.weekNumber = 2;
+    two.blocks = two.blocks.filter((block) => block.id !== "k1-p4").map((block) => JSON.parse(JSON.stringify(block).replaceAll('"k1-', '"k2-')));
+    world.db.seed(`courseRuns/${SPRING}/weeks/w02`, two);
+    w.at("2027-02-17T10:00:00Z");
+    const view = gridOf(await draw(pages.tab, "zach", INTAKE_PARAMS));
+    assert.equal(view.head.weekNumber, 1, `the head is on week ${view.head.weekNumber}`);
+    assert.doesNotMatch(view.head.line, /0 of 0/);
+    const home = await loadWorkToRead(world.db, w.sessionOf("zach"), TERM, INTAKE, new Date());
+    assert.ok(home && !/0 of 0/.test(home.line), JSON.stringify(home));
+  });
 });

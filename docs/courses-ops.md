@@ -6046,8 +6046,14 @@ week: "{n} to read" for the reading list's week or an earlier one with
 something to read; "{n} of {m} sent, all read" once all of it is read;
 "{n} of {m} sent" otherwise, and always for a week still being written.
 
-**The head reads the reading list's week**: the newest week whose last
-session, across every live group's own calendar, has ended. "Week {n}: {r} of
+**The head reads the reading list's week**: the newest week that asks for
+something to be handed in (a written answer, a task or a link box) and whose
+last session, across every live group's own calendar, has ended. A week of
+reflections or readings alone is never on the list, so the head and Home
+never say "0 of 0 read". A group with no weekday or time set has no dated
+session and holds no week back; while no live group has one, nothing joins
+the list: the head says "Nothing to read yet.", Home draws no card, and every
+cell still opens its week. "Week {n}: {r} of
 {m} read", then what is to read ("{t} to read: {a} sent in time, {b} sent late
 and {c} changed after feedback.", a part with nothing in it left out, new
 versions in a part of their own) and "{d} asked again." Read is Read and

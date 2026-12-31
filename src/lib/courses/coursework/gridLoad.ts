@@ -50,7 +50,7 @@ import {
 import { accountsToName, openCoursework, peopleOf, programmePathOf, readRunSeats, type Gate } from "./load";
 import { courseworkWeekOf, type CourseworkPerson, type CourseworkViewer } from "./model";
 import { pieceFactsOf, weekPiecesOf, type FactsOfPiece } from "./pieceFacts";
-import { readingOf, weekCellOf, weekCountsOf, type WeekWord } from "./pieceState";
+import { isHandedInKind, readingOf, weekCellOf, weekCountsOf, type WeekWord } from "./pieceState";
 import { KEY_LINES, READING_STATE_LABEL, keyLineWords, weekWordLabel } from "./pieceStateWords";
 import { pieceMarksOf, readMarksOf } from "./readMarks";
 import { columnsOf, namesOf } from "./reads";
@@ -88,10 +88,14 @@ import { ALL_GROUPS, EVERYBODY, FACILITATING, NOBODY_HERE, cellLabelWords, NOT_I
  * addresses, never anything a person wrote (`tests/course-coursework-grid.test.mjs`
  * holds the fields).
  *
- * THE READING LIST'S WEEK is the newest week whose last session, across every
- * live group's own calendar, has ended. Its counts are the head; a later week
- * that has begun is "still being written". A week joins the list only by the
- * clock: anything sent can be opened earlier from its cell.
+ * THE READING LIST'S WEEK is the newest week that asks for something to be
+ * handed in and whose last session, across every live group's own calendar,
+ * has ended. Its counts are the head; a later such week that has begun is
+ * "still being written". A week joins the list only by the clock: anything
+ * sent can be opened earlier from its cell. A week of reflections or readings
+ * alone never joins it, so the head never says "0 of 0 read". With no group
+ * holding a dated session nothing joins it: the head says "Nothing to read
+ * yet." and every cell still opens.
  *
  * ASKS FOR A PIECE AGAIN are handed to `pieceFactsOf` beside the marks, for
  * the same people (`readWorkWorld`), so a cell says Asked again or New
@@ -361,7 +365,9 @@ async function readGrid(db: Firestore, actor: SessionUser, gate: Extract<Gate, {
   const { columns, facts, words, reached, sessionsOf, calendarOf } = await readWorkWorld(db, { run, groups, seats, reviewer, people, now });
 
   // The reading list's week, from every live group's own sessions; the next week to join it, from their calendars.
-  const weekNumbers = columns.map((column) => column.weekNumber);
+  // A week that asks for nothing to be handed in (reflections or readings alone) is never on the list: nothing in it is ever sent.
+  const handsIn = (weekNumber: number) => [...facts.values()].some((weeks) => (weeks.get(weekNumber) ?? []).some((piece) => isHandedInKind(piece.kind)));
+  const weekNumbers = columns.map((column) => column.weekNumber).filter(handsIn);
   const lastEnd = (weekNumber: number): Date | null => {
     let last: Date | null = null;
     for (const group of groups) {
