@@ -189,9 +189,27 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AWAITING } from "./policy-awaiting.registry.mjs";
+import {
+  BOTH_WAYS_OUT,
+  ONE_OR_THE_OTHER,
+  awaitingFilesOf,
+  filesOnBoth,
+  filesOnNoList,
+} from "./lib/policyAwaiting.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(REPO_ROOT, "src");
+
+/**
+ * The files an entry of tests/policy-awaiting.registry.mjs holds: each found
+ * by a walk below (`assertExactlyTheseFiles`), on none of its lists, and
+ * waiting for the next version of the policy to say what it does
+ * (tests/policy-awaiting.test.mjs holds the registry, and refuses a pull
+ * request into main while it holds anything). Up here, above every await, so
+ * no walk can run before it is set.
+ */
+const AWAITING_FILES = awaitingFilesOf(AWAITING);
 
 const SPECIFIER = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"']+)\2/g;
 const STUBS = new Map([["server-only", "export {};"]]);
@@ -2013,7 +2031,10 @@ function sourceFilesNaming(pattern) {
 /**
  * Hold a walk of the tree to a named list, in both directions: a file that
  * matches and is not listed fails, and so does an entry that no longer
- * matches. Every entry carries a reason a reader can weigh.
+ * matches. Every entry carries a reason a reader can weigh. A file the walk
+ * finds that is on no list passes when an entry of the registry of what waits
+ * for the next version holds it, and a file on the list that an entry also
+ * holds fails: it is one or the other.
  */
 function assertExactlyTheseFiles(found, expected, what, ifNew) {
   for (const [file, reason] of expected) {
@@ -2024,9 +2045,14 @@ function assertExactlyTheseFiles(found, expected, what, ifNew) {
   }
   const listed = [...expected.keys()].sort();
   assert.deepEqual(
-    found.filter((file) => !expected.has(file)),
+    filesOnBoth(expected, AWAITING_FILES),
     [],
-    `these files are ${what} and are not on the list. ${ifNew}`,
+    `these files are listed as ${what} and an entry of the registry holds them too. ${ONE_OR_THE_OTHER}`,
+  );
+  assert.deepEqual(
+    filesOnNoList(found, expected, AWAITING_FILES),
+    [],
+    `these files are ${what} and are not on the list. ${ifNew} ${BOTH_WAYS_OUT}`,
   );
   assert.deepEqual(
     listed.filter((file) => !found.includes(file)),
