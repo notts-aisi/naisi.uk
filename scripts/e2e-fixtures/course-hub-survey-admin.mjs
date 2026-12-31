@@ -154,8 +154,8 @@ export const CHECK_IN_IDS = Object.freeze({
 /** Every step the spec must complete, in order. */
 export const SURVEY_ADMIN_STEPS = [
   "the admin opens Reports from the menu, and each of its three reports leads back to it",
-  "the admin makes a chart of a survey's answers, split by group, and downloads the picture and the numbers, which name nobody",
-  "the admin charts a programme's check-ins, by week and by group, from one of them, and downloads the picture and the numbers, which name nobody",
+  "the admin charts a survey's answers, split by group, and downloads the picture and the numbers, which name nobody",
+  "the admin charts a programme's check-ins by week and group, and downloads the picture and numbers, which name nobody",
   "the admin names the running course run on the programme's Settings tab",
   "the admin changes the words of the end of a programme's question set and saves them",
   "a survey at the end made from it now starts with the new words",

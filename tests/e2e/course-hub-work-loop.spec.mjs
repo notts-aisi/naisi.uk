@@ -450,7 +450,7 @@ test(
         assert.equal((await piecesFor(ada.uid)).length, 1, "Ben's feedback changed Ada's");
       });
 
-      await step("the lead rates the first answer for the team beside it in the reading view, and an admin reads it under What the team said", async () => {
+      await step("the lead rates the first answer for the team in the reading view, and an admin reads it under What the team said", async () => {
         activePage = adminPage;
         await adminPage.goto(`${groupPage}/coursework/${enc(ada.uid)}?week=${LOOP_WEEK}#reading-answer`, { waitUntil: "domcontentloaded" });
         await answerSection(adminPage).waitFor({ timeout: WAIT_MS });

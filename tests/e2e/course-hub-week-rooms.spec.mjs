@@ -321,7 +321,7 @@ test("course hub: the week's rooms, a room set in its row and one pasted, and th
       assert.equal(await row.getByLabel(new RegExp(`^Room for .*, ${escapeRegExp(groupA.name)}$`)).inputValue(), ROOM_A);
     });
 
-    await step("the admin sets Group A's weeks 5 and 6 in the grid with one Save that emails nobody, and each week's page reads them back", async () => {
+    await step("the admin sets Group A's weeks 5 and 6 in the grid with one Save that emails nobody, and each week's page reads it", async () => {
       await page.goto(`${origin}${roomsPath}/term?programme=${enc(state.programmeId)}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "The term’s rooms", level: 1, exact: true }).waitFor({ timeout: WAIT_MS });
       const later = [

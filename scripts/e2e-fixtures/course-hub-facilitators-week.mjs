@@ -50,7 +50,7 @@ export const FACILITATORS_WEEK_STEPS = [
   "the facilitator moves next week's session with a reason, and the button says how many it emails",
   "the group's members read the change on their programme page",
   "the update's email reaches exactly the group's people, word for word, and none carries the meeting link",
-  "the lead's Overview, All groups and the group's page, read as the admin, show the register finished and the session moved",
+  "the lead's Overview, All groups and the group's page, read as the admin, show the register finished, the session moved",
 ];
 
 /**

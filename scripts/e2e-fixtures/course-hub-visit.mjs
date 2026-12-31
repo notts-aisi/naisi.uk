@@ -32,7 +32,7 @@ import { accountsOf, countTerm, seedTerm, teardownTerm } from "./worlds/course-h
 export const VISIT_STEPS = [
   "the admin names the running course run on the programme's Settings tab and hands its people over",
   "the People tab's More menu leads to a person's page for a one-week visit to another group",
-  "the page offers the weeks still to come and that week's other sessions, says what will happen and the email to the person, and the button counts the emails",
+  "the page offers the weeks to come and that week's other sessions, says what happens and the email, and counts it",
   "the press arranges the visit, and the page says so",
   "the person's email reaches their mailbox with the approved words",
   "the host group's page lists them visiting for that week, and their own group's page says where they are",

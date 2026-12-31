@@ -144,7 +144,7 @@ test("course hub: an admin moves somebody to another group for good, mid-term", 
     });
 
     await step(
-      "the page states the week the move is from, what will happen and the email to the person, and the button counts the emails",
+      "the page states the week the move is from, what will happen and the email to the person, and the button counts emails",
       async () => {
       const [shown] = await Promise.all([responseTo(`/people/${ben.uid}/move`, "POST"), page.getByTestId("staff-move-to").selectOption(to.id)]);
       const body = await okBody(shown, "The preview");
@@ -185,7 +185,7 @@ test("course hub: an admin moves somebody to another group for good, mid-term", 
     });
 
     await step(
-      "the new group's page lists them for a week before the move as joining from that week, and never as one of that week's people",
+      "the new group's page lists them the week before the move as joining from that week, never as one of that week's",
       async () => {
       await page.goto(`${formBase}/groups/${enc(to.id)}?week=3`, { waitUntil: "domcontentloaded" });
       const joining = page.getByTestId("group-joins-later").first();

@@ -1171,7 +1171,7 @@ test(
       });
 
       await step(
-        "while week 1 is a draft, a person holding a place reads that their group is on its way, and week 1, Start here and the Glossary stay shut",
+        "while week 1 is a draft, a person with a place reads their group is coming; week 1, Start here and Glossary stay shut",
         async () => {
           activePage = adaPage;
           await signIn(adaPage, ada);

@@ -1500,7 +1500,7 @@ test(
       const keptFor = new Map();
 
       await step(
-        "a person opens their own link signed out, answers every kind of question, by keyboard where a slider is offered, and sends",
+        "a person opens their own link signed out, answers every kind of question, by keyboard for a slider, and sends",
         async () => {
           activePage = adaPage;
           const now = await survey();
@@ -1902,7 +1902,7 @@ test(
         assert.ok(row.actorUid === state.adminUid, "the download's log row does not name the admin who pressed it");
       });
 
-      await step("See who behind a bar names its people to the admin who opened it, recorded first; its question's file names nobody; the log says who opened what, never whose", async () => {
+      await step("See who behind a bar names its people to the admin who opened it, recorded first; the file and the log name no answerer", async () => {
         activePage = adminPage;
         const now = await survey();
         const answers = await answersOfSurvey();

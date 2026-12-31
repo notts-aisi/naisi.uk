@@ -81,7 +81,7 @@ async function makeTheTerm(state, { suppress }) {
  */
 export const MESSAGES_STEPS = [
   "the picker reads this term, and offers the admin the programme's people",
-  "the admin names the running course run on the programme's Settings tab, so its groups have tags and a message can be kept on its page",
+  "the admin names the running course run on the Settings tab, so its groups have tags and a message can be kept",
   "the programme's Messages tab opens Messages set to its people, as a programme notice, with the post switch on",
   "the send waits for a test, and the test reaches the admin alone, marked as one",
   "the send goes to the number on its button: one notice each, and nobody else",

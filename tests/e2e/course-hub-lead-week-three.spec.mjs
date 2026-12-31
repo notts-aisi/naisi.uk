@@ -740,7 +740,7 @@ test(
       });
 
       await step(
-        "the Overview shows week 3, attendance by week from the finished registers, a row for every group, this week's sessions and their registers, what needs attention and the newest update",
+        "the Overview shows week 3, attendance by week, every group, the week's sessions and registers, what needs attention",
         async () => {
           activePage = adminPage;
           await adminPage.goto(overviewUrl, { waitUntil: "domcontentloaded" });

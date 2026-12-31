@@ -104,7 +104,7 @@ test("course hub: an admin opens a person's page on a programme", { skip: skipRe
       await page.getByRole("heading", { name: new RegExp(`^${escapeRegExp(ada.first)}\\b`), level: 1 }).waitFor({ timeout: WAIT_MS });
     });
 
-    await step("the page's top: Place and group, When they're free, and the application with Claude and Pangram and the account for an admin", async () => {
+    await step("the page's top: Place and group, When they're free, the application with Claude and Pangram, the account for an admin", async () => {
       for (const title of ["Place and group", "When they’re free", "Application", "Account"]) {
         await page.getByRole("heading", { name: title, level: 2, exact: true }).waitFor({ timeout: WAIT_MS });
       }

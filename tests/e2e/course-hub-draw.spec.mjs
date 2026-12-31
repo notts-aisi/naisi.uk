@@ -327,7 +327,7 @@ test("course hub: the draw, copied in during the session that hands the slips ou
       await Promise.all([fernPage.waitForURL((url) => url.pathname === drawPath, { timeout: WAIT_MS }), link.click()]);
     });
 
-    await step("the draw page is about next week, its Week picker lists every week that gives something out, and it says tonight's slips go in here", async () => {
+    await step("the draw page is about next week, its Week picker lists every week that gives something out, and tonight's slips go here", async () => {
       activePage = fernPage;
       // The page without an address's week opens on the same week the card does.
       await fernPage.goto(`${origin}${drawPath}`, { waitUntil: "domcontentloaded" });

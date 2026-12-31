@@ -70,15 +70,15 @@ import { countTerm, seedTerm, teardownTerm } from "./worlds/course-hub-term.mjs"
 /** Every step the spec must complete, in order. */
 export const COURSEWORK_NOTES_STEPS = [
   "the admin approves the account the notes are about",
-  "the profile shows the notes the team keeps, with its rule, and marks the note written before the agreement as read by admins only",
+  "the profile shows the notes the team keeps, with its rule, and marks the note from before the agreement as admins only",
   "the admin adds a note, changes its words and deletes it, and the record agrees each time",
-  "the admin keeps a note for the programme's leads with a suggestion for next term, then keeps it to admins, and the record agrees each time",
+  "the admin keeps a note for the leads with a suggestion for next term, then keeps it to admins; the record agrees",
   "the admin keeps a note for the application screen",
-  "Claude's draft: one press, answered in local mode with the fake Claude's draft and against a deployed target with a draft or a reason",
+  "Claude's draft: one press, answered locally by the fake Claude and against a deployed target with a draft or a reason",
   "beside the application only the note written after the agreement shows, with its rule and the count of earlier notes",
   "the admin names the running course run on the programme's Settings tab",
-  "under the Coursework tab, Claude's best answers to week 3, an admin's alone, and Pangram's count before any press, with nothing pressed",
-  "beside Ada's weeks on her coursework page: the notes written from this run, Claude's draft from it, and Pangram with nothing of hers to send",
+  "under the Coursework tab, Claude's best answers to week 3, an admin's alone, and Pangram's count, with nothing pressed",
+  "on the member's coursework page: notes from this run, Claude's draft from it, and Pangram with nothing to send",
 ];
 
 /** Nothing here is reCAPTCHA-gated: sign-in is a password. */

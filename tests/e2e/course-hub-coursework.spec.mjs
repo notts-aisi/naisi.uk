@@ -608,7 +608,7 @@ test(
       );
 
       await step(
-        "the facilitator opens the written answer across the group: not read yet, no feedback yet, the person's week and back, and read",
+        "the facilitator opens the written answer across the group: not read yet, no feedback yet, the person's week, and read",
         async () => {
           activePage = facilitatorPage;
           await signIn(facilitatorPage, fern);
@@ -933,7 +933,7 @@ test(
       });
 
       await step(
-        "the facilitator opens a person's week from the group page, reads it with the private note and no rating, and writes feedback there",
+        "the facilitator opens a person's week from the group page, reads it with the private note, no rating, and gives feedback",
         async () => {
           activePage = facilitatorPage;
           await facilitatorPage.goto(`${origin}${groupPath}`, { waitUntil: "domcontentloaded" });

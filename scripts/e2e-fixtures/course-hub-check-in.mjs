@@ -40,7 +40,7 @@ export const CHECK_IN_STEPS = [
   "two people answer from their email's link, on its own page with the box at the top",
   "somebody answers signed in, from the code the facilitator shows",
   "a member who has not answered sees it on Home",
-  "the facilitator's card counts who has sent it, never who, and once closed shows the totals from three answers and no comment",
+  "the facilitator's card counts who has sent it, never who, and once closed shows the totals from three answers",
   "once it has closed it is off Home, and a link to it says so",
 ];
 

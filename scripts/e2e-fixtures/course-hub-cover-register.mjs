@@ -57,13 +57,13 @@ export const COVER_REGISTER_STEPS = [
   "the admin names the running course run and the programme's lead on the Settings tab, and hands its people over",
   "the admin appoints the facilitator to the group whose week 3 register nobody started",
   "the lead's group page says nobody has started week 3's register, and the lead takes it in the facilitator's place",
-  "the lead sets lines that each say who set them, reads the check before Finish and finishes, and the report page says whose place it is written in",
-  "the lead changes whether the facilitator was there, and the group's history says who took the register and, to the lead, the change",
-  "the admin gives week 4's session to the committee member with the tick off, never offered a plain member, and one email reaches the committee member alone, with the register's link and no meeting link",
+  "the lead sets lines that each say who set them, reads the check before Finish and finishes; the report says whose place",
+  "the lead changes whether the facilitator was there; the history says who took the register and, to the lead, the change",
+  "the admin gives week 4's session to a committee member, never a plain member, who alone is emailed, with no meeting link",
   "the committee member opens the link, sets a line, and is refused the group's page and another week's register",
   "the facilitator opens that register and reads who set each line, and nothing about their own record",
-  "the lead says the other group's week 3 didn't happen and pushes the rest back, with the notice ticked: the button's count is the emails caught, its lines are gone and week 3 meets a week later",
-  "the facilitator marks a line on week 2's unfinished register and says on her group's page that it didn't happen, keeping pace: its lines are gone and the history keeps what each said",
+  "the lead says the other group's week 3 didn't happen and pushes the rest back: the count is the emails, a week later",
+  "the facilitator marks a line on week 2's register, then says it didn't happen, keeping pace; the history keeps each",
 ];
 
 /**

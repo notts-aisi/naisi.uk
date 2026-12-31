@@ -535,7 +535,7 @@ test(
         }
       });
 
-      await step("a member confirms they can't take part another way and asks to be excused from their next session's card; the admins alone are emailed", async () => {
+      await step("a member confirms they can't take part another way and asks to be excused from their next session; admins alone are told", async () => {
         activePage = adminPage;
         await adminEmailsOn();
         activePage = benPage;
@@ -603,7 +603,7 @@ test(
         assert.ok(!(await gusPage.content()).includes(WHY.ben), "the lead was shown the reason");
       });
 
-      await step("an admin opens it from Home and approves it with a reply: two emails, no reason, no link; the register and the card say excused", async () => {
+      await step("an admin approves it from Home with a reply: two emails, no reason, no link; the register and the card say excused", async () => {
         activePage = adminPage;
         const before = await mailCounts();
         await adminPage.goto(`${origin}/dashboard`, { waitUntil: "domcontentloaded" });
@@ -669,7 +669,7 @@ test(
         await line.waitFor({ timeout: WAIT_MS });
       });
 
-      await step("a past week whose finished register says Absent is asked about and approved: Excused, in the group's history, and the figures change", async () => {
+      await step("a past week marked Absent on a finished register is asked about and approved: Excused, in the history, figures changed", async () => {
         // Fern takes week 3's register: Ada in the room, Ben absent, finished.
         activePage = fernPage;
         await fernPage.goto(`${origin}${registerPath}?session=${lastKey}`, { waitUntil: "domcontentloaded" });
@@ -830,7 +830,7 @@ test(
         assert.equal((await storedRequest(again))?.status, "withdrawn");
       });
 
-      await step("came anyway: the facilitator marks the excused member in the room; the figures count them, and the request stays approved", async () => {
+      await step("came anyway: the excused member is marked in the room, the figures count them, and the request stays approved", async () => {
         // Week 4 starts now: the fixture moves Group A's own calendar, as the
         // sessions spec does, so the register can be taken on the day.
         await startGroupSession(groupA, nextWeek, { after: new Date() });

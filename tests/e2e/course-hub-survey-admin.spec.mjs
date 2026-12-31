@@ -398,7 +398,7 @@ test(
         }
       });
 
-      await step("the admin makes a chart of a survey's answers, split by group, and downloads the picture and the numbers, which name nobody", async () => {
+      await step("the admin charts a survey's answers, split by group, and downloads the picture and the numbers, which name nobody", async () => {
         const { ready, heard } = BEFORE_SURVEY;
         // From the survey's Results to its Make a chart tab.
         await adminPage.goto(`${origin}/admin/surveys/${enc(beforeId)}/results`, { waitUntil: "domcontentloaded" });
@@ -484,7 +484,7 @@ test(
         await assertNothingRecorded([beforeId], "the survey's chart");
       });
 
-      await step("the admin charts a programme's check-ins, by week and by group, from one of them, and downloads the picture and the numbers, which name nobody", async () => {
+      await step("the admin charts a programme's check-ins by week and group, and downloads the picture and numbers, which name nobody", async () => {
         // A check-in's own chart leads to every check-in of its programme.
         await adminPage.goto(`${origin}/admin/surveys/${enc(firstCheckInId)}/chart`, { waitUntil: "domcontentloaded" });
         const every = main().getByRole("link", { name: CHART.everyCheckIn, exact: true });

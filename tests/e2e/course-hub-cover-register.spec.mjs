@@ -365,7 +365,7 @@ test(
         assert.deepEqual(stored?.cover?.covering, [fern.uid]);
       });
 
-      await step("the lead sets lines that each say who set them, reads the check before Finish and finishes, and the report page says whose place it is written in", async () => {
+      await step("the lead sets lines that each say who set them, reads the check before Finish and finishes; the report says whose place", async () => {
         activePage = leadPage;
         // Week 3 is the third column; Ada is in the room, Ben absent (four taps: present, late, left early, absent).
         await tap(leadPage, rowOf(leadPage, ada).getByTestId("attendance-cell").nth(2), 1);
@@ -401,7 +401,7 @@ test(
         assert.equal(await textOf(covering), `Written by you, covering for ${fern.first}. The programme’s lead and admins read it, as with any report.`);
       });
 
-      await step("the lead changes whether the facilitator was there, and the group's history says who took the register and, to the lead, the change", async () => {
+      await step("the lead changes whether the facilitator was there; the history says who took the register and, to the lead, the change", async () => {
         activePage = leadPage;
         await leadPage.goto(`${origin}${leadRegisterPath}?session=w03`, { waitUntil: "domcontentloaded" });
         const side = leadPage.getByTestId("register-side");
@@ -431,7 +431,7 @@ test(
         }
       });
 
-      await step("the admin gives week 4's session to the committee member with the tick off, never offered a plain member, and one email reaches the committee member alone, with the register's link and no meeting link", async () => {
+      await step("the admin gives week 4's session to a committee member, never a plain member, who alone is emailed, with no meeting link", async () => {
         activePage = adminPage;
         const before = {};
         for (const account of [ola, ada, ben, cleo, fern]) before[account.key] = (await messagesTo(account.email)).length;
@@ -514,7 +514,7 @@ test(
         assert.equal(await fernPage.getByTestId("register-side").count(), 0, "the facilitator is shown the side panel");
       });
 
-      await step("the lead says the other group's week 3 didn't happen and pushes the rest back, with the notice ticked: the button's count is the emails caught, its lines are gone and week 3 meets a week later", async () => {
+      await step("the lead says the other group's week 3 didn't happen and pushes the rest back: the count is the emails, a week later", async () => {
         activePage = leadPage;
         const before = (await messagesTo(cleo.email)).length;
         assert.deepEqual(Object.keys((await storedRegister(groupB, 3))?.records ?? {}), [cleo.uid], "Group B's week 3 draft has no mark to clear");
@@ -569,7 +569,7 @@ test(
         assert.ok(rows.some((each) => each.kind === "session-pushed" && each.groupId === groupB.id), "the push has no row of its own");
       });
 
-      await step("the facilitator marks a line on week 2's unfinished register and says on her group's page that it didn't happen, keeping pace: its lines are gone and the history keeps what each said", async () => {
+      await step("the facilitator marks a line on week 2's register, then says it didn't happen, keeping pace; the history keeps each", async () => {
         activePage = fernPage;
         await fernPage.goto(`${origin}${learnRegisterPath}?session=w02`, { waitUntil: "domcontentloaded" });
         await fernPage.getByTestId("attendance-grid").waitFor({ timeout: WAIT_MS });

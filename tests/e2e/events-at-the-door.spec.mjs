@@ -357,7 +357,7 @@ test(
         }
       });
 
-      await step("the organiser sends the survey now at the event whose survey was switched off, and each person who came gets their own link", async () => {
+      await step("the organiser sends the survey now at an event whose survey was off, and each person who came gets their own link", async () => {
         activePage = olivePage;
         await olivePage.goto(`${origin}/events/manage/${enc(door.id)}/survey`, { waitUntil: "domcontentloaded" });
         await olivePage.getByText(WORDS.standardLine, { exact: false }).first().waitFor({ timeout: WAIT_MS });

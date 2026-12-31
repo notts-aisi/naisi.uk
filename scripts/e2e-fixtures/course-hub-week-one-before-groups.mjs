@@ -47,7 +47,7 @@ export const WEEK_ONE_BEFORE_GROUPS_STEPS = [
   "the admin sets the day groups go out on the Groups tab's All groups view",
   "the admin loads the programme's Start here and Glossary in the run's editor",
   "the lead pastes week 1 on the Weeks tab, saves it as a draft and sees it as a participant",
-  "while week 1 is a draft, a person holding a place reads that their group is on its way, and week 1, Start here and the Glossary stay shut",
+  "while week 1 is a draft, a person with a place reads their group is coming; week 1, Start here and Glossary stay shut",
   "the lead marks week 1 ready on the Weeks tab, which publishes it",
   "the person holding a place opens week 1 from Home and from My programmes, before the hand-over",
   "Start here and the Glossary open from week 1, and the Glossary's find box filters its terms",

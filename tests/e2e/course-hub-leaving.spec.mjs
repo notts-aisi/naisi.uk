@@ -958,7 +958,7 @@ test(
       // left and when, word for word, and nothing else, and the notes' and the
       // reading list's addresses show that same page.
       await step(
-        "the first leaver lands on the page that says they left and when, and nothing else, which the notes and reading list addresses show too",
+        "the first leaver lands on the page that says they left and when, and nothing else, as the notes and reading list do",
         async () => {
           activePage = benPage;
           const day = dayLabel(leftKeyOf.get(ben.key));
@@ -994,7 +994,7 @@ test(
       );
 
       await step(
-        "the first leaver's programme page and Home no longer show the group or its meeting link, and My programmes says only that they left",
+        "the first leaver's programme page and Home show no group or meeting link, and My programmes says only that they left",
         async () => {
           activePage = benPage;
           // Ben's programme page is the page that says Ben left (held above),
@@ -1056,7 +1056,7 @@ test(
       );
 
       await step(
-        "the second member, pointed to their programme's page, gives the place back with I can’t make it on the page they opened before",
+        "the second member gives the place back with I can’t make it on the programme page they opened before",
         async () => {
           // Dan's application opened fresh, now the programme names its run and
           // Publish has told Dan the group: it points to the programme's
@@ -1158,7 +1158,7 @@ test(
       );
 
       await step(
-        "the leaving email reaches each who left, word for word, and nobody else, and no email carries a reason or the meeting link",
+        "the leaving email reaches each who left, word for word, and nobody else, with no reason and no meeting link",
         async () => {
           activePage = adminPage;
           // The feedback link is Course settings', the same for every leave:
@@ -1231,7 +1231,7 @@ test(
       );
 
       await step(
-        "the facilitator's Home says who left, the group page lists both last with the day, and the register shows them read only with their marks",
+        "the facilitator's Home says who left, the group page lists both last with the day, and the register shows them read only",
         async () => {
           activePage = fernPage;
           await signIn(fernPage, fern);

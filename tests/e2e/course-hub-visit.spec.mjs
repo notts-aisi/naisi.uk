@@ -146,7 +146,7 @@ test("course hub: an admin arranges a one-week visit to another group's session,
     });
 
     await step(
-      "the page offers the weeks still to come and that week's other sessions, says what will happen and the email to the person, and the button counts the emails",
+      "the page offers the weeks to come and that week's other sessions, says what happens and the email, and counts it",
       async () => {
       // Choosing a week reads the page again with that week's sessions.
       await Promise.all([

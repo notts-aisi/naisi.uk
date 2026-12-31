@@ -83,7 +83,7 @@ export const DOOR_STEPS = [
   "the organiser opens the door on the Check-in tab, and is shown numbers and no names",
   "the admin checks the two people with a place in on the door list, on a phone",
   "the organiser's Check-in tab counts the two who came",
-  "the organiser sends the survey now at the event whose survey was switched off, and each person who came gets their own link",
+  "the organiser sends the survey now at an event whose survey was off, and each person who came gets their own link",
   "the organiser saves the chosen event's survey, which sets it up, and sends a test to their own address",
   "the organiser invites the one person new since, who came to the door event, and they find it on Home",
   "the admin reads the Events card on the page about somebody who came",
