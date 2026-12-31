@@ -191,6 +191,16 @@
 .lineSlot::placeholder {
   color: var(--color-text-faint);
 }
+/* A line that wraps (a line of the outcomes, a reflection's question): as
+   many lines as its words need, never cut mid-word, and no fixed height. */
+.lineSlotWraps {
+  overflow: hidden;
+  padding-block: var(--space-2);
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  field-sizing: content;
+}
 
 /* ---- This week ----------------------------------------------------------- */
 .writesItself {
@@ -198,13 +208,33 @@
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
-.thisWeekRow {
+/* A row of This week: its number, its title and line, then when it is due.
+   The title keeps room for its words (a least width), and where the due
+   does not fit beside it, the due goes on a line of its own under it, so
+   neither is squeezed to a word a line. */
+.editor .thisWeekRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
   cursor: default;
 }
+.editor .thisWeekRow > :first-child {
+  flex: 0 0 26px;
+}
+.editor .thisWeekRow > :nth-child(2) {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
 .thisWeekWhen {
+  flex: 0 1 auto;
+  max-width: 100%;
+  margin-left: auto;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   text-align: right;
+  overflow-wrap: anywhere;
 }
 .missing {
   color: var(--color-warning);

@@ -43,6 +43,7 @@ export default function ReflectionKind({ block, ctx }: KindProps<ReflectionBlock
             readOnly={ctx.readOnly}
             placeholder={REFLECTION_WORDS.questionPlaceholder}
             className={blockStyles.promptLabel}
+            wraps
           />
           {nearLimit(prompt.text, max) && <NearLimit words={REFLECTION_WORDS.upTo(max)} />}
           <div inert>

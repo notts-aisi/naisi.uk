@@ -776,7 +776,8 @@ describe("3. a reflection", () => {
     assert.match(prompts[1].id, /^rp-[a-z0-9]{10}$/);
     assert.equal(prompts[1].text, "");
     // The second question, typed where a participant reads it.
-    const second = r.elements().find((el) => el.type === "input" && el.props["aria-label"] === REFLECTION_WORDS.questionLabel(2));
+    // CHANGED ON PURPOSE: a question is typed in a box that wraps its words (a textarea of one line of words).
+    const second = r.elements().find((el) => el.type === "textarea" && el.props["aria-label"] === REFLECTION_WORDS.questionLabel(2));
     assert.equal(second.props.placeholder, REFLECTION_WORDS.questionPlaceholder);
     await typeInto(r, second, "What would you check first?");
     await typeInto(r, fieldLabelled(r, REFLECTION_WORDS.minutes), "5");
@@ -830,7 +831,7 @@ describe("3. a reflection", () => {
     const words = REFLECTION_WORDS.upTo(WEEK_BLOCK_LIMITS.reflectionPrompt);
     assert.equal(words, "Each question up to 600 characters");
     assert.ok(!r.text().includes(words));
-    const first = r.elements().find((el) => el.type === "input" && el.props["aria-label"] === REFLECTION_WORDS.questionLabel(1));
+    const first = r.elements().find((el) => el.type === "textarea" && el.props["aria-label"] === REFLECTION_WORDS.questionLabel(1));
     assert.equal(first.props.maxLength, 600);
     await typeInto(r, first, "x".repeat(560));
     assert.ok(r.text().includes(words));
@@ -909,7 +910,8 @@ describe("4. each kind drawn as the member's card draws it, with nothing done", 
         }),
       );
       assert.equal(wordsOf(drawn), wordsOf(theirs), first ? "the first" : "another");
-      assert.match(drawn, /aria-label="Reflection question 2"[^>]*value="What would you check first\?"|value="What would you check first\?"[^>]*aria-label="Reflection question 2"/);
+      // CHANGED ON PURPOSE: the question is typed in a box that wraps its words, so its words are the box's own.
+      assert.match(drawn, /<textarea[^>]*aria-label="Reflection question 2"[^>]*>What would you check first\?<\/textarea>/);
     }
   });
 

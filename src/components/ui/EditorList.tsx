@@ -201,10 +201,20 @@ export default function EditorList<T>({
         </EditorListDrag>
       )}
       <div className={styles.foot}>
-        <HydratedUiButton id={addId} type="button" variant="secondary" size="md" disabled={readOnly || full} onClick={add}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
+        {/* The plus in the button's own slot beside its words: inside the words a picture is a block of its own, on a line of its own. */}
+        <HydratedUiButton
+          id={addId}
+          type="button"
+          variant="secondary"
+          size="md"
+          disabled={readOnly || full}
+          onClick={add}
+          leading={
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          }
+        >
           {words.add}
         </HydratedUiButton>
         {nearMost(count, max, NEAR_WITHIN) && <NearLimit words={full ? words.full : words.near(count, max)} />}

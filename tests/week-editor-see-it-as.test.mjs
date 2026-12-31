@@ -639,7 +639,7 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
 
   const textOf = (children) => JSON.stringify(children ?? "");
   const buttonSaying = (renderer, words) => renderer.elements().find((el) => el.type === "button" && textOf(el.children).includes(`"${words}"`));
-  const inputNamed = (renderer, label) => renderer.elements().find((el) => el.type === "input" && el.props["aria-label"] === label);
+  const inputNamed = (renderer, label) => renderer.elements().find((el) => (el.type === "input" || el.type === "textarea") && el.props["aria-label"] === label);
   const press = async (renderer, element) => {
     assert.ok(element, "the press is drawn");
     await element.props.onClick({ stopPropagation() {}, preventDefault() {} });
