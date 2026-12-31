@@ -4,8 +4,10 @@ A course keeps a few things that belong to the COURSE, not to a term of it:
 its details, its public page, its rubric for written answers, its routes and
 deadlines and its predictions. On an intake's Weeks tab they are the card
 "The course’s own pages", under the Course pages card: "These belong to the
-course, so a change shows in every term of it." Nothing keeps a version of
-them yet, so a term that is over reads the current values too.
+course, not to one term. A certificate already issued keeps its line." (each
+certificate copies the line when it is issued,
+`src/lib/courses/certificates/snapshot.ts`). Nothing keeps a version of them
+yet, so a term that is over reads the current values too.
 
 Of the five, Course details is changed in the editor today, on a page of its
 own: `/edit/<run>/course/details`, reached by its **Edit** on the card. The
@@ -71,10 +73,16 @@ after the view-as guard and before its body. A route is found by its folder
 
 Drawn in the frame every editor page that is not a week shares
 (`docs/week-editor-course-pages.md`), with its own crumb, "The course’s own
-pages", and its own line under Save: "Saved changes show in every term of the
-course at once, and on its public pages within a minute." (the public pages
-keep their read of a course for at most a minute,
-`src/lib/cache/askedForAMinute.ts`). No See it as and no menu.
+pages", and its own line under Save: "Saved changes can take a minute to
+show on the public pages. A term’s own pitch or crest, and the public page’s
+own headline, show instead of these where they are set." The public pages
+keep their read of a course for at most a minute
+(`src/lib/cache/askedForAMinute.ts`); an intake's own pitch replaces the
+tagline on its card (`src/lib/applications/intakes/public.ts`), a programme's
+own crest wins wherever a run or an intake is drawn
+(`src/lib/crests/resolve.ts`), and the public page's own headline replaces the
+tagline there. The top bar names and draws the course as stored, so a Save
+shows there at once. No See it as and no menu.
 
 Six fields the course document already has, and nothing else:
 

@@ -10,8 +10,8 @@
 /** The Weeks tab's card, and the crumb in Course details' top bar. */
 export const COURSE_OWN_PAGES_WORDS = {
   title: "The course’s own pages",
-  /** The card's first line. Nothing keeps a version yet, so an ended term reads the current values too. */
-  belongToCourse: "These belong to the course, so a change shows in every term of it.",
+  /** The card's first line: each is stored on the course, and a certificate copies its line when it is issued. */
+  belongToCourse: "These belong to the course, not to one term. A certificate already issued keeps its line.",
   details: "Course details",
   publicPage: "Public page",
   rubric: "Rubric for written answers",
@@ -29,8 +29,11 @@ export const COURSE_OWN_PAGES_WORDS = {
 /** Course details' own page: its fields, its hints, the line under Save, and the Save's refusals. */
 export const COURSE_DETAILS_WORDS = {
   pageName: "Course details",
-  /** Under Save: the staff pages read the course as it is stored, the public ones within a minute. */
-  saveNote: "Saved changes show in every term of the course at once, and on its public pages within a minute.",
+  /**
+   * Under Save: the public pages keep their read of a course for at most a minute; an intake's own pitch, a
+   * programme's own crest and the public page's own headline are drawn in place of the course's where set.
+   */
+  saveNote: "Saved changes can take a minute to show on the public pages. A term’s own pitch or crest, and the public page’s own headline, show instead of these where they are set.",
   name: "Name",
   /** Under the name, for an admin: a run and an intake each copy the name when they are made, and a rename changes neither copy. */
   nameHint: "Shown on the course’s own pages. Each term keeps the name it was made with.",
