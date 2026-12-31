@@ -209,26 +209,82 @@ test("no date of a real year is written into the seed except the ones listed, ea
 });
 
 /*
- * THE RUNNING COURSE: every kind of record the seed writes for it is read back
- * by the site's own reader for that kind, BOTH WAYS. Each kind's list below
- * names every field the seed writes, with how the reader keeps it; the seed
- * writing a field not on its list fails (the record has drifted from what the
- * reader takes), and a field on a list the seed never writes fails too (the
- * list has gone stale). Then the world is dated at a table of instants through
- * the site's own session dating, so it is proved at hours nobody runs it.
+ * THE RUNNING COURSE, held two ways.
+ *
+ * HELD TO THE WRITER, BOTH WAYS, where the site's writer of a kind of record is
+ * a function a fake transaction can drive in a few lines. The test calls that
+ * writer with the seeded record's own facts, keeps what it stores, and compares
+ * it with the seed's record: a field the writer stores that the seed leaves
+ * out fails, a field the seed writes that no writer stores fails (each field
+ * written later by another writer is named with that writer), and a field of
+ * another shape fails. So a writer that gains or loses a field turns this red.
+ * The kinds held so:
+ *  - a learner's seat: the first placement (`writeFirstPlacement`), with the
+ *    later writes named (Publish's told stamp, Finish's figures, the swap's
+ *    visit);
+ *  - a facilitator's seat: naming a facilitator (`writeFacilitatorChange`);
+ *  - a register holding only what people said before the session: the excuse
+ *    in advance (`writeExcusedInAdvance`) and the joining-online write
+ *    (`sayingOnlineOn`), with the can't-make-it press's email stamp named;
+ *  - a row on the run's list: the hand-over a sent place makes
+ *    (`applyHandOver`);
+ *  - the week record feedback stamps (`stampReviewed`);
+ *  - the swap's two lines of group history (`groupHistoryRow`, called as the
+ *    swap calls it, compared value for value).
+ *
+ * HELD TO THE READERS ONLY, every other kind: each field the seed writes is
+ * read back by the site's own normaliser for that kind (`READ_BACK`; a field
+ * no reader keeps carries its reason), and the term, its intake, the intake's
+ * settings, the course, the run and its weeks are read back on the fields the
+ * journeys use. Their writers are not driven here, each for one reason: the
+ * group (adding a group is a transaction that reads the run and its groups
+ * first), a finished register (the line route and Finish are routes whose
+ * transactions read the register, the group's other registers and its
+ * members' places), the written answer (its save and send are routes that read
+ * the week and its session inside their transactions), the piece of feedback
+ * (a route whose transaction reads the person's standing first), Finish's line
+ * of group history (written inside Finish's transaction; its sentence is
+ * compared with the site's own words), and the term, intake, settings, course,
+ * run and weeks (the editors' routes, which the suite does not drive).
+ *
+ * Then the world is dated at a table of instants through the site's own
+ * session dating, so it is proved at hours nobody runs it.
  */
 const sessions = await loadTs("lib/courses/sessions.ts");
 const groupsStore = await loadTs("lib/firestore/courseGroups.ts");
 const registersStore = await loadTs("lib/firestore/courseAttendance.ts");
 const placesStore = await loadTs("lib/firestore/courseEnrolments.ts");
 const feedbackStore = await loadTs("lib/firestore/courseFeedback.ts");
+const runListStore = await loadTs("lib/firestore/courseApplications.ts");
+const weekWorkStore = await loadTs("lib/firestore/courseWeekWork.ts");
+const historyStore = await loadTs("lib/firestore/courseAudit.ts");
 const answers = await loadTs("lib/courses/writtenAnswers/model.ts");
 const weekReady = await loadTs("lib/courses/weekReady.ts");
 const pieces = await loadTs("lib/courses/coursework/pieceFacts.ts");
 const reportModel = await loadTs("lib/courses/sessionReports/model.ts");
 const calendars = await loadTs("lib/courses/groupResolve.ts");
+const registerWords = await loadTs("lib/courses/registerCover/words.ts");
+const registerCounts = await loadTs("lib/courses/registerCover/model.ts");
 const { RUNNING } = await import("../scripts/e2e/emulators/people.mjs");
 const { londonInstant, runningDates, runningDocuments } = await import("../scripts/e2e/emulators/seed.mjs");
+
+// The writers, loaded with the request's cookies, headers and redirects stubbed: no writer driven here reads them.
+const { loadTs: loadWriter } = createLoader({
+  stubs: [
+    ["server-only", "export {};"],
+    ["next/headers", 'export async function cookies() { throw new Error("not read by a writer"); }\nexport async function headers() { throw new Error("not read by a writer"); }'],
+    ["next/navigation", 'export function redirect() { throw new Error("not used by a writer"); }\nexport function notFound() { throw new Error("not used by a writer"); }'],
+    ["next/server", "export class NextResponse { static json(body, init) { return { body, status: init?.status ?? 200 }; } }"],
+  ],
+});
+const firstPlacement = await loadWriter("lib/courses/firstPlacement.ts");
+const facilitatorChange = await loadWriter("lib/courses/groupFacilitators.ts");
+const cantMakeIt = await loadWriter("lib/courses/cantMakeIt/seat.ts");
+const joiningOnline = await loadWriter("lib/courses/joiningOnline/seat.ts");
+const handOver = await loadWriter("lib/applications/intakes/decide/handOver.ts");
+const feedbackAccess = await loadWriter("lib/courses/feedback/access.ts");
+const groupHistory = await loadWriter("lib/courses/groupChange/facts.ts");
+const visitWords = await loadWriter("lib/courses/visit/words.ts");
 
 const running = runningDocuments(NOW);
 const runningUnder = (prefix) => Object.entries(running).filter(([path]) => path.startsWith(prefix) && path.split("/").length === prefix.split("/").length);
@@ -259,6 +315,9 @@ const READ_BACK = {
       memberCount: true,
       archived: true,
       session: (raw, read) => same(read.session, raw.session),
+      sessionOverrides: (raw, read) => same(read.sessionOverrides, raw.sessionOverrides),
+      createdAt: "stamped by adding the group; the group's reader does not keep it",
+      updatedAt: "stamped by each change to the group; the group's reader does not keep it",
     },
   },
   register: {
@@ -277,7 +336,6 @@ const READ_BACK = {
       onlineEmailed: (raw, read) => same(read.onlineEmailed, raw.onlineEmailed),
       facilitatorRecord: (raw, read) => same(read.facilitatorRecord, raw.facilitatorRecord),
       markedByUid: true,
-      held: true,
       shape: true,
       sessionAt: (raw, read) => asTime(read.sessionAt) === asTime(raw.sessionAt),
       updatedAt: (raw, read) => asTime(read.updatedAt) === asTime(raw.updatedAt),
@@ -294,7 +352,6 @@ const READ_BACK = {
       groupId: true,
       status: true,
       role: true,
-      selfEnrolled: true,
       applicationId: true,
       joinedWeekNumber: true,
       allocatedEmailAt: (raw, read) => asTime(read.allocatedEmailAt) === asTime(raw.allocatedEmailAt),
@@ -302,6 +359,19 @@ const READ_BACK = {
       toldGroupId: true,
       attendance: (raw, read) => same(read.attendance, raw.attendance),
       visits: (raw, read) => same(read.visits, raw.visits),
+      createdAt: (raw, read) => asTime(read.createdAt) === asTime(raw.createdAt),
+      updatedAt: (raw, read) => asTime(read.updatedAt) === asTime(raw.updatedAt),
+    },
+  },
+  runList: {
+    read: (path, raw) => runListStore.normalizeCourseApplication(idOf(path), raw),
+    fields: {
+      runId: true,
+      courseId: true,
+      uid: true,
+      displayName: true,
+      status: true,
+      fromForm: (raw, read) => same(read.fromForm, raw.fromForm),
       createdAt: (raw, read) => asTime(read.createdAt) === asTime(raw.createdAt),
       updatedAt: (raw, read) => asTime(read.updatedAt) === asTime(raw.updatedAt),
     },
@@ -334,14 +404,45 @@ const READ_BACK = {
       ]),
     ),
   },
+  weekWork: {
+    read: (path, raw) => weekWorkStore.normalizeCourseWeekWork(idOf(path), raw),
+    fields: {
+      runId: true,
+      uid: true,
+      weekId: true,
+      weekNumber: true,
+      reviewedVersions: (raw, read) => same(read.reviewedVersions, raw.reviewedVersions),
+    },
+  },
+  history: {
+    read: (path, raw) => historyStore.normalizeCourseAudit(idOf(path), raw),
+    fields: {
+      kind: (raw, read) => read.kind === raw.kind && read.kindKnown === true,
+      runId: true,
+      groupId: true,
+      subjectUid: true,
+      actorUid: true,
+      actorName: true,
+      targetLabel: true,
+      detail: true,
+      weekId: true,
+      before: (raw, read) => same(read.before, raw.before),
+      after: (raw, read) => same(read.after, raw.after),
+      emailed: true,
+      at: (raw, read) => asTime(read.at) === asTime(raw.at),
+    },
+  },
 };
 
 const KIND_OF = [
   ["courseGroups/", "group"],
   ["courseAttendance/", "register"],
   ["courseEnrolments/", "place"],
+  ["courseApplications/", "runList"],
   ["courseExerciseResponses/", "answer"],
   ["courseFeedback/", "feedback"],
+  ["courseWeekWork/", "weekWork"],
+  ["courseAudit/", "history"],
 ];
 
 test("every record of the running course is read back whole by the site's reader for its kind, and every field it writes is on that kind's list", () => {
@@ -365,6 +466,205 @@ test("every record of the running course is read back whole by the site's reader
   for (const [kind, { fields }] of Object.entries(READ_BACK)) {
     for (const key of Object.keys(fields)) assert.ok(written.get(kind).has(key), `the ${kind}'s list names ${key}, which no seeded ${kind} writes: take it off the list`);
   }
+  // Nothing outside the kinds above is written for the running course, so nothing escapes both checks.
+  const known = (path) => KIND_OF.some(([prefix]) => path.startsWith(prefix) && path.split("/").length === 2);
+  const others = Object.keys(running).filter((path) => !known(path) && !/^(admissionRounds|intakeSettings|courses|courseRuns)\/[^/]+$/.test(path) && !/^courseRuns\/[^/]+\/weeks\/[^/]+$/.test(path));
+  assert.deepEqual(others, [], "the running course writes a record of a kind this test does not hold");
+});
+
+/*
+ * THE WRITERS, DRIVEN. A database whose references are only addresses, and a
+ * transaction (or batch) that keeps what each write stores, merged as
+ * Firestore merges a `set` with `merge` or an `update`.
+ */
+const fakeDb = { collection: (name) => ({ doc: (id = "(a new id)") => ({ id, path: `${name}/${id}` }) }) };
+const isMap = (value) => value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+const mergeInto = (into, data) => {
+  const out = { ...into };
+  for (const [key, value] of Object.entries(data)) out[key] = isMap(value) && isMap(out[key]) ? mergeInto(out[key], value) : value;
+  return out;
+};
+/** Runs `drive` with a transaction that keeps every write, and answers each address's document as written. */
+function stored(drive) {
+  const docs = new Map();
+  const put = (ref, data, merge) => docs.set(ref.path, merge ? mergeInto(docs.get(ref.path) ?? {}, data) : { ...data });
+  drive({
+    create: (ref, data) => put(ref, data, false),
+    set: (ref, data, options) => put(ref, data, options?.merge === true),
+    update: (ref, data) => put(ref, data, true),
+  });
+  return docs;
+}
+/** A value's shape: a map's keys, each with its own shape; anything else (a time, a server stamp, a list, a word) is one leaf. */
+const shapeOf = (value) => (isMap(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, shapeOf(value[key])])) : "leaf");
+
+/**
+ * Every way a seeded record differs from what its writer stores (`written`): a field the writer stores that the seed
+ * leaves out, a field of another shape, and a field the seed writes that the writer does not store and `later` does
+ * not name. Empty when they agree.
+ */
+function differences(seeded, written, later) {
+  const out = [];
+  if (!written) return ["the writer stores nothing at this address"];
+  for (const key of Object.keys(written)) {
+    if (!Object.hasOwn(seeded, key)) out.push(`the writer stores ${key}, which the seed leaves out`);
+    else if (JSON.stringify(shapeOf(written[key])) !== JSON.stringify(shapeOf(seeded[key]))) out.push(`${key} is not the shape the writer stores`);
+  }
+  for (const key of Object.keys(seeded)) {
+    if (!Object.hasOwn(written, key) && !Object.hasOwn(later, key)) out.push(`the seed writes ${key}, which its writer does not store and no later write is named for`);
+  }
+  return out;
+}
+
+const runRead = courses.normalizeCourseRun(RUNNING.run, running[`courseRuns/${RUNNING.run}`]);
+const groupRead = (groupId) => groupsStore.normalizeCourseGroup(groupId, running[`courseGroups/${groupId}`]);
+const nameOf = (uid) => Object.values(PEOPLE).find((who) => who.uid === uid).displayName;
+const learnerSeats = () => runningUnder("courseEnrolments/").filter(([, raw]) => raw.role === "learner");
+
+/**
+ * Each kind held to its writer: the seeded records of that kind, what the writer stores for each when it is called
+ * with that record's own facts, and the fields other writes add to it later, each with that writer and why it is not
+ * driven.
+ */
+const WRITTEN = {
+  "a learner's seat": {
+    records: learnerSeats,
+    write: (path, raw) => stored((tx) => firstPlacement.writeFirstPlacement(tx, fakeDb.collection("courseEnrolments").doc(idOf(path)), runRead, raw.uid, groupRead(raw.groupId))).get(path),
+    later: {
+      allocatedEmailAt: "Publish's told stamp, written by the publish route after its email",
+      allocatedEmailDelivery: "Publish's told stamp, written by the publish route after its email",
+      toldGroupId: "Publish's told stamp, written by the publish route after its email",
+      attendance: "the figures Finish rebuilds in its transaction, which reads every register of the group",
+      visits: "the one-week swap's visit, written by its transaction, which reads the place, the week's registers and the run's places",
+    },
+  },
+  "a facilitator's seat": {
+    records: () => runningUnder("courseEnrolments/").filter(([, raw]) => raw.role === "facilitator"),
+    write: (path, raw) => {
+      const groupId = Object.values(RUNNING.groups).find((id) => running[`courseGroups/${id}`].facilitatorUids.includes(raw.uid));
+      const groupRef = fakeDb.collection("courseGroups").doc(groupId);
+      const writes = stored((tx) =>
+        facilitatorChange.writeFacilitatorChange(tx, fakeDb, { groupRef, runId: RUNNING.run, courseId: RUNNING.course, current: [], next: [raw.uid], enrolments: new Map(), recorded: new Set() }),
+      );
+      assert.deepEqual(writes.get(groupRef.path)?.facilitatorUids, running[groupRef.path].facilitatorUids, `${groupId}: naming its facilitator stores another list`);
+      return writes.get(path);
+    },
+    later: {},
+  },
+  "a register holding only what people said before the session": {
+    records: () => runningUnder("courseAttendance/").filter(([, raw]) => !raw.pushedAt),
+    write: (path, raw) => {
+      const group = groupRead(raw.groupId);
+      const session = sessions.resolveSessions(runRead, group).find((s) => s.weekNumber === raw.weekNumber && s.occurrence === raw.occurrence);
+      const ref = fakeDb.collection("courseAttendance").doc(idOf(path));
+      return stored((tx) => {
+        for (const [uid, told] of Object.entries(raw.excusedInAdvance ?? {})) {
+          cantMakeIt.writeExcusedInAdvance(tx, { ref, session, data: undefined, state: { kind: "open" } }, { run: runRead, group, uid, told });
+        }
+        for (const [uid, at] of Object.entries(raw.onlineSaid ?? {})) {
+          const saying = joiningOnline.sayingOnlineOn({ group, session, data: undefined, registerId: idOf(path), uid, now: at });
+          assert.ok(saying.ok && saying.write, `${path}: ${uid} could not have said they were joining online when the seed says`);
+          saying.write(tx, ref, RUNNING.run);
+        }
+      }).get(path);
+    },
+    later: { missedEmailed: "the can't-make-it press's own stamp once its email to the facilitators has gone, written inside the press" },
+  },
+  "a row on the run's list": {
+    records: () => runningUnder("courseApplications/"),
+    write: (path, raw) => {
+      const plan = { ok: true, runId: RUNNING.run, read: { run: runRead }, rowRef: fakeDb.collection("courseApplications").doc(idOf(path)), rowExists: false, reopen: false, opensRun: false };
+      const input = { termId: RUNNING.term, intakeId: RUNNING.intake, term: "a term", shortName: "a course", uid: raw.uid, displayName: raw.displayName, actorUid: PEOPLE.lead.uid, actorName: "a lead" };
+      return stored((tx) => handOver.applyHandOver(tx, fakeDb, plan, input)).get(path);
+    },
+    later: {},
+  },
+  "the week record feedback stamps": {
+    records: () => runningUnder("courseWeekWork/"),
+    write: (path, raw) =>
+      stored((tx) => {
+        for (const [itemId, savedAt] of Object.entries(raw.reviewedVersions)) {
+          feedbackAccess.stampReviewed(tx, fakeDb, { runId: raw.runId, uid: raw.uid, weekId: raw.weekId, weekNumber: raw.weekNumber, itemId, read: { savedAt } });
+        }
+      }).get(path),
+    later: {},
+  },
+  "a line of group history a one-week swap writes": {
+    records: () => runningUnder("courseAudit/").filter(([, raw]) => raw.kind === "member-visits"),
+    write: (path, raw) => {
+      // As the swap writes them, from the visitor's place: one line on their own group, one on the group they go to.
+      const place = running[`courseEnrolments/${RUNNING.run}__${raw.subjectUid}`];
+      const visit = place.visits.find((each) => `w0${each.weekNumber}` === raw.weekId);
+      const home = groupRead(place.groupId);
+      const host = groupRead(visit.groupId);
+      const name = nameOf(raw.subjectUid);
+      const shared = { run: { id: RUNNING.run }, actor: { uid: raw.subjectUid, displayName: name }, weekId: `w0${visit.weekNumber}`, reason: null, emailed: home.facilitatorUids.length + host.facilitatorUids.length, subjectUid: raw.subjectUid };
+      const row =
+        raw.groupId === home.id
+          ? groupHistory.groupHistoryRow({ ...shared, kind: "member-visits", group: home, detail: visitWords.visitsDetail(name, host.name, visit.weekNumber, ""), after: { groupId: host.id, group: host.name.trim() } })
+          : groupHistory.groupHistoryRow({ ...shared, kind: "member-visits", group: host, detail: visitWords.visitingDetail(name, host.name, visit.weekNumber, ""), before: { groupId: home.id, group: home.name.trim() } });
+      // Every word of it as the swap would write it, the time apart.
+      const { at: _atWritten, ...words } = row;
+      const { at: _atSeeded, ...seededWords } = raw;
+      assert.ok(same(words, seededWords), `${path} does not say what the swap writes: ${JSON.stringify(words)}`);
+      return row;
+    },
+    later: {},
+  },
+};
+
+test("each kind the seed writes whose writer can be driven is what that writer stores, both ways", () => {
+  for (const [kind, { records, write, later }] of Object.entries(WRITTEN)) {
+    const found = records();
+    assert.ok(found.length > 0, `the running course writes no ${kind}`);
+    const laterSeen = new Set();
+    for (const [path, raw] of found) {
+      assert.deepEqual(differences(raw, write(path, raw), later), [], `${path} (${kind})`);
+      for (const key of Object.keys(later)) if (Object.hasOwn(raw, key)) laterSeen.add(key);
+    }
+    for (const [key, why] of Object.entries(later)) {
+      assert.ok(laterSeen.has(key), `${kind}: a later write of ${key} is named, which no seeded ${kind} carries: take it off`);
+      assert.ok(why.length > 20, `${kind}: ${key} has no reason`);
+    }
+  }
+});
+
+test("a seeded record with a field its writer does not store, or without one it does, fails the comparison with the writer", () => {
+  for (const [kind, { records, write, later }] of Object.entries(WRITTEN)) {
+    const [path, raw] = records()[0];
+    const written = write(path, raw);
+    assert.deepEqual(differences(raw, written, later), [], `${kind}: the record the red cases start from already differs`);
+    assert.notDeepEqual(differences({ ...raw, aMadeUpField: true }, written, later), [], `${kind}: a made-up extra field passes`);
+    const missing = Object.keys(written)[0];
+    const { [missing]: _left, ...without } = raw;
+    assert.notDeepEqual(differences(without, written, later), [], `${kind}: the seed leaving out ${missing} passes`);
+  }
+});
+
+test("Finish's line of group history says what each finished register says, in the site's own words", () => {
+  const finished = runningUnder("courseAttendance/").filter(([, raw]) => raw.pushedAt);
+  const lines = runningUnder("courseAudit/").filter(([, raw]) => raw.kind === "attendance-push");
+  assert.equal(lines.length, finished.length, "a finished register has no line of history, or a line has no register");
+  for (const [path, register] of finished) {
+    const key = `w0${register.weekNumber}`;
+    const found = lines.find(([, raw]) => raw.groupId === register.groupId && raw.weekId === key);
+    assert.ok(found, `${path} has no line of history`);
+    const [, line] = found;
+    assert.equal(line.detail, registerWords.finishedDetail(register.weekNumber, registerCounts.finishCounts(register.records, register.online), []), `${path}: the line does not say what Finish says`);
+    assert.equal(line.targetLabel, `${key} register`);
+    assert.equal(line.actorUid, register.pushedByUid);
+    assert.equal(line.actorName, nameOf(register.pushedByUid));
+    assert.equal(asTime(line.at), asTime(register.pushedAt));
+  }
+});
+
+test("the feedback and the week record it stamps name the same version of Rhys's answer", () => {
+  const [[, piece]] = runningUnder("courseFeedback/");
+  const record = running[`courseWeekWork/${RUNNING.run}__${piece.uid}__${piece.weekId}`];
+  assert.ok(record, "the feedback's week record is not seeded");
+  const answer = running[`courseExerciseResponses/${RUNNING.run}__${piece.uid}__${piece.weekId}__${piece.on.itemId}`];
+  assert.equal(asTime(record.reviewedVersions[piece.on.itemId]), asTime(piece.aboutSavedAt));
+  assert.equal(asTime(piece.aboutSavedAt), asTime(answer.updatedAt), "the feedback is not about the answer as saved");
 });
 
 test("the running term reads as a per-course term, its one intake whole, its course and run, and its weeks with the ready marks", () => {
@@ -386,10 +686,13 @@ test("the running term reads as a per-course term, its one intake whole, its cou
   assert.equal(course.kind, "fellowship");
   const runRaw = running[`courseRuns/${RUNNING.run}`];
   const run = courses.normalizeCourseRun(RUNNING.run, runRaw);
-  for (const key of ["courseId", "courseTitle", "label", "status", "startDate", "groupsGoOutOn", "groupCount", "enrolledCount"]) assert.deepEqual(run[key], runRaw[key], `the run's ${key}`);
+  for (const key of ["courseId", "courseTitle", "label", "status", "startDate", "groupsGoOutOn", "groupCount", "enrolledCount", "applicationCounts"]) assert.deepEqual(run[key], runRaw[key], `the run's ${key}`);
   assert.equal(run.status, "running");
   assert.equal(run.startDate, raw.week1, "the run does not start on the intake's week 1");
   assert.deepEqual(run.weekPlan.map((w) => w.weekNumber), [1, 2, 3]);
+  // The run's counts are what its writers keep: one accepted row a place handed over, and nobody who signed themselves up.
+  assert.equal(run.applicationCounts.accepted, runningUnder("courseApplications/").length);
+  assert.equal(run.enrolledCount, 0);
   const weeks = runningUnder(`courseRuns/${RUNNING.run}/weeks/`);
   assert.equal(weeks.length, 3);
   for (const [path, weekRaw] of weeks) {
@@ -403,10 +706,14 @@ test("the running term reads as a per-course term, its one intake whole, its cou
   }
 });
 
-test("the running course's places are told, Ottilie's runs from the week under way, and Wynn's visit is to B this week", () => {
-  const places = new Map(runningUnder("courseEnrolments/").map(([path, raw]) => [raw.uid, placesStore.normalizeCourseEnrolment(idOf(path), raw)]));
+test("the running course's places are told and on the run's list, Ottilie's runs from the week under way, Wynn visits B this week, and each facilitator's seat is no place", () => {
+  const places = new Map(learnerSeats().map(([path, raw]) => [raw.uid, placesStore.normalizeCourseEnrolment(idOf(path), raw)]));
   assert.equal(places.size, 11);
-  for (const place of places.values()) assert.equal(placesStore.placementIsTold(place), true, `${place.uid} is not told their group`);
+  for (const place of places.values()) {
+    assert.equal(placesStore.placementIsTold(place), true, `${place.uid} is not told their group`);
+    const row = running[`courseApplications/${place.applicationId}`];
+    assert.ok(row && row.uid === place.uid && row.status === "accepted", `${place.uid}'s seat points at no accepted row on the run's list`);
+  }
   assert.equal(places.get(PEOPLE.runOttilie.uid).joinedWeekNumber, RUNNING.currentWeek);
   assert.deepEqual(places.get(PEOPLE.runWynn.uid).visits.map((v) => [v.weekNumber, v.groupId]), [[RUNNING.currentWeek, RUNNING.groups.b]]);
   const groups = runningUnder("courseGroups/").map(([path, raw]) => groupsStore.normalizeCourseGroup(idOf(path), raw));
@@ -414,6 +721,11 @@ test("the running course's places are told, Ottilie's runs from the week under w
     const members = [...places.values()].filter((p) => p.groupId === group.id).length;
     assert.equal(group.memberCount, members, `${group.name}'s count of members is not its places`);
     assert.equal(group.facilitatorUids.some((uid) => places.has(uid)), false, `${group.name}'s facilitator holds a place`);
+    for (const uid of group.facilitatorUids) {
+      const seat = placesStore.normalizeCourseEnrolment(`${RUNNING.run}__${uid}`, running[`courseEnrolments/${RUNNING.run}__${uid}`]);
+      assert.equal(seat.role, "facilitator", `${group.name}'s facilitator has no facilitator's seat`);
+      assert.equal(seat.groupId, null, `${group.name}'s facilitator's seat sits in a group`);
+    }
   }
 });
 

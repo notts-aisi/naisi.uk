@@ -621,6 +621,11 @@ export function runningDates(now = new Date()) {
     applyBy: at(-30, "12:00"),
     resultsBy: addDays(startDate, -12),
     groupsGoOut: addDays(startDate, -6),
+    /** When the four groups were made, and when each was given its facilitator. */
+    groupsMadeAt: at(-20, "10:00"),
+    facilitatorsNamedAt: at(-19, "10:00"),
+    /** When each place was sent, which put the person on the run's list. */
+    handedOverAt: at(-12, "10:00"),
     /** When Publish told everybody placed before the course began. */
     toldAt: at(-6, "18:00"),
     /** When weeks 1 and 2 were marked ready, and week 3 written. */
@@ -639,10 +644,13 @@ export function runningDates(now = new Date()) {
   };
 }
 
-const RUNNING_TITLE = "Running Fellowship";
+const RUNNING_TITLE = RUNNING.title;
 const RUNNING_LABEL = "Running term";
 
-/** Who is in which group, and how their place stands. Facilitators hold no place. */
+/**
+ * Who is in which group, and how their place stands. Facilitators hold no place: each has the seat on the run that
+ * naming them writes (`role: "facilitator"`, in no group), which is not a place.
+ */
 const RUNNING_PLACES = {
   runRhys: { group: "a" },
   runJuno: { group: "a" },
@@ -667,7 +675,7 @@ function runningWeek(weekNumber, ready, at) {
   const text = (words) => [{ type: "p", runs: [{ text: words }] }];
   return {
     weekNumber,
-    title: `Running week ${weekNumber}`,
+    title: RUNNING.weekTitle(weekNumber),
     summary: "",
     guideBlocks: [],
     materials: [],
@@ -745,7 +753,6 @@ function finishedRegister({ group, weekNumber, lines, online = [], excusedOnThei
     ...(Object.keys(onlineSaid).length ? { onlineSaid, onlineEmailed: onlineSaid } : {}),
     facilitatorRecord: { [facilitator]: { state: "there", byUid: facilitator, at: pushedAt, how: "finish" } },
     markedByUid: facilitator,
-    held: true,
     shape: 2,
     sessionAt: startsAt,
     updatedAt: pushedAt,
@@ -836,22 +843,44 @@ export function runningDocuments(now = new Date()) {
     groupsGoOutOn: dates.groupsGoOut,
     weekPlan: [1, 2, 3].map((weekNumber) => ({ kind: "week", weekNumber, weekId: `w0${weekNumber}` })),
     groupCount: Object.keys(RUNNING.groups).length,
-    enrolledCount: Object.keys(RUNNING_PLACES).length,
+    // Every place was sent and handed over to the run's list (accepted), and the run's `enrolledCount` counts only
+    // people who signed themselves up, which nobody here did.
+    applicationCounts: { pending: 0, accepted: Object.keys(RUNNING_PLACES).length, rejected: 0, waitlisted: 0, withdrawn: 0 },
+    enrolledCount: 0,
   });
   for (const weekNumber of [1, 2, 3]) {
     docs[`courseRuns/${RUNNING.run}/weeks/w0${weekNumber}`] = runningWeek(weekNumber, weekNumber < 3, dates.weeksReadyAt);
   }
+  // The groups, as adding a group writes one, then each given its facilitator and its people (the last of those
+  // writes is the group's `updatedAt`); each facilitator's seat on the run, as naming them writes it.
   for (const [group, groupId] of Object.entries(RUNNING.groups)) {
     const session = RUNNING_SESSIONS[group];
+    const places = Object.values(RUNNING_PLACES).filter((place) => place.group === group);
     docs[`courseGroups/${groupId}`] = {
       runId: RUNNING.run,
       courseId: RUNNING.course,
       name: RUNNING_GROUP_NAMES[group],
       facilitatorUids: [uidOf(RUNNING_FACILITATORS[group])],
       capacity: 8,
-      memberCount: Object.values(RUNNING_PLACES).filter((place) => place.group === group).length,
-      archived: false,
+      memberCount: places.length,
       session: { weekday: dates.weekdays[group], startTimeLocal: session.start, durationMinutes: session.minutes, location: session.room, meetingUrl: null, notes: "" },
+      sessionOverrides: {},
+      archived: false,
+      createdAt: dates.groupsMadeAt,
+      updatedAt: places.some((place) => place.late) ? dates.lateJoinerAt : dates.toldAt,
+    };
+    const facilitator = uidOf(RUNNING_FACILITATORS[group]);
+    docs[`courseEnrolments/${RUNNING.run}__${facilitator}`] = {
+      runId: RUNNING.run,
+      courseId: RUNNING.course,
+      uid: facilitator,
+      groupId: null,
+      status: "active",
+      role: "facilitator",
+      applicationId: null,
+      joinedWeekNumber: 1,
+      createdAt: dates.facilitatorsNamedAt,
+      updatedAt: dates.facilitatorsNamedAt,
     };
   }
 
@@ -898,10 +927,23 @@ export function runningDocuments(now = new Date()) {
     sessionAt: dates.session("d", 2).startsAt,
   };
 
-  // The places: placed and told their group; Ottilie placed late, from week 2; Wynn's visit to B this week.
+  // The places: each person on the run's list as the sending of a place hands them over, then placed (the first
+  // placement's seat, pointing at that row) and told their group; Ottilie placed late, from week 2; Wynn's visit to B
+  // this week, with the two lines of group history the one-week swap writes beside it.
   for (const [key, place] of Object.entries(RUNNING_PLACES)) {
     const uid = uidOf(key);
     const toldAt = place.late ? dates.lateJoinerAt : dates.toldAt;
+    const handedOverAt = place.late ? dates.lateJoinerAt : dates.handedOverAt;
+    docs[`courseApplications/${RUNNING.run}__${uid}`] = {
+      runId: RUNNING.run,
+      courseId: RUNNING.course,
+      uid,
+      displayName: PEOPLE[key].displayName,
+      status: "accepted",
+      fromForm: { roundId: RUNNING.term, programmeId: RUNNING.intake },
+      createdAt: handedOverAt,
+      updatedAt: handedOverAt,
+    };
     docs[`courseEnrolments/${RUNNING.run}__${uid}`] = {
       runId: RUNNING.run,
       courseId: RUNNING.course,
@@ -909,8 +951,7 @@ export function runningDocuments(now = new Date()) {
       groupId: RUNNING.groups[place.group],
       status: "active",
       role: "learner",
-      selfEnrolled: false,
-      applicationId: null,
+      applicationId: `${RUNNING.run}__${uid}`,
       joinedWeekNumber: place.late ? RUNNING.currentWeek : 1,
       allocatedEmailAt: toldAt,
       allocatedEmailDelivery: "sent",
@@ -921,6 +962,54 @@ export function runningDocuments(now = new Date()) {
         : {}),
       createdAt: toldAt,
       updatedAt: place.visitsThisWeek ? dates.saidAt : toldAt,
+    };
+    if (place.visitsThisWeek) {
+      const home = { id: RUNNING.groups[place.group], name: RUNNING_GROUP_NAMES[place.group] };
+      const host = { id: RUNNING.groups[place.visitsThisWeek], name: RUNNING_GROUP_NAMES[place.visitsThisWeek] };
+      const name = PEOPLE[key].displayName;
+      const line = (group, detail, side) => ({
+        kind: "member-visits",
+        runId: RUNNING.run,
+        groupId: group.id,
+        subjectUid: uid,
+        actorUid: uid,
+        actorName: name,
+        targetLabel: group.name,
+        detail,
+        weekId: `w0${RUNNING.currentWeek}`,
+        ...side,
+        // Both groups' facilitators were emailed: one each.
+        emailed: 2,
+        at: dates.saidAt,
+      });
+      docs[`courseAudit/${RUNNING.run}__visit__${uid}__home`] = line(home, `${name} visits ${host.name} for week ${RUNNING.currentWeek}.`, { after: { groupId: host.id, group: host.name } });
+      docs[`courseAudit/${RUNNING.run}__visit__${uid}__host`] = line(host, `${name} is at ${host.name} for week ${RUNNING.currentWeek}.`, { before: { groupId: home.id, group: home.name } });
+    }
+  }
+
+  // Each finished register's one line of group history, as Finish writes it: what the register said.
+  const counted = (register) => {
+    const counts = { room: 0, online: 0, absent: 0, excused: 0 };
+    for (const [uid, mark] of Object.entries(register.records)) {
+      if (mark === "present" || mark === "late" || mark === "left-early") counts[register.online[uid] === true ? "online" : "room"] += 1;
+      else if (mark === "absent" || mark === "excused") counts[mark] += 1;
+    }
+    const said = [["room", "in the room"], ["online", "online"], ["absent", "absent"], ["excused", "excused"]].filter(([k]) => counts[k] > 0).map(([k, words]) => `${counts[k]} ${words}`).join(", ");
+    return `Finished week ${register.weekNumber}’s register.${said ? ` ${said[0].toUpperCase()}${said.slice(1)}.` : ""}`;
+  };
+  for (const register of registers) {
+    const key = `w0${register.weekNumber}`;
+    docs[`courseAudit/${RUNNING.run}__finish__${register.groupId}__${key}`] = {
+      kind: "attendance-push",
+      runId: RUNNING.run,
+      groupId: register.groupId,
+      subjectUid: null,
+      actorUid: register.pushedByUid,
+      actorName: Object.values(PEOPLE).find((who) => who.uid === register.pushedByUid).displayName,
+      targetLabel: `${key} register`,
+      detail: counted(register),
+      weekId: key,
+      at: register.pushedAt,
     };
   }
 
@@ -963,6 +1052,14 @@ export function runningDocuments(now = new Date()) {
     emailDelivery: null,
     emailClaimedAt: null,
     sendId: "",
+  };
+  // Saved in the same write as that feedback: on Rhys's week 1 record, the version of the answer it was about.
+  docs[`courseWeekWork/${RUNNING.run}__${uidOf("runRhys")}__w01`] = {
+    runId: RUNNING.run,
+    uid: uidOf("runRhys"),
+    weekId: "w01",
+    weekNumber: 1,
+    reviewedVersions: { [RUNNING.answer(1)]: dates.answersSentAt },
   };
   return docs;
 }

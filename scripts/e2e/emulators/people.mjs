@@ -186,6 +186,10 @@ export const RUNNING = {
   intake: "running-fellowship-rt",
   course: "running-fellowship__brc00001",
   run: "running-fellowship-term__brr00001",
+  /** The course's title, as its pages draw it. */
+  title: "Running Fellowship",
+  /** A week's title, as its page draws it. */
+  weekTitle: (weekNumber) => `Running week ${weekNumber}`,
   /** The week under way. */
   currentWeek: 2,
   groups: {
