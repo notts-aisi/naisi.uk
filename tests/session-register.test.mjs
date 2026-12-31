@@ -1,0 +1,464 @@
+/**
+ * THE REGISTER ON AN INTAKE'S COURSE, AS ITS PAGE DRAWS IT (run with
+ * `npm test`): `src/features/courses/sessionRegister/`.
+ *
+ *  1. The model, pure, over one session's GET: which lines there are and
+ *     what each says (every answer, a visitor, somebody with a place at
+ *     another session this week before and after they went there, somebody
+ *     who said they are joining online, somebody who told us, the person
+ *     running it, held online on and off), the head's counts, the ONE count
+ *     of lines to set, what "Everyone else is here" sets, when Finish is
+ *     offered, Finish's list, the sheet's answers and the note it sends, a
+ *     save applied, the correction's choices, and the head of a reader
+ *     taking the register in a facilitator's place.
+ *  2. The words, exactly.
+ *  3. The guards: the folder reads the register's GET and writes only the
+ *     line route and the push, imports no Firestore and no server module;
+ *     the choice between the two registers is made in one place; the
+ *     combined form's grid is still what every other course draws.
+ *
+ * Every person, group and date here is made up for this file.
+ */
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createLoader } from "./lib/tsLoader.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const SRC = join(ROOT, "src");
+const read = (...parts) => readFileSync(join(SRC, ...parts), "utf8");
+
+const { loadTs } = createLoader({ stubs: new Map() });
+const M = await loadTs("features/courses/sessionRegister/model.ts");
+const W = await loadTs("features/courses/sessionRegister/words.ts");
+
+// ---------------------------------------------------------------------------
+// One session's GET, as the route answers it for one of the group's facilitators
+// ---------------------------------------------------------------------------
+
+const KEY = "w05";
+const SESSION = {
+  weekNumber: 5,
+  occurrence: 1,
+  sessionKey: KEY,
+  weekId: "w05",
+  title: "",
+  dateKey: "2027-05-11",
+  held: true,
+  notes: "",
+  pushedAt: null,
+  facilitatorStarted: true,
+  startsAt: "2027-05-11T17:00:00.000Z",
+  endsAt: "2027-05-11T19:00:00.000Z",
+};
+
+const row = (uid, displayName, extra = {}) => ({ uid, displayName, joinedWeekNumber: 1, ...extra });
+
+function world(over = {}) {
+  return {
+    group: { id: "g1", name: "Group L" },
+    sessions: [SESSION],
+    members: [
+      row("ola", "Ola Brennan"),
+      row("iris", "Iris Vance"),
+      row("tomas", "Tomas Reid"),
+      row("bea", "Bea Kowal"),
+      row("neil", "Neil Achebe"),
+      row("pia", "Pia Laurent"),
+      row("ravi", "Ravi Dunn", { joinedWeekNumber: 5, inGroupWeeks: [{ fromWeek: 5, untilWeek: 6 }], visitingFrom: [{ weekNumber: 5, groupName: "Group M" }] }),
+      row("june", "June Okoro", { inGroupWeeks: [{ fromWeek: 1, untilWeek: 5 }, { fromWeek: 6, untilWeek: null }], awayAt: [{ weekNumber: 5, groupName: "Group K" }] }),
+      row("max", "Max Hale", { inGroupWeeks: [{ fromWeek: 1, untilWeek: 5 }, { fromWeek: 6, untilWeek: null }], awayAt: [{ weekNumber: 5, groupName: "Group K" }] }),
+      row("fern", "Fern Ito"),
+      row("later", "Lee Marsh", { joinedWeekNumber: 6 }),
+    ],
+    notYetTold: false,
+    leavers: [],
+    records: { [KEY]: { iris: "present", bea: "excused", neil: "late" } },
+    online: { [KEY]: { iris: false, neil: false } },
+    onlineSaid: { [KEY]: ["tomas"] },
+    participantNotes: {},
+    canEditPushed: false,
+    ending: { scheduled: true, groupName: "Group L", focus: { sessionKey: KEY, weekNumber: 5, occurrence: 1, line: "", finished: false }, hasNext: true, pushEmails: { [KEY]: { kind: "scheduled" } }, nextEmail: null, reminder: null, task: null },
+    cantMakeIt: [],
+    setBy: {
+      [KEY]: {
+        iris: { name: "Ola Brennan", at: "2027-05-11T17:06:00.000Z", how: "facilitator", yours: true },
+        neil: { name: "Ola Brennan", at: "2027-05-11T17:31:00.000Z", how: "facilitator", yours: true },
+        bea: { name: "Bea Kowal", at: "2027-05-09T10:00:00.000Z", how: "self", yours: false },
+      },
+    },
+    covers: {},
+    facilitators: [
+      { uid: "ola", name: "Ola Brennan", you: true },
+      { uid: "fern", name: "Fern Ito", you: false },
+    ],
+    caller: {
+      standing: "facilitator",
+      facilitates: true,
+      readsNotes: true,
+      readsFacilitatorRecord: false,
+      corrects: false,
+      marksExcused: false,
+      sessions: { [KEY]: { writes: true, checksIn: true, readsCheckInTotals: false, reports: true, holdsCover: false } },
+    },
+    corrections: {},
+    requests: {},
+    excuseRequests: {},
+    excusalStands: {},
+    shape: { [KEY]: 2 },
+    lateBy: { [KEY]: { neil: 30 } },
+    lineNotes: { [KEY]: { iris: { text: "Came straight from a lab", at: "2027-05-11T17:07:00.000Z" } } },
+    noteReaders: { [KEY]: { leads: ["Hana"], given: null } },
+    heldOnlineForAll: {},
+    elsewhere: { [KEY]: { june: { groupName: "Group K", dateKey: "2027-05-13", went: false }, max: { groupName: "Group K", dateKey: "2027-05-10", went: true } } },
+    running: { [KEY]: ["ola"] },
+    ...over,
+  };
+}
+
+const viewOf = (data, viewer = "ola") => M.registerView(data, M.sessionShown(data, null), viewer);
+const lineOf = (view, uid) => view.lines.find((line) => line.uid === uid);
+
+describe("1. the model", () => {
+  test("every line due, and the two away, in the rows' order; nobody who joins later", () => {
+    const view = viewOf(world());
+    assert.deepEqual(
+      view.lines.map((line) => [line.uid, line.kind, line.answer, line.counted]),
+      [
+        ["ola", "running", "here", "running"],
+        ["iris", "due", "here", null],
+        ["tomas", "due", "online", "said-online"],
+        ["bea", "due", "told-us", null],
+        ["neil", "due", "late", null],
+        ["pia", "due", null, null],
+        ["ravi", "due", null, null],
+        ["june", "away", null, null],
+        ["max", "went", null, null],
+        ["fern", "due", null, null],
+      ],
+    );
+    assert.equal(view.held, false);
+    assert.equal(view.finished, false);
+    assert.equal(view.writes, true);
+  });
+
+  test("what each line says under the name", () => {
+    const view = viewOf(world());
+    const sub = (uid) => lineOf(view, uid).sub;
+    assert.deepEqual(sub("ola"), ["Counted as here"]);
+    assert.deepEqual(sub("tomas"), ["Said so beforehand"]);
+    assert.deepEqual(sub("bea"), ["Told us Sun 9 May"]);
+    assert.deepEqual(sub("neil"), ["About 30 minutes late"]);
+    assert.deepEqual(sub("ravi"), ["Swapping in from Group M"]);
+    assert.deepEqual(sub("june"), ["Has a place at Group K on Thu"]);
+    assert.deepEqual(sub("max"), ["Went to Group K instead"]);
+    assert.deepEqual(sub("pia"), []);
+    assert.equal(lineOf(view, "neil").lateBy, 30);
+    assert.equal(lineOf(view, "iris").seen, "2027-05-11T17:06:00.000Z");
+    assert.equal(lineOf(view, "pia").seen, null);
+  });
+
+  test("the note box: a reader of the session's notes, never on their own line; no box for a reader of none", () => {
+    const view = viewOf(world());
+    assert.equal(lineOf(view, "iris").noteBox, true);
+    assert.equal(lineOf(view, "iris").note, "Came straight from a lab");
+    assert.equal(lineOf(view, "ola").noteBox, false, "the reader's own line");
+    const { lineNotes, noteReaders, ...none } = world();
+    void lineNotes;
+    void noteReaders;
+    const unread = viewOf(none);
+    assert.ok(unread.lines.every((line) => line.noteBox === false && line.note === ""));
+    assert.equal(unread.noteReaders, null);
+  });
+
+  test("held online for everybody: a line recorded online reads as Here; off, as Joined online", () => {
+    const data = world({ records: { [KEY]: { iris: "present" } }, online: { [KEY]: { iris: true } } });
+    assert.equal(lineOf(viewOf(data), "iris").answer, "online");
+    const held = { ...data, heldOnlineForAll: { [KEY]: { at: null } } };
+    const view = viewOf(held);
+    assert.equal(view.held, true);
+    assert.equal(lineOf(view, "iris").answer, "here");
+  });
+
+  test("the head's counts; the one count of lines to set leaves the two away out", () => {
+    const view = viewOf(world());
+    assert.deepEqual(M.registerCounts(view.lines), { due: 8, here: 3, online: 1, notHere: 1, toSet: 3 });
+    assert.deepEqual(M.linesToSet(view.lines).map((line) => line.uid), ["pia", "ravi", "fern"]);
+  });
+
+  test("Everyone else is here counts the lines the press sets: never one of the group's own facilitators recorded not there", () => {
+    // The session is given to somebody to run, and the give recorded the
+    // group's own facilitator (who holds a place) as not there: the GET's
+    // `running` has the person given it only, and not that facilitator.
+    const data = world({
+      covers: { [KEY]: { kind: "given", by: { uid: "gus", name: "Gus Abara" }, at: "2027-05-10T09:00:00.000Z", covering: [], givenBy: null, until: null, live: true, yours: false } },
+      running: { [KEY]: [] },
+      members: world().members.filter((member) => member.uid !== "ola"),
+      facilitators: [{ uid: "fern", name: "Fern Ito", you: false }],
+    });
+    const view = viewOf(data, "gus");
+    assert.equal(M.linesToSet(view.lines).length, 3, "pia, ravi and fern are still to set");
+    assert.deepEqual(M.linesEveryoneElseSets(view.lines, data, KEY).map((line) => line.uid), ["pia", "ravi"], "the press sets two, and the button says two");
+    assert.equal(W.setsTheRestWords(M.linesEveryoneElseSets(view.lines, data, KEY).length), "Sets the 2 left");
+  });
+
+  test("Finish is offered once every line due is set, on a stored register, and not once it is finished", () => {
+    const all = world({ records: { [KEY]: { iris: "present", bea: "excused", neil: "late", pia: "absent", ravi: "present", fern: "absent" } } });
+    assert.equal(M.registerCounts(viewOf(all).lines).toSet, 0);
+    assert.equal(M.finishReady(viewOf(all), all), true);
+    assert.equal(M.finishReady(viewOf(world()), world()), false, "lines to set");
+    const done = { ...all, sessions: [{ ...SESSION, pushedAt: "2027-05-11T19:10:00.000Z" }] };
+    assert.equal(M.finishReady(viewOf(done), done), false, "finished");
+    // Every line counts as set with nothing stored: the push would refuse it, so it is not offered.
+    const bare = world({
+      members: [row("ola", "Ola Brennan")],
+      records: {},
+      online: {},
+      onlineSaid: {},
+      setBy: {},
+      elsewhere: {},
+    });
+    assert.equal(M.registerCounts(viewOf(bare).lines).toSet, 0);
+    assert.equal(M.registerStored(bare, KEY), false);
+    assert.equal(M.finishReady(viewOf(bare), bare), false);
+    assert.equal(M.registerStored(world(), KEY), true);
+  });
+
+  test("Finish's list: here with who was late and how late, online, and not here with who told us when", () => {
+    const summary = M.finishSummary(viewOf(world()), world());
+    assert.deepEqual(summary, {
+      here: 3,
+      late: [{ name: "Neil Achebe", lateBy: 30 }],
+      online: ["Tomas Reid"],
+      notHere: [{ name: "Bea Kowal", toldUs: "2027-05-09T10:00:00.000Z" }],
+    });
+    assert.equal(W.lateSummaryWords(summary.late), "1 late: Neil Achebe, about 30 minutes");
+    assert.equal(W.notHereNameWords("Bea Kowal", summary.notHere[0].toldUs), "Bea Kowal, who told us Sun 9 May");
+    assert.equal(W.notHereNameWords("Pia Laurent", null), "Pia Laurent");
+  });
+
+  test("the session shown: the address's, else the foot's, else the last", () => {
+    const two = world({ sessions: [{ ...SESSION, sessionKey: "w04", weekNumber: 4 }, SESSION] });
+    assert.equal(M.sessionShown(two, "w04").sessionKey, "w04");
+    assert.equal(M.sessionShown(two, "w09").sessionKey, KEY);
+    assert.equal(M.sessionShown({ ...two, ending: { ...two.ending, focus: null } }, null).sessionKey, KEY);
+    assert.equal(M.weekOfSessionKey("w03-2"), 3);
+    assert.equal(M.weekOfSessionKey("week"), null);
+    assert.equal(M.isLineRegister(world(), KEY), true);
+    assert.equal(M.isLineRegister({ shape: {} }, KEY), false, "taken the older way");
+  });
+
+  test("the sheet's answers carry how late, and the line's answer is ticked again", () => {
+    assert.deepEqual(M.answerOfSheet("late-60"), { answer: "late", lateBy: 60 });
+    assert.deepEqual(M.answerOfSheet("told-us"), { answer: "told-us", lateBy: null });
+    assert.equal(M.sheetValueOf({ answer: "late", lateBy: 30 }), "late-30");
+    assert.equal(M.sheetValueOf({ answer: null, lateBy: null }), null);
+    for (const value of ["here", "late-15", "late-30", "late-60", "left-early", "online", "told-us", "no-word"]) {
+      assert.equal(M.sheetValueOf(M.answerOfSheet(value)), value);
+    }
+  });
+
+  test("a note is sent only from a note box, only when it changed, and empty words take it away", () => {
+    const box = { noteBox: true, note: "Came straight from a lab" };
+    assert.equal(M.noteToSend(box, "  Came straight from a lab "), undefined, "unchanged");
+    assert.equal(M.noteToSend(box, "Left at the break"), "Left at the break");
+    assert.equal(M.noteToSend(box, "   "), "");
+    assert.equal(M.noteToSend({ noteBox: true, note: "" }, ""), undefined);
+    assert.equal(M.noteToSend({ noteBox: false, note: "" }, "anything"), undefined, "no box, no note key at all");
+  });
+
+  test("a save applied as the route answered it: the answer stored, its stamp, its note; a clear takes all four away", () => {
+    const data = world();
+    const late = M.withLineSaved(data, KEY, { uid: "pia", answer: "late", lateBy: 15, seen: "2027-05-11T17:40:00.000Z" }, { text: "Bus", at: "2027-05-11T17:40:00.000Z" }, "facilitator");
+    assert.equal(late.records[KEY].pia, "late");
+    assert.equal(late.online[KEY].pia, false);
+    assert.equal(late.lateBy[KEY].pia, 15);
+    assert.equal(late.setBy[KEY].pia.at, "2027-05-11T17:40:00.000Z");
+    assert.equal(late.lineNotes[KEY].pia.text, "Bus");
+    assert.equal(lineOf(viewOf(late), "pia").answer, "late");
+    const cleared = M.withLineSaved(late, KEY, { uid: "pia", answer: null, lateBy: null, seen: null }, null, "facilitator");
+    assert.equal(cleared.records[KEY].pia, undefined);
+    assert.equal(cleared.lateBy[KEY].pia, undefined);
+    assert.equal(cleared.setBy[KEY].pia, undefined);
+    assert.equal(cleared.lineNotes[KEY].pia.text, "Bus", "a clear sends no note, so the note stays");
+    assert.equal(data.records[KEY].pia, undefined, "the GET's answer itself is untouched");
+  });
+
+  test("after Finish, a line can be put to every other answer once, in the register's words", () => {
+    const now = M.correctionChoices({ answer: "late", lateBy: 30 }, false);
+    assert.equal(now.says, "Late, about 30 minutes");
+    assert.deepEqual(
+      now.choices.map((choice) => [choice.words, choice.status, choice.online, choice.lateBy ?? null]),
+      [
+        ["Here", "present", false, null],
+        ["Late, about 15 minutes", "late", false, 15],
+        ["Late, an hour or more", "late", false, 60],
+        ["Left early", "left-early", false, null],
+        ["Joined online", "present", true, null],
+        ["Not here: told us beforehand", "excused", false, null],
+        ["Not here: no word", "absent", false, null],
+      ],
+    );
+    // Held online for everybody: Joined online stores what Here does, so it is offered once.
+    const held = M.correctionChoices({ answer: "no-word", lateBy: null }, true);
+    assert.deepEqual(held.choices.map((choice) => choice.words).slice(0, 5), ["Here", "Late, about 15 minutes", "Late, about 30 minutes", "Late, an hour or more", "Left early"]);
+    assert.equal(held.choices.some((choice) => choice.words === "Joined online"), false);
+    assert.equal(M.correctionChoices({ answer: null, lateBy: null }, false).says, "Not set");
+  });
+
+  test("the head of a reader taking the register in a facilitator's place, from the GET's cover and stamps", () => {
+    const admin = { ...world().caller, standing: "admin", facilitates: false };
+    assert.equal(M.takingHead(world(), SESSION, false), null, "one of the group's facilitators");
+    const untaken = world({ caller: admin, setBy: {} });
+    assert.deepEqual(M.takingHead(untaken, { ...SESSION, facilitatorStarted: false }, false), ["You’re taking this register in Ola Brennan and Fern Ito’s place."]);
+    const covered = world({
+      caller: admin,
+      covers: { [KEY]: { kind: "self", by: { uid: "zed", name: "Zed Admin" }, at: "2027-05-11T17:20:00.000Z", covering: [{ uid: "ola", name: "Ola Brennan", you: false }], givenBy: null, until: null, live: true, yours: true } },
+    });
+    assert.deepEqual(M.takingHead(covered, SESSION, false), [
+      "You’re taking this register in Ola Brennan’s place.",
+      "The 2 lines Ola set are kept. The register will say who finished it.",
+    ]);
+    const helping = world({ caller: admin, setBy: { [KEY]: { iris: world().setBy[KEY].iris } } });
+    assert.deepEqual(M.takingHead(helping, SESSION, false), ["The 1 line Ola set is kept. The register will say who finished it."]);
+    assert.equal(M.takingHead(covered, SESSION, true), null, "finished");
+  });
+});
+
+describe("2. the words", () => {
+  test("who reads notes, with and without somebody covering the session", () => {
+    assert.equal(W.noteReadersWords({ leads: ["Hana"], given: null }), "Hana, this group’s facilitators and the admins read notes.");
+    assert.equal(W.noteReadersWords({ leads: ["Hana"], given: "Gus" }), "Hana, this group’s facilitators, Gus (covering this session) and the admins read notes.");
+    assert.equal(W.noteReadersWords({ leads: ["Hana", "Ines"], given: null }), "Hana and Ines, this group’s facilitators and the admins read notes.");
+    assert.equal(W.noteReadersWords({ leads: [], given: null }), "This group’s facilitators and the admins read notes.");
+  });
+
+  test("the head, the foot and Finish", () => {
+    assert.deepEqual(W.countWords({ due: 8, here: 4, online: 1, notHere: 1, toSet: 2 }), ["8 due", "4 here", "1 online", "1 not here", "2 to set"]);
+    assert.deepEqual(W.countWords({ due: 3, here: 3, online: 0, notHere: 0, toSet: 0 }), ["3 due", "3 here", "0 online", "0 not here"]);
+    assert.equal(W.linesLeftWords(1), "1 line to set");
+    assert.equal(W.linesLeftWords(4), "4 lines to set");
+    assert.equal(W.savedAtWords("2027-05-11T17:12:00.000Z"), "Saved at 6:12pm");
+    assert.equal(W.savedAtWords(""), "");
+    assert.equal(W.lateLineWords(60), "An hour or more late");
+    assert.equal(W.placeElsewhereLineWords("Group K", ""), "Has a place at Group K this week");
+    assert.equal(W.FINISH_AND_REPORT, "Finish and go to your report");
+    assert.equal(W.CLEAR_THIS_LINE, "Clear this line");
+    assert.equal(W.LOCKS_LINE, "The register locks. To change a line after that, ask from the line itself.");
+    assert.equal(W.OWN_LINE_ONLY, "Each person can see their own line, and nobody else’s.");
+    assert.equal(W.NOBODY_IS_EMAILED, "Nobody is emailed.");
+  });
+
+  test("no dash of either kind, and none of the words the house does not use", () => {
+    for (const file of ["words.ts", "model.ts", "SessionRegister.tsx", "CorrectionSheet.tsx", "api.ts"]) {
+      const code = read("features", "courses", "sessionRegister", file);
+      assert.doesNotMatch(code, /[–—]/, `${file} has a dash`);
+      assert.doesNotMatch(stripSource(code, { keepStrings: true }), /\b(collate|grade|score|dropped out)\b/i, file);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Guards
+// ---------------------------------------------------------------------------
+
+function filesIn(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) out.push(...filesIn(path));
+    else if (/\.tsx?$/.test(path)) out.push(path);
+  }
+  return out;
+}
+const inSrc = (path) => relative(SRC, path).split(sep).join("/");
+
+describe("3. guards", () => {
+  const FOLDER = join(SRC, "features", "courses", "sessionRegister");
+  const files = filesIn(FOLDER).map((path) => ({ file: inSrc(path), code: readFileSync(path, "utf8") }));
+
+  test("the folder imports no Firestore and nothing server-only", () => {
+    for (const { file, code } of files) {
+      assert.doesNotMatch(code, /from\s+["'](?:firebase|firebase-admin)[^"']*["']/, `${file} imports Firestore`);
+      assert.doesNotMatch(code, /["']server-only["']|@\/lib\/firebase\/(?:admin|client)/, `${file} reaches a server module or a Firestore client`);
+      for (const [, specifier] of code.matchAll(/^import\s+(?!type\b)[^;]*?from\s+["']([^"']+)["']/gm)) {
+        assert.ok(!specifier.startsWith("@/app/api/"), `${file} imports a route's code (${specifier}); only its types may come from there`);
+      }
+    }
+  });
+
+  test("it reads the register's GET and writes only the line route and the push, all from one file", () => {
+    const calling = files.filter(({ code }) => /\bfetch\(/.test(code)).map(({ file }) => file);
+    assert.deepEqual(calling, ["features/courses/sessionRegister/api.ts"]);
+    const api = read("features", "courses", "sessionRegister", "api.ts");
+    const addresses = [...api.matchAll(/`\$\{base\(groupId\)\}([^`$]*)/g)].map((m) => m[1]).sort();
+    assert.deepEqual(addresses, ["", "/line", "/line", "/line", "/push"]);
+    assert.match(api, /const base = \(groupId: string\) => `\/api\/courses\/groups\/\$\{encodeURIComponent\(groupId\)\}\/attendance`;/);
+    assert.equal((api.match(/\bfetch\(/g) ?? []).length, 1);
+    for (const { file, code } of files) {
+      if (file !== "features/courses/sessionRegister/api.ts") assert.doesNotMatch(stripSource(code, { keepStrings: true }), /["'`]\/api\//, `${file} names an address of its own`);
+    }
+  });
+
+  test("the choice between the two registers is made in one place, and both pages reach it through the one body", () => {
+    const all = filesIn(SRC).map((path) => ({ file: inSrc(path), code: stripSource(readFileSync(path, "utf8"), { keepStrings: false }) }));
+    const asking = all.filter(({ code }) => /\bregisterKindOf\(/.test(code)).map(({ file }) => file).sort();
+    assert.deepEqual(asking, ["features/courses/register/RegisterPageBody.tsx", "lib/courses/registerLine/choose.ts"]);
+    const drawing = all.filter(({ code }) => /<SessionRegister\b/.test(code)).map(({ file }) => file);
+    assert.deepEqual(drawing, ["features/courses/register/RegisterPageBody.tsx"]);
+    const grids = all.filter(({ code }) => /<AttendanceGrid\b/.test(code)).map(({ file }) => file).sort();
+    assert.deepEqual(grids, ["features/courses/register/RegisterPageBody.tsx"], "the grid is drawn only by the one body, which chose it");
+    for (const page of ["app/(app)/learn/[runId]/group/[groupId]/register/page.tsx", "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/register/page.tsx"]) {
+      const code = stripSource(read(...page.split("/")), { keepStrings: false });
+      assert.match(code, /return RegisterPageBody\(\{/, `${page} no longer draws the one body`);
+      assert.doesNotMatch(code, /AttendanceGrid|SessionRegister|registerKindOf|runNamedByIntake|intakeNamingRun/, `${page} chooses a register of its own`);
+    }
+    const body = stripSource(read("features", "courses", "register", "RegisterPageBody.tsx"), { keepStrings: true });
+    assert.match(body, /\{kind === "line" \? \(\s*<SessionRegister/);
+    assert.match(body, /olderWay=\{grid\}/);
+  });
+
+  test("the chooser: an intake's course draws the new register; any other, and a failed read, the grid", async () => {
+    const said = [];
+    const { loadTs: load } = createLoader({
+      stubs: new Map([
+        ["server-only", "export {};"],
+        [
+          "@/lib/applications/intakes/placing/intakeRun",
+          `export async function runNamedByIntake(db, runId) { if (runId === "broken") throw new Error("down"); return runId === "intake-run"; }`,
+        ],
+      ]),
+    });
+    const { registerKindOf } = await load("lib/courses/registerLine/choose.ts");
+    const error = console.error;
+    console.error = (...args) => said.push(args.join(" "));
+    try {
+      assert.equal(await registerKindOf({}, "intake-run"), "line");
+      assert.equal(await registerKindOf({}, "combined-run"), "grid");
+      assert.equal(await registerKindOf({}, "broken"), "grid");
+    } finally {
+      console.error = error;
+    }
+    assert.equal(said.length, 1);
+    assert.ok(said[0].length < 200);
+  });
+
+  test("the sheet saves as it is chosen: no Save button anywhere in the folder, and the note box carries the quiet line", () => {
+    const component = read("features", "courses", "sessionRegister", "SessionRegister.tsx");
+    assert.doesNotMatch(stripSource(component, { keepStrings: true }), /["'>]\s*Save\s*["'<]/);
+    assert.match(component, /<MayReadLine \/>/);
+    assert.match(component, /foot=\{W\.CHOOSING_SAVES_IT\}/);
+    assert.match(component, /useHydrated\(\)/);
+  });
+
+  test("its stylesheet ends with its phone block, and every control is 44px or taller", () => {
+    const css = read("features", "courses", "sessionRegister", "SessionRegister.module.css");
+    assert.match(css, /@media \(max-width: 48rem\)/);
+    assert.match(css, /\.answer \{[^}]*min-height: 2\.75rem;/);
+    assert.match(css, /\.barButton \{[^}]*min-height: 3rem;/);
+    assert.match(css.trim(), /\}\s*\}$/, "the file ends inside a media block");
+  });
+});
