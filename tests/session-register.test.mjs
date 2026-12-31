@@ -645,7 +645,7 @@ describe("7. the page under a thumb", () => {
     }
   });
 
-  test("a refusal and a sentence have their own place in the foot, under the lines, which never move under a finger", () => {
+  test("a refusal and a sentence have their own place under the lines, which never move under a finger, outside the foot that sticks", () => {
     const code = component();
     const lines = code.indexOf("<ul className={styles.lines}>");
     assert.ok(lines > 0);
@@ -653,8 +653,13 @@ describe("7. the page under a thumb", () => {
       assert.equal(code.indexOf(slot), code.lastIndexOf(slot), `${slot} is drawn in one place`);
       assert.ok(code.indexOf(slot) > lines, `${slot} sits under the lines`);
     }
+    // CHANGED ON PURPOSE: in the flow under the lines, outside the foot that sticks on a phone.
+    const said = code.indexOf("<div className={styles.footSaid}>");
     const foot = code.indexOf("<div className={styles.foot}>");
-    assert.ok(foot > lines && foot < code.indexOf("className={styles.problem}"), "inside the foot");
+    assert.ok(said > lines && said < code.indexOf("className={styles.problem}"), "in the block under the lines");
+    assert.ok(foot > code.indexOf("className={styles.said}"), "and before the foot, never inside it");
+    assert.doesNotMatch(code.slice(foot, code.indexOf("{props.handOut}")), /styles\.problem|styles\.said|styles\.resend/, "the sticky foot holds the bar alone");
+    assert.doesNotMatch(css(), /\.footSaid \{[^}]*position: sticky/, "never sticky itself");
   });
 
   test("the foot is the card's last child, sticky on a phone, so its bar overlaps no line above it", () => {
@@ -812,8 +817,8 @@ describe("9. an admin's Resend, and no instruction a reader cannot follow", () =
     assert.match(code, /const answered = await resendWeekEmail\(groupId, session\);/);
     assert.match(code, /if \(answered\.body\.sent > 0 \|\| answered\.body\.forced\) setResentFor\(view\.key\);/, "once it has sent, never offered again");
     assert.match(code, /if \(admin && emailCount > 0 && !pushed\.alreadyPushed && !pushed\.scheduled && pushed\.reason === null && pushed\.sent < emailCount\) \{\s*setFailedHere\(\{ key: view\.key, emails: emailCount \}\);/);
-    const foot = code.indexOf("<div className={styles.foot}>");
-    assert.ok(code.indexOf("<div className={styles.resend}>") > foot, "in the foot");
+    const foot = code.indexOf("<div className={styles.footSaid}>");
+    assert.ok(code.indexOf("<div className={styles.resend}>") > foot, "under the lines, with the sentence about it");
     const real = globalThis.fetch;
     const calls = [];
     globalThis.fetch = async (url, init) => {

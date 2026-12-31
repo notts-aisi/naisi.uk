@@ -472,9 +472,10 @@ export default function SessionRegister(props: SessionRegisterProps) {
           </p>
         )}
 
-        {/* The foot, last in the card: a refusal or a sentence has its own place here, under the lines, so no line moves under a finger. */}
-        {(problem || said || offer || (!view.finished && writes)) && (
-          <div className={styles.foot}>
+        {/* Under the lines: a refusal or a sentence has its own place here, in the flow, so no line moves under a finger;
+            and outside the foot that sticks on a phone, so a refusal never grows it over the lines under a thumb. */}
+        {(problem || said || offer) && (
+          <div className={styles.footSaid}>
             {problem && (
               <p className={styles.problem} role="alert">
                 {problem}
@@ -501,7 +502,12 @@ export default function SessionRegister(props: SessionRegisterProps) {
                 </Button>
               </div>
             )}
-            {!view.finished && writes && (
+          </div>
+        )}
+
+        {/* The foot, last in the card: the bar alone, sticky on a phone. */}
+        {!view.finished && writes && (
+          <div className={styles.foot}>
             <div className={styles.bar}>
               {(sets > 0 || (!stored && counts.due > 0 && counts.toSet === 0)) && (
                 <button
@@ -530,7 +536,6 @@ export default function SessionRegister(props: SessionRegisterProps) {
                 {counts.toSet > 0 && <span className={styles.barSub}>{W.linesLeftWords(counts.toSet)}</span>}
               </button>
             </div>
-            )}
           </div>
         )}
       </div>

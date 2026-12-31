@@ -102,11 +102,20 @@
   flex: none;
 }
 
-/* The foot, last in the card: a refusal or a sentence, then the bar. Under the lines, so a line never moves under a finger. */
-.foot {
+/* Under the lines and in the flow: a refusal or a sentence, so a line never
+   moves under a finger. Never sticky: it sits outside the foot below it, so a
+   refusal never grows the foot over the lines under a thumb. */
+.footSaid {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+/* The foot, last in the card: the bar alone. */
+.foot {
+  display: flex;
+  flex-direction: column;
 }
 
 .problem,
@@ -394,9 +403,10 @@
     display: none;
   }
 
-  /* The foot stays in reach, above the phone's bottom bar. It is the card's
-     last child, so its negative margin meets the card's own padding and
-     overlaps nothing above it. */
+  /* The foot (the bar alone) stays in reach, above the phone's bottom bar. It
+     is the card's last child, so its negative margin meets the card's own
+     padding and overlaps nothing above it; its height never changes with
+     what the page says, which sits above it in the flow. */
   .foot {
     position: sticky;
     bottom: var(--app-bottom-inset, 0px);
