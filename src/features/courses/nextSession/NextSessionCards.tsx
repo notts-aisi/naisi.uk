@@ -376,9 +376,11 @@ export default function NextSessionCards({
       {change?.approved ? <MoveRequestApproved key={change.approved.requestId} approved={change.approved} className={wrapClass} /> : null}
     </>
   );
-  // After an absence the server's card for it comes first, with the week's sessions left; next week's card under it.
+  // After an absence the server's card for it comes first, with the week's
+  // sessions left; next week's card under it, or nothing under it in the
+  // course's last week, when no session of their own is left.
   const absence =
-    choices?.afterAbsence && facts && facts.weekNumber > choices.weekNumber ? (
+    choices?.afterAbsence && (!facts || facts.weekNumber > choices.weekNumber) ? (
       <AbsenceCard runId={runId} view={choices} certificateNeeds={ruleSentence} locked={locked} />
     ) : null;
   const ownCard =

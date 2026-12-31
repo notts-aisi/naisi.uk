@@ -426,3 +426,20 @@ describe("7. a week held online carries no room, wherever a session of it is dra
     assert.doesNotMatch(page.text, ROOM, page.text);
   });
 });
+
+describe("8. the card after an absence, in the course's last week too", () => {
+  test("missed Tuesday's session of the last week: the card is drawn on Home and on the course page, with Thursdays still to come", async () => {
+    finished(TUESDAYS, 2, { mo: "absent" }, new Date("2027-02-16T20:40:00Z"));
+    // Wed 17 Feb: no session of Mo's own group is left; Thursdays' is tomorrow.
+    at("2027-02-17T12:00:00Z");
+    const card = await homeCard("mo");
+    assert.equal(card.data.group.calendar.nextSession, null, "no session of their own is left");
+    assert.deepEqual(card.answers.fourChoices.afterAbsence, { words: "You missed Tuesday’s session." });
+    for (const drawn of [card, await courseHome("mo")]) {
+      assert.match(drawn.text, /You missed Tuesday’s session/);
+      assert.match(drawn.text, /You can still come this week/);
+      assert.match(drawn.text, /Spring Thursdays/);
+      assert.doesNotMatch(drawn.text, /Next week/, "no card of their own is under it");
+    }
+  });
+});
