@@ -75,7 +75,13 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  * (the decider's informed choice: it may reach the person twice).
  *
  * Two presses at once, two tabs, and a retry after a lost answer send ONE
- * email: only one transaction can take the claim.
+ * email: only one transaction can take the claim. A second copy can reach the
+ * person in three rare ways, each after a send whose outcome nobody saw: a
+ * press after a send nobody can vouch for (its mail call threw: the page says
+ * so); a press after ten minutes when a request died after the provider
+ * accepted the message and before the went-stamp; and a press after ten
+ * minutes when both attempts to settle a send failed, after a good send or
+ * after one that threw.
  */
 
 export type DecideInput = { decision: FacilitatorDecision; note: string };

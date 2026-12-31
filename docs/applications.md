@@ -4244,7 +4244,9 @@ yet" with none. Then "Their answers", the questions as they read when it was sen
 to decide" with Next, walking the undecided by when they were sent. No address is shown. The intake's Facilitators
 view lists every sent application ("Applications to facilitate") with a way to read it, for its admin and lead.
 
-**Deciding one** is an admin's or the intake's lead's (a reviewer's press is "Not found"):
+**Deciding one** is an admin's or a lead's of the intake, its lead or a co-lead who stands, each through the one
+access these routes build (`intakeAccessOf`, `src/lib/courses/facilitating/intakeAccess.ts`); a reviewer's press is
+"Not found":
 `POST …/facilitators/applications/<uid>/decide` with `{ decision: "facilitator" | "no", note }`, view-as refused
 first. The panel's choices are one list (`DECISION_CHOICES` in `decideWords.ts`). Refused, writing nothing: a course
 taken off its term or a term that takes no writes (the house's sentences); then, in one transaction, who may again,
@@ -4256,19 +4258,35 @@ on the panel, `POST …/facilitators/applications/test`, recorded at
 `intakeSettings.emailTests["facilitator-application-yes"]` and `["facilitator-application-no"]`). The transaction
 writes `decision`, `byUid`, `decidedAt` and `message` (the note to the person for No, at
 most 1,000 characters; "" for Facilitator), and for Facilitator the person's standing (`writeStandingIn`, `how:
-"application"`). After the commit the person is emailed once, transactional: "You're facilitating {course}" with a
-button to their Home, or "Your application to facilitate {course}" with the note as a paragraph. `toldAt` is written
-when it went. The decider's account going clears `byUid` and keeps the decision.
+"application"`). After the commit the one email to the person goes, transactional, under the claim below: "You're
+facilitating {course}" with a button to their Home, or "Your application to facilitate {course}" with the note as a
+paragraph. `toldAt` is written when it went. The decider's account going clears `byUid` and keeps the decision.
 
 **An email that did not go** is said from the record on every later read, to every reader of the page: under
-"Decided: …", "The email to {first} didn’t go.", and "Email didn’t go" on its row of the list. An admin or the intake's
-lead (never a reviewer) is offered "Send the email again" there (`POST …/facilitators/applications/<uid>/resend`, no
-body, view-as refused first, the same gate and refusals as the decision, the account read inside its transaction): THE
-SAME email for the decision on the record, with the note on the record, to the account's address as that transaction
-read it. Both sends go under one claim on the record, `sending: { byUid, since }`, taken inside a transaction before
-anything is sent (the decision takes it in its own write) and cleared when the email went or did not, so two presses,
-two tabs and a retry after a lost answer send one email. While a claim stands the page says "That email is being sent
-now." and offers no press; one older than ten minutes was left by a send that never finished and is taken again.
+"Decided: …", "The email to {first} didn’t go.", and "Email didn’t go" on its row of the list. An admin or a lead of
+the intake (never a reviewer) is offered "Send the email again" there (`POST …/facilitators/applications/<uid>/resend`,
+no body, view-as refused first, the same gate and refusals as the decision, the account read inside its transaction):
+THE SAME email for the decision on the record, with the note on the record, to the account's address as that
+transaction read it. For a No it is refused, "{Name} is already a facilitator on this course.", when the person has
+since been made a facilitator by hand (their standing read inside the same transaction), and the page offers no press.
+Both sends go under one claim on the record, `sending: { byUid, since }`, taken inside a transaction before anything is
+sent (the decision takes it in its own write) and cleared when the email went or did not, so two presses, two tabs or
+a retry send ONE email. While a claim stands the page says "That email is being sent now." and offers no press; one
+older than ten minutes was left by a send that never finished and is taken again. The presser's account going lets go
+a claim they held.
+
+**A send nobody can vouch for**: a mail call that threw, unless its error shows the message was never handed over (a
+connection cut after the message went, a reply that never came, a fault inside the send the site cannot place), leaves
+a stamp beside the claim, `emailThrewAt` (when, and nothing else). While it stands every reader of the page reads "Nobody can say whether the email to {first} went." in place of
+"…didn’t go.", however long after, and the row says "Email may not have gone". "Send the email again" is still offered
+to an admin or a lead under it: their informed choice, since it may reach the person twice. A clean failure (the sender
+answers that it did not send: held, suppressed, refused) leaves no stamp and says "didn’t go"; one after a send that
+threw keeps the stamp, since the earlier one may have reached them. A send of it that goes clears the stamp.
+
+A second copy can reach the person in three rare ways, each after a send whose outcome nobody saw: a press after a send
+nobody can vouch for (the page says so first); a press after ten minutes when a request died after the provider
+accepted the message and before `toldAt` was written; and a press after ten minutes when both attempts to settle a
+send failed, after a good send or after one that threw.
 
 **Somebody who already facilitates the course** (a standing on the run that has not ended, added by hand before or
 after they applied) has an application that is not to decide, worked out at each read from the standing with nothing
