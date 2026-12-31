@@ -1,0 +1,177 @@
+import { dueSessionOf, ownGroupOf } from "@/lib/courses/dueAt/rule";
+import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
+import { ownSessionThatWeek } from "@/lib/courses/visit/deadline";
+import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import type { CourseRunDoc } from "@/lib/firestore/courses";
+import { ALREADY_OVER, FULL_THIS_WEEK, placesWords } from "./words";
+
+/**
+ * A PARTICIPANT'S FOUR CHOICES ON AN INTAKE'S COURSE, AS A SESSION CARD
+ * DRAWS THEM: the shape the server hands the card (`FourChoicesView`, worked
+ * out by `./load.ts`), and the pure parts of it: which week the card is
+ * about, and the tag beside each of the week's other sessions.
+ *
+ * Who is due where is asked of the one rule (`src/lib/courses/dueAt/`): the
+ * session a place is due at in a week (`dueSessionOf`: a one-week visit's
+ * host, or their own group's) and the group they belong to (`ownGroupOf`).
+ * Nothing here reads a place's visits itself. Pure: no reads, no clock but
+ * the `now` handed in.
+ */
+
+/**
+ * When a session is, as the pages after the card draw it ("Tomorrow · Tue",
+ * "Today, 2pm to 4pm"): its London day, and its start and end as instants
+ * (ISO strings), each null when the session has no date or time to work one
+ * out from (`sessionInstants`). Worked out on the server, never on the page.
+ */
+export type SessionWhen = {
+  /** "2027-02-23", London; "" with no date. */
+  dateKey: string;
+  startsAt: string | null;
+  endsAt: string | null;
+};
+
+/** One of the week's other sessions, as the card lists it under "Go to another session this week". */
+export type SwapSessionView = SessionWhen & {
+  groupId: string;
+  groupName: string;
+  /** "Tue 23 Feb", London. */
+  day: string;
+  /** "6pm", or "" with no time set. */
+  time: string;
+  /** The room, or "" with none set. */
+  room: string;
+  /**
+   * The group's facilitators who still stand behind the role, named as the
+   * names rule names them to the reader (`nameForViewer`: the name they go
+   * by, to a participant); empty: "Facilitator to be confirmed".
+   */
+  facilitators: string[];
+  /** Somebody covering that session (a cover on its register that still holds), named the same way; null with none. */
+  covering: string | null;
+  /** Places left this week, or null for no limit. Below 0 is full. */
+  placesLeft: number | null;
+  full: boolean;
+  /** The session has started. */
+  over: boolean;
+  /** Beside it: "Full this week", "3 places", "Already over", or "" for no limit. */
+  tag: string;
+  /** Whether "Go to this one" is offered: the server would write it now. */
+  offered: boolean;
+  /** Who a press tells, and that nobody approves it: "Ines and Bram are told. Nobody has to approve it." Empty when not offered. */
+  told: string;
+};
+
+export type FourChoicesView = {
+  weekNumber: number;
+  /**
+   * Their own group's session that week: where "Miss this week" and their
+   * own "Joining online" write. With the group's name, the session's day,
+   * start time, room and instants, its facilitators and who is covering it,
+   * each as for one of the week's other sessions.
+   */
+  own: SessionWhen & {
+    groupId: string;
+    groupName: string;
+    sessionKey: string;
+    day: string;
+    started: boolean;
+    time: string;
+    room: string;
+    facilitators: string[];
+    covering: string | null;
+  };
+  /**
+   * After an absence: "You missed Tuesday’s session.", only when they were due
+   * at their own group's session that week (never after a swap to a later
+   * one), that session has ENDED (never while it runs), and their own line
+   * does not say they came.
+   */
+  afterAbsence: { words: string } | null;
+  /**
+   * A one-week visit of theirs that week: the host, until when it can be
+   * cancelled (an instant), null once it can't, and who that visit's emails
+   * told (`told`: both groups' facilitators with standing and an address,
+   * named as the names rule names them to the reader; never the person).
+   */
+  visiting: { groupId: string; until: string | null; told: string[] } | null;
+  swap: { offered: boolean; sessions: SwapSessionView[] };
+  online: { offered: boolean; said: boolean; refusal: string | null };
+  /** `facilitators`: who saying it tells (the group's facilitators with standing and an address, never the person), named as above; empty while not offered. */
+  miss: { offered: boolean; told: boolean; words: string; facilitators: string[] };
+  move: { offered: boolean; words: string };
+};
+
+/** The tag beside one of the week's other sessions. */
+export function sessionTag(input: { placesLeft: number | null; over: boolean }): string {
+  if (input.over) return ALREADY_OVER;
+  if (input.placesLeft === null) return "";
+  return input.placesLeft <= 0 ? FULL_THIS_WEEK : placesWords(input.placesLeft);
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** "Tuesday", from a London civil date ("2027-02-23"); "" for none. */
+export function weekdayOf(dateKey: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return "";
+  const at = new Date(`${dateKey}T12:00:00Z`);
+  return Number.isNaN(at.getTime()) ? "" : WEEKDAYS[at.getUTCDay()];
+}
+
+function started(session: ResolvedSession, now: Date): boolean {
+  const { startsAt } = sessionInstants(session);
+  return startsAt !== null && startsAt.getTime() <= now.getTime();
+}
+
+/** A live group's first session of a week, dated and not called off; null with none. */
+export function weekSessionOf(run: CourseRunDoc, group: CourseGroupDoc | null, weekNumber: number): ResolvedSession | null {
+  return ownSessionThatWeek(run, group, weekNumber);
+}
+
+/**
+ * THE WEEKS THE CARD COULD BE ABOUT: `next`, the soonest week (from the week
+ * they joined) whose session they are due at has not started; `absence`, the
+ * latest week their own group's session has started while they were due at
+ * it and another live group's session that week is still to come (whether
+ * they came is the caller's to ask, from the register).
+ */
+export function candidateWeeks(
+  run: CourseRunDoc,
+  groups: readonly CourseGroupDoc[],
+  place: Pick<CourseEnrolmentDoc, "groupId" | "groupsByWeek" | "visits" | "joinedWeekNumber">,
+  now: Date,
+): { next: number | null; absence: number | null } {
+  const live = groups.filter((group) => !group.archived && group.runId === run.id);
+  const byId = (id: string | null) => live.find((group) => group.id === id) ?? null;
+  const weeks = [...new Set(live.flatMap((group) => resolveSessions(run, group).map((session) => session.weekNumber)))]
+    .filter((week) => week >= place.joinedWeekNumber)
+    .sort((a, b) => a - b);
+  let next: number | null = null;
+  let absence: number | null = null;
+  for (const week of weeks) {
+    const due = dueSessionOf(place, week);
+    if (!due) continue;
+    const dueSession = weekSessionOf(run, byId(due.groupId), week);
+    if (next === null && dueSession && !started(dueSession, now)) next = week;
+    const ownId = ownGroupOf(place, week);
+    const own = weekSessionOf(run, byId(ownId), week);
+    if (due.how !== "own" || !own || !started(own, now)) continue;
+    const later = live.some((group) => group.id !== ownId && (() => {
+      const other = weekSessionOf(run, group, week);
+      return other !== null && !started(other, now);
+    })());
+    if (later) absence = week;
+  }
+  return { next, absence };
+}
+
+/**
+ * The week the card is about: the week of an absence, when there is one
+ * before the next week and they did not come (`came`), else the next week.
+ * Null with neither.
+ */
+export function cardWeekOf(weeks: { next: number | null; absence: number | null }, came: (weekNumber: number) => boolean): number | null {
+  if (weeks.absence !== null && (weeks.next === null || weeks.absence < weeks.next) && !came(weeks.absence)) return weeks.absence;
+  return weeks.next;
+}

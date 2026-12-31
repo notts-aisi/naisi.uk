@@ -8,7 +8,13 @@ import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
 import type { DocumentReference, DocumentSnapshot, Firestore, Query, QuerySnapshot, Transaction } from "firebase-admin/firestore";
 import { cardAsksFor } from "@/lib/courses/cantMakeIt/seat";
 import { sayingOnlineOn, type SayingOnline } from "@/lib/courses/joiningOnline/seat";
-import { firstNameOfUser, fullNameOfUser, readNamingProgramme, standingUserOf } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, fullNameOfUser, namingProgrammeIn, standingUserOf } from "@/lib/courses/programmeLead";
+import { listTermsForHub } from "@/lib/applications/handover/run";
+import { intakeOfRunIn } from "@/lib/courses/fourChoices/intake";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "@/lib/applications/intakes/collections";
+import { normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
+import { groupSizeOf } from "@/lib/applications/intakes/placing/size";
+import { SWAP_REFUSAL } from "@/lib/courses/fourChoices/words";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { campusLabel } from "@/lib/courses/campus";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
@@ -152,7 +158,32 @@ export type VisitFacts = {
    * none of another kind is asked while one waits (`../requests/oneAtATime.ts`).
    */
   moveRequests: MoveRequestDoc[];
+  /**
+   * The run is an intake's course, on a per-course term (`intakeOfRunIn`):
+   * then the person may go to another session themselves (`planVisit`'s
+   * person mode). Absent or false for a run a combined form names.
+   */
+  onIntake?: boolean;
+  /**
+   * The intake's people in a group (`intakeSettings.peoplePerGroup`), read
+   * only for the person's own press on an intake's course (`as: "person"`):
+   * there a group with no number of its own is that size, as every other
+   * page sizes it (`groupSizeOf`), so it can be full (`swapSizedGroup`).
+   * Absent for every other reader.
+   */
+  peoplePerGroup?: number | null;
 };
+
+/**
+ * A group as the person's own swap counts its places, on an intake's course:
+ * its own number, else the intake's people in a group, else 15
+ * (`groupSizeOf`, the one function that sizes a group for placing). Every
+ * other reader, and staff, count against the group's own number alone.
+ */
+export function swapSizedGroup(facts: Pick<VisitFacts, "onIntake" | "peoplePerGroup">, group: CourseGroupDoc): CourseGroupDoc {
+  if (facts.onIntake !== true || facts.peoplePerGroup === undefined) return group;
+  return { ...group, capacity: groupSizeOf(group, facts.peoplePerGroup) };
+}
 
 /**
  * THE ONE ANSWER THE PERSON'S OWN CANCEL GIVES for everything that is not
@@ -287,9 +318,13 @@ export async function readVisitFacts(
    * Who asks: staff (the default), or the person themselves cancelling, for
    * whom the CALLER'S OWN PLACE is decided first and every other refusal is
    * the one 404 (`MEMBER_NO_VISIT`), so no answer says a run exists, is
-   * archived or has one group.
+   * archived or has one group. `person` asks the same for the person going
+   * to another session themselves on an intake's course (`../fourChoices/swap.ts`).
+   * Either of the person's own lets a facilitator who holds a place in the
+   * group they facilitate through, on an intake's course: they have the same
+   * choices as anybody in it there.
    */
-  as: "staff" | "member" = "staff",
+  as: "staff" | "member" | "person" = "staff",
 ): Promise<{ ok: true; facts: VisitFacts } | VisitRefusal> {
   const [[runSnap, placeSnap], groupSnap, placesSnap, requestSnap] = await Promise.all([
     reader.getAll([db.collection("courseRuns").doc(runId), db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid))]),
@@ -299,8 +334,9 @@ export async function readVisitFacts(
   ]);
   const place = placeSnap?.exists ? normalizeCourseEnrolment(placeSnap.id, placeSnap.data() ?? {}) : null;
   const placeIsTheirs = Boolean(place && place.runId === runId && place.uid === uid && place.role === "learner" && place.status === "active" && place.groupId);
-  if (as === "member" && !placeIsTheirs) return MEMBER_NO_VISIT;
-  const refuse = (answer: VisitRefusal): VisitRefusal => (as === "member" ? MEMBER_NO_VISIT : answer);
+  const theirOwn = as !== "staff";
+  if (theirOwn && !placeIsTheirs) return MEMBER_NO_VISIT;
+  const refuse = (answer: VisitRefusal): VisitRefusal => (theirOwn ? MEMBER_NO_VISIT : answer);
   if (!runSnap?.exists) return refuse({ ok: false, status: 409, error: VISIT_REFUSAL.runGone });
   const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
   const destroying = (runSnap.data() ?? {}).destroying === true;
@@ -308,9 +344,12 @@ export async function readVisitFacts(
   if (runRefusal) return refuse({ ok: false, status: 409, error: runRefusal });
   const groups = groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {})).filter((group) => group.runId === run.id);
   const live = groups.filter((group) => !group.archived);
-  const naming = await readNamingProgramme(db, run.id);
+  const terms = await listTermsForHub(db);
+  const naming = namingProgrammeIn(terms, run.id);
+  const intake = intakeOfRunIn(terms, run.id);
+  const onIntake = intake !== null;
   const oneGroup = naming?.kind === "incubator" || live.length < 2;
-  if (oneGroup && as === "member") return MEMBER_NO_VISIT;
+  if (oneGroup && theirOwn) return MEMBER_NO_VISIT;
 
   if (!place || !placeIsTheirs || place.runId !== run.id) {
     return { ok: false, status: 404, error: VISIT_REFUSAL.noPlace };
@@ -332,13 +371,28 @@ export async function readVisitFacts(
   // somebody who facilitates a group of the run, who sits only in it.
   if (!placementIsTold(place)) return refuse({ ok: false, status: 409, error: notToldWords(person.firstName) });
   const facilitated = live.find((group) => group.facilitatorUids.includes(uid));
-  if (facilitated) return refuse({ ok: false, status: 409, error: facilitatesWords(person.firstName, facilitated.name) });
+  // A facilitator holding a place in the group they facilitate asks for
+  // themselves as anybody in it does, on an intake's course only: on a course
+  // a combined form names nothing changes for them (the one 404, as before).
+  if (facilitated && !(theirOwn && onIntake && facilitated.id === place.groupId)) return refuse({ ok: false, status: 409, error: facilitatesWords(person.firstName, facilitated.name) });
   const places = placesSnap.docs.map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {})).filter((each) => each.runId === run.id);
   const weekList = weeks === "ahead" ? ownWeeksAhead({ run, groups, place }, now).map((week) => week.weekNumber).concat((place.visits ?? []).map((visit) => visit.weekNumber)) : [...weeks];
   const registerIds = registerIdsFor(run, groups, weekList);
   const registerSnaps = await reader.getAll(registerIds.map((id) => db.collection("courseAttendance").doc(id)));
   const registers = new Map<string, Record<string, unknown>>();
   for (const snap of registerSnaps) if (snap.exists) registers.set(snap.id, (snap.data() ?? {}) as Record<string, unknown>);
+  // The person's own press on an intake's course: the intake's people in a group, read with everything else (in the transaction, for a press).
+  let peoplePerGroup: number | null | undefined;
+  if (as === "person" && intake) {
+    let settingsId: string | null = null;
+    try {
+      settingsId = intakeSettingsId(intake.termId, intake.intakeId);
+    } catch {
+      settingsId = null;
+    }
+    const [settingsSnap] = settingsId ? await reader.getAll([db.collection(INTAKE_SETTINGS_COLLECTION).doc(settingsId)]) : [];
+    peoplePerGroup = settingsId ? normaliseIntakeSettings(settingsId, settingsSnap?.exists ? settingsSnap.data() : {}).peoplePerGroup : null;
+  }
   const requests = requestSnap.docs
     .map((doc) => normalizeExcusedRequest(doc.id, doc.data() ?? {}))
     .filter((request): request is ExcusedRequestDoc => request !== null && request.runId === run.id && request.subjectUid === uid);
@@ -348,7 +402,10 @@ export async function readVisitFacts(
   const moveRequests = requestSnap.docs
     .map((doc) => normalizeMoveRequest(doc.id, doc.data() ?? {}))
     .filter((request): request is MoveRequestDoc => request !== null && request.runId === run.id && request.subjectUid === uid);
-  return { ok: true, facts: { run, destroying, groups, place, person, accounts, places, registers, oneGroup, requests, visitRequests, moveRequests } };
+  return {
+    ok: true,
+    facts: { run, destroying, groups, place, person, accounts, places, registers, oneGroup, requests, visitRequests, moveRequests, onIntake, ...(peoplePerGroup !== undefined ? { peoplePerGroup } : {}) },
+  };
 }
 
 /** A live group's sessions. */
@@ -484,6 +541,30 @@ function visitRequestWaitsIn(facts: Pick<VisitFacts, "run" | "groups" | "registe
 /** The marks that say somebody came: in the room, online, late, left early. */
 const CAME = new Set(["present", "late", "left-early"]);
 
+/**
+ * WHETHER THE PERSON'S OWN LINE THAT WEEK SAYS THEY CAME: a mark of
+ * `present`, `late` or `left-early` (online is one of those) for `uid` on any
+ * register of `home`'s sessions that week, as read into `registers` (by
+ * document id). The one rule a visit written after their own session has
+ * started asks: such a visit is written only while this is false. A line that
+ * says they were absent, excused, or nothing at all does not stand in the way.
+ */
+export function cameToOwnSession(input: {
+  run: CourseRunDoc;
+  home: CourseGroupDoc;
+  registers: ReadonlyMap<string, Record<string, unknown>>;
+  uid: string;
+  weekNumber: number;
+}): boolean {
+  for (const session of resolveSessions(input.run, input.home).filter((each) => each.weekNumber === input.weekNumber)) {
+    const id = attendanceDocId(input.run.id, input.home.id, session.weekNumber, session.occurrence);
+    const data = input.registers.get(id);
+    const mark = data ? normalizeCourseAttendance(id, data).records[input.uid] : undefined;
+    if (mark && CAME.has(mark)) return true;
+  }
+  return false;
+}
+
 /** What arranging a visit would do. */
 export type VisitPlan = {
   weekNumber: number;
@@ -524,21 +605,32 @@ export function planVisit(
    * Whether whoever asks is an admin: only an admin is told a request of the
    * person's own waits (requests to go to another session are an admin's
    * alone); anybody else is told the week is with the admins.
+   *
+   * `person`: THE PERSON GOING TO ANOTHER SESSION THEMSELVES, on an intake's
+   * course (`../fourChoices/swap.ts`), the caller having decided the run is
+   * one. The same plan, with three differences: their own session that week
+   * may have started already, as long as their own line does not say they
+   * came (`cameToOwnSession`, after an absence); a full session is refused
+   * rather than warned about (staff are only ever warned); and every refusal
+   * is in their own words (`SWAP_REFUSAL`). They are not emailed: they pressed.
    */
-  viewer: { isAdmin: boolean } = { isAdmin: false },
+  viewer: { isAdmin: boolean; person?: boolean } = { isAdmin: false },
 ): { ok: true; plan: VisitPlan } | VisitRefusal {
   const { run, place, person, accounts } = facts;
-  if (facts.oneGroup) return { ok: false, status: 409, error: VISIT_REFUSAL.oneGroup };
+  const byPerson = viewer.person === true;
+  const no = (staff: string, own: string, status = 409): VisitRefusal => ({ ok: false, status, error: byPerson ? own : staff });
+  if (facts.oneGroup) return no(VISIT_REFUSAL.oneGroup, SWAP_REFUSAL.nothing, byPerson ? 404 : 409);
   // A visit that stands that week is refused, unless its session is not
   // happening: then a visit to another session replaces it in the same write.
   const existing = visitInWeek(place, weekNumber);
   const replaces = existing ? replaceableVisit(facts, existing.groupId, weekNumber) : null;
-  if (existing && !replaces) return { ok: false, status: 409, error: alreadyVisitingWords(person.firstName, weekNumber) };
+  if (existing && !replaces) return no(alreadyVisitingWords(person.firstName, weekNumber), SWAP_REFUSAL.alreadyGoing);
   // Their own group's session that week still to come; or, replacing a visit,
   // that session whether or not it has started (the visit replaced is why
-  // they were not there).
+  // they were not there); or, the person's own press, after an absence: that
+  // session started, from the week they joined (whether they came is asked below).
   const ownAhead = ownWeeksAhead(facts, now).find((week) => week.weekNumber === weekNumber) ?? null;
-  const ownAny = replaces ? ownSessionIn(facts, weekNumber) : null;
+  const ownAny = replaces || (byPerson && weekNumber >= place.joinedWeekNumber) ? ownSessionIn(facts, weekNumber) : null;
   const own = ownAhead ?? (ownAny ? { weekNumber, home: ownAny.home, session: ownAny.session } : null);
   const homeId = ownGroupForWeek(place, weekNumber);
   // Their own group's sessions that week, and the requests about each as every reader pairs them.
@@ -549,43 +641,49 @@ export function planVisit(
   })();
   // A request about it still waiting: decided first.
   if (ownThatWeek.some((session) => requestStandingOf(aboutOwn(session.sessionKey)) === "waiting")) {
-    return { ok: false, status: 409, error: excusedWaitingWords(person.firstName, weekNumber) };
+    return no(excusedWaitingWords(person.firstName, weekNumber), SWAP_REFUSAL.asked);
   }
   const homeGroup = facts.groups.find((group) => group.id === homeId) ?? null;
-  if (!own || !homeGroup) return { ok: false, status: 409, error: ownWeekGoneWords(homeGroup?.name ?? "", weekNumber) };
+  if (!own || !homeGroup) return no(ownWeekGoneWords(homeGroup?.name ?? "", weekNumber), SWAP_REFUSAL.noOwnSession);
   // Their own request to go to another session that week, still waiting:
   // decided first. With their own session that week still to come (just
   // checked), such a request waits until the host's session starts, while
   // that session is happening (`visitRequestStandingOf`, the one rule).
   if (facts.visitRequests.some((request) => request.id !== approving && visitRequestWaitsIn(facts, request, weekNumber, homeId, now))) {
-    return {
-      ok: false,
-      status: 409,
-      error: viewer.isAdmin ? visitRequestWaitingWords(person.firstName, weekNumber) : withTheAdminsWords(person.firstName, weekNumber),
-    };
+    return no(viewer.isAdmin ? visitRequestWaitingWords(person.firstName, weekNumber) : withTheAdminsWords(person.firstName, weekNumber), SWAP_REFUSAL.asked);
   }
   const host = facts.groups.find((group) => group.id === hostGroupId) ?? null;
-  if (!host) return { ok: false, status: 404, error: VISIT_REFUSAL.noGroup };
-  if (host.archived) return { ok: false, status: 409, error: hostArchivedWords(host.name) };
-  if (host.id === own.home.id) return { ok: false, status: 409, error: hostIsOwnWords(person.firstName, host.name) };
-  if (replaces && host.id === replaces.host.id) return { ok: false, status: 409, error: alreadyVisitingWords(person.firstName, weekNumber) };
+  if (!host) return no(VISIT_REFUSAL.noGroup, SWAP_REFUSAL.notHappening, 404);
+  if (host.archived) return no(hostArchivedWords(host.name), SWAP_REFUSAL.notHappening);
+  if (host.id === own.home.id) return no(hostIsOwnWords(person.firstName, host.name), SWAP_REFUSAL.ownGroup);
+  if (replaces && host.id === replaces.host.id) return no(alreadyVisitingWords(person.firstName, weekNumber), SWAP_REFUSAL.alreadyGoing);
   const hostCheck = hostSessionRefusal(facts, host, weekNumber, now);
-  if (hostCheck.error || !hostCheck.session) return { ok: false, status: 409, error: hostCheck.error ?? hostHasNoneWords(host.name, weekNumber) };
+  if (hostCheck.error || !hostCheck.session) {
+    // The person's own words: a session that has started, or one that isn't happening.
+    const started = hostCheck.session !== null && !hostCheck.session.cancelled && hasStarted(hostCheck.session, now);
+    return no(hostCheck.error ?? hostHasNoneWords(host.name, weekNumber), started ? SWAP_REFUSAL.started : SWAP_REFUSAL.notHappening);
+  }
   const hostSession = hostCheck.session;
   // Already marked as having come on their own group's register that week.
   // An excusal from it does not stand in the way: it stays where it is, on
   // their own group's register, and they are a visitor at the host's.
-  for (const session of resolveSessions(run, own.home).filter((each) => each.weekNumber === weekNumber)) {
-    const register = registerOf(facts, run.id, own.home.id, session);
-    const mark = register?.records[place.uid];
-    if (mark && CAME.has(mark)) return { ok: false, status: 409, error: alreadyMarkedWords(person.firstName, own.home.name, weekNumber) };
+  if (cameToOwnSession({ run, home: own.home, registers: facts.registers, uid: place.uid, weekNumber })) {
+    return no(alreadyMarkedWords(person.firstName, own.home.name, weekNumber), SWAP_REFUSAL.came);
   }
   const inWeek = peopleInWeek(facts.places, host.id, weekNumber);
-  if (inWeek.length + 1 > ATTENDANCE_LIMITS.maxRecords) return { ok: false, status: 409, error: registerFullWords(host.name, weekNumber) };
+  if (inWeek.length + 1 > ATTENDANCE_LIMITS.maxRecords) return no(registerFullWords(host.name, weekNumber), SWAP_REFUSAL.full);
   const left = placesLeftInWeek(host, facts.places, weekNumber);
   const overLimit = left !== null && left <= 0 && host.capacity !== null ? overLimitWords(host.name, inWeek.length + 1, host.capacity) : null;
+  // Capacity warns staff and never blocks them; the person's own press into a
+  // full session is refused, the group sized as every other page sizes it
+  // (`swapSizedGroup`: on an intake, a group with no number of its own has the intake's).
+  if (byPerson) {
+    const personLeft = placesLeftInWeek(swapSizedGroup(facts, host), facts.places, weekNumber);
+    if (personLeft !== null && personLeft <= 0) return no(SWAP_REFUSAL.full, SWAP_REFUSAL.full);
+  }
 
-  const recipients = visitRecipients({ person, personUid: place.uid, place, host, home: own.home, accounts, actorUid });
+  // The person pressed it themselves: they are not emailed.
+  const recipients = visitRecipients({ person: byPerson ? null : person, personUid: place.uid, place, host, home: own.home, accounts, actorUid });
   const hostFirst = facilitatorFirstNames(host, accounts, place.uid);
   const homeFirst = facilitatorFirstNames(own.home, accounts, place.uid);
   const hostFacts = sessionFacts(host, hostSession);
@@ -603,6 +701,10 @@ export function planVisit(
     backDateKey: back,
     // Left out once it has passed: a visit replacing one, their own session started, cannot be cancelled.
     cancelUntil: (sessionInstants(earlier).startsAt?.getTime() ?? 0) > now.getTime() ? { dateKey: earlier.dateKey, startTimeLocal: earlier.session.startTimeLocal } : null,
+    // An intake's course: the host's email does not say they read the visitor's work.
+    onIntake: facts.onIntake === true,
+    // The person's own swap: nobody approved it, and the emails' footnotes say nothing of an approval.
+    ...(byPerson ? { ownPress: true } : {}),
   };
   const lines: VisitLineView[] = [
     ...(replaces ? [{ label: LINE_LABEL.replaces, text: replacesLineWords(person.firstName, replaces.host.name) }] : []),

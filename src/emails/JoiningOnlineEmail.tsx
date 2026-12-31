@@ -49,7 +49,7 @@ export default function JoiningOnlineEmail({ subject, recipientName, lines, butt
             </Text>
           </>
         ) : null}
-        <Text style={subtle}>{footnote}</Text>
+        {footnote ? <Text style={subtle}>{footnote}</Text> : null}
       </Section>
     </EmailChrome>
   );

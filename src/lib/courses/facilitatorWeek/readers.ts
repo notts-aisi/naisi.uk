@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import type { FacilitatorGroupModel, GroupVisitorRow } from "@/lib/courses/facilitatorGroup";
 import { boxesReaderFor } from "@/lib/courses/fillInBoxes/access";
 import { resolveCalendar, resolveWeekDoc } from "@/lib/courses/groupResolve";
@@ -302,7 +303,15 @@ export async function loadGroupWeek(
   const { run, group, model, viewer, now } = input;
   const at = weekOfGroup(run, group, now);
   if (!at) return null;
-  const [week, liveGroups] = await Promise.all([blockWeekOf(db, run.id, group.id, at.weekNumber), liveGroupsOf(db, run.id)]);
+  const [week, liveGroups, visitorWork] = await Promise.all([
+    blockWeekOf(db, run.id, group.id, at.weekNumber),
+    liveGroupsOf(db, run.id),
+    // On a run an intake names, the host group reads nothing of a visitor's work (a failed read reads as one).
+    runNamedByIntake(db, run.id).then(
+      (onIntake) => !onIntake,
+      () => false,
+    ),
+  ]);
   if (!week) return null;
 
   const people = peopleShown(viewer, model.people, model.facilitators, facilitatingOnRunOf(group, liveGroups));
@@ -324,7 +333,9 @@ export async function loadGroupWeek(
       ...person,
       written: parts.map((part) => partWritten(part, (promptId) => reflections.get(person.uid)?.has(promptId) === true)),
     })),
-    ...(await visitorRowsOf(db, { run, weekNumber: at.weekNumber, parts, visitors: (model.visitors ?? []).filter((each) => each.weekNumber === at.weekNumber && !shown.has(each.uid)), viewer })),
+    ...(visitorWork
+      ? await visitorRowsOf(db, { run, weekNumber: at.weekNumber, parts, visitors: (model.visitors ?? []).filter((each) => each.weekNumber === at.weekNumber && !shown.has(each.uid)), viewer })
+      : []),
   ];
   // The group's fellows: never a facilitator's own row, never a visitor's.
   const fellows = rows.filter((row) => !row.own && !row.visiting);

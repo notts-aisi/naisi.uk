@@ -1022,6 +1022,11 @@ const NOT_COVERED = {
       "Course hub: the person cancelling a visit staff arranged for them, from their programme page. tests/course-visit.test.mjs executes it as the person, somebody else and signed out, before and after the earlier of the two sessions starts, with what it takes off the host's register and who it emails. No member signs in on the verified browser spec scripts/e2e-fixtures/course-hub-visit.mjs, which arranges and calls off a visit as staff.",
     coverWhen: "When a browser spec signs in as the person a visit was arranged for and cancels it from their programme page.",
   },
+  "/api/courses/runs/[runId]/swap": {
+    reason:
+      "Course hub: the person going to another group's session for one week on an intake's course, at once. tests/course-four-choices.test.mjs executes it as the person, a facilitator holding a place, somebody asked to accept their group, another member, the course's lead, an admin, a view-as session and signed out, with what it writes, who it emails and the refusals. No browser spec seeds an intake's course with sessions.",
+    coverWhen: "When a browser spec seeds an intake's course with two groups' sessions and presses Go to this one on a participant's session card.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
     reason:
       "Course hub: a group's weekly room, from the Room panel of the group's page and beside its campus on Circles. tests/course-group-room-field.test.mjs executes it as every kind of caller, with what it writes and what it leaves alone.",

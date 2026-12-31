@@ -233,10 +233,13 @@ const READERS = {
 };
 
 /**
- * FILES THAT CALL THE INTAKE'S `groupSizeOf` AND SET NO COUNT AGAINST IT.
- * Empty: every reader of the size asks the count too. Held both ways.
+ * FILES THAT CALL THE INTAKE'S `groupSizeOf` AND SET NO COUNT AGAINST IT,
+ * each with its reason. Held both ways.
  */
-const SIZE_ALONE = {};
+const SIZE_ALONE = {
+  "src/lib/courses/visit/plan.ts":
+    "a participant's own swap on an intake's course: the size alone (`swapSizedGroup`), set against who is due at that one week's session (`placesLeftInWeek`), not against the places held in the group, so a week's visitors and people away count and the group's stored count does not",
+};
 
 /**
  * A `groupSizeOf` OF A FILE'S OWN, which is not the intake's. Held both ways:

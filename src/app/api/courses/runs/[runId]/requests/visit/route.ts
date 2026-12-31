@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
+import { ownPlaceIsOnIntake } from "@/lib/courses/fourChoices/intake";
+import { NO_MORE_REQUESTS } from "@/lib/courses/fourChoices/words";
 import { askForVisit } from "@/lib/courses/visitRequest/ask";
 import { parseVisitAsk } from "@/lib/courses/visitRequest/model";
 import { ASK_REFUSAL } from "@/lib/courses/visitRequest/words";
@@ -24,6 +26,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * word about the run. Every refusal writes nothing. On success one request
  * is written, and the admins are emailed after the commit, under the daily
  * cap and their own switch. Nobody else is emailed.
+ *
+ * ON AN INTAKE'S COURSE nobody asks: somebody whose own place is on one is
+ * answered 409 and one sentence (`NO_MORE_REQUESTS`), before anything is
+ * written, and goes to another session from their session card instead
+ * (`../../swap`). Requests stored before keep their states.
  */
 
 type Ctx = { params: Promise<{ runId: string }> };
@@ -47,6 +54,8 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
+
+  if (await ownPlaceIsOnIntake(db, runId, user.uid)) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
 
   const outcome = await askForVisit(db, user, runId, parsed.value, new Date());
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });

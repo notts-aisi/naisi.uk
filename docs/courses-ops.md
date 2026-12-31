@@ -1376,7 +1376,11 @@ their group's next session, on their programme page, until the session starts
 (`POST /api/courses/groups/[groupId]/cant-make-it`). It writes their own line
 of that session's register and nothing else: `records.<uid>` as `excused`, and
 `excusedInAdvance.<uid>` as when they said so. **I can make it after all**
-deletes both while the session has not started. Nobody is emailed either way.
+deletes both while the session has not started. On a course a combined form
+names, nobody is emailed either way. On an intake's course it is open to
+everybody named in the group, and the first press for a person and a session
+emails the group's facilitators, once; see "A participant's four choices on an
+intake" below.
 
 The same write records the sessions ticked under "Most weeks, not all" on the
 "Can you make this time most weeks?" card (any session still to come, not only
@@ -1450,6 +1454,12 @@ short reason only admins read. The code is `src/lib/courses/excused/`; the
 record is the `excused` kind of `courseRequests`, read by its own normaliser
 (`src/lib/firestore/courseExcusedRequests.ts`), so no correction reader sees
 one.
+
+On an intake's course nobody asks: the route answers 409 and one sentence to
+somebody whose own told place is in the group, before anything is written,
+and they use **Can't make it** instead, which stores no reason. Requests
+stored before keep their states and are decided as below; the job that takes
+their reasons off when the programme closes keeps running.
 
 - **Who asks** (`POST /api/courses/groups/[groupId]/excused`, body
   `{ sessionKeys, reason, inPerson, ownOnline, otherOnline }`): somebody holding a told place in the group, for
@@ -3141,7 +3151,10 @@ group. An admin or the programme's lead arranges it from the person's page
 under the programme (`.../programmes/[programmeId]/people/[uid]/visit`),
 reached from their row's More menu on the People tab and from their name on
 the programme's page of a group, offered for exactly the places and runs a
-move is. The person may cancel it themselves. Nobody asks for one yet.
+move is. The person may cancel it themselves. Nobody asks for one yet. On an
+intake's course the person also writes one themselves, at once, from their
+session card (`POST /api/courses/runs/[runId]/swap`; see the next section),
+and the host group's facilitators read none of the visitor's work.
 
 **The record.** A place can carry `visits`, a list of
 `{ weekNumber, groupId, arrangedByUid, arrangedAt }`, one a week at most
@@ -3397,6 +3410,91 @@ of the groups the place belongs to, never a visit's host. The move page's
 "What will happen" names each visit from the move's week on: one to the group
 they move into goes, every other stays.
 
+
+## A participant's four choices on an intake
+
+On a run an intake of a per-course term names (`intakeOfRunIn` in
+`src/lib/courses/fourChoices/intake.ts`: the one programme naming the run,
+on a term of that kind), somebody taking part has four choices on their
+session card, and three of them need nobody. A run a combined form names
+keeps everything above exactly: requests to go to another session and to be
+excused, an admin deciding, "Can't make it" a facilitator's only, and a host
+group's facilitators reading a visitor's week.
+
+**Who has them.** An active learner's own place in a group, told its group
+and NAMED in it (`placementIsNamedTo` with no staff: accepted, or never
+asked), on an account that stands. A facilitator holding a place in the group
+they facilitate has the same three (not the move for good, which a staff move
+never takes). Somebody asked to accept their group and not yet accepted has
+none: the swap and "Can't make it" answer 403, "Accept your group first.",
+and the card is handed nothing.
+
+1. **Go to another session this week** (`POST /api/courses/runs/[runId]/swap`,
+   body `{ weekNumber, groupId }` and nothing else; the place is the
+   session's uid). It writes the one-week visit the place already keeps, at
+   once, with `arrangedByUid` the person's own uid, through `planVisit`'s
+   person mode inside the save's transaction (place, registers of the week
+   and the run's active places read again): into a session of that week that
+   has not started, never their own group's, one visit a week, and a FULL
+   session (`placesLeft` at or below nothing with a capacity set) is refused
+   to the person where staff are only warned. After an absence (their own
+   session that week has started) it is still allowed while their own line
+   does not say they came (`cameToOwnSession` in `visit/plan.ts`, the one
+   rule). Held to the visit's email limit with the person as presser (ten a
+   day on the run). After the commit both groups' facilitators get the
+   visit's emails (`visitRecipients`); never the person. Going back is the
+   person's own cancel, until the earlier of the two sessions starts; the
+   answer's `until` is that instant, or null once it has passed.
+2. **Join online**, as above, except that on an intake whose `sessionsMode`
+   is `in-person` (`intakeSettings/{termId}__{intakeId}`) the press answers
+   409, "This course meets in person, so there’s no joining online.", and the
+   card offers nothing. `either` and `online` are as today.
+3. **Miss this week** is "Can't make it", open to everybody with the
+   choices. It writes `records.<uid>` as `excused` and `excusedInAdvance`,
+   and NO REASON: the body is `{ sessionKey, cantMakeIt }` and any other
+   field is refused with nothing written. They can still swap afterwards, or
+   come. The press that writes the line emails the group's facilitators that
+   they will miss it (`kind: "course-missed-week"`; never the person, never a
+   reason), ONCE for a person and a session: it stamps the register
+   (`missedEmailed.<uid>`, which taking it back leaves and account deletion
+   clears), so saying it again, taking it back and saying it once more email
+   nobody.
+4. **Move to another group for good** is the request it already is, decided
+   by the intake's lead or an admin.
+
+The request forms to go to another session and to be excused answer 409 on
+an intake's course to somebody whose own told place is there, before
+anything is written: "You don’t need to ask any more: use Can’t make it on
+your session’s card." Stored requests keep their states.
+
+**What the card is handed** (`fourChoicesFor` in
+`src/lib/courses/fourChoices/load.ts`, as `fourChoices` on
+`nextSessionAnswersFor`'s answer and so on `GET .../next-session`): the week
+the card is about (the next week whose due session has not started, or the
+week of an absence while a later session that week is still to come), their
+own session (its group's name, day, time, room, start and end as instants,
+facilitators and whoever covers it), `afterAbsence` ("You missed Tuesday’s
+session.", only when they were due at their own session, it has ENDED and
+their line does not say they came: never after a swap made ahead, never
+while it runs), a standing visit with its `until` and who its emails told,
+the week's other sessions (the same facts, places left, full, already over,
+and whether the swap's plan would write it now), joining online offered or
+why not, whether they can miss it and who is told (`miss.facilitators`), and
+who decides a move. Every person's name is as the names rule names them to
+the reader (`nameForViewer`). `GET .../next-session?week=N` asks it for any
+week of theirs (with that week's own "Joining online" answer); a `week` that
+is not a whole number in range is a 400. Who is due where is asked of
+`src/lib/courses/dueAt/` throughout.
+
+"Full" for the person's own swap is the size every other page uses
+(`swapSizedGroup`, through `groupSizeOf`): a group with no number of its own
+has the intake's people in a group, else 15, read inside the swap's
+transaction. Staff are only warned, against the group's own number, as
+before. The swap's emails carry no footnote saying a visit was approved
+(nobody approved it); a visit staff arrange keeps its footnote. A host
+group's pages show a visitor by name alone on an intake's course: no row on
+the week's work, nothing of what they handed in, and no link to their week
+(their own group's facilitators read it).
 
 ## A member asks to go to another group's session for a week
 

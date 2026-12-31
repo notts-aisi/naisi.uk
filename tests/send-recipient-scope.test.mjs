@@ -1004,6 +1004,19 @@ const RECIPIENT_SOURCES = new Map([
     },
   ],
   [
+    "src/lib/courses/fourChoices/missedWeekTell.ts#group.facilitatorUids",
+    {
+      reads: 2,
+      origin: "roster",
+      writtenBy: "src/app/api/courses/groups/[groupId]/facilitators/route.ts",
+      why:
+        "The group's facilitators told that somebody will miss their session on an intake's course (never a reason): " +
+        "the group's own document as the press read it in its transaction, each named on it, held to the standing the " +
+        "role is appointed behind, with an address, never the person who said it. The press names nobody: it names " +
+        "only a session of the caller's own group, and only once for a person and a session.",
+    },
+  ],
+  [
     "src/lib/courses/excused/decide.ts#group.facilitatorUids",
     {
       reads: 3,
@@ -1978,6 +1991,35 @@ const RECIPIENT_SOURCES = new Map([
       reads: 1,
       origin: "assembled",
       why:"The de-duplicated form of the argument above, which is what the send loop walks.",
+    },
+  ],  // The person going to another group's session for a week, at once, on an
+  // intake's course: the session's own uid names the person, and the people
+  // the swap emails are the two groups' facilitators, read on the server.
+  [
+    "src/lib/courses/fourChoices/swap.ts#input.uid",
+    {
+      reads: 12,
+      origin: "caller",
+      filteredBy: "if (!read.ok) return NO_SWAP;",
+      why:
+        "The person going to another session, the session's own uid on their own press, never sent in the body. " +
+        "Refused unless they hold an active learner's place in a group of the run, told and named in it (`readVisitFacts`, " +
+        "`placementIsNamedTo`), on an intake's course. They are never emailed: every recipient is a facilitator of one of " +
+        "the two groups, read on the server. The other reads are the same facts read again inside the save, the key of " +
+        "the stored count of presses (`visitLimitsIn`), the quiet withdrawal of a request still waiting about a visit it " +
+        "replaces, and the actor of the sends and the History rows, which email nobody.",
+    },
+  ],
+  [
+    "src/lib/courses/fourChoices/swap.ts#plan.recipients",
+    {
+      reads: 1,
+      origin: "assembled",
+      sourceOutsideScan:
+        "Built by `visitRecipients` (`src/lib/courses/visit/plan.ts`) inside the transaction from the facilitators named on " +
+        "the host's and their own group's documents, each held to the standing the role is appointed behind, with an " +
+        "address, never the person (who pressed) and never somebody not yet named to them.",
+      why: "The people the person's own swap emails: the host's facilitators and their own group's.",
     },
   ],
   [

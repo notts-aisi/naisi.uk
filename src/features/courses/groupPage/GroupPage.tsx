@@ -774,6 +774,7 @@ export default function GroupPage({
               </Link>
             </section>
           ) : week && !view.incubator && view.work && view.work.weekNumber === week.weekNumber ? (
+            <>
             <WeekWorkCard
               groupName={view.groupName}
               work={view.work}
@@ -792,6 +793,35 @@ export default function GroupPage({
                   <JoinsLaterName key={person.uid} person={person} weekNumber={week.weekNumber} groupName={view.groupName} readBase={links.coursework ?? null} chip />
                 ))}
             />
+            {/* On an intake's run a visitor has no row on the week's work: they are listed here as visiting, by name alone. */}
+            {!view.visitorWorkShown && week.people.some((person) => person.visiting) && (
+              <section className={styles.card} aria-label={VISITING_CHIP}>
+                <table className={styles.people}>
+                  <thead>
+                    <tr>
+                      <th scope="col">{W.PERSON}</th>
+                      <th scope="col">{W.THIS_SESSION}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {week.people.map((person) =>
+                      person.visiting ? (
+                        <tr key={person.uid} data-testid="group-visiting">
+                          <td>
+                            {person.name}
+                            <span className={styles.cellNote}>{person.visiting.line}</span>
+                          </td>
+                          <td>
+                            <span className={`${styles.excuseChip} ${styles.excuseWaiting}`} data-testid="group-visiting-chip">{VISITING_CHIP}</span>
+                          </td>
+                        </tr>
+                      ) : null,
+                    )}
+                  </tbody>
+                </table>
+              </section>
+            )}
+            </>
           ) : (
             week &&
             !view.incubator && (
@@ -812,7 +842,7 @@ export default function GroupPage({
                       person.visiting ? (
                         <tr key={person.uid} data-testid="group-visiting">
                           <td>
-                            {links.coursework ? (
+                            {links.coursework && view.visitorWorkShown ? (
                               <Link href={readingHref(links.coursework, person.uid, week.weekNumber)} className={styles.personLink}>
                                 {person.name}
                               </Link>

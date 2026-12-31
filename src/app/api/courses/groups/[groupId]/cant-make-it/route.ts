@@ -10,13 +10,15 @@ import { getCurrentUser } from "@/lib/firebase/session";
 /**
  * "CAN'T MAKE IT", FOR ONE SESSION: somebody taking part in the group tells
  * us, before a session starts, that they can't make it, from the ticket on
- * their programme page; or takes it back. Saying it is now a facilitator's
- * only, on their own place in a group they facilitate: anybody else taking
- * part is refused in one sentence an old open page can show (ask to be
- * excused from the programme page, where an admin decides). Taking a line
- * back stays open to everybody who wrote one.
+ * their programme page; or takes it back. On a course a combined form names,
+ * saying it is a facilitator's only, on their own place in a group they
+ * facilitate: anybody else taking part is refused in one sentence an old open
+ * page can show (ask to be excused from the programme page, where an admin
+ * decides). On an intake's course it is everybody's named in the group, and
+ * nobody approves it. Taking a line back stays open to everybody who wrote one.
  *
- * The body is `{ sessionKey, cantMakeIt }`: the session, by its register's
+ * The body is `{ sessionKey, cantMakeIt }` and nothing else (no reason is
+ * asked for or kept; any other field is refused): the session, by its register's
  * key ("w03"), and true for "Can't make it", false for "I can make it after
  * all". It records them as excused on that session's register, with when they
  * said so (privacy v15, Registers: "We may let you tell us in advance that you
@@ -31,7 +33,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * else: there is no way to spell another person here. A group that is not
  * there, and one they are not in, are the same 404.
  *
- * Nobody is emailed.
+ * On a course a combined form names, nobody is emailed. On an intake's
+ * course the first "Can't make it" for a person and a session emails the
+ * group's facilitators (`tellFacilitatorsMissedWeek`), once; taking it back,
+ * and saying it again, email nobody.
  */
 
 type Ctx = { params: Promise<{ groupId: string }> };

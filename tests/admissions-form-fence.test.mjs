@@ -7847,6 +7847,39 @@ const PER_COURSE_READERS = new Map([
     "src/app/(public)/applications/[roundId]/[intakeId]/facilitate/page.tsx",
     { doors: [], why: "the page a person applies to facilitate on, through loadFacilitatePage; hands its client part fields, never a document" },
   ],
+  [
+    "src/lib/courses/fourChoices/intake.ts",
+    {
+      doors: ["intakeOfRunIn", "readIntakeOfRun"],
+      why:
+        "whether a run is an intake's course, from every term of either kind (listTermsForHub) and the naming term's own kind; " +
+        "hands on the intake's two ids and the naming programme, and reads the intake's settings for where its sessions are held",
+    },
+  ],
+  [
+    "src/lib/courses/fourChoices/load.ts",
+    { doors: [], why: "a participant's session card on an intake's course: where the intake's sessions are held and its lead's first name (readRunLead); hands on neither the term nor the ids" },
+  ],
+  [
+    "src/lib/courses/cantMakeIt/seat.ts",
+    { doors: [], why: "Can't make it: whether the run is an intake's course, which opens it to everybody named in the group and tells the group's facilitators; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/joiningOnline/seat.ts",
+    { doors: [], why: "joining online: whether the run is an intake's course that meets in person, which refuses it; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/visit/reading.ts",
+    { doors: [], why: "who reads a visitor's work: on an intake's course the host's facilitators read none of it; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/coursework/readingLoad.ts",
+    { doors: [], why: "the host's door to a visitor's week: shut on an intake's course; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/visit/card.ts",
+    { doors: [], why: "who of the host may read each visit week of the caller's work: nobody on an intake's course; hands nothing of the term on" },
+  ],
 ]);
 
 /**

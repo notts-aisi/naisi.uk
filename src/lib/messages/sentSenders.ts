@@ -96,6 +96,9 @@ export const SENT_KINDS: Record<EmailSendKind, SentEntry> = {
   "subscription-welcome": { notListed: "The welcome to somebody who has just subscribed." },
   "subscription-added": { notListed: "The note to somebody an admin added to a list." },
   unknown: { notListed: "A row whose kind was not recorded, so nothing can say what it was." },
+  "course-missed-week": {
+    notListed: "One email to each of a group’s facilitators, saying somebody in the group will miss a session. Never a reason.",
+  },
 };
 
 /** A notice's surface: what it was, and whether the actor on the row wrote it. */

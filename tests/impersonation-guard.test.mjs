@@ -1022,6 +1022,10 @@ const MUST_GUARD = [
     "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send/route.ts",
     "sends a person's own application to facilitate an intake and locks the form's questions, through the intake applicant's gate, which refuses a view-as session first",
   ],
+  [
+    "src/app/api/courses/runs/[runId]/swap/route.ts",
+    "writes a one-week visit to another group's session on the caller's own place, at once and in their name, and emails both groups' facilitators",
+  ],
 ];
 
 /**

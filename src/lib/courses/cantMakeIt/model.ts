@@ -41,6 +41,10 @@ const SESSION_KEY = /^w\d{2,3}(?:-[2-9])?$/;
 export function parseCantMakeIt(raw: unknown): { ok: true; value: CantMakeItRequest } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "Expected a JSON object body." };
   const body = raw as Record<string, unknown>;
+  // The session and the press, and nothing else: no reason is asked for or kept.
+  if (Object.keys(body).some((key) => key !== "sessionKey" && key !== "cantMakeIt")) {
+    return { ok: false, error: "Send the session and whether you can make it, and nothing else." };
+  }
   if (typeof body.sessionKey !== "string" || !SESSION_KEY.test(body.sessionKey)) {
     return { ok: false, error: "sessionKey must name one of the group's sessions, like w03." };
   }

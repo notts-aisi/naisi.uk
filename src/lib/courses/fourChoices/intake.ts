@@ -1,0 +1,98 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import { listTermsForHub } from "@/lib/applications/handover/run";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "@/lib/applications/intakes/collections";
+import type { SessionsMode } from "@/lib/applications/intakes/model";
+import { isPerCourseReading, normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
+import type { ApplicationForm } from "@/lib/applications/normalise";
+import { courseEnrolmentId, normalizeCourseEnrolment, placementIsNamedTo, placementIsTold, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import { namingProgrammeIn, type NamingProgramme } from "@/lib/courses/programmeLead";
+
+/**
+ * IS THIS RUN AN INTAKE'S COURSE, on a term whose courses each take their own
+ * applications? The one question every part of a participant's four choices
+ * asks before it does anything new: a run named by a combined form's
+ * programme, or by nothing, keeps today's requests to go to another session
+ * and to be excused, today's "Can't make it" and today's "Joining online",
+ * exactly.
+ *
+ * Decided from the term that names the run (`namingProgrammeIn`, one
+ * programme or nobody) and that term's own kind (`isPerCourseReading`), never
+ * from anything a request says. Reads only.
+ */
+
+/** The intake that names a run, on a per-course term. */
+export type RunIntake = { termId: string; intakeId: string; naming: NamingProgramme };
+
+/** From terms already read. Pure. */
+export function intakeOfRunIn(terms: readonly ApplicationForm[], runId: string): RunIntake | null {
+  if (!runId) return null;
+  const naming = namingProgrammeIn(terms, runId);
+  if (!naming) return null;
+  const term = terms.find((each) => each.round.id === naming.roundId);
+  return term && isPerCourseReading(term) ? { termId: naming.roundId, intakeId: naming.programmeId, naming } : null;
+}
+
+/** Reading every term of either kind (`listTermsForHub`: one equality on one field for each kind). */
+export async function readIntakeOfRun(db: Firestore, runId: string): Promise<RunIntake | null> {
+  if (!runId || runId.includes("/")) return null;
+  return intakeOfRunIn(await listTermsForHub(db), runId);
+}
+
+/**
+ * Where an intake's sessions are held, from its settings
+ * (`intakeSettings/{termId}__{intakeId}`): "either" when nothing readable is
+ * stored, as the settings' own reader says.
+ */
+export async function readSessionsMode(db: Firestore, intake: Pick<RunIntake, "termId" | "intakeId">): Promise<SessionsMode> {
+  let id: string;
+  try {
+    id = intakeSettingsId(intake.termId, intake.intakeId);
+  } catch {
+    return "either";
+  }
+  const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).doc(id).get();
+  return normaliseIntakeSettings(id, snap.exists ? snap.data() : {}).sessionsMode;
+}
+
+/** Whether a course of this kind offers joining online at all: a run no intake names reads "either". */
+export function joiningOnlineOffered(mode: SessionsMode): boolean {
+  return mode !== "in-person";
+}
+
+/**
+ * WHETHER THE CALLER'S OWN PLACE IS ON AN INTAKE'S COURSE: an active
+ * learner's place in a group on the run, told its group, read by their own
+ * uid, on a run an intake of a per-course term names (`inGroup`: in that
+ * group, for a group's address). The two request forms (to go to another session, to
+ * be excused) ask it before anything is written, and answer one sentence when
+ * it is: on such a course nobody needs to ask. Asked only of the caller's own
+ * place, so somebody with no place there is answered as they always were.
+ */
+export async function ownPlaceIsOnIntake(db: Firestore, runId: string, uid: string, inGroup: string | null = null): Promise<boolean> {
+  if (!runId || runId.includes("/") || !uid || uid.includes("/")) return false;
+  const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get();
+  if (!snap.exists) return false;
+  const place = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
+  if (place.runId !== runId || place.uid !== uid || place.role !== "learner" || place.status !== "active") return false;
+  if (!place.groupId || !placementIsTold(place) || (inGroup !== null && place.groupId !== inGroup)) return false;
+  return (await readIntakeOfRun(db, runId)) !== null;
+}
+
+/** The same, for a group's address: the run is the group's own. */
+export async function ownPlaceIsOnIntakeOfGroup(db: Firestore, groupId: string, uid: string): Promise<boolean> {
+  if (!groupId || groupId.includes("/")) return false;
+  const snap = await db.collection("courseGroups").doc(groupId).get();
+  const runId = snap.exists ? snap.data()?.runId : null;
+  return typeof runId === "string" ? ownPlaceIsOnIntake(db, runId, uid, groupId) : false;
+}
+
+/**
+ * WHETHER A PLACE HAS THE FOUR CHOICES AT ALL, by who it is named to: accepted,
+ * or never asked (`placementIsNamedTo` with no staff, the group answer's one
+ * rule, called here and never copied). Somebody asked to accept their group
+ * and not yet accepted has none: the group answer comes first.
+ */
+export function hasTheChoices(place: Pick<CourseEnrolmentDoc, "groupReplyBy" | "groupAcceptedAt">): boolean {
+  return placementIsNamedTo(place, { staff: false });
+}

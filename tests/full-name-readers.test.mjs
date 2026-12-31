@@ -574,6 +574,16 @@ const READERS = new Map([
     ],
     why: "a request to go to another session, for admins alone: the person, who has it, who decided and replied, named for the reader",
   }],
+  ["src/lib/courses/fourChoices/load.ts", {
+    who: "rule",
+    proof: ['const nameOf: Namer = (uid) => nameForViewer({ role: user.role }, accountNamesOf(accounts.get(uid) ?? {}), "NAISI member");'],
+    why: "a participant's own session card on an intake's course: the facilitators of the week's sessions, whoever covers one, and who is told, named for the reader (a participant sees the name they go by)",
+  }],
+  ["src/lib/courses/fourChoices/swap.ts", {
+    who: "rule",
+    proof: ['const told = counted.map((each) => nameForViewer({ role: input.actor.role }, accountNamesOf(first.facts.accounts.get(each.uid) ?? {}), "NAISI member"));'],
+    why: "the answer to a participant's own swap: the facilitators its emails told, named for the presser (a participant sees the name they go by)",
+  }],
   ["src/lib/courses/groupAttendance/load.ts", {
     who: "rule",
     proof: ['const nameOf = (uid: string) => nameForViewer(viewer, accountNamesOf(accounts.get(uid) ?? {}), "NAISI member");'],

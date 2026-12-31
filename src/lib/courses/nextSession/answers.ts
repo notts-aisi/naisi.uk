@@ -8,6 +8,8 @@ import type { CantMakeItView } from "../cantMakeIt/model";
 import { cantMakeItFor } from "../cantMakeIt/seat";
 import type { ExcusedOwnView } from "../excused/own";
 import { excusedFor } from "../excused/own";
+import { fourChoicesFor } from "../fourChoices/load";
+import type { FourChoicesView } from "../fourChoices/model";
 import type { JoiningOnlineView } from "../joiningOnline/model";
 import { joiningOnlineFor } from "../joiningOnline/seat";
 import { anotherSessionFor, type AnotherSessionView } from "../visitRequest/own";
@@ -28,6 +30,10 @@ import { anotherSessionFor, type AnotherSessionView } from "../visitRequest/own"
  *  - `anotherSession`: "Go to another session this week", a request of
  *    theirs to go to another group's session waiting or declined, and those
  *    requests as "Your requests" lists them (`anotherSessionFor`).
+ *  - `fourChoices`: on an intake's course, the card's four choices and the
+ *    facts beside each (`fourChoicesFor`): the week's other sessions to go
+ *    to, joining online where the course allows it, missing the week, and
+ *    who decides a move for good. Null on a course a combined form names.
  *
  * Only for somebody taking part (`takesPart`: a live learner's place, the
  * page gate's `isEnrolled`); nobody else is answered anything. Each read that
@@ -38,9 +44,10 @@ export type NextSessionAnswers = {
   joiningOnline: JoiningOnlineView | null;
   excused: ExcusedOwnView | null;
   anotherSession: AnotherSessionView | null;
+  fourChoices: FourChoicesView | null;
 };
 
-export const NO_ANSWERS: NextSessionAnswers = { cantMakeIt: null, joiningOnline: null, excused: null, anotherSession: null };
+export const NO_ANSWERS: NextSessionAnswers = { cantMakeIt: null, joiningOnline: null, excused: null, anotherSession: null, fourChoices: null };
 
 export async function nextSessionAnswersFor(
   db: Firestore | undefined,
@@ -51,16 +58,27 @@ export async function nextSessionAnswersFor(
     groups: readonly CourseGroupDoc[];
     takesPart: boolean;
     now: Date;
+    /**
+     * A week of theirs to say the four choices for ("Your sessions"), with
+     * that week's own "Joining online" answer; absent for the card's own
+     * week. Every other answer is the next session's either way.
+     */
+    weekNumber?: number;
   },
 ): Promise<NextSessionAnswers> {
   if (!db || !input.takesPart) return NO_ANSWERS;
   const asked = { user: input.user, run: input.run, enrolment: input.enrolment, groups: input.groups, now: input.now };
-  // Four reads that do not depend on each other, asked together.
-  const [cantMakeIt, joiningOnline, excused, anotherSession] = await Promise.all([
+  // Four reads that do not depend on each other, asked together; the four
+  // choices take the card's own "Joining online" answer, so the two agree
+  // (or, for a week asked about, that week's own answer).
+  const online = joiningOnlineFor(db, asked).catch(() => null);
+  const weekOnline = input.weekNumber === undefined ? online : joiningOnlineFor(db, { ...asked, weekNumber: input.weekNumber }).catch(() => null);
+  const [cantMakeIt, joiningOnline, excused, anotherSession, fourChoices] = await Promise.all([
     cantMakeItFor(db, asked).catch(() => null),
-    joiningOnlineFor(db, asked).catch(() => null),
+    online,
     excusedFor(db, asked).catch(() => null),
     anotherSessionFor(db, asked).catch(() => null),
+    weekOnline.then((said) => fourChoicesFor(db, { ...asked, online: said, ...(input.weekNumber === undefined ? {} : { weekNumber: input.weekNumber }) })).catch(() => null),
   ]);
-  return { cantMakeIt, joiningOnline, excused, anotherSession };
+  return { cantMakeIt, joiningOnline, excused, anotherSession, fourChoices };
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { copiesOf, readsGroupIdFor } from "@/lib/courses/weekCopy";
 import { hostReadsWeek, weeksVisiting } from "@/lib/courses/visit/reading";
+import { readIntakeOfRun } from "@/lib/courses/fourChoices/intake";
 import type { GroupFromWeek } from "@/lib/firestore/courseEnrolments";
 import type { Firestore } from "firebase-admin/firestore";
 import { readPersonPrivateNotes, readRunCoursework } from "@/lib/courses/facilitatorWeek/readers";
@@ -815,7 +816,8 @@ async function loadVisitorWeek(
 ): Promise<GroupPersonWeekOutcome> {
   const { run, group, liveGroups, facts } = input;
   const seat = enrolments.find((each) => each.uid === input.uid && each.runId === run.id) ?? null;
-  const weeks = weeksVisiting(seat, group.id).filter((weekNumber) => hostReadsWeek(actor, seat, liveGroups, weekNumber));
+  const onIntake = (await readIntakeOfRun(db, run.id)) !== null;
+  const weeks = weeksVisiting(seat, group.id).filter((weekNumber) => hostReadsWeek(actor, seat, liveGroups, weekNumber, { onIntake }));
   if (!seat || weeks.length === 0) return { status: "refused" };
   const asked = typeof input.askedWeek === "string" && /^\d{1,2}$/.test(input.askedWeek) ? Number(input.askedWeek) : null;
   const hostWeek = asked !== null && weeks.includes(asked) ? asked : weeks[0];

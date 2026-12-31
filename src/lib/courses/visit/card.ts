@@ -19,6 +19,7 @@ import { factOf, weeksAbout } from "../excused/model";
 import { cancelDeadline, ownSessionThatWeek, visitRecipients } from "./plan";
 import type { OverviewVisit, OverviewVisitReaders } from "./view";
 import { hostReadsWeek } from "./reading";
+import { readIntakeOfRun } from "@/lib/courses/fourChoices/intake";
 import {
   arrangedByWords,
   cancelQuestionWords,
@@ -158,7 +159,8 @@ export async function ownVisitsOf(
     const until = earlier ? { dateKey: earlier.dateKey, startTimeLocal: earlier.session.startTimeLocal } : null;
     const told = toldOf(host, home);
     const ownWhen = own ? { dateKey: own.dateKey, startTimeLocal: own.session.startTimeLocal } : null;
-    const arranger = arrangedByUid ? (firstNames.get(arrangedByUid) ?? "") : "";
+    // A swap the person made themselves names nobody: "Arranged by" their own name says nothing.
+    const arranger = arrangedByUid && arrangedByUid !== place.uid ? (firstNames.get(arrangedByUid) ?? "") : "";
     const approved = approvedFor(weekNumber, host.id, arrangedAt);
     const link = sessionForWeek(host, session.weekId).meetingUrl;
     return {
@@ -217,6 +219,7 @@ export async function visitReadersOf(
   });
   const wanted = [...new Set(visits.flatMap((each) => [...each.host.facilitatorUids, ...(each.home?.facilitatorUids ?? [])]))].filter((uid) => uid && !uid.includes("/"));
   if (wanted.length === 0) return [];
+  const onIntake = (await readIntakeOfRun(db, input.place.runId)) !== null;
   const accounts = new Map<string, Record<string, unknown>>();
   for (const snap of await db.getAll(...wanted.map((uid) => db.collection("users").doc(uid)))) {
     if (snap.exists) accounts.set(snap.id, (snap.data() ?? {}) as Record<string, unknown>);
@@ -226,7 +229,7 @@ export async function visitReadersOf(
     const homeUids = (home?.facilitatorUids ?? []).filter((uid) => uid !== input.place.uid);
     const readers = host.facilitatorUids.filter((uid) => {
       const data = accounts.get(uid);
-      return data !== undefined && !homeUids.includes(uid) && hostReadsWeek(standingUserOf(uid, data), input.place, liveGroups, weekNumber) && firstOf(uid) !== "";
+      return data !== undefined && !homeUids.includes(uid) && hostReadsWeek(standingUserOf(uid, data), input.place, liveGroups, weekNumber, { onIntake }) && firstOf(uid) !== "";
     });
     // Every first name the sentence holds that week: their own group's facilitators and these readers.
     const firsts = [...homeUids.map(firstOf), ...readers.map(firstOf)].filter(Boolean);

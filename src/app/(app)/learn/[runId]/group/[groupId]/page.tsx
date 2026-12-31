@@ -720,7 +720,7 @@ export default async function GroupHomePage({
         personBase={facilitatesThisGroup ? `${groupPath}/people` : null}
         unlinked={[access.user.uid, ...group.facilitatorUids]}
         visitors={model.visitors}
-        readBase={`${groupPath}/coursework`}
+        readBase={model.visitorWorkShown ? `${groupPath}/coursework` : null}
       />
       <GroupRegistersCard
         registers={model.registers}

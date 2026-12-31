@@ -478,8 +478,10 @@ const READERS = {
     why: "somebody's own excused weeks list each session, and its outcome, off the register of that week's session's group, the host's for a visit's week; a session of a week whose group is not the one they are in now is asked about only when it is a visit's (visitInWeek, never a group they belong to that week), of the host",
   },
   "lib/courses/joiningOnline/seat.ts": {
-    kinds: ["week"],
-    why: "Joining online is said on the register of that week's session's group, the host's for a visit's week, whose facilitators are the ones told",
+    kinds: ["week", "own"],
+    why:
+      "Joining online is said on the register of that week's session's group, the host's for a visit's week, whose facilitators are the ones told; " +
+      "for a week the four choices ask about, their own group's session that week (ownGroupOf), whose register their own line is on",
   },
   "lib/courses/predictions/taker.ts": {
     kinds: ["week", "own"],
@@ -567,6 +569,18 @@ const READERS = {
   "lib/applications/intakes/everybody/load.ts": {
     kinds: ["now"],
     why: "everybody on a course says the group each place is in now, the group its seat names, and the group a facilitator runs now; a session given to somebody is named by its own register's group and week as the register holds them, never worked out from a place",
+  },
+  "lib/courses/fourChoices/model.ts": {
+    kinds: ["week", "own"],
+    why: "a participant's four choices: which week the card is about, from the session they are due at each week (dueSessionOf, a swap's host included) and their own group's session that week (ownGroupOf), both asked of the one rule",
+  },
+  "lib/courses/fourChoices/load.ts": {
+    kinds: ["week", "own"],
+    why: "the card's four choices for a week: whether they are due at a host that week (dueSessionOf) and their own group's session, register and facilitators (ownGroupOf), both asked of the one rule; places left at each session ask the rule through the visit's count",
+  },
+  "lib/courses/fourChoices/swap.ts": {
+    kinds: ["week", "own"],
+    why: "the person's own swap, a writer of a one-week visit: the two registers of the week as written, the host's (groupForWeek) and their own group's (ownGroupForWeek), as the staff visit's save names them",
   },
 };
 
@@ -743,6 +757,7 @@ const RECORD_READERS = {
   "lib/courses/visit/reading.ts": { kind: "elsewhere", why: "the weeks somebody visited a group, so the host reads their work for those weeks alone" },
   "lib/courses/weekPlanEdit/facts.ts": { kind: "elsewhere", why: "whether any place carries a visit or a record of groups by week, which holds the run's plan of weeks still" },
   "lib/courses/groupPage/load.ts": { kind: "later", why: "a group's page finds its visitors in, and the groups their names come from, off each place's visits itself, which decides a session's people on the page; it moves in a later step, when the page reads a session's roster (rosterOf)" },
+  "lib/courses/fourChoices/swap.ts": { kind: "writes", why: "the person's own swap, a writer of a one-week visit: it adds the visit to the place's visits as stored, in week order, as the staff visit's save does" },
 };
 
 /**
@@ -840,6 +855,7 @@ const HELPER_READERS = {
   "lib/courses/visit/plan.ts": { kind: "writes", why: "the plan of a visit to be written or called off: the weeks offered, the host, the next session back (sessionsWithGroup, belonging, ownGroupForWeek, visitInWeek); places left already ask the rule" },
   "lib/courses/visit/save.ts": { kind: "writes", why: "the one writer of a one-week visit: the two registers of the week as written (groupForWeek, ownGroupForWeek)" },
   "lib/courses/visit/hostOff.ts": { kind: "writes", why: "a host's session called off ends the visits to it whose own session is still to come (visitInWeek, ownGroupForWeek)" },
+  "lib/courses/fourChoices/swap.ts": { kind: "writes", why: "the person's own swap, a writer of a one-week visit: the two registers of the week as written (groupForWeek, ownGroupForWeek)" },
 };
 
 describe("who is due where: one rule in one place", () => {

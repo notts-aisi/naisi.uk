@@ -191,6 +191,11 @@ export type EmailSendKind =
   | "subscription-confirm"
   | "subscription-welcome"
   | "subscription-added"
+  // Somebody on an intake's course said they will miss a session: one email
+  // to each of the group's facilitators, when the line is written. Its own
+  // kind so "was a facilitator told somebody would miss week 2" is answerable without reading
+  // subject lines. Its `referenceId` is the RUN id. Never a reason: none is kept.
+  | "course-missed-week"
   | "unknown";
 
 /**

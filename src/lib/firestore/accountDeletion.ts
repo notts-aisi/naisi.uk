@@ -43,7 +43,7 @@ import {
   INTAKE_STAGE_EMAILS_COLLECTION,
 } from "@/lib/applications/intakes/staffCollections";
 import { ASSESSMENTS_COLLECTION } from "./admissionAssessments";
-import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, LATE_BY, LINE_NOTES, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
+import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, LATE_BY, LINE_NOTES, MISSED_EMAILED, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
 import { normalizeCourseEnrolment } from "./courseEnrolments";
 import { COURSE_GROUP_NOTES_COLLECTION } from "./courseGroupNotes";
 import { COURSE_GROUP_SHARED_NOTES_COLLECTION } from "./courseGroupSharedNotes";
@@ -1698,7 +1698,9 @@ export async function clearCourseAttendanceMarks(
       // make the session ("Can't make it"); `onlineSaid` is when they said
       // they were joining it online ("Joining online"), and `onlineEmailed`
       // when the group's facilitators were emailed that they were; `online` is whether
-      // the register records them as having joined online or in the room.
+      // the register records them as having joined online or in the room;
+      // `missedEmailed` when the group's facilitators were emailed that they
+      // said they can't make it (an intake's course).
       // Every key is cleared by FieldPath
       // on the SAME document, in the same batch, for the same reason
       // `records` always was: the register is shared, so deleting the doc
@@ -1736,6 +1738,7 @@ export async function clearCourseAttendanceMarks(
           holds(d, EXCUSED_IN_ADVANCE) ||
           holds(d, ONLINE_SAID) ||
           holds(d, ONLINE_EMAILED) ||
+          holds(d, MISSED_EMAILED) ||
           holds(d, ONLINE) ||
           holds(d, SET_BY) ||
           holds(d, FACILITATOR_RECORD) ||
@@ -1765,6 +1768,9 @@ export async function clearCourseAttendanceMarks(
           }
           if (holds(d, ONLINE_EMAILED)) {
             batch.update(d.ref, new FieldPath(ONLINE_EMAILED, uid), FieldValue.delete());
+          }
+          if (holds(d, MISSED_EMAILED)) {
+            batch.update(d.ref, new FieldPath(MISSED_EMAILED, uid), FieldValue.delete());
           }
           if (holds(d, ONLINE)) {
             batch.update(d.ref, new FieldPath(ONLINE, uid), FieldValue.delete());

@@ -14,6 +14,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import {
   ATTENDANCE_LIMITS,
   EXCUSED_IN_ADVANCE,
+  MISSED_EMAILED,
   SET_BY,
   attendanceDocId,
   normalizeCourseAttendance,
@@ -22,6 +23,7 @@ import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
   orderedSessionKeys,
+  placementIsNamedTo,
   placementIsTold,
   type CourseEnrolmentDoc,
 } from "@/lib/firestore/courseEnrolments";
@@ -38,6 +40,9 @@ import {
 import { excuseHoldsIn } from "@/lib/courses/excused/standing";
 import { differsByWeek, everInGroup, sessionsWithGroup } from "@/lib/courses/groupsByWeek";
 import { CANT_MAKE_IT_REFUSAL } from "./words";
+import { readIntakeOfRun } from "@/lib/courses/fourChoices/intake";
+import { tellFacilitatorsMissedWeek, type MissedWeekTell } from "@/lib/courses/fourChoices/missedWeekTell";
+import { ACCEPT_GROUP_FIRST } from "@/lib/courses/fourChoices/words";
 import { sessionDay, stillToCome } from "./ahead";
 
 // The two pure parts of a group's sessions still to come live in `./ahead.ts`, beside nothing that reads a register.
@@ -94,7 +99,11 @@ export { sessionDay, stillToCome };
  * named in their own words. Each caller decides who and which sessions, and
  * reads every line before it writes any.
  *
- * Nobody is emailed, and nothing is sent later because of it.
+ * On a course a combined form names nobody is emailed, and nothing is sent
+ * later because of it. On an intake's course, the press that writes the line
+ * emails the group's facilitators that they will miss it, after its
+ * transaction (`../fourChoices/missedWeekTell.ts`); taking it back, and saying
+ * it again, email nobody.
  */
 
 /**
@@ -456,8 +465,28 @@ export async function recordCantMakeIt(
   request: CantMakeItRequest,
   now: Date,
 ): Promise<CantMakeItOutcome> {
+  let tell: MissedWeekTell | null = null;
+  const outcome = await writeCantMakeIt(db, user, groupId, request, now, (said) => {
+    tell = said;
+  });
+  // After the write and outside its transaction. It never throws, and what it sends never changes the answer.
+  const told = tell as MissedWeekTell | null;
+  if (outcome.ok && told) await tellFacilitatorsMissedWeek(db, told);
+  return outcome;
+}
+
+async function writeCantMakeIt(
+  db: Firestore,
+  user: SessionUser,
+  groupId: string,
+  request: CantMakeItRequest,
+  now: Date,
+  /** Called with whom to tell when this press writes the line on an intake's course; the last call wins (a retried transaction calls it again). */
+  toTell: (said: MissedWeekTell | null) => void,
+): Promise<CantMakeItOutcome> {
   const groupRef = db.collection("courseGroups").doc(groupId);
   return db.runTransaction(async (tx) => {
+    toTell(null);
     const groupSnap = await tx.get(groupRef);
     // A group that is not there is answered as one that is not theirs, so
     // probing ids says nothing about which groups exist.
@@ -478,8 +507,13 @@ export async function recordCantMakeIt(
     // Saying it on the spot is a facilitator's only, on their own place in a
     // group they facilitate: anybody else taking part asks to be excused, and
     // an admin decides. Taking a line they wrote back stays open to everybody,
-    // so nobody is left with a word they gave before requests.
-    if (request.cantMakeIt && !facilitatesGroup(user, group)) return refuse(403, CANT_MAKE_IT_REFUSAL.askInstead);
+    // so nobody is left with a word they gave before requests. On an intake's
+    // course missing a week needs nobody: everybody named in the group says it
+    // themselves, and somebody asked to accept their group answers that first.
+    if (request.cantMakeIt && !facilitatesGroup(user, group)) {
+      if ((await readIntakeOfRun(db, run.id)) === null) return refuse(403, CANT_MAKE_IT_REFUSAL.askInstead);
+      if (!placementIsNamedTo(seat, { staff: false })) return refuse(403, ACCEPT_GROUP_FIRST);
+    }
 
     // The session is one this group holds, by the group's own calendar, in a
     // week they are in this group: its register is the one their line is on.
@@ -498,9 +532,20 @@ export async function recordCantMakeIt(
         const hold = (await excuseHoldsIn(tx, db, user.uid, run.id, { groupId: group.id, place: seat }))(session.sessionKey);
         if (hold) return refuse(409, hold === "waiting" ? CANT_MAKE_IT_REFUSAL.askedWaiting : CANT_MAKE_IT_REFUSAL.askedDeclined);
       }
+      // On an intake's course the group's facilitators are told, of somebody
+      // named to them (`placementIsNamedTo`), ONCE for a person and a
+      // session: the first press that writes the line emails them and stamps
+      // the register (`missedEmailed`); taking it back leaves the stamp, so
+      // saying it again emails nobody. Asked before the write.
+      const emailedBefore = Object.hasOwn((line.data?.[MISSED_EMAILED] ?? {}) as Record<string, unknown>, user.uid);
+      const tells = state.kind === "open" && !emailedBefore && placementIsNamedTo(seat, { staff: false }) && (await readIntakeOfRun(db, run.id)) !== null;
       if (state.kind === "open") {
         if (!registerHasRoom(line)) return refuse(409, CANT_MAKE_IT_REFUSAL.full);
         writeExcusedInAdvance(tx, line, { run, group, uid: user.uid, told: FieldValue.serverTimestamp() });
+        if (tells) {
+          tx.set(line.ref, { [MISSED_EMAILED]: { [user.uid]: FieldValue.serverTimestamp() } }, { merge: true });
+          toTell({ runId: run.id, group: { id: group.id, name: group.name, facilitatorUids: group.facilitatorUids }, uid: user.uid, weekNumber: session.weekNumber, dateKey: session.dateKey });
+        }
       }
       keepListInStep(tx, seatSnap.ref, seat, group.id, session.sessionKey, true);
       return { ok: true, told: true };

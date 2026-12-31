@@ -1159,6 +1159,20 @@ const READERS = {
       "nowhere once staff have seated its person in another group (the placing board's own rule), told or not, since an " +
       "untold seat still holds its place; it answers group ids by uid to the counters of places and shows nobody anything",
   },
+  "lib/courses/fourChoices/intake.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "whether the caller's own place is on an intake's course, for the two request forms' one sentence: only a place " +
+      "Publish has told (placementIsTold), so somebody placed and not told is answered as they always were",
+  },
+  "lib/courses/fourChoices/swap.ts": {
+    kind: "writer",
+    proof: ['tx.update(db.collection("courseEnrolments").doc(courseEnrolmentId(input.runId, input.uid)), {'],
+    why:
+      "the person's own swap writes a one-week visit on their own place, after the visit's facts refuse a seat Publish has " +
+      "not told (readVisitFacts), and sends back no row",
+  },
 };
 
 /**
@@ -1241,6 +1255,9 @@ const NAMING = {
   "lib/courses/joiningOnline/seat.ts": { asks: 1, why: "joining online tells the group's facilitators of nobody who has not accepted the group" },
   "lib/courses/excused/decide.ts": { asks: 1, why: "approving a week excused tells the group's facilitators of nobody who has not accepted the group" },
   "lib/courses/excused/page.ts": { asks: 1, why: "the page says the approval tells the facilitators only where it does" },
+  "lib/courses/cantMakeIt/seat.ts": { asks: 2, why: "Can't make it on an intake's course: somebody asked to accept their group says it only once accepted, and its email names to the group's facilitators nobody who has not accepted" },
+  "lib/courses/fourChoices/swap.ts": { asks: 1, why: "the person's own swap: somebody asked to accept their group who has not is told to answer first, so no swap's email names them" },
+  "lib/courses/fourChoices/intake.ts": { asks: 1, why: "who has the four choices on an intake's course: nobody asked to accept their group who has not, so nothing of theirs names them to a facilitator" },
 };
 const NAMED = /\bplacementIsNamedTo\s*\(/g;
 const WAS_NAMED = /\bplacementWasNamedIn\s*\(/g;

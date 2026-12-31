@@ -2147,6 +2147,16 @@ export const ROUTES = {
         "and the week, and both groups' facilitators are emailed after the write.",
     },
   },
+  "/api/courses/runs/[runId]/swap": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The person going to another group's session for one week on an intake's course, at once: view-as is refused " +
+        "first, then the session, then the body (the week and the group, and nothing else) is checked before anything " +
+        "is read, so every signed-in persona meets the same 400 on an empty one. Only the caller's own place is read, " +
+        "never anybody else's; a swap answers ok and the visit, and both groups' facilitators are emailed after the write.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
     PUT: {
       expect: signedIn(400),
@@ -4147,7 +4157,17 @@ export const ROUTES = {
       // the programme page's own server answers (`nextSessionAnswersFor`),
       // each null when there is nothing to offer, and whether an admin is
       // looking as the member (tests/course-next-session-card.test.mjs).
-      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs"],
+      // `fourChoices` is the caller's own card on an intake's course (null
+      // on a combined form's, and for anybody else): their own group's
+      // session and the week's other sessions, each with its day, start and
+      // end as instants, room, its facilitators and whoever covers it named
+      // as the names rule names them to the caller; who saying they will
+      // miss the week tells (`miss.facilitators`) and who a swap of theirs
+      // told (`visiting.told`), the same names. Nothing of another person
+      // beyond those names, and nobody else's card. `?week=N` asks it for a
+      // week of theirs (a week that is not a whole number in range is a 400
+      // after the session, the run and whether they take part; the battery sends none).
+      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices"],
       why:
         "Session required, then the programme page's own gate reads the run. The battery's id " +
         "addresses nothing, so every signed-in persona is told the run is missing. It writes nothing.",
@@ -9296,6 +9316,9 @@ export const REAL_ROUTES = {
   },
   "/api/courses/runs/[runId]/visit/cancel": {
     POST: bodyFirst("Then only the caller's own place on the run is read, and a cancel needs a visit of theirs in that week."),
+  },
+  "/api/courses/runs/[runId]/swap": {
+    POST: bodyFirst("Then only the caller's own place on the run is read, and a swap needs a place on an intake's course, which the world's combined form is not."),
   },
   "/api/courses/runs/[runId]/requests/move": {
     POST: bodyFirst("Then only the caller's own place on the run is read, and an ask needs a place the staff move could move."),

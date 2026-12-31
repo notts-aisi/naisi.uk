@@ -410,6 +410,22 @@ stamp, so saying it again emails nobody, and taking it back emails nobody
 either. It goes after the word is written, outside its transaction, and a
 failed send never fails the press or changes its answer.
 
+**A missed week, to a group's facilitators, is transactional.** On an
+intake's course, when somebody presses "Can't make it" for a session
+(`src/lib/courses/cantMakeIt/seat.ts`), each of the group's facilitators
+named on the group, with standing and an address, is emailed that they will
+miss it (`src/lib/courses/fourChoices/missedWeekTell.ts`): who, the week and
+its day, that there is nothing to do, and one button to the group's page.
+Never the person who said it (a facilitator holding a place in the group they
+run tells only their co-facilitators), never a reason (none is asked for or
+kept), and only of somebody named to the group's facilitators. It is about a
+session its reader runs, so no row of the grid gates it; the do-not-email
+list still holds it back. Its rows in the log carry
+`kind: "course-missed-week"`, with the run as the reference. Sent by the
+press that writes the line, after its transaction; saying it again while it
+stands, and taking it back, email nobody. A course a combined form names
+sends nothing, as before.
+
 **Invitation reminders (`application-invitation-reminders`).** Once a day, from
 10:00 London and never after 18:00, to everybody invited on decision day who
 has not replied, from the day after they were told up to their own reply-by
