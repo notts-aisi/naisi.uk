@@ -50,12 +50,12 @@ import * as W from "./words";
 
 /** The accounts a facilitator may be: as `courseGroups.facilitatorUids` takes them. */
 const ELIGIBLE_ROLES = ["member", "committee", "admin"] as const;
-const isEligible = (role: unknown) => ELIGIBLE_ROLES.some((each) => each === role);
+export const isEligible = (role: unknown) => ELIGIBLE_ROLES.some((each) => each === role);
 
 export type FacilitatorFound = { uid: string; name: string; initials: string; line: string; first: string; state: "free" | "already" | "facilitates" };
 
 /** The run the intake names, when it is there and not being destroyed. */
-async function runOf(db: Firestore, gate: Pick<AddGate, "entry">): Promise<string | null> {
+export async function runOf(db: Firestore, gate: Pick<AddGate, "entry">): Promise<string | null> {
   const runId = gate.entry.runId && isId(gate.entry.runId) ? gate.entry.runId : null;
   if (!runId) return null;
   const snap = await db.collection("courseRuns").doc(runId).get();
@@ -63,7 +63,7 @@ async function runOf(db: Firestore, gate: Pick<AddGate, "entry">): Promise<strin
 }
 
 /** Each live group of the run that names this person among its facilitators, by uid: the first group's name. */
-async function facilitatingOn(db: Firestore, runId: string): Promise<Map<string, string>> {
+export async function facilitatingOn(db: Firestore, runId: string): Promise<Map<string, string>> {
   const snap = await db.collection("courseGroups").where("runId", "==", runId).get();
   const out = new Map<string, string>();
   for (const doc of snap.docs) {
@@ -159,7 +159,7 @@ export type AddFacilitatorOutcome =
 const refuse = (status: 404 | 409, error: string): AddFacilitatorOutcome => ({ ok: false, status, error });
 
 /** Who may add, asked again of the term the transaction read: an admin, or this intake's lead or a co-lead with standing, as the route's gate asks. */
-function stillMayAdd(actor: SessionUser, termId: string, intakeId: string, stored: unknown, id: string, runId: string): boolean {
+export function stillMayAdd(actor: SessionUser, termId: string, intakeId: string, stored: unknown, id: string, runId: string): boolean {
   if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return false;
   const entry = own(normalisePerCourseTerm(id, stored).programmes, intakeId);
   if (!entry || entry.runId !== runId) return false;

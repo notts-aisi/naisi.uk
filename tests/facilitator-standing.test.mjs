@@ -230,6 +230,8 @@ const STORE = "src/lib/courses/facilitating/standingStore.ts";
 const WRITE_STANDING_CALLERS = {
   "src/lib/courses/facilitating/add.ts":
     "adding a facilitator by hand on an intake: an admin or the intake's lead, in the transaction that reads the term again and refuses somebody whose standing holds",
+  "src/lib/courses/facilitating/invitationAnswer.ts":
+    "the person's own yes to an invitation to facilitate (`how: \"invitation\"`, by whoever invited them): in the one transaction that records the answer, after their main campus and a week confirmed since the invitation, and only when no standing of theirs holds",
 };
 
 const sourceOf = (file) => stripSource(readFileSync(file, "utf8"), { keepStrings: true });

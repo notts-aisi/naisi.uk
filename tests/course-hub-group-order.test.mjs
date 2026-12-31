@@ -791,6 +791,13 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "to the form's route and its start-from route, addressed by the term's and the intake's ids. It reads questions and a closing " +
       "day, and lists no run's groups.",
   ],
+  // ADDED, with Invite to facilitate on an intake's Groups tab.
+  [
+    "src/features/applications/groups/facilitators/InvitedFacilitators.tsx",
+    "Invite to facilitate's reads and presses through one helper (post(url, body)) and the address the base names: finding an " +
+      "account, the invitation, its test and a reminder, each addressed by the term's and the intake's ids. It reads no run's " +
+      "groups: the people it lists are handed to it by the list of facilitators with no group.",
+  ],
 ]);
 
 // ---------------------------------------------------------------------------

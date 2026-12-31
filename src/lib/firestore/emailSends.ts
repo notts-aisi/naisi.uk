@@ -124,6 +124,12 @@ export type EmailSendKind =
   // Its own kind so "was {first name} asked" is answerable without reading
   // subject lines. Its `referenceId` is the RUN id.
   | "course-facilitator-added"
+  // Somebody invited to facilitate an intake's course by an admin or its lead
+  // ("Would you facilitate … this term?"), and its reminders, each from a
+  // press that names that one person. Its own kind so "was {first name}
+  // invited" is answerable without reading subject lines. Its `referenceId`
+  // is the RUN id.
+  | "course-facilitator-invitation"
   // The ADMISSIONS lifecycle (V3): everything NAISI sends somebody about their
   // application to a round. Kept apart from `course-application`, which means
   // the V2 per-run funnel this replaces, because the deliverability tab has to

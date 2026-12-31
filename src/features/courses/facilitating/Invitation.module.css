@@ -1,0 +1,95 @@
+/* The page an invitation to facilitate opens: the ask page's measure and
+   buttons (Facilitating.module.css), with the sender's line, the course line,
+   the card that asks why, and the two answers side by side. Every colour,
+   space and radius is a token. */
+
+.courseLine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.lede {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-soft);
+  font-size: var(--text-lg, 1.125rem);
+  line-height: 1.5;
+}
+
+/* The sender's own line, in quotes, with their name under it. */
+.quote {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.quote blockquote {
+  margin: 0;
+  color: var(--color-text);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.quote figcaption {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: var(--text-xl, 1.25rem);
+  line-height: 1.3;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: var(--text-xl, 1.25rem);
+  line-height: 1.3;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.after {
+  margin: 0;
+  color: var(--color-text-soft);
+  line-height: 1.55;
+}
+
+@media (max-width: 36rem) { /* --bp-sm */
+  .card {
+    padding: var(--space-4);
+  }
+
+  .lede {
+    font-size: var(--text-base, 1rem);
+  }
+}

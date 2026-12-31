@@ -4010,7 +4010,10 @@ export const ROUTES = {
       // group yet (uid, name, `first`: the first name the email asking for their availability greets them by, how they
       // came, the days added, asked and given, and whether their availability is needed).
       // Nobody else's: never on a combined form's run, never to a run's track lead by that alone, never an address.
-      fields: ["groups", "people", "waiting"],
+      // `invited`: on the same runs, for the same two alone, the people invited to facilitate who have not said yes (the
+      // invitation's id, uid, name, first name, its days, whether they said they can't, and the email as it went with no
+      // address and no link). Never anybody's answers.
+      fields: ["groups", "people", "waiting", "invited"],
       why:
         "The run's groups and the approved accounts by name, for the Facilitators view of a programme's Groups tab. " +
         "Refused from the session alone to anybody outside the roster's own tier (an admin or SU-recognised " +
@@ -5915,6 +5918,43 @@ export const ROUTES = {
         "in tests/committee-suggestions.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Invite somebody to facilitate on an intake's Groups tab. A view-as session is refused first, then the session (401). Who " +
+        "may (an admin, or the intake's lead with standing) is read from the term before the body, and the battery's ids name no " +
+        "per-course term, so every signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-invitation.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/remind": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "A reminder of an invitation to facilitate. A view-as session is refused first, then the session (401). Who may is read " +
+        "from the term before the body, and the battery's ids name no per-course term, so every signed-in persona is told " +
+        "\"Not found\". The real answers are executed by tests/facilitator-invitation.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "A test of the invitation to facilitate. A view-as session is refused first, then the session (401). Who may is read " +
+        "from the term, and the battery's ids name no per-course term, so every signed-in persona is told \"Not found\". The " +
+        "real answers are executed by tests/facilitator-invitation.test.mjs.",
+    },
+  },
+  "/api/courses/facilitating/invitations/[inviteId]": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "The answer to an invitation to facilitate, from the person invited: a view-as session is refused first, then the " +
+        "session (401), then the invitation before the body: one that is not the caller's own, or that names nothing (the " +
+        "battery's made-up id), is answered as not there, the one 404 for every signed-in persona. The real answers are " +
+        "executed by tests/facilitator-invitation.test.mjs.",
+    },
+  },
 };
 
 /** Pages under src/app/(app): key -> { expect, why }. */
@@ -7469,6 +7509,13 @@ export const PAGES = {
       "'there is no programme here' with a 200. " +
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
       "and with an address that names nothing is drawn the same not-here state.",
+  },
+  "/(app)/learn/facilitate/invited/[inviteId]": {
+    expect: everyone(200, { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "The page an invitation to facilitate opens, under /learn so a stranger is sent to sign in and back by the proxy, a " +
+      "pending account to the waiting page and a rejected one home by the layout. Every approved account renders it: for an " +
+      "invitation that is not theirs, or none, it says the page is somebody else's and shows nothing of any invitation.",
   },
 };
 
@@ -10389,6 +10436,35 @@ export const REAL_ROUTES = {
         "form's programmes, so a whole body would meet a 409 from everybody admitted, and a real drive would email a person). " +
         "The real answers are executed by tests/course-ask-again.test.mjs.",
     ),
+  },  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite": {
+    POST: (() => {
+      const why =
+        "Invite somebody to facilitate: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-invitation.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/remind": {
+    POST: (() => {
+      const why =
+        "A reminder of an invitation to facilitate: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-invitation.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test": {
+    POST: (() => {
+      const why =
+        "A test of the invitation to facilitate: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-invitation.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
   },
 };
 

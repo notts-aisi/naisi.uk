@@ -3070,6 +3070,31 @@ const NOT_COVERED = {
     coverWhen:
       "When the emulator seed holds a running course of an intake with a finished register, and a step of the session journey opens Sessions as the lead, reads how many came at a finished session and opens its register from the cell.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite": {
+    reason:
+      "Invite and email {Name} in Invite somebody to facilitate, an admin's or the intake's lead's press; tests/facilitator-invitation.test.mjs executes it as every kind of caller, with each refusal, two presses at once and an email that did not go.",
+    coverWhen: "When a step in the emulator suite's lead journey invites somebody after the test and reads the email from the mail catcher.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test": {
+    reason:
+      "Send me the test in Invite somebody to facilitate, before the invitation can go; tests/facilitator-invitation.test.mjs executes it as every kind of caller, to the caller's own address only, and the record it leaves.",
+    coverWhen: "When a step in the emulator suite's lead journey invites somebody, sending the test first and reading it from the mail catcher.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/remind": {
+    reason:
+      "Remind {Name}'s Email {Name} on the invited people of an intake's Facilitators view; tests/facilitator-invitation.test.mjs executes it with its twelve hours, its three reminders and none after an answer. A browser step would have to wait twelve hours after the invitation, or seed one sent earlier.",
+    coverWhen: "When a step in the emulator suite's lead journey seeds an invitation sent more than twelve hours before and reminds its person.",
+  },
+  "/api/courses/facilitating/invitations/[inviteId]": {
+    reason:
+      "The person's own answer to an invitation to facilitate; tests/facilitator-invitation.test.mjs executes it as the person and as everybody else, with the yes's refusals and the standing it writes. A browser step needs the invited person to sign in, which the lead journey's people do not.",
+    coverWhen: "When an emulator journey signs in as somebody invited to facilitate and answers on their page.",
+  },
+  "/(app)/learn/facilitate/invited/[inviteId]": {
+    reason:
+      "The page an invitation to facilitate opens, for the person invited alone; tests/facilitator-invitation.test.mjs reads its model as the person and as everybody else. A browser step needs the invited person to sign in.",
+    coverWhen: "When an emulator journey signs in as somebody invited to facilitate and opens their page.",
+  },
 };
 
 /* -------------------------------------------------------------------------

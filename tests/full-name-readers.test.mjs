@@ -813,6 +813,11 @@ const READERS = new Map([
     proof: ['const name = nameForViewer(viewer, accountNamesOf(data ?? {}), "NAISI member");'],
     why: "an intake's Sessions tab, By person: each participant named for the lead or admin reading it, as the Attendance grid names them; the full name is read besides only to sort the list by surname, and is never drawn for a reader the rule shows the name people go by",
   }],
+  ["src/lib/courses/facilitating/invite.ts", {
+    who: "rule",
+    proof: ['const name = nameForViewer(actor, accountNamesOf(data), "That person");'],
+    why: "the person invited to facilitate, in the sentences of the invitation and its reminder and the name the invitation keeps as sent to, through `nameForViewer` for the session's own viewer, an admin or an intake's lead (the committee or an admin), who already read the member roster",
+  }],
 ]);
 
 const WHO = ["rule", "shape", "own", "committee", "scrub", "viewer", "other"];

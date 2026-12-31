@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { RunFacilitatorsPayload, WaitingFacilitator } from "@/app/api/courses/runs/[runId]/facilitators/route";
+import type { InvitedFacilitator, RunFacilitatorsPayload, WaitingFacilitator } from "@/app/api/courses/runs/[runId]/facilitators/route";
 import Chip from "@/components/ui/Chip";
 import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 import InitialsChip from "@/components/ui/InitialsChip";
 import { Field, SearchInput } from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
 import Notice from "@/components/ui/Notice";
+import * as I from "@/lib/courses/facilitating/invitationWords";
 import * as W from "@/lib/courses/facilitating/words";
+import InvitedFacilitators from "./InvitedFacilitators";
 import styles from "./facilitators.module.css";
 
 /**
@@ -21,7 +23,9 @@ import styles from "./facilitators.module.css";
  * intake's own routes (`…/facilitators/add`, `…/find`, `…/add/test`,
  * `…/availability`), which decide again who may and what is true. Every
  * button that emails says whom it emails; "Ask for their availability" shows
- * the email before it goes.
+ * the email before it goes. Invite to facilitate, and the people invited,
+ * are drawn here too (`./InvitedFacilitators.tsx`), from the same answer's
+ * `invited`, so "Invite them instead" in Add a facilitator opens that dialog.
  */
 
 type Props = { runId: string; roundId: string; programmeId: string; courseName: string; termLabel: string; onChanged?: () => void };
@@ -41,6 +45,8 @@ async function post(url: string, body: unknown): Promise<{ ok: boolean; answer: 
 export default function FacilitatorsWithNoGroup({ runId, roundId, programmeId, courseName, termLabel, onChanged }: Props) {
   const ids = useId();
   const [waiting, setWaiting] = useState<WaitingFacilitator[] | null>(null);
+  const [invited, setInvited] = useState<InvitedFacilitator[]>([]);
+  const [inviting, setInviting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -55,10 +61,12 @@ export default function FacilitatorsWithNoGroup({ runId, roundId, programmeId, c
       .then(async (response) => {
         const body = (await response.json().catch(() => null)) as (RunFacilitatorsPayload & { error?: string }) | null;
         if (!response.ok || !body) throw new Error(body?.error ?? COULD_NOT_READ);
-        return body.waiting ?? null;
+        return body;
       })
-      .then((list) => {
-        if (!cancelled) setWaiting(list);
+      .then((body) => {
+        if (cancelled) return;
+        setWaiting(body.waiting ?? null);
+        setInvited(body.invited ?? []);
       })
       .catch((err: unknown) => {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : COULD_NOT_READ);
@@ -92,9 +100,14 @@ export default function FacilitatorsWithNoGroup({ runId, roundId, programmeId, c
         <h3 id={`${ids}-title`} className={styles.title}>
           {W.WITH_NO_GROUP_YET}
         </h3>
-        <HydratedUiButton type="button" onClick={() => setAdding(true)}>
-          {W.ADD_A_FACILITATOR}
-        </HydratedUiButton>
+        <span className={styles.actions}>
+          <HydratedUiButton type="button" variant="secondary" onClick={() => setInviting(true)}>
+            {I.INVITE_TO_FACILITATE}
+          </HydratedUiButton>
+          <HydratedUiButton type="button" onClick={() => setAdding(true)}>
+            {W.ADD_A_FACILITATOR}
+          </HydratedUiButton>
+        </span>
       </div>
       {said ? (
         <p className={styles.quiet} role="status">
@@ -113,6 +126,7 @@ export default function FacilitatorsWithNoGroup({ runId, roundId, programmeId, c
                   <span className={styles.text}>
                     <span className={styles.name}>{person.name}</span>
                     {person.how === "by-hand" ? <span className={styles.quiet}>{W.addedByHandOn(person.addedOn)}</span> : null}
+                    {person.how === "invitation" && person.addedOn ? <span className={styles.quiet}>{I.saidYesOn(person.addedOn)}</span> : null}
                   </span>
                 </span>
                 <span className={styles.text}>
@@ -143,6 +157,16 @@ export default function FacilitatorsWithNoGroup({ runId, roundId, programmeId, c
           </ul>
         </div>
       )}
+      <InvitedFacilitators
+        base={base}
+        idPrefix={ids}
+        courseName={courseName}
+        termLabel={termLabel}
+        invited={invited}
+        inviting={inviting}
+        onInvitingChange={setInviting}
+        onChanged={changed}
+      />
       <p className={styles.quiet}>{W.REMINDERS_OPEN_FIRST}</p>
 
       <Modal open={adding} onClose={() => setAdding(false)} ariaLabel={W.ADD_A_FACILITATOR} width="md" sheet>
@@ -157,6 +181,10 @@ export default function FacilitatorsWithNoGroup({ runId, roundId, programmeId, c
               changed(line);
             }}
             onCancel={dismiss}
+            onInviteInstead={() => {
+              dismiss();
+              setInviting(true);
+            }}
           />
         )}
       </Modal>
@@ -218,6 +246,7 @@ function AddForm({
   termLabel,
   onDone,
   onCancel,
+  onInviteInstead,
 }: {
   idPrefix: string;
   base: string;
@@ -225,6 +254,7 @@ function AddForm({
   termLabel: string;
   onDone: (line: string) => void;
   onCancel: () => void;
+  onInviteInstead: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found[] | null>(null);
@@ -359,8 +389,12 @@ function AddForm({
       ) : null}
 
       <div className={styles.footer}>
-        {/* Room for the way to invite somebody instead, on its own side. */}
-        <span className={styles.footerStart} />
+        {/* The way to invite somebody instead, on its own side. */}
+        <span className={styles.footerStart}>
+          <HydratedButton type="button" className={styles.link} onClick={onInviteInstead} disabled={busy}>
+            {I.INVITE_THEM_INSTEAD}
+          </HydratedButton>
+        </span>
         <HydratedUiButton type="button" variant="secondary" onClick={onCancel} disabled={busy}>
           {W.NOT_NOW}
         </HydratedUiButton>

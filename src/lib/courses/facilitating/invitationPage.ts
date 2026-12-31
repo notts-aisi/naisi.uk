@@ -1,0 +1,115 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import { normaliseAvailability, usualConfirmedSince } from "@/lib/applications/availability/model";
+import { loadApplyContext, readerOf } from "@/lib/applications/intakes/apply/context";
+import { usualWeekOnFile } from "@/lib/applications/intakes/apply/timesOnFile";
+import { AVAILABILITY_COLLECTION, availabilityId } from "@/lib/applications/intakes/collections";
+import type { IntakeEntry } from "@/lib/applications/intakes/model";
+import type { CampusAnswer } from "@/lib/courses/campus";
+import { facilitatorGuideReader } from "@/lib/courses/facilitatorGuide/access";
+import { facilitatorGuidePath } from "@/lib/courses/facilitatorGuide/model";
+import { londonDayLabel } from "@/lib/courses/londonLabels";
+import type { ShownCrest } from "@/lib/crests/resolve";
+import type { SessionUser } from "@/lib/firebase/session";
+import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { firstWord } from "@/lib/firestore/applicationEmails";
+import { goByNameOf } from "@/lib/names/staffName";
+import { dayLabel, invitationLive, sessionWeeksOf } from "./invitation";
+import { readInvitation } from "./invitationStore";
+
+/**
+ * THE PAGE AN INVITATION TO FACILITATE OPENS (`/learn/facilitate/invited/<id>`),
+ * as one model, for the person invited and nobody else. Anybody else, and an
+ * invitation whose email never went, is shown that the page is somebody
+ * else's and nothing of the invitation.
+ *
+ * WHAT IT SHOWS: the course and the term; how many weeks have a session and
+ * week 1's first day, from the course as it stands now; the sender's line
+ * with their name (and "who leads the course" when they lead it); their own
+ * saved week and campuses, for the free page's own parts to draw and save;
+ * who reads their answers; and, once answered, what their answer means.
+ * Nothing of anybody else, and nothing of their own answers is shown back.
+ *
+ * After yes, "Open the facilitator guide" only while the guide's own gate
+ * admits them (`facilitatorGuideReader`).
+ */
+
+export type InvitationPageModel =
+  | { kind: "not-yours" }
+  | { kind: "closed"; courseName: string; term: string; shownCrest: ShownCrest }
+  | {
+      kind: "invitation";
+      inviteId: string;
+      state: "open" | "yes" | "no";
+      courseName: string;
+      term: string;
+      shownCrest: ShownCrest;
+      /** How many weeks of the course have a session, or 0 when its weeks are not set up. */
+      weeks: number;
+      /** Week 1's first day, as the site says a day, or null. */
+      from: string | null;
+      /** The sender's own line, or "", with their name and whether they lead the course. */
+      line: string;
+      senderName: string;
+      senderLeads: boolean;
+      /** The first name of the course's lead, or null where the intake has none. */
+      leadFirst: string | null;
+      /** Their usual week as stored, their campuses as said, and the day they confirmed it since the invitation, or null. */
+      usual: string[];
+      campuses: CampusAnswer;
+      confirmedOn: string | null;
+      /** After yes, the course's facilitator guide while its gate admits them; null otherwise. */
+      guideHref: string | null;
+    };
+
+/**
+ * THE COURSE'S LEADS, the one function every sentence of the invitation that
+ * names "the lead" asks: the intake's lead today, by uid.
+ */
+export function courseLeadUids(entry: Pick<IntakeEntry, "leadUid">): string[] {
+  return entry.leadUid ? [entry.leadUid] : [];
+}
+
+export async function loadInvitationPage(db: Firestore, actor: SessionUser, inviteId: string, now: Date): Promise<InvitationPageModel> {
+  const invitation = await readInvitation(db, inviteId);
+  if (!invitation || invitation.uid !== actor.uid || !invitationLive(invitation)) return { kind: "not-yours" };
+
+  const loaded = await loadApplyContext(db, readerOf(db), invitation.termId, invitation.intakeId, now, { withSets: false });
+  if (!loaded.ok) return { kind: "not-yours" };
+  const ctx = loaded.context;
+  const head = { courseName: ctx.entry.name, term: ctx.term.round.label, shownCrest: ctx.view.crest };
+
+  const leads = courseLeadUids(ctx.entry);
+  const [runSnap, weekSnap, leadSnap] = await Promise.all([
+    db.collection("courseRuns").doc(invitation.runId).get(),
+    db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(actor.uid)).get(),
+    leads[0] ? db.collection("users").doc(leads[0]).get() : Promise.resolve(null),
+  ]);
+  const runData = runSnap.exists ? (runSnap.data() ?? {}) : null;
+  if (!runData || runData.destroying === true || ctx.entry.runId !== invitation.runId) return { kind: "closed", ...head };
+  const run = normalizeCourseRun(runSnap.id, runData);
+
+  const stored = weekSnap.exists ? ((weekSnap.data() ?? {}) as Record<string, unknown>) : null;
+  const record = normaliseAvailability(stored);
+  const confirmedAt = invitation.at ? usualConfirmedSince(record, invitation.at) : null;
+  const leadFirst = leadSnap?.exists ? firstWord(goByNameOf(leadSnap.data() ?? {}) ?? "") || null : null;
+  const state = invitation.answer ?? "open";
+  const guide = state === "yes" ? await facilitatorGuideReader(db, actor, run.courseId) : null;
+
+  return {
+    kind: "invitation",
+    inviteId: invitation.id,
+    state,
+    ...head,
+    weeks: sessionWeeksOf(run.weekPlan),
+    from: dayLabel(ctx.entry.week1) || null,
+    line: invitation.line,
+    senderName: invitation.senderName,
+    senderLeads: invitation.byUid !== "" && leads.includes(invitation.byUid),
+    leadFirst,
+    usual: usualWeekOnFile(stored),
+    campuses: { mainCampus: record.mainCampus, weekdayCampuses: record.weekdayCampuses, weekendCampuses: record.weekendCampuses },
+    confirmedOn: confirmedAt ? londonDayLabel(new Date(confirmedAt)) : null,
+    guideHref: guide ? facilitatorGuidePath(guide.courseId) : null,
+  };
+}
