@@ -144,7 +144,9 @@ another term carries the slot, never this term's date).
   braces typed by hand or pasted becomes one in the same change. A copy of
   a chip is its name in braces. What leaves the editor (`startHereOut`) is
   the slot's name, never the date the chip shows. The credit line is the
-  week's one-line field, with no chip and no Date from the course: a name
+  week's one-line words slot (`ProseSlot` with `line`: bold, italic and
+  links, unlike the plain `LineSlot` below), with no chip and no Date from
+  the course: a name
   typed there by hand is filled on both pages and passes the check, and the
   editor shows it as its name in braces.
 
