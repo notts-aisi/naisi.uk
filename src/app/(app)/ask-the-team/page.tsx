@@ -33,7 +33,8 @@ export const metadata: Metadata = {
  * `?course=<run id>` is how an "asked again" card opens it. The course is
  * decided on again from the caller's own records (`courseOfTheForm`): for
  * somebody that card is for, the form says the message goes to NAISI's
- * admins and the course's lead, by first name, and carries the course; for
+ * admins and the course's lead, by first name, and carries the course with
+ * whether it named a lead (the send keeps the course only then); for
  * anybody else, and for an address that names nothing, the page is exactly
  * what it is without one, saying nothing about whether the course exists.
  */
@@ -69,7 +70,7 @@ export default async function AskTheTeamPage({ searchParams }: { searchParams?: 
     <AskTheTeam
       places={places.map((place) => ({ runId: place.runId, name: place.programmeName }))}
       own={own}
-      about={about ? { runId: about.runId, goesTo: about.goesTo } : null}
+      about={about ? { runId: about.runId, goesTo: about.goesTo, namesLead: about.namesLead } : null}
     />
   );
 }

@@ -43,8 +43,10 @@ const programmeHref = (runId: string) => `/learn/${encodeURIComponent(runId)}`;
  * OPENED FROM AN "ASKED AGAIN" CARD for somebody that card is for, the page
  * hands it `about`: the course, and who a message goes to ("Goes to NAISI’s
  * admins and {lead}, who leads {course}."), which the intro says instead of
- * "Goes to the people running NAISI.", and a message sent carries the course.
- * The access form carries none: only admins read it, from anywhere.
+ * "Goes to the people running NAISI.", and a message sent carries the course
+ * with whether that sentence named a lead (`namesLead`), so the send keeps
+ * the course only when it did. The access form carries none: only admins
+ * read it, from anywhere.
  */
 export default function AskTheTeam({
   places,
@@ -54,8 +56,8 @@ export default function AskTheTeam({
   places: AskPlace[];
   /** Null when their messages could not be read: no list is drawn. */
   own: AskRow[] | null;
-  /** The course an "asked again" card named, as the page decided it, with who a message goes to; null from anywhere else. */
-  about?: { runId: string; goesTo: string } | null;
+  /** The course an "asked again" card named, as the page decided it, with who a message goes to and whether that names a lead; null from anywhere else. */
+  about?: { runId: string; goesTo: string; namesLead: boolean } | null;
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -83,7 +85,10 @@ export default function AskTheTeam({
     setSent(false);
     setError("");
     setSending(true);
-    const answer = topic === "access" ? await sendAccessNeeds(accessWords, tellFacilitator) : await sendTeamMessage(topic, words, about?.runId ?? null);
+    const answer =
+      topic === "access"
+        ? await sendAccessNeeds(accessWords, tellFacilitator)
+        : await sendTeamMessage(topic, words, about?.runId ?? null, about?.namesLead === true);
     setSending(false);
     if (!answer.ok) {
       setError(answer.status === 0 ? PAGE_WORDS.didntSend : (answer.error ?? PAGE_WORDS.didntSend));

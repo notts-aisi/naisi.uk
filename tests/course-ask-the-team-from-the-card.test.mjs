@@ -227,8 +227,8 @@ const listedFor = async (who) => {
 };
 const pageFor = (who, id) => loadTeamMessagePage(world.courseDb, w.sessionOf(who), id);
 
-/** Sends one, and answers its id. */
-async function sent(who = "chloe", body = { topic: "else", words: WORDS, course: CARD }) {
+/** Sends one, as the form opened from the card sends it when it named a lead, and answers its id. */
+async function sent(who = "chloe", body = { topic: "else", words: WORDS, course: CARD, namedLead: true }) {
   const answer = await ask(who, body);
   assert.equal(answer.status, 200, JSON.stringify(answer.body));
   assert.deepEqual(Object.keys(answer.body).sort(), ["ok", "request"]);
@@ -494,7 +494,7 @@ describe("2. sent from anywhere else, it reaches whom it reached before", () => 
       ["chloe", "a/b", "something that could name no course"],
     ];
     for (const [who, named, what] of cases) {
-      const id = await sent(who, { topic: "else", words: WORDS, course: named });
+      const id = await sent(who, { topic: "else", words: WORDS, course: named, namedLead: true });
       assert.equal("aboutRunId" in read(`courseRequests/${id}`), false, what);
       assert.equal((await pageFor("claudia", id)).status, "none", what);
       if (named !== "a/b") {
@@ -566,12 +566,13 @@ describe("3. access needs never carry a course and never reach a lead", () => {
   const MARKER = "Rk4-access-marker: a seat near the door, please";
 
   test("an access ask sent with a course is stored and read exactly as one without", async () => {
-    const parsed = model.parseAsk({ topic: "access", words: MARKER, tellFacilitator: true, course: CARD });
+    const parsed = model.parseAsk({ topic: "access", words: MARKER, tellFacilitator: true, course: CARD, namedLead: true });
     assert.equal(parsed.ok, true);
     assert.equal("cardRunId" in parsed.value, false, "the parse kept a course on an access ask");
+    assert.equal("cardNamedLead" in parsed.value, false, "the parse kept the form's yes or no on an access ask");
     assert.equal(model.parseAsk({ topic: "else", words: WORDS, course: CARD }).value.cardRunId, CARD, "a message's parse lost the course");
 
-    const id = await sent("chloe", { topic: "access", words: MARKER, tellFacilitator: true, course: CARD });
+    const id = await sent("chloe", { topic: "access", words: MARKER, tellFacilitator: true, course: CARD, namedLead: true });
     const doc = read(`courseRequests/${id}`);
     assert.equal(doc.kind, "access-needs");
     assert.equal(doc.runId, "");
@@ -693,6 +694,60 @@ describe("4. standing: asked at every press, of the message's own course", () =>
     // Admins read it as any message, and the lead's next message from the card keeps its course again.
     assert.ok((await listedFor("ada")).some((each) => each.id === id));
     assert.equal(read(`courseRequests/${await sent()}`).aboutRunId, CARD);
+  });
+
+  test("the form's one yes or no: a course is kept only when the form named a lead AND one stands at the send", async () => {
+    const term = structuredClone(read(`admissionRounds/${TERM}`));
+    // The form loads while no lead stands: it names nobody, and says so.
+    term.programmes[INTAKE].leadUid = "";
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    const loaded = await course.courseOfTheForm(world.courseDb, w.sessionOf("chloe"), CARD);
+    assert.deepEqual(loaded, { runId: CARD, goesTo: "Goes to NAISI’s admins.", namesLead: false });
+    // A lead is named before Send: the press says the form named nobody, so no course is kept.
+    term.programmes[INTAKE].leadUid = "claudia";
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    const named = await course.courseOfTheForm(world.courseDb, w.sessionOf("chloe"), CARD);
+    assert.equal(named.namesLead, true);
+    assert.ok(named.goesTo.startsWith("Goes to NAISI’s admins and Claudia, who leads "), named.goesTo);
+    const unnamed = await sent("chloe", { topic: "else", words: WORDS, course: CARD, namedLead: false });
+    assert.equal("aboutRunId" in read(`courseRequests/${unnamed}`), false, "a message whose form named nobody kept its course");
+    assert.ok(!(await listedFor("claudia")).some((each) => each.id === unnamed), "a lead named before Send lists it");
+    assert.equal((await pageFor("claudia", unnamed)).status, "none", "a lead named before Send reads it");
+    assert.equal((await take("claudia", unnamed)).status, 403);
+    assert.equal((await pageFor("zach", unnamed)).status, "ok");
+
+    // The form named a lead and one still stands: kept, as today.
+    const kept = await sent("chloe", { topic: "else", words: WORDS, course: CARD, namedLead: true });
+    assert.equal(read(`courseRequests/${kept}`).aboutRunId, CARD);
+    assert.equal((await pageFor("claudia", kept)).status, "ok");
+
+    // The value missing (an older tab): no course kept.
+    const missing = await sent("chloe", { topic: "else", words: WORDS, course: CARD });
+    assert.equal("aboutRunId" in read(`courseRequests/${missing}`), false, "a press with no yes or no kept its course");
+    assert.equal((await pageFor("claudia", missing)).status, "none");
+
+    // True, with no lead standing at the send: no course kept.
+    term.programmes[INTAKE].leadUid = "";
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    const noLead = await sent("chloe", { topic: "else", words: WORDS, course: CARD, namedLead: true });
+    assert.equal("aboutRunId" in read(`courseRequests/${noLead}`), false, "a true kept a course with no lead standing");
+    term.programmes[INTAKE].leadUid = "claudia";
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    assert.equal((await pageFor("claudia", noLead)).status, "none");
+
+    // On the parse: only a true is a yes; anything but a yes or no (or none) is the form's shape refusal.
+    assert.equal(model.parseAsk({ topic: "else", words: WORDS, course: CARD, namedLead: "yes" }).error, "Something about that didn’t look like this form. Reload the page and try again.");
+    assert.equal(model.parseAsk({ topic: "else", words: WORDS, course: CARD, namedLead: null }).value.cardNamedLead, false);
+    assert.equal(model.parseAsk({ topic: "else", words: WORDS, course: CARD, namedLead: true }).value.cardNamedLead, true);
+    assert.equal(model.parseAsk({ topic: "else", words: WORDS, course: CARD }).value.cardNamedLead, false);
+  });
+
+  test("a press whose yes or no is not a yes or no is refused before anything is read or written", async () => {
+    const before = w.everything();
+    const odd = await ask("chloe", { topic: "else", words: WORDS, course: CARD, namedLead: 1 });
+    assert.equal(odd.status, 400);
+    assert.equal(odd.body.error, "Something about that didn’t look like this form. Reload the page and try again.");
+    assert.equal(w.everything(), before);
   });
 
   test("a course being destroyed, then gone, has no lead who reads its messages; admins read them as today", async () => {
@@ -891,9 +946,18 @@ describe("7. guards on the tree", () => {
     assert.equal((courseCode.match(/courseLeadsForThePerson\(/g) ?? []).length, 1, "who leads is read twice in the module, so the form and the send could differ");
     assert.match(courseCode, /return \{ run, leads: await courseLeadsForThePerson\(db, run\.id\) \};/);
     assert.match(courseCode, /const card = await cardCourseOf\(db, user\.uid, runId\);/);
-    assert.match(courseCode, /const card = await cardCourseOf\(db, uid, runId\);\n\s+return card && card\.leads\.length > 0 \? card\.run\.id : null;/);
+    // CHANGED ON PURPOSE: the send also asks whether the form named a lead, first, before any read.
+    assert.match(courseCode, /if \(!formNamedLead\) return null;\n\s+const card = await cardCourseOf\(db, uid, runId\);\n\s+return card && card\.leads\.length > 0 \? card\.run\.id : null;/);
+    assert.match(courseCode, /namesLead: card\.leads\.length > 0,/, "the form's yes or no is not exactly whether its sentence names a lead");
     const askCode = stripSource(readFileSync(join(SRC, "lib", "courses", "teamAsk", "ask.ts"), "utf8"), { keepStrings: true });
-    assert.match(askCode, /await courseTheMessageKeeps\(db, user\.uid, press\.cardRunId\)/);
+    assert.match(askCode, /await courseTheMessageKeeps\(db, user\.uid, press\.cardRunId, press\.cardNamedLead\)/);
+    // The form sends back what it drew, and only with the course.
+    const formCode = stripSource(readFileSync(join(SRC, "features", "teamAsk", "AskTheTeam.tsx"), "utf8"), { keepStrings: true });
+    assert.match(formCode, /sendTeamMessage\(topic, words, about\?\.runId \?\? null, about\?\.namesLead === true\)/);
+    const apiCode = stripSource(readFileSync(join(SRC, "features", "teamAsk", "api.ts"), "utf8"), { keepStrings: true });
+    assert.match(apiCode, /course \? \{ topic, words, course, namedLead \} : \{ topic, words \}/);
+    const pageCode = stripSource(readFileSync(join(SRC, "app", "(app)", "ask-the-team", "page.tsx"), "utf8"), { keepStrings: true });
+    assert.match(pageCode, /namesLead: about\.namesLead/);
     assert.doesNotMatch(askCode, /\bcourseTheSenderMayName\b/, "the send keeps a course without asking who leads it");
     assert.doesNotMatch(courseCode, /\b(?:readRunLead|readNamingProgramme)\b/, "the form reads who leads itself");
     const lead = stripSource(readFileSync(join(SRC, "lib", "courses", "askAgain", "lead.ts"), "utf8"), { keepStrings: true });

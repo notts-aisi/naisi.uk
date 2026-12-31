@@ -3208,8 +3208,10 @@ export const ROUTES = {
         "without an approved account, then the body (a topic the form offers and the message) is checked before " +
         "anything is read, so every approved persona meets the same 400 on an empty one. Only the caller's own " +
         "messages today are read once a whole body arrives, and, when the body names a course (an asked-again " +
-        "card's link carries one), the caller's own records on that course, which keep it only for somebody the card " +
-        "is for; any other course is no course and is answered the same. Its answer is { ok, request }.",
+        "card's link carries one) and says the form named a lead (`namedLead`, a yes or no that can only narrow: " +
+        "anything but a true keeps no course, and a value that is not a yes or no is the same 400 shape refusal), " +
+        "the caller's own records on that course and who leads it, which keep it only for somebody the card " +
+        "is for while a lead stands; any other course is no course and is answered the same. Its answer is { ok, request }.",
     },
   },
   "/api/courses/requests/[requestId]/team/take": {

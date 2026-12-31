@@ -6,10 +6,15 @@ import { ACCESS_REFUSAL, ASK_REFUSAL, REPLY_REFUSAL } from "./words";
  * THE BODIES OF ASK THE TEAM'S ROUTES, read whole before anything else is.
  * Pure: reads nothing.
  *
- *   ask     { topic, words, course? }   a topic the form offers, and the message;
- *                              `course` is the run id an "asked again" card's
- *                              link carried to the form, which the send route
- *                              decides on again (`./course.ts`)
+ *   ask     { topic, words, course?, namedLead? }   a topic the form offers, and
+ *                              the message; `course` is the run id an "asked
+ *                              again" card's link carried to the form, which the
+ *                              send route decides on again (`./course.ts`), and
+ *                              `namedLead` whether the form named a lead to the
+ *                              person ("Goes to NAISI’s admins and {lead}, who
+ *                              leads {course}."): only a true keeps a course, so a
+ *                              missing or false one, an older tab's or a made-up
+ *                              request's, can only narrow who reads
  *           { topic: "access", words, tellFacilitator? }   the access form's own:
  *                              what would help, and the tick (false unless true).
  *                              An access ask NEVER carries a course: one in its
@@ -38,6 +43,8 @@ export type AskPress =
       words: string;
       /** The course (its run's id) the card's link carried, as the body's `course` names it, or null: decided on again before anything is stored. */
       cardRunId: string | null;
+      /** Whether the form named a lead to the person (the body's `namedLead`, false unless a true): without it no course is kept. */
+      cardNamedLead: boolean;
     }
   | { topic: typeof ACCESS_TOPIC; words: string; tellFacilitator: boolean };
 
@@ -63,13 +70,13 @@ function parseAccessAsk(body: Record<string, unknown>): Parsed<AskPress> {
   const words = typeof body.words === "string" ? body.words.replace(/\r\n?/g, "\n").trim() : "";
   if (!words) return { ok: false, error: ACCESS_REFUSAL.empty };
   if (words.length > TEAM_MESSAGE_LIMITS.words) return { ok: false, error: ACCESS_REFUSAL.long };
-  // `body.course` is never read: an access ask reaches admins alone, whatever the body says.
+  // `body.course` and `body.namedLead` are never read: an access ask reaches admins alone, whatever the body says.
   return { ok: true, value: { topic: ACCESS_TOPIC, words, tellFacilitator: body.tellFacilitator === true } };
 }
 
 /** A message to the team: which topic, the words and the course a card named; or the access form's ask. */
 export function parseAsk(raw: unknown): Parsed<AskPress> {
-  const body = objectBody(raw, ["topic", "words", "tellFacilitator", "course"]);
+  const body = objectBody(raw, ["topic", "words", "tellFacilitator", "course", "namedLead"]);
   if (!body) return { ok: false, error: ASK_REFUSAL.body };
   if (body.topic === undefined || body.topic === null || body.topic === "") return { ok: false, error: ASK_REFUSAL.chooseFirst };
   if (body.topic === ACCESS_TOPIC) return parseAccessAsk(body);
@@ -81,10 +88,11 @@ export function parseAsk(raw: unknown): Parsed<AskPress> {
   if (body.words !== undefined && body.words !== null && typeof body.words !== "string") return { ok: false, error: ASK_REFUSAL.body };
   const named = courseOf(body.course);
   if (!named.ok) return { ok: false, error: ASK_REFUSAL.body };
+  if (body.namedLead !== undefined && body.namedLead !== null && typeof body.namedLead !== "boolean") return { ok: false, error: ASK_REFUSAL.body };
   const words = typeof body.words === "string" ? body.words.replace(/\r\n?/g, "\n").trim() : "";
   if (!words) return { ok: false, error: ASK_REFUSAL.empty };
   if (words.length > TEAM_MESSAGE_LIMITS.words) return { ok: false, error: ASK_REFUSAL.long };
-  return { ok: true, value: { topic: body.topic as TeamTopic, words, cardRunId: named.runId } };
+  return { ok: true, value: { topic: body.topic as TeamTopic, words, cardRunId: named.runId, cardNamedLead: body.namedLead === true } };
 }
 
 /** A reply: needed, one paragraph, no link, capped. */

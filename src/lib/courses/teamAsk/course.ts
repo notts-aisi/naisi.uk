@@ -43,11 +43,13 @@ import { goesToWords } from "./words";
  * exists or what they are on. An access ask never carries a course, whatever
  * its body says (`./model.ts` drops one).
  *
- * THE SEND KEEPS THE COURSE ONLY WITH A LEAD STANDING (`courseTheMessageKeeps`):
- * the form names who leads through `courseLeadsForThePerson`, and the send
- * asks that same reader again at the moment it writes. With none standing
- * the form said "Goes to NAISI’s admins.", and the message keeps no course,
- * so no lead named later ever reads it.
+ * THE SEND KEEPS THE COURSE ONLY WHEN THE FORM NAMED A LEAD AND ONE STILL
+ * STANDS (`courseTheMessageKeeps`): the form names who leads through
+ * `courseLeadsForThePerson` and sends back whether it named one
+ * (`namedLead`), and the send asks that same reader again at the moment it
+ * writes. When the form said "Goes to NAISI’s admins.", or no lead stands at
+ * the send, the message keeps no course, so no lead named later, or between
+ * loading the form and pressing Send, ever reads it.
  *
  * WHO READS A MESSAGE THAT NAMES A COURSE (`leadReadsTeamMessage`): every
  * admin, as every message; and whoever stands as that course's lead WHEN IT
@@ -123,8 +125,12 @@ async function cardCourseOf(db: Firestore, uid: string, runId: string): Promise<
   return { run, leads: await courseLeadsForThePerson(db, run.id) };
 }
 
-/** The course the form was opened about, as the form draws it: the run it carries, and who the message goes to. */
-export type CardCourse = { runId: string; goesTo: string };
+/**
+ * The course the form was opened about, as the form draws it: the run it
+ * carries, who the message goes to, and whether that names a lead (sent back
+ * with the message as `namedLead`, exactly when `goesTo` names one).
+ */
+export type CardCourse = { runId: string; goesTo: string; namesLead: boolean };
 
 /**
  * The course an "asked again" card's link named, for the form opened from
@@ -136,18 +142,26 @@ export type CardCourse = { runId: string; goesTo: string };
 export async function courseOfTheForm(db: Firestore, user: SessionUser, runId: string): Promise<CardCourse | null> {
   const card = await cardCourseOf(db, user.uid, runId);
   if (!card) return null;
-  return { runId: card.run.id, goesTo: goesToWords({ leadFirstNames: card.leads.map((lead) => lead.firstName), courseName: card.run.courseTitle }) };
+  return {
+    runId: card.run.id,
+    goesTo: goesToWords({ leadFirstNames: card.leads.map((lead) => lead.firstName), courseName: card.run.courseTitle }),
+    namesLead: card.leads.length > 0,
+  };
 }
 
 /**
  * The course a message sent from a card KEEPS, decided inside the send, or
- * null. Kept only when the sender may name it AND a lead of it stands at the
- * moment it is sent, read through the same reader that names the lead to the
- * form. With no lead standing the form said "Goes to NAISI’s admins.", so the
- * message keeps no course and is stored and read as one with none: admins
- * alone, then and always, whoever is named lead later.
+ * null. Kept only when the form NAMED a lead to the person (`formNamedLead`,
+ * the press's own yes or no), the sender may name the course, AND a lead of
+ * it still stands at the moment it is sent, read through the same reader
+ * that names the lead to the form. So a message whose form said "Goes to
+ * NAISI’s admins." keeps no course, even when a lead was named or restored
+ * between loading the form and pressing Send, and is stored and read as one
+ * with none: admins alone, then and always. The yes or no can only narrow:
+ * false or missing keeps nothing, and true keeps nothing without a lead.
  */
-export async function courseTheMessageKeeps(db: Firestore, uid: string, runId: string): Promise<string | null> {
+export async function courseTheMessageKeeps(db: Firestore, uid: string, runId: string, formNamedLead: boolean): Promise<string | null> {
+  if (!formNamedLead) return null;
   const card = await cardCourseOf(db, uid, runId);
   return card && card.leads.length > 0 ? card.run.id : null;
 }

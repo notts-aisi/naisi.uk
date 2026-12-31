@@ -11,9 +11,13 @@ import { send, type Answer } from "../courses/excused/api";
 
 export type { Answer };
 
-/** A message; `course` is the run an "asked again" card's link carried, which the route decides on again. */
-export function sendTeamMessage(topic: string, words: string, course: string | null = null): Promise<Answer> {
-  return send("/api/courses/requests/ask", course ? { topic, words, course } : { topic, words });
+/**
+ * A message; `course` is the run an "asked again" card's link carried, which
+ * the route decides on again, and `namedLead` whether the form said a lead
+ * reads it: the route keeps the course only when it did.
+ */
+export function sendTeamMessage(topic: string, words: string, course: string | null = null, namedLead = false): Promise<Answer> {
+  return send("/api/courses/requests/ask", course ? { topic, words, course, namedLead } : { topic, words });
 }
 
 /** An access ask: what would help, and the tick (off unless ticked). */

@@ -5338,11 +5338,16 @@ public footer already gives the society's address.
   form says "Goes to NAISI’s admins and {lead}, who leads {course}.", and
   the message keeps the course in a field of its own, `aboutRunId`, never
   `runId`, so no reader keyed by a run finds it (the run's lists, counts and
-  destroy). It keeps it only while a lead stands at the moment it is sent:
-  the send asks the same reader that names the lead to the form
-  (`courseTheMessageKeeps`). With no lead standing the form says "Goes to
-  NAISI’s admins." and the message keeps no course, so a lead named later
-  never reads it. Any other course is no course: stored, told and answered
+  destroy). It keeps it only when the form NAMED a lead to the person and a
+  lead still stands at the moment it is sent: the form sends back one yes or
+  no, `namedLead` (true exactly when it drew "…and {lead}, who leads
+  {course}."), and the send asks the same reader that names the lead to the
+  form (`courseTheMessageKeeps`). With no lead standing the form says "Goes
+  to NAISI’s admins." and sends `namedLead: false`, and the message keeps no
+  course, so a lead named later, or between loading the form and pressing
+  Send, never reads it. A missing or false value keeps no course (an older
+  tab), and a true keeps none without a lead standing, so the value can only
+  narrow who reads. Any other course is no course: stored, told and answered
   exactly as a message from anywhere else. An access ask never carries one,
   whatever its body says. Whoever stands as that course's lead when it is
   read (`programmeLedBy`, asked of the message's own course at every press,
