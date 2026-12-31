@@ -39,6 +39,13 @@
  * and lists them as a facilitator with no group, and nobody else is emailed.
  * The step puts back what it changed: the invitation, the standing the yes
  * wrote, the intake's settings (the test's record) and the member's week.
+ *
+ * Then the lead decides one: a member this spec makes for itself, with an
+ * application to facilitate it seeds as sent, and a saved week. The lead opens
+ * it from the Facilitators view's list, reads the answer and the week, chooses
+ * No, sends themselves the test the press waits for, writes a note, and says
+ * no: one email reaches the person, with the note, and the page says it is
+ * decided. The step puts back what it changed.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,7 +54,20 @@ import { INTAKE, PEOPLE, RUN, TERM } from "../../scripts/e2e/emulators/people.mj
 import { addDays, londonDay, seedDb, userDocument } from "../../scripts/e2e/emulators/seed.mjs";
 import { sendAsSeededLate } from "../../scripts/e2e/emulators/seedApplications.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
-import { applyWords, decideModel, facilitateApplyWords, facilitatingWords, freeConfirmWords, invitationDays, invitationWords, offerDaysWords, reviewModel } from "../../scripts/e2e/emulators/words.mjs";
+import {
+  applyWords,
+  availabilityCodec,
+  availabilityModel,
+  decideModel,
+  facilitateApplyWords,
+  facilitatingWords,
+  facilitatorDecideWords,
+  freeConfirmWords,
+  invitationDays,
+  invitationWords,
+  offerDaysWords,
+  reviewModel,
+} from "../../scripts/e2e/emulators/words.mjs";
 import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
@@ -60,6 +80,9 @@ const FA = await facilitateApplyWords();
 const FREE = await freeConfirmWords();
 const IW = await invitationWords();
 const { dayLabel } = await invitationDays();
+const DW = await facilitatorDecideWords();
+const CODEC = await availabilityCodec();
+const { AVAILABILITY_GRID } = await availabilityModel();
 const WAIT = 30_000;
 const BASE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}`;
 const applicationPage = (who) => `${BASE}/review/applications/${who.uid}`;
@@ -143,6 +166,30 @@ const exactly = (text) => new RegExp(`^${asWritten(text)}$`);
 /** Holds until a field that was pressed has the keyboard, so nothing typed lands before it or anywhere else. */
 const keyboardIn = async (page, field) =>
   page.waitForFunction((el) => document.activeElement === el, await field.elementHandle(), { timeout: WAIT });
+/**
+ * Whose application to facilitate the lead decides: made by the step itself, on nothing, approved, with an address on
+ * the reserved domain, so no other spec ever meets them; they never sign in.
+ */
+const TO_DECIDE = { ...PEOPLE.nobody, uid: "spec-facilitate-applicant", displayName: "Corin Haverstock", email: "spec-facilitate-applicant@example.com", universityEmail: "spec-facilitate-applicant@students.example.com" };
+/** One application to facilitate, for its staff; the decision on it; and the test of the decision's email. */
+const FACILITATOR_APPLICATION = (who) => `${BASE}/people/facilitate/${who.uid}`;
+const READ_FACILITATOR_APPLICATION = (who) => `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/applications/${who.uid}`;
+const DECIDE_FACILITATOR_APPLICATION = (who) => `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/applications/${who.uid}/decide`;
+const DECISION_TEST = `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/applications/test`;
+const DECIDE_ANSWER = "I have run a reading circle at my hall for a year and would like to try a course.";
+const DECIDE_NOTE = "Thank you for the care in your answer; we hope you will take part this term.";
+
+/** A saved week as the site stores one: Mondays 6pm to 9pm, at Jubilee. */
+function mondayEvenings() {
+  const grid = { ...AVAILABILITY_GRID };
+  const slots = CODEC.slotCountFor(grid);
+  const monday = Array.from({ length: slots }, (_, at) => {
+    const minute = grid.startMinute + at * grid.slotMinutes;
+    return minute >= 18 * 60 && minute < 21 * 60;
+  });
+  const days = Array.from({ length: 7 }, (_, day) => (day === 1 ? monday : new Array(slots).fill(false)));
+  return { grid, usualWeek: { ...grid, days: CODEC.encodeMask(days, grid) }, weeks: {}, mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] };
+}
 
 test("lead: decisions, the test before a send, the send, and the person on hold", async (t) => {
   const { browser, page } = await openSiteBrowser();
@@ -798,6 +845,123 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
         await settings.set(settingsBefore.data());
         if (weekBefore.exists) await week.set(weekBefore.data());
         else await week.delete();
+      }
+    });
+
+    // The lead reads an application to facilitate from the Facilitators view, tests the No email, and says no with a note.
+    await step(STEPS.lead[15], async () => {
+      const first = TO_DECIDE.displayName.split(" ")[0];
+      const settings = seedDb().doc(`intakeSettings/${TERM}__${INTAKE.foundations}`);
+      const record = seedDb().doc(`courseFacilitating/${RUN.foundations}__facapply__${TO_DECIDE.uid}`);
+      const standing = seedDb().doc(`courseFacilitating/${RUN.foundations}__standing__${TO_DECIDE.uid}`);
+      const account = seedDb().doc(`users/${TO_DECIDE.uid}`);
+      const week = seedDb().doc(`availability/${TO_DECIDE.uid}`);
+      const settingsBefore = await settings.get();
+      assert.ok(settingsBefore.exists, "the intake has no settings to put a form on");
+      assert.equal((await record.get()).exists, false, "the person the step makes has an application to facilitate already");
+      const leadMailBefore = (await messagesTo(PEOPLE.lead.email)).length;
+      try {
+        // What the step needs: the person, their week, the form (locked, as a send locks it) and their sent application.
+        const sentAt = new Date(Date.now() - 60 * 60 * 1000);
+        await account.set(userDocument(TO_DECIDE));
+        await week.set(mondayEvenings());
+        await settings.update({
+          facilitatorForm: { questions: [FACILITATE_QUESTION], closesOn: addDays(londonDay(new Date()), 14), startedFrom: null, lockedAt: sentAt },
+        });
+        await record.set({
+          kind: "application",
+          runId: RUN.foundations,
+          termId: TERM,
+          intakeId: INTAKE.foundations,
+          uid: TO_DECIDE.uid,
+          startedAt: new Date(sentAt.getTime() - 60 * 1000),
+          answers: { [FACILITATE_QUESTION.id]: DECIDE_ANSWER },
+          questions: [FACILITATE_QUESTION],
+          sentAt,
+          decision: null,
+          byUid: "",
+          decidedAt: null,
+          toldAt: null,
+          message: "",
+        });
+
+        // The Facilitators view lists it, to decide, with the way to read it.
+        await page.goto(`${origin}${FACILITATORS}`, { waitUntil: "domcontentloaded" });
+        const list = page.getByRole("region", { name: DW.APPLICATIONS_TO_FACILITATE });
+        await list.waitFor({ timeout: WAIT });
+        const row = list.getByRole("listitem").filter({ hasText: TO_DECIDE.displayName });
+        await row.getByText(DW.TO_DECIDE, { exact: true }).waitFor({ timeout: WAIT });
+        const read = row.getByRole("link", { name: DW.READ_THEIR_APPLICATION });
+        await read.waitFor({ timeout: WAIT });
+        await read.click();
+        await page.waitForURL((url) => url.pathname === FACILITATOR_APPLICATION(TO_DECIDE), { timeout: WAIT });
+
+        // The page: their answer, their week in words, and no address.
+        await page.getByRole("heading", { name: TO_DECIDE.displayName }).waitFor({ timeout: WAIT });
+        await page.getByText(DECIDE_ANSWER).waitFor({ timeout: WAIT });
+        await page.getByText("Mon, 6pm to 9pm").waitFor({ timeout: WAIT });
+        const text = await page.locator("main").innerText();
+        assert.ok(text.includes(DW.ABOUT_THEM) && text.includes(DW.WHEN_THEYRE_FREE), "the page does not say about them");
+        assert.ok(!text.includes(TO_DECIDE.email), "the page shows the person's address");
+        const facts = await requestAs(page, "GET", READ_FACILITATOR_APPLICATION(TO_DECIDE));
+        assert.equal(facts.status, 200, `the page's facts answered ${facts.status}`);
+        assert.deepEqual(facts.json?.application?.decide?.tested, { yes: false, no: false }, "an email was tested already");
+
+        // No: chosen once the page is live; the press stays shut until its email's test is sent.
+        const no = page.locator("input[type=radio]:not([disabled])").and(page.getByRole("radio", { name: new RegExp(`^${DW.NO}\\b`) }));
+        await no.waitFor({ timeout: WAIT });
+        await no.check();
+        const press = page.getByRole("button", { name: DW.sayNo(first), exact: true });
+        await press.waitFor({ timeout: WAIT });
+        assert.equal(await press.isDisabled(), true, "the press is open before the email's test");
+        const sendTest = page.locator("button:not([disabled])").filter({ hasText: new RegExp(`^${DW.SEND_A_TEST}$`) });
+        await sendTest.waitFor({ timeout: WAIT });
+        const tested = page.waitForResponse((res) => new URL(res.url()).pathname === DECISION_TEST && res.request().method() === "POST", { timeout: WAIT });
+        await sendTest.click();
+        assert.equal((await tested).status(), 200, "the test did not go");
+        await page.getByText(DW.testWent("no", PEOPLE.lead.email)).waitFor({ timeout: WAIT });
+        const leadMail = await waitForMessagesTo(PEOPLE.lead.email, { count: leadMailBefore + 1, timeoutMs: WAIT });
+        assert.ok(
+          leadMail.some((m) => m.Subject.startsWith("[Test]") && m.Subject.includes("Your application to facilitate Foundations Fellowship")),
+          "the test did not reach the lead, marked as one",
+        );
+
+        // The note to the person, then the press.
+        const note = page.getByLabel(DW.noteLabel(first));
+        await note.waitFor({ timeout: WAIT });
+        await note.fill(DECIDE_NOTE);
+        assert.equal(await note.inputValue(), DECIDE_NOTE);
+        const live = page.locator("button:not([disabled])").filter({ hasText: new RegExp(`^${DW.sayNo(first)}$`) });
+        await live.waitFor({ timeout: WAIT });
+        await page.getByText(DW.EMAILS_ONE).waitFor({ timeout: WAIT });
+        const decided = page.waitForResponse(
+          (res) => new URL(res.url()).pathname === DECIDE_FACILITATOR_APPLICATION(TO_DECIDE) && res.request().method() === "POST",
+          { timeout: WAIT },
+        );
+        await live.click();
+        const answer = await decided;
+        assert.equal(answer.status(), 200, "the decision was not made");
+        assert.equal((await answer.json()).said, DW.decidedAndEmailed("no", first));
+        await page.getByText(/^Decided: No, by /).waitFor({ timeout: WAIT });
+
+        // One email to the person, with the owner's words and the note; the record says so; nothing else is made.
+        const toThem = await waitForMessagesTo(TO_DECIDE.email, { count: 1, timeoutMs: WAIT });
+        assert.equal(toThem.length, 1, "the person was emailed more than once");
+        assert.equal(toThem[0].Subject, "Your application to facilitate Foundations Fellowship");
+        const said = (await getMessage(toThem[0].ID)).Text.replace(/\s+/g, " ");
+        assert.ok(said.includes("We won't be asking you to run a group this term."), "the email is not the owner's words");
+        assert.ok(said.includes(DECIDE_NOTE), "the email does not carry the note");
+        const stored = (await record.get()).data();
+        assert.deepEqual([stored?.decision, stored?.byUid, stored?.message], ["no", PEOPLE.lead.uid, DECIDE_NOTE]);
+        assert.ok(stored?.toldAt, "the record does not say they were told");
+        assert.equal((await standing.get()).exists, false, "No made them a facilitator");
+      } finally {
+        // Put back what the step changed: the application, the intake's settings, the person and their week.
+        await record.delete();
+        await standing.delete();
+        await settings.set(settingsBefore.data());
+        await week.delete();
+        await account.delete();
       }
     });
   } finally {

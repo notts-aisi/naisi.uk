@@ -89,6 +89,9 @@ export const COVERS = {
       "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup",
       "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers",
       "/api/courses/facilitating/invitations/[inviteId]",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/decide",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test",
     ],
     pages: [
       "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators",
@@ -98,6 +101,7 @@ export const COVERS = {
       "/(app)/learn/facilitate/invited/[inviteId]",
       "/(public)/applications/[roundId]/[intakeId]",
       "/(public)/applications/[roundId]/[intakeId]/facilitate",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/facilitate/[uid]",
     ],
   },
   "negative.spec.mjs": {

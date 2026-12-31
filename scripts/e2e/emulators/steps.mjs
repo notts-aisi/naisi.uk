@@ -73,6 +73,7 @@ export const STEPS = {
     "the lead adds a facilitator by hand, emailing nobody: listed with no group as needing availability, refused a new group",
     "a member on nothing applies to facilitate: answers, confirms their week, sends, reloads, sees it sent, no email",
     "the lead invites a member on nothing after its test, who says yes on their own page and is listed with no group",
+    "the lead reads an application to facilitate from the Facilitators view, tests the email, says no with a note: one email",
   ],
   reviewer: [
     "a reviewer's queue lists every sent application by name, with no address",
