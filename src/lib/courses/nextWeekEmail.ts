@@ -180,7 +180,42 @@ export type NextWeekEmailOutcome = {
    * lead and the admins, who used to be told by holding it.
    */
   roomHoldsLink?: true;
+  /**
+   * Present, and true, when an admin's Resend was offered over a state of the
+   * week's email that has moved on since (`ResendOffered`): nothing was sent.
+   */
+  movedOn?: true;
 };
+
+/**
+ * WHAT A RESEND WAS OFFERED OVER, as the register's page was shown it: the
+ * week's email not claimed (a hold since put right, so the press is its first
+ * send), or claimed with `forceCount` resends on its claim (a claim the
+ * page's own press just made, which went to fewer people than it said). The
+ * send compares it with the claim as stored, inside its own claim, and sends
+ * nothing when the two differ: somebody else sent it, a second tab did, or a
+ * retry after an answer that never arrived. A register of an intake's course
+ * sends it; a Resend that sends none (the grid's) is exactly as before.
+ */
+export type ResendOffered = { claimed: false } | { claimed: true; forceCount: number };
+
+/** The most resends a claim can carry that a page's offer may name. */
+const MAX_OFFERED_FORCES = 1000;
+
+/** A request's `offered`, or null when it is not one. */
+export function resendOfferedOf(raw: unknown): ResendOffered | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { claimed, forceCount, ...rest } = raw as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) return null;
+  if (claimed === false) return forceCount === undefined ? { claimed: false } : null;
+  if (claimed !== true) return null;
+  return typeof forceCount === "number" && Number.isInteger(forceCount) && forceCount >= 0 && forceCount <= MAX_OFFERED_FORCES ? { claimed: true, forceCount } : null;
+}
+
+/** How many resends a stored claim carries: 0 where it records none. */
+function forceCountOf(marker: Record<string, unknown> | undefined): number {
+  return typeof marker?.forceCount === "number" ? marker.forceCount : 0;
+}
 
 /**
  * This lane's voice in the shared audience derivation. The advice names the
@@ -712,6 +747,12 @@ export async function sendNextWeekEmail(args: {
   by: NextWeekEmailSender;
   /** Send over a claim that is already taken, recording the force. Admins only. */
   force: boolean;
+  /**
+   * With `force`, what the Resend was offered over (`ResendOffered`): it
+   * sends only while the claim is stored as the page saw it. Absent, a force
+   * goes over whatever claim is there, as it always has.
+   */
+  offered?: ResendOffered | null;
   /** Hold the email when a fact it carries is empty, rather than send it without. */
   whole: boolean;
   config: CoursesConfig;
@@ -749,63 +790,83 @@ export async function sendNextWeekEmail(args: {
   // ── THE CLAIM ────────────────────────────────────────────────────────────
   const markerRef = db.collection("courseNudges").doc(markerId);
   let forced = false;
-  try {
-    await markerRef.create({
-      kind: "group-week-nudge",
-      runId: run.id,
-      groupId: group.id,
-      // The slot is the KEY; the rest is stored so the document reads as
-      // something a person can interpret.
-      slotStartKey: session.slotStartKey,
-      sessionKey: session.sessionKey,
-      weekNumber: session.weekNumber,
-      weekId: session.weekId,
-      pushedSessionKey: args.pushedSessionKey,
-      // Which lane sent it: a push names the person, the schedule its job.
-      via: args.by.kind,
-      sentAt: args.now,
-      sentByUid: args.by.kind === "push" ? args.by.uid : null,
-      sentByJob: args.by.kind === "schedule" ? args.by.jobId : null,
+  // What a Resend was offered over, compared inside the claim (`ResendOffered`).
+  const offered = args.force && args.by.kind === "push" ? (args.offered ?? null) : null;
+  const movedOn = () => heldOutcome("claimed", "This group has already had the reminder for its next session.", { skipped, movedOn: true });
+  /** A resend's record on the claim: AUDIT FIRST, then send; the record of the first send survives the second. */
+  const forceRecord = (uid: string) => ({
+    forceCount: FieldValue.increment(1),
+    lastForcedAt: args.now,
+    lastForcedByUid: uid,
+    forces: FieldValue.arrayUnion({
+      uid,
+      at: args.now,
       recipientCount: recipients.length,
-      // A resend records itself here (`forces`), so a second send to a group
-      // is always on the record afterwards.
-      forceCount: 0,
-      forces: [],
+      forcedOverMarkerId: markerRef.id,
+    }),
+  });
+  const warnForced = (uid: string) =>
+    console.warn("[courses week open email] FORCED re-send of a claimed group email", run.id, group.id, session.sessionKey, uid, recipients.length);
+  if (offered?.claimed === true && args.by.kind === "push") {
+    // OFFERED OVER A CLAIM: read and recorded in one transaction, and only
+    // while the claim carries the resends the page saw. A second tab, a
+    // second admin or a retry after a lost answer finds one more and sends
+    // nothing; two presses at once cannot both record theirs.
+    const uid = args.by.uid;
+    const recorded = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(markerRef);
+      if (!snap.exists || forceCountOf(snap.data()) !== offered.forceCount) return false;
+      tx.update(markerRef, forceRecord(uid));
+      return true;
     });
-  } catch (err) {
-    if (!isAlreadyExists(err)) throw err;
-    if (!args.force || args.by.kind !== "push") {
-      // Another push, or the schedule, already claimed this group's email
-      // about this session.
-      return heldOutcome(
-        "claimed",
-        "This group has already had the reminder for its next session.",
-        { skipped },
-      );
-    }
-    // ── THE PER-GROUP RESEND ───────────────────────────────────────────────
-    // AUDIT FIRST, then send. The marker is UPDATED, never deleted: the record
-    // of the first send survives the second.
+    if (!recorded) return movedOn();
     forced = true;
-    await markerRef.update({
-      forceCount: FieldValue.increment(1),
-      lastForcedAt: args.now,
-      lastForcedByUid: args.by.uid,
-      forces: FieldValue.arrayUnion({
-        uid: args.by.uid,
-        at: args.now,
+    warnForced(uid);
+  } else {
+    try {
+      await markerRef.create({
+        kind: "group-week-nudge",
+        runId: run.id,
+        groupId: group.id,
+        // The slot is the KEY; the rest is stored so the document reads as
+        // something a person can interpret.
+        slotStartKey: session.slotStartKey,
+        sessionKey: session.sessionKey,
+        weekNumber: session.weekNumber,
+        weekId: session.weekId,
+        pushedSessionKey: args.pushedSessionKey,
+        // Which lane sent it: a push names the person, the schedule its job.
+        via: args.by.kind,
+        sentAt: args.now,
+        sentByUid: args.by.kind === "push" ? args.by.uid : null,
+        sentByJob: args.by.kind === "schedule" ? args.by.jobId : null,
         recipientCount: recipients.length,
-        forcedOverMarkerId: markerRef.id,
-      }),
-    });
-    console.warn(
-      "[courses week open email] FORCED re-send of a claimed group email",
-      run.id,
-      group.id,
-      session.sessionKey,
-      args.by.uid,
-      recipients.length,
-    );
+        // A resend records itself here (`forces`), so a second send to a group
+        // is always on the record afterwards.
+        forceCount: 0,
+        forces: [],
+      });
+    } catch (err) {
+      if (!isAlreadyExists(err)) throw err;
+      if (!args.force || args.by.kind !== "push") {
+        // Another push, or the schedule, already claimed this group's email
+        // about this session.
+        return heldOutcome(
+          "claimed",
+          "This group has already had the reminder for its next session.",
+          { skipped },
+        );
+      }
+      // Offered over no claim: another send took it since the page was shown,
+      // so this press would be a second email. Nothing is sent.
+      if (offered) return movedOn();
+      // ── THE PER-GROUP RESEND ───────────────────────────────────────────────
+      // AUDIT FIRST, then send. The marker is UPDATED, never deleted: the record
+      // of the first send survives the second.
+      forced = true;
+      await markerRef.update(forceRecord(args.by.uid));
+      warnForced(args.by.uid);
+    }
   }
 
   const actorUid = args.by.kind === "push" ? args.by.uid : args.by.jobId;

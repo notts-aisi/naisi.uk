@@ -143,7 +143,6 @@ export default function SessionRegister(props: SessionRegisterProps) {
   const [resentFor, setResentFor] = useState<string | null>(null);
   const [resendOpen, setResendOpen] = useState(false);
   const [resending, setResending] = useState(false);
-  const [resendProblem, setResendProblem] = useState<string | null>(null);
   const anchorRef = useRef<HTMLElement | null>(null);
   const headId = useId();
 
@@ -308,22 +307,52 @@ export default function SessionRegister(props: SessionRegisterProps) {
     else reload();
   };
 
-  // The admin's Resend: the push with `force`, as the grid's Resend sends it, answered in the grid's words.
+  // The Resend is offered from the register as it is now: read again before
+  // its dialog opens, which opens only while that read still offers it, with
+  // that read's count.
+  const askResend = async () => {
+    if (saving || resending) return;
+    setProblem(null);
+    setResending(true);
+    const token = order.current.begin();
+    const fresh = await readRegister(groupId, week);
+    setResending(false);
+    if (!fresh.ok) return setProblem(fresh.error);
+    if (!order.current.current(token)) return reload();
+    setStore((prev) => ({ ...prev, data: fresh.body, error: null }));
+    const freshSession = sessionShown(fresh.body, props.session);
+    const stillOffered = freshSession ? resendOffer(fresh.body, registerView(fresh.body, freshSession, viewerUid), { failed: failedHere, resent: resentFor }) : null;
+    if (stillOffered) setResendOpen(true);
+  };
+
+  // The admin's Resend: the push with `force`, as the grid's Resend sends it,
+  // with what it was offered over; answered in the grid's words.
   const onResend = async (close: () => void) => {
     if (!offer) return;
     setResending(true);
-    setResendProblem(null);
-    const answered = await resendWeekEmail(groupId, session);
+    const answered = await resendWeekEmail(groupId, session, offer.offered);
     setResending(false);
+    close();
+    // Any failure closes the dialog and reads the register again, so no
+    // confirm stays live over a state that may have moved on. A 409 is the
+    // push saying the email had moved on and nothing was sent.
     if (!answered.ok) {
-      setResendProblem(answered.error);
+      if (answered.status === 409) {
+        setFailedHere(null);
+        setSaid(answered.error);
+      } else setProblem(answered.error);
+      reload();
       return;
     }
-    close();
-    if (answered.body.sent > 0 || answered.body.forced) setResentFor(view.key);
-    setFailedHere(null);
+    const resent = answered.body;
+    // A first send that reached fewer people than it said: offered again over the claim it just made, as Finish's is.
+    if (!resent.forced && resent.reason === null && resent.sent < offer.emails) setFailedHere({ key: view.key, emails: offer.emails });
+    else {
+      if (resent.sent > 0 || resent.forced) setResentFor(view.key);
+      setFailedHere(null);
+    }
     setProblem(null);
-    setSaid(W.resendAnswerWords(answered.body));
+    setSaid(W.resendAnswerWords(resent));
     reload();
   };
 
@@ -492,11 +521,8 @@ export default function SessionRegister(props: SessionRegisterProps) {
                 <Button
                   variant="secondary"
                   disabled={!hydrated}
-                  onClick={() => {
-                    if (saving || resending) return;
-                    setResendProblem(null);
-                    setResendOpen(true);
-                  }}
+                  aria-disabled={resending || undefined}
+                  onClick={() => void askResend()}
                 >
                   {withEmails(W.RESEND_THE_WEEKS_EMAIL, offer.emails)}
                 </Button>
@@ -620,7 +646,6 @@ export default function SessionRegister(props: SessionRegisterProps) {
         closeOnConfirm={false}
         busy={resending}
         busyLabel={W.RESEND_BUSY}
-        problem={resendProblem}
         onConfirm={(_, close) => void onResend(close)}
       />
 

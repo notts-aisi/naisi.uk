@@ -765,7 +765,8 @@ describe("9. an admin's Resend, and no instruction a reader cannot follow", () =
   const none = { failed: null, resent: null };
 
   test("offered to an admin on a finished register whose week's email has not gone and would go now, with how many it emails", () => {
-    assert.deepEqual(M.resendOffer(withLine(sends), finished, none), { emails: 4, again: false, line: sends });
+    // CHANGED ON PURPOSE: the offer carries what it was offered over, which the press sends beside force.
+    assert.deepEqual(M.resendOffer(withLine(sends), finished, none), { emails: 4, again: false, line: sends, offered: { claimed: false } });
   });
 
   test("never to anybody else, never on a register still being taken, never while the email cannot go or once it has gone", () => {
@@ -781,7 +782,8 @@ describe("9. an admin's Resend, and no instruction a reader cannot follow", () =
 
   test("an email Finish just found went to fewer people than its dialog said: offered again, with the dialog's count, until a Resend sends it", () => {
     const claimed = withLine({ kind: "held", why: "claimed", weekNumber: 6 });
-    assert.deepEqual(M.resendOffer(claimed, finished, { failed: { key: KEY, emails: 5 }, resent: null }), { emails: 5, again: true, line: null });
+    // CHANGED ON PURPOSE: offered over the claim the page's own press just made, which carries no resend.
+    assert.deepEqual(M.resendOffer(claimed, finished, { failed: { key: KEY, emails: 5 }, resent: null }), { emails: 5, again: true, line: null, offered: { claimed: true, forceCount: 0 } });
     assert.equal(M.resendOffer(claimed, finished, { failed: { key: "w04", emails: 5 }, resent: null }), null, "another session's");
     assert.equal(M.resendOffer(claimed, finished, { failed: { key: KEY, emails: 5 }, resent: KEY }), null);
     assert.equal(M.resendOffer({ ...claimed, canEditPushed: false }, finished, { failed: { key: KEY, emails: 5 }, resent: null }), null);
@@ -814,8 +816,9 @@ describe("9. an admin's Resend, and no instruction a reader cannot follow", () =
     assert.match(code, /const offer = resendOffer\(data, view, \{ failed: failedHere, resent: resentFor \}\);/);
     assert.match(code, /\{withEmails\(W\.RESEND_THE_WEEKS_EMAIL, offer\.emails\)\}/);
     assert.match(code, /confirmLabel=\{withEmails\(W\.RESEND_CONFIRM, offer\?\.emails \?\? 0\)\}/);
-    assert.match(code, /const answered = await resendWeekEmail\(groupId, session\);/);
-    assert.match(code, /if \(answered\.body\.sent > 0 \|\| answered\.body\.forced\) setResentFor\(view\.key\);/, "once it has sent, never offered again");
+    // CHANGED ON PURPOSE: the press sends what it was offered over, and a first send that reached fewer people is offered again over its own claim.
+    assert.match(code, /const answered = await resendWeekEmail\(groupId, session, offer\.offered\);/);
+    assert.match(code, /if \(!resent\.forced && resent\.reason === null && resent\.sent < offer\.emails\) setFailedHere\(\{ key: view\.key, emails: offer\.emails \}\);\s*else \{\s*if \(resent\.sent > 0 \|\| resent\.forced\) setResentFor\(view\.key\);/, "once it has sent, never offered again");
     assert.match(code, /if \(admin && emailCount > 0 && !pushed\.alreadyPushed && !pushed\.scheduled && pushed\.reason === null && pushed\.sent < emailCount\) \{\s*setFailedHere\(\{ key: view\.key, emails: emailCount \}\);/);
     const foot = code.indexOf("<div className={styles.footSaid}>");
     assert.ok(code.indexOf("<div className={styles.resend}>") > foot, "under the lines, with the sentence about it");
@@ -826,11 +829,28 @@ describe("9. an admin's Resend, and no instruction a reader cannot follow", () =
       return { ok: true, status: 200, json: async () => ({ ok: true, sent: 4 }) };
     };
     try {
-      await api.resendWeekEmail("g1", { weekNumber: 5, occurrence: 1 });
+      await api.resendWeekEmail("g1", { weekNumber: 5, occurrence: 1 }, { claimed: false });
+      await api.resendWeekEmail("g1", { weekNumber: 5, occurrence: 1 }, { claimed: true, forceCount: 0 });
     } finally {
       globalThis.fetch = real;
     }
-    assert.deepEqual(calls, [{ url: "/api/courses/groups/g1/attendance/push", body: { weekNumber: 5, occurrence: 1, force: true } }]);
+    assert.deepEqual(calls, [
+      { url: "/api/courses/groups/g1/attendance/push", body: { weekNumber: 5, occurrence: 1, force: true, offered: { claimed: false } } },
+      { url: "/api/courses/groups/g1/attendance/push", body: { weekNumber: 5, occurrence: 1, force: true, offered: { claimed: true, forceCount: 0 } } },
+    ]);
+  });
+
+  test("the page reads the register again before the Resend's dialog opens, opens it only while that read still offers it, and after any failure closes it and reads again", () => {
+    const code = component();
+    assert.match(code, /onClick=\{\(\) => void askResend\(\)\}/, "the button asks first");
+    const asking = code.slice(code.indexOf("const askResend = async"), code.indexOf("const onResend = async"));
+    assert.ok(asking.includes("const fresh = await readRegister(groupId, week);"), "a fresh read");
+    assert.match(asking, /const stillOffered = freshSession \? resendOffer\(fresh\.body, registerView\(fresh\.body, freshSession, viewerUid\), \{ failed: failedHere, resent: resentFor \}\) : null;\s*if \(stillOffered\) setResendOpen\(true\);/);
+    assert.equal((code.match(/setResendOpen\(true\)/g) ?? []).length, 1, "nothing else opens it");
+    const pressing = code.slice(code.indexOf("const onResend = async"), code.indexOf("return (", code.indexOf("const onResend = async")));
+    assert.match(pressing, /setResending\(false\);\s*close\(\);\s*if \(!answered\.ok\) \{/, "closed before the answer is read, so no confirm stays live");
+    assert.match(pressing, /if \(answered\.status === 409\) \{\s*setFailedHere\(null\);\s*setSaid\(answered\.error\);\s*\} else setProblem\(answered\.error\);\s*reload\(\);\s*return;/);
+    assert.doesNotMatch(code, /resendProblem/, "no problem drawn inside a dialog left open");
   });
 
   test("a reader who is not an admin reads the first sentence and then that an admin can send it; an admin reads the push's reason whole", () => {

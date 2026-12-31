@@ -1,5 +1,6 @@
 import type { AttendancePushResult } from "@/app/api/courses/groups/[groupId]/attendance/push/route";
 import type { LateBy } from "@/lib/firestore/courseAttendance";
+import type { ResendOffered } from "@/lib/courses/nextWeekEmail";
 import type { LineAnswer, LineNow, LineNoteNow } from "@/lib/courses/registerLine/answers";
 import type { RegisterData } from "./model";
 
@@ -84,7 +85,11 @@ export function finishRegister(groupId: string, session: { weekNumber: number; o
   return send(`${base(groupId)}/push`, post({ weekNumber: session.weekNumber, occurrence: session.occurrence }));
 }
 
-/** An admin's Resend of a finished register's week's email: the same push, with `force`, as the grid's Resend sends it. */
-export function resendWeekEmail(groupId: string, session: { weekNumber: number; occurrence: number }): Promise<Answer<AttendancePushResult>> {
-  return send(`${base(groupId)}/push`, post({ weekNumber: session.weekNumber, occurrence: session.occurrence, force: true }));
+/**
+ * An admin's Resend of a finished register's week's email: the same push,
+ * with `force`, as the grid's Resend sends it, and with what it was offered
+ * over (`offered`), so the push sends nothing where the email has moved on.
+ */
+export function resendWeekEmail(groupId: string, session: { weekNumber: number; occurrence: number }, offered: ResendOffered): Promise<Answer<AttendancePushResult>> {
+  return send(`${base(groupId)}/push`, post({ weekNumber: session.weekNumber, occurrence: session.occurrence, force: true, offered }));
 }

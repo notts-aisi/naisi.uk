@@ -4,6 +4,7 @@ import { cameBy, type AttendanceStatus, type LateBy } from "@/lib/firestore/cour
 import { answerOf, storedOf, type LineAnswer, type LineNow, type StoredLine } from "@/lib/courses/registerLine/answers";
 import { answerWords } from "@/lib/courses/registerLine/words";
 import type { LineChoice } from "@/lib/courses/registerCorrection/pageWords";
+import type { ResendOffered } from "@/lib/courses/nextWeekEmail";
 import { own } from "@/lib/applications/keys";
 import { lineReading } from "@/lib/courses/registerLine/reading";
 import { placeLine } from "@/lib/courses/registerCover/pageWords";
@@ -299,17 +300,24 @@ export type PushLine = NonNullable<RegisterData["ending"]>["pushEmails"][string]
  * (`failed`, this page's own memory of that answer, with the dialog's count),
  * where the email was claimed and the Resend sends it again. Never where the
  * email went as the dialog said, and never once a Resend has sent it
- * (`resent`), so a second press never sends twice.
+ * (`resent`).
+ *
+ * `offered` is what the press sends beside `force`, the state it was offered
+ * in: no claim for a hold put right, and for the other case the claim the
+ * page's own press just made, which carries no resend (a press makes its
+ * claim with none). The push sends only while the claim is stored as that
+ * says, so a second tab, a second admin or a retry after a lost answer
+ * never emails the group a second time.
  */
 export function resendOffer(
   data: Pick<RegisterData, "canEditPushed" | "ending">,
   view: Pick<RegisterView, "key" | "finished">,
   memory: { failed: { key: string; emails: number } | null; resent: string | null },
-): { emails: number; again: boolean; line: PushLine | null } | null {
+): { emails: number; again: boolean; line: PushLine | null; offered: ResendOffered } | null {
   if (!view.finished || data.canEditPushed !== true || memory.resent === view.key) return null;
-  if (memory.failed?.key === view.key && memory.failed.emails > 0) return { emails: memory.failed.emails, again: true, line: null };
+  if (memory.failed?.key === view.key && memory.failed.emails > 0) return { emails: memory.failed.emails, again: true, line: null, offered: { claimed: true, forceCount: 0 } };
   const line = data.ending?.pushEmails?.[view.key];
-  return line?.kind === "sends" && line.emails > 0 ? { emails: line.emails, again: false, line } : null;
+  return line?.kind === "sends" && line.emails > 0 ? { emails: line.emails, again: false, line, offered: { claimed: false } } : null;
 }
 
 /** Whether Finish can be pressed: every line due is set, on a stored register not finished. */
