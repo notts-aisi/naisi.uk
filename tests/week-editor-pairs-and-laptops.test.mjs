@@ -702,6 +702,10 @@ const READS = {
   },
   "lib/courses/weekEdit/stillShown.ts": { reads: ["held.pairs"], why: "pair records held by block id, counted where pairsAskOf stops asking, not a block" },
   "lib/firestore/coursePairs.ts": { reads: ["data.laptop"], why: "a stored pair record, not a block" },
+  "lib/courses/weekEdit/startFrom.ts": {
+    reads: ["held.pairs"],
+    why: "pair records held by block id, from the Save's own read, among the ids people have work on that a replace gives a new id, not a block",
+  },
 };
 
 const KEYS = new Set(["pairs", "laptop"]);

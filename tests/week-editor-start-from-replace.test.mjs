@@ -213,6 +213,23 @@ const answer = (uid, exerciseId, over = {}) =>
     ...over,
   });
 
+/** A rating with no tick, stored as a rating is: a progress row on an item of Spring's week 1. */
+const rate = (uid, itemId) =>
+  world.db.seed(`courseProgress/${SPRING}__${uid}__${itemId}`, { runId: SPRING, uid, weekNumber: 1, itemKind: "material", itemId, completed: false, rating: 4, hasPublicComment: false });
+/** A facilitator's note on an item of Spring's week 1. */
+const note = (uid, itemId) =>
+  world.db.seed(`courseMaterialNotes/${SPRING}__${itemId}__${uid}`, { runId: SPRING, itemId, uid, weekNumber: 1, note: "A made-up note on it." });
+/** The item ids of every tick, rating and note that shows on week 1 as it is stored now: those on an id the week holds. */
+const shownOnWeekOne = () => {
+  const ids = new Set(idsOf(normalizeCourseWeek("w01", world.db.read(spring("w01"))).blocks));
+  return world.db
+    .paths()
+    .filter((path) => path.startsWith("courseProgress/") || path.startsWith("courseMaterialNotes/"))
+    .sort()
+    .map((path) => world.db.read(path).itemId)
+    .filter((id) => ids.has(id));
+};
+
 /** Mo's tick on a reading both weeks hold; Mo's and Fern's words in this term's own reflection; Mo's in the one under the link box's id. */
 function seedWork() {
   tick("mo", "src-s1");
@@ -262,7 +279,7 @@ describe("1. pure: the ids a replace keeps, the words, what the dialog decides",
       ["src-s2", "block:source"],
       ["lb-s1", "block:reflection"],
     ]);
-    const settled = settleCopiedIds(structuredClone(sectionedWeekBlocks()), new Set(), mint, own, new Set(["src-s1", "lb-s1"]));
+    const settled = settleCopiedIds(structuredClone(sectionedWeekBlocks()), new Set(), mint, own, { different: new Set(["src-s1", "lb-s1"]) });
     assert.deepEqual(
       settled.reminted.map((entry) => [entry.from, entry.why, entry.kind]),
       [
@@ -273,6 +290,25 @@ describe("1. pure: the ids a replace keeps, the words, what the dialog decides",
     const ids = idsOf(normalizeCourseWeek("w01", { blocks: settled.blocks }).blocks);
     assert.ok(!own.has(settled.reminted[0].to) && ids.includes(settled.reminted[0].to), "a fresh id, never one the week holds");
     assert.ok(!ids.includes("src-s1") && ids.includes("src-s2"), "the reading named is given a new id, the one not named is kept");
+  });
+
+  test("an id people have work on that the week does not hold is given a new id, as the editor's Save gives one; one nobody has work on is kept", () => {
+    let n = 0;
+    const mint = (prefix) => `${prefix}-made${(n += 1)}`;
+    const own = new Map([["src-s2", "block:source"]]);
+    const worked = new Set(["src-s1", "rp-s1"]);
+    const settled = settleCopiedIds(structuredClone(sectionedWeekBlocks()), new Set(["tk-s1"]), mint, own, { worked });
+    assert.deepEqual(
+      settled.reminted.map((entry) => [entry.from, entry.why]),
+      [
+        ["src-s1", "notHere"],
+        ["rp-s1", "notHere"],
+        ["tk-s1", "otherWeek"],
+      ],
+    );
+    const ids = idsOf(normalizeCourseWeek("w01", { blocks: settled.blocks }).blocks);
+    assert.ok(!ids.some((id) => worked.has(id)), "nothing people worked on comes back under its id");
+    assert.ok(ids.includes("src-s2") && ids.includes("rs-s1"), "an id the week holds, and one nobody has work on, are kept");
   });
 
   test("the words: rows, the question, the press, the lines afterwards; no dashes and none of the words staff are never shown", () => {
@@ -549,6 +585,37 @@ describe("3. the press", () => {
     assert.ok(!ids.includes("src-s1") && ids.includes(fresh.to), "the source's reading under an id of its own");
     assert.equal(historyOf("w01").at(-1).work.takenOut, 1, "the question's total in the record");
     assert.equal(workRows(), rows, "Mo's tick is still stored, on the reading it was made on");
+  });
+
+  test("a reading taken out as a different reading stays out at every later replace from a term holding its id: no tick, rating or note on it shows on that term's reading, and restoring brings each back", async () => {
+    world.db.seed(spring("w01"), ownWeekOneAtAnotherLink());
+    tick("mo", "src-s1");
+    rate("nico", "src-s1");
+    note("fern", "src-s1");
+    const rows = workRows();
+    assert.deepEqual(shownOnWeekOne(), ["src-s1", "src-s1", "src-s1"], "all three show on this term's reading");
+    // The first replace: a different reading, asked about with its three people.
+    const first = await readWith("tess", [1]);
+    assert.deepEqual(
+      rowOf(first, 1).replace.takesOut.map((row) => [row.line, row.people]),
+      [["the reading “A first made-up piece”, now a different reading (3 people)", 3]],
+    );
+    const once = await press("tess", { replace: asksFrom(first, [1]) });
+    assert.deepEqual(once.body.replaced, [1], JSON.stringify(once.body));
+    assert.deepEqual(shownOnWeekOne(), [], "after the first replace, none shows on the other term's reading");
+    // The second replace from the same term, which still holds the old id: nothing showing is taken out, and the old id stays out.
+    const second = await readWith("tess", [1]);
+    assert.deepEqual(rowOf(second, 1).replace.takesOut, []);
+    const twice = await press("tess", { replace: asksFrom(second, [1]) });
+    assert.deepEqual(twice.body.replaced, [1], JSON.stringify(twice.body));
+    assert.equal(twice.body.reminted.find((entry) => entry.from === "src-s1")?.why, "notHere", "given a new id, as the editor's Save gives one");
+    assert.deepEqual(shownOnWeekOne(), [], "after the second replace, none shows either");
+    assert.equal(workRows(), rows, "every tick, rating and note still stored as it was");
+    // Restoring the version before the first replace brings each back on this term's reading.
+    const found = historyOf("w01").find((record) => record.kind === "found");
+    const restored = await ask("tess", R.restore.POST, { runId: SPRING, weekId: "w01", saveId: found.id }, { body: { base: markOf("w01") } });
+    assert.equal(restored.status, 200, JSON.stringify(restored.body));
+    assert.deepEqual(shownOnWeekOne(), ["src-s1", "src-s1", "src-s1"]);
   });
 
   test("restoring the version before the replace brings the week and every count back", async () => {

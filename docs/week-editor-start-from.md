@@ -214,11 +214,19 @@ alone before the course pages' rows (`rowLines`).
   thing it named is taken out and asked about; a fresh id never takes one of
   the week's;
 - a reading the week holds under the same id at another link is taken as the
-  editor's Save takes it: the same reading while nobody has ticked, rated or
-  written a note on it, and once anybody has, a different reading, given a
-  new id (`differentReading`) and listed in the question ("the reading
-  “{title}”, now a different reading ({n} people)"), so no tick, rating or
-  note made on one reading ever shows as done on another;
+  editor's Save takes it when told it is a different reading: the same
+  reading while nobody has ticked, rated or written a note on it, and once
+  anybody has, a different reading, given a new id (`differentReading`) and
+  listed in the question ("the reading “{title}”, now a different reading
+  ({n} people)");
+- an id people have work stored on that the week does not hold now (one an
+  earlier save or replace took out, a different reading among them) is given
+  a new id (`notHere`), as the editor's Save gives one to every id the week
+  does not hold (`settleIds`); the ids people have work on are read from the
+  Save's own read (`readSaveWork`), every map of it. So a later replace from
+  a term that still holds that id never brings it back, and no tick, rating
+  or note made on one reading shows as done on another; nothing showing is
+  taken out by it, so the question lists nothing for it;
 - held to the Save's own checks (`weekToStore`) asked of the source week as
   the week before, as a fill is, so the source week comes as it stands;
 - refused, for that week alone, in the Save's own words wherever it has
@@ -294,7 +302,10 @@ read with it marked, so its question is under its row first.
   save, as the editor's Save reads it: a tick landing in that moment is not
   in the question, and is kept like everything else.
 - An id this run's weeks held only in an earlier version (their histories) is
-  not read.
+  not read. For a replace this changes nothing anybody sees: an id people
+  have work on is given a new id whether or not a history holds it. A fill of
+  an empty week keeps the ids it copies that no week holds now, as the first
+  half has always kept them.
 - A filled week's copied version can be restored like any other, but
   restoring the version before the fill does not undo it. A week that had no
   page has no earlier version to go back to. A week filled over a page

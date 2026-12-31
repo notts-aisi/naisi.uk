@@ -363,9 +363,10 @@ export function settleIds(
  * Why an id of a week copied from another term was replaced: none came; not
  * one the site can use; used twice in the copy; used by another week of this
  * run; held by the week it replaces for another kind of thing; held by the
- * week it replaces for a reading at another link that people are on.
+ * week it replaces for a reading at another link that people are on; not
+ * held by the week it replaces now, though people have work stored on it.
  */
-export type CopiedReMintReason = "none" | "unusable" | "repeated" | "otherWeek" | "otherKind" | "differentReading";
+export type CopiedReMintReason = "none" | "unusable" | "repeated" | "otherWeek" | "otherKind" | "differentReading" | "notHere";
 
 export type CopiedReMinted = Omit<ReMinted, "why"> & { why: CopiedReMintReason };
 
@@ -395,18 +396,25 @@ export type CopiedReMinted = Omit<ReMinted, "why"> & { why: CopiedReMintReason }
  * is taken out and asked about. A fresh id never takes one of `own`'s. With
  * no `own` (a fill), nothing changes.
  *
- * `different` names ids of `own` held as a reading that the copy holds as a
- * reading at another link, where people have done something with it: each is
- * a different reading, given a new id (`differentReading`) as the editor's
- * Save gives one when told so, so the reading it held is taken out and asked
- * about, and no tick, rating or note made on one shows as done on the other.
+ * A replace passes two more sets, read from what people have stored on the
+ * week (the editor's Save's own read). `different` names ids of `own` held as
+ * a reading that the copy holds as a reading at another link, where people
+ * have done something with it: each is a different reading, given a new id
+ * (`differentReading`) as the editor's Save gives one when told so, so the
+ * reading it held is taken out and asked about. `worked` names every id
+ * people have work stored on that `own` does not hold (an id the week held
+ * before an earlier save or replace took it out): each is given a new id
+ * (`notHere`), as the editor's Save gives one to every id the week does not
+ * hold now (`settleIds`), so that work never shows on what the copy brings.
+ * An id the copy holds that nobody has work on, and the week does not hold,
+ * is kept, as a fill keeps it.
  */
 export function settleCopiedIds(
   sent: readonly unknown[],
   elsewhere: ReadonlySet<string>,
   mint: (prefix: IdPrefix) => string = newWeekItemId,
   own: ReadonlyMap<string, ItemKind> = new Map(),
-  different: ReadonlySet<string> = new Set(),
+  { different = new Set<string>(), worked = new Set<string>() }: { different?: ReadonlySet<string>; worked?: ReadonlySet<string> } = {},
 ): { blocks: unknown[]; reminted: CopiedReMinted[] } {
   const blocks = structuredClone(sent) as unknown[];
   const holders = rawHolders(blocks);
@@ -423,12 +431,13 @@ export function settleCopiedIds(
     else if (used.has(wanted)) why = "repeated";
     else if (own.has(wanted)) why = own.get(wanted) !== kind ? "otherKind" : different.has(wanted) ? "differentReading" : null;
     else if (elsewhere.has(wanted)) why = "otherWeek";
+    else if (worked.has(wanted)) why = "notHere";
     if (why === null) {
       used.add(wanted as string);
       continue;
     }
     let fresh = mint(prefixFor(kind));
-    while (used.has(fresh) || elsewhere.has(fresh) || sentTimes.has(fresh) || own.has(fresh)) fresh = mint(prefixFor(kind));
+    while (used.has(fresh) || elsewhere.has(fresh) || sentTimes.has(fresh) || own.has(fresh) || worked.has(fresh)) fresh = mint(prefixFor(kind));
     holder.id = fresh;
     used.add(fresh);
     const from = typeof wanted === "string" && wanted !== "" ? wanted : null;

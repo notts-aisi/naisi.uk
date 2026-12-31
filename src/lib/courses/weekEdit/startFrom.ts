@@ -127,7 +127,10 @@ import { EDIT_REFUSAL, SAVE_WORDS } from "./words";
  * new one (`settleCopiedIds` with the week's own ids). A reading the week
  * holds at another link is the same reading while nobody has ticked, rated
  * or written a note on it, and a different reading, given a new id and asked
- * about, once anybody has, as the editor's Save takes it. It is held to the
+ * about, once anybody has, as the editor's Save takes it. An id people have
+ * work on that the week does not hold now (one an earlier save or replace
+ * took out) is given a new id, as the Save gives one, so that work never
+ * shows on what the source brings. It is held to the
  * editor's Save's refusals, each made of this week alone: somebody else has
  * it open (the lock's sentence); it changed since the read (its mark); it is
  * written the older way; a sent answer's due rule would change
@@ -155,7 +158,9 @@ import { EDIT_REFUSAL, SAVE_WORDS } from "./words";
  * KNOWN LIMITS. The run's other weeks and its groups' copies are read once,
  * before the weeks are written: an id typed into another week in that moment
  * is not seen. An id this run's weeks held only in an earlier version (their
- * histories) is not read. A group's own copy of an empty week made in that
+ * histories) is not read (a replace gives a new id to any id people have work
+ * on that the week does not hold, whatever the histories; a fill keeps an id
+ * no week holds now). A group's own copy of an empty week made in that
  * moment is not seen either. What people have done on a week being replaced
  * is read just before its save, as the editor's Save reads it. Nobody is
  * emailed.
@@ -680,6 +685,26 @@ function differentReadings(stored: readonly WeekBlock[], source: readonly WeekBl
   return different;
 }
 
+/**
+ * Every id people have work stored on, as the editor's Save's own read finds
+ * it (`readSaveWork`): an item's or a block's id, and a pack's, a case's or a
+ * box's inside its block. A replace gives a new id to each the week does not
+ * hold now, as the Save gives one to every id the week does not hold
+ * (`settleIds`), so work on a block an earlier save or replace took out never
+ * shows on what the source brings under the same id.
+ */
+function idsWithWork(held: HeldWork): Set<string> {
+  const ids = new Set<string>();
+  for (const map of [held.byId, held.oneBox, held.taskLinks, held.taskAnswers, held.pairs]) for (const id of map.keys()) ids.add(id);
+  for (const map of [held.packs, held.cases, held.boxes]) {
+    for (const [outer, inner] of map) {
+      ids.add(outer);
+      for (const id of inner.keys()) ids.add(id);
+    }
+  }
+  return ids;
+}
+
 /** The week marked Replace as stored now (a week with no page reads as the editor reads one, empty), and its mark. */
 function weekAsStored(read: StartFromRead, stay: StayWeek): { week: CourseWeekDoc; exists: boolean; blocks: WeekBlock[]; mark: string } {
   const found = read.weekDocs.get(stay.weekId);
@@ -722,10 +747,12 @@ export async function buildReplace(
 
   const settings = copiedSettings(source);
   if (!settings.ok) return { ok: false, error: settings.error };
-  // What people have done on the week now: which of its readings the source holds at another link with people on them, and the Save's own refusals and question.
+  // What people have done on the week now (the Save's own read): which of its readings the source holds at another link with
+  // people on them, which ids people have work on that the week no longer holds, and the Save's own refusals and question.
   const { work, held } = await readSaveWork(db, read.runId, stay.weekId, stored);
   const own = new Map(weekItems(stored).map((item) => [item.id, item.kind] as const));
-  const settled = settleCopiedIds(source.blocks, elsewhere, mint, own, differentReadings(stored, source.blocks, held));
+  const worked = new Set([...idsWithWork(held)].filter((id) => !own.has(id)));
+  const settled = settleCopiedIds(source.blocks, elsewhere, mint, own, { different: differentReadings(stored, source.blocks, held), worked });
   const title = settings.title || target.week.title.trim();
   const built = await weekToStore(db, read.runId, { sent: settled.blocks, stored: source.blocks, weekNumber: stay.weekNumber, title });
   if (!built.ok) return { ok: false, error: built.error };
