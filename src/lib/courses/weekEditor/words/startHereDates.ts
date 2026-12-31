@@ -20,6 +20,6 @@ export const DATE_WORDS = {
     "week ends": "Day a week ends",
     "due time": "Time work is due the day before",
   } satisfies Record<StartHereSlot, string>,
-  /** "First day: Tue 4 Mar": a date as a participant reads it now, on its chip and in the menu. */
+  /** "First day: Wed 7 May": a date as a participant reads it now, on its chip and in the menu. */
   chip: (name: string, value: string) => `${name}: ${value}`,
 } as const;

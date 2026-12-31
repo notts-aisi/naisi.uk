@@ -89,15 +89,15 @@ function datedStartHere() {
 
 describe("1. the fill, from the course's own dates", () => {
   test("every slot, the run's dates set, a break counted where the week maths counts it", () => {
-    // Tue 4 Mar 2031; week 3 opens on the fourth slot (Tue 25 Mar), so the last day is Mon 31 Mar.
-    const facts = S.startHereFacts({ startDate: "2031-03-04", weekPlan: PLAN }, { dayBeforeTime: "12:00" });
-    assert.deepEqual(facts, { "first day": "Tue 4 Mar", "last day": "Mon 31 Mar", "week starts": "Tuesday", "week ends": "Monday", "due time": "noon" });
+    // Wed 7 May 2031; week 3 opens on the fourth slot (Wed 28 May), so the last day is Tue 3 Jun.
+    const facts = S.startHereFacts({ startDate: "2031-05-07", weekPlan: PLAN }, { dayBeforeTime: "12:00" });
+    assert.deepEqual(facts, { "first day": "Wed 7 May", "last day": "Tue 3 Jun", "week starts": "Wednesday", "week ends": "Tuesday", "due time": "noon" });
   });
 
   test("a plan whose first entry is a break: the first day is week 1's slot, not the start date", () => {
-    const facts = S.startHereFacts({ startDate: "2031-03-04", weekPlan: [{ kind: "break", label: "Before" }, week(1)] }, null);
-    assert.equal(facts["first day"], "Tue 11 Mar");
-    assert.equal(facts["last day"], "Mon 17 Mar");
+    const facts = S.startHereFacts({ startDate: "2031-05-07", weekPlan: [{ kind: "break", label: "Before" }, week(1)] }, null);
+    assert.equal(facts["first day"], "Wed 14 May");
+    assert.equal(facts["last day"], "Tue 20 May");
   });
 
   test("no start date yet: every slot reads as its plain words, never a date", () => {
@@ -110,14 +110,14 @@ describe("1. the fill, from the course's own dates", () => {
   });
 
   test("a plan with no taught week: no first or last day, the weekdays from the start date", () => {
-    const facts = S.startHereFacts({ startDate: "2031-03-04", weekPlan: [] }, null);
-    assert.deepEqual([facts["first day"], facts["last day"], facts["week starts"], facts["week ends"]], [null, null, "Tuesday", "Monday"]);
+    const facts = S.startHereFacts({ startDate: "2031-05-07", weekPlan: [] }, null);
+    assert.deepEqual([facts["first day"], facts["last day"], facts["week starts"], facts["week ends"]], [null, null, "Wednesday", "Tuesday"]);
   });
 
   test("the time for work due the day before: the course's own, in the house's words", () => {
-    const due = (course) => S.startHereFacts({ startDate: "2031-03-04", weekPlan: PLAN }, course)["due time"];
+    const due = (course) => S.startHereFacts({ startDate: "2031-05-07", weekPlan: PLAN }, course)["due time"];
     assert.equal(due({ dayBeforeTime: "12:00" }), "noon");
-    assert.equal(due({ dayBeforeTime: "17:30" }), "5:30pm");
+    assert.equal(due({ dayBeforeTime: "09:45" }), "9:45am");
     assert.equal(due({ dayBeforeTime: null }), "the end of the day");
     assert.equal(due(null), null, "no course to read it from: the plain words");
   });
@@ -125,27 +125,27 @@ describe("1. the fill, from the course's own dates", () => {
   test("each place a slot stands is filled; code is shown as written; the stored document is not changed", () => {
     const stored = datedStartHere();
     const before = JSON.stringify(stored);
-    const facts = S.startHereFacts({ startDate: "2031-03-04", weekPlan: PLAN }, { dayBeforeTime: null });
+    const facts = S.startHereFacts({ startDate: "2031-05-07", weekPlan: PLAN }, { dayBeforeTime: null });
     const filled = S.fillStartHere(stored, facts);
     assert.equal(JSON.stringify(stored), before, "the stored document is untouched");
-    assert.deepEqual(filled.lead, [p(run("The course starts on "), run("Tue 4 Mar", { bold: true }), run(" and ends on Mon 31 Mar."))]);
-    assert.equal(filled.sections[0].heading, "From Tue 4 Mar");
-    assert.equal(filled.sections[0].body[0].runs[0].text, "Each week runs from Tuesday to Monday.");
+    assert.deepEqual(filled.lead, [p(run("The course starts on "), run("Wed 7 May", { bold: true }), run(" and ends on Tue 3 Jun."))]);
+    assert.equal(filled.sections[0].heading, "From Wed 7 May");
+    assert.equal(filled.sections[0].body[0].runs[0].text, "Each week runs from Wednesday to Tuesday.");
     assert.equal(filled.sections[1].body[0].items[0].runs[0].text, "Send it by the end of the day the day before.");
-    assert.equal(filled.sections[1].body[1].rows[0].cells[0].runs[0].text, "Tue 4 Mar", "case and spaces aside");
+    assert.equal(filled.sections[1].body[1].rows[0].cells[0].runs[0].text, "Wed 7 May", "case and spaces aside");
     assert.deepEqual(filled.sections[1].body[2], { type: "code", lang: "", text: "{first day} stays {as typed}" });
-    assert.deepEqual(filled.credit, [run("Adapted from a guide written before Mon 31 Mar.")]);
+    assert.deepEqual(filled.credit, [run("Adapted from a guide written before Tue 3 Jun.")]);
     assert.equal(filled.title, stored.title);
   });
 
   test("a name it does not know is never filled, and braces round anything else are words", () => {
-    const facts = S.startHereFacts({ startDate: "2031-03-04", weekPlan: PLAN }, null);
+    const facts = S.startHereFacts({ startDate: "2031-05-07", weekPlan: PLAN }, null);
     const doc = { ...startHereDoc(), lead: [p(run("From {first week} to {A, B} and {2}."))] };
     assert.deepEqual(S.fillStartHere(doc, facts).lead, doc.lead);
   });
 
   test("a Start here with no slot is drawn exactly as stored, whatever the facts", () => {
-    for (const facts of [S.startHereFacts({ startDate: "2031-03-04", weekPlan: PLAN }, { dayBeforeTime: "09:00" }), S.startHereFacts({ startDate: "", weekPlan: [] }, null)]) {
+    for (const facts of [S.startHereFacts({ startDate: "2031-05-07", weekPlan: PLAN }, { dayBeforeTime: "09:00" }), S.startHereFacts({ startDate: "", weekPlan: [] }, null)]) {
       assert.deepEqual(S.fillStartHere(startHereDoc(), facts), startHereDoc());
     }
   });
@@ -198,9 +198,9 @@ describe("3. a slot travels as words, never as a date", () => {
   });
 
   test("a copy of the run carries the slots, never a date", () => {
-    const copied = M.runGuideFields({ startDate: "2031-03-04", weekPlan: PLAN, startHere: datedStartHere() });
+    const copied = M.runGuideFields({ startDate: "2031-05-07", weekPlan: PLAN, startHere: datedStartHere() });
     assert.deepEqual(copied.startHere, datedStartHere());
-    assert.ok(!JSON.stringify(copied).includes("Mar"), "no date in the copy");
+    assert.ok(!JSON.stringify(copied).includes("May"), "no date in the copy");
   });
 });
 

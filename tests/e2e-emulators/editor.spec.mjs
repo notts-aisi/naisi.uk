@@ -201,7 +201,7 @@ function datedSeed() {
   };
 }
 
-/** "Tue 4 Mar": a civil date in the house's words, as the site draws one (in London, read at noon). */
+/** "Wed 7 May": a civil date in the house's words, as the site draws one (in London, read at noon). */
 function dayWordsOf(key) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short" }).formatToParts(new Date(`${key}T12:00:00Z`));
   const get = (type) => parts.find((part) => part.type === type)?.value ?? "";

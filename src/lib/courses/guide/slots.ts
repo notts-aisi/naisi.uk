@@ -22,7 +22,7 @@ import type { StartHereDoc } from "./model";
  *  - `{week starts}`, `{week ends}`: the weekdays a week runs between, in
  *    full ("Monday", "Sunday");
  *  - `{due time}`: the course's time for work due the day before a session,
- *    in the house's words ("noon", "5pm", "the end of the day").
+ *    in the house's words ("noon", "4:30pm", "the end of the day").
  * A name is matched with its letters' case and its spaces aside; anything in
  * braces that reads as a name (letters and single spaces) and is not one of
  * these is refused by Start here's check (`unknownSlots`), with the names it
@@ -31,7 +31,7 @@ import type { StartHereDoc } from "./model";
  * FILLED AS THE PAGE DRAWS (`fillStartHere`), by both pages that draw Start
  * here and nothing else: each slot in the opening, a heading, a section's
  * words (paragraphs, lists, a table's cells) or the credit line becomes the
- * course's date in the house's London date words (`dayWords`, "Tue 4 Mar"),
+ * course's date in the house's London date words (`dayWords`, "Wed 7 May"),
  * or, when the course has none yet (no start date, no taught week, no course
  * to read the time from), plain words (`SLOT_PLAIN_WORDS`). A block of code is
  * shown exactly as written. Never stored filled.
@@ -112,7 +112,7 @@ function weekdayWords(dateKey: string): string {
   return formatSiteDate(new Date(`${dateKey}T12:00:00Z`), { weekday: "long" });
 }
 
-/** "noon", "5pm", "the end of the day": the course's time for work due the day before, as Start here says it. */
+/** "noon", "4:30pm", "the end of the day": the course's time for work due the day before, as Start here says it. */
 function dueTimeWords(dayBeforeTime: string | null): string {
   if (!dayBeforeTime) return "the end of the day";
   return dayBeforeTime === "12:00" ? "noon" : clockWords(dayBeforeTime) || "the end of the day";

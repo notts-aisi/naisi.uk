@@ -57,10 +57,10 @@ const { getSchema } = await import("@tiptap/react");
 const { EditorState, TextSelection } = await import("@tiptap/pm/state");
 
 const CLASSES = { list: "list", link: "inlineLink", code: "code", heading: "heading", staffLine: "staffLine", slot: "dateChip" };
-/** Made-up facts: Tue 4 Mar 2031 to Mon 31 Mar, work due at 5pm. */
+/** Made-up facts: Wed 7 May 2031 to Tue 3 Jun, work due at 4:30pm. */
 const FACTS = Slots.startHereFacts(
-  { startDate: "2031-03-04", weekPlan: [1, 2, 3, 4].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}` })) },
-  { dayBeforeTime: "17:00" },
+  { startDate: "2031-05-07", weekPlan: [1, 2, 3, 4].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}` })) },
+  { dayBeforeTime: "16:30" },
 );
 const CHIPS = dateChips(FACTS);
 const EXTENSIONS = S.pageExtensions(CLASSES, COURSE_PAGE_WORDS.reflectionsLine, CHIPS);
@@ -296,11 +296,11 @@ describe("4. the toolbar's two word presses, and the menu of the five", () => {
 
   test("the menu's five, each with what a participant reads now; the plain words before the course has a date", () => {
     assert.deepEqual(Object.values(CHIPS), [
-      "First day: Tue 4 Mar",
-      "Last day: Mon 31 Mar",
-      "Day a week starts: Tuesday",
-      "Day a week ends: Monday",
-      "Time work is due the day before: 5pm",
+      "First day: Wed 7 May",
+      "Last day: Tue 3 Jun",
+      "Day a week starts: Wednesday",
+      "Day a week ends: Tuesday",
+      "Time work is due the day before: 4:30pm",
     ]);
     const none = dateChips(Slots.startHereFacts({ startDate: "", weekPlan: [] }, null));
     assert.deepEqual(Object.values(none), [

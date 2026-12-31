@@ -51,7 +51,7 @@ import { LIMIT_EVENT, LINK_KEY_EVENT, TOOLBAR_KEY_EVENT, VALUE_META } from "./pr
 /** Classes the member's Start here draws words with, so typed words read as they will; `slot` draws a date's chip. */
 export type PageClasses = { list: string; link: string; code: string; heading: string; staffLine: string; slot?: string };
 
-/** What each date's chip says now ("First day: Tue 4 Mar"), by slot. */
+/** What each date's chip says now ("First day: Wed 7 May"), by slot. */
 export type SlotChips = Partial<Record<StartHereSlot, string>>;
 
 /** A slot's name in braces, as written in the node. */

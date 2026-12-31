@@ -114,7 +114,7 @@ another term carries the slot, never this term's date).
   first taught week), `{last day}` (the last day of its last taught week),
   `{week starts}` and `{week ends}` (the weekdays a week runs between, in
   full), `{due time}` (the course's time for work due the day before a
-  session: "noon", "5pm", "the end of the day"). The days come from the
+  session: "noon", "4:30pm", "the end of the day"). The days come from the
   run's start date and plan as the week maths counts them, breaks included
   (`weekOpensOn`), so a last week with no session still counts. Letters'
   case and spaces aside; braces round anything that is not a name of
@@ -124,7 +124,7 @@ another term carries the slot, never this term's date).
 - **Filled as the page draws**, by `fillStartHere`, on both pages that draw
   Start here (the member's and See it as's), from the run each page already
   holds and the course's day-before time (read only when Start here names
-  `{due time}`), in the house's London date words ("Tue 4 Mar"). Before the
+  `{due time}`), in the house's London date words ("Wed 7 May"). Before the
   course has a date, each reads as plain words: "your first week", "your
   last week", "the first day of each week", "the last day of each week",
   "the time your week’s page gives". Headings, the opening, a section's
@@ -132,7 +132,7 @@ another term carries the slot, never this term's date).
   shown as written. Nothing filled is stored.
 - **In the editor** a slot is one piece of its own in the words (a node,
   `SLOT_NODE`), drawn as a chip of what a participant reads now ("First
-  day: Tue 4 Mar", or its plain words). The toolbar's "Date from the
+  day: Wed 7 May", or its plain words). The toolbar's "Date from the
   course" (after Heading; off in a block of code) offers the five, each with
   its words now, and puts the one pressed in where the cursor is, through
   the editor's own change. Backspace takes a chip away whole; its name in

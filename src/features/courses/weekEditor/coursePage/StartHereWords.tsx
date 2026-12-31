@@ -41,7 +41,7 @@ const NOTICE_STAYS_MS = 60_000;
 
 type Level = "heading" | "smaller" | "plain";
 
-/** What each date from the course reads as now, on its chip and in the menu: "First day: Tue 4 Mar", or its plain words. */
+/** What each date from the course reads as now, on its chip and in the menu: "First day: Wed 7 May", or its plain words. */
 export function dateChips(dates: StartHereFacts): Record<StartHereSlot, string> {
   return Object.fromEntries(START_HERE_SLOTS.map((slot) => [slot, DATE_WORDS.chip(DATE_WORDS.names[slot], slotWords(slot, dates))])) as Record<StartHereSlot, string>;
 }
@@ -75,7 +75,7 @@ export function pageRefusalWords(refusal: PageRefusal): string {
  * A DATE FROM THE COURSE is never typed: the toolbar's "Date from the
  * course" (after Heading) offers the five, each with what a participant
  * reads now, and puts the one pressed in where the cursor is, as one piece
- * drawn as its chip ("First day: Tue 4 Mar", or its plain words before the
+ * drawn as its chip ("First day: Wed 7 May", or its plain words before the
  * course has the date), through the editor's own change. Backspace takes a
  * chip away whole. Its name in braces typed by hand is one too. What leaves
  * the editor holds the slot's name in braces, never the date the chip shows.
