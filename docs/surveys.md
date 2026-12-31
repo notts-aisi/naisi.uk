@@ -1310,10 +1310,13 @@ Follow-ups, one survey's results and the facilitators' reports through
 of a per-course term alike; Check-ins through `loadProgrammeRun`, the combined
 form's alone. An intake has no Overview or Check-ins view yet, though its
 check-ins open and the `surveys-check-in-weeks` job fixes its weeks as a
-programme's (`readProgrammeCheckIns` reads them with its keys): the tab's own address sends an intake's lead
-and admins on to Before, the row of views draws only Before, Facilitators'
-reports, End and Follow-ups for one (`surveysViewsFor`), and Check-ins says
-there is no programme here. The admin area is closed during a view-as session,
+programme's: an intake reads its check-ins and its reports on its Feedback
+tab, which is in the Surveys tab's place on its bar (below, "The Feedback tab
+on an intake"). The tab's own address forwards an intake's lead and admins
+there; Before, End, Follow-ups, Facilitators' reports (whole, with part one's
+notes about people) and one survey's results still open here, their row of
+views drawing Before, Facilitators' reports, End and Follow-ups for one
+(`surveysViewsFor`), and Check-ins says there is no programme here. The admin area is closed during a view-as session,
 and no page writes.
 
 **Its views**, each an address under the tab, in a row each page draws once
@@ -1440,6 +1443,88 @@ person who answered and one column per question (and per line), choices in their
 words, never an address. It is a download the site records before it hands it
 over (`dataExports`, kind `survey-answers`, scope `surveyId` and `roundId`), and
 it is refused when that record cannot be written.
+
+## The Feedback tab on an intake
+
+An intake of a per-course term has **Feedback** on its bar where a combined
+form's programme has Surveys (`intakeTabs`, from the day its groups go out),
+at `/admin/admissions/forms/<term>/programmes/<intake>/feedback`. A combined
+form's programme has no Feedback tab (its pages say there is no programme
+here) and its Surveys tab is unchanged.
+
+**Who opens it** is the Surveys tab's gate (`openFeedbackTab` in
+`src/lib/surveys/feedbackTab/frame.ts`, through `loadHubProgrammeRun`): an
+admin and that intake's lead. Its reviewer is told it is the lead's and
+admins'; anybody else holding no role on the term is told there is no
+programme here, and facilitators and the people taking part are sent away by
+the admissions pages' gate. The admin area is closed during a view-as
+session.
+
+**Three views**, a switch at the top, each its own address: From participants
+(the tab's own), From facilitators (`/feedback/facilitators`) and The whole
+course, which leads where one constant says (`WHOLE_COURSE_SEGMENT` in
+`src/lib/surveys/feedbackTab/paths.ts`: the Surveys tab's Before view until
+it has a page of its own). Under the switch, **the line of weeks**: one tile a
+week that has a session, each with how many answered its check-in (once the
+week is fixed), how many of its groups' reports are in, and "This week",
+"Opens" with the day, or what is new; the chosen week (`?week=2`, else the newest
+week whose check-ins are fixed) open below. On a phone the line scrolls
+inside its own row.
+
+**From participants** (`src/lib/surveys/feedbackTab/participants.ts`) reads a
+week of check-ins only once it is fixed, for an admin as for the lead, with
+ONE SET OF FLOORS, whatever `leadWeekOf` answers: totals from three answers
+and comments from five, counted as people who answered the week; each choice
+question as bars with numbers and its summary line (how many chose the top
+two of a rating, how many did most or all of the reading, and "People could
+choose more than one section"); the
+comments under "In their words", every group's together in the order of
+their words, never a name or the time of one answer; and the way to the
+week's reports. A week not fixed says "No check-in for this week yet." and
+nothing of its answers, not even how many. An admin also has "Each group’s
+check-in", one press away, leading to each check-in's results on the admins'
+own pages. On a phone each question after the first is folded to one bar,
+and the week's reports sit under it as rows.
+
+**From facilitators** (`src/lib/surveys/feedbackTab/facilitators.ts`) reads the
+week's reports through the reports page's own reader, a card a report: those
+that want a hand first, then the new, then the rest by group, then each group
+whose session has met with none in ("Not in yet"). A report in two parts
+draws part two alone: how it went, what the lead should know (naming the
+lead through `leadFirstName`), and whether the facilitator wants a hand with
+what would help; never part one's notes about people. An older report of
+the eight questions draws today's card. Each card carries an empty named
+place for its next press (`followUpSlot`, `remindSlot`). There is no "Write
+to" on a card: Messages does not open with one person chosen.
+
+**New since you last looked** is kept per reader per run in
+`courseLookedAt/{runId}__{uid}` (`src/lib/firestore/courseLookedAt.ts`):
+`{ runId, uid, feedback: { participants, facilitators, course }, updatedAt }`,
+when that reader last looked at each view, and nothing else. Each view's page
+draws a beacon (`LookedAtBeacon`) that, once the view has shown in the
+browser, sends `POST /api/courses/runs/[runId]/looked-at` with `{ view }`:
+view-as refused first, then the session, then the body, then the tab's gate
+(every refusal the same 404), and the server's own time on the caller's own
+record. No GET writes it. What is new: for the lead, a week fixed after their
+last look at From participants (the week alone, never a comment, since a
+lead's week arrives whole and marking one comment would hint at its group);
+for an admin, each comment whose answer came after their last look, and the
+week; on From facilitators, each report sent after the reader's last look
+there. The record is closed to every browser (`firestore.rules`), deleted
+with its reader's account (`deleteCourseLookedAtOf`, one equality on `uid`)
+and with the run's destroy (by `runId`).
+
+**Home's Feedback card** on the intake's home (`loadHomeFeedback`): the newest
+fixed week's check-in count, its reports, how many facilitators asked for a
+hand, and one comment, the first of the week's in the order of their words,
+only where the comments floor is met, with "One of {n} comments this week.
+Only NAISI’s admins can see who said what."; then "Open feedback". No card until a
+week is fixed.
+
+`tests/feedback-tab.test.mjs` holds the tab as every reader, the floors, the
+marks of what is new, the beacon, the record's deletion and Home's card, and
+walks what the participants' view hands its page against a list of its keys,
+both ways, with a red case.
 
 ## Public numbers
 
