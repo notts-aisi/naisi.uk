@@ -471,8 +471,8 @@ const HELPERS = [
   ],
   [
     "src/lib/courses/nextWeekEmail.ts",
-    { "sets whole": 1, creates: 2, updates: 1 },
-    "the next week email's markers (`courseNudges`); the one `set` by name is a Map held in the plan this file builds, in memory; no answer row",
+    { "sets whole": 1, creates: 2, updates: 2 },
+    "the next week email's markers (`courseNudges`): a resend's record on the group's marker, written once by a force over the claim and once inside the transaction that compares the claim with what a Resend was offered over; the one `set` by name is a Map held in the plan this file builds, in memory; no answer row",
   ],
   [
     "src/lib/courses/registerCorrection/line.ts",
