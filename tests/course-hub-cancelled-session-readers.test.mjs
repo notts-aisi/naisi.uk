@@ -444,6 +444,23 @@ const READERS = {
     proof: ["AttendanceSession"],
     why: "the push's confirmation names a column of the register route's own answer",
   },
+  // ADDED (December 2026), with the register on an intake's course: it reads
+  // the shown column's held to draw "Not held" with nothing to press, and to
+  // tell a read that failed from a session that did not happen.
+  "features/courses/sessionRegister/model.ts": {
+    kind: "told",
+    from: ["app/api/courses/groups/[groupId]/attendance/route.ts"],
+    via: ["session"],
+    proof: ["AttendanceSession"],
+    why: "the register on an intake's course reads a column of the register route's own answer, the session it shows",
+  },
+  "features/courses/sessionRegister/SessionRegister.tsx": {
+    kind: "told",
+    from: ["app/api/courses/groups/[groupId]/attendance/route.ts"],
+    via: ["session"],
+    proof: ["sessionShown(data, props.session)"],
+    why: "the register on an intake's course draws the column of the register route's own answer that it shows",
+  },
   "features/courses/RunHomeView.tsx": {
     kind: "told",
     from: ["lib/courses/ownAttendance.ts"],
