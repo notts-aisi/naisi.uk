@@ -46,7 +46,7 @@ const personRows = (page) => page.locator("table tbody tr").filter({ has: page.l
 
 /** A filter's link in the Show bar, and the count it carries. */
 async function showCount(page, label) {
-  const link = page.getByRole("navigation", { name: "Show" }).getByRole("link", { name: new RegExp(`^${label} \\d+$`) });
+  const link = page.getByRole("navigation", { name: "Show", exact: true }).getByRole("link", { name: new RegExp(`^${label} \\d+$`) });
   await link.waitFor({ timeout: WAIT });
   return { link, count: Number((await link.innerText()).trim().split(/\s+/).pop()) };
 }
@@ -89,16 +89,16 @@ test("coursework: the grid of a course under way, for its lead and an admin, sen
       assert.equal(count, ALL_SENT.length, "the To read filter does not count the six to read");
       await link.click();
       await page.waitForURL((url) => url.pathname === COURSEWORK && url.searchParams.get("show") === "to-read", { timeout: WAIT });
-      await page.getByRole("navigation", { name: "Show" }).locator('a[aria-current="page"]').filter({ hasText: /^To read/ }).waitFor({ timeout: WAIT });
+      await page.getByRole("navigation", { name: "Show", exact: true }).locator('a[aria-current="page"]').filter({ hasText: /^To read/ }).waitFor({ timeout: WAIT });
       await personRows(page).first().waitFor({ timeout: WAIT });
       const names = (await personRows(page).locator('th[scope="row"] a').allInnerTexts()).map((name) => name.trim()).sort();
       assert.deepEqual(names, ALL_SENT.map((who) => who.displayName).sort(), "the rows To read leaves are not the people it counts");
       // A group's link leaves that group alone, and the filter's count is that group's.
-      const alder = page.getByRole("navigation", { name: "Group" }).getByRole("link", { name: "Alder", exact: true });
+      const alder = page.getByRole("navigation", { name: "Group", exact: true }).getByRole("link", { name: "Alder", exact: true });
       await alder.waitFor({ timeout: WAIT });
       await alder.click();
       await page.waitForURL((url) => url.searchParams.get("group") === RUNNING.groups.a && url.searchParams.get("show") === "to-read", { timeout: WAIT });
-      await page.getByRole("navigation", { name: "Group" }).locator('a[aria-current="page"]').filter({ hasText: /^Alder$/ }).waitFor({ timeout: WAIT });
+      await page.getByRole("navigation", { name: "Group", exact: true }).locator('a[aria-current="page"]').filter({ hasText: /^Alder$/ }).waitFor({ timeout: WAIT });
       const inAlder = await showCount(page, "To read");
       assert.equal(inAlder.count, SENT.Alder.length);
       const alderNames = (await personRows(page).locator('th[scope="row"] a').allInnerTexts()).map((name) => name.trim()).sort();
