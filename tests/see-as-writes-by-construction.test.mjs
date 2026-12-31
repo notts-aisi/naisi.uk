@@ -269,6 +269,7 @@ const STORE_MODULES = {
   "src/lib/firestore/courseNoteDrafts.ts": [PERSON, "a draft note about one person's week"],
   "src/lib/firestore/coursePacksAndCases.ts": [PERSON, "a person's packs, cases and ready marks"],
   "src/lib/firestore/coursePages.ts": [NOBODYS, "a course's public page"],
+  "src/lib/firestore/coursePageSave.ts": [NOBODYS, "the one check of a save of a course's public page: course copy, and whether a course is published"],
   "src/lib/firestore/coursePairs.ts": [PERSON, "who a group's people are paired with"],
   "src/lib/firestore/coursePredictions.ts": [PERSON, "a person's sealed predictions"],
   "src/lib/firestore/courseProgress.ts": [PERSON, "a person's ticks, ratings and private notes"],

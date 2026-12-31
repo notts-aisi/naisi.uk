@@ -72,6 +72,9 @@ const BRINGS_THE_CLEANER = {
   // ---- the course page editor's read of the stored page ----
   "src/features/courses/useCoursePage.ts":
     "the course page editor's read of the stored page, which shapes the pitch as the public page does (`sanitizeCoursePageBlocks`)",
+  "src/features/courses/weekEditor/publicPage/PublicPageEditor.tsx":
+    "a course's public page in the editor, which reads the page's limits and the list sanitisers its Save stores through from the course " +
+    "page's module (`src/lib/firestore/coursePages.ts`, which imports the cleaner for the pitch); it draws no rich text; behind sign-in",
   // ---- signed-in readers that draw stored rich text in the browser, through `BlockView` ----
   "src/features/courses/WeekView.tsx": "a member's week page, under the signed-in `/learn` area",
   "src/features/worksheets/respond/RespondPage.tsx": "the page a recipient answers a worksheet on, under the signed-in area",
