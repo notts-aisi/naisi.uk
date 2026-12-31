@@ -162,7 +162,7 @@ export const REPLACE_WORDS = {
   /**
    * THE ONE QUESTION, under a week marked Replace whose replacing would stop
    * showing anything somebody has done there: each block in the editor's
-   * Save's own line ("the reflection “Name one risk.” (3 people)"), never who.
+   * Save's own line ("the reflection “{its words}” ({n} people)"), never who.
    * Whole blocks taken out are things answered; something inside a block that
    * stays, or a change of how it is answered, is said as what stops showing.
    */

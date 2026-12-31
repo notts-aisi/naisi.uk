@@ -10,7 +10,7 @@
  *
  * The world is the Weeks tab's (`tests/lib/weeksTabWorld.mjs`) with the
  * per-course term beside it (`termDoc`): the AGI Strategy intake names the
- * course's Spring run, which Tess leads. Here the Spring run's plan has three
+ * course's Spring run, which the intake's lead leads. Here the Spring run's plan has three
  * weeks: week 1 is this term's own, in sections, sharing some ids with
  * Autumn's week 1, holding a section of its own and an id Autumn's week 1
  * holds as another kind; week 2 has no page but a group's own copy; week 3
@@ -120,7 +120,7 @@ function replaceSeed() {
     runId: SPRING,
     name: "A made-up group",
     facilitatorUids: ["fern"],
-    session: { weekday: 2, startTimeLocal: "18:40", durationMinutes: 60, location: "A made-up hall", meetingUrl: null, notes: "" },
+    session: { weekday: 2, startTimeLocal: "17:25", durationMinutes: 60, location: "A made-up hall", meetingUrl: null, notes: "" },
   });
   seed[`courseEnrolments/${SPRING}__mo`] = {
     runId: SPRING,
@@ -254,8 +254,8 @@ describe("1. pure: the ids a replace keeps, the words, what the dialog decides",
       REPLACE_WORDS.question(5, [{ line: "a prompt of the reflection “One”", people: 1, whole: false }]),
       "Replacing it stops showing what somebody has done or been given in one block: a prompt of the reflection “One”. It is all kept, and comes back if you restore week 5 from its History.",
     );
-    assert.equal(REPLACE_WORDS.groupCopy("Group B", 1, 3), "Group B reads its own copy of week 3, which this doesn’t change.");
-    assert.equal(REPLACE_WORDS.groupCopy("Groups A and B", 2, 3), "Groups A and B read their own copies of week 3, which this doesn’t change.");
+    assert.equal(REPLACE_WORDS.groupCopy("A made-up group", 1, 3), "A made-up group reads its own copy of week 3, which this doesn’t change.");
+    assert.equal(REPLACE_WORDS.groupCopy("Two made-up groups", 2, 3), "Two made-up groups read their own copies of week 3, which this doesn’t change.");
     assert.equal(REPLACE_WORDS.pageForGood("glossary"), "The Glossary keeps no earlier versions yet: replacing it takes out its words for good.");
     assert.equal(REPLACED_LINE.fromTerm("A term", 2), "Replaced with A term’s week 2.");
     const line = [{ line: "a line", people: 2, whole: true }];
@@ -269,7 +269,7 @@ describe("1. pure: the ids a replace keeps, the words, what the dialog decides",
       REPLACE_WORDS.pageRow("startHere"),
       REPLACE_WORDS.pageRow("glossary"),
       REPLACE_WORDS.pageForGood("startHere"),
-      REPLACE_WORDS.groupCopy("Group A", 1, 2),
+      REPLACE_WORDS.groupCopy("A made-up group", 1, 2),
       REPLACE_WORDS.openNow(2),
       REPLACE_WORDS.question(2, line),
       REPLACE_WORDS.question(2, [{ ...line[0], whole: false }]),
@@ -398,7 +398,7 @@ describe("2. the read", () => {
 
   test("opened with no term chosen, the read starts on the most recent term that starts before this one, not a later one", async () => {
     const LATER = "agi-strategy-a-later-made-up-term__run00791";
-    world.db.seed(`courseRuns/${LATER}`, runDoc({ label: "A later made-up term", academicYear: "", startDate: "2031-03-03" }));
+    world.db.seed(`courseRuns/${LATER}`, runDoc({ label: "A later made-up term", academicYear: "", startDate: "2031-06-16" }));
     world.db.seed(`courseRuns/${LATER}/weeks/w01`, sectioned(1));
     const read = await ask("tess", R.startFrom.POST, { runId: SPRING }, { body: {} });
     assert.equal(read.status, 200, JSON.stringify(read.body));

@@ -763,7 +763,7 @@ export type ReplacePreview =
 
 /**
  * A week that stays, as its row draws it: what `StayAnswer` says, and this
- * term's own title, what is in it in the outline's words ("4 sections",
+ * term's own title, what is in it in the outline's words ("{n} sections",
  * "Nothing in it"; null for a week written the older way), the line naming
  * the live groups that read their own copy of it (null when none does),
  * whether participants can open it now (`weekOpensTo`), the mark of the week
