@@ -5775,6 +5775,114 @@ for an empty week, when they were last reminded. No query needs a composite
 index. Nothing on any of these pages writes while it is drawn; the three
 reading pages name what they showed to the first-read route afterwards.
 
+### Read marks and a piece's state
+
+On a course of a per-course term, what the team has read is said by a press,
+never by a page opening. A course of a combined form keeps "When an answer
+was first read" above exactly as it was, beacon and all.
+
+**A piece's state, in one function** (`readingStateOf` in
+`src/lib/courses/coursework/pieceState.ts`, pure, with no clock of its own;
+its words are `pieceStateWords.ts`; a group's page has its own
+`pieceStateOf`, which says whether a piece is done, not whether it is read).
+A handed-in piece (a written answer, a task, a link box) is Not started,
+Started (something saved, not handed in), Sent (handed in by the session it
+was due at, nobody has read it), Late (first handed in after that session,
+nobody has read it), Read, or Changed (saved or handed in again after the
+version somebody read). With an ask for it again it is Asked again until
+something new is handed in, then New version in until somebody reads that. A
+typed piece (a reflection, a fill-in box) is Not started, written and not
+read yet, Read, or Changed. Changed is worked out, never stored; late is
+worked out against the session, as everywhere.
+
+**The facts, built in one place** (`pieceFactsOf` in `pieceFacts.ts`): from
+the person's stored rows of a week, the session they were due at, the marks
+and the latest asks, one set of facts a piece, with its version (the later of
+its readable save and its latest hand-in) and whether it may be marked read
+(`readableInFull`: a written answer whose readable version holds words, a task
+finished, a link box holding a link, a reflection with words, a fill-in box
+with words for a reader the boxes' own gate lets read them). The grid, both
+reading views, the person's own card and the route all build them there, and
+`tests/course-piece-facts.test.mjs` walks the tree for a file that builds them
+anywhere else.
+
+**A week's one word** (`weekCellOf`) is worked out from the pieces handed in:
+a piece not finished or not sent never hides one that is, and a typed piece is
+never handed in. Among those in, the word is the one that most needs a reader:
+New version in, Changed, Late (handed in late and not read yet), Sent, Asked
+again, Read. With nothing in, the week is Started when anything is begun,
+else Not started, and never Sent. A late piece keeps "Handed in late on
+{day}" for ever; only the week's word stops being Late once it is read. The
+counts (`weekCountsOf`) count people: read is Read and Asked again, to read is
+Sent, Late, Changed and New version in, and "{r} of {m} read" has the two
+together as `m`. `tests/course-piece-state.test.mjs` walks the tree for a file
+that decides a state, or reads the marks, anywhere else.
+
+**What is kept** (`src/lib/courses/coursework/readMarks.ts`, the one reader
+and writer), on the person's week record, `courseWeekWork`:
+
+- `teamRead`: piece id to `{ at, byUid, version }`, the last time somebody on
+  the team said they had read it, who, and the version they read (sent back
+  by the page that drew it). One mark for the whole team, overwritten by the
+  next reader; Undo takes off only the reader's own, so undoing a mark that
+  replaced somebody else's leaves the piece unmarked (one mark a piece does
+  not remember the one it replaced).
+- `pointOuts`: a writer's uid to piece id to `{ kind, role, at }`, "Standout"
+  or "Needs a hand" on one piece, one a writer a piece, pressed again to take
+  it off. `pointOutByUids` lists the writers holding any, written in the same
+  write, so an account's deletion finds them.
+
+Times are the server's. The record's normaliser leaves all three out, so
+nothing the person is sent names them (`tests/course-read-marks.test.mjs`).
+The person's own pages may ask one thing, through one door
+(`newVersionReadBy` in `newVersionRead.ts`, the only export there): for a
+piece asked for again, whether its new version has been read since it was
+handed in, by whom (a name by the names rule for the person) and on which
+day. Nothing for a piece never asked for again, nothing of point-outs or
+ratings, never a uid. The same suite fails on a page or route of the
+person's own that reaches the marks any other way.
+
+**Who**: the marks are written and read by anybody the one gate on whose work
+lets act on the person's work (the facilitators named on their group, the
+course's lead and admins; never the person themselves; a facilitator's own
+work the lead's and admins' alone; somebody asked to accept their group and
+not yet, the lead's and admins' alone). The point-outs are read with who wrote
+them by the lead and admins; a facilitator reads back only their own; the
+person never. A rating and the team's note stay the lead's and admins', in
+`courseWorkRatings`; on a course of a per-course term a rating saves with no
+note, asked only once the ratings gate has admitted the caller.
+
+**The route**: `POST /api/courses/runs/[runId]/work-read`
+`{ uid, weekId, read?: { id, version }[], unread?, pointedOut? }`. View-as is
+refused first, then the session, then the body; then the one gate, every
+refusal the same 404, so nobody it refuses learns what kind of course the run
+is; then, for those it admits, a run no intake names is told "Reading marks
+are kept on a course’s new pages only." (409). Each piece named in `read` is
+asked inside the write's transaction, by the same builder of the facts: one
+whose stored version is no longer the one sent is not marked ("{piece} changed
+while you were reading it. Open it again to read the latest."), one that may
+not be marked read is not marked ("{piece} isn’t finished yet, so it isn’t
+marked as read."), one the week no longer asks for is not marked ("Somebody
+changed this since you opened it. Open it again to read the latest."), and the
+rest are marked. It answers the week's pieces read, each piece not saved with
+why and its sentence (`notSaved`), and the caller's own point-outs by piece
+(`pointedOut`). Nothing is emailed.
+
+**Save and next** (`src/features/courses/coursework/saveAndNext.ts`) is one
+press and three routes in order, stopping at the first refusal: feedback
+(only if the box changed), the rating (only for the lead and admins, only if
+it changed), then the read marks with every piece the view drew in full and
+the version of each. Its outcome says what was saved (the feedback as its
+route answered it, the rating, whether the marks were answered), refused or
+not, and `leftToSave` gives the next press only what was not, so the same
+feedback is never saved twice.
+
+**Taken away**: the person's records go whole with their account and with the
+run's destroy. A deleted account's own point-outs on other people's weeks are
+taken off by `clearPointOutsBy` in the account sweep, by an update that skips
+a record deleted since it was found rather than bringing it back; a read mark
+naming it stays as an id.
+
 ## Editing a week in place
 
 A run's week written as blocks can be changed one block at a time where it

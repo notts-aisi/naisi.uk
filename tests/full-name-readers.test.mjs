@@ -494,6 +494,11 @@ const READERS = new Map([
     proof: ['const name = nameForViewer(viewer, accountNamesOf(data), "NAISI member");'],
     why: "archiving or restoring a group: a refusal names a visitor or whoever covers a session, and the restore question its facilitators, to the presser (an admin or the programme's lead) by the presser's own session",
   }],
+  ["src/lib/courses/coursework/newVersionRead.ts", {
+    who: "rule",
+    proof: ['const name = account?.exists ? nameForViewer(input.viewer, accountNamesOf(account.data() ?? {}), "") : "";'],
+    why: "the person's own card for a piece asked for again: who on the team read their new version, named for the person reading their own page",
+  }],
   ["src/lib/courses/allGroups/load.ts", {
     who: "rule",
     proof: ['return data ? nameForViewer(viewer, accountNamesOf(data), "") : "";'],

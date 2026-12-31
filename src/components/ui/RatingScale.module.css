@@ -1,0 +1,78 @@
+/* Ten buttons from 1 to 10. The pressed one is a raised surface with an
+   outline and full-strength text, never a colour fill alone. */
+
+.scale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  max-width: 100%;
+}
+
+.number {
+  /* Safari paints its own grey over a button's background without this. */
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.lg .number {
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: var(--text-base);
+}
+
+.sm .number {
+  width: 2rem;
+  height: 2rem;
+  font-size: var(--text-sm);
+}
+
+.number:hover:not(:disabled) {
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+}
+
+.number:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 1px;
+}
+
+/* Pressed: raised, outlined twice as heavy and in full-strength text. The
+   width never changes, so pressing a number never moves the others. */
+.pressed {
+  color: var(--color-text);
+  background: var(--color-surface-hover);
+  border-color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-text);
+  font-weight: 700;
+}
+
+.number:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  /* Every button at least 44px on a phone; the ten wrap onto a second line
+     before they push a narrow page sideways. */
+  .lg .number,
+  .sm .number {
+    width: 44px;
+    height: 44px;
+  }
+}

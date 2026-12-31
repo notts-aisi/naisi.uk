@@ -269,7 +269,7 @@ function SaidRow({ row, firstName }: { row: TeamRatingRow; firstName: string }) 
         <span className={styles.ratingChip}>{outOfTenWords(row.rating)}</span>
         {day && <span className={styles.saidDay}>{day}</span>}
       </p>
-      <p className={styles.saidComment}>“{row.comment}”</p>
+      {row.comment && <p className={styles.saidComment}>“{row.comment}”</p>}
       {row.changedSince && <p className={styles.meta}>{changedSinceRatingWords(firstName)}</p>}
     </li>
   );

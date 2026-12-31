@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { feedbackRefusalFor, feedbackStandingIn, feedbackWeekOf } from "@/lib/courses/feedback/access";
 import { workRatingGate } from "@/lib/courses/workRatings/access";
 import {
@@ -33,8 +34,11 @@ import { programmeLabelOf } from "@/lib/memberNotes/words";
  * person's written answer.
  *
  *  - `PUT { uid, weekId, itemId, rating, comment }` saves it: a whole number
- *    from 1 to 10 and a comment for the team, both required. A second save
- *    changes it: one rating per rater per answer.
+ *    from 1 to 10 and a comment for the team, both required; on a course of a
+ *    per-course term the comment may be left out, stored as "" (the rating
+ *    stays required), asked only once the gate has admitted the caller, so a
+ *    refused caller is told nothing about what kind of course the run is. A
+ *    second save changes it: one rating per rater per answer.
  *  - `DELETE { uid, weekId }` clears it.
  *
  * Nobody is emailed, and nothing here reaches the person rated.
@@ -105,6 +109,21 @@ function commentOf(value: unknown): { ok: true; comment: string } | { ok: false;
   return { ok: true, comment };
 }
 
+/** No comment given at all: absent, or a string of nothing but space. Anything else is a body that does not say. */
+function noCommentGiven(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+}
+
+/**
+ * Whether a rating may save with no comment for the team: on a run an intake
+ * of a per-course term names, and nowhere else. Asked only for a save with no
+ * comment; a run that cannot be read keeps the rule of a combined form.
+ */
+async function commentOptional(ctx: { params: Promise<{ runId: string }> }, db: Firestore): Promise<boolean> {
+  const runId = await runIdOf(ctx);
+  return runId ? runNamedByIntake(db, runId).catch(() => false) : false;
+}
+
 /** The run's id from the address, or null. */
 async function runIdOf(ctx: { params: Promise<{ runId: string }> }): Promise<string | null> {
   const { runId } = await ctx.params;
@@ -132,15 +151,22 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string }
   if (!body || !week || !isAddressableId(itemId)) return NextResponse.json({ error: SAY_WHOSE_ANSWER }, { status: 400 });
   if (!isWorkRating(body.rating)) return NextResponse.json({ error: PICK_A_RATING }, { status: 400 });
   const rating = body.rating;
-  const comment = commentOf(body.comment);
-  if (!comment.ok) return NextResponse.json({ error: comment.error }, { status: 400 });
+  let comment = commentOf(body.comment);
+  // A comment given and not one is refused on the body alone; one not given at all waits for the gate.
+  const noComment = !comment.ok && noCommentGiven(body.comment);
+  if (!comment.ok && !noComment) return NextResponse.json({ error: comment.error }, { status: 400 });
 
   const runId = await runIdOf(ctx);
   if (!runId) return NextResponse.json({ error: NOT_A_RATING_WEEK }, { status: 404 });
 
-  // ---- The gate, before anything of the person's is read ---------------------
+  // ---- The gate, before anything of the person's is read, and before anything
+  //      is said about what kind of course the run is ---------------------------
   const gate = await workRatingGate(db, actor, runId, week.uid);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
+
+  // On a course of a per-course term the comment for the team is optional.
+  if (noComment && (await commentOptional(ctx, db))) comment = { ok: true, comment: "" };
+  if (!comment.ok) return NextResponse.json({ error: comment.error }, { status: 400 });
 
   // ---- Their week as they read it, and its written answer ---------------------
   const theirs = await feedbackWeekOf(db, gate, week.weekId);

@@ -979,6 +979,7 @@ const MUST_GUARD = [
   ["src/app/api/anonymous-feedback/route.ts", "sends anonymous feedback, which would read as the viewed member's own"],
   ["src/app/api/admin/anonymous-feedback/[entryId]/route.ts", "marks an entry of anonymous feedback dealt with, writes a note on it, or deletes it for good, in the presser's name"],
   ["src/app/api/admin/anonymous-feedback/clear/route.ts", "deletes older anonymous feedback for good, recorded in the presser's name"],
+  ["src/app/api/courses/runs/[runId]/work-read/route.ts", "marks somebody's work read for the whole team, and points it out to the team, recorded as whoever the session says read it: an admin looking as a facilitator would mark work read that nobody running the group has opened"],
 ];
 
 /**

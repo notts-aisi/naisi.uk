@@ -149,9 +149,22 @@ const STAGING_LINE = {
       "tx.set(ref, {",
       "made only where no row exists (a task finished by a tick alone), so there is nothing on it to drop",
     ],
+    ["src/app/api/courses/runs/[runId]/work-read/route.ts", "in memory", "out.set(id, version);", IN_MEMORY],
+    ["src/app/api/courses/runs/[runId]/work-read/route.ts", "in memory", "out.set(id, kind);", IN_MEMORY],
+    ["src/app/api/courses/runs/[runId]/work-read/route.ts", "in memory", 'const stale = (id: string) => notSaved.set(id, { id, why: "stale", error: READ_MARK_STALE });', IN_MEMORY],
+    ["src/app/api/courses/runs/[runId]/work-read/route.ts", "in memory", "if (refusal) notSaved.set(id, refusal);", IN_MEMORY],
+    ["src/app/api/courses/runs/[runId]/work-read/route.ts", "in memory", "pointing.set(id, kind ? { kind, role: gate.byRole } : null);", IN_MEMORY],
+    ["src/app/api/courses/runs/[runId]/work-read/route.ts", "in memory", "if (entry) ownNow.set(id, entry.kind);", IN_MEMORY],
+    ["src/app/api/courses/runs/[runId]/work-read/route.ts", "in memory", "else ownNow.delete(id);", IN_MEMORY],
+    [
+      "src/app/api/courses/runs/[runId]/work-read/route.ts",
+      "sets merged",
+      "tx.set(ref, { runId, uid: asked.uid, weekId: asked.weekId, weekNumber: asked.weekNumber, ...readChanges, ...pointOutChanges }, { merge: true });",
+      "the team's read marks and point-outs on the person's week record (`courseWeekWork`), each by its own key; no answer row is written or read for its words",
+    ],
   ],
   helpers: [
-    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 28, updates: 37, "deletes tree": 1, creates: 1, "deletes field": 12 }, ACCOUNT_DELETION],
+    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 28, updates: 38, "deletes tree": 1, creates: 1, "deletes field": 13 }, ACCOUNT_DELETION],
     ["src/lib/firestore/courseDeletion.ts", { "deletes document": 9, updates: 11, "deletes tree": 1, "sets whole": 1, creates: 1 }, COURSE_DELETION],
     ["src/lib/courses/weekWork/readers.ts", { "sets whole": 7 }, MAPS],
     ["src/lib/courses/facilitatorWeek/readers.ts", { "sets whole": 13 }, MAPS],
@@ -178,6 +191,11 @@ const STAGING_LINE = {
     ["src/lib/applications/intakes/decide/outcomeTest.ts", { updates: 1 }, HASH],
     ["src/lib/applications/intakes/decide/sendOne.ts", { "sets merged": 1, updates: 2 }, "a decision's send, marked on the decision and on the application; no answer row"],
     ["src/lib/applications/roles.ts", { updates: 3 }, "an account's reviewer flag (`users`) and a term's form record; no answer row"],
+    [
+      "src/lib/courses/coursework/readMarks.ts",
+      { "deletes field": 3 },
+      "a read mark, a point-out on a piece, or a writer's whole point-outs taken off the person's week record (`courseWeekWork`) by its own key, in a patch its caller merges; no answer row",
+    ],
   ],
 };
 

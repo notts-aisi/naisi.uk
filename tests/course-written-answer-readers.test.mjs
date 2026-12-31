@@ -141,6 +141,18 @@ const READERS = {
   },
   "lib/firestore/accountDeletion.ts": { treats: "no-words", why: "deleting an account deletes every row its owner wrote" },
   "lib/firestore/courseDeletion.ts": { treats: "no-words", why: "destroying a run counts and deletes every row on it" },
+  "app/api/courses/runs/[runId]/work-read/route.ts": {
+    treats: "no-words",
+    why: "the team's read marks: each named piece's row is read by its id and handed to pieceFactsOf, which asks readableAnswer for a written answer, for its version and whether it may be marked; nothing is read out or sent back",
+  },
+  "lib/courses/coursework/pieceFacts.ts": {
+    treats: "no-words",
+    why: "the one builder of the facts a piece's reading state is worked out from: reads states and times, a written answer's as its readers may read it (it asks readableAnswer for which version), and whether it holds words; no word is read out or handed on",
+  },
+  "lib/courses/coursework/newVersionRead.ts": {
+    treats: "no-words",
+    why: "the person's one door to the team's marks: one handed-in piece's row read by its id and handed to pieceFactsOf for its times; it answers only a name and a day, never a word",
+  },
 };
 
 const KINDS = new Set(["others", "own", "no-words"]);
