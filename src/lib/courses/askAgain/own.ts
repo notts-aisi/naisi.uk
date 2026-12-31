@@ -15,7 +15,6 @@ import { isHandedInKind, readingStateOf } from "../coursework/pieceState";
 import { cardNamesOf, readOwnFeedback } from "../feedback/readers";
 import { ownCardOf } from "../feedback/model";
 import { resolveWeekDoc } from "../groupResolve";
-import { readRunLead } from "../programmeLead";
 import { copyGroupIdFor } from "../weekCopy";
 import { facilitatesOnRun } from "../writtenAnswers/access";
 import { isBlockWeek, partsOf } from "../weekBlocks/model";
@@ -24,6 +23,7 @@ import { ownSessionSource } from "../weekWork/own";
 import { weekDueOf } from "../weekWork/sessionDue";
 import { readPieceFacts, versionAbout } from "../weekWork/versions";
 import { askedAgainCardOf, type AskedAgainCardView, type VersionWords } from "./card";
+import { leadNameForThePerson } from "./lead";
 import { asksFactsOf, latestAskOf, readAsks, remindOnOf, type AskEntry } from "./model";
 import { askForThePerson } from "./person";
 import { ASKED_AGAIN_REMINDERS_JOB_ID } from "./reminder";
@@ -60,16 +60,6 @@ export type OwnCardsInput = {
   weekNumber: number | null;
   now: Date;
 };
-
-/**
- * THE COURSE'S LEAD AS THE PERSON IS TOLD WHO CAN SEE AN ASK, by name: the
- * one place the person's card names the lead (a course with several leads
- * changes it here).
- */
-export async function leadNameForThePerson(db: Firestore, runId: string): Promise<string | null> {
-  const lead = await readRunLead(db, runId).catch(() => null);
-  return lead?.firstName || null;
-}
 
 /**
  * The group whose copy of a week the reader reads, as their own write routes

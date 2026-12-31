@@ -785,6 +785,17 @@ describe("5. the guards on the tree", () => {
     assert.deepEqual(problemsOf(submit.replace(/ownAskIn\(tx, db,/g, "ownAskOut(tx, db,")), ["stamps a send on an answer row without asking ownAskIn first"]);
   });
 
+  test("the course's lead is named to the person in one place, for the card and the email alike", () => {
+    // `lead.ts` is the one reader of who leads, so a course with several leads is named in one place.
+    const lead = stripSource(readFileSync(join(ASK_DIR, "lead.ts"), "utf8"), { keepStrings: true });
+    assert.match(lead, /readRunLead\(db, runId\)/);
+    for (const name of ["own.ts", "email.ts", "card.ts", "words.ts"]) {
+      const code = stripSource(readFileSync(join(ASK_DIR, name), "utf8"), { keepStrings: true });
+      assert.doesNotMatch(code, /\b(?:readRunLead|programmeLedBy|readNamingProgramme)\b/, `${name} reads who leads itself`);
+    }
+    for (const name of ["own.ts", "email.ts"]) assert.match(readFileSync(join(ASK_DIR, name), "utf8"), /import \{ leadNameForThePerson \} from "\.\/lead";/, `${name} names the lead some other way`);
+  });
+
   test("it is not a task: nothing that asks, reminds or draws an ask reaches the site's task system", () => {
     const entries = [
       ROUTE_FILE,

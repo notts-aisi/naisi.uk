@@ -5,7 +5,7 @@ import { courseWeekUrl } from "@/lib/email/courseNudgeEmail";
 import { sendEmail } from "@/lib/email/send";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import type { AskEntry } from "./model";
-import { leadNameForThePerson } from "./own";
+import { leadNameForThePerson } from "./lead";
 import { askForThePerson } from "./person";
 import { askEmailWords } from "./words";
 

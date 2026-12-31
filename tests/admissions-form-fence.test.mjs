@@ -7953,10 +7953,10 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
-    "src/lib/courses/askAgain/own.ts",
+    "src/lib/courses/askAgain/lead.ts",
     {
       doors: [],
-      why: "the person's own card for a piece asked for again names the course's lead, asking readRunLead, in who can see it; it hands on that name, never the term",
+      why: "the one place the person's card and the ask's email for a piece asked for again name the course's lead, asking readRunLead, in who can see it; it hands on that name, never the term",
     },
   ],
 ]);
