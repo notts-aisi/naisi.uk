@@ -1,6 +1,7 @@
 import "server-only";
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { writeFirstPlacement } from "@/lib/courses/firstPlacement";
+import { joinedWeekOnIntake } from "@/lib/courses/joinedWeekOnIntake";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { pressIsUnderWay, pressLockId } from "@/lib/courses/publishLock";
@@ -272,12 +273,22 @@ export async function readOfferSeat(
  * refused for its size (places warn, they never block).
  */
 export function writeOfferSeat(tx: Transaction, seat: OfferSeat, uid: string, toldAt: Date | FieldValue, askedBy: string | null): void {
-  writeFirstPlacement(tx, seat.seatRef, seat.run, uid, seat.group, {
-    allocatedEmailAt: toldAt,
-    allocatedEmailDelivery: "sent",
-    toldGroupId: seat.group.id,
-    ...(askedBy ? { groupReplyBy: askedBy } : { groupAcceptedAt: toldAt, groupAcceptedGroupId: seat.group.id }),
-  });
+  // Placed and told at once: from the first week whose session in the group had not started then (`joinedWeekOnIntake`).
+  const at = toldAt instanceof Date ? toldAt : new Date();
+  writeFirstPlacement(
+    tx,
+    seat.seatRef,
+    seat.run,
+    uid,
+    seat.group,
+    {
+      allocatedEmailAt: toldAt,
+      allocatedEmailDelivery: "sent",
+      toldGroupId: seat.group.id,
+      ...(askedBy ? { groupReplyBy: askedBy } : { groupAcceptedAt: toldAt, groupAcceptedGroupId: seat.group.id }),
+    },
+    joinedWeekOnIntake(seat.run, seat.group, at),
+  );
   tx.update(seat.groupRef, { memberCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
 }
 

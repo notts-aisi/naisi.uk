@@ -858,7 +858,7 @@ test(
         await appointFacilitator(lastWeek, lwGroup, lwFern);
       });
 
-      await step("the admin makes the survey at the end from its template, tests it on themselves and emails it to the person holding a place", async () => {
+      await step("the admin makes the end survey from its template, tests it on themselves and emails it to the person holding a place", async () => {
         activePage = adminPage;
         assert.equal(
           (await fixtureQuery("surveys").where("roundId", "==", lastWeek.formId).get()).size,
@@ -1066,7 +1066,7 @@ test(
         await lwAdaPage.getByRole("heading", { level: 1, name: survey.title, exact: true }).waitFor({ timeout: WAIT_MS });
       });
 
-      await step("after the last session, the admin names the run, sets the rule for who finished on Settings and appoints Group A's facilitator", async () => {
+      await step("after the last session, the admin names the run, sets the finishing rule on Settings and appoints Group A's facilitator", async () => {
         activePage = adminPage;
         // The run's last session is over, by its own calendar.
         assert.ok(overLast.endsAt.getTime() < Date.now(), "the run past its end has a session still to come");
@@ -1171,7 +1171,7 @@ test(
         }
       }
 
-      await step("the Overview lists who finished by the rule, the one who left apart, and a switch the lead turns keeps the counts and the list agreeing", async () => {
+      await step("the Overview lists who finished by the rule, the leaver apart, and the lead's switch keeps counts and list agreeing", async () => {
         activePage = adminPage;
         await adminPage.goto(`${formBase(over)}/overview`, { waitUntil: "domcontentloaded" });
         // The head: finished on the last session's day, and how many stayed to the end.

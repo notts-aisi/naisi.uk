@@ -25,6 +25,7 @@ import { meetsLeadBar } from "@/lib/courses/programmeLead";
 import { facilitatorGuideReader } from "@/lib/courses/facilitatorGuide/access";
 import { GUIDE_READ_FAILED, facilitatorGuideProp, guideReadOfIndex, type GuideRead } from "@/lib/courses/facilitatorGuide/links";
 import { readGuideIndex } from "@/lib/courses/facilitatorGuide/store";
+import { askedAgainCardsFor } from "@/lib/courses/askAgain/own";
 
 /**
  * The run home — the page a learner opens daily, and the stage for the
@@ -271,6 +272,10 @@ export default async function RunHomePage({
     ? { eventId: next.eventId, title: next.title, tile: next.tile, clock: next.clock, place: next.place }
     : null;
 
+  // The reader's own pieces asked for again and not yet read (`askedAgainCardsFor`), first among the
+  // week's work. A read that fails draws nothing.
+  const askedAgain = db ? await askedAgainCardsFor(db, { user: access.user, run: access.run, groups: access.groups, enrolment: access.enrolment, weekNumber: null, now }).catch(() => []) : [];
+
   const seeItAs = await seeItAsAsked;
 
   return (
@@ -297,6 +302,7 @@ export default async function RunHomePage({
       {...(endSurvey ? { endSurvey } : {})}
       {...(nextEvent ? { nextEvent } : {})}
       {...(seeItAs ? { seeItAsHref: seeItAs } : {})}
+      {...(askedAgain.length > 0 ? { askedAgain } : {})}
     />
   );
 }

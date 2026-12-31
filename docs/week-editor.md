@@ -11,8 +11,9 @@ beside this one, `docs/week-editor-<part>.md`.
 - The intake's Weeks tab as an outline, where each week is opened from:
   [week-editor-outline.md](week-editor-outline.md).
 - [The outcomes, In the session and Go further](week-editor-outcomes-session-further.md), and the panel's list of things inside a block.
-- The editor's pages that are not a week (a course's Start here, and the
-  frame they share), which draw their own frame as well:
+- The editor's pages that are not a week (a course's Start here with its
+  dates from the course, its Glossary, and the frame they share), which draw
+  their own frame as well:
   [week-editor-course-pages.md](week-editor-course-pages.md).
 - Bringing a whole week in from a document:
   [week-editor-bringing-in.md](week-editor-bringing-in.md).

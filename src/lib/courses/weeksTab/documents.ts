@@ -36,13 +36,12 @@ import type { CourseDocumentKey as GuideDocumentKey } from "@/lib/courses/facili
  * pages): "These belong to {term}.", then for participants Start here and the
  * Glossary, each with when and by whom it was last saved from the editor
  * (`readGuideChange`: "Changed Thu 7 Jan by Robin Vale", the name by the
- * names rule for the reader, "somebody" for an account that is gone;
+ * names rule for the reader, "NAISI member" for an account that is gone;
  * "Written" for a page stored before, as a load from Markdown stores one;
  * "Not written yet"),
- * Start here with Edit into the editor. The Glossary keeps today's loader, an
- * admin's; the lead is told an admin loads it. The facilitators' two stay an
- * admin's, as `rows`. A course of a combined form keeps the card above,
- * unchanged.
+ * each with Edit into the editor (an admin keeps both Markdown loaders,
+ * folded under the card). The facilitators' two stay an admin's, as `rows`.
+ * A course of a combined form keeps the card above, unchanged.
  */
 
 export type CourseDocumentKey = "start-here" | "glossary" | "handbook" | "printables";
@@ -66,8 +65,8 @@ export type CoursePageRow = {
   name: string;
   /** "Changed Thu 7 Jan by Robin Vale", "Written", "Not written yet". */
   line: string;
-  /** Into the editor: Start here's own page; none for the Glossary, which is loaded on this tab for now. */
-  editHref: string | null;
+  /** Into the editor: the page's own, Start here's or the Glossary's. */
+  editHref: string;
 };
 
 export type CourseDocuments = {
@@ -84,12 +83,12 @@ export type CourseDocumentsRead = Array<{ key: GuideDocumentKey; title: string |
 /**
  * Who last saved a page, named for the reader by the names rule (the card's
  * readers are an admin and the intake's lead, who are shown the full name);
- * "somebody" for an account that is gone or holds no name, as the refusal of
- * a stale Save says it.
+ * "NAISI member" for an account that is gone or holds no name, the names
+ * rule's own word for one.
  */
 async function changedByName(db: Firestore, uid: string, viewer: NameViewer): Promise<string> {
   const snap = await db.collection("users").doc(uid).get();
-  return snap.exists ? nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), COURSE_PAGES_WORDS.somebody) : COURSE_PAGES_WORDS.somebody;
+  return snap.exists ? nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), COURSE_PAGES_WORDS.accountGone) : COURSE_PAGES_WORDS.accountGone;
 }
 
 /** A page's line on the card: when and by whom it was last saved from the editor, "Written", or "Not written yet". */
@@ -110,7 +109,7 @@ async function coursePagesOf(db: Firestore, runId: string, raw: Record<string, u
     term: label,
     participants: [
       { key: "start-here", name: COURSE_PAGES_WORDS.startHere, line: await pageLine(db, raw, "start-here", startHere, viewer), editHref: editCoursePagePath(runId, "start-here") },
-      { key: "glossary", name: COURSE_PAGES_WORDS.glossary, line: await pageLine(db, raw, "glossary", glossary, viewer), editHref: null },
+      { key: "glossary", name: COURSE_PAGES_WORDS.glossary, line: await pageLine(db, raw, "glossary", glossary, viewer), editHref: editCoursePagePath(runId, "glossary") },
     ],
   };
 }

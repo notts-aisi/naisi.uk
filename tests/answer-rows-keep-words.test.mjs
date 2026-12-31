@@ -162,6 +162,18 @@ const STAGING_LINE = {
       "tx.set(ref, { runId, uid: asked.uid, weekId: asked.weekId, weekNumber: asked.weekNumber, ...readChanges, ...pointOutChanges }, { merge: true });",
       "the team's read marks and point-outs on the person's week record (`courseWeekWork`), each by its own key; no answer row is written or read for its words",
     ],
+    [
+      "src/app/api/courses/runs/[runId]/asked-again/route.ts",
+      "sets merged",
+      "tx.set(",
+      "an ask for a piece again and the team's mark of read on the person's week record (`courseWeekWork`), each by its own key; the answer row is read for the piece's facts and never written",
+    ],
+    [
+      "src/app/api/courses/runs/[runId]/asked-again/route.ts",
+      "sets whole",
+      "tx.set(",
+      "the one reminder's record of an ask (`courseNudges`), made once under an id of its own; no answer row",
+    ],
   ],
   helpers: [
     // CHANGED ON PURPOSE: a session report in two parts whose writer's account goes is moved to an automatic id by a
@@ -170,7 +182,8 @@ const STAGING_LINE = {
     // such a report its writer never sent goes with the writer's account by a delete of its own (one more delete).
     // And on a register of a course an intake names, how late the person whose account goes arrived (`lateBy`) and the note on their line (`lineNotes`) are each taken off by an update deleting that field (two more updates, two more field deletes).
     // And on a register, when the group's facilitators were emailed that the person whose account goes said they can't make a session (`missedEmailed`) is taken off by an update deleting that field (one more update, one more field delete).
-    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 30, updates: 42, "deletes tree": 1, creates: 2, "deletes field": 16 }, ACCOUNT_DELETION],
+    // And the reminders of the pieces of the person whose account goes that were asked for again (`courseNudges`) are deleted by a batch delete of their own (one more delete).
+    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 31, updates: 42, "deletes tree": 1, creates: 2, "deletes field": 16 }, ACCOUNT_DELETION],
     ["src/lib/firestore/courseDeletion.ts", { "deletes document": 9, updates: 11, "deletes tree": 1, "sets whole": 1, creates: 1 }, COURSE_DELETION],
     ["src/lib/courses/weekWork/readers.ts", { "sets whole": 7 }, MAPS],
     ["src/lib/courses/facilitatorWeek/readers.ts", { "sets whole": 13 }, MAPS],
@@ -207,6 +220,11 @@ const STAGING_LINE = {
       "src/lib/courses/feedback/send.ts",
       { "deletes document": 1, "sets whole": 3, updates: 3 },
       "the feedback emails' batch, reached now from an intake's Coursework grid, which reads only its card: the press's lock, its own record of each test and send (`courseFeedbackSends`) and each piece's claim and outcome (`courseFeedback`); no answer row",
+    ],
+    [
+      "src/lib/scheduler/jobs/askedAgainReminders.ts",
+      { "sets merged": 1, updates: 5 },
+      "the one reminder of a piece asked for again: its record's claim, why it was skipped and when it went (`courseNudges`), and the ask's `remindedAt` on the person's week record (`courseWeekWork`) by the piece's own key; the answer row is read for its facts and never written",
     ],
   ],
 };

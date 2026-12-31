@@ -11,7 +11,7 @@ import {
 } from "@/lib/firestore/courseExercises";
 import { isBlockWeek } from "../weekBlocks/model";
 import { weekFillInBoxes, weekLinkBoxes, weekReflectionPrompts, weekTaskBlocks, weekWrittenAnswers, type ReadableWeek } from "../weekBlocks/reader";
-import { holdsAny, lastSentAt, readableAnswer, type ReadVersion } from "../weekWork/versions";
+import { answerAsLastSent, holdsAny, lastSentAt, readableAnswer, type PieceFacts, type ReadVersion } from "../weekWork/versions";
 import { answerPiece, instantOf, isWordCountedAnswer, readWrittenAnswer } from "../writtenAnswers/model";
 import { pieceVersionOf, type AskFacts, type PieceKind, type ReadMark, type ReadingFacts, type ReadingPiece } from "./pieceState";
 
@@ -30,7 +30,12 @@ import { pieceVersionOf, type AskFacts, type PieceKind, type ReadMark, type Read
  * of the piece's kind, reads as none):
  *  - A WRITTEN ANSWER. Its readers read the version `readableAnswer` gives
  *    (the latest words once the session they were due at has started; before
- *    it, the words as last sent). `saved`: words written or a send.
+ *    it, the words as last sent), except one HELD at the version read: asked
+ *    for again, sent since the ask and marked read since that send, its
+ *    facts take the version that was read, whatever the clock does
+ *    (`heldReadable`; only where the caller hands in both the marks and the
+ *    asks, as every builder that hands in the marks does). `saved`: words
+ *    written or a send.
  *    `savedAt`: that readable version's mark; null while they may read none
  *    of it. `firstHandedInAt`: its first send (`firstSentAt`, else the old
  *    Submit's `submittedAt`). `handedInAt`: its latest send while its readers
@@ -144,13 +149,46 @@ function ownRow(kind: PieceKind, data: Raw | null | undefined, owner: { runId: s
   return isLinkBoxResponse(data) ? data : null;
 }
 
+/**
+ * A WRITTEN ANSWER HELD AT THE VERSION THAT WAS READ: asked for again, sent
+ * since the latest ask, and marked read against that send or a later version.
+ * Decided by the mark against the latest SEND after the ask, never against
+ * words saved and not sent. From then on nobody's route changes it (the lock,
+ * `askAgain/lock.ts`), so these facts go on taking the version that was read
+ * as the one read whatever the clock does: the session starting never puts
+ * words saved before the read and never sent in its place, so it never reads
+ * as changed, and the lock never lifts, for words nobody sent. The version
+ * read is the one `readableAnswer` gives now while the mark covers it; else
+ * the words as last sent, which is what its readers read before the session.
+ *
+ * Only with both the asks and the marks handed in; without either, `readable`
+ * as it is.
+ */
+function heldReadable(piece: PieceFacts, readable: ReadVersion | null, ask: AskFacts, mark: ReadMark | null): ReadVersion | null {
+  const sent = lastSentAt(piece);
+  if (!ask || !mark || !sent || sent.getTime() <= ask.askedAt.getTime()) return readable;
+  const against = (mark.version ?? mark.at).getTime();
+  // Sent again after the version marked: a new version, not read yet.
+  if (sent.getTime() > against) return readable;
+  const now = readable ? pieceVersionOf({ savedAt: readable.savedAt, handedInAt: sent }) : null;
+  if (readable && now !== null && now.getTime() <= against) return readable;
+  return answerAsLastSent(piece) ?? readable;
+}
+
 /** A piece's facts and, for a written answer, the version its readers read. */
-function factsFor(kind: PieceKind, row: Raw | null, dueAt: Date | null, now: Date): { facts: Omit<ReadingFacts, "mark">; readable: ReadVersion | null } {
+function factsFor(
+  kind: PieceKind,
+  row: Raw | null,
+  dueAt: Date | null,
+  now: Date,
+  held: { ask: AskFacts; mark: ReadMark | null } | null,
+): { facts: Omit<ReadingFacts, "mark">; readable: ReadVersion | null } {
   const none = { kind, saved: false, savedAt: null, firstHandedInAt: null, handedInAt: null, dueAt };
   if (!row) return { facts: none, readable: null };
   if (kind === "answer") {
     const piece = answerPiece(readWrittenAnswer(row));
-    const readable = readableAnswer(piece, dueAt, now);
+    const readableNow = readableAnswer(piece, dueAt, now);
+    const readable = held ? heldReadable(piece, readableNow, held.ask, held.mark) : readableNow;
     const sent = lastSentAt(piece);
     return {
       facts: {
@@ -184,8 +222,11 @@ function factsFor(kind: PieceKind, row: Raw | null, dueAt: Date | null, now: Dat
 export function pieceFactsOf(input: PieceFactsInput): FactsOfPiece[] {
   return input.pieces.map(({ id, kind, title }) => {
     const row = ownRow(kind, input.rows.get(id), input.owner);
-    const { facts, readable } = factsFor(kind, row, input.dueAt, input.now);
-    const piece: ReadingFacts = { ...facts, mark: input.marks?.get(id) ?? null };
+    const mark = input.marks?.get(id) ?? null;
+    // Held at the version read only where the caller hands in both the marks and the asks.
+    const held = input.marks && input.asks ? { ask: input.asks.get(id) ?? null, mark } : null;
+    const { facts, readable } = factsFor(kind, row, input.dueAt, input.now, held);
+    const piece: ReadingFacts = { ...facts, mark };
     const version = pieceVersionOf(piece);
     return {
       id,

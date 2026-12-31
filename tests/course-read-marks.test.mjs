@@ -569,6 +569,8 @@ const DOORS = {
     "an intake's Coursework grid, for its lead and admins behind the tab's own gate: the marks of people whose work the reader acts on, handed to pieceFactsOf for each week's one word; never a point-out, never who marked what",
   "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home/page.tsx":
     "an intake's Home, for its lead and admins: Work to read asks the Coursework tab's own gate again and reads the same marks for the counts of the reading list's week; never a point-out, never who marked what",
+  "app/api/courses/runs/[runId]/asked-again/route.ts":
+    "asking for a piece again is reading it: the one gate on whose work and who may ask admit the caller first, it writes the team's mark of read beside the ask, and it answers the ask's id, time and day, never a mark",
 };
 
 /** Why a door is not one for the person's own pages, or null when it may be. */

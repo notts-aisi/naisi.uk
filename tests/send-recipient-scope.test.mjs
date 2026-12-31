@@ -2055,6 +2055,20 @@ const RECIPIENT_SOURCES = new Map([
         "needed, no ask yet today), to that account's own address and nobody else.",
     },
   ],
+  // A piece asked for again: the ask's email goes to the one person asked, by the uid the asking route's
+  // gate admitted, at their own account's address.
+  [
+    "src/lib/courses/askAgain/email.ts#input.uid",
+    {
+      reads: 2,
+      origin: "caller",
+      filteredBy: "db.collection(\"users\").doc(input.uid).get()",
+      why:
+        "The person asked, named by uid in the asking route's body and admitted by the one gate on whose work and who may " +
+        "ask (an admin, the course's lead, a facilitator of the person's group) before anything is written; the email goes " +
+        "to that one account's own address and to nobody else.",
+    },
+  ],
 ]);
 
 // ---------------------------------------------------------------------------

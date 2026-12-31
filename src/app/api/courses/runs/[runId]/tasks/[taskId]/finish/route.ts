@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
+import { ownAskIn } from "@/lib/courses/askAgain/lock";
+import { READ_SINCE_LOCKED } from "@/lib/courses/askAgain/words";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { finishProblem } from "@/lib/courses/handIns/model";
 import { FINISH_FAILED, ONLY_TAKING_PART, TASK_NOT_HERE, finishProblemWords } from "@/lib/courses/handIns/words";
@@ -40,7 +42,11 @@ import { firstWrittenFor } from "@/lib/legal/courseworkUseStamp";
  * programme closes, and the task stays finished. Inside one transaction it
  * reads where the week stands (a closed programme refuses, with when it
  * closed) and the row, stamps the finish and logs it (`send`, or
- * `send-again`). Every refusal comes before anything is written.
+ * `send-again`). Every refusal comes before anything is written. *
+ * ASKED FOR AGAIN (`src/lib/courses/askAgain/`): once a new version handed
+ * in after the latest ask for the piece again has been read, a change is
+ * refused (409, "This has been read since you sent your new version, so it
+ * can’t be changed now."). Every other piece stays open as before.
  */
 
 /** Week doc ids are "w01".."w60" (`weekDocId`). */
@@ -132,6 +138,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       const saved = prior ? instantOf(prior.updatedAt) : null;
       // Finished already, with no change since: nothing to write.
       if (first && last && (!saved || saved.getTime() <= last.getTime())) return first.toISOString();
+      // Asked for again: a new version once read is not finished again.
+      const own = await ownAskIn(tx, db, { runId, uid: actor.uid, weekId, piece: { id: taskId, kind: "task" }, dueAt: standing.due.at, viewer: actor, now });
+      if (own.locked) throw new FinishRefusal(READ_SINCE_LOCKED, 409);
       const at = FieldValue.serverTimestamp();
       if (prior) {
         // `firstSentAt` is stored once and never moved; `sentAt` moves with every finish.

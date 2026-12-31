@@ -6,6 +6,8 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
+import { ownAskIn } from "@/lib/courses/askAgain/lock";
+import { READ_SINCE_LOCKED } from "@/lib/courses/askAgain/words";
 import { placeNoGroupTakesPartIn } from "@/lib/courses/placeNoGroup/door";
 import { weekShutToParticipant } from "@/lib/courses/weekOpensRead";
 import { notUpYetWords } from "@/lib/courses/memberPageWords";
@@ -118,6 +120,12 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
  * the work log (`courseWorkLog`).
  *
  * Counted in words, stored with `words`. Plain text, drawn as text nodes.
+ *
+ * ASKED FOR AGAIN (`src/lib/courses/askAgain/`): the first change after
+ * somebody on the team asked for the answer again keeps the version asked
+ * about, and once a new version sent after the latest ask has been read, a
+ * change is refused (409, "This has been read since you sent your new
+ * version, so it can’t be changed now.").
  */
 
 /** The run's groups read for who facilitates: the overview route's own bound. */
@@ -318,8 +326,11 @@ export async function PUT(
       const alreadySent = record?.firstSentAt != null;
       // A save that changes nothing writes nothing: the words' last save stays their version's mark.
       if (record && sameWords(record, { text, boxes, words })) return prior;
+      // Asked for again: a new version once read is not changed, and the first change after an ask keeps the version asked about.
+      const own = await ownAskIn(tx, db, { runId, uid: actor.uid, weekId, piece: { id: answerId, kind: "answer" }, dueAt: week.due.at, viewer: actor, now: clock });
+      if (own.locked) throw new AnswerError(READ_SINCE_LOCKED, 409);
       // The first change across a line keeps the words it replaces, and so does the first while words sit where the block no longer asks.
-      const kept = versionsToKeep({ prior: record ? answerPiece(record) : null, itemId: answerId, standing: week, now: clock, asked });
+      const kept = versionsToKeep({ prior: record ? answerPiece(record) : null, itemId: answerId, standing: week, now: clock, asked, askedAbout: own.askedAbout });
       const keptList = kept?.list ?? record?.earlierVersions ?? [];
       // A place on the row goes only when nothing in it is lost: it holds no words, or the version this write keeps holds them.
       const version = kept ? kept.list[kept.list.length - 1] : null;

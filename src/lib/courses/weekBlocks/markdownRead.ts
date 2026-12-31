@@ -774,6 +774,11 @@ export function sectionKind(text: string): SectionKind {
 
 const PART_HEADING = /^part\s+(\d+)\s*[:.]\s*(.*)$/i;
 
+/** Whether a heading's words name a part by the pattern this reader reads a part by ("Part 1: …"). */
+export function isPartHeading(text: string): boolean {
+  return PART_HEADING.test(text);
+}
+
 /** Is this an id on a line of its own? */
 function standaloneId(token: Token): string | null {
   if (token.type !== "paragraph") return null;

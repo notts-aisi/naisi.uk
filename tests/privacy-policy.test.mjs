@@ -4624,6 +4624,7 @@ describe("the course hub passage", () => {
         ["src/app/api/courses/exercise-responses/[responseId]/review/route.ts", "a verdict on an answer to the summer's exercises"],
         ["src/app/api/courses/groups/[groupId]/exercises/route.ts", "the summer's review queue: the answers a group's facilitators and admins are listed"],
         ["src/lib/courses/facilitatorGroup.ts", "the group page's and Home's To review count of the summer's answers"],
+        ["src/lib/courses/askAgain/access.ts", "who may ask for a piece of somebody's work again: a facilitator's own work only by the lead and admins"],
       ]),
       "deciding who reads a facilitator's own work",
       "The policy says a facilitator's own work is read by the programme's lead and admins and by none of the group's other facilitators. A new place that reads or reviews it asks the same rule.",
@@ -6493,7 +6494,7 @@ describe("the course hub passage", () => {
     assert.doesNotMatch(writer, /openedAt/, "the writer's route locks an opened answer again");
     // "If you change something after it's been read or given feedback, we may keep the earlier
     // version": the first change across a line keeps it, in the same write.
-    assert.ok(writer.includes("const kept = versionsToKeep({ prior: record ? answerPiece(record) : null, itemId: answerId, standing: week, now: clock, asked });"));
+    assert.ok(writer.includes("const kept = versionsToKeep({ prior: record ? answerPiece(record) : null, itemId: answerId, standing: week, now: clock, asked, askedAbout: own.askedAbout });"));
     assert.ok(writer.includes("if (kept) write.earlierVersions = storedEarlierVersions(kept.list);"));
 
     // "A written answer is yours until you send it: until then they see only that you've started
@@ -14018,7 +14019,7 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     assert.match(versions, /if \(input\.asked !== undefined && holdsAny\(wordsElsewhere\(prior, input\.asked\)\)\) reasons\.push\("shape"\);/, "a change of shape no longer keeps the words written");
     const route = withoutComments(read("src/app/api/courses/runs/[runId]/written-answers/[answerId]/route.ts"));
     assert.match(route, /const asked = answer\.boxes\.map\(\(box\) => box\.id\);/);
-    assert.match(route, /versionsToKeep\(\{ prior: record \? answerPiece\(record\) : null, itemId: answerId, standing: week, now: clock, asked \}\)/, "the written answer's save no longer says which boxes it asks for");
+    assert.match(route, /versionsToKeep\(\{ prior: record \? answerPiece\(record\) : null, itemId: answerId, standing: week, now: clock, asked, askedAbout: own\.askedAbout \}\)/, "the written answer's save no longer says which boxes it asks for");
   });
 
   test("each opening of a conduct record is recorded, among the openings the logs name", () => {

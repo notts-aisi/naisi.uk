@@ -91,11 +91,10 @@ export default function CourseDocuments({ runId, courseId, documents }: { runId:
  * "COURSE PAGES", under the weeks on an intake's Weeks tab (the tab's head,
  * then its weeks, then this card), for an admin and the intake's lead: "These belong to {term}.", then "For participants": Start
  * here and the Glossary, each with when and by whom it was last saved from
- * the editor; Start here with Edit, into the editor. The Glossary keeps
- * today's loader for an admin (Load or Replace), and the lead is told an
- * admin loads it. "For facilitators": the Handbook and Printables exactly as
- * on the card above, an admin's alone. An admin keeps Start here's Markdown
- * loader too, folded under "Load from Markdown". Nothing here writes.
+ * the editor; each with Edit, into the editor. "For facilitators": the
+ * Handbook and Printables exactly as on the card above, an admin's alone. An
+ * admin keeps both pages' Markdown loaders too, folded under "Load from
+ * Markdown". Nothing here writes.
  */
 function CoursePages({ runId, courseId, documents, pages }: { runId: string; courseId: string; documents: Documents; pages: NonNullable<Documents["pages"]> }) {
   const router = useRouter();
@@ -121,22 +120,11 @@ function CoursePages({ runId, courseId, documents, pages }: { runId: string; cou
               <div className={own.readingText}>
                 <p className={own.readingName}>{page.name}</p>
                 <p className={styles.muted}>{page.line}</p>
-                {page.key === "glossary" && !admin && <p className={styles.muted}>{COURSE_PAGES_WORDS.glossaryByAdmin}</p>}
               </div>
-              {page.editHref ? (
-                <Link className={styles.button} href={page.editHref} aria-label={COURSE_PAGES_WORDS.editLabel(page.name)}>
-                  {COURSE_PAGES_WORDS.edit}
-                </Link>
-              ) : (
-                admin &&
-                glossary && (
-                  <button type="button" className={styles.button} aria-expanded={open === "glossary"} onClick={() => toggle("glossary")} disabled={!hydrated}>
-                    {glossary.loaded ? DOCUMENT_REPLACE : DOCUMENT_LOAD}
-                  </button>
-                )
-              )}
+              <Link className={styles.button} href={page.editHref} aria-label={COURSE_PAGES_WORDS.editLabel(page.name)}>
+                {COURSE_PAGES_WORDS.edit}
+              </Link>
             </div>
-            {page.key === "glossary" && admin && open === "glossary" && <GuideLoader runId={runId} doc="glossary" onSaved={() => router.refresh()} />}
           </li>
         ))}
       </ul>
@@ -164,10 +152,11 @@ function CoursePages({ runId, courseId, documents, pages }: { runId: string; cou
           </ul>
         </>
       )}
-      {admin && startHere && (
+      {admin && (startHere || glossary) && (
         <details className={pagesStyles.fromMarkdown}>
           <summary>{COURSE_PAGES_WORDS.loadFromMarkdown}</summary>
-          <GuideLoader runId={runId} doc="start-here" onSaved={() => router.refresh()} />
+          {startHere && <GuideLoader runId={runId} doc="start-here" onSaved={() => router.refresh()} />}
+          {glossary && <GuideLoader runId={runId} doc="glossary" onSaved={() => router.refresh()} />}
         </details>
       )}
     </section>

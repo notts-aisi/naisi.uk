@@ -1926,6 +1926,12 @@ const USERS = new Map([
     "it executes `src/lib/courses/facilitating/standing.ts` and the availability model it reads for real: the standing's " +
       "normaliser and Availability needed are pure, so its graph is those two modules and nothing is stubbed but server-only",
   ],
+  [
+    "course-joined-week-on-intake.test.mjs",
+    "runs the first week of a seat on an intake's course (src/lib/courses/joinedWeekOnIntake.ts) over runs and groups the " +
+      "real normalisers read and sessions the real resolver dates, on moments handed in, because which week a seat starts " +
+      "at is decided by the code that runs. Only `server-only` is stubbed",
+  ],
 ]);
 
 /**

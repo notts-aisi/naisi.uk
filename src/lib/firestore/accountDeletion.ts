@@ -253,6 +253,13 @@ export type AccountDeletionSummary = {
    */
   coursePointOutsCleared: number;
   /**
+   * The waiting reminders of this account's pieces asked for again
+   * (`courseNudges`, kind `ask-again-reminder`), found by `uid` and deleted:
+   * the asks themselves go with the person's week records. An ask this
+   * account made on somebody else's work keeps its uid as who asked.
+   */
+  courseAskAgainRemindersDeleted: number;
+  /**
    * When this account was last reminded by hand about each of its weeks, and
    * who pressed (`courseNudges`, kind `week-remind-by-hand`); and how often it
    * was asked to check its week and campuses before groups went out (kind
@@ -1411,6 +1418,23 @@ export async function unnameIntakeAsks(db: Firestore, uid: string): Promise<numb
 }
 
 /**
+ * Delete this account's waiting reminders of pieces asked for again
+ * (`courseNudges`, kind `ask-again-reminder`, written by
+ * `POST /api/courses/runs/[runId]/asked-again`), on every run, found by the one
+ * equality on `uid` and told apart by their kind.
+ */
+export async function deleteAskAgainReminders(db: Firestore, uid: string): Promise<number> {
+  const snap = await db.collection("courseNudges").where("uid", "==", uid).get();
+  const mine = snap.docs.filter((doc) => (doc.data() ?? {}).kind === "ask-again-reminder");
+  for (let at = 0; at < mine.length; at += 400) {
+    const batch = db.batch();
+    for (const doc of mine.slice(at, at + 400)) batch.delete(doc.ref);
+    await batch.commit();
+  }
+  return mine.length;
+}
+
+/**
  * Delete this account's claims on each week's "Week N is open" (`courseNudges`,
  * kind `week-open-person`, written by `src/lib/courses/nextWeekEmail.ts`), on
  * every run. Found by the one equality on `uid` and told apart by their kind,
@@ -2548,6 +2572,7 @@ export async function deleteAccountCascade(
     courseWeekWorkDeleted: 0,
     courseWorkLogDeleted: 0,
     coursePointOutsCleared: 0,
+    courseAskAgainRemindersDeleted: 0,
     courseHandRemindersDeleted: 0,
     intakeAsksUnnamed: 0,
     courseWeekEmailClaimsDeleted: 0,
@@ -3091,6 +3116,15 @@ export async function deleteAccountCascade(
     summary.courseWeekEmailClaimsDeleted = await deleteWeekEmailClaims(db, uid);
   } catch (err) {
     console.error("[deleteAccount] week email claims delete failed:", uid, err);
+    partialFailure = true;
+  }
+
+  // 5c, AND THE REMINDERS OF PIECES ASKED FOR AGAIN. The one reminder still to
+  //      come of each of this account's pieces asked for again goes with it.
+  try {
+    summary.courseAskAgainRemindersDeleted = await deleteAskAgainReminders(db, uid);
+  } catch (err) {
+    console.error("[deleteAccount] asked again reminders delete failed:", uid, err);
     partialFailure = true;
   }
 

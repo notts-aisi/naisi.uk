@@ -635,8 +635,8 @@ const READERS = new Map([
   }],
   ["src/lib/courses/weeksTab/documents.ts", {
     who: "rule",
-    proof: ["return snap.exists ? nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), COURSE_PAGES_WORDS.somebody) : COURSE_PAGES_WORDS.somebody;"],
-    why: "who last saved each of an intake's course pages, on the Weeks tab's Course pages card, named for the admin or the intake's lead reading it",
+    proof: ["return snap.exists ? nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), COURSE_PAGES_WORDS.accountGone) : COURSE_PAGES_WORDS.accountGone;"],
+    why: "who last saved each of an intake's course pages (Start here and the Glossary), on the Weeks tab's Course pages card, named for the admin or the intake's lead reading it, and an account that is gone by the names rule's own word",
   }],
   ["src/lib/courses/weeksTab/load.ts", {
     who: "rule",
@@ -783,6 +783,21 @@ const READERS = new Map([
     who: "rule",
     proof: ['nameForViewer(viewer, accountNamesOf(account.data() ?? {}), "That person")'],
     why: "the person named in the refusal to give somebody a group while their availability is needed, through `nameForViewer` for the session's own viewer: an admin, the intake's lead or a run's track lead, each of whom staffs the run's groups",
+  }],
+  ["src/lib/courses/askAgain/email.ts", {
+    who: "rule",
+    proof: ['const askerName = asker?.exists ? nameForViewer(viewer, accountNamesOf(asker.data() ?? {}), "") : "";'],
+    why: "the ask's email to the person asked: who on the team asked, named for that person by their own account's role",
+  }],
+  ["src/lib/scheduler/jobs/askedAgainReminders.ts", {
+    who: "rule",
+    proof: ['const askerName = asker?.exists ? nameForViewer(viewer, accountNamesOf(asker.data() ?? {}), "") : "";'],
+    why: "the one reminder of a piece asked for again: who on the team asked, named for the person reminded by their own account's role",
+  }],
+  ["src/lib/courses/askAgain/own.ts", {
+    who: "rule",
+    proof: ['const name = snap.exists ? nameForViewer(user, accountNamesOf(snap.data() ?? {}), "") : "";'],
+    why: "the person's own card for a piece asked for again: who on the team asked, named for the person reading their own page",
   }],
 ]);
 

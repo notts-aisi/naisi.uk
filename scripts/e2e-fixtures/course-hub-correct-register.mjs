@@ -50,11 +50,11 @@ export const CORRECT_REGISTER_STEPS = [
   "the admin makes the lead's account SU-recognised committee on its member page",
   "the admin names the running course run and the programme's lead on the Settings tab, and hands its people over",
   "the admin appoints a facilitator to each group",
-  "the facilitator finishes week 3's register with a wrong line, asks for a correction with why, and the line says the ask is waiting; nobody is emailed by the ask",
-  "the lead opens the Requests page from Home, takes the request and approves it; the register's line changes, and nobody is emailed",
+  "the facilitator finishes week 3's register with a wrong line and asks for a correction; the line says it waits, no email",
+  "the lead opens the Requests page from Home and approves the request; the register's line changes, and nobody is emailed",
   "the member whose line it was reads Corrected on and nothing more; another member of the group reads nothing",
-  "the facilitator reads as you asked; a second ask is withdrawn, asked again and declined with a reply, which the facilitator reads and the other group's facilitator cannot",
-  "the admin corrects a line and then a whole column as held online from the group's Attendance tab, after reading Before you save, and the group's history keeps each under Registers",
+  "the facilitator reads as you asked; a second ask is withdrawn, asked again, then declined, unseen by the other group",
+  "the admin corrects a line, then a whole column as held online, from the Attendance tab, and the history keeps each",
 ];
 
 /**

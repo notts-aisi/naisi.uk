@@ -31,6 +31,18 @@ import { INVITATION_REMINDERS_JOB_ID } from "./reminders";
 const RUNS_LOOKED_AT = 3;
 
 export async function invitationRemindersArmed(db: Firestore, now: Date): Promise<boolean> {
+  return jobRunsNow(db, INVITATION_REMINDERS_JOB_ID, now);
+}
+
+/**
+ * IS THIS SCHEDULED JOB ACTUALLY RUNNING ON THIS COPY OF THE SITE NOW? The
+ * same question for any job, asked the same way: one of the last few runs the
+ * scheduler itself started lists it and did not skip it as switched off. A
+ * page that promises what a job will do (a reminder that will come) draws the
+ * promise only while this says yes. Anything else, a failed read included,
+ * is "no".
+ */
+export async function jobRunsNow(db: Firestore, jobId: string, now: Date): Promise<boolean> {
   const receipts = Array.from({ length: RUNS_LOOKED_AT }, (_, back) =>
     db
       .collection(SCHEDULER_RUNS_COLLECTION)
@@ -43,7 +55,7 @@ export async function invitationRemindersArmed(db: Firestore, now: Date): Promis
       (snap) =>
         snap.exists &&
         normalizeSchedulerRun(snap.id, snap.data()).jobs.some(
-          (job) => job.id === INVITATION_REMINDERS_JOB_ID && job.skipped !== "disabled",
+          (job) => job.id === jobId && job.skipped !== "disabled",
         ),
     );
   } catch {

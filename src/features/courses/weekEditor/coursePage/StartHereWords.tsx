@@ -9,14 +9,16 @@ import guideStyles from "@/features/courses/guide/guide.module.css";
 import Prose from "@/features/courses/weekBlocks/Prose";
 import { GUIDE_LIMITS as G } from "@/lib/courses/guide/limits";
 import { isReflectionsParagraph } from "@/lib/courses/guide/model";
+import { START_HERE_SLOTS, slotWords, type StartHereFacts, type StartHereSlot } from "@/lib/courses/guide/slots";
 import { safeLinkUrl } from "@/lib/courses/weekBlocks/prose";
-import { measurePage, pastedPageDoc, plainHeadingStart, startHereOut, startHereToEditor, type PageRefusal, type StartHerePage } from "@/lib/courses/weekEditor/coursePageDoc";
+import { SLOT_NODE, measurePage, pastedPageDoc, plainHeadingStart, startHereOut, startHereToEditor, type PageRefusal, type StartHerePage } from "@/lib/courses/weekEditor/coursePageDoc";
 import { limitIsNear, type EditorNode } from "@/lib/courses/weekEditor/proseDoc";
 import { countsIn, planPaste, readPastedHtml } from "@/lib/courses/weekEditor/pasteDoc";
 import { COURSE_PAGE_WORDS, HEADING_WORDS, PAGE_LIMIT_WORDS, coursePagePasteLine } from "@/lib/courses/weekEditor/words/coursePages";
 import { PASTE_WORDS } from "@/lib/courses/weekEditor/words/paste";
+import { DATE_WORDS } from "@/lib/courses/weekEditor/words/startHereDates";
 import { FIELD_WORDS, LIMIT_WORDS, LINK_WORDS, TABLE_WORDS, TOOLBAR_WORDS } from "@/lib/courses/weekEditor/words/text";
-import { pageExtensions, type PageClasses } from "../coursePageSchema";
+import { pageExtensions, type PageClasses, type SlotChips } from "../coursePageSchema";
 import { PASTE_EVENT, inTableCell, pasteExtension, pastedSlice, pasteInto, type PasteDetail } from "../pastePlugin";
 import { LIMIT_EVENT, LINK_KEY_EVENT, TOOLBAR_KEY_EVENT, VALUE_META } from "../proseSchema";
 import { linkRefusalWords } from "../ProseSlot";
@@ -31,12 +33,18 @@ const CLASSES: PageClasses = {
   code: guideStyles.code,
   heading: styles.heading,
   staffLine: styles.staffLine,
+  slot: styles.dateChip,
 };
 
 /** A minute: how long the line after a paste stays when nothing else takes it away. */
 const NOTICE_STAYS_MS = 60_000;
 
 type Level = "heading" | "smaller" | "plain";
+
+/** What each date from the course reads as now, on its chip and in the menu: "First day: Wed 7 May", or its plain words. */
+export function dateChips(dates: StartHereFacts): Record<StartHereSlot, string> {
+  return Object.fromEntries(START_HERE_SLOTS.map((slot) => [slot, DATE_WORDS.chip(DATE_WORDS.names[slot], slotWords(slot, dates))])) as Record<StartHereSlot, string>;
+}
 
 /** What the field says when it did not take a change: Start here's limit, in the reader's words for one. */
 export function pageRefusalWords(refusal: PageRefusal): string {
@@ -64,9 +72,18 @@ export function pageRefusalWords(refusal: PageRefusal): string {
  * With the cursor in a heading, the words that join the heading's line are
  * made plain at the paste (`plainHeadingStart`), and the line says so.
  *
+ * A DATE FROM THE COURSE is never typed: the toolbar's "Date from the
+ * course" (after Heading) offers the five, each with what a participant
+ * reads now, and puts the one pressed in where the cursor is, as one piece
+ * drawn as its chip ("First day: Wed 7 May", or its plain words before the
+ * course has the date), through the editor's own change. Backspace takes a
+ * chip away whole. Its name in braces typed by hand is one too. What leaves
+ * the editor holds the slot's name in braces, never the date the chip shows.
+ *
  * Props: `value` and `onChange(next)` (the page's store: the opening and
  * the sections, as `startHereOut` hands them back, only when they changed),
- * `readOnly` (a Save is on its way). Words handed in from outside replace the
+ * `readOnly` (a Save is on its way), `dates` (what each date reads as now,
+ * from the course). Words handed in from outside replace the
  * editor's only when they are not what it last handed back, so typing never
  * jumps.
  *
@@ -74,7 +91,17 @@ export function pageRefusalWords(refusal: PageRefusal): string {
  * through `startHereOut`, the course page's converter. Before the page is
  * live (and on the server) it draws Start here as the member's page does.
  */
-export default function StartHereWords({ value, onChange, readOnly }: { value: StartHerePage; onChange: (next: StartHerePage) => void; readOnly: boolean }) {
+export default function StartHereWords({
+  value,
+  onChange,
+  readOnly,
+  dates,
+}: {
+  value: StartHerePage;
+  onChange: (next: StartHerePage) => void;
+  readOnly: boolean;
+  dates: StartHereFacts;
+}) {
   const valueKey = JSON.stringify(value);
   const sent = useRef(valueKey);
   const slotRef = useRef<HTMLDivElement>(null);
@@ -82,7 +109,7 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
   const noticeRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
   const [link, setLink] = useState<{ address: string; existing: boolean; refused: string | null } | null>(null);
-  const [menu, setMenu] = useState<"heading" | "table" | null>(null);
+  const [menu, setMenu] = useState<"heading" | "table" | "date" | null>(null);
   const [notTaken, setNotTaken] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ words: string; undo: (() => void) | null } | null>(null);
   const linkId = useId();
@@ -90,7 +117,9 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
   const nearId = `${linesId}-near`;
   const notTakenId = `${linesId}-not-taken`;
 
-  const extensions = useMemo(() => [...pageExtensions(CLASSES, COURSE_PAGE_WORDS.reflectionsLine), pasteExtension()], []);
+  const chips: SlotChips = dateChips(dates);
+  // The dates come with the page and stay as they are while it is open: one editor for them.
+  const extensions = useMemo(() => [...pageExtensions(CLASSES, COURSE_PAGE_WORDS.reflectionsLine, dateChips(dates)), pasteExtension()], [dates]);
   const editor = useEditor(
     {
       extensions,
@@ -275,8 +304,16 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
     setMenu(null);
   };
   const LEVEL_WORDS: Record<Level, string> = { heading: HEADING_WORDS.heading, smaller: HEADING_WORDS.smaller, plain: HEADING_WORDS.plain };
+  /** A date from the course, put in where the cursor is, as one piece with the marks of the words there: the editor's own change. */
+  const putDate = (slot: StartHereSlot) => {
+    const { state, view } = editor;
+    const type = state.schema.nodes[SLOT_NODE];
+    if (type) view.dispatch(state.tr.replaceSelectionWith(type.create({ name: slot }), true).scrollIntoView());
+    setMenu(null);
+    editor.commands.focus();
+  };
 
-  const choice: EditorToolChoice = {
+  const headingChoice: EditorToolChoice = {
     key: "heading",
     label: HEADING_WORDS.label,
     current: LEVEL_WORDS[at?.level ?? "plain"],
@@ -286,6 +323,17 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
     onPress: () => {
       setLink(null);
       setMenu(menu === "heading" ? null : "heading");
+    },
+  };
+  const dateChoice: EditorToolChoice = {
+    key: "date",
+    label: DATE_WORDS.menu,
+    expanded: menu === "date",
+    // A block of code keeps its words as written: no date goes in one.
+    disabled: Boolean(at?.code),
+    onPress: () => {
+      setLink(null);
+      setMenu(menu === "date" ? null : "date");
     },
   };
   const tools: EditorTool[] = [
@@ -348,6 +396,12 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
         { key: "plain", label: HEADING_WORDS.plain, onPress: () => levelTo("plain") },
       ]}
     />
+  ) : menu === "date" ? (
+    <EditorToolMenu
+      label={DATE_WORDS.menu}
+      onClose={backToWords}
+      items={START_HERE_SLOTS.map((slot) => ({ key: slot, label: chips[slot] ?? DATE_WORDS.names[slot], onPress: () => putDate(slot) }))}
+    />
   ) : menu === "table" && inTable ? (
     <EditorToolMenu
       label={TABLE_WORDS.menu}
@@ -375,7 +429,7 @@ export default function StartHereWords({ value, onChange, readOnly }: { value: S
       <div ref={slotRef} className={`${slotStyles.slot} ${styles.slot} ${readOnly ? slotStyles.held : ""}`} onFocus={() => setFocused(true)} onBlur={leave}>
         {focused && !readOnly && (
           <div className={styles.tools}>
-            <EditorToolbar label={TOOLBAR_WORDS.toolbar} tools={tools} choice={choice} onLeave={backToWords} menu={floating} rootRef={toolbarRef} />
+            <EditorToolbar label={TOOLBAR_WORDS.toolbar} tools={tools} choice={[headingChoice, dateChoice]} onLeave={backToWords} menu={floating} rootRef={toolbarRef} />
           </div>
         )}
         <EditorContent editor={editor} className={styles.content} />

@@ -85,15 +85,20 @@ export function finishedOnWords(day: string): string {
  * facilitators and the programme's lead by first name, then "and the admins
  * can read this, with your name. Other people in your group can’t. You can
  * change it later." For a facilitator's own work, the lead and the admins
- * only.
+ * only. With `changeable` false (a piece asked for again whose new version
+ * has been read, which can't be changed now) the last sentence is left out
+ * and nothing is said in its place.
  */
-export function taskReadersWords(names: readonly string[]): string {
-  return `${namesAnd([...names, "the admins"])} can read this, with your name. Other people in your group can’t. You can change it later.`;
+export function taskReadersWords(names: readonly string[], changeable = true): string {
+  return `${namesAnd([...names, "the admins"])} can read this, with your name. Other people in your group can’t.${changeable ? ` ${CHANGE_IT_LATER}` : ""}`;
 }
 
-export function facilitatorTaskReadersWords(leadName: string | null): string {
-  return `Only ${leadName ? `${leadName} and the admins` : "the admins"} can read this, with your name. You can change it later.`;
+export function facilitatorTaskReadersWords(leadName: string | null, changeable = true): string {
+  return `Only ${leadName ? `${leadName} and the admins` : "the admins"} can read this, with your name.${changeable ? ` ${CHANGE_IT_LATER}` : ""}`;
 }
+
+/** The last sentence of who reads a task or a link box, while it can still be changed. */
+const CHANGE_IT_LATER = "You can change it later.";
 
 /** Under a disabled "Finish the task": what to add first. */
 export function addFirstWords(missing: { link: boolean; answer: boolean }): string {

@@ -560,7 +560,12 @@ const COLLECTION_READS = {
   },
   "src/lib/courses/seeItAs/payload.ts": { names: ["courseRuns", "weeks"], why: "the run's weeks, for the week index and each week's own facts" },
   "src/lib/courses/groupResolve.ts": { names: ["courseRuns", "weeks", "courseGroups"], why: "a week as a group reads it: the run's own week, or the group's own copy of it" },
-  "src/lib/courses/guide/load.ts": { names: ["courseRuns"], why: "the run's Start here and Glossary, stored on the run" },
+  "src/lib/courses/guide/load.ts": {
+    names: ["courseRuns", "courses"],
+    why:
+      "the run's Start here and Glossary, stored on the run; and the course's time for work due the day before, read for Start " +
+      "here's {due time} only when the page has not read the course already (See it as hands its own in): nothing of a person",
+  },
   "src/lib/crests/load.ts": { names: ["courses"], why: "the crest a course carries beside its name" },
   "src/features/courses/guide/door.ts": { names: ["users"], why: "the first names of a group's facilitators, as the group's own people read them" },
   "src/lib/courses/explainers/readers.ts": {

@@ -20,6 +20,8 @@ import { seeItAsLinkFor } from "@/features/courses/seeItAs/link";
 import { guideDoor, opensWeekThrough } from "@/features/courses/guide/door";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
+import { askedAgainCardsFor } from "@/lib/courses/askAgain/own";
+import type { AskedAgainCardView } from "@/lib/courses/askAgain/card";
 
 /**
  * Server shell for the member week page. It decides whether this viewer
@@ -51,6 +53,9 @@ import { weeksPath } from "@/lib/courses/weeksTab/paths";
  * this run's before survey, open, sent to them, still theirs and not
  * answered, by the same answer Home asks (`beforeSurveyCardFor`). Asked of
  * week 1 alone, and read for the reader alone; nothing in a view-as session.
+ *
+ * A PIECE ASKED FOR AGAIN: the reader's own cards for this week, read here
+ * for them alone (`askedAgainCardsFor`), first on the page.
  *
  * SEALED PREDICTIONS: on the week the course's card is sealed in and the week
  * it opens in, the reader's own card, as `ownPredictionsView` decides they may
@@ -183,7 +188,7 @@ export default async function WeekPage({
   // The course's routes travel only when it has some: a course with none
   // hands the page nothing new, and the week shows the guide's own tables.
   const guideDb = getAdminDb();
-  const [sharedNotes, guide, routes, survey, predictions, pairs, seeItAs] = await Promise.all([
+  const [sharedNotes, guide, routes, survey, predictions, pairs, seeItAs, askedAgain] = await Promise.all([
     sharedNotesFor(access),
     guideDb ? guideLinksOf(guideDb, access.run.id).catch(() => null) : Promise.resolve(null),
     routesFor(access),
@@ -192,6 +197,7 @@ export default async function WeekPage({
     pairsFor(access, weekNumber),
     // "See it as" this week, for an admin or the run's lead, never in a view-as session; nothing for anybody else.
     seeItAsLinkFor(access, { kind: "week", weekNumber }).catch(() => null),
+    askedAgainFor(access, weekNumber),
   ]);
   return (
     <WeekView
@@ -203,12 +209,30 @@ export default async function WeekPage({
       {...(guide ? { guide } : {})}
       {...(routes ? { routes } : {})}
       {...(survey ? { survey } : {})}
+      {...(askedAgain.length > 0 ? { askedAgain } : {})}
       {...(predictions ? { predictions } : {})}
       {...(pairs.length > 0 ? { pairs } : {})}
       {...(seeItAs ? { seeItAsHref: seeItAs } : {})}
       {...(leadBack ? { backHref: leadBack } : {})}
     />
   );
+}
+
+/**
+ * THE READER'S OWN PIECES OF THIS WEEK ASKED FOR AGAIN, read here on the
+ * server for them alone (`askedAgainCardsFor`), first on the page; none on a
+ * week with none (every week of a combined form), and none when the read
+ * fails, so the week shows as it did.
+ */
+async function askedAgainFor(access: RunAccess, weekNumber: number): Promise<AskedAgainCardView[]> {
+  const db = getAdminDb();
+  if (!db) return [];
+  try {
+    return await askedAgainCardsFor(db, { user: access.user, run: access.run, groups: access.groups, enrolment: access.enrolment, weekNumber, now: new Date() });
+  } catch (err) {
+    console.error("[week page] pieces asked for again read failed", access.run.id, err);
+    return [];
+  }
 }
 
 /**

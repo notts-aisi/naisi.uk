@@ -279,6 +279,15 @@ type Props = {
   leadFirstName: string | null;
   /** Cards drawn above This week by later pieces (week 1's line before groups go out, a survey waiting). */
   leadCards?: ReactNode;
+  /** A card drawn above one piece of a part, by the piece's block id (a piece asked for again, once its new version is read). */
+  pieceCards?: ReadonlyMap<string, ReactNode>;
+  /**
+   * The pieces drawn read only although the week takes work, by block id: a
+   * piece asked for again whose new version has been read, which its routes
+   * refuse to change. Its card above it already says there is nothing more
+   * to do, so nothing new is said here.
+   */
+  readOnlyPieces?: ReadonlySet<string>;
   /** The programme's Start here and Glossary, linked under the title when the run has them. */
   guide?: GuideLinks | null;
   /**
@@ -326,6 +335,8 @@ export default function BlockWeek({
   sharedNotes,
   leadFirstName,
   leadCards = null,
+  pieceCards,
+  readOnlyPieces,
   guide = null,
   routes = null,
   predictions = null,
@@ -524,6 +535,10 @@ export default function BlockWeek({
   const handInReaders = ownWorkIsTheLeads
     ? facilitatorTaskReadersWords(leadFirstName)
     : taskReadersWords([...groupFacilitatorNames, ...(leadFirstName ? [leadFirstName] : [])]);
+  // The same, under a piece drawn read only (`readOnlyPieces`): without "You can change it later.".
+  const handInReadersFixed = ownWorkIsTheLeads
+    ? facilitatorTaskReadersWords(leadFirstName, false)
+    : taskReadersWords([...groupFacilitatorNames, ...(leadFirstName ? [leadFirstName] : [])], false);
   /** "Draft" for a part or a task whose fill-in boxes are started and not done; null otherwise. */
   const draftOf = (needs: TaskNeeds, done: boolean): string | null => {
     if (!participant || done || needs.fillInIds.length === 0) return null;
@@ -808,8 +823,11 @@ export default function BlockWeek({
                 handIn: {
                   openFor: handInOpenFor,
                   readers: handInReaders,
+                  readersFixed: handInReadersFixed,
                 },
                 pairs,
+                pieceCards,
+                readOnlyPieces,
               })
             }
           />
@@ -1795,10 +1813,14 @@ type ChildContext = {
   blocks: WeekBlock[];
   /** Who reads the reader's own boxes on a fill-in card titled so. */
   fillInReaders: (title: string) => string;
-  /** A task's and a link box's: who the link must open for, and who reads what is left there. */
-  handIn: { openFor: readonly string[]; readers: string };
+  /** A task's and a link box's: who the link must open for, and who reads what is left there (`readersFixed` under a piece drawn read only). */
+  handIn: { openFor: readonly string[]; readers: string; readersFixed: string };
   /** The reader's own pairs, as the top of the week is handed them: an In the session inside a section draws its own. */
   pairs: readonly OwnPair[];
+  /** A card drawn above a piece, by its block id. */
+  pieceCards?: ReadonlyMap<string, ReactNode>;
+  /** The pieces drawn read only, by block id: a piece asked for again whose new version has been read. */
+  readOnlyPieces?: ReadonlySet<string>;
 };
 
 type AnswerReaders = { kind: "facilitators"; names: string[]; alsoRead?: string[] } | { kind: "lead"; leadName: string | null };
@@ -1808,6 +1830,12 @@ type AnswerReaders = { kind: "facilitators"; names: string[]; alsoRead?: string[
  * so `used` says how many blocks the drawing took.
  */
 function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext): { node: ReactNode; used: number } {
+  const drawn = renderPartChildAlone(child, rest, ctx);
+  const above = ctx.pieceCards?.get(child.id) ?? null;
+  return above ? { used: drawn.used, node: <>{above}{drawn.node}</> } : drawn;
+}
+
+function renderPartChildAlone(child: PartChild, rest: PartChild[], ctx: ChildContext): { node: ReactNode; used: number } {
   switch (child.type) {
     case "source": {
       const run: SourceBlock[] = [];
@@ -1887,7 +1915,8 @@ function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext)
             loading={ctx.ownRows.loading}
             onRetry={ctx.ownRows.reload}
             ownBox={ctx.learner}
-            canWrite={ctx.canWrite}
+            canWrite={ctx.canWrite && !ctx.readOnlyPieces?.has(child.id)}
+            readSince={ctx.readOnlyPieces?.has(child.id) ?? false}
             readers={ctx.answer.readers}
             leadName={ctx.answer.leadName}
             feedback={ctx.answer.feedbackOf(child.id)}
@@ -1982,9 +2011,9 @@ function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext)
             row={ctx.ownRows.byId.get(child.id) ?? null}
             loaded={ctx.ownRows.loaded}
             ownBox={ctx.learner}
-            canWrite={ctx.canWrite}
+            canWrite={ctx.canWrite && !ctx.readOnlyPieces?.has(child.id)}
             openFor={ctx.handIn.openFor}
-            readers={ctx.handIn.readers}
+            readers={ctx.readOnlyPieces?.has(child.id) ? ctx.handIn.readersFixed : ctx.handIn.readers}
             due={ctx.due}
             now={ctx.now}
             onSaved={ctx.ownRows.apply}
@@ -2002,9 +2031,9 @@ function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext)
             row={ctx.ownRows.byId.get(child.id) ?? null}
             loaded={ctx.ownRows.loaded}
             ownBox={ctx.learner}
-            canWrite={ctx.canWrite}
+            canWrite={ctx.canWrite && !ctx.readOnlyPieces?.has(child.id)}
             openFor={ctx.handIn.openFor}
-            readers={ctx.handIn.readers}
+            readers={ctx.readOnlyPieces?.has(child.id) ? ctx.handIn.readersFixed : ctx.handIn.readers}
             due={ctx.due}
             now={ctx.now}
             onSaved={ctx.ownRows.apply}

@@ -373,7 +373,7 @@ test("course hub: the check-in at the end of a session, from the register to the
       assert.equal(new URL(await card.getByRole("link").getAttribute("href"), origin).pathname, new URL(linkOf.get("cleo")).pathname, "Home's card does not open Cleo's own link");
     });
 
-    await step("the facilitator's card counts who has sent it, never who, and once closed shows the totals from three answers and no comment", async () => {
+    await step("the facilitator's card counts who has sent it, never who, and once closed shows three answers' totals and no comment", async () => {
       activePage = fernPage;
       await fernPage.reload({ waitUntil: "domcontentloaded" });
       const card = fernPage.getByTestId("check-in");

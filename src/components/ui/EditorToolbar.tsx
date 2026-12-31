@@ -22,7 +22,9 @@ import styles from "./EditorToolbar.module.css";
  * press drawn LAST, after a rule, as the word for what the cursor is in now
  * (a course page's Heading: "Heading", "Smaller heading", "Plain words"),
  * which opens its short menu under the bar. It is one more stop of the same
- * roving focus.
+ * roving focus. Several are drawn in their order after the one rule (Start
+ * here's Heading, then "Date from the course"); one with no `current` is
+ * drawn and named as its label alone.
  */
 
 /** A choice of a few words, drawn as its current word; pressed, it opens its menu (handed in as `menu`). */
@@ -30,8 +32,8 @@ export type EditorToolChoice = {
   key: string;
   /** Its name, to assistive technology: said before the current word ("Heading: Plain words"). */
   label: string;
-  /** The word for what the cursor is in now, drawn on the press. */
-  current: string;
+  /** The word for what the cursor is in now, drawn on the press; none: the press is drawn as its label. */
+  current?: string;
   expanded: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -91,8 +93,8 @@ export default function EditorToolbar({
 }: {
   label: string;
   tools: readonly EditorTool[];
-  /** A choice of a few words drawn last, or none. */
-  choice?: EditorToolChoice | null;
+  /** A choice of a few words drawn last, or several in their order, or none. */
+  choice?: EditorToolChoice | readonly EditorToolChoice[] | null;
   /** Escape: back to the words. */
   onLeave: () => void;
   /** What floats under the bar, or nothing. */
@@ -100,11 +102,21 @@ export default function EditorToolbar({
   /** The bar itself, so the words can hand the focus to it (Alt and F10). */
   rootRef?: Ref<HTMLDivElement>;
 }) {
-  // The choice, when there is one, is the bar's last stop, after a rule; its press is drawn as its word, not a picture.
-  const choiceAt = choice ? icons.length : -1;
-  const tools: readonly EditorTool[] = choice
-    ? [...icons, { key: choice.key, label: `${choice.label}: ${choice.current}`, icon: "bold", expanded: choice.expanded, disabled: choice.disabled, ruleBefore: true, onPress: choice.onPress }]
-    : icons;
+  // The choices, when there are any, are the bar's last stops, after a rule; each press is drawn as its word, not a picture.
+  const choices: readonly EditorToolChoice[] = choice === null ? [] : Array.isArray(choice) ? choice : [choice as EditorToolChoice];
+  const tools: readonly EditorTool[] = [
+    ...icons,
+    ...choices.map((one, i) => ({
+      key: one.key,
+      label: one.current === undefined ? one.label : `${one.label}: ${one.current}`,
+      icon: "bold" as const,
+      expanded: one.expanded,
+      disabled: one.disabled,
+      ruleBefore: i === 0,
+      onPress: one.onPress,
+    })),
+  ];
+  const choiceOf = (index: number): EditorToolChoice | null => (index >= icons.length ? (choices[index - icons.length] ?? null) : null);
   const [current, setCurrent] = useState(0);
   const usable = tools.map((tool, index) => (tool.disabled ? -1 : index)).filter((index) => index >= 0);
   const focusAt = (index: number, bar: HTMLElement) => {
@@ -140,7 +152,7 @@ export default function EditorToolbar({
             <button
               type="button"
               data-tool={tool.key}
-              className={`${styles.button} ${tool.pressed ? styles.on : ""}${index === choiceAt ? ` ${styles.wordButton}` : ""}`}
+              className={`${styles.button} ${tool.pressed ? styles.on : ""}${choiceOf(index) ? ` ${styles.wordButton}` : ""}`}
               aria-label={tool.label}
               title={tool.label}
               aria-pressed={tool.expanded === undefined ? Boolean(tool.pressed) : undefined}
@@ -152,9 +164,9 @@ export default function EditorToolbar({
               onFocus={() => setCurrent(index)}
               onClick={tool.onPress}
             >
-              {choice && index === choiceAt ? (
+              {choiceOf(index) ? (
                 <>
-                  <span>{choice.current}</span>
+                  <span>{choiceOf(index)?.current ?? choiceOf(index)?.label}</span>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                     <path d="M6 9l6 6 6-6" />
                   </svg>

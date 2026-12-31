@@ -751,7 +751,7 @@ test(
         });
       });
 
-      await step("the admin makes the lead SU-recognised committee, and the account that will cover a session committee, on their member pages", async () => {
+      await step("the admin makes the lead SU-recognised committee, and the account that will cover a session committee, on their pages", async () => {
         const pg = await as("admin");
         await press("making the lead and the committee member", nobody, async () => {
           for (const [account, recognised] of [
@@ -834,7 +834,7 @@ test(
       // A. THE TIME
       // ======================================================================
 
-      await step("the facilitator moves one coming week from her group's page, reading the preview and its count first, with the notice on: the group alone is emailed, once each, with no meeting link, and a fellow reads the new time", async () => {
+      await step("the facilitator moves a coming week, preview and count first: only the group is emailed, no link; a fellow reads it", async () => {
         const pg = await as(fern);
         const { fresh } = await press("moving Group A's week 3", eachOf(toldA), async () => {
           await pg.goto(`${origin}${learnGroupPath(groupA)}`, { waitUntil: "domcontentloaded" });
@@ -885,7 +885,7 @@ test(
         });
       });
 
-      await step("the lead changes Group A's regular time from a later week: the weeks that met keep their day and time on the group's page, the fellow's own sessions and the register, and a fellow answers most weeks, not all, naming one week, and later can add no other", async () => {
+      await step("the lead changes Group A's time from a later week: weeks that met keep theirs; a fellow names one week, no more later", async () => {
         const pg = await as(gus);
         const told = [...toldA, fern];
         const { fresh } = await press("Group A's new regular time", eachOf(told), async () => {
@@ -1008,7 +1008,7 @@ test(
       // B. THE REGISTER
       // ======================================================================
 
-      await step("the lead takes a passed week's register in the facilitators' place, marks every line, one of them wrongly, and finishes it, and the facilitator reads who took it", async () => {
+      await step("the lead takes a passed week's register for the facilitators, one line wrong, finishes it, and the facilitator reads who", async () => {
         const pg = await as(gus);
         await pg.goto(`${origin}${groupPagePath(groupA)}`, { waitUntil: "domcontentloaded" });
         const notice = pg.getByTestId("cover-notice");
@@ -1080,7 +1080,7 @@ test(
         }
       });
 
-      await step("the admin gives the other group's coming session to the committee member, who is emailed once, opens that one register and is refused the rest of the group; the member on no programme cannot be chosen", async () => {
+      await step("the admin gives a coming session to the committee member, emailed once, opening only that register; no outsider offered", async () => {
         const pg = await as("admin");
         await pg.goto(`${origin}${groupPagePath(groupB)}`, { waitUntil: "domcontentloaded" });
         await pg.getByRole("group", { name: "Weeks", exact: true }).getByRole("button", { name: new RegExp(`^Week ${GIVEN_WEEK},`) }).click();
@@ -1134,7 +1134,7 @@ test(
         assert.equal(theirs.status, 403, "the committee member reads another group's register");
       });
 
-      await step("the facilitator asks for a correction of the wrong line with a reason, the lead approves it from the Requests page, the fellow reads corrected with the day and another fellow nothing, and nobody is emailed", async () => {
+      await step("a correction of the wrong line is asked and approved; the fellow reads corrected with the day, another nothing; no email", async () => {
         const fernPage = await as(fern);
         await press("asking for a correction", nobody, async () => {
           await fernPage.goto(`${origin}${learnRegisterPath(groupA)}?session=${weekDocId(TAKEN_WEEK)}`, { waitUntil: "domcontentloaded" });
@@ -1223,7 +1223,7 @@ test(
       // C. THE WORK
       // ======================================================================
 
-      await step("one fellow does week 3 before its session and another does week 2 after its session, and the facilitator and the lead read the second as late, with how late, and the on time ones as on time", async () => {
+      await step("one fellow does week 3 early, another week 2 late; the facilitator and the lead read the late one with how late", async () => {
         await press("Ada doing week 3 and Ben doing week 2", nobody, async () => {
           await doTheWeek(ada, ON_TIME_WEEK, WRITES.ada);
           await doTheWeek(ben, LATE_WEEK, WRITES.ben);
@@ -1264,7 +1264,7 @@ test(
         assert.ok(!(await textOf(adaCell)).startsWith(WORDS.doneLate), "Ada's week 3 reads as late");
       });
 
-      await step("the second facilitator does their own week late: the lead and the admin read it, the facilitator of the group they sit in is shown nothing of it, and it is in no count", async () => {
+      await step("the second facilitator's own late week is read by the lead and the admin, not their group's facilitator, and in no count", async () => {
         await press("Ivo doing his own week 2", nobody, async () => {
           await doTheWeek(ivo, LATE_WEEK, WRITES.ivo);
         });
@@ -1308,7 +1308,7 @@ test(
         await pg.getByText(WORDS.haveDone(2, fellowsA.length, LATE_WEEK), { exact: true }).first().waitFor({ timeout: WAIT_MS });
       });
 
-      await step("the facilitator reads who has done week 1 and reminds by hand: only the fellows whose week is not done are emailed, once each, with no meeting link, and one of them finishes it and is offered no reminder", async () => {
+      await step("the facilitator reminds by hand: only fellows not done with week 1 are emailed, once each; one finishes, no reminder", async () => {
         const fernPage = await as(fern);
         const remindPath = `/api/courses/groups/${enc(groupA.id)}/remind`;
         await fernPage.goto(`${origin}${learnGroupPath(groupA)}?week=${REMIND_WEEK}`, { waitUntil: "domcontentloaded" });
@@ -1359,7 +1359,7 @@ test(
       // D. EXCUSED
       // ======================================================================
 
-      await step("a fellow confirms they can't take part another way and asks to be excused from their next session with a reason: the admins alone are emailed, the facilitator's register says they asked and nothing else, and the lead's Requests page does not list it", async () => {
+      await step("a fellow asks to be excused with a reason: only the admins are emailed, the register just says asked, Requests lacks it", async () => {
         await adminEmailsOn();
         const benPage = await as(ben);
         const nextDay = dayLabel(movedDateKey);
@@ -1417,7 +1417,7 @@ test(
         assert.ok(!(await pg.content()).includes(WHY.benExcused), "the lead's list carries the reason");
       });
 
-      await step("the admin approves it with a reply: the fellow is emailed once and the group's facilitators once each without the reason, and the register's line says excused", async () => {
+      await step("the admin approves it with a reply: fellow and facilitators are emailed once each, no reason; the register says excused", async () => {
         const pg = await as("admin");
         const { fresh } = await press("approving Ben's request", eachOf([ben, fern, ivo]), async () => {
           await pg.goto(`${origin}${requestPath(excusedRequestId)}`, { waitUntil: "domcontentloaded" });
@@ -1454,7 +1454,7 @@ test(
         });
       });
 
-      await step("a fellow marked absent on a finished register asks about that week, confirming nothing about a session past, the admins alone are told, and the admin approves it: absent becomes excused, which the facilitator and the lead read as set by an approved request", async () => {
+      await step("a fellow marked absent asks about that week, only the admins are told, and once approved the register reads excused", async () => {
         const danPage = await as(dan);
         const { fresh: toldOfDan } = await press("Dan asking about week 2", { admin: 1 }, async () => {
           await danPage.goto(learnUrl, { waitUntil: "domcontentloaded" });
@@ -1503,7 +1503,7 @@ test(
       // ======================================================================
 
       const startedWeek3 = [ada, cleo];
-      await step("the lead fixes the title of a reading a fellow ticked and then its link, and tells the people who have started the week: the count on the button is the emails caught, none to the lead and none with a meeting link, and the tick stays", async () => {
+      await step("the lead fixes a ticked reading's title and link and tells those started, counted, none to the lead; the tick stays", async () => {
         const pg = await as(gus);
         const panel = () => pg.getByRole("dialog");
         async function openChange(place, label) {
@@ -1551,7 +1551,7 @@ test(
         assert.equal(await tick.isChecked(), true, "Ada's tick did not stay with the reading");
       });
 
-      await step("the lead rewords a question a fellow answered: the fellow reads their answer under the wording they answered, and the facilitator reads the question as it was when the answer was written", async () => {
+      await step("the lead rewords a question a fellow answered: the fellow and the facilitator read the wording as it was answered", async () => {
         const pg = await as(gus);
         await press("rewording the question", nobody, async () => {
           await pg.goto(weekEditUrl, { waitUntil: "domcontentloaded" });
@@ -1676,7 +1676,7 @@ test(
         return { came, of };
       }
 
-      await step("every fellow's attendance reads the same on their own page, the facilitator's register, the group's page, the Attendance tab and the Overview", async () => {
+      await step("every fellow's attendance reads the same on their own page, the register, the group's page, Attendance and the Overview", async () => {
         const problems = [];
         const expectEqual = (said, want, where) => {
           if (said !== want) problems.push(`${where}: says ${JSON.stringify(said)}, the story says ${JSON.stringify(want)}`);
@@ -1845,7 +1845,7 @@ test(
         assert.deepEqual(problems, [], `the pages do not agree with the story:\n${problems.join("\n")}`);
       });
 
-      await step("every week's work reads the same on the fellow's own week page, the group's week card, the page of the week's work, the Coursework tab and one person's page", async () => {
+      await step("every week's work reads the same on the fellow's page, the week card, the week's work, Coursework and the person page", async () => {
         const problems = [];
         const expectEqual = (said, want, where) => {
           if (said !== want) problems.push(`${where}: says ${JSON.stringify(said)}, the story says ${JSON.stringify(want)}`);
@@ -1979,7 +1979,7 @@ test(
         assert.deepEqual(problems, [], `the pages do not agree with the story:\n${problems.join("\n")}`);
       });
 
-      await step("the group's history lists every change of the time, the register and being excused in the order made, with who and when and no reason for being excused, and the week's history lists every save", async () => {
+      await step("the group's history lists every change in order, with who and when, never a reason; the week's lists every save", async () => {
         const rows = (await auditRows()).sort((a, b) => (a.at?.toMillis?.() ?? 0) - (b.at?.toMillis?.() ?? 0));
         const ofA = rows.filter((row) => row.groupId === groupA.id).map((row) => row.kind);
         const ofB = rows.filter((row) => row.groupId === groupB.id).map((row) => row.kind);
@@ -2060,7 +2060,7 @@ test(
         assert.deepEqual([saves[2].told?.audience, saves[2].told?.count], ["started", startedWeek3.length], "the week's history does not say who was told");
       });
 
-      await step("every person's mail adds up to what each step sent, no email holds a meeting link or a reason for being excused, and nobody outside the term got anything but the admins' word of each ask", async () => {
+      await step("every person's mail adds up to each step's sends, with no meeting link or reason; outside the term only admins heard", async () => {
         const totals = await mailCounts();
         const sinceStart = Object.fromEntries(mailboxes.map((account) => [account.key, totals[account.key] - mailAtStart[account.key]]));
         assert.deepEqual(sinceStart, ledger, `the mail caught is not what the steps sent: ${JSON.stringify(caught)}`);

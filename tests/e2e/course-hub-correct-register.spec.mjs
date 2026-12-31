@@ -338,7 +338,7 @@ test(
       });
 
       let adaRequest = null;
-      await step("the facilitator finishes week 3's register with a wrong line, asks for a correction with why, and the line says the ask is waiting; nobody is emailed by the ask", async () => {
+      await step("the facilitator finishes week 3's register with a wrong line and asks for a correction; the line says it waits, no email", async () => {
         activePage = fernPage;
         await signIn(fernPage, { email: fern.email, password: fern.password });
         await fernPage.goto(`${origin}${registerPath(groupA)}?session=w03`, { waitUntil: "domcontentloaded" });
@@ -385,7 +385,7 @@ test(
         await assertNobodyEmailed(before, "asking for a correction");
       });
 
-      await step("the lead opens the Requests page from Home, takes the request and approves it; the register's line changes, and nobody is emailed", async () => {
+      await step("the lead opens the Requests page from Home and approves the request; the register's line changes, and nobody is emailed", async () => {
         activePage = gusPage;
         const before = await mailCounts();
         await signIn(gusPage, { email: gus.email, password: gus.password });
@@ -444,7 +444,7 @@ test(
         assert.ok(!(await textOf(benPage.locator("main"))).includes(WHY.ada), "Ben's page carries the reason for Ada's line");
       });
 
-      await step("the facilitator reads as you asked; a second ask is withdrawn, asked again and declined with a reply, which the facilitator reads and the other group's facilitator cannot", async () => {
+      await step("the facilitator reads as you asked; a second ask is withdrawn, asked again, then declined, unseen by the other group", async () => {
         activePage = fernPage;
         const before = await mailCounts();
         await fernPage.reload({ waitUntil: "domcontentloaded" });
@@ -508,7 +508,7 @@ test(
         await assertNobodyEmailed(before, "asking, withdrawing and declining");
       });
 
-      await step("the admin corrects a line and then a whole column as held online from the group's Attendance tab, after reading Before you save, and the group's history keeps each under Registers", async () => {
+      await step("the admin corrects a line, then a whole column as held online, from the Attendance tab, and the history keeps each", async () => {
         activePage = adminPage;
         const before = await mailCounts();
         await adminPage.goto(`${origin}${groupPagePath(groupA)}`, { waitUntil: "domcontentloaded" });

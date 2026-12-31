@@ -32,6 +32,12 @@
  *  5. The step wrapper in support.mjs writes what was kept, and the writes that
  *     were cut off, beside the recorder's own capture when the step fails, and
  *     drops both when the step passes.
+ *  6. When a step fails, that wrapper also prints one line in the run's own
+ *     output (`failedStepLine`): the step's name and the path of every page
+ *     still open and of every page closed during the step, secrets left out
+ *     (`pathForLog`), so the failure can be read from the log alone. Every
+ *     address this keeps or prints goes through `pathForLog` the same way: the
+ *     kept page's first line, its requests' lines and the writes a close cut off.
  *
  * On a passing run it listens and notes, nothing more: every page's console,
  * request, response and failed-request events are subscribed to (Playwright
@@ -44,8 +50,23 @@
  * then what there is.
  */
 
+import { pathForLog } from "../lib/pathForLog.mjs";
+
 /** How many lines of console and requests are kept per page: the first ones say the most, and a page that loops says it once. */
 const MAX_LINES = 60;
+
+export { pathForLog };
+
+/**
+ * The line a failed step prints in the run's own output: the step's name and where each page was, so a failure can
+ * be read from the log when no picture is kept. `open` are the pages still open when the step's failure reached the
+ * harness, `closed` those closed during the step (a spec's own `finally` closes a second identity's context before
+ * the harness hears of the failure). Each by `pathForLog`.
+ */
+export function failedStepLine(name, open, closed = []) {
+  const list = (urls) => (urls.length > 0 ? urls.map(pathForLog).join(", ") : "none");
+  return `[e2e-spec] where the pages were when "${name}" failed: open: ${list(open)}${closed.length > 0 ? `; closed during the step: ${list(closed)}` : ""}.`;
+}
 
 /** One step's name as a file name, the way the recorder names its own capture. */
 export function slugOf(name) {
@@ -82,6 +103,8 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
   const closeWatched = new WeakSet();
   /** The pages kept since `take` was last called. */
   let kept = [];
+  /** The address of each page closed since `takeClosed` was last called, as it closed. */
+  let closed = [];
 
   /**
    * A promise that settles exactly as the call's own does (the same value, the same error), having noted how it ended
@@ -153,6 +176,7 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
       ...descriptor,
       value: async function (...args) {
         for (const page of pagesOf(this)) {
+          if (open.has(page)) closed.push(urlOf(page));
           const writes = [...(unanswered.get(page)?.values() ?? [])];
           if (writes.length > 0) cutOff.push({ at: new Date().toISOString(), url: urlOf(page), writes, reason });
           await keepIfFailed(page, reason);
@@ -202,9 +226,9 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
         if (type === "error" || type === "warning") add(`console ${type}: ${message.text()}`);
       });
       page.on("pageerror", (error) => add(`uncaught: ${error?.message ?? error}`));
-      page.on("requestfailed", (request) => add(`request failed: ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ""}`));
+      page.on("requestfailed", (request) => add(`request failed: ${request.method()} ${pathForLog(request.url())} ${request.failure()?.errorText ?? ""}`));
       page.on("response", (response) => {
-        if (response.status() >= 400) add(`response ${response.status()}: ${response.request().method()} ${response.url()}`);
+        if (response.status() >= 400) add(`response ${response.status()}: ${response.request().method()} ${pathForLog(response.url())}`);
       });
     },
 
@@ -212,6 +236,18 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
     take() {
       const out = kept;
       kept = [];
+      return out;
+    },
+
+    /** The address of every page listened to that is still open, in the order they opened. Reads nothing of a page but its address. */
+    openUrls() {
+      return [...open].map(urlOf);
+    },
+
+    /** The address of each page closed since the last call, as it closed, handed over once. */
+    takeClosed() {
+      const out = closed;
+      closed = [];
       return out;
     },
 
@@ -224,9 +260,14 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
   };
 }
 
+
+/** A write's path, its query left out, and a secret in the path as `…` (`pathForLog`). */
 function pathOf(url) {
   try {
-    return new URL(url).pathname;
+    const parsed = new URL(url);
+    parsed.search = "";
+    parsed.hash = "";
+    return pathForLog(parsed.href);
   } catch {
     return "(unknown)";
   }
@@ -235,7 +276,7 @@ function pathOf(url) {
 /** The text file for one kept page: where it was, why it was kept, what failed on it, what its console and requests said, then its text. */
 export function keptPageText(entry) {
   return [
-    entry.url,
+    pathForLog(entry.url),
     "",
     `Kept at ${entry.at}, as ${entry.reason}, the last call on it having failed:`,
     entry.failure,

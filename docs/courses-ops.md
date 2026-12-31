@@ -5023,12 +5023,36 @@ occurrence?, marks: [{ uid, status|null, online? }], reason, notes? }`.
   group after the week (`joinedWeekNumber`) is refused ("Dev Patel hadn't
   joined the group in week 1."). The board stamps the week the group's clock
   is in when it places somebody, so a person placed in week 3 has no line on
-  weeks 1 and 2. An admin who knows they have been there from earlier sets
-  it on their page under the programme: "In the group since week N"
+  weeks 1 and 2. On a run an intake names, four placers stamp instead the
+  first week whose session in the group had not started when they were
+  placed: the placing board (a first placement, a facilitator's row turned
+  into a place, and its own move of somebody told their group whose group
+  has not met, or who is in no group, into a group), a place given by hand
+  with a group, a yes to an offer that names a group, and a facilitator who
+  holds a place seated in the group they facilitate (on the Facilitators
+  view, or by a yes to an ask to facilitate). Send groups' first email to
+  somebody moves it on to the first week still to come when it goes. None of
+  them raises the week of somebody a register of that group already marks as
+  having come or been excused (finished or not), or whose week an admin has
+  set below, and none moves a week back
+  (`src/lib/courses/joinedWeekOnIntake.ts`, `src/lib/courses/toldWeek.ts`).
+  So somebody placed or told on the evening of their group's session, after
+  it met, has no line for it and is not counted absent for it, except in the
+  course's last week: with no session still to come they start at the last
+  week, as before, and its finished register counts them absent. Not built
+  here: a move keeps the weeks already marked for everybody who has been
+  told their group, on every course, as it already did (a move made
+  mid-term goes from a week); two rare cases still move for every week:
+  somebody nobody has told whom an admin marked on a register, and somebody
+  who left and is put back into a different group. Nothing is deleted by
+  either, and an admin can correct the registers. An admin who knows they
+  have been there from earlier sets it on their page under the programme:
+  "In the group since week N"
   (`POST /api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week`
   with `{ weekNumber, reason }`, `src/lib/courses/joinedWeek.ts`), any week
-  from 1 to the one the group's clock is in, for an active place in a group
-  of the run. It writes the place's `joinedWeekNumber` and one
+  from 1 to the one the group's clock is in, or the week the place already
+  starts at (which can be ahead of the clock on an intake's course, and is
+  saved as it is), for an active place in a group of the run. It writes the place's `joinedWeekNumber` and one
   `member-joined-week` row on the group's History (the week before and
   after, and the reason, which only the programme's lead and admins read),
   and emails nobody. The registers of the earlier weeks then list them with
@@ -6076,7 +6100,13 @@ and the latest asks, one set of facts a piece, with its version (the later of
 its readable save and its latest hand-in) and whether it may be marked read
 (`readableInFull`: a written answer whose readable version holds words, a task
 finished, a link box holding a link, a reflection with words, a fill-in box
-with words for a reader the boxes' own gate lets read them). The grid, both
+with words for a reader the boxes' own gate lets read them). A written answer
+asked for again, sent since the ask and read since that send is HELD at the
+version that was read (`heldReadable`): its facts go on taking that version
+as the one read once the session has started, so words typed before the
+read and never sent never read as a change. A builder holds it only when it is handed
+both the marks and the asks, as the read marks' route, the asking route and
+the person's one door are. The grid, both
 reading views, the person's own card and the route all build them there, and
 `tests/course-piece-facts.test.mjs` walks the tree for a file that builds them
 anywhere else.
@@ -6157,6 +6187,98 @@ run's destroy. A deleted account's own point-outs on other people's weeks are
 taken off by `clearPointOutsBy` in the account sweep, by an update that skips
 a record deleted since it was found rather than bringing it back; a read mark
 naming it stays as an id.
+
+### Asking for a piece again
+
+On a course of a per-course term, somebody on the team who has read a piece
+of a person's week can ask for a new version of it: `POST
+/api/courses/runs/[runId]/asked-again` with `{ uid, weekId, itemId, version,
+why, wanted, wantedBy }`, where `version` is the piece's version the asker's
+page drew (`FactsOfPiece.version`, as the read marks' route takes one). A
+piece whose version is no longer that one (sent again while the asker read
+it) is refused with 409 and the read marks' own sentence, "{piece} changed
+while you were reading it. Open it again to read the latest.", before
+anything is written: no ask, no mark of read, no email and nothing counted
+against the day's limit. The staff's panel that presses it comes later; this
+is the store, the route, the person's card, the lock and the one reminder.
+
+**What can be asked for**: a written answer, a task or a link box, once it is
+handed in (sent, finished, holding a link) and may be read in full now. Never
+a reflection, a fill-in box or a tick. One piece at a time, one open ask on a
+piece (open while nothing has been handed in after it), at most three asks
+on one piece ("This has been asked for again three times. Talk to {first
+name} instead."), and thirty asks a day per presser (a fixed 24 hours from
+their first ask in it, as the visits' limits are, not a London day), counted
+in `courseNudges` as the notice lane's counters are. The day wanted is from tomorrow to four
+weeks ahead, in London. A course of a combined form answers 409.
+
+**Who may ask** (`mayAskAgain`, `src/lib/courses/askAgain/access.ts`, after the
+one gate on whose work): an admin; the course's lead; a facilitator named on
+the person's group. A facilitator's own work is the lead's and admins' alone;
+nobody asks for their own work; somebody asked to accept their group and not
+yet is the lead's and admins' alone (the gate's own rule). Every refusal
+before the run is read is the same 404.
+
+**Where it is kept**: on the person's week record, `askedAgain`, piece id to
+the list of asks, oldest first (`src/lib/courses/askAgain/model.ts`). Asking
+is reading: the same write sets the team's mark of read at the version asked
+about. A written answer's version asked about is kept on its own row at the
+first change after the ask (the version reason `asked-again`, which the cap
+on earlier versions never drops, by count or by length: at most three asks
+are made on a piece, so this can hold the row over that cap by at most one
+version, far inside a document's size); a task's or a link box's words are
+kept on the ask itself (`copy`). Nothing is written to the site's task
+system.
+
+**What the person sees**: their card first on the week's page and among the
+week's work on the course home, read on the server for them alone
+(`askedAgainCardsFor`, `src/lib/courses/askAgain/own.ts`), built from one
+whitelist of what they may be told (`askForThePerson`): who asked and as what,
+when, why, what is wanted, the day, and the version asked about. Never a read
+mark, a point-out, a rating or the team's note: of the team's marks they learn
+one thing, through `newVersionReadBy`, whether their new version has been read
+and by whom. Who can see it names the person, their group's facilitators, the
+course's lead and the admins; for a facilitator's own work, which only the
+lead and the admins read, the card and the ask's email name the person, the
+lead and the admins alone. Three states: asked; a new version in ("You can change it until
+somebody reads it."); read (on the week's page alone, above the piece, which
+is then drawn read only: no box to type in, no Send or Change my answer, no
+line under a written answer saying the version sent is read until it is sent
+again (once the session has started, the line that its readers see the latest
+words, as under every answer), and
+a task's or a link box's line of who reads it without "You can change it
+later."; its "Your new version" of a written answer is the answer as last
+sent, dated by that send, never words typed since). Once a
+new version handed in after the latest ask has been read, the person's save,
+Send, Finish and link routes refuse a change with 409, and so does the week's
+older Submit when it would send such an answer (nothing of that press is
+written). The lock is decided by the read against the latest hand-in after
+the ask, never against words saved and not sent, so it holds across the
+session's start: words typed after the send and before the read are never
+sent, never read as a change, and stay in the person's own box; from the
+session's start the people who read the person's work read what is written
+on the piece, sent or not, as for every piece. An Undo by the reader whose
+mark is the latest takes the mark off: the lock lifts on every route, the
+card says the new version is waiting to be read again, and the ask and the
+version kept stay.
+
+**The reminder**: once, the day before the day wanted, by the
+`courses-asked-again-reminders` job, which ships switched off (see
+docs/notifications.md). Its records are `courseNudges` of kind
+`ask-again-reminder`, deleted with the person's account; the asks go with
+their week records and with the run's destroy. Before it is switched on:
+its read of the day's records is three equalities, one of them on null
+(`claimedAt == null`, which every record is written with), with no declared
+index, and the emulator
+enforces none; run that query once, read only, against the dev project, to
+prove Firestore serves it without one.
+
+**Not built**: taking an ask back, and anything about the certificate (the
+card leaves a named place for it).
+
+**Known limits**: the team keeps one mark of read a piece, so an Undo by the
+reader who marked it last reopens a piece asked for again even when an earlier
+reader had also read it, and an earlier reader's Undo takes off nothing.
 
 ## Editing a week in place
 

@@ -573,7 +573,7 @@ test(
         }
       });
 
-      await step("the lead tells the people who have started week 3: the count on the button is the emails sent, none with a meeting link and none to the lead", async () => {
+      await step("the lead tells those who have started week 3: the button counts the emails, none with a meeting link or to the lead", async () => {
         activePage = leadPage;
         const dialog = leadPage.getByRole("dialog");
         await dialog.getByRole("radio", { name: WORDS.started(started.length) }).check();
@@ -650,7 +650,7 @@ test(
         assert.equal(await adminPage.getByText(WORDS.heldTitle(gus.first), { exact: true }).count(), 0, "the notice outlived the lead's hold");
       });
 
-      await step("the history lists every save, compares the first with now and restores it as a new save, and the member's tick is still there", async () => {
+      await step("the history lists every save, compares the first with now and restores it as a new save, and the member's tick stays", async () => {
         activePage = leadPage;
         await leadPage.goto(weekUrl, { waitUntil: "domcontentloaded" });
         await leadPage.getByRole("link", { name: WORDS.history, exact: true }).click();
@@ -734,7 +734,7 @@ test(
         assert.equal(await storedLock(), null, "a refused caller took the week");
       });
 
-      await step("the lead rewords a prompt the member answered: her week page shows the earlier wording under her words, and the facilitator's reflections with names show the question when it was written", async () => {
+      await step("the lead rewords a prompt the member answered: the member and the facilitator read the wording it was answered under", async () => {
         activePage = leadPage;
         await leadPage.goto(weekUrl, { waitUntil: "domcontentloaded" });
         await Promise.all([responseTo(leadPage, `${api}/lock`, "POST"), (await changeReady(leadPage, REFLECTION.place, REFLECTION.label)).click()]);
@@ -782,7 +782,7 @@ test(
         assert.ok(said.includes(`${adasWords} ${WORDS.staffEarlier} ${REFLECTION.label}`), `the reflection with names does not say the question when it was written: ${said}`);
       });
 
-      await step("the lead saves week 3's settings: the history names the change, Published says people have started it and offers no unpublish, and How it landed names nobody", async () => {
+      await step("the lead saves week 3's settings: the history names it, Published offers no unpublish, and How it landed names nobody", async () => {
         activePage = leadPage;
         await leadPage.goto(weekUrl, { waitUntil: "domcontentloaded" });
         const title = leadPage.locator(`#week-title-${WEEK_ID}`);

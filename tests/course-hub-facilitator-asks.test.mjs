@@ -1143,3 +1143,30 @@ describe("7. making the case to somebody who did not offer", () => {
     assert.deepEqual(lead.notOffered, []);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 4c. On a combined form's run, a seat given after the group's session met
+// ---------------------------------------------------------------------------
+
+describe("4c. on a combined form's run, a facilitator's seat given after the group's week 1 session met starts at the calendar's week, as before", () => {
+  /** Fri 30 Oct 2026, noon: Group A's week 1 session met last night, and the run's calendar is still in week 1. */
+  const FRIDAY = new Date("2026-10-30T12:00:00Z");
+
+  test("by hand on the Facilitators view", async (t) => {
+    begin(t, { at: FRIDAY });
+    await handOver();
+    const saved = await call("claudia", routes.byHand.POST, { groupId: A }, { body: { uids: ["sofia", "amara"] }, course: true });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual([rowOf("amara").groupId, rowOf("amara").joinedWeekNumber], [A, 1]);
+  });
+
+  test("by a yes to an ask", async (t) => {
+    begin(t, { at: FRIDAY });
+    await handOver();
+    const asked = await testThenAsk("claudia", { uid: "amara", groupId: A, replyBy: { dateKey: "2026-11-02", time: "12:00" } });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    const said = await answer("amara", asked.body.askId, "yes");
+    assert.equal(said.status, 200, JSON.stringify(said.body));
+    assert.deepEqual([rowOf("amara").groupId, rowOf("amara").joinedWeekNumber], [A, 1]);
+  });
+});

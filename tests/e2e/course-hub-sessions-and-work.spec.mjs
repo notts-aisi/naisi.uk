@@ -467,7 +467,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
     });
 
     await step(
-      "the member's next session's ticket offers Can't make it as a request an admin decides, joining online beside what it asks them to confirm, never the instant button, and opening it writes nothing",
+      "the member's ticket offers Can't make it for an admin to decide, never the instant button; opening writes nothing",
       async () => {
         activePage = adaPage;
         await signIn(adaPage, ada);
@@ -501,7 +501,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
     );
 
     await step(
-      "the member answers Can you make this time most weeks? with Most weeks, not all, ticking the next session and a later one, and their registers record them as excused",
+      "the member answers Can you make this time most weeks? with Most weeks, not all, ticking two sessions, which are excused",
       async () => {
         activePage = adaPage;
         // Still on her programme page from the step before.
@@ -566,7 +566,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
     );
 
     await step(
-      "the facilitator's register says who can't make next week's session, leads to this week's session report before it is finished, and the facilitator marks this week's, puts the member down as having joined it online, and finishes it",
+      "the facilitator's register says who can't come next week, and the facilitator finishes this week's with a member online",
       async () => {
         activePage = fernPage;
         await signIn(fernPage, fern);
@@ -691,7 +691,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
     });
 
     await step(
-      "the member can make next week's session after all and unticks it, all an answer takes once given, asks about another week on Can't make it instead, and says they are joining online, one thing at a time, and the group's facilitator is emailed that they are",
+      "the member unticks next week, asks about another week, says they are joining online, and the facilitator is emailed",
       async () => {
         activePage = adaPage;
         const day = dayLabel(nextSession.dateKey);
@@ -794,7 +794,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
     );
 
     await step(
-      "the box at the top of the facilitator's group page asks for a link for the week the member is joining online, the facilitator adds one, and the box and the register say who is joining online",
+      "the facilitator's group page asks for a link for the week a member joins online, one is added, and the register says who",
       async () => {
         activePage = fernPage;
         const day = dayLabel(nextSession.dateKey);
@@ -827,7 +827,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
       },
     );
 
-    await step("the member's ticket carries the week's link for anybody joining online, beside Add to calendar, on the programme page and on Home", async () => {
+    await step("the member's ticket carries the week's link for joining online, beside Add to calendar, on the programme page and Home", async () => {
       activePage = adaPage;
       await adaPage.goto(learnUrl, { waitUntil: "domcontentloaded" });
       const ticket = adaPage.getByRole("region", { name: WORDS.ticket, exact: true });
@@ -849,7 +849,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
     });
 
     await step(
-      "the member writes the week's written answer and sends it with its own Send, and the week stays open, saying when it was sent",
+      "the member writes the week's written answer and sends it with its own Send, and the week stays open, saying when",
       async () => {
         activePage = adaPage;
         await openWeek(adaPage);
@@ -911,7 +911,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
       assert.doesNotMatch(said, /Late|After its deadline|Reopen/, "the reading view calls an answer sent before the session late, or offers a reopen");
     });
 
-    await step("the programme's lead follows the Surveys tab's link to the session reports and reads the facilitator's report, with names", async () => {
+    await step("the programme's lead follows the Surveys tab's link to the session reports and reads the facilitator's, with names", async () => {
       activePage = adminPage;
       // From the programme's head, its Surveys tab: no week of check-ins
       // shows yet, so the Overview's reports are the latest week's with one.
@@ -966,7 +966,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
     });
 
     await step(
-      "once the group's session has started, the member's page says the group met, and what the member adds, changes and sends now says how late",
+      "once the group's session has started, the member's page says the group met, and what the member sends now says how late",
       async () => {
         // The clock moves, as the term's points move it: Group A's week 4 session starts the minute after
         // Ada's last change, so that change was before it, and the fixture waits until it has started.

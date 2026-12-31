@@ -59,6 +59,17 @@
  *  and left out of `normalizeCourseWeekWork` below, so nothing the person is
  *  sent can name them.
  *
+ * PIECES ASKED FOR AGAIN, on a course of a per-course term alone, written by
+ * `/api/courses/runs/[runId]/asked-again`:
+ *  - `askedAgain`: piece id (a written answer's block, a task's, a link
+ *    box's) to the list of asks on it, oldest first: who asked and as what,
+ *    when, why, what they would like to see, the day it is wanted by, the
+ *    version asked about, a task's or a link box's words as handed in, and
+ *    when its one reminder went.
+ *  Read and written only through `src/lib/courses/askAgain/`, and left out of
+ *  `normalizeCourseWeekWork` below: the person's own pages read their asks
+ *  only through `askedAgainCardsFor`, which hands on what they may be told.
+ *
  * WEEKS NO LONGER LOCK (the week stays open): nothing reopens a week now, and
  * `submittedAt` is written only by the old Submit route, kept for a page open
  * since before. The reopen facts already stored stay as they are and change

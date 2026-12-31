@@ -536,6 +536,7 @@ preference at all.
 | `messages` | `POST /api/messages`, a message written in Messages that goes as a programme notice ([messages.md](messages.md)) | admins, a programme's lead and a group's facilitator, each to the tags the picker gives them | the people the writer chose, when every tag is about running a programme and the writer runs everybody it reaches: holding a place on a programme they run, facilitating or leading it, or in a group they facilitate; each at their account's own address (or a university address they verified), the writer too when they are in the tags. Otherwise the message goes by their settings, not as a notice. A notice to one group, or to one programme's people (its everyone, or its people holding a place), also pushes, as the group email and the cohort email's important notice it took over did: each person it reached with an account and each whose every address bounced, never the writer (`pushTargetOf`); nothing else in Messages pushes |
 | `event-invitation` | `POST /api/events/[id]/publish` and `POST /api/events/[id]/invitations` ("Invite the N new since"), for an event for chosen people that is part of a programme (see below) | publishing: admins and `approveEvent` holders; inviting more: those and the event's author and collaborators while they stand | the people holding a place on that programme among the people chosen, at their account's own address (else a university address it verified), whatever their events row says; never the event's author; email only |
 | `intake-applicants` | `POST /api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/send`, an email a decider writes to the people at one stage of their application to a per-course intake (docs/applications.md, "Email by stage"), through `pressStageSend` in `src/lib/applications/intakes/stageEmail/press.ts` | admins and that intake's lead, view-as refused first | the people in one of five groups (started and not sent, sent and in review, on hold, accepted with no reply yet, everyone who sent one), worked out again inside the send, at the address on their application; never the sender, never an account that has gone; the marker says only that they have an application with us, so nothing says where it stands, and the group on hold is not told it is. The caps are three an hour per sender and group, ten a day per group and 300 people at most, refused whole; each person once, by a claim on the stage email's record; email only: no push leg |
+| `course-asked-again-reminder` | the one reminder of a piece of somebody's work asked for again, the day before the day wanted, from 9am until 6pm in London: the `courses-asked-again-reminders` job, which ships switched off | the job | the one person asked, at their account's address, while the ask is still the latest on the piece, nothing has been handed in after it, their seat is live and told and the run takes work; once per ask, claimed on its record in `courseNudges`; none for an ask wanted by the day after it was made; email only: no push leg. Its marker says they are on this course |
 
 **The survey after an event that its event set up** goes through the same
 presses as an admin's (`sendSurveyAfter` in `src/lib/surveys/events/sending.ts`),
@@ -578,6 +579,27 @@ in its "Week N is open" ("Your session starts with a 10-minute explainer on
 ..."), read when the email is built, so it rides that notice and sends
 nothing of its own: a group whose email has already gone is told on its
 session tickets alone (docs/courses-ops.md, "Explainers").
+
+**A piece asked for again** sends two emails, of two classes. The ask itself
+(kind `course-asked-again` in the send log) is transactional: it is about the
+person's own work and owed to them by the press "Ask for a new version", so
+no row is consulted and it carries no marker, as the feedback email does. It
+goes to the one person asked, at their account's address, after the ask is
+written, once a press: a press refused (the piece changed since the asker's
+page drew it, an ask already open, three asks made, the day's limit) writes
+and sends nothing, and two presses at once send one email. A failed send
+never fails the ask. The one reminder the day before
+the day wanted is a notice on the `course-asked-again-reminder` surface, sent
+by the `courses-asked-again-reminders` job between 9am and 6pm in London: part
+of running the programme, as the reminders before a session are, so the
+settings don't stop it, its line says "you are on this course", and nothing is
+pushed. It reads the day's records not yet claimed, a page a tick, so a busy
+day is finished by the ticks after it. The job ships switched off (`enabledByDefault: false`), and the
+person's card says "We’ll remind you once, the day before." only while a
+scheduled run lists the job (`jobRunsNow` in
+`src/lib/applications/decisionDay/armed.ts`) and a reminder is still to come.
+Words: `src/lib/courses/askAgain/words.ts`; see docs/courses-ops.md, "Asking
+for a piece again".
 
 **An event for chosen people's invitation** (src/lib/events/invitations.ts)
 decides its class person by person, through the picker's one resolver with

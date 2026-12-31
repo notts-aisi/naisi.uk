@@ -3,9 +3,10 @@ import StarterKit from "@tiptap/starter-kit";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import type { Node as DocNode } from "@tiptap/pm/model";
+import type { Mark, Node as DocNode } from "@tiptap/pm/model";
+import { slotNamed, slotPieces, type StartHereSlot } from "@/lib/courses/guide/slots";
 import { safeLinkUrl } from "@/lib/courses/weekBlocks/prose";
-import { measurePage, pageRefusedBy, startHereFromEditor, type PageMeasure, type PageRefusal } from "@/lib/courses/weekEditor/coursePageDoc";
+import { SLOT_NODE, measurePage, pageRefusedBy, startHereFromEditor, type PageMeasure, type PageRefusal } from "@/lib/courses/weekEditor/coursePageDoc";
 import type { EditorNode } from "@/lib/courses/weekEditor/proseDoc";
 import { LIMIT_EVENT, LINK_KEY_EVENT, TOOLBAR_KEY_EVENT, VALUE_META } from "./proseSchema";
 
@@ -35,12 +36,99 @@ import { LIMIT_EVENT, LINK_KEY_EVENT, TOOLBAR_KEY_EVENT, VALUE_META } from "./pr
  * for staff is drawn beside the words and is never part of them
  * (`reflectionsMark`).
  *
+ * A DATE FROM THE COURSE is a node of its own (`SLOT_NODE`, its slot's name
+ * as written): one piece the cursor steps over and Backspace takes away
+ * whole, drawn as a chip of what a participant reads now (`chips`, handed in
+ * by the page) and written to a copy as its name in braces, never the date
+ * (`renderHTML`, `renderText`). Its name in braces typed by hand, or pasted,
+ * becomes one in the same change (`typedSlotsPlugin`); a block of code keeps
+ * its words as written.
+ *
  * The editor's document leaves only through the course page's converter
  * (`startHereOut`, `startHereFromEditor`); never as HTML.
  */
 
-/** Classes the member's Start here draws words with, so typed words read as they will. */
-export type PageClasses = { list: string; link: string; code: string; heading: string; staffLine: string };
+/** Classes the member's Start here draws words with, so typed words read as they will; `slot` draws a date's chip. */
+export type PageClasses = { list: string; link: string; code: string; heading: string; staffLine: string; slot?: string };
+
+/** What each date's chip says now ("First day: Wed 7 May"), by slot. */
+export type SlotChips = Partial<Record<StartHereSlot, string>>;
+
+/** A slot's name in braces, as written in the node. */
+function slotWritten(node: DocNode): string {
+  return `{${typeof node.attrs.name === "string" ? node.attrs.name : ""}}`;
+}
+
+/** A date from the course in the words: one piece, drawn as its chip, copied as its name in braces. */
+function dateSlotNode(chips: SlotChips, className: string) {
+  return Node.create({
+    name: SLOT_NODE,
+    group: "inline",
+    inline: true,
+    atom: true,
+    selectable: true,
+    draggable: false,
+    addAttributes() {
+      return {
+        name: {
+          default: "",
+          parseHTML: (element: HTMLElement) => element.getAttribute("data-date-slot") ?? "",
+          renderHTML: (attributes: Record<string, unknown>) => ({ "data-date-slot": attributes.name }),
+        },
+      };
+    },
+    parseHTML() {
+      return [{ tag: "span[data-date-slot]" }];
+    },
+    renderHTML({ node, HTMLAttributes }) {
+      return ["span", HTMLAttributes, slotWritten(node)];
+    },
+    renderText({ node }) {
+      return slotWritten(node);
+    },
+    addNodeView() {
+      return ({ node }) => {
+        const dom = document.createElement("span");
+        dom.className = className;
+        dom.contentEditable = "false";
+        dom.setAttribute("data-date-slot", String(node.attrs.name));
+        const slot = slotNamed(String(node.attrs.name));
+        dom.textContent = (slot && chips[slot]) || slotWritten(node);
+        return { dom };
+      };
+    },
+  });
+}
+
+/**
+ * The plugin that makes a slot's name in braces, typed or pasted as words, a
+ * date's node in the same change, with the words' marks. Never in code.
+ */
+export function typedSlotsPlugin(): Plugin {
+  return new Plugin({
+    key: new PluginKey("coursePageTypedSlots"),
+    appendTransaction(transactions, _before, state) {
+      if (!transactions.some((tr) => tr.docChanged)) return null;
+      const type = state.schema.nodes[SLOT_NODE];
+      if (!type) return null;
+      const found: Array<{ from: number; to: number; name: string; marks: readonly Mark[] }> = [];
+      state.doc.descendants((node, pos) => {
+        if (node.type.spec.code) return false;
+        if (!node.isText) return true;
+        let at = pos;
+        for (const piece of slotPieces(node.text ?? "")) {
+          if ("slot" in piece) found.push({ from: at, to: at + piece.written.length, name: piece.written.slice(1, -1), marks: node.marks });
+          at += "slot" in piece ? piece.written.length : piece.text.length;
+        }
+        return false;
+      });
+      if (found.length === 0) return null;
+      const tr = state.tr;
+      for (const slot of found.reverse()) tr.replaceWith(slot.from, slot.to, type.create({ name: slot.name }, null, slot.marks));
+      return tr;
+    },
+  });
+}
 
 /** A list item of one line: what a week's list holds. Enter makes the next item; Shift-Tab takes it out of the list. */
 const OneLineListItem = Node.create({
@@ -159,8 +247,8 @@ function reflectionsMark(words: string, className: string): Plugin {
   });
 }
 
-/** Every extension of a course page's one text editor. */
-export function pageExtensions(classes: PageClasses, reflectionsWords: string): AnyExtension[] {
+/** Every extension of a course page's one text editor; `chips`, what each date from the course reads as now. */
+export function pageExtensions(classes: PageClasses, reflectionsWords: string, chips: SlotChips = {}): AnyExtension[] {
   return [
     StarterKit.configure({
       blockquote: false,
@@ -185,6 +273,7 @@ export function pageExtensions(classes: PageClasses, reflectionsWords: string): 
       },
     }),
     OneLineListItem,
+    dateSlotNode(chips, classes.slot ?? ""),
     Table.configure({ resizable: false, renderWrapper: true, allowTableNodeSelection: false }),
     TableRow,
     TableHeader.extend({ content: "paragraph" }),
@@ -213,6 +302,7 @@ export function pageExtensions(classes: PageClasses, reflectionsWords: string): 
           }),
           reflectionsMark(reflectionsWords, classes.staffLine),
           plainHeadingsPlugin(),
+          typedSlotsPlugin(),
         ];
       },
     }),

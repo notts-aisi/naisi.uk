@@ -1,5 +1,5 @@
 import { WEEK_BLOCK_LIMITS as L } from "../weekBlocks/limits";
-import { sectionKind } from "../weekBlocks/markdownRead";
+import { isPartHeading, sectionKind } from "../weekBlocks/markdownRead";
 import { proseToMarkdown, runsToMarkdown } from "../weekBlocks/markdownWrite";
 import type { IdPrefix, WeekBlock } from "../weekBlocks/model";
 import { readPastedWeek } from "../weekBlocks/paste";
@@ -35,7 +35,8 @@ import { PASTE_WORDS } from "./words/paste";
  * own outline, not by their number alone (`outlineOf`, the one place this is
  * worked out). A heading whose words the reader takes as one of a week's own
  * parts (Before the session, In the session, Why this week and the others its
- * `sectionKind` names) is never the week's title. Otherwise a heading is the
+ * `sectionKind` names), or as a part by its own pattern for one ("Part 1: …",
+ * `isPartHeading`), is never the week's title. Otherwise a heading is the
  * week's TITLE only when it is the document's first heading, a Title or a
  * Heading 1, and the only heading at the
  * document's top level with a deeper heading under it (before the next top
@@ -120,7 +121,7 @@ export type Outline = {
  * A document's outline from its headings' levels, in the order they come:
  * which heading, if any, is the week's title, and each level's depth. `named`
  * says, for each heading in the same order, whether the reader takes its
- * words as one of a week's own parts (none, when not given). See the module's
+ * words as one of a week's own parts or as a part (none, when not given). See the module's
  * comment for the rule; this is the one place it is worked out.
  */
 export function outlineOf(levels: readonly number[], named: readonly boolean[] = []): Outline {
@@ -147,10 +148,11 @@ function outlineHeadings(pieces: readonly PastedPiece[]): { heading: string; lev
 /** The outline of a paste's pieces: only a heading in the document's outline counts (never Word's Subtitle). */
 function outlineOfPieces(pieces: readonly PastedPiece[]): Outline {
   const headings = outlineHeadings(pieces);
-  // A heading's role by its words, asked of the reader itself: one of a week's own parts is never the title.
+  // A heading's role by its words, asked of the reader itself: one of a week's own parts, or a part by the reader's
+  // own pattern for one ("Part 1: …"), is never the title.
   return outlineOf(
     headings.map((h) => h.level),
-    headings.map((h) => sectionKind(h.heading) !== "section"),
+    headings.map((h) => sectionKind(h.heading) !== "section" || isPartHeading(h.heading)),
   );
 }
 

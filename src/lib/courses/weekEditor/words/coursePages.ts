@@ -24,8 +24,8 @@ export const COURSE_PAGES_WORDS = {
   glossary: "Glossary",
   /** "Changed Thu 7 Jan by Robin Vale": when and by whom a page was last saved here. */
   changed: (day: string, name: string) => `Changed ${day} by ${name}`,
-  /** Who saved a page, when the account is gone or holds no name: in a sentence, as the stale Save's refusal says it. */
-  somebody: "somebody",
+  /** Who saved a page, when the account is gone or holds no name: the names rule's own word for one. */
+  accountGone: "NAISI member",
   /** A page stored before it was saved here (a load from Markdown): nothing says who or when. */
   written: "Written",
   /** A page with nothing stored yet. */
@@ -33,8 +33,6 @@ export const COURSE_PAGES_WORDS = {
   edit: "Edit",
   /** The way in, told apart from its neighbours. */
   editLabel: (page: string) => `Edit ${page}`,
-  /** The Glossary's row for the lead, until it is typed here too. */
-  glossaryByAdmin: "An admin loads the Glossary for now.",
   /** An admin's older loaders, folded under the card. */
   loadFromMarkdown: "Load from Markdown",
 } as const;

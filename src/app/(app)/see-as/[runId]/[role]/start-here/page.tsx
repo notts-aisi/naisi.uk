@@ -4,7 +4,8 @@ import SeeAsBar from "@/features/courses/seeItAs/SeeAsBar";
 import { openSeeAsPage } from "@/features/courses/seeItAs/open";
 import styles from "@/features/courses/seeItAs/seeAs.module.css";
 import { guideEyebrow, onThisSiteWords } from "@/lib/courses/guide/words";
-import { loadRunGuide } from "@/lib/courses/guide/load";
+import { loadRunGuide, startHereFactsFor } from "@/lib/courses/guide/load";
+import { fillStartHere } from "@/lib/courses/guide/slots";
 import { placeOfNobody, seeAsAccess, seeAsDoor } from "@/lib/courses/seeItAs/reader";
 import { seeAsPath } from "@/lib/courses/seeItAs/roles";
 import { cannotOpenWords } from "@/lib/courses/seeItAs/words";
@@ -17,7 +18,9 @@ import { cannotOpenWords } from "@/lib/courses/seeItAs/words";
  * reflections as the member's own Start here names them
  * (`onThisSiteWords`): a participant's group's facilitators and the lead, a
  * facilitator's own read by the lead and admins, and before a group, the
- * line's general form.
+ * line's general form. A date its words name is filled from the run's own
+ * dates and the course's day-before time as the member's page fills it
+ * (`fillStartHere`).
  */
 
 export const dynamic = "force-dynamic";
@@ -47,6 +50,7 @@ export default async function SeeAsStartHerePage({
     role === "participant" || role === "co-facilitator" ? facilitatorFirstNamesOf(db, group) : Promise.resolve([]),
   ]);
   const programmeName = seeAs.programme?.shortName || seeAs.run.courseTitle || "Your programme";
+  const startHere = guide.startHere ? fillStartHere(guide.startHere, await startHereFactsFor(db, seeAs.run, guide.startHere, seeAs.courseDoc)) : null;
   return (
     <>
       <SeeAsBar {...open.bar} />
@@ -54,7 +58,7 @@ export default async function SeeAsStartHerePage({
         backHref={seeAsPath(seeAs.run.id, role, { kind: "week", weekNumber: 1 }, group?.id ?? null)}
         programmeName={programmeName}
         eyebrow={guideEyebrow(seeAs.programme?.kind ?? null, programmeName)}
-        doc={guide.startHere}
+        doc={startHere}
         onThisSite={onThisSiteWords({ facilitatorFirstNames, leadFirstName: seeAs.leadFirstName, asFacilitator: role === "facilitator" })}
         glossaryHref={guide.glossary ? seeAsPath(seeAs.run.id, role, { kind: "glossary" }, group?.id ?? null) : null}
       />

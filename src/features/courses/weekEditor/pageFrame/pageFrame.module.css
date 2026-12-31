@@ -5,6 +5,10 @@
  */
 
 .frame {
+  /* The top bar's where you are (the crest, the course and term, "Course pages · <page>") keeps this much before
+     the tools give way: a line beside See it as moves the tools to a row of their own, never squeezes the page's
+     name out. */
+  --top-where-least: 15rem;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;

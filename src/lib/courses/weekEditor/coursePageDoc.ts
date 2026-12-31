@@ -1,5 +1,6 @@
 import { GUIDE_LIMITS as G } from "../guide/limits";
 import type { GuideSection } from "../guide/model";
+import { slotPieces } from "../guide/slots";
 import { proseChars, sanitizeProse, type Prose } from "../weekBlocks/prose";
 import { capsFor, measureProse, proseFromEditor, proseToEditor, type EditorNode } from "./proseDoc";
 
@@ -25,6 +26,14 @@ import { capsFor, measureProse, proseFromEditor, proseToEditor, type EditorNode 
  * with no words yet is kept as a section with no heading, so the check at
  * Save says so rather than its words going quietly.
  *
+ * A DATE FROM THE COURSE (`../guide/slots.ts`): a slot in the stored words
+ * (`{first day}`, in a heading, the opening or a section's words, never in
+ * code) goes into the editor's document as a node of its own
+ * (`SLOT_NODE`, its name and the words' marks), which the editor draws as a
+ * chip of what a participant reads now; out of the editor it is the slot's
+ * name in braces again, as words, so what a Save sends holds the name and
+ * never the date the chip shows.
+ *
  * NEVER MARKUP: both sides are data. Pure, with no import of the editor or the
  * browser; tested alone. The limits a course page holds to while it is typed
  * are `measurePage` and `PAGE_CAPS` below; the check at Save is the guide
@@ -40,15 +49,50 @@ export type HeadingLevel = 2 | 3;
 /** No cut: the limits stop the words growing past them while they are typed, and the check at Save says so. */
 const NO_CUT = Number.MAX_SAFE_INTEGER;
 
-/** Some words as the editor's nodes: none for no words (the week converter's empty paragraph is for a field alone). */
-function nodesOf(prose: Prose): EditorNode[] {
-  return prose.length === 0 ? [] : (proseToEditor(prose).content ?? []);
+/** The editor's node for a date from the course: its slot's name, and the marks of the words it stands in. */
+export const SLOT_NODE = "dateSlot";
+
+/** A slot as the editor's node: its name as written between the braces ("first day", or "First Day" as typed), so it reads back exactly. */
+export function slotNode(name: string, marks?: EditorNode["marks"]): EditorNode {
+  return { type: SLOT_NODE, attrs: { name }, ...(marks && marks.length > 0 ? { marks } : {}) };
 }
 
-/** A section's heading as the editor's node: its words as one text, no marks. */
+/** A text node cut at each slot it names: the words between, and each slot as its node, with the text's marks. */
+function textWithSlots(node: EditorNode): EditorNode[] {
+  const pieces = slotPieces(node.text ?? "");
+  if (!pieces.some((piece) => "slot" in piece)) return [node];
+  return pieces.map((piece) => ("slot" in piece ? slotNode(piece.written.slice(1, -1), node.marks) : { ...node, text: piece.text }));
+}
+
+/** Some nodes with every slot in their words made its node; code is words as written. */
+function withSlots(nodes: readonly EditorNode[]): EditorNode[] {
+  return nodes.flatMap((node) => {
+    if (node.type === "text") return textWithSlots(node);
+    if (node.type === "codeBlock" || !node.content) return [node];
+    return [{ ...node, content: withSlots(node.content) }];
+  });
+}
+
+/** Some nodes with every slot's node made its name in braces again, as words with its marks. */
+function slotsAsWords(nodes: readonly EditorNode[]): EditorNode[] {
+  return nodes.map((node) => {
+    if (node.type === SLOT_NODE) {
+      const name = typeof node.attrs?.name === "string" ? node.attrs.name : "";
+      return { type: "text", text: `{${name}}`, ...(node.marks && node.marks.length > 0 ? { marks: node.marks } : {}) };
+    }
+    return node.content ? { ...node, content: slotsAsWords(node.content) } : node;
+  });
+}
+
+/** Some words as the editor's nodes: none for no words (the week converter's empty paragraph is for a field alone). */
+function nodesOf(prose: Prose): EditorNode[] {
+  return prose.length === 0 ? [] : withSlots(proseToEditor(prose).content ?? []);
+}
+
+/** A section's heading as the editor's node: its words as one text, no marks, each slot its node. */
 function headingNode(section: GuideSection): EditorNode {
   const attrs = { level: section.level === 3 ? 3 : 2 };
-  return section.heading ? { type: "heading", attrs, content: [{ type: "text", text: section.heading }] } : { type: "heading", attrs };
+  return section.heading ? { type: "heading", attrs, content: withSlots([{ type: "text", text: section.heading }]) } : { type: "heading", attrs };
 }
 
 /** Start here's opening and sections as the editor's document. Nothing written is one empty paragraph. */
@@ -73,7 +117,7 @@ function headingWords(node: EditorNode): string {
 export function startHereFromEditor(doc: EditorNode): StartHerePage {
   const lead: EditorNode[] = [];
   const sections: Array<{ heading: string; level: HeadingLevel; nodes: EditorNode[] }> = [];
-  for (const node of doc.content ?? []) {
+  for (const node of slotsAsWords(doc.content ?? [])) {
     if (node.type === "heading") {
       sections.push({ heading: headingWords(node), level: node.attrs?.level === 3 ? 3 : 2, nodes: [] });
       continue;

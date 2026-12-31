@@ -15,6 +15,8 @@ import { answerPiece, isWordCountedAnswer, readWrittenAnswerAsAsked } from "@/li
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
+import { ownAskIn } from "@/lib/courses/askAgain/lock";
+import { READ_SINCE_LOCKED } from "@/lib/courses/askAgain/words";
 
 /**
  * THE WEEK'S OLD SUBMIT, kept for a page opened before the week stayed open:
@@ -42,6 +44,12 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * has risen since. On any other course every answer is held, as always. It
  * CLOSES NOTHING: the week takes work until the programme closes, which alone
  * refuses it.
+ *
+ * An answer asked for again whose new version has been read since is not
+ * sent again by this Submit, as by the answer's own Send (`ownAskIn`, asked
+ * of each answer it is about to send): the press is refused with the same
+ * 409 and nothing of it is written. A course of a combined form never holds
+ * an ask, so nothing there is refused for it.
  *
  * It still stamps the week (`courseWeekWork`: `submittedAt` when, the first
  * time once, how many times) and logs the submit, so `submittedAt` keeps the
@@ -163,6 +171,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
         }
         if (written.words > 0 && unsent) toSend.push({ index, first: !written.firstSentAt });
       });
+      // Asked for again: a new version once read is not sent again, here as by the answer's own Send. Asked of
+      // each answer this Submit is about to send, before anything is written.
+      for (const { index } of toSend) {
+        const own = await ownAskIn(tx, db, { runId, uid: actor.uid, weekId, piece: { id: answerIds[index], kind: "answer" }, dueAt: standing.due.at, viewer: actor, now });
+        if (own.locked) throw new SubmitRefusal(READ_SINCE_LOCKED, 409);
+      }
 
       const at = FieldValue.serverTimestamp();
       tx.set(

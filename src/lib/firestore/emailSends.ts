@@ -96,6 +96,10 @@ export type EmailSendKind =
   // admissions mail. Its `referenceId` is the RUN id; its test goes as
   // `course-test`.
   | "course-feedback"
+  // A piece of somebody's work asked for again: one email to that person
+  // alone, by the press (`src/lib/courses/askAgain/email.ts`). Its
+  // `referenceId` is the RUN id.
+  | "course-asked-again"
   // A programme's certificates: one email a person, with a
   // button to each certificate they are sent, from the lead's or an admin's
   // press. Its own kind so "did everybody who finished get their
@@ -273,6 +277,9 @@ export type EmailSendSurface =
   // The name says nothing about the stage, on purpose: the people on hold are
   // not told they are.
   | "intake-applicants"
+  // The one reminder of a piece of somebody's work asked for again, the day
+  // before the day wanted, to that person alone (`courses-asked-again-reminders`).
+  | "course-asked-again-reminder"
   // A message written in Messages (docs/messages.md) that goes as a programme
   // notice: an admin, a programme's lead or a group's facilitator writing to
   // people they run a programme for, about running it.

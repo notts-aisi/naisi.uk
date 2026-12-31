@@ -126,6 +126,7 @@ const HELD_BACK = {
   intakeSetUpNamesCleared: "how many intakes' setting up named the person as the one who said a step was right or started it from another term: what the committee did, not what the person gave",
   intakeStageEmailNamesCleared: "how many emails a decider wrote to the people at a stage of an intake named the person, as one it was sent to or as its sender: a fact about what the committee wrote to applicants",
   coursePointOutsCleared: "how many other people's weeks the person had pointed out to the team (a standout, or needing a hand): what staff said about those people",
+  courseAskAgainRemindersDeleted: "how many reminders of pieces the team asked the person for again were still to come: what staff asked of them, which their course's pages tell them",
 };
 
 /** The keys of `export type AccountDeletionSummary = { ... };`, read from the source. */

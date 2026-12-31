@@ -65,7 +65,12 @@ import own from "./writtenAnswer.module.css";
  * people who read their work still see the version they sent until they send
  * it again; once the session has started, the latest words. Nothing closes at
  * the session or at a send; once the programme has closed the box is read
- * only (`canWrite` false).
+ * only (`canWrite` false). An answer asked for again whose new version has
+ * been read since is read only too, for good (`readSince`): under it, before
+ * the session, no line says the version sent is read until it is sent again,
+ * since it is never sent again; once the session has started, the line that
+ * the people who read their work see the latest words is drawn, as for every
+ * answer.
  *
  * ITS WORDS, by the course's rule (`wordRule`, `weekBlocks/wordRule.ts`). On
  * an intake's course the card says the range itself under the question ("200
@@ -138,6 +143,12 @@ type Props = {
   ownBox: boolean;
   /** Their place is active (or they facilitate a live group) and the programme has not closed: the box takes writing. */
   canWrite: boolean;
+  /**
+   * Asked for again, and its new version read since: drawn read only for good, so nothing under it says it
+   * can be sent again (absent, no). Once the session has started, the line that its readers see the latest
+   * words is still drawn: true of it as of every answer.
+   */
+  readSince?: boolean;
   /** Who reads it and gives feedback: their group's facilitators, or the lead and admins for a facilitator's own. */
   readers: Readers;
   /** The programme's lead's first name, for who else reads it. */
@@ -261,6 +272,7 @@ function AnswerForm({
   weekNumber,
   row,
   canWrite,
+  readSince = false,
   readers,
   leadName,
   feedback,
@@ -479,7 +491,8 @@ function AnswerForm({
       )}
 
       {timeLine}
-      {changedSinceSent && <p className={own.line}>{changedSinceSentWords(sessionStarted)}</p>}
+      {/* Under a piece read since it was asked for again, only the line once the session has started is true: it is never sent again. */}
+      {changedSinceSent && (!readSince || sessionStarted) && <p className={own.line}>{changedSinceSentWords(sessionStarted)}</p>}
       {!sent && canWrite && (
         <p className={own.line}>
           {dueLineWords(block.due, dueDay, { todayKey, dayBeforeTime, first })} {readersFeedbackWords(readers)}

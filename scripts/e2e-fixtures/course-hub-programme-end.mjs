@@ -47,10 +47,10 @@ import { countTerms, seedTerms, teardownTerms } from "./worlds/course-hub-term.m
 export const PROGRAMME_END_STEPS = [
   "the admin approves everybody who signs in or is sent a certificate on this journey",
   "in the last week, the admin names the run and appoints its group's facilitator",
-  "the admin makes the survey at the end from its template, tests it on themselves and emails it to the person holding a place",
+  "the admin makes the end survey from its template, tests it on themselves and emails it to the person holding a place",
   "on the day of the last session, Home says tonight is the last session and shows the survey at the end",
-  "after the last session, the admin names the run, sets the rule for who finished on Settings and appoints Group A's facilitator",
-  "the Overview lists who finished by the rule, the one who left apart, and a switch the lead turns keeps the counts and the list agreeing",
+  "after the last session, the admin names the run, sets the finishing rule on Settings and appoints Group A's facilitator",
+  "the Overview lists who finished by the rule, the leaver apart, and the lead's switch keeps counts and list agreeing",
   "Send a test to me emails the lead the first certificate's email, marked as a test, and unlocks the send",
   "the send emails each person who finished and the group's facilitator once, as the button's counts said",
   "a person who finished reads that they finished, their certificate and what they keep on their programme page",

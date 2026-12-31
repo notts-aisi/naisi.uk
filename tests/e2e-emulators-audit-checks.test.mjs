@@ -77,28 +77,28 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "reviewer:a reviewer's queue lists every sent application by name, with no address",
     "reviewer:a reviewer reads an application, scores it, notes it, leans, flags it and submits",
     "reviewer:the queue shows it submitted, and another reviewer sees none of those scores, leans or flags",
-    "lead:four decisions are added to Ready to send: accept, the waiting list with a line from the lead, another course and not this time",
+    "lead:four decisions go to Ready to send: accept, the waiting list with the lead's line, another course and not this time",
     "lead:one person is put on hold with a reason",
     "negative:a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",
     "negative:an Autumn application still opens and draws what its record holds",
-    "approvals:one admin approves several waiting accounts one after another, reloading between them, and each card leaves the queue and each stored account is a member, approved by that admin just now",
-    "approvals:an approval made while a second admin session has the queue open leaves no card for that account on the second session after its own refresh, and leaves the other waiting account there",
+    "approvals:one admin approves several waiting accounts in turn, reloading between: each leaves the queue, a member approved by them",
+    "approvals:an approval made while a second admin has the queue open leaves no card there after its refresh; the other account stays",
     "smoke:a seeded member signs in through the login form and reaches the member area",
     // The week editor's steps belong to the course editor, which no audit of the apply, review and decide journey covers.
     "editor:the intake's lead opens week 1 from Edit on the intake's Weeks tab, and the editor draws it on a page of its own",
-    "editor:a section's title typed in place is not stored until Save, and after Save the saved line reads Saved at and the week holds the new title",
+    "editor:a section's title typed in place is not stored until Save, then Saved at shows and the week holds the title",
     "editor:after a reload the section's title is the one saved",
     "editor:with a title typed and not saved, the browser's Back asks first, and staying keeps the title typed",
     // The week page's list of sections, seen as a participant in a real browser at two widths: a check on the
     // stylesheet's two forms of a row, which no audit of that journey covers either.
-    "editor:seen as a participant, the week's list of sections draws one form of each row for the width (the state first in its line beside the sections, a chip above them) and a screen reader is given each row's line once",
+    "editor:seen as a participant, the week's list of sections draws one form of each row for the width, read once aloud",
     // The week editor's own steps again, back on its page.
-    "editor:in the panel, This week sets a section's due, a reading's minutes change and its note is typed through the words slot, and a reflection takes a second question typed in place; after Save the week holds all four, and after a reload the note is drawn again",
-    "editor:words typed in a section's opening words are made bold and linked from the text toolbar, saved, and stored as a week's own words with their marks",
-    "editor:a section added from the rail and titled, moved up among the sections with its menu, and a reading taken out with its block's menu, are stored by Save in that order, with section 1's title typed before them",
-    "editor:in the panel, a task's Fewest words and a written answer's Most words are set and saved, and the week seen as a participant says each range",
-    "editor:with a title typed and not saved, See it as draws the week as typed for a participant, Back to editing keeps the typing, and nothing is saved",
-    "editor:a Google Doc's words pasted into a text make each of its headings a text of its own and say under the words what was kept and left out; Ctrl or Cmd+Z straight after takes the whole paste back with nothing stored and a redo brings none of it back, the line's Undo does the same, and a last paste is stored by Save as a week's own words",
+    "editor:in the panel, a section's due, a reading's minutes and note, and a second question are saved, and the note reloads",
+    "editor:words in a section's opening words are made bold and linked from the toolbar, saved, and stored with their marks",
+    "editor:a section added from the rail, titled and moved up, and a reading taken out, are stored by Save in that order",
+    "editor:in the panel, a task's Fewest words and a written answer's Most words are saved, and a participant reads each range",
+    "editor:with a title typed and not saved, See it as draws the week as typed, Back to editing keeps it, and nothing is saved",
+    "editor:a Google Doc pasted into a text splits at its headings and says what it kept; undo takes it back, and a last paste saves",
     "editor:readings dragged by the keyboard and the mouse land where the line shows and are saved, and one is copied to week 2",
     "editor:the Weeks tab says week 1's sections, its minutes so far and what it lacks, and its Edit opens the editor",
     "editor:outcomes with two lines put in order and Go further with a piece and its link are saved and seen as a participant",
@@ -106,14 +106,16 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "editor:Start here opened from the Weeks tab takes a heading typed in place, is saved, and See it as shows the new section",
     "editor:a Google Doc brought in from the week's menu shows what it made, is added, undone, added again and stored by Save",
     "editor:the lead fills the empty week 2 from an earlier term with Start from another term, ids kept, and opens it in the editor",
-    "editor:In the session switched to people working in pairs is saved, and the group's pairs page then asks for pairs for that week",
-    "editor:Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
+    "editor:In the session switched to people working in pairs is saved, and the group's pairs page asks for pairs for that week",
+    // A date from the course in Start here and a term typed into the Glossary, on pages of their own: the course editor's again.
+    "editor:Start here takes First day from Date from the course, stored as its name and read as a date; the Glossary takes a term",
+    "editor:Mark as ready is off while the week lacks minutes, then marks the week ready through its route, which publishes it",
     // Adding a facilitator by hand belongs to the course's facilitators, which no audit of the apply, review and decide
     // journey covers.
-    "lead:a facilitator the lead adds by hand, emailing nobody, is listed with no group as needing availability and refused a new group",
+    "lead:the lead adds a facilitator by hand, emailing nobody: listed with no group as needing availability, refused a new group",
     // Applying to facilitate the course belongs to the course's facilitators too, which no audit of the apply, review
     // and decide journey covers.
-    "lead:an approved member on nothing applies to facilitate: answers, confirms their week, sends, reloads, sees it sent, no email",
+    "lead:a member on nothing applies to facilitate: answers, confirms their week, sends, reloads, sees it sent, no email",
     // The week editor's top bar measured in a real browser at one width: the course editor's own, which no audit covers.
     "editor:at 1,050 px the top bar keeps Save in the window and See it as clear of the menu, and the rail and panel sit under it",
   ]);

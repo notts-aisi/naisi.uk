@@ -57,12 +57,12 @@ export const EDIT_A_WEEK_STEPS = [
   "the lead opens live week 3, fixes a reading's title in its side panel and saves it for every group, telling nobody",
   "the member who ticked the reading still sees it ticked, under its new title",
   "the lead gives the same reading a new address, and the tell dialog's test emails the lead alone",
-  "the lead tells the people who have started week 3: the count on the button is the emails sent, none with a meeting link and none to the lead",
+  "the lead tells those who have started week 3: the button counts the emails, none with a meeting link or to the lead",
   "a second admin opens week 3 while the lead has a panel open: the notice names the lead and every editing control is off",
-  "the history lists every save, compares the first with now and restores it as a new save, and the member's tick is still there",
+  "the history lists every save, compares the first with now and restores it as a new save, and the member's tick stays",
   "a facilitator and a member are refused the week's page, its history and its routes",
-  "the lead rewords a prompt the member answered: her week page shows the earlier wording under her words, and the facilitator's reflections with names show the question when it was written",
-  "the lead saves week 3's settings: the history names the change, Published says people have started it and offers no unpublish, and How it landed names nobody",
+  "the lead rewords a prompt the member answered: the member and the facilitator read the wording it was answered under",
+  "the lead saves week 3's settings: the history names it, Published offers no unpublish, and How it landed names nobody",
 ];
 
 /**

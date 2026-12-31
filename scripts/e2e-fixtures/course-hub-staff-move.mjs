@@ -31,10 +31,10 @@ import { accountsOf, countTerm, seedTerm, teardownTerm } from "./worlds/course-h
 export const STAFF_MOVE_STEPS = [
   "the admin names the running course run on the programme's Settings tab and hands its people over",
   "the People tab's More menu leads to a person's page for moving them to another group for good",
-  "the page states the week the move is from, what will happen and the email to the person, and the button counts the emails",
+  "the page states the week the move is from, what will happen and the email to the person, and the button counts emails",
   "the press moves them, and the page says so",
   "the person's email reaches their mailbox with the approved words, from the week stated",
-  "the new group's page lists them for a week before the move as joining from that week, and never as one of that week's people",
+  "the new group's page lists them the week before the move as joining from that week, never as one of that week's",
 ];
 
 /** NOTHING ON THIS JOURNEY IS reCAPTCHA-GATED. */

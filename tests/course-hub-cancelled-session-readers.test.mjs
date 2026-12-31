@@ -190,6 +190,17 @@ const READERS = {
       "that have started and were not called off through Change a session are read for a register that says it did " +
       "not happen; the week rule reads a called-off session as no meeting by its own flag, and a not-held one the same way",
   },
+  "lib/courses/toldWeek.ts": {
+    kind: "asks",
+    proof: [
+      "resolveSessions(run, group).filter((session) => !session.cancelled && session.weekNumber < week)",
+      "return register.held && (cameBy(mark) || mark === \"excused\");",
+    ],
+    why:
+      "whether a register of the group before a raised first week marks somebody as having come or been excused, which " +
+      "keeps their week: only sessions not called off through Change a session are read, and a register that says its " +
+      "session did not happen counts nobody",
+  },
   "lib/courses/visitRequest/standing.ts": {
     kind: "asks",
     proof: [

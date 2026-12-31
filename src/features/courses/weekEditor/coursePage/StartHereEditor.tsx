@@ -102,7 +102,7 @@ export default function StartHereEditor({ data }: { data: StartHereEditorData })
         <article className={`${guideStyles.article} ${styles.article}`}>
           <p className={guideStyles.eyebrow}>{data.eyebrow}</p>
           <h1 className={guideStyles.title}>{START_HERE}</h1>
-          <StartHereWords value={page} onChange={setPage} readOnly={saving} />
+          <StartHereWords value={page} onChange={setPage} readOnly={saving} dates={data.dates} />
           <div className={guideStyles.foot}>
             <ProseSlot
               line

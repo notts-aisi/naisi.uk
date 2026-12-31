@@ -207,7 +207,7 @@ test("messages: one message to a programme's people, from a test to their inboxe
       assert.equal(everyoneTag.count, people.length, `${term.programmeName}'s everyone counts ${everyoneTag.count}, not the ${people.length} holding a place`);
     });
 
-    await step("the admin names the running course run on the programme's Settings tab, so its groups have tags and a message can be kept on its page", async () => {
+    await step("the admin names the running course run on the Settings tab, so its groups have tags and a message can be kept", async () => {
       await page.goto(`${formBase}/setup`, { waitUntil: "domcontentloaded" });
       const panel = page.getByRole("region", { name: "Course run" });
       await panel.waitFor({ timeout: WAIT_MS });

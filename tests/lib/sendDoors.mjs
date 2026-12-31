@@ -74,6 +74,7 @@ export const SEND_DOOR_NAMES = [
   "sendAvailabilityAsk",
   "sendFacilitatorAddedTest",
   "sendMissedWeekEmail",
+  "sendAskEmail",
 ];
 
 /** Any of the doors, as a call. */

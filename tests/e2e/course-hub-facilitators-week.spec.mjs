@@ -1809,7 +1809,7 @@ test(
       );
 
       await step(
-        "the lead's Overview, All groups and the group's page, read as the admin, show the register finished and the session moved",
+        "the lead's Overview, All groups and the group's page, read as the admin, show the register finished, the session moved",
         async () => {
           activePage = adminPage;
           const now = new Date();

@@ -1186,6 +1186,20 @@ const READERS = {
       "the person's own swap writes a one-week visit on their own place, after the visit's facts refuse a seat Publish has " +
       "not told (readVisitFacts), and sends back no row",
   },
+  "lib/courses/toldWeek.ts": {
+    kind: "writer",
+    proof: ['db.collection("courseEnrolments").doc(courseEnrolmentId(run.id, uid))'],
+    told: 1,
+    why:
+      "the seat Send groups is about to stamp told, read at its id to work out the week it starts at, which the stamp's own " +
+      "write stores; and a seat the board's own move places in a group, whose week is raised only when it is told (an " +
+      "untold one is raised at its first telling instead); it shows nobody anything and sends nothing",
+  },
+  "lib/scheduler/jobs/askedAgainReminders.ts": {
+    kind: "told",
+    asks: 1,
+    why: "the one reminder of a piece asked for again goes only while the person's seat is live and Publish has told its owner, as the reminders before a session do",
+  },
 };
 
 /**

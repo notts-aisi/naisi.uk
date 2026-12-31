@@ -505,7 +505,7 @@ test(
       // switch is gone from a draft column, one line under the register says
       // where it went, and the register's write route refuses a NEW not-held
       // from a page that still posts it, in a sentence saying where it went.
-      await step("the register's not-held switch is gone, a line says where It didn't happen lives, and an old page's press is refused and changes nothing", async () => {
+      await step("the register's not-held switch is gone, a line says where It didn't happen lives, and an old page's press is refused", async () => {
         const header = headerOf(page, NOT_HELD_WEEK - 1);
         assert.equal(await header.getByTestId("attendance-held-toggle").count(), 0, "a draft column still offers the not-held switch");
         const line = page.getByTestId("register-didnt-happen");

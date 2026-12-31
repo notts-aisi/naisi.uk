@@ -42,7 +42,8 @@
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkSource } from "./lib/functionScan.mjs";
@@ -368,6 +369,10 @@ const READERS = {
     kinds: ["now"],
     why: "taking somebody off the run reads the visits on their place, each a week's session of its host, and tells the host's facilitators of one still to come; it asks nobody's group for a week, and every visit goes with the removal",
   },
+  "lib/courses/toldWeek.ts": {
+    kinds: ["own", "now"],
+    why: "a seat's first week when it is first told its group, or when the board's own move places a told seat in a group: it reads the registers of the group the seat is in now (or is being placed in) for a mark that says they came or were excused; whether the place belongs to other groups in other weeks (hasGroupsByWeek) only leaves a seat with a record to the writer of that record, whose weeks are never raised here",
+  },
   "lib/courses/staffMove/board.ts": {
     kinds: ["own", "now"],
     why: "whether a move on the board is made mid-term goes by whether a session of the groups the place BELONGS to has started (sessionsByWeekGroup of belonging(place)), never a visit's host; the week and the weeks that stay are the move page's own (`moveWeekFor`, `stayNamesFor`); the group they leave is the group they are in now",
@@ -585,6 +590,10 @@ const READERS = {
   "lib/courses/coursework/gridLoad.ts": {
     kinds: ["week", "own", "now"],
     why: "an intake's Coursework grid lists each person under the group their place names now (who reads whose work is the group they are in now); each week is read on the copy of the group their place belonged to that week (readsGroupIdFor, made of ownGroupForWeek), and its Late told against the session they were due at that week (sessionSourceFor, the host's for a visit's week), as the reading views and the read marks' route tell it; the reading list's week is the last session of every live group, of no person",
+  },
+  "lib/courses/askAgain/own.ts": {
+    kinds: ["own"],
+    why: "the person's own card for a piece asked for again reads the copy of that week they worked in (copyGroupIdFor, the group their place belonged to that week), as their own saves do; the session they were due at comes through ownSessionSource",
   },
 };
 
@@ -855,6 +864,7 @@ const HELPER_READERS = {
   "app/api/courses/runs/[runId]/enrol/route.ts": { kind: "writes", why: "placing somebody on an open run keeps the visits that still stand (visitsAfterGroupChange) in the write that places them" },
   "lib/courses/moveFromWeek.ts": { kind: "writes", why: "the one writer of a move from a week: the record it leaves (recordAfterMove) and the visits that still stand (visitsAfterGroupChange)" },
   "lib/courses/staffMove/plan.ts": { kind: "writes", why: "the plan of a staff move: the week it is from and the weeks that stay (sessionsWithGroup, sessionsByWeekGroup of belonging(place), groupForWeek)" },
+  "lib/courses/toldWeek.ts": { kind: "elsewhere", why: "whether a told seat the board's own move places has a record of groups by week (hasGroupsByWeek): one that has is moved from a week by the record's writer and its first week is not raised here" },
   "lib/courses/staffMove/board.ts": { kind: "writes", why: "whether a move on the board is made mid-term, and the record it leaves (hasGroupsByWeek, sessionsByWeekGroup of belonging(place))" },
   "lib/courses/visit/plan.ts": { kind: "writes", why: "the plan of a visit to be written or called off: the weeks offered, the host, the next session back (sessionsWithGroup, belonging, ownGroupForWeek, visitInWeek); places left already ask the rule" },
   "lib/courses/visit/save.ts": { kind: "writes", why: "the one writer of a one-week visit: the two registers of the week as written (groupForWeek, ownGroupForWeek)" },
@@ -1358,5 +1368,225 @@ describe("a one-week visit: who finished counts the host's mark for that week, a
     // groups'.
     assert.equal(without, "To get your certificate you need to come to at least 4 of your group’s 6 sessions. A session you’re excused from doesn’t count as coming.");
     assert.equal(needs(), "To get your certificate you need to come to at least 4 sessions. A session you’re excused from doesn’t count as coming.");
+  });
+});
+
+// ===========================================================================
+// ADDED: who deletes a place's record of groups by week, and who writes a
+// seat's first week
+// ===========================================================================
+
+/**
+ * A write that deletes a place's record of groups by week: the field given
+ * `FieldValue.delete()`, directly or as the other side of a `??`.
+ */
+const DELETES_RECORD = /\bgroupsByWeek\s*(?::|=(?!=))[^,;\n]*FieldValue\.delete\(\)/;
+
+/**
+ * EVERY FILE THAT DELETES A PLACE'S RECORD OF GROUPS BY WEEK, and why it may.
+ * Once a register holds a line for somebody, the record is what keeps that
+ * week on that register; a deleter is allowed only where no week met can be
+ * lost by it:
+ *
+ *  - `the-writer`: the one writer of the record, deleting it only when the
+ *    place is in one group for every week;
+ *  - `before-the-weeks-met`: a move made for every week only of a place that
+ *    has met nobody yet, the move of one that has met going through the
+ *    writer from a week;
+ *  - `open-run`: a course that takes sign-ups from a session picker, which no
+ *    intake's course is;
+ *  - `leaving`: the place leaves every group, with no week to come;
+ *  - `facilitator-seat`: a facilitator's own seat, placed in the group they
+ *    facilitate from no group.
+ *
+ * A new deleter fails until it is listed; an entry that no longer deletes
+ * fails too.
+ */
+const RECORD_DELETERS = {
+  "lib/courses/moveFromWeek.ts": {
+    kind: "the-writer",
+    why: "the one writer of the record deletes it in the move's own write only when the move leaves the place in one group for every week (a move from week 1, or back over every week it changed)",
+  },
+  "app/api/courses/runs/[runId]/allocate/route.ts": {
+    kind: "before-the-weeks-met",
+    why: "the board's own write is for every week only for a place nobody has told, one whose own group has not met (no session of it started and held), or one put back after leaving; a told place that has met, or that has a record, is moved from a week by the writer (saveBoardMove) on every run",
+  },
+  "app/api/courses/runs/[runId]/enrol/route.ts": {
+    kind: "open-run",
+    why: "somebody changing the session of a seat they took for themselves, which happens only on a course that takes sign-ups from a session picker; an intake's course is made to take people by placement, and the hand-over refuses a run that takes sign-ups",
+  },
+  "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts": {
+    kind: "leaving",
+    why: "taking somebody off the run takes the place out of every group: a leaver has no later weeks, and a record ending in a group would disagree with the place",
+  },
+  "lib/courses/groupFacilitators.ts": {
+    kind: "facilitator-seat",
+    why: "a facilitator's own seat, in no group, placed in the group they facilitate: a place in no group keeps no record, and a facilitator's seat is not a participant's line",
+  },
+};
+
+/**
+ * A WRITE OF A SEAT'S FIRST WEEK, any way it can be written in code (strings
+ * kept, comments gone): `joinedWeekNumber` as an object's key, bare or quoted,
+ * whatever its value; an assignment to it, by a dot or a quoted bracket; or a
+ * first placement through its one writer. A type's member or a parameter's
+ * type (`joinedWeekNumber: number`, `joinedWeekNumber?:`) and the branch of a
+ * `? :` are not writes. CHANGED ON PURPOSE: it once recognised a write only by
+ * the first words of its value, so a writer of `joinedWeekNumber: calendarWeek`
+ * or of `Math.max(...)` went unseen; now every key and assignment is found,
+ * and the copies and read models that carry the field without storing a seat's
+ * week are listed as `not-a-seat`.
+ */
+const WRITES_FIRST_WEEK =
+  /(?<![\w$.])(?<!\?\s*)["'`]?joinedWeekNumber["'`]?\s*:(?!\s*number\b)|\.joinedWeekNumber\s*=(?!=)|\[\s*["'`]joinedWeekNumber["'`]\s*\]\s*=(?!=)|\bwriteFirstPlacement\s*\(/;
+/** Asking the intake's rule for a first week. */
+const ASKS_INTAKE_WEEK = /\b(?:joinedWeekOnIntake|firstWeekFor)\s*\(/;
+
+/**
+ * EVERY WRITER OF A SEAT'S FIRST WEEK, and which rule it asks:
+ *
+ *  - `intake`: a placer of a seat on an intake's course, or the told stamp
+ *    of one; it asks the intake's rule (`joinedWeekOnIntake`, or
+ *    `firstWeekFor` where the run may be either);
+ *  - `the-placement-writer`: the one writer of a first placement, writing the
+ *    week its caller hands in;
+ *  - `open-run`, `facilitator-seat`, `admin`: the group's calendar as
+ *    before, or an admin's choice;
+ *  - `not-a-seat`: no seat's week is stored by it: a seat drawn and never
+ *    stored, the normaliser that reads the stored field, or a copy of a week
+ *    already read into an answer, a register's rows or a rollup's input.
+ *
+ * Both directions: a new writer fails until it is listed, an entry that no
+ * longer writes one fails, and every `intake` entry asks the rule while no
+ * other entry does.
+ */
+const FIRST_WEEK_WRITERS = {
+  "app/api/courses/runs/[runId]/allocate/route.ts": { kind: "intake", why: "the board's first placement and a facilitator's row turned into a place ask firstWeekFor: the intake's first week on a run an intake names, the group's calendar on any other" },
+  "lib/applications/intakes/byHand/add.ts": { kind: "intake", why: "a place given by hand with a group chosen, always on an intake's course, starts at joinedWeekOnIntake of the moment it is given" },
+  "lib/applications/intakes/apply/groupAskStore.ts": { kind: "intake", why: "a person's own yes to a place that named a group, placed and told at once, starts at joinedWeekOnIntake of that moment" },
+  "lib/courses/toldWeek.ts": { kind: "intake", why: "Send groups' first telling of a seat on an intake's course starts it at joinedWeekOnIntake of the telling, when that is later" },
+  "lib/courses/firstPlacement.ts": { kind: "the-placement-writer", why: "the one writer of a first placement writes the first week its caller hands in, and the group's calendar week when it is handed none" },
+  "app/api/courses/runs/[runId]/enrol/route.ts": { kind: "open-run", why: "a seat somebody takes for themselves from a session picker, which no intake's course offers: the group's calendar week, as before" },
+  // CHANGED ON PURPOSE: a facilitator who holds a place has a learner's seat, counted on the group's registers, so the
+  // two that give one its seat ask the intake's rule, as the board does for the same person reached the other way round.
+  "app/api/courses/groups/[groupId]/facilitators/route.ts": { kind: "intake", why: "a facilitator who holds a place, given their seat in the group they facilitate, starts at firstWeekFor: the intake's first week on a run an intake names (the intake read once for the route), the group's calendar on any other" },
+  "lib/courses/facilitatorAsks/answer.ts": { kind: "intake", why: "a yes to an ask to facilitate that gives a fellow their seat in that group starts it at firstWeekFor: the intake's first week on a run an intake names, read only for a seat it makes, the group's calendar on any other" },
+  "lib/courses/groupFacilitators.ts": { kind: "facilitator-seat", why: "writes the seat of a facilitator who holds a place with the week its caller worked out (the intake's rule, by both callers), and a facilitator's own row from week 1, which scopes nothing" },
+  "lib/courses/joinedWeek.ts": { kind: "admin", why: "an admin's In the group since week N: any week the group's calendar has reached, or the week the seat already says, whatever a placer wrote" },
+  "lib/courses/seeItAs/payload.ts": { kind: "not-a-seat", why: "a seat drawn for seeing a page as somebody else, from week 1, never stored" },
+  // ADDED with the wider pattern: the copies and read models, none a writer of a seat's week.
+  "lib/firestore/courseEnrolments.ts": { kind: "not-a-seat", why: "the seat's normaliser reads the stored week into the seat's type (week 1 when it is not a number); it writes nothing" },
+  "app/api/courses/runs/[runId]/overview/route.ts": { kind: "not-a-seat", why: "copies the caller's own seat's week, already read, into the overview's answer; it stores nothing" },
+  "lib/courses/registerAccess.ts": { kind: "not-a-seat", why: "a register's rows carry each seat's week as read (or, for a row of some weeks, its first week in the group), for the register to count from; it stores no seat" },
+  "lib/courses/attendanceMirror.ts": { kind: "not-a-seat", why: "hands each member's week, as read, to the rollup's arithmetic (recomputeRollup); the rollup it writes holds figures, never the seat's week" },
+  "lib/courses/visit/save.ts": { kind: "not-a-seat", why: "hands the visitor's week, as read, to the rollup's plan after a visit is saved; it writes the visit and the figures, never the seat's week" },
+};
+
+/**
+ * The files under `root` that write a seat's first week by the pattern, each by
+ * its path under `root`: read with their strings kept, so a quoted key counts.
+ * The rule's own module defines the rule and is never a writer; the writer of a
+ * first placement is found by its own key, its definition taken out.
+ */
+function firstWeekWritersIn(root) {
+  return [...walkSource(root)]
+    .map((file) => [relative(root, file).split(sep).join("/"), stripSource(readFileSync(file, "utf8"), { keepStrings: true })])
+    .filter(([file, code]) => file !== "lib/courses/joinedWeekOnIntake.ts" && WRITES_FIRST_WEEK.test(code.replace(/export function writeFirstPlacement\s*\(/g, "")))
+    .map(([file]) => file)
+    .sort();
+}
+
+describe("who deletes a place's record of groups by week, and who writes a seat's first week", () => {
+  const files = [...walkSource(SRC)].map((file) => [inSrc(file), stripSource(readFileSync(file, "utf8"), { keepStrings: false })]);
+
+  test("every file that deletes a place's record of groups by week is listed with why, and every entry still deletes it", () => {
+    const deleting = files.filter(([, code]) => DELETES_RECORD.test(code)).map(([file]) => file).sort();
+    assert.deepEqual(deleting, Object.keys(RECORD_DELETERS).sort(), "A file deletes a place's record of groups by week: say why no week met is lost by it.");
+    for (const [file, entry] of Object.entries(RECORD_DELETERS)) {
+      assert.ok(["the-writer", "before-the-weeks-met", "open-run", "leaving", "facilitator-seat"].includes(entry.kind), `${file}: unknown kind ${entry.kind}`);
+      assert.ok(entry.why.length >= 40, `${file} needs its reason written down`);
+    }
+  });
+
+  test("the board deletes the record only on its own move, after a told place that has met is sent to the writer", () => {
+    const code = files.find(([file]) => file === "app/api/courses/runs/[runId]/allocate/route.ts")[1];
+    const toWriter = code.indexOf("midTermByUid.get(uid) === true");
+    const deletes = code.search(DELETES_RECORD);
+    assert.ok(toWriter > 0 && deletes > toWriter, "the move made mid-term is decided before the board's own write");
+    assert.match(code, /if \(movesMidTerm\) chunkMidTerm\.push\(placement\);/);
+    assert.match(code, /saveBoardMove\(db, \{/);
+  });
+
+  test("the patterns: a deletion written either way, and a first week worked out but not one copied", () => {
+    assert.match("patch.groupsByWeek = FieldValue.delete();", DELETES_RECORD);
+    assert.match("groupsByWeek: record ?? FieldValue.delete(),", DELETES_RECORD);
+    assert.doesNotMatch("groupsByWeek: record,", DELETES_RECORD);
+    assert.match("joinedWeekNumber: joinedWeekFor(run, group),", WRITES_FIRST_WEEK);
+    assert.match("patch.joinedWeekNumber = await firstWeekFor(run, group, now, ask);", WRITES_FIRST_WEEK);
+    assert.match("writeFirstPlacement(tx, ref, run, uid, group);", WRITES_FIRST_WEEK);
+    // Any value, any way of writing the key or the assignment.
+    assert.match("{ joinedWeekNumber: calendarWeek }", WRITES_FIRST_WEEK);
+    assert.match("patch.joinedWeekNumber = Math.max(seat.joinedWeekNumber, week);", WRITES_FIRST_WEEK);
+    assert.match('{ "joinedWeekNumber": 2 }', WRITES_FIRST_WEEK);
+    assert.match("{ 'joinedWeekNumber':\n  later }", WRITES_FIRST_WEEK);
+    assert.match('patch["joinedWeekNumber"] = later;', WRITES_FIRST_WEEK);
+    // CHANGED ON PURPOSE: a copy is found too, and is listed as `not-a-seat` where it is one.
+    assert.match("joinedWeekNumber: e.joinedWeekNumber,", WRITES_FIRST_WEEK);
+    // Not writes: a type, a parameter's type, an optional member, a comparison, the branch of a `? :`.
+    assert.doesNotMatch("joinedWeekNumber > 1 ? joinedWeekNumber : 1", WRITES_FIRST_WEEK);
+    assert.doesNotMatch("type Row = { joinedWeekNumber: number };", WRITES_FIRST_WEEK);
+    assert.doesNotMatch("function floor(joinedWeekNumber: number) {}", WRITES_FIRST_WEEK);
+    assert.doesNotMatch("type Place = { joinedWeekNumber?: number };", WRITES_FIRST_WEEK);
+    assert.doesNotMatch("if (seat.joinedWeekNumber === 1) return;", WRITES_FIRST_WEEK);
+    assert.doesNotMatch("const later = seat.joinedWeekNumber <= week;", WRITES_FIRST_WEEK);
+  });
+
+  test("every writer of a seat's first week is listed, and each placer on an intake's course asks the intake's rule while no other does", () => {
+    const writing = firstWeekWritersIn(SRC);
+    assert.deepEqual(writing, Object.keys(FIRST_WEEK_WRITERS).sort(), "A file writes a seat's first week: say which rule it asks.");
+    for (const [file, code] of files) {
+      const entry = FIRST_WEEK_WRITERS[file];
+      if (!entry) continue;
+      assert.ok(["intake", "the-placement-writer", "open-run", "facilitator-seat", "admin", "not-a-seat"].includes(entry.kind), `${file}: unknown kind ${entry.kind}`);
+      assert.ok(entry.why.length >= 40, `${file} needs its reason written down`);
+      assert.equal(ASKS_INTAKE_WEEK.test(code), entry.kind === "intake", `${file}: listed as ${entry.kind}, and it ${ASKS_INTAKE_WEEK.test(code) ? "asks" : "never asks"} the intake's rule`);
+    }
+  });
+
+  test("red: a writer of a seat's first week written any way is found, in a tree of files the test writes, and a type or a read is not", (t) => {
+    const root = mkdtempSync(join(tmpdir(), "first-week-writers-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const files = {
+      "lib/courses/keyed.ts": "export const seat = (calendarWeek: number) => ({ joinedWeekNumber: calendarWeek });\n",
+      "lib/courses/assigned.ts": "export function raise(patch: { joinedWeekNumber?: number }, a: number, b: number) {\n  patch.joinedWeekNumber = Math.max(a, b);\n}\n",
+      "lib/courses/quoted.ts": 'export const patch = { "joinedWeekNumber":\n  2 };\n',
+      "lib/courses/bracketed.ts": 'export function set(patch: Record<string, number>, later: number) {\n  patch["joinedWeekNumber"] = later;\n}\n',
+      "lib/courses/typeOnly.ts": "export type Row = { uid: string; joinedWeekNumber: number };\nexport const floor = (joinedWeekNumber: number) => (joinedWeekNumber > 1 ? joinedWeekNumber : 1);\n",
+      "lib/courses/reads.ts": "// joinedWeekNumber: 3 in a comment writes nothing\nexport const due = (seat: { joinedWeekNumber: number }, week: number) => seat.joinedWeekNumber <= week;\n",
+    };
+    for (const [rel, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, rel)), { recursive: true });
+      writeFileSync(join(root, rel), text);
+    }
+    assert.deepEqual(firstWeekWritersIn(root), ["lib/courses/assigned.ts", "lib/courses/bracketed.ts", "lib/courses/keyed.ts", "lib/courses/quoted.ts"]);
+  });
+
+  test("the intake's rule is defined once, and a first placement on an intake's course hands the writer its week", () => {
+    const defining = files.filter(([, code]) => /export function joinedWeekOnIntake\(|export async function firstWeekFor\(/.test(code)).map(([file]) => file);
+    assert.deepEqual(defining, ["lib/courses/joinedWeekOnIntake.ts"]);
+    for (const file of ["app/api/courses/runs/[runId]/allocate/route.ts", "lib/applications/intakes/byHand/add.ts", "lib/applications/intakes/apply/groupAskStore.ts"]) {
+      const code = files.find(([each]) => each === file)[1];
+      const calls = [...code.matchAll(/\bwriteFirstPlacement\s*\(([\s\S]*?)\);/g)].map((match) => match[1]);
+      assert.ok(calls.length > 0, `${file} makes a first placement`);
+      for (const args of calls) assert.match(args, /firstWeek\b|joinedWeekOnIntake\(/, `${file}: a first placement on an intake's course with no first week handed in`);
+    }
+  });
+
+  test("Send groups asks the told week for a first telling on an intake's run alone, and writes it in the stamp's own write", () => {
+    const telling = files.filter(([file, code]) => file !== "lib/courses/toldWeek.ts" && /\bweekWhenTold\s*\(/.test(code)).map(([file]) => file);
+    assert.deepEqual(telling, ["app/api/courses/runs/[runId]/allocation/publish/route.ts"]);
+    const code = stripSource(readFileSync(join(SRC, telling[0]), "utf8"), { keepStrings: true });
+    assert.match(code, /letter\.kind === "allocated" && intake\s*\?\s*await weekWhenTold\(db, run, who\.uid, who\.groupId, new Date\(\)\)/);
+    assert.match(code, /\.\.\.\(toldWeek \?\? \{\}\),\s*updatedAt: FieldValue\.serverTimestamp\(\),\s*\}\);\s*toldNow\.add\(who\.uid\);/);
   });
 });

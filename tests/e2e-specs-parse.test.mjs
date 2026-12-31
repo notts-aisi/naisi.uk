@@ -9,8 +9,9 @@
  * that run reads these files as the runtime does:
  *
  *   - `npm test` never imports a spec (they are `.spec.mjs`, loaded only by
- *     the browser suites' runner), and the harness under `scripts/e2e/` is
- *     loaded only by a browser run too;
+ *     the browser suites' runner), and much of the harness under
+ *     `scripts/e2e/` is loaded only by a browser run too (some unit suites
+ *     import a few of its modules, which this guard parses all the same);
  *   - the type checker never sees a `.mjs` file;
  *   - and LINT DOES NOT CATCH IT. The lint config spreads the TypeScript
  *     preset, whose base entry names no files, so its parser

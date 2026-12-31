@@ -250,7 +250,7 @@ test(
       });
 
       await step(
-        "the profile shows the notes the team keeps, with its rule, and marks the note written before the agreement as read by admins only",
+        "the profile shows the notes the team keeps, with its rule, and marks the note from before the agreement as admins only",
         async () => {
           await page.goto(profileUrl, { waitUntil: "domcontentloaded" });
           await notes().getByText(WORDS.ruleProfile, { exact: true }).waitFor({ timeout: WAIT_MS });
@@ -297,7 +297,7 @@ test(
       });
 
       await step(
-        "the admin keeps a note for the programme's leads with a suggestion for next term, then keeps it to admins, and the record agrees each time",
+        "the admin keeps a note for the leads with a suggestion for next term, then keeps it to admins; the record agrees",
         async () => {
           const text = "E2E note for the leads: explains the reading to others.";
           const id = await addNote(text, { audience: WORDS.audienceLeads, suggest: [WORDS.suggestFacilitating] });
@@ -336,7 +336,7 @@ test(
         assert.equal(all.length, 2, `Ada has ${all.length} notes, not the earlier one and the one kept`);
       });
 
-      await step("Claude's draft: one press, answered in local mode with the fake Claude's draft and against a deployed target with a draft or a reason", async () => {
+      await step("Claude's draft: one press, answered locally by the fake Claude and against a deployed target with a draft or a reason", async () => {
         const before = (await storedNotes(ada.uid)).length;
         const asked = deployed ? 0 : (await fakeClaudeRequests()).length;
         const answered = responseTo(`${notesPath}/draft`, "POST", CLAUDE_WAIT_MS);
@@ -400,7 +400,7 @@ test(
       });
 
       await step(
-        "under the Coursework tab, Claude's best answers to week 3, an admin's alone, and Pangram's count before any press, with nothing pressed",
+        "under the Coursework tab, Claude's best answers to week 3, an admin's alone, and Pangram's count, with nothing pressed",
         async () => {
           const bestRead = responseTo(`/programmes/${state.programmeId}/coursework/best-answers`, "GET");
           const pangramRead = responseTo(`/programmes/${state.programmeId}/coursework/pangram`, "GET");
@@ -432,7 +432,7 @@ test(
       );
 
       await step(
-        "beside Ada's weeks on her coursework page: the notes written from this run, Claude's draft from it, and Pangram with nothing of hers to send",
+        "on the member's coursework page: notes from this run, Claude's draft from it, and Pangram with nothing to send",
         async () => {
           const pangramRead = responseTo(`/coursework/${ada.uid}/pangram`, "GET");
           await page.goto(`${formBase}/coursework/${enc(ada.uid)}`, { waitUntil: "domcontentloaded" });

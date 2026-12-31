@@ -41,6 +41,7 @@ import {
 import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
 import { intakeOfRun, readIntakeSend, sendsGroups } from "@/lib/courses/sendGroups/intake";
 import { answerDayRefusal } from "@/lib/courses/sendGroups/answerEmail";
+import { weekWhenTold } from "@/lib/courses/toldWeek";
 import { isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "@/lib/applications/intakes/collections";
 import { SEND_GROUPS_CHANGED, SEND_GROUPS_HELD, sendStoppedWords } from "@/lib/applications/intakes/placing/sendWords";
@@ -83,7 +84,10 @@ import { mirrorCourseDecisionToPush } from "@/lib/push/courseNotifications";
  * online with no room, said in one sentence in the board's own clauses
  * (`sendStoppedWords`), with the names of the people not placed. Held back
  * people are not waited for and are never emailed. Nobody on an intake is
- * waited on for a note (refusal 3 never holds there).
+ * waited on for a note (refusal 3 never holds there). A seat's first telling
+ * there starts it at the first week whose session in its group had not
+ * started at the telling, when that is later than the week it had, in the
+ * stamp's own write (`weekWhenTold` in `src/lib/courses/toldWeek.ts`).
  *
  * WHAT A PRESS DOES, AND WHAT STOPS IT, is worked out by `loadPublishPlan`
  * (`src/lib/courses/allocationPublish.ts`), the same plan the board's count
@@ -583,6 +587,15 @@ export async function POST(req: Request, ctx: Ctx) {
         });
 
         if (letter.kind === "allocated" || letter.kind === "moved") {
+          // On a run an intake names, a first telling starts the seat at the first week whose session in its group had
+          // not started now, when that is later (`weekWhenTold`). A failed read writes no week: the stamp goes regardless.
+          const toldWeek =
+            letter.kind === "allocated" && intake
+              ? await weekWhenTold(db, run, who.uid, who.groupId, new Date()).catch((err) => {
+                  console.error("[allocation publish] could not read the first week of a seat told", runId, who.uid, err);
+                  return null;
+                })
+              : null;
           // The stamp goes AFTER the send: it is the once-only guard, so it
           // must record "told", never "tried". A held or a suppressed email
           // is settled too, as decision day settles one: it is not retried.
@@ -606,6 +619,7 @@ export async function POST(req: Request, ctx: Ctx) {
                     groupAcceptedGroupId: FieldValue.delete(),
                   }
                 : {}),
+              ...(toldWeek ?? {}),
               updatedAt: FieldValue.serverTimestamp(),
             });
           toldNow.add(who.uid);

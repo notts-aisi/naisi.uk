@@ -12,6 +12,7 @@ import {
   type Run,
 } from "../weekBlocks/prose";
 import { GUIDE_LIMITS as L } from "./limits";
+import { startHereTexts, unknownSlots, unknownSlotWords } from "./slots";
 
 /**
  * A PROGRAMME'S START HERE AND GLOSSARY: the two pages of the fellow guide
@@ -34,7 +35,9 @@ import { GUIDE_LIMITS as L } from "./limits";
  *    opening paragraphs, its sections (a `##` or `###` heading and the text
  *    under it, with its lists and tables kept as written: the rubric table
  *    and the case study questions are text here, never a case block), and
- *    the credit line at the foot ("Adapted from …").
+ *    the credit line at the foot ("Adapted from …"). A date in its words is
+ *    a named slot in braces (`{first day}`), stored as words and filled as
+ *    the page draws (`./slots.ts`); the check refuses a name it does not know.
  *  - Glossary: the title line, the opening text, the table's two column
  *    headings (kept for the copy), each term and its definition in the
  *    table's order, the definition a line of rich text with its links, and
@@ -274,6 +277,8 @@ export function startHereProblems(doc: StartHereDoc): string[] {
   const total = proseChars(doc.lead) + doc.sections.reduce((n, section) => n + proseChars(section.body), 0) + runsText(doc.credit).length;
   if (total > L.startHereChars) out.push(`Start here is ${total} characters; the most is ${L.startHereChars}.`);
   storedProblems("Start here", doc, out);
+  // A date is a named slot (`./slots.ts`): a name in braces it does not know is refused, with the names it knows.
+  for (const typed of startHereTexts(doc).flatMap(unknownSlots)) out.push(unknownSlotWords(typed));
   return [...new Set(out)];
 }
 

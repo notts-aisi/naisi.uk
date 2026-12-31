@@ -73,6 +73,7 @@ export const SENT_KINDS: Record<EmailSendKind, SentEntry> = {
       "Somebody taken off a run by staff: one email to them saying their place has ended and, when they had been told their group, one to each of its facilitators saying they have left it. Never a reason.",
   },
   "course-feedback": { notListed: "One email to each person saying feedback on their own week is waiting." },
+  "course-asked-again": { notListed: "One email to the person asked for a piece of their own work again." },
   "course-certificate": { notListed: "One email to each person with their own certificates." },
   "course-added-by-hand": { notListed: "One email to somebody given a place on a course by hand, about their own place." },
   "course-join-link": { notListed: "A link to make an account, to one address somebody running a course typed, so its owner can be added once they join." },
@@ -125,6 +126,8 @@ export const SENT_SURFACES: Record<EmailSendSurface, SentEntry> = {
   "event-invitation": { listed: { label: "Event invitation", byPerson: true } },
   messages: { notListed: "A message from Messages that went as a notice: Sent lists it from its own record." },
   "intake-applicants": { notListed: "An email a course's decider wrote to the people at one stage of their application: the course's Review tab lists it from its own record." },
+  // Sent by the job, whose id is no account.
+  "course-asked-again-reminder": { listed: { label: "Reminder of a piece asked for again", byPerson: false } },
 };
 
 /** What one row of the log is, as a send, or null when Sent does not list it. */

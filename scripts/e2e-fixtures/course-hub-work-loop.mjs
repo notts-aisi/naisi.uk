@@ -58,7 +58,7 @@ export const WORK_LOOP_STEPS = [
   "the admin appoints the facilitator to Group A on the Facilitators view",
   "the facilitator opens a submitted answer from Feedback to write and saves feedback on it, with no rating on the page",
   "the facilitator saves feedback on the second person's answer",
-  "the lead rates the first answer for the team beside it in the reading view, and an admin reads it under What the team said",
+  "the lead rates the first answer for the team in the reading view, and an admin reads it under What the team said",
   "Feedback to send lists both pieces, and the test of the batch reaches the admin",
   "the batch sends one email per person, and nobody else is emailed",
   "the person follows the email to their week page and reads the feedback, and none of the rating",

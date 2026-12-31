@@ -165,9 +165,49 @@ test("a step that fails on a second identity's page writes that page and the wri
   assert.equal(runner.failed.length, 1, "the failing step did not fail");
   assert.equal(second.routes, 2, "the second identity's context was not guarded");
   const kept = readFileSync(join(dir, "the-lead-opens-the-application.failed-page-1.txt"), "utf8");
-  assert.match(kept, /^http:\/\/127\.0\.0\.1:3106\/admin\/review\/applications\/someone\n/);
+  assert.match(kept, /^\/admin\/review\/applications\/someone\n/, "the kept page's address is its path, never its origin");
   assert.match(kept, /locator\.waitFor: Timeout 30000ms exceeded\./);
   assert.match(kept, /There’s no application here that you review\./);
   assert.equal(String(readFileSync(join(dir, "the-lead-opens-the-application.failed-page-1.png"))), "picture: We can’t find that. There’s no application here that you review.");
   assert.match(readFileSync(join(dir, "the-lead-opens-the-application.cut-off-writes.txt"), "utf8"), /POST \/api\/review\/applications\/someone\/let-through unanswered/);
+});
+
+test("a failed step prints where every page was, open and closed during the step, by path with the link's secret left out; a passing step prints nothing", async (t) => {
+  const firstContext = new Context("");
+  const first = await firstContext.newPage();
+  const runner = standInT();
+  const recorder = recorderFor("where", runner, first);
+  const said = t.mock.method(console, "error", () => {});
+  const where = () => said.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.startsWith("[e2e-spec] where the pages were"));
+  const stays = await newSitePage(browser);
+  t.after(() => stays.context.close());
+  await stays.page.goto("/learn/run-plums/weeks/2?open=reading#top");
+
+  await recorder.step("a passing step", async () => {
+    const { context, page } = await newSitePage(browser);
+    await page.goto("/admin/review");
+    await context.close();
+  });
+  assert.deepEqual(where(), [], "a passing step printed where the pages were");
+
+  await recorder.step("the confirmation link is opened", async () => {
+    const { context, page } = await newSitePage(browser);
+    try {
+      await page.goto("/verify-email/Zq7sec4ret9Tok3nValue?t=Zq7sec4ret9Tok3nValue");
+      page.emit("request", { method: () => "POST", url: () => `${ORIGIN}/api/verify-email/confirm` });
+      await page.getByRole("heading", { name: "Somebody" }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+  assert.equal(runner.failed.length, 1, "the failing step did not fail");
+  assert.deepEqual(where(), ['[e2e-spec] where the pages were when "the confirmation link is opened" failed: open: /learn/run-plums/weeks/2?open=reading; closed during the step: /verify-email/…?t=….']);
+  assert.ok(!said.mock.calls.some((call) => String(call.arguments[0]).includes("Zq7sec4ret9Tok3nValue")), "the link's secret was printed");
+  // What the step keeps, which a failing run uploads, holds the page's address as its path with the secret left out.
+  const dir = join(work, "artifacts", "where");
+  const kept = readFileSync(join(dir, "the-confirmation-link-is-opened.failed-page-1.txt"), "utf8");
+  assert.ok(kept.startsWith("/verify-email/…?t=…\n"), `the kept page does not start with its path: ${kept.split("\n")[0]}`);
+  const cutOff = readFileSync(join(dir, "the-confirmation-link-is-opened.cut-off-writes.txt"), "utf8");
+  assert.match(cutOff, /POST \/api\/verify-email\/confirm unanswered \(page \/verify-email\/…\?t=…\)\n$/);
+  for (const file of [kept, cutOff]) assert.ok(!file.includes("Zq7sec4ret9Tok3nValue") && !file.includes("127.0.0.1"), "a kept file holds the link's secret or the origin");
 });

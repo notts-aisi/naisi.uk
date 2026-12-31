@@ -70,6 +70,8 @@ import type LiveRunUpdates from "./updates/RunUpdates";
 import type LiveThisWeekCard from "./weekly/ThisWeekCard";
 import type LiveYourGroup from "./weekly/YourGroup";
 import type { MaterialTicks } from "./weekly/useMaterialTicks";
+import AskedAgainCards from "./askAgain/AskedAgainCard";
+import type { AskedAgainCardView } from "@/lib/courses/askAgain/card";
 
 /**
  * THE PROGRAMME HOME: where am I, what do I do next, who am I doing it with
@@ -254,6 +256,8 @@ export type RunHomeProps = {
    * run's lead) and never in a view-as session. Absent for everybody else.
    */
   seeItAsHref?: string | null;
+  /** The caller's own pieces asked for again and not yet read (`askedAgainCardsFor`), first among the week's work. */
+  askedAgain?: readonly AskedAgainCardView[];
 };
 
 /**
@@ -567,6 +571,7 @@ export default function RunHomeView({
   endSurvey = null,
   nextEvent = null,
   seeItAsHref = null,
+  askedAgain = [],
   data,
   ticks,
   readingCards,
@@ -858,6 +863,7 @@ export default function RunHomeView({
               certificateNeeds={data.certificateNeeds ?? null}
             />
           )}
+          <AskedAgainCards cards={askedAgain} />
           {weekCard}
           {!beforeStart && weekList}
         </div>

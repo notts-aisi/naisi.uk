@@ -52,7 +52,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
 import { resolveImport, walkSource } from "./lib/functionScan.mjs";
 import { GROUPS_OUT, INTAKE, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
-import { CAST, GRID, RUN, groupDoc, makeWorld, runDoc, week } from "./lib/handoverWorld.mjs";
+import { CAST, COURSE, GRID, GROUP, RUN, groupDoc, makeWorld, runDoc, week } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
@@ -1568,5 +1568,356 @@ describe("13. a group emptied by somebody who gave their place back but kept a s
     assert.equal(archived.status, 200, JSON.stringify(archived.body));
     assert.equal(world.db.read(`courseGroups/${G.thu}`).archived, true, "closed and kept");
     assert.deepEqual((await viewOf()).send.empty, []);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14. A seat's first week, placed or told after its group's session met
+// ---------------------------------------------------------------------------
+
+describe("14. a seat's first week is the first whose session in its group had not started when it was placed or told", () => {
+  /** Mon 15 Feb 2027, 9pm: Group Mon's first session (6pm to 8pm) is over; Group Wed's is on Wednesday. */
+  const AFTER_MONDAY = new Date("2027-02-15T21:00:00Z");
+  /** Thu 18 Feb 2027, noon: both groups' first sessions are over. */
+  const THURSDAY = new Date("2027-02-18T12:00:00Z");
+  const seatAt = (uid) => world.db.read(`courseEnrolments/${SPRING}__${uid}`);
+  const place = (uid, groupId) => call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid, groupId }] }, course: true });
+  /** The four seats as Publish finds them, each from week 1. */
+  const fromWeekOne = (seeded) => {
+    for (const uid of ["ola", "pip", "quin", "sian"]) seeded[`courseEnrolments/${SPRING}__${uid}`] = { ...seeded[`courseEnrolments/${SPRING}__${uid}`], joinedWeekNumber: 1 };
+    return seeded;
+  };
+
+  test("placed on the board: before the term, week 1; after the group's week 1 session, week 2; into a group whose session is still to come, week 1", async () => {
+    try {
+      reset(seed(), { now: () => new Date() });
+      assert.equal((await place("remy", G.mon)).status, 200);
+      assert.equal(seatAt("remy").joinedWeekNumber, 1, "before the term");
+      mock.timers.setTime(AFTER_MONDAY.getTime());
+      reset(seed(), { now: () => new Date() });
+      const placed = await place("remy", G.mon);
+      assert.equal(placed.status, 200, JSON.stringify(placed.body));
+      assert.equal(seatAt("remy").joinedWeekNumber, 2, "never counted absent for the session that met before they were in the group");
+      reset(seed(), { now: () => new Date() });
+      assert.equal((await place("remy", G.wed)).status, 200);
+      assert.equal(seatAt("remy").joinedWeekNumber, 1, "Group Wed's week 1 is still to come");
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+
+  test("first told by Send groups after their group's week 1 session: week 2, in the stamp's own write; an admin's week and a register that counts them as having come stand", async () => {
+    try {
+      mock.timers.setTime(THURSDAY.getTime());
+      const seeded = fromWeekOne(seed());
+      // Pip: an admin set "In the group since week 1" before the groups went out.
+      seeded["courseAudit/joined-week-pip"] = { kind: "member-joined-week", runId: SPRING, groupId: G.mon, subjectUid: "pip", before: { joinedWeekNumber: 1 }, after: { joinedWeekNumber: 1 } };
+      // Sian: a finished register already counts her as having come.
+      seeded[`courseEnrolments/${SPRING}__sian`].attendance = { sessionsHeld: 1, attendedInFull: 1, late: 0, leftEarly: 0, absent: 0, excused: 0, online: 0, lastPushedSessionKey: "w01", lastComputedAt: null };
+      await ready(seeded);
+      const pressed = await pressOf("tess", (await summaryOf("tess")).emails);
+      assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+      const seats = Object.fromEntries(["ola", "pip", "quin", "sian"].map((uid) => [uid, [Boolean(seatAt(uid).allocatedEmailAt), seatAt(uid).joinedWeekNumber]]));
+      assert.deepEqual(seats, { ola: [true, 2], pip: [true, 1], quin: [true, 2], sian: [true, 1] });
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+
+  test("told before the term: every seat keeps week 1", async () => {
+    await ready(fromWeekOne(seed()));
+    assert.equal((await pressOf("tess", (await summaryOf("tess")).emails)).status, 200);
+    assert.deepEqual(["ola", "pip", "quin", "sian"].map((uid) => seatAt(uid).joinedWeekNumber), [1, 1, 1, 1]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14b. A told seat the board places, and a facilitator given a seat, after a
+// session of that week met
+// ---------------------------------------------------------------------------
+
+const dueRoster = await loadTs(join("lib", "courses", "dueAt", "roster.ts"));
+const dueLine = await loadTs(join("lib", "courses", "dueAt", "line.ts"));
+const seatShape = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
+
+describe("14b. a told seat the board places in a group that met this week starts at the next week", () => {
+  /** Tue 16 Feb 2027, noon: Group Mon's week 1 session met last night; Group Wed's is tomorrow. */
+  const TUESDAY = new Date("2027-02-16T12:00:00Z");
+  const seatPath = (uid, runId = SPRING) => `courseEnrolments/${runId}__${uid}`;
+  const seatAt = (uid, runId = SPRING) => world.db.read(seatPath(uid, runId));
+  const place = (uid, groupId) => call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid, groupId }] }, course: true });
+  /** A register of week 1 not yet finished, with these marks. */
+  const draftRegister = (groupId, records) => ({ runId: SPRING, groupId, weekNumber: 1, occurrence: 1, records, held: true, pushedAt: null, markedByUid: "zach" });
+  /** Everybody placed is told their group before the term, from week 1; then `before` (still before the term), and the clock at Tuesday of week 1. */
+  async function toldThenTuesday({ seeded = seed(), before = async () => {} } = {}) {
+    for (const uid of ["ola", "pip", "quin", "sian"]) seeded[seatPath(uid)].joinedWeekNumber = 1;
+    await ready(seeded);
+    const pressed = await pressOf("tess", (await summaryOf("tess")).emails);
+    assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+    await before();
+    mock.timers.setTime(TUESDAY.getTime());
+  }
+  /** Who the register of that group and week has due, by the rule every register reads. */
+  const dueAt = (uid, groupId, weekNumber) =>
+    dueRoster.rosterOf([seatShape.normalizeCourseEnrolment(`${SPRING}__${uid}`, seatAt(uid))], { groupId, weekNumber }).due.map((each) => each.uid);
+  /** The line a finished register of that week, with no mark for them, holds for them. */
+  const unmarkedLine = (uid, weekNumber) =>
+    dueLine.lineOfRegister({ sessionKey: `w0${weekNumber}`, weekNumber, occurrence: 1, held: true, pushedAt: TUESDAY, status: null }, seatAt(uid).joinedWeekNumber).kind;
+
+  test("told, their own group not yet met, moved into a group that met this week: not due there this week, and not counted absent", async () => {
+    try {
+      await toldThenTuesday();
+      const moved = await place("quin", G.mon);
+      assert.equal(moved.status, 200, JSON.stringify(moved.body));
+      const quin = seatAt("quin");
+      assert.deepEqual([quin.groupId, quin.joinedWeekNumber, quin.allocatedEmailAt instanceof Date], [G.mon, 2, true], "told, in Group Mon, from week 2");
+      assert.deepEqual(dueAt("quin", G.mon, 1), [], "due at a session that met before they were in the group");
+      assert.deepEqual(dueAt("quin", G.mon, 2), ["quin"]);
+      assert.equal(unmarkedLine("quin", 1), "before-joined", "a finished week 1 register would count them absent");
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+
+  test("told and taken out of their group before the term, placed in a group that met this week: week 2", async () => {
+    try {
+      await toldThenTuesday({ before: async () => assert.equal((await place("quin", null)).status, 200) });
+      assert.equal(seatAt("quin").groupId, null);
+      assert.equal((await place("quin", G.mon)).status, 200);
+      assert.deepEqual([seatAt("quin").groupId, seatAt("quin").joinedWeekNumber], [G.mon, 2]);
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+
+  test("what keeps the week: a register that marks them as having come, finished or not, an admin's week, a later week, a group still to meet", async () => {
+    const register = `courseAttendance/${SPRING}__${G.mon}__w01`;
+    /** Each a change made after the press, before the clock moves on: whole documents seeded, a seat's fields poked. */
+    const cases = [
+      ["a finished register counts them as having come", (db) => {
+        db.poke(seatPath("quin"), { attendance: { sessionsHeld: 1, attendedInFull: 1, late: 0, leftEarly: 0, absent: 0, excused: 0, online: 0, lastPushedSessionKey: "w01", lastComputedAt: null } });
+      }, G.mon, 1],
+      ["a register of the group not yet finished marks them as having come", (db) => db.seed(register, draftRegister(G.mon, { ola: "present", quin: "late" })), G.mon, 1],
+      ["a register of the group not yet finished marks them excused", (db) => db.seed(register, draftRegister(G.mon, { quin: "excused" })), G.mon, 1],
+      ["an admin has set the week they have been in the group since", (db) => {
+        db.seed("courseAudit/joined-week-quin", { kind: "member-joined-week", runId: SPRING, groupId: G.wed, subjectUid: "quin", before: { joinedWeekNumber: 1 }, after: { joinedWeekNumber: 1 } });
+      }, G.mon, 1],
+      ["the seat already starts later, and is never moved back", (db) => db.poke(seatPath("quin"), { joinedWeekNumber: 3 }), G.mon, 3],
+      ["the group's session this week is still to come", (db) => {
+        db.seed(`courseGroups/${G.thu}`, groupDoc({ runId: SPRING, name: "Group Thu", session: slot(4, "18:00", "Room 3"), campus: "jubilee", facilitatorUids: ["claudia"], capacity: null }));
+      }, G.thu, 1],
+      ["an absence marked on a register not yet finished does not keep it: they were not told they were due there", (db) => db.seed(register, draftRegister(G.mon, { quin: "absent" })), G.mon, 2],
+    ];
+    for (const [label, change, to, week] of cases) {
+      try {
+        await toldThenTuesday({ before: async () => change(world.db) });
+        const moved = await place("quin", to);
+        assert.equal(moved.status, 200, `${label}: ${JSON.stringify(moved.body)}`);
+        assert.deepEqual([seatAt("quin").groupId, seatAt("quin").joinedWeekNumber], [to, week], label);
+      } finally {
+        mock.timers.setTime(NOW.getTime());
+      }
+    }
+  });
+
+  test("on a combined form's run the same move keeps the week it had, exactly as before", async () => {
+    /** Tue 27 Oct 2026, noon: the Monday group's week 1 session met last night; the Thursday group's is on Thursday. */
+    const AUTUMN_TUESDAY = new Date("2026-10-27T12:00:00Z");
+    try {
+      const seeded = seed();
+      seeded[`courseApplications/${RUN.agi}__quin`] = { ...row("quin"), runId: RUN.agi, courseId: COURSE.agi, fromForm: null };
+      seeded[seatPath("quin", RUN.agi)] = {
+        runId: RUN.agi,
+        uid: "quin",
+        courseId: COURSE.agi,
+        groupId: GROUP.thursday,
+        status: "active",
+        role: "learner",
+        joinedWeekNumber: 1,
+        allocatedEmailAt: new Date("2026-10-20T10:00:00Z"),
+        toldGroupId: GROUP.thursday,
+      };
+      reset(seeded, { now: () => new Date() });
+      mock.timers.setTime(AUTUMN_TUESDAY.getTime());
+      const moved = await call("zach", R.allocate.POST, { runId: RUN.agi }, { body: { placements: [{ uid: "quin", groupId: GROUP.monday }] }, course: true });
+      assert.equal(moved.status, 200, JSON.stringify(moved.body));
+      assert.deepEqual([seatAt("quin", RUN.agi).groupId, seatAt("quin", RUN.agi).joinedWeekNumber], [GROUP.monday, 1]);
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14c. A facilitator who holds a place, given their seat after a session of
+// that week met
+// ---------------------------------------------------------------------------
+
+const askAnswerRoute = await courseRoute("facilitator-asks", "[askId]", "answer");
+
+describe("14c. a facilitator who holds a place, given their seat in the group they facilitate after its session met, starts at the next week", () => {
+  /** Tue 16 Feb 2027, noon: Group Mon's week 1 session met last night; Group Wed's is tomorrow. */
+  const TUESDAY = new Date("2027-02-16T12:00:00Z");
+  const remy = () => world.db.read(`courseEnrolments/${SPRING}__remy`);
+  /** Remy holds a place and sits in no group; the clock at Tuesday of week 1. */
+  function atTuesday(seeded = seed()) {
+    reset(seeded, { now: () => new Date() });
+    mock.timers.setTime(TUESDAY.getTime());
+  }
+
+  test("made a facilitator of the group on the Facilitators view: week 2 in a group that met this week, week 1 in one still to meet", async () => {
+    for (const [groupId, uids, week] of [[G.mon, ["claudia", "remy"], 2], [G.wed, ["claudia", "remy"], 1]]) {
+      try {
+        atTuesday();
+        const appointed = await call("tess", R.facilitators.POST, { groupId }, { body: { uids, warningsSeen: ["size"] }, course: true });
+        assert.equal(appointed.status, 200, JSON.stringify(appointed.body));
+        assert.deepEqual([remy().groupId, remy().role, remy().joinedWeekNumber], [groupId, "learner", week], groupId);
+      } finally {
+        mock.timers.setTime(NOW.getTime());
+      }
+    }
+  });
+
+  test("a yes to an ask to facilitate the group that met this week: week 2", async () => {
+    try {
+      const seeded = seed();
+      seeded["courseFacilitating/ask-for-remy"] = {
+        kind: "ask",
+        runId: SPRING,
+        roundId: TERM,
+        programmeId: INTAKE,
+        groupId: G.mon,
+        uid: "remy",
+        seat: "second-seat",
+        askedByUid: "tess",
+        askedAt: new Date("2027-02-10T10:00:00Z"),
+        replyBy: { dateKey: "2027-02-19", time: "17:00" },
+        answer: null,
+        answeredAt: null,
+        delivery: "sent",
+        email: { subject: "A question of our own", greeting: "Hello,", paragraphs: ["A line of our own."], button: { label: "Answer", href: "/courses" }, signOff: { name: "The course's lead", role: "Lead" } },
+        toName: PEOPLE.remy,
+        firstName: "Remy",
+        leadName: "The course's lead",
+      };
+      atTuesday(seeded);
+      const said = await call("remy", askAnswerRoute.POST, { askId: "ask-for-remy" }, { body: { answer: "yes" }, course: true });
+      assert.equal(said.status, 200, JSON.stringify(said.body));
+      assert.ok(world.db.read(`courseGroups/${G.mon}`).facilitatorUids.includes("remy"));
+      assert.deepEqual([remy().groupId, remy().role, remy().joinedWeekNumber], [G.mon, "learner", 2]);
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14d. "In the group since week N" for a seat that starts ahead of the clock
+// ---------------------------------------------------------------------------
+
+const joinedWeekRoute = await formRoute("programmes", "[programmeId]", "people", "[uid]", "joined-week");
+const joinedWeekWords = await loadTs(join("lib", "courses", "joinedWeekWords.ts"));
+
+describe("14d. an admin saves the week a seat already starts at, though it is ahead of the group's clock", () => {
+  /** Mon 15 Feb 2027, 9pm: Group Mon's first session is over, and the group's clock is still in week 1. */
+  const AFTER_MONDAY = new Date("2027-02-15T21:00:00Z");
+  const set = (weekNumber) =>
+    call("zach", joinedWeekRoute.POST, { ...PARAMS, uid: "remy" }, { body: { weekNumber, reason: "Checking the week they start at." }, course: true });
+
+  test("placed after the session, from week 2: saving week 2 writes nothing, week 3 is refused, week 1 is saved", async () => {
+    try {
+      mock.timers.setTime(AFTER_MONDAY.getTime());
+      reset(seed(), { now: () => new Date() });
+      assert.equal((await call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid: "remy", groupId: G.mon }] }, course: true })).status, 200);
+      assert.equal(world.db.read(`courseEnrolments/${SPRING}__remy`).joinedWeekNumber, 2);
+      const before = everything();
+      const same = await set(2);
+      assert.equal(same.status, 200, JSON.stringify(same.body));
+      assert.equal(same.body.changed, false);
+      assert.equal(everything(), before, "saving the week it already says wrote something");
+      const ahead = await set(3);
+      assert.deepEqual([ahead.status, ahead.body.error], [409, joinedWeekWords.notReachedWords("Group Mon", 1)]);
+      assert.equal(everything(), before);
+      const lower = await set(1);
+      assert.equal(lower.status, 200, JSON.stringify(lower.body));
+      assert.equal(lower.body.changed, true);
+      assert.equal(world.db.read(`courseEnrolments/${SPRING}__remy`).joinedWeekNumber, 1);
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14e. The facilitator's row the board turns into a place, and a place given
+// by hand, after a session of that week met
+// ---------------------------------------------------------------------------
+
+describe("14e. a facilitator's row the board turns into a place, and a place given by hand, after the group's session met: week 2", () => {
+  /** Tue 16 Feb 2027, noon: Group Mon's week 1 session met last night; Group Wed's is tomorrow. */
+  const TUESDAY = new Date("2027-02-16T12:00:00Z");
+  CAST.vic ??= session("vic", "member", false, "Vic Moss");
+  const seatOf = (uid) => world.db.read(`courseEnrolments/${SPRING}__${uid}`);
+
+  test("the board places a facilitator who holds a place, from their facilitator's row, into the group they facilitate", async () => {
+    try {
+      const seeded = seed();
+      seeded[`courseGroups/${G.mon}`].facilitatorUids = ["claudia", "remy"];
+      seeded[`courseEnrolments/${SPRING}__remy`] = { runId: SPRING, uid: "remy", courseId: "c", groupId: null, status: "active", role: "facilitator", applicationId: null, joinedWeekNumber: 1 };
+      reset(seeded, { now: () => new Date() });
+      mock.timers.setTime(TUESDAY.getTime());
+      const placed = await call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid: "remy", groupId: G.mon }] }, course: true });
+      assert.equal(placed.status, 200, JSON.stringify(placed.body));
+      assert.deepEqual([seatOf("remy").role, seatOf("remy").groupId, seatOf("remy").joinedWeekNumber], ["learner", G.mon, 2]);
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+
+  test("a place given by hand with a group: week 2 in the group that met this week, week 1 in one still to meet", async () => {
+    for (const [groupId, week] of [[G.mon, 2], [G.wed, 1]]) {
+      try {
+        const seeded = seed();
+        seeded["users/vic"] = userDoc(CAST.vic);
+        seeded["availability/vic"] = saved(EVENINGS, "jubilee");
+        await ready(seeded);
+        assert.equal((await pressOf("tess", (await summaryOf("tess")).emails)).status, 200, "the groups go out");
+        mock.timers.setTime(TUESDAY.getTime());
+        const added = await call("zach", R.add.POST, PARAMS, { body: { uid: "vic", groupId, email: false, warningsSeen: ["places", "size", "two-groups"] } });
+        assert.equal(added.status, 200, JSON.stringify(added.body));
+        assert.deepEqual([seatOf("vic").groupId, seatOf("vic").joinedWeekNumber], [groupId, week], groupId);
+      } finally {
+        mock.timers.setTime(NOW.getTime());
+      }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14f. Send groups' first telling and a register not yet finished
+// ---------------------------------------------------------------------------
+
+describe("14f. Send groups' first telling keeps the week of somebody a register not yet finished marks as having come or excused", () => {
+  /** Thu 18 Feb 2027, noon: both groups' week 1 sessions are over. */
+  const THURSDAY = new Date("2027-02-18T12:00:00Z");
+  const seatAt = (uid) => world.db.read(`courseEnrolments/${SPRING}__${uid}`);
+
+  test("an admin's marks on Group Mon's week 1 register, not yet finished: came and excused keep week 1, an absence does not", async () => {
+    try {
+      mock.timers.setTime(THURSDAY.getTime());
+      const seeded = seed();
+      for (const uid of ["ola", "pip", "quin", "sian"]) seeded[`courseEnrolments/${SPRING}__${uid}`].joinedWeekNumber = 1;
+      // Nobody is told yet, so only an admin's register lists them: Ola marked as having come, Pip absent; Group Wed's
+      // register, not yet finished, has Sian excused.
+      seeded[`courseAttendance/${SPRING}__${G.mon}__w01`] = { runId: SPRING, groupId: G.mon, weekNumber: 1, occurrence: 1, records: { ola: "present", pip: "absent" }, held: true, pushedAt: null, markedByUid: "zach" };
+      seeded[`courseAttendance/${SPRING}__${G.wed}__w01`] = { runId: SPRING, groupId: G.wed, weekNumber: 1, occurrence: 1, records: { sian: "excused" }, held: true, pushedAt: null, markedByUid: "zach" };
+      await ready(seeded);
+      const pressed = await pressOf("tess", (await summaryOf("tess")).emails);
+      assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+      const seats = Object.fromEntries(["ola", "pip", "quin", "sian"].map((uid) => [uid, [Boolean(seatAt(uid).allocatedEmailAt), seatAt(uid).joinedWeekNumber]]));
+      assert.deepEqual(seats, { ola: [true, 1], pip: [true, 2], quin: [true, 2], sian: [true, 1] });
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
   });
 });

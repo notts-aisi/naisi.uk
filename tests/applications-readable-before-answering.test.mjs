@@ -213,6 +213,10 @@ const HANDED = {
     kind: "no-applicant",
     why: "the send addresses everybody in the term and takes nobody's id from the request",
   },
+  "decisionDay/armed.ts#jobRunsNow": {
+    kind: "no-applicant",
+    why: "reads whether a scheduled job, named by its id, has run",
+  },
 };
 
 /** A function handed on from another module, and why that needs no entry of its own. */

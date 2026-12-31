@@ -220,6 +220,8 @@ const SUBMIT = api("runs", "[runId]", "exercises", "[exerciseId]", "submit", "ro
 const ALLOCATE = api("runs", "[runId]", "allocate", "route.ts");
 /** The one writer of a first placement: the allocate route's and a place given by hand with a group. */
 const FIRST_PLACEMENT = src("lib", "courses", "firstPlacement.ts");
+// ADDED (a seat's first week on an intake's course): the week a placer writes, on any run.
+const FIRST_WEEK = src("lib", "courses", "joinedWeekOnIntake.ts");
 const ALLOCATION = api("runs", "[runId]", "allocation", "route.ts");
 const ALLOCATION_PUBLISH = api("runs", "[runId]", "allocation", "publish", "route.ts");
 /**
@@ -1731,7 +1733,10 @@ test("GUARD — allocation clamps joinedWeekNumber to a real week", () => {
     GROUP_RESOLVE,
     /Math\.max\(1, memberCurrentWeek\(run, group, now\)\.anchorWeekNumber\)/,
   );
-  assert.match(ALLOCATE, /joinedWeekFor\(run, targetGroup\)/);
+  // CHANGED ON PURPOSE (a seat's first week on an intake's course): the board asks `firstWeekFor`, which answers
+  // `joinedWeekFor` of the same group on every run no intake names (tests/course-joined-week-on-intake.test.mjs).
+  assert.match(ALLOCATE, /firstWeekFor\(run, targetGroup, now, namedByIntake\)/);
+  assert.match(FIRST_WEEK, /const calendarWeek = joinedWeekFor\(run, group, at\);/);
   assert.match(ENROL_ROUTE, /joinedWeekFor\(freshRun, group\)/);
   const beforeStart = new Date(`${addDaysToKey(START, -3)}T12:00:00Z`);
   assert.equal(memberCurrentWeek(run(), null, beforeStart).anchorWeekNumber, 0);
@@ -1804,8 +1809,12 @@ test("GUARD — a mid-run joiner is stamped with THEIR GROUP's week, not the run
   // no extra read.
   // CHANGED ON PURPOSE: the first placement's writer moved out of the route into the one writer both of its callers
   // use (`writeFirstPlacement`), which resolves it from the group it is handed, the route handing it the target group.
-  assert.match(ALLOCATE, /writeFirstPlacement\(tx, enrolmentRef, run, uid, targetGroup\)/);
-  assert.match(FIRST_PLACEMENT, /joinedWeekNumber: joinedWeekFor\(run, group\),/);
+  // CHANGED ON PURPOSE (a seat's first week on an intake's course): the route hands the writer the week `firstWeekFor`
+  // worked out from the target group, and the writer's own default is still the group's calendar week.
+  assert.match(ALLOCATE, /writeFirstPlacement\(tx, enrolmentRef, run, uid, targetGroup, \{\}, firstWeek\)/);
+  assert.match(ALLOCATE, /const firstWeek = await firstWeekFor\(run, targetGroup, now, namedByIntake\);/);
+  assert.match(FIRST_PLACEMENT, /firstWeek: number = joinedWeekFor\(run, group\),/);
+  assert.match(FIRST_PLACEMENT, /joinedWeekNumber: firstWeek,/);
   assert.match(
     GROUP_RESOLVE,
     /export function joinedWeekFor\(\s*run: RunCalendarSource,\s*group: GroupPaceSource \| null,/,
@@ -1819,7 +1828,10 @@ test("GUARD — a mid-run joiner is stamped with THEIR GROUP's week, not the run
   // The route no longer reaches for the run's own clock at all — which is what
   // lets it come OFF the `currentWeekFor` allowlist below.
   assert.equal(callsCurrentWeekFor(ALLOCATE), false);
-  assert.match(ALLOCATE, /from "@\/lib\/courses\/groupResolve"/);
+  // CHANGED ON PURPOSE (a seat's first week on an intake's course): the route reaches the group's calendar through the
+  // first week's module, which imports it.
+  assert.match(ALLOCATE, /from "@\/lib\/courses\/joinedWeekOnIntake"/);
+  assert.match(FIRST_WEEK, /from "\.\/groupResolve"/);
   // The two readers this floor feeds, pinned so the consequence above stays
   // real rather than remembered.
   assert.match(ATTENDANCE, /status !== null && weekNumber < member\.joinedWeekNumber/);
@@ -2048,7 +2060,9 @@ test("GUARD — every date-driven consumer guards with isValidDateKey before pac
   ]) {
     assert.match(source, /isValidDateKey\(/, `${name} no longer guards its date`);
   }
-  assert.match(ALLOCATE, /joinedWeekFor\(/, "allocate no longer resolves a joining week");
+  // CHANGED ON PURPOSE (a seat's first week on an intake's course): through `firstWeekFor`, which asks `joinedWeekFor`.
+  assert.match(ALLOCATE, /firstWeekFor\(/, "allocate no longer resolves a joining week");
+  assert.match(FIRST_WEEK, /joinedWeekFor\(/, "the first week no longer reaches the guarded calendar");
   assert.match(ENROL_ROUTE, /joinedWeekFor\(/, "open enrol no longer resolves a joining week");
   // The overview reaches the same guard one level down, exactly as `allocate`
   // and the open-enrol route reach it through `joinedWeekFor`. PR26 made the
