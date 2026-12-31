@@ -125,6 +125,8 @@ export const SENT_SURFACES: Record<EmailSendSurface, SentEntry> = {
   "event-invitation": { listed: { label: "Event invitation", byPerson: true } },
   messages: { notListed: "A message from Messages that went as a notice: Sent lists it from its own record." },
   "intake-applicants": { notListed: "An email a course's decider wrote to the people at one stage of their application: the course's Review tab lists it from its own record." },
+  // Sent by the job, whose id is no account.
+  "course-asked-again-reminder": { listed: { label: "Reminder of a piece asked for again", byPerson: false } },
 };
 
 /** What one row of the log is, as a send, or null when Sent does not list it. */

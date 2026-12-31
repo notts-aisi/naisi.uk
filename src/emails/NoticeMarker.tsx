@@ -73,6 +73,8 @@ const NOTICE_REASON: Record<EmailSendSurface, string | ((facts: NoticeFacts) => 
   // True of every group it goes to, and of none more than another: it says
   // nothing about where the application stands.
   "intake-applicants": "you have started or sent an application to one of our courses",
+  // The one reminder of a piece asked for again goes only to the person asked, who is on the course.
+  "course-asked-again-reminder": "you are on this course",
 };
 
 /**

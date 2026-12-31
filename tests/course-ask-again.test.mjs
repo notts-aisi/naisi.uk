@@ -33,6 +33,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { walkEachFrom } from "./lib/clientGraph.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { AGI, B, NOW, ROUND, RUN, facilitatorWeekSeed, makeFacilitatorWeekWorld } from "./lib/facilitatorWeekWorld.mjs";
@@ -573,6 +575,16 @@ const ACCESS_IMPORTS = {
   "./model": "the three parts an ask is signed as",
 };
 
+/** What the team keeps that the person's card may never be built from. */
+const TEAM_ONLY = [
+  /^lib\/courses\/coursework\/readMarks\.ts$/,
+  /\/workRatings\//,
+  /claude/i,
+  /pangram/i,
+  /conduct/i,
+  /participantNotes|privateNotes|sessionReport/i,
+];
+
 describe("5. the guards on the tree", () => {
   test("the right to ask is checked on the server, by one rule that reads only what it may", () => {
     const source = readFileSync(ACCESS_FILE, "utf8");
@@ -591,6 +603,24 @@ describe("5. the guards on the tree", () => {
     assert.notDeepEqual(importsOf(`${source}\nimport { groupReaders } from "../groupReaders/access";\n`), Object.keys(ACCESS_IMPORTS).sort());
   });
 
+  test("nothing the team keeps reaches the person: the card's reader reaches the marks through the one door alone, and no rating, note or reading of anybody's writing", () => {
+    const door = join(SRC, "lib", "courses", "coursework", "newVersionRead.ts");
+    const entries = [join(ASK_DIR, "own.ts"), join(ASK_DIR, "card.ts"), join(SRC, "features", "courses", "askAgain", "AskedAgainCard.tsx")];
+    const problems = (overrides = new Map()) => {
+      const walked = walkEachFrom(entries, { stopAt: (file) => file === door, overrides });
+      assert.deepEqual([...walked.unresolved], [], "the walk could not place an import");
+      return entries.flatMap((entry) =>
+        [...walked.walks.get(entry).reached.keys()].map((file) => file.slice(SRC.length + 1)).filter((file) => TEAM_ONLY.some((pattern) => pattern.test(file))),
+      );
+    };
+    assert.deepEqual(problems(), [], "a module the person's card is built from reaches something of the team's alone");
+    // Red: the store of marks, or the ratings, imported into the card's reader, is caught.
+    const own = join(ASK_DIR, "own.ts");
+    const source = readFileSync(own, "utf8");
+    assert.ok(problems(new Map([[own, `${source}\nimport { markOf } from "../coursework/readMarks";\n`]])).includes("lib/courses/coursework/readMarks.ts"));
+    assert.ok(problems(new Map([[own, `${source}\nimport * as ratings from "../workRatings/access";\n`]])).length > 0);
+  });
+
   test("it is not a task: nothing that asks, reminds or draws an ask reaches the site's task system", () => {
     const entries = [
       ROUTE_FILE,
@@ -603,5 +633,195 @@ describe("5. the guards on the tree", () => {
       assert.ok(!walked.walks.get(entry).reached.has(tasks), `${entry} reaches the site's task system`);
       assert.doesNotMatch(readFileSync(entry, "utf8"), /firestore\/tasks|"tasks"\)/, `${entry} names the task system`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. The person's card
+// ---------------------------------------------------------------------------
+
+const PAGES = {
+  week: (await w.loadTs(join("app", "(app)", "learn", "[runId]", "weeks", "[n]", "page.tsx"))).default,
+  home: (await w.loadTs(join("app", "(app)", "learn", "[runId]", "page.tsx"))).default,
+};
+const cardModule = await w.loadTs(join("features", "courses", "askAgain", "AskedAgainCard.tsx"));
+const runs = await w.loadTs(join("lib", "firestore", "schedulerRuns.ts"));
+const reminder = await w.loadTs(join("lib", "courses", "askAgain", "reminder.ts"));
+
+/** The cards the week's page and the course home hand the person, and the cards as HTML. */
+async function cardsOf(who, { home = false } = {}) {
+  const out = home ? await w.draw(PAGES.home, who, { runId: RUN.agi }) : await w.draw(PAGES.week, who, { runId: RUN.agi, n: "3" });
+  const cards = out.element?.props.askedAgain ?? [];
+  const html = renderToStaticMarkup(createElement(cardModule.default, { cards }));
+  return { cards, html, text: html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ") };
+}
+
+/** The reminders' job, as having run in the scheduler's last tick. */
+function remindersRan() {
+  const id = runs.tickReceiptId(runs.tickBucketKey(new Date()), 0);
+  w.world.db.seed(`schedulerRuns/${id}`, { bucket: runs.tickBucketKey(new Date()), depth: 0, trigger: "scheduler", jobs: [{ id: reminder.ASKED_AGAIN_REMINDERS_JOB_ID, processed: 0, hasMore: false, durationMs: 1, error: null, skipped: null }] });
+}
+
+describe("6. the person's card, first on the week's page and the course home", () => {
+  test("asked: who asked and as what, why, what is wanted, the day, and the earlier answer; nothing of the team's", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    const { cards, text, html } = await cardsOf("chloe");
+    assert.equal(cards.length, 1);
+    const [card] = cards;
+    assert.equal(card.state, "asked");
+    assert.equal(card.title, "Your written answer");
+    assert.equal(card.badge, "Asked again");
+    const rahul = w.world.db.read("users/rahul").profile.preferredName;
+    assert.equal(card.asked.line, `${rahul}, your group’s facilitator, asked you on Tue 17 Nov to write this again, because it doesn’t show you’ve done the readings.`);
+    assert.equal(card.asked.wanted, askBody("chloe").wanted);
+    assert.equal(card.asked.byDay, "New version by Fri 20 Nov");
+    assert.equal(card.asked.earlier.text, "The top lock, since the boats queue there.");
+    assert.equal(card.asked.earlier.when, "Sent Mon 16 Nov, 9am. It’s kept.");
+    assert.equal(card.asked.certificateLine, null);
+    assert.equal(card.asked.reminder, null, "the reminder line is drawn while the job is switched off");
+    assert.equal(card.asked.notSure.label, "Ask the team");
+    assert.match(card.asked.write.href, /^\/learn\/[^/]+\/weeks\/3#block-k3-p4$/);
+    assert.match(text, /Only you, your group’s facilitators, .+ and NAISI’s admins can see this\./);
+    for (const key of ["version", "byUid", "teamRead", "aboutSavedAt", "pointOuts"]) assert.ok(!JSON.stringify(cards).includes(`"${key}":`), `the card carries ${key}`);
+    for (const secret of ["rahul", "teamRead", "byUid", "pointOut"]) assert.ok(!JSON.stringify(cards).includes(`"${secret}"`) && !html.includes(secret), `the card names ${secret}`);
+    // The course home has it first among the week's work too.
+    assert.equal((await cardsOf("chloe", { home: true })).cards[0].state, "asked");
+    // Nobody else's pages carry it.
+    assert.deepEqual((await cardsOf("farah")).cards, []);
+  });
+
+  test("the reminder line is drawn only while the reminders' job runs, and a reminder is still to come", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    remindersRan();
+    assert.equal((await cardsOf("chloe")).cards[0].asked.reminder, "We’ll remind you once, the day before.");
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-tk", { wantedBy: "2026-11-18" }))).status, 200);
+    const task = (await cardsOf("chloe")).cards.find((card) => card.pieceId === "k3-tk");
+    assert.equal(task.asked.reminder, null, "wanted by tomorrow: no reminder will come");
+    // A link handed in is drawn as words, never as a link.
+    assert.equal(task.title, "Your task: Find a lock keeper");
+    assert.equal(task.asked.earlier.link, "https://example.com/log");
+    assert.ok(!(await cardsOf("chloe")).html.includes('href="https://example.com/log"'));
+  });
+
+  test("a new version in, then read: the week's page says who read it and when; the course home drops it", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    later(10);
+    assert.equal((await save("chloe", "The top lock, because the readings say queues cost the most.")).status, 200);
+    later(1);
+    assert.equal((await send("chloe")).status, 200);
+    const sentOn = new Date();
+    const waiting = (await cardsOf("chloe")).cards[0];
+    assert.equal(waiting.state, "new-version");
+    assert.equal(waiting.newVersion.heading, "New version sent, waiting to be read");
+    assert.equal(waiting.newVersion.change, "You can change it until somebody reads it.");
+    assert.ok(waiting.newVersion.sent.startsWith("Sent Tue 17 Nov,"), waiting.newVersion.sent);
+    assert.ok(sentOn);
+    later(30);
+    assert.equal((await markRead("sofia", "chloe", ["k3-wa"])).status, 200);
+    const read = (await cardsOf("chloe")).cards[0];
+    assert.equal(read.state, "read");
+    assert.equal(read.read.heading, "Read: thank you");
+    assert.equal(read.read.line, `${w.world.db.read("users/sofia").profile.preferredName} read your new version on Tue 17 Nov, and there’s nothing more to do.`);
+    assert.equal(read.read.both.earlier.text, "The top lock, since the boats queue there.");
+    assert.equal(read.read.both.latest.text, "The top lock, because the readings say queues cost the most.");
+    assert.deepEqual((await cardsOf("chloe", { home: true })).cards, [], "a piece read is gone from the course home");
+  });
+
+  test("an asker whose account is gone is named as somebody on the team", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    w.world.db.seed("users/rahul", {});
+    const card = (await cardsOf("chloe")).cards[0];
+    assert.ok(card.asked.line.startsWith("Somebody on the team asked you on Tue 17 Nov"), card.asked.line);
+    assert.equal(card.asked.wantedHeading, "What the team would like to see");
+  });
+
+  test("a course of a combined form: no card, and its pages are handed nothing new", async () => {
+    w.reset(combinedSeed());
+    const week = await w.draw(PAGES.week, "chloe", { runId: RUN.agi, n: "3" });
+    assert.ok(!("askedAgain" in (week.element?.props ?? {})));
+    const home = await w.draw(PAGES.home, "chloe", { runId: RUN.agi });
+    assert.ok(!("askedAgain" in (home.element?.props ?? {})));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The one reminder, and what takes it away
+// ---------------------------------------------------------------------------
+
+const job = await w.loadTs(join("lib", "scheduler", "jobs", "askedAgainReminders.ts"));
+const accountDeletion = await w.loadTs(join("lib", "firestore", "accountDeletion.ts"));
+const tick = () => job.runAskedAgainReminders(w.world.courseDb, { now: new Date(), budget: { remainingMs: () => 60_000, expired: () => false }, maxPerTick: 100 });
+const reminderPath = (uid, itemId, askId) => `courseNudges/askagain__${RUN.agi}__${uid}__w03__${itemId}__${askId}`;
+
+describe("7. the one reminder, the day before the day wanted", () => {
+  test("it ships switched off, and the scheduler lists it", () => {
+    assert.equal(job.askedAgainRemindersJob.enabledByDefault, false);
+    assert.equal(job.askedAgainRemindersJob.id, "courses-asked-again-reminders");
+    const registry = stripSource(readFileSync(join(SRC, "lib", "scheduler", "registry.ts"), "utf8"), { keepStrings: true });
+    assert.match(registry, /"courses-asked-again-reminders",/);
+    assert.match(registry, /applicationPlaceConfirmationsJob,\s*askedAgainRemindersJob,\s*excusedReasonsOffJob,/);
+    // The card's line is drawn behind the one question of whether the job runs.
+    assert.match(stripSource(readFileSync(join(ASK_DIR, "own.ts"), "utf8"), { keepStrings: true }), /jobRunsNow\(db, ASKED_AGAIN_REMINDERS_JOB_ID, now\)/);
+  });
+
+  test("sent once, to the person alone, as a notice, from 9am on the day before; never outside the hours", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    const askId = record("chloe").askedAgain["k3-wa"][0].id;
+    w.world.mail.length = 0;
+    // Thu 19 Nov, 8am in London: too early.
+    mock.timers.setTime(new Date("2026-11-19T08:00:00Z").getTime());
+    assert.equal((await tick()).processed, 0);
+    mock.timers.setTime(new Date("2026-11-19T10:00:00Z").getTime());
+    const first = await tick();
+    assert.equal(first.processed, 1, JSON.stringify(first));
+    assert.equal(w.world.mail.length, 1);
+    const [mail] = w.world.mail;
+    assert.equal(mail.to, w.world.db.read("users/chloe").email);
+    assert.equal(mail.kind, "notice");
+    assert.equal(mail.surface, "course-asked-again-reminder");
+    assert.equal(mail.subject, "Tomorrow: your new version of week 3’s written answer");
+    assert.ok(w.world.db.read(reminderPath("chloe", "k3-wa", askId)).sentAt);
+    assert.ok(record("chloe").askedAgain["k3-wa"][0].remindedAt instanceof Date);
+    assert.equal((await tick()).processed, 0, "a second tick sends it again");
+    assert.equal(w.world.mail.length, 1);
+  });
+
+  test("nothing goes once something is handed in after the ask, or for a seat that left", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    later(60);
+    // A new version sent after the ask.
+    w.world.db.poke(row("chloe", "k3-wa"), { sentAt: new Date(), updatedAt: new Date() });
+    w.world.mail.length = 0;
+    mock.timers.setTime(new Date("2026-11-19T10:00:00Z").getTime());
+    const out = await tick();
+    assert.equal(out.processed, 0);
+    assert.equal(w.world.mail.length, 0);
+    const answerAsk = record("chloe").askedAgain["k3-wa"][0].id;
+    assert.equal(w.world.db.read(reminderPath("chloe", "k3-wa", answerAsk)).skipped, "handed-in");
+    // A seat that left: the task's reminder is skipped too.
+    w.reset(intakeSeed());
+    mock.timers.setTime(NOW.getTime());
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-tk"))).status, 200);
+    const taskAsk = record("chloe").askedAgain["k3-tk"][0].id;
+    w.world.db.poke(`courseEnrolments/${RUN.agi}__chloe`, { status: "withdrawn" });
+    mock.timers.setTime(new Date("2026-11-19T10:00:00Z").getTime());
+    assert.equal((await tick()).processed, 0);
+    assert.equal(w.world.db.read(reminderPath("chloe", "k3-tk", taskAsk)).skipped, "no-seat");
+    assert.equal(w.world.mail.length, 0);
+  });
+
+  test("account deletion takes the person's waiting reminders; the asks go with their week records", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    const askId = record("chloe").askedAgain["k3-wa"][0].id;
+    assert.equal(await accountDeletion.deleteAskAgainReminders(w.world.courseDb, "chloe"), 1);
+    assert.equal(w.world.db.read(reminderPath("chloe", "k3-wa", askId)) ?? null, null);
+    assert.equal(await accountDeletion.deleteAskAgainReminders(w.world.courseDb, "chloe"), 0);
+    // The cascade asks the step, counted apart and held back from the person's own answer.
+    const code = stripSource(readFileSync(join(SRC, "lib", "firestore", "accountDeletion.ts"), "utf8"));
+    assert.match(code, /try \{\s*summary\.courseAskAgainRemindersDeleted = await deleteAskAgainReminders\(db, uid\);\s*\} catch \(err\) \{[^}]*partialFailure = true;/);
+    assert.ok(!accountDeletion.SELF_DELETION_ANSWER_FIELDS.includes("courseAskAgainRemindersDeleted"));
+    // The person's own week records go whole, the asks on them included.
+    await accountDeletion.deleteCourseWeekWork(w.world.courseDb, "chloe");
+    assert.equal(record("chloe"), null);
   });
 });

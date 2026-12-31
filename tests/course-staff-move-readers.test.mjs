@@ -910,6 +910,14 @@ const COPY_READERS = {
     kind: "person",
     why: "an intake's Coursework grid and Home's work to read read each person's weeks each on the copy they worked in (readsGroupIdFor), reading the copies of a group archived since that a moved person's record names, as the combined form's tab does",
   },
+  "lib/courses/askAgain/own.ts": {
+    kind: "person",
+    why: "the person's own card for a piece asked for again names the piece from the copy of that week they worked in (copyGroupIdFor, as their own saves find it)",
+  },
+  "lib/scheduler/jobs/askedAgainReminders.ts": {
+    kind: "person",
+    why: "the one reminder of a piece asked for again names the piece from the copy of that week the person worked in (copyGroupIdFor over their seat)",
+  },
 };
 
 describe("the tree: whose copy of a week each reader reads", () => {

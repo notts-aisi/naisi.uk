@@ -6182,6 +6182,60 @@ taken off by `clearPointOutsBy` in the account sweep, by an update that skips
 a record deleted since it was found rather than bringing it back; a read mark
 naming it stays as an id.
 
+### Asking for a piece again
+
+On a course of a per-course term, somebody on the team who has read a piece
+of a person's week can ask for a new version of it: `POST
+/api/courses/runs/[runId]/asked-again` with `{ uid, weekId, itemId, why,
+wanted, wantedBy }`. The staff's panel that presses it comes later; this is
+the store, the route, the person's card, the lock and the one reminder.
+
+**What can be asked for**: a written answer, a task or a link box, once it is
+handed in (sent, finished, holding a link) and may be read in full now. Never
+a reflection, a fill-in box or a tick. One piece at a time, one open ask on a
+piece (open while nothing has been handed in after it), at most three asks
+on one piece ("This has been asked for again three times. Talk to {first
+name} instead."), and thirty asks a day per presser, counted in `courseNudges`
+as the notice lane's counters are. The day wanted is from tomorrow to four
+weeks ahead, in London. A course of a combined form answers 409.
+
+**Who may ask** (`mayAskAgain`, `src/lib/courses/askAgain/access.ts`, after the
+one gate on whose work): an admin; the course's lead; a facilitator named on
+the person's group. A facilitator's own work is the lead's and admins' alone;
+nobody asks for their own work; somebody asked to accept their group and not
+yet is the lead's and admins' alone (the gate's own rule). Every refusal
+before the run is read is the same 404.
+
+**Where it is kept**: on the person's week record, `askedAgain`, piece id to
+the list of asks, oldest first (`src/lib/courses/askAgain/model.ts`). Asking
+is reading: the same write sets the team's mark of read at the version asked
+about. A written answer's version asked about is kept on its own row at the
+first change after the ask (the version reason `asked-again`, which the cap
+on earlier versions keeps to the last); a task's or a link box's words are
+kept on the ask itself (`copy`). Nothing is written to the site's task
+system.
+
+**What the person sees**: their card first on the week's page and among the
+week's work on the course home, read on the server for them alone
+(`askedAgainCardsFor`, `src/lib/courses/askAgain/own.ts`), built from one
+whitelist of what they may be told (`askForThePerson`): who asked and as what,
+when, why, what is wanted, the day, and the version asked about. Never a read
+mark, a point-out, a rating or the team's note: of the team's marks they learn
+one thing, through `newVersionReadBy`, whether their new version has been read
+and by whom. Three states: asked; a new version in ("You can change it until
+somebody reads it."); read (on the week's page alone, above the piece). Once a
+new version handed in after the latest ask has been read, the person's save,
+Send, Finish and link routes refuse a change with 409.
+
+**The reminder**: once, the day before the day wanted, by the
+`courses-asked-again-reminders` job, which ships switched off (see
+docs/notifications.md). Its records are `courseNudges` of kind
+`ask-again-reminder`, deleted with the person's account; the asks go with
+their week records and with the run's destroy.
+
+**Not built**: taking an ask back, and anything about the certificate (the
+card leaves a named place for it).
+
 ## Editing a week in place
 
 A run's week written as blocks can be changed one block at a time where it

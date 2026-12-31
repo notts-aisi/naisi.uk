@@ -46,6 +46,8 @@ import { addDaysToKey, isValidDateKey } from "@/lib/courses/weekPlan";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import type { GuideLinks } from "@/lib/courses/guide/model";
 import SurveyCards from "@/features/surveys/cards/SurveyCards";
+import AskedAgainCards, { AskedAgainCard } from "@/features/courses/askAgain/AskedAgainCard";
+import type { AskedAgainCardView } from "@/lib/courses/askAgain/card";
 import type { SurveyCard } from "@/lib/surveys/waiting";
 import ExerciseSubmit from "./ExerciseSubmit";
 import PacingBanner from "./PacingBanner";
@@ -126,6 +128,10 @@ import styles from "./WeekView.module.css";
  * (`survey`), read on the server by the answer Home asks
  * (`beforeSurveyCardFor`) and handed in: under week 1's line for somebody
  * holding a place, above everything else of the week.
+ *
+ * A PIECE ASKED FOR AGAIN (`askedAgain`, read on the server for the reader
+ * alone by `askedAgainCardsFor`) comes first of all while it is asked or its
+ * new version waits to be read, and once read sits above the piece itself.
  */
 
 /** "lead": the course's lead on a per-course term, who reads every week, drafts too, and takes no part through it. */
@@ -144,6 +150,8 @@ type Props = {
   routes?: CourseRoutes | null;
   /** Week 1's before survey while it waits for the reader, read on the server; null otherwise. */
   survey?: SurveyCard | null;
+  /** The reader's own pieces of this week asked for again, read on the server (`askedAgainCardsFor`); none otherwise. */
+  askedAgain?: readonly AskedAgainCardView[];
   /** The reader's own sealed predictions card on this week, read on the server; null on a week that holds none. */
   predictions?: PredictionsView | null;
   /** The reader's own pairs for a session in pairs, read on the server; none on any other week. */
@@ -166,6 +174,7 @@ const FORKED_HINT =
   "Your facilitator has made this week their own: you’re reading your group’s version, which may differ from the other groups on this run.";
 
 const EMPTY_ROWS: ReadonlyArray<never> = [];
+const NO_ASKS: readonly AskedAgainCardView[] = [];
 
 /**
  * THE MEMBER'S OWN WEEK PAGE, drawn inside the live writes
@@ -184,7 +193,7 @@ export default function WeekView(props: Props) {
   return back ? <PageLinksProvider links={{ ...MEMBER_PAGE_LINKS, home: () => back, progress: () => null }}>{page}</PageLinksProvider> : page;
 }
 
-function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, guide = null, routes = null, survey = null, predictions = null, pairs, seeItAsHref = null, backHref = null }: Props) {
+function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, guide = null, routes = null, survey = null, askedAgain = NO_ASKS, predictions = null, pairs, seeItAsHref = null, backHref = null }: Props) {
   const overview = useRunOverview(runId);
   // WHERE THIS READER'S COPY OF THE WEEK LIVES (V2-3 copy-on-write): their
   // group's forked document when their facilitator has personalised this
@@ -377,13 +386,15 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
           sharedNotes={sharedNotes}
           leadFirstName={payload.leadFirstName ?? payload.programme?.leadFirstName ?? null}
           leadCards={
-            beforeGroups || survey ? (
+            beforeGroups || survey || askedAgain.some((card) => card.state !== "read") ? (
               <>
+                <AskedAgainCards cards={askedAgain.filter((card) => card.state !== "read")} />
                 {beforeGroups && <WeekOneLine line={beforeGroups.line} />}
                 {survey && <SurveyCards cards={[survey]} programme={false} />}
               </>
             ) : null
           }
+          pieceCards={new Map(askedAgain.filter((card) => card.state === "read").map((card) => [card.pieceId, <AskedAgainCard key={card.pieceId} card={card} />]))}
           guide={guide}
           routes={routes}
           predictions={predictions}

@@ -40,6 +40,7 @@ import { aiSurveyTidyJob } from "./jobs/aiSurveyTidy";
 import { anonymousFeedbackMoveJob } from "./jobs/anonymousFeedbackMove";
 import { applicationInvitationRemindersJob } from "./jobs/applicationInvitationReminders";
 import { applicationPlaceConfirmationsJob } from "./jobs/applicationPlaceConfirmations";
+import { askedAgainRemindersJob } from "./jobs/askedAgainReminders";
 import { eventAnnouncementsJob } from "./jobs/eventAnnouncements";
 import { eventCheckInsTidyJob } from "./jobs/eventCheckInsTidy";
 import { eventSurveysJob } from "./jobs/eventSurveys";
@@ -89,6 +90,12 @@ export const SCHEDULER_JOB_IDS = [
   // by a day (`src/lib/applications/status/confirming.ts`). It emails people,
   // so it registers with `enabledByDefault: false`.
   "application-place-confirmations",
+  // The one reminder of a piece of somebody's work asked for again, the day
+  // before the day wanted (`src/lib/scheduler/jobs/askedAgainReminders.ts`).
+  // It emails people, so it registers with `enabledByDefault: false`, and the
+  // person's card reads this id on the tick receipts to say whether a reminder
+  // will come: rename it and the card stops promising one.
+  "courses-asked-again-reminders",
   "courses-unmarked-registers",
   "courses-break-return",
   // The reason on a request to be excused from a session, deleted once the
@@ -302,6 +309,7 @@ export const JOBS: readonly JobRegistration[] = [
   anonymousFeedbackMoveJob,
   applicationInvitationRemindersJob,
   applicationPlaceConfirmationsJob,
+  askedAgainRemindersJob,
   excusedReasonsOffJob,
   nextWeekEmailJob,
   registerRemindersJob,

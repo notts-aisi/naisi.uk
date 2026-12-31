@@ -279,6 +279,8 @@ type Props = {
   leadFirstName: string | null;
   /** Cards drawn above This week by later pieces (week 1's line before groups go out, a survey waiting). */
   leadCards?: ReactNode;
+  /** A card drawn above one piece of a part, by the piece's block id (a piece asked for again, once its new version is read). */
+  pieceCards?: ReadonlyMap<string, ReactNode>;
   /** The programme's Start here and Glossary, linked under the title when the run has them. */
   guide?: GuideLinks | null;
   /**
@@ -326,6 +328,7 @@ export default function BlockWeek({
   sharedNotes,
   leadFirstName,
   leadCards = null,
+  pieceCards,
   guide = null,
   routes = null,
   predictions = null,
@@ -810,6 +813,7 @@ export default function BlockWeek({
                   readers: handInReaders,
                 },
                 pairs,
+                pieceCards,
               })
             }
           />
@@ -1799,6 +1803,8 @@ type ChildContext = {
   handIn: { openFor: readonly string[]; readers: string };
   /** The reader's own pairs, as the top of the week is handed them: an In the session inside a section draws its own. */
   pairs: readonly OwnPair[];
+  /** A card drawn above a piece, by its block id. */
+  pieceCards?: ReadonlyMap<string, ReactNode>;
 };
 
 type AnswerReaders = { kind: "facilitators"; names: string[]; alsoRead?: string[] } | { kind: "lead"; leadName: string | null };
@@ -1808,6 +1814,12 @@ type AnswerReaders = { kind: "facilitators"; names: string[]; alsoRead?: string[
  * so `used` says how many blocks the drawing took.
  */
 function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext): { node: ReactNode; used: number } {
+  const drawn = renderPartChildAlone(child, rest, ctx);
+  const above = ctx.pieceCards?.get(child.id) ?? null;
+  return above ? { used: drawn.used, node: <>{above}{drawn.node}</> } : drawn;
+}
+
+function renderPartChildAlone(child: PartChild, rest: PartChild[], ctx: ChildContext): { node: ReactNode; used: number } {
   switch (child.type) {
     case "source": {
       const run: SourceBlock[] = [];

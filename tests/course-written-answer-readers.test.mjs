@@ -161,6 +161,11 @@ const READERS = {
     treats: "no-words",
     why: "asking for a piece again: the named piece's row read by its id and handed to pieceFactsOf, which asks readableAnswer for a written answer, for whether it is handed in, its version and the version asked about; a written answer's words are never copied, read out or sent back",
   },
+  "lib/courses/askAgain/own.ts": {
+    treats: "own",
+    proof: "exerciseResponseId(run.id, user.uid, weekId, piece.id)",
+    why: "the person's own card for a piece asked for again: their own row of the piece read by its id, by their own uid, for the version asked about and the new one, shown to them alone",
+  },
 };
 
 const KINDS = new Set(["others", "own", "no-words"]);

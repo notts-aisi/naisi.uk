@@ -249,6 +249,10 @@ const READERS = {
     treats: "by-id",
     why: "asking for a piece again: reads the row of the one piece named by its id, only once the week says it is a written answer, a task or a link box (never a reflection's prompt or a fill-in box), and hands it with its kind to pieceFactsOf; a task's or a link box's own words are kept on the ask for the person's card",
   },
+  "lib/courses/askAgain/own.ts": {
+    treats: "by-id",
+    why: "the person's own card for a piece asked for again: reads by id their own rows of the pieces asked for again, written answers, tasks and link boxes alone (never a reflection's prompt or a fill-in box), for them alone",
+  },
 };
 
 const KINDS = new Set(["tells", "every-row", "by-id"]);
