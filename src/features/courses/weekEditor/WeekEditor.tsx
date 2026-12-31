@@ -246,6 +246,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     firstStopId: everything.find((block) => block.type === "reflection")?.id ?? null,
     firstSourceId: everything.find((block) => block.type === "source")?.id ?? null,
     sectionTitleMax: data.limits.sectionTitle,
+    dayBeforeTime: data.dayBeforeTime,
     limits: WEEK_BLOCK_LIMITS,
     renderBlock: (child) => <EditorBlock block={child} ctx={ctx} inSection />,
     renderSectionBlocks: (section) => (

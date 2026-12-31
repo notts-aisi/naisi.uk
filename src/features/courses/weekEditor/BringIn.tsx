@@ -466,6 +466,7 @@ function MadeBlocks({ tools, fitted }: { tools: ToolProps; fitted: Fitted }) {
     firstStopId: everything.find((block) => block.type === "reflection")?.id ?? null,
     firstSourceId: everything.find((block) => block.type === "source")?.id ?? null,
     sectionTitleMax: tools.data.limits.sectionTitle,
+    dayBeforeTime: tools.data.dayBeforeTime,
     limits: WEEK_BLOCK_LIMITS,
     renderBlock: (child) => draw(child, true),
     renderSectionBlocks: (section: PartBlock) => (
