@@ -5351,7 +5351,11 @@ public footer already gives the society's address.
   `aboutRunId` for each run they lead), reads its page (with the person's
   place on that course alone), takes it and replies; nobody else does, and
   the lead of another course, a facilitator, a reviewer and a member are
-  refused as for any message. Who is emailed is unchanged: the admins who
+  refused as for any message. A course that is being destroyed, or gone,
+  has no lead who reads it (`coursesTheirLeadReads`, asked by the list and
+  by every door): the destroy writes no term, so the intake may still name
+  the run, and the message, which belongs to no run, outlives the destroy.
+  Admins read it as any message. Who is emailed is unchanged: the admins who
   switched it on, never the lead. It goes with the account; a lead's reply
   stays when the lead's account goes, as an admin's does. The course's
   leads are named to the person through `src/lib/courses/askAgain/lead.ts`,

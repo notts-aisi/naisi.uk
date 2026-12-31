@@ -163,5 +163,21 @@ export async function courseTheMessageKeeps(db: Firestore, uid: string, runId: s
  */
 export async function leadReadsTeamMessage(db: Firestore, actor: SessionUser, message: TeamAskDoc): Promise<boolean> {
   if (message.kind !== TEAM_MESSAGE_KIND || message.aboutRunId === "") return false;
-  return (await programmeLedBy(db, actor, message.aboutRunId)) !== null;
+  if ((await programmeLedBy(db, actor, message.aboutRunId)) === null) return false;
+  // A course that is gone or being destroyed has no lead who reads its messages; admins read them as any.
+  return (await coursesTheirLeadReads(db, [message.aboutRunId])).length === 1;
+}
+
+/**
+ * Of these runs, those whose lead reads the messages from a card that name
+ * them: the run is there and not being destroyed (its destroy ends by
+ * deleting it, while the intake may still name it). One read of them all.
+ * The Requests page's list asks it of every run the reader leads, the same
+ * answer `leadReadsTeamMessage` gives of one message.
+ */
+export async function coursesTheirLeadReads(db: Firestore, runIds: readonly string[]): Promise<string[]> {
+  const wanted = [...new Set(runIds)].filter((id) => isAddressableId(id) && id.length <= MAX_RUN_ID);
+  if (wanted.length === 0) return [];
+  const snaps = await db.getAll(...wanted.map((id) => db.collection("courseRuns").doc(id)));
+  return snaps.filter((snap) => snap.exists && snap.data()?.destroying !== true).map((snap) => snap.id);
 }

@@ -649,6 +649,33 @@ describe("4. standing: asked at every press, of the message's own course", () =>
     assert.equal(read(`courseRequests/${await sent()}`).aboutRunId, CARD);
   });
 
+  test("a course being destroyed, then gone, has no lead who reads its messages; admins read them as today", async () => {
+    const id = await sent();
+    assert.equal((await pageFor("claudia", id)).status, "ok");
+    const stages = [
+      ["being destroyed", () => world.db.poke(`courseRuns/${RUN.agi}`, { destroying: true, destroyAuditId: "audit-for-this-test" })],
+      ["gone", () => world.courseDb.collection("courseRuns").doc(RUN.agi).delete()],
+    ];
+    for (const [stage, change] of stages) {
+      await change();
+      // The intake still names the run, so the lead still stands on it: the course itself is what refuses.
+      assert.notEqual(read(`admissionRounds/${TERM}`).programmes[INTAKE].runId, "");
+      const before = w.everything();
+      assert.ok(!(await listedFor("claudia")).some((each) => each.id === id), `the lead lists it with the course ${stage}`);
+      assert.equal((await pageFor("claudia", id)).status, "none", `the lead reads it with the course ${stage}`);
+      assert.equal((await take("claudia", id)).status, 403, stage);
+      assert.equal((await reply("claudia", id, "Thanks")).status, 403, stage);
+      assert.equal(w.everything(), before, `a refusal wrote something with the course ${stage}`);
+      assert.equal((await home.requestsWaitingFor(world.courseDb, w.sessionOf("claudia"), new Date())).messages, 0, stage);
+      assert.equal(await course.leadReadsTeamMessage(world.courseDb, w.sessionOf("claudia"), normalizeTeamMessage(id, read(`courseRequests/${id}`))), false, stage);
+      // Admins read it as any message.
+      assert.ok((await listedFor("zach")).some((each) => each.id === id), `an admin lost it with the course ${stage}`);
+      assert.equal((await pageFor("ada", id)).status, "ok", stage);
+    }
+    assert.equal((await take("zach", id)).status, 200);
+    assert.equal((await reply("ada", id, "Thanks for asking.")).status, 200);
+  });
+
   test("a lead who does not stand at the send is no lead: the message keeps no course, and standing again later reads nothing of it", async () => {
     world.db.poke("users/claudia", { suRecognised: false });
     const form = await w.draw(askPage, "chloe", {}, { course: CARD });
@@ -786,7 +813,12 @@ describe("7. guards on the tree", () => {
     assert.match(pageCode, /if \(!isAdmin && !\(await leadReadsTeamMessage\(db, actor, message\)\)\) return \{ status: "none" \};/);
     assert.match(decideCode, /if \(!isAdmin && \(!message \|\| !\(await leadReadsTeamMessage\(db, actor, message\)\)\)\) return fail\(403, "Forbidden"\);/);
     assert.match(courseCode, /if \(message\.kind !== TEAM_MESSAGE_KIND \|\| message\.aboutRunId === ""\) return false;/);
-    assert.match(courseCode, /return \(await programmeLedBy\(db, actor, message\.aboutRunId\)\) !== null;/);
+    // CHANGED ON PURPOSE: the predicate also asks that the course is there and not being destroyed, and the list asks the same.
+    assert.match(courseCode, /if \(\(await programmeLedBy\(db, actor, message\.aboutRunId\)\) === null\) return false;\n\s+(?:\/\/[^\n]*\n\s+)?return \(await coursesTheirLeadReads\(db, \[message\.aboutRunId\]\)\)\.length === 1;/);
+    assert.match(courseCode, /snaps\.filter\(\(snap\) => snap\.exists && snap\.data\(\)\?\.destroying !== true\)/);
+    const listCode = stripSource(readFileSync(join(SRC, "lib", "courses", "requests", "load.ts"), "utf8"), { keepStrings: true });
+    assert.match(listCode, /cardRunIds = await coursesTheirLeadReads\(db, led\.runIds\);/);
+    assert.match(listCode, /cardRunIds\.map\(\(runId\) => db\.collection\(COURSE_REQUESTS_COLLECTION\)\.where\("aboutRunId", "==", runId\)/);
     // Access needs: the rows, the page and the opening are an admin's, before anything else.
     assert.match(pageCode, /export async function accessNeedsRows\([^)]*\): Promise<AccessNeedsRow\[\]> \{\n\s+if \(viewer\.role !== "admin" \|\| asks\.length === 0\) return \[\];/);
     assert.match(pageCode, /export async function loadAccessNeedsPage\([^)]*\): Promise<Loaded<AccessNeedsPageView>> \{\n\s+if \(actor\.role !== "admin"\) return \{ status: "none" \};/);

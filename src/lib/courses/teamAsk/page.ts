@@ -89,7 +89,8 @@ async function namesFor(db: Firestore, viewer: SessionUser, uids: Iterable<strin
  * `since`. For an admin, every one handed in. For anybody else, only a
  * message sent from an "asked again" card about a course in `ledRunIds`,
  * the runs the caller worked out the reader stands as lead of
- * (`programmeLedBy`, read once a run), and none otherwise.
+ * (`programmeLedBy`, read once a run) and that are there and not being
+ * destroyed (`coursesTheirLeadReads`), and none otherwise.
  */
 export async function teamMessageRows(
   db: Firestore,

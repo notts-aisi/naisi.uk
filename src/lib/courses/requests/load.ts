@@ -27,6 +27,7 @@ import { normalizeExcusedRequest, type ExcusedRequestDoc } from "@/lib/firestore
 import { normalizeVisitRequest, type VisitRequestDoc } from "@/lib/firestore/courseMemberRequests";
 import { visitRequestRows } from "@/lib/courses/visitRequest/page";
 import { normalizeAccessNeeds, normalizeTeamMessage, type AccessNeedsDoc, type TeamMessageDoc, type TeamTopic } from "@/lib/firestore/courseTeamAsks";
+import { coursesTheirLeadReads } from "@/lib/courses/teamAsk/course";
 import { accessNeedsRows, teamMessageRows } from "@/lib/courses/teamAsk/page";
 import { normalizeMoveRequest, type MoveRequestDoc } from "@/lib/firestore/courseMemberRequests";
 import { moveRequestRows } from "@/lib/courses/moveRequest/page";
@@ -271,6 +272,8 @@ export async function loadRequestsPage(
   let messages: TeamMessageDoc[] = [];
   let moves: MoveRequestDoc[] = [];
   let access: AccessNeedsDoc[] = [];
+  // The led runs whose messages from a card this lead reads: none for an admin, who reads every message.
+  let cardRunIds: string[] = [];
   const read = (snap: FirebaseFirestore.QuerySnapshot) =>
     snap.docs.map((doc) => normalizeCourseRequest(doc.id, doc.data() ?? {})).filter((each): each is CourseRequestDoc => each !== null);
   const readExcused = (snap: FirebaseFirestore.QuerySnapshot) =>
@@ -326,14 +329,17 @@ export async function loadRequestsPage(
     moves = [...movesById.values()];
     // Messages to the team sent from an "asked again" card about a course this lead stands as lead of,
     // by the field of their own (`aboutRunId`, one equality a run, never `runId`), through their own
-    // normaliser: no other message, and never an access ask, which carries no course.
+    // normaliser: no other message, and never an access ask, which carries no course. Only of a course
+    // that is there and not being destroyed (`coursesTheirLeadReads`, the predicate's own answer).
+    cardRunIds = await coursesTheirLeadReads(db, led.runIds);
     const sentFromCards = await Promise.all(
-      led.runIds.map((runId) => db.collection(COURSE_REQUESTS_COLLECTION).where("aboutRunId", "==", runId).limit(MAX_REQUESTS).get()),
+      cardRunIds.map((runId) => db.collection(COURSE_REQUESTS_COLLECTION).where("aboutRunId", "==", runId).limit(MAX_REQUESTS).get()),
     );
+    const cardAllowed = new Set(cardRunIds);
     const messagesById = new Map<string, TeamMessageDoc>();
     for (const doc of sentFromCards.flatMap((snap) => snap.docs)) {
       const message = normalizeTeamMessage(doc.id, doc.data() ?? {});
-      if (message && allowed.has(message.aboutRunId)) messagesById.set(message.id, message);
+      if (message && cardAllowed.has(message.aboutRunId)) messagesById.set(message.id, message);
     }
     messages = [...messagesById.values()];
   }
@@ -352,7 +358,7 @@ export async function loadRequestsPage(
     // for whoever decides it (an admin; on a run an intake names, its lead too).
     moveRequestRows(db, moves, led.naming, actor, weekStartsAt),
     // Waiting ones, and those replied to this week: an admin's every one, a lead's only those a card sent about a course they lead.
-    teamMessageRows(db, messages, actor, weekStartsAt, led.runIds),
+    teamMessageRows(db, messages, actor, weekStartsAt, cardRunIds),
     // The same for access asks, each row without what was written.
     accessNeedsRows(db, access, actor, weekStartsAt),
   ]);
