@@ -184,7 +184,10 @@ export type ApplicationRow = {
   emailDidntGo: boolean;
 };
 
-/** Every sent application to facilitate the intake's course, for its staff, oldest first; null for anybody else. */
+/**
+ * Every sent application to facilitate the intake's course, oldest first, for an admin and the intake's lead (the
+ * Facilitators view's readers); null for anybody else, the intake's reviewers included.
+ */
 export async function listFacilitatorApplications(
   db: Firestore,
   actor: SessionUser,
@@ -193,7 +196,7 @@ export async function listFacilitatorApplications(
   now: Date = new Date(),
 ): Promise<ApplicationRow[] | null> {
   const gate = await readFacilitatorGate(db, actor, termId, intakeId);
-  if (!gate) return null;
+  if (!gate || !decides(gate.role)) return null;
   const [applications, holding] = await Promise.all([sentApplications(db, actor, gate), holdingStanding(db, gate)]);
   const accounts = await accountsOf(db, applications.map((each) => each.uid));
   return applications.map((each) => {

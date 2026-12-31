@@ -549,7 +549,21 @@ describe("9. the list on the Facilitators view, and the applicant's own page", (
     );
     assert.match(rows[0].appliedOn, /^Applied Tue 26 Jan$/);
     for (const [who] of OUTSIDERS) assert.equal(await readLib.listFacilitatorApplications(world.db, CAST[who], TERM, INTAKE), null, who);
+    assert.equal(await readLib.listFacilitatorApplications(world.db, CAST.lloyd, TERM, INTAKE), null, "the intake's reviewer: the list is the lead's and an admin's");
     assert.equal(await readLib.listFacilitatorApplications(world.db, CAST.zach, ROUND, AGI), null, "a combined form");
+  });
+
+  test("the caller's own application is left out of the list, the count and the walk, and another decider's include it", async () => {
+    fresh();
+    world.db.seed(appPath("zach"), sentApplication("zach", 150));
+    const listed = async (who) => (await readLib.listFacilitatorApplications(world.db, CAST[who], TERM, INTAKE)).map((row) => row.uid);
+    assert.deepEqual(await listed("zach"), ["pia", "quinn", "orla"], "an admin's own is not in their list");
+    assert.deepEqual(await listed("tess"), ["pia", "quinn", "zach", "orla"], "the lead's list has it");
+    const walks = [];
+    for (const uid of ["pia", "quinn", "orla"]) walks.push((await look("zach", uid)).body.application.walk);
+    assert.deepEqual(walks.map((walk) => walk.line), ["1 of 3 to decide", "2 of 3 to decide", "3 of 3 to decide"], "not counted for its writer");
+    assert.ok(walks.every((walk) => walk.nextUid !== "zach"), "Next never walks its writer to their own");
+    assert.equal((await look("tess", "quinn")).body.application.walk.nextUid, "zach", "the lead's walk reaches it");
   });
 
   test("the applicant's page promises an email only while a decision can still come", async () => {
