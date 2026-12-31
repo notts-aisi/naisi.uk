@@ -27,7 +27,10 @@
  *     body says, and a stored one that named a course by hand still reaches
  *     none.
  *  4. STANDING: a lead who no longer stands is refused from then on; the
- *     course's next lead reads it.
+ *     course's next lead reads it (the lead when it is READ), and the
+ *     person's own page never names the one before. With no lead standing
+ *     at the send the message keeps no course, so a lead named later never
+ *     reads it.
  *  5. What goes with the message: the sender's account deletion takes it
  *     and its course; a lead's reply stays as an admin's does; no reader
  *     keyed by the run finds it.
@@ -584,7 +587,7 @@ describe("3. access needs never carry a course and never reach a lead", () => {
 // ---------------------------------------------------------------------------
 
 describe("4. standing: asked at every press, of the message's own course", () => {
-  test("a lead who no longer stands is refused from then on; the course's next lead reads it", async () => {
+  test("a lead who no longer stands is refused from then on; after a change of lead the next lead reads it, and the person's own page never names the one before", async () => {
     const id = await sent();
     assert.equal((await pageFor("claudia", id)).status, "ok");
     world.db.poke("users/claudia", { suRecognised: false });
@@ -604,18 +607,60 @@ describe("4. standing: asked at every press, of the message's own course", () =>
     assert.equal((await pageFor("nadia", id)).status, "ok");
     assert.ok((await listedFor("nadia")).some((each) => each.id === id));
     assert.equal((await take("nadia", id)).status, 200);
+    // The person's own page of what they sent names no lead while it waits, so never the one before.
+    const waiting = await w.draw(askPage, "chloe", {}, {});
+    assert.ok(waiting.text.includes("Sent Tue 17 Nov"), waiting.text);
+    assert.ok(!waiting.text.includes("Claudia"), "the person's own page names the lead before");
+    // Once the next lead replies, it names the replier alone, as the email does.
+    assert.equal((await reply("nadia", id, "The lower one, by the ferry steps.")).status, 200);
+    const answered = await w.draw(askPage, "chloe", {}, {});
+    assert.match(answered.text, /Nadia replied Tue 17 Nov: “The lower one, by the ferry steps\.”/);
+    assert.ok(!answered.text.includes("Claudia"));
+    assert.match(JSON.stringify(mailTo("chloe")), /Nadia replied to the message you sent the team today\./);
+    assert.doesNotMatch(JSON.stringify(mailTo("chloe")), /Claudia/);
   });
 
-  test("with no lead standing the form says it goes to the admins alone, and admins alone read it", async () => {
+  test("with no lead standing the form says it goes to the admins alone, and admins alone read it, then and always", async () => {
     const term = structuredClone(read(`admissionRounds/${TERM}`));
     term.programmes[INTAKE].leadUid = "";
     world.db.seed(`admissionRounds/${TERM}`, term);
     const form = await w.draw(askPage, "chloe", {}, { course: CARD });
     assert.ok(form.text.includes("Goes to NAISI’s admins. You’ll get a reply here and by email."), form.text);
     const id = await sent();
+    // The form said admins alone, so the message keeps no course: stored exactly as one sent from anywhere else.
+    assert.equal("aboutRunId" in read(`courseRequests/${id}`), false, "a message the form said goes to admins alone kept its course");
     assert.equal((await pageFor("zach", id)).status, "ok");
     for (const who of Object.keys(NOBODY_ELSE)) assert.equal((await pageFor(who, id)).status, "none", who);
     assert.equal((await pageFor("claudia", id)).status, "none");
+
+    // A lead named afterwards never lists, reads, takes or replies to it.
+    term.programmes[INTAKE].leadUid = "claudia";
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    assert.ok((await w.draw(askPage, "chloe", {}, { course: CARD })).text.includes("Goes to NAISI’s admins and Claudia, who leads"), "the lead named again is not on the form");
+    const before = w.everything();
+    assert.ok(!(await listedFor("claudia")).some((each) => each.id === id), "a lead named after the send lists it");
+    assert.equal((await pageFor("claudia", id)).status, "none", "a lead named after the send reads it");
+    assert.equal((await take("claudia", id)).status, 403);
+    assert.equal((await reply("claudia", id, "Thanks")).status, 403);
+    assert.equal(w.everything(), before);
+    assert.equal((await home.requestsWaitingFor(world.courseDb, w.sessionOf("claudia"), new Date())).messages, 0);
+    // Admins read it as any message, and the lead's next message from the card keeps its course again.
+    assert.ok((await listedFor("ada")).some((each) => each.id === id));
+    assert.equal(read(`courseRequests/${await sent()}`).aboutRunId, CARD);
+  });
+
+  test("a lead who does not stand at the send is no lead: the message keeps no course, and standing again later reads nothing of it", async () => {
+    world.db.poke("users/claudia", { suRecognised: false });
+    const form = await w.draw(askPage, "chloe", {}, { course: CARD });
+    assert.ok(form.text.includes("Goes to NAISI’s admins. You’ll get a reply here and by email."), form.text);
+    const id = await sent();
+    assert.equal("aboutRunId" in read(`courseRequests/${id}`), false);
+    world.db.poke("users/claudia", { suRecognised: true });
+    assert.ok(!(await listedFor("claudia")).some((each) => each.id === id));
+    assert.equal((await pageFor("claudia", id)).status, "none");
+    assert.equal((await take("claudia", id)).status, 403);
+    assert.equal((await reply("claudia", id, "Thanks")).status, 403);
+    assert.equal((await pageFor("zach", id)).status, "ok");
   });
 });
 
@@ -753,9 +798,16 @@ describe("7. guards on the tree", () => {
     assert.doesNotMatch(accessParse, /\bcourse\b/, "the access form's parse reads a course");
   });
 
-  test("the course's leads are named to the person in one place, the form among them", () => {
+  test("the course's leads are named to the person in one place, the form among them, and the send keeps the course from the same read", () => {
     const courseCode = stripSource(readFileSync(join(SRC, "lib", "courses", "teamAsk", "course.ts"), "utf8"), { keepStrings: true });
-    assert.match(courseCode, /const leads = await courseLeadsForThePerson\(db, run\.id\);/);
+    // CHANGED ON PURPOSE: the form and the send share one read (`cardCourseOf`), so the form's sentence and what is stored agree.
+    assert.equal((courseCode.match(/courseLeadsForThePerson\(/g) ?? []).length, 1, "who leads is read twice in the module, so the form and the send could differ");
+    assert.match(courseCode, /return \{ run, leads: await courseLeadsForThePerson\(db, run\.id\) \};/);
+    assert.match(courseCode, /const card = await cardCourseOf\(db, user\.uid, runId\);/);
+    assert.match(courseCode, /const card = await cardCourseOf\(db, uid, runId\);\n\s+return card && card\.leads\.length > 0 \? card\.run\.id : null;/);
+    const askCode = stripSource(readFileSync(join(SRC, "lib", "courses", "teamAsk", "ask.ts"), "utf8"), { keepStrings: true });
+    assert.match(askCode, /await courseTheMessageKeeps\(db, user\.uid, press\.cardRunId\)/);
+    assert.doesNotMatch(askCode, /\bcourseTheSenderMayName\b/, "the send keeps a course without asking who leads it");
     assert.doesNotMatch(courseCode, /\b(?:readRunLead|readNamingProgramme)\b/, "the form reads who leads itself");
     const lead = stripSource(readFileSync(join(SRC, "lib", "courses", "askAgain", "lead.ts"), "utf8"), { keepStrings: true });
     assert.equal((lead.match(/readRunLead\(db, runId\)/g) ?? []).length, 1, "who leads is read in more than one line");

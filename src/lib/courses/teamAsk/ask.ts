@@ -6,7 +6,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
 import { ACCESS_NEEDS_KIND, ACCESS_TOPIC, TEAM_MESSAGE_KIND, TEAM_MESSAGE_LIMITS } from "@/lib/firestore/courseTeamAsks";
 import { ADMIN_EMAILS_A_DAY, adminsToldTodayIn, askerNameForAdmins, emailAdminsWords } from "../excused/alert";
-import { courseTheSenderMayName } from "./course";
+import { courseTheMessageKeeps } from "./course";
 import type { AskPress } from "./model";
 import { ASK_REFUSAL, accessNeedsEmailWords, newMessageEmailWords } from "./words";
 
@@ -27,10 +27,12 @@ import { ASK_REFUSAL, accessNeedsEmailWords, newMessageEmailWords } from "./word
  *
  * THE COURSE A CARD NAMED: a message sent from an "asked again" card carries
  * the course in the body (`course`), and it is kept, in a field of its own
- * (`aboutRunId`, never `runId`), only for a sender that card is for
- * (`courseTheSenderMayName`, `./course.ts`, decided here from their own
- * records before anything is written). Then that course's standing lead
- * reads it too. Any other course, and every message with none, is stored
+ * (`aboutRunId`, never `runId`), only for a sender that card is for AND
+ * while a lead of the course stands (`courseTheMessageKeeps`, `./course.ts`,
+ * decided here from their own records and the reader that names the lead to
+ * the form, before anything is written). Then that course's standing lead
+ * reads it too. Any other course, a course with no lead standing at the
+ * send, and every message with none, is stored
  * exactly as before, with no such field, and reaches the admins alone; the
  * answer is the same either way. An access ask never carries one.
  *
@@ -60,9 +62,8 @@ const READ_FOR_LIMIT = TEAM_MESSAGE_LIMITS.aDay + 1;
 export async function sendTeamMessage(db: Firestore, user: SessionUser, press: AskPress, now: Date): Promise<TeamAskOutcome> {
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
   const todayKey = londonDateKey(now);
-  // The course a card named, kept only for a sender that card is for; an access ask carries none.
-  const aboutRunId =
-    press.topic !== ACCESS_TOPIC && press.cardRunId !== null && (await courseTheSenderMayName(db, user.uid, press.cardRunId)) !== null ? press.cardRunId : null;
+  // The course a card named, kept only for a sender that card is for and only with a lead standing now; an access ask carries none.
+  const aboutRunId = press.topic !== ACCESS_TOPIC && press.cardRunId !== null ? await courseTheMessageKeeps(db, user.uid, press.cardRunId) : null;
   let tellsAdmins = false;
   const outcome = await db.runTransaction(async (tx): Promise<TeamAskOutcome> => {
     tellsAdmins = false;

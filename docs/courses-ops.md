@@ -5335,14 +5335,19 @@ public footer already gives the society's address.
   intake's course (a combined form's asks for nothing again), not being
   destroyed, on which they hold a live, told learner's place or facilitate a
   live group, and on which they have been asked for a piece again. Then the
-  form says "Goes to NAISI’s admins and {lead}, who leads {course}." ("Goes
-  to NAISI’s admins." with no lead standing), and the message keeps the
-  course in a field of its own, `aboutRunId`, never `runId`, so no reader
-  keyed by a run finds it (the run's lists, counts and destroy). Any other
-  course is no course: stored, told and answered exactly as a message from
-  anywhere else. An access ask never carries one, whatever its body says.
-  That course's standing lead (`programmeLedBy`, asked of the message's own
-  course at every press) lists it on the Requests page (one equality on
+  form says "Goes to NAISI’s admins and {lead}, who leads {course}.", and
+  the message keeps the course in a field of its own, `aboutRunId`, never
+  `runId`, so no reader keyed by a run finds it (the run's lists, counts and
+  destroy). It keeps it only while a lead stands at the moment it is sent:
+  the send asks the same reader that names the lead to the form
+  (`courseTheMessageKeeps`). With no lead standing the form says "Goes to
+  NAISI’s admins." and the message keeps no course, so a lead named later
+  never reads it. Any other course is no course: stored, told and answered
+  exactly as a message from anywhere else. An access ask never carries one,
+  whatever its body says. Whoever stands as that course's lead when it is
+  read (`programmeLedBy`, asked of the message's own course at every press,
+  so after a change of lead the next lead reads it and the one before does
+  not) lists it on the Requests page (one equality on
   `aboutRunId` for each run they lead), reads its page (with the person's
   place on that course alone), takes it and replies; nobody else does, and
   the lead of another course, a facilitator, a reviewer and a member are

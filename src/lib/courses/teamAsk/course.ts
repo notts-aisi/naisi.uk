@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
-import { courseLeadsForThePerson } from "@/lib/courses/askAgain/lead";
+import { courseLeadsForThePerson, type CourseLeadForThePerson } from "@/lib/courses/askAgain/lead";
 import { readAsks } from "@/lib/courses/askAgain/model";
 import { programmeLedBy } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/courses/registerAccess";
@@ -43,12 +43,21 @@ import { goesToWords } from "./words";
  * exists or what they are on. An access ask never carries a course, whatever
  * its body says (`./model.ts` drops one).
  *
+ * THE SEND KEEPS THE COURSE ONLY WITH A LEAD STANDING (`courseTheMessageKeeps`):
+ * the form names who leads through `courseLeadsForThePerson`, and the send
+ * asks that same reader again at the moment it writes. With none standing
+ * the form said "Goes to NAISI’s admins.", and the message keeps no course,
+ * so no lead named later ever reads it.
+ *
  * WHO READS A MESSAGE THAT NAMES A COURSE (`leadReadsTeamMessage`): every
- * admin, as every message; and a standing lead of that course
- * (`programmeLedBy`, the one place a lead's standing is put), for that
- * message alone: listed, read, taken and replied to through the admins' own
- * gates. A lead who no longer stands, and the lead of any other course, is
- * refused as before. No facilitator, reviewer or member reads one.
+ * admin, as every message; and whoever stands as that course's lead WHEN IT
+ * IS READ (`programmeLedBy`, the one place a lead's standing is put), for
+ * that message alone, while the course is there and not being destroyed:
+ * listed, read, taken and replied to through the admins' own gates. After a
+ * change of lead the next lead reads it and the one before does not; a lead
+ * who no longer stands, the lead of any other course, and every lead once
+ * the course is gone, is refused as before. No facilitator, reviewer or
+ * member reads one.
  *
  * WHO IS TOLD: nobody new. The admins who switched on "Email me about
  * messages to the team" are emailed as for any message; the lead reads it on
@@ -102,6 +111,18 @@ export async function courseTheSenderMayName(db: Firestore, uid: string, runId: 
   return normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
 }
 
+/**
+ * The course a sender may name, with its standing leads as the person is told
+ * of them, or null. The ONE read behind both the form's sentence and what the
+ * send keeps (`courseOfTheForm`, `courseTheMessageKeeps`), so the two can
+ * never disagree. A failed read throws.
+ */
+async function cardCourseOf(db: Firestore, uid: string, runId: string): Promise<{ run: CourseRunDoc; leads: CourseLeadForThePerson[] } | null> {
+  const run = await courseTheSenderMayName(db, uid, runId);
+  if (!run) return null;
+  return { run, leads: await courseLeadsForThePerson(db, run.id) };
+}
+
 /** The course the form was opened about, as the form draws it: the run it carries, and who the message goes to. */
 export type CardCourse = { runId: string; goesTo: string };
 
@@ -113,10 +134,22 @@ export type CardCourse = { runId: string; goesTo: string };
  * person is told who leads (`courseLeadsForThePerson`).
  */
 export async function courseOfTheForm(db: Firestore, user: SessionUser, runId: string): Promise<CardCourse | null> {
-  const run = await courseTheSenderMayName(db, user.uid, runId);
-  if (!run) return null;
-  const leads = await courseLeadsForThePerson(db, run.id);
-  return { runId: run.id, goesTo: goesToWords({ leadFirstNames: leads.map((lead) => lead.firstName), courseName: run.courseTitle }) };
+  const card = await cardCourseOf(db, user.uid, runId);
+  if (!card) return null;
+  return { runId: card.run.id, goesTo: goesToWords({ leadFirstNames: card.leads.map((lead) => lead.firstName), courseName: card.run.courseTitle }) };
+}
+
+/**
+ * The course a message sent from a card KEEPS, decided inside the send, or
+ * null. Kept only when the sender may name it AND a lead of it stands at the
+ * moment it is sent, read through the same reader that names the lead to the
+ * form. With no lead standing the form said "Goes to NAISI’s admins.", so the
+ * message keeps no course and is stored and read as one with none: admins
+ * alone, then and always, whoever is named lead later.
+ */
+export async function courseTheMessageKeeps(db: Firestore, uid: string, runId: string): Promise<string | null> {
+  const card = await cardCourseOf(db, uid, runId);
+  return card && card.leads.length > 0 ? card.run.id : null;
 }
 
 /**
