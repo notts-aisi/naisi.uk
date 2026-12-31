@@ -87,6 +87,8 @@ const lib = {
   kairosWords: await loadTs(join("lib", "kairos", "words.ts")),
   hub: await loadTs(join("lib", "surveys", "hub", "load.ts")),
   words: await loadTs(join("lib", "surveys", "words.ts")),
+  answerView: await loadTs(join("lib", "surveys", "answerView.ts")),
+  records: await loadTs(join("lib", "firestore", "surveys.ts")),
 };
 const kairosReportPage = (await loadTs(join("app", "(app)", "admin", "(admin-only)", "surveys", "kairos", "[roundId]", "[programmeId]", "page.tsx"))).default;
 const { surveyCheckInWeeksJob } = await loadTs(join("lib", "scheduler", "jobs", "surveyCheckInWeeks.ts"));
@@ -388,6 +390,67 @@ describe("4. Kairos reads the combined forms alone", () => {
       assert.equal(file.status, 404, JSON.stringify(file.body));
     }
     assert.equal(everything(), before, "asking for an intake's Kairos file wrote something");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. No Kairos box on a course's own survey
+// ---------------------------------------------------------------------------
+
+/** One person's answer screen on a survey, by their own link, as the survey's page asks it. */
+async function screenOf(surveyId, uid) {
+  const survey = lib.records.normalizeSurvey(surveyId, world.db.read(`surveys/${surveyId}`));
+  const row = world.db.read(`surveyPeople/${surveyId}__${uid}`);
+  return lib.answerView.answerScreenFor(world.db, survey, {
+    uid,
+    answered: false,
+    answeredAt: null,
+    submit: { kind: "link", token: row.token },
+    now: new Date(),
+    person: lib.records.normalizeSurveyPerson(`${surveyId}__${uid}`, row),
+  });
+}
+
+/** Make a survey for one programme or intake, test it and send it to everybody it reaches; its id. */
+async function sentTo(roundId, programmeId) {
+  const made = await call("zach", R.create.POST, {}, { body: { roundId, programmeId, stage: "before", closesOn: CLOSES_ON } });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const id = made.body.survey.id;
+  assert.equal((await call("zach", R.test.POST, { surveyId: id }, { body: { email: "survey" } })).status, 200);
+  const count = (await call("zach", R.send.POST, { surveyId: id }, { body: { to: "everyone", emails: 0 } })).body.emails;
+  assert.equal((await call("zach", R.send.POST, { surveyId: id }, { body: { to: "everyone", emails: count } })).status, 200);
+  return id;
+}
+
+describe("6. a course's own survey draws no Kairos box, and an answer to one never sets the Kairos choice", () => {
+  test("the intake's survey: no box on its page, a crafted choice refused with nothing kept, a plain answer keeps no choice", async () => {
+    const id = await sentTo(TERM, INTAKE);
+    const screen = await screenOf(id, "mo");
+    assert.equal(screen.state, "open", JSON.stringify(screen));
+    assert.equal(screen.survey.kairos, null, "a course's own survey drew the Kairos box");
+    const row = world.db.read(`surveyPeople/${id}__mo`);
+    const answers = withEveryRequired(lib.items, world.db.read(`surveys/${id}`).items, {});
+    const before = everything();
+    for (const kairos of [false, true]) {
+      const crafted = await call(null, R.answer.POST, {}, { body: { token: row.token, answers, kairos } });
+      assert.deepEqual(short(crafted), [400, lib.kairosWords.KAIROS_REFUSAL.notOnSurvey], String(kairos));
+    }
+    assert.equal(everything(), before, "a refused answer wrote something");
+    assert.equal((await call(null, R.answer.POST, {}, { body: { token: row.token, answers } })).status, 200);
+    assert.equal(world.db.read("kairosChoices/mo"), undefined, "an answer to a course's own survey set the Kairos choice");
+  });
+
+  test("a combined form's survey: the box drawn where the person's record stands, and a changed choice kept with the answer", async () => {
+    const id = await sentTo(ROUND, AGI);
+    const uid = world.db.paths().filter((path) => path.startsWith(`surveyPeople/${id}__`)).map((path) => world.db.read(path).respondent.uid).sort()[0];
+    assert.ok(uid, "Autumn's survey reached nobody");
+    const screen = await screenOf(id, uid);
+    assert.equal(screen.state, "open", JSON.stringify(screen));
+    assert.deepEqual(screen.survey.kairos, { said: "shared" });
+    const row = world.db.read(`surveyPeople/${id}__${uid}`);
+    const answers = withEveryRequired(lib.items, world.db.read(`surveys/${id}`).items, {});
+    assert.equal((await call(null, R.answer.POST, {}, { body: { token: row.token, answers, kairos: false } })).status, 200);
+    assert.equal(world.db.read(`kairosChoices/${uid}`)?.shared, false, "the combined form's Kairos box no longer keeps the choice");
   });
 });
 

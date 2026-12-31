@@ -7483,6 +7483,15 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "every term of either kind (listTermsForHub) for the runs a programme or intake names, so an intake's weeks of check-ins are fixed as a programme's; only the naming's ids are used" },
   ],
   [
+    "src/lib/surveys/courseTerm.ts",
+    {
+      doors: [],
+      why:
+        "reads a survey's own term through loadTermForHub only to ask whether it is a per-course term, so a course's own survey " +
+        "draws no Kairos box and an answer to one never sets the Kairos choice; hands on a yes or a no, never the term",
+    },
+  ],
+  [
     "src/lib/surveys/personFacts.ts",
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],
