@@ -166,7 +166,12 @@ const later = (minutes) => mock.timers.setTime(Date.now() + minutes * 60_000);
 /** Three days on from the clock, in London. */
 const WANTED_BY = "2026-11-20";
 const askBody = (uid, itemId = "k3-wa", over = {}) => ({ uid, weekId: "w03", itemId, why: "readings", wanted: "One idea from this week’s readings, in your own words.", wantedBy: WANTED_BY, ...over });
-const askAs = (who, body, options = {}) => w.call(who, route.POST, { runId: RUN.agi }, { body, course: true, ...options });
+/** The body as a page drawn now would send it: the piece's version as it stands, unless the body names one. */
+function asDrawn(body) {
+  if (!body || typeof body !== "object" || "version" in body || typeof body.uid !== "string" || typeof body.itemId !== "string") return body;
+  return { ...body, version: drawn(body.uid, [body.itemId])[0].version };
+}
+const askAs = (who, body, options = {}) => w.call(who, route.POST, { runId: RUN.agi }, { body: asDrawn(body), course: true, ...options });
 
 // ---------------------------------------------------------------------------
 // 1. The store and its words
@@ -193,13 +198,19 @@ describe("1. the store and its words, pure", () => {
     assert.equal(model.remindOnOf("2026-11-20"), "2026-11-19");
   });
 
-  test("the body: whose work, which week and piece, a reason, what is wanted and the day", () => {
-    assert.deepEqual(model.parseAskBody(askBody("chloe"), NOW), { ok: true, body: askBody("chloe") });
-    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), wanted: "   " }, NOW), { ok: false, problem: "wanted" });
-    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), wanted: "x".repeat(1001) }, NOW), { ok: false, problem: "wanted" });
-    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), wantedBy: "2026-11-17" }, NOW), { ok: false, problem: "day" });
-    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), why: "tool" }, NOW), { ok: false, problem: "shape" });
-    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), weekId: "3" }, NOW), { ok: false, problem: "shape" });
+  test("the body: whose work, which week and piece, the version drawn, a reason, what is wanted and the day", () => {
+    const drawnAt = SENT.toISOString();
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), version: drawnAt }, NOW), { ok: true, body: { ...askBody("chloe"), version: drawnAt } });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), version: null }, NOW), { ok: true, body: { ...askBody("chloe"), version: null } });
+    // The version drawn is required, and is an instant as the facts write one.
+    assert.deepEqual(model.parseAskBody(askBody("chloe"), NOW), { ok: false, problem: "shape" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), version: "yesterday" }, NOW), { ok: false, problem: "shape" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), version: SENT.getTime() }, NOW), { ok: false, problem: "shape" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), version: drawnAt, wanted: "   " }, NOW), { ok: false, problem: "wanted" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), version: drawnAt, wanted: "x".repeat(1001) }, NOW), { ok: false, problem: "wanted" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), version: drawnAt, wantedBy: "2026-11-17" }, NOW), { ok: false, problem: "day" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), version: drawnAt, why: "tool" }, NOW), { ok: false, problem: "shape" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), version: drawnAt, weekId: "3" }, NOW), { ok: false, problem: "shape" });
     assert.deepEqual(model.parseAskBody(null, NOW), { ok: false, problem: "shape" });
   });
 
@@ -412,6 +423,36 @@ describe("3. what can be asked for", () => {
     const copy = record("chloe").askedAgain["k3-tk"][0].copy;
     assert.equal(copy.linkUrl, "https://example.com/log");
     assert.equal(copy.handedInAt.getTime(), SENT.getTime());
+  });
+
+  test("a piece changed while the asker had it open is not asked about: no ask, no mark of read, no email, nothing counted", async () => {
+    w.world.mail.length = 0;
+    const page = asDrawn(askBody("chloe"));
+    // Chloe saves and sends new words while Rahul reads the version his page drew.
+    later(5);
+    assert.equal((await save("chloe", "The top lock, changed while somebody was reading it.")).status, 200);
+    later(1);
+    assert.equal((await send("chloe")).status, 200);
+    later(5);
+    assert.notEqual(asDrawn(askBody("chloe")).version, page.version, "the send made a new version");
+    const before = w.everything();
+    const out = await askAs("rahul", page);
+    assert.deepEqual([out.status, out.body], [409, { error: "The written answer changed while you were reading it. Open it again to read the latest." }]);
+    assert.equal(w.everything(), before);
+    assert.equal(w.world.mail.length, 0);
+    assert.equal(w.world.db.read("courseNudges/emailrate__askagain__rahul") ?? null, null, "a refused press counted against the day's limit");
+    // A task changed while it was open, named as the read marks name it.
+    const task = asDrawn(askBody("chloe", "k3-tk"));
+    w.world.db.poke(row("chloe", "k3-tk"), { linkUrl: "https://example.com/changed-log", updatedAt: new Date(Date.now() - 60_000), sentAt: new Date(Date.now() - 60_000) });
+    const poked = w.everything();
+    const taskOut = await askAs("rahul", task);
+    assert.deepEqual([taskOut.status, taskOut.body], [409, { error: "The task “Find a lock keeper” changed while you were reading it. Open it again to read the latest." }]);
+    assert.equal(w.everything(), poked);
+    // Opened again: the latest is asked about, and the mark is at it.
+    const again = await askAs("rahul", askBody("chloe"));
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(record("chloe").teamRead["k3-wa"].version.toISOString(), drawn("chloe", ["k3-wa"])[0].version);
+    assert.equal(w.world.mail.length, 1);
   });
 
   test("the day's limit is the presser's, durable, and claims nothing on a refusal", async () => {

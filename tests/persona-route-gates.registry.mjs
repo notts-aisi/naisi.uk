@@ -5866,7 +5866,7 @@ export const ROUTES = {
       why:
         "Asking for a piece of somebody's work again (the press on the staff's reading panel): view-as is refused " +
         "first, then the session, then the body is checked before anything is read (whose work, which week and " +
-        "piece, a reason, what is wanted and a day from tomorrow to four weeks ahead), so every signed-in persona " +
+        "piece, the version drawn, a reason, what is wanted and a day from tomorrow to four weeks ahead), so every signed-in persona " +
         "meets the same 400 on an empty one. Once a valid body arrives the one gate on whose work and who may ask " +
         "are asked before anything of the person's is read, every refusal the same 404, and only then, for those " +
         "admitted, whether the run is one an intake of a per-course term names.",

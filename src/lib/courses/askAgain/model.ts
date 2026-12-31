@@ -247,14 +247,26 @@ export function dayKeyInstant(key: string): Date {
 // The asking route's body
 // ---------------------------------------------------------------------------
 
-/** What the asking route is sent: whose work, which week, which piece, why, what is wanted and by when. */
-export type AskBody = { uid: string; weekId: string; itemId: string; why: AskReason; wanted: string; wantedBy: string };
+/**
+ * What the asking route is sent: whose work, which week, which piece, the
+ * version of the piece the asker's page drew (`FactsOfPiece.version`, an
+ * ISO 8601 instant, or null for a piece with nothing saved), why, what is
+ * wanted and by when.
+ */
+export type AskBody = { uid: string; weekId: string; itemId: string; version: string | null; why: AskReason; wanted: string; wantedBy: string };
 
 /** Why a body was refused. */
 export type AskBodyProblem = "shape" | "wanted" | "day";
 
 const WEEK_ID = /^w(\d{2})$/;
 const MAX_ID_LENGTH = 128;
+/** A version as `pieceFactsOf` writes it: an ISO 8601 instant, as the read marks' route takes one. */
+const VERSION = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
+/** Whether a version is as `pieceFactsOf` writes one, or null for a piece with nothing saved. */
+function isVersion(version: unknown): version is string | null {
+  return version === null || (typeof version === "string" && VERSION.test(version) && !Number.isNaN(Date.parse(version)));
+}
 const ID = /^[A-Za-z0-9_-]+$/;
 
 function isId(value: unknown): value is string {
@@ -273,9 +285,11 @@ export function parseAskBody(raw: unknown, now: Date): { ok: true; body: AskBody
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, problem: "shape" };
   const body = raw as Raw;
   if (!isId(body.uid) || !isId(body.itemId) || typeof body.weekId !== "string" || weekNumberOf(body.weekId) === 0) return { ok: false, problem: "shape" };
+  // The version drawn is required: a page that sends none could ask about words its asker never read.
+  if (!("version" in body) || !isVersion(body.version)) return { ok: false, problem: "shape" };
   if (!isAskReason(body.why) || typeof body.wanted !== "string" || typeof body.wantedBy !== "string") return { ok: false, problem: "shape" };
   const wanted = body.wanted.trim();
   if (wanted.length === 0 || wanted.length > ASK_LIMITS.wanted) return { ok: false, problem: "wanted" };
   if (!wantedByIsOpen(body.wantedBy, now)) return { ok: false, problem: "day" };
-  return { ok: true, body: { uid: body.uid, weekId: body.weekId, itemId: body.itemId, why: body.why, wanted, wantedBy: body.wantedBy } };
+  return { ok: true, body: { uid: body.uid, weekId: body.weekId, itemId: body.itemId, version: body.version, why: body.why, wanted, wantedBy: body.wantedBy } };
 }

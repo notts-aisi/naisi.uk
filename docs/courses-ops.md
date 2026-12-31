@@ -6186,9 +6186,15 @@ naming it stays as an id.
 
 On a course of a per-course term, somebody on the team who has read a piece
 of a person's week can ask for a new version of it: `POST
-/api/courses/runs/[runId]/asked-again` with `{ uid, weekId, itemId, why,
-wanted, wantedBy }`. The staff's panel that presses it comes later; this is
-the store, the route, the person's card, the lock and the one reminder.
+/api/courses/runs/[runId]/asked-again` with `{ uid, weekId, itemId, version,
+why, wanted, wantedBy }`, where `version` is the piece's version the asker's
+page drew (`FactsOfPiece.version`, as the read marks' route takes one). A
+piece whose version is no longer that one (sent again while the asker read
+it) is refused with 409 and the read marks' own sentence, "{piece} changed
+while you were reading it. Open it again to read the latest.", before
+anything is written: no ask, no mark of read, no email and nothing counted
+against the day's limit. The staff's panel that presses it comes later; this
+is the store, the route, the person's card, the lock and the one reminder.
 
 **What can be asked for**: a written answer, a task or a link box, once it is
 handed in (sent, finished, holding a link) and may be read in full now. Never

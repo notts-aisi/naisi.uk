@@ -29,6 +29,7 @@ import {
 } from "@/lib/courses/askAgain/words";
 import { pieceFactsOf, weekPiecesOf } from "@/lib/courses/coursework/pieceFacts";
 import { isHandedInKind } from "@/lib/courses/coursework/pieceState";
+import { pieceChangedWords, pieceNameWords } from "@/lib/courses/coursework/pieceStateWords";
 import { teamReadPatch } from "@/lib/courses/coursework/readMarks";
 import { feedbackGate, feedbackWeekOf } from "@/lib/courses/feedback/access";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
@@ -44,13 +45,16 @@ import { exerciseResponseId } from "@/lib/firestore/courseExercises";
 /**
  * ASKING FOR A PIECE OF SOMEBODY'S WORK AGAIN:
  * `POST /api/courses/runs/[runId]/asked-again` with
- * `{ uid, weekId, itemId, why, wanted, wantedBy }` (the press "Ask for a new
- * version" on the staff's reading panel). One piece at a time.
+ * `{ uid, weekId, itemId, version, why, wanted, wantedBy }` (the press "Ask
+ * for a new version" on the staff's reading panel). One piece at a time.
+ * `version` is the piece's version the asker's page drew
+ * (`FactsOfPiece.version`: an ISO 8601 instant, or null), as the read marks'
+ * route takes one.
  *
  * IN ORDER: view-as is refused first, then the session, then the body before
- * anything is read (whose work, which week, which piece, a reason, what they
- * would like to see in 1 to 1,000 characters, and a London day from tomorrow
- * to four weeks ahead); then the one gate on whose work (`feedbackGate`) and
+ * anything is read (whose work, which week, which piece, the version drawn, a
+ * reason, what they would like to see in 1 to 1,000 characters, and a London
+ * day from tomorrow to four weeks ahead); then the one gate on whose work (`feedbackGate`) and
  * who may ask (`mayAskAgain`: an admin, the course's lead, a facilitator
  * named on the person's group; a facilitator's own work the lead's and
  * admins' alone; never the person), every refusal the same 404, so no answer
@@ -60,7 +64,11 @@ import { exerciseResponseId } from "@/lib/firestore/courseExercises";
  * as blocks and hold the piece as a written answer, a task or a link box
  * (404 otherwise).
  *
- * THEN, INSIDE ONE TRANSACTION: the piece is handed in and may be read in
+ * THEN, INSIDE ONE TRANSACTION: the piece's version is still the one the
+ * asker's page drew (a piece changed while they read it is refused with the
+ * read marks' own sentence, "{piece} changed while you were reading it. Open
+ * it again to read the latest.", so nobody is asked about, or marked read at,
+ * words nobody read), the piece is handed in and may be read in
  * full now (`readableInFull`), no ask on it is still open (an ask is open
  * while nothing has been handed in after it), fewer than three asks have
  * been made on it, and the caller has asked for fewer than 30 pieces again
@@ -81,7 +89,7 @@ import { exerciseResponseId } from "@/lib/firestore/courseExercises";
  * It answers `{ ok: true, ask: { id, at, wantedBy }, emailed }`.
  */
 
-export type AskedAgainBody = { uid: string; weekId: string; itemId: string; why: AskReason; wanted: string; wantedBy: string };
+export type AskedAgainBody = { uid: string; weekId: string; itemId: string; version: string | null; why: AskReason; wanted: string; wantedBy: string };
 
 export type AskedAgainAnswer = { ok: true; ask: { id: string; at: string; wantedBy: string }; emailed: boolean };
 
@@ -154,6 +162,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string 
       const theirs = stored && stored.uid === asked.uid && stored.runId === runId ? stored : null;
       const row = rowSnap.exists ? ((rowSnap.data() ?? {}) as Record<string, unknown>) : null;
       const [facts] = pieceFactsOf({ pieces: [piece], rows: new Map([[piece.id, row]]), owner: { runId, uid: asked.uid }, dueAt, now: clock });
+      // The version the asker's page drew: a piece changed since is not asked about, and nothing is written.
+      if (facts && facts.version !== asked.version) throw new AskRefusal(pieceChangedWords(pieceNameWords(kind, piece.title)), 409);
       const handedInAt = facts?.piece.handedInAt ?? null;
       if (!facts || !facts.markable || handedInAt === null) throw new AskRefusal(NOT_HANDED_IN, 409);
 
