@@ -62,6 +62,7 @@
  * of its own (the run's Start here and Glossary written by the step and put
  * back as it found them): the lead puts First day into Start here from the
  * toolbar's Date from the course, sees its chip say the run's first day,
+ * finds the toolbar and the chips inside a window 320 px wide,
  * saves, finds the slot's name stored and never the date, and See it as reads
  * the date in the words; then opens the Glossary from the Weeks tab, adds a
  * term, types it and what it means, and saves. Then a step
@@ -196,9 +197,34 @@ function startHereSeed() {
 /** Start here and a Glossary of one term, as the course page's Save stores them, for the dates step. */
 function datedSeed() {
   return {
-    startHere: { title: "A made-up fellowship: fellow guide", lead: [p("A made-up opening for the dates.")], sections: [{ heading: "A made-up section", level: 2, body: [p(`${DATED}${DATED_AFTER}`)] }], credit: [] },
+    // The opening names the longest date there is (the course has no time of its own, so it reads "the end of
+    // the day"), for the step's look at a phone's width.
+    startHere: { title: "A made-up fellowship: fellow guide", lead: [p("A made-up opening for the dates, with work due by {due time} the day before.")], sections: [{ heading: "A made-up section", level: 2, body: [p(`${DATED}${DATED_AFTER}`)] }], credit: [] },
     glossary: { title: "Glossary", lead: [p("A made-up opening for the terms.")], columns: ["Term", "Meaning"], terms: [{ term: [run("A first made-up term")], definition: [run("A first made-up meaning.")] }], after: [] },
   };
+}
+
+/**
+ * At a phone's width, Start here's text toolbar and the chips in its words stay inside the window: the toolbar's
+ * last press (Date from the course) and every chip, each box inside the window's two sides, and nothing running past
+ * them. Given `true`, whether they do; given `false`, the boxes, to say what did not.
+ */
+function phoneWordsFacts(check) {
+  const width = document.documentElement.clientWidth;
+  const bar = document.querySelector('[role="toolbar"][aria-label="Text"]');
+  const last = bar ? [...bar.querySelectorAll("button")].at(-1) : null;
+  const lastBox = last ? last.getBoundingClientRect().toJSON() : null;
+  const chips = [...document.querySelectorAll("[data-date-slot]")].map((el) => ({ words: el.textContent, ...el.getBoundingClientRect().toJSON() }));
+  const inside = (box) => box.left >= 0 && box.right <= width;
+  const ok = Boolean(
+    lastBox &&
+      last.getAttribute("aria-label") === "Date from the course" &&
+      inside(lastBox) &&
+      chips.length >= 2 &&
+      chips.every(inside) &&
+      document.documentElement.scrollWidth <= width,
+  );
+  return check ? ok : { ok, width, scrollWidth: document.documentElement.scrollWidth, last: last?.getAttribute("aria-label") ?? null, lastBox, chips };
 }
 
 /** "Wed 7 May": a civil date in the house's words, as the site draws one (in London, read at noon). */
@@ -1604,6 +1630,18 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         await words.locator('[data-date-slot="first day"]', { hasText: `First day: ${firstDay}` }).waitFor({ timeout: WAIT });
         await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
         assert.equal(JSON.stringify((await runRef.get()).data().startHere).includes("{first day}"), false, "nothing put in is stored before Save");
+
+        // At a phone's width, the toolbar's last press and the chips (the opening's is the longest a date reads) stay
+        // inside the window: the toolbar wraps and a chip's words wrap. Held until true, the boxes said if never.
+        const wide = own.viewportSize();
+        await own.setViewportSize({ width: 320, height: 720 });
+        await own.locator('[role="toolbar"][aria-label="Text"]').waitFor({ timeout: WAIT });
+        try {
+          await own.waitForFunction(phoneWordsFacts, true, { timeout: WAIT });
+        } catch {
+          assert.fail(`at 320 px, Start here's toolbar and chips: ${JSON.stringify(await own.evaluate(phoneWordsFacts, false))}`);
+        }
+        await own.setViewportSize(wide);
 
         const saved = own.waitForResponse((res) => new URL(res.url()).pathname === START_HERE_SAVE && res.request().method() === "PUT", { timeout: WAIT });
         await own.getByRole("button", { name: "Save", exact: true }).click();

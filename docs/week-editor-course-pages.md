@@ -135,7 +135,9 @@ another term carries the slot, never this term's date).
   day: Wed 7 May", or its plain words). The toolbar's "Date from the
   course" (after Heading; off in a block of code) offers the five, each with
   its words now, and puts the one pressed in where the cursor is, through
-  the editor's own change. Backspace takes a chip away whole; its name in
+  the editor's own change. On a phone the toolbar wraps onto a second row
+  inside the words' box, and a chip's words wrap inside the chip, so neither
+  runs past the window. Backspace takes a chip away whole; its name in
   braces typed by hand or pasted becomes one in the same change. A copy of
   a chip is its name in braces. What leaves the editor (`startHereOut`) is
   the slot's name, never the date the chip shows.
