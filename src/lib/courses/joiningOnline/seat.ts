@@ -1,5 +1,5 @@
 import "server-only";
-import { isDueAt, ownGroupOf } from "@/lib/courses/dueAt/rule";
+import { isDueAt } from "@/lib/courses/dueAt/rule";
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { nextSessionByWeek } from "@/lib/courses/cantMakeIt/seat";
 import { everInGroup } from "@/lib/courses/groupsByWeek";
@@ -42,6 +42,7 @@ import {
 import { tellFacilitatorsJoiningOnline, type JoiningOnlineTell } from "./tell";
 import { JOINING_ONLINE_REFUSAL } from "./words";
 import { joiningOnlineOffered, readIntakeOfRun, readSessionsMode } from "@/lib/courses/fourChoices/intake";
+import { dueSessionInWeek } from "@/lib/courses/fourChoices/model";
 import { MEETS_IN_PERSON } from "@/lib/courses/fourChoices/words";
 
 /** Whether the run is an intake's course that meets in person (`sessionsMode`, read once through the intake that names it): then nobody joins online. A run a combined form names reads "either". */
@@ -152,14 +153,6 @@ function stateOn(group: CourseGroupDoc, session: ResolvedSession, line: OnlineLi
  * not take part in a group, once the session has started, for a session
  * online for everybody, and once a facilitator has filled in their line.
  */
-/** Their own group's first session of a week (the group they belong to that week), with the group; null with none. */
-function ownSessionOfWeek(run: CourseRunDoc, seat: CourseEnrolmentDoc, groups: readonly CourseGroupDoc[], weekNumber: number): { group: CourseGroupDoc; session: ResolvedSession } | null {
-  const groupId = ownGroupOf(seat, weekNumber);
-  const group = groups.find((each) => each.id === groupId && each.runId === run.id && !each.archived) ?? null;
-  const session = group ? (resolveSessions(run, group).find((each) => each.weekNumber === weekNumber) ?? null) : null;
-  return group && session ? { group, session } : null;
-}
-
 export async function joiningOnlineFor(
   db: Firestore,
   input: {
@@ -168,7 +161,11 @@ export async function joiningOnlineFor(
     enrolment: CourseEnrolmentDoc | null;
     groups: readonly CourseGroupDoc[];
     now: Date;
-    /** A week asked about instead of the next session: their own group's session that week (the four choices' "Your sessions"). */
+    /**
+     * A week asked about instead of the next session (the four choices' "Your
+     * sessions"): the session they are due at that week, a visit's host's in
+     * its week, by the card's own pairing (`dueSessionInWeek`).
+     */
     weekNumber?: number;
   },
 ): Promise<JoiningOnlineView | null> {
@@ -176,8 +173,11 @@ export async function joiningOnlineFor(
   if (!seat?.groupId) return null;
   const own = input.groups.find((each) => each.id === seat.groupId);
   if (!own || !takesPartIn(input.user, seat, own, input.run.id, null)) return null;
-  // Their next session, from the group they are in for its week; or, a week asked about, their own group's session that week.
-  const found = input.weekNumber === undefined ? nextSessionByWeek(input.run, seat, own, input.groups, input.now) : ownSessionOfWeek(input.run, seat, input.groups, input.weekNumber);
+  // Their next session, from the group they are in for its week; or, a week
+  // asked about, the session they are due at that week (the host's in a week
+  // they swapped), as the card pairs that week with a session.
+  const found =
+    input.weekNumber === undefined ? nextSessionByWeek(input.run, seat, own, input.groups, input.now) : dueSessionInWeek(input.run, seat, input.groups, input.weekNumber);
   if (!found) return null;
   const { group, session: next } = found;
   const id = attendanceDocId(input.run.id, group.id, next.weekNumber, next.occurrence);

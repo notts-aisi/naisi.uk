@@ -478,10 +478,10 @@ const READERS = {
     why: "somebody's own excused weeks list each session, and its outcome, off the register of that week's session's group, the host's for a visit's week; a session of a week whose group is not the one they are in now is asked about only when it is a visit's (visitInWeek, never a group they belong to that week), of the host",
   },
   "lib/courses/joiningOnline/seat.ts": {
-    kinds: ["week", "own"],
+    kinds: ["week"],
     why:
       "Joining online is said on the register of that week's session's group, the host's for a visit's week, whose facilitators are the ones told; " +
-      "for a week the four choices ask about, their own group's session that week (ownGroupOf), whose register their own line is on",
+      "for a week the four choices ask about, the session they are due at that week, the host's in a week they swapped, by the card's own pairing (dueSessionInWeek, dueSessionOf), whose register their line is on",
   },
   "lib/courses/predictions/taker.ts": {
     kinds: ["week", "own"],
@@ -572,7 +572,7 @@ const READERS = {
   },
   "lib/courses/fourChoices/model.ts": {
     kinds: ["week", "own"],
-    why: "a participant's four choices: which week the card is about, from the session they are due at each week (dueSessionOf, a swap's host included) and their own group's session that week (ownGroupOf), both asked of the one rule",
+    why: "a participant's four choices: which week the card is about, from the session they are due at each week (dueSessionOf, a swap's host included) and their own group's session that week (ownGroupOf), both asked of the one rule; the one pairing of a week with the session they are due at (dueSessionInWeek), which the card and Joining online for a week asked both ask",
   },
   "lib/courses/fourChoices/load.ts": {
     kinds: ["week", "own"],

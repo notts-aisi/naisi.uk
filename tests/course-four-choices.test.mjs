@@ -52,6 +52,7 @@ const R = {
 };
 const { SWAP_REFUSAL, ACCEPT_GROUP_FIRST, MEETS_IN_PERSON, FULL_THIS_WEEK, ALREADY_OVER } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
 const { fourChoicesFor } = await loadTs(join("lib", "courses", "fourChoices", "load.ts"));
+const { joiningOnlineFor } = await loadTs(join("lib", "courses", "joiningOnline", "seat.ts"));
 const { sessionTag, weekdayOf, cardWeekOf } = await loadTs(join("lib", "courses", "fourChoices", "model.ts"));
 const { dueSessionOf } = await loadTs(join("lib", "courses", "dueAt", "rule.ts"));
 const { rosterOf } = await loadTs(join("lib", "courses", "dueAt", "roster.ts"));
@@ -571,6 +572,34 @@ describe("5. the facts the card draws", () => {
     const bad = await call("mo", nextSession.GET, { runId: SPRING }, { course: true, query: "?week=soon" });
     assert.deepEqual([bad.status, bad.body.error], [400, SWAP_REFUSAL.week]);
     assert.equal((await call(null, nextSession.GET, { runId: SPRING }, { course: true, query: "?week=soon" })).status, 401);
+  });
+
+  test("a week asked by number answers for the session they are due at: Mo swaps week 2 to Thursdays, and joining online is offered at Thursdays' session where it allows it, never at Tuesdays'", async () => {
+    assert.equal((await ask("mo", R.swap.POST, { runId: SPRING }, { body: { weekNumber: 2, groupId: THURSDAYS } })).status, 200);
+    const run = normalizeCourseRun(SPRING, read(`courseRuns/${SPRING}`));
+    const groupsNow = () => listed("courseGroups").filter(([, data]) => data.runId === SPRING).map(([id, data]) => normalizeCourseGroup(id, data));
+    const enrolment = normalizeCourseEnrolment(`${SPRING}__mo`, read(placePath("mo")));
+    const asked = { user: sessionOf("mo"), run, enrolment, groups: groupsNow(), now: new Date() };
+    // "Joining online" for week 2 is about the host's session, the one the card pairs the week with.
+    const online = await joiningOnlineFor(world.courseDb, { ...asked, weekNumber: 2 });
+    assert.deepEqual([online.groupId, online.sessionKey], [THURSDAYS, "w02"]);
+    const week2 = await fourChoicesFor(world.courseDb, { ...asked, online, weekNumber: 2 });
+    assert.equal(week2.visiting.groupId, THURSDAYS);
+    assert.deepEqual(week2.online, { offered: true, said: false, refusal: null });
+    // The route says the same for ?week=2 as the card's own path says for that week.
+    const nextSession = await courseRoute("runs", "[runId]", "next-session");
+    const byNumber = await call("mo", nextSession.GET, { runId: SPRING }, { course: true, query: "?week=2" });
+    assert.equal(byNumber.status, 200, JSON.stringify(byNumber.body));
+    assert.equal(byNumber.body.fourChoices.weekNumber, 2);
+    assert.equal(byNumber.body.fourChoices.online.offered, true);
+    // An answer about their own group's session that week is never offered on the card.
+    const atHome = await fourChoicesFor(world.courseDb, { ...asked, online: { ...online, groupId: TUESDAYS }, weekNumber: 2 });
+    assert.equal(atHome.online.offered, false);
+    // Thursdays meets online for everybody in week 2: nothing to say there, so nothing is offered, and never Tuesdays' instead.
+    world.db.poke(`courseGroups/${THURSDAYS}`, { sessionModes: { w02: "virtual" } });
+    const virtual = { ...asked, groups: groupsNow() };
+    assert.equal(await joiningOnlineFor(world.courseDb, { ...virtual, weekNumber: 2 }), null);
+    assert.equal((await fourChoicesFor(world.courseDb, { ...virtual, online: null, weekNumber: 2 })).online.offered, false);
   });
 
   test("a visit staff arranged keeps its footnote; only the person's own swap drops it", async () => {

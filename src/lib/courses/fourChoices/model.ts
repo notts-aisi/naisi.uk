@@ -132,7 +132,31 @@ export function weekSessionOf(run: CourseRunDoc, group: CourseGroupDoc | null, w
 }
 
 /**
- * THE WEEKS THE CARD COULD BE ABOUT: `next`, the soonest week (from the week
+ * THE SESSION A PLACE IS DUE AT IN A WEEK, with its group: in a week they go
+ * to another group's session, the host's; otherwise the session of the group
+ * they belong to that week (`dueSessionOf`, the one rule). That group's
+ * first session of the week, dated and not called off (`weekSessionOf`), on
+ * a group of the run that still meets. Null with none.
+ *
+ * The one pairing of a week with a session for both paths: the card asks it
+ * for the week it is about, and "Joining online" asks it for a week asked by
+ * number (`joiningOnlineFor` with a week), so the two answers are always
+ * about the same session.
+ */
+export function dueSessionInWeek(
+  run: CourseRunDoc,
+  place: Pick<CourseEnrolmentDoc, "groupId" | "groupsByWeek" | "visits">,
+  groups: readonly CourseGroupDoc[],
+  weekNumber: number,
+): { group: CourseGroupDoc; session: ResolvedSession } | null {
+  const due = dueSessionOf(place, weekNumber);
+  const group = due ? (groups.find((each) => each.id === due.groupId && each.runId === run.id && !each.archived) ?? null) : null;
+  const session = weekSessionOf(run, group, weekNumber);
+  return group && session ? { group, session } : null;
+}
+
+/**
+ * THE WEEKS THE CARD COULD BE ABOUT:`next`, the soonest week (from the week
  * they joined) whose session they are due at has not started; `absence`, the
  * latest week their own group's session has started while they were due at
  * it and another live group's session that week is still to come (whether

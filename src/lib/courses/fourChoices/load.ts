@@ -19,7 +19,7 @@ import { compareGroupsByMeeting, type CourseGroupDoc } from "@/lib/firestore/cou
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { hasTheChoices, joiningOnlineOffered, readIntakeOfRun, readSessionsMode } from "./intake";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
-import { candidateWeeks, cardWeekOf, sessionTag, weekSessionOf, weekdayOf, type FourChoicesView, type SessionWhen, type SwapSessionView } from "./model";
+import { candidateWeeks, cardWeekOf, dueSessionInWeek, sessionTag, weekSessionOf,weekdayOf, type FourChoicesView, type SessionWhen, type SwapSessionView } from "./model";
 import { MEETS_IN_PERSON, missedSessionWords, toldNobodyApprovesWords, youAskDecidesWords } from "./words";
 
 /**
@@ -222,7 +222,8 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
   const host = due.how === "visiting" ? (live.find((group) => group.id === due.groupId) ?? null) : null;
   const hostSession = host ? weekSessionOf(run, host, week) : null;
   const until = host ? cancelDeadline({ host, hostSession, home: ownGroup, ownSession }).until : null;
-  const dueSession = host ? hostSession : ownSession;
+  // The session they are due at that week, by the one pairing "Joining online" asks for a week too.
+  const dueThere = dueSessionInWeek(run, seat, live, week);
 
   // Every name the card says, as the reader is shown it: the facilitators of
   // the groups the card lists (read with the visit facts) and whoever covers
@@ -262,7 +263,7 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
       ? visitRecipients({ person: null, personUid: user.uid, place: seat, host, home: ownGroup, accounts: facts.accounts, actorUid: user.uid }).map((each) => nameOf(each.uid))
       : [];
 
-  const onlineHere = Boolean(online && dueSession && online.groupId === due.groupId && online.sessionKey === dueSession.sessionKey);
+  const onlineHere = Boolean(online && dueThere && online.groupId === dueThere.group.id && online.sessionKey === dueThere.session.sessionKey);
   const moveOffered = placeTakesMove(seat, live) && live.length >= 2 && intake.naming.kind !== "incubator";
   return {
     weekNumber: week,
