@@ -1647,6 +1647,18 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     assert.equal(panelSource.match(/pills: panel\.pills \}\}/g)?.length, 2, "the panel's buttons and More");
   });
 
+  test("one function decides what giving a role needs: a person's page is handed what Add somebody is", async () => {
+    fresh();
+    const dialogLib = await w.lib("applications", "intakes", "byHand", "dialog.ts");
+    for (const who of ["tess", "zach"]) {
+      const dialog = await dialogLib.loadAddDialog(world.db, sessionOf(who), TERM, INTAKE, NOW);
+      assert.deepEqual(await roleChoicesLib.loadRoleChoices(world.db, sessionOf(who), TERM, INTAKE), dialog.roles, who);
+    }
+    const source = readFileSync(fileURLToPath(new URL("../src/lib/applications/people/roleChoices.ts", import.meta.url)), "utf8");
+    assert.match(source, /return addRolesOf\(gate, await readRoleHolders\(db\), actor, termId, intakeId\);/);
+    assert.doesNotMatch(source, /isEligibleAdmissionsReviewer|roomForALead|maxCoLeads/, "the rule is written once, in addRolesOf");
+  });
+
   test("the roles go through today's writers, which decide: an admin makes a lead and a lead does not; a lead adds a reviewer; nobody is emailed", async () => {
     fresh();
     const choices = await roleChoicesLib.loadRoleChoices(world.db, sessionOf("zach"), TERM, INTAKE);

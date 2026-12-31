@@ -581,7 +581,7 @@ const READERS = {
   "lib/applications/intakes/access.ts": [ASKS, "roleOnIntake asks leadsWithStanding"],
   "lib/applications/intakes/accountApproval.ts": [ASKS, "inviterStillMay asks leadsWithStanding"],
   "lib/applications/intakes/byHand/add.ts": [ASKS, "Add somebody's gate hands roleOnIntake the co-leads"],
-  "lib/applications/intakes/byHand/dialog.ts": [ASKS, "Add somebody's roles: every lead by name, the lead and co-leads a new lead is added beside"],
+  "lib/applications/intakes/byHand/dialog.ts": [ASKS, "what giving a role needs, for Add somebody, People's menus and a person's panel and page (`addRolesOf`): every lead by name, the lead and co-leads a new lead is added beside"],
   "lib/applications/intakes/byHand/emailTestRecord.ts": [ASKS, "the test emails' gate hands roleOnIntake the co-leads"],
   "lib/applications/intakes/placing/elsewhereTestRecord.ts": [ASKS, "the elsewhere test's gate hands roleOnIntake the co-leads"],
   "lib/applications/intakes/whenFree/askTestRecord.ts": [ASKS, "the free-confirm test's gate hands roleOnIntake the co-leads"],
@@ -601,7 +601,6 @@ const READERS = {
   "features/applications/people/AddSomebody.tsx": [ONE_CHANGE, "Add somebody's Lead card adds one lead: beside the lead, or the lead when there is none"],
   "features/applications/intakeSetUp/WhoSection.tsx": [ONE_CHANGE, "Settings draws every lead, and an admin adds one or takes one off at a time"],
   "lib/applications/people/roleActions.ts": [ONE_CHANGE, "People's row menu and panel add one lead or take one off, whoever leads now; whether somebody leads here is the lead or a co-lead"],
-  "lib/applications/people/roleChoices.ts": [ASKS, "a person's page's roles: every lead by name, the lead and co-leads a new lead is added beside, as Add somebody's"],
   // The lead, by name, or as one person.
   "lib/applications/intakes/adminLoad.ts": [THE_LEAD, "the admin's list of a course's terms names the lead the term names, as before"],
   "lib/applications/intakes/panel.ts": [THE_LEAD, "that list's panel carries the lead's uid and name; the route that answers it is unchanged"],
@@ -651,8 +650,7 @@ const CO_LEAD_LISTS = {
   "lib/applications/intakes/normalise.ts": "the hub's reading of an intake's entry carries its co-leads when there are any",
   "lib/applications/intakes/everybody/load.ts": "the programme the list of everybody names carries its co-leads when there are any",
   "lib/applications/intakes/review/world.ts": "an intake's access, copied from its entry for the gate",
-  "lib/applications/intakes/byHand/dialog.ts": "the roles Add somebody and People are handed: a copy of the entry's co-leads, read to decide what to offer",
-  "lib/applications/people/roleChoices.ts": "a person's page's roles: a copy of the entry's co-leads, read to decide what to offer",
+  "lib/applications/intakes/byHand/dialog.ts": "the roles Add somebody, People and a person's page are handed (`addRolesOf`): a copy of the entry's co-leads, read to decide what to offer",
   "lib/courses/programmeLead.ts": "the programme a run is named by carries its co-leads when there are any",
 };
 

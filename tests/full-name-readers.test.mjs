@@ -242,17 +242,10 @@ const READERS = new Map([
     who: "rule",
     proof: ['named.set(doc.id, nameForViewer({ role: actor.role }, accountNamesOf(doc.data()), "Somebody with no name set"));'],
     why:
-      "an intake's leads, named in Add somebody's lead card (\"{name} stays a lead too.\") through `nameForViewer` with the " +
-      "session's own viewer; the dialog's loader answers only an admin and the intake's lead (or co-lead) held to the " +
-      "lead's bar, so it is the whole name, as Settings names them",
-  }],
-  ["src/lib/applications/people/roleChoices.ts", {
-    who: "rule",
-    proof: ['named.set(doc.id, nameForViewer({ role: actor.role }, accountNamesOf(doc.data()), "Somebody with no name set"));'],
-    why:
-      "an intake's leads, named in the question that makes somebody a lead from a person's page (\"{name} stays a lead " +
-      "too.\") through `nameForViewer` with the session's own viewer; the loader answers only an admin and the intake's " +
-      "lead (or co-lead) held to the lead's bar, through Add somebody's own gate, so it is the whole name, as Settings names them",
+      "an intake's leads, named in Add somebody's lead card and in the question that makes somebody a lead from People " +
+      "or a person's page (\"{name} stays a lead too.\"), all through `addRolesOf`, with `nameForViewer` and the " +
+      "session's own viewer; both loaders answer only an admin and the intake's lead (or co-lead) held to the " +
+      "lead's bar, through Add somebody's own gate, so it is the whole name, as Settings names them",
   }],
   ["src/lib/applications/intakes/home/leadName.ts", {
     who: "rule",
