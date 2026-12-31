@@ -2,7 +2,8 @@ import StartHere from "@/features/courses/guide/StartHere";
 import { reflectionReadersFor } from "@/features/courses/guide/door";
 import { openGuidePage } from "@/features/courses/guide/pageGate";
 import { seeItAsLinkFor } from "@/features/courses/seeItAs/link";
-import { loadRunGuide } from "@/lib/courses/guide/load";
+import { loadRunGuide, startHereFactsFor } from "@/lib/courses/guide/load";
+import { fillStartHere } from "@/lib/courses/guide/slots";
 import { onThisSiteWords } from "@/lib/courses/guide/words";
 
 /**
@@ -11,6 +12,9 @@ import { onThisSiteWords } from "@/lib/courses/guide/words";
  * opens to (`openGuidePage`). The box under "Reflections." names who reads
  * this reader's reflections from records: their group's facilitators and the
  * programme's lead, or the line's general form before they have a group.
+ * A date its words name (`{first day}`) is filled as the page draws, from
+ * the run the gate already holds and the course's day-before time
+ * (`fillStartHere`); nothing filled is stored.
  */
 
 export const dynamic = "force-dynamic";
@@ -23,12 +27,13 @@ export default async function StartHerePage({ params }: { params: Promise<{ runI
     : [{ startHere: null, glossary: null }, { facilitatorFirstNames: [], asFacilitator: false }];
   // "See it as" this page, for an admin or the run's lead, never in a view-as session.
   const seeItAs = await seeItAsLinkFor(page.access, { kind: "start-here" }).catch(() => null);
+  const startHere = guide.startHere && page.db ? fillStartHere(guide.startHere, await startHereFactsFor(page.db, page.access.run, guide.startHere)) : guide.startHere;
   return (
     <StartHere
       backHref={page.backHref}
       programmeName={page.programmeName}
       eyebrow={page.eyebrow}
-      doc={guide.startHere}
+      doc={startHere}
       onThisSite={onThisSiteWords({ ...readers, leadFirstName: page.leadFirstName })}
       glossaryHref={guide.glossary ? `/learn/${encodeURIComponent(runId)}/glossary` : null}
       {...(seeItAs ? { seeItAsHref: seeItAs } : {})}
