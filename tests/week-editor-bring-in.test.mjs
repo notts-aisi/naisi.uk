@@ -319,6 +319,22 @@ describe("2. a heading's level decides what the reader makes of it", () => {
     assert.equal(fit(read).title, "", "the week keeps no title");
   });
 
+  test("a first top heading the reader knows as a part by its pattern (Part 1: …) is never the title, and is brought in as the part it is", () => {
+    const read = B.bringInRead(
+      wrap("<h1>Part 1: Stacking the crates</h1><p>Words.</p><h2>Counting the slats</h2><p>Words to read.</p><h2>Nailing the corners</h2><p>More words.</p>"),
+      WEEK_ONE,
+    );
+    assert.equal(read.title, "");
+    assert.deepEqual(read.problems, []);
+    assert.equal(read.blocks.length, 1);
+    assert.equal(read.blocks[0].type, "part");
+    assert.equal(read.blocks[0].title, "Stacking the crates");
+    assert.deepEqual(read.pasted.filter((line) => line.kind === "heading").map((line) => line.depth), [2, 3, 3]);
+    // By its levels alone the same outline gives a title; the part's own pattern makes the difference.
+    assert.equal(B.outlineOf([1, 2, 2]).titled, true);
+    assert.equal(fit(read).title, "", "the week keeps no title");
+  });
+
   test("two top headings that each have a deeper heading under them: no title, both are sections with their parts, and the sentence about more than one top heading", () => {
     const read = B.bringInRead(
       wrap("<h1>Before the session</h1><p>Words.</p><h2>Part 1: Sorting the pebbles</h2><p>Words to read.</p><h1>In the session</h1><p>Together.</p><h2>Part 2: Weighing the pebbles</h2><p>On the scales.</p>"),
