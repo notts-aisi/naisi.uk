@@ -158,12 +158,12 @@ export type AddFacilitatorOutcome =
 
 const refuse = (status: 404 | 409, error: string): AddFacilitatorOutcome => ({ ok: false, status, error });
 
-/** Who may add, asked again of the term the transaction read: an admin, or this intake's lead with standing. */
+/** Who may add, asked again of the term the transaction read: an admin, or this intake's lead or a co-lead with standing, as the route's gate asks. */
 function stillMayAdd(actor: SessionUser, termId: string, intakeId: string, stored: unknown, id: string, runId: string): boolean {
   if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return false;
   const entry = own(normalisePerCourseTerm(id, stored).programmes, intakeId);
   if (!entry || entry.runId !== runId) return false;
-  const role = roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, reviewerUids: [...entry.reviewerUids] });
+  const role = roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, coLeadUids: entry.coLeadUids, reviewerUids: [...entry.reviewerUids] });
   return role === "admin" || role === "lead";
 }
 

@@ -11,9 +11,12 @@ import { AVAILABILITY_COLLECTION, availabilityId, isIdPart } from "@/lib/applica
 import { termRefusesWrites } from "@/lib/applications/intakes/writable";
 import type { FormQuestion } from "@/lib/applications/intakes/formModel";
 import { own } from "@/lib/applications/keys";
+import { leadsOf, leadsWithStanding } from "@/lib/applications/leads";
 import { questionSegments } from "@/lib/answers/questionMaths";
 import type { CampusAnswer } from "@/lib/courses/campus";
+import type { LeadNames } from "@/lib/courses/leadNames";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
+import { standingUserOf } from "@/lib/courses/programmeLead";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import type { ShownCrest } from "@/lib/crests/resolve";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -30,9 +33,11 @@ import { readFacilitatorForm } from "./formStore";
  * Everything is read by the session's own uid: their account (approved? a
  * confirmed university email?), their own application to facilitate the run
  * the intake names, and their own saved week and campuses; of the course only
- * its name, its term, its crest, its form for facilitators and its lead's
- * first name (said in the line after sending). Nothing the committee wrote
- * about a person is read, and nobody else's record.
+ * its name, its term, its crest, its form for facilitators and the first
+ * name of each lead who stands, the lead first and an intake's co-leads after
+ * (said in the line after sending): their accounts are read for that alone.
+ * Nothing the committee wrote about a person is read, and nobody else's
+ * record.
  *
  * Every field is written out one by one: what leaves this file is what the
  * page may hand its client part, and nothing else of any record does.
@@ -47,7 +52,7 @@ export type FacilitatePage =
   | ({ state: "cannot-apply" } & Course)
   | ({ state: "confirm-email" } & Course)
   | ({ state: "closed" } & Course)
-  | ({ state: "sent"; leadFirstName: string | null; answers: ReadOnlyQuestion[] } & Course)
+  | ({ state: "sent"; leadFirstName: LeadNames; answers: ReadOnlyQuestion[] } & Course)
   | ({
       state: "open";
       /** The closing day as the site says a day (`londonDayLabel`). */
@@ -101,8 +106,15 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
   if (!account.exists || !aboutYouFromAccount(account.data()).universityEmailVerified) return { state: "confirm-email", ...course };
 
   if (application?.sentAt) {
-    const lead = ctx.entry.leadUid && isIdPart(ctx.entry.leadUid) ? await db.collection("users").doc(ctx.entry.leadUid).get() : null;
-    const leadFirstName = lead?.exists ? firstWord(goByNameOf(lead.data()) ?? "") || null : null;
+    // Every lead of the intake (the lead first, then each co-lead) who still meets the bar a lead is held to, by the
+    // first word of the name each goes by: one lead's name alone as before, every lead's when more than one stands.
+    const leadSnaps = await Promise.all(leadsOf(ctx.entry).filter(isIdPart).map((uid) => db.collection("users").doc(uid).get()));
+    const leadNames = leadSnaps.flatMap((snap) => {
+      const data = snap.exists ? (snap.data() ?? {}) : null;
+      const name = data && leadsWithStanding(standingUserOf(snap.id, data), ctx.entry) ? firstWord(goByNameOf(data) ?? "") : "";
+      return name ? [name] : [];
+    });
+    const leadFirstName = leadNames.length > 1 ? leadNames : (leadNames[0] ?? null);
     return {
       state: "sent",
       ...course,

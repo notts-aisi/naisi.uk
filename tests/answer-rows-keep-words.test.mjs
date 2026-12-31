@@ -183,6 +183,7 @@ const STAGING_LINE = {
     // And on a register of a course an intake names, how late the person whose account goes arrived (`lateBy`) and the note on their line (`lineNotes`) are each taken off by an update deleting that field (two more updates, two more field deletes).
     // And on a register, when the group's facilitators were emailed that the person whose account goes said they can't make a session (`missedEmailed`) is taken off by an update deleting that field (one more update, one more field delete).
     // And the reminders of the pieces of the person whose account goes that were asked for again (`courseNudges`) are deleted by a batch delete of their own (one more delete).
+    // And on a term's form, the person whose account goes comes off an intake's co-leads (`coLeadUids`), the first co-lead who stands moving up when they were its lead, inside the one update of that form that clears their other roles there (no more calls of any kind).
     ["src/lib/firestore/accountDeletion.ts", { "deletes document": 31, updates: 42, "deletes tree": 1, creates: 2, "deletes field": 16 }, ACCOUNT_DELETION],
     ["src/lib/firestore/courseDeletion.ts", { "deletes document": 9, updates: 11, "deletes tree": 1, "sets whole": 1, creates: 1 }, COURSE_DELETION],
     ["src/lib/courses/weekWork/readers.ts", { "sets whole": 7 }, MAPS],

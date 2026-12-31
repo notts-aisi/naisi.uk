@@ -95,7 +95,7 @@ import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/regi
 import { registerLineExtras, type AwayHost, type RegisterLineExtras } from "@/lib/courses/registerLine/view";
 import { INTAKE_REGISTER_SHAPE, LATE_BY, registerIsTaken } from "@/lib/firestore/courseAttendance";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
-import { firstNameOfUser, readRunLead } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import { coverIsLive } from "@/lib/courses/registerCover/model";
 import { readsLineNotesAt } from "@/lib/courses/registerAccess";
 
@@ -916,12 +916,13 @@ async function lineExtrasFor(
 
 /**
  * WHO READS A NOTE ON A LINE, BY FIRST NAME, beside the group's facilitators
- * and the admins: the course's lead (`readRunLead`, while they stand), and
+ * and the admins: every lead of the course who stands (`readRunLeads`: the
+ * lead, then an intake's co-leads), and
  * for each session given to somebody who is not one of the group's
  * facilitators, that person while the session is theirs and the grant stands
  * (they still run things on the programme: `givenStanding`, the cover view's
  * own answer; the register's gate refuses anybody else). First names only,
- * never an address. A failed read of the lead names nobody.
+ * never an address. A failed read of the leads names nobody.
  */
 async function noteReadersFor(
   db: FirebaseFirestore.Firestore,
@@ -934,20 +935,21 @@ async function noteReadersFor(
     if (isAddressableId(cover.byUid)) givenBy.set(sessionKey, cover.byUid);
   }
   const uids = [...new Set(givenBy.values())];
-  const [lead, snaps, standing] = await Promise.all([
-    readRunLead(db, input.runId).catch((err) => {
+  const [leads, snaps, standing] = await Promise.all([
+    readRunLeads(db, input.runId).catch((err) => {
       console.error("[attendance] could not read the run's lead", input.runId, err instanceof Error ? err.message : String(err));
-      return null;
+      return [];
     }),
     uids.length > 0 ? db.getAll(...uids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
     uids.length > 0 ? givenStanding(db, [...input.registers.values()], input.run, input.now) : Promise.resolve(new Map<string, boolean>()),
   ]);
   const firstNames = new Map(snaps.filter((snap) => snap.exists).map((snap) => [snap.id, firstNameOfUser((snap.data() ?? {}) as Record<string, unknown>)]));
+  const leadUids = new Set(leads.map((lead) => lead.uid));
   const given = new Map<string, string>();
   for (const [sessionKey, uid] of givenBy) {
-    if (uid !== lead?.uid && standing.get(uid) !== false) given.set(sessionKey, firstNames.get(uid) ?? "");
+    if (!leadUids.has(uid) && standing.get(uid) !== false) given.set(sessionKey, firstNames.get(uid) ?? "");
   }
-  return { leads: lead ? [lead.firstName] : [], given };
+  return { leads: leadFirstNamesOf(leads), given };
 }
 
 export async function GET(

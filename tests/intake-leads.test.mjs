@@ -585,6 +585,9 @@ const READERS = {
   "lib/applications/intakes/byHand/emailTestRecord.ts": [ASKS, "the test emails' gate hands roleOnIntake the co-leads"],
   "lib/applications/intakes/placing/elsewhereTestRecord.ts": [ASKS, "the elsewhere test's gate hands roleOnIntake the co-leads"],
   "lib/applications/intakes/whenFree/askTestRecord.ts": [ASKS, "the free-confirm test's gate hands roleOnIntake the co-leads"],
+  "lib/applications/intakes/byHand/facilitatorTest.ts": [ASKS, "the facilitators' email test's gate hands isDecider the co-leads, as Add a facilitator's own gate does"],
+  "lib/courses/facilitating/add.ts": [ASKS, "adding a facilitator by hand asks roleOnIntake again in its transaction with the co-leads, as the route's gate does"],
+  "lib/courses/facilitating/formStore.ts": [ASKS, "the facilitators' form and its Settings card: the gate hands roleOnIntake the co-leads"],
   "lib/applications/intakes/confirmationRecord.ts": [ASKS, "the confirmation test's gate hands isDecider the co-leads"],
   "lib/applications/intakes/decide/outcomeRecord.ts": [ASKS, "the outcome tests' gate hands isDecider the co-leads"],
   "lib/applications/intakes/everybody/load.ts": [ASKS, "reads every lead's account and hands the co-leads to the model"],
@@ -965,6 +968,8 @@ describe("7. every caller of the one-lead reader says why one name is enough", (
       "features/courses/registerEndingWords.ts",
       "lib/email/registerReminderEmail.ts",
       "lib/applications/intakes/apply/groupAskWords.ts",
+      "lib/courses/fourChoices/words.ts",
+      "lib/courses/facilitating/applyWords.ts",
     ];
     for (const path of words) {
       const code = readFileSync(join(SRC, path), "utf8");
@@ -1240,5 +1245,106 @@ describe("10. changing the lead carries the lead the page showed", () => {
     }
     assert.deepEqual(senders.sort(), ["features/applications/intakeSetUp/WhoSection.tsx", "lib/applications/intakes/formState.ts"]);
     for (const path of senders) assert.match(readFileSync(join(SRC, path), "utf8"), /wasLead/, `${path} changes the lead without the lead it showed`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. The lines and gates built beside this change: every lead named or let in, one lead word for word as before
+// ---------------------------------------------------------------------------
+
+const reportWords = await lib("courses", "sessionReports", "words.ts");
+const surveyWords = await lib("surveys", "words.ts");
+const choicesWords = await lib("courses", "fourChoices", "words.ts");
+const applyWords = await lib("courses", "facilitating", "applyWords.ts");
+const facilitatorForm = await lib("courses", "facilitating", "formStore.ts");
+const facilitatorTest = await lib("applications", "intakes", "byHand", "facilitatorTest.ts");
+const PAIR = ["Imogen", "Rafe"];
+
+describe("11. the report in two parts, a course's own leaving survey, a move for good and applying to facilitate name every lead", () => {
+  test("a report in two parts names every lead in who reads it and in who should know", () => {
+    const told = " The person isn’t told, and neither is the rest of the group.";
+    assert.equal(reportWords.mentionReadersLine("Imogen"), `Imogen and the admins read this.${told}`, "one lead: as before");
+    assert.equal(reportWords.mentionReadersLine(["Imogen"]), `Imogen and the admins read this.${told}`);
+    assert.equal(reportWords.mentionReadersLine(PAIR), `Imogen, Rafe and the admins read this.${told}`);
+    assert.equal(reportWords.mentionReadersLine([]), `The admins read this.${told}`);
+    assert.equal(reportWords.questionsReadersLine(PAIR), "Imogen, Rafe and the admins read this. Your group doesn’t. Nobody is emailed.");
+    assert.equal(reportWords.questionsReadersLine(""), "The admins read this. Your group doesn’t. Nobody is emailed.");
+    assert.equal(reportWords.shouldKnowLabel(["Imogen"]), "Anything Imogen should know?", "one lead: as before");
+    assert.equal(reportWords.shouldKnowLabel(PAIR), "Anything Imogen and Rafe should know?");
+    assert.equal(reportWords.shouldKnowLabel([]), "Anything the admins should know?");
+  });
+
+  test("a course's own leaving survey's top line names every lead, the verbs agreeing, and the box draws it", () => {
+    const admins = "NAISI’s admins read your answers with your name.";
+    const small = "them without it; on a small course they may be able to tell whose they are.";
+    assert.equal(surveyWords.courseLeavingTopLine("Imogen", "A course"), `${admins} Imogen, who leads A course, reads ${small}`, "one lead: as before");
+    assert.equal(surveyWords.courseLeavingTopLine(["Imogen"], "A course"), `${admins} Imogen, who leads A course, reads ${small}`);
+    assert.equal(surveyWords.courseLeavingTopLine(PAIR, "A course"), `${admins} Imogen and Rafe, who lead A course, read ${small}`);
+    assert.equal(surveyWords.courseLeavingTopLine([], "A course"), admins);
+    assert.equal(surveyWords.courseLeavingTopLine(null, "A course"), admins);
+    const facts = { stage: "leaving", leadName: PAIR, facilitatorNames: ["Wren"], namesOffOn: "2029-03-14", programmeKind: "course", courseLeaving: { name: "A course" } };
+    const box = surveyWords.confidentialPoints(facts);
+    assert.equal(box.points[0], `${admins} Imogen and Rafe, who lead A course, read ${small}`);
+    assert.equal(box.points[1], "Wren never sees your answers.");
+    // Any other survey: every lead sees totals, the facilitators' line after it, as before.
+    const other = surveyWords.confidentialPoints({ ...facts, stage: "before", courseLeaving: undefined });
+    assert.ok(other.points.includes("Imogen and Rafe see totals and comments, never names. Wren never sees your answers."), JSON.stringify(other.points));
+  });
+
+  test("who decides a move for good names every lead, the verb agreeing", () => {
+    assert.equal(choicesWords.youAskDecidesWords("Imogen"), "You ask, and Imogen decides.", "one lead: as before");
+    assert.equal(choicesWords.youAskDecidesWords(["Imogen"]), "You ask, and Imogen decides.");
+    assert.equal(choicesWords.youAskDecidesWords(PAIR), "You ask, and Imogen and Rafe decide.");
+    assert.equal(choicesWords.youAskDecidesWords([]), "You ask, and an admin decides.");
+    assert.equal(choicesWords.youAskDecidesWords("  "), "You ask, and an admin decides.");
+  });
+
+  test("the line after applying to facilitate names every lead among who reads it", () => {
+    const sent = "We’ve got your application to facilitate A course.";
+    const after = "read it, and we’ll email you when it’s decided.";
+    assert.equal(applyWords.sentLine("A course", "Imogen"), `${sent} Imogen, the course’s reviewers and NAISI’s admins ${after}`, "one lead: as before");
+    assert.equal(applyWords.sentLine("A course", PAIR), `${sent} Imogen, Rafe, the course’s reviewers and NAISI’s admins ${after}`);
+    assert.equal(applyWords.sentLine("A course", null), `${sent} The course’s reviewers and NAISI’s admins ${after}`);
+    assert.equal(applyWords.sentLine("A course", []), `${sent} The course’s reviewers and NAISI’s admins ${after}`);
+  });
+
+  test("a co-lead who stands sets up the facilitators' form and sends its test as the lead does, and nobody else gains either", async () => {
+    fresh(["yusuf"]);
+    for (const uid of ["tess", "yusuf"]) {
+      assert.equal(await facilitatorForm.mayEditFacilitatorForm(world.db, userOf(uid), TERM, INTAKE), true, `${uid} sets up the form`);
+      const test = await facilitatorTest.prepareFacilitatorTest(world.db, userOf(uid), TERM, INTAKE);
+      assert.notEqual(test.status, 404, `${uid} is let in to the test: ${JSON.stringify(test)}`);
+    }
+    assert.equal(await facilitatorForm.mayEditFacilitatorForm(world.db, userOf("yusuf"), TERM, INTAKE_TWO), false, "a co-lead of one intake is nobody on the other");
+    fresh();
+    assert.equal(await facilitatorForm.mayEditFacilitatorForm(world.db, userOf("yusuf"), TERM, INTAKE), false, "named on nothing");
+    assert.equal((await facilitatorTest.prepareFacilitatorTest(world.db, userOf("yusuf"), TERM, INTAKE)).status, 404);
+    fresh(["cole"]);
+    assert.equal(await facilitatorForm.mayEditFacilitatorForm(world.db, userOf("cole"), TERM, INTAKE), false, "a co-lead below the bar holds nothing");
+    assert.equal((await facilitatorTest.prepareFacilitatorTest(world.db, userOf("cole"), TERM, INTAKE)).status, 404);
+  });
+
+  test("their loaders read every lead who stands through the one reader, and the inner gates hand the co-leads", () => {
+    const code = (...parts) => readFileSync(join(SRC, ...parts), "utf8");
+    const report = code("lib", "courses", "sessionReports", "page.ts");
+    assert.match(report, /const lead = await leadFirstNames\(db, run\.id\);/);
+    assert.match(report, /leadFirstNames: lead,/, "the two-part form is handed every lead");
+    assert.match(code("lib", "courses", "sessionReports", "formProps.ts"), /leadFirstNames: string\[\];/);
+    assert.match(code("lib", "surveys", "personFacts.ts"), /const \[leads, told, course\] = await Promise\.all\(\[\s*readRunLeads\(db, survey\.runId\),/);
+    const choices = code("lib", "courses", "fourChoices", "load.ts");
+    assert.match(choices, /readRunLeads\(db, run\.id, intake\.naming\)/);
+    assert.match(choices, /youAskDecidesWords\(leadFirstNamesOf\(leads\)\)/);
+    const register = code("app", "api", "courses", "groups", "[groupId]", "attendance", "route.ts");
+    assert.match(register, /readRunLeads\(db, input\.runId\)/);
+    assert.match(register, /return \{ leads: leadFirstNamesOf\(leads\), given \};/, "a note on a line: every lead among its readers");
+    assert.match(register, /!leadUids\.has\(uid\)/, "a lead given a session is named once, as a lead");
+    const apply = code("lib", "courses", "facilitating", "applyPage.ts");
+    assert.match(apply, /leadsOf\(ctx\.entry\)/);
+    assert.match(apply, /leadsWithStanding\(standingUserOf\(snap\.id, data\), ctx\.entry\)/, "only a lead who stands is named");
+    assert.doesNotMatch(apply, /\bleadUid\b/);
+    for (const parts of [["lib", "courses", "facilitating", "add.ts"], ["lib", "courses", "facilitating", "formStore.ts"]]) {
+      assert.match(code(...parts), /roleOnIntake\(actor, \{ termId, intakeId, leadUid: entry\.leadUid, coLeadUids: entry\.coLeadUids,/, parts.join("/"));
+    }
+    assert.match(code("lib", "applications", "intakes", "byHand", "facilitatorTest.ts"), /coLeadUids: entry\.coLeadUids,/);
   });
 });

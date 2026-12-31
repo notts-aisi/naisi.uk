@@ -4,10 +4,12 @@
  * another group for good. The server's refusals, and the short facts the
  * session card draws beside each choice.
  *
- * Pure, with no import, so the routes on the server, the card in the browser
- * and the tests read the same sentences. Every name and number is a slot
- * filled from a record. No dash of either kind.
+ * Pure, with no import but the leads' names in words (pure, no imports of its
+ * own), so the routes on the server, the card in the browser and the tests
+ * read the same sentences. Every name and number is a slot filled from a
+ * record. No dash of either kind.
  */
+import { leadsInWords, leadsVerb, type LeadNames } from "@/lib/courses/leadNames";
 
 /** What the swap route answers, each a sentence the card shows as it is. */
 export const SWAP_REFUSAL = {
@@ -74,9 +76,14 @@ export function toldNobodyApprovesWords(names: readonly string[]): string {
   return `${namesWords(said)} ${said.length === 1 ? "is" : "are"} told. Nobody has to approve it.`;
 }
 
-/** Beside "Move to another group for good": "You ask, and Tamsin decides." With no lead named, an admin decides. */
-export function youAskDecidesWords(lead: string): string {
-  return `You ask, and ${lead.trim() || "an admin"} decides.`;
+/**
+ * Beside "Move to another group for good": "You ask, and Tamsin decides." Every
+ * lead who stands is named, the lead first and an intake's co-leads after, with
+ * the verb agreeing. With no lead named, an admin decides.
+ */
+export function youAskDecidesWords(lead: LeadNames): string {
+  const leads = leadsInWords(lead);
+  return leads ? `You ask, and ${leads} ${leadsVerb(lead, "decides", "decide")}.` : "You ask, and an admin decides.";
 }
 
 /** After an absence: "You missed Tuesday’s session." */

@@ -4,7 +4,7 @@ import { readSessionLinesNow, takesPartIn } from "@/lib/courses/cantMakeIt/seat"
 import { dueSessionOf, ownGroupOf } from "@/lib/courses/dueAt/rule";
 import { facilitatorsToTell } from "@/lib/courses/excused/decide";
 import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
-import { readRunLead, standingUserOf } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads, standingUserOf } from "@/lib/courses/programmeLead";
 import { sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { clockWords, dayWords } from "@/lib/courses/sessionChange/words";
 import { placeTakesMove } from "@/lib/courses/staffMove/plan";
@@ -202,10 +202,11 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
   const asked = askedWeek !== undefined ? [askedWeek] : [weeks.absence, weeks.next].filter((week): week is number => week !== null);
   if (asked.length === 0) return null;
   const online = input.online;
-  const [read, mode, lead] = await Promise.all([
+  const [read, mode, leads] = await Promise.all([
     readVisitFacts(dbReader(db), db, run.id, user.uid, asked, now, "person"),
     readSessionsMode(db, intake),
-    readRunLead(db, run.id, intake.naming).catch(() => null),
+    // Every lead who stands, the lead first: who decides a move for good.
+    readRunLeads(db, run.id, intake.naming).catch(() => []),
   ]);
   const facts = read.ok ? read.facts : null;
   const registers = facts?.registers ?? (await ownRegisters(db, run, input.groups, seat, asked));
@@ -303,6 +304,6 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
       refusal: joiningOnlineOffered(mode) ? null : MEETS_IN_PERSON,
     },
     miss,
-    move: { offered: moveOffered, words: moveOffered ? youAskDecidesWords(lead?.firstName ?? "") : "" },
+    move: { offered: moveOffered, words: moveOffered ? youAskDecidesWords(leadFirstNamesOf(leads)) : "" },
   };
 }
