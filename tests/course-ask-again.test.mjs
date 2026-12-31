@@ -1081,6 +1081,8 @@ describe("6b. read before the session, with words typed after the send and never
     const { cards, text } = await cardsOf("chloe");
     assert.deepEqual(cards.map((card) => [card.pieceId, card.state]).sort(), [["k3-lb", "read"], ["k3-tk", "read"], ["k3-wa", "read"]]);
     assert.ok(!text.includes("New version sent, waiting to be read"));
+    // Its new version is the words sent, never the words typed since.
+    assert.equal(cards.find((card) => card.pieceId === "k3-wa").read.both.latest.text, sentWords);
 
     // The words never sent stay on the person's own row, where their own box draws them; nothing sent them.
     const stored = w.world.db.read(row("chloe", "k3-wa"));

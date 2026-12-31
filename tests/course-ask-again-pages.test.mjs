@@ -19,6 +19,9 @@
  *     still open to change. A written answer read since while it holds words
  *     typed after its send says nothing about sending it again, before its
  *     session or after the session has started.
+ *  2b. WHAT THE READ CARD SAYS WAS READ: its new version is the written
+ *     answer as last sent, dated by that send, never words typed since; the
+ *     box below still holds the latest words.
  *  3. THE COURSE HOME: the asked and new version cards before the week's
  *     card; the read one is not drawn there.
  *
@@ -48,6 +51,7 @@ const R = {
 };
 const pieceFacts = await w.loadTs(join("lib", "courses", "coursework", "pieceFacts.ts"));
 const weekWords = await w.loadTs(join("lib", "courses", "weekWork", "words.ts"));
+const askWords = await w.loadTs(join("lib", "courses", "askAgain", "words.ts"));
 const homePage = (await w.loadTs(join("app", "(app)", "learn", "[runId]", "page.tsx"))).default;
 
 const run = (text) => ({ text });
@@ -257,6 +261,33 @@ describe("2. a piece that cannot be changed is not offered for change", () => {
       assert.match(answer, /<textarea [^>]*readOnly=""/, `${when}: the answer is offered for change`);
       for (const line of lines) assert.ok(!textOf(answer).includes(line), `${when}: ${line}`);
     }
+  });
+});
+
+describe("2b. what the read card says was read", () => {
+  test("read before the session with words typed after the send: the card's new version is the version sent, with its send's day; the box holds the latest words", async () => {
+    const sentWords = "The north end, where the tide undercuts the stones.";
+    const unsent = "Typed after the send, and never sent.";
+    assert.equal((await ask("h3-wa")).status, 200);
+    later(10);
+    assert.equal((await course("chloe", R.write.PUT, { answerId: "h3-wa" }, { weekId: "w03", text: sentWords })).status, 200);
+    later(1);
+    assert.equal((await course("chloe", R.send.POST, { answerId: "h3-wa" }, { weekId: "w03" })).status, 200);
+    const sentAt = w.world.db.read(row("h3-wa")).sentAt;
+    later(10);
+    assert.equal((await course("chloe", R.write.PUT, { answerId: "h3-wa" }, { weekId: "w03", text: unsent })).status, 200);
+    later(10);
+    const read = await course("rahul", R.read.POST, {}, { uid: "chloe", weekId: "w03", read: drawn(["h3-wa"]) });
+    assert.deepEqual([read.status, read.body.notSaved], [200, []]);
+    const { html } = await w.weekPage("chloe", 3);
+    // The read card, above the piece: "Your new version" is the words sent, dated by that send; never the words typed since.
+    const card = textOf(html.slice(at(html, "Read: thank you"), at(html, 'aria-label="Written answer"')));
+    assert.ok(card.includes("Your new version"), card);
+    assert.ok(card.includes(sentWords), "the card's new version is not the version sent");
+    assert.ok(card.includes(askWords.sentAtWords(sentAt)), "the card's new version is not dated by its send");
+    assert.ok(!card.includes(unsent), "the card shows words never sent as the new version");
+    // The person's own box, read only, still holds the latest words.
+    assert.ok(piecesOf(html).answer.includes(unsent), "the box does not hold the latest words");
   });
 });
 

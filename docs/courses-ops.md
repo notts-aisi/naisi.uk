@@ -6245,7 +6245,8 @@ somebody reads it."); read (on the week's page alone, above the piece, which
 is then drawn read only: no box to type in, no Send or Change my answer, no
 line under a written answer about having changed it since it was sent, and
 a task's or a link box's line of who reads it without "You can change it
-later."). Once a
+later."; its "Your new version" of a written answer is the answer as last
+sent, dated by that send, never words typed since). Once a
 new version handed in after the latest ask has been read, the person's save,
 Send, Finish and link routes refuse a change with 409, and so does the week's
 older Submit when it would send such an answer (nothing of that press is

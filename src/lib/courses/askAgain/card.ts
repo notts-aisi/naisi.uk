@@ -98,7 +98,7 @@ export type CardInput = {
   ask: PersonAsk;
   /** The version asked about, or null when it is no longer kept. */
   earlier: VersionWords | null;
-  /** The piece as it stands now, for "Open both versions". */
+  /** The new version, for "Open both versions": a task or a link box as it stands now; a written answer as last sent (the version the team read), never words typed since and not sent. */
   latest: VersionWords | null;
   /** The new version's hand-in, for the new-version state. */
   newVersionAt: Date | null;

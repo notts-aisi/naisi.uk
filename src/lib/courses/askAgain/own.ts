@@ -21,7 +21,7 @@ import { isBlockWeek, partsOf } from "../weekBlocks/model";
 import { londonDateKey } from "../weekPlan";
 import { ownSessionSource } from "../weekWork/own";
 import { weekDueOf } from "../weekWork/sessionDue";
-import { readPieceFacts, versionAbout } from "../weekWork/versions";
+import { answerAsLastSent, readPieceFacts, versionAbout } from "../weekWork/versions";
 import { askedAgainCardOf, type AskedAgainCardView, type VersionWords } from "./card";
 import { leadNameForThePerson } from "./lead";
 import { asksFactsOf, latestAskOf, readAsks, remindOnOf, type AskEntry } from "./model";
@@ -150,7 +150,11 @@ export async function askedAgainCardsFor(db: Firestore, input: OwnCardsInput): P
             : null;
       const latest: VersionWords | null = row
         ? kind === "answer"
-          ? { text: wordsOfBoxes(stored?.boxes ?? null, stored?.text ?? ""), link: "", sentAt: piece.piece.handedInAt }
+          ? (() => {
+              // The words as last sent, with that send's day: the version the team read, never words typed since and not sent.
+              const sent = answerAsLastSent(stored);
+              return sent ? { text: wordsOfBoxes(sent.boxes, sent.text), link: "", sentAt: sent.sentAt } : null;
+            })()
           : { text: kind === "task" && typeof row.text === "string" ? row.text : "", link: typeof row.linkUrl === "string" ? row.linkUrl : "", sentAt: piece.piece.handedInAt }
         : null;
       let latestFeedback: { text: string; byName: string } | null = null;
