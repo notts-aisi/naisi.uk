@@ -15,7 +15,7 @@ import { CardRefresh } from "@/features/courses/nextSession/refresh";
 import { useNextSessionAnswers } from "@/features/courses/nextSession/useNextSessionAnswers";
 import { AfterLastSession, WhatsNextCard } from "@/features/courses/weekly/ProgrammeEnd";
 import EndSurveyCard, { type LastSession } from "@/features/surveys/cards/EndSurveyCard";
-import { inLastWeek } from "@/lib/courses/programmeEnd";
+import { lastWeekOnHome } from "@/lib/courses/programmeEnd";
 import type { SurveyCard } from "@/lib/surveys/waiting";
 import { useRunOverview } from "@/features/courses/useRunOverview";
 import { useWeek } from "@/features/courses/useWeek";
@@ -77,7 +77,7 @@ import styles from "./home.module.css";
  * reading below is that session's week.
  *
  * THE LAST WEEK, by the member's own calendar
- * (`inLastWeek`): the ticket says "Tonight · your last session" on its day;
+ * (`lastWeekOnHome`): the ticket says "Tonight · your last session" on its day;
  * under it, in the board's order, "The survey at the end" while it is theirs
  * to answer (`endSurvey`, the card Home's top would have drawn, handed here
  * so it is drawn once), "After tonight" with the certificate line, and
@@ -190,7 +190,7 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
   // left out; once it is over there is no ticket, and the cards say so.
   // Somebody with a place and no group yet has had no session, last or
   // otherwise: the last week's cards are never theirs.
-  const lastWeek = entry.membership !== "place" && inLastWeek(entry.currentWeek, entry.totalWeeks);
+  const lastWeek = lastWeekOnHome(entry);
   const lastDateKey = group?.calendar.lastSessionDate ?? "";
   // Their own group's last session, while the card is about it: never while a visit comes first.
   const isLast = facts !== null && cardSession !== null && !cardSession.visiting && lastDateKey !== "" && facts.dateKey === lastDateKey;

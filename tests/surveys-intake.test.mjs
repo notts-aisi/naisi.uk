@@ -679,6 +679,22 @@ describe("8. a course's own survey's card, for the person whose place it is, on 
     }
   });
 
+  test("Home in the course's last week: somebody holding a place with no group yet keeps the end survey's card at the top, since the course's own cards never draw it for them", async () => {
+    const { endSurveyOnHome, lastWeekOnHome } = await loadTs(join("lib", "courses", "programmeEnd.ts"));
+    const end = { surveyId: "end-survey", runId: SPRING, kind: "after" };
+    const lastWeek = { phase: "running", weekNumber: 8 };
+    const place = { runId: SPRING, membership: "place", currentWeek: lastWeek, totalWeeks: 8 };
+    const learner = { ...place, membership: "enrolled" };
+    // A place with no group: the card stays at the top, and the programme's own cards are not in their last week.
+    assert.deepEqual(endSurveyOnHome([end], place), { top: [end], programme: null });
+    assert.equal(lastWeekOnHome(place), false);
+    // Somebody in a group, as before: it moves to the programme's cards, which are in their last week and draw it.
+    assert.deepEqual(endSurveyOnHome([end], learner), { top: [], programme: end });
+    assert.equal(lastWeekOnHome(learner), true);
+    // Both halves of Home ask the one question.
+    const home = readFileSync(join(REPO_ROOT, "src", "app", "(app)", "dashboard", "HomeProgramme.tsx"), "utf8");
+    assert.match(home, /const lastWeek = lastWeekOnHome\(entry\);/);
+  });
 });
 
 // ---------------------------------------------------------------------------
