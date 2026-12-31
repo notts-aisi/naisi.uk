@@ -1892,3 +1892,32 @@ describe("14e. a facilitator's row the board turns into a place, and a place giv
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 14f. Send groups' first telling and a register not yet finished
+// ---------------------------------------------------------------------------
+
+describe("14f. Send groups' first telling keeps the week of somebody a register not yet finished marks as having come or excused", () => {
+  /** Thu 18 Feb 2027, noon: both groups' week 1 sessions are over. */
+  const THURSDAY = new Date("2027-02-18T12:00:00Z");
+  const seatAt = (uid) => world.db.read(`courseEnrolments/${SPRING}__${uid}`);
+
+  test("an admin's marks on Group Mon's week 1 register, not yet finished: came and excused keep week 1, an absence does not", async () => {
+    try {
+      mock.timers.setTime(THURSDAY.getTime());
+      const seeded = seed();
+      for (const uid of ["ola", "pip", "quin", "sian"]) seeded[`courseEnrolments/${SPRING}__${uid}`].joinedWeekNumber = 1;
+      // Nobody is told yet, so only an admin's register lists them: Ola marked as having come, Pip absent; Group Wed's
+      // register, not yet finished, has Sian excused.
+      seeded[`courseAttendance/${SPRING}__${G.mon}__w01`] = { runId: SPRING, groupId: G.mon, weekNumber: 1, occurrence: 1, records: { ola: "present", pip: "absent" }, held: true, pushedAt: null, markedByUid: "zach" };
+      seeded[`courseAttendance/${SPRING}__${G.wed}__w01`] = { runId: SPRING, groupId: G.wed, weekNumber: 1, occurrence: 1, records: { sian: "excused" }, held: true, pushedAt: null, markedByUid: "zach" };
+      await ready(seeded);
+      const pressed = await pressOf("tess", (await summaryOf("tess")).emails);
+      assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+      const seats = Object.fromEntries(["ola", "pip", "quin", "sian"].map((uid) => [uid, [Boolean(seatAt(uid).allocatedEmailAt), seatAt(uid).joinedWeekNumber]]));
+      assert.deepEqual(seats, { ola: [true, 1], pip: [true, 2], quin: [true, 2], sian: [true, 1] });
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+});
