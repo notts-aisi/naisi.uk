@@ -6,7 +6,7 @@ import { readTraining } from "@/lib/courses/facilitatorAsks/read";
 import { trainingLine, trainingText, trainingWords } from "@/lib/courses/facilitatorAsks/words";
 import { facilitatorGuidePath } from "@/lib/courses/facilitatorGuide/model";
 import { facilitatingGroupsOf } from "@/lib/courses/facilitatingMenuRead";
-import { readRunLead } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import type { SessionUser } from "@/lib/firebase/session";
 import { heldStandingsOf, type HeldStanding } from "./noGroup";
 import type { NoGroupYetCard } from "./noGroupCard";
@@ -25,14 +25,15 @@ import { readAvailabilityOf } from "./standingStore";
  * staff's list works it out (`availabilityNeeded`, from their own saved week);
  * the way to their own page for when they are free; the course's guide; and
  * the run's training while it is set, said as the page that asks somebody to
- * facilitate says it, naming the programme's lead through the one reader of
- * who leads a run (`readRunLead`). Nothing about any participant, and nothing
- * of any group.
+ * facilitate says it, naming EVERY lead of the programme who stands, the lead
+ * first, through the one reader of who leads a run (`readRunLeads`) and the
+ * one helper that joins their names (`trainingText`, `leadNames.ts`). Nothing
+ * about any participant, and nothing of any group.
  *
  * Reads, only for somebody holding such a standing: their own groups and
  * those runs (the menu's read), their saved week by id, and per card the
- * run's training by id and, while it is set, the lead's account. Nothing is
- * written.
+ * run's training by id and, while it is set, each named lead's account.
+ * Nothing is written.
  */
 export async function noGroupYetCardsFor(db: Firestore, user: SessionUser): Promise<NoGroupYetCard[]> {
   const held = await heldStandingsOf(db, user);
@@ -49,7 +50,7 @@ export async function noGroupYetCardsFor(db: Firestore, user: SessionUser): Prom
   const cards = await Promise.all(
     [...chosen.values()].map(async ({ standing, run }): Promise<NoGroupYetCard> => {
       const said = trainingWords(await readTraining(db, run.id));
-      const lead = said ? await readRunLead(db, run.id) : null;
+      const leads = said ? leadFirstNamesOf(await readRunLeads(db, run.id)) : [];
       const intake = isAddressableId(standing.termId) && isAddressableId(standing.intakeId);
       return {
         courseId: run.courseId,
@@ -57,7 +58,7 @@ export async function noGroupYetCardsFor(db: Firestore, user: SessionUser): Prom
         needed: availabilityNeeded(standing, week),
         freeHref: intake ? freeConfirmPath(standing.termId, standing.intakeId) : null,
         guideHref: facilitatorGuidePath(run.courseId),
-        training: said ? { line: trainingLine(said), text: trainingText(lead?.firstName ?? "") } : null,
+        training: said ? { line: trainingLine(said), text: trainingText(leads) } : null,
       };
     }),
   );

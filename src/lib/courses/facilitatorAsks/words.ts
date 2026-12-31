@@ -18,6 +18,8 @@
  * arrives are one text.
  */
 
+import { leadsInWords, leadsVerb, type LeadNames } from "@/lib/courses/leadNames";
+
 // ---------------------------------------------------------------------------
 // Days, times and lists
 // ---------------------------------------------------------------------------
@@ -585,12 +587,15 @@ export function trainingLine(training: { day: string; time: string; room: string
 /**
  * "You don’t need any experience. We’ll train you and give you everything you
  * need: a guide for every week, and Claudia, the programme’s lead, if you get
- * stuck." With no lead named, the lead's part is left out.
+ * stuck." Handed every lead (`LeadNames`, `../leadNames.ts`), it names each
+ * and the noun agrees: "and Claudia and Tess, the programme’s leads, if you
+ * get stuck." One name reads as it always has. With no lead named, the lead's
+ * part is left out.
  */
-export function trainingText(leadName: string): string {
-  const lead = leadName.trim();
-  return lead
-    ? `You don’t need any experience. We’ll train you and give you everything you need: a guide for every week, and ${lead}, the programme’s lead, if you get stuck.`
+export function trainingText(leadName: LeadNames): string {
+  const leads = leadsInWords(leadName);
+  return leads
+    ? `You don’t need any experience. We’ll train you and give you everything you need: a guide for every week, and ${leads}, the programme’s ${leadsVerb(leadName, "lead", "leads")}, if you get stuck.`
     : "You don’t need any experience. We’ll train you and give you everything you need: a guide for every week.";
 }
 

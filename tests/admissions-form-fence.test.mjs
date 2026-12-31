@@ -8095,8 +8095,8 @@ const PER_COURSE_READERS = new Map([
     {
       doors: [],
       why:
-        "readRunLead for the lead named in the training's line on a Home card for a course somebody facilitates with no group yet, " +
-        "as the page that asks somebody to facilitate names them; the term and intake are taken from the person's own standing, never read",
+        "readRunLeads for every lead who stands, named in the training's line on a Home card for a course somebody facilitates with no group yet, " +
+        "as the page that asks somebody to facilitate names its lead; the term and intake are taken from the person's own standing, never read",
     },
   ],
   [

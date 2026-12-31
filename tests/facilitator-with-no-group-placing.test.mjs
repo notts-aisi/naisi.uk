@@ -206,7 +206,7 @@ const READS_A_STANDING = {
   "src/lib/courses/facilitatingMenuRead.ts":
     "the menu's Facilitator guide and the short list of guides: the course's id and title alone, for a course with no group of theirs",
   "src/lib/courses/facilitating/noGroupCards.ts":
-    "their Home's card for a course with no group: the course's name, whether their own availability is needed, their own free page, the guide and the run's training",
+    "their Home's card for a course with no group: the course's name, whether their own availability is needed, their own free page, the guide and the run's training with every standing lead's first name",
   "src/lib/applications/intakes/whenFree/read.ts":
     "placing's reader, behind its own gate (an admin or the intake's lead): the run's standings, so a facilitator with no group is listed with their week and campuses, and Availability needed for one added by hand",
   "src/lib/applications/intakes/apply/freePage.ts":
