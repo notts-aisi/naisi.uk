@@ -6255,9 +6255,12 @@ older Submit when it would send such an answer (nothing of that press is
 written). The lock is decided by the read against the latest hand-in after
 the ask, never against words saved and not sent, so it holds across the
 session's start: words typed after the send and before the read are never
-sent, never read as a change, and stay in the person's own box. The
-reader's own Undo of their mark of read takes the mark off, and with it the
-lock.
+sent, never read as a change, and stay in the person's own box; from the
+session's start the people who read the person's work read what is written
+on the piece, sent or not, as for every piece. An Undo by the reader whose
+mark is the latest takes the mark off: the lock lifts on every route, the
+card says the new version is waiting to be read again, and the ask and the
+version kept stay.
 
 **The reminder**: once, the day before the day wanted, by the
 `courses-asked-again-reminders` job, which ships switched off (see
