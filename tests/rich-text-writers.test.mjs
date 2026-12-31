@@ -748,6 +748,7 @@ const WRITERS = {
     none: "writes the record of one person's group email reminders (the claim, the count, who and when); the email's blocks go to the mail door and are never stored",
   },
   "src/app/api/courses/[courseId]/kind-and-colour/route.ts": { none: "writes a course's kind and colour, and when they changed" },
+  "src/app/api/courses/[courseId]/details/route.ts": { none: "writes six plain fields of a course (its name, tagline, hours, crest, colour and certificate line), and when they changed; never its introduction" },
   "src/app/api/courses/[courseId]/page/generate-themes/route.ts": {
     none: "writes a course page's weekly themes, made from its weeks' titles, and where they came from, merged into the page",
   },

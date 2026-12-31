@@ -128,6 +128,9 @@ const GUARDED_TREES = [
   // nothing (what a flag can be about) is a GET, which the sweep does not ask
   // about. The tree is registered so a route added beside them is caught.
   "src/app/api/admin/flags",
+  // Suggested for the committee: how an admin settled a line is stamped in the
+  // session's name. Registered so a route added beside it is caught.
+  "src/app/api/admin/committee-suggestions",
 ];
 
 /**
@@ -140,6 +143,7 @@ const MUST_GUARD = [
   ["src/app/api/courses/[courseId]/testimonials/order/route.ts", "sets the order a course's testimonials drift past in on the public course page"],
   ["src/app/api/courses/[courseId]/testimonials/[testimonialId]/route.ts", "changes, publishes, hides or deletes a testimonial shown on the public course page"],
   ["src/app/api/courses/[courseId]/kind-and-colour/route.ts", "sets what kind of course a course is and its colour, which decide whether it can be added to a term"],
+  ["src/app/api/courses/[courseId]/details/route.ts", "saves a course's name, tagline, hours, crest, colour and certificate line, read in every term of it and on its public pages"],
   ["src/app/api/courses/[courseId]/destroy/route.ts", "destroys a course and everything under it"],
   ["src/app/api/courses/[courseId]/facilitator-guide/[slot]/route.ts", "loads a document into a course's facilitator guide, replacing what its facilitators read"],
   ["src/app/api/courses/[courseId]/page/route.ts", "rewrites the public marketing page a logged-out visitor reads"],
@@ -1027,6 +1031,11 @@ const MUST_GUARD = [
     "writes a one-week visit to another group's session on the caller's own place, at once and in their name, and emails both groups' facilitators",
   ],
   ["src/app/api/courses/runs/[runId]/asked-again/route.ts", "asks somebody for a piece of their work again and emails them, signed as whoever the session says asked: an admin looking as a facilitator would send the person an ask in the facilitator's name"],
+  // ── Suggested for the committee, the Flags page's second view ──────────────
+  [
+    "src/app/api/admin/committee-suggestions/[uid]/route.ts",
+    "Not now, or the Prioritise flag saved, on somebody suggested for the committee: stamped on their reports in the caller's name",
+  ],
 ];
 
 /**

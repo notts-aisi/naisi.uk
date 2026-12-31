@@ -1200,6 +1200,22 @@ const READERS = {
     asks: 1,
     why: "the one reminder of a piece asked for again goes only while the person's seat is live and Publish has told its owner, as the reminders before a session do",
   },
+  // ADDED: the admins' list of people suggested for the committee.
+  "lib/courses/facilitatorNotes/committee.ts": {
+    kind: "staff",
+    proof: [
+      "heldReader(reader);",
+      'db.getAll(...seatIds.map((id) => db.collection("courseEnrolments").doc(id)))',
+      "sessions: sessionsWords(seat?.attendance ?? null),",
+      "const own = ownGroupOf(seat, row.weekNumber);",
+    ],
+    why:
+      "the admins' list of people suggested for the committee, behind a reader forAdmin mints (an admin alone): each " +
+      "listed person's seat on the suggestion's run is read by id for its stored attendance, the sessions they came to, " +
+      "and, for a note about a session they came to on a one-week visit, the group they belong to that week, named to the " +
+      "admin as \"Visiting from\" it; the group the row is under is the report's, and it is shown to an admin alone, so " +
+      "nobody is named to a facilitator or shown a placement as a member",
+  },
 };
 
 /**

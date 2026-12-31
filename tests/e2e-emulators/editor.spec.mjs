@@ -66,7 +66,10 @@
  * as with that not saved and finds the top bar keeps the page's name whole and
  * Save in the window at 1,050, 850 and 320 px, saves, finds the slot's name stored and never the date, and See it as reads
  * the date in the words; then opens the Glossary from the Weeks tab, adds a
- * term, types it and what it means, and saves. Then a step
+ * term, types it and what it means, and saves. Then a step of its own (the course's
+ * document put back as it found it): the lead opens Course details from the Weeks tab's card for the course's own
+ * pages, finds the name shown and not a field, types a new tagline, saves, and finds it on the course's public page.
+ * Then a step
  * that stands alone (a week
  * and a page of its own, the week put back as it found it): Mark as ready off
  * while the week lacks minutes, then, with its minutes written on the stored
@@ -180,6 +183,14 @@ const NEW_MEANING = "What the made-up term means.";
 /** The paragraph the Start here step makes a heading, and what it types after it. */
 const TO_HEADING = "A paragraph to make a heading";
 const TYPED_ON = " now";
+
+/** The course's own document, where its details are stored, Course details in the editor, its Save and the course's public page. */
+const COURSE_PATH = `courses/${COURSE.policy}`;
+const DETAILS_EDITOR = `/edit/${RUN.policy}/course/details`;
+const DETAILS_SAVE = `/api/courses/${COURSE.policy}/details`;
+const PUBLIC_COURSE = `/courses/${COURSE.policy}`;
+/** The tagline the Course details step types. */
+const NEW_TAGLINE = "A made-up tagline typed in Course details";
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -1744,6 +1755,48 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[19], async () => {
+      // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the course's document
+      // as it finds it, works on a page of its own, and puts the document back as it found it at the end. No other
+      // spec opens this course's public page, whose read of the course is kept for a minute once it is asked, so the
+      // one visit here, after the Save, reads the course as saved.
+      const courseRef = seedDb().doc(COURSE_PATH);
+      const found = (await courseRef.get()).data();
+      const own = await page.context().newPage();
+      try {
+        await own.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
+        await own.getByRole("link", { name: "Edit Course details", exact: true }).click();
+        await own.waitForURL((url) => url.pathname === DETAILS_EDITOR, { timeout: WAIT });
+        // A page of its own: no site menu round it. The name is an admin's: shown, not a field, with the line that says so.
+        await own.getByText("Only an admin changes the name.", { exact: true }).waitFor({ timeout: WAIT });
+        assert.equal(await own.getByRole("complementary", { name: "Primary" }).count(), 0);
+        assert.equal(await own.getByRole("textbox", { name: "Name" }).count(), 0, "no name field for the lead");
+        // The fields are shut until the page's script has taken them over: held until the tagline is open.
+        const tagline = own.getByRole("textbox", { name: "Tagline", exact: true, disabled: false });
+        await tagline.waitFor({ timeout: WAIT });
+        await tagline.fill(NEW_TAGLINE);
+        // Held until the box holds exactly what was filled and has the keyboard.
+        await filledHeld(own, tagline, NEW_TAGLINE);
+        await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+        assert.equal((await courseRef.get()).data().tagline ?? "", found.tagline ?? "", "nothing typed is stored before Save");
+
+        const saved = own.waitForResponse((res) => new URL(res.url()).pathname === DETAILS_SAVE && res.request().method() === "PUT", { timeout: WAIT });
+        await own.getByRole("button", { name: "Save", exact: true, disabled: false }).click();
+        assert.equal((await saved).status(), 200, "saved through the details' own Save");
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await courseRef.get()).data();
+        assert.equal(stored.tagline, NEW_TAGLINE);
+        assert.equal(stored.title, found.title, "the name is left as it was");
+
+        // The course's public page shows the new tagline.
+        await own.goto(`${origin}${PUBLIC_COURSE}`, { waitUntil: "domcontentloaded" });
+        await own.getByText(NEW_TAGLINE, { exact: true }).waitFor({ timeout: WAIT });
+      } finally {
+        await own.close();
+        await courseRef.set(found);
+      }
+    });
+
+    await step(STEPS.editor[20], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.
@@ -1776,7 +1829,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[20], async () => {
+    await step(STEPS.editor[21], async () => {
       // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
       const found = (await seedDb().doc(WEEK_PATH).get()).data();
       const own = await page.context().newPage();

@@ -20,12 +20,39 @@ import {
   type FlagEntryView,
   type FlagKind,
 } from "@/lib/firestore/memberConductFlags";
-import { addFlag, changeFlag, readChoices, type FlagChangeBody, type FlagChoices } from "./flagCalls";
+import { addFlag, changeFlag, readChoices, type CourseChoice, type FlagChangeBody, type FlagChoices } from "./flagCalls";
 import styles from "./FlagForm.module.css";
 
 /** The form's line by the reason box, as the privacy policy asks of anyone adding to a record. */
 export const PERSONAL_DATA_LINE =
   "This is personal data about a named person, and they can ask to see it. Leave out health information and allegations of crimes.";
+
+/**
+ * Where a NEW flag starts, for a screen that opens the form from something an
+ * admin is deciding: the kind chosen, the course it is about (by its course
+ * record, chosen once the courses are read, when one of them is it) and the
+ * reason's words, each for the admin to change or finish. Nothing is saved
+ * until they press Add the flag. Ignored when changing a flag.
+ *
+ * `kindHeld`: the form offers that kind alone, so what is saved is that
+ * kind (a screen that settles something on the strength of the kind saved).
+ * The other kinds stay on the record's own form.
+ */
+export type FlagStart = { kind: FlagKind; runId: string | null; reason: string; kindHeld?: boolean };
+
+/** What a save wrote, handed to `onSaved` once the flag route has answered that it saved. */
+export type FlagSaved = { kind: FlagKind };
+
+/** The kinds the form offers: the started kind alone for a new flag whose kind is held, else all three. */
+export function kindsOffered(entry: FlagEntryView | null, start: FlagStart | null | undefined): readonly FlagKind[] {
+  return !entry && start?.kindHeld ? [start.kind] : FLAG_KINDS;
+}
+
+/** The option for the course whose record is `runId`, or "" when no course offered is it. */
+export function courseChoiceFor(courses: readonly CourseChoice[], runId: string | null): string {
+  const course = runId ? courses.find((each) => each.runId === runId) : undefined;
+  return course ? `course:${course.termId}:${course.intakeId}` : "";
+}
 
 type Props = {
   open: boolean;
@@ -37,8 +64,10 @@ type Props = {
   firstName: string;
   /** Null to add a flag; a flag to change it. */
   entry: FlagEntryView | null;
-  /** After a write lands: the card reads the record back through its opening. */
-  onSaved: () => void;
+  /** After a write lands, with the kind it saved: the card reads the record back through its opening. */
+  onSaved: (saved: FlagSaved) => void;
+  /** Where a new flag starts (`FlagStart`); left out, the form opens empty, as it always has. */
+  start?: FlagStart;
 };
 
 const OTHER = "other";
@@ -63,15 +92,21 @@ function aboutValue(about: FlagAbout): string {
  * It writes and reads nothing of the record: the route answers `{ ok, id }`,
  * and the card reads the record back through its opening.
  */
-export default function FlagForm({ open, onClose, uid, name, firstName, entry, onSaved }: Props) {
+export default function FlagForm({ open, onClose, uid, name, firstName, entry, onSaved, start }: Props) {
   const ids = useId();
+  // Only a new flag starts anywhere: a flag being changed opens as it is.
+  const begin = entry ? null : (start ?? null);
+  const beginRunId = begin?.runId ?? null;
+  // A held kind is the only one offered, and the only one a save sends.
+  const offered = kindsOffered(entry, begin);
+  const heldKind = begin?.kindHeld ? begin.kind : null;
   const [choices, setChoices] = useState<FlagChoices | null>(null);
   const [choicesProblem, setChoicesProblem] = useState<string | null>(null);
-  const [kind, setKind] = useState<FlagKind | null>(entry?.kind ?? null);
+  const [kind, setKind] = useState<FlagKind | null>(entry?.kind ?? begin?.kind ?? null);
   const [about, setAbout] = useState<string>(entry ? (entry.about.kind === "other" ? OTHER : CURRENT) : "");
   const [otherLabel, setOtherLabel] = useState(entry?.about.kind === "other" ? entry.about.label : "");
   const [lookAgainOn, setLookAgainOn] = useState(entry?.lookAgainOn ?? "");
-  const [reason, setReason] = useState(entry?.reason ?? "");
+  const [reason, setReason] = useState(entry?.reason ?? begin?.reason ?? "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -84,6 +119,9 @@ export default function FlagForm({ open, onClose, uid, name, firstName, entry, o
         setChoices(read);
         // A new flag is looked at again a term ahead unless the admin changes it.
         if (!entry) setLookAgainOn((day) => day || read.lookAgainOn);
+        // A new flag that starts about a course: that course, once it is among those offered, unless the admin chose first.
+        const startsAbout = entry ? "" : courseChoiceFor(read.courses, beginRunId);
+        if (startsAbout) setAbout((chosen) => chosen || startsAbout);
       })
       .catch((err: unknown) => {
         if (!cancelled) setChoicesProblem(err instanceof Error ? err.message : "Could not read the courses and events.");
@@ -91,7 +129,7 @@ export default function FlagForm({ open, onClose, uid, name, firstName, entry, o
     return () => {
       cancelled = true;
     };
-  }, [open, entry]);
+  }, [open, entry, beginRunId]);
 
   const options = useMemo<ResponsiveSelectOption[]>(() => {
     const out: ResponsiveSelectOption[] = [];
@@ -134,7 +172,8 @@ export default function FlagForm({ open, onClose, uid, name, firstName, entry, o
 
   async function submit() {
     setProblem(null);
-    if (!kind) return setProblem(FLAG_WORDS.kind);
+    const sending = heldKind ?? kind;
+    if (!sending) return setProblem(FLAG_WORDS.kind);
     const chosen = aboutKept ? null : chosenAbout();
     if (!aboutKept && !chosen) return setProblem(FLAG_WORDS.about);
     if (!reason.trim()) return setProblem(FLAG_WORDS.reason);
@@ -142,16 +181,18 @@ export default function FlagForm({ open, onClose, uid, name, firstName, entry, o
     setBusy(true);
     try {
       if (!entry) {
-        if (chosen) await addFlag(uid, { kind, about: chosen, reason, lookAgainOn });
+        if (!chosen) return setProblem(FLAG_WORDS.about);
+        await addFlag(uid, { kind: sending, about: chosen, reason, lookAgainOn });
       } else {
         const change: FlagChangeBody = {};
-        if (kind !== entry.kind) change.kind = kind;
+        if (sending !== entry.kind) change.kind = sending;
         if (chosen) change.about = chosen;
         if (reason.trim() !== entry.reason) change.reason = reason;
         if (lookAgainOn !== entry.lookAgainOn) change.lookAgainOn = lookAgainOn;
         if (Object.keys(change).length > 0) await changeFlag(uid, entry.id, change);
       }
-      onSaved();
+      // Only here, once the route has answered that it saved: what it saved.
+      onSaved({ kind: sending });
       onClose();
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "That did not save. Try again.");
@@ -180,7 +221,7 @@ export default function FlagForm({ open, onClose, uid, name, firstName, entry, o
 
         <fieldset className={styles.kinds}>
           <legend className="visually-hidden">What the flag says</legend>
-          {FLAG_KINDS.map((each) => (
+          {offered.map((each) => (
             <OptionRow
               key={each}
               type="radio"

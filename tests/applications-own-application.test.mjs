@@ -85,6 +85,7 @@ import {
 import { calls, callsOf, firstCall, resolveImport, scanModule, usesOf, walkSource } from "./lib/functionScan.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { flatText } from "./lib/flatText.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(REPO_ROOT, "src");
@@ -647,7 +648,8 @@ function rulesAsCode(text) {
       i += 1;
     }
   }
-  return out;
+  // Built a character at a time, so handed back as one flat string (see lib/flatText.mjs).
+  return flatText(out);
 }
 
 /**

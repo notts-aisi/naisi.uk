@@ -1,0 +1,64 @@
+/* Course details in the editor: the page's title, then its six fields in one column, in the frame's sheet. Tokens only. */
+
+.title {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 36rem;
+}
+
+/* The name, shown and not a field, for anybody but an admin. */
+.shown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.label {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.name {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-base);
+}
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.hours {
+  max-width: 10rem;
+}
+
+.crestRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.choice {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 24rem;
+}
+
+@media (max-width: 36rem) {
+  .fields {
+    gap: var(--space-5);
+  }
+  .crestRow {
+    align-items: flex-end;
+    gap: var(--space-3);
+  }
+}

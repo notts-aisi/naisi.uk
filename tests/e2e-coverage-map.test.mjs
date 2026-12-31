@@ -3052,6 +3052,18 @@ const NOT_COVERED = {
     coverWhen:
       "When the reading view of a person's week offers Ask for a new version on a course of a per-course term.",
   },
+  "/api/admin/committee-suggestions": {
+    reason:
+      "Admin CRUD: /api/admin/committee-suggestions draws the Flags page's second view for one admin, the people facilitators suggested for the committee, and its failure lands on that admin's own screen; tests/committee-suggestions.test.mjs runs the real handler as every kind of caller, from reports sent through the real report route.",
+    coverWhen:
+      "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
+  "/api/admin/committee-suggestions/[uid]": {
+    reason:
+      "Admin CRUD: /api/admin/committee-suggestions/[uid] answers one admin's Not now, or settles a line once their Prioritise flag is saved, and its failure lands on that admin's own screen; tests/committee-suggestions.test.mjs runs the real handler as every kind of caller, with the flag route beside it.",
+    coverWhen:
+      "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
 };
 
 /* -------------------------------------------------------------------------

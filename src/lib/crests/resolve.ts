@@ -3,10 +3,11 @@ import { isCrestKey, type CrestKey } from "./keys";
 /**
  * WHICH CREST A PAGE SHOWS. The one answer, for every page.
  *
- * A crest is set by an admin in two places: on a COURSE (`courses/{id}.crest`,
- * in the course editor) and on a PROGRAMME of a term's application form
- * (`programmes.<id>.crest`, in the programme's Settings). Either can be
- * empty. Every page that draws a crest asks one of the three functions below
+ * A crest is set in two places: on a COURSE (`courses/{id}.crest`, by an
+ * admin in the course editor, or by an admin or the lead of an intake of the
+ * course in Course details) and on a PROGRAMME of a term's application form
+ * (`programmes.<id>.crest`, by an admin in the programme's Settings). Either
+ * can be empty. Every page that draws a crest asks one of the three functions below
  * and draws what it answers with `ProgrammeMark`; null means the NAISI emblem
  * stands in the crest's place.
  *

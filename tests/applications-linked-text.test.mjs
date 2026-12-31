@@ -1289,6 +1289,13 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/weeks/CourseOwnPages.tsx",
+    {
+      built: ["card.detailsHref", "href", "older?.predictions ?? null", "older?.publicPage ?? null", "older?.routes ?? null", "older?.rubric ?? null"],
+      from: "the editor's address for Course details (editCoursePartPath in src/lib/courses/weekEditor/pagePaths.ts) and the older course pages' addresses (src/lib/courses/courseOwnPages/paths.ts), made on the server by the card's loader from the run's and the course's ids, each encoded, and fixed names and anchors, never from stored text; `href` is the row's own prop, one of those",
+    },
+  ],
+  [
     "src/features/applications/weeks/WeeksList.tsx",
     {
       built: [

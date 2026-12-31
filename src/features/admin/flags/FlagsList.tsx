@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AdminsOnly from "@/components/ui/AdminsOnly";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -31,10 +31,11 @@ import {
 } from "../adminList";
 import { openList, removeFlag } from "./flagCalls";
 import { FLAG_TONES } from "./flagTones";
+import { recordFromFlags } from "./flagViews";
 import styles from "./FlagsList.module.css";
 
-/** A person's record, reached from this page: its crumb leads back here. */
-export const recordFromFlags = (uid: string) => `/admin/members/${encodeURIComponent(uid)}?from=flags`;
+/** A person's record, reached from this page: its crumb leads back here (`./flagViews.ts`, shared with the page's second view). */
+export { recordFromFlags };
 
 const dayOf = (iso: string | null) => (iso ? flagDayWords(flagToday(new Date(iso))) : "");
 
@@ -52,8 +53,11 @@ const dayOf = (iso: string | null) => (iso ? flagDayWords(flagToday(new Date(iso
  * A flag on an account that has been deleted (left behind by a deletion that
  * failed part way) has no name and no record page: its row says the account
  * has been deleted, and offers the one thing left to do, removing it.
+ *
+ * `views`, when the page hands it, is drawn under the heading: the links to
+ * the page's views. The list itself is the same with or without it.
  */
-export default function FlagsList() {
+export default function FlagsList({ views }: { views?: ReactNode } = {}) {
   const [rows, setRows] = useState<FlagListRow[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -118,6 +122,7 @@ export default function FlagsList() {
         badges={<AdminsOnly />}
         description="Who to consider first next time, who to consider after others, and facts worth keeping."
       />
+      {views}
 
       {problem && (
         <Card padding="md">

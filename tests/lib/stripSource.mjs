@@ -33,6 +33,8 @@
  * the result is plausible for the input and fails loudly if it is not.
  */
 
+import { flatText } from "./flatText.mjs";
+
 const CODE = 0;
 const LINE_COMMENT = 1;
 const BLOCK_COMMENT = 2;
@@ -147,7 +149,8 @@ export function stripSource(source, { keepStrings = false, literals = null } = {
       body += c;
     }
   }
-  return out;
+  // Built a character at a time, so handed back as one flat string (see flatText.mjs).
+  return flatText(out);
 }
 
 /**

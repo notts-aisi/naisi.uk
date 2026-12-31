@@ -150,6 +150,9 @@ const MUTATION_HELPERS = {
   sendDecision: "sends one decision on an intake's application to the person, or records a refused press's showing",
   inviteToInterview: "invites to interview and emails the person, or records a refused press's showing",
   sendAllReady: "sends every ticked decision on an intake's Ready to send, recording a showing for each refused row",
+  // Suggested for the committee: the list is a GET in its own file, and the
+  // settling is this helper, called by the POST beside it.
+  settleCommittee: "stamps how an admin settled a suggestion for the committee on every report holding one about the person",
 };
 
 /**

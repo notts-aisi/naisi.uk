@@ -67,6 +67,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { flatText } from "./lib/flatText.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(REPO_ROOT, "src");
@@ -358,7 +359,8 @@ function blankComments(source) {
     out += ch;
     i += 1;
   }
-  return out;
+  // Built a character at a time, so handed back as one flat string (see lib/flatText.mjs).
+  return flatText(out);
 }
 
 /** Specifiers that are not JavaScript and so import nothing. */

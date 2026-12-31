@@ -26,6 +26,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { flatText } from "./flatText.mjs";
 
 export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const SRC = join(REPO_ROOT, "src");
@@ -100,7 +101,8 @@ function stripComments(source) {
     out += ch;
     i += 1;
   }
-  return out;
+  // Built a character at a time, so handed back as one flat string (see flatText.mjs).
+  return flatText(out);
 }
 
 /**

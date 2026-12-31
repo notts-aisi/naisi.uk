@@ -9099,7 +9099,7 @@ writer's own form, their own report so far. The reader's gates:
   `secondNotesOn(reader, runId)`. How a suggestion was settled is shown to an
   admin alone.
 - `forAdmin(user)`: `suggestedForCommittee(reader)`, the open suggestions
-  across every course.
+  across every course, never the reader's own.
 - `forReportWriter(db, user, groupId, sessionKey)`: the signed-in writer,
   through the report's own gate asked inside it, minted for their own uid:
   `ownEarlierNotes(writer, runId, uid)`, their own earlier notes and nobody
@@ -9126,6 +9126,37 @@ when it is read.
 **Not sent out**: the admins' week review sends no note and no `handNote` to
 the outside model, and the lines beside written work read the eight
 questions' picks only.
+
+### Suggested for the committee (admins)
+
+The Flags page's second view, `/admin/flags?view=suggested`, lists for
+admins the people facilitators picked out as "One for the committee", one row
+a person: their latest open suggestion (course and group, who wrote it and
+the session's day and week, its note, "and {n} more" for the rest) and the
+sessions they came to on that course, from their place's stored attendance.
+A note about a session somebody came to on a one-week visit says so under
+the group, in the host's register's words ("Visiting from {group}"). A note
+the session's register no longer supports (the person since put down as not
+having come) is not listed while the register says so, as part two would no
+longer send it. There is no count of coursework here: none is stored for one
+person. It is read through `GET /api/admin/committee-suggestions` and
+`src/lib/courses/facilitatorNotes/committee.ts`, behind `forAdmin`; it reads
+no flag, so it records no opening, and never lists the reading admin's own
+suggestions. A person's record opened from a row leads back to this view.
+
+"Set Prioritise" opens the existing flag form held to the Prioritise kind,
+about the suggestion's course, with the note as its reason (the form's
+`start`, with `kindHeld`); the flag is saved through the flag routes as any
+flag is. Only once the form says a Prioritise flag saved, and at once for
+"Not now", `POST /api/admin/committee-suggestions/[uid]` stamps
+`committeeSettled.{uid}` (`how: "flag"` or `"not-now"`, who and when) on
+every report holding an open suggestion about the person, through
+`committeeSettledPatch`. A flag that does not save stamps nothing; a stamp
+that fails after the flag saved leaves the line open, and the row says so
+and offers Try again alone. A suggestion in a report written later is open
+again; the same report saved again by its writer keeps the stamp. Leads and
+facilitators see neither the list nor what an admin decides, nobody is
+emailed and the person is not told.
 
 ### Deletion
 

@@ -67,6 +67,7 @@ import {
   seed,
 } from "../lib/harness.mjs";
 import { BASE_PERSONAS, PERSONAS, REGISTRY, UNRESOLVED_SITE_COUNTS } from "./client-queries.registry.mjs";
+import { flatText } from "../../../tests/lib/flatText.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SRC = join(REPO_ROOT, "src");
@@ -158,7 +159,8 @@ function stripComments(src) {
       i += 1;
     }
   }
-  return out;
+  // Built a character at a time, so handed back as one flat string (see tests/lib/flatText.mjs).
+  return flatText(out);
 }
 
 /** The text inside the parens opening at `open`, quotes and nesting respected. */

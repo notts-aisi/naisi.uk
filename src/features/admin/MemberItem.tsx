@@ -805,16 +805,26 @@ export default function MemberItem({ user, currentAdminUid, nameByUid, from = "a
   );
 }
 
-/** Where an admin came to a person's record from: the Accounts list, or the Flags page. */
-export type PersonCrumbFrom = "accounts" | "flags";
+/** Where an admin came to a person's record from: the Accounts list, the Flags page, or its "Suggested for the committee" view. */
+export type PersonCrumbFrom = "accounts" | "flags" | "suggested";
 
-/** The section, then the way back to the list: "People / Accounts", or "People / Flags" from a row of the Flags page. */
+/**
+ * The section, then the way back to the list: "People / Accounts", or
+ * "People / Flags" from a row of the Flags page, leading back to the view
+ * the row was on.
+ */
 export function PersonCrumb({ from = "accounts" }: { from?: PersonCrumbFrom }) {
   return (
     <>
       <span>People</span>
       <span aria-hidden="true">/</span>
-      {from === "flags" ? <Link href="/admin/flags">Flags</Link> : <Link href="/admin/members">Accounts</Link>}
+      {from === "suggested" ? (
+        <Link href="/admin/flags?view=suggested">Flags</Link>
+      ) : from === "flags" ? (
+        <Link href="/admin/flags">Flags</Link>
+      ) : (
+        <Link href="/admin/members">Accounts</Link>
+      )}
     </>
   );
 }

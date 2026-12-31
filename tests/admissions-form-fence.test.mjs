@@ -6956,6 +6956,26 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/lib/courses/courseOwnPages/gate.ts",
+    {
+      doors: [],
+      why:
+        "the course's own pages' gate: every term (listTermsForHub) for the intakes of per-course terms the caller leads while they " +
+        "stand, each the one programme naming its run; reads those runs (and the groups of each that is of the asked course) for " +
+        "whether one is of this course and not over (programmeIsOver); hands on the intake's two ids and its run's id, nothing else of the term",
+    },
+  ],
+  [
+    "src/features/courses/weekEditor/courseDetails/open.ts",
+    {
+      doors: [],
+      why:
+        "Course details in the editor: courseOwnPagesGate for who may open it, then intakeNamingRun for whether an intake names the run " +
+        "(the page opens only for one) and its two ids, used for nothing but the address of that intake's Weeks tab; readNamingProgramme " +
+        "for where a run no intake names keeps its course; nothing else of the term is read or handed on",
+    },
+  ],
+  [
     "src/lib/courses/intakeLead.ts",
     { doors: [], why: "whether the caller leads the intake of a per-course term that names the run, from every term (listTermsForHub); hands on the intake's two ids only" },
   ],

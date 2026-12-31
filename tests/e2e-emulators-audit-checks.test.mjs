@@ -109,6 +109,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "editor:In the session switched to people working in pairs is saved, and the group's pairs page asks for pairs for that week",
     // A date from the course in Start here and a term typed into the Glossary, on pages of their own: the course editor's again.
     "editor:Start here takes First day from Date from the course, stored as its name and read as a date; the Glossary takes a term",
+    "editor:Course details opened from the Weeks tab takes a new tagline, saved, and the course's public page shows it",
     "editor:Mark as ready is off while the week lacks minutes, then marks the week ready through its route, which publishes it",
     // Adding a facilitator by hand belongs to the course's facilitators, which no audit of the apply, review and decide
     // journey covers.
