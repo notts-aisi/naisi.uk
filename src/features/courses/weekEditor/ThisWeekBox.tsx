@@ -23,6 +23,9 @@ import styles from "./weekEditor.module.css";
  * When each row is due is worded by the participant's own function
  * (`taskWhenWords`, for staff), with the course's time for "the day before"
  * (`dayBeforeTime`): "By noon the day before the session" where it is noon.
+ * A section's time is said as the participant's page says it; "No minutes
+ * yet" only where its minutes are not known and it was written with no time,
+ * never for a section whose blocks are given 0, which shows no time at all.
  */
 export const THIS_WEEK_ID = "editor-this-week";
 
@@ -62,6 +65,7 @@ export default function ThisWeekBox({
             if (row.from.kind !== "section") return null;
             const section = row.from.row;
             const time = sectionTimeWords(section);
+            const notKnown = section.minutes === null && !section.time.trim();
             return (
               <li key={row.key} className={blockStyles.sectionItem}>
                 <div className={`${blockStyles.sectionRow} ${styles.thisWeekRow}`}>
@@ -72,9 +76,9 @@ export default function ThisWeekBox({
                     <span className={blockStyles.taskWhat}>{section.title}</span>
                     {time ? (
                       <span className={blockStyles.taskMeta}>{sectionListLineWords(time, null)}</span>
-                    ) : (
+                    ) : notKnown ? (
                       <span className={`${blockStyles.taskMeta} ${styles.missing}`}>{EDITOR_WORDS.noMinutesYet}</span>
-                    )}
+                    ) : null}
                   </span>
                   <span className={styles.thisWeekWhen}>{taskWhenWords(row.when, null, { first: false, todayKey: "", dayBeforeTime, staff: true })}</span>
                 </div>

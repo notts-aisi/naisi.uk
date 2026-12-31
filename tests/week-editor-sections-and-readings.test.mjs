@@ -65,6 +65,7 @@ const { thisWeekRows } = await loadTs(join("lib", "courses", "weekBlocks", "this
 const { taskWhenWords } = await loadTs(join("lib", "courses", "memberPageWords.ts"));
 const { kindHasForm } = await loadTs(join(EDITOR, "kindList.ts"));
 const { HAS_FORM: THIS_WEEK_HAS_FORM } = await loadTs(join(EDITOR, "panels", "thisWeek.tsx"));
+const ThisWeekBox = (await loadTs(join(EDITOR, "ThisWeekBox.tsx"))).default;
 const P = await loadTs(join(EDITOR, "kinds", "participant.ts"));
 const KINDS = {
   part: (await loadTs(join(EDITOR, "kinds", "section.tsx"))).default,
@@ -947,6 +948,33 @@ describe("4. each kind drawn as the member's card draws it, with nothing done", 
     card = await cardOf();
     assert.ok(card.includes("By the end of the day before the session"), card);
     assert.ok(card.includes("Before the session"), "the other rules as they were");
+  });
+
+  test("This week in the editor: a section whose blocks are all given 0 shows no time, as the participant's page; only one whose minutes are not known says “No minutes yet”", () => {
+    const week = sectionedWeekBlocks().map((block) => {
+      // Section 1: both readings given 0 and no time of its own written, so its minutes are 0.
+      if (block.id === "pt-s1") return { ...block, time: "", blocks: block.blocks.map((child) => ({ ...child, minutes: 0 })) };
+      // Section 2: its reflection carries no minutes and it was written with no time, so its minutes are not known.
+      if (block.id === "pt-s2") return { ...block, time: "" };
+      return block;
+    });
+    const sections = thisWeekRows(week).rows.filter((row) => row.from.kind === "section").map((row) => row.from.row);
+    assert.deepEqual(
+      sections.slice(0, 2).map((row) => [row.minutes, row.time]),
+      [
+        [0, ""],
+        [null, ""],
+      ],
+    );
+    const html = renderToStaticMarkup(h(ThisWeekBox, { blocks: week, dayBeforeTime: null, selected: false, onSelect() {} }));
+    const rows = html.split("<li ").slice(1).map((part) => textOf(`<li ${part}`));
+    assert.equal(rows.length, 4, html);
+    assert.ok(rows[0].includes("Read: two short pieces"), rows[0]);
+    assert.ok(!rows[0].includes(EDITOR_WORDS.noMinutesYet), `a section at 0 is not missing its minutes: ${rows[0]}`);
+    assert.ok(!/\b0 min/.test(rows[0]), `and draws no time: ${rows[0]}`);
+    assert.ok(rows[1].includes(EDITOR_WORDS.noMinutesYet), `a section whose minutes are not known says so: ${rows[1]}`);
+    assert.equal(html.split(EDITOR_WORDS.noMinutesYet).length - 1, 1, "said of that section alone");
+    assert.ok(rows[2].includes("35 min") && rows[3].includes("30 min"), "the others as before");
   });
 
   test("the page: This week writes itself from the sections, each section's title typed in place", async () => {
