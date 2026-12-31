@@ -6,6 +6,9 @@ import styles from "@/features/courses/leaving/Leaving.module.css";
 import { ProgrammeBar } from "@/features/courses/leaving/Parts";
 import { getRunAccess } from "@/features/courses/runAccess";
 import AnotherSessionForm from "@/features/courses/visitRequest/AnotherSessionForm";
+import { intakePageData, weekAsked } from "@/features/courses/fourChoices/pageData";
+import SwapList from "@/features/courses/fourChoices/SwapList";
+import { GO_TO_ANOTHER_SESSION } from "@/lib/courses/fourChoices/pageWords";
 import { VisitRequestWaiting, VisitRequestWithdrawn } from "@/features/courses/visitRequest/CardParts";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
 import { nextSessionAnswersFor } from "@/lib/courses/nextSession/answers";
@@ -39,11 +42,24 @@ import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
  * Under it, "Your requests": one list with their requests to be excused. In a
  * view-as session everything is drawn but the "Why:" lines, which are not
  * read, and nothing can be pressed (the routes refuse it too).
+ *
+ * ON AN INTAKE'S COURSE nobody asks: the page is the week's other sessions
+ * to go to at once (`SwapList`), for the card's week or the week asked with
+ * `?week=N`, from the card's own answer; somebody asked to accept their group
+ * who has not reads the one sentence the routes answer; anybody with nothing
+ * to swap that week goes back to the course's home. A combined form's page
+ * is everything above, unchanged.
  */
 
 export const dynamic = "force-dynamic";
 
-export default async function AnotherSessionPage({ params }: { params: Promise<{ runId: string }> }) {
+export default async function AnotherSessionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ runId: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { runId } = await params;
   const home = `/learn/${encodeURIComponent(runId)}`;
   const access = await getRunAccess(runId);
@@ -51,6 +67,25 @@ export default async function AnotherSessionPage({ params }: { params: Promise<{
   if (!access.isEnrolled) redirect(home);
   const db = getAdminDb();
   if (!db) redirect(home);
+
+  const intake = await intakePageData(db, access, weekAsked((await searchParams)?.week));
+  if (intake) {
+    const { fourChoices: choices, acceptGroupFirst } = intake.answers;
+    if (!choices && !acceptGroupFirst) redirect(home);
+    return (
+      <LiveMemberWrites>
+        <div className={styles.page}>
+          <ProgrammeBar backHref={home} backLabel={intake.name} title={GO_TO_ANOTHER_SESSION} />
+          <div className={styles.body}>
+            <section className={styles.section}>
+              <h1 className={styles.pageTitle}>{GO_TO_ANOTHER_SESSION}</h1>
+              {choices ? <SwapList runId={access.run.id} view={choices} locked={intake.locked} /> : <p className={`${styles.text} ${styles.lede}`}>{acceptGroupFirst}</p>}
+            </section>
+          </div>
+        </div>
+      </LiveMemberWrites>
+    );
+  }
 
   const now = new Date();
   const asked = { user: access.user, run: access.run, enrolment: access.enrolment, groups: access.groups, now };

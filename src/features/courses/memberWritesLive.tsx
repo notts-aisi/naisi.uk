@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { askToBeExcused, withdrawExcused } from "./excused/api";
 import { MemberWritesProvider, type MemberWrites } from "./memberWrites";
 import { dismissMoveRequest, withdrawMoveRequest } from "./moveRequest/api";
-import { postCalendarLink, postCancelVisit, postCantMakeIt, postJoiningOnline } from "./nextSession/ticketWrites";
+import { getWeekChoices, postCalendarLink, postCancelVisit, postCantMakeIt, postJoiningOnline, postSwap } from "./nextSession/ticketWrites";
 import { putPick } from "./packsAndCases/picksWrites";
 import { saveProgressReflection } from "./progressMutations";
 import { postTimeAnswer } from "./timeAnswer/timeAnswerWrites";
@@ -45,6 +45,8 @@ const LIVE: MemberWrites = {
   cantMakeIt: postCantMakeIt,
   joiningOnline: postJoiningOnline,
   cancelVisit: postCancelVisit,
+  swap: postSwap,
+  weekChoices: getWeekChoices,
   calendarLink: postCalendarLink,
   answerTime: postTimeAnswer,
   askToBeExcused,

@@ -3063,6 +3063,16 @@ const NOT_COVERED = {
       "Remind {Name}'s Email {Name} on the invited people of an intake's Facilitators view; tests/facilitator-invitation.test.mjs executes it with its twelve hours, its three reminders and none after an answer. A browser step would have to wait twelve hours after the invitation, or seed one sent earlier.",
     coverWhen: "When a step in the emulator suite's lead journey seeds an invitation sent more than twelve hours before and reminds its person.",
   },
+  "/(app)/learn/[runId]/miss": {
+    reason:
+      "Course hub, an intake's course: a participant's page for missing a week, with the week's other sessions to go to instead, joining online where offered and the press that says they will miss it (today's Can't make it, with no reason). tests/course-four-choices-pages.test.mjs draws it for the person with a place, somebody asked and not accepted, and the people it sends away. No browser spec seeds an intake with sessions.",
+    coverWhen: "When a browser spec seeds an intake's course with sessions, signs in as a participant and opens Miss this week from the card's Can't make it.",
+  },
+  "/(app)/learn/[runId]/sessions": {
+    reason:
+      "Course hub, an intake's course: Your sessions, a participant's weeks with how each counted and Can't make it for a week to come. tests/course-four-choices-pages.test.mjs draws it for the person with a place, somebody asked and not accepted, and the people it sends away, and holds that it counts nothing. No browser spec seeds an intake with sessions.",
+    coverWhen: "When a browser spec seeds an intake's course with sessions, signs in as a participant and opens Your sessions from the menu.",
+  },
 };
 
 /* -------------------------------------------------------------------------

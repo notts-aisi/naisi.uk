@@ -34,6 +34,8 @@ export type LearningCourse = {
   title: string;
   /** The week their group is on, or null when there is none to open. */
   week: number | null;
+  /** A course an intake names, under way: its section has "Your sessions". Absent on every other course. */
+  yourSessions?: true;
 };
 
 /** The words for a course whose title and label are both empty. */
@@ -68,7 +70,7 @@ export function learningCoursesOf(raw: unknown): LearningCourse[] {
       current?.phase === "running" && typeof current.weekNumber === "number" && Number.isInteger(current.weekNumber) && current.weekNumber > 0
         ? current.weekNumber
         : null;
-    out.push({ runId: r.runId, title: oneLine(r.courseTitle) || oneLine(r.label) || UNNAMED_COURSE_WORDS, week });
+    out.push({ runId: r.runId, title: oneLine(r.courseTitle) || oneLine(r.label) || UNNAMED_COURSE_WORDS, week, ...(r.yourSessions === true ? { yourSessions: true as const } : {}) });
   }
   return out;
 }

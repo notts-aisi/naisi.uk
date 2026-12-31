@@ -238,11 +238,13 @@ export const APP_NAV: NavGroup[] = [
 export const LEARNING_ADDRESSES = {
   home: "/learn/[runId]",
   week: "/learn/[runId]/weeks/[n]",
+  sessions: "/learn/[runId]/sessions",
 } as const;
 
 /** The words of a participant's course section, in the order drawn. */
 export const COURSE_HOME_LABEL = "Course home";
 export const THIS_WEEK_LABEL = "This week";
+export const YOUR_SESSIONS_LABEL = "Your sessions";
 
 /** The id of a participant's section for one run. */
 export const learningSectionId = (runId: string) => `course:${runId}`;
@@ -250,8 +252,9 @@ export const learningSectionId = (runId: string) => `course:${runId}`;
 /**
  * A section for each course somebody is on now as a participant, in the
  * answer's order, named after the course: its home, then This week while the
- * run is under way. Two courses of one name are told apart by the order they
- * come in, and each is a section of its own.
+ * run is under way, then Your sessions on a course an intake names. Two
+ * courses of one name are told apart by the order they come in, and each is
+ * a section of its own.
  */
 export function learningSectionsOf(courses: readonly LearningCourse[]): NavGroup[] {
   return courses.map((course): NavGroup => {
@@ -264,6 +267,10 @@ export function learningSectionsOf(courses: readonly LearningCourse[]): NavGroup
         href: fillAddress(LEARNING_ADDRESSES.week, { runId: course.runId, n: String(course.week) }),
         rule: "learning",
       });
+    }
+    // A course an intake names: their weeks, one by one.
+    if (course.yourSessions) {
+      entries.push({ label: YOUR_SESSIONS_LABEL, href: fillAddress(LEARNING_ADDRESSES.sessions, { runId: course.runId }), rule: "learning" });
     }
     return { id: learningSectionId(course.runId), label: course.title, entries };
   });

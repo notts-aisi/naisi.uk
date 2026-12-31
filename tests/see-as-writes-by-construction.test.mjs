@@ -1111,6 +1111,8 @@ const DRAWS_A_PROVIDER = {
   "src/features/courses/seeItAs/SeeAsHome.tsx": "the course home in See it as: its view, every card on it, inside writes held in the page",
   "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx":
     "an intake's Sessions tab: a group's shared notes inside the live writes, as on the Attendance tab",
+  "src/app/(app)/learn/[runId]/miss/page.tsx": "missing a week on an intake's course: the session's choices and today's Can't make it, the page whole inside the live writes",
+  "src/app/(app)/learn/[runId]/sessions/page.tsx": "Your sessions on an intake's course: each week and the four choices for a week to come, the page whole inside the live writes",
 };
 
 /**

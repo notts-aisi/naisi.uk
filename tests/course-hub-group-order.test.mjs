@@ -418,6 +418,16 @@ const READS_WITHOUT_A_LIST = new Map([
         "the sender's place is in a live one or the sender facilitates one, a yes or no: never a list of groups on a page.",
     },
   ],
+  // ADDED: reached through a session card's writes, which read one week's four choices from the next-session route.
+  [
+    "src/features/courses/runAccess.ts",
+    {
+      why:
+        "The learning space's gate: it reads the run's live groups to decide who may enter (who facilitates one, which " +
+        "group a place is in) and hands them on to the page or route it guards; it draws no list, and each list drawn " +
+        "from them is ordered where it is drawn.",
+    },
+  ],
 ]);
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */

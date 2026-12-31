@@ -21,7 +21,13 @@ import { scrollMovesAnchor } from "./scrollMovesAnchor";
 export const CLOSE_WORDS = "Close";
 
 /** One answer. */
-export type Choice<T extends string = string> = { value: T; label: string; disabled?: boolean };
+export type Choice<T extends string = string> = {
+  value: T;
+  label: string;
+  disabled?: boolean;
+  /** A line under the label ("Counts as coming, but not as in person."): the answer is then a whole row, its words to the left. */
+  detail?: string;
+};
 
 /** Answers under one heading ("Late"). A group with no heading is drawn without one. */
 export type ChoiceGroup<T extends string = string> = { heading?: string; choices: readonly Choice<T>[] };
@@ -68,6 +74,8 @@ type Props<T extends string> = {
   foot?: string;
   /** A quiet press under the answers, or none. */
   action?: ChoiceAction;
+  /** A line under the title, in the sheet and at the top of the laptop menu ("Group C, 6pm to 8pm. Pick what suits you."). */
+  lead?: string;
   /**
    * At or below this width it is a sheet from the bottom; wider, a menu under
    * the control. Defaults to `"md"` (48rem), as `Dropdown` does.
@@ -191,6 +199,7 @@ export default function ChoiceSheet<T extends string = string>({
   note,
   foot,
   action,
+  lead,
   sheetBreakpoint = "md",
 }: Props<T>) {
   const id = useId();
@@ -283,7 +292,7 @@ export default function ChoiceSheet<T extends string = string>({
   }, [menuOpen, onClose, anchorRef]);
 
   /** What both shapes hold, the same answers in the same order. */
-  const shared = { id, title, groups, value, note, written, onWrite: setWritten, foot };
+  const shared = { id, title, groups, value, note, written, onWrite: setWritten, foot, lead };
 
   return (
     <>
@@ -371,6 +380,7 @@ type BodyProps<T extends string> = {
   onWrite: (next: string) => void;
   foot?: string;
   action?: ChoiceAction;
+  lead?: string;
   onClose: () => void;
   onChoose: (value: T) => void;
 };
@@ -390,6 +400,7 @@ export function ChoiceBody<T extends string>({
   onWrite,
   foot,
   action,
+  lead,
   onClose,
   onChoose,
 }: BodyProps<T>) {
@@ -416,6 +427,7 @@ export function ChoiceBody<T extends string>({
           </div>
         </>
       )}
+      {lead && <p className={styles.lead}>{lead}</p>}
       {note && (
         <div className={styles.note}>
           <label htmlFor={`${id}-note`} className={styles.noteLabel}>
@@ -463,12 +475,19 @@ export function ChoiceBody<T extends string>({
                       key={choice.value}
                       type="button"
                       data-choice=""
-                      className={chosen ? `${styles.choice} ${styles.chosen}` : styles.choice}
+                      className={[styles.choice, chosen ? styles.chosen : "", choice.detail ? styles.withDetail : ""].filter(Boolean).join(" ")}
                       aria-current={chosen ? "true" : undefined}
                       disabled={choice.disabled}
                       onClick={() => onChoose(choice.value)}
                     >
-                      <span className={styles.choiceLabel}>{choice.label}</span>
+                      {choice.detail ? (
+                        <span className={styles.choiceWords}>
+                          <span className={styles.choiceLabel}>{choice.label}</span>
+                          <span className={styles.choiceDetail}>{choice.detail}</span>
+                        </span>
+                      ) : (
+                        <span className={styles.choiceLabel}>{choice.label}</span>
+                      )}
                       {chosen && (
                         <svg className={styles.tick} viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
                           <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />

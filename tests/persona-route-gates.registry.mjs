@@ -4207,7 +4207,10 @@ export const ROUTES = {
       // beyond those names, and nobody else's card. `?week=N` asks it for a
       // week of theirs (a week that is not a whole number in range is a 400
       // after the session, the run and whether they take part; the battery sends none).
-      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices"],
+      // `acceptGroupFirst` is one sentence, "Accept your group first.", for
+      // the caller's own place on an intake's course when they are asked to
+      // accept their group and have not; null for everybody else. Nobody else's.
+      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices", "acceptGroupFirst"],
       why:
         "Session required, then the programme page's own gate reads the run. The battery's id " +
         "addresses nothing, so every signed-in persona is told the run is missing. It writes nothing.",

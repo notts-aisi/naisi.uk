@@ -608,6 +608,10 @@ const READERS = {
     kinds: ["week", "now"],
     why: "an intake's Sessions tab, a reader that asks the rule and never reads a place's visits or record of groups by week itself: who is due at each group's session each week is peopleDueAt, whether it is full placesLeft, and each person's week, and whether they came, is their one line that week (weekLineOf), at the session they were due at wherever it was; the person list's Group column, and whether a group has anybody placed, is the group their place names now",
   },
+  "lib/courses/fourChoices/yourSessions.ts": {
+    kinds: ["week"],
+    why: "Your sessions, one row a week: each week's line on the register of the session the person was due at (dueSessionsOf, then linesOf, a swap's host included), its group and room the due session's",
+  },
 };
 
 describe("the tree: every reader of a week's group says which group it means", () => {

@@ -8,7 +8,9 @@ import type { CantMakeItView } from "../cantMakeIt/model";
 import { cantMakeItFor } from "../cantMakeIt/seat";
 import type { ExcusedOwnView } from "../excused/own";
 import { excusedFor } from "../excused/own";
+import { hasTheChoices, readIntakeOfRun } from "../fourChoices/intake";
 import { fourChoicesFor } from "../fourChoices/load";
+import { ACCEPT_GROUP_FIRST } from "../fourChoices/words";
 import type { FourChoicesView } from "../fourChoices/model";
 import type { JoiningOnlineView } from "../joiningOnline/model";
 import { joiningOnlineFor } from "../joiningOnline/seat";
@@ -34,6 +36,11 @@ import { anotherSessionFor, type AnotherSessionView } from "../visitRequest/own"
  *    facts beside each (`fourChoicesFor`): the week's other sessions to go
  *    to, joining online where the course allows it, missing the week, and
  *    who decides a move for good. Null on a course a combined form names.
+ *  - `acceptGroupFirst`: on an intake's course, for somebody asked to accept
+ *    their group who has not, the routes' own sentence ("Accept your group
+ *    first."), drawn where "Can't make it" would be, so no way in that those
+ *    routes refuse is offered. Null for everybody else, every combined form
+ *    included (nobody there is asked to accept a group).
  *
  * Only for somebody taking part (`takesPart`: a live learner's place, the
  * page gate's `isEnrolled`); nobody else is answered anything. Each read that
@@ -45,9 +52,20 @@ export type NextSessionAnswers = {
   excused: ExcusedOwnView | null;
   anotherSession: AnotherSessionView | null;
   fourChoices: FourChoicesView | null;
+  acceptGroupFirst: string | null;
 };
 
-export const NO_ANSWERS: NextSessionAnswers = { cantMakeIt: null, joiningOnline: null, excused: null, anotherSession: null, fourChoices: null };
+export const NO_ANSWERS: NextSessionAnswers = { cantMakeIt: null, joiningOnline: null, excused: null, anotherSession: null, fourChoices: null, acceptGroupFirst: null };
+
+/**
+ * Somebody asked to accept their group who has not, on an intake's course:
+ * the sentence every route of the four choices refuses them with. Asks the
+ * terms only for such a place (on a combined form nobody is asked).
+ */
+async function acceptFirstFor(db: Firestore, input: { run: CourseRunDoc; enrolment: CourseEnrolmentDoc | null }): Promise<string | null> {
+  if (!input.enrolment?.groupId || hasTheChoices(input.enrolment)) return null;
+  return (await readIntakeOfRun(db, input.run.id)) !== null ? ACCEPT_GROUP_FIRST : null;
+}
 
 export async function nextSessionAnswersFor(
   db: Firestore | undefined,
@@ -73,12 +91,13 @@ export async function nextSessionAnswersFor(
   // (or, for a week asked about, that week's own answer).
   const online = joiningOnlineFor(db, asked).catch(() => null);
   const weekOnline = input.weekNumber === undefined ? online : joiningOnlineFor(db, { ...asked, weekNumber: input.weekNumber }).catch(() => null);
-  const [cantMakeIt, joiningOnline, excused, anotherSession, fourChoices] = await Promise.all([
+  const [cantMakeIt, joiningOnline, excused, anotherSession, fourChoices, acceptGroupFirst] = await Promise.all([
     cantMakeItFor(db, asked).catch(() => null),
     online,
     excusedFor(db, asked).catch(() => null),
     anotherSessionFor(db, asked).catch(() => null),
     weekOnline.then((said) => fourChoicesFor(db, { ...asked, online: said, ...(input.weekNumber === undefined ? {} : { weekNumber: input.weekNumber }) })).catch(() => null),
+    acceptFirstFor(db, asked).catch(() => null),
   ]);
-  return { cantMakeIt, joiningOnline, excused, anotherSession, fourChoices };
+  return { cantMakeIt, joiningOnline, excused, anotherSession, fourChoices, acceptGroupFirst };
 }

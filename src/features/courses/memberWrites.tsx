@@ -89,6 +89,10 @@ export type MemberWrites = {
   joiningOnline(args: { groupId: string; sessionKey: string; online: boolean }): Promise<{ ok: boolean; online?: boolean; error?: string }>;
   /** A one-week visit cancelled: the status the card reads (200 when it went through), and the route's kind of refusal. */
   cancelVisit(args: { runId: string; weekNumber: number }): Promise<{ status: number; kind?: unknown }>;
+  /** Going to another group's session for a week, on an intake's course: whether it went through, or the route's own sentence. */
+  swap(args: { runId: string; weekNumber: number; groupId: string }): Promise<{ ok: boolean; error?: string }>;
+  /** The four choices for one week of theirs, read (the card's own answer is about another week). */
+  weekChoices(args: { runId: string; weekNumber: number }): Promise<{ ok: boolean; choices: unknown; error?: string }>;
   /** The person's own calendar link, opened or replaced: whether it was handed back, and what was said. */
   calendarLink(args: { action: "open" | "replace" }): Promise<{ ok: boolean; body: unknown }>;
   /** "Can you make this time most weeks?" answered: the answer as kept, and its line. */
@@ -138,6 +142,8 @@ const NO_WRITES: MemberWrites = {
   cantMakeIt: refused,
   joiningOnline: refused,
   cancelVisit: refused,
+  swap: refused,
+  weekChoices: refused,
   calendarLink: refused,
   answerTime: refused,
   askToBeExcused: unsent,
@@ -366,6 +372,8 @@ export function useSeeAsStore(runId: string, weekNumber: number, predictions: Pr
       cantMakeIt: refused,
       joiningOnline: refused,
       cancelVisit: refused,
+      swap: refused,
+      weekChoices: refused,
       // Each person gets their own calendar link; "See it as" makes none, and says so where the link would be.
       calendarLink: async () => ({ ok: false, body: { error: SEE_AS_NO_CALENDAR_LINK } }),
       // The time question, answered as the route would answer it, and kept nowhere but the card.

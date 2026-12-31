@@ -1,0 +1,239 @@
+/**
+ * A PARTICIPANT'S FOUR CHOICES, THE PAGES: "Go to another session this week",
+ * "Miss this week" and "Your sessions" on an intake's course, the card's
+ * answer that tells somebody asked to accept their group to answer that
+ * first, and the guards the pages carry.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * Built on the intake hub's world (`tests/lib/intakeHubWorld.mjs`): the
+ * Spring run is an intake's course, Mo has a told place in Spring Tuesdays
+ * (Fern facilitates it), Spring Thursdays meets two days later (Kai). The
+ * pages are drawn as each reader is drawn them, through their own gates; the
+ * session cards' own suite is `tests/course-four-choices.test.mjs`.
+ *
+ * What is held:
+ *  1. Mo with a place: the week's other sessions with "Go to this one"; Miss
+ *     this week with the outlined "Tell Fern I’ll miss week 1"; Your sessions
+ *     with each week and "Can’t make it" on the next. A view-as session draws
+ *     them with nothing to press.
+ *  2. Mo asked to accept the group and not yet: the card's answer says
+ *     "Accept your group first." and offers no four choices; each page draws
+ *     that sentence and no press.
+ *  3. Nobody without a place is drawn them (a facilitator with no place, the
+ *     intake's lead, an admin): sent to the course's home, as the learning
+ *     space sends them. A combined form's course has no Miss this week or
+ *     Your sessions page.
+ *  4. Guards: the pages and their parts import nothing that counts a person
+ *     against what a certificate needs and leave that place empty; the miss
+ *     page sends the session and the press and nothing else (no reason box);
+ *     the card draws today's request to be excused only off an intake.
+ */
+import { after, beforeEach, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { SPRING, TERM, INTAKE, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { makeWeeksTabWorld, RUN } from "./lib/weeksTabWorld.mjs";
+import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+
+/** Mon 8 Feb 2027, noon in London: the first day of the Spring run's first week. */
+const MONDAY = new Date("2027-02-08T12:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: MONDAY });
+
+const FIRESTORE =
+  FIELD_VALUE_STUB.replace(
+    "export class Timestamp {}",
+    "export class Timestamp { static now() { return new Date(); } static fromDate(date) { return date; } static fromMillis(ms) { return new Date(ms); } }",
+  ) + " export class FieldPath extends String { constructor(...segments) { super(segments.join('.')); } }";
+
+const w = await makeWeeksTabWorld("__fourChoicesPages", [["firebase-admin/firestore", FIRESTORE]]);
+const { world, loadTs } = w;
+const LEARN = join("app", "(app)", "learn", "[runId]");
+const pages = {
+  swap: (await loadTs(join(LEARN, "another-session", "page.tsx"))).default,
+  miss: (await loadTs(join(LEARN, "miss", "page.tsx"))).default,
+  sessions: (await loadTs(join(LEARN, "sessions", "page.tsx"))).default,
+};
+const { nextSessionAnswersFor } = await loadTs(join("lib", "courses", "nextSession", "answers.ts"));
+const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts"));
+const { normalizeCourseGroup } = await loadTs(join("lib", "firestore", "courseGroups.ts"));
+const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
+const words = await loadTs(join("lib", "courses", "fourChoices", "pageWords.ts"));
+const { ACCEPT_GROUP_FIRST } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
+
+const placePath = (uid, runId = SPRING) => `courseEnrolments/${runId}__${uid}`;
+const home = (runId = SPRING) => `/learn/${encodeURIComponent(runId)}`;
+const draw = (who, page, { runId = SPRING, searchParams = {} } = {}) => w.draw(who, page, { runId }, { searchParams });
+
+beforeEach(() => {
+  mock.timers.setTime(MONDAY.getTime());
+  const seed = intakeHubSeed();
+  seed[`courseRuns/${SPRING}`] = { ...seed[`courseRuns/${SPRING}`], status: "applications-open" };
+  w.reset(seed);
+  world.viewAs = false;
+});
+after(() => mock.timers.reset());
+
+/** The card's answers for Mo, read the way both card pages ask them. */
+async function answersFor(uid) {
+  const run = normalizeCourseRun(SPRING, world.db.read(`courseRuns/${SPRING}`));
+  // Read as the server reads it, so a stored date comes back as one.
+  const snap = await world.db.collection("courseEnrolments").doc(`${SPRING}__${uid}`).get();
+  const enrolment = normalizeCourseEnrolment(snap.id, snap.data());
+  const groups = world.db
+    .paths()
+    .filter((path) => path.startsWith("courseGroups/") && world.db.read(path)?.runId === SPRING)
+    .map((path) => normalizeCourseGroup(path.split("/")[1], world.db.read(path)));
+  return nextSessionAnswersFor(world.db, { user: w.sessionFor(uid), run, enrolment, groups, takesPart: true, now: new Date() });
+}
+
+describe("1. somebody with a place on an intake's course", () => {
+  test("the week's other sessions: Thursdays with its places and Go to this one, and the week said", async () => {
+    const page = await draw("mo", pages.swap);
+    assert.equal(page.to, null, page.to);
+    assert.match(page.text, /Go to another session this week/);
+    assert.match(page.text, /Every group is on week 1\. It happens at once, both facilitators are told, and you’re back in/);
+    assert.match(page.text, /Go to this one/);
+    assert.doesNotMatch(page.text, /Send the request|An admin approves it/, "nothing is asked: it happens at once");
+  });
+
+  test("Miss this week: the session, another session instead, and the outlined press naming the facilitator", async () => {
+    const page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.equal(page.to, null, page.to);
+    assert.match(page.text, /Week 1 · /);
+    assert.match(page.text, /Could you make another session instead\?/);
+    assert.match(page.text, /If you can’t make any of them/);
+    assert.match(page.text, /Tell Fern( \w+)? I’ll miss week 1/);
+    assert.match(page.text, /Nobody has to approve it\./);
+    assert.doesNotMatch(page.html, /<textarea|<input/, "no reason is asked for");
+  });
+
+  test("Your sessions: each week to come, Can’t make it on the next, and nothing counted", async () => {
+    const page = await draw("mo", pages.sessions);
+    assert.equal(page.to, null, page.to);
+    assert.match(page.text, /Your sessions/);
+    assert.match(page.text, /Week by week/);
+    assert.match(page.text, /To come|Tomorrow/);
+    assert.match(page.text, /Can’t make it/);
+    assert.doesNotMatch(page.text, /\b\d+ of \d+\b/, "no count against the rule");
+  });
+
+  test("in a view-as session each page is drawn and nothing on it can be pressed", async () => {
+    world.viewAs = true;
+    for (const page of [pages.swap, pages.miss]) {
+      const drawn = await draw("mo", page);
+      assert.equal(drawn.to, null);
+      for (const button of drawn.html.match(/<button[^>]*>/g) ?? []) assert.match(button, /disabled/, button);
+    }
+  });
+});
+
+describe("2. somebody asked to accept their group who has not", () => {
+  beforeEach(() => world.db.poke(placePath("mo"), { groupReplyBy: "2027-02-12" }));
+
+  test("the card's answer says to accept the group first, and offers no four choices", async () => {
+    const answers = await answersFor("mo");
+    assert.equal(answers.fourChoices, null);
+    assert.equal(answers.acceptGroupFirst, ACCEPT_GROUP_FIRST);
+  });
+
+  test("each page draws that sentence and nothing to press", async () => {
+    for (const page of [pages.swap, pages.miss, pages.sessions]) {
+      const drawn = await draw("mo", page);
+      assert.equal(drawn.to, null);
+      assert.match(drawn.text, /Accept your group first\./);
+      assert.doesNotMatch(drawn.text, /Go to this one|Tell Fern|Can’t make it/);
+      for (const button of drawn.html.match(/<button[^>]*>/g) ?? []) assert.fail(`a press is offered: ${button}`);
+    }
+  });
+
+  test("once accepted, the sentence goes", async () => {
+    world.db.poke(placePath("mo"), { groupAcceptedAt: new Date("2027-02-05T10:00:00Z"), groupAcceptedGroupId: TUESDAYS });
+    const answers = await answersFor("mo");
+    assert.equal(answers.acceptGroupFirst, null);
+    assert.notEqual(answers.fourChoices, null);
+  });
+});
+
+describe("3. nobody without a place is drawn them", () => {
+  for (const [who, what] of [
+    ["fern", "the group's facilitator, with no place"],
+    ["tess", "the intake's lead"],
+    ["zach", "an admin with no place"],
+    ["pia", "accepted onto the intake and in no group"],
+  ]) {
+    test(`${what} is sent away from each page`, async () => {
+      for (const page of [pages.swap, pages.miss, pages.sessions]) {
+        const drawn = await draw(who, page);
+        assert.notEqual(drawn.to, null, `${who} was drawn a page`);
+      }
+    });
+  }
+
+  test("a combined form's course has no Miss this week and no Your sessions", async () => {
+    for (const page of [pages.miss, pages.sessions]) {
+      const drawn = await draw("chloe", page, { runId: RUN.agi });
+      assert.equal(drawn.to, home(RUN.agi));
+    }
+  });
+
+  test("an intake's settings that meet in person: Miss this week offers no joining online", async () => {
+    world.db.seed(`intakeSettings/${TERM}__${INTAKE}`, { termId: TERM, intakeId: INTAKE, sessionsMode: "in-person" });
+    const page = await draw("mo", pages.miss);
+    assert.doesNotMatch(page.text, /Or join .* online/);
+  });
+});
+
+describe("4. the guards", () => {
+  const SRC = join(import.meta.dirname, "..", "src");
+  const read = (...parts) => readFileSync(join(SRC, ...parts), "utf8");
+  const parts = readdirSync(join(SRC, "features", "courses", "fourChoices")).filter((file) => /\.tsx?$/.test(file));
+  const files = [
+    ...parts.map((file) => ["features", "courses", "fourChoices", file]),
+    ["lib", "courses", "fourChoices", "pageWords.ts"],
+    ["lib", "courses", "fourChoices", "yourSessions.ts"],
+    ["app", "(app)", "learn", "[runId]", "miss", "page.tsx"],
+    ["app", "(app)", "learn", "[runId]", "sessions", "page.tsx"],
+  ];
+
+  test("no count against what a certificate needs: nothing that counts a person is imported, and the place for it is empty", () => {
+    for (const file of files) {
+      const code = read(...file);
+      assert.doesNotMatch(code, /from "[^"]*(attendanceRollup|attendanceMirror|finishing\/(?!words)|rollup)[^"]*"/i, file.join("/"));
+      assert.doesNotMatch(code, /ownAttendance|\.rollup\b|attendedInFull|sessionsHeld/, file.join("/"));
+      for (const [, value] of code.matchAll(/const STANDING(?::[^=]+)? = ([^;]+);/g)) assert.equal(value.trim(), "null", file.join("/"));
+    }
+    const standing = files.filter((file) => /const STANDING/.test(read(...file))).map((file) => file.at(-1));
+    assert.deepEqual(standing.sort(), ["CardStates.tsx", "FourChoicesSheet.tsx", "MissForm.tsx", "YourSessionsList.tsx"]);
+  });
+
+  test("Miss this week sends the session and the press, and nothing else: no reason is asked for", () => {
+    const code = read("features", "courses", "fourChoices", "MissForm.tsx");
+    const calls = [...code.matchAll(/\.cantMakeIt\(\{([^}]*)\}\)/g)].map(([, args]) => args.split(",").map((each) => each.split(":")[0].trim()).sort());
+    assert.deepEqual(calls, [["cantMakeIt", "groupId", "sessionKey"]]);
+    assert.doesNotMatch(code, /<textarea|<input|CountedTextarea|\breason\s*:/i);
+  });
+
+  test("the card draws today's request to be excused only on a course no intake names", () => {
+    const code = read("features", "courses", "nextSession", "NextSessionCards.tsx").replace(/\s+/g, " ");
+    assert.match(code, /const ownAnswers = intake \? \( intakeAnswers\(\) \) : entry === "ask"/);
+    assert.match(code, /const hostSession = entry === "ask" && !intake \?/);
+    assert.match(code, /offersAnother && !intake &&/);
+    assert.match(code, /change\?\.offer && !intake &&/);
+  });
+
+  test("the words say each slot as answered", () => {
+    assert.equal(words.cantMakeTitleWords({ tonight: true, day: "Tue 9 Feb" }), "Can’t make tonight?");
+    assert.equal(words.cantMakeTitleWords({ tonight: false, day: "Thu 11 Feb" }), "Can’t make Thu 11 Feb?");
+    assert.equal(words.haveRoomWords(2), "2 have room. It counts just as yours would.");
+    assert.equal(words.haveBeenToldWords(["Wren", "Odo"]), "Wren and Odo have been told.");
+    assert.equal(words.tellMissWords(["Wren"], 4), "Tell Wren I’ll miss week 4");
+    assert.equal(words.missedHeadingWords("You missed Tuesday’s session."), "You missed Tuesday’s session");
+    assert.equal(words.insteadWords(false), "It’s done at once, and both facilitators are told.");
+    assert.equal(words.hoursOf("2027-02-09T18:00:00.000Z", "2027-02-09T20:00:00.000Z"), "6pm to 8pm");
+    for (const value of Object.values(words)) {
+      if (typeof value === "string") assert.doesNotMatch(value, /[–—]/, value);
+    }
+  });
+});

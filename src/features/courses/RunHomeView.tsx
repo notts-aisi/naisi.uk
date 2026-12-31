@@ -59,7 +59,7 @@ import { campusLabel } from "@/lib/courses/campus";
 import { ATTENDANCE_STATUS_LABEL, type AttendanceStatus } from "@/lib/firestore/courseAttendance";
 import type { OverviewPayload, OverviewWeekSchedule } from "@/app/api/courses/runs/[runId]/overview/route";
 import { ASK_THE_TEAM_PATH, NEED_SOMETHING } from "@/lib/courses/teamAsk/words";
-import NextSessionCards from "./nextSession/NextSessionCards";
+import NextSessionCards, { type CardAnswers } from "./nextSession/NextSessionCards";
 import YourSessionCard from "./YourSessionCard";
 import SeeItAsLink from "./seeItAs/SeeItAsLink";
 import weekly from "./weekly/weekly.module.css";
@@ -214,6 +214,9 @@ export type RunHomeProps = {
    * message, and their own such requests for "Your requests". Null draws none.
    */
   changeGroup?: ChangeGroupView | null;
+  /** On an intake's course, the card's four choices and the group answer first (`nextSessionAnswersFor`); absent on a combined form's. */
+  fourChoices?: CardAnswers["fourChoices"];
+  acceptGroupFirst?: CardAnswers["acceptGroupFirst"];
   /** An admin is looking at this as the member: the card's answers are drawn and cannot be pressed. */
   viewAs?: boolean;
   /** The session's own uid, from the server gate: the ticks' row, and "(you)" in the group. */
@@ -563,6 +566,8 @@ export default function RunHomeView({
   excused = null,
   anotherSession = null,
   changeGroup = null,
+  fourChoices = null,
+  acceptGroupFirst = null,
   viewAs = false,
   guide = null,
   facilitatorGuide = null,
@@ -686,7 +691,7 @@ export default function RunHomeView({
     <NextSessionCards
       runId={runId}
       data={data}
-      answers={{ cantMakeIt, joiningOnline, excused, anotherSession, changeGroup }}
+      answers={{ cantMakeIt, joiningOnline, excused, anotherSession, changeGroup, fourChoices, acceptGroupFirst }}
       locked={viewAs || sessionCardsLocked}
       calendar={learnerGroup !== null || access.isFacilitator}
       wrapClass={order.ticket}
@@ -694,7 +699,7 @@ export default function RunHomeView({
     />
   );
   // The last session, once it has ended, while there is something to say about it.
-  const lastSession = entry === "ask" ? lastSessionOf(excused, nextKey) : null;
+  const lastSession = entry === "ask" && !fourChoices && !acceptGroupFirst ? lastSessionOf(excused, nextKey) : null;
   const lastSessionCard =
     lastSession && excused ? (
       <div className={order.ticket}>
