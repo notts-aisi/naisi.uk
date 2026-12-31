@@ -29,7 +29,14 @@ reads a document asks it first (the store takes nothing else):
 - a facilitator of a live group (not archived) on a run of the course, while
   their account still stands behind the role;
 - the lead of a programme that names a run of the course, while they still
-  stand as one (`programmeLedBy`).
+  stand as one (`programmeLedBy`);
+- somebody who facilitates the course with no live group of it yet: a
+  standing as a facilitator (role "facilitator", not ended) on a live run of
+  the course, their account still approved (`standsOnCourse`,
+  `src/lib/courses/facilitating/noGroup.ts`). Asked after the other three, so
+  it never narrows one. Its reader (`as: "standing"`) carries no groups, so
+  every page draws for them as it does for a lead who facilitates nothing:
+  no "Your next session", no register, no group, nobody's name.
 
 Nobody else: not a run's track lead, reviewer or run-level facilitator, not a
 facilitator of another course, and never anybody taking part. Everybody the

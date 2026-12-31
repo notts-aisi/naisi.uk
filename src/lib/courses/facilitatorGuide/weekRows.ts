@@ -27,7 +27,9 @@ import { memberWeekTheme } from "./words";
  * before it reads any group, the same question asked once (one query of the
  * course's groups and a read of each run they name), so an admin who
  * facilitates is drawn their card too; for a lead who facilitates nothing,
- * none. A read that fails draws no card, never a refusal.
+ * and for somebody let in by a standing with no group yet, none, so their
+ * pages draw no register and no group. A read that fails draws no card,
+ * never a refusal.
  */
 export async function groupsOfReader(db: Firestore, user: SessionUser, reader: GuideReader): Promise<readonly GuideGroup[]> {
   if (reader.as === "facilitator") return reader.groups ?? [];

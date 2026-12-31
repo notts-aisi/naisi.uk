@@ -25,6 +25,8 @@ import {
  *  - `readStandingsOfRun`: every standing on a run, by ONE equality on
  *    `runId` (no declared index), the other kinds of the collection dropped in
  *    memory.
+ *  - `readStandingsOf`: every standing naming one person, by ONE equality on
+ *    `uid`, the same way, for the person's own doors (`./noGroup.ts`).
  *  - `writeStandingIn`: creates a standing inside the caller's transaction,
  *    which has read the document first (`standingRef`) and refused somebody
  *    whose standing holds. Created, so two presses at once make one: the
@@ -59,6 +61,25 @@ export async function readStandingsOfRun(db: Firestore, runId: string): Promise<
     if (data.kind !== STANDING_KIND) continue;
     const standing = normaliseStanding(data);
     if (standing && doc.id === standingId(standing.runId, standing.uid)) out.push(standing);
+  }
+  return out;
+}
+
+/**
+ * Every standing naming this person, on any run, ended ones included, by ONE
+ * equality on `uid` (no declared index): the collection's other kinds that
+ * carry a `uid` (an ask) are dropped in memory, and so is any document whose
+ * id is not the standing's own.
+ */
+export async function readStandingsOf(db: Firestore, uid: string): Promise<FacilitatorStanding[]> {
+  if (!isAddressableId(uid)) return [];
+  const snap = await db.collection(FACILITATING_COLLECTION).where("uid", "==", uid).get();
+  const out: FacilitatorStanding[] = [];
+  for (const doc of snap.docs) {
+    const data = doc.data() ?? {};
+    if (data.kind !== STANDING_KIND) continue;
+    const standing = normaliseStanding(data);
+    if (standing && standing.uid === uid && doc.id === standingId(standing.runId, standing.uid)) out.push(standing);
   }
   return out;
 }

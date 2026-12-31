@@ -17,9 +17,10 @@ import { GUIDE_REFUSED } from "@/lib/courses/facilitatorGuide/words";
  * are drawn on the server behind the same gate
  * (`/learn/facilitator-guide/[courseId]`).
  *
- * WHO: the gate's three (`src/lib/courses/facilitatorGuide/access.ts`): a
+ * WHO: the gate's four (`src/lib/courses/facilitatorGuide/access.ts`): a
  * facilitator of a live group on a run of the course, the lead of a
- * programme that names a run of it, and admins. Everybody else, and a course
+ * programme that names a run of it, admins, and somebody who facilitates the
+ * course with no group yet (a standing). Everybody else, and a course
  * that is not there, meet one 403. A GET writes nothing.
  */
 

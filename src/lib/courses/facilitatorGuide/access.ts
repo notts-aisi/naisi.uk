@@ -2,6 +2,7 @@ import "server-only";
 
 import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
+import { standsOnCourse } from "@/lib/courses/facilitating/noGroup";
 import { programmeLedBy } from "@/lib/courses/programmeLead";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -18,7 +19,13 @@ import { guideGroupOf, type GuideGroup } from "./nextSession";
  *    while their account still stands behind the role
  *    (`isNamedWithStanding`), the run being there and not mid-destroy;
  *  - the lead of a programme that names a run of the course, while they still
- *    stand as one (`programmeLedBy`, the one answer to who leads a run).
+ *    stand as one (`programmeLedBy`, the one answer to who leads a run);
+ *  - somebody who facilitates the course with NO LIVE GROUP of it yet: a
+ *    standing as a facilitator on a live run of the course, not ended, the
+ *    account still standing behind it (`standsOnCourse`,
+ *    `src/lib/courses/facilitating/noGroup.ts`). Asked last, so it never
+ *    narrows the three above: it opens the facilitators' side and nothing a
+ *    group gives, and its reader carries no groups.
  *
  * Nobody else: not a run's track lead, reviewer or run-level facilitator, not
  * a facilitator of another course, and never anybody taking part, whose
@@ -35,7 +42,7 @@ import { guideGroupOf, type GuideGroup } from "./nextSession";
  * email it sends them (`facilitatorGuideReaderForGroup`, below).
  *
  * ONE ANSWER FOR EVERYBODY REFUSED: null, whether the course is missing, the
- * id is not one, or the caller is not one of the three. The pages turn it
+ * id is not one, or the caller is not one of the four. The pages turn it
  * into one calm sentence, so nobody learns which courses exist.
  *
  * WHAT A FACILITATOR IS HANDED BACK BESIDE IT: their own live groups on the
@@ -48,7 +55,9 @@ import { guideGroupOf, type GuideGroup } from "./nextSession";
  *
  * Reads: the course, then (for anybody who is not an admin) the course's
  * groups by one equality and the runs those groups name, then the course's
- * runs and the forms for a lead. No query needs a composite index.
+ * runs and the forms for a lead, then, for anybody still refused, their own
+ * standings by one equality on their uid and the runs those name. No query
+ * needs a composite index.
  */
 
 declare const MINTED_HERE: unique symbol;
@@ -57,12 +66,13 @@ declare const MINTED_HERE: unique symbol;
 export type GuideReader = {
   readonly courseId: string;
   readonly courseTitle: string;
-  /** Which of the three doors let them in. */
-  readonly as: "admin" | "facilitator" | "lead";
+  /** Which of the four doors let them in. */
+  readonly as: "admin" | "facilitator" | "lead" | "standing";
   /**
    * Through the facilitators' door only: the caller's own live groups on the
    * course, in meeting order, as named fields. Absent through every other
-   * door, the facilitators' door asked for a group included.
+   * door, the facilitators' door asked for a group and the standing's door
+   * included.
    */
   readonly groups?: readonly GuideGroup[];
   readonly [MINTED_HERE]: true;
@@ -190,6 +200,7 @@ export async function facilitatorGuideReader(
   const groups = await ownGroupsOnCourse(db, user, courseId);
   if (groups.length > 0) return mintReader(courseId, course.title, "facilitator", groups);
   if (await leadsOnCourse(db, user, courseId)) return mintReader(courseId, course.title, "lead");
+  if (await standsOnCourse(db, user, courseId)) return mintReader(courseId, course.title, "standing");
   return null;
 }
 
