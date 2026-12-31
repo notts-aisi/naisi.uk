@@ -149,7 +149,7 @@ export default function CourseworkGrid({ view }: { view: GridView }) {
         ) : (
           <>
             <div className={styles.wide}>
-              <GridTable view={view} label={COURSEWORK} nameHead={NAME} />
+              <GridTable columns={view.columns} sections={view.sections} label={COURSEWORK} nameHead={NAME} />
             </div>
             <OneWeek view={view} />
           </>

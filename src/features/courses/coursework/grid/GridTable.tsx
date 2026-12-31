@@ -68,8 +68,9 @@ function Section({ section, columns, open, onToggle }: { section: GridSection; c
   );
 }
 
-export default function GridTable({ view, label, nameHead }: { view: GridView; label: string; nameHead: string }) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(view.sections.filter((section) => section.open).map((section) => section.key)));
+/** Handed the columns and the sections alone: nothing else of the view crosses to the browser twice. */
+export default function GridTable({ columns, sections, label, nameHead }: { columns: GridView["columns"]; sections: GridSection[]; label: string; nameHead: string }) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(sections.filter((section) => section.open).map((section) => section.key)));
   const toggle = (key: string) =>
     setOpen((current) => {
       const next = new Set(current);
@@ -86,7 +87,7 @@ export default function GridTable({ view, label, nameHead }: { view: GridView; l
             <th scope="col" className={`${styles.th} ${styles.nameCol}`}>
               {nameHead}
             </th>
-            {view.columns.map((column) => (
+            {columns.map((column) => (
               <th key={column.weekNumber} scope="col" className={styles.th}>
                 {column.label}
                 {column.title && <span className={styles.thTitle}>{column.title}</span>}
@@ -94,8 +95,8 @@ export default function GridTable({ view, label, nameHead }: { view: GridView; l
             ))}
           </tr>
         </thead>
-        {view.sections.map((section) => (
-          <Section key={section.key} section={section} columns={view.columns} open={open.has(section.key)} onToggle={() => toggle(section.key)} />
+        {sections.map((section) => (
+          <Section key={section.key} section={section} columns={columns} open={open.has(section.key)} onToggle={() => toggle(section.key)} />
         ))}
       </table>
     </div>
