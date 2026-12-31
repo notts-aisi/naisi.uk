@@ -160,10 +160,12 @@ describe("3. nobody without a place is drawn them", () => {
   for (const [who, what] of [
     ["fern", "the group's facilitator, with no place"],
     ["tess", "the intake's lead"],
-    ["zach", "an admin with no place"],
+    ["quen", "an admin with no place"],
     ["pia", "accepted onto the intake and in no group"],
   ]) {
     test(`${what} is sent away from each page`, async () => {
+      // An admin account of this suite's own, with no place on the run.
+      world.db.seed("users/quen", { ...world.db.read("users/fern"), uid: "quen", role: "admin", displayName: "Quen Arvale", email: "quen@example.invalid", profile: { ...world.db.read("users/fern").profile, preferredName: "Quen Arvale" } });
       for (const page of [pages.swap, pages.miss, pages.sessions]) {
         const drawn = await draw(who, page);
         assert.notEqual(drawn.to, null, `${who} was drawn a page`);
