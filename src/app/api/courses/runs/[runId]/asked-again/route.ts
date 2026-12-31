@@ -202,7 +202,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string 
       const remindOn = remindOnOf(asked.wantedBy);
       if (remindOn > londonDateKey(at)) {
         tx.set(
-          db.collection(ASK_REMINDER_COLLECTION).doc(askReminderId({ runId, uid: asked.uid, weekId: asked.weekId, itemId: piece.id, askId })),
+          db.collection(ASK_REMINDER_COLLECTION).doc(askReminderId({ runId, uid: asked.uid, askId })),
           askReminderRecord({ runId, uid: asked.uid, weekId: asked.weekId, itemId: piece.id, askId, remindOn, at }),
         );
       }

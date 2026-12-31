@@ -7952,6 +7952,13 @@ const PER_COURSE_READERS = new Map([
         "openCoursework itself and answers nothing for a combined form's programme: the run the intake names, its holders by the hub's one answer",
     },
   ],
+  [
+    "src/lib/courses/askAgain/own.ts",
+    {
+      doors: [],
+      why: "the person's own card for a piece asked for again names the course's lead, asking readRunLead, in who can see it; it hands on that name, never the term",
+    },
+  ],
 ]);
 
 /**

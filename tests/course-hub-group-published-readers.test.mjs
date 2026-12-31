@@ -1195,6 +1195,11 @@ const READERS = {
       "write stores; and a seat the board's own move places in a group, whose week is raised only when it is told (an " +
       "untold one is raised at its first telling instead); it shows nobody anything and sends nothing",
   },
+  "lib/scheduler/jobs/askedAgainReminders.ts": {
+    kind: "told",
+    asks: 1,
+    why: "the one reminder of a piece asked for again goes only while the person's seat is live and Publish has told its owner, as the reminders before a session do",
+  },
 };
 
 /**

@@ -5,7 +5,7 @@
  * (`src/lib/scheduler/jobs/askedAgainReminders.ts`, which ships switched
  * off).
  *
- *   courseNudges/askagain__{runId}__{uid}__{weekId}__{itemId}__{askId}
+ *   courseNudges/askagain__{runId}__{uid}__{askId}
  *   { kind: "ask-again-reminder", runId, uid, weekId, itemId, askId,
  *     remindOn (the London day before the day wanted, "YYYY-MM-DD"),
  *     createdAt, claimedAt (null until the job takes it), sentAt (null until
@@ -29,8 +29,9 @@ export const ASKED_AGAIN_REMINDERS_JOB_ID = "courses-asked-again-reminders";
 
 export const ASK_REMINDER_COLLECTION = "courseNudges";
 
-export function askReminderId(input: { runId: string; uid: string; weekId: string; itemId: string; askId: string }): string {
-  return `askagain__${input.runId}__${input.uid}__${input.weekId}__${input.itemId}__${input.askId}`;
+/** One ask's own id is unique, so the person and the run are named only to keep the record findable by eye. */
+export function askReminderId(input: { runId: string; uid: string; askId: string }): string {
+  return `askagain__${input.runId}__${input.uid}__${input.askId}`;
 }
 
 /** One reminder record, as the job reads it. */

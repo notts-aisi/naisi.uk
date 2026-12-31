@@ -308,7 +308,7 @@ describe("2. the route as every reader", () => {
     // Asking is reading: the team's mark, at the version asked about.
     assert.equal(stored.teamRead["k3-wa"].byUid, "rahul");
     assert.equal(stored.teamRead["k3-wa"].version.getTime(), SENT.getTime());
-    const reminder = w.world.db.read(`courseNudges/askagain__${RUN.agi}__chloe__w03__k3-wa__${asks[0].id}`);
+    const reminder = w.world.db.read(`courseNudges/askagain__${RUN.agi}__chloe__${asks[0].id}`);
     assert.equal(reminder.kind, "ask-again-reminder");
     assert.equal(reminder.remindOn, "2026-11-19");
     // A second facilitator named on the same group asks too, once something new is in.
@@ -401,7 +401,7 @@ describe("3. what can be asked for", () => {
   test("a day wanted of tomorrow keeps no reminder", async () => {
     assert.equal((await askAs("rahul", askBody("chloe", "k3-wa", { wantedBy: "2026-11-18" }))).status, 200);
     const id = record("chloe").askedAgain["k3-wa"][0].id;
-    assert.equal(w.world.db.read(`courseNudges/askagain__${RUN.agi}__chloe__w03__k3-wa__${id}`) ?? null, null);
+    assert.equal(w.world.db.read(`courseNudges/askagain__${RUN.agi}__chloe__${id}`) ?? null, null);
   });
 
   test("a task's copy is what was handed in, kept through a later change", async () => {
@@ -751,7 +751,7 @@ describe("6. the person's card, first on the week's page and the course home", (
 const job = await w.loadTs(join("lib", "scheduler", "jobs", "askedAgainReminders.ts"));
 const accountDeletion = await w.loadTs(join("lib", "firestore", "accountDeletion.ts"));
 const tick = () => job.runAskedAgainReminders(w.world.courseDb, { now: new Date(), budget: { remainingMs: () => 60_000, expired: () => false }, maxPerTick: 100 });
-const reminderPath = (uid, itemId, askId) => `courseNudges/askagain__${RUN.agi}__${uid}__w03__${itemId}__${askId}`;
+const reminderPath = (uid, _itemId, askId) => `courseNudges/askagain__${RUN.agi}__${uid}__${askId}`;
 
 describe("7. the one reminder, the day before the day wanted", () => {
   test("it ships switched off, and the scheduler lists it", () => {

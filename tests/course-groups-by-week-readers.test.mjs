@@ -591,6 +591,10 @@ const READERS = {
     kinds: ["week", "own", "now"],
     why: "an intake's Coursework grid lists each person under the group their place names now (who reads whose work is the group they are in now); each week is read on the copy of the group their place belonged to that week (readsGroupIdFor, made of ownGroupForWeek), and its Late told against the session they were due at that week (sessionSourceFor, the host's for a visit's week), as the reading views and the read marks' route tell it; the reading list's week is the last session of every live group, of no person",
   },
+  "lib/courses/askAgain/own.ts": {
+    kinds: ["own"],
+    why: "the person's own card for a piece asked for again reads the copy of that week they worked in (copyGroupIdFor, the group their place belonged to that week), as their own saves do; the session they were due at comes through ownSessionSource",
+  },
 };
 
 describe("the tree: every reader of a week's group says which group it means", () => {

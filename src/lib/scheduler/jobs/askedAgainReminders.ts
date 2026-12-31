@@ -11,13 +11,13 @@ import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { londonDateKey } from "@/lib/courses/weekPlan";
-import { readRunForWork, weekWorkRef } from "@/lib/courses/weekWork/own";
 import { courseWeekUrl } from "@/lib/email/courseNudgeEmail";
 import { sendNotice } from "@/lib/email/notice";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { exerciseResponseId } from "@/lib/firestore/courseExercises";
-import type { CourseRunStatus } from "@/lib/firestore/courses";
+import { COURSE_WEEK_WORK_COLLECTION, courseWeekWorkId } from "@/lib/firestore/courseWeekWork";
+import { normalizeCourseRun, type CourseRunStatus } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import type { JobContext, JobRegistration, JobResult } from "../registry";
 
@@ -52,6 +52,11 @@ import type { JobContext, JobRegistration, JobResult } from "../registry";
  */
 
 const JOB_ID = ASKED_AGAIN_REMINDERS_JOB_ID;
+
+/** The person's week record. Addressed here rather than through the week's own routes' module, which a scheduled job need not load. */
+function weekWorkRef(db: Firestore, runId: string, uid: string, weekId: string) {
+  return db.collection(COURSE_WEEK_WORK_COLLECTION).doc(courseWeekWorkId(runId, uid, weekId));
+}
 
 /** The hours in London it sends in: from 9am, until 6pm. */
 const FROM_HOUR = 9;
@@ -101,7 +106,8 @@ async function claimOne(db: Firestore, reminder: AskReminder, now: Date): Promis
     if (!latest || latest.id !== reminder.askId || latest.remindedAt !== null) return skip("not-latest");
     const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
     if (!seatIsLive(seat)) return skip("no-seat");
-    const run = await readRunForWork(db, reminder.runId);
+    const runSnap = await db.collection("courseRuns").doc(reminder.runId).get();
+    const run = runSnap.exists && (runSnap.data() ?? {}).destroying !== true ? normalizeCourseRun(runSnap.id, runSnap.data() ?? {}) : null;
     if (!run || !LIVE_STATUSES.includes(run.status)) return skip("run-over");
     const { week } = await resolveWeekDoc(db, run.id, seat.groupId ? copyGroupIdFor(seat, weekNumber, seat.groupId) : null, reminder.weekId);
     const piece = week && isBlockWeek(week) ? (weekPiecesOf(week).find((candidate) => candidate.id === reminder.itemId) ?? null) : null;
@@ -190,7 +196,8 @@ export async function runAskedAgainReminders(db: Firestore, ctx: Pick<JobContext
 }
 
 export const askedAgainRemindersJob: JobRegistration = {
-  id: JOB_ID,
+  // The same id as ASKED_AGAIN_REMINDERS_JOB_ID, written out so the scheduler's guards can read it.
+  id: "courses-asked-again-reminders",
   label: "Reminders of a piece asked for again",
   description:
     "One reminder, the day before the day wanted, between 9am and 6pm in London, to somebody asked for a piece of their work again who has handed nothing in since. Sent as a notice, by email only.",
