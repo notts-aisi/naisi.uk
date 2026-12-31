@@ -6308,6 +6308,65 @@ rating scale's own keys); Ctrl or Cmd with Enter, anywhere, Save and next.
 the week with "For the team" grouping the note and the point-out, and a bar
 at the foot keeps the rating (a menu) and Save and next.
 
+### One question on an intake
+
+On a run an intake of a per-course term names (`runNamedByIntake`), both
+addresses above draw reading by question instead: one loader
+(`loadByQuestion` in `src/lib/courses/coursework/byQuestionLoad.ts`), a frame
+drawn on the server (`src/features/courses/coursework/byQuestion/ByQuestionView.tsx`)
+and the column in the browser (`ByQuestionColumn.tsx`, its presses in
+`presses.ts`). A course of a combined form keeps the page above exactly as it
+was. Nothing new is stored, no route is added and no rule changes.
+
+- **The doors** are the page's own, unchanged: the programme's side for the
+  lead and admins reads every live group of the run, and `?group=` narrows it
+  to one (a link per group and "All groups", the one shown marked); the
+  group's side reads the one group. Whose work: `readableInGroup` and
+  `reviewableIn` over the same places for each further group, so
+  `writtenReviewRole` person by person, and never the reader's own. Somebody
+  asked to accept their group and not yet is read by the lead and admins
+  alone. A fill-in box only for the people `boxesReaderFor` admits.
+- **The week's questions**, on the left, from the copy of the week the page
+  reads (a group's own copy behind the group's door or with a group chosen,
+  else the run's own week): the written answer first, then each task, each
+  link box, each reflection and each fill-in box (`weekPiecesOf`), each with
+  "{r} of {m} read" over the people whose piece is in. Each person's piece is
+  read on the copy they worked in that week (`copyGroupIdFor`); somebody
+  whose copy does not ask the piece is not in the column for it. The head
+  says how much of the week is read, people counted once each
+  (`weekCellOf`, `weekCountsOf`). `week=`, `question=` and `first=` choose
+  as above.
+- **A card a person**, for everybody whose piece is in (handed in, or for a
+  reflection or a box, written): the state is `readingStateOf` over facts
+  from `pieceFactsOf` built as the read marks' route builds them (the marks
+  and the asks handed in together), so a version sent back is the one the
+  route stores. Filters: To read (the default), Everybody, Late and Changed;
+  To read first, a new version first and then whoever has waited longest,
+  the rest by name. A written answer never sent before the session has no
+  card, as today. A task's link and a link box's are drawn as an address
+  built where they are drawn, https only.
+- **Reading**: for a reader who rates (the lead and admins), on the written
+  answer, pressing a number saves the rating for the team (the note kept as
+  it is) and marks the answer read, through Save and next's one order. Every
+  other piece, and every piece for a facilitator, has "Mark as read".
+  "Read. Saved just now." and Undo show only once the read marks' route
+  has marked that piece; a piece it did not mark says the route's own
+  sentence. Undo takes the reader's own mark off and leaves the rating. A
+  card acted on stays in the column until the page is left, whatever the
+  filter. Standout and Needs a hand are the reader's own point-out on the
+  piece, each pressed again to take it off. "Add feedback" opens the site's
+  feedback writer in the card, on the written answer alone. A changed answer
+  says who gave the feedback, the reader's own earlier rating (to a reader
+  who rates), and "See what changed", the two versions word by word.
+- **The keys**: J and K move the outlined card and mark nothing; 1 to 0 rate
+  the outlined card (0 is 10); neither in a box nor with Ctrl, Cmd or Alt.
+- **A facilitator** is handed no rating at all (`CARD_FIELDS`;
+  `tests/course-by-question.test.mjs` holds every card's keys both ways), no
+  numbers and no line about them.
+- **Not here**: asking for a piece again (a card asked for again says so and
+  leads to that person's week), and the first-read beacon: work here is read
+  when somebody says so.
+
 ### When an answer was first read
 
 **What is kept**: for each answer of a person's week (a reflection, a fill-in
