@@ -61,7 +61,11 @@ table that it admits exactly whom `programmeIsOver` does not call over on a
 term neither cancelled nor archived, and a
 guard that every page under `/edit/<run>/course/` awaits one of the openers
 in `src/features/courses/weekEditor/courseDetails/open.ts` first and that
-every route asking the gate is listed there.
+every route of the course's own pages is listed there and asks the gate
+after the view-as guard and before its body. A route is found by its folder
+(`OWN_PAGES_ROUTE_FOLDERS`: anything later put under
+`src/app/api/courses/[courseId]/details/`), by importing anything of
+`src/lib/courses/courseOwnPages/`, or by asking the gate.
 
 ## The page
 
