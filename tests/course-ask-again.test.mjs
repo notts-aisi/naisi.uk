@@ -579,10 +579,12 @@ describe("4. the versions kept, and the lock once a new version is read", () => 
     assert.equal((await finish()).status, 200);
     assert.equal((await link("https://example.com/second-sketch")).status, 200);
     later(10);
+    // Words that reached the task's row after the Finish and before the read: changed, so Finish would write.
+    w.world.db.poke(row("chloe", "k3-tk"), { text: "A note that reached the row some other way.", updatedAt: new Date(Date.now() - 60_000) });
     assert.equal((await markRead("rahul", "chloe", ["k3-tk", "k3-lb"])).status, 200);
     later(10);
     const before = w.everything();
-    for (const out of [await task("https://example.com/third-log"), await link("https://example.com/third-sketch"), await link("")]) {
+    for (const out of [await task("https://example.com/third-log"), await finish(), await link("https://example.com/third-sketch"), await link("")]) {
       assert.deepEqual([out.status, out.body], [409, { error: words.READ_SINCE_LOCKED }]);
     }
     assert.equal(w.everything(), before);
@@ -987,6 +989,36 @@ describe("7. the one reminder, the day before the day wanted", () => {
     assert.equal(w.world.mail.length, 0);
   });
 
+  test("an ask no longer the latest is skipped, and says so", async () => {
+    // The first ask, then a new version and a second ask: on the first's day, it is no longer the latest.
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    const firstAsk = record("chloe").askedAgain["k3-wa"][0].id;
+    later(30);
+    w.world.db.poke(row("chloe", "k3-wa"), { sentAt: new Date(), updatedAt: new Date() });
+    later(1);
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-wa", { wantedBy: "2026-11-21" }))).status, 200);
+    w.world.mail.length = 0;
+    mock.timers.setTime(new Date("2026-11-19T10:00:00Z").getTime());
+    assert.equal((await tick()).processed, 0);
+    assert.equal(w.world.db.read(reminderPath("chloe", "k3-wa", firstAsk)).skipped, "not-latest");
+    assert.equal(w.world.mail.length, 0);
+  });
+
+  test("a course that is over, or being destroyed, sends no reminder, and says so", async () => {
+    for (const over of [{ status: "completed" }, { destroying: true }]) {
+      w.reset(intakeSeed());
+      mock.timers.setTime(NOW.getTime());
+      assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+      const askId = record("chloe").askedAgain["k3-wa"][0].id;
+      w.world.db.poke(`courseRuns/${RUN.agi}`, over);
+      w.world.mail.length = 0;
+      mock.timers.setTime(new Date("2026-11-19T10:00:00Z").getTime());
+      assert.equal((await tick()).processed, 0, JSON.stringify(over));
+      assert.equal(w.world.db.read(reminderPath("chloe", "k3-wa", askId)).skipped, "run-over", JSON.stringify(over));
+      assert.equal(w.world.mail.length, 0);
+    }
+  });
+
   test("a day with more reminders than one tick takes is finished by the ticks after it; nothing claimed is read again", async () => {
     // Five reminders for one day: Chloe's three pieces, Tom's and Rahul's written answers.
     for (const [who, uid, itemId] of [["rahul", "chloe", "k3-wa"], ["rahul", "chloe", "k3-tk"], ["rahul", "chloe", "k3-lb"], ["claudia", "tom", "k3-wa"], ["claudia", "rahul", "k3-wa"]]) {
@@ -1068,6 +1100,20 @@ describe("8. the ask's email: to the person alone, transactional, and never fail
     const html = renderToStaticMarkup(mail.react);
     assert.ok(html.includes(`Your earlier version is kept. Only you, ${leadFirst()} and NAISI’s admins can see this.`), html);
     assert.ok(!html.includes("the people running your group"));
+  });
+
+  test("one email a press: a second press sends nothing, and two presses at once send one", async () => {
+    w.world.mail.length = 0;
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    const again = await askAs("sofia", askBody("chloe"));
+    assert.deepEqual([again.status, again.body], [409, { error: words.ALREADY_ASKED }]);
+    assert.equal(w.world.mail.length, 1, "a second press sent another email");
+    // Two presses at once on another piece: one is the ask, the other is told it is asked already.
+    w.world.mail.length = 0;
+    const both = await Promise.all([askAs("rahul", askBody("chloe", "k3-tk")), askAs("claudia", askBody("chloe", "k3-tk"))]);
+    assert.deepEqual(both.map((out) => out.status).sort(), [200, 409], JSON.stringify(both.map((out) => out.body)));
+    assert.equal(w.world.mail.length, 1, "two presses at once sent two emails");
+    assert.equal(record("chloe").askedAgain["k3-tk"].length, 1);
   });
 
   test("a failed send never fails the press, and says so", async () => {

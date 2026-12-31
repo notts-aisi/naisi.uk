@@ -1,7 +1,8 @@
 /**
  * A piece asked for again, as the person's own pages draw it: the real week
  * page (`/learn/[runId]/weeks/[n]`, its server shell and `WeekView` as the
- * browser holds it).
+ * browser holds it) and the real course home (`/learn/[runId]`, its server
+ * page and `RunHome`).
  *
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
@@ -16,9 +17,12 @@
  *     the written answer has no Change my answer and no Send, and a link box
  *     read since is drawn read only; a piece asked for again and not read is
  *     still open to change.
+ *  3. THE COURSE HOME: the asked and new version cards before the week's
+ *     card; the read one is not drawn there.
  *
  * Real: the asking route, the person's write routes, the read marks' route,
- * the week page's shell, the week page, and every library under them. Faked: see
+ * the week page's shell, the week page, the course home's server page and
+ * `RunHome`, and every library under them. Faked: see
  * `tests/lib/writtenAnswersWorld.mjs`. Every word is made up for these
  * tests, and every address is on example.com.
  */
@@ -41,6 +45,7 @@ const R = {
   read: await w.courseRoute("runs", "[runId]", "work-read"),
 };
 const pieceFacts = await w.loadTs(join("lib", "courses", "coursework", "pieceFacts.ts"));
+const homePage = (await w.loadTs(join("app", "(app)", "learn", "[runId]", "page.tsx"))).default;
 
 const run = (text) => ({ text });
 const p = (...runs) => ({ type: "p", runs });
@@ -222,5 +227,22 @@ describe("2. a piece that cannot be changed is not offered for change", () => {
     // The task, never asked for again, is as it always was.
     assert.doesNotMatch(task, /<input [^>]*readOnly=""/);
     assert.ok(task.includes(CHANGE_LATER));
+  });
+});
+
+describe("3. the course home", () => {
+  test("the asked and new version cards before the week's card; the read one is not drawn there", async () => {
+    await oneOfEach();
+    await w.programmeHome("chloe");
+    const { text } = await w.draw(homePage, "chloe", { runId: RUN.agi });
+    const weekCard = at(text, "The harbour walls");
+    assert.ok(at(text, "Asked again") < weekCard, "the asked card is not before the week's card");
+    assert.ok(at(text, "New version sent, waiting to be read") < weekCard, "the new version card is not before the week's card");
+    assert.ok(!text.includes("Read: thank you"), "the read card is drawn on the course home");
+    // Somebody in the same group with nothing asked of them: no card.
+    await w.programmeHome("farah");
+    const theirs = await w.draw(homePage, "farah", { runId: RUN.agi });
+    assert.ok(theirs.text.includes("The harbour walls"));
+    for (const word of ["Asked again", "New version sent", "Read: thank you"]) assert.ok(!theirs.text.includes(word), `${word} on a page with no ask`);
   });
 });
